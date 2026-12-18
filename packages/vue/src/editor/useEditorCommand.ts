@@ -4,6 +4,7 @@ import {
   commandExecOptions,
   type EditorCommandExecute,
   runToolbarCommand,
+  withToolbarInput,
   toolbarCommandState,
   type ChromeSlotId,
 } from '@docx-editor.dev/core/editor';
@@ -105,10 +106,13 @@ export function useEditorCommand(
   const execute = (input?: unknown): boolean => {
     const options = commandExecOptions(input);
     const current = latest.value;
-    if (isSlot(current))
-      return runToolbarCommand(editorRef.value, current, undefined, options ?? {}).ok;
-    if (!editorRef.value) return false;
-    return editorRef.value!.exec(current, options).ok;
+    const editor = editorRef.value;
+    if (!editor) return false;
+    const press = () =>
+      isSlot(current)
+        ? runToolbarCommand(editor, current, undefined, options ?? {}).ok
+        : editor.exec(current, options).ok;
+    return options ? press() : withToolbarInput(editor, press);
   };
 
   return {

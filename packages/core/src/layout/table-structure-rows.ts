@@ -1,3 +1,4 @@
+import { TABLE_CELLS_PER_STEP, type LayoutSteps } from './layout-steps.ts';
 // The per-row passes of a table structure read (`semantic-table.ts`): each row's grid plan and
 // its resolved cells.
 //
@@ -194,7 +195,11 @@ interface PlanMemo {
   /** Null when the view omits the row. */
   readonly plan: TableRowPlan | null;
 }
-const plans = new WeakMap<OoxmlNode, PlanMemo>();
+// The font scan and the active revision view can project the same w:tr
+// (CT_Row, ECMA-376 Part 1 §17.4.78) differently. Keep both readings so
+// neither discards all the unchanged rows of the other on each edit.
+const plans = new WeakMap<OoxmlNode, PlanMemo[]>();
+const MAX_ROW_PLANS = 2;
 
 /** The grid plan of `rowNode`, or null when the view omits the row. */
 export function planTableRow(
@@ -202,11 +207,15 @@ export function planTableRow(
   displayMode: RevisionDisplayMode,
   authorFilter: RevisionAuthorFilter | undefined
 ): TableRowPlan | null {
-  const known = reuse ? plans.get(rowNode) : undefined;
-  if (known && known.displayMode === displayMode && known.authorFilter === authorFilter)
-    return known.plan;
+  if (!reuse) return readRowPlan(rowNode, displayMode, authorFilter);
+  let entries = plans.get(rowNode);
+  if (!entries) plans.set(rowNode, (entries = []));
+  for (const known of entries) {
+    if (known.displayMode === displayMode && known.authorFilter === authorFilter) return known.plan;
+  }
   const plan = readRowPlan(rowNode, displayMode, authorFilter);
-  if (reuse) plans.set(rowNode, { displayMode, authorFilter, plan });
+  if (entries.length >= MAX_ROW_PLANS) entries.shift();
+  entries.push({ displayMode, authorFilter, plan });
   return plan;
 }
 
@@ -420,18 +429,25 @@ function placeKey(context: TableRowContext, rowIndex: number): string {
  * Resolve every row of a table: the rows a read before resolved alike come back by identity.
  * Then mark the heads of vertical merges, which the row below decides.
  */
-export function resolveTableRows(
+export function* resolveTableRows(
   input: TableRowContext,
   rowPlans: readonly TableRowPlan[],
   rowConditionsFor: (rowIndex: number) => readonly string[],
   styleFormattingFor: StyleFormattingFor,
   owner?: object
-): SemanticTableRow[] {
+): LayoutSteps<SemanticTableRow[]> {
   const context = sharedContext(input, owner);
   const resolved: ResolvedRow[] = [];
   let mergedAbove: readonly number[] = [];
+  let cells = 0;
+  if (rowPlans.length >= 256) yield;
   for (let rowIndex = 0; rowIndex < rowPlans.length; rowIndex += 1) {
     const plan = rowPlans[rowIndex]!;
+    if (cells >= TABLE_CELLS_PER_STEP) {
+      cells = 0;
+      yield;
+    }
+    cells += plan.cells.length;
     const place = placeKey(input, rowIndex);
     const aboveKey = mergedAbove.join(',');
     const memos = reuse ? resolvedRows.get(plan.node) : undefined;

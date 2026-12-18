@@ -1,3 +1,4 @@
+import { paragraphIndexIn } from '../layout/document-order.ts';
 import { revisionMarkupStyleForEditing } from '../layout/revision-markup-style.ts';
 import { layoutDerivedSpacingStyleForEditing } from '../layout/layout-derived-spacing.ts';
 import {
@@ -46,7 +47,7 @@ import {
 // answer to "which runs does this range cover", not surface a consumer builds on.
 import { clippedFormattableRuns } from '../store/store/formattable-runs.ts';
 import type { SurfaceFormatting } from './paginated-surface-contract.ts';
-import { paragraphFormattingEntry } from './surface-formatting-index.ts';
+import { bodyFormatting, paragraphFormattingEntry } from './surface-formatting-index.ts';
 import { paragraphAlignment } from '../layout/paragraph-flow.ts';
 import { paragraphLineSpacing } from '../layout/paragraph-style.ts';
 import { paragraphIsRtl } from '../layout/rtl-paragraph.ts';
@@ -361,10 +362,12 @@ function selectionSpans(
    */
   paragraphOrder?: readonly string[],
   /** See {@link ReadOnlySpan}. */
-  readOnly?: ReadOnlySpan
+  readOnly?: ReadOnlySpan,
+  bodySpans?: readonly StyleSpanRecord[]
 ): readonly StyleSpanRecord[] {
   const all =
-    cells && cells.length > 0
+    bodySpans ??
+    (cells && cells.length > 0
       ? spansInCells(layout, cells)
       : spansInSelection(
           layout,
@@ -374,12 +377,21 @@ function selectionSpans(
             (selection.anchor.paragraphId === selection.head.paragraphId
               ? []
               : everyStoryOrder(layout))
-        );
+        ));
   // `everyStoryOrder`, not `documentOrder`. The fallback is only reached by a caller that
   // named no story, and the body's order is wrong for every caret outside it — which is the
   // exact defect the parameter above exists to prevent, left standing in its own fallback.
-  const editable = readOnly ? all.filter((span) => !readOnly(span.range)) : all;
-  const spans = editable.length > 0 ? editable : all;
+  // Most selections have no protected spans. Copy the prefix only if
+  // a generated field or a zero-width span actually needs exclusion.
+  let editable: StyleSpanRecord[] | undefined;
+  if (readOnly) {
+    for (let i = 0; i < all.length; i++) {
+      const span = all[i]!;
+      if (readOnly(span.range)) editable ??= all.slice(0, i);
+      else editable?.push(span);
+    }
+  }
+  const spans = editable?.length ? editable : all;
   // A single w:r (CT_R, §17.3.2.25) may have many word spans. The
   // first and the agreement across all formatting values are unchanged
   // if adjacent spans have the same direct w:rPr (CT_RPr, §17.3.2.28),
@@ -468,8 +480,9 @@ export function isRunPropertyActive(
   /** Reading order of the ACTIVE story. See {@link selectionSpans}. */
   paragraphOrder?: readonly string[],
   readOnly?: ReadOnlySpan
-): boolean {
-  const spans = selectionSpans(layout, selection, cells, paragraphOrder, readOnly);
+): boolean | undefined {
+  const body = !cells?.length ? bodyFormatting(layout, selection, paragraphOrder) : null;
+  const spans = selectionSpans(layout, selection, cells, paragraphOrder, readOnly, body?.spans);
   // A collapsed caret in an empty paragraph has no text span. Read its mark face,
   // as the toolbar does, so the toggle and the next typed character agree.
   const empty =
@@ -480,7 +493,7 @@ export function isRunPropertyActive(
       ? emptyParagraphStyleOf(layout, selection.head.paragraphId)
       : undefined;
   const styles = spans.length > 0 ? spans.map((span) => span.style) : empty ? [empty] : [];
-  if (styles.length === 0) return false;
+  if (styles.length === 0) return undefined;
   const flagOf = (style: ResolvedRunStyle): boolean => {
     switch (localName) {
       case 'b':
@@ -574,7 +587,13 @@ export function formattingAt(
   readOnly?: ReadOnlySpan,
   readOnlyParagraph?: ReadOnlyParagraph
 ): SurfaceFormatting {
-  const spans = caretSpan ? selectionSpans(layout, selection, cells, paragraphOrder, readOnly) : [];
+  const body =
+    caretSpan && !cells?.length
+      ? bodyFormatting(layout, selection, paragraphOrder, readOnlyParagraph)
+      : null;
+  const spans = caretSpan
+    ? selectionSpans(layout, selection, cells, paragraphOrder, readOnly, body?.spans)
+    : [];
   const emptyStyles =
     spans.length === 0
       ? paragraphsTouched(layout, selection, cells, paragraphOrder)
@@ -584,18 +603,20 @@ export function formattingAt(
   const styles = emptyStyles.length > 0 ? emptyStyles : spans.map((span) => span.style);
   // Agreement across the WHOLE selection, or nothing. A collapsed caret yields the one
   // span beside it (the typing rule), so the toolbar reflects the run the user is typing in.
-  const agreed = <T>(pick: (style: (typeof styles)[number]) => T): T | null => {
-    if (styles.length === 0) return null;
-    const first = pick(styles[0]!);
-    return styles.every((style) => pick(style) === first) ? first : null;
-  };
-  // `same` defaults to identity; a caller whose value is a fresh object per paragraph passes
-  // its own comparison, or every selection would read as disagreeing.
-  const agreedOver = <T>(
-    values: readonly T[],
+  // Stop at the first difference. Reading inherited formatting for every
+  // span after a disagreement can visit tens of thousands of paragraphs.
+  const agreedOver = <V, T>(
+    values: readonly V[],
+    pick: (value: V) => T,
     same: (a: T, b: T) => boolean = (a, b) => a === b
-  ): T | null =>
-    values.length > 0 && values.every((value) => same(value, values[0]!)) ? values[0]! : null;
+  ): T | null => {
+    if (!values.length) return null;
+    const first = pick(values[0]!);
+    for (let i = 1; i < values.length; i++) if (!same(pick(values[i]!), first)) return null;
+    return first;
+  };
+  const agreed = <T>(pick: (style: (typeof styles)[number]) => T): T | null =>
+    agreedOver(styles, pick);
 
   // Font family and size answer the EFFECTIVE value, the way font boxes do: a span
   // without a direct `w:rFonts`/`w:sz` falls back to what it inherits (style chain,
@@ -655,12 +676,22 @@ export function formattingAt(
   // and pressing either was a change to both. None of the four shows pressed.
   // A paragraph the write skips (generated TOC text) does not decide the value either, so after
   // Select All and Center the button shows pressed: the press changed every paragraph read here.
-  const touchedParagraphs = writableParagraphs(
-    paragraphsTouched(layout, selection, cells, paragraphOrder),
-    readOnlyParagraph
-  );
+  const touchedParagraphs =
+    body?.order ??
+    writableParagraphs(
+      paragraphsTouched(layout, selection, cells, paragraphOrder),
+      readOnlyParagraph
+    );
+  // Every toolbar control reads the same w:pPr (CT_PPr, §17.3.1.26).
+  // Fetch it once per paragraph and stop each comparison at the first difference.
+  const paragraphProps = body
+    ? body.fragments.map((f) => f.props ?? UNPUBLISHED_PARAGRAPH_PROPERTIES)
+    : touchedParagraphs.map((id) => paragraphPropertiesOf(layout, id));
   const paragraphValue = <T>(read: (properties: readonly SurfaceProperty[]) => T): T | null =>
-    agreedOver(touchedParagraphs.map((id) => read(paragraphPropertiesOf(layout, id))));
+    agreedOver(paragraphProps, read);
+  const tabStops = body
+    ? body.fragments.map((f) => f.tabStops?.stops ?? null)
+    : touchedParagraphs.map((id) => paragraphTabStopsOf(layout, id)?.stops ?? null);
   /**
    * Whether the touched paragraphs DISAGREE about one paragraph-level read.
    *
@@ -675,13 +706,11 @@ export function formattingAt(
     same: (a: T, b: T) => boolean = (a, b) => a === b
   ): boolean => {
     if (touchedParagraphs.length < 2) return false;
-    const first = read(paragraphPropertiesOf(layout, touchedParagraphs[0]!));
+    const first = read(paragraphProps[0]!);
     // Short-circuits on the first difference, and reuses the per-paragraph property read
     // the layout already memoizes. A Select All over a document whose paragraphs disagree
     // stops at paragraph two rather than walking all of them five times over.
-    return touchedParagraphs.some(
-      (id, index) => index > 0 && !same(read(paragraphPropertiesOf(layout, id)), first)
-    );
+    return paragraphProps.some((props, index) => index > 0 && !same(read(props), first));
   };
   // Normalized BEFORE agreement: `w:jc` absent and `w:jc val="left"` are the same
   // alignment, and comparing the raw attribute would call them a mixed selection.
@@ -754,12 +783,15 @@ export function formattingAt(
   // its handles somewhere, and hiding them for Select All — the commonest indent gesture —
   // is worse than showing the first paragraph's truth.
   const indent = ((): SurfaceFormatting['indent'] => {
+    if (body?.inTable) return null;
     // Layout publishes physical sides; the contract's are logical, as `w:left` and `w:right`
     // are, so a right-to-left paragraph reports its right indent as `left`.
-    const rtlOf = (id: string) => paragraphDirectionOf(paragraphPropertiesOf(layout, id)) === 'rtl';
-    const entries = touchedParagraphs.map((id) => {
-      const entry = paragraphIndentOf(layout, id);
-      if (!entry || !rtlOf(id)) return entry;
+    const rtlOf = (index: number) => paragraphDirectionOf(paragraphProps[index]!) === 'rtl';
+    const entries = touchedParagraphs.map((id, index) => {
+      const entry = body
+        ? { indent: body.fragments[index]!.indent, inTable: false }
+        : paragraphIndentOf(layout, id);
+      if (!entry || !rtlOf(index)) return entry;
       return {
         ...entry,
         indent: { ...entry.indent, left: entry.indent.right, right: entry.indent.left },
@@ -770,7 +802,7 @@ export function formattingAt(
     // Inside a table the value is correct but unplaceable: it is measured from the cell's
     // content edge, and a ruler drawn against the page margin does not know the cell.
     if (entries.some((entry) => entry === null || entry.inTable)) return null;
-    const rtl = rtlOf(touchedParagraphs[0]!);
+    const rtl = rtlOf(0);
     // Points to twips at this boundary, so one representation crosses into the contract.
     const twips = (points: number): number => Math.round(points * 20);
     const resolved = entries as readonly ParagraphIndentEntry[];
@@ -811,16 +843,12 @@ export function formattingAt(
     superscript: styles.length > 0 && styles.every((e) => e.verticalAlign === 'superscript'),
     subscript: styles.length > 0 && styles.every((e) => e.verticalAlign === 'subscript'),
     fontFamily:
-      spans.length > 0
-        ? agreedOver(familySpans.map(familyOf))
-        : (caretInherited?.fontFamily ?? null),
+      spans.length > 0 ? agreedOver(familySpans, familyOf) : (caretInherited?.fontFamily ?? null),
     fontSizeHalfPoints:
-      spans.length > 0
-        ? agreedOver(spans.map(sizeOf))
-        : (caretInherited?.fontSizeHalfPoints ?? null),
+      spans.length > 0 ? agreedOver(spans, sizeOf) : (caretInherited?.fontSizeHalfPoints ?? null),
     color: agreed((entry) => entry.color),
     highlight: agreed((entry) => entry.highlight),
-    language: agreedOver(spans.map((span) => languageOf(span.props))),
+    language: agreedOver(spans, (span) => languageOf(span.props)),
     alignment,
     direction,
     styleId: style,
@@ -835,13 +863,8 @@ export function formattingAt(
       lineSpacing: paragraphDisagrees(lineSpacingTextOf),
       tabStops: ((): boolean => {
         if (touchedParagraphs.length < 2) return false;
-        const first = JSON.stringify(
-          paragraphTabStopsOf(layout, touchedParagraphs[0]!)?.stops ?? null
-        );
-        return touchedParagraphs.some(
-          (id, index) =>
-            index > 0 && JSON.stringify(paragraphTabStopsOf(layout, id)?.stops ?? null) !== first
-        );
+        const first = JSON.stringify(tabStops[0]);
+        return tabStops.some((stops) => stops !== tabStops[0] && JSON.stringify(stops) !== first);
       })(),
     },
     indent,
@@ -849,7 +872,8 @@ export function formattingAt(
     // per paragraph, and two paragraphs with identical stops must read as agreeing.
     tabStops:
       agreedOver(
-        touchedParagraphs.map((id) => paragraphTabStopsOf(layout, id)?.stops ?? null),
+        tabStops,
+        (stops) => stops,
         (a, b) =>
           a === null || b === null
             ? a === b
@@ -912,8 +936,8 @@ function paragraphsTouched(
   // fallback used to return the head paragraph alone and the caller saw a one-paragraph
   // selection where the reader had made a two-paragraph one.
   const order = paragraphOrder ?? everyStoryOrder(layout);
-  const anchorIndex = order.indexOf(selection.anchor.paragraphId);
-  const headIndex = order.indexOf(selection.head.paragraphId);
+  const anchorIndex = paragraphIndexIn(order, selection.anchor.paragraphId);
+  const headIndex = paragraphIndexIn(order, selection.head.paragraphId);
   if (anchorIndex === -1 || headIndex === -1) return [selection.head.paragraphId];
   return order.slice(Math.min(anchorIndex, headIndex), Math.max(anchorIndex, headIndex) + 1);
 }

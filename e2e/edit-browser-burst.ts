@@ -260,7 +260,7 @@ async function installBurstProbe(page: Page, injectedDelayMs = 0): Promise<void>
 
 export async function dispatchClipboard(
   page: Page,
-  type: 'copy' | 'paste',
+  type: 'copy' | 'cut' | 'paste',
   text = ''
 ): Promise<{ taskMs: number; frameMs: number; text: string; defaultPrevented: boolean }> {
   return page.evaluate(
@@ -280,9 +280,11 @@ export async function dispatchClipboard(
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       );
+      const frameMs = performance.now() - began;
+      performance.measure(eventType, { start: began, duration: frameMs });
       return {
         taskMs,
-        frameMs: performance.now() - began,
+        frameMs,
         text: transfer.getData('text/plain'),
         defaultPrevented: event.defaultPrevented,
       };

@@ -30,14 +30,20 @@ function drawingFreeParagraph(paragraph: OoxmlNode): boolean {
   return result;
 }
 
+/** Warm the same paragraph proof before publishing a large property change. */
+export function paragraphHasNoDrawing(node: OoxmlNode): boolean {
+  return (
+    node.kind === 'paragraph' && (ordinaryDrawingParagraph(node) || drawingFreeParagraph(node))
+  );
+}
+
 /** Prove that paragraph edits preserve drawing atoms, their order, and their ancestors. */
 export function drawingInputsUnchangedByParagraphEdit(
   before: OoxmlNode,
   after: OoxmlNode
 ): boolean {
   let visited = 0;
-  const ordinary = (node: OoxmlNode): boolean =>
-    node.kind === 'paragraph' && (ordinaryDrawingParagraph(node) || drawingFreeParagraph(node));
+  const ordinary = paragraphHasNoDrawing;
   const visit = (previous: OoxmlNode, next: OoxmlNode, depth: number): boolean => {
     if (++visited > MAX_PART_SCAN_ELEMENTS || depth > MAX_XML_DEPTH) return false;
     if (previous === next) return true;

@@ -18,7 +18,7 @@ import {
   type SemanticLayout,
 } from '../index.ts';
 import { hitTestSheet } from '../semantic-hit-test.ts';
-import { moveCaret } from '../semantic-interaction.ts';
+import { caretStops, moveCaret } from '../semantic-interaction.ts';
 import { nearestPageWithStops } from '../caret-page-step.ts';
 import { registerParityPlan, resettleParitySheets } from '../page-parity-sheet.ts';
 
@@ -550,6 +550,35 @@ describe('PageDown and PageUp across a blank parity sheet', () => {
     expect(landing(layout, down!.position)).toBe('S0');
     const up = moveCaret(layout, at(layout, 'S0'), 'pageUp');
     expect(landing(layout, up!.position)).toBe('A2');
+  });
+
+  test('body page motion agrees with full stops without measuring unrelated pages', () => {
+    const layout = lay(
+      p('Alpha') + p('Beta') + pageBreak + p('Charlie') + p('Delta') + pageBreak + p('Unrelated')
+    );
+    const starts = caretStops(layout, measurer);
+    const visited: string[] = [];
+    const probe = {
+      ...measurer,
+      measure(...args: Parameters<typeof measurer.measure>) {
+        visited.push(args[0]);
+        return measurer.measure(...args);
+      },
+    };
+    for (const [page, index, command] of [
+      [0, 1, 'pageUp'],
+      [0, 0, 'pageDown'],
+      [1, 1, 'pageUp'],
+    ] as const) {
+      const fragment = layout.pages[page]!.fragments[index]!;
+      if (fragment.kind !== 'paragraph') throw new Error('expected a paragraph');
+      const position = { paragraphId: fragment.paragraphId, offset: 2 };
+      expect(moveCaret(layout, position, command, 95, { measurer: probe })).toEqual(
+        moveCaret(layout, position, command, 95, { stops: starts })
+      );
+    }
+    expect(visited.length).toBeGreaterThan(0);
+    expect(visited.some((text) => text.includes('U'))).toBe(false);
   });
 
   test('the page step skips every sheet without stops in either direction', () => {

@@ -13,6 +13,7 @@ import { expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { createFixedMeasurer, type TextMeasurer } from '../../layout/index.ts';
 import { mountPaginatedSurface } from '../paginated-surface.ts';
+import { docx, paragraph, putCaret } from './paginated-surface-fixtures.ts';
 import { setDeferredLayoutForTest } from '../surface-deferred-layout.ts';
 import { laidOutFontFacesOf, updateSurfaceMeasurement } from '../surface-measurement.ts';
 
@@ -191,5 +192,35 @@ test('a paused background pass finishes before the faces of the layout are read'
     surface.destroy();
     scroller.remove();
     restore();
+  }
+});
+
+test('vertical navigation uses the replacement measurer at the time of the key press', () => {
+  const first = createFixedMeasurer(3);
+  let reads = 0;
+  const opened = mountPaginatedSurface(
+    document.createElement('div'),
+    docx(paragraph('aaaaaaaaaa') + paragraph('bbbbbbbbbb') + '<w:sectPr/>'),
+    {
+      measurer: {
+        ...first,
+        measure(text, style) {
+          reads++;
+          return first.measure(text, style) * (text.includes('b') ? 4 : 1);
+        },
+      },
+    }
+  );
+  if (!opened.ok) throw new Error(opened.reason);
+  const surface = opened.surface;
+  try {
+    updateSurfaceMeasurement(surface, { measurer: createFixedMeasurer(12) });
+    putCaret(surface, 5);
+    reads = 0;
+    surface.navigate('down');
+    expect(surface.state().selection.head.offset).toBe(5);
+    expect(reads).toBe(0);
+  } finally {
+    surface.destroy();
   }
 });

@@ -1,3 +1,4 @@
+import type { LayoutSteps } from './layout-steps.ts';
 // How a table's columns give way when their cells must fit a smaller total than they ask:
 // for a stated table width, or for the spacing gaps a spaced table takes from its width.
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
@@ -28,11 +29,11 @@ function sum(values: readonly number[]): number {
  * If the table grows, its borders can move. Fit once more with the
  * insets for that geometry. Both fits reuse the measured cell contents.
  */
-export function fitWithinSharedGrid(
+export function* fitWithinSharedGrid(
   table: SemanticTableStructure,
   compatibilityMode: number | undefined,
-  fit: (table: SemanticTableStructure) => readonly number[]
-): readonly number[] {
+  fit: (table: SemanticTableStructure) => LayoutSteps<readonly number[]>
+): LayoutSteps<readonly number[]> {
   if (
     table.tableWidth.type !== 'dxa' ||
     table.sharedGridLinesHold ||
@@ -41,11 +42,11 @@ export function fitWithinSharedGrid(
     !hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules') ||
     !table.rows.some((row) => row.cells.some((cell) => cell.centeredSideRules))
   )
-    return fit(table);
-  const widths = fit({ ...table, sharedGridLinesHold: true });
+    return yield* fit(table);
+  const widths = yield* fit({ ...table, sharedGridLinesHold: true });
   return widths === table.columnWidthsPt || sum(widths) <= sum(table.columnWidthsPt) + EPSILON_PT
     ? widths
-    : fit(table);
+    : yield* fit(table);
 }
 
 /**

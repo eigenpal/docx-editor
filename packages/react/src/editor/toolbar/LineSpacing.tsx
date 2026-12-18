@@ -1,3 +1,4 @@
+import { withToolbarInput } from '@docx-editor.dev/core/editor';
 // The line-spacing dropdown: the standard control, which is a line-spacing menu AND the
 // paragraph space-before/after commands under one caret.
 //
@@ -80,8 +81,9 @@ function ToolbarLineSpacingImpl({ className, hidden }: ToolbarSlotPartProps) {
     (row: LineSpacingMenuRow) => {
       setOpen(false);
       // The selected row has no command: it already holds (see `LineSpacingMenuRow`).
-      if (!editor || !row.command) return;
-      if (editor.can(row.command).ok) editor.exec(row.command);
+      const { command } = row;
+      if (!editor || !command) return;
+      if (editor.can(command).ok) withToolbarInput(editor, () => editor.exec(command));
     },
     [editor]
   );
@@ -91,7 +93,7 @@ function ToolbarLineSpacingImpl({ className, hidden }: ToolbarSlotPartProps) {
       setOpen(false);
       if (!editor) return;
       const command = { type: 'setParagraphSpacing' as const, [field]: points };
-      if (editor.can(command).ok) editor.exec(command);
+      if (editor.can(command).ok) withToolbarInput(editor, () => editor.exec(command));
     },
     [editor]
   );

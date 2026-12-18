@@ -1,4 +1,7 @@
-import { fragmentParagraphs } from '../layout/line-segments.ts';
+import { fragmentParagraphs, lineSegments, segmentOverlap } from '../layout/line-segments.ts';
+import { documentOrder, documentOrderIndex } from '../layout/document-order.ts';
+import { pagesHoldingRange } from '../layout/selection-rects.ts';
+import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import { pageMayNameParagraph } from '../layout/story-fragments.ts';
 import { tableFormattingMembers } from '../layout/table-fragment-facts.ts';
 import type {
@@ -6,6 +9,7 @@ import type {
   PageRecord,
   ParagraphFragmentRecord,
   SemanticLayout,
+  StyleSpanRecord,
 } from '../layout/semantic-records.ts';
 
 // Formatting reads, per paragraph, from the first fragment that draws it.
@@ -273,4 +277,113 @@ export function paragraphFormattingEntry(
     entry = ready();
   }
   return entry ?? state.entries.get(id);
+}
+
+// A toolbar read and the command that follows it share the same
+// fragments. Keep only the most recent long selection per page set.
+// Check exclusions on every read. They belong to the editing context.
+const longSelections = new WeakMap<
+  readonly PageRecord[],
+  {
+    first: number;
+    last: number;
+    start: number;
+    end: number;
+    order: readonly string[];
+    fragments: ParagraphFragmentRecord[];
+    spans: StyleSpanRecord[];
+    inTable: boolean;
+  }
+>();
+
+// A long selection needs both w:pPr (CT_PPr, ECMA-376 Part 1 §17.3.1.26) and
+// w:rPr (CT_RPr, §17.3.2.28). Read both during one body walk. Building
+// separate complete indexes for these one-time reads costs more than
+// collecting the values. Keep the usual path for protected paragraphs.
+export function bodyFormatting(
+  layout: SemanticLayout,
+  selection: SemanticSelection,
+  order?: readonly string[],
+  readOnly?: (id: string) => boolean
+) {
+  if (!order || order.length < SPARSE_READS || order !== documentOrder(layout)) return null;
+  const { anchor, head } = selection;
+  const index = documentOrderIndex(layout);
+  const a = index.get(anchor.paragraphId),
+    b = index.get(head.paragraphId);
+  if (a === undefined || b === undefined || Math.abs(a - b) + 1 < SPARSE_READS) return null;
+  const [from, to] = a < b ? [anchor, head] : [head, anchor];
+  const first = Math.min(a, b),
+    last = Math.max(a, b);
+  const all = first === 0 && last === order.length - 1;
+  const known = longSelections.get(layout.pages);
+  if (
+    known &&
+    known.first === first &&
+    known.last === last &&
+    known.start === from.offset &&
+    known.end === to.offset
+  )
+    return readOnly && known.order.some(readOnly) ? null : known;
+  const selected = all ? order : order.slice(first, last + 1);
+  if (readOnly && selected.some(readOnly)) return null;
+  const fragments: ParagraphFragmentRecord[] = [];
+  const spans: StyleSpanRecord[] = [];
+  let inTable = false;
+  let found = 0;
+  const visit = (fragment: ParagraphFragmentRecord, table: boolean) => {
+    const ids = fragmentParagraphs(fragment);
+    let touches = false;
+    for (const id of ids) {
+      const i = index.get(id);
+      if (i === undefined || i < first || i > last) continue;
+      touches = true;
+      if (!fragments[i - first]) {
+        fragments[i - first] = fragment;
+        found++;
+      }
+    }
+    if (!touches) return;
+    inTable ||= table;
+    // Every ordinary text span of an interior paragraph is covered. Avoid
+    // constructing per-line segments for it. Merges, field fragments and
+    // zero-width spans keep the same overlap test as a short selection.
+    const interior = ids.length === 1 && ids[0] !== from.paragraphId && ids[0] !== to.paragraphId;
+    for (const line of fragment.lines) {
+      if (
+        interior &&
+        line.spans.every(
+          (span) =>
+            !span.unsupported &&
+            span.range.end > span.range.start &&
+            span.range.start < line.range.end
+        )
+      ) {
+        for (const span of line.spans) spans.push(span);
+        continue;
+      }
+      for (const segment of lineSegments(line)) {
+        const overlap = segmentOverlap(layout, segment, from, to, index);
+        if (!overlap) continue;
+        for (const span of segment.spans) {
+          if (span.range.end > overlap.start && span.range.start < overlap.end) spans.push(span);
+        }
+      }
+    }
+  };
+  const pages = all ? layout.pages : pagesHoldingRange(layout, from, to, index);
+  for (const page of pages) eachParagraphFragment([page.fragments], visit);
+  if (found !== selected.length) return null;
+  const result = {
+    first,
+    last,
+    start: from.offset,
+    end: to.offset,
+    order: selected,
+    fragments,
+    spans,
+    inTable,
+  };
+  longSelections.set(layout.pages, result);
+  return result;
 }

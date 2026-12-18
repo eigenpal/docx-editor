@@ -1,3 +1,5 @@
+import { warmRenderedFontSubtrees } from '../store/package/rendered-fonts.ts';
+import { composeFontSubtrees } from '../store/package/subtree-memo-policy.ts';
 import { numberingFontInputs } from './numbering-font-inputs.ts';
 import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
 import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
@@ -12,9 +14,18 @@ import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import { collectDocumentFonts } from '../binding/document-catalog.ts';
 import { PROGRESSIVE_OPEN_FIRST_BLOCKS } from './surface-progressive-open.ts';
 import {
+  numberingFontSteps,
   symbolFieldFontFamilies,
   usedNumberingFontFamilies,
 } from '../layout/synthesized-font-families.ts';
+
+interface NumberingFonts {
+  numberingInputs: readonly string[];
+  numberingFamilies: readonly string[];
+  numberingRoot: OoxmlElement | null;
+  stylesRoot: OoxmlElement | null;
+  theme: ThemeFonts;
+}
 
 const cache = new WeakMap<
   TreeDocxSessionView,
@@ -22,11 +33,7 @@ const cache = new WeakMap<
     eastAsianFonts: ReturnType<typeof createEastAsianLanguageFontScanner>;
     revision: number;
     families: readonly string[];
-    numberingInputs: readonly string[];
-    numberingFamilies: readonly string[];
-    numberingRoot: OoxmlElement | null;
-    stylesRoot: OoxmlElement | null;
-    theme: ThemeFonts;
+    numbering: readonly NumberingFonts[];
   }
 >();
 
@@ -51,7 +58,9 @@ export function warmResolverGlyphFontFamilies(
   session: TreeDocxSessionView,
   blocks: readonly OoxmlElement[]
 ): void {
-  scannerOf(session)(blocks, session.stylesRoot(), session.documentThemeFonts());
+  const theme = session.documentThemeFonts();
+  scannerOf(session)(blocks, session.stylesRoot(), theme);
+  warmRenderedFontSubtrees(blocks, theme, 1);
   symbolFieldFontFamilies(blocks);
   numberingFontInputs(blocks);
 }
@@ -66,15 +75,11 @@ export function warmResolverGlyphFontTableRows(
   from: number,
   to: number
 ): number {
-  const rows = scannerOf(session).warmTableRows(
-    table,
-    from,
-    to,
-    session.stylesRoot(),
-    session.documentThemeFonts()
-  );
+  const theme = session.documentThemeFonts();
+  const rows = scannerOf(session).warmTableRows(table, from, to, session.stylesRoot(), theme);
   // These two read every child with one scope, so a row can stand in for its table.
   const children = (table.children as readonly OoxmlElement[]).slice(from, to);
+  if (composeFontSubtrees(table, 1)) warmRenderedFontSubtrees(children, theme, 2);
   symbolFieldFontFamilies(children);
   numberingFontInputs(children);
   return Math.max(rows, table.children.length);
@@ -293,6 +298,34 @@ export function declaredFontFamilies(
   return collectDocumentFonts(roots, session.documentThemeFonts());
 }
 
+// Typing can replace the part root before the first font read. Keep one
+// prepared scan per session and check every marker input before reuse.
+const preparedNumbering = new WeakMap<TreeDocxSessionView, NumberingFonts>();
+
+// Both w:numPr (CT_NumPr, ECMA-376 §17.3.1.19) and the paragraph
+// mark's w:rPr (CT_ParaRPr, §17.3.1.29) can change the marker face. Resolve
+// the counters in slices before the font reader needs them on screen.
+export function* prepareNumberingFonts(
+  session: TreeDocxSessionView,
+  part: import('../store/package/ooxml-tree.ts').OoxmlPart
+) {
+  const roots = session
+    .storyParts()
+    .map((story) => (story.name === part.name ? part.root : story.root));
+  const numberingRoot = session.numberingRoot();
+  const stylesRoot = session.stylesRoot();
+  const theme = session.documentThemeFonts();
+  const numberingInputs = numberingFontInputs(roots);
+  const numberingFamilies = yield* numberingFontSteps(roots, numberingRoot, stylesRoot, theme);
+  preparedNumbering.set(session, {
+    numberingInputs,
+    numberingRoot,
+    stylesRoot,
+    theme,
+    numberingFamilies,
+  });
+}
+
 const prefixCache = new WeakMap<
   TreeDocxSessionView,
   {
@@ -331,31 +364,46 @@ export function resolverGlyphFontFamilies(
   const numberingRoot = session.numberingRoot();
   const theme = session.documentThemeFonts();
   const numberingInputs = numberingFontInputs(roots);
-  const numberingUnchanged =
-    cached &&
-    cached.stylesRoot === stylesRoot &&
-    cached.numberingRoot === numberingRoot &&
-    cached.theme === theme &&
-    cached.numberingInputs.length === numberingInputs.length &&
-    cached.numberingInputs.every((input, index) => input === numberingInputs[index]);
-  const numberingFamilies = numberingUnchanged
-    ? cached.numberingFamilies
-    : usedNumberingFontFamilies(roots, numberingRoot, stylesRoot, theme);
+  // Keep the last two sets of w:numPr (CT_NumPr, ECMA-376 §17.3.1.19) inputs.
+  // Undo can restore thousands of list items without resolving every marker again.
+  const [current, previous] = cached?.numbering ?? [];
+  const matches = (entry: NumberingFonts | undefined) =>
+    entry &&
+    entry.stylesRoot === stylesRoot &&
+    entry.numberingRoot === numberingRoot &&
+    entry.theme === theme &&
+    entry.numberingInputs.length === numberingInputs.length &&
+    entry.numberingInputs.every((input, index) => input === numberingInputs[index]);
+  const prepared = preparedNumbering.get(session);
+  const numbering = (matches(current)
+    ? current
+    : matches(previous)
+      ? previous
+      : matches(prepared)
+        ? prepared
+        : null) ?? {
+    numberingInputs,
+    stylesRoot,
+    numberingRoot,
+    theme,
+    numberingFamilies: usedNumberingFontFamilies(roots, numberingRoot, stylesRoot, theme),
+  };
   const families = [
     ...session.symbolFontFamilies(),
     ...eastAsianFonts(roots, stylesRoot, theme),
     ...symbolFieldFontFamilies(roots),
-    ...numberingFamilies,
+    ...numbering.numberingFamilies,
   ];
   cache.set(session, {
     eastAsianFonts,
     revision,
     families,
-    numberingInputs,
-    numberingFamilies,
-    numberingRoot,
-    stylesRoot,
-    theme,
+    numbering:
+      current === numbering && cached
+        ? cached.numbering
+        : current
+          ? [numbering, current]
+          : [numbering],
   });
   return families;
 }

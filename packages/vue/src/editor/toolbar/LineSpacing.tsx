@@ -1,3 +1,4 @@
+import { withToolbarInput } from '@docx-editor.dev/core/editor';
 import { defineComponent, ref } from 'vue';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
@@ -69,15 +70,18 @@ export const ToolbarLineSpacing = defineComponent({
     const applyRow = (row: LineSpacingMenuRow) => {
       open.value = false;
       // The selected row has no command: it already holds (see `LineSpacingMenuRow`).
-      if (!editorRef.value || !row.command) return;
-      if (editorRef.value.can(row.command).ok) editorRef.value.exec(row.command);
+      const editor = editorRef.value;
+      const { command } = row;
+      if (!editor || !command) return;
+      if (editor.can(command).ok) withToolbarInput(editor, () => editor.exec(command));
     };
 
     const applySpace = (field: 'beforePt' | 'afterPt', points: number | null) => {
       open.value = false;
-      if (!editorRef.value) return;
+      const editor = editorRef.value;
+      if (!editor) return;
       const cmd = { type: 'setParagraphSpacing' as const, [field]: points };
-      if (editorRef.value!.can(cmd).ok) editorRef.value!.exec(cmd);
+      if (editor.can(cmd).ok) withToolbarInput(editor, () => editor.exec(cmd));
     };
 
     return () => {

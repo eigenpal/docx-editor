@@ -4,7 +4,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, validateOoxmlPart, type OoxmlPart } from '../package/ooxml-tree.ts';
 import { serializeOoxmlPart } from '../package/ooxml-serialize.ts';
-import { listBookmarks } from '../package/bookmark-list.ts';
+import { withFieldResultsMode } from '../package/field-result-mode.ts';
+import { listBookmarkPairs, listBookmarks } from '../package/bookmark-list.ts';
 import { bookmarkNameProblem, isHiddenBookmarkName } from '../package/bookmark-names.ts';
 import { applyTreeOp, type TreeDocOp } from '../store/tree-ops.ts';
 import { TreeDocumentStore } from '../store/tree-store.ts';
@@ -342,6 +343,36 @@ function listParagraphIds(part: OoxmlPart): string[] {
   walk(part.root);
   return ids;
 }
+
+test('bookmark previews reuse an unchanged table and resolve both edges in each field mode', () => {
+  // w:fldSimple (CT_SimpleField, ECMA-376 Part 1 §17.16.19) ends the last cell.
+  const part = load(
+    '<w:p><w:r><w:t>Before</w:t></w:r></w:p>' +
+      '<w:bookmarkStart w:id="1" w:name="Table"/>' +
+      '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>First</w:t></w:r></w:p></w:tc>' +
+      '<w:tc><w:p><w:fldSimple w:instr="FILENAME"><w:r><w:t>draft</w:t></w:r></w:fldSimple></w:p></w:tc></w:tr></w:tbl>' +
+      '<w:bookmarkEnd w:id="1"/>'
+  );
+  const [before, first, last] = listParagraphIds(part);
+  const pairs = listBookmarkPairs(part);
+  expect(pairs[0]).toMatchObject({
+    start: { paragraphId: first, offset: 0 },
+    end: { paragraphId: last, offset: 1 },
+  });
+  const editable = withFieldResultsMode('editable', () => listBookmarkPairs(part));
+  expect(editable[0]?.end).toEqual({ paragraphId: last!, offset: 5 });
+  expect(listBookmarkPairs(part)).toBe(pairs);
+  const changed = apply(part, { op: 'insertText', paragraphId: before!, offset: 1, text: 'X' });
+  expect(listBookmarkPairs(changed)).toEqual(pairs);
+  const marked = apply(changed, {
+    op: 'insertBookmark',
+    name: 'Cell',
+    start: { paragraphId: first!, offset: 1 },
+    end: { paragraphId: first!, offset: 3 },
+  });
+  expect(listBookmarks(marked).map((item) => item.name)).toEqual(['Table', 'Cell']);
+  expect(listBookmarkPairs(part)).toBe(pairs);
+});
 
 for (const target of [0, 1]) {
   test(`enclosed bookmark deletion keeps the other duplicate pair when deleting pair ${target}`, () => {

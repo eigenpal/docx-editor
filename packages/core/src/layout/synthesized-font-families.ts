@@ -1,3 +1,4 @@
+import { drainLayoutSteps } from './layout-steps.ts';
 import { FIELD, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { createFontFamilyTreeCache } from './font-family-tree-cache.ts';
 // Font needs synthesized by layout, shared by editor and export resolution.
@@ -11,7 +12,7 @@ import { validFontFamily } from '../store/package/run-defaults.ts';
 import { collectFlowBlocks } from '../store/package/content-control-walk.ts';
 import { buildNumberingIndex } from './numbering-index.ts';
 import { buildStyleCascadeTable } from './style-cascade.ts';
-import { resolveStoryListItems, type ResolvedListItem } from './list-resolve.ts';
+import { storyListItemSteps, type ResolvedListItem } from './list-resolve.ts';
 import { markerComplexStyle } from './list-marker-complex-face.ts';
 import { hostedTextboxContents, textboxStoryListItems } from './textbox-story-layout.ts';
 import { parseSymbolInstruction } from './field-symbol.ts';
@@ -157,6 +158,18 @@ export function usedNumberingFontFamilies(
   storyRoots: readonly OoxmlElement[],
   numberingRoot: OoxmlElement | null,
   stylesRoot: OoxmlElement | null,
+  theme: Parameters<typeof numberingFontSteps>[3],
+  noteText?: (text: string) => void
+): readonly string[] {
+  return drainLayoutSteps(
+    numberingFontSteps(storyRoots, numberingRoot, stylesRoot, theme, noteText)
+  );
+}
+
+export function* numberingFontSteps(
+  storyRoots: readonly OoxmlElement[],
+  numberingRoot: OoxmlElement | null,
+  stylesRoot: OoxmlElement | null,
   theme: {
     readonly major: string | null;
     readonly minor: string | null;
@@ -164,7 +177,7 @@ export function usedNumberingFontFamilies(
     readonly minorEastAsia: string | null;
   },
   noteText?: (text: string) => void
-): readonly string[] {
+): Generator<void, readonly string[]> {
   if (!numberingRoot) return [];
   const numbering = buildNumberingIndex(numberingRoot);
   const styles = buildStyleCascadeTable(stylesRoot, theme);
@@ -208,7 +221,7 @@ export function usedNumberingFontFamilies(
           }
         }
       };
-      noteItems(resolveStoryListItems(blocks, numbering, styles, ASSUME_AVAILABLE));
+      noteItems(yield* storyListItemSteps(blocks, numbering, styles, ASSUME_AVAILABLE));
       for (const block of blocks) {
         const hosted = hostedTextboxContents(block);
         for (const content of hosted.contents) {

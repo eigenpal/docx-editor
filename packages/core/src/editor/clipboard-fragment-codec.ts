@@ -139,3 +139,16 @@ export function cutIdFromHtml(html: string): string | null {
   const value = attributeValueIn(html, CUT_ATTRIBUTE);
   return value !== null && CUT_ID.test(value) ? value : null;
 }
+
+// Browsers can rewrite the surrounding HTML on the clipboard. The local
+// fragment itself must still match the exact bytes that the editor wrote.
+export function sameClipboardFragment(a: string, b: string): boolean {
+  if (a.length > MAX_ATTRIBUTE_SCAN_CHARS || b.length > MAX_ATTRIBUTE_SCAN_CHARS) return false;
+  const encoded = attributeValueIn(a, FRAGMENT_ATTRIBUTE);
+  return (
+    !!encoded &&
+    encoded === attributeValueIn(b, FRAGMENT_ATTRIBUTE) &&
+    attributeValueIn(a, END_ATTRIBUTE) === attributeValueIn(b, END_ATTRIBUTE) &&
+    attributeValueIn(a, ROWS_ATTRIBUTE) === attributeValueIn(b, ROWS_ATTRIBUTE)
+  );
+}

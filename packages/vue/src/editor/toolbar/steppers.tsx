@@ -1,3 +1,4 @@
+import { withToolbarInput } from '@docx-editor.dev/core/editor';
 import { usePickerKeyboard } from './usePickerKeyboard';
 import { defineComponent, ref, watch } from 'vue';
 import { useStableDocxId } from '../../lib/stable-id';
@@ -112,7 +113,7 @@ export const ToolbarFontSize = defineComponent({
       const editor = editorRef.value;
       if (!editor) return;
       const cmd = commandForSlotValue('font.size', halfPoints);
-      if (cmd && editor.can(cmd).ok) editor.exec(cmd);
+      if (cmd && editor.can(cmd).ok) withToolbarInput(editor, () => editor.exec(cmd));
     };
 
     const apply = (points: number) => {
@@ -126,7 +127,7 @@ export const ToolbarFontSize = defineComponent({
       const cmd = {
         type: direction === 'increase' ? 'increaseFontSize' : 'decreaseFontSize',
       } as const;
-      if (editor.can(cmd).ok) editor.exec(cmd);
+      if (editor.can(cmd).ok) withToolbarInput(editor, () => editor.exec(cmd));
     };
 
     const dismiss = (refocus: boolean) => {

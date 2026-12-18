@@ -11,6 +11,7 @@ import {
 } from '../package/ooxml-tree.ts';
 import { readOoxmlPackage } from '../package/ooxml-package.ts';
 import { readEditableTableTopology } from '../store/tree-op-table-topology.ts';
+import { buildCellGridSlots, buildRowGridSlots, rowGrid } from '../store/tree-op-table-vmerge.ts';
 import { cachedUniqueNode, findNode, insertChildren } from '../package/ooxml-edit.ts';
 import { applyTreeOp } from '../store/tree-ops.ts';
 import { withRepeated } from './repeated-node-support.ts';
@@ -191,6 +192,28 @@ describe('readEditableTableTopology', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.topology.hasMerge).toBe(true);
+  });
+
+  test('cell placement and command checks share the authored row without caching a filtered grid', () => {
+    const part = load(
+      '<w:tbl><w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>' +
+        '<w:tc><w:tcPr><w:gridSpan w:val="2"/><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc>' +
+        '<w:tc><w:tcPr><w:hMerge/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>'
+    );
+    const result = readEditableTableTopology(part.root, firstTable(part).id, limits);
+    if (!result.ok) throw Error(result.reason);
+    const { row, cells } = result.topology.rows[0]!;
+    const grid = rowGrid(row);
+    expect(grid.hasMerge).toBe(true);
+    expect(grid.hasLegacyHorizontalMerge).toBe(true);
+    expect(grid.slots).toEqual([
+      { startCol: 1, span: 2, vMergeKind: 'restart' },
+      { startCol: 3, span: 1, vMergeKind: 'none' },
+    ]);
+    expect(buildCellGridSlots(row, cells.slice(1))).toEqual([
+      { startCol: 1, span: 1, vMergeKind: 'none' },
+    ]);
+    expect(buildRowGridSlots(row)).toBe(grid.slots);
   });
 
   test('detects hMerge as horizontal merge from WML only', () => {

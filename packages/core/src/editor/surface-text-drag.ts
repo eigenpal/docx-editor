@@ -89,11 +89,17 @@ export function createTextDrag(host: TextDragHost) {
    * Take a primary press, when it lands inside a text selection of a writable document. The
    * caller has prevented the press's default and focused the pages.
    */
-  function begin(event: PointerEvent, hit: SemanticHit): boolean {
+  function begin(
+    event: PointerEvent,
+    hit: SemanticHit,
+    layout?: ReturnType<PaginatedSurface['layout']>
+  ): boolean {
     if (event.button !== 0 || event.pointerType === 'touch' || event.shiftKey) return false;
     if (!host.writable() || surface.state().formatPainter.mode !== 'off') return false;
     if (!hit.onGlyphs || !insideSelection(hit.position)) return false;
-    if (placeholderAtHit(surface.layout(), hit)) return false;
+    // Test the same painted layout that supplied the hit. A new read can
+    // finish an unrelated format before this press becomes a drag.
+    if (placeholderAtHit(layout ?? surface.layout(), hit)) return false;
     cancel();
     const startX = event.clientX;
     const startY = event.clientY;

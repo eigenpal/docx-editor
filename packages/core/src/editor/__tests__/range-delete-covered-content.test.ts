@@ -18,6 +18,8 @@ import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { stubReviewModule } from './review-test-module.ts';
 import { fragmentCoverageOf } from '../surface-selection-ops.ts';
 import { docx } from './paginated-surface-fixtures.ts';
+import { formattingAt } from '../surface-formatting.ts';
+import { documentOrder } from '../../layout/document-order.ts';
 
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const para = (inner: string, style?: string) =>
@@ -70,7 +72,80 @@ function mount(body: string, author?: string) {
 
 const bodyXml = (editor: DocxEditorInstance) => serializeOoxmlPart(editor.surface!.session.part());
 
+test('long forward and backward selections read only the formatting inside their endpoints', () => {
+  const normal = para(run('Text'));
+  const bold = para('<w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r>');
+  const { surface } = mount(bold + normal.repeat(44) + MERGED_TABLE + normal.repeat(45) + bold);
+  const layout = surface.layout();
+  const order = documentOrder(layout);
+  for (const [first, last] of [
+    [1, 44],
+    [2, order.length - 3],
+    [order.length - 45, order.length - 2],
+  ] as const) {
+    const from = { paragraphId: order[first]!, offset: 1 };
+    const to = { paragraphId: order[last]!, offset: 2 };
+    for (const selection of [
+      { anchor: from, head: to },
+      { anchor: to, head: from },
+    ]) {
+      for (const readOnly of [undefined, (id: string) => id === from.paragraphId]) {
+        const read = (ids: readonly string[]) =>
+          formattingAt(
+            layout,
+            selection,
+            undefined,
+            undefined,
+            undefined,
+            ids,
+            undefined,
+            true,
+            undefined,
+            readOnly
+          );
+        expect(read(order)).toEqual(read(order.slice()));
+      }
+    }
+  }
+});
+
 describe('Select All, then Delete', () => {
+  test('removes bookmarks ending between paragraphs and keeps the final mark through undo and redo', () => {
+    const rows = Array.from(
+      { length: 40 },
+      (_, i) => `<w:tr>${cell(run('Cell ' + i))}</w:tr>`
+    ).join('');
+    const table = '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' + rows + '</w:tbl>';
+    const marked = (i: number) =>
+      para(`<w:bookmarkStart w:id="${i}" w:name="target${i}"/>` + run('Text ' + i)) +
+      `<w:bookmarkEnd w:id="${i}"/>`;
+    const { editor, surface } = mount(
+      marked(1) + table + marked(2) + '<w:p><w:pPr><w:jc w:val="center"/></w:pPr></w:p><w:sectPr/>'
+    );
+    const before = bodyXml(editor);
+    const original = surface.session.paragraphIds();
+    surface.selectAll();
+    const selected = surface.state().selection;
+    const layout = surface.layout();
+    const order = documentOrder(layout);
+    const read = (ids: string[]) =>
+      formattingAt(layout, selected, undefined, undefined, undefined, ids);
+    expect(read(order)).toEqual(read(order.slice()));
+    surface.deleteBackward();
+    expect(surface.state().lastRejection).toBeNull();
+    expect(surface.session.paragraphIds()).toEqual([original.at(-1)!]);
+    expect(bodyXml(editor)).not.toContain('bookmark');
+    expect(bodyXml(editor)).toContain('center');
+    expect(bodyXml(editor)).toContain('sectPr');
+    for (let turn = 0; turn < 2; turn++) {
+      surface.undo();
+      expect(bodyXml(editor)).toBe(before);
+      expect(surface.state().selection).toEqual(selected);
+      surface.redo();
+      expect(surface.session.paragraphIds()).toEqual([original.at(-1)!]);
+      expect(surface.session.bodyText()).toBe('');
+    }
+  });
   test('removes a table of contents control with the rest of the document', () => {
     const { editor, surface } = mount(para(run('Before')) + TOC_CONTROL + para(run('After')));
     const before = bodyXml(editor);

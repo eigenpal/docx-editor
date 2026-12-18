@@ -137,10 +137,32 @@ function bodyOrder(layout: SemanticLayout): BodyOrder {
       order.push(paragraphId);
     }
   }
+  orderIndexes.set(order, index);
   const body = { order, index };
   documentOrderCache.set(layout, body);
   lastOrder = { pages: weakRefOf(layout.pages), orders, body };
   return body;
+}
+
+// Reuse the body index for w:p (CT_P, ECMA-376 Part 1 §17.3.1.22).
+// Other immutable story orders get their own positions on first use.
+const orderIndexes = new WeakMap<readonly string[], Map<string, number>>();
+
+export function indexPositions(order: readonly string[]): ReadonlyMap<string, number> {
+  let index = orderIndexes.get(order);
+  if (!index) {
+    index = new Map();
+    order.forEach((id, at) => {
+      if (!index!.has(id)) index!.set(id, at);
+    });
+    orderIndexes.set(order, index);
+  }
+  return index;
+}
+
+/** The same result as indexOf, shared by every reader of this immutable order. */
+export function paragraphIndexIn(order: readonly string[], id: string): number {
+  return order.length <= 1 ? order.indexOf(id) : (indexPositions(order).get(id) ?? -1);
 }
 
 /** Paragraph ids in document order, deduplicated across fragments. */

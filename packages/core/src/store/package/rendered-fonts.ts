@@ -1,10 +1,7 @@
 // Which font families the document's RENDERED text resolves to.
 //
-// `collectDocumentFonts` answers what the document DECLARES — every `w:rFonts` anywhere,
-// including styles no paragraph references. That is what a font picker wants and exactly
-// what a substitution notice must not use: files carry latent styles (`BalloonText` names
-// Segoe UI in nearly every file) into documents that never render a character in them, and
-// a notice built on declarations warns about faces with no glyph behind them.
+// A picker lists every declared face. A substitution notice needs only the faces
+// behind rendered glyphs, so unused styles must not contribute to its answer.
 //
 // This derivation mirrors what layout will actually ask the measurer for. A run renders in
 // ONE Latin family (`run-style.ts`: theme slot ?? `w:ascii` ?? `w:hAnsi`), resolved through
@@ -418,6 +415,15 @@ interface SummaryMemo {
   readonly summary: RenderedFontsSummary;
 }
 const summaryMemos = new WeakMap<OoxmlElement, SummaryMemo>();
+
+/** Spread the w:rFonts (CT_Fonts, §17.3.2.26) scan over the opening's blocks and table rows. */
+export function warmRenderedFontSubtrees(
+  nodes: readonly OoxmlNode[],
+  theme: DocumentThemeFonts,
+  depth: number
+): void {
+  for (const node of nodes) if (isElement(node)) summaryOf(node, theme, depth);
+}
 
 function summaryOf(
   subtree: OoxmlElement,

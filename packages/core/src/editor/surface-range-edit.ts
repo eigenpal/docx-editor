@@ -51,7 +51,8 @@ import { trackedReplacementLanding } from './surface-tracked-ops.ts';
 import { retractsOwnParagraphMark } from '../store/store/tree-op-tracked-marks.ts';
 import { contentControlPropertiesOf } from '../store/package/content-control-nodes.ts';
 import { findContentControl } from '../store/store/tree-op-nodes.ts';
-import { enclosedBookmarkDeletions } from '../store/store/tree-op-bookmarks.ts';
+import { indexPositions } from '../layout/document-order.ts';
+import { enclosedBookmarkDeletionsByIndex } from '../store/store/tree-op-bookmarks.ts';
 import { fieldCodeInsertLanding, type RevisionView } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
@@ -102,6 +103,9 @@ export interface SurfaceRangeEditDeps {
    * plan built from the pre-buffer selection edits beside text the user has already typed.
    */
   flushPendingInputAndLayout(): void;
+  /** A replacement needs every line of a selection made during opening. */
+  settleSelectionLayout?(): void;
+  wholeReplacement?(): RangeDeletionPlan | null;
   /** The author a tracked edit is attributed to, or undefined when the edit lands direct. */
   trackedAuthorOrNone(): string | undefined;
   /** `w:next` lane: whether an offset sits at the end of a paragraph's MODEL text. */
@@ -457,6 +461,11 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
    * deleted vetoes the whole transaction.
    */
   function deleteSelectionPlan(trackedAuthor?: string, removal = false): RangeDeletionPlan {
+    if (!removal && !trackedAuthor && !rangeOverride && !planCells()) {
+      const whole = deps.wholeReplacement?.();
+      if (whole) return { ops: whole.ops, collapseTo: whole.collapseTo };
+    }
+    deps.settleSelectionLayout?.();
     // Every replacing lane reads `replaceAt` from the plan it already holds, so the landing
     // rule cannot be skipped by a lane that never heard of it — that is how tabs, breaks and
     // the PAGE field each kept landing in FRONT of the words a suggestion strikes.
@@ -596,7 +605,12 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     if (from.paragraphId === to.paragraphId) return plan;
     // A pure ancestry read: `partOfNodeId`, never `partFor`, which would retain a story store.
     const part = partOfNodeId(session, from.paragraphId) ?? session.part();
-    const drops = enclosedBookmarkDeletions(part, from, to, deps.paragraphOrder());
+    const drops = enclosedBookmarkDeletionsByIndex(
+      part,
+      from,
+      to,
+      indexPositions(deps.paragraphOrder())
+    );
     return drops.length === 0 ? plan : { ...plan, ops: [...drops, ...plan.ops] };
   }
 

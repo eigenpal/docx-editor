@@ -11,7 +11,6 @@ import { containsClipboardObject } from './clipboard-object-policy.ts';
 
 import {
   WML_NAMESPACE_URI,
-  serializeOoxmlPart,
   type OoxmlElement,
   type OoxmlNode,
   type OoxmlPart,
@@ -23,13 +22,19 @@ import { resolveInternalTarget, validateExternalTarget } from '../package/opc-na
 import type { RelationshipRecord } from '../package/relationships.ts';
 import { escapeXmlAttribute } from '../package/sinks.ts';
 import { resolveNotesPart } from '../package/note-references.ts';
-import { writeZip, strToU8 } from '../package/zip.ts';
+import { serializeOoxmlPartSteps } from '../package/ooxml-serialize-steps.ts';
+import { writeZipSteps, strToU8 } from '../package/zip.ts';
 import { applyTreeOp } from './tree-op-apply.ts';
 import { explicitDocDefaults } from '../package/application-doc-defaults.ts';
 import { paragraphLength } from './tree-op-segments.ts';
 import { wholeProtectedControlsIn } from './tree-op-inline-control-spans.ts';
 import { removeControlNode } from './tree-op-content-controls.ts';
-import { findNode } from '../package/ooxml-edit.ts';
+import {
+  cachedUniqueNode,
+  carryIndexToHistoryRoot,
+  findNode,
+  parentNodeOf,
+} from '../package/ooxml-edit.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
 import {
@@ -131,11 +136,17 @@ function paragraphIdsUnder(node: OoxmlNode, out: string[] = []): string[] {
   return out;
 }
 
-function findParagraph(node: OoxmlNode, id: string): OoxmlElement | null {
+function findParagraph(root: OoxmlElement, id: string): OoxmlElement | null {
+  const cached = cachedUniqueNode(root, id);
+  if (cached !== undefined) return cached?.kind === 'paragraph' ? cached : null;
+  return scanParagraph(root, id);
+}
+
+function scanParagraph(node: OoxmlNode, id: string): OoxmlElement | null {
   if (node.kind === 'textValue') return null;
   if (node.kind === 'paragraph' && node.id === id) return node;
   for (const child of node.children) {
-    const found = findParagraph(child, id);
+    const found = scanParagraph(child, id);
     if (found) return found;
   }
   return null;
@@ -222,6 +233,22 @@ interface CollectContext {
   readonly inRange: ReadonlySet<string>;
   readonly covered: ReadonlySet<string>;
   readonly fullBlocks: ReadonlySet<string>;
+  readonly ancestors?: ReadonlySet<string>;
+}
+
+// A partial w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) can contribute
+// only if it holds a selected w:p (CT_P, §17.3.1.22). Use the existing
+// unique-id index for short copies. Headless callers need no extra index.
+function copyAncestors(part: OoxmlPart, ids: readonly string[]): Set<string> | undefined {
+  if (ids.length > 256 || !cachedUniqueNode(part.root, ids[0]!)) return;
+  const ancestors = new Set<string>();
+  for (const id of ids) {
+    for (let node = parentNodeOf(part, id); node; node = parentNodeOf(part, node.id)) {
+      if (ancestors.has(node.id)) break;
+      ancestors.add(node.id);
+    }
+  }
+  return ancestors;
 }
 
 /** The story's block container: `w:body` for a document part, the root itself otherwise. */
@@ -252,6 +279,7 @@ function collectBlocks(
       out.push(child);
       continue;
     }
+    if (ctx.ancestors && !ctx.ancestors.has(child.id)) continue;
     if (child.kind === 'table') {
       partialTableBlocks(child, ctx, out);
       continue;
@@ -288,18 +316,15 @@ function stripExcluded(node: OoxmlNode): OoxmlNode | null {
   }
   if (isCommentReferenceRun(node)) return null;
   if (isWmlElement(node, 'sectPr')) return null;
-  let changed = false;
-  const children: OoxmlNode[] = [];
-  for (const child of node.children) {
+  // Most rows travel unchanged. Allocate children only at the first difference.
+  let children: OoxmlNode[] | undefined;
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]!;
     const kept = stripExcluded(child);
-    if (kept === null) {
-      changed = true;
-      continue;
-    }
-    if (kept !== child) changed = true;
-    children.push(kept);
+    if (kept !== child) children ??= node.children.slice(0, index);
+    if (children && kept !== null) children.push(kept);
   }
-  return changed ? withChildren(node, children) : node;
+  return children ? withChildren(node, children) : node;
 }
 
 // ---------------------------------------------------------------------------
@@ -347,12 +372,28 @@ export function extractFragmentPackage(
  * blocks, find the note bodies, and refuse an object. A large copy runs this half in the copy
  * event and {@link finishFragmentExtraction} later.
  */
+export function completeClipboardSteps<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+type Preparation =
+  | { readonly ok: true; readonly fragment: PreparedFragment }
+  | { readonly ok: false; readonly reason: FragmentExtractRejection };
+
 export function prepareFragmentExtraction(
   pkg: OoxmlPackage,
   coverage: FragmentCoverage
-):
-  | { readonly ok: true; readonly fragment: PreparedFragment }
-  | { readonly ok: false; readonly reason: FragmentExtractRejection } {
+): Preparation {
+  return completeClipboardSteps(prepareFragmentSteps(pkg, coverage));
+}
+
+export function* prepareFragmentSteps(
+  pkg: OoxmlPackage,
+  coverage: FragmentCoverage
+): Generator<void, Preparation> {
   const sourcePart = pkg.parts.get(coverage.partName);
   if (!sourcePart) return { ok: false, reason: 'unknown-part' };
   if (coverage.paragraphIds.length === 0) return { ok: false, reason: 'empty-range' };
@@ -380,17 +421,22 @@ export function prepareFragmentExtraction(
   const lastParagraph = findParagraph(part.root, lastId);
   if (!lastParagraph) return { ok: false, reason: 'empty-range' };
   const lastLength = paragraphLength(lastParagraph as never);
-  if (coverage.endOffset < lastLength) {
-    const trimmed = trimEdge(part, lastId, coverage.endOffset, lastLength);
-    if (!trimmed) return { ok: false, reason: 'trim-refused' };
-    part = trimmed;
+  const ancestors = copyAncestors(sourcePart, coverage.paragraphIds);
+  try {
+    if (coverage.endOffset < lastLength) {
+      const trimmed = trimEdge(part, lastId, coverage.endOffset, lastLength);
+      if (!trimmed) return { ok: false, reason: 'trim-refused' };
+      part = trimmed;
+    }
+    if (coverage.startOffset > 0) {
+      const trimmed = trimEdge(part, firstId, 0, coverage.startOffset);
+      if (!trimmed) return { ok: false, reason: 'trim-refused' };
+      part = trimmed;
+    }
+  } finally {
+    // The preview borrows the id index. Return it before cut or the next keystroke.
+    if (part !== sourcePart) carryIndexToHistoryRoot(part.root, sourcePart.root);
   }
-  if (coverage.startOffset > 0) {
-    const trimmed = trimEdge(part, firstId, 0, coverage.startOffset);
-    if (!trimmed) return { ok: false, reason: 'trim-refused' };
-    part = trimmed;
-  }
-
   const container = storyContainerOf(part);
   if (!container) return { ok: false, reason: 'unknown-part' };
 
@@ -398,6 +444,7 @@ export function prepareFragmentExtraction(
     inRange: new Set(coverage.paragraphIds),
     covered: new Set(coverage.coveredParagraphIds),
     fullBlocks: new Set(coverage.fullyCoveredBlockIds),
+    ...(ancestors ? { ancestors } : {}),
   };
   const rawBlocks: OoxmlNode[] = [];
   if (coverage.cellBlock) {
@@ -407,16 +454,18 @@ export function prepareFragmentExtraction(
   if (rawBlocks.length === 0) return { ok: false, reason: 'empty-range' };
   if (rawBlocks.length > MAX_FRAGMENT_BLOCKS) return { ok: false, reason: 'resource-limit' };
 
+  yield;
   // Strip, resolve edge SDTs, balance fields and bookmarks.
-  let blocks = rawBlocks
-    .map((block) => stripExcluded(block))
-    .filter((block): block is OoxmlNode => block !== null)
-    .map((block) => {
-      if (block.kind !== 'paragraph') return block;
-      if (block.id !== firstId && block.id !== lastId) return block;
-      return resolveEdgeInlineSdts(block, preTrimSdtLengths);
-    });
+  let blocks: OoxmlNode[] = [];
+  for (const raw of rawBlocks) {
+    const block = stripExcluded(raw);
+    if (!block) continue;
+    const edge = block.kind === 'paragraph' && (block.id === firstId || block.id === lastId);
+    blocks.push(edge ? resolveEdgeInlineSdts(block, preTrimSdtLengths) : block);
+    yield;
+  }
   blocks = [...balanceFieldsAcrossBlocks(blocks)];
+  yield;
   blocks = [...balanceBookmarks(blocks)];
 
   // Referenced note bodies travel; their styles and rels join the closure. The set
@@ -441,6 +490,7 @@ export function prepareFragmentExtraction(
     }
     return null;
   };
+  yield;
   const referencedNotes = noteReferenceClosure(blocks, noteBodyOf);
   const footnoteIds = referencedNotes.footnote;
   const endnoteIds = referencedNotes.endnote;
@@ -474,6 +524,7 @@ export function prepareFragmentExtraction(
   const endnotes = includedNotes(endnotesPart, 'endnote', endnoteIds);
   const noteBodies: OoxmlNode[] = [...footnotes, ...endnotes];
 
+  yield;
   if (containsClipboardObject(blocks) || containsClipboardObject(noteBodies)) {
     return { ok: false, reason: 'unsupported-content' };
   }
@@ -501,6 +552,13 @@ export function finishFragmentExtraction(
     readonly omitMedia?: boolean;
   }
 ): FragmentExtractResult {
+  return completeClipboardSteps(finishFragmentSteps(fragment, options));
+}
+
+export function* finishFragmentSteps(
+  fragment: PreparedFragment,
+  options?: { readonly omitMedia?: boolean }
+): Generator<void, FragmentExtractResult> {
   const { pkg, coverage, sourcePart, part, footnotesPart, endnotesPart, footnotes, endnotes } =
     fragment;
   let blocks = [...fragment.blocks];
@@ -510,9 +568,11 @@ export function finishFragmentExtraction(
   const closureNodes: OoxmlNode[] = [...blocks, ...noteBodies];
   const styleIds = new Set<string>();
   collectStyleIds(closureNodes, styleIds);
+  yield;
   const stylesIndex = stylesIndexOf(pkg, pkg.mainDocumentPart);
   const numIds = new Set<string>();
   collectNumIds(closureNodes, numIds);
+  yield;
   let styles: OoxmlElement[] = [];
   let numbering = numberingClosure(pkg, pkg.mainDocumentPart, numIds);
   // Styles can reference numbering, while numbering can link back to styles. Close both
@@ -557,7 +617,10 @@ export function finishFragmentExtraction(
   const literalDocDefaults = docDefaults
     ? (literalizeThemeReferences(docDefaults, fonts) as OoxmlElement)
     : null;
-  blocks = blocks.map((block) => literalizeThemeReferences(block, fonts));
+  for (let i = 0; i < blocks.length; i++) {
+    blocks[i] = literalizeThemeReferences(blocks[i]!, fonts);
+    yield;
+  }
   const literalFootnotes = footnotes.map(
     (note) => literalizeThemeReferences(note, fonts) as OoxmlElement
   );
@@ -568,6 +631,7 @@ export function finishFragmentExtraction(
   // Relationship subsets, per owner story.
   const usedDocRels = new Set<string>();
   collectRelationshipIds(blocks, usedDocRels);
+  yield;
   const docRecords = relationshipsOf(pkg, sourcePart.name).filter((record) =>
     usedDocRels.has(record.id)
   );
@@ -677,12 +741,14 @@ export function finishFragmentExtraction(
   // package so the copy path never re-parses its own zip.
   const fragmentParts = new Map<string, OoxmlPart>();
 
-  const addXmlPart = (name: string, contentType: string, root: OoxmlElement): void => {
+  // Use the save path's resumable serializer and compressor. A single
+  // w:tbl (CT_Tbl, §17.4.37) can hold thousands of rows.
+  function* addXmlPart(name: string, contentType: string, root: OoxmlElement): Generator<void> {
     const partValue = syntheticPart(name, contentType, root);
-    entries.set(name.slice(1), strToU8(serializeOoxmlPart(partValue)));
+    entries.set(name.slice(1), yield* serializeOoxmlPartSteps(partValue));
     overrides.push([name, contentType]);
     fragmentParts.set(name, partValue);
-  };
+  }
 
   // A kept record RE-HOMES onto the fragment part that will own its rels part: the
   // source part may live in another folder, and a relative target would then
@@ -727,7 +793,7 @@ export function finishFragmentExtraction(
 
   // document.xml
   const documentRoot = documentRootFor(part, blocks);
-  addXmlPart('/word/document.xml', DOCUMENT_CT, documentRoot);
+  yield* addXmlPart('/word/document.xml', DOCUMENT_CT, documentRoot);
 
   // styles.xml — the closure plus materialized (theme-literal) docDefaults.
   if (literalStyles.length > 0 || literalDocDefaults) {
@@ -735,7 +801,7 @@ export function finishFragmentExtraction(
       ...(literalDocDefaults ? [literalDocDefaults] : []),
       ...literalStyles,
     ]);
-    addXmlPart('/word/styles.xml', STYLES_CT, stylesRoot);
+    yield* addXmlPart('/word/styles.xml', STYLES_CT, stylesRoot);
     addFragmentRel(STYLES_REL, 'styles.xml');
   }
 
@@ -745,13 +811,13 @@ export function finishFragmentExtraction(
       ...numbering.abstracts.map((node) => literalizeThemeReferences(node, fonts) as OoxmlElement),
       ...numbering.nums,
     ]);
-    addXmlPart('/word/numbering.xml', NUMBERING_CT, numberingRoot);
+    yield* addXmlPart('/word/numbering.xml', NUMBERING_CT, numberingRoot);
     addFragmentRel(NUMBERING_REL, 'numbering.xml');
   }
 
   // notes parts
   if (footnotesPart && literalFootnotes.length > 0) {
-    addXmlPart(
+    yield* addXmlPart(
       '/word/footnotes.xml',
       FOOTNOTES_CT,
       withChildren(footnotesPart.root as OoxmlElement, literalFootnotes)
@@ -762,7 +828,7 @@ export function finishFragmentExtraction(
     }
   }
   if (endnotesPart && literalEndnotes.length > 0) {
-    addXmlPart(
+    yield* addXmlPart(
       '/word/endnotes.xml',
       ENDNOTES_CT,
       withChildren(endnotesPart.root as OoxmlElement, literalEndnotes)
@@ -862,7 +928,7 @@ export function finishFragmentExtraction(
   }
   return {
     ok: true,
-    bytes: writeZip(entries),
+    bytes: yield* writeZipSteps(entries),
     // partBytes mirrors the reader exactly: EVERY entry uses its canonical
     // leading-slash name, including [Content_Types].xml and relationship parts.
     // `writeOoxmlPackage(result.package)` emits a zip the reader accepts.

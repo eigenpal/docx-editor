@@ -1354,7 +1354,7 @@ function applyDeleteText(
   if (!fieldsRemoved.ok) return fieldsRemoved;
   let current = fieldsRemoved.part;
   if (!control && current === part && start === 0 && editOptions?.deferValidation) {
-    const kept = clearedRunChildren(part, paragraph, segments, end);
+    const kept = clearedRunChildren(part, paragraph, segments, end, true);
     if (kept) return fromEdit(replaceChildren(part, paragraph.id, kept, editOptions), effect);
   }
 

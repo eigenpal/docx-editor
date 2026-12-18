@@ -1,3 +1,4 @@
+import { withToolbarInput } from '@docx-editor.dev/core/editor';
 import { usePickerKeyboard } from './usePickerKeyboard';
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import type { ReactNode } from 'react';
@@ -79,7 +80,7 @@ export function useFontFamily(): UseFontFamilyResult {
       if (!editor) return;
       const command = commandForSlotValue('font.family', family);
       if (!command) return;
-      if (editor.can(command).ok) editor.exec(command);
+      if (editor.can(command).ok) withToolbarInput(editor, () => editor.exec(command));
     },
     [editor]
   );

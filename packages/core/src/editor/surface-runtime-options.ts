@@ -41,6 +41,7 @@ export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
    * opening ends.
    */
   readonly openingFonts?: {
+    restart?(): void;
     ahead(next: unknown, timeUp: () => boolean, force: boolean): boolean;
     waiting(): Promise<void> | null;
     done(): void;

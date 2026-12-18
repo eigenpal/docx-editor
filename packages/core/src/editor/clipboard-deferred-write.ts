@@ -166,7 +166,7 @@ function startWrite(
     void clipboard.write([item]).then(
       () => {
         settled();
-        if (!copy.cancelled) rememberEditorCopy(view, { text, html: built });
+        if (!copy.cancelled) rememberEditorCopy(view, { text, html: built }, html);
       },
       () => settled()
     );
@@ -187,7 +187,11 @@ function plainHtmlOf(text: string): string {
  * Put `text` on the clipboard of `view` at once, for a copy command whose HTML comes later.
  * The window remembers it when it lands; a refused write forgets the previous copy.
  */
-export function writeClipboardPlainFirst(view: Window, text: string): void {
+export function writeClipboardPlainFirst(
+  view: Window,
+  flavours: Pick<CopyFlavours, 'text' | 'html'>
+): void {
+  const { text } = flavours;
   const clipboard = view.navigator?.clipboard;
   if (!clipboard?.writeText) {
     forgetEditorCopy(view);
@@ -199,8 +203,10 @@ export function writeClipboardPlainFirst(view: Window, text: string): void {
       () => {
         // Remember the text only while its copy is still pending: a newer action, or the
         // write of both flavours, owns the clipboard otherwise.
+        // The pending copy has no HTML. Preserve its window-local identity
+        // for an immediate native Paste, as on a copy or cut event.
         if (copy && pendingCopies.get(view) === copy)
-          rememberEditorCopy(view, { text, html: null });
+          rememberEditorCopy(view, flavours.html ? { text, html: null } : flavours);
       },
       () => forgetEditorCopy(view)
     );
@@ -240,14 +246,15 @@ function nextTask(view: Window): Promise<void> {
 /**
  * The flavours a copy or cut writes. Where `view` can write the HTML later, a large selection
  * answers `pendingHtml` instead of `html` (`clipboard-copy-payload.ts`); elsewhere this is
- * `surface.copyFlavours()`. A newer clipboard action stops the build between its tasks.
+ * a synchronous read that still identifies a local copy. A newer clipboard action stops the build between tasks.
  */
 export function copyFlavoursForClipboard(
   surface: PaginatedSurface,
   view: Window | undefined
 ): CopyFlavours {
   const read = readers.get(surface);
-  if (!read || !view || !canDeferClipboardHtml(view)) return surface.copyFlavours();
+  if (!read) return surface.copyFlavours();
+  if (!view || !canDeferClipboardHtml(view)) return read();
   cancelDeferredClipboardWrite(view);
   const copy: PendingCopy = { cancelled: false };
   pendingCopies.set(view, copy);

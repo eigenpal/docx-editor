@@ -38,12 +38,13 @@ function storiesByRootId(part: OoxmlPart): ReadonlyMap<string, TextboxStoryRoot>
 
 /** The frame scope of the innermost text box in `part` holding `paragraphId`, or null. */
 export function textboxScopeOfParagraph(part: OoxmlPart, paragraphId: string): FrameScope | null {
-  const stories = storiesByRootId(part);
-  if (stories.size === 0 || !findNode(part, paragraphId)) return null;
+  // Only a w:txbxContent ancestor (CT_TxbxContent, §20.4.2.38)
+  // can own this story. Skip the text box scan in body paragraphs and cells.
+  if (!findNode(part, paragraphId)) return null;
   let ancestor = parentNodeOf(part, paragraphId);
   for (let depth = 0; ancestor && depth < MAX_ANCESTORS; depth += 1) {
     const id = ancestor.id;
-    const story = stories.get(id);
+    const story = ancestor.localName === 'txbxContent' && storiesByRootId(part).get(id);
     if (story)
       return {
         kind: 'frame',

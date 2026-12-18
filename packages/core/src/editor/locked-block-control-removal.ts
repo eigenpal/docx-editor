@@ -19,18 +19,8 @@ import {
 } from '../store/package/content-control-nodes.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
+import { coveredBlockParagraphs, coveredBlockPaths } from './range-deletion-coverage.ts';
 import { holdsStoryBlockWithout } from '../store/package/ooxml-story-end-repair.ts';
-
-function paragraphIdsUnder(node: OoxmlNode): string[] {
-  const ids: string[] = [];
-  const walk = (current: OoxmlNode): void => {
-    if (current.kind === 'textValue') return;
-    if (current.kind === 'paragraph') ids.push(current.id);
-    for (const child of current.children) walk(child);
-  };
-  walk(node);
-  return ids;
-}
 
 /** Whether every control inside `control`, itself included, may be removed. */
 function removableWithNested(control: OoxmlNode): boolean {
@@ -51,19 +41,19 @@ function removableWithNested(control: OoxmlNode): boolean {
 export function lockedBlockControlsHeldWhole(
   part: OoxmlPart,
   covered: ReadonlySet<string>,
-  knownIds: ReadonlySet<string>
+  knownIds: Pick<ReadonlySet<string>, 'has'>,
+  paths: ReadonlySet<OoxmlNode> | null = coveredBlockPaths(part, covered).controls
 ): Map<string, readonly string[]> {
   const held = new Map<string, readonly string[]>();
+  if (!paths) return held;
   const walk = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue' || node.kind === 'paragraph') return;
+    if (node.kind === 'textValue' || node.kind === 'paragraph' || !paths.has(node)) return;
     if (node.kind === 'contentControl' && contentControlLevelOf(node) === 'block') {
       const lock = contentControlPropertiesOf(node).lock;
       if (lockForbidsEdit(resolveContentControlLock([lock]))) {
         if (lock !== 'contentLocked') return;
-        const paragraphs = paragraphIdsUnder(node);
-        // Judged on the paragraphs the reader can select, as a removable table is.
-        const known = paragraphs.filter((id) => knownIds.has(id));
-        if (known.length > 0 && known.every((id) => covered.has(id)) && removableWithNested(node)) {
+        const paragraphs = coveredBlockParagraphs(node, covered, knownIds);
+        if (paragraphs && removableWithNested(node)) {
           held.set(node.id, paragraphs);
         }
         return;

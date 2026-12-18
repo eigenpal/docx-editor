@@ -7,6 +7,7 @@ import {
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { holdsWholeWords, spacedLanding, spacedRemoval } from './surface-move-spacing.ts';
+import { displayedReplacement } from './surface-format-positions.ts';
 
 /** Smart cut and paste change ordinary spaces in literal runs (w:t, CT_Text,
  * ECMA-376 Part 1 §17.3.3.31). Fields, controls, and revision boundaries keep exact offsets.
@@ -29,10 +30,9 @@ function literalParagraph(part: OoxmlPart, paragraphId: string): string | null {
 }
 
 export function wordCutRange(surface: PaginatedSurface, copied: string) {
-  const {
-    selection: { anchor, head },
-    cellSelection,
-  } = surface.state();
+  const { selection, cellSelection } = surface.state();
+  const displayed = displayedReplacement(surface);
+  const { anchor, head } = displayed?.caret ?? selection;
   if (
     cellSelection ||
     anchor.paragraphId !== head.paragraphId ||
@@ -40,7 +40,7 @@ export function wordCutRange(surface: PaginatedSurface, copied: string) {
     surface.activeScope().kind !== 'body'
   )
     return null;
-  const text = literalParagraph(surface.session.part(), head.paragraphId);
+  const text = literalParagraph(displayed?.part ?? surface.session.part(), head.paragraphId);
   const start = Math.min(anchor.offset, head.offset);
   const end = Math.max(anchor.offset, head.offset);
   if (

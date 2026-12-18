@@ -97,7 +97,7 @@ import {
   withLayoutDisplayMode,
 } from './layout-pass-publish.ts';
 import { createLeadingBreakGroups } from './leading-break-border-group.ts';
-import { type TableAnchorFrames } from './semantic-table.ts';
+import { prepareLargeTableStructures, type TableAnchorFrames } from './semantic-table.ts';
 import * as tableFloat from './table-float-position.ts';
 import { paragraphOrderForWrap } from './paragraph-document-order.ts';
 import * as tableWrap from './table-float-exclusion.ts';
@@ -214,7 +214,7 @@ import {
   type PageRecord,
   type SemanticLayout,
 } from './semantic-records.ts';
-import { withResolvedListItems, withResolvedListItemsForSession } from './list-resolve.ts';
+import { withResolvedListItems, sessionListItemSteps } from './list-resolve.ts';
 import { withTrackedListNumbers } from './list-number-changes.ts';
 import { listItemToken, markerFlowToken, relabelListMarkers } from './list-marker-reuse.ts';
 import { limitBodyBlocks } from './body-block-limit.ts';
@@ -239,6 +239,7 @@ import { furnitureForSection, layoutMultiSectionDocumentSteps } from './multi-se
 import { hostedStoryFlowDeps, layoutTextboxStory } from './textbox-story-layout.ts';
 import { inlineDrawingFlow } from './inline-textbox-flow.ts';
 import { convergeExclusionLayout } from './exclusion-layout-steps.ts';
+import { withTablePageProgress } from './interim-layout.ts';
 import { withAlignedProgress, withInterimLayout, withRelabeledProgress } from './interim-layout.ts';
 import { layoutWithFurnitureRetry } from './furniture-retry-layout.ts';
 import {
@@ -311,12 +312,14 @@ function* layoutInModeSteps(
   // Clearing w:showingPlcHdr (CT_OnOff, §17.5.2.39) updates that boundary. Only
   // the changed content needs new line breaks. TOC visibility has its own flow keys.
   const controlToken = contentControlContextToken(part);
+  if (blocks.length >= 512) yield;
   const projection = documentProjectionOptions(part, options, displayMode);
   // Full-body list resolve so counters continue across sections and table cells.
   const drawingOptions = withDrawingSourceOrder(projection, part);
+  if (blocks.length >= 512) yield;
   const optionsWithLists = withTrackedListNumbers(
     options.session
-      ? withResolvedListItemsForSession(drawingOptions, allBlocks, options.session)
+      ? yield* sessionListItemSteps(drawingOptions, allBlocks, options.session)
       : withResolvedListItems(drawingOptions, allBlocks),
     drawingOptions,
     { part, displayMode, authorFilter, blocks: allBlocks, session: options.session }
@@ -330,6 +333,7 @@ function* layoutInModeSteps(
   // per-section properties — the pairing `attachNotesToLayout` numbers the note areas with,
   // so field and area agree by construction.
   // Over the whole body, so a field before an opening's cut keeps its later target's value.
+  if (blocks.length >= 512) yield;
   const refFields = resolveBodyRefFields(
     part,
     allBlocks,
@@ -912,29 +916,11 @@ function* layoutBlocksPass(
     });
     return entry;
   };
-  // SECTION PREPASS MEMO. Everything derived below is a pure function of the block list
-  // plus the inputs the memo compares, and on a typing pass in a many-section document
-  // every section but the edited one has an IDENTICAL block list — while rebuilding these
-  // arrays anyway made the prepass, not placement, the floor cost of a keystroke.
-  // `drawingLayoutEpoch` stands in for the per-block drawing tokens (the epoch moves
-  // whenever any drawing projection or resource in the part does); a caller that threads
-  // per-paragraph drawing tokens WITHOUT an epoch keeps the recompute path (null), because
-  // the memo could not see a token move. The inline-drawing context joins the epoch
-  // exactly as it joins every per-block token, so a session that toggles the context
-  // between passes is never served the other context's keys.
-  const drawingEpoch =
-    (options.drawingTokenForParagraph !== undefined || options.drawingLayoutToken !== undefined) &&
-    options.drawingLayoutEpoch === undefined
-      ? null
-      : withDrawingContext(options.drawingLayoutEpoch ?? '', hasInlineDrawingContext);
-  const projectionEpoch =
-    options.projectionTokenForParagraph !== undefined && options.projectionEpoch === undefined
-      ? null
-      : (options.projectionEpoch ?? '');
-  // A bare section mark's shading depends on the next section's break (`marksPageBreak`).
-  const framePolicy =
-    sectionPrep.framePolicy(columns.count, options.disabledParagraphFrameIds) +
-    `|${options.paragraphLineUnitPt ?? '-'}|${options.sectionMarkCollapses === true ? 'c' : 'p'}`;
+  const { framePolicy, drawingEpoch, projectionEpoch } = sectionPrep.prepassEpochs(
+    options,
+    columns.count,
+    hasInlineDrawingContext
+  );
   const prepassMemo = session?.prepass as SectionPrepass | null | undefined;
   const prepassInputs = {
     keyScope,
@@ -949,8 +935,7 @@ function* layoutBlocksPass(
     refToken: refFields?.valuesToken ?? '',
   };
   const prepassNonListInputsValid = sectionPrepassInputsMatch(prepassMemo, prepassInputs);
-  // Numbering reaches a table only through list tokens its rebuilt key and each cached cell
-  // prove: a list toggle adds a definition and leaves other tables' rows and widths valid.
+  // A list toggle leaves other tables valid. Their keys and cached cells check list tokens.
   const numberingBefore = prepassMemo?.numberingIndex;
   const autofitInputsEqual =
     prepassNonListInputsValid ||
@@ -961,17 +946,25 @@ function* layoutBlocksPass(
     (prepassMemo.bodies === bodies ||
       (prepassMemo.bodies.length === bodies.length &&
         prepassMemo.bodies.every((block, index) => block === bodies[index])));
-  const prepass: SectionPrepass = prepassValid ? prepassMemo : buildSectionPrepass();
-  function buildSectionPrepass(): SectionPrepass {
-    // Frame admission can vary during wrap probes without moving resource epochs.
-    // Keep those passes on the full preparation path.
+  if (!prepassValid)
+    yield* prepareLargeTableStructures(
+      bodies,
+      contentWidth,
+      styleCascade,
+      displayMode,
+      authorFilter,
+      options.compatibilityMode
+    );
+  const prepass: SectionPrepass = prepassValid ? prepassMemo : yield* buildSectionPrepass();
+  function* buildSectionPrepass(): LayoutSteps<SectionPrepass> {
+    // Frame admission can change during wrap probes without moving resource epochs.
     const unframed = columns.count === 1 && !options.disabledParagraphFrameIds;
     const reusable = prepassInputsValid && unframed ? prepassMemo : null;
     // Only the list map moved: a paragraph keeps its entry while its own list item is the same.
     const listMoved = !reusable && prepassNonListInputsValid && unframed ? prepassMemo : null;
     const orderSource = reusable ?? (autofitInputsEqual ? prepassMemo : null);
     const prepared = resolveListAutoSpacing(
-      sectionPrep.prepareSectionBlocks(
+      yield* sectionPrep.prepareSectionBlockSteps(
         bodies,
         reusable ?? listMoved,
         (block) => prepareBlock(block, contentWidth),
@@ -984,6 +977,7 @@ function* layoutBlocksPass(
       options.paragraphLineUnitPt,
       styleCascade
     );
+    if (prepared.length >= 512) yield;
     const keys = prepared.map((entry) => entry.key);
     const positioned = tableWrap.anchorFlow(
       prepared,
@@ -1002,6 +996,7 @@ function* layoutBlocksPass(
       options.compatibilityMode
     );
     // The flow keys and what they read: keep flags, marker texts, and the interned keys.
+    if (prepared.length >= 512) yield;
     const flowFolds = sectionFlowKeys({
       prepared,
       keys,
@@ -1033,6 +1028,7 @@ function* layoutBlocksPass(
   if (session && drawingEpoch !== null && projectionEpoch !== null && !prepassValid) {
     session.prepass = prepass;
   }
+  if (!prepassValid && bodies.length >= 512) yield;
   const { prepared, keys, keepsNext, terminalTextTables } = prepass;
   const paragraphDocumentOrder = paragraphOrderForWrap(
     prepass.paragraphDocumentOrder,
@@ -1770,7 +1766,8 @@ function* layoutBlocksPass(
           ? undefined
           : { lineCounter, breakKeys: keyBase + collectingCellBreakKeys.keys().length },
     };
-    const result = yield* paginateTableInFlowSteps(table, flow);
+    const steps = paginateTableInFlowSteps(table, flow);
+    const result = yield* withTablePageProgress(steps, session && !positioned ? pages : undefined);
     cursorY = result.outOfFlow ? savedCursorY : (carry.close() ?? flow.cursorY);
     return result;
   }

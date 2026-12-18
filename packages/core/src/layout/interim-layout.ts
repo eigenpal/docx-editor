@@ -16,6 +16,26 @@ export interface InterimLayoutInput {
   readonly measurer?: TextMeasurer;
 }
 
+// A single w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) can fill hundreds
+// of pages. Report completed pages at the same row boundaries where the
+// table already pauses. The open page and a split w:tr (CT_Row, §17.4.78)
+// stay with the paginator.
+export function* withTablePageProgress<T>(
+  steps: LayoutSteps<T>,
+  pages: readonly PageRecord[] | undefined
+): LayoutSteps<T> {
+  if (!pages) return yield* steps;
+  let completed = pages.length;
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+    if (pages.length > completed) {
+      completed = pages.length;
+      yield { pages };
+    } else yield next.value;
+  }
+}
+
 /** `steps`, with every progress report able to build an interim layout of its pages. */
 export function* withInterimLayout<T>(
   steps: LayoutSteps<T>,

@@ -14,8 +14,14 @@
 // dropped: a footnote search then stops after its current round, and the next pass continues
 // it. A pass that finishes within its budget, or that never reports pages, lays out as before.
 
+import { documentOrder, indexPositions } from '../layout/document-order.ts';
+import { tableContextAt } from '../layout/semantic-cell-selection.ts';
+import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
+import type { SemanticSelection } from '../layout/semantic-interaction.ts';
+import { authorSlotsOf } from '../output/revision-presentation.ts';
 import { drainLayoutSteps, type LayoutProgress, type LayoutSteps } from '../layout/layout-steps.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
+import { joinPreviewPages } from './surface-format-preview.ts';
 
 /** The foreground budget before a pass may hand its later pages to the background. */
 let foregroundMs = 40;
@@ -44,11 +50,16 @@ export interface DeferredLayoutHost {
   pageAfterView(): number | undefined;
   /** The layout on screen now. */
   current(): SemanticLayout | null;
+  selection?(): SemanticSelection;
   /**
    * Whether the layout on screen stops before the end of the document, as during an opening.
    * Its later pages do not exist yet, so a pass defers however few of them there are.
    */
   partial?(): boolean;
+  /** All paragraphs retain their offsets across the edit. */
+  stablePositions?(): boolean;
+  /** A later queued edit supersedes a prepared pass. Resume only the latest. */
+  afterInput?(run: () => void): void;
   /** The model revision now; a finished pass for an older one is not published. */
   revision(): number;
   /** Publish a finished layout of the current revision. */
@@ -70,7 +81,13 @@ export interface DeferredLayout {
    * Lay out `steps` for `revision`: the finished layout, or an interim one. A pass with
    * `timed: false` reports no time through `passTimed`.
    */
-  run(steps: LayoutSteps<SemanticLayout>, revision: number, timed?: boolean): SemanticLayout;
+  run(
+    steps: LayoutSteps<SemanticLayout>,
+    revision: number,
+    timed?: boolean,
+    initial?: SemanticLayout,
+    changedParagraphs?: number
+  ): SemanticLayout;
   /** Finish a deferred pass now. Its layout is published only if still current. */
   finish(): void;
   /**
@@ -111,6 +128,30 @@ function afterPaint(run: () => void, view?: Window): void {
   queueTask(run, view);
 }
 
+// Formatting the whole body replaces most page records. Do not combine
+// the last layout slice, rebuilding every page index, and painting in one
+// task. The session is final here. A newer edit can drop these reads.
+function* preparePaint(
+  steps: LayoutSteps<SemanticLayout>,
+  host: DeferredLayoutHost
+): LayoutSteps<SemanticLayout> {
+  const layout = yield* steps;
+  if (layout.pages.length < 64 || !host.selection) return layout;
+  yield { pages: layout.pages, settled: true };
+  authorSlotsOf(layout);
+  yield;
+  const { head, anchor } = host.selection();
+  if (head.paragraphId !== anchor.paragraphId) {
+    indexPositions(documentOrder(layout));
+    yield;
+  }
+  tableContextAt(layout, head.paragraphId);
+  yield;
+  paragraphLinesFor(layout, head.paragraphId);
+  yield;
+  return layout;
+}
+
 export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
   type Paused = {
     readonly steps: LayoutSteps<SemanticLayout>;
@@ -120,11 +161,11 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
     spent: number;
     readonly timed: boolean;
     /** False when the pass advances state in place: it is finished, never put back. */
-    readonly restorable: boolean;
+    restorable: boolean;
     /** Asks a pass that is not restorable to end early; see {@link LayoutProgress.wrapUp}. */
     wrapUp: (() => void) | undefined;
     /** Only the pass's answer is left to finish; see {@link LayoutProgress.settled}. */
-    readonly settled: boolean;
+    settled: boolean;
   };
   let paused: Paused | null = null;
   /** Time of dropped passes, owed to the next pass. */
@@ -149,7 +190,11 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
     const deadline = began + BACKGROUND_SLICE_MS;
     for (;;) {
       const next = pass.steps.next();
-      if (!next.done && next.value?.wrapUp) pass.wrapUp = next.value.wrapUp;
+      if (!next.done && next.value) {
+        if (next.value.wrapUp) pass.wrapUp = next.value.wrapUp;
+        if (next.value.restorable === false) pass.restorable = false;
+        if (next.value.settled) pass.settled = true;
+      }
       if (next.done) {
         setPaused(null);
         settle(next.value, pass.revision);
@@ -172,14 +217,40 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
   };
 
   return {
-    run(steps, revision, timed = true) {
+    run(steps, revision, timed = true, initial, changedParagraphs = 0) {
       const restore = host.snapshot();
       const began = host.now();
       // Only the report takes the replaced passes' time; the budget below starts now, so
       // measuring never changes when a pass defers.
       const owed = timed ? carried : 0;
       if (timed) carried = 0;
-      const deadline = began + foregroundMs;
+      // A prepared edit already has the first screen. Even discovering the
+      // widths and styles of every changed table can take several frames.
+      if (initial) {
+        setPaused({
+          steps: preparePaint(steps, host),
+          revision,
+          restore,
+          spent: owed,
+          timed,
+          restorable: true,
+          wrapUp: undefined,
+          settled: false,
+        });
+        const current = paused;
+        const resume = () =>
+          afterPaint(() => {
+            if (paused === current) drive();
+          }, host.view?.());
+        if (host.afterInput) host.afterInput(resume);
+        else resume();
+        return { ...initial, revision };
+      }
+      // A large command such as Replace All already spent part of this frame
+      // editing the tree. Stop at the visible pages as soon as possible.
+      const deadline =
+        began +
+        (changedParagraphs > 128 ? Math.min(foregroundMs, BACKGROUND_SLICE_MS) : foregroundMs);
       // Once every body page and the visible w:hdr and w:ftr are ready
       // (CT_HdrFtr, ECMA-376 Part 1 §§17.10.4, 17.10.3), only offscreen
       // projections such as NUMPAGES (§17.16.5.42) remain. Give that work
@@ -207,11 +278,14 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
             previous.pages.length - progress.pages.length < MIN_DEFERRED_PAGES)
         )
           continue;
-        // The completed pages, then the previous layout's pages after them, until the pass
-        // ends. Each keeps the index it is painted at. A settled pass has every page.
+        // A synchronous format can precede a keyboard gesture. Preserve
+        // its full selection, just as on the first screen of a staged edit.
+        // Joining by page number can omit or repeat entire paragraphs.
         const pages = progress.settled
           ? progress.pages
-          : [...progress.pages, ...previous.pages.slice(progress.pages.length)];
+          : !partial && changedParagraphs > 128 && host.stablePositions?.()
+            ? joinPreviewPages(previous, progress.pages).pages
+            : [...progress.pages, ...previous.pages.slice(progress.pages.length)];
         setPaused({
           steps,
           revision,

@@ -1,3 +1,4 @@
+import { captureAfterFormat } from './format-capture.ts';
 import { refreshGuardSet, setRefreshWriteGuard } from './refresh-write-guard.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { editorError } from './docx-editor-support.ts';
@@ -31,7 +32,8 @@ export async function saveEditorDocument(
         'The document changed before the pending save could finish.'
       );
   }
-  const bytes = await runStepsInSlices(surface.saveSteps(), container);
+  const queued = captureAfterFormat(surface.session, () => surface.saveSteps());
+  const bytes = await runStepsInSlices(queued ? await queued : surface.saveSteps(), container);
   return bytes.slice().buffer as ArrayBuffer;
 }
 

@@ -1,8 +1,9 @@
+import type { LayoutSteps } from './layout-steps.ts';
 // The table a body flow paginates: its structure at the column width, the page- or
 // margin-positioned break that moves it into the flow, and whether it stays out of flow.
 
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
-import { readTableStructure, type SemanticTableStructure } from './semantic-table.ts';
+import { readTableStructureSteps, type SemanticTableStructure } from './semantic-table.ts';
 import { autofitContextOf } from './table-autofit-widths.ts';
 import type { TableFlowCursor } from './table-flow-cursor.ts';
 import {
@@ -29,8 +30,11 @@ export interface FlowTable {
 }
 
 /** Read `table` for the flow at its column width; undefined when it has no rows. */
-export function readFlowTable(table: OoxmlElement, flow: TableFlowCursor): FlowTable | undefined {
-  const authored = readTableStructure(
+export function* readFlowTable(
+  table: OoxmlElement,
+  flow: TableFlowCursor
+): LayoutSteps<FlowTable | undefined> {
+  const authored = yield* readTableStructureSteps(
     table,
     flow.columnWidth(),
     0,

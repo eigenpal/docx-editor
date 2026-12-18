@@ -564,7 +564,9 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     // the two here, which is exactly what `modelMoved` says.
     lastMirroredSelection = wrote ? next : null;
     const echo = wrote ? semanticSelectionFromDom(pagesLayer, native) : null;
-    mirroredEcho = echo && !selectionsEqual(echo, next) ? echo : null;
+    // A selection of w:body (CT_Body, ECMA-376 §17.2.2) may reach past the
+    // published pages. Its shorter DOM range is an echo of the full model range.
+    mirroredEcho = echo && !selectionsEqual(echo, deps.selection()) ? echo : null;
     if (!wrote) modelMoved = true;
     deps.recordSelectionMs(deps.now() - began);
     // Cleared on a LATER task, because `selectionchange` is queued rather than dispatched

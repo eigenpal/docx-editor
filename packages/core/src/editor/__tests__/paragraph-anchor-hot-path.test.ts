@@ -1,10 +1,9 @@
-// Collapsed selection and same-paragraph reads use direct para-id lookup; cross-paragraph
-// ranges still use the complete anchor index oracle.
+// Direct paragraph reads must match the complete anchor index in both directions.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import { nodeIndexTestRecorder } from '../../store/package/ooxml-edit.ts';
 import { selectionRangeOf } from '../docx-editor-derive.ts';
@@ -117,20 +116,26 @@ describe('paragraph anchor hot path', () => {
 
   test('cross-paragraph forward and reversed ranges match the complete index oracle', () => {
     const open = openStory('body');
+    const anchors = spyOn(open.surface.session, 'paragraphAnchors');
     try {
       const [first, second] = open.paragraphIds;
       open.surface.setSelection({
         anchor: { paragraphId: first!, offset: 0 },
         head: { paragraphId: second!, offset: 2 },
       });
-      expect(selectionRangeOf(open.surface)).toEqual(selectionRangeOracle(open.surface));
+      const forward = selectionRangeOf(open.surface);
+      expect(anchors).not.toHaveBeenCalled();
+      expect(forward).toEqual(selectionRangeOracle(open.surface));
 
       open.surface.setSelection({
         anchor: { paragraphId: second!, offset: 2 },
         head: { paragraphId: first!, offset: 0 },
       });
-      expect(selectionRangeOf(open.surface)).toEqual(selectionRangeOracle(open.surface));
+      anchors.mockClear();
+      expect(selectionRangeOf(open.surface)).toEqual(forward);
+      expect(anchors).not.toHaveBeenCalled();
     } finally {
+      anchors.mockRestore();
       open.destroy();
     }
   });

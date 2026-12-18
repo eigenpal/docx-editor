@@ -8,7 +8,7 @@ import {
   bodyBlockWeight,
   completeProgressiveOpen,
   nextPrefixLimit,
-  openingTypingWait,
+  openingInputWait,
   progressiveOpenWait,
 } from '../surface-progressive-open.ts';
 import { docx, paragraph as bodyParagraph } from './paginated-surface-fixtures.ts';
@@ -40,7 +40,37 @@ describe('nextPrefixLimit', () => {
   });
 });
 
-describe('painting a longer document while typing', () => {
+describe('painting a longer document during input', () => {
+  test('a drag yields to page layout when the selection approaches the last ready page', async () => {
+    let now = 0;
+    const waits: number[] = [];
+    const input = openingInputWait(
+      {
+        setTimeout(run, ms) {
+          waits.push(ms!);
+          run();
+          return waits.length;
+        },
+      },
+      () => now
+    );
+    input.dragged(0, 5);
+    now += 20;
+    input.dragged(1, 5);
+    now += 10;
+    await input.wait();
+    expect(waits).toEqual([60]);
+    expect(input.wait()).toBeNull();
+    input.dragged(2, 5);
+    input.dragged(3, 5);
+    expect(input.wait()).toBeNull();
+    input.dragged(4, 5);
+    expect(input.wait()).toBeNull();
+    input.dragged(4, 10);
+    now += 100;
+    expect(input.wait()).toBeNull();
+  });
+
   test('a queued layout step lets this editor paint toolbar and keyboard feedback first', async () => {
     const root = document.createElement('div');
     root.className = 'docx-editor';
@@ -105,7 +135,7 @@ describe('painting a longer document while typing', () => {
   test('only a burst delays the next task and time already spent counts', async () => {
     let now = 0;
     const waits: number[] = [];
-    const input = openingTypingWait(
+    const input = openingInputWait(
       {
         setTimeout(run, ms) {
           waits.push(ms!);

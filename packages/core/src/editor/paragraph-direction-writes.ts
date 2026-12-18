@@ -6,7 +6,20 @@
 // here, so the toolbar, the keyboard and the Paragraph dialog cannot disagree about one
 // paragraph.
 
-import type { OoxmlProperty } from '@docx-editor.dev/core/store';
+import type {
+  FormattingDisplayMode,
+  FormattingRevisionAuthorFilter,
+  OoxmlProperty,
+} from '@docx-editor.dev/core/store';
+import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { findNode } from '../store/package/ooxml-edit.ts';
+import { propertyContainer } from '../store/store/direct-properties.ts';
+import { buildStyleCascadeTable, cascadeParagraphWithNumbering } from '../layout/style-cascade.ts';
+import { createFormattingCellStyles } from '../layout/complex-script-table-context.ts';
+import { readNumPr, withNumberingStyleLinks } from '../layout/list-resolve.ts';
+import { buildNumberingIndex, resolveNumberingLevel } from '../layout/numbering-index.ts';
+import { numberingParagraphProperties } from '../layout/numbering-paragraph-properties.ts';
 import { jcValueForAlignment } from '../layout/paragraph-alignment.ts';
 import { paragraphIsRtl } from '../layout/rtl-paragraph.ts';
 import type { ParagraphPropertyEdit } from './paragraph-format-contract.ts';
@@ -70,4 +83,31 @@ export function directionalParagraphEntry(
     return entry;
   }
   return { localName: 'jc', attributes: { val: jcValueForAlignment(value, rtl()) } };
+}
+
+// A queued w:jc (CT_Jc, §17.3.1.13) can follow the removal of w:bidi
+// (CT_OnOff, §17.3.1.6) before the edited paragraph reaches layout.
+// Read the same style, cell and list cascade from the command's input.
+export function createDirectionReader(
+  session: TreeDocxSessionView,
+  mode: FormattingDisplayMode,
+  filter: FormattingRevisionAuthorFilter | undefined
+) {
+  const table = buildStyleCascadeTable(session.stylesRoot(), undefined, session.settingsRoot());
+  const cellStyleOf = createFormattingCellStyles(table);
+  const numbering = withNumberingStyleLinks(buildNumberingIndex(session.numberingRoot()), table);
+  return (part: OoxmlPart, id: string) => {
+    const paragraph = findNode(part, id);
+    if (paragraph?.kind !== 'paragraph') return [];
+    const direct = propertyContainer(paragraph, 'paragraphProperties', 'pPr');
+    const cell = cellStyleOf(part, paragraph, mode, filter);
+    const inherited = cascadeParagraphWithNumbering(table, direct, cell);
+    const ref = readNumPr(inherited.paragraphPropertyNodes);
+    const level =
+      ref && ref.numId !== '0' ? resolveNumberingLevel(numbering, ref.numId, ref.ilvl) : null;
+    const properties = level && numberingParagraphProperties(level.level);
+    return properties
+      ? cascadeParagraphWithNumbering(table, direct, cell, properties).paragraphProperties
+      : inherited.paragraphProperties;
+  };
 }

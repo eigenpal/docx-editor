@@ -26,7 +26,13 @@ import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { wordCutRange } from './clipboard-word-spacing.ts';
 import type { CopyFlavours } from './clipboard-copy-payload.ts';
-import { cutIdFromHtml, withCutId } from './clipboard-fragment-codec.ts';
+import {
+  carryCopySource,
+  namePendingCut,
+  pendingCutName,
+  rememberedEditorCopy,
+} from './clipboard-editor-copy.ts';
+import { cutIdFromHtml, withCutId, sameClipboardFragment } from './clipboard-fragment-codec.ts';
 
 /** The last cut id of each session, keyed by the session object. */
 const lastCutOf = new WeakMap<object, string>();
@@ -48,7 +54,10 @@ interface CutRemoval {
 
 /** Expand only the exact text deletion that produced the clipboard fragment. */
 export function spacedCutRemoval(session: object, plan: CutRemoval): CutRemoval {
-  const word = activeWordCuts.get(session);
+  return expandWordRemoval(plan, activeWordCuts.get(session));
+}
+
+export function expandWordRemoval(plan: CutRemoval, word?: WordCut): CutRemoval {
   const deletion = plan.ops.length === 1 ? plan.ops[0] : null;
   if (
     !word ||
@@ -81,10 +90,18 @@ export function linkSurfaceCut(surface: PaginatedSurface, flavours: CopyFlavours
   const html = withCutId(flavours.html!, id);
   if (cutIdFromHtml(html) !== id) return linkCut(session, flavours);
   return {
+    word: { ...word, html },
     flavours: { ...flavours, html },
     remove(removal) {
+      // A split in the preview has its own paragraph id. Confirm the word
+      // and the adjacent space again once the real split has been applied.
+      const current =
+        surface.state().selection.head.paragraphId === word.paragraphId
+          ? word
+          : wordCutRange(surface, flavours.text);
+      if (!current) return removal();
       const previous = activeWordCuts.get(session);
-      activeWordCuts.set(session, word);
+      activeWordCuts.set(session, current);
       try {
         const removed = removal();
         if (removed) wordCutIds.set(session, id);
@@ -104,6 +121,8 @@ function newCutId(): string {
 }
 /** A cut whose clipboard flavours carry its id, and the run that removes the selection. */
 export interface LinkedCut {
+  /** An exact word cut can be shown before its removal reaches the session. */
+  readonly word?: WordCut & { readonly html: string };
   /** The flavours to write: the fragment names the cut. */
   readonly flavours: CopyFlavours;
   /**
@@ -136,6 +155,8 @@ export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
         }
       : {}),
   };
+  carryCopySource(flavours, marked);
+  if (marked.pendingHtml) namePendingCut(marked, id);
   return {
     flavours: marked,
     remove: (removal) => {
@@ -145,6 +166,25 @@ export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
       return removed;
     },
   };
+}
+
+/** An uninterrupted local cut. Never trust a cut id from an external paste on its own. */
+export function matchesLocalCut(
+  session: object,
+  owner: Node,
+  text: string,
+  html: string | null
+): boolean {
+  const id = lastCutOf.get(session);
+  const local = rememberedEditorCopy(owner);
+  if (!id || !local || local.text !== text) return false;
+  if (!html) return !local.html && pendingCutName(local) === id;
+  return (
+    !!local.html &&
+    cutIdFromHtml(local.html) === id &&
+    cutIdFromHtml(html) === id &&
+    sameClipboardFragment(local.html, html)
+  );
 }
 
 /** The id of the session's last cut, when `html` is the fragment that cut wrote; else null. */

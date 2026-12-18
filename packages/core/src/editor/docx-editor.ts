@@ -9,6 +9,7 @@ import { withCompareOutcome } from './compare-documents-state.ts';
 import * as replacing from './replace-document-command.ts';
 import { queryEditorDocument, watermarkOf } from './docx-editor-query.ts';
 import { createTocTabRefresh } from './docx-editor-toc-tab.ts';
+import { finishFormatBeforeCommand } from './surface-format-batch.ts';
 import { writeBlockRefusal } from './refresh-write-guard.ts';
 import { createWriteLockRead, editableNow } from './write-lock.ts';
 import { startEditorNotices } from './editor-refusal-notices.ts';
@@ -124,7 +125,11 @@ import {
   fontRequestKey,
   type TextMeasurer,
 } from '@docx-editor.dev/core/layout';
-import { createAnchorIndex, warmAnchorsWhenIdle } from './docx-editor-anchors.ts';
+import {
+  createAnchorIndex,
+  selectionReviewAnchor,
+  warmAnchorsWhenIdle,
+} from './docx-editor-anchors.ts';
 import type { PendingTextFormInput } from './surface-text-form-fields.ts';
 import { registerFinalLayout, saveEditorDocument } from './docx-editor-save.ts';
 import {
@@ -1631,20 +1636,14 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   /** Where a comment on the current selection would sit. */
   function selectionPlacement(): { readonly anchorY: number; readonly pageIndex: number } | null {
-    // STILL LOAD-BEARING, though it covers less than it used to. Activation leaves a
-    // collapsed caret, and `commentTargetRange` already declines a collapsed selection — so
-    // the ordinary case needs no help. What this catches is the RETAINED range: a reader who
-    // had text selected, then opened a card whose caret landed inside it, would otherwise be
-    // offered a second comment on a selection they are no longer looking at. Asked of the
-    // SURFACE, which owns the pin and invalidates it by value the moment the reader selects
-    // anything else; a copy kept here was written on only one of activation's three branches,
-    // so a header or note card still offered to comment on itself. `commentTargetRange` stays
-    // untouched, so replying over the activated text still works.
+    // Opening a card can keep a range around its caret. Suppress the
+    // comment button until the reader changes that selection. Replies
+    // still use commentTargetRange, including in headers and notes.
     if (surface && surface.activatedReviewKey() !== null) return null;
     const range = commentTargetRange();
     const layout = range ? reviewLayout() : null;
     if (!range || !layout) return null;
-    const anchor = anchorIndexOf(layout).get(range.from.paragraphId);
+    const anchor = selectionReviewAnchor(layout, range.from.paragraphId, anchorIndexOf);
     if (!anchor) return null;
     const point = reviewPosition(anchor, range.from.paragraphId, range.from.offset);
     return { pageIndex: point.pageIndex, anchorY: point.y };
@@ -1981,6 +1980,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // A command inside the yield window addresses the just-loaded document: mount now.
       // (`can` does NOT flush — chrome polls it per render; a read must not defeat the yield.)
       openScheduler.flush();
+      finishFormatBeforeCommand(container, surface?.session);
       const reviewDialog = reviewDialogs.exec(command);
       if (reviewDialog) return reviewDialog;
       const dialog = views.dialog(command, true);

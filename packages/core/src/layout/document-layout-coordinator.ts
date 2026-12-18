@@ -278,6 +278,7 @@ function* layoutDocumentViewInModeSteps(
     revisionAuthorFilter: semanticInputs.revisionAuthorFilter,
     bodyBlockLimit: semanticInputs.bodyBlockLimit,
   } satisfies SemanticLayoutOptions & Record<DocumentCoordinatedSemanticOption, unknown>;
+  yield;
   return yield* layoutSemanticDocumentSteps(
     semanticInputs.view.part(),
     semanticInputs.revision,

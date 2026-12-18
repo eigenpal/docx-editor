@@ -1,4 +1,4 @@
-// The per-layout index behind hit testing (`semantic-hit-test.ts`): page tops, row ordinals,
+// The per-layout index behind hit testing (`semantic-hit-test.ts`):
 // last lines, and the cell each empty cell occurrence resolves into.
 
 import type {
@@ -9,10 +9,6 @@ import type {
 } from './semantic-records.ts';
 
 export interface LayoutHitIndex {
-  /** Sheet-space top of each page, ascending — binary searched by `pageAtY`. */
-  readonly pageTops: readonly number[];
-  /** Row ordinal within its own table, by `w:tr` node id. */
-  readonly rowIndexById: ReadonlyMap<string, number>;
   /** The id of the LAST line each paragraph occupies, for the soft-wrap end rule. */
   readonly lastLineIdOfParagraph: ReadonlyMap<string, string>;
   /**
@@ -45,10 +41,7 @@ export function hitIndex(layout: SemanticLayout): LayoutHitIndex {
   const cached = hitIndexCache.get(layout);
   if (cached) return cached;
 
-  const pageTops: number[] = [];
-  const rowIndexById = new Map<string, number>();
   const lastLineIdOfParagraph = new Map<string, string>();
-  const rowsSeenPerTable = new Map<string, number>();
   const mergeOriginOf = new Map<TableCellFragmentRecord, MergedCellOrigin>();
   /** The most recent non-continuation cell per table column, in document order. */
   const openMerge = new Map<string, MergedCellOrigin>();
@@ -71,13 +64,6 @@ export function hitIndex(layout: SemanticLayout): LayoutHitIndex {
         continue;
       }
       for (const row of block.rows) {
-        // A header row re-emitted on a continuation page is the SAME row: it must not consume
-        // an ordinal, or every row below it would be numbered one too high.
-        if (!row.isHeaderRepeat && !rowIndexById.has(row.id)) {
-          const next = rowsSeenPerTable.get(block.tableId) ?? 0;
-          rowIndexById.set(row.id, next);
-          rowsSeenPerTable.set(block.tableId, next + 1);
-        }
         for (const cell of row.cells) {
           // Repeats are copies, so they neither open a merge nor continue one.
           if (!row.isHeaderRepeat && !inHeaderRepeat) {
@@ -102,31 +88,7 @@ export function hitIndex(layout: SemanticLayout): LayoutHitIndex {
   };
 
   for (const page of layout.pages) {
-    pageTops.push(page.box.y);
     visitBlocks(page.fragments, false);
-  }
-  // Header, footer, and note tables (`w:tbl`, ECMA-376 Part 1, 17.4.37) number their rows too:
-  // a hit in such a table names its row, and without an ordinal every row of it read as the
-  // first, so a drag across rows selected the top row. Only the ordinals: these stories are
-  // drawn again on each page with the same ids, so their lines and merges stay out of the index.
-  const numberRows = (blocks: readonly BlockFragmentRecord[]): void => {
-    for (const block of blocks) {
-      if (block.kind === 'paragraph') continue;
-      for (const row of block.rows) {
-        if (!row.isHeaderRepeat && !rowIndexById.has(row.id)) {
-          const next = rowsSeenPerTable.get(block.tableId) ?? 0;
-          rowIndexById.set(row.id, next);
-          rowsSeenPerTable.set(block.tableId, next + 1);
-        }
-        for (const cell of row.cells) numberRows(cell.blocks);
-      }
-    }
-  };
-  for (const page of layout.pages) {
-    for (const story of [page.header, page.footer]) if (story) numberRows(story.fragments);
-    for (const area of [page.footnotes, page.endnotes]) {
-      for (const note of area?.notes ?? []) numberRows(note.fragments);
-    }
   }
   // An occurrence that paints none of its own cell's text, because that text was placed in a
   // later fragment, resolves to that text rather than to whatever the column held above it.
@@ -136,8 +98,6 @@ export function hitIndex(layout: SemanticLayout): LayoutHitIndex {
   }
 
   const index: LayoutHitIndex = {
-    pageTops,
-    rowIndexById,
     lastLineIdOfParagraph,
     mergeOriginOf,
   };

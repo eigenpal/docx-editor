@@ -3,6 +3,7 @@
 // refusal inside them reached the caller as `ok` with no change. Asking the store's own rule
 // here first is what keeps a button from looking available and then doing nothing.
 
+import { paragraphIndexIn } from '../layout/document-order.ts';
 import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
@@ -21,7 +22,7 @@ import { fragmentParagraphs } from '../layout/line-segments.ts';
 import { paragraphFragmentsOnPage } from '../layout/story-fragments.ts';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
 import { LOCKED_FORMAT_REASON } from './content-lock-format-refusal.ts';
-import { partOfNodeId, storyScopeOfNodeId } from './surface-scope.ts';
+import { partOfNodeId, storyScopeOfNodeId, storyParagraphOrder } from './surface-scope.ts';
 
 /**
  * A content lock lets alignment, indents, spacing, and the line and page break settings
@@ -112,9 +113,9 @@ export function selectedParagraphIds(surface: PaginatedSurface): readonly string
   const { anchor, head } = state.selection;
   if (anchor.paragraphId === head.paragraphId) return [head.paragraphId];
   const scope = storyScopeOfNodeId(surface.session, anchor.paragraphId, { kind: 'body' });
-  const order = surface.session.paragraphIdsIn(scope);
-  const a = order.indexOf(anchor.paragraphId);
-  const b = order.indexOf(head.paragraphId);
+  const order = storyParagraphOrder(surface.session, scope);
+  const a = paragraphIndexIn(order, anchor.paragraphId);
+  const b = paragraphIndexIn(order, head.paragraphId);
   if (a === -1 || b === -1) return [anchor.paragraphId, head.paragraphId];
   return order.slice(Math.min(a, b), Math.max(a, b) + 1);
 }

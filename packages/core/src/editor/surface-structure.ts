@@ -1,3 +1,10 @@
+import { resolveParagraphLayoutInputs } from '../layout/style-cascade.ts';
+import { paragraphListPrelude } from '../layout/list-paragraph-prelude.ts';
+import {
+  leftIndentAttributes,
+  writeIndentSide,
+  writeFirstLine,
+} from './surface-indent-attributes.ts';
 // Structural edits at the selection (paginated-surface seam).
 //
 // Breaks, lists, indent and section properties: the edits that change what the document
@@ -32,7 +39,8 @@ import { pageBreakSplitsTable } from '../store/store/tree-op-page-break-table.ts
 import { listSwitchReadsOf } from './surface-list-switch.ts';
 import type { ListSwitchDeps, ListSwitchReads } from './surface-list-switch.ts';
 import { indentSidesOf, isOutlineStyle, styleNumberedIndentSides } from './list-level-geometry.ts';
-import { listToggleOps } from './surface-list-toggle.ts';
+import type { createFormatBatch, RangeFormat } from './surface-format-batch.ts';
+import { toggleListOverTarget } from './surface-list-toggle.ts';
 import { sectionAnchorParagraphFor, sectionIndexForCaret } from './section-scope.ts';
 import { isTableNested } from '../store/store/tree-op-section-address.ts';
 import type { ListMarkerRecord } from '@docx-editor.dev/core/layout';
@@ -95,6 +103,10 @@ import {
 
 /** What the composition root lends this lane: its session, its layout, and its commit. */
 export interface SurfaceStructureDeps extends ListSwitchReads {
+  readonly batch?: Pick<
+    ReturnType<typeof createFormatBatch>,
+    'start' | 'order' | 'range' | 'list' | 'reflowing'
+  >;
   readonly session: TreeDocxSessionView;
   /** Active story for content mutations — body or open furniture. */
   storyScope(): StoryScope;
@@ -203,102 +215,29 @@ type StructureMethods = Pick<
   | 'sectionBreakRefusal'
 >;
 
-/**
- * The `w:ind` attributes that state a new LEFT indent, written in the spellings the
- * paragraph already uses.
- *
- * `CT_Ind` spells the left indent twice: `w:left` and, in the direction-relative vocabulary
- * ISO 29500 kept, `w:start` (17.3.1.12) — and the type carries BOTH, so a paragraph authored
- * with one and rewritten with the other ends up stating two different indents in one element.
- * That is not a tidiness problem: nothing makes the two readers agree about which of the pair
- * governs, and this engine's own is `left ?? start`, so `<w:ind w:start="720" w:left="1440"/>`
- * is a paragraph that moved here and did not move elsewhere. Rewriting what is there keeps the
- * element saying one thing.
- */
-function leftIndentAttributes(
-  authored: Readonly<Record<string, string>> | undefined,
-  value: string
-): Record<string, string> {
-  const attributes: Record<string, string> = { ...(authored ?? {}) };
-  // The character-unit twin supersedes the twips (§17.3.1.12), so the step has to clear it
-  // or the paragraph does not move. BOTH spellings: `CT_Ind` declares `w:startChars` too,
-  // and ISO Strict declares only that one.
-  delete attributes.leftChars;
-  delete attributes.startChars;
-  if (authored?.start !== undefined) attributes.start = value;
-  if (authored?.start === undefined || authored.left !== undefined) attributes.left = value;
-  return attributes;
-}
-
-/**
- * The same rule as {@link leftIndentAttributes}, for either side, plus removal.
- *
- * `null` drops BOTH spellings, which is how "clear this back to the style" differs from
- * "set it to zero" — a zero blocks the cascade, a missing attribute lets the style through.
- */
-function writeIndentSide(
-  authored: Readonly<Record<string, string>>,
-  physical: 'left' | 'right',
-  relative: 'start' | 'end',
-  value: number | null
-): Record<string, string> {
-  const attributes: Record<string, string> = { ...authored };
-  // The CHARACTER-unit twin goes with the measurement either way, because it SUPERSEDES it
-  // (§17.3.1.12): `w:leftChars` measures the same indent in hundredths of a character, so a
-  // merging write that left it in place wrote twips the file then ignored. Both spellings —
-  // `w:startChars`/`w:endChars` are the direction-relative names, and the only ones ISO
-  // Strict declares.
-  delete attributes[`${physical}Chars`];
-  delete attributes[`${relative}Chars`];
-  if (value === null) {
-    delete attributes[physical];
-    delete attributes[relative];
-    return attributes;
-  }
-  const text = String(value);
-  // Tested against the AUTHORED set, not the copy being built, so the second branch cannot
-  // observe the write the first one just made.
-  const hadRelative = authored[relative] !== undefined;
-  if (hadRelative) attributes[relative] = text;
-  if (!hadRelative || authored[physical] !== undefined) attributes[physical] = text;
-  return attributes;
-}
-
-/**
- * One SIGNED first-line offset written as the two attributes OOXML spells it with.
- *
- * BOTH are always written, the unused one as an explicit `"0"` — never dropped. `w:ind`
- * cascades attribute by attribute, so dropping the direct `w:hanging` on a paragraph whose
- * STYLE sets one leaves the style's value in the cascade; hanging then WINS (§17.3.1.12)
- * and the edit silently does nothing. `adjustIndent` writes its zero for the same reason.
- */
-function writeFirstLine(
-  authored: Readonly<Record<string, string>>,
-  value: number | null
-): Record<string, string> {
-  const attributes: Record<string, string> = { ...authored };
-  // Both character-unit twins go too: either supersedes the twips beside it.
-  delete attributes.firstLineChars;
-  delete attributes.hangingChars;
-  if (value === null) {
-    delete attributes.firstLine;
-    delete attributes.hanging;
-    return attributes;
-  }
-  if (value >= 0) {
-    attributes.firstLine = String(value);
-    attributes.hanging = '0';
-  } else {
-    attributes.hanging = String(-value);
-    attributes.firstLine = '0';
-  }
-  return attributes;
-}
-
 export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMethods {
   const { session, commit, orderedStart, orderedRange, selectionMark, collapsedAt } = deps;
   const deleteSelectionPlan = deps.deleteSelectionPlan;
-  const storyPart = () => session.partFor(deps.storyScope()) ?? session.part();
+  // A repeated list command on the first pages must merge properties
+  // from that preview. The full command reads the committed part.
+  let preparing: ReturnType<TreeDocxSessionView['part']> | undefined;
+  const storyPart = () => preparing ?? session.partFor(deps.storyScope()) ?? session.part();
+  function stage(plan: RangeFormat) {
+    return (
+      deps.batch?.start({
+        ...plan,
+        ops(start, end, part) {
+          const prior = preparing;
+          preparing = part;
+          try {
+            return plan.ops(start, end, part);
+          } finally {
+            preparing = prior;
+          }
+        },
+      }) ?? false
+    );
+  }
 
   /**
    * Every refusal a break at ONE KNOWN LANDING carries, or null.
@@ -385,7 +324,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     return paragraphsInOrder(layout, orderOf(), from, to);
   }
 
-  /** `w:ilvl` is 0..8 (ECMA-376 17.9.24). */
+  /** w:ilvl (CT_DecimalNumber, ECMA-376 §17.9.3). */
   const MAX_LIST_LEVEL = 8;
 
   /** The list level of a paragraph, or null when it carries no numbering. */
@@ -460,7 +399,10 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
    * `w:numStyleLink` definition, a vanished part) leaves the document untouched and the
    * move skipped.
    */
-  function ensureListLevel(marker: ListMarkerRecord, level: number): boolean {
+  function ensureListLevel(
+    marker: Pick<ListMarkerRecord, 'numId' | 'numFmt'>,
+    level: number
+  ): boolean {
     if (level < 0 || level > MAX_LIST_LEVEL) return false;
     if (deps.numberingLevelExists(marker.numId, level)) return true;
     const declared = session.ensureNumberingLevel(
@@ -476,6 +418,31 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     return declared && deps.numberingLevelExists(marker.numId, level);
   }
 
+  // If an earlier change is still paginating, offscreen fragments may
+  // have old levels and indents. Resolve the current w:numPr (CT_NumPr,
+  // §17.3.1.19) and w:ind (CT_Ind, §17.3.1.12) from this slice instead.
+  function indentInput(id: string, refresh: boolean) {
+    if (refresh) {
+      // The first slice must choose the list for the entire selection.
+      // Resolve w:numPr (CT_NumPr, §17.3.1.19) outside that slice too.
+      const p = findNode(storyPart(), id) ?? (preparing && findNode(session.part(), id));
+      if (p?.kind === 'paragraph') {
+        const { numPr, paragraphProperties } = paragraphListPrelude(p, deps.styleCascade());
+        const kind = numPr && deps.listLevelKindOf(numPr.numId, numPr.ilvl);
+        return {
+          marker: kind && numPr ? { level: numPr.ilvl, numId: numPr.numId, numFmt: kind } : null,
+          properties: paragraphProperties,
+        };
+      }
+    }
+    return { marker: markerOf(id), properties: paragraphPropertiesOf(currentLayout.value, id) };
+  }
+
+  function formattingTarget() {
+    const range = deps.batch?.range();
+    return (range && deps.batch?.order()) ?? targetParagraphs(range ?? undefined);
+  }
+
   /** Increase/Decrease Indent over `touched`: a list level, or one tab stop of left indent. */
   function stepIndent(
     touched: readonly string[],
@@ -483,51 +450,58 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     grid?: number
   ): boolean {
     const step = direction === 'increase' ? 1 : -1;
-    const ops: TreeDocOp[] = [];
-    for (const paragraphId of touched) {
-      const properties = paragraphPropertiesOf(currentLayout.value, paragraphId);
-      const marker = markerOf(paragraphId);
-      const level = marker?.level ?? null;
-      if (marker && level !== null) {
-        // A list item DEMOTES rather than shifting: `w:ilvl` is what picks the level's
-        // format out of numbering.xml, so the marker changes with the indent the way
-        // the Tab key expects. Nine levels exist (17.9.24); the ends are no-ops, not errors.
-        // A level the definition does not declare is DECLARED first — the standard move,
-        // cycling its stock bullets and number formats by depth. The declaration lands
-        // outside the transaction, like `toggleList`'s `ensureListDefinition`: if the
-        // commit then fails, the extra level is unreferenced and harmless.
-        const next = level + step;
-        if (next < 0 || next > MAX_LIST_LEVEL) continue;
-        if (!ensureListLevel(marker, next)) continue;
-        ops.push(...listNumbering.levelOps(paragraphId, marker.numId, level, next));
-        continue;
+    const reflow = deps.batch?.reflowing() ?? false;
+    const build = (start: number, end: number) => {
+      const ops: TreeDocOp[] = [];
+      for (let index = start; index < end; index++) {
+        const paragraphId = touched[index]!;
+        const { marker, properties } = indentInput(paragraphId, reflow);
+        const level = marker?.level ?? null;
+        if (marker && level !== null) {
+          // A list item DEMOTES rather than shifting: `w:ilvl` is what picks the level's
+          // format out of numbering.xml, so the marker changes with the indent the way
+          // the Tab key expects. Nine levels exist; the ends are no-ops, not errors.
+          // A level the definition does not declare is DECLARED first — the standard move,
+          // cycling its stock bullets and number formats by depth. The declaration lands
+          // outside the transaction, like `toggleList`'s `ensureListDefinition`: if the
+          // commit then fails, the extra level is unreferenced and harmless.
+          const next = level + step;
+          if (next < 0 || next > MAX_LIST_LEVEL) continue;
+          if (!ensureListLevel(marker, next)) continue;
+          ops.push(...listNumbering.levelOps(paragraphId, marker.numId, level, next));
+          continue;
+        }
+        // The step moves from the EFFECTIVE indent (what the user sees, cascade included),
+        // but it is written as the paragraph's own formatting, merged over the paragraph's
+        // own `w:pPr` — an op whose base is the cascade is refused (`directParagraphProperties`).
+        const current = leftIndentTwipsOf(properties);
+        const next =
+          grid === undefined ? nextLeftIndent(current, step) : nextGridIndent(current, step, grid);
+        if (next === current) continue;
+        const direct = directParagraphProperties(storyPart(), paragraphId);
+        // Only the paragraph's OWN `w:ind` attributes are carried over: `w:ind` cascades
+        // attribute by attribute (17.3.1.12), so an inherited hanging survives untouched
+        // rather than being restated here.
+        const existing = direct.find((property) => property.localName === 'ind');
+        ops.push({
+          op: 'setParagraphProperties',
+          paragraphId,
+          properties: mergedProperties(direct, {
+            localName: 'ind',
+            // Zero is written rather than dropped: an authored `w:ind` may inherit a
+            // non-zero left from its style, and removing the attribute would let that
+            // come back instead of taking the outdent.
+            attributes: leftIndentAttributes(existing?.attributes, String(next)),
+          }),
+        });
       }
-      // The step moves from the EFFECTIVE indent (what the user sees, cascade included),
-      // but it is written as the paragraph's own formatting, merged over the paragraph's
-      // own `w:pPr` — an op whose base is the cascade is refused (`directParagraphProperties`).
-      const current = leftIndentTwipsOf(properties);
-      const next =
-        grid === undefined ? nextLeftIndent(current, step) : nextGridIndent(current, step, grid);
-      if (next === current) continue;
-      const direct = directParagraphProperties(storyPart(), paragraphId);
-      // Only the paragraph's OWN `w:ind` attributes are carried over: `w:ind` cascades
-      // attribute by attribute (17.3.1.12), so an inherited hanging survives untouched
-      // rather than being restated here.
-      const existing = direct.find((property) => property.localName === 'ind');
-      ops.push({
-        op: 'setParagraphProperties',
-        paragraphId,
-        properties: mergedProperties(direct, {
-          localName: 'ind',
-          // Zero is written rather than dropped: an authored `w:ind` may inherit a
-          // non-zero left from its style, and removing the attribute would let that
-          // come back instead of taking the outdent.
-          attributes: leftIndentAttributes(existing?.attributes, String(next)),
-        }),
-      });
-    }
-    if (ops.length === 0) return false;
-    return commitOverTarget(() => applyOps(ops, selectionMark()));
+      return ops;
+    };
+    const publish = (ops: readonly TreeDocOp[]) =>
+      commitOverTarget(() => applyOps(ops, selectionMark()));
+    if (!rectangleCells() && stage({ ids: touched, ops: build, commit: publish })) return true;
+    const ops = build(0, touched.length);
+    return ops.length > 0 && publish(ops);
   }
 
   /** Exact indent values over `touched`; see `setIndent` for the field rules. */
@@ -638,6 +612,8 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     },
 
     isListActive(kind) {
+      const prior = deps.batch?.list();
+      if (prior !== undefined) return prior === kind;
       const touched = targetParagraphs();
       if (touched === null) return false;
       const wanted = kind === 'bullet' ? 'bullet' : 'ordered';
@@ -647,25 +623,42 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     },
 
     toggleList(kind) {
-      const touched = targetParagraphs();
+      const touched = formattingTarget();
       if (touched === null || touched.length === 0) return false;
-      const ops = listToggleOps(
+      const reflow = deps.batch?.reflowing() ?? false;
+      const read = (id: string) => indentInput(id, reflow);
+      return toggleListOverTarget(
         {
           listSwitch,
           listStyle,
           leaveOp: listNumbering.leaveOp,
-          levelOf: listLevelOf,
-          kindOf: listKindOf,
+          levelOf: reflow ? (id) => read(id).marker?.level ?? null : listLevelOf,
+          kindOf: reflow
+            ? (id) => {
+                const marker = read(id).marker;
+                return !marker ? null : marker.numFmt === 'bullet' ? 'bullet' : 'ordered';
+              }
+            : listKindOf,
           styleCascade: deps.styleCascade,
-          indentOf: listSwitch.indentOf,
-          rtlOf: (id) => paragraphIsRtl(paragraphPropertiesOf(currentLayout.value, id)),
+          indentOf: !reflow
+            ? listSwitch.indentOf
+            : (id) => {
+                // Only a paragraph without a list needs its first-line position
+                // when it joins. Use the same w:ind cascade as its next layout.
+                const p = findNode(storyPart(), id);
+                return p?.kind === 'paragraph'
+                  ? resolveParagraphLayoutInputs(p, 0, deps.styleCascade()).indent
+                  : null;
+              },
+          rtlOf: (id) => paragraphIsRtl(read(id).properties),
           defaultTabStopPt: deps.defaultTabStopPt,
         },
         touched,
-        kind
+        kind,
+        (ops) => commitOverTarget(() => applyOps(ops, selectionMark())),
+        rectangleCells() ? undefined : stage,
+        deps.batch?.list()
       );
-      if (ops === null) return false;
-      return commitOverTarget(() => applyOps(ops, selectionMark()));
     },
 
     canAdjustIndent(direction) {
@@ -688,7 +681,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     },
 
     adjustIndent(direction) {
-      const touched = targetParagraphs();
+      const touched = formattingTarget();
       return touched !== null && stepIndent(touched, direction);
     },
 

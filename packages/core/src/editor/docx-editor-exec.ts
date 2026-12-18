@@ -718,6 +718,10 @@ function dispatchCommand(
       }
       const before = mounted.refusalCount();
       const revision = mounted.session.packageRevision();
+      // A caller that supplied only text did not submit the editor's
+      // pending rich copy, even when both contain the same w:t (CT_Text,
+      // ECMA-376 Part 1 §17.3.3.31).
+      if (!command.html) mounted.armForcePlainPaste();
       const result = mounted.pasteRich(command.text, command.html ?? null);
       // A copied drawing refuses where it cannot land, and a lane can route the payload and
       // then have the store refuse its write: this paste published that refusal.
@@ -730,6 +734,7 @@ function dispatchCommand(
       const before = mounted.refusalCount();
       const revision = mounted.session.packageRevision();
       // The paste lane with no HTML, so a selected drawing places or refuses the text.
+      mounted.armForcePlainPaste();
       mounted.pasteRich(command.text, null);
       const refused = pasteRefusalUnlessChanged(mounted, before, revision);
       if (refused) return documentRefusal(refused, 'unsupported', false);

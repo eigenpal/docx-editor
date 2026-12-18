@@ -1,4 +1,5 @@
 import { escapeXmlAttribute } from '../store/package/sinks.ts';
+import { FIELD, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { fieldOnOffAttribute } from '../store/package/field-nodes.ts';
 import {
@@ -32,6 +33,10 @@ export interface AutomationFieldRead {
  * touches, so a cached answer never outlives the paragraph it describes; a batch that reads the
  * fields of many ranges in one paragraph walks the paragraph once.
  */
+// Only w:fldChar (CT_FldChar, ECMA-376 §17.16.18) and w:fldSimple
+// (CT_SimpleField, §17.16.19) can introduce a field. Skip the offset
+// index and locator for all other paragraphs of a large selection.
+const NO_FIELDS: readonly AutomationFieldRead[] = Object.freeze([]);
 const fieldReadsByParagraph = new WeakMap<object, readonly AutomationFieldRead[]>();
 
 export function fieldsInParagraph(
@@ -39,7 +44,8 @@ export function fieldsInParagraph(
   paragraphId: string
 ): readonly AutomationFieldRead[] {
   const paragraph = findNode(part, paragraphId);
-  if (!paragraph || paragraph.kind !== 'paragraph') return [];
+  if (!paragraph || paragraph.kind !== 'paragraph' || !(paragraphContentFlags(paragraph) & FIELD))
+    return NO_FIELDS;
   const cached = fieldReadsByParagraph.get(paragraph);
   if (cached) return cached;
   const reads = computeFieldsInParagraph(part, paragraph, paragraphId);
@@ -55,7 +61,8 @@ export function updateFieldsInParagraph(
   paragraphId: string
 ): readonly AutomationFieldRead[] {
   const paragraph = findNode(part, paragraphId);
-  if (!paragraph || paragraph.kind !== 'paragraph') return [];
+  if (!paragraph || paragraph.kind !== 'paragraph' || !(paragraphContentFlags(paragraph) & FIELD))
+    return NO_FIELDS;
   const cached = updatesByParagraph.get(paragraph);
   if (cached) return cached;
   const reads = computeFieldsInParagraph(part, paragraph, paragraphId, true);

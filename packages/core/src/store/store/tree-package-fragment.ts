@@ -15,13 +15,18 @@ import {
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import { readFragmentPackage } from '../package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../package/ooxml-story-end-repair.ts';
-import { mergeFragmentIntoPackage, type FragmentMergeResult } from './clipboard-fragment-merge.ts';
+import { mergePasteResources, type FragmentMergeResult } from './clipboard-fragment-merge.ts';
 import {
   MAX_FRAGMENT_DEPTH,
   MAX_FRAGMENT_INSERT_BLOCKS,
   MAX_FRAGMENT_NODES,
 } from './tree-op-fragment.ts';
-import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type {
+  OoxmlElement,
+  OoxmlNode,
+  OoxmlParagraphNode,
+  OoxmlPart,
+} from '../package/ooxml-tree.ts';
 import { paragraphLength } from './tree-op-segments.ts';
 import { isParagraphPropertiesNode } from './tree-op-nodes.ts';
 import { findNode } from '../package/ooxml-edit.ts';
@@ -33,9 +38,17 @@ import { trackedFragment } from './clipboard-fragment-tracked.ts';
 import { expandedForCells } from './fragment-cell-source.ts';
 import type { HistoryGroup } from './history-group.ts';
 import { transactionStoryPart } from './tree-store.ts';
+import { tryBodyRemoval } from './prepared-body-ops.ts';
 
 /** Decoded fragment payloads above this cap are refused before any package work. */
 export const MAX_FRAGMENT_DECODED_BYTES = 16 * 1024 * 1024;
+
+// Only the freshly decoded bytes of a verified in-editor copy get this
+// hint. The normal size, parsing, sanitization and merge checks still run.
+const copiedStyles = new WeakMap<Uint8Array, OoxmlElement>();
+export function noteLocalStyleSource(bytes: Uint8Array, styles: OoxmlElement) {
+  copiedStyles.set(bytes, styles);
+}
 
 export interface FragmentPasteInput {
   readonly paragraphId: string;
@@ -290,8 +303,8 @@ export function applyFragmentPaste(
     () => {
       const result = storyStore.transact(
         (ctx) => {
-          for (const op of input.priorOps ?? []) {
-            if (!ctx.apply(op)) return;
+          if (input.priorOps && (scope.kind !== 'body' || !tryBodyRemoval(ctx, input.priorOps))) {
+            for (const op of input.priorOps) if (!ctx.apply(op)) return;
           }
           if (input.landing) {
             const landing = input.landing(transactionStoryPart(storyStore));
@@ -316,7 +329,12 @@ export function applyFragmentPaste(
           // those deletions away, so a rich paste over a selection kept the old content.
           let merged: FragmentMergeResult | null = null;
           const packageApplied = ctx.applyPackage((current) => {
-            merged = mergeFragmentIntoPackage(current, fragment, story.partName);
+            merged = mergePasteResources(
+              current,
+              fragment,
+              story.partName,
+              input.actorId || input.revision ? undefined : copiedStyles.get(input.fragmentBytes)
+            );
             return merged.ok ? merged.pkg : current;
           });
           const landed = merged as FragmentMergeResult | null;

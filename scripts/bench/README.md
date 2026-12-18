@@ -133,6 +133,20 @@ Timings in that comment are informational: shared runners are noisy, so the job 
 
 On `main`, the same workflow runs once each night instead of on every merge. It compares `main` with `main` 24 hours earlier, adds twelve engine rounds, and keeps the reports in the `edit-bench-report` artifact. A night without merges skips the run.
 
+### Large document interaction benchmark
+
+Run this Chromium test on an idle machine with Playwright installed.
+
+```bash
+bunx playwright test --config e2e/selection-bench.config.ts
+```
+
+Both tests generate documents in memory. Each document has 48,000 cells and 128 bookmarks. The first test uses one large table. It checks selection, auto-scroll, navigation, deletion, formatting, clipboard operations, undo, and redo. It compares the restored document with the original. The second test uses three tables with preferred cell widths. It checks cell editing, navigation, and search in the full editor.
+
+The tests time each key from its event to a task after the next animation frame. Clipboard commands use two frames. Each action and each frame gap during dragging must stay below 200 ms. Repeat with `--repeat-each=3` to check variation. Use an idle machine for timing runs. For a separate stress test, set `SELECTION_BENCH_AUTO_WIDTH=1` to edit the single table without preferred widths. A column resize can require layout of every row and exceed the same limit.
+
+To investigate a slow action, run the same command with `SELECTION_BENCH_TRACE=1`. Open `interactions.json` from the test output in the Chromium Performance panel. Use the named intervals in the Timings track to inspect the CPU samples for each key. Run without tracing to measure latency, because profiling adds overhead.
+
 ### Whole-document formatting benchmark
 
 Select All, Bold, Undo, and Redo through trusted keyboard input in the real React adapter, on a long document:

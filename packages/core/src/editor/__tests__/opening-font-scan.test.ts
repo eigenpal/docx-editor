@@ -174,6 +174,23 @@ describe('opening font scan', () => {
     return { opened, scan, asked, log, control, at };
   }
 
+  test('restarting with a large table on page one yields before a whole-table font read', () => {
+    const row = '<w:tr><w:tc><w:p><w:r><w:t>Value</w:t></w:r></w:p></w:tc></w:tr>';
+    const { scan, opened } = scanOf(
+      bytes(
+        2,
+        '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' + row.repeat(600) + '</w:tbl><w:p/>'
+      )
+    );
+    const hooks = scan.hooksFor(opened);
+    hooks.restart();
+    expect(scan.limit()).toBe(2);
+    expect(hooks.ahead(null, () => true, false)).toBe(false);
+    expect(scan.limit()).toBe(2);
+    hooks.done();
+    expect(scan.limit()).toBeUndefined();
+  });
+
   test('starts at the blocks the mount lays out, and reads the rest step by step', async () => {
     const { scan, log, at } = scanOf(bytes(300, plain(301)));
     expect(scan.limit()).toBe(PROGRESSIVE_OPEN_FIRST_BLOCKS);

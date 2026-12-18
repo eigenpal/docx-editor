@@ -368,3 +368,14 @@ export function plainTextFromTransfer(data: DataTransfer | null | undefined): st
   if (html.length > 0) return plainTextFromHtml(html);
   return '';
 }
+
+// Each newline starts a w:p (CT_P, ECMA-376 Part 1 §17.3.1.22).
+// The store splits the joined text at these UTF-16 offsets.
+export function paragraphSplitOffsets(lines: readonly string[], from: number): number[] {
+  const offsets: number[] = [];
+  for (let i = 0; i < lines.length - 1; i++) {
+    from += lines[i]!.length;
+    offsets.push(from);
+  }
+  return offsets;
+}

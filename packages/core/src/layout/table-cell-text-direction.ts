@@ -1,4 +1,5 @@
 import { paragraphFragmentsOfBlocks } from './semantic-records.ts';
+import { pageNamedParagraphs } from './story-fragments.ts';
 import { noteAreaSeparators } from './note-area-boxes.ts';
 import type {
   BlockFragmentRecord,
@@ -243,13 +244,7 @@ const locationsByLayout = new WeakMap<
 >();
 const verticalCellCarets = new WeakSet<CaretGeometry>();
 
-const locationsByPage = new WeakMap<
-  PageRecord,
-  readonly {
-    readonly paragraphId: string;
-    readonly cell: TableCellFragmentRecord;
-  }[]
->();
+const locationsByPage = new WeakMap<PageRecord, ReadonlyMap<string, VerticalCellLocation>>();
 
 /**
  * Table fragments with no vertical cell in any row, repeated header rows and nested tables
@@ -295,7 +290,7 @@ export function verticalCellScanTestRecorder(options: { readonly skipOff?: boole
 function pageVerticalCellLocations(page: PageRecord) {
   const cached = locationsByPage.get(page);
   if (cached) return cached;
-  const found: { paragraphId: string; cell: TableCellFragmentRecord }[] = [];
+  const found = new Map<string, VerticalCellLocation>();
   /** Adds the locations in `blocks`; true when some table in them has a vertical cell. */
   const visit = (blocks: readonly BlockFragmentRecord[]): boolean => {
     let vertical = false;
@@ -312,7 +307,8 @@ function pageVerticalCellLocations(page: PageRecord) {
           if (cell.textDirection) {
             blockVertical = true;
             for (const paragraph of paragraphFragmentsOfBlocks(cell.blocks))
-              found.push({ paragraphId: paragraph.paragraphId, cell });
+              if (!found.has(paragraph.paragraphId))
+                found.set(paragraph.paragraphId, { pageIndex: page.index, cell });
           } else if (visit(cell.blocks)) blockVertical = true;
         }
       // Every row and cell was read, nested tables included: the walk itself is the proof.
@@ -340,10 +336,10 @@ function verticalCellLocations(
   if (cached) return cached;
   const found = new Map<string, VerticalCellLocation[]>();
   for (const page of layout.pages) {
-    for (const { paragraphId, cell } of pageVerticalCellLocations(page)) {
+    for (const [paragraphId, location] of pageVerticalCellLocations(page)) {
       let locations = found.get(paragraphId);
       if (!locations) found.set(paragraphId, (locations = []));
-      locations.push({ pageIndex: page.index, cell });
+      locations.push(location);
     }
   }
   locationsByLayout.set(layout, found);
@@ -355,6 +351,14 @@ function locationFor(
   pageIndex: number,
   paragraphId: string
 ): VerticalCellLocation | undefined {
+  // w:textDirection (CT_TextDirection, ECMA-376 Part 1 §17.4.72) applies to
+  // this occurrence. Only a hit outside the paragraph's page, such as a
+  // w:vMerge continuation (CT_VMerge, §17.4.84), needs the other pages.
+  const page = layout.pages[pageIndex];
+  if (page?.index === pageIndex) {
+    const local = pageVerticalCellLocations(page).get(paragraphId);
+    if (local || pageNamedParagraphs(page).has(paragraphId)) return local;
+  }
   const locations = verticalCellLocations(layout).get(paragraphId) ?? [];
   return locations.find((location) => location.pageIndex === pageIndex) ?? locations[0];
 }

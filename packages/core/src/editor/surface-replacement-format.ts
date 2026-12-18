@@ -20,6 +20,7 @@ import {
   type OoxmlPart,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
+import { interiorOpCount } from '../store/store/whole-body-removal.ts';
 import { carryIndexToHistoryRoot } from '../store/package/ooxml-edit.ts';
 import { validateOoxmlPartDelta } from '../store/package/ooxml-tree.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
@@ -117,7 +118,7 @@ function givenProperties(input: ReplacementFormatInput): readonly SurfacePropert
     );
   // Inserted first with right bias, the text goes into the first replaced character's run
   // (`surface-replacement-order.ts`), so the pre-edit read is exact.
-  const first = input.ops[0];
+  const first = input.ops[interiorOpCount(input.ops)];
   if (
     first?.op === 'insertText' &&
     first.bias === 'right' &&

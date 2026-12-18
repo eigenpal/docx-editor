@@ -65,3 +65,63 @@ export function containsClipboardObject(nodes: readonly OoxmlNode[]): boolean {
 export function containsClipboardChart(nodes: readonly OoxmlNode[]): boolean {
   return containsMatching(nodes, isClipboardChart);
 }
+
+// A w:object (CT_Object, ECMA-376 Part 1 §17.3.3.19) or a chart in a
+// w:drawing (CT_Drawing, §17.3.3.9) must refuse before cut deletes anything.
+// A w:footnoteReference or w:endnoteReference (CT_FtnEdnRef, §§17.11.14,
+// 17.11.7) can reach one in another part. Keep the full preflight for these.
+const simpleRoots = new WeakMap<OoxmlElement, boolean>();
+const noRemovedMarks = new WeakSet<OoxmlElement>();
+
+// w:del and w:moveFrom in the paragraph mark (CT_TrackChange, ECMA-376
+// Part 1 §§17.13.5.15, 17.13.5.21) can suppress a line break in plain
+// text. Reuse a completed object scan to rule both out for a large copy.
+export function mayHaveRemovedMarks(root: OoxmlElement): boolean {
+  return !noRemovedMarks.has(root);
+}
+
+export function canDeferFragmentPreparation(root: OoxmlElement): boolean {
+  const known = simpleRoots.get(root);
+  if (known !== undefined) return known;
+  const scan = clipboardPolicySteps(root);
+  for (;;) {
+    const next = scan.next();
+    if (next.done) return next.value;
+  }
+}
+
+// Only cache a complete answer. A Cut arriving during this scan runs
+// its own synchronous check before it is allowed to remove any text.
+export function* clipboardPolicySteps(root: OoxmlElement): Generator<void, boolean> {
+  const known = simpleRoots.get(root);
+  if (known !== undefined) return known;
+  const pending: OoxmlNode[] = [root];
+  let revisions = false;
+  let visited = 0;
+  while (pending.length) {
+    if (++visited === 16384) {
+      yield;
+      visited = 0;
+      const completed = simpleRoots.get(root);
+      if (completed !== undefined) return completed;
+    }
+    const node = pending.pop()!;
+    if (node.kind === 'textValue') continue;
+    if (node.localName === 'del' || node.localName === 'moveFrom') revisions = true;
+    if (
+      node.kind === 'noteReference' ||
+      node.kind === 'drawing' ||
+      node.localName === 'drawing' ||
+      node.localName === 'AlternateContent' ||
+      node.localName === 'object' ||
+      node.localName === 'pict'
+    ) {
+      simpleRoots.set(root, false);
+      return false;
+    }
+    for (const child of node.children) pending.push(child);
+  }
+  if (!revisions) noRemovedMarks.add(root);
+  simpleRoots.set(root, true);
+  return true;
+}

@@ -25,6 +25,8 @@ const POSITION_STABLE_OPS: ReadonlySet<TreeDocOp['op']> = new Set([
   'setRunProperties',
   'setParagraphProperties',
   'setParagraphMarkProperties',
+  'setListNumbering',
+  'setListLevel',
 ]);
 
 /** The packages remembered for undo and redo. Older ones fall out; they then read as unstable. */
@@ -60,7 +62,7 @@ export interface StablePositionSource {
  * equal content. A composed package is a new object on each read, so identity alone is not
  * enough. The main document part is compared first: an edit almost always replaces it.
  */
-function sameParts(a: OoxmlPackage, b: OoxmlPackage): boolean {
+export function sameParts(a: OoxmlPackage, b: OoxmlPackage): boolean {
   if (a === b) return true;
   if (a.parts.size !== b.parts.size) return false;
   if (a.parts.get(a.mainDocumentPart) !== b.parts.get(b.mainDocumentPart)) return false;

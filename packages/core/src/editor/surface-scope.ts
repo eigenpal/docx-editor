@@ -40,6 +40,7 @@ import {
 } from '../layout/semantic-hit-test.ts';
 import { parseNoteScopeId } from '../store/package/note-nodes.ts';
 import { sameNoteStory } from './surface-note-story.ts';
+import { createRecentRootCache } from '../store/store/recent-root-cache.ts';
 import { noteScopeIndexOf } from './layout-paragraph-indexes.ts';
 import { locateHeaderFooterPart } from '../store/store/tree-package-gates.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
@@ -85,6 +86,24 @@ export type StoryScopeLookup = Pick<
   TreeDocxSessionView,
   'part' | 'headerFooterResolutionBySection' | 'partFor' | 'currentPackage' | 'storyParts'
 >;
+
+// Selection reads share the canonical w:p order (CT_P, ECMA-376 Part 1
+// §17.3.1.22). The layout can omit paragraphs. Keep the session's order
+// until the story changes, without retaining an array for every undo step.
+const storyOrders = createRecentRootCache<readonly string[]>(8);
+
+export function storyParagraphOrder(
+  session: TreeDocxSessionView,
+  scope: StoryScope
+): readonly string[] {
+  if (scope.kind !== 'body') return session.paragraphIdsIn(scope);
+  const root = session.part().root;
+  const known = storyOrders.get(root);
+  if (known) return known;
+  const order = session.paragraphIdsIn(scope);
+  storyOrders.set(root, order);
+  return order;
+}
 
 /** Read the current story without opening an editable story store. */
 export function readStoryPart(session: TreeDocxSessionView, scope: StoryScope): OoxmlPart | null {

@@ -1,3 +1,6 @@
+import { drainLayoutSteps, type LayoutSteps } from './layout-steps.ts';
+import { numberedParagraphsOfBlock } from './list-block-paragraphs.ts';
+export { blockHasNumberedParagraphs } from './list-block-paragraphs.ts';
 import { registerListGeometry, rememberListItemShape } from './list-marker-reuse.ts';
 import { walkStoryParagraphs } from './story-paragraph-walk.ts';
 import { mergeListIndent } from './list-indent-merge.ts';
@@ -246,13 +249,22 @@ export function resolveStoryListItems(
   styleCascade: StyleCascadeTable | undefined,
   isFontAvailable?: (family: string) => boolean
 ): ReadonlyMap<string, ResolvedListItem> {
+  return drainLayoutSteps(storyListItemSteps(blocks, index, styleCascade, isFontAvailable));
+}
+
+export function* storyListItemSteps(
+  blocks: readonly OoxmlElement[],
+  index: NumberingIndex,
+  styleCascade: StyleCascadeTable | undefined,
+  isFontAvailable?: (family: string) => boolean
+): Generator<void, ReadonlyMap<string, ResolvedListItem>> {
   if (index.nums.size === 0) return new Map();
-  return resolveListSequence(
+  return (yield* resolveListSequenceSteps(
     walkStoryParagraphs(blocks, 8, true),
     index,
     styleCascade,
     isFontAvailable
-  ).items;
+  )).items;
 }
 
 /** Numbered paragraphs between two saved counter states of a {@link ListSequenceResolve}. */
@@ -274,14 +286,14 @@ interface ListSequenceResolve {
  * saved state at or before paragraph `from`, and takes the items before it from the previous
  * walk: a number depends only on the paragraphs before it, and those are the same.
  */
-function resolveListSequence(
+function* resolveListSequenceSteps(
   paragraphs: readonly OoxmlElement[],
   index: NumberingIndex,
   styleCascade: StyleCascadeTable | undefined,
   isFontAvailable: ((family: string) => boolean) | undefined,
   resume?: { readonly from: number; readonly previous: ListSequenceResolve },
   seed?: ListCounterSnapshot
-): ListSequenceResolve {
+): Generator<void, ListSequenceResolve> {
   const map = new Map<string, ResolvedListItem>();
   // A definition that delegates through `w:numStyleLink` has no levels of its own; resolving
   // the link here is what keeps those paragraphs from losing their markers entirely.
@@ -293,11 +305,15 @@ function resolveListSequence(
   const states: ListCounterSnapshot[] = [];
   // A LISTNUM field reads the paragraphs before it (the last numbered one, the last heading),
   // which a saved counter state does not hold: such a walk starts from the top.
-  const usesListNum = paragraphs.some((paragraph) => listNumFieldsOf(paragraph).length > 0);
-  // A text edit can give such a paragraph content, or take its content away, and so its number.
-  const readsNumberedSectionMarks = paragraphs.some(
-    (paragraph) => paragraphListPrelude(paragraph, styleCascade).numberedSectionMark
-  );
+  let usesListNum = false;
+  let readsNumberedSectionMarks = false;
+  for (let i = 0; i < paragraphs.length; i++) {
+    if (i && i % LIST_RESUME_STRIDE === 0) yield;
+    const paragraph = paragraphs[i]!;
+    usesListNum ||= listNumFieldsOf(paragraph).length > 0;
+    readsNumberedSectionMarks ||= paragraphListPrelude(paragraph, styleCascade).numberedSectionMark;
+    if (usesListNum && readsNumberedSectionMarks) break;
+  }
   let start = 0;
   if (resume && !usesListNum && !resume.previous.usesListNum) {
     const checkpoint = Math.min(
@@ -316,6 +332,9 @@ function resolveListSequence(
     }
   }
   for (let position = start; position < paragraphs.length; position += 1) {
+    // Every w:numId (CT_DecimalNumber, ECMA-376 §17.9.18) shares
+    // its counters across pages. Pause without restarting the sequence.
+    if (position > start && position % LIST_RESUME_STRIDE === 0) yield;
     if (position % LIST_RESUME_STRIDE === 0 && states.length === position / LIST_RESUME_STRIDE)
       states.push(saveListCounters(counters));
     const paragraph = paragraphs[position]!;
@@ -539,13 +558,15 @@ function seededListItems(
     options.numberingIndex ?? EMPTY_NUMBERING_INDEX,
     options.styleCascade
   );
-  const listItems = resolveListSequence(
-    walkStoryParagraphs(blocks, 8, true),
-    linkedIndex,
-    options.styleCascade,
-    isFontAvailable,
-    undefined,
-    seed
+  const listItems = drainLayoutSteps(
+    resolveListSequenceSteps(
+      walkStoryParagraphs(blocks, 8, true),
+      linkedIndex,
+      options.styleCascade,
+      isFontAvailable,
+      undefined,
+      seed
+    )
   ).items;
   const entry = {
     seed,
@@ -595,14 +616,16 @@ function rememberResolvedListItemsMemo(
   else resolvedListItemsMemos.set(blocks, entry);
 }
 
-function withResolvedListItemsInternal<T extends WithResolvedListItemsOptions>(
+function* withResolvedListItemsInternal<T extends WithResolvedListItemsOptions>(
   options: T,
   flowBlocks: readonly OoxmlElement[],
   memoOwner: object | undefined
-): T & {
-  readonly numberingIndex: NumberingIndex;
-  readonly listItems?: ReadonlyMap<string, ResolvedListItem>;
-} {
+): LayoutSteps<
+  T & {
+    readonly numberingIndex: NumberingIndex;
+    readonly listItems?: ReadonlyMap<string, ResolvedListItem>;
+  }
+> {
   // Paragraphs a hidden mark took out of the flow still count, but field-code paragraphs do
   // not; see `hidden-paragraph-mark.ts`.
   const blocks = listCountingBlocks(flowBlocks);
@@ -641,7 +664,7 @@ function withResolvedListItemsInternal<T extends WithResolvedListItemsOptions>(
     options.listItems ??
     // A LISTNUM field counts on a built-in list even when the document defines none.
     (numberingIndex.nums.size > 0 || storyHasListNumFields(blocks)
-      ? resolveStoryListItemsStable(
+      ? yield* resolveStoryListItemsStable(
           blocks,
           options.numberingIndex,
           numberingIndex,
@@ -687,7 +710,7 @@ export function withResolvedListItems<
   readonly numberingIndex: NumberingIndex;
   readonly listItems?: ReadonlyMap<string, ResolvedListItem>;
 } {
-  return withResolvedListItemsInternal(options, blocks, undefined);
+  return drainLayoutSteps(withResolvedListItemsInternal(options, blocks, undefined));
 }
 
 /**
@@ -703,7 +726,15 @@ export function withResolvedListItemsForSession<T extends WithResolvedListItemsO
   readonly numberingIndex: NumberingIndex;
   readonly listItems?: ReadonlyMap<string, ResolvedListItem>;
 } {
-  const resolved = withResolvedListItemsInternal(options, blocks, session);
+  return drainLayoutSteps(sessionListItemSteps(options, blocks, session));
+}
+
+export function* sessionListItemSteps<T extends WithResolvedListItemsOptions>(
+  options: T,
+  blocks: readonly OoxmlElement[],
+  session: LayoutSession
+) {
+  const resolved = yield* withResolvedListItemsInternal(options, blocks, session);
   registerListGeometry(resolved.listItems, options.measurer);
   return resolved;
 }
@@ -714,8 +745,9 @@ export function viewListItems(
   blocks: readonly OoxmlElement[],
   owner: object | undefined
 ): ReadonlyMap<string, ResolvedListItem> | undefined {
-  return withResolvedListItemsInternal({ ...options, listItems: undefined }, blocks, owner)
-    .listItems;
+  return drainLayoutSteps(
+    withResolvedListItemsInternal({ ...options, listItems: undefined }, blocks, owner)
+  ).listItems;
 }
 
 /**
@@ -727,63 +759,6 @@ export function sessionListItems(
   session: LayoutSession
 ): ReadonlyMap<string, ResolvedListItem> | undefined {
   return resolvedListItemsMemosBySession.get(session)?.listItems;
-}
-
-/** Numbered paragraphs of one top-level block, memoized per (immutable block, cascade). */
-interface NumberedBlockMemo {
-  readonly styleCascade: StyleCascadeTable | undefined;
-  readonly numbered: readonly OoxmlElement[];
-  /** Numbered paragraphs plus headings and paragraphs with LISTNUM fields: what the walk reads. */
-  readonly walked: readonly OoxmlElement[];
-}
-const numberedBlockMemos = new WeakMap<OoxmlElement, NumberedBlockMemo>();
-const NO_NUMBERED_PARAGRAPHS: readonly OoxmlElement[] = Object.freeze([]);
-
-/**
- * Whether any paragraph in `block` can carry a list item under `styleCascade`. Both list
- * resolves give items only to these paragraphs, so a block without one has no list token.
- */
-export function blockHasNumberedParagraphs(
-  block: OoxmlElement,
-  styleCascade: StyleCascadeTable | undefined
-): boolean {
-  return numberedBlockMemo(block, styleCascade).numbered.length > 0;
-}
-
-function numberedBlockMemo(
-  block: OoxmlElement,
-  styleCascade: StyleCascadeTable | undefined
-): NumberedBlockMemo {
-  const cached = numberedBlockMemos.get(block);
-  if (cached && cached.styleCascade === styleCascade) return cached;
-  const numbered: OoxmlElement[] = [];
-  const walked: OoxmlElement[] = [];
-  for (const paragraph of walkStoryParagraphs([block], 8, true)) {
-    const prelude = paragraphListPrelude(paragraph, styleCascade);
-    if (prelude.numPr !== null) numbered.push(paragraph);
-    if (
-      prelude.numPr !== null ||
-      prelude.numberedSectionMark ||
-      prelude.outlineLevel !== null ||
-      listNumFieldsOf(paragraph).length > 0
-    )
-      walked.push(paragraph);
-  }
-  const memo = {
-    styleCascade,
-    numbered: numbered.length > 0 ? numbered : NO_NUMBERED_PARAGRAPHS,
-    walked: walked.length > 0 ? walked : NO_NUMBERED_PARAGRAPHS,
-  };
-  numberedBlockMemos.set(block, memo);
-  return memo;
-}
-
-/** The paragraphs of one block the list walk reads. */
-function numberedParagraphsOfBlock(
-  block: OoxmlElement,
-  styleCascade: StyleCascadeTable | undefined
-): readonly OoxmlElement[] {
-  return numberedBlockMemo(block, styleCascade).walked;
 }
 
 /**
@@ -862,14 +837,14 @@ function sameNumberingSequence(a: readonly OoxmlElement[], b: readonly OoxmlElem
   );
 }
 
-function resolveStoryListItemsStable(
+function* resolveStoryListItemsStable(
   blocks: readonly OoxmlElement[],
   rawIndex: NumberingIndex | undefined,
   linkedIndex: NumberingIndex,
   styleCascade: StyleCascadeTable | undefined,
   isFontAvailable: ((family: string) => boolean) | undefined,
   memoOwner: object | undefined
-): ReadonlyMap<string, ResolvedListItem> {
+): LayoutSteps<ReadonlyMap<string, ResolvedListItem>> {
   const first = blocks[0];
   const lastBlock = blocks[blocks.length - 1];
   // A session never shares another session's map; a seeded one starts from a copy of it.
@@ -968,7 +943,7 @@ function resolveStoryListItemsStable(
   if (last && previous && from === paragraphs.length && from === previous.paragraphs.length) {
     return remember({ ...last, blocks, numberedByBlock });
   }
-  const resolve = resolveListSequence(
+  const resolve = yield* resolveListSequenceSteps(
     paragraphs,
     linkedIndex,
     styleCascade,
@@ -995,3 +970,18 @@ export {
   listMarkerBox,
   listMarkerWidth,
 } from './list-marker-geometry.ts';
+
+// A checkpoint for the same w:numPr (CT_NumPr, ECMA-376 Part 1
+// §17.3.1.19) sequence should recover the numbering walk with the
+// measured lines. A new cascade, font oracle or numbering index still
+// has to pass the normal checks before it can reuse this result.
+export function snapshotListResolve(session: LayoutSession): () => void {
+  const resolved = resolvedListItemsMemosBySession.get(session);
+  const last = lastStoryResolvesBySession.get(session);
+  return () => {
+    if (resolved) resolvedListItemsMemosBySession.set(session, resolved);
+    else resolvedListItemsMemosBySession.delete(session);
+    if (last) lastStoryResolvesBySession.set(session, last);
+    else lastStoryResolvesBySession.delete(session);
+  };
+}

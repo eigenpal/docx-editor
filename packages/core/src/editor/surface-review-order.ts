@@ -33,6 +33,8 @@ export function createReviewOrderIndex(
 ): {
   /** The index for the session's current revision. */
   index(): Map<string, number>;
+  /** Open the same note stores even when there are no items to order. */
+  prepareStories(): void;
   /** Called for every model change; see the note on the body. */
   retain(change: TreeModelChange): void;
 } {
@@ -64,6 +66,8 @@ export function createReviewOrderIndex(
     }
     return parts;
   };
+  let preparedRevision: number | undefined;
+  let preparedBody: object | undefined;
   const sameParts = (left: readonly OoxmlPart[], right: readonly OoxmlPart[]): boolean =>
     left.length === right.length && left.every((part, index) => part === right[index]);
   /** Whether the body paragraph `id` exists and holds no paragraph of its own (a text box). */
@@ -158,6 +162,14 @@ export function createReviewOrderIndex(
       } else {
         cache = null;
       }
+    },
+    prepareStories() {
+      const revision = session.packageRevision();
+      const root = session.part().root;
+      if (preparedRevision === revision && preparedBody === root) return;
+      otherStoryParts();
+      preparedRevision = revision;
+      preparedBody = root;
     },
     index() {
       const packageRevision = session.packageRevision();

@@ -34,7 +34,6 @@ import {
   type TableCellAddress,
 } from '../layout/semantic-hit-test.ts';
 import {
-  documentOrder,
   paragraphTextFromLayout,
   type SemanticPosition,
   type CaretGeometry,
@@ -63,6 +62,7 @@ import {
   storyMatchesBinding,
   type HeaderFooterScopeBinding,
 } from './surface-scope.ts';
+import { documentOrderIndex } from '../layout/document-order.ts';
 import { autoScrollDelta } from './surface-drag-autoscroll.ts';
 import { hitNoteStoryAtSheetPoint, sameNoteStory } from './surface-note-story.ts';
 import { isContextClick } from './pointer-context-click.ts';
@@ -173,7 +173,7 @@ export interface PointerHost {
   /** A selection press began; `continues` when it is a further click of a multi-click. */
   onSelectionPress?(continues: boolean): void;
   /** Take a single press inside a text selection for a text drag (`surface-text-drag.ts`). */
-  beginSelectionDrag?(event: PointerEvent, hit: SemanticHit): boolean;
+  beginSelectionDrag?(event: PointerEvent, hit: SemanticHit, layout: SemanticLayout): boolean;
   /** True while a press taken by {@link PointerHost.beginSelectionDrag} is held. */
   selectionDragActive?(): boolean;
   /** Generated text, such as table of contents rows, that takes no drop and no point target. */
@@ -233,6 +233,7 @@ export interface PointerController {
   dragging(): boolean;
   /** End a gesture in progress where it stands: the surface is moving to another window. */
   cancelGesture(): void;
+  rebind(map: (position: SemanticPosition) => SemanticPosition): void;
   destroy(): void;
 }
 
@@ -243,7 +244,7 @@ interface Gesture {
   caret?: CaretGeometry;
   readonly granularity: Granularity;
   /** What the press itself selected — a caret, a word, or a paragraph. */
-  readonly anchorRange: PositionRange;
+  anchorRange: PositionRange;
   /** The cell the press landed in, or null outside a table. */
   readonly anchorCell: TableCellAddress | null;
   /** Set once the drag leaves the cell it started in, and never unset before the release. */
@@ -281,6 +282,8 @@ export function createPointerController(
   let lastClickX = 0;
   let lastClickY = 0;
   let autoScrollHandle: number | null = null;
+  let nativeFocus = false;
+  let scrollOrigin: number | undefined;
 
   // ---------------------------------------------------------------------------------
   // Client pixels to model points
@@ -389,8 +392,6 @@ export function createPointerController(
   // Ordering and granularity
   // ---------------------------------------------------------------------------------
 
-  const orderCache = new WeakMap<SemanticLayout, Map<string, number>>();
-
   function paragraphRank(layout: SemanticLayout, paragraphId: string): number {
     const activeNote = host.activeNote?.();
     if (activeNote) {
@@ -404,12 +405,8 @@ export function createPointerController(
       const at = order.indexOf(paragraphId);
       return at === -1 ? -1 : at;
     }
-    let index = orderCache.get(layout);
-    if (!index) {
-      index = new Map(documentOrder(layout).map((id, at) => [id, at]));
-      orderCache.set(layout, index);
-    }
-    return index.get(paragraphId) ?? -1;
+    // Pointer and toolbar share the w:p order (CT_P, ECMA-376 Part 1 §17.3.1.22).
+    return documentOrderIndex(layout).get(paragraphId) ?? -1;
   }
 
   function isBefore(layout: SemanticLayout, a: SemanticPosition, b: SemanticPosition): boolean {
@@ -494,7 +491,10 @@ export function createPointerController(
     const rect = element.getBoundingClientRect();
     const delta = autoScrollDelta(rect.top, rect.bottom, active.clientY);
     if (delta === 0) return;
-    element.scrollTop += delta;
+    // A native press for spellchecking lets Chromium scroll before this
+    // frame too. Apply one step from our last position, including clamping.
+    element.scrollTop = (scrollOrigin ?? element.scrollTop) + delta;
+    if (nativeFocus) scrollOrigin = element.scrollTop;
     // The layer moved under the pointer, so the cached transform is stale by exactly the
     // amount just scrolled. Drop it rather than correcting it: one rect read is cheaper than
     // a second source of truth for where the pages are.
@@ -509,6 +509,7 @@ export function createPointerController(
     if (!element) return;
     const rect = element.getBoundingClientRect();
     if (autoScrollDelta(rect.top, rect.bottom, gesture.clientY) === 0) return;
+    scrollOrigin = nativeFocus ? element.scrollTop : undefined;
     autoScrollHandle = frames.requestAnimationFrame(tickAutoScroll);
   }
 
@@ -822,11 +823,12 @@ export function createPointerController(
     // writes the caret into the DOM when it owns the selection — so focus has to be taken
     // explicitly, and BEFORE the selection is set. With browser spellchecking on, the browser
     // takes the focus instead, and the surface writes the selection at that focus.
-    if (!host.takeNativeFocus?.(event)) {
+    nativeFocus = host.takeNativeFocus?.(event) ?? false;
+    if (!nativeFocus) {
       event.preventDefault();
       host.focus();
     }
-    if (!event.shiftKey && clicks() === 1 && host.beginSelectionDrag?.(event, hit)) return;
+    if (!event.shiftKey && clicks() === 1 && host.beginSelectionDrag?.(event, hit, layout)) return;
 
     // Before the first `setSelection`: publishing a selection runs the host's own `onChange`,
     // and a host that throws there used to strand the gesture with no `pointerup` listener —
@@ -839,6 +841,8 @@ export function createPointerController(
     }
     // The pages' own document, read now: the surface may have moved since it was created.
     gestureDocument = pagesLayer.ownerDocument;
+    if (nativeFocus)
+      gestureDocument.addEventListener('wheel', onWheel, { passive: true, capture: true });
     gestureDocument.addEventListener('pointermove', onPointerMove);
     gestureDocument.addEventListener('pointerup', onPointerUp);
     gestureDocument.addEventListener('pointercancel', onPointerUp);
@@ -1019,14 +1023,18 @@ export function createPointerController(
     gesture = null;
     layerRect = null;
     stopAutoScroll();
+    gestureDocument?.removeEventListener('wheel', onWheel, true);
     gestureDocument?.removeEventListener('pointermove', onPointerMove);
     gestureDocument?.removeEventListener('pointerup', onPointerUp);
     gestureDocument?.removeEventListener('pointercancel', onPointerUp);
     gestureDocument = null;
   }
 
-  // A scroll moves the pages under the pointer, so anything cached about where they are is
-  // stale. Passive: this only invalidates, it never blocks the scroll.
+  // Follow the user's wheel movement from the next animation frame.
+  const onWheel = (): void => {
+    scrollOrigin = undefined;
+  };
+  // Scrolling moves the pages under the pointer. Read the new origin on the next hit.
   const onScroll = (): void => {
     layerRect = null;
   };
@@ -1058,6 +1066,14 @@ export function createPointerController(
     behindDrawingAt: (x, y) => behindDrawingAt(host, x, y),
     dragging: () => gesture !== null || host.selectionDragActive?.() === true,
     cancelGesture: endGesture,
+    rebind(map) {
+      // A split can reach the live document between press and release.
+      if (!gesture) return;
+      const { anchorRange, pressed } = gesture;
+      gesture.anchorRange = { from: map(anchorRange.from), to: map(anchorRange.to) };
+      if (pressed && pressed !== 'final')
+        gesture.pressed = { anchor: map(pressed.anchor), head: map(pressed.head) };
+    },
     destroy() {
       endGesture();
       pagesLayer.removeEventListener('pointerdown', onPointerDown);

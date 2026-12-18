@@ -4,6 +4,7 @@ import { complexScriptFormattingContext } from '../layout/complex-script-formatt
 import type { RevisionAuthorFilter, RevisionDisplayMode } from '../layout/revision-projection.ts';
 import { complexScriptAt } from '../store/store/direct-properties.ts';
 import { partOfNodeId } from './surface-scope.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 
 export function createCaretComplexScriptResolver(
   session: Pick<
@@ -13,11 +14,11 @@ export function createCaretComplexScriptResolver(
   displayMode: () => RevisionDisplayMode,
   authorFilter: () => RevisionAuthorFilter | undefined
 ) {
-  return (paragraphId: string, offset: number): boolean => {
+  return (paragraphId: string, offset: number, preview?: OoxmlPart): boolean => {
     const mode = displayMode();
     const filter = authorFilter();
     return complexScriptAt(
-      partOfNodeId(session, paragraphId) ?? session.part(),
+      preview ?? partOfNodeId(session, paragraphId) ?? session.part(),
       paragraphId,
       offset,
       complexScriptFormattingContext(session.stylesRoot(), session.settingsRoot(), mode, filter),

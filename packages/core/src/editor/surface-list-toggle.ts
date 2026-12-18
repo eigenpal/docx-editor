@@ -19,6 +19,7 @@ import {
   type ListKind,
   type ListSwitchDeps,
 } from './surface-list-switch.ts';
+import type { RangeFormat } from './surface-format-batch.ts';
 import type { LeadingIndent, ListStyleWrites } from './surface-list-style.ts';
 
 export interface ListToggleDeps {
@@ -71,11 +72,69 @@ function leadingIndentOnList(
   return left === geometry.left ? null : left;
 }
 
+// A complete body never continues an adjacent list. Decide on the
+// w:num (CT_Num, §17.9.15) once, before building the w:numId and
+// w:ilvl references (CT_DecimalNumber, §§17.9.18, 17.9.3) in slices.
+// Otherwise the counter would restart at every slice boundary.
+type ListTarget = 'off' | { stock: string } | { ids: Map<string, string> };
+
+function listTarget(
+  deps: ListToggleDeps,
+  touched: readonly string[],
+  kind: ListKind
+): ListTarget | null {
+  if (touched.every((id) => deps.kindOf(id) === kind)) return 'off';
+  const reads = deps.listSwitch;
+  const mixed = mixedListSelection(reads, touched);
+  if (mixed || !touched.some((id) => reads.markerOf(id))) {
+    const stock = reads.ensureListDefinition(kind);
+    return stock === null ? null : { stock };
+  }
+  const ids = switchedListNumIds(reads, touched, kind, undefined, null, null);
+  return ids ? { ids } : null;
+}
+
+export function toggleListOverTarget(
+  deps: ListToggleDeps,
+  touched: readonly string[],
+  kind: ListKind,
+  commit: (ops: readonly TreeDocOp[]) => boolean,
+  stage?: (plan: RangeFormat) => boolean,
+  prior?: ListKind | null
+): boolean {
+  let target: ListTarget | null | undefined;
+  const build = (start: number, end: number) => {
+    // An earlier toggle already decided the kind for this entire
+    // selection. Offscreen markers may still show the preceding list.
+    if (target === undefined) {
+      if (prior === kind) target = 'off';
+      else if (prior === null) {
+        const stock = deps.listSwitch.ensureListDefinition(kind);
+        target = stock === null ? null : { stock };
+      } else target = listTarget(deps, touched, kind);
+    }
+    return target ? (listToggleOps(deps, touched.slice(start, end), kind, target) ?? []) : [];
+  };
+  if (
+    stage?.({
+      ids: touched,
+      ops: build,
+      commit,
+      listResult: () => (target === 'off' ? null : kind),
+    })
+  )
+    return true;
+  if (target === null) return false;
+  const ops = listToggleOps(deps, touched, kind, target);
+  return ops !== null && commit(ops);
+}
+
 /** The ops that toggle `kind` over `touched`, or null when no list can be found or made. */
 export function listToggleOps(
   deps: ListToggleDeps,
   touched: readonly string[],
-  kind: ListKind
+  kind: ListKind,
+  target?: ListTarget
 ): TreeDocOp[] | null {
   // The toggle turns OFF only when the whole selection is already that list; a mixed
   // selection becomes one list rather than clearing half of it. Turning a list off removes
@@ -84,14 +143,17 @@ export function listToggleOps(
   // (§17.3.1.12), so keeping it would leave the text indented with no marker. This is the same
   // exit as Enter on an empty item. The style write goes first: it restates the paragraph's own
   // properties, `w:numPr` included, so the numbering op must run after it.
-  if (touched.every((paragraphId) => deps.kindOf(paragraphId) === kind)) {
+  if (
+    target === 'off' ||
+    (!target && touched.every((paragraphId) => deps.kindOf(paragraphId) === kind))
+  ) {
     return touched.flatMap((paragraphId) => {
       const cleared = deps.listStyle.clearOp(paragraphId);
       return cleared ? [cleared, deps.leaveOp(paragraphId)] : [deps.leaveOp(paragraphId)];
     });
   }
   // The list item whose list the paragraphs that are no list item yet continue.
-  const above = nearbyListMarker(deps.listSwitch, touched, kind);
+  const above = target ? null : nearbyListMarker(deps.listSwitch, touched, kind);
   const reads = { ...deps, listLevelStyleOf: deps.listSwitch.listLevelStyleOf };
   const levels = new Map<string, number>();
   const joinLevel = (paragraphId: string): number => {
@@ -102,8 +164,10 @@ export function listToggleOps(
     }
     return level;
   };
-  const mixed = mixedListSelection(deps.listSwitch, touched);
-  const numIds = switchedListNumIds(deps.listSwitch, touched, kind, joinLevel, mixed, above);
+  const mixed = target ? null : mixedListSelection(deps.listSwitch, touched);
+  const numIds = target
+    ? new Map(touched.map((id) => [id, 'stock' in target ? target.stock : target.ids.get(id)!]))
+    : switchedListNumIds(deps.listSwitch, touched, kind, joinLevel, mixed, above);
   if (numIds === null) return null;
   const joined = new Map<string, number>();
   if (above) {

@@ -19,6 +19,7 @@
 // §17.3.2.41) that the view does not paint also keeps the deletion first, so the new text
 // does not become hidden text.
 
+import { interiorOpCount } from '../store/store/whole-body-removal.ts';
 import type { OoxmlParagraphNode, OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import {
@@ -261,6 +262,13 @@ export function replacementOps(
   inTextForm: boolean,
   painted: (paragraphId: string, offset: number) => boolean
 ): readonly TreeDocOp[] {
+  // Whole blocks between the endpoints do not change the first
+  // replaced w:r (CT_R, §17.3.2.25). Preserve its formatting exactly.
+  const count = interiorOpCount(ops);
+  if (count && !author && ops[count]?.op === 'deleteText') {
+    const edges = insertBeforeReplacedText(part, ops.slice(count), inTextForm, painted);
+    return [...ops.slice(0, count), ...edges];
+  }
   if (ops.length < 2 || ops[0]?.op !== 'deleteText') return ops;
   if (author !== undefined && !inTextForm) return anchorReplacementInContainer(part, ops, author);
   return insertBeforeReplacedText(part, ops, inTextForm, painted);

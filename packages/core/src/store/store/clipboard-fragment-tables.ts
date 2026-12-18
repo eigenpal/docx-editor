@@ -23,21 +23,11 @@ function isWmlElement(node: OoxmlNode, localName: string): boolean {
   );
 }
 
-function paragraphIdsUnder(node: OoxmlNode, out: string[] = []): string[] {
+function paragraphsUnder(node: OoxmlNode, out: OoxmlElement[] = []): OoxmlElement[] {
   if (node.kind === 'textValue') return out;
-  if (node.kind === 'paragraph') out.push(node.id);
-  for (const child of node.children) paragraphIdsUnder(child, out);
+  if (node.kind === 'paragraph') out.push(node);
+  for (const child of node.children) paragraphsUnder(child, out);
   return out;
-}
-
-function findParagraph(node: OoxmlNode, id: string): OoxmlElement | null {
-  if (node.kind === 'textValue') return null;
-  if (node.kind === 'paragraph' && node.id === id) return node;
-  for (const child of node.children) {
-    const found = findParagraph(child, id);
-    if (found) return found;
-  }
-  return null;
 }
 
 function findTable(node: OoxmlNode, id: string): OoxmlElement | null {
@@ -136,17 +126,22 @@ export function partialTableBlocks(
 ): void {
   const rows: OoxmlElement[] = [];
   for (const child of table.children) tableRowsUnder(child, rows);
-  const touched = new Set(paragraphIdsUnder(table).filter((id) => coverage.inRange.has(id)));
-  if (touched.size === 0) return;
+  // Keep the selected w:p nodes (CT_P, ECMA-376 Part 1 §17.3.1.22)
+  // in source order. A selection that ends in a w:tc (CT_Tc, §17.4.65)
+  // must not search the whole w:tbl (CT_Tbl, §17.4.37) for every paragraph.
+  const touched = paragraphsUnder(table).filter((p) => coverage.inRange.has(p.id));
+  if (!touched.length) return;
+  const coveredRowParagraphs = new Set<string>();
   const coveredRows = rows.filter((row) => {
-    const ids = paragraphIdsUnder(row);
-    return ids.length > 0 && ids.every((id) => coverage.covered.has(id));
+    const paragraphs = paragraphsUnder(row);
+    if (!paragraphs.length || !paragraphs.every((p) => coverage.covered.has(p.id))) return false;
+    for (const p of paragraphs) coveredRowParagraphs.add(p.id);
+    return true;
   });
-  const coveredRowParagraphs = new Set(coveredRows.flatMap((row) => paragraphIdsUnder(row)));
   const rowAligned =
     coveredRows.length > 0 &&
-    touched.size === coveredRowParagraphs.size &&
-    [...touched].every((id) => coveredRowParagraphs.has(id));
+    touched.length === coveredRowParagraphs.size &&
+    touched.every((p) => coveredRowParagraphs.has(p.id));
   if (rowAligned) {
     const first = { value: true };
     const selectedRows = new Set(coveredRows);
@@ -159,11 +154,7 @@ export function partialTableBlocks(
     return;
   }
   // A partial row remains plain paragraphs because a fragment cannot ship half a cell.
-  for (const id of paragraphIdsUnder(table)) {
-    if (!coverage.inRange.has(id)) continue;
-    const paragraph = findParagraph(table, id);
-    if (paragraph) out.push(paragraph);
-  }
+  for (const paragraph of touched) out.push(paragraph);
 }
 
 /** The grid columns of each cell-level unit of a row: a `w:tc`, or a wrapper of cells. */

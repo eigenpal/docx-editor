@@ -1,10 +1,11 @@
+import { paragraphIndexIn } from '../layout/document-order.ts';
 import {
   PAGE_BREAK_SCOPE_REFUSAL,
   TRACKED_TABLE_PAGE_BREAK_REFUSAL,
 } from './surface-section-breaks.ts';
 import { pageBreakSplitsTable } from '../store/store/tree-op-page-break-table.ts';
 import { paragraphBreakSplitsInlineControl } from '../store/store/tree-op-inline-control-spans.ts';
-import { partOfNodeId } from './surface-scope.ts';
+import { partOfNodeId, storyParagraphOrder } from './surface-scope.ts';
 import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 import { textboxInsertionRefusal } from './textbox-commands.ts';
 import { tocAtPosition } from './surface-toc-ranges.ts';
@@ -197,6 +198,16 @@ export function selectionRangeOf(surface: PaginatedSurface | null): DocRange | n
     const paraId = surface.session.paraIdOf(anchor.paragraphId);
     if (paraId === null) return null;
     return { from: { paraId }, to: { paraId } };
+  }
+  // The canonical body order already ranks its w:p elements (CT_P,
+  // ECMA-376 Part 1 §17.3.1.22). Read just two ids for a body selection.
+  const body = storyParagraphOrder(surface.session, { kind: 'body' });
+  const a = paragraphIndexIn(body, anchor.paragraphId);
+  const b = paragraphIndexIn(body, head.paragraphId);
+  if (a >= 0 && b >= 0) {
+    const from = surface.session.paraIdOf(a < b ? anchor.paragraphId : head.paragraphId);
+    const to = surface.session.paraIdOf(a < b ? head.paragraphId : anchor.paragraphId);
+    return from === null || to === null ? null : { from: { paraId: from }, to: { paraId: to } };
   }
   const anchors = surface.session.paragraphAnchors();
   const anchorParaId = anchors.paraIdByNode.get(anchor.paragraphId);

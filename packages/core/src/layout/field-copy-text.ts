@@ -5,8 +5,12 @@
 // painted result instead: the text marks each such unit with U+FFFC, and the selection's
 // atom speller replaces the mark with the result after the text is sliced by model offsets.
 
-import { lineSegmentFor } from './line-segments.ts';
+import { paragraphMarkDeleted } from './revision-visibility.ts';
+import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { fragmentParagraphs, lineSegmentFor } from './line-segments.ts';
 import { paragraphDeletedRanges, paragraphLinesFor } from './paragraph-lines.ts';
+import { drainLayoutSteps } from './layout-steps.ts';
 import { paragraphFragmentsOfBlocks } from './semantic-records.ts';
 import type { SemanticLayout } from './semantic-records.ts';
 
@@ -135,4 +139,82 @@ export function fieldResultSpeller(
         .join('');
     },
   };
+}
+
+const textByLayout = new WeakMap<SemanticLayout, ReadonlyMap<string, string | null>>();
+
+/**
+ * Ordinary w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in a large body
+ * selection. Read the fragments once, without building paragraph, field and
+ * deleted-range indexes for every table cell. Use the complete reader for
+ * mixed lines, hidden text, repeats, and w:fldChar (CT_FldChar, §17.16.18).
+ */
+export function bodyCopyText(layout: SemanticLayout, fallback: ParagraphText): ParagraphText {
+  const values = textByLayout.get(layout) ?? drainLayoutSteps(bodyCopyTextSteps(layout));
+  return (source, id) => values.get(id) ?? fallback(source, id);
+}
+
+// Schedule this in small idle slices for a large selection. Keep the
+// fallback reader local to each copy, including its revision view.
+export function* bodyCopyTextSteps(layout: SemanticLayout) {
+  const prior = textByLayout.get(layout);
+  if (prior) return prior;
+  const values = new Map<string, string | null>();
+  let count = 0;
+  for (const page of layout.pages) {
+    for (const fragment of paragraphFragmentsOfBlocks(page.fragments)) {
+      if (++count % 1024 === 0) yield;
+      const ids = fragmentParagraphs(fragment);
+      const id = fragment.paragraphId;
+      if (ids.length !== 1 || ids[0] !== id) {
+        for (const member of ids) values.set(member, null);
+        continue;
+      }
+      let text = values.get(id);
+      if (text === null) continue;
+      text ??= '';
+      for (const line of fragment.lines) {
+        if (
+          line.drawings?.length ||
+          line.deletedRanges?.length ||
+          line.range.start !== text.length
+        ) {
+          text = null;
+          break;
+        }
+        for (const span of line.spans) {
+          if (
+            span.fieldAtom ||
+            span.projected ||
+            span.unsupported ||
+            span.range.start !== text.length ||
+            span.range.end - span.range.start !== span.text.length ||
+            span.text.includes('\u00ad')
+          ) {
+            text = null;
+            break;
+          }
+          text += span.text;
+        }
+        if (text === null || text.length !== line.range.end) {
+          text = null;
+          break;
+        }
+      }
+      values.set(id, text);
+    }
+  }
+  textByLayout.set(layout, values);
+  return values;
+}
+
+/** Whether the paragraph's own mark is a pending deletion: plain text joins it to the next. */
+export function markDeletedIn(part: OoxmlPart, paragraphId: string): boolean {
+  const paragraph = findNode(part, paragraphId);
+  if (!paragraph || !paragraphMarkDeleted(paragraph)) return false;
+  // Only a paragraph that follows in the same container takes the joined text. A deleted
+  // mark before a table or at the end of a cell joins nothing, so the break stays.
+  const siblings = parentNodeOf(part, paragraphId)?.children ?? [];
+  const next = siblings[siblings.findIndex((child) => child.id === paragraphId) + 1];
+  return next?.kind === 'paragraph';
 }

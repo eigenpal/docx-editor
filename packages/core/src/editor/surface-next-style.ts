@@ -16,7 +16,12 @@
 // style question, answered against `styles.xml` and the document's own default, rather
 // than a structural edit at the selection.
 
-import type { OoxmlPart } from '@docx-editor.dev/core/store';
+import type { OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
+import type { ArmedFormat } from './caret-format-state.ts';
+import type { SemanticPosition } from '../layout/semantic-interaction.ts';
+import type { RevisionAuthorFilter, RevisionDisplayMode } from '../layout/revision-projection.ts';
+import { mergedRunWrite } from '../store/store/direct-properties.ts';
+import { authoredRunPropertiesAt } from './surface-formatting.ts';
 import { directParagraphProperties, paragraphTextOf } from '@docx-editor.dev/core/store';
 import type { StyleCascadeTable } from '@docx-editor.dev/core/layout';
 
@@ -53,7 +58,7 @@ export interface NextStyleWrites {
    * `<w:pStyle w:val="Normal"/>` on every new body paragraph would be legal but is not the
    * usual form.
    */
-  followerStyleId(paragraphId: string): string | null | undefined;
+  followerStyleId(paragraphId: string, source?: OoxmlPart): string | null | undefined;
 }
 
 export function createNextStyleWrites(deps: NextStyleDeps): NextStyleWrites {
@@ -63,8 +68,8 @@ export function createNextStyleWrites(deps: NextStyleDeps): NextStyleWrites {
       return text !== null && offset === text.length;
     },
 
-    followerStyleId(paragraphId) {
-      const part = deps.partOf(paragraphId);
+    followerStyleId(paragraphId, source) {
+      const part = source ?? deps.partOf(paragraphId);
       const table = deps.styleCascade();
       if (!table) return undefined;
       const authored = directParagraphProperties(part, paragraphId).find(
@@ -83,5 +88,55 @@ export function createNextStyleWrites(deps: NextStyleDeps): NextStyleWrites {
       if (!target || target.type !== 'paragraph') return undefined;
       return next === table.defaultParagraphStyleId ? null : next;
     },
+  };
+}
+
+interface SplitSource {
+  part: OoxmlPart;
+  end: SemanticPosition;
+  armed?: ArmedFormat;
+}
+
+/** Enter copies authored properties to the mark (w:rPr, CT_ParaRPr,
+ * §17.3.1.29). At the end, the tail follows w:next (CT_String, §17.7.4.10).
+ * Read the selection before deletion for both pending and committed splits. */
+export function createSplitFaceReader(deps: {
+  partOf(paragraphId: string): OoxmlPart;
+  editing(): boolean;
+  armedAtCaret(): ArmedFormat | null;
+  ends(position: SemanticPosition): boolean;
+  complexScript(paragraphId: string, offset: number, part?: OoxmlPart): boolean;
+  displayMode(): RevisionDisplayMode;
+  authorFilter(): RevisionAuthorFilter | undefined;
+  nextStyle: NextStyleWrites;
+}) {
+  return (position: SemanticPosition, preview?: SplitSource) => {
+    const { paragraphId, offset } = position;
+    const armed = (preview ? preview.armed : deps.armedAtCaret()) ?? {
+      properties: authoredRunPropertiesAt(
+        preview?.part ?? deps.partOf(paragraphId),
+        paragraphId,
+        offset,
+        deps.displayMode(),
+        deps.authorFilter()
+      ),
+      base: [],
+    };
+    const markProperties = mergedRunWrite(
+      armed.base,
+      armed.properties,
+      deps.complexScript(paragraphId, offset, preview?.part)
+    );
+    const ends = preview
+      ? paragraphTextOf(preview.part, preview.end.paragraphId)?.length === preview.end.offset
+      : deps.ends(position);
+    const markOps: TreeDocOp[] =
+      ends && deps.editing() && markProperties.length > 0
+        ? [{ op: 'setParagraphMarkProperties', paragraphId, properties: markProperties }]
+        : [];
+    const tailStyleId = ends
+      ? deps.nextStyle.followerStyleId(paragraphId, preview?.part)
+      : undefined;
+    return { armed, markProperties, markOps, tailStyleId };
   };
 }

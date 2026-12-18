@@ -3,7 +3,7 @@ import { autofitReuseScope } from './autofit-context-reuse.ts';
 import { cellStyleKey } from './autofit-value-token.ts';
 import { matchingPlainParagraph } from './paragraph-repeat.ts';
 import type { RevisionDisplayMode } from './revision-projection.ts';
-import type { TextMeasurer } from './semantic-records.ts';
+import { storyMeasurement } from './story-measurer.ts';
 import type { SemanticTableCell } from './semantic-table.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import type { AutofitView, ContentWidths, TableAutofitContext } from './table-autofit-widths.ts';
@@ -32,7 +32,7 @@ interface MinimumKey {
  * the document's nodes.
  */
 const paragraphMinimums = new WeakMap<
-  TextMeasurer,
+  ReturnType<typeof storyMeasurement>,
   WeakMap<
     OoxmlElement,
     { readonly key: MinimumKey; readonly widths: ParagraphWidths; scope?: object; plain?: boolean }
@@ -85,10 +85,10 @@ export function cachedParagraphWidths(
   measure: (paragraph: OoxmlElement, inputs: MinimumInputs) => ParagraphWidths
 ): ParagraphWidths {
   const { context, view } = inputs;
-  const { measurer } = context;
+  const measurement = storyMeasurement(context.measurer);
   const scope = autofitReuseScope(context);
-  let byParagraph = paragraphMinimums.get(measurer);
-  if (!byParagraph) paragraphMinimums.set(measurer, (byParagraph = new WeakMap()));
+  let byParagraph = paragraphMinimums.get(measurement);
+  if (!byParagraph) paragraphMinimums.set(measurement, (byParagraph = new WeakMap()));
   const cached = byParagraph.get(paragraph);
   if (
     scope &&

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Selecting or deleting a long range could block the editor.",
+  "after": "The editor updates the visible selection first and shares edits through existing text, paragraph, bookmark, and table operations.",
+  "reason": "Shared sessions keep the existing operations, identifiers, and undo records. Local document replacement and staged formatting do not change room data.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-range-delete-edge-paragraphs.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-deferred-format-chrome-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-whole-table.test.ts"
+  ],
+  "changeset": "faster-text-selection",
+  "migration": null
+}

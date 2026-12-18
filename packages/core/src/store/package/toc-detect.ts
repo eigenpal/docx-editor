@@ -410,7 +410,9 @@ export function detectBodyTocs(part: OoxmlPart): readonly DetectedToc[] {
  * @internal
  */
 export function inBodyToc(part: OoxmlPart, paragraphId: string): boolean {
-  return detectBodyTocs(part).some(
+  const tocs = detectBodyTocs(part);
+  if (!tocs.length) return false;
+  return tocs.some(
     (toc) =>
       toc.beginParagraphId === paragraphId ||
       toc.endParagraphId === paragraphId ||

@@ -53,6 +53,7 @@ import {
   commentWordAtCaret,
 } from './comment-draft-chrome.ts';
 import { LINK_PROBE, NO_LINK_VIEW, linkControlState, linkRequestsOf } from './link-chrome.ts';
+import { asFormatGesture } from './surface-format-batch.ts';
 import { chartInsertCommand } from './chart-chrome.ts';
 import { commandForObjectSlotValue, isObjectChromeSlot } from './object-chrome-slots.ts';
 import { laneChromeState, laneSlotIsToggle, runLaneControl } from './chrome-slot-lanes.ts';
@@ -61,6 +62,16 @@ import { laneChromeState, laneSlotIsToggle, runLaneControl } from './chrome-slot
 function surfaceOf(editor: Editor): PaginatedSurface | null {
   const candidate = editor as Editor & { readonly surface?: PaginatedSurface | null };
   return candidate.surface ?? null;
+}
+
+/**
+ * Live controls use `ok` for acceptance. `changed` reports only committed
+ * edits, so a queued format can return false before the change event.
+ * @internal
+ */
+export function withToolbarInput<T>(editor: Editor | null, press: () => T): T {
+  const host = editor && surfaceOf(editor)?.hostElement?.();
+  return host ? asFormatGesture(host, press) : press();
 }
 
 /**

@@ -1,3 +1,4 @@
+import { continueOpeningLayout } from './docx-editor-opening-layout.ts';
 import { retainTocFocus, tocPopup, tocTabKey } from './toc-popup.ts';
 import { paintedTargets } from '../output/semantic-paint-retained.ts';
 import { pointerStoryTransitions } from './surface-pointer-stories.ts';
@@ -73,7 +74,6 @@ import {
   menuUndoMark,
   selectionEndInToc,
   paintTocTabState,
-  pastEmptyTocPlaceholder,
   tocAtSelectionEnd,
   tocOfTabControl,
   tocRefusesCaret,
@@ -105,11 +105,11 @@ import {
   PROGRESSIVE_OPEN_FIRST_BLOCKS,
   completeProgressiveOpen,
   openingReveals,
-  openingTypingWait,
+  openingInputWait,
   startOpeningSlices,
 } from './surface-progressive-open.ts';
 import { firstOpeningLimit } from './resolver-glyph-font-families.ts';
-import { scrollBandIntoView, type ContentScrollOptions } from './surface-content-scroll.ts';
+import { type ContentScrollOptions } from './surface-content-scroll.ts';
 import { createDeferredLayout } from './surface-deferred-layout.ts';
 import { createStablePositions } from './surface-stable-positions.ts';
 import { createCurrentPageRead } from './surface-current-page.ts';
@@ -150,7 +150,6 @@ import {
   controlOutsidePrompt,
   memoizedContentControlSelection,
 } from './content-control-at-selection.ts';
-import { collapseHorizontalSelection as collapseSelection } from './surface-selection-collapse.ts';
 import { createParagraphMarkVisibility } from './surface-paragraph-mark-visibility.ts';
 import { saveSurfaceDocument, saveSurfaceDocumentSteps } from './docx-editor-save.ts';
 import { applyTextFormOperation, applyTextFormSave } from './surface-text-form-apply.ts';
@@ -205,7 +204,6 @@ import { syncActiveFieldShading } from './surface-field-shading.ts';
 import {
   createLayoutScheduler,
   createLayoutSession,
-  cellSelectionRects,
   remapCellSelection,
   emptyTocPlaceholderParagraphIds,
   reviewItemKey,
@@ -228,9 +226,7 @@ import {
   paragraphTextFromLayout,
 } from '@docx-editor.dev/core/layout';
 import { attachListResolveChangeEvidence, sessionListItems } from '../layout/list-resolve.ts';
-import { lineEndSelection } from './line-end-selection.ts';
 import { spacedCutRemoval } from './clipboard-cut-link.ts';
-import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { offsetPastDeletion, positionPastDeletion } from '../layout/paragraph-lines.ts';
 import { refreshSurfaceRefFieldResults } from './surface-ref-field-refresh.ts';
@@ -312,7 +308,7 @@ import {
   collapsedAt,
   cellsPlainText,
   rangePlainText,
-  surfaceSelectionMarkRects,
+  surfaceCellSelection,
   type RangeDeletionPlan,
 } from './surface-selection-ops.ts';
 import { adoptKeySelection, createSurfaceBeforeInput } from './surface-before-input.ts';
@@ -331,13 +327,15 @@ import {
   stepRoom,
   mapSelectionAcrossText,
 } from './surface-remote-caret.ts';
-import { createNextStyleWrites } from './surface-next-style.ts';
+import { createNextStyleWrites, createSplitFaceReader } from './surface-next-style.ts';
 import {
   createFurnitureSource,
   createSurfaceStyleDeps,
   applyPageOffsets,
   equalPageSets,
   equalSurfaceExtents,
+  createScaleChange,
+  scrollSurfaceToContentY,
   restoreViewportCentre,
   viewportCentreAnchor,
   surfaceExtent,
@@ -346,7 +344,6 @@ import {
   viewportPage,
   type SurfaceExtent,
 } from './surface-pages.ts';
-import { selectionRectsOnPages } from '../layout/selection-rects.ts';
 import { createReadingAnchorKeeper } from './surface-reading-anchor.ts';
 import {
   tryCreateBrowserImageDecodePort,
@@ -366,24 +363,21 @@ import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome
 import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
 import { focusPagesLayerInPlace, focusSurfaceInPlace, popupFocus } from './surface-focus.ts';
 import { bindProofingModule, layoutBlocksRange } from './surface-proofing-host.ts';
-import { createSurfaceFormat } from './surface-format.ts';
+import { asFormatGesture, createFormatBatch, type BreakCommand } from './surface-format-batch.ts';
+import { createInteractiveFormat } from './surface-format-replacement.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
 import { createPendingFormatOps } from './surface-pending-format-ops.ts';
 import { paintsOffset, replacementOps } from './surface-replacement-order.ts';
-import { mergedRunWrite } from '../store/store/direct-properties.ts';
 import { bindDirectionChord, createDirectionChordHandler } from './surface-direction-chord.ts';
+import { pointerOnReplacement, registerReplacementPositions } from './surface-format-positions.ts';
 import { createPointerController, type PointerController } from './surface-pointer.ts';
 import {
   crossNoteWriteRefusal,
   followOpenNoteToHead,
   withinOpenNote,
 } from './surface-note-story.ts';
-import {
-  absorbAtomicControls,
-  leaveAtomicControl,
-  navigatedSelection,
-} from './surface-atomic-controls.ts';
+import { absorbAtomicControls } from './surface-atomic-controls.ts';
 import { createReviewViewState } from './surface-review-view.ts';
 import { paragraphElements, selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
@@ -403,11 +397,11 @@ import { createFieldLinkRegistry } from './surface-field-links.ts';
 import { createHyperlinkOps } from './surface-hyperlinks.ts';
 import { createJournaledApply } from './surface-journaled-apply.ts';
 import { createEquationInteraction, createEquationOps } from './surface-equations.ts';
+import { createCaretNavigation } from './surface-caret-navigation.ts';
 import { createSurfaceNavigation } from './surface-navigation.ts';
 import { drawingLinkByIdFromLayout } from './drawing-link-index.ts';
 import {
   furnitureCaretHost,
-  navigateInActiveScope,
   noteCaretHost,
   pointerHeaderFooterState,
   scopedDocumentOrder,
@@ -433,6 +427,8 @@ import {
 } from './surface-content-control-range.ts';
 import { createHeaderFooterOps } from './surface-hf-ops.ts';
 import { createImageOps } from './surface-image-ops.ts';
+import { withPart } from '../store/package/ooxml-package.ts';
+import { createBodySelection } from './surface-body-selection.ts';
 import { pictureInsertHooks } from './picture-insert-caret.ts';
 import { createChartOps } from './surface-chart-ops.ts';
 import {
@@ -737,6 +733,7 @@ export function mountPaginatedSurface(
       }
       const revision = session.packageRevision();
       const mark = session[direction]();
+      if (session.packageRevision() !== revision) formatBatch.restored();
       return { changed: session.packageRevision() !== revision, mark };
     },
     carriedSelection: (direction) =>
@@ -766,6 +763,7 @@ export function mountPaginatedSurface(
       options.onChange?.(currentState());
       return;
     }
+    if (!typeBuffer.pending() && formatBatch.history(direction)) return;
     // Batched typing becomes its own undo step BEFORE the rewind: undo removes it first.
     const step = () => moveDocumentHistory(direction);
     finishThenThrowHeld(
@@ -795,37 +793,6 @@ export function mountPaginatedSurface(
     return armedAtCaret()?.properties ?? null;
   }
 
-  /**
-   * The caret run's face for a split at `position` (Enter, a page break), and its mark write on
-   * an END split: an empty tail has no run to inherit from, and stored marks vanish on a click
-   * away. Authored properties only: a heading's inherited size must not reach the next style.
-   */
-  function splitFace(position: SemanticPosition) {
-    const { paragraphId, offset } = position;
-    const armed = armedAtCaret() ?? {
-      properties: authoredRunPropertiesAt(
-        partOfNodeId(session, paragraphId) ?? session.part(),
-        paragraphId,
-        offset,
-        revisionDisplayMode(),
-        revisionFilter()
-      ),
-      base: [],
-    };
-    const markProperties = mergedRunWrite(
-      armed.base,
-      armed.properties,
-      complexScriptAtCaret(paragraphId, offset)
-    );
-    const ends = splitEndsTheParagraph(position);
-    const markOps: TreeDocOp[] =
-      ends && editingMode === 'edit' && markProperties.length > 0
-        ? [{ op: 'setParagraphMarkProperties', paragraphId, properties: markProperties }]
-        : [];
-    // An END split starts the style's `w:next` follower (§17.7.4.10): no heading after a heading.
-    const tailStyleId = ends ? nextStyle.followerStyleId(paragraphId) : undefined;
-    return { armed, markProperties, markOps, tailStyleId };
-  }
   /** The full armed state — properties AND captured base — anchored at the current caret. */
   function armedAtCaret(): ArmedFormat | null {
     return armedFormatAt(pendingFormats, selection);
@@ -863,7 +830,8 @@ export function mountPaginatedSurface(
     armedAtCaret: () => armedAtCaret(),
     armedPosition: () => pendingFormats?.position,
     selection: () => selection,
-    orderedRange: () => orderedRange(),
+    // The first replaced character is in the model, even during pagination.
+    orderedRange: () => modelRange(),
     textOf: (paragraphId) => textOf(paragraphId),
     partOf: (paragraphId) => partOfNodeId(session, paragraphId) ?? session.part(),
     view: () => revisionView(),
@@ -931,6 +899,53 @@ export function mountPaginatedSurface(
 
   const hfOutsideBox = () => storyOutsideTextbox(textboxEditing, hfScope);
   const paragraphOrder = () => scopedDocumentOrder(editingLayout(), hfOutsideBox(), noteScopeId());
+  const bodySelection = createBodySelection({
+    session,
+    owner: pagesLayer,
+    shared: !!collaborationSession,
+    directBody: () =>
+      !refreshWriteBlocked(container) &&
+      editingMode === 'edit' &&
+      storyScope().kind === 'body' &&
+      !textboxEditing?.active(),
+    layout: editingLayout,
+    selection: () => selection,
+    order: paragraphOrder,
+    select: setSelection,
+    flush: flushPendingInputAndLayout,
+    limit: () => openingBlockLimit,
+    complete: () => completeProgressiveOpen(surface),
+    snapshot: () => {
+      if (deferredLayout.pending()) return null;
+      finishOpeningPass('replace');
+      return snapshotBodyPrefix(layoutSession);
+    },
+    visible: (pin) => visiblePages(pin && !stablePositions.stableAt()),
+    preview: runtimeOptions.progressiveOpen ? previewBody : undefined,
+    resume: (limit) => {
+      const restart = openingBlockLimit === null;
+      openingBlockLimit = limit;
+      if (limit === null) {
+        stopOpening();
+        runtimeOptions.openingFonts?.done();
+        return;
+      }
+      runtimeOptions.openingFonts?.restart?.();
+      if (!restart) return;
+      beginOpening();
+      continueOpeningLayout(surface, {
+        current: () => (destroyed ? null : surface),
+        view: () => hostWindowOf(pagesLayer),
+        slice: (run) => fieldScope.wrap(run)(),
+        settled: () => {},
+      });
+    },
+  });
+  const { paintedSelection, settleSelectionLayout } = bodySelection;
+  function orderedRange() {
+    if (publishedReads === 0) settleSelectionLayout();
+    return modelRange();
+  }
   function comparePositions(a: SemanticPosition, b: SemanticPosition): number {
     if (a.paragraphId === b.paragraphId) return a.offset - b.offset;
     const order = paragraphOrder();
@@ -1041,6 +1056,16 @@ export function mountPaginatedSurface(
     revisionFilter
   );
   const typedDirectionOps = createTypedDirectionOps(session, revisionDisplayMode, revisionFilter);
+  const splitFace = createSplitFaceReader({
+    partOf: (id) => partOfNodeId(session, id) ?? session.part(),
+    editing: () => editingMode === 'edit',
+    armedAtCaret,
+    ends: (position) => splitEndsTheParagraph(position),
+    complexScript: complexScriptAtCaret,
+    displayMode: revisionDisplayMode,
+    authorFilter: revisionFilter,
+    nextStyle,
+  });
   const paragraphMarkVisible = (paragraphId: string): boolean => {
     const part = partOfNodeId(session, paragraphId) ?? session.part();
     return revisionParagraphMarkVisible(part, paragraphId, revisionDisplayMode(), revisionFilter());
@@ -1098,6 +1123,7 @@ export function mountPaginatedSurface(
     readonly authorFilter?: RevisionAuthorFilter;
     readonly layoutSession: ReturnType<typeof createLayoutSession>;
     readonly furnitureSource: ReturnType<typeof createCurrentFurnitureSource>;
+    readonly body?: OoxmlPart;
     readonly live?: boolean; // Lays out as the live session does, not for a save.
   }
 
@@ -1135,22 +1161,25 @@ export function mountPaginatedSurface(
   let stopOpening = (): void => undefined;
   // The pages after the screen finish after the commit; see `surface-deferred-layout.ts`.
   const stablePositions = createStablePositions(session);
+  function updatePendingLayout() {
+    container.toggleAttribute(
+      'data-docx-layout-pending',
+      deferredLayout.pending() || formatBatch.pending() || openingBlockLimit !== null
+    );
+  }
   const deferredLayout = createDeferredLayout({
     now,
     view: () => hostWindowOf(pagesLayer),
-    pageAfterView: () => {
-      // A format-only change moves no offset, so the selection's ends may stay on previous pages.
-      const visible = visiblePages(!stablePositions.stableAt());
-      return visible && visible.size > 0 ? Math.max(...visible) + 1 : undefined;
-    },
+    pageAfterView: bodySelection.pageAfterView,
     current: () => currentLayout,
+    selection: () => selection,
     partial: () => openingBlockLimit !== null,
+    stablePositions: stablePositions.stableAt,
+    afterInput: (run) => formatBatch.afterInput(run),
     revision: () => session.packageRevision(),
     publish: (layout) => fieldScope.wrap(() => publishLayout(layout))(),
     snapshot: () => snapshotLayoutSession(layoutSession),
-    // Marks the container while later pages still show the previous layout.
-    pendingChanged: (pending) =>
-      container.toggleAttribute('data-docx-layout-pending', pending || openingBlockLimit !== null),
+    pendingChanged: updatePendingLayout,
     passTimed: (ms) => options.onTiming?.('layout', ms),
   });
   let openingBlockLimit: number | null = runtimeOptions.progressiveOpen
@@ -1213,14 +1242,56 @@ export function mountPaginatedSurface(
       );
     }
     typingHistory.end();
-    // Not document state, but observable state: the toolbar's Bold must light up NOW,
-    // and the snapshot cache invalidates on this report.
+    // Report the armed format immediately so the toolbar refreshes its snapshot.
     caret.update();
     options.onChange?.(currentState());
   }
 
-  const format = createSurfaceFormat({
-    // Any run format meets the same protection; Bold stands for all of them.
+  const timers = hostTimers(() => pagesLayer);
+  const formatBatch = createFormatBatch({
+    session,
+    inputFormat: { direction: typedDirectionOps, splitFace, complexScript: complexScriptAtCaret },
+    typing: (properties) => setPendingFormats(properties, false),
+    notifyAfter: hostNotifications,
+    measurer: () => measurer,
+    now,
+    styleCascade,
+    surface: () => container,
+    eligible: () =>
+      !collaborationSession &&
+      editingMode === 'edit' &&
+      !showFieldCodes &&
+      !trackedAuthorOrNone() &&
+      !cellSelection &&
+      storyScope().kind === 'body' &&
+      !textboxEditing?.active() &&
+      !selectionSync.isComposing() &&
+      (openingBlockLimit === null || bodySelection.pending()) &&
+      (!deferredLayout.pending() || !!stablePositions.stableAt()) &&
+      !!visiblePages(false)?.size,
+    visible: () => visiblePages(false),
+    select: setSelection,
+    selection: () => selection,
+    layout: () => currentLayout,
+    selectedWhileOpening: bodySelection.pending,
+    opening: () => openingBlockLimit !== null,
+    completeOpening: () => completeProgressiveOpen(surface),
+    preview: previewBody,
+    busy: updatePendingLayout,
+    replace: (text) => surface.type(text),
+    undo: () => stepHistory('undo'),
+    stale: () => publishRefusal(STALE_CARET_REFUSAL),
+    paint(follow) {
+      if (follow) caretFollowPending = true;
+      selectionSync.noteModelMoved();
+      render(false);
+      options.onChange?.(currentState());
+    },
+  });
+
+  const format = createInteractiveFormat(formatBatch, {
+    stage: formatBatch.start,
+    clearedLayout: formatBatch.clearedLayout,
     runFormatRefusal: () => {
       const bold = { type: 'toggleMark', mark: 'bold' } as const;
       return (
@@ -1240,8 +1311,8 @@ export function mountPaginatedSurface(
       }
     },
     storyScope,
-    paragraphOrder,
-    layout: editingLayout,
+    paragraphOrder: () => formatBatch.order() ?? paragraphOrder(),
+    layout: () => formatBatch.localLayout() ?? editingLayout(),
     // Formatting reads the paragraph where the caret SHOWS; see `hidden-mark-joins.ts`.
     selection: () => hiddenMarks.shownSelection(selection),
     displayMode: () => revisionDisplayMode(),
@@ -1249,13 +1320,18 @@ export function mountPaginatedSurface(
     paragraphMarkVisible,
     paragraphWriteProtected: (paragraphId) => tocProtectsParagraph(session.part(), paragraphId),
     commit: (run, nextSelection, options) => commit(run, nextSelection, options),
-    orderedRange: () => hiddenMarks.shownRange(orderedRange()),
+    openingSelection: bodySelection.pending,
+    settleSelectionLayout,
+    orderedRange: (format) => formatBatch.range(format) ?? hiddenMarks.shownRange(orderedRange()),
     selectionMark: () => selectionMark(),
-    textOf: (paragraphId) => textOf(paragraphId),
+    textOf: (paragraphId) =>
+      bodySelection.pending()
+        ? (paragraphTextOf(session.part(), paragraphId) ?? '')
+        : textOf(paragraphId),
     selectedCells: () => cellSelection?.cellIds,
     defaultParagraphStyleId: () => styleCascade()?.defaultParagraphStyleId ?? null,
     defaultFontFamily: () => options.defaultFontFamily ?? null,
-    pendingFormats: () => pendingAtCaret(),
+    pendingFormats: () => formatBatch.properties() ?? pendingAtCaret(),
     setPendingFormats,
   });
   const formatPainter = createSurfaceFormatPainter({
@@ -1296,6 +1372,7 @@ export function mountPaginatedSurface(
     () => session.numberingRoot()
   );
   const structure = createSurfaceStructure({
+    batch: formatBatch,
     session: gatedSession,
     storyScope,
     headerFooterSectionIndex: () => hfScope?.getActive()?.sectionIndex,
@@ -1502,7 +1579,19 @@ export function mountPaginatedSurface(
   pagesLayer.addEventListener('pointermove', onTocPointerMove);
   pagesLayer.addEventListener('pointerleave', onTocPointerLeave);
   const controlHover = createContentControlHover(pagesLayer);
-  let desiredX: number | null = null;
+  const column: { x: number | null } = { x: null };
+  function previewBody(body: OoxmlPart) {
+    return drainLayoutSteps(
+      layoutDocumentSteps(session.packageRevision(), undefined, {
+        body,
+        layoutSession: createLayoutSession(),
+        furnitureSource,
+        live: true,
+        authorFilter: revisionFilter(),
+      })
+    );
+  }
+
   function layoutDocument(
     revision: number,
     scope?: LayoutScope,
@@ -1530,8 +1619,9 @@ export function mountPaginatedSurface(
     // Any full layout of the live session completes an opening still in slices.
     if (!context && bodyBlockLimit === undefined) openingBlockLimit = null;
     drawingBundle.sync(session);
+    const view = unsupportedProjection.view(session);
     return yield* layoutDocumentViewSteps({
-      view: unsupportedProjection.view(session),
+      view: context?.body ? { ...view, part: () => context.body! } : view,
       revision,
       measurer,
       cache: layoutCache,
@@ -1584,9 +1674,7 @@ export function mountPaginatedSurface(
     return layout;
   }
 
-  /** Timers on the pages' own window: an opener's timers are throttled while it is hidden. */
-  const timers = hostTimers(() => pagesLayer);
-  const openingInput = runtimeOptions.progressiveOpen ? openingTypingWait(timers, now) : null;
+  const openingInput = runtimeOptions.progressiveOpen ? openingInputWait(timers, now) : null;
   let deferredPublishRender: number | null = null;
   /** Nonzero while `commitNow` applies its ops; see `renderPublishedLayout`. */
   let commitRunDepth = 0;
@@ -1797,51 +1885,50 @@ export function mountPaginatedSurface(
     selectionsEqual,
   });
 
-  /**
-   * Whether some pages do not show the current revision yet: a scheduled pass, a background
-   * pass for the pages after the screen, or an opening that has not reached the end.
-   */
+  /** Some pages still show an earlier revision, or the document is still opening. */
   function layoutPending(): boolean {
-    return scheduler.pending() !== null || deferredLayout.pending() || openingBlockLimit !== null;
+    return (
+      formatBatch.pending() ||
+      scheduler.pending() !== null ||
+      deferredLayout.pending() ||
+      openingBlockLimit !== null
+    );
   }
 
   const scheduler = createLayoutScheduler({
-    // The DOCUMENT's geometry, exactly as the first paint uses. Omitting it meant the first
-    // paint honoured A4 and the first committed edit silently repaginated onto Letter — every
-    // layout after the first comes through here rather than through `layoutOnce`.
+    // Use the same page geometry as the initial layout, including custom paper sizes.
     run: (scope: LayoutScope) => {
       const began = now();
       finishOpeningPass('replace');
       deferredLayout.abandon();
+      bodySelection.beforeLayout(scope.revision);
+      const initial = formatBatch.interim(scope);
+      const first =
+        !initial && bodySelection.firstScreen(!scope.structural && scope.impact === 'text-local');
       // An edit during an opening lays out the prefix so far; the opening slices go on after it.
       const steps = furnitureLaterSteps(
         layoutDocumentSteps(scope.revision, scope, undefined, openingBlockLimit ?? undefined),
         visiblePages()
       );
-      const layout = deferredLayout.run(steps, scope.revision, timedLayout(scope));
-      openingBlockLimit = bodyBlockLimitAfter(layoutSession, openingBlockLimit);
+      const layout =
+        first ||
+        deferredLayout.run(
+          steps,
+          scope.revision,
+          timedLayout(scope),
+          initial,
+          scope.paragraphIds.size
+        );
+      if (!first) openingBlockLimit = bodyBlockLimitAfter(layoutSession, openingBlockLimit);
       lastLayoutMs = now() - began;
+      if (first && timedLayout(scope)) options.onTiming?.('layout', lastLayoutMs);
       return layout;
     },
     currentRevision: () => session.packageRevision(),
-    // THE BACKSTOP, not the normal route. Every edit this surface makes still lays out
-    // synchronously inside `commit`, because the next edit has to read current geometry —
-    // and `flush` cancels whatever this armed, so the ordinary keystroke pays one timer
-    // arm and one cancel, never a second pass.
-    //
-    // What it buys is the two cases that reach the scheduler without a synchronous flush
-    // behind them. A commit from OUTSIDE this surface (undo, or another editor sharing the
-    // store) only ever reached the screen through `publish`, and with nothing armed it
-    // simply never got there: the model moved and the painted pages kept the old revision
-    // for good. And when `flush` abandons a pass — stale, or cancelled mid-flight — it
-    // carries the scope forward and re-arms, which was a no-op, so the surface sat on a
-    // stale paint until some unrelated call happened to flush. That second one is how the
-    // header caret bug stayed invisible: a paint one revision behind is exactly what makes
-    // the post-edit caret unwritable.
-    //
-    // A timer rather than an animation frame, like the rest of this file: rAF does not fire
-    // in a background tab, and a document that stops repainting when the tab is hidden is
-    // the same stale-paint failure by another route.
+    // A normal commit flushes synchronously and cancels this timer.
+    // External edits and abandoned passes still need a paint, even in a
+    // hidden tab where animation frames stop. Otherwise the caret and
+    // the painted header can remain one revision behind the document.
     schedule: (run) => {
       const handle = timers.setTimeout(fieldScope.wrap(run), 0);
       return () => timers.clearTimeout(handle);
@@ -1855,6 +1942,7 @@ export function mountPaginatedSurface(
     // compares against to decide whether the author set moved. The review queue goes with it.
     reviewAuthors.releaseLayout();
     currentLayout = layout;
+    formatBatch.resume();
     stablePositions.noteLayout(layout, !deferredLayout.pending() && openingBlockLimit === null);
     // A peer's edit can delete selected cells: the rectangle keeps the cells left, or ends.
     cellSelection = remapCellSelection(layout, cellSelection);
@@ -1976,7 +2064,12 @@ export function mountPaginatedSurface(
 
   /** The pages in the viewport, and unless `pinSelection` is false, the selection's pages. */
   function visiblePages(pinSelection = true): ReadonlySet<number> | undefined {
-    const set = visiblePageSet(container, currentLayout, pinSelection ? selection : null, scale);
+    const set = visiblePageSet(
+      container,
+      currentLayout,
+      pinSelection ? paintedSelection() : null,
+      scale
+    );
     const caretPage = pinSelection ? selectionSync.selectionPageIndex() : undefined;
     const extra = hfScope?.getActive()?.pageIndex ?? caretPage;
     if (extra === undefined || set === undefined || set.has(extra)) return set;
@@ -2041,6 +2134,7 @@ export function mountPaginatedSurface(
    * pending, so the common case costs two cheap checks.
    */
   function flushPendingInputAndLayout(): void {
+    if (publishedReads === 0) formatBatch.flush();
     typeBuffer.flush();
     if (publishedReads === 0) flushLayout();
   }
@@ -2718,16 +2812,21 @@ export function mountPaginatedSurface(
   function currentState(): PaginatedSurfaceState {
     return {
       revision: session.packageRevision(),
-      pageCount: currentLayout.pages.length,
+      pageCount: formatBatch.pageCount() ?? currentLayout.pages.length,
       selection,
       cellSelection,
-      canUndo: caretFormatHistory.canUndo || (collaborationSession?.canUndo() ?? session.canUndo()),
-      canRedo: caretFormatHistory.canRedo || (collaborationSession?.canRedo() ?? session.canRedo()),
+      canUndo:
+        formatBatch.canUndo() ||
+        caretFormatHistory.canUndo ||
+        (collaborationSession?.canUndo() ?? session.canUndo()),
+      canRedo:
+        formatBatch.canRedo() ??
+        (caretFormatHistory.canRedo || (collaborationSession?.canRedo() ?? session.canRedo())),
       collaborationStatus: collaborationSession?.status() ?? 'inactive',
       lastRejection,
       // Reference-stable while unchanged: `pendingAtCaret` hands back the stored array,
       // so a host can compare states to see whether the armed format moved.
-      pendingFormat: pendingAtCaret(),
+      pendingFormat: formatBatch.properties() ?? pendingAtCaret(),
       contentControls: {
         showAll: showAllContentControls,
         formFill: formFillMode,
@@ -2787,6 +2886,21 @@ export function mountPaginatedSurface(
   });
 
   function render(notifyChange = true): void {
+    const preview = formatBatch.preview();
+    if (!preview) return paintSurface(notifyChange);
+    const prior = currentLayout;
+    const selected = selection;
+    currentLayout = preview.layout;
+    if (preview.caret) selection = preview.caret;
+    try {
+      paintSurface(notifyChange);
+    } finally {
+      currentLayout = prior;
+      selection = selected;
+    }
+  }
+
+  function paintSurface(notifyChange: boolean): void {
     drop?.refresh();
     // Any render catches the screen up to `currentLayout`, so a paint deferred under input
     // pressure is performed BY this one rather than repeated a task later — a scroll repaint
@@ -2938,7 +3052,8 @@ export function mountPaginatedSurface(
     // along so the page set is chosen against current geometry when a commit
     // deferred its pass. Safe: this runs from a scheduled frame, never inside a
     // render.
-    flushPendingInputAndLayout();
+    if (!formatBatch.pending()) flushPendingInputAndLayout();
+    else formatBatch.viewportMoved();
     const nextSet = visiblePages();
     const nextExtent = surfaceExtent(currentLayout, nextSet);
     if (
@@ -3005,18 +3120,13 @@ export function mountPaginatedSurface(
     ops: readonly TreeDocOp[],
     selectionBefore?: Parameters<TreeDocxSessionView['applyTreeOps']>[1],
     selectionAfter?: Parameters<TreeDocxSessionView['applyTreeOps']>[2],
-    // Defaulted, and therefore evaluated per call: every input path wants the story the
-    // reader is in. Only a caller that ALREADY knows which story its ops address — an
-    // automation handle names one — passes this, and then the reader's position is irrelevant.
+    // Input targets the active story. Automation can address a different one.
     scope: StoryScope = storyScope(),
     checkSelection = true,
     packageEdits?: NonNullable<Parameters<TreeDocxSessionView['applyTreeOps']>[4]>['packageEdits']
   ): ReturnType<TreeDocxSessionView['applyTreeOps']> {
-    // A local edit is the user's last word: a format paint that waits must not land over it.
+    // Retire any pending format paint and land earlier typing before this edit.
     formatPainter.dropWaitingPaint();
-    // Every live lane reaches here inside `commit`, whose head-flush already ran, so this
-    // is a defensive no-op — kept so a future direct caller still lands buffered typing
-    // before its ops address the document.
     typeBuffer.flush();
     const refusal = writeRefusal(
       ops.some(isDocumentEdit) || !!packageEdits?.length,
@@ -3029,6 +3139,7 @@ export function mountPaginatedSurface(
     const attributed = trackedOps(
       checkSelection && textFormInteraction ? textFormInteraction.annotate(ops) : ops
     );
+    if (scope.kind === 'body') bodySelection.beforeFormat(attributed);
     const result = applyJournaledOps(
       attributed,
       selectionBefore,
@@ -3175,6 +3286,7 @@ export function mountPaginatedSurface(
   }
 
   const wordDeletion = createSurfaceWordDeletion({
+    pending: formatBatch.follow,
     selection: () => selection,
     layout: editingLayout,
     textOf: (paragraphId) => textOf(paragraphId),
@@ -3236,6 +3348,7 @@ export function mountPaginatedSurface(
     // Any batched typing lands first as its own transaction, so this edit sees
     // the document and selection the user saw. Reentrancy-guarded: the flush
     // itself commits through here with an empty buffer.
+    formatBatch.beforeCommit();
     if (!options?.composed) typeBuffer.flush();
     if (!typeBuffer.flushing() && !options.deleteDirection) typingHistory.end();
     typingContinuation.clear(options.deleteDirection ? selection : undefined); // Typing re-records.
@@ -3295,7 +3408,7 @@ export function mountPaginatedSurface(
             options?.selectsDrawing ? { kind: 'programmatic' } : { kind: 'none' },
             false
           );
-          desiredX = null;
+          column.x = null;
           caretFollowPending = true;
         }
         if (options.deleteDirection && (typeof result === 'boolean' ? result : result.committed))
@@ -3347,39 +3460,8 @@ export function mountPaginatedSurface(
     return rejected;
   }
 
-  /**
-   * Whether every page the CURRENT selection touches has been built.
-   *
-   * Read from `materializedSet` rather than recomputed: deciding this from the viewport
-   * would read `scrollTop`, and forcing a layout on a path that runs for every arrow key is
-   * the kind of cost that does not show up until a long document is open. `undefined` means
-   * nothing is virtualized and every page is built, which is the safe reading everywhere
-   * else too.
-   */
-  function selectionPagesBuilt(): boolean {
-    if (!materializedSet) return true;
-    for (const position of [selection.anchor, selection.head]) {
-      const caret = caretAt(editingLayout(), position);
-      if (caret && !materializedSet.has(caret.pageIndex)) return false;
-    }
-    return true;
-  }
-
-  /**
-   * Publish this author's caret to the room.
-   *
-   * EVERY caret move calls this, an edit's post-edit caret included. Presence used to be
-   * published only by the paths that move the caret on purpose — a click, an arrow key,
-   * entering a header — and never by a commit, which is how typing moves it. So a remote
-   * caret did not lag behind a typing burst, it STOPPED: awareness still held the position
-   * of the last click, every keystroke after it published nothing, and the peer painted that
-   * stale position for as long as the author kept typing. A remote caret nobody is at is
-   * worse than none, so an endpoint this surface cannot address publishes `null` — which
-   * withdraws the caret at every peer — rather than leaving the last one standing.
-   *
-   * Addressing is two node-index lookups, not a document walk (see `paragraph-addresses.ts`),
-   * and typing reaches this once per COMMIT, which the type buffer already coalesces.
-   */
+  // Publish every committed caret move, including typing. An endpoint
+  // with no collaboration address withdraws the caret from the room.
   function publishLocalCollaborationSelection(): void {
     const collaboration = collaborationSession;
     if (!collaboration) return;
@@ -3415,13 +3497,11 @@ export function mountPaginatedSurface(
         !textboxEditing.contains(next.head.paragraphId))
     )
       textboxEditing.exit(false);
-    // Buffered typing lands at the OLD caret before a MOVE takes effect: typing then clicking
-    // must not teleport the typed text to the click. A same-position set (the mirror re-adopting
-    // the caret it painted, which a browser echoes after every keystroke) is not a move and must
-    // not break the batch. A move also ends the typing run, even one that comes back later.
-    if (moved) typeBuffer.flush();
-    // A move is placed on the current revision: an outside change's pending pass runs first.
-    // A remote commit noted on an older layout has no screen text to carry the caret by.
+    if (moved) {
+      if (!formatBatch.canMove()) formatBatch.flush();
+      typeBuffer.flush();
+    }
+    // Place a move on the current revision, after any pending external change.
     if (moved && publishedReads === 0) flushLayout();
     const fieldSelection = textFormInteraction?.beforeSelect(next);
     if (fieldSelection === null) return;
@@ -3431,7 +3511,7 @@ export function mountPaginatedSurface(
       typingHistory.end();
       caretFormatHistory.endGroup();
     }
-    const cells = cellSelectionForRange(editingLayout(), fieldSelection ?? next);
+    const cells = surfaceCellSelection(session, editingLayout(), fieldSelection ?? next);
     next = cells?.text ?? fieldSelection ?? next;
     // Moving the caret discards a stored caret format. Landing back on the
     // exact armed position (the mirror re-adopting the same caret) keeps it.
@@ -3445,52 +3525,25 @@ export function mountPaginatedSurface(
     // A range from one cell into another is that rectangle of cells; any other selection
     // cancels a rectangle, which would otherwise keep painting cells no longer chosen.
     cellSelection = cells;
-    if (!keepDesiredX) desiredX = null;
-    // THE MIRROR NEEDS NODES TO WRITE INTO, AND AN UNBUILT PAGE HAS NONE.
-    //
-    // A selection can land on a page virtualization has not built — an outline jump, a
-    // search hit, any host driving the caret — and that is precisely the page it lands on,
-    // since the reason to move the caret there is that the user is not looking at it yet.
-    // The mirror then wrote into nodes that do not exist, which fails silently; the caret
-    // stayed where it was, and the next repaint read the STALE DOM selection back and
-    // overwrote the navigation entirely. Building the page first is what makes the write
-    // land: `visiblePageSet` pins the pages the selection touches, so this paint brings the
-    // target into existence wherever it is.
-    if (!selectionPagesBuilt()) {
-      // The MODEL is the newer of the two until that write lands, so this repaint must not
-      // adopt the DOM selection it is about to replace — which is the very stale value the
-      // navigation is trying to leave behind.
+    if (!keepDesiredX) column.x = null;
+    // Build both endpoints before writing a native range. Without this,
+    // a virtualized page can leave the old DOM selection in place.
+    if (!bodySelection.pagesBuilt(materializedSet)) {
       selectionSync.noteModelMoved();
-      // Held for a `none` caller: this render reaches the follower on its own terms, and a
-      // caret on a page nothing has built reads as a page CHANGE — enough to scroll, which
-      // is exactly what the press asking for `none` refused.
+      // A new page must not scroll the viewport when the caller disabled follow.
       if (follow === 'none') caretView.without(() => render(false));
       else render(false);
     }
-    // SETTLED, not moved: this mirrors into the DOM on the next line, so the two agree before
-    // any render can read them back — including a move raised earlier that no render has
-    // carried out. `restoreSelection` raises the flag and only `flushLayout` takes it down, so
-    // `undo` on an empty history left it up and disarmed the NEXT repaint, whenever it came.
+    // Clear the pending model move even after an undo with no entry.
     selectionSync.noteSelectionSettled();
     selectionSync.notePointerCaret(pointerCaret);
-    // CLAIMED: this is the programmatic entry point — a host's `setSelection`, an opened
-    // review card, an outline jump. The plain write refuses whenever the browser's selection
-    // sits outside these pages, which is exactly the case when the request came from the
-    // host's own chrome (a rail card takes focus on mousedown), and the range the caller
-    // asked to SHOW then highlighted nothing at all. A pointer or keyboard move already owns
-    // the selection, so claiming changes nothing for them. In Chromium this write can
-    // also focus the contenteditable; passive remounts must not claim the selection.
+    // Explicit navigation can start in host chrome. Claim focus for it.
     selectionSync.mirrorToDom(true);
     followCaretIntoView(true, follow);
     renderOverlay();
-    // A dismissal is dismissed for where the caret WAS; any move re-asks the question, which
-    // is how the reader reopens an item — by clicking back into its text.
+    // A move can reopen a review item or change control furniture.
     dismissedReviewKeys.clear();
-    // The caret decides which item is OPEN, so a move re-classifies the bands. The rectangles
-    // themselves are cached against the layout and are not recomputed here.
     renderCommentHighlights();
-    // Content-control caret chrome is furniture keyed on the active control id. A caret move
-    // into / out of a control must rebuild paint without a layout pass.
     const nextActive = contentControlAtCaret()?.id ?? null;
     const nextToc = tocAtPosition(session.part(), selection.head)?.id;
     if (previousActive !== nextActive || previousToc !== nextToc) {
@@ -3517,7 +3570,7 @@ export function mountPaginatedSurface(
       proofingRangeStale: (range) =>
         proofingPaintStale() || layoutBlocksRange(scheduler.pending(), range),
     }),
-    selection: () => selection,
+    selection: () => formatBatch.selected() ?? selection,
     setSelection: (next) => setSelection(next),
     // The raw take-up, without the mirror or the report `setSelection` performs: the render
     // this runs inside is about to do both.
@@ -3532,7 +3585,7 @@ export function mountPaginatedSurface(
       retireActivationPin();
       selection = next;
       followOpenNoteToHead(noteOps, editingLayout(), next);
-      desiredX = null;
+      column.x = null;
       caretFollowPending = true;
       // A gesture the queued `selectionchange` had not delivered still MOVED this caret, so
       // the room hears about it here too. The render around this one reports state and
@@ -3578,7 +3631,8 @@ export function mountPaginatedSurface(
       lastSelectionMs = ms;
     },
     isGesturing: () => drawingIntent.kind === 'pointer' || (pointer?.dragging() ?? false),
-    domSelection: () => (cellSelection ? collapsedAt(cellSelection.text.anchor) : selection),
+    domSelection: () =>
+      cellSelection ? collapsedAt(cellSelection.text.anchor) : paintedSelection(),
     holdsCellSelection: () => cellSelection !== null,
     // `surface` is assigned below; a composition can only end once a caller holds it.
     replaceSelectionWith: (text) => surface.type(text),
@@ -3624,7 +3678,7 @@ export function mountPaginatedSurface(
       dismissedReviewKeys.clear();
       selection = next;
       cellSelection = null;
-      desiredX = null;
+      column.x = null;
       publishLocalCollaborationSelection();
     },
     noteModelMoved: () => selectionSync.noteModelMoved(),
@@ -3699,7 +3753,7 @@ export function mountPaginatedSurface(
       retireActivationPin();
       selection = next.text;
     }
-    desiredX = null;
+    column.x = null;
     // Settled, not moved: the mirror on the next line makes the two agree before any render
     // can read them back — the same reason `setSelection` says so.
     selectionSync.noteSelectionSettled();
@@ -3854,18 +3908,19 @@ export function mountPaginatedSurface(
     const pinned = activatedReviewItem();
     if (pinned) return resolveReviewThread(pinned);
     if (!selection) return null;
-    // An empty queue still builds the order index. NOT gated: the index's `partFor` reads are
-    // what durably open the note stores on first render, and skipping them moved paraId
-    // minting into the first note edit — where undo can no longer unwind it to opening bytes
-    // (`story-parity-scope-transitions.test.ts`). The retention above makes the build a
-    // once-per-structural-change cost rather than a per-keystroke one, which is the part that
-    // was worth having.
+    const items = visibleReviewItems();
+    if (!items.length) {
+      // Open the note stores before their first edit, so undo restores
+      // their original paragraph ids. No paragraph order is needed yet.
+      reviewOrder.prepareStories();
+      return null;
+    }
     // The covering items, innermost first, minus the one the reader dismissed. Returning
     // null for a dismissed innermost item hid every item under it too: dismissing a comment
     // that wraps a revision meant the revision could never become active either.
     // A range selection activates only what it shares characters with (see the helper).
     const covering = reviewItemsAtSelection(
-      visibleReviewItems(),
+      items,
       selection.anchor,
       selection.head,
       reviewOrderIndex()
@@ -3968,24 +4023,14 @@ export function mountPaginatedSurface(
     applyTocHoverChrome();
     textFormInteraction?.update();
     tableSelectHandle?.update();
-    // Only the materialized pages get rectangles, as the highlight painter does: a select all
-    // in a long document otherwise built one element for each paragraph mark of every page.
-    // A scroll that materializes other pages paints again (`render`), and draws theirs.
-    const pages = materializedSet;
     const retainedSelection = selectionPins.current();
-    const rects = cellSelection
-      ? cellSelectionRects(currentLayout, cellSelection.cellIds).filter(
-          (rect) => !pages || pages.has(rect.pageIndex)
-        )
-      : retainedSelection
-        ? selectionRectsOnPages(
-            editingLayout(),
-            retainedSelection,
-            paragraphOrder(),
-            measurer,
-            pages
-          )
-        : surfaceSelectionMarkRects(editingLayout(), selection, paragraphOrder, measurer, pages);
+    const rects = bodySelection.overlay(
+      currentLayout,
+      cellSelection,
+      retainedSelection,
+      measurer,
+      materializedSet
+    );
     paintSelectionOverlay(
       overlayLayer,
       currentLayout,
@@ -4173,7 +4218,7 @@ export function mountPaginatedSurface(
   // exist by the time that object literal is evaluated.
   const {
     selectionMark,
-    orderedRange,
+    orderedRange: modelRange,
     orderedStart,
     textOf,
     atomicControlDeletion,
@@ -4197,8 +4242,18 @@ export function mountPaginatedSurface(
     author: () => author,
     trackedDate: revisionDateNow,
     storyScope,
-    paragraphOrder,
+    paragraphOrder: bodySelection.order,
     flushPendingInputAndLayout,
+    settleSelectionLayout,
+    wholeReplacement: () => {
+      if (
+        selection.anchor.paragraphId === selection.head.paragraphId ||
+        trackedAuthorOrNone() !== undefined
+      )
+        return null;
+      flushPendingInputAndLayout();
+      return bodySelection.remove(true);
+    },
     trackedAuthorOrNone,
     atParagraphEnd: (paragraphId, offset) => nextStyle.atParagraphEnd(paragraphId, offset),
     revisionView,
@@ -4219,7 +4274,10 @@ export function mountPaginatedSurface(
     }),
     editingMode: () => editingMode,
     storyScope,
-    range: () => ({ start: orderedRange().from, end: orderedRange().to }),
+    range: () => {
+      const { from, to } = modelRange();
+      return { start: from, end: to };
+    },
     writeRefusal: (ops) => writeRefusal(true, ops, false),
     selectionMark,
     apply: (ops, scope, before) => applyJournaledOps(ops, before, undefined, scope),
@@ -4285,6 +4343,7 @@ export function mountPaginatedSurface(
   // object: `insertPlainText` is handed to `createSurfaceBeforeInput` by reference.
   const clipboardDeps: SurfaceClipboardDeps = {
     session,
+    localStyles: bodySelection.localStyles,
     textFormFieldId: () => textFormInteraction?.fieldId() ?? null,
     typingSelectionPlan,
     orderReplacement,
@@ -4303,6 +4362,24 @@ export function mountPaginatedSurface(
     now,
     flushPendingInputAndLayout,
     orderedRange,
+    replacementRange: modelRange,
+    openingCopy: () =>
+      showFieldCodes ? null : bodySelection.openingCopy(layoutSession, deferredLayout.pending()),
+    pendingPaste: formatBatch.paste,
+    restoreWholeCut(text, html) {
+      flushPendingInputAndLayout();
+      if (bodySelection.sameCopy(text, html)) return true;
+      const cut = bodySelection.cutSource(text, html);
+      if (!cut) return null;
+      const { paragraphId, offset } = cut.end;
+      const mark = { paragraphId, start: offset, end: offset };
+      const restore = () =>
+        applyOps([], selectionMark(), mark, { kind: 'body' }, true, [
+          (pkg) => withPart(pkg, cut.part),
+        ]);
+      formatBatch.restored(session.packageRevision() + 1);
+      return commit(restore, () => collapsedAt(cut.end)) === null;
+    },
     selectionMark,
     deleteSelectionPlan,
     consumePendingFormatOps,
@@ -4334,8 +4411,10 @@ export function mountPaginatedSurface(
     options.onChange?.(currentState());
   }
 
-  /** The removal of a ranged selection, by Delete or, with `cut`, by a cut. */
   function rangeRemoval(cut: boolean): { ops: readonly TreeDocOp[]; collapseTo: SemanticPosition } {
+    // A complete plain body has no controls. Cut removes it like Delete.
+    const whole = !cellSelection && bodySelection.remove(false, cut);
+    if (whole) return whole;
     // Cut of all of a control's content takes the control: its content joins into one
     // paragraph, and the control around it goes (`cut-control-removal.ts`).
     const removals =
@@ -4407,72 +4486,42 @@ export function mountPaginatedSurface(
     currentPage: createCurrentPageRead({
       flushInputAndLayout: flushPendingInputAndLayout,
       layoutPending: () => scheduler.pending() !== null,
-      viewportPage: () => viewportPage(container, currentLayout, scale),
-      // An open header or footer repeats on every page it heads: the caret is on the open one.
+      viewportPage: () =>
+        viewportPage(container, formatBatch.preview()?.layout ?? currentLayout, scale),
       furniturePageIndex: () => hfScope?.getActive()?.pageIndex ?? null,
       caretPageIndex: () => caretAt(editingLayout(), selection.head)?.pageIndex ?? null,
     }),
     automationWriteRefusal: (ops, edits) =>
       writeRefusal(ops.some(isDocumentEdit) || edits, ops, false),
     automationTrackedOps: (ops) => trackedOps(ops),
-    setScale(nextScale) {
-      if (!(nextScale > 0) || !Number.isFinite(nextScale)) return false;
-      if (nextScale === scale) return true;
-
-      const previous = scale;
-
-      // A REPAINT, NOT A RELAYOUT. Layout is in points and every measurer measures at one
-      // scale whatever the zoom (`MEASUREMENT_SCALE`, or a host measurer that answers in
-      // points), so the layout in hand is the layout at the new scale too. Only the painted
-      // pages, which multiply by `scale`, change. Re-running layout here made every zoom step
-      // a full pass over the document. TOTAL by construction: a zoom click gets an answer,
-      // never an exception. The anchor read and the paint are inside the guard, and the
-      // rollback carries its own.
-      try {
-        // Land an owed layout pass first, so the paint below shows the current revision and
-        // the anchor reads current geometry. Buffered typing stays buffered: it lands on its
-        // own timer and repaints, at the new scale, as it did before.
-        flushLayout();
-        // Preserve the viewport centre in layout coordinates across the repaint.
-        const anchor = owedZoomAnchor ?? viewportCentreAnchor(container, scale);
-        scale = nextScale;
+    setScale: createScaleChange({
+      container: () => container,
+      flushLayout,
+      render,
+      rematerialize,
+      scale: () => scale,
+      apply(value) {
+        scale = value;
         materializedSet = undefined;
         materializedExtent = undefined;
-        // An input method is composing into the painted page: every page rebuilds at a new
-        // scale, which would replace its nodes. The paint waits for `compositionend`, as a
-        // collaborator's layout does (see `render`), and restores the centre then.
-        if (heldLayout !== null) {
-          owedZoomAnchor = anchor;
-          commitPaintOwed = true;
-          options.onChange?.(currentState());
-          return true;
-        }
-        render();
-        if (anchor) {
-          restoreViewportCentre(container, anchor, scale);
-          // The paint above chose its pages for the scroll offset the viewport had BEFORE the
-          // restore. Building the destination band here keeps the zoom to one turn; leaving it
-          // to the scroll listener showed the user shells for a frame.
-          rematerialize();
-        }
+        formatBatch.viewportMoved();
+      },
+      owedAnchor: () => owedZoomAnchor,
+      hold(anchor) {
+        if (heldLayout === null) return false;
+        owedZoomAnchor = anchor;
+        commitPaintOwed = true;
+        options.onChange?.(currentState());
         return true;
-      } catch {
-        scale = previous;
-        materializedSet = undefined;
-        materializedExtent = undefined;
-        // NESTED, because the rollback paints too: whatever failed the rescale can fail the
-        // recovery, and the caller still has to be told "no". The previous paint stands, and
-        // the next commit or scroll repaints it.
-        try {
-          render(false);
-        } catch {
-          /* nothing left to try; the answer below is the whole contract */
-        }
-        return false;
+      },
+    }),
+
+    enqueueType: (text) => {
+      if (!formatBatch.replace(text)) {
+        formatBatch.flush();
+        typeBuffer.enqueue(text);
       }
     },
-
-    enqueueType: (text) => typeBuffer.enqueue(text),
     // This call landed the keys, so their host error is its own.
     flushPendingInput: () =>
       finishThenThrowHeld(flushPendingInputAndLayout, typeBuffer.takeHostError),
@@ -4547,6 +4596,7 @@ export function mountPaginatedSurface(
     insertPlainText: (text: string) => insertPlainText(text),
 
     deleteBackward() {
+      if (formatBatch.follow('deleteBackward', surface.deleteBackward)) return;
       const tableDeletion = wholeTableDeletionPlan(editingLayout(), cellSelection, editingMode);
       if (tableDeletion) return void surface.applyTableCommandPlan(tableDeletion);
       if (textFormInteraction?.selectForDeletion('backward')) return;
@@ -4697,110 +4747,37 @@ export function mountPaginatedSurface(
       );
     },
 
-    navigate(command, extend = false) {
-      if (command === 'documentEnd') completeProgressiveOpen(surface); // The real end.
-      // Arrow keys move from the caret AFTER the typed text, over the layout
-      // that includes it.
-      flushPendingInputAndLayout();
-      if (
-        !extend &&
-        (command === 'left' || command === 'right') &&
-        (selection.anchor.paragraphId !== selection.head.paragraphId ||
-          selection.anchor.offset !== selection.head.offset)
-      ) {
-        // Collapse to the selected edge without taking another navigation step.
-        const range = orderedRange();
-        desiredX = null;
-        const target = collapseSelection(
-          editingLayout(),
-          range,
-          paragraphOrder(),
-          command,
-          measurer
-        );
-        setSelection(collapsedAt(target), true);
-        return;
-      }
-      const layout = editingLayout();
-      const origin = hiddenMarks.shown(selection.head);
-      let moved = navigateInActiveScope(
-        layout,
-        origin,
-        command,
-        desiredX,
-        hfScope?.getActive() ?? null,
-        noteScopeId(),
-        measurer,
-        selectionSync.selectionLineId()
-      );
-      if (!moved) return;
-      if (extend && command === 'lineEnd' && editingMode === 'edit') {
-        const edge = lineEndSelection(session, layout, selection.anchor, moved.position, textOf);
-        if (edge?.kind === 'cells') return setCellSelection(edge.cells);
-        if (edge?.kind === 'text') moved = { ...moved, position: edge.head, caret: undefined };
-      }
-      // The paint-only placeholder of an empty TOC takes no caret: the motion steps past it.
-      // A jump (Ctrl+Home, Page Up, ...) repeated would land on it again, and so would a step
-      // at the edge of the story, so those settle on the nearest position past it instead.
-      if (refusesCaret(moved.position))
-        moved = pastEmptyTocPlaceholder(moved, command, refusesCaret, (from, motion) =>
-          navigateInActiveScope(
-            layout,
-            from.position,
-            motion,
-            from.desiredX,
-            hfScope?.getActive() ?? null,
-            noteScopeId(),
-            measurer
-          )
-        );
-      if (!moved) return;
-      // Atomic navigation: a caret that landed INSIDE a locked inline control crosses it (or
-      // takes its nearer edge) — for a Shift motion too, so the head selects the control whole
-      // and Shift in the opposite direction shrinks it back to the anchor.
-      if (atomicNavigation) {
-        const crossed = leaveAtomicControl(layout, selection.head, moved.position);
-        if (crossed !== moved.position) moved = { ...moved, position: crossed, caret: undefined };
-      }
-      desiredX = moved.desiredX;
-      // Note continuations share one EditorScope across pages: retarget the visual
-      // occurrence before selection/caret paint so the DOM host follows geometry.
-      if (
-        noteOps?.activeNoteScope() &&
-        moved.pageIndex !== undefined &&
-        Number.isInteger(moved.pageIndex)
-      ) {
-        noteOps.setActiveNotePageIndex(moved.pageIndex);
-      }
-      const anchor = extend ? hiddenMarks.shown(selection.anchor) : moved.position;
-      const target = { anchor, head: moved.position };
-      // A prompt is one unit for the caret: arrowing into it selects the whole
-      // prompt rather than parking the caret inside text the first keystroke replaces, which
-      // left the buffered keystrokes after it aimed past the end of the shortened paragraph.
-      // `head` for EVERY navigation, extending or not. The end the reader is moving has to
-      // stay visible, and the mirror cannot paint a selection whose head sits on a page
-      // virtualization never built — a shift-extended jump showed nothing selected at all
-      // until the view followed it. A plain move is collapsed, where `head` and `caret` mean
-      // the same thing, EXCEPT when it lands on a prompt and ABSORBS it: that is a range the
-      // reader never dragged, so it is revealed by its start, where the next keystroke goes.
-      // An extended range takes a locked control whole, even from an anchor a host placed inside
-      // it; a plain move absorbs only prompts, as `leaveAtomicControl` already moved it out.
-      const step = !extend && (command === 'left' || command === 'right');
-      const next = navigatedSelection(layout, origin, target, extend, atomicNavigation, step);
-      const absorbed = !extend && !selectionsEqual(next, target);
-      const before = selection;
-      setSelection(next, true, absorbed ? 'none' : 'head', absorbed ? undefined : moved.caret);
-      // Landed, like every other reveal here: a form field holding an invalid value refuses
-      // the write and pins the caret where the reader has to fix it.
-      if (absorbed && (selection !== before || selectionsEqual(selection, next))) {
-        revealTravelledTo(selection.anchor);
-      }
-    },
+    navigate: createCaretNavigation({
+      session,
+      measurer: () => measurer,
+      atomicNavigation,
+      column,
+      bodySelection,
+      formatBatch,
+      editingLayout,
+      flushPendingInputAndLayout,
+      paragraphOrder,
+      modelRange,
+      setSelection,
+      noteScopeId,
+      textOf,
+      setCellSelection,
+      refusesCaret,
+      revealTravelledTo,
+      selection: () => selection,
+      completeOpening: () => completeProgressiveOpen(surface),
+      shown: hiddenMarks.shown,
+      active: () => hfScope?.getActive() ?? null,
+      notes: () => noteOps,
+      lineId: selectionSync.selectionLineId,
+      editing: () => editingMode === 'edit',
+    }),
 
     deleteWordBackward: () => wordDeletion.deleteWord('backward'),
     deleteWordForward: () => wordDeletion.deleteWord('forward'),
 
     deleteForward() {
+      if (formatBatch.follow('deleteForward', surface.deleteForward)) return;
       if (textFormInteraction?.selectForDeletion('forward')) return;
       if (deleteAtomicControl('forward')) return;
       if (surface.deleteSelection() || removeCaretParagraph('forward')) return;
@@ -4935,17 +4912,7 @@ export function mountPaginatedSurface(
       applyEditableChrome();
     },
 
-    selectAll() {
-      completeProgressiveOpen(surface); // The order below reads the whole layout.
-      const ids = paragraphOrder();
-      const first = ids[0];
-      const last = ids[ids.length - 1];
-      if (!first || !last) return;
-      setSelection({
-        anchor: { paragraphId: first, offset: 0 },
-        head: { paragraphId: last, offset: textOf(last).length },
-      });
-    },
+    selectAll: () => bodySelection.selectAll(formatBatch),
 
     hyperlinks,
     equations,
@@ -5379,10 +5346,10 @@ export function mountPaginatedSurface(
     bookmarks: () => session.bookmarks(),
 
     selectedText() {
-      // A rectangle copies as a grid — tabs between cells, newlines between rows — because
-      // the text range it stands in for would paste back as one run with the grid gone.
-      // Each computed field reads as its painted result, not its one model unit.
+      // Preserve the grid for rectangles and the painted result for fields.
       if (cellSelection) return cellsPlainText(currentLayout, cellSelection);
+      const preview = bodySelection.formattedText(formatBatch);
+      if (preview !== undefined) return preview;
       const { from, to } = orderedRange();
       return rangePlainText(editingLayout(), from, to, paragraphOrder());
     },
@@ -5394,6 +5361,7 @@ export function mountPaginatedSurface(
     armForcePlainPaste,
 
     deleteSelection(options) {
+      formatBatch.flush();
       // A cut of whole rows removes them, as Delete row does (`surface-cut-rows.ts`).
       const rowsCut = options?.cut ? cutRowsPlan(surface) : null;
       if (rowsCut) {
@@ -5410,6 +5378,7 @@ export function mountPaginatedSurface(
       commit(
         () => {
           const result = applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo));
+          if (result.committed) bodySelection.confirmRemoval(plan.ops);
           removed = result.committed;
           return result;
         },
@@ -5645,6 +5614,8 @@ export function mountPaginatedSurface(
     hostElement: () => container,
     destroy() {
       if (destroyed) return;
+      formatBatch.flush();
+      formatBatch.dispose();
       destroyed = true;
       proofing?.destroy();
       formatPainter.dropWaitingPaint();
@@ -5719,7 +5690,12 @@ export function mountPaginatedSurface(
     },
   };
   function proofingPaintStale(): boolean {
-    return typeBuffer.pending() || commitPaintOwed || deferredPublishRender !== null;
+    return (
+      formatBatch.pending() ||
+      typeBuffer.pending() ||
+      commitPaintOwed ||
+      deferredPublishRender !== null
+    );
   }
 
   const refusals = createRefusalFeedback(container, () => translate, surface, session, options);
@@ -5755,33 +5731,22 @@ export function mountPaginatedSurface(
     selectionSync.noteModelMoved();
     flushLayout();
     const shared = !!collaborationSession;
-    const next = historySelectionIn(editingLayout(), paragraphOrder(), mark, selection, shared);
+    const order = bodySelection.order(mark);
+    const next = historySelectionIn(editingLayout(), order, mark, selection, shared);
     setSelection(next.selection);
     return next.inStory;
   }
 
-  /**
-   * Scroll the surface's container so a band of CONTENT space is in view.
-   *
-   * Layout coordinates, scaled here — never element measurement. The page a reveal is
-   * asked for is usually one that has not been materialized yet, so it has no element to
-   * read a position from; the records always know where it is.
-   */
-  function scrollToContentY(
-    contentY: number,
-    contentHeight: number,
-    options?: ContentScrollOptions
-  ): boolean {
-    const scroller = surfaceScroller(container);
-    if (!scroller || scroller.clientHeight === 0) return false;
-    payOwedPaint();
-    const top = contentY * scale + container.offsetTop;
-    if (!scrollBandIntoView(scroller, top, contentHeight * scale, options)) return true;
-    // Materialization follows the scroller, and a programmatic scroll fires `scroll`
-    // asynchronously — repaint now so the revealed page is BUILT rather than a blank
-    // sheet the caller has to scroll again to fill.
-    rematerialize();
-    return true;
+  function scrollToContentY(y: number, height: number, options?: ContentScrollOptions) {
+    return scrollSurfaceToContentY(
+      container,
+      scale,
+      payOwedPaint,
+      rematerialize,
+      y,
+      height,
+      options
+    );
   }
 
   // Event wiring lives HERE rather than in each host, so React, Vue and a plain page get
@@ -5806,6 +5771,7 @@ export function mountPaginatedSurface(
   const onCompositionStart = (): void => {
     inputMethod.repair.stop();
     const adopted = selectionSync.adoptBeforeInput('insertCompositionText');
+    settleSelectionLayout();
     if (!selectionSync.continuesComposition()) flushToPaint();
     selectionSync.onCompositionStart(!adopted);
   };
@@ -5862,7 +5828,13 @@ export function mountPaginatedSurface(
     fieldScope
   );
   registerFormFieldIdentity(surface, textFormInteraction.fieldId);
-  registerClipboardCopyReader(surface, copyFlavoursNow);
+  registerReplacementPositions(surface, formatBatch);
+  registerClipboardCopyReader(
+    surface,
+    (defer) =>
+      bodySelection.formattedCopy(formatBatch, layoutSession, defer) ??
+      bodySelection.rememberCopy(copyFlavoursNow(defer))
+  );
   registerContentLockPolicy(surface, options.contentLockPolicy);
   registerSurfacePackageLimits(surface, options.limits);
   legacyCheckboxInteraction = createLegacyCheckboxInteraction({
@@ -5900,8 +5872,11 @@ export function mountPaginatedSurface(
     notify: options.onInputRefusal,
   };
   const tableKeyRefusal = createTableKeyRefusalFeedback(container, tableRefusal);
+  const pendingBreak = (command: BreakCommand, fromKey?: boolean) =>
+    formatBatch.breakInput(surface, command, fromKey);
   const dispatchKeyDown = createKeyDownHandler(surface, {
     ...options,
+    pendingBreak,
     onTableKeyRefusal: tableKeyRefusal.report,
     onToggleFieldCodes: () => {
       flushPendingInputAndLayout();
@@ -5937,10 +5912,13 @@ export function mountPaginatedSurface(
       return;
     }
     if (legacyCheckboxInteraction?.keydown(event) || textFormInteraction?.keydown(event)) return;
-    refusals.around(event, () => dispatchKeyDown(event));
+    refusals.around(event, () => asFormatGesture(container, () => dispatchKeyDown(event)));
   };
-  const clipboard = createClipboardHandlers(surface, selectionSync);
-  const { onCopy, onCut, onPaste } = refusals.clipboard(clipboard);
+  const clipboard = createClipboardHandlers(surface, selectionSync, (remove, word) =>
+    formatBatch.follow('cut', remove, word)
+  );
+  const { onCopy, onCut, onPaste: paste } = refusals.clipboard(clipboard);
+  const onPaste = (event: ClipboardEvent) => asFormatGesture(container, () => paste(event));
   const inputMethod = createInputMethodLane({
     pagesLayer,
     selection: () => selection,
@@ -5954,6 +5932,7 @@ export function mountPaginatedSurface(
     sync: selectionSync,
   });
   const onBeforeInput = createSurfaceBeforeInput(surface, {
+    pendingBreak,
     sync: selectionSync,
     inputMethod,
     insertPlainText,
@@ -6036,35 +6015,27 @@ export function mountPaginatedSurface(
       // portrait ones is painted at an x its record does not carry. Without this the
       // transform reads every point on such a page shifted by that offset.
       pageOffsetX: (pageIndex) => materializedExtent?.pageOffsetX.get(pageIndex) ?? 0,
-      // Flushed: the pointer maps a client point to a MODEL offset, and a pass a commit
-      // deferred under input pressure would hand it the pre-edit offsets — a click during
-      // a burst then wrote a caret shifted by the inserted length. Only ever a real pass
-      // right after a deferring commit; every other call is a cheap no-op check. This is
-      // an event-handler-only dep — no render path reads it — so it cannot re-enter paint.
-      //
-      // WITHOUT the caret follow that pass would carry: it would scroll to the TYPING caret
-      // between the reader aiming and this reading the rect, and the press would land on
-      // whatever slid under it. BOTH halves: the pending nudge is spent, because a paint this
-      // flush defers to its own task would otherwise perform that scroll one task later —
-      // between the two presses of a double click — and the flag is the only thing that pass
-      // reads; the suppression covers the synchronous pass, where a page change would scroll
-      // without the flag. The press places the caret itself, so nothing is left to show.
-      layout: () => {
-        caretFollowPending = false;
-        caretView.without(flushLayout);
-        return editingLayout();
-      },
-      pageLayout: () => currentLayout,
+      ...pointerOnReplacement(formatBatch, session, () => pointer, {
+        layout: () => {
+          caretFollowPending = false;
+          caretView.without(() => {
+            formatBatch.settlePartialInput();
+            flushLayout();
+          });
+          return formatBatch.preview()?.layout ?? editingLayout();
+        },
+        selection: () => hiddenMarks.shownSelection(selection),
+        setSelection: (next, caret) => {
+          if (openingBlockLimit !== null && !caretPositionOf(next))
+            openingInput?.dragged(caret?.pageIndex, currentLayout.pages.length);
+          clearPromptBoundary();
+          setSelection(next, false, 'none', caret);
+        },
+      }),
+      pageLayout: () => formatBatch.preview()?.layout ?? currentLayout,
       enterTextbox: (drawingNodeId) => textboxEditing?.enterDrawing(drawingNodeId) ?? false,
       leaveTextbox: () => textboxEditing?.exit(),
       measurer: () => measurer,
-      selection: () => hiddenMarks.shownSelection(selection),
-      // `none`: a press lands where the reader LOOKS, and moving the paper under a double
-      // click sent its second press elsewhere — a blank footer band never opened.
-      setSelection: (next, caret) => {
-        clearPromptBoundary();
-        setSelection(next, false, 'none', caret);
-      },
       cellSelection: () => cellSelection,
       setCellSelection: (next) => setCellSelection(next),
       // No browser scroll (see `focusPagesLayerInPlace`): the caret is positioned from layout.
@@ -6083,7 +6054,7 @@ export function mountPaginatedSurface(
       ...(options.reviewModel ? { onChangeBarToggle: reviewView.toggleByChangeBar } : {}),
       isReadOnlyPosition: (position) => tocAtPosition(session.part(), position) !== undefined,
       refusesCaret,
-      beginSelectionDrag: (event, hit) => drop?.beginTextDrag(event, hit) ?? false,
+      beginSelectionDrag: (event, hit, layout) => drop?.beginTextDrag(event, hit, layout) ?? false,
       selectionDragActive: () => drop?.textDragActive() ?? false,
     },
     {
@@ -6239,7 +6210,12 @@ export function mountPaginatedSurface(
       measurer = wrapped;
       producer = identity;
     },
-    remeasure
+    remeasure,
+    () =>
+      finishThenThrowHeld(() => {
+        typeBuffer.flush();
+        flushLayout();
+      }, typeBuffer.takeHostError)
   );
   // A FACE THE HOST PAGE LOADS LATER. With no font file for a family, the browser measures and
   // paints it, and a host `@font-face` rule starts to load only when the family is first
@@ -6256,42 +6232,46 @@ export function mountPaginatedSurface(
   });
   hostListeners.onHyphenationPatterns(() => queueRelayout('hyphenation'));
   registerRefreshComposition(surface, () => selectionSync.isComposing());
-  ({ finishPaused: finishOpeningPass, stop: stopOpening } = startOpeningSlices(
-    surface,
-    () => container,
-    {
-      pages: () => pagesLayer,
-      listeners: hostListeners,
-      timers,
-      now,
-      destroyed: () => destroyed,
-      snapshot: () => snapshotBodyPrefix(layoutSession),
-      limit: () => openingBlockLimit,
-      setLimit: (limit) => (openingBlockLimit = limit),
-      bodyBlockCount: () => bodyBlockCountOf(layoutSession),
-      bodyBlock: (index) => bodyBlocksOf(layoutSession)?.[index],
-      publish: (layout) => publishLayout(layout as SemanticLayout),
-      inputPending: () => hasPendingBrowserInput(false),
-      fontsAhead: runtimeOptions.openingFonts?.ahead,
-      fontsWaiting: runtimeOptions.openingFonts?.waiting,
-      typingWait: openingInput?.wait,
-      fontsDone: runtimeOptions.openingFonts?.done,
-      busy: () => deferredLayout.pending(),
-      finishBusy: () => deferredLayout.finish(),
-      composing: () => selectionSync.isComposing(),
-      prefixPass: (limit) =>
-        furnitureLaterSteps(
-          layoutDocumentSteps(session.packageRevision(), undefined, undefined, limit),
-          materializedSet
-        ),
-      finish: fieldScope.wrap(() => {
-        // Cleared first: an edit since the last prefix can have added blocks past it.
-        openingBlockLimit = null;
-        scheduler.invalidateAll(session.packageRevision(), 'opening');
-        scheduler.flush();
-      }),
-    },
-    PROGRESSIVE_OPEN_FIRST_BLOCKS
-  ));
+  function beginOpening(): void {
+    ({ finishPaused: finishOpeningPass, stop: stopOpening } = startOpeningSlices(
+      surface,
+      () => container,
+      {
+        pages: () => pagesLayer,
+        listeners: hostListeners,
+        timers,
+        now,
+        destroyed: () => destroyed,
+        snapshot: () => snapshotBodyPrefix(layoutSession),
+        limit: () => openingBlockLimit,
+        setLimit: (limit) => (openingBlockLimit = limit),
+        bodyBlockCount: () => bodyBlockCountOf(layoutSession),
+        bodyBlock: (index) => bodyBlocksOf(layoutSession)?.[index],
+        publish: (layout) => publishLayout(layout as SemanticLayout),
+        inputPending: () => hasPendingBrowserInput(false),
+        fontsAhead: runtimeOptions.openingFonts?.ahead,
+        fontsWaiting: runtimeOptions.openingFonts?.waiting,
+        inputWait: openingInput?.wait,
+        fontsDone: runtimeOptions.openingFonts?.done,
+        busy: () => deferredLayout.pending(),
+        inputPendingPaint: formatBatch.pending,
+        finishBusy: () => deferredLayout.finish(),
+        composing: () => selectionSync.isComposing(),
+        prefixPass: (limit) =>
+          furnitureLaterSteps(
+            layoutDocumentSteps(session.packageRevision(), undefined, undefined, limit),
+            materializedSet
+          ),
+        finish: fieldScope.wrap(() => {
+          // Cleared first: an edit since the last prefix can have added blocks past it.
+          openingBlockLimit = null;
+          scheduler.invalidateAll(session.packageRevision(), 'opening');
+          scheduler.flush();
+        }),
+      },
+      PROGRESSIVE_OPEN_FIRST_BLOCKS
+    ));
+  }
+  beginOpening();
   return { ok: true, surface: fieldScope.methods(surface) };
 }

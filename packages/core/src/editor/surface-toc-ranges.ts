@@ -156,9 +156,9 @@ export function tocHoldsSpan(
   part: OoxmlPart,
   span: { readonly paragraphId: string; readonly start: number; readonly end: number }
 ): boolean {
-  return (tocRangesByParagraph(part).get(span.paragraphId) ?? []).some((r) =>
-    rangeTouches(r, span.start, span.end)
-  );
+  const ranges = tocRangesByParagraph(part).get(span.paragraphId);
+  if (!ranges) return false;
+  return ranges.some((r) => rangeTouches(r, span.start, span.end));
 }
 const byParagraph = new WeakMap<OoxmlPart, ReadonlyMap<string, readonly TocParagraphRange[]>>();
 /** The TOC ranges of each paragraph, so a read over many spans looks each one up once. */
@@ -315,7 +315,7 @@ export function batchTouchesTocRange(
  */
 export function tocProtectsParagraph(part: OoxmlPart, paragraphId: string): boolean {
   // Looked up per paragraph: a toolbar read over Select All asks this of every paragraph.
-  return (tocRangesByParagraph(part).get(paragraphId) ?? []).some(paragraphWriteTouches);
+  return tocRangesByParagraph(part).get(paragraphId)?.some(paragraphWriteTouches) ?? false;
 }
 /** Whether a paragraph is a closing line: it starts with a TOC's end mark. */
 export function tocIsClosingLine(part: OoxmlPart, paragraphId: string): boolean {

@@ -13,6 +13,8 @@ import { readFileSync } from 'node:fs';
 import { RICH_CLIPBOARD_FIXTURE } from '../../store/__tests__/clipboard-fragment-fixtures.ts';
 import { zipSync, strToU8 } from 'fflate';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import { wholeBodyRemoval } from '../../store/store/whole-body-removal.ts';
+import { fullyCoveredBlocksIn } from '../range-deletion-coverage.ts';
 import { fragmentFromHtml, wrapInteropHtml } from '../clipboard-fragment-codec.ts';
 import { clipboardPasteLandsContent } from '../clipboard-file-lane.ts';
 import { mountPaginatedSurface } from '../paginated-surface.ts';
@@ -82,6 +84,26 @@ describe('rich copy', () => {
     // The visible half keeps the resolved formatting for external receivers.
     expect(flavours.html!).toContain('font-weight');
     expect(flavours.html!).toContain('text-align');
+  });
+
+  test('a cached table proof distinguishes an omitted continuation from an unselected cell', () => {
+    const row = (value: string, merge: string) =>
+      `<w:tr><w:tc><w:tcPr>${merge}</w:tcPr>${paragraph(value)}</w:tc></w:tr>`;
+    const grid = '<w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>';
+    const first = `<w:tbl>${grid}${row('a', '<w:vMerge w:val="restart"/>')}${row('', '<w:vMerge/>')}</w:tbl>`;
+    const second = `<w:tbl>${grid}${row('b', '')}${row('c', '')}</w:tbl>`;
+    const { surface } = mount(paragraph('start') + first + second + paragraph('end'));
+    const part = surface.session.part();
+    const [before, a, hidden, b, c, after] = surface.session.paragraphIds();
+    expect(hidden).toBeDefined();
+    const known = new Set([before!, a!, b!, c!, after!]);
+    const covered = new Set([before!, a!, b!]);
+    const cold = fullyCoveredBlocksIn(part, covered, known);
+    expect(cold).toHaveLength(1);
+    expect(wholeBodyRemoval(part)).not.toBeNull();
+    expect(fullyCoveredBlocksIn(part, covered, known)).toEqual(cold);
+    known.add(hidden!);
+    expect(fullyCoveredBlocksIn(part, covered, known)).toEqual([]);
   });
 
   test('a collapsed selection has nothing to copy', () => {

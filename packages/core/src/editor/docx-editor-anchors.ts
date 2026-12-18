@@ -22,10 +22,30 @@ import {
   joinedReviewAnchor,
   reviewAnchorParts,
 } from '../layout/review-anchor-pages.ts';
+import { pageMayNameParagraph } from '../layout/story-fragments.ts';
 import { bodyReviewAnchors } from '../layout/body-review-anchors.ts';
 import { textboxOnlyLayout } from './textbox-presence-layout.ts';
 import { fragmentParagraphs } from '../layout/line-segments.ts';
 import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
+
+// A prospective w:commentRangeStart (CT_MarkupRange, ECMA-376 Part 1
+// §17.13.4.4) needs only one anchor. Reuse the page membership read for
+// selection geometry. Join the parts of a split w:p (CT_P, §17.3.1.22)
+// in page order. Only other stories need the full lookup.
+export function selectionReviewAnchor(
+  layout: SemanticLayout,
+  id: string,
+  indexOf: ReturnType<typeof createAnchorIndex>
+): ReviewParagraphAnchor | undefined {
+  const parts: ReviewParagraphAnchor[] = [];
+  for (const page of layout.pages) {
+    if (!pageMayNameParagraph(page, id)) continue;
+    const anchor = bodyReviewAnchors(page).get(id);
+    if (anchor) parts.push(anchor);
+  }
+  if (!parts.length) return indexOf(layout).get(id);
+  return parts.length === 1 ? parts[0] : joinedReviewAnchor(parts);
+}
 
 /**
  * Paragraph anchors for every story on a layout, memoized on the layout OBJECT.

@@ -62,6 +62,7 @@ export function paragraphLinesIndex(layout: SemanticLayout): Map<string, PlacedL
     }
     requestedParagraphLines.delete(layout);
   }
+  pagesByParagraph.delete(layout);
   paragraphLinesCache.set(layout, index);
   return index;
 }
@@ -82,14 +83,33 @@ export function carryParagraphPageRoutes(previous: SemanticLayout, next: Semanti
   paragraphPageRoutes.set(next, routes);
 }
 
-/**
- * Distinct paragraphs one layout answers by page scan before it builds the complete index.
- *
- * A single read visits every page, which beats building the whole index for the handful of
- * paragraphs a keystroke asks about. A range operation asks about every paragraph it spans,
- * and per-paragraph scans would cost paragraphs × pages; past this many the index wins.
- */
+// After a few reads, route each w:p (CT_P, ECMA-376 Part 1 §17.3.1.22)
+// to the pages that name it. A drag across the first page must not build
+// line segments for every table cell in the document. Split paragraphs
+// and repeated furniture can appear on several pages.
 const LAZY_PARAGRAPH_READS = 32;
+const pagesByParagraph = new WeakMap<SemanticLayout, Map<string, PageRecord | PageRecord[]>>();
+
+function pagesForParagraph(
+  layout: SemanticLayout,
+  id: string
+): PageRecord | PageRecord[] | undefined {
+  let index = pagesByParagraph.get(layout);
+  if (!index) {
+    index = new Map();
+    for (const page of layout.pages) {
+      pageTraversals++;
+      for (const name of pageNamedParagraphs(page)) {
+        const previous = index.get(name);
+        if (!previous) index.set(name, page);
+        else if (Array.isArray(previous)) previous.push(page);
+        else index.set(name, [previous, page]);
+      }
+    }
+    pagesByParagraph.set(layout, index);
+  }
+  return index.get(id);
+}
 
 let pageTraversals = 0;
 
@@ -125,11 +145,13 @@ export function paragraphLinesFor(
   const known = requested.get(paragraphId);
   if (known) return rememberParagraphRoute(layout, paragraphId, known);
   if (requested.size >= LAZY_PARAGRAPH_READS) {
-    return rememberParagraphRoute(
-      layout,
-      paragraphId,
-      paragraphLinesIndex(layout).get(paragraphId) ?? []
-    );
+    const pages = pagesForParagraph(layout, paragraphId);
+    if (!pages) return [];
+    const lines = Array.isArray(pages)
+      ? pages.flatMap((page) => pageLines(page).get(paragraphId) ?? [])
+      : [...(pageLines(pages).get(paragraphId) ?? [])];
+    requested.set(paragraphId, lines);
+    return rememberParagraphRoute(layout, paragraphId, lines);
   }
   const result: PlacedLine[] = [];
   const route = paragraphPageRoutes.get(layout)?.get(paragraphId);
@@ -161,15 +183,13 @@ export function carryPageLines(from: PageRecord, to: PageRecord): void {
 function pageLinesFor(page: PageRecord, paragraphId: string): readonly PlacedLine[] | undefined {
   const complete = pageLinesCache.get(page);
   if (complete) return complete.get(paragraphId);
+  // Page membership already records misses. Counting them toward the
+  // threshold would index distant pages when the next layout reuses them.
+  if (!pageNamedParagraphs(page).has(paragraphId)) return undefined;
   let requested = requestedPageLines.get(page);
   if (requested?.has(paragraphId)) return requested.get(paragraphId);
   if (requested && requested.size >= LAZY_PARAGRAPH_READS) return pageLines(page).get(paragraphId);
   let found: PlacedLine[] | undefined;
-  if (!pageNamedParagraphs(page).has(paragraphId)) {
-    if (!requested) requestedPageLines.set(page, (requested = new Map()));
-    requested.set(paragraphId, found);
-    return found;
-  }
   for (const fragment of paragraphFragmentsOnPage(page)) {
     for (const line of fragment.lines) {
       // Merged paragraphs can draw a member whose id differs from the fragment and line.

@@ -6990,6 +6990,9 @@ export interface WatermarkSize {
 // @public
 export function withTabStop(stops: readonly ParagraphTabStop[], stop: ParagraphTabStop): readonly ParagraphTabStop[];
 
+// @internal
+export function withToolbarInput<T>(editor: Editor | null, press: () => T): T;
+
 // @public @deprecated (undocumented)
 export const WORD_DEFAULT_FONT: FontConfiguration['defaultFont'];
 

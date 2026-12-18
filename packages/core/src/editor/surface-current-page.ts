@@ -1,6 +1,6 @@
 // The page the caret or the viewport is on, for the surface's `currentPage` read.
 //
-// Outside a published read, it finishes buffered typing and any pending layout pass first, so it
+// A caret read outside a published read finishes buffered typing and any pending layout pass, so it
 // describes the current revision. Inside `readPublished` (the editor snapshot), the pending pass
 // stays for its own task and the read answers from the last finished layout. When that layout
 // does not hold the caret yet (the caret is in content the change added), it keeps the last page
@@ -26,11 +26,13 @@ export function createCurrentPageRead(
 ): (mode?: 'viewport' | 'caret') => number {
   let lastCaretPage = 1;
   return (mode = 'caret') => {
-    host.flushInputAndLayout();
+    // Scroll events ask for the visible sheet. Read it before flushing:
+    // finishing a pending edit can move the sheet and block the scroll.
     if (mode === 'viewport') {
       const page = host.viewportPage();
       if (page !== null) return page;
     }
+    host.flushInputAndLayout();
     const furniture = host.furniturePageIndex();
     if (furniture !== null) return furniture + 1;
     const caret = host.caretPageIndex();

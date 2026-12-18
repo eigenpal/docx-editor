@@ -27,12 +27,47 @@
 // has its own. The listeners live as long as the window, so they are not surface listeners
 // (`surface-host-listeners.ts`), which follow one mounted surface between windows.
 
+import { sameClipboardFragment } from './clipboard-fragment-codec.ts';
 import { hostWindowOf } from './host-realm.ts';
 
 /** One remembered copy: the flavours the editor wrote. */
 export interface EditorClipboardCopy {
   readonly text: string;
   readonly html: string | null;
+}
+
+// Keep the identity of a pending local cut separate from clipboard data.
+// A fresh copy of the same words, or focus leaving the window, loses it.
+const pendingCuts = new WeakMap<EditorClipboardCopy, string>();
+export function namePendingCut(copy: EditorClipboardCopy, id: string): void {
+  pendingCuts.set(copy, id);
+}
+export function pendingCutName(copy: EditorClipboardCopy): string | undefined {
+  return pendingCuts.get(copy);
+}
+
+// An opaque, window-local identity survives the deferred rich write.
+// Never put a document, an editor or an identifier into the clipboard.
+const sources = new WeakMap<object, object>();
+export function nameBodyCopy(
+  copy: EditorClipboardCopy & { readonly pendingHtml?: Promise<string | null> }
+) {
+  const identity = {};
+  sources.set(copy, identity);
+  if (copy.pendingHtml) sources.set(copy.pendingHtml, identity);
+  return identity;
+}
+
+// A cut decorates the existing fragment with a move id.
+export function carryCopySource(copy: EditorClipboardCopy, marked: EditorClipboardCopy) {
+  const identity = sources.get(copy);
+  if (identity) sources.set(marked, identity);
+}
+
+export function matchesBodyCopy(owner: Node, identity: object, text: string, html: string | null) {
+  const local = rememberedEditorCopy(owner);
+  if (!local || sources.get(local) !== identity || text !== local.text) return false;
+  return html ? !!local.html && sameClipboardFragment(local.html, html) : !local.html;
 }
 
 interface WindowCopyRecord {
@@ -68,10 +103,19 @@ function recordOf(view: Window): WindowCopyRecord {
  * Call it once a write has landed: from the clipboard events, and from `clipboard-write.ts`
  * when its write resolves. A missing window (a headless host) remembers nothing.
  */
-export function rememberEditorCopy(view: Window | undefined, copy: EditorClipboardCopy): void {
+export function rememberEditorCopy(
+  view: Window | undefined,
+  copy: EditorClipboardCopy,
+  source: object = copy
+): void {
   if (!view?.document) return;
   if (copy.text === '' && !copy.html) return;
-  recordOf(view).copy = { text: copy.text, html: copy.html };
+  const remembered = { text: copy.text, html: copy.html };
+  const identity = sources.get(source);
+  if (identity) sources.set(remembered, identity);
+  const id = pendingCuts.get(copy);
+  if (id) pendingCuts.set(remembered, id);
+  recordOf(view).copy = remembered;
 }
 
 /** Forget the editor's last copy in `view`, when the clipboard content is no longer known. */

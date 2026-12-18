@@ -135,20 +135,34 @@ export function createPendingFormatOps(deps: PendingFormatOpsDeps): ConsumePendi
         : deps.insertPoint(anchor);
     if (at.paragraphId !== paragraphId || at.offset !== offset) return [];
     return [
-      {
-        op: 'setRunProperties',
+      armedTypingOp(
+        armed,
         paragraphId,
-        start: offset,
-        end: offset + length,
-        // Merged per attribute for the multi-setting properties, exactly as the selection
-        // path does: a font armed at a caret and then typed must keep the run's other font
-        // slots, or the two halves of one feature disagree.
-        properties: mergedRunWrite(
-          armed.base,
-          armed.properties,
-          deps.complexScriptAtCaret(paragraphId, offset)
-        ),
-      },
+        offset,
+        length,
+        deps.complexScriptAtCaret(paragraphId, offset)
+      ),
     ];
+  };
+}
+
+// The preview and the committed insert must merge the same w:rPr
+// (CT_RPr, ECMA-376 Part 1 §17.3.2.28) over the captured run properties.
+export function armedTypingOp(
+  armed: ArmedFormat,
+  paragraphId: string,
+  offset: number,
+  length: number,
+  complexScript: boolean
+): TreeDocOp {
+  return {
+    op: 'setRunProperties',
+    paragraphId,
+    start: offset,
+    end: offset + length,
+    // Merged per attribute for the multi-setting properties, exactly as the selection
+    // path does: a font armed at a caret and then typed must keep the run's other font
+    // slots, or the two halves of one feature disagree.
+    properties: mergedRunWrite(armed.base, armed.properties, complexScript),
   };
 }

@@ -17,6 +17,7 @@ import {
   createNodeIdAllocator,
   findNode,
   insertChildren,
+  parentNodeOf,
   removeNode,
 } from '../package/ooxml-edit.ts';
 import type { EditOptions } from '../package/ooxml-edit.ts';
@@ -294,7 +295,16 @@ export function enclosedBookmarkDeletions(
   to: BookmarkOpPosition,
   order: readonly string[]
 ): readonly DeleteBookmarkOp[] {
-  const index = new Map(order.map((id, position) => [id, position]));
+  return enclosedBookmarkDeletionsByIndex(part, from, to, new Map(order.map((id, at) => [id, at])));
+}
+
+/** The editor already has the order of the selected story's w:p (CT_P, ECMA-376 Part 1 §17.3.1.22). */
+export function enclosedBookmarkDeletionsByIndex(
+  part: OoxmlPart,
+  from: BookmarkOpPosition,
+  to: BookmarkOpPosition,
+  index: ReadonlyMap<string, number>
+): readonly DeleteBookmarkOp[] {
   const key = (position: BookmarkOpPosition) =>
     [index.get(position.paragraphId) ?? -1, position.offset] as const;
   const compare = (a: BookmarkOpPosition, b: BookmarkOpPosition) => {
@@ -322,15 +332,9 @@ export function enclosedBookmarkDeletions(
 
 /** The paragraph a node sits in, or null for a marker between blocks. */
 function paragraphOf(part: OoxmlPart, nodeId: string): string | null {
-  const stack: { readonly node: OoxmlNode; readonly paragraph: string | null }[] = [
-    { node: part.root, paragraph: null },
-  ];
-  while (stack.length > 0) {
-    const { node, paragraph } = stack.pop()!;
-    if (node.kind === 'textValue') continue;
-    const inside = node.kind === 'paragraph' ? node.id : paragraph;
-    if (node.id === nodeId) return inside;
-    for (const child of node.children) stack.push({ node: child, paragraph: inside });
+  // Only an enclosing w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) becomes dirty.
+  for (let node = parentNodeOf(part, nodeId); node; node = parentNodeOf(part, node.id)) {
+    if (node.kind === 'paragraph') return node.id;
   }
   return null;
 }

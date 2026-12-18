@@ -1,3 +1,4 @@
+import { replaceStoryMeasurer } from '../story-measurer.ts';
 import { expect, test } from 'bun:test';
 import { carryTableAutofitScope } from '../table-autofit-context.ts';
 import { registerTableWidthReuseScope, tableWidthReuseScope } from '../table-width-reuse-scope.ts';
@@ -92,4 +93,18 @@ test('placement inputs invalidate the key even when measurement scope remains eq
     expect(changed.key).toBeDefined();
     expect(changed.key).not.toBe(verified.key);
   }
+});
+
+test('only an equivalent replacement measurer keeps the table width scope', () => {
+  const section = {};
+  const initial = { ...base, measurer: { ...base.measurer } };
+  carryTableAutofitScope(null, section, false, initial);
+  const known = advance(section, initial);
+  const same = { ...initial.measurer };
+  replaceStoryMeasurer(initial.measurer, same);
+  const carried = advance(known.section, { ...initial, measurer: same });
+  expect(carried.key).toBeDefined();
+  expect(carried.key).toBe(known.key);
+  expect(advance(carried.section, { ...initial, measurer: { ...same } }).key).toBeUndefined();
+  expect(advance(carried.section, initial).key).toBeUndefined();
 });

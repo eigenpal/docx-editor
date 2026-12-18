@@ -15,6 +15,8 @@ import { MAX_XML_DEPTH } from './xml-reader.ts';
  */
 export interface PartIndex {
   readonly nodes: Map<string, OoxmlNode>;
+  /** Descendants of retained body blocks initially name every parent by path. */
+  readonly sparse?: boolean;
   uniqueIds: boolean;
   /**
    * Child id to PARENT ID — the id, not the object. A rebuilt ancestor keeps its id, so
@@ -45,6 +47,89 @@ export const partIndexes = new WeakMap<OoxmlElement, PartIndex>();
 // Preview edits and undo can revisit an old root after its index moved. Keep allocations
 // monotone across that lineage: collaboration retains identities for removed nodes too.
 export const mintStates = new WeakMap<OoxmlElement, { frontier: number }>();
+
+// A retained table may contain newly emptied cells. Match the retained
+// edges to the same parent and ids. Do not copy any validity assumptions
+// across an insertion, duplicate, or move.
+function onlyRemovals(before: OoxmlNode, after: OoxmlNode): boolean {
+  if (before === after) return true;
+  if (
+    before.kind === 'textValue' ||
+    after.kind === 'textValue' ||
+    before.kind !== after.kind ||
+    before.id !== after.id
+  )
+    return false;
+  let at = 0;
+  for (const child of after.children) {
+    while (at < before.children.length && before.children[at]!.id !== child.id) at++;
+    if (at === before.children.length || !onlyRemovals(before.children[at++]!, child)) return false;
+  }
+  return true;
+}
+
+// A large delete can leave thousands of unmodified cells. Index the
+// remaining w:body (CT_Body, §17.2.2) children now and read the contents
+// of retained w:tbl (CT_Tbl, §17.4.37) on demand. A few edits before the
+// delete may have introduced ids that do not name their parent by path.
+export function indexRetainedBlocks(before: OoxmlElement, root: OoxmlElement, body: OoxmlElement) {
+  const index = partIndexes.get(before);
+  // A bulk import can supply arbitrary ids for the whole tree. In that case
+  // a complete walk is cheaper than verifying each retained path separately.
+  if (!index?.uniqueIds || index.parents.size > 1024 || before.id !== root.id) return;
+  if (
+    body.kind !== 'body' ||
+    !root.children.some((node) => node === body) ||
+    !onlyRemovals(before, root)
+  )
+    return;
+  const nodes = new Map<string, OoxmlNode>();
+  nodes.set(root.id, root);
+  for (const node of root.children) nodes.set(node.id, node);
+  for (const node of body.children) nodes.set(node.id, node);
+  const retained: PartIndex = {
+    nodes,
+    parents: new Map(index.parents),
+    mintState: index.mintState,
+    uniqueIds: true,
+    sparse: true,
+  };
+  // Only keep exceptional edges we can reach from this root. A deleted
+  // node must not resolve even if its parent or its old path survives.
+  for (const id of retained.parents.keys()) {
+    if (!nodes.has(id) && !sparseNode(retained, id)) retained.parents.delete(id);
+  }
+  partIndexes.set(root, retained);
+}
+
+// Read only through a current parent. A child may have moved or been
+// deleted since indexing. Its former path is never proof of membership.
+export function sparseNode(index: PartIndex, id: string): OoxmlNode | undefined {
+  const path: string[] = [];
+  let key = id;
+  let node: OoxmlNode | undefined;
+  while (!node && path.length < MAX_XML_DEPTH) {
+    path.push(key);
+    const parent = index.parents.get(key);
+    if (parent !== undefined) key = parent;
+    else {
+      const hash = key.lastIndexOf('#');
+      const dot = key.lastIndexOf('.');
+      if (hash < 0 || dot <= hash) return;
+      key = key.slice(0, dot);
+    }
+    node = index.nodes.get(key);
+  }
+  while (path.length) {
+    if (!node || node.kind === 'textValue') return;
+    const next = path.pop()!;
+    const child: OoxmlNode | undefined = node.children[Number(next.slice(node.id.length + 1))];
+    node = child?.id === next ? child : node.children.find((n) => n.id === next);
+    if (!node) return;
+    index.nodes.set(next, node);
+  }
+  return node;
+}
 
 // A negative result stops the scan. A wide body usually exceeds the budget at once.
 function remainingNodeBudget(node: OoxmlNode, budget: number): number {
@@ -127,4 +212,29 @@ export function preservesNodeIds(
     });
   }
   return true;
+}
+
+export function changedChildren(
+  oldChildren: readonly OoxmlNode[],
+  newChildren: readonly OoxmlNode[]
+) {
+  // Trim the identical prefix and suffix by OBJECT identity before pairing anything. An
+  // edit to a wide element replaces one child among thousands — the body loses or gains a
+  // paragraph — and an identical child under the same parent id needs no entry touched at
+  // all. Pairing maps are then built only over the changed window, so a rebuild costs the
+  // window plus pointer comparisons, not one map operation per sibling.
+  const shorter = Math.min(oldChildren.length, newChildren.length);
+  let first = 0;
+  while (first < shorter && oldChildren[first] === newChildren[first]) first += 1;
+  let oldPast = oldChildren.length;
+  let newPast = newChildren.length;
+  while (
+    oldPast > first &&
+    newPast > first &&
+    oldChildren[oldPast - 1] === newChildren[newPast - 1]
+  ) {
+    oldPast -= 1;
+    newPast -= 1;
+  }
+  return { first, oldPast, newPast };
 }

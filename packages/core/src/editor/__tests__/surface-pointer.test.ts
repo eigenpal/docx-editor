@@ -259,6 +259,39 @@ describe('dragging', () => {
     return scrolled;
   }
 
+  test('native focus and the editor take one scroll step together and respect the wheel', async () => {
+    const mounted = mount(paragraph('hello world'), {
+      proofing: { bind: () => ({ takeNativeFocus: () => true, destroy() {} }) },
+    });
+    const scroller = document.createElement('div');
+    scroller.className = 'docx-editor__scroll-container';
+    document.body.append(scroller);
+    scroller.append(mounted.container);
+    stubRect(scroller, { left: 0, top: 0, bottom: 200 });
+    const frame = () =>
+      new Promise<void>((resolve) =>
+        mounted.pages.ownerDocument.defaultView!.requestAnimationFrame(() => resolve())
+      );
+    try {
+      scroller.scrollTop = 100;
+      expect(press(mounted, 0, 5).defaultPrevented).toBe(false);
+      move(100, 100);
+      scroller.scrollTop += 74;
+      await frame();
+      expect(scroller.scrollTop).toBe(112);
+      scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+      scroller.scrollTop = 200;
+      await frame();
+      expect(scroller.scrollTop).toBe(212);
+      release(100, 100);
+      await frame();
+      expect(scroller.scrollTop).toBe(212);
+    } finally {
+      mounted.surface.destroy();
+      scroller.remove();
+    }
+  });
+
   test('a drag past the edge of the view pulls the view after it', async () => {
     expect(await dragToward(199)).toBeGreaterThan(0);
   });

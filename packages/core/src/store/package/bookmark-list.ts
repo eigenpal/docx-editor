@@ -16,6 +16,9 @@
 import { MAX_INLINE_CONTAINER_DEPTH, WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from './ooxml-tree.ts';
 import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
+import { currentFieldResultsMode } from './field-result-mode.ts';
+import { DESCENDANT_ID, paragraphContentFlags } from './paragraph-content-flags.ts';
+import { createRecentRootCache } from '../store/recent-root-cache.ts';
 import { bookmarkNameKey, isHiddenBookmarkName } from './bookmark-names.ts';
 
 /** File names longer than this are not listed. Bounds a hostile name, not an authored one. */
@@ -63,6 +66,36 @@ function wmlAttribute(node: OoxmlNode, localName: string): string | undefined {
   return undefined;
 }
 
+// Reuse pairs during selection previews and validation. A change to either
+// w:bookmarkStart (CT_Bookmark, ECMA-376 Part 1 §17.13.6.2) or w:bookmarkEnd
+// (CT_MarkupRange, §17.13.6.1) replaces the root. Field mode affects offsets.
+const pairsByMode = {
+  atomic: createRecentRootCache<readonly BookmarkRecord[]>(8),
+  editable: createRecentRootCache<readonly BookmarkRecord[]>(8),
+};
+
+// A w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) without markers only
+// resolves pending starts at its first w:p (CT_P, §17.3.1.22) and supplies
+// its last paragraph for a following end. Reuse those edges across edits.
+interface TableEdges {
+  readonly depth: number;
+  readonly first: OoxmlParagraphNode;
+  readonly last: OoxmlParagraphNode;
+}
+const unmarkedTables = new WeakMap<OoxmlNode, TableEdges>();
+
+// Clearing text keeps every paragraph id and cannot introduce a marker.
+// The first edge always has offset zero. The last edge uses the text
+// length, so rescan if the edit reached the final paragraph.
+export function retainUnmarkedTable(
+  before: OoxmlNode,
+  after: OoxmlNode,
+  cleared: ReadonlySet<string>
+): void {
+  const edges = unmarkedTables.get(before);
+  if (edges && !cleared.has(edges.last.id)) unmarkedTables.set(after, edges);
+}
+
 interface OpenStart {
   readonly name: string;
   readonly nodeId: string;
@@ -75,6 +108,9 @@ interface OpenStart {
  * @internal Includes each duplicate pair so range edits address only the enclosed markers.
  */
 export function listBookmarkPairs(part: OoxmlPart): readonly BookmarkRecord[] {
+  const cache = pairsByMode[currentFieldResultsMode()];
+  const cached = cache.get(part.root);
+  if (cached) return cached;
   const open = new Map<string, OpenStart>();
   /** Starts between blocks, waiting for the paragraph that follows them. */
   const pendingStarts: string[] = [];
@@ -86,9 +122,13 @@ export function listBookmarkPairs(part: OoxmlPart): readonly BookmarkRecord[] {
   const copies = new Map<string, number>();
   const startOrder = new Map<string, number>();
   let order = 0;
-  let previous: BookmarkPosition | null = null;
+  let previous: OoxmlParagraphNode | null = null;
+  let table: { first?: OoxmlParagraphNode; marked: boolean } | undefined;
+  const previousEnd = (): BookmarkPosition | null =>
+    previous && { paragraphId: previous.id, offset: paragraphOffsetIndex(previous).length };
 
   const openStart = (node: OoxmlNode, at: BookmarkPosition | null): void => {
+    if (table) table.marked = true;
     if (open.size >= MAX_LISTED_BOOKMARKS || closed.length >= MAX_LISTED_BOOKMARKS) return;
     const id = wmlAttribute(node, 'id');
     const name = wmlAttribute(node, 'name');
@@ -103,6 +143,7 @@ export function listBookmarkPairs(part: OoxmlPart): readonly BookmarkRecord[] {
   const closeEnd = (node: OoxmlNode, at: BookmarkPosition | null): void => {
     const id = wmlAttribute(node, 'id');
     if (id === undefined) return;
+    if (table) table.marked = true;
     const started = open.get(id);
     if (!started) return;
     open.delete(id);
@@ -134,7 +175,14 @@ export function listBookmarkPairs(part: OoxmlPart): readonly BookmarkRecord[] {
   };
 
   const visitParagraph = (paragraph: OoxmlParagraphNode): void => {
-    resolvePending({ paragraphId: paragraph.id, offset: 0 });
+    if (table) table.first ??= paragraph;
+    if (pendingStarts.length) resolvePending({ paragraphId: paragraph.id, offset: 0 });
+    // Both markers require w:id (CT_Bookmark, §17.13.6.2 and
+    // CT_MarkupRange, §17.13.6.1). Reuse the paragraph scan from layout.
+    if (!(paragraphContentFlags(paragraph) & DESCENDANT_ID)) {
+      previous = paragraph;
+      return;
+    }
     let offsets: ReturnType<typeof paragraphOffsetIndex> | undefined;
     const positionOf = (marker: OoxmlNode): BookmarkPosition => ({
       paragraphId: paragraph.id,
@@ -149,27 +197,48 @@ export function listBookmarkPairs(part: OoxmlPart): readonly BookmarkRecord[] {
       for (const child of node.children) walk(child, depth + 1);
     };
     for (const child of paragraph.children) walk(child, 0);
-    previous = {
-      paragraphId: paragraph.id,
-      offset: (offsets ??= paragraphOffsetIndex(paragraph)).length,
-    };
+    previous = paragraph;
   };
 
   const visitBlock = (node: OoxmlNode, depth: number): void => {
     if (node.kind === 'textValue' || depth > MAX_BLOCK_DEPTH) return;
     if (node.kind === 'paragraph') return visitParagraph(node);
     if (node.kind === 'bookmarkStart') return openStart(node, null);
-    if (node.kind === 'bookmarkEnd') return closeEnd(node, previous);
+    if (node.kind === 'bookmarkEnd') return closeEnd(node, previousEnd());
+    if (node.kind === 'table' && !table) {
+      const edges = unmarkedTables.get(node);
+      if (edges?.depth === depth) {
+        if (pendingStarts.length) resolvePending({ paragraphId: edges.first.id, offset: 0 });
+        previous = edges.last;
+        return;
+      }
+      table = { marked: false };
+      for (const child of node.children) visitBlock(child, depth + 1);
+      if (!table.marked && table.first && previous) {
+        unmarkedTables.set(node, { depth, first: table.first, last: previous });
+      }
+      table = undefined;
+      return;
+    }
     for (const child of node.children) visitBlock(child, depth + 1);
   };
 
   visitBlock(part.root, 0);
   // Starts that no paragraph followed close against the last paragraph in the part.
-  if (previous) resolvePending(previous);
+  if (pendingStarts.length && previous) resolvePending(previousEnd()!);
   closed.sort((a, b) => a.order - b.order);
-  return Object.freeze(
-    closed.map((entry) => Object.freeze({ ...entry.record, copies: copies.get(entry.key) ?? 1 }))
+  const pairs = Object.freeze(
+    closed.map(({ record, key }) =>
+      Object.freeze({
+        ...record,
+        start: Object.freeze(record.start),
+        end: Object.freeze(record.end),
+        copies: copies.get(key) ?? 1,
+      })
+    )
   );
+  cache.set(part.root, pairs);
+  return pairs;
 }
 
 /** List each name once, using its first marker pair in document order. @public */

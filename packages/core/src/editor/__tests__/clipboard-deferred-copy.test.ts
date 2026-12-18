@@ -46,6 +46,12 @@ function docx(paragraphs: number): Uint8Array {
   });
 }
 
+function longTableDocument() {
+  const paragraph = '<w:p><w:r><w:t>Line</w:t></w:r></w:p>';
+  const table = '<w:tbl><w:tr><w:tc>' + paragraph + '</w:tc></w:tr></w:tbl>';
+  return docxOf(paragraph.repeat(DEFERRED_COPY_PARAGRAPHS) + table + '<w:p/><w:sectPr/>');
+}
+
 /** A cut's HTML without the id that links it to its paste (`clipboard-cut-link.ts`). */
 const withoutCutId = (html: string): string => html.replace(/ ?data-docx-cut="[^"]*" ?/, ' ');
 
@@ -163,6 +169,126 @@ describe('a large copy', () => {
     expect(withoutCutId(flavours['text/html']!)).toBe(sync.html!);
   });
 
+  // Cut the entire w:body (CT_Body, §17.2.2), including a w:tbl
+  // (CT_Tbl, §17.4.37). The paste must restore the table even when
+  // the platform has only received the immediate plain flavour.
+  function copyTable(cut = false) {
+    surface.destroy();
+    const opened = mountPaginatedSurface(container, longTableDocument());
+    if (!opened.ok) throw new Error(opened.reason);
+    surface = opened.surface;
+    surface.selectAll();
+    const before = surface.session.part();
+    const { event, data } = copyEvent(container);
+    if (cut) {
+      Object.defineProperty(event, 'type', { value: 'cut' });
+      createClipboardHandlers(surface).onCut(event);
+      expect(surface.session.bodyText()).toBe('');
+    } else {
+      createClipboardHandlers(surface).onCopy(event);
+    }
+    return { before, text: data.get('text/plain')! };
+  }
+
+  const cutTable = () => copyTable(true);
+
+  for (const ready of [false, true]) {
+    test(
+      'a local copy pasted over the source keeps the table, rich data ready ' + ready,
+      async () => {
+        const { before, text } = copyTable();
+        let html = null;
+        if (ready) {
+          await nextTask();
+          html = (await stub.written[0]!.result)['text/html']!;
+          await settle();
+        }
+        expect(surface.pasteRich(text, html)).toBe(true);
+        expect(surface.session.part()).toBe(before);
+        const selection = surface.state().selection;
+        expect(selection.anchor).toEqual(selection.head);
+        expect(selection.head.paragraphId).toBe(surface.session.paragraphIds().at(-1));
+        surface.selectAll();
+        surface.deleteBackward();
+        expect(surface.session.bodyText()).toBe('');
+        expect(surface.pasteRich(text, html)).toBe(true);
+        expect(surface.session.part()).toBe(before);
+        await nextTask();
+        await stub.written[0]?.result;
+      }
+    );
+  }
+
+  test('a plain paste of the same words does not restore the source', async () => {
+    const { before, text } = copyTable();
+    surface.armForcePlainPaste();
+    surface.pasteRich(text, null);
+    expect(surface.session.part().root).not.toBe(before.root);
+    expect(
+      surface.session
+        .part()
+        .root.children.some((c) => c.kind === 'body' && c.children.some((b) => b.kind === 'table'))
+    ).toBe(false);
+    await nextTask();
+    await stub.written[0]?.result;
+  });
+
+  test('another copy in the window invalidates a local copy of the same words', async () => {
+    const { before, text } = copyTable();
+    document.dispatchEvent(new Event('copy'));
+    surface.pasteRich(text, null);
+    expect(surface.session.part().root).not.toBe(before.root);
+    await nextTask();
+    await stub.written[0]?.result;
+  });
+
+  for (const ready of [false, true]) {
+    test('paste restores a local whole cut, with HTML ready: ' + ready, async () => {
+      const { before, text } = cutTable();
+      let html = null;
+      if (ready) {
+        await nextTask();
+        html = (await stub.written[0]!.result)['text/html']!;
+        await settle();
+      }
+      expect(surface.pasteRich(text, html)).toBe(true);
+      expect(surface.session.part()).toBe(before);
+      surface.undo();
+      expect(surface.session.bodyText()).toBe('');
+      surface.redo();
+      expect(surface.session.part().root).toBe(before.root);
+      await nextTask();
+      await stub.written[0]?.result;
+    });
+  }
+
+  for (const reason of ['force plain', 'blur', 'new copy', 'edited destination']) {
+    test('a pending cut cannot restore the snapshot after ' + reason, async () => {
+      const { before, text } = cutTable();
+      if (reason === 'force plain') surface.armForcePlainPaste();
+      if (reason === 'blur') window.dispatchEvent(new Event('blur'));
+      if (reason === 'new copy') document.dispatchEvent(new Event('copy'));
+      if (reason === 'edited destination') surface.type('Preserve');
+      expect(surface.pasteRich(text, null)).toBe(true);
+      expect(surface.session.part().root).not.toBe(before.root);
+      if (reason === 'edited destination')
+        expect(surface.session.bodyText()).toStartWith('Preserve');
+      await nextTask();
+      await stub.written[0]?.result.catch(() => {});
+    });
+  }
+
+  test('a cut id alone cannot replace changed clipboard content with an older snapshot', async () => {
+    const { before, text } = cutTable();
+    await nextTask();
+    const html = (await stub.written[0]!.result)['text/html']!;
+    await settle();
+    const changed = html.replace(/(data-docx-fragment=")[^"]+/, '$1eA==');
+    expect(changed).not.toBe(html);
+    surface.pasteRich(text, changed);
+    expect(surface.session.part().root).not.toBe(before.root);
+  });
+
   test('a newer copy in the window cancels the pending write', async () => {
     createClipboardHandlers(surface).onCopy(copyEvent(container).event);
     // Another copy runs in the document before the HTML is ready.
@@ -229,9 +355,9 @@ describe('the copy command over a large selection', () => {
   let editor: ReturnType<typeof createDocxEditor>;
   let host: HTMLElement;
   let stub: ReturnType<typeof stubClipboard>;
-  const open = (refuse = false): void => {
+  const open = (refuse = false, documentBytes = docx(DEFERRED_COPY_PARAGRAPHS + 50)): void => {
     stub = stubClipboard({ refuse });
-    editor = createDocxEditor({ document: docx(DEFERRED_COPY_PARAGRAPHS + 50) });
+    editor = createDocxEditor({ document: documentBytes });
     host = document.createElement('div');
     document.body.append(host);
     editor.attach(host);
@@ -242,6 +368,42 @@ describe('the copy command over a large selection', () => {
     host.remove();
     stub.restore();
   });
+
+  for (const action of ['copy', 'cut'] as const) {
+    for (const type of ['pasteWithoutFormatting', 'paste'] as const) {
+      test(`text-only ${type} after a ${action} event ignores pending rich data`, async () => {
+        open(false, longTableDocument());
+        const surface = editor.surface!;
+        const { event, data } = copyEvent(host);
+        Object.defineProperty(event, 'type', { value: action });
+        const handlers = createClipboardHandlers(surface);
+        if (action === 'cut') handlers.onCut(event);
+        else handlers.onCopy(event);
+        const text = data.get('text/plain')!;
+        expect(text).toContain('Line');
+        expect(editor.exec({ type, text })).toMatchObject({ ok: true, changed: true });
+        expect(surface.session.bodyText()).toContain('Line');
+        const body = surface.session.part().root.children.find((c) => c.kind === 'body');
+        expect(body?.children.some((c) => c.kind === 'table')).toBe(false);
+        await nextTask();
+        await stub.written[0]?.result;
+      });
+    }
+
+    test(`a paste event after the ${action} command keeps the local table before HTML is ready`, async () => {
+      open(false, longTableDocument());
+      const surface = editor.surface!;
+      const before = surface.session.part();
+      expect(editor.exec({ type: action }).ok).toBe(true);
+      await Promise.resolve();
+      const text = stub.plain[0]!;
+      expect(text).toContain('Line');
+      expect(rememberedEditorCopy(host)).toEqual({ text, html: null });
+      expect(surface.pasteRich(text, null)).toBe(true);
+      expect(surface.session.part()).toBe(before);
+      await stub.written[0]?.result;
+    });
+  }
 
   test('writes plain text at once and both flavours when the HTML is built', async () => {
     open();

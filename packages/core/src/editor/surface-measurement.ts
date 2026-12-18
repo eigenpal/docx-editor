@@ -75,11 +75,14 @@ export function registerSurfaceMeasurement(
   surface: PaginatedSurface,
   read: () => Measurement,
   write: (next: Measurement) => void,
-  refresh: () => void
+  refresh: () => void,
+  // Flush text, whose caret geometry depends on the outgoing measurer.
+  // A format in preparation holds no measurer or changed text offsets.
+  flushText: () => void = () => surface.flushPendingInput()
 ): void {
   updates.set(surface, (next, restoreOnFailure) => {
     const previous = read();
-    surface.flushPendingInput();
+    flushText();
     const keepsLayout =
       next.measurer !== undefined &&
       previous.measurer !== undefined &&

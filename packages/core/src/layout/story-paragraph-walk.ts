@@ -64,9 +64,7 @@ export function storyRowParagraphs(
 ): readonly OoxmlElement[] {
   const cached = rowParagraphs.get(row)?.plain;
   if (cached?.remaining === remaining && cached.skipped === '0|') return cached.paragraphs;
-  const out: OoxmlElement[] = [];
-  pushRowParagraphs(row, remaining, NO_COLUMNS, out, false);
-  return out;
+  return paragraphsForRow(row, remaining, NO_COLUMNS, false);
 }
 
 const referenceRows = new WeakMap<OoxmlElement, readonly OoxmlElement[]>();
@@ -104,13 +102,24 @@ function pushStoryParagraphs(
       continue;
     }
     if (block.kind !== 'table' || maxTableDepth <= 0) continue;
-    // Grid columns where the previous row has a `w:vMerge` cell, when merged cells are skipped.
-    let mergedAbove = NO_COLUMNS;
-    for (const row of flattenContentControls(block.children)) {
-      if (row.kind !== 'tableRow') continue;
-      const merged = pushRowParagraphs(row, maxTableDepth, mergedAbove, out, skipMergedCells);
-      mergedAbove = skipMergedCells ? merged : NO_COLUMNS;
+    for (const paragraphs of tableParagraphRows(block, maxTableDepth, skipMergedCells)) {
+      for (const paragraph of paragraphs) out.push(paragraph);
     }
+  }
+}
+
+// A w:vMerge continuation (CT_VMerge, ECMA-376 Part 1 §17.4.84) depends
+// on the row above. Share the projected paragraph list, never the row alone.
+export function* tableParagraphRows(
+  table: OoxmlElement,
+  remaining = STORY_TABLE_DEPTH,
+  skipMergedCells = true
+) {
+  let mergedAbove = NO_COLUMNS;
+  for (const row of flattenContentControls(table.children)) {
+    if (row.kind !== 'tableRow') continue;
+    yield paragraphsForRow(row, remaining, mergedAbove, skipMergedCells);
+    mergedAbove = skipMergedCells ? rowMergePlan(row).merged : NO_COLUMNS;
   }
 }
 
@@ -150,14 +159,12 @@ function rowMergePlan(row: OoxmlElement): RowMergePlan {
   return plan;
 }
 
-/** Push one row's paragraphs; returns the grid columns where this row has a `w:vMerge` cell. */
-function pushRowParagraphs(
+function paragraphsForRow(
   row: OoxmlElement,
   remaining: number,
   mergedAbove: ReadonlySet<number>,
-  out: OoxmlElement[],
   skipMergedCells: boolean
-): ReadonlySet<number> {
+): readonly OoxmlElement[] {
   const plan = rowMergePlan(row);
   // The mode is part of the key: nested tables inside the row walk in the same mode.
   let key = skipMergedCells ? '1|' : '0|';
@@ -168,10 +175,9 @@ function pushRowParagraphs(
   const mode = skipMergedCells ? 'merged' : 'plain';
   const cached = entries?.[mode];
   if (cached?.remaining === remaining && cached.skipped === key) {
-    for (const paragraph of cached.paragraphs) out.push(paragraph);
-    return plan.merged;
+    return cached.paragraphs;
   }
-  const start = out.length;
+  const out: OoxmlElement[] = [];
   for (const entry of plan.cells) {
     if (entry.continues && mergedAbove.has(entry.column)) continue;
     // Flatten cell SDTs under the shared content-control budget; table nesting still
@@ -184,10 +190,10 @@ function pushRowParagraphs(
       skipMergedCells
     );
   }
-  if (out.length - start <= MAX_CACHED_ROW_PARAGRAPHS)
+  if (out.length <= MAX_CACHED_ROW_PARAGRAPHS)
     rowParagraphs.set(row, {
       ...entries,
-      [mode]: { remaining, skipped: key, paragraphs: out.slice(start) },
+      [mode]: { remaining, skipped: key, paragraphs: out },
     });
-  return plan.merged;
+  return out;
 }
