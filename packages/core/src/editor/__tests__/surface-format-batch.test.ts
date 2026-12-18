@@ -691,3 +691,84 @@ test('a change listener that throws during repaint cannot drop the next gesture'
   expect(surface.session.bodyText().startsWith('New Paragraph 0')).toBe(true);
   expect(xml().split('</w:p>').at(-2)).toContain('<w:i');
 }, 20_000);
+
+test('Clear Formatting resets the toolbar and the next toggle before publication', () => {
+  open(docx(body.replaceAll('<w:r>', '<w:r><w:rPr><w:b/><w:sz w:val="48"/></w:rPr>')));
+  expect(surface.formatting().bold).toBe(true);
+  expect(surface.formatting().fontSizeHalfPoints).toBe(48);
+  asFormatGesture(container, () => surface.clearFormatting());
+  expect(surface.formatting().bold).toBe(false);
+  const clearedSize = surface.formatting().fontSizeHalfPoints;
+  expect(clearedSize).not.toBe(48);
+  key('b');
+  expect(revision()).toBe(0);
+  expect(surface.formatting().bold).toBe(true);
+  surface.flushPendingInput();
+  expect(xml().match(/<w:b\/>/g)?.length).toBe(8200);
+  expect(surface.formatting().fontSizeHalfPoints).toBe(clearedSize);
+  surface.undo();
+  expect(surface.formatting().bold).toBe(false);
+}, 20_000);
+
+test('switching a pending list keeps its latest level on each page', () => {
+  open();
+  asFormatGesture(container, () => surface.toggleList('bullet'));
+  asFormatGesture(container, () => surface.adjustIndent('increase'));
+  asFormatGesture(container, () => surface.toggleList('number'));
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  expect(xml().match(/<w:ilvl w:val="1"\/>/g)?.length).toBe(4100);
+}, 20_000);
+
+test('a level-zero outdent keeps the list, including items that started with a direct indent', () => {
+  const styled = body.replaceAll('<w:p>', '<w:p><w:pPr><w:ind w:left="720"/></w:pPr>');
+  open(docx(styled));
+  asFormatGesture(container, () => surface.toggleList('bullet'));
+  asFormatGesture(container, () => surface.adjustIndent('decrease'));
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  expect(revision()).toBe(1);
+  expect(xml().match(/<w:numPr>/g)?.length).toBe(4100);
+  surface.undo();
+  expect(xml().includes('<w:numPr>')).toBe(false);
+}, 20_000);
+
+test('a list restored before publication uses the indent left by the preceding list', () => {
+  const styled = body.replaceAll('<w:p>', '<w:p><w:pPr><w:ind w:left="720"/></w:pPr>');
+  open(docx(styled));
+  const toggle = () => asFormatGesture(container, () => surface.toggleList('bullet'));
+  toggle();
+  toggle();
+  toggle();
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  expect(xml().match(/<w:ind w:left="1440"\/>/g)?.length).toBe(4100);
+}, 20_000);
+
+test('a moved surface never joins a save from a different session in the old container', async () => {
+  open();
+  const next = document.createElement('div');
+  scroller.append(next);
+  surface.moveTo(next);
+  const second = mountPaginatedSurface(
+    container,
+    docx('<w:p><w:r><w:t>Small</w:t></w:r></w:p><w:sectPr/>')
+  );
+  if (!second.ok) throw new Error(second.reason);
+  try {
+    surface.selectAll();
+    asFormatGesture(next, () => surface.toggleRunProperty('b'));
+    expect(revision()).toBe(0);
+    const original = saveEditorDocument(second.surface, container, () => second.surface);
+    const moved = saveEditorDocument(surface, next, () => surface);
+    second.surface.type('X');
+    surface.flushPendingInput();
+    const read = async (result: Promise<ArrayBuffer>) =>
+      strFromU8(unzipSync(new Uint8Array(await result))['word/document.xml']!);
+    expect(await read(original)).toContain('<w:t>Small</w:t>');
+    expect(await read(moved)).toContain('<w:b/>');
+    expect(second.surface.session.bodyText()).toBe('XSmall');
+  } finally {
+    second.surface.destroy();
+  }
+}, 20_000);

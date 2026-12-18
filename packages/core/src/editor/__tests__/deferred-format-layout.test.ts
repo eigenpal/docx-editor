@@ -16,6 +16,7 @@ import type { OoxmlPart } from '../../store/package/ooxml-tree.ts';
 import type { TreeDocOp } from '../../store/store/tree-op-types.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { setDeferredLayoutForTest } from '../surface-deferred-layout.ts';
+import { documentOrder } from '../../layout/document-order.ts';
 import { createStablePositions } from '../surface-stable-positions.ts';
 import { revisionItemsOf } from '../../store/store/review-reads.ts';
 
@@ -135,6 +136,22 @@ describe('a whole-document format change', () => {
       surface.selectAll();
       surface.undo();
       expect(container.hasAttribute('data-docx-layout-pending')).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  test('a font size change preserves each paragraph across the first unfinished page break', () => {
+    const { surface, container, dispose } = mount();
+    try {
+      const expected = surface.session.paragraphIds();
+      surface.selectAll();
+      surface.setRunProperty('sz', { val: '96' });
+      expect(container.hasAttribute('data-docx-layout-pending')).toBe(true);
+      expect(documentOrder(surface.layout())).toEqual(expected);
+      surface.toggleRunProperty('i');
+      expect(documentOrder(surface.layout())).toEqual(expected);
+      expect(surface.copyFlavours().text).toBe(surface.session.bodyText());
     } finally {
       dispose();
     }

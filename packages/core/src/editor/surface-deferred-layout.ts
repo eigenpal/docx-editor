@@ -16,6 +16,7 @@
 
 import { drainLayoutSteps, type LayoutProgress, type LayoutSteps } from '../layout/layout-steps.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
+import { joinPreviewPages } from './surface-format-preview.ts';
 
 /** The foreground budget before a pass may hand its later pages to the background. */
 let foregroundMs = 40;
@@ -49,6 +50,8 @@ export interface DeferredLayoutHost {
    * Its later pages do not exist yet, so a pass defers however few of them there are.
    */
   partial?(): boolean;
+  /** All paragraphs retain their offsets across the edit. */
+  stablePositions?(): boolean;
   /** A later queued edit supersedes a prepared pass. Resume only the latest. */
   afterInput?(run: () => void): void;
   /** The model revision now; a finished pass for an older one is not published. */
@@ -245,11 +248,14 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
             previous.pages.length - progress.pages.length < MIN_DEFERRED_PAGES)
         )
           continue;
-        // The completed pages, then the previous layout's pages after them, until the pass
-        // ends. Each keeps the index it is painted at. A settled pass has every page.
+        // A synchronous format can precede a keyboard gesture. Preserve
+        // its full selection, just as on the first screen of a staged edit.
+        // Joining by page number can omit or repeat entire paragraphs.
         const pages = progress.settled
           ? progress.pages
-          : [...progress.pages, ...previous.pages.slice(progress.pages.length)];
+          : !partial && changedParagraphs > 128 && host.stablePositions?.()
+            ? joinPreviewPages(previous, progress.pages).pages
+            : [...progress.pages, ...previous.pages.slice(progress.pages.length)];
         setPaused({
           steps,
           revision,

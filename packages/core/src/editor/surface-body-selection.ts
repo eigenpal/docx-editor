@@ -177,16 +177,12 @@ export function createBodySelection(host: BodySelectionHost) {
 
   // Property edits keep the text and all coverage offsets. The browser
   // needs the plain flavour now. Its HTML must carry the new properties.
-  function formattedCopy(
-    layout: LayoutSession,
-    container: HTMLElement,
-    deferHtml: () => Promise<void>
-  ) {
+  function formattedCopy(layout: LayoutSession, deferHtml: () => Promise<void>) {
     const source = wholeCopy(layout);
     if (!source?.coverage) return null;
     // Record the source at the captured revision, before a later command
     // can publish. The rich clipboard promise may resolve much later.
-    const captured = captureAfterFormat(container, () => {
+    const captured = captureAfterFormat(session, () => {
       copied = { revision: session.packageRevision(), identity };
       return session.currentPackage();
     });

@@ -1,3 +1,4 @@
+import { resolveParagraphLayoutInputs } from '../layout/style-cascade.ts';
 import { paragraphListPrelude } from '../layout/list-paragraph-prelude.ts';
 import {
   leftIndentAttributes,
@@ -623,16 +624,32 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     toggleList(kind) {
       const touched = formattingTarget();
       if (touched === null || touched.length === 0) return false;
+      const reflow = deps.batch?.reflowing() ?? false;
+      const read = (id: string) => indentInput(id, reflow);
       return toggleListOverTarget(
         {
           listSwitch,
           listStyle,
           leaveOp: listNumbering.leaveOp,
-          levelOf: listLevelOf,
-          kindOf: listKindOf,
+          levelOf: reflow ? (id) => read(id).marker?.level ?? null : listLevelOf,
+          kindOf: reflow
+            ? (id) => {
+                const marker = read(id).marker;
+                return !marker ? null : marker.numFmt === 'bullet' ? 'bullet' : 'ordered';
+              }
+            : listKindOf,
           styleCascade: deps.styleCascade,
-          indentOf: listSwitch.indentOf,
-          rtlOf: (id) => paragraphIsRtl(paragraphPropertiesOf(currentLayout.value, id)),
+          indentOf: !reflow
+            ? listSwitch.indentOf
+            : (id) => {
+                // Only a paragraph without a list needs its first-line position
+                // when it joins. Use the same w:ind cascade as its next layout.
+                const p = findNode(storyPart(), id);
+                return p?.kind === 'paragraph'
+                  ? resolveParagraphLayoutInputs(p, 0, deps.styleCascade()).indent
+                  : null;
+              },
+          rtlOf: (id) => paragraphIsRtl(read(id).properties),
           defaultTabStopPt: deps.defaultTabStopPt,
         },
         touched,

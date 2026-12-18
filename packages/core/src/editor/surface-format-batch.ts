@@ -88,8 +88,8 @@ interface Host {
 // Only interactive controls opt in. A direct editor.exec call always
 // finishes the whole command before returning its revision result.
 let gesture: object | undefined;
-export function finishFormatBeforeCommand(container: object | null) {
-  if (container && gesture !== container) flushCapturedFormat(container);
+export function finishFormatBeforeCommand(container: object | null, session?: TreeDocxSessionView) {
+  if (session && gesture !== container) flushCapturedFormat(session);
 }
 
 export function asFormatGesture<T>(surface: object, press: () => T): T {
@@ -142,6 +142,8 @@ interface AppliedMarks {
   readonly range: SemanticSelection;
   readonly properties: readonly SurfaceProperty[];
   readonly list?: ListKind | null;
+  /** A clear removes inherited style choices too. Read the resulting cascade. */
+  readonly cleared?: SemanticLayout;
 }
 
 interface Job extends AppliedMarks {
@@ -185,7 +187,7 @@ function* warmDocument(part: OoxmlPart, host: Host, numbering?: boolean) {
 /** Prepare a long format in idle slices with one publication and one undo step. */
 export function createFormatBatch(host: Host) {
   const { session } = host;
-  const captures = createFormatCaptures(host.surface(), flush);
+  const captures = createFormatCaptures(session, flush);
   const writes = registerPendingInput(session, flush);
   const jobs: Job[] = [];
   const undone: Job[] = [];
@@ -265,6 +267,12 @@ export function createFormatBatch(host: Host) {
     const current = displayedJob() ?? visiblePrefix?.marks;
     return current && !input && selectionsEqual(current.range, host.selection())
       ? current.list
+      : undefined;
+  }
+  function clearedLayout() {
+    const current = displayedJob() ?? visiblePrefix?.marks;
+    return current && !input && selectionsEqual(current.range, host.selection())
+      ? current.cleared
       : undefined;
   }
   function properties() {
@@ -421,9 +429,11 @@ export function createFormatBatch(host: Host) {
     const draft = createBodyFormatDraft(session.currentPackage(), before);
     while (!draft.index(() => true)) yield;
     let ok = true;
+    let changed = false;
     for (let at = 0; ok && at < plan.ids.length; at += CHUNK) {
       const chunk = plan.ops(at, Math.min(plan.ids.length, at + CHUNK), before);
       if (chunk.length) {
+        changed = true;
         ok = draft.apply(chunk);
         // The next layout compares drawing projections on both immutable
         // trees. Do this a chunk at a time, before the next edit needs it.
@@ -439,17 +449,23 @@ export function createFormatBatch(host: Host) {
       }
       yield;
     }
-    if (ok) yield* warmDocument(draft.part(), host, plan.numbering);
+    if (changed && ok) yield* warmDocument(draft.part(), host, plan.numbering);
     jobs.shift();
     captures.follow(pendingUndo ?? input ?? jobs.at(-1));
     setBusy(pending());
-    if (ok) {
+    if (ok && changed) {
       remember(session.currentPackage(), host.layout());
+      const marks = {
+        range: job.range,
+        properties: job.properties,
+        list: job.list,
+        cleared: job.cleared,
+      };
       interim = {
         part: draft.part(),
         display: display(job),
         ids: job.prefixIds,
-        marks: { range: job.range, properties: job.properties, list: job.list },
+        marks,
       };
       try {
         deliver(() => draft.publish(plan.commit));
@@ -459,9 +475,9 @@ export function createFormatBatch(host: Host) {
       if (session.part() === draft.part())
         remember(session.currentPackage(), display(job), {
           ids: job.prefixIds,
-          marks: { range: job.range, properties: job.properties, list: job.list },
+          marks,
         });
-    } else deliver(() => plan.commit(plan.ops(0, plan.ids.length, before)));
+    } else if (!ok) deliver(() => plan.commit(plan.ops(0, plan.ids.length, before)));
     finishCapture(job, session.part() !== before);
     revision = session.packageRevision();
     if (redoBase) redoBase = session.currentPackage();
@@ -596,11 +612,15 @@ export function createFormatBatch(host: Host) {
       ...plan.ops(0, leading.end, leading.part),
       ...(leading.touchesLast ? plan.ops(plan.ids.length - 1, plan.ids.length, leading.part) : []),
     ];
-    if (!first.length) return false;
+    // A previous command may have changed the indent of every paragraph.
+    // Even when the first slice is a no-op, use that command as the base
+    // for the remaining paragraphs. Never fall back to the old revision.
+    if (!first.length && (!prior || plan.listResult)) return false;
     const short = createBodyFormatDraft(session.currentPackage(), leading.part);
-    if (!short.apply(first)) return false;
+    if (first.length && !short.apply(first)) return false;
     const prefix = short.part();
-    const pages = previewPages(prefix);
+    const layout = host.preview(prefix);
+    const pages = layout.pages.slice(0, -1);
     const applied = plan.clearsFormatting
       ? []
       : mergedProperties(properties() ?? [], plan.properties ?? []);
@@ -613,7 +633,8 @@ export function createFormatBatch(host: Host) {
       prefixIds: plan.ids.slice(0, leading.end),
       pages,
       properties: applied,
-      list: plan.listResult ? plan.listResult() : plan.clearsFormatting ? undefined : list(),
+      cleared: plan.clearsFormatting || clearedLayout() ? layout : undefined,
+      list: plan.listResult ? plan.listResult() : plan.clearsFormatting ? null : list(),
       mode: currentFieldResultsMode(),
     });
     refresh();
@@ -742,6 +763,7 @@ export function createFormatBatch(host: Host) {
       }
     },
     properties,
+    clearedLayout,
     list,
     reflowing: () => pending() || !!visiblePrefix,
     // Pending whole-body properties overlay the published formatting

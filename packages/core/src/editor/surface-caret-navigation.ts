@@ -23,7 +23,7 @@ import { selectionsEqual } from './dom-selection.ts';
 
 interface MotionHost {
   readonly session: TreeDocxSessionView;
-  readonly measurer: TextMeasurer;
+  measurer(): TextMeasurer;
   readonly atomicNavigation: boolean;
   readonly column: { x: number | null };
   readonly bodySelection: Pick<ReturnType<typeof createBodySelection>, 'pending' | 'order'>;
@@ -59,7 +59,6 @@ interface MotionHost {
 export function createCaretNavigation(host: MotionHost): PaginatedSurface['navigate'] {
   const {
     session,
-    measurer,
     atomicNavigation,
     column,
     bodySelection,
@@ -76,6 +75,7 @@ export function createCaretNavigation(host: MotionHost): PaginatedSurface['navig
     revealTravelledTo,
   } = host;
   return function navigate(command, extend = false) {
+    const measurer = host.measurer();
     const collapse = !extend && (command === 'left' || command === 'right');
     // A replacement may have just split paragraphs. Move over those
     // lines now and repeat the motion when their final ids are known.

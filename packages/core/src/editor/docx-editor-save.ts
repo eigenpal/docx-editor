@@ -32,7 +32,7 @@ export async function saveEditorDocument(
         'The document changed before the pending save could finish.'
       );
   }
-  const queued = container && captureAfterFormat(container, () => surface.saveSteps());
+  const queued = captureAfterFormat(surface.session, () => surface.saveSteps());
   const bytes = await runStepsInSlices(queued ? await queued : surface.saveSteps(), container);
   return bytes.slice().buffer as ArrayBuffer;
 }

@@ -1192,6 +1192,7 @@ export function mountPaginatedSurface(
     },
     current: () => currentLayout,
     partial: () => openingBlockLimit !== null,
+    stablePositions: stablePositions.stableAt,
     afterInput: (run) => formatBatch.afterInput(run),
     revision: () => session.packageRevision(),
     publish: (layout) => fieldScope.wrap(() => publishLayout(layout))(),
@@ -1315,6 +1316,7 @@ export function mountPaginatedSurface(
 
   const format = createSurfaceFormat({
     stage: formatBatch.start,
+    clearedLayout: formatBatch.clearedLayout,
     runFormatRefusal: () => {
       const bold = { type: 'toggleMark', mark: 'bold' } as const;
       return (
@@ -4516,7 +4518,7 @@ export function mountPaginatedSurface(
       writeRefusal(ops.some(isDocumentEdit) || edits, ops, false),
     automationTrackedOps: (ops) => trackedOps(ops),
     setScale: createScaleChange({
-      container,
+      container: () => container,
       flushLayout,
       render,
       rematerialize,
@@ -4770,7 +4772,7 @@ export function mountPaginatedSurface(
 
     navigate: createCaretNavigation({
       session,
-      measurer,
+      measurer: () => measurer,
       atomicNavigation,
       column,
       bodySelection,
@@ -5851,9 +5853,8 @@ export function mountPaginatedSurface(
   registerClipboardCopyReader(
     surface,
     (defer) =>
-      (defer && formatBatch.canCopy()
-        ? bodySelection.formattedCopy(layoutSession, container, defer)
-        : null) ?? bodySelection.rememberCopy(copyFlavoursNow(defer))
+      (defer && formatBatch.canCopy() ? bodySelection.formattedCopy(layoutSession, defer) : null) ??
+      bodySelection.rememberCopy(copyFlavoursNow(defer))
   );
   registerContentLockPolicy(surface, options.contentLockPolicy);
   registerSurfacePackageLimits(surface, options.limits);

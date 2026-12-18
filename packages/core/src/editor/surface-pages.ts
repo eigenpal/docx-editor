@@ -303,7 +303,7 @@ export function applyPageOffsets(
 
 /** A repaint at a new scale preserves the centre of the scroller and the IME anchor. */
 export function createScaleChange(host: {
-  container: HTMLElement;
+  container(): HTMLElement;
   scale(): number;
   apply(scale: number): void;
   owedAnchor(): ReturnType<typeof viewportCentreAnchor>;
@@ -312,7 +312,7 @@ export function createScaleChange(host: {
   render(notify?: boolean): void;
   rematerialize(): void;
 }) {
-  const { container, flushLayout, render, rematerialize } = host;
+  const { flushLayout, render, rematerialize } = host;
   return (nextScale: number) => {
     if (!(nextScale > 0) || !Number.isFinite(nextScale)) return false;
     const scale = host.scale();
@@ -331,7 +331,7 @@ export function createScaleChange(host: {
       // own timer and repaints, at the new scale, as it did before.
       flushLayout();
       // Preserve the viewport centre in layout coordinates across the repaint.
-      const anchor = host.owedAnchor() ?? viewportCentreAnchor(container, scale);
+      const anchor = host.owedAnchor() ?? viewportCentreAnchor(host.container(), scale);
       host.apply(nextScale);
       // An input method is composing into the painted page: every page rebuilds at a new
       // scale, which would replace its nodes. The paint waits for `compositionend`, as a
@@ -339,7 +339,7 @@ export function createScaleChange(host: {
       if (host.hold(anchor)) return true;
       render();
       if (anchor) {
-        restoreViewportCentre(container, anchor, nextScale);
+        restoreViewportCentre(host.container(), anchor, nextScale);
         // The paint above chose its pages for the scroll offset the viewport had BEFORE the
         // restore. Building the destination band here keeps the zoom to one turn; leaving it
         // to the scroll listener showed the user shells for a frame.

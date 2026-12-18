@@ -176,3 +176,15 @@ test('hidden runs still use projected text when copying while opening', () => {
   expect(early.text).not.toContain('Invisible');
   expect(early.text).toEndWith('Last');
 });
+
+test('copy shows nonbreaking and optional hyphens consistently during and after opening', () => {
+  open(
+    'Last',
+    '<w:p><w:r><w:t>abc</w:t><w:noBreakHyphen/><w:t>de</w:t><w:softHyphen/><w:t>fg</w:t></w:r></w:p>'
+  );
+  const early = surface.copyFlavours();
+  expect(progressiveOpenPending(surface)).toBe(true);
+  expect(early.text).toEndWith('abc\u2011defg\nLast');
+  completeProgressiveOpen(surface);
+  expect(surface.copyFlavours().text).toBe(early.text);
+});

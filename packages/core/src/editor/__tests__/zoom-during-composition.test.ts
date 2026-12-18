@@ -87,3 +87,36 @@ describe('a zoom during a composition', () => {
     expect(parseFloat(pageWidth(container))).toBeCloseTo(parseFloat(before) * 2, 0);
   });
 });
+
+test('zoom keeps the viewport center in the current host after a move', async () => {
+  function scrollHost(container: HTMLElement) {
+    const scroller = document.createElement('div');
+    scroller.className = 'docx-editor__scroll-container';
+    Object.defineProperties(scroller, {
+      clientHeight: { value: 200 },
+      scrollHeight: { value: 5000 },
+      clientWidth: { value: 500 },
+      scrollWidth: { value: 3000 },
+    });
+    scroller.append(container);
+    document.body.append(scroller);
+    return scroller;
+  }
+  const { surface, container } = mountDetached('<w:p/><w:sectPr/>');
+  const next = document.createElement('div');
+  const original = scrollHost(container);
+  const current = scrollHost(next);
+  try {
+    surface.moveTo(next);
+    await Promise.resolve();
+    original.scrollTop = 100;
+    current.scrollTop = 200;
+    surface.setScale(2);
+    expect(original.scrollTop).toBe(100);
+    expect(current.scrollTop).toBe(500);
+  } finally {
+    surface.destroy();
+    original.remove();
+    current.remove();
+  }
+});

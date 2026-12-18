@@ -2,6 +2,7 @@
 // pagination has reached the selection head. This is only for the shape
 // accepted by wholeBodyRemoval. Anything that can depend on where text
 // lands, or hide text, needs the full display projection.
+import { visibleHyphenText } from '../store/package/hyphen-text.ts';
 import { fldCharType, instrTextValue } from '../store/package/field-nodes.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { MAX_FIELD_INSTRUCTION_CHARS } from './field-instruction.ts';
@@ -76,7 +77,9 @@ export function openingCopyText(
           if (hidden(child)) return null;
         } else if (child.kind === 'fldChar' || child.kind === 'instrText') field = true;
         // Omit w:softHyphen (CT_Empty, §17.3.3.29) from the plain flavour.
-        else if (child.localName !== 'softHyphen') text += modelTextOfRunChild(child);
+        // Copy the display text for w:noBreakHyphen and w:softHyphen
+        // (CT_Empty, ECMA-376 Part 1 §§17.3.3.18, 17.3.3.29).
+        else text += visibleHyphenText(child) ?? modelTextOfRunChild(child);
       }
     }
     if (field) {
