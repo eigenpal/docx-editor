@@ -153,17 +153,28 @@ function restyle(
   });
 }
 
-/** Extract a short suffix starting at the original final w:p (CT_P, §17.3.1.22).
+/** Extract a short suffix starting at a final-page w:p (CT_P, §17.3.1.22).
  * New splits may follow it. Keep the final w:sectPr (CT_SectPr, §17.6.17).
  */
 export function trailingPart(part: OoxmlPart, id: string) {
   const body = part.root.children.find((n) => n.kind === 'body');
   if (body?.kind !== 'body') return null;
   let start = body.children.length - 1;
-  while (start >= 0 && body.children[start]?.id !== id) start--;
+  while (start >= Math.max(0, body.children.length - 128) && body.children[start]?.id !== id)
+    start--;
   if (start < 0 || body.children.length - start > 128) return null;
-  const children = body.children.slice(start);
-  if (children.some((child) => child.kind !== 'paragraph' && child.localName !== 'sectPr'))
+  const children: readonly OoxmlElement[] = body.children.slice(start);
+  // A body bookmark boundary (CT_Bookmark / CT_MarkupRange,
+  // §§17.13.6.2 and 17.13.6.1) adds no visible height or text.
+  if (
+    children.some(
+      (child) =>
+        child.kind !== 'paragraph' &&
+        child.kind !== 'bookmarkStart' &&
+        child.kind !== 'bookmarkEnd' &&
+        child.localName !== 'sectPr'
+    )
+  )
     return null;
   const suffix = { ...body, children };
   const root = {

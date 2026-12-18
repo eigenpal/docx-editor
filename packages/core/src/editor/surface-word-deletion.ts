@@ -14,9 +14,11 @@ import {
 import { wordMotionBoundaries } from '../layout/word-navigation-boundaries.ts';
 
 type Direction = 'backward' | 'forward';
+export type WordDeletionCommand = 'deleteWordBackward' | 'deleteWordForward';
 
 /** What the word lane borrows from the mount closure. Mutable state arrives as a getter. */
 export interface SurfaceWordDeletionDeps {
+  pending?(command: WordDeletionCommand, replay: () => void): boolean;
   selection(): SemanticSelection;
   layout(): SemanticLayout;
   textOf(paragraphId: string): string;
@@ -35,20 +37,41 @@ export interface SurfaceWordDeletionDeps {
   commitWord(paragraphId: string, start: number, end: number, direction: Direction): void;
 }
 
+export function wordDeletionTarget(
+  layout: SemanticLayout,
+  head: SemanticSelection['head'],
+  text: string,
+  backward: boolean,
+  boundary: NonNullable<ReturnType<SurfaceWordDeletionDeps['fieldBoundary']>> = wordBoundary
+) {
+  return boundary(
+    text,
+    head.offset,
+    backward ? -1 : 1,
+    wordMotionBoundaries(layout, head.paragraphId)
+  );
+}
+
 export function createSurfaceWordDeletion(deps: SurfaceWordDeletionDeps): {
   deleteWord(direction: Direction): void;
 } {
   function deleteWord(direction: Direction): void {
+    const backward = direction === 'backward';
+    if (
+      deps.pending?.(backward ? 'deleteWordBackward' : 'deleteWordForward', () =>
+        deleteWord(direction)
+      )
+    )
+      return;
     if (deps.promptIsSelected() || deps.deleteSelection()) return;
     const head = deps.selection().head;
-    const backward = direction === 'backward';
-    // Stopped at a struck half's edge, like every other word walk: Ctrl+Backspace at the
-    // end of a replacement's new text must not reach back through the old text with it.
-    const target = (deps.fieldBoundary() ?? wordBoundary)(
+    // Keep the boundary of struck text, as in every other word walk.
+    const target = wordDeletionTarget(
+      deps.layout(),
+      head,
       deps.textOf(head.paragraphId),
-      head.offset,
-      backward ? -1 : 1,
-      wordMotionBoundaries(deps.layout(), head.paragraphId)
+      backward,
+      deps.fieldBoundary()
     );
     if (target === head.offset) return deps.deleteCharacter(direction);
     if (deps.deleteAtomicControl(direction, target)) return;

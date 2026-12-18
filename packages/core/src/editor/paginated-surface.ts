@@ -3308,6 +3308,7 @@ export function mountPaginatedSurface(
   }
 
   const wordDeletion = createSurfaceWordDeletion({
+    pending: formatBatch.follow,
     selection: () => selection,
     layout: editingLayout,
     textOf: (paragraphId) => textOf(paragraphId),
@@ -3518,7 +3519,6 @@ export function mountPaginatedSurface(
         !textboxEditing.contains(next.head.paragraphId))
     )
       textboxEditing.exit(false);
-    // Commit buffered typing at its old caret. A browser echo must keep the batch open.
     if (moved) {
       if (!formatBatch.canMove()) formatBatch.flush();
       typeBuffer.flush();

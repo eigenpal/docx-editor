@@ -205,3 +205,40 @@ test('copy and cut of replacement text see the typed characters and their format
   surface.undo();
   expect(surface.session.bodyText()).toBe('ABC');
 });
+
+test('Ctrl+Backspace acts on the last visible word before a bookmark ends', () => {
+  const text = 'alpha beta gamma';
+  const end =
+    '<w:p><w:bookmarkStart w:id="7" w:name="Range"/><w:r><w:t>' +
+    text +
+    '</w:t></w:r></w:p><w:bookmarkEnd w:id="7"/><w:p/>';
+  const press = open(paragraph('x').repeat(4095) + end);
+  press(() => surface.toggleRunProperty('i'));
+  surface.navigate('right');
+  surface.navigate('left');
+  press(() => surface.deleteWordBackward());
+  expect(surface.session.packageRevision()).toBe(0);
+  result();
+  expect(surface.session.bodyText().endsWith('alpha beta \n')).toBe(true);
+  surface.undo();
+  expect(surface.session.bodyText().endsWith(text + '\n')).toBe(true);
+  surface.redo();
+  expect(surface.session.bodyText().endsWith('alpha beta \n')).toBe(true);
+});
+
+test('word deletion in each direction keeps the replacement caret and history', () => {
+  const press = open(paragraph('x').repeat(4096));
+  press(() => surface.toggleRunProperty('i'));
+  surface.enqueueType('alpha beta gamma');
+  press(() => surface.deleteWordBackward());
+  surface.navigate('documentStart');
+  press(() => surface.deleteWordForward());
+  expect(surface.session.packageRevision()).toBe(0);
+  result();
+  expect(surface.session.bodyText()).toBe(' beta ');
+  expect(surface.state().selection.head.offset).toBe(0);
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('alpha beta ');
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('alpha beta gamma');
+});

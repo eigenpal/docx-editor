@@ -3,8 +3,9 @@ import { previewRangeDeletion } from '../store/store/range-deletion-preview.ts';
 import { orderedRangeOf, planRangeDeletion } from './surface-selection-ops.ts';
 import { documentOrder, indexPositions } from '../layout/document-order.ts';
 import type { RangeFormat } from './surface-format-batch.ts';
-import { storyParagraphs } from '../store/package/story-blocks.ts';
+import { allParagraphs } from '../binding/story-paragraphs.ts';
 import { interiorPreviewPart, planInteriorDeletion } from './surface-body-interior.ts';
+import { wordDeletionTarget, type WordDeletionCommand } from './surface-word-deletion.ts';
 import { trailingPart } from './surface-format-preview.ts';
 import { openTreeSessionViewFromPackage } from '../binding/tree-session.ts';
 import { backspaceBoundary, nextGraphemeBoundary } from '../layout/grapheme.ts';
@@ -25,7 +26,8 @@ import type { PendingFormat } from './caret-format-state.ts';
 import { armedTypingOp } from './surface-pending-format-ops.ts';
 
 export type BreakCommand = 'splitParagraph' | 'insertLineBreak' | 'insertPageBreak';
-export type InputCommand = BreakCommand | 'cut' | 'deleteBackward' | 'deleteForward';
+export type InputCommand =
+  BreakCommand | WordDeletionCommand | 'cut' | 'deleteBackward' | 'deleteForward';
 export type FollowUp = { replay(): void } & (
   | { readonly command: InputCommand }
   | { readonly command: 'format'; ops(part: OoxmlPart): readonly TreeDocOp[] }
@@ -153,7 +155,8 @@ function editAt(
   previous: Preview,
   text: string,
   command?: InputCommand,
-  typing?: Preview['typing']
+  typing?: Preview['typing'],
+  layout?: SemanticLayout
 ): Preview | null {
   const {
     part,
@@ -172,12 +175,26 @@ function editAt(
     });
     if (!clipped.ok) return null;
     const collapsed = placed(clipped.part, { ...at, offset: start }, keepTail);
-    return command === 'deleteBackward' || command === 'deleteForward'
-      ? collapsed
-      : editAt(collapsed, text, command);
+    return command?.startsWith('delete') ? collapsed : editAt(collapsed, text, command);
   }
   let op: TreeDocOp;
   switch (command) {
+    case 'deleteWordBackward':
+    case 'deleteWordForward': {
+      const current = paragraphTextOf(part, at.paragraphId);
+      if (current === null || !layout) return null;
+      const back = command === 'deleteWordBackward';
+      const target = wordDeletionTarget(layout, at, current, back);
+      if (target === at.offset)
+        return editAt(previous, text, back ? 'deleteBackward' : 'deleteForward');
+      op = {
+        op: 'deleteText',
+        paragraphId: at.paragraphId,
+        start: Math.min(at.offset, target),
+        end: Math.max(at.offset, target),
+      };
+      break;
+    }
     case 'deleteBackward':
     case 'deleteForward': {
       const current = paragraphTextOf(part, at.paragraphId);
@@ -239,7 +256,7 @@ type Replacement = Pick<
   'ops' | 'remaining' | 'collapseTo' | 'end'
 >;
 
-interface PartialSelection {
+interface SelectionContext {
   part: OoxmlPart;
   layout: SemanticLayout;
   jobs: readonly { plan: RangeFormat }[];
@@ -249,7 +266,7 @@ function previewRemoval(
   pkg: OoxmlPackage,
   job: Prefix,
   deleting: boolean,
-  partial?: PartialSelection
+  partial?: SelectionContext
 ) {
   if (!partial) {
     const source = bookends(job);
@@ -267,7 +284,7 @@ function previewRemoval(
   // paragraphs that lose both text and mark need no preview style.
   // Both boundaries still determine the replacement's w:rPr.
   const short = interiorPreviewPart(edges.source, to, edges.ops);
-  const surviving = new Set(short ? storyParagraphs(short.root).map((p) => p.id) : edges.order);
+  const surviving = new Set(short ? allParagraphs(short).map((p) => p.id) : edges.order);
   for (const op of edges.ops) {
     if (op.op === 'deleteBlock') surviving.delete(op.blockId);
     if (op.op === 'joinParagraphs') surviving.delete(op.secondId);
@@ -401,14 +418,32 @@ function replacementRange(input: Input, removal: boolean): Replacement | null {
   return edited.refusal ? null : { ops, collapseTo, remaining: edited.part, end: to };
 }
 
+// A move left from an empty final paragraph can reach the paragraph
+// before it. Apply pending w:rPr (CT_RPr, §17.3.2.28) to that small
+// suffix before making the visible edit. Keep the saved jobs untouched.
+function formattedTail(pkg: OoxmlPackage, context: SelectionContext, id: string) {
+  const part = trailingPart(context.part, id);
+  if (!part) return null;
+  const ids = allParagraphs(part).map((p) => p.id);
+  if (ids[0] !== id) return null;
+  const draft = createBodyFormatDraft(pkg, part);
+  for (const { plan } of context.jobs) {
+    const start = plan.ids.length - ids.length;
+    if (!ids.every((key, index) => plan.ids[start + index] === key)) return null;
+    const ops = plan.ops(start, plan.ids.length, draft.part());
+    if (ops.length && !draft.apply(ops)) return null;
+  }
+  return draft.part();
+}
+
 export function previewInput(
   pkg: OoxmlPackage,
   job: Prefix,
   range: SemanticSelection,
   previous: Input | undefined,
   text: string,
-  action?: FollowUp,
-  partial?: PartialSelection
+  action: FollowUp | undefined,
+  context: SelectionContext
 ): Preview | null {
   if (action?.command === 'style') return action.edited;
   if (action?.command === 'format') {
@@ -424,7 +459,9 @@ export function previewInput(
     }
     return { part, caret: range, keepTail: true };
   }
+  const partial = context.jobs.at(-1)?.plan.bounds ? context : undefined;
   const command = action?.command;
+  const deleting = command === 'cut' || command?.startsWith('delete') === true;
   if (previous) {
     const full = !partial && !previous.keepTail && !previous.tailStart && !previous.shortenedTable;
     if (
@@ -433,8 +470,6 @@ export function previewInput(
       (full && previous.caret.anchor.paragraphId !== previous.caret.head.paragraphId)
     ) {
       if (!full) return null;
-      const deleting =
-        command === 'cut' || command === 'deleteBackward' || command === 'deleteForward';
       const plan = replacementRange(previous, deleting);
       if (!plan) return null;
       const cleared = placed(plan.remaining, plan.collapseTo, false);
@@ -447,7 +482,8 @@ export function previewInput(
       previous,
       text,
       command,
-      previous.moves.length ? undefined : previous.typing
+      previous.moves.length ? undefined : previous.typing,
+      previous.layout
     );
     return (
       next && { ...next, tailStart: previous.tailStart, shortenedTable: previous.shortenedTable }
@@ -462,13 +498,13 @@ export function previewInput(
     )
       return null;
     if (job.prefixIds.includes(head.paragraphId))
-      return editAt(placed(job.prefix, head, true), text, command);
-    const suffix = trailingPart(job.prefix, head.paragraphId);
+      return editAt(placed(job.prefix, head, true), text, command, undefined, context.layout);
+    const suffix =
+      trailingPart(job.prefix, head.paragraphId) ?? formattedTail(pkg, context, head.paragraphId);
     if (!suffix) return null;
-    const next = editAt(placed(suffix, head, false), text, command);
+    const next = editAt(placed(suffix, head, false), text, command, undefined, context.layout);
     return next && { ...next, tailStart: head.paragraphId };
   }
-  const deleting = command === 'cut' || command === 'deleteBackward' || command === 'deleteForward';
   const removal = previewRemoval(pkg, job, deleting, partial);
   if (!removal) return null;
   const { source, plan, shortenedTable } = removal;

@@ -752,15 +752,11 @@ export function createFormatBatch(host: Host) {
     if (merge) text = input!.text + text;
     const before = host.selection();
     const previous = merge ? earlierInput.at(-1) : input;
-    const next = previewInput(
-      session.currentPackage(),
-      job,
-      before,
-      previous,
-      text,
-      action,
-      job.plan.bounds ? { part: session.part(), layout: host.layout(), jobs } : undefined
-    );
+    const next = previewInput(session.currentPackage(), job, before, previous, text, action, {
+      part: session.part(),
+      layout: host.layout(),
+      jobs,
+    });
     if (!next) return false;
     const page = next.shortenedTable
       ? firstTablePages(next.part, host.preview, true)?.layout
@@ -835,11 +831,7 @@ export function createFormatBatch(host: Host) {
       return replace('', { command, replay: () => insertBreak(surface, command, fromKey) });
     },
     follow(command: InputCommand, replay: () => void) {
-      if (
-        (command === 'deleteBackward' || command === 'deleteForward') &&
-        gesture !== host.surface()
-      )
-        return false;
+      if (command.startsWith('delete') && gesture !== host.surface()) return false;
       return replace('', { command, replay });
     },
     paste(text: string, html: string | null, replay: () => void) {
