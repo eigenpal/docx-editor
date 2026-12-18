@@ -14,6 +14,10 @@ interface PendingFormat {
 // A surface can change windows, and another editor can reuse its former
 // container. Capture the document session, whose identity survives both.
 const accepting = new WeakMap<TreeDocxSessionView, PendingFormat>();
+export function hasPendingFormat(session: TreeDocxSessionView): boolean {
+  return accepting.has(session);
+}
+
 export function flushCapturedFormat(session: TreeDocxSessionView) {
   accepting.get(session)?.flush();
 }

@@ -6,6 +6,7 @@ import { lineAtPosition } from '../layout/index.ts';
 import { paragraphHasNoDrawing } from '../layout/drawing-paragraph-change.ts';
 import { lineAtIndexedPosition, paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
+import { hasPendingFormat } from './format-capture.ts';
 import type { AnchoredDrawingRecord, InlineDrawingRecord } from '../layout/drawing-layout.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
@@ -103,9 +104,14 @@ export function resolveSelectedDrawingRecord(
   const { anchor, head } = surface.state().selection;
   if (anchor.paragraphId !== head.paragraphId || anchor.offset !== head.offset) return null;
   // A programmatic caret can select a w:drawing (CT_Drawing, §17.3.3.9).
-  // When the indexed w:p (CT_P, §17.3.1.22) has no drawing host, a
-  // paste there need not finish pending edits to read the page geometry.
-  if (intent.kind === 'programmatic' && surface.storyScope().kind === 'body') {
+  // Skip geometry only during a pending format on a drawing-free w:p
+  // (CT_P, §17.3.1.22). Otherwise a selection read at a programmatic
+  // caret must still land buffered typing before it returns the offset.
+  if (
+    intent.kind === 'programmatic' &&
+    hasPendingFormat(surface.session) &&
+    surface.storyScope().kind === 'body'
+  ) {
     const paragraph = cachedUniqueNode(surface.session.part().root, anchor.paragraphId);
     if (paragraph && paragraphHasNoDrawing(paragraph)) return null;
   }
