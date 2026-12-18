@@ -507,11 +507,12 @@ export const POST = telemetryRoute({ forward: async (events) => { validateTeleme
       import { renderToString } from 'react-dom/server';
       import { DocxEditor } from '@docx-editor.dev/react';
       const html = renderToString(createElement(DocxEditor, { document: 'blank', fonts: [] }));
-      if (!/<aside[^>]*class="docx-nav__panel-shell"[^>]*\\binert[ =>]/.test(html)) {
+      const pane = html.match(/<aside\\b[^>]*>/g)?.find(tag => tag.includes('docx-nav__panel-shell'));
+      if (!pane || !/\\sinert[ =>]/.test(pane)) {
         throw new Error('The closed navigation pane must be inert before hydration.');
       }`,
     ],
-    { cwd: react18Dir }
+    { cwd: react18Dir, env: { NODE_ENV: 'production' } }
   );
   console.log('React 18 server rendering passed.');
 

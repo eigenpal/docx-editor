@@ -1,9 +1,20 @@
 import './dom-setup.ts';
 
 import { expect, test } from 'bun:test';
-import { createSSRApp, h } from 'vue';
+import {
+  createRenderer,
+  createSSRApp,
+  defineComponent,
+  h,
+  nextTick,
+  nodeOps,
+  patchProp,
+  ref,
+} from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { DocxEditor } from '../src/components/DocxEditor';
+import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
+import { useDocxEditor } from '../src/editor/context';
 import { SOURCE, flushUntil } from './helpers/fixtures';
 
 test('the full editor hydrates blank and saved documents before it opens them', async () => {
@@ -32,7 +43,6 @@ test('the full editor hydrates blank and saved documents before it opens them', 
   expect(ready).toHaveLength(0);
   const container = document.createElement('div');
   container.innerHTML = markup;
-  document.body.append(container);
   const toolbars = [...container.querySelectorAll('[data-testid="docx-toolbar"]')];
   expect(toolbars).toHaveLength(2);
   const app = createSSRApp({ render: tree });
@@ -41,7 +51,9 @@ test('the full editor hydrates blank and saved documents before it opens them', 
   app.config.warnHandler = (message) => errors.push(message);
   console.error = (...args) => errors.push(args.join(' '));
   try {
+    // Hydration can also start inside a container outside the live document.
     app.mount(container);
+    document.body.append(container);
     await flushUntil(() => ready.length >= 2);
     expect(errors.filter((message) => /hydrat|mismatch/i.test(message))).toEqual([]);
     expect(ready).toHaveLength(2);
@@ -66,3 +78,30 @@ test('the full editor hydrates blank and saved documents before it opens them', 
     container.remove();
   }
 }, 15000);
+
+test('a removed vnode still provides its editor during ordinary client setup on remount', async () => {
+  const available: boolean[] = [];
+  const Child = defineComponent({
+    setup: function EditorProbe() {
+      available.push(useDocxEditor().value !== null);
+      return () => h('p', 'Child');
+    },
+  });
+  const visible = ref(true);
+  const cached = h(DocxEditorRoot, { document: 'blank', fonts: [] }, { default: () => [h(Child)] });
+  // Use Vue's client renderer. The global renderer also hydrates cached nodes
+  // once createSSRApp has run, even after Vue removes them from their parent.
+  const { createApp } = createRenderer({ ...nodeOps, patchProp });
+  const app = createApp({ render: () => (visible.value ? cached : null) });
+  const host = document.createElement('div');
+  try {
+    app.mount(host);
+    visible.value = false;
+    await nextTick();
+    visible.value = true;
+    await nextTick();
+    expect(available).toEqual([true, true]);
+  } finally {
+    app.unmount();
+  }
+});

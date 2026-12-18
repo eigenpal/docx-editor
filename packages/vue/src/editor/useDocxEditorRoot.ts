@@ -483,10 +483,10 @@ export function useDocxEditorRootOwner(
         { immediate: true, flush: 'post' }
       );
     };
-    // Vue gives the component its server node before setup during hydration.
-    // Reuse the server's loading snapshot until mount. Ordinary client mounts
-    // still provide the editor to child controls during setup.
-    if (getCurrentInstance()?.vnode.el) onMounted(watchDocument);
+    // During hydration Vue supplies a node in the server markup, even in a
+    // detached container. A reused vnode can point at a removed node instead.
+    // Keep the server's loading snapshot only until hydration completes.
+    if (getCurrentInstance()?.vnode.el?.parentNode) onMounted(watchDocument);
     else watchDocument();
   }
 
