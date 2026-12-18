@@ -1,5 +1,6 @@
 // Optional development probe. Keep per-frame checks outside the shipped editor.
 import { test, expect } from '@playwright/test';
+import { paintProbe } from './action-profile-paint.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -103,4 +104,26 @@ test('first correct frame and next input on the generated long document', async 
     }
   }
   expect(await page.pageErrors()).toEqual([]);
+});
+
+test('the paint check rejects a stale suffix and a hidden caret', async ({ page }) => {
+  await page.setContent(
+    '<div class="docx-editor__scroll-container"><span data-paragraph-id="p" data-start="0">abc stale</span><span data-docx-caret>|</span></div>'
+  );
+  const paint = await page.evaluateHandle(paintProbe);
+  try {
+    expect(await paint.evaluate((p) => p.text('p', 'abc', false))).toBe(true);
+    expect(await paint.evaluate((p) => p.text('p', 'abc correct', true))).toBe(false);
+    expect(await paint.evaluate((p) => p.text('p', 'abc stale', true))).toBe(true);
+    expect(await paint.evaluate((p) => !!p.caret())).toBe(true);
+    await page.addStyleTag({ content: '[data-docx-caret] { opacity: 0 }' });
+    expect(await paint.evaluate((p) => p.caret())).toBeNull();
+    await page.addStyleTag({
+      content:
+        '.docx-editor__scroll-container { height: 1px; overflow: hidden } span { position: relative; top: 20px }',
+    });
+    expect(await paint.evaluate((p) => p.text('p', 'abc', false))).toBe(false);
+  } finally {
+    await paint.dispose();
+  }
 });
