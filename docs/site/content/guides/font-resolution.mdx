@@ -297,8 +297,8 @@ googleFonts({
 
 - The resolver checks the size and the SHA-256 digest of each file before it caches the bytes. The engine checks the digest again when it admits the face.
 - A failure has the code `loadFailed` when no bytes arrived, with the HTTP `status` when the server answered. It has the code `hashMismatch` when the bytes are not the file, for example an HTML error page.
-- `googleFonts()` caches verified bytes in memory per fetcher, keyed by digest. The cache does not persist to disk or cross worker boundaries.
-- Packaged loaders read the requested assets on each call. Supply `fetcher` for a persistent or shared cache.
+- Packaged loaders and `googleFonts()` cache verified bytes in memory by file digest. Reuse the same `fetcher` to share cached files. The cache does not persist to disk or cross worker boundaries.
+- Canceling one request leaves downloads active when another document needs the same file.
 - Cambria, Century Gothic, and Segoe UI come from packaged bytes, with no third-party request.
 - An arbitrary substitute can change pagination. Prefer a metric-compatible one, and mark any other substitute `match: 'similar'` so that the font notice reports it.
 - Without network access, a dropped face falls back and page breaks move. Serve the files from your own server to keep catalog coverage.
