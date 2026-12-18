@@ -48,6 +48,7 @@ import type { HistoryMark } from './surface-history-reveal.ts';
 import { storyParagraphOrder } from './surface-scope.ts';
 import {
   orderedRangeOf,
+  rangePlainText,
   fragmentCoverageOf,
   type RangeDeletionPlan,
   surfaceSelectionMarkRects,
@@ -247,6 +248,33 @@ export function createBodySelection(host: BodySelectionHost) {
     return true;
   }
 
+  // The whole replacement or a paragraph inside the measured prefix
+  // supplies the w:t characters (CT_Text, §17.3.3.31) and their formatting.
+  function previewSelection(batch: ReturnType<typeof createFormatBatch>) {
+    const input = batch.formattingInput(false) ?? batch.localCopy();
+    if (!input) return;
+    const order = documentOrder(input.layout);
+    return { input, order, ...orderedRangeOf(input.layout, input.caret, order) };
+  }
+
+  function formattedText(batch: ReturnType<typeof createFormatBatch>) {
+    const preview = previewSelection(batch);
+    if (preview) {
+      const { input, order, from, to } = preview;
+      return rangePlainText(input.layout, from, to, order);
+    }
+    // Formatting alone preserves all text offsets. For a longer selection,
+    // read the displayed fields only if both endpoints are on measured pages.
+    if (!batch.canMove() || !host.directBody() || pending()) return;
+    const body = batch.preview()?.layout;
+    if (!body) return;
+    const order = documentOrder(body);
+    const { from, to } = orderedRangeOf(body, host.selection(), order);
+    const index = indexPositions(order);
+    if (index.has(from.paragraphId) && index.has(to.paragraphId))
+      return rangePlainText(body, from, to, order);
+  }
+
   // Property edits keep the text and all coverage offsets. The browser
   // needs the plain flavour now. Its HTML must carry the new properties.
   function formattedCopy(
@@ -254,14 +282,11 @@ export function createBodySelection(host: BodySelectionHost) {
     layout: LayoutSession,
     deferHtml?: () => Promise<void>
   ) {
-    const input = batch.formattingInput(false) ?? batch.localCopy();
-    if (input) {
-      // The whole replacement or a paragraph inside the measured prefix
-      // supplies both the w:t characters (CT_Text, §17.3.3.31) and their formatting.
-      const { part, caret, layout: body } = input;
+    const preview = previewSelection(batch);
+    if (preview) {
+      const { input, order, from, to } = preview;
+      const { part, layout: body } = input;
       if (!canDeferFragmentPreparation(part.root)) return null;
-      const order = documentOrder(body);
-      const { from, to } = orderedRangeOf(body, caret, order);
       if (from.paragraphId === to.paragraphId && from.offset === to.offset)
         return { text: '', html: null };
       return buildCopyFlavours({
@@ -644,6 +669,7 @@ export function createBodySelection(host: BodySelectionHost) {
     // while changed page breaks are still propagating through the body.
     openingCopy: (layout: LayoutSession, updating: boolean) =>
       pending() || updating ? wholeCopy(layout) : null,
+    formattedText,
     formattedCopy,
     rememberCopy,
     localStyles,

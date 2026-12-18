@@ -5368,10 +5368,10 @@ export function mountPaginatedSurface(
     bookmarks: () => session.bookmarks(),
 
     selectedText() {
-      // A rectangle copies as a grid — tabs between cells, newlines between rows — because
-      // the text range it stands in for would paste back as one run with the grid gone.
-      // Each computed field reads as its painted result, not its one model unit.
+      // Preserve the grid for rectangles and the painted result for fields.
       if (cellSelection) return cellsPlainText(currentLayout, cellSelection);
+      const preview = bodySelection.formattedText(formatBatch);
+      if (preview !== undefined) return preview;
       const { from, to } = orderedRange();
       return rangePlainText(editingLayout(), from, to, paragraphOrder());
     },

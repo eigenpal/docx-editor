@@ -287,6 +287,26 @@ test('rich paste replaces a smaller range without waiting for Bold', () => {
   expect(surface.session.bodyText().split('\n')[0]).toBe('alpha word gamma');
 });
 
+test('a selection across pages reads the displayed paragraphs without finishing Bold', () => {
+  const press = open(paragraph('alpha beta gamma').repeat(4096));
+  press(() => surface.toggleRunProperty('b'));
+  expect(surface.selectedText()).toBe(Array(4096).fill('alpha beta gamma').join('\n'));
+  expect(surface.session.packageRevision()).toBe(0);
+});
+
+test('the link dialog reads a backward selection without finishing Bold', () => {
+  selectWordAfterBold(10, 6);
+  expect(surface.selectedText()).toBe('beta');
+  expect(surface.session.packageRevision()).toBe(0);
+});
+
+test('the link dialog reads replacement text without finishing the original format', () => {
+  replaceBody();
+  surface.selectAll();
+  expect(surface.selectedText()).toBe('ABC');
+  expect(surface.session.packageRevision()).toBe(0);
+});
+
 test('a word copied while Bold is still applying includes the pending run properties', () => {
   selectWordAfterBold(6, 10);
   const data = clipboardEvent('copy');
