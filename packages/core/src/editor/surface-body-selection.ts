@@ -251,7 +251,7 @@ export function createBodySelection(host: BodySelectionHost) {
   // The whole replacement or a paragraph inside the measured prefix
   // supplies the w:t characters (CT_Text, §17.3.3.31) and their formatting.
   function previewSelection(batch: ReturnType<typeof createFormatBatch>) {
-    const input = batch.formattingInput(false) ?? batch.localCopy();
+    const input = batch.editingInput('read') ?? batch.localCopy();
     if (!input) return;
     const order = documentOrder(input.layout);
     return { input, order, ...orderedRangeOf(input.layout, input.caret, order) };

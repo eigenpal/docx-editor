@@ -324,6 +324,27 @@ test('typing over a word selected after Bold updates the first page before publi
   expect(surface.session.bodyText().split('\n')[0]).toBe('alpha New gamma');
 });
 
+for (const index of [0, 2048]) {
+  test(`arrows stay inside paragraph ${index} after typing during Bold`, () => {
+    selectWordAfterBold(6, 10, index);
+    surface.enqueueType('New');
+    surface.navigate('left');
+    surface.navigate('left', true);
+    surface.enqueueType('o');
+    expect(surface.session.packageRevision()).toBe(0);
+    result();
+    const line = () => surface.session.bodyText().split('\n')[index];
+    expect(line()).toBe('alpha Now gamma');
+    expect(surface.state().selection.head).toEqual({
+      paragraphId: surface.session.paragraphIds()[index]!,
+      offset: 8,
+    });
+    surface.undo();
+    expect(line()).toBe('alpha New gamma');
+    expect(surface.selectedText()).toBe('e');
+  });
+}
+
 test('a later page accepts typing and deletes while Bold is still applying', () => {
   const press = selectWordAfterBold(6, 10, 2048);
   surface.enqueueType('New');

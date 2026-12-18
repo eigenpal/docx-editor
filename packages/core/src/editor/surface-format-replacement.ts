@@ -87,7 +87,7 @@ export function createInteractiveFormat(
 ): Format {
   const live = createSurfaceFormat(deps);
   function apply(press: Press) {
-    const input = batch.formattingInput(true);
+    const input = batch.editingInput('write');
     if (input) {
       const edited = previewFormat(deps, input)?.edit(press);
       const replay = () => press(live);
@@ -118,7 +118,7 @@ export function createInteractiveFormat(
   >();
   return {
     formatting() {
-      const input = batch.formattingInput(false);
+      const input = batch.editingInput('read');
       if (!input) return live.formatting();
       const last = reads.get(input);
       const moved = input.moves.length > 0;

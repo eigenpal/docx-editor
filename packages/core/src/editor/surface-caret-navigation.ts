@@ -35,7 +35,7 @@ interface MotionHost {
   readonly bodySelection: Pick<ReturnType<typeof createBodySelection>, 'pending' | 'order'>;
   readonly formatBatch: Pick<
     ReturnType<typeof createFormatBatch>,
-    'canMove' | 'preview' | 'moveInput' | 'formattingInput'
+    'canMove' | 'preview' | 'moveInput' | 'editingInput'
   >;
   editingLayout(): SemanticLayout;
   selection(): SemanticSelection;
@@ -86,7 +86,12 @@ export function createCaretNavigation(host: MotionHost): PaginatedSurface['navig
     // A replacement may have just split paragraphs. Bind the actual
     // endpoints the user sees, including the mark selected by Shift+End.
     // Repeating movement on a different line can cut an extra character.
-    const edit = formatBatch.formattingInput(false);
+    const horizontal =
+      command === 'left' ||
+      command === 'right' ||
+      command === 'wordLeft' ||
+      command === 'wordRight';
+    const edit = formatBatch.editingInput(horizontal ? 'move' : 'read');
     if (edit) {
       const { layout, caret } = edit;
       const apply = (next: SemanticSelection) =>

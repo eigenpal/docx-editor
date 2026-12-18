@@ -5,6 +5,7 @@ import type { TextMatch } from '../contracts/editor.ts';
 import type { TextTarget } from './text-target.ts';
 import type { Input } from './surface-format-input.ts';
 import { allParagraphs } from '../binding/story-paragraphs.ts';
+import { cachedUniqueNode, findNode } from '../store/package/ooxml-edit.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 import type { createFormatBatch } from './surface-format-batch.ts';
@@ -23,7 +24,7 @@ export function registerReplacementPositions(surface: PaginatedSurface, batch: B
 export function displayedReplacement(
   surface: PaginatedSurface
 ): Pick<Input, 'part' | 'caret'> | undefined {
-  return batches.get(surface)?.formattingInput(false);
+  return batches.get(surface)?.editingInput('read');
 }
 
 // Preserve a Find result across the publication of its split. The result
@@ -76,6 +77,23 @@ export function moveReplacement(
   apply: (live: SemanticSelection) => void,
   pointer?: () => PointerController | null
 ) {
+  if (edit.keepTail || edit.tailStart) {
+    // A window omits paragraphs, so ordinal positions cannot map it back.
+    // Within a surviving w:p (CT_P, §17.3.1.22) the id and offsets are exact.
+    const id = edit.caret.head.paragraphId;
+    if (
+      edit.caret.anchor.paragraphId !== id ||
+      next.anchor.paragraphId !== id ||
+      next.head.paragraphId !== id ||
+      cachedUniqueNode(session.part().root, id)?.kind !== 'paragraph' ||
+      findNode(edit.part, id)?.kind !== 'paragraph'
+    )
+      return false;
+    return batch.moveInput(
+      () => next,
+      () => apply(next)
+    );
+  }
   return batch.moveInput(
     () => next,
     () => {
@@ -99,7 +117,7 @@ export function replacementSearch(surface: PaginatedSurface, settle = true) {
   const batch = batches.get(surface);
   if (!batch?.pending()) return;
   if (settle) batch.settlePartialInput();
-  const edit = batch.formattingInput(false);
+  const edit = batch.editingInput('read');
   if (!edit) return;
   let session = searches.get(edit);
   if (!session) {
@@ -136,9 +154,9 @@ export function pointerOnReplacement(
 ): Placement {
   return {
     layout: host.layout,
-    selection: () => batch.formattingInput(false)?.caret ?? host.selection(),
+    selection: () => batch.editingInput('read')?.caret ?? host.selection(),
     setSelection(next, caret) {
-      const edit = batch.formattingInput(false);
+      const edit = batch.editingInput('read');
       if (
         edit &&
         moveReplacement(

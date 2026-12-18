@@ -786,22 +786,16 @@ export function createFormatBatch(host: Host) {
   return {
     start,
     replace,
-    formattingInput(write: boolean) {
+    editingInput(use: 'read' | 'write' | 'move') {
       if (driving || revision !== session.packageRevision()) return;
-      if (write && (pendingUndo || gesture !== host.surface() || !host.eligible())) return;
+      if (use === 'write' && (pendingUndo || gesture !== host.surface() || !host.eligible()))
+        return;
       const edit = displayedInput();
       const job = displayedJob();
-      // Only a complete replacement supplies every paragraph needed
-      // for a formatting read, including the inherited paragraph mark.
-      if (
-        job &&
-        !job.plan.bounds &&
-        edit &&
-        !edit.keepTail &&
-        !edit.tailStart &&
-        !edit.shortenedTable
-      )
-        return edit;
+      if (!edit || !job || job.plan.bounds || edit.shortenedTable) return;
+      // Only a complete replacement supplies the inherited paragraph mark.
+      // A horizontal move can also stay in a measured, surviving paragraph.
+      if (use === 'move' || (!edit.keepTail && !edit.tailStart)) return edit;
     },
     breakInput(surface: PaginatedSurface, command: BreakCommand, fromKey = false) {
       if (!pending() || driving) return false;
@@ -869,7 +863,7 @@ export function createFormatBatch(host: Host) {
     pageCount: () => displayedInput()?.layout.pages.length,
     // A hit on an incomplete replacement needs the live paragraphs first.
     settlePartialInput() {
-      if (pendingUndo || (input && !this.formattingInput(false))) flush();
+      if (pendingUndo || (input && !this.editingInput('read'))) flush();
     },
     moveInput(
       move: (layout: SemanticLayout, caret: SemanticSelection) => SemanticSelection | null,
