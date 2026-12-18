@@ -39,9 +39,11 @@ Start in [paragraph-start-page.ts](../../../packages/core/src/layout/paragraph-s
 
 Keep a cursor per active page list. Track unfinished paragraphs separately. A later continuation can override a tentative target until `paragraphEnd`. A final break with no following text keeps its original position. Never reuse a cursor for a different page list.
 
-Discard completed IDs first when the cursor exceeds its budget. If it still exceeds budget, release it and count the fallback. Keep up to 10,000 entries per cursor between calls. This fits the generated 8,000-paragraph case. Four recent page lists allow two editors and their previous layouts. The cache uses weak keys. An oversized layout gets an exact temporary traversal on subsequent requests. A weak reference preserves the identity of a complete map while its caller holds it.
+Discard completed IDs first when the cursor exceeds its budget. Keep known text starts and final targets separate from those IDs. If the cursor still exceeds its budget, release it and count the fallback. Keep up to 10,000 entries per cursor between calls. This fits the generated 8,000-paragraph case. Four recent page lists allow two editors and their previous layouts. The cache uses weak keys.
 
-The [independent reference](../../../packages/core/src/layout/__tests__/leading-break-reference.ts) keeps the original full traversals. The [retention probe](../../../scripts/bench/leading-break-retention.ts) keeps 100 generated layouts alive. Both lookup orders took 268 page visits before migration and 134 after migration. Retained maps fell from 100 to four. Three local runs with Bun 1.4.3 showed about 1,036 KB of retained growth before migration and 137 KB after migration. These heap samples include other runtime allocations. Use the page counts for CI.
+An oversized layout gets an exact temporary traversal on subsequent requests. Export keeps one temporary cursor for its synchronous bookmark batch, even after overflow. It releases that cursor with the batch. A weak reference preserves the identity of a complete map while its caller holds it.
+
+The [independent reference](../../../packages/core/src/layout/__tests__/leading-break-reference.ts) keeps the original full traversals. The [retention probe](../../../scripts/bench/leading-break-retention.ts) keeps 100 generated layouts alive. Check that either lookup order visits each page once. At most four complete maps should remain after collection. Heap samples include other runtime allocations. Use the page counts for CI.
 
 ECMA-376 Part 1 defines `w:p` (CT_P, §17.3.1.22) and `w:br` (CT_Br, §17.3.3.1).
 

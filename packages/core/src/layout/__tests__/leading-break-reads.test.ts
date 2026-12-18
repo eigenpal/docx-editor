@@ -243,23 +243,32 @@ test('an empty request for start pages does not visit the layout', () => {
   expect(paragraphStartPages(pages, new Set()).size).toBe(0);
 });
 
-test('read limits: repeating a known start does not advance after completed IDs expire', () => {
-  const raw = layout(paragraph(br + text).repeat(4));
-  const reader = createLeadingBreakReader(4);
-  let visits = 0;
-  const pages = raw.map((page) => ({
-    ...page,
-    get fragments() {
-      visits++;
-      return page.fragments;
-    },
-  }));
-  const at = { paragraphId: paragraphFragmentsOf(raw[2]!)[0]!.paragraphId, offset: 0 };
-  expect(reader.point(pages, at).offset).toBe(1);
-  expect(visits).toBe(3);
-  expect(reader.point(pages, at).offset).toBe(1);
-  expect(visits).toBe(3);
-  expect(reader.retentionFallbacks).toBe(0);
+test('read limits: known destinations survive eviction of completed IDs', () => {
+  for (const breakOnly of [false, true]) {
+    const raw = layout(
+      (breakOnly ? paragraph(br) + paragraph(text) : paragraph(br + text)).repeat(4)
+    );
+    const reader = createLeadingBreakReader(4);
+    let visits = 0;
+    const pages = raw.map((page) => ({
+      ...page,
+      get fragments() {
+        visits++;
+        return page.fragments;
+      },
+    }));
+    const fragment = breakOnly
+      ? paragraphFragmentsOf(raw[1]!)[1]!
+      : paragraphFragmentsOf(raw[2]!)[0]!;
+    const at = { paragraphId: fragment.paragraphId, offset: 0 };
+    const expected = fullBreakReference(raw).point(at);
+    expect(expected).not.toEqual(at);
+    expect(reader.point(pages, at)).toEqual(expected);
+    expect(visits).toBe(3);
+    expect(reader.point(pages, at)).toEqual(expected);
+    expect(visits).toBe(3);
+    expect(reader.retentionFallbacks).toBe(0);
+  }
 });
 
 test('read limits: export visits each page once per batch after cursor overflow', () => {

@@ -50,7 +50,7 @@ function cursor() {
   return {
     next: 0,
     starts: new Map<string, LeadingBreakTextStart>(),
-    targets: new Map<string, Point>(),
+    targets: new Map<string, { point: Point; final: boolean }>(),
     pending: new Map<string, boolean>(),
     continuing: new Set<string>(),
     completed: new Set<string>(),
@@ -73,13 +73,11 @@ function weight(state: Cursor) {
 // own text appears later, its text start takes precedence over that target.
 function advance(state: Cursor, pages: Pages, limit: number, requested?: string) {
   const { starts, targets, pending, continuing, completed } = state;
-  // A known text start stays final even when we forget completed IDs.
+  // Keep the certainty of known destinations when completed IDs expire.
   // A target in another cell can still be provisional.
-  if (
-    requested !== undefined &&
-    (starts.has(requested) || completed.has(requested) || continuing.has(requested))
-  )
-    return;
+  const resolved = (id: string) =>
+    starts.has(id) || targets.get(id)?.final || completed.has(id) || continuing.has(id);
+  if (requested !== undefined && resolved(requested)) return;
   while (state.next < pages.length) {
     const page = pages[state.next++]!;
     const remember = requested !== undefined && state.next < pages.length;
@@ -88,7 +86,7 @@ function advance(state: Cursor, pages: Pages, limit: number, requested?: string)
       if (continuing.has(id)) {
         if (fragment.paragraphEnd) {
           continuing.delete(id);
-          if (remember) completed.add(id);
+          if (remember && !starts.has(id)) completed.add(id);
         }
         continue;
       }
@@ -97,7 +95,7 @@ function advance(state: Cursor, pages: Pages, limit: number, requested?: string)
         continue;
       }
       if (!fragment.paragraphEnd) continuing.add(id);
-      else if (remember) completed.add(id);
+      else if (remember && fragment.fragmentIndex === 0) completed.add(id);
       if (fragment.fragmentIndex > 0) {
         starts.set(id, { fragmentIndex: fragment.fragmentIndex, offset: fragment.range.start });
         targets.delete(id);
@@ -106,14 +104,12 @@ function advance(state: Cursor, pages: Pages, limit: number, requested?: string)
         const point = { paragraphId: id, offset: fragment.range.start };
         for (const [waiting, ended] of pending) {
           if (waiting === id) continue;
-          targets.set(waiting, point);
-          if (remember && ended) completed.add(waiting);
+          targets.set(waiting, { point, final: ended });
         }
         pending.clear();
       }
     }
-    const found =
-      requested !== undefined && (completed.has(requested) || continuing.has(requested));
+    const found = requested !== undefined && resolved(requested);
     // Forgetting a completed ID may advance the next query farther. It never
     // invalidates a destination or makes a retained cursor repeat a page.
     if (weight(state) > limit) completed.clear();
@@ -157,7 +153,7 @@ export function createLeadingBreakReader(maxEntries = 10_000) {
     const { paragraphId, offset } = position;
     const start = starts.get(paragraphId);
     if (start) return offset < start.offset ? { paragraphId, offset: start.offset } : position;
-    return targets.get(paragraphId) ?? position;
+    return targets.get(paragraphId)?.point ?? position;
   }
   return {
     point(pages: Pages, position: Point) {
