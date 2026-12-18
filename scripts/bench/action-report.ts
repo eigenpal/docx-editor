@@ -34,6 +34,7 @@ export function workRows(
     const peak = Math.max(0, ...matches.map((group) => group[counter]));
     const callers = new Set(
       matches
+        .filter((group) => group[counter] === peak)
         .flatMap((group) => Object.keys(group.callers))
         .flatMap(
           (name) => name.match(/packages\/(?:core|react|vue)\/src\/[\w./-]+\.tsx?:\d+/g) ?? []

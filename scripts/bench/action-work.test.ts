@@ -564,6 +564,9 @@ for (const shape of scanShapes) {
       const elements = new Map<string, number>();
       function visit(node: OoxmlNode) {
         if (node.kind === 'textValue') return;
+        if (node.localName === 'tbl') expect(node.kind).toBe('table');
+        if (node.localName === 'tr') expect(node.kind).toBe('tableRow');
+        if (node.localName === 'tc') expect(node.kind).toBe('tableCell');
         elements.set(node.localName, (elements.get(node.localName) ?? 0) + 1);
         for (const child of node.children) visit(child);
       }
@@ -575,6 +578,8 @@ for (const shape of scanShapes) {
         ['pageBreakBefore', 'pages'],
       ] as const)
         expect(elements.get(tag) ?? 0).toBe(variant === shape ? scanSize - 2 : 0);
+      expect(elements.get('tbl') ?? 0).toBe(shape === 'rows' ? 1 : 0);
+      expect(elements.get('tc') ?? 0).toBe(shape === 'rows' ? scanSize - 2 : 0);
       expect(elements.get('sdt') ?? 0).toBe(shape === 'nesting' ? 6 : 0);
       const body = surface.session.paragraphIds();
       const header = shape === 'stories';

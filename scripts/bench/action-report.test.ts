@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { validateArgs } from './action-coverage.ts';
 import { actionAttribution } from './action-attribution.ts';
 import { workReport, workRows } from './action-report.ts';
 import { readWork, renderWork, workChanges } from './action-report-comment.mjs';
@@ -93,4 +94,25 @@ test('generated documents stay separate when the result and paragraph count agre
     unavailable: 4,
   });
   expect(workRows('cold Find private input', 16, 1, [])).toEqual([]);
+});
+
+test('work mode cannot suppress requested coverage', () => {
+  validateArgs(['--work']);
+  expect(() => validateArgs(['--coverage', '--work'])).toThrow();
+  expect(() => validateArgs(['--work', '--browser'])).toThrow();
+});
+
+test('the caller limit cannot hide the group responsible for peak work', () => {
+  const trace = actionAttribution();
+  for (let i = 0; i < 4; i++)
+    trace.record('binding.stories', [i], {
+      built: false,
+      source: 'packages/core/src/editor/hit.ts:' + (i + 1),
+    });
+  const source = 'packages/core/src/editor/expensive.ts:5';
+  for (let i = 0; i < 2; i++) trace.record('binding.stories', [4], { built: true, source });
+  expect(workRows('forward range', 8, 1, trace.finish())[0]).toMatchObject({
+    peak: 2,
+    callers: [source],
+  });
 });

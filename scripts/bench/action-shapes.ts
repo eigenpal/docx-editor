@@ -44,9 +44,10 @@ export function scanDocument(shape: ScanShape) {
   const end = '<w:p>' + run('needle') + '</w:p>';
   let middle = fillers.join('');
   // w:tbl (CT_Tbl, §17.4.37), w:tr (CT_Row, §17.4.78), and w:tc (CT_Tc, §17.4.65).
+  // w:tblPr (CT_TblPr, §17.4.59), w:tblGrid (CT_TblGrid, §17.4.48), w:gridCol (CT_TblGridCol, §17.4.16).
   if (shape === 'rows')
     middle =
-      '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+      '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
       fillers.map((p) => '<w:tr><w:tc>' + p + '</w:tc></w:tr>').join('') +
       '</w:tbl>';
   // w:sdt (CT_SdtBlock, §17.5.2.29) and w:sdtContent (CT_SdtContentBlock, §17.5.2.34).

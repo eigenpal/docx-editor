@@ -17,12 +17,12 @@ export const EXPECTED_LAYOUT_WORK = {
   fullPasses: 1,
 } as const;
 
-export interface ExpectedLayoutWork {
+export type ExpectedLayoutWork = {
   readonly placed: number;
   readonly total: number;
   readonly reusedPages: number;
   readonly fullPasses: number;
-}
+};
 
 /**
  * Pinned per scenario for the tracked + numbered fixture
