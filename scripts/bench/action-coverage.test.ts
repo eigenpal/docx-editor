@@ -140,3 +140,60 @@ test('shortcut discovery restores the platform when dispatch throws', () => {
   ).toThrow('test binding');
   expect(Object.getOwnPropertyDescriptor(navigator, 'userAgentData')).toEqual(descriptor);
 });
+
+test('a selector and a selection listener use their own local callbacks', () => {
+  const a = 'function A(){ const refresh = () => first(); useEditorState(refresh); }';
+  const b =
+    "function B(){ const refresh = () => second(); editor.on('selectionChange', refresh); }";
+  const before = a + '\n' + b;
+  const changes = (from: string) =>
+    changedSites('panels.tsx', before, before.replace(from, 'changed'));
+  expect(changes('first').consumers.map((site) => site.kind)).toEqual(['selector:useEditorState']);
+  expect(changes('second').consumers.map((site) => site.kind)).toEqual([
+    'subscribe:selectionChange',
+  ]);
+});
+
+test('recognize aliased hooks, bracket access and type annotations without guessing a dynamic query', () => {
+  const panel = [
+    "import {useEditorEvent as listen, useEditorState as select} from './hooks';",
+    'select(s => s.selection);',
+    "listen('selectionChange' as const, read);",
+    "editor?.['query'](({ type: 'bookmarks' } as const));",
+    "editor.query({ type: 'bookmarks', type });",
+    "editor.query({ ...options, type: 'bookmarks' } satisfies Query);",
+    "editor['on'](name, read);",
+  ].join('\n');
+  expect(changedSites('panels.tsx', '', panel).consumers.map((site) => site.kind)).toEqual([
+    'selector:useEditorState',
+    'subscribe:selectionChange',
+    route,
+    'query:dynamic',
+    route,
+    'subscribe:dynamic',
+  ]);
+});
+
+test('follow type-asserted callbacks, click handlers and dynamic input registrations', () => {
+  const old =
+    "const press = () => move(0); host.addEventListener('click', press as EventListener);";
+  expect(changedSites('keys.ts', old, old.replace('0', '1')).inputs).toEqual(['callback:press']);
+  const input = "host.onDocument(event, onKey); host.addEventListener('resize', layout);";
+  expect(changedSites('keys.ts', '', input).inputs).toEqual(['registration:dynamic']);
+});
+
+test('a React callback wrapper cannot hide a change to the named selector or event handler', () => {
+  const panel = [
+    "import {useCallback as stable} from 'react';",
+    'function refresh(){ return selected(1); }',
+    'useEditorState(stable(refresh, []));',
+    "useEditorEvent('selectionChange', React.useCallback(refresh, []));",
+    "host.onWindow('scroll', refresh);",
+  ].join('\n');
+  const changes = changedSites('panels.tsx', panel, panel.replace('selected(1)', 'selected(2)'));
+  expect(changes.consumers.map((site) => site.kind)).toEqual([
+    'selector:useEditorState',
+    'subscribe:selectionChange',
+  ]);
+  expect(changes.inputs).toEqual(['callback:refresh']);
+});

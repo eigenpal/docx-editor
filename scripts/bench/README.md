@@ -28,7 +28,7 @@ When you add an owner, count builds at the owner and requests at its callers. Ad
 
 ### Check action coverage
 
-Run `bun run bench:actions --consumers` to check changed queries and selection subscriptions with the read tests. The commit hook compares your files with `HEAD`. Other runs use the merge base with `origin/main`. Use `--base <ref>` to change the comparison.
+Run `bun run bench:actions --consumers` to check changed queries and selection subscriptions with the read tests. The check also follows local selector callbacks, aliased hooks, and bracket access. The commit hook compares your files with `HEAD`. Other runs use the merge base with `origin/main`. Use `--base <ref>` to change the comparison.
 
 Run `bun run bench:actions --coverage --list` to see uncovered routes. CI runs the same check without the list. It runs the read and formatting tests. Add `--browser` to run the generated drag and ordered typing cases in Chromium. Each run starts with empty evidence. Skipped browser cases remain unverified.
 

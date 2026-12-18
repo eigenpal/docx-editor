@@ -8,20 +8,35 @@ export interface Site {
   source: string;
 }
 
-function literal(node?: ts.Expression) {
+function expression(node?: ts.Expression) {
+  while (
+    node &&
+    (ts.isParenthesizedExpression(node) ||
+      ts.isAsExpression(node) ||
+      ts.isSatisfiesExpression(node) ||
+      ts.isNonNullExpression(node) ||
+      ts.isTypeAssertionExpression(node))
+  )
+    node = node.expression;
+  return node;
+}
+
+function literal(arg?: ts.Expression) {
+  const node = expression(arg);
   return node && ts.isStringLiteralLike(node) ? node.text : undefined;
 }
 
-function queryType(arg?: ts.Expression) {
+function queryType(value?: ts.Expression) {
+  const arg = expression(value);
   if (!arg || !ts.isObjectLiteralExpression(arg)) return;
   for (const prop of [...arg.properties].reverse()) {
     if (ts.isSpreadAssignment(prop) || (prop.name && ts.isComputedPropertyName(prop.name))) return;
     if (
-      ts.isPropertyAssignment(prop) &&
+      prop.name &&
       (ts.isIdentifier(prop.name) || ts.isStringLiteralLike(prop.name)) &&
       prop.name.text === 'type'
     )
-      return literal(prop.initializer);
+      return ts.isPropertyAssignment(prop) ? literal(prop.initializer) : undefined;
   }
 }
 
@@ -30,14 +45,55 @@ function queryType(arg?: ts.Expression) {
 export function sites(path: string, text: string, handlers: string[] = []) {
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
   const consumers: Site[] = [];
-  const callbacks = new Map<string, string>();
-  const listeners = new Map<Site, string>();
+  // Multiple components often call their own callback 'refresh'. Resolve a
+  // local reference in its nearest block, including hoisted declarations.
+  const bindings = new Map<ts.Node, Map<string, ts.Node>>();
+  function define(node: ts.Node, name: string) {
+    let scope = node.parent;
+    while (!ts.isBlock(scope) && !ts.isSourceFile(scope)) scope = scope.parent;
+    const names = bindings.get(scope) ?? new Map<string, ts.Node>();
+    names.set(name, node);
+    bindings.set(scope, names);
+  }
+  function resolve(identifier: ts.Identifier) {
+    for (let parent: ts.Node | undefined = identifier.parent; parent; parent = parent.parent) {
+      const match = bindings.get(parent)?.get(identifier.text);
+      if (match) return match;
+    }
+  }
+  const hooks = new Map<string, string>();
+  for (const statement of file.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    const names = statement.importClause?.namedBindings;
+    if (!names || !ts.isNamedImports(names)) continue;
+    for (const item of names.elements) {
+      const name = item.propertyName?.text;
+      if (name === 'useEditorState' || name === 'useEditorEvent' || name === 'useCallback')
+        hooks.set(item.name.text, name);
+    }
+  }
+  function callName(fn: ts.Expression) {
+    if (ts.isPropertyAccessExpression(fn)) return fn.name.text;
+    if (ts.isElementAccessExpression(fn)) return literal(fn.argumentExpression);
+    if (ts.isIdentifier(fn)) return hooks.get(fn.text) ?? fn.text;
+  }
+  function callbackReference(arg?: ts.Expression) {
+    const node = expression(arg);
+    if (
+      node &&
+      ts.isCallExpression(node) &&
+      callName(expression(node.expression)!) === 'useCallback'
+    )
+      return expression(node.arguments[0]);
+    return node;
+  }
+  const listeners = new Map<Site, ts.Identifier>();
   const inputs = new Map<string, string[]>();
   const line = (offset: number) => file.getLineAndCharacterOfPosition(offset).line + 1;
   function input(name: string, node: ts.Node) {
     inputs.set(name, [...(inputs.get(name) ?? []), node.getText(file)]);
   }
-  function visit(node: ts.Node, scope: string) {
+  function visit(node: ts.Node, scope: string): void {
     if (
       ts.isFunctionDeclaration(node) ||
       ts.isMethodDeclaration(node) ||
@@ -46,55 +102,55 @@ export function sites(path: string, text: string, handlers: string[] = []) {
     ) {
       const name = node.name?.getText(file);
       if (name && (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)))
-        callbacks.set(name, node.getText(file));
+        define(node, name);
       if (name && handlers.includes(name)) input(name, node);
       if (name && !ts.isPropertyAssignment(node)) scope += '/' + name;
     }
     if (ts.isCallExpression(node)) {
-      const fn = node.expression;
-      const name = ts.isPropertyAccessExpression(fn)
-        ? fn.name.text
-        : ts.isIdentifier(fn)
-          ? fn.text
-          : '';
-      const [arg, listener] = node.arguments;
+      const fn = expression(node.expression)!;
+      const name = callName(fn) ?? '';
+      const [arg, handler] = node.arguments;
+      const listener = callbackReference(handler);
       const event = literal(arg);
       if (
         ['addEventListener', 'onDocument', 'onWindow'].includes(name) &&
-        event &&
-        /^(pointer|mouse|touch|wheel|key|composition|beforeinput|copy|cut|paste|drop|drag|contextmenu|selectionchange)/.test(
-          event
-        )
+        (!event ||
+          /^(pointer|lostpointercapture|mouse|click|dblclick|touch|wheel|scroll|key|composition|beforeinput|input|copy|cut|paste|drop|drag|contextmenu|selectionchange)/.test(
+            event
+          ))
       ) {
-        input('registration:' + event, node);
+        input('registration:' + (event ?? 'dynamic'), node);
         // Follow local named callbacks even in a newly added input module.
-        if (listener && ts.isIdentifier(listener)) registered.add(listener.text);
+        if (listener && ts.isIdentifier(listener)) registered.add(listener);
       }
-      const query = name === 'query' && ts.isPropertyAccessExpression(fn);
+      const query =
+        name === 'query' && (ts.isPropertyAccessExpression(fn) || ts.isElementAccessExpression(fn));
+      const selector = name === 'useEditorState';
       const subscription =
         (name === 'on' || name === 'useEditorEvent') && (!event || event === 'selectionChange');
-      if (query || subscription) {
-        const label = query ? queryType(arg) : event;
+      if (query || subscription || selector) {
+        const label = query ? queryType(arg) : selector ? name : event;
         consumers.push({
-          kind: (query ? 'query:' : 'subscribe:') + (label ?? 'dynamic'),
+          kind: (query ? 'query:' : selector ? 'selector:' : 'subscribe:') + (label ?? 'dynamic'),
           line: line(fn.getStart(file)),
           end: line(fn.end),
           dynamic: !label,
           source: scope + ':' + node.getText(file),
         });
-        if (subscription && listener && ts.isIdentifier(listener))
-          listeners.set(consumers.at(-1)!, listener.text);
+        const callback = selector ? callbackReference(arg) : subscription ? listener : undefined;
+        if (callback && ts.isIdentifier(callback)) listeners.set(consumers.at(-1)!, callback);
       }
     }
     ts.forEachChild(node, (child) => visit(child, scope));
   }
-  const registered = new Set<string>();
+  const registered = new Set<ts.Identifier>();
   visit(file, '');
-  for (const name of registered) {
-    const source = callbacks.get(name);
-    if (source) inputs.set('callback:' + name, [source]);
+  for (const identifier of registered) {
+    const source = resolve(identifier);
+    if (source) input('callback:' + identifier.text, source);
   }
-  for (const [site, name] of listeners) site.source += callbacks.get(name) ?? '';
+  for (const [site, identifier] of listeners)
+    site.source += resolve(identifier)?.getText(file) ?? '';
   // A line-only stack cannot disambiguate two identical calls on one line.
   for (const site of consumers) {
     if (
