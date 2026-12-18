@@ -53,6 +53,16 @@ export function validateUnsupportedElementRules(
 }
 
 export function createUnsupportedElementProjection(rules: readonly UnsupportedElementRule[]) {
+  // With no renderers the layout already reads the exact source nodes.
+  // Do not walk every changed run to build an identical package.
+  if (!rules.length) {
+    return {
+      part: (part: OoxmlPart) => part,
+      view: (view: HeadlessDocumentView) => view,
+      includePartial: false,
+      geometryKey: () => '[]',
+    };
+  }
   const geometry = new Map<string, string>();
   const projector = createUnsupportedContentProjector((element: UnsupportedElement) => {
     const rule = rules.find((candidate) => candidate.match?.(element) ?? true);
@@ -60,10 +70,11 @@ export function createUnsupportedElementProjection(rules: readonly UnsupportedEl
       ? (rule.layout ??
         (element.placement === 'block' ? { width: 240, height: 96 } : { width: 120, height: 24 }))
       : null;
-    geometry.set(
-      `${element.ownerPartName}\u0000${element.nodeId}`,
-      size ? `${size.width},${size.height}` : 'hidden'
-    );
+    if (size)
+      geometry.set(
+        `${element.ownerPartName}\u0000${element.nodeId}`,
+        `${size.width},${size.height}`
+      );
     return size;
   });
   return {

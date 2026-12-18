@@ -3,6 +3,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { expect, test } from 'bun:test';
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
+import { createUnsupportedElementProjection } from '../unsupported-element-state.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 function source() {
@@ -64,6 +65,25 @@ test('live registrations reveal inline and block unknown content, preserve edits
     expect(editor.surface!.session.bodyText()).not.toContain('XHello');
     editor.setUnsupportedElementRules([]);
     expect(container.querySelectorAll('[data-docx-unsupported]').length).toBe(0);
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
+
+test('no renderers reuse the session and a rule with no matches keeps the same layout', () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const editor = createDocxEditor({ container, document: source() });
+  try {
+    const surface = editor.surface!;
+    const projection = createUnsupportedElementProjection([]);
+    expect(projection.view(surface.session)).toBe(surface.session);
+    const layout = surface.layout();
+    editor.setUnsupportedElementRules([{ match: () => false }]);
+    expect(surface.layout()).toBe(layout);
+    editor.setUnsupportedElementRules([]);
+    expect(surface.layout()).toBe(layout);
   } finally {
     editor.destroy();
     container.remove();

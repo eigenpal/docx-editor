@@ -492,6 +492,42 @@ describe('a pass with only its answer left', () => {
     }
   });
 
+  test('a newer edit during paint preparation keeps the completed layout session', async () => {
+    let time = 0;
+    let restored = false;
+    let published = false;
+    const layout = { pages: Array.from({ length: 64 }, () => ({})) } as SemanticLayout;
+    let complete!: () => void;
+    const ready = new Promise<void>((resolve) => (complete = resolve));
+    const deferred = createDeferredLayout({
+      now: () => time,
+      pageAfterView: () => 1,
+      current: () => layout,
+      revision: () => 1,
+      selection: () => {
+        throw new Error('an abandoned pass must not read the caret');
+      },
+      publish: () => void (published = true),
+      snapshot: () => () => void (restored = true),
+    });
+    function* steps() {
+      time += 100;
+      complete();
+      return layout;
+    }
+    try {
+      deferred.run(steps(), 1, true, layout);
+      await ready;
+      expect(deferred.pending()).toBe(true);
+      deferred.abandon();
+      expect(deferred.pending()).toBe(false);
+      expect(restored).toBe(false);
+      expect(published).toBe(false);
+    } finally {
+      deferred.cancel();
+    }
+  });
+
   test('shows every page it has, and a newer edit drops it without putting anything back', () => {
     const restore = setDeferredLayoutForTest(1, 40);
     let time = 0;

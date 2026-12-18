@@ -1194,13 +1194,13 @@ export function mountPaginatedSurface(
     view: () => hostWindowOf(pagesLayer),
     pageAfterView: bodySelection.pageAfterView,
     current: () => currentLayout,
+    selection: () => selection,
     partial: () => openingBlockLimit !== null,
     stablePositions: stablePositions.stableAt,
     afterInput: (run) => formatBatch.afterInput(run),
     revision: () => session.packageRevision(),
     publish: (layout) => fieldScope.wrap(() => publishLayout(layout))(),
     snapshot: () => snapshotLayoutSession(layoutSession),
-    // Marks the container while later pages still show the previous layout.
     pendingChanged: updatePendingLayout,
     passTimed: (ms) => options.onTiming?.('layout', ms),
   });

@@ -14,6 +14,11 @@
 // dropped: a footnote search then stops after its current round, and the next pass continues
 // it. A pass that finishes within its budget, or that never reports pages, lays out as before.
 
+import { documentOrder, indexPositions } from '../layout/document-order.ts';
+import { tableContextAt } from '../layout/semantic-cell-selection.ts';
+import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
+import type { SemanticSelection } from '../layout/semantic-interaction.ts';
+import { authorSlotsOf } from '../output/revision-presentation.ts';
 import { drainLayoutSteps, type LayoutProgress, type LayoutSteps } from '../layout/layout-steps.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import { joinPreviewPages } from './surface-format-preview.ts';
@@ -45,6 +50,7 @@ export interface DeferredLayoutHost {
   pageAfterView(): number | undefined;
   /** The layout on screen now. */
   current(): SemanticLayout | null;
+  selection?(): SemanticSelection;
   /**
    * Whether the layout on screen stops before the end of the document, as during an opening.
    * Its later pages do not exist yet, so a pass defers however few of them there are.
@@ -120,6 +126,30 @@ function afterPaint(run: () => void, view?: Window): void {
     return;
   }
   queueTask(run, view);
+}
+
+// Formatting the whole body replaces most page records. Do not combine
+// the last layout slice, rebuilding every page index, and painting in one
+// task. The session is final here. A newer edit can drop these reads.
+function* preparePaint(
+  steps: LayoutSteps<SemanticLayout>,
+  host: DeferredLayoutHost
+): LayoutSteps<SemanticLayout> {
+  const layout = yield* steps;
+  if (layout.pages.length < 64 || !host.selection) return layout;
+  yield { pages: layout.pages, settled: true };
+  authorSlotsOf(layout);
+  yield;
+  const { head, anchor } = host.selection();
+  if (head.paragraphId !== anchor.paragraphId) {
+    indexPositions(documentOrder(layout));
+    yield;
+  }
+  tableContextAt(layout, head.paragraphId);
+  yield;
+  paragraphLinesFor(layout, head.paragraphId);
+  yield;
+  return layout;
 }
 
 export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
@@ -198,7 +228,7 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
       // widths and styles of every changed table can take several frames.
       if (initial) {
         setPaused({
-          steps,
+          steps: preparePaint(steps, host),
           revision,
           restore,
           spent: owed,

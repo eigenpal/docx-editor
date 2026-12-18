@@ -51,6 +51,7 @@ import {
   withFieldResultsMode,
 } from '../store/package/field-result-mode.ts';
 import { readDocumentProtection } from '../store/package/document-protection.ts';
+import { collectNoteReferences, resolveNotesPart } from '../store/package/note-references.ts';
 import { createBodyFormatDraft } from '../store/store/body-format-draft.ts';
 import { wholeBodyRemoval } from '../store/store/whole-body-removal.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
@@ -174,6 +175,13 @@ function* warmDocument(part: OoxmlPart, host: Host) {
   // The toolbar and the review pane read these immutable subtrees
   // synchronously on publication. Spread their first reads too.
 
+  wholeBodyRemoval(part);
+  yield;
+  const pkg = session.currentPackage();
+  if (resolveNotesPart(pkg, 'footnote') || resolveNotesPart(pkg, 'endnote')) {
+    collectNoteReferences(part);
+    yield;
+  }
   const blocks = storyBlocks(part);
   const roots = [part.root];
   collectDocumentFonts(roots, session.documentThemeFonts());
