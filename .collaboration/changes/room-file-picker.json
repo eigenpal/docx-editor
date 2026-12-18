@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "File > Open and its keyboard shortcut could open a local file picker in a shared editor. The room still owned the document.",
+  "after": "In React and Vue, the packaged picker stays off while a collaboration session owns the document. A host action can still switch rooms.",
+  "reason": "This change only controls the local file picker. Room data, document operations, and the collaboration protocol stay the same.",
+  "tests": [
+    "packages/react/test/menu-room-open.test.tsx",
+    "packages/vue/test/menu-room-open.test.ts",
+    "e2e/collaboration.documentload.spec.ts"
+  ],
+  "changeset": "room-file-picker",
+  "migration": null
+}

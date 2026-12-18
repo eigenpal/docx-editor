@@ -193,6 +193,8 @@ To replace the dialog, set `popups.numberingValue`. `DocxEditor.NumberingValueDi
 
 ## Configure file actions
 
+While a room session owns the document, the editor disables its default **File > Open** action. It also blocks the browser’s Open shortcut inside that editor. A host `onOpen` action still runs. Leave the room and remove its session before you switch documents, including after a connection error. To keep both documents open, use a separate editor for the local file.
+
 Set these props on `DocxEditor.Menu`.
 
 | Prop            | Behavior                                                                     |

@@ -37,6 +37,7 @@ import type { ReactNode } from 'react';
 
 import {
   Children,
+  createRef,
   Fragment,
   isValidElement,
   useCallback,
@@ -245,6 +246,7 @@ function menuOfChild(child: ReactNode): ChromeMenuId | null {
 }
 
 const selectOpening = (snapshot: EditorSnapshot): boolean => snapshot.isOpening === true;
+const inRoom = (snapshot: EditorSnapshot): boolean => snapshot.collaborationStatus !== 'inactive';
 
 function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
   const dialogs = useDialogHost();
@@ -272,6 +274,7 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
   const { t: catalogT } = useTranslation();
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
   const opening = useEditorState(selectOpening);
+  const roomActive = useEditorState(inRoom);
   useEffect(() => {
     if (opening) setOpenMenu(null);
   }, [opening]);
@@ -297,7 +300,9 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
   const [watermarkDialogOpen, setWatermarkDialogOpen] = useState(false);
   const [pageNumbersDialogOpen, setPageNumbersDialogOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // A new editor detaches the old input ref even if React reuses the DOM element.
+  // A read started by the previous editor must never rename or load the next document.
+  const fileInputRef = useMemo(() => createRef<HTMLInputElement>(), [editor]);
 
   // A pointer press anywhere outside the bar closes it, and Escape does too — the two
   // ways every menu bar closes. Bound only while something is open.
@@ -322,7 +327,7 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
     if (id !== null) setActiveMenu(id);
   }, []);
 
-  const packagedOpen = useCallback(() => fileInputRef.current?.click(), []);
+  const packagedOpen = useCallback(() => fileInputRef.current?.click(), [fileInputRef]);
 
   const packagedSave = useCallback(() => {
     if (!editor) return;
@@ -359,7 +364,8 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
   // Explicit popup ownership wins for Page Setup; other actions use their host overrides.
   // Each action is undefined without an editor, which
   // is what disables the row before the document is ready.
-  const resolvedOpen = editor ? (onOpen ?? packagedOpen) : undefined;
+  // The room owns the document. Only the host can leave it to open another file.
+  const resolvedOpen = editor ? (onOpen ?? (roomActive ? undefined : packagedOpen)) : undefined;
   const resolvedSave = editor ? (onSave ?? packagedSave) : undefined;
   const hasPdfExporter = !!exporters?.pdf;
   // Unavailable while a print session is open, so the row and Ctrl+P cannot start a second.
@@ -424,9 +430,10 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
       } else if (key === 's' && resolvedSave) {
         event.preventDefault();
         resolvedSave();
-      } else if (key === 'o' && resolvedOpen) {
+      } else if (key === 'o' && (resolvedOpen || roomActive)) {
+        // Do not let the browser navigate away from a shared document.
         event.preventDefault();
-        resolvedOpen();
+        resolvedOpen?.();
       }
     };
     // The bar's document, and the editor's when the pages live in another window.
@@ -439,6 +446,7 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
     };
   }, [
     resolvedOpen,
+    roomActive,
     resolvedSave,
     resolvedPrint,
     printPopupShown,
@@ -729,18 +737,24 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
         accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         style={{ display: 'none' }}
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const input = event.currentTarget;
+          const file = input.files?.[0];
           // Cleared so choosing the SAME file twice fires a change event again.
-          event.target.value = '';
-          if (!file || !editor) return;
-          setOpenedName(file.name);
-          onOpenFile?.(file);
+          input.value = '';
+          if (!file || !editor || inRoom(editor.snapshot())) return;
+          const current = () => fileInputRef.current === input && !inRoom(editor.snapshot());
           // A read or a parse can fail — a revoked file handle, or the package guards
           // refusing a zip bomb. Reporting it beats a silent no-op that leaves the previous
           // document painted and the user believing the new one opened.
           void file
             .arrayBuffer()
-            .then((buffer) => editor.load(new Uint8Array(buffer)))
+            .then((buffer) => {
+              // The host can join a room or unmount this picker during the read.
+              if (!current()) return;
+              setOpenedName(file.name);
+              onOpenFile?.(file);
+              if (current()) editor.load(new Uint8Array(buffer));
+            })
             .catch((error: unknown) => {
               console.error('[docx-editor] could not open the file', error);
             });
