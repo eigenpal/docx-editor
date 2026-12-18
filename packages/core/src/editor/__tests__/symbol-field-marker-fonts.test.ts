@@ -6,7 +6,10 @@ import { createDocxEditor } from '../docx-editor.ts';
 import type { FontResolutionRequest } from '../font-composition.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 import { openTreeSessionView } from '../../binding/tree-session.ts';
-import { resolverGlyphFontFamilies } from '../resolver-glyph-font-families.ts';
+import {
+  prepareNumberingFonts,
+  resolverGlyphFontFamilies,
+} from '../resolver-glyph-font-families.ts';
 import {
   symbolFieldFontFamilies,
   usedNumberingFontFamilies,
@@ -271,6 +274,35 @@ test('resolves a used marker through paragraph style and numbering-level overrid
       minorEastAsia: null,
     })
   ).toEqual(['Marker Face']);
+});
+
+test('typing before the first font read keeps the prepared numbering scan', () => {
+  const opened = openTreeSessionView(withNumbering('<w:p><w:r><w:t>item</w:t></w:r></w:p>'));
+  if (!opened.ok) throw new Error(opened.reason);
+  const original = opened.session.numberingRoot()!;
+  let reads = 0;
+  const numbering = {
+    ...original,
+    get children() {
+      reads++;
+      return original.children;
+    },
+  };
+  const session = { ...opened.session, numberingRoot: () => numbering };
+  const paragraphId = session.paragraphIds()[0]!;
+  Array.from(prepareNumberingFonts(session, session.part()));
+  expect(reads).toBeGreaterThan(0);
+  reads = 0;
+  expect(
+    session.applyTreeOps([{ op: 'insertText', paragraphId, offset: 0, text: 'a' }]).committed
+  ).toBe(true);
+  const before = resolverGlyphFontFamilies(session);
+  expect(reads).toBe(0);
+  expect(
+    session.applyTreeOps([{ op: 'setListNumbering', paragraphId, numId: '1', level: 0 }]).committed
+  ).toBe(true);
+  expect(resolverGlyphFontFamilies(session)).not.toEqual(before);
+  expect(reads).toBeGreaterThan(0);
 });
 
 test('text edits reuse marker inputs and paragraph formatting refreshes marker faces', () => {

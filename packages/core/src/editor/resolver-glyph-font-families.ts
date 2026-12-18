@@ -298,10 +298,12 @@ export function declaredFontFamilies(
   return collectDocumentFonts(roots, session.documentThemeFonts());
 }
 
-const preparedNumbering = new WeakMap<OoxmlElement, NumberingFonts>();
+// Typing can replace the part root before the first font read. Keep one
+// prepared scan per session and check every marker input before reuse.
+const preparedNumbering = new WeakMap<TreeDocxSessionView, NumberingFonts>();
 
 // Both w:numPr (CT_NumPr, ECMA-376 §17.3.1.19) and the paragraph
-// mark's w:rPr (CT_RPr, §17.3.2.28) can change the marker face. Resolve
+// mark's w:rPr (CT_ParaRPr, §17.3.1.29) can change the marker face. Resolve
 // the counters in slices before the font reader needs them on screen.
 export function* prepareNumberingFonts(
   session: TreeDocxSessionView,
@@ -315,7 +317,7 @@ export function* prepareNumberingFonts(
   const theme = session.documentThemeFonts();
   const numberingInputs = numberingFontInputs(roots);
   const numberingFamilies = yield* numberingFontSteps(roots, numberingRoot, stylesRoot, theme);
-  preparedNumbering.set(part.root, {
+  preparedNumbering.set(session, {
     numberingInputs,
     numberingRoot,
     stylesRoot,
@@ -372,7 +374,7 @@ export function resolverGlyphFontFamilies(
     entry.theme === theme &&
     entry.numberingInputs.length === numberingInputs.length &&
     entry.numberingInputs.every((input, index) => input === numberingInputs[index]);
-  const prepared = preparedNumbering.get(session.part().root);
+  const prepared = preparedNumbering.get(session);
   const numbering = (matches(current)
     ? current
     : matches(previous)
