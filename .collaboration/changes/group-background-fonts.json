@@ -1,0 +1,17 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Separate downloads could each interrupt typing to measure and lay out the document.",
+  "after": "Background fonts that arrive while the editor waits for a pause share one layout. The editor processes each answer in order.",
+  "reason": "Font resolution stays local to each editor. The font requests, shared document, operations, history, and room format do not change.",
+  "tests": [
+    "packages/core/src/editor/__tests__/late-font-arrival.test.ts",
+    "packages/core/src/editor/__tests__/embedded-font-faces.test.ts",
+    "packages/core/src/editor/__tests__/host-window-move.test.ts",
+    "packages/pro/src/collaboration/__tests__/font-origin-load-epoch-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/custom-fonts-peers.test.ts",
+    "e2e/collaboration.performance.spec.ts"
+  ],
+  "changeset": "group-background-fonts",
+  "migration": null
+}

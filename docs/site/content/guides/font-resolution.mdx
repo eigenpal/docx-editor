@@ -105,7 +105,9 @@ A font that you pick in the toolbar keeps the text in its previous font until th
 
 When opening a large document, the editor requests fonts for the first pages before drawing them. It requests additional families as it lays out later pages. Your resolver can receive several requests during one open.
 
-If you start typing before that first request finishes, the editor waits for a one-second pause before applying those fonts. It waits up to three seconds for the pause. Different font widths can still change line and page breaks.
+If you start typing before the first request finishes, the editor waits for a one-second pause before applying those fonts. It waits up to three seconds for the pause.
+
+Background fonts that arrive during the same wait share one layout. The first arrival starts the three-second limit for that group. If you type continuously, the editor can still apply the fonts during an edit. Different font widths can change line and page breaks.
 
 Pass `defaultFonts` to avoid a second layout for the five default families. `useDocxSource` then waits for fonts before it returns the document.
 

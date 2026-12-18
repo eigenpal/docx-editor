@@ -225,7 +225,8 @@ export async function registerEmbeddedFontFaces(
   sources: readonly FontSource[],
   environment: EmbeddedFontFaceEnvironment = fontFaceEnvironmentOf(),
   substitutions: readonly FontSourceSubstitution[] = [],
-  unavailable: readonly FontFaceRequest[] = []
+  unavailable: readonly FontFaceRequest[] = [],
+  yieldForInput?: () => Promise<void>
 ): Promise<EmbeddedFontFaceRegistration> {
   const { fontSet, createFontFace } = environment;
   if (!fontSet || !createFontFace || sources.length === 0) return NO_REGISTRATION;
@@ -380,31 +381,43 @@ export async function registerEmbeddedFontFaces(
     );
   }
   const uprightAliases = new Map<string, string>();
-  await Promise.all(
-    [...byFamily].map(async ([family, faces]) => {
-      const alias = aliasForFamily(faces.map((face) => `${face.hash}:face:${face.faceIndex}`));
-      // Reuse the bytes only while matching the accepted faces of this family.
-      const paired = faces.some((face) => face.request.style === 'italic')
-        ? new Map<FontSource, Uint8Array>()
-        : undefined;
-      const loaded = await Promise.all(
-        faces.map((face) => register(alias, face, face.request, paired))
-      );
-      // Only advertise an alias the browser actually accepted: pointing the painter at a
-      // family with no registered face would push text to the generic fallback instead of
-      // the declared family behind it.
-      if (loaded.includes(true)) aliases.set(family, alias);
-      if (!paired) return;
-      const name = `${alias}-upright`;
-      await Promise.all(
-        arabicUprights(paired).map(async (face) => {
-          if (await register(name, face, face.request, paired)) {
-            uprightAliases.set(`${alias}:${face.request.weight}`, name);
-          }
-        })
-      );
-    })
-  );
+  const registerFamily = async (family: string, faces: FontSource[]) => {
+    const alias = aliasForFamily(faces.map((face) => `${face.hash}:face:${face.faceIndex}`));
+    // Reuse the bytes only while matching the accepted faces of this family.
+    const paired = faces.some((face) => face.request.style === 'italic')
+      ? new Map<FontSource, Uint8Array>()
+      : undefined;
+    const loaded = await Promise.all(
+      faces.map((face) => register(alias, face, face.request, paired))
+    );
+    // Only advertise an alias the browser actually accepted: pointing the painter at a
+    // family with no registered face would push text to the generic fallback instead of
+    // the declared family behind it.
+    if (loaded.includes(true)) aliases.set(family, alias);
+    if (!paired) return;
+    const name = `${alias}-upright`;
+    await Promise.all(
+      arabicUprights(paired).map(async (face) => {
+        if (await register(name, face, face.request, paired)) {
+          uprightAliases.set(`${alias}:${face.request.weight}`, name);
+        }
+      })
+    );
+  };
+  // Constructing binary FontFace objects decodes their files synchronously.
+  // Leave time for input between families when several arrive during editing.
+  const loading: Promise<void>[] = [];
+  let started = performance.now();
+  for (const [family, faces] of byFamily) {
+    loading.push(registerFamily(family, faces));
+    if (yieldForInput && performance.now() - started >= 8) {
+      // Finish this group before decoding more families to bound concurrent byte copies.
+      await Promise.all(loading.splice(0));
+      await yieldForInput();
+      started = performance.now();
+    }
+  }
+  await Promise.all(loading);
   if (added.length === 0) return NO_REGISTRATION;
 
   // A substituted-from name only borrows an alias that its target actually earned, and
@@ -612,14 +625,16 @@ export function admittedFontSources(
 export async function registerDocumentFontFaces(
   fonts: FontConfiguration,
   snapshot: FontResourceSnapshot,
-  doc: Document | undefined
+  doc: Document | undefined,
+  yieldForInput?: () => Promise<void>
 ) {
   const admitted = admittedFontSources(fonts.sources, snapshot);
   const registration = await registerEmbeddedFontFaces(
     admitted,
     fontFaceEnvironmentOf(doc),
     fonts.substitutions ?? [],
-    documentUnavailableFaces(fonts)
+    documentUnavailableFaces(fonts),
+    yieldForInput
   );
   return { admitted, registration };
 }

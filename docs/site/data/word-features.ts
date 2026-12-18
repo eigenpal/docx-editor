@@ -204,7 +204,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'The editor supports parenthesized font labels, intermediate weights, and proportional resizing, and shows font warnings below the workspace. For emoji, configure emojiFonts() in the editor and call prepareEmojiFonts() at server startup for PDF export. Export waits for fonts and preserves checkbox widths, synthesized bold advances, and recorded selection metrics when available.',
+      'The editor supports parenthesized font labels, intermediate weights, and proportional resizing, and shows font warnings below the workspace. While you type, the editor groups incoming fonts for one layout. Export waits for fonts and preserves checkbox widths, synthesized bold advances, and recorded selection metrics when available.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {

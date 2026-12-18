@@ -6,7 +6,7 @@
 // family never reaches the browser's font registry. Everything else (which faces
 // register, what the painter is told, disposal) exists to make that safe AND useful.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { FontSource } from '../../contracts/editor.ts';
 import { TEXT_GLYPH_FALLBACK_RANGE } from '../../layout/font-fallback-rules.ts';
@@ -183,6 +183,33 @@ describe('registerEmbeddedFontFaces', () => {
     const env = fakeEnvironment();
     const registration = await registerEmbeddedFontFaces([source('Brand Sans')], env.environment);
     expect(registration.textFallbackAlias()).toBeUndefined();
+  });
+
+  test('background registration yields between expensive families and disposes every alias', async () => {
+    const env = fakeEnvironment();
+    let now = 0;
+    const clock = spyOn(performance, 'now').mockImplementation(() => (now += 9));
+    try {
+      const result = registerEmbeddedFontFaces(
+        [source('First'), source('Second'), source('Third')],
+        env.environment,
+        [],
+        [],
+        () => new Promise((resume) => setTimeout(resume, 0))
+      );
+      // A microtask does not give the browser a chance to process input.
+      await Promise.resolve();
+      expect(env.created).toHaveLength(1);
+      const registration = await result;
+      expect(registration.installed).toBe(3);
+      for (const family of ['First', 'Second', 'Third']) {
+        expect(registration.alias(family)).toBeDefined();
+      }
+      registration.dispose();
+      expect(env.deleted).toEqual(env.added);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   test('reads each face once, and keeps the source rather than a copy of its bytes', async () => {
