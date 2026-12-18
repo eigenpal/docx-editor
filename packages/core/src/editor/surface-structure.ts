@@ -1,3 +1,4 @@
+import { paragraphListPrelude } from '../layout/list-paragraph-prelude.ts';
 import {
   leftIndentAttributes,
   writeIndentSide,
@@ -37,7 +38,7 @@ import { pageBreakSplitsTable } from '../store/store/tree-op-page-break-table.ts
 import { listSwitchReadsOf } from './surface-list-switch.ts';
 import type { ListSwitchDeps, ListSwitchReads } from './surface-list-switch.ts';
 import { indentSidesOf, isOutlineStyle, styleNumberedIndentSides } from './list-level-geometry.ts';
-import type { RangeFormat } from './surface-format-batch.ts';
+import type { createFormatBatch, RangeFormat } from './surface-format-batch.ts';
 import { toggleListOverTarget } from './surface-list-toggle.ts';
 import { sectionAnchorParagraphFor, sectionIndexForCaret } from './section-scope.ts';
 import { isTableNested } from '../store/store/tree-op-section-address.ts';
@@ -101,7 +102,10 @@ import {
 
 /** What the composition root lends this lane: its session, its layout, and its commit. */
 export interface SurfaceStructureDeps extends ListSwitchReads {
-  stage?(plan: RangeFormat): boolean;
+  readonly batch?: Pick<
+    ReturnType<typeof createFormatBatch>,
+    'start' | 'order' | 'range' | 'list' | 'reflowing'
+  >;
   readonly session: TreeDocxSessionView;
   /** Active story for content mutations — body or open furniture. */
   storyScope(): StoryScope;
@@ -213,7 +217,26 @@ type StructureMethods = Pick<
 export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMethods {
   const { session, commit, orderedStart, orderedRange, selectionMark, collapsedAt } = deps;
   const deleteSelectionPlan = deps.deleteSelectionPlan;
-  const storyPart = () => session.partFor(deps.storyScope()) ?? session.part();
+  // A repeated list command on the first pages must merge properties
+  // from that preview. The full command reads the committed part.
+  let preparing: ReturnType<TreeDocxSessionView['part']> | undefined;
+  const storyPart = () => preparing ?? session.partFor(deps.storyScope()) ?? session.part();
+  function stage(plan: RangeFormat) {
+    return (
+      deps.batch?.start({
+        ...plan,
+        ops(start, end, part) {
+          const prior = preparing;
+          preparing = part;
+          try {
+            return plan.ops(start, end, part);
+          } finally {
+            preparing = prior;
+          }
+        },
+      }) ?? false
+    );
+  }
 
   /**
    * Every refusal a break at ONE KNOWN LANDING carries, or null.
@@ -375,7 +398,10 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
    * `w:numStyleLink` definition, a vanished part) leaves the document untouched and the
    * move skipped.
    */
-  function ensureListLevel(marker: ListMarkerRecord, level: number): boolean {
+  function ensureListLevel(
+    marker: Pick<ListMarkerRecord, 'numId' | 'numFmt'>,
+    level: number
+  ): boolean {
     if (level < 0 || level > MAX_LIST_LEVEL) return false;
     if (deps.numberingLevelExists(marker.numId, level)) return true;
     const declared = session.ensureNumberingLevel(
@@ -391,6 +417,29 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     return declared && deps.numberingLevelExists(marker.numId, level);
   }
 
+  // If an earlier change is still paginating, offscreen fragments may
+  // have old levels and indents. Resolve the current w:numPr (CT_NumPr,
+  // §17.3.1.19) and w:ind (CT_Ind, §17.3.1.12) from this slice instead.
+  function indentInput(id: string, refresh: boolean) {
+    if (refresh) {
+      const p = findNode(storyPart(), id);
+      if (p?.kind === 'paragraph') {
+        const { numPr, paragraphProperties } = paragraphListPrelude(p, deps.styleCascade());
+        const kind = numPr && deps.listLevelKindOf(numPr.numId, numPr.ilvl);
+        return {
+          marker: kind && numPr ? { level: numPr.ilvl, numId: numPr.numId, numFmt: kind } : null,
+          properties: paragraphProperties,
+        };
+      }
+    }
+    return { marker: markerOf(id), properties: paragraphPropertiesOf(currentLayout.value, id) };
+  }
+
+  function formattingTarget() {
+    const range = deps.batch?.range();
+    return (range && deps.batch?.order()) ?? targetParagraphs(range ?? undefined);
+  }
+
   /** Increase/Decrease Indent over `touched`: a list level, or one tab stop of left indent. */
   function stepIndent(
     touched: readonly string[],
@@ -398,12 +447,12 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     grid?: number
   ): boolean {
     const step = direction === 'increase' ? 1 : -1;
+    const reflow = deps.batch?.reflowing() ?? false;
     const build = (start: number, end: number) => {
       const ops: TreeDocOp[] = [];
       for (let index = start; index < end; index++) {
         const paragraphId = touched[index]!;
-        const properties = paragraphPropertiesOf(currentLayout.value, paragraphId);
-        const marker = markerOf(paragraphId);
+        const { marker, properties } = indentInput(paragraphId, reflow);
         const level = marker?.level ?? null;
         if (marker && level !== null) {
           // A list item DEMOTES rather than shifting: `w:ilvl` is what picks the level's
@@ -447,10 +496,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     };
     const publish = (ops: readonly TreeDocOp[]) =>
       commitOverTarget(() => applyOps(ops, selectionMark()));
-    if (
-      !rectangleCells() &&
-      deps.stage?.({ ids: touched, ops: build, commit: publish, numbering: true })
-    )
+    if (!rectangleCells() && stage({ ids: touched, ops: build, commit: publish, numbering: true }))
       return true;
     const ops = build(0, touched.length);
     return ops.length > 0 && publish(ops);
@@ -564,6 +610,8 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     },
 
     isListActive(kind) {
+      const prior = deps.batch?.list();
+      if (prior !== undefined) return prior === kind;
       const touched = targetParagraphs();
       if (touched === null) return false;
       const wanted = kind === 'bullet' ? 'bullet' : 'ordered';
@@ -573,7 +621,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     },
 
     toggleList(kind) {
-      const touched = targetParagraphs();
+      const touched = formattingTarget();
       if (touched === null || touched.length === 0) return false;
       return toggleListOverTarget(
         {
@@ -590,7 +638,8 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
         touched,
         kind,
         (ops) => commitOverTarget(() => applyOps(ops, selectionMark())),
-        rectangleCells() ? undefined : deps.stage
+        rectangleCells() ? undefined : stage,
+        deps.batch?.list()
       );
     },
 
@@ -614,7 +663,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     },
 
     adjustIndent(direction) {
-      const touched = targetParagraphs();
+      const touched = formattingTarget();
       return touched !== null && stepIndent(touched, direction);
     },
 

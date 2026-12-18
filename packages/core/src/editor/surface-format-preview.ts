@@ -1,6 +1,7 @@
+import { carryPageParagraphNames, pageNamedParagraphs } from '../layout/story-fragments.ts';
+import { reindexAndRestackPages } from '../layout/page-restacking.ts';
 import { translateParagraphFragment } from '../layout/paragraph-frame.ts';
 import type { OoxmlElement, OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { pageNamedParagraphs } from '../layout/story-fragments.ts';
 import { resolveLayoutRunStyle, type ThemeFonts } from '../layout/run-style.ts';
 import type { BlockFragmentRecord, SemanticLayout } from '../layout/semantic-records.ts';
 import { mergedProperties } from '../store/store/direct-properties.ts';
@@ -10,6 +11,49 @@ import type { SurfaceProperty } from './surface-formatting.ts';
 export function leadingParagraphCount(layout: SemanticLayout) {
   const page = layout.pages[0];
   return page ? Math.min(128, Math.max(32, 2 * pageNamedParagraphs(page).size + 1)) : 32;
+}
+
+// A page number is not a text position. Font or indent changes can
+// move hundreds of paragraphs across a page boundary. Join the new and
+// old layouts only after the same complete body w:p (CT_P, §17.3.1.22).
+// Never split a paragraph between different revisions.
+export function joinPreviewPages(layout: SemanticLayout, leading: SemanticLayout['pages']) {
+  for (let pageIndex = leading.length - 1; pageIndex >= 0; pageIndex--) {
+    const page = leading[pageIndex]!;
+    for (let i = page.fragments.length - 1; i >= 0; i--) {
+      const end = page.fragments[i]!;
+      if (end.kind !== 'paragraph' || !end.paragraphEnd) continue;
+      for (let j = 0; j < layout.pages.length; j++) {
+        const old = layout.pages[j]!;
+        const at = old.fragments.findIndex(
+          (f) => f.kind === 'paragraph' && f.paragraphEnd && f.paragraphId === end.paragraphId
+        );
+        if (at < 0) continue;
+        const pages = leading.slice(0, pageIndex);
+        pages.push(
+          i === page.fragments.length - 1
+            ? page
+            : { ...page, fragments: page.fragments.slice(0, i + 1) }
+        );
+        const completed = pages.length;
+        if (at + 1 < old.fragments.length)
+          pages.push({ ...old, fragments: old.fragments.slice(at + 1) });
+        for (let k = j + 1; k < layout.pages.length; k++) pages.push(layout.pages[k]!);
+        const stacked = reindexAndRestackPages(pages);
+        // A moved sheet keeps its paragraph membership. The page that
+        // lost some of its paragraphs above is a new object with no memo.
+        for (let k = completed; k < stacked.length; k++) {
+          const source = pages[k]!,
+            shifted = stacked[k]!;
+          if (source !== shifted) carryPageParagraphNames(source, shifted);
+        }
+        return { pages: stacked, completed };
+      }
+      // A prefix may advance ahead of the opening body, or split the
+      // paragraph at the join. Keep the last common complete paragraph.
+    }
+  }
+  return { pages: layout.pages.slice(), completed: 0 };
 }
 
 // The first pages have real line breaks. Elsewhere a full-document run edit
@@ -23,11 +67,11 @@ export function previewRunPages(
   properties: readonly SurfaceProperty[],
   themeFonts: ThemeFonts
 ): SemanticLayout {
-  const pages = [...leading, ...layout.pages.slice(leading.length)];
+  const { pages, completed } = joinPreviewPages(layout, leading);
   if (properties.length && visible) {
     for (const index of visible) {
       const page = pages[index];
-      if (!page || index < leading.length) continue;
+      if (!page || index < completed) continue;
       pages[index] = {
         ...page,
         fragments: restyle(page.fragments, properties, themeFonts),

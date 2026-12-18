@@ -3,6 +3,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
+import { documentOrder } from '../../layout/document-order.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { saveEditorDocument } from '../docx-editor-save.ts';
 import { rememberEditorCopy } from '../clipboard-editor-copy.ts';
@@ -31,9 +32,9 @@ function mountContainer() {
   scroller.append(container);
   document.body.append(scroller);
 }
-function open(source = bytes) {
+function open(source = bytes, onEdit?: () => void, onChange?: () => void) {
   mountContainer();
-  const mounted = mountPaginatedSurface(container, source);
+  const mounted = mountPaginatedSurface(container, source, { onEdit, onChange });
   if (!mounted.ok) throw new Error(mounted.reason);
   surface = mounted.surface;
   surface.selectAll();
@@ -488,4 +489,205 @@ test('typing after a split at the end of a formatted document follows the real n
   surface.redo();
   surface.redo();
   expect(xml() === result).toBe(true);
+}, 20_000);
+
+test('Select All after a pending replacement selects only the replacement', () => {
+  open();
+  key('b');
+  surface.enqueueType('Hello');
+  key('a');
+  surface.enqueueType('Next');
+  expect(revision()).toBe(0);
+  expect(container.querySelector('.docx-pages')?.textContent?.trim()).toBe('Next');
+  surface.flushPendingInput();
+  expect(surface.session.bodyText()).toBe('Next');
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('Hello');
+  surface.redo();
+  expect(surface.session.bodyText()).toBe('Next');
+}, 20_000);
+
+test('Select All and Backspace clear a queued replacement before publication', () => {
+  open();
+  key('i');
+  surface.enqueueType('Hello');
+  key('a');
+  key('Backspace');
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  expect(surface.session.bodyText()).toBe('');
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('Hello');
+}, 20_000);
+
+test('a session write commits earlier keyboard input before changing another paragraph', () => {
+  open();
+  const second = surface.session.paragraphIds()[1]!;
+  const write = surface.session.applyTreeOps;
+  key('b');
+  key('ArrowLeft');
+  surface.enqueueType('Local ');
+  expect(revision()).toBe(0);
+  const result = write([{ op: 'insertText', paragraphId: second, offset: 0, text: 'API ' }]);
+  expect(result.committed).toBe(true);
+  surface.flushPendingInput();
+  expect(revision()).toBe(3);
+  expect(surface.session.bodyText().split('\n').slice(0, 2)).toEqual([
+    'Local Paragraph 0 in a long document',
+    'API Paragraph 1 in a long document',
+  ]);
+  expect(xml().split('</w:p>').at(-2)).toContain('<w:b');
+  surface.undo();
+  expect(surface.session.bodyText().startsWith('Local Paragraph 0')).toBe(true);
+  expect(surface.session.bodyText().includes('API ')).toBe(false);
+  surface.undo();
+  expect(surface.session.bodyText().startsWith('Paragraph 0')).toBe(true);
+}, 20_000);
+
+test('a throwing edit listener cannot discard later accepted input', () => {
+  let first = true;
+  open(bytes, () => {
+    if (!first) return;
+    first = false;
+    throw new Error('test edit listener');
+  });
+  key('b');
+  key('ArrowLeft');
+  surface.enqueueType('New ');
+  expect(revision()).toBe(0);
+  expect(() => surface.flushPendingInput()).toThrow('test edit listener');
+  surface.flushPendingInput();
+  expect(revision()).toBe(2);
+  expect(surface.session.bodyText().startsWith('New Paragraph 0')).toBe(true);
+  expect(xml().split('</w:p>').at(-2)).toContain('<w:b');
+  surface.undo();
+  expect(surface.session.bodyText().startsWith('Paragraph 0')).toBe(true);
+}, 20_000);
+
+test('expanding the text keeps every paragraph in the next edit, Copy and Cut', () => {
+  open();
+  const original = surface.session.bodyText();
+  const order = surface.session.paragraphIds();
+  asFormatGesture(container, () => surface.setRunProperty('sz', { val: '96' }));
+  key('i');
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  expect(revision()).toBe(2);
+  // w:sz (CT_HpsMeasure, §17.3.2.38) changes the page breaks. Verify
+  // both w:rPr (CT_RPr, §17.3.2.28) on runs and the paragraph marks.
+  const xmlAfter = xml();
+  const paragraphs = xmlAfter.split('</w:p>').slice(0, -1);
+  expect(paragraphs.length).toBe(4100);
+  expect(paragraphs.every((p) => p.split('<w:r>').at(-1)?.includes('<w:i/>'))).toBe(true);
+  expect(documentOrder(surface.layout())).toEqual(order);
+  expect(surface.copyFlavours().text === original).toBe(true);
+  const event = new ClipboardEvent('cut', {
+    bubbles: true,
+    cancelable: true,
+    clipboardData: new DataTransfer(),
+  });
+  container.querySelector('.docx-pages')!.dispatchEvent(event);
+  expect(event.clipboardData?.getData('text/plain') === original).toBe(true);
+  expect(surface.session.bodyText()).toBe('');
+  surface.undo();
+  expect(xml() === xmlAfter).toBe(true);
+}, 20_000);
+
+test('shrinking paragraphs and a second format keep the old page boundary only once', () => {
+  open();
+  const order = surface.session.paragraphIds();
+  asFormatGesture(container, () => surface.setRunProperty('sz', { val: '10' }));
+  surface.flushPendingInput();
+  expect(documentOrder(surface.layout())).toEqual(order);
+  key('u');
+  surface.flushPendingInput();
+  expect(documentOrder(surface.layout())).toEqual(order);
+  expect(
+    xml()
+      .split('</w:p>')
+      .slice(0, -1)
+      .every((p) => p.split('<w:r>').at(-1)?.includes('<w:u'))
+  ).toBe(true);
+}, 20_000);
+
+test('toggling the same list twice includes the offscreen paragraphs', () => {
+  open();
+  const toggle = () => asFormatGesture(container, () => surface.toggleList('bullet'));
+  expect(toggle()).toBe(true);
+  expect(surface.isListActive('bullet')).toBe(true);
+  expect(toggle()).toBe(true);
+  expect(surface.isListActive('bullet')).toBe(false);
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  expect(revision()).toBe(2);
+  expect(xml().includes('<w:numPr>')).toBe(false);
+  surface.undo();
+  expect(xml().match(/<w:numPr>/g)?.length).toBe(4100);
+  surface.redo();
+  expect(xml().includes('<w:numPr>')).toBe(false);
+}, 20_000);
+
+test('Enter exits the first empty item of a pending list without adding a paragraph', () => {
+  open(docx('<w:p/>' + body));
+  expect(asFormatGesture(container, () => surface.toggleList('bullet'))).toBe(true);
+  key('ArrowLeft');
+  key('Enter');
+  surface.flushPendingInput();
+  const paragraphs = xml().split('</w:p>');
+  expect(surface.session.paragraphIds()).toHaveLength(4101);
+  expect(paragraphs[0]).not.toContain('<w:numPr>');
+  expect(paragraphs[1]).toContain('<w:numPr>');
+}, 20_000);
+
+test('typing after two canceled gestures clears Redo before the next key', () => {
+  open();
+  key('b');
+  key('i');
+  surface.undo();
+  surface.undo();
+  surface.enqueueType('N');
+  surface.redo();
+  surface.flushPendingInput();
+  expect(surface.session.bodyText()).toBe('N');
+  expect(surface.state().canRedo).toBe(false);
+  expect(xml()).not.toMatch(/<w:[bi]\b/);
+}, 20_000);
+
+test('repeated indents use the pending list level on every page', () => {
+  open();
+  asFormatGesture(container, () => surface.toggleList('bullet'));
+  asFormatGesture(container, () => surface.adjustIndent('increase'));
+  asFormatGesture(container, () => surface.adjustIndent('increase'));
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  expect(xml().match(/<w:ilvl w:val="2"\/>/g)?.length).toBe(4100);
+  surface.undo();
+  expect(xml().match(/<w:ilvl w:val="1"\/>/g)?.length).toBe(4100);
+}, 20_000);
+
+test('decreasing a pending indent uses the new indent on every page', () => {
+  open();
+  asFormatGesture(container, () => surface.adjustIndent('increase'));
+  asFormatGesture(container, () => surface.adjustIndent('decrease'));
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  expect(xml().match(/<w:ind w:left="0"\/>/g)?.length).toBe(4100);
+}, 20_000);
+
+test('a change listener that throws during repaint cannot drop the next gesture', () => {
+  let changes = 0;
+  let armed = false;
+  open(bytes, undefined, () => {
+    if (armed && revision() === 1 && ++changes === 2) throw new Error('test change listener');
+  });
+  key('b');
+  key('i');
+  key('ArrowLeft');
+  surface.enqueueType('New ');
+  armed = true;
+  expect(() => surface.flushPendingInput()).toThrow('test change listener');
+  surface.flushPendingInput();
+  expect(revision()).toBe(3);
+  expect(surface.session.bodyText().startsWith('New Paragraph 0')).toBe(true);
+  expect(xml().split('</w:p>').at(-2)).toContain('<w:i');
 }, 20_000);

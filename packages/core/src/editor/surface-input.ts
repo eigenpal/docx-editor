@@ -144,7 +144,7 @@ export function keyMayEdit(event: KeyboardEvent): boolean {
 export function createKeyDownHandler(
   surface: PaginatedSurface,
   hooks: {
-    readonly pendingBreak?: (command: BreakCommand) => boolean;
+    readonly pendingBreak?: (command: BreakCommand, fromKey?: boolean) => boolean;
     /**
      * Ctrl/Cmd+K — Insert Hyperlink. The keymap does not know what a link dialog
      * looks like, so it reports the request and the host's chrome answers it; a host with
@@ -404,7 +404,7 @@ export function createKeyDownHandler(
         : event.shiftKey
           ? 'insertLineBreak'
           : 'splitParagraph';
-      if (!hooks.pendingBreak?.(command)) insertBreak(surface, command, true);
+      if (!hooks.pendingBreak?.(command, true)) insertBreak(surface, command, true);
       event.preventDefault();
       return;
     }
@@ -638,7 +638,7 @@ function dataTransferText(event: InputEvent): string | null {
 export function createBeforeInputHandler(
   surface: PaginatedSurface,
   hooks: {
-    readonly pendingBreak?: (command: BreakCommand) => boolean;
+    readonly pendingBreak?: (command: BreakCommand, fromKey?: boolean) => boolean;
     readonly isComposing: () => boolean;
     readonly insertPlainText: (text: string) => void;
     /**

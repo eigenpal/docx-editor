@@ -1,5 +1,7 @@
 // Select All addresses the whole w:body (CT_Body, ECMA-376 Part 1 §17.2.2).
 // The native range can only cover pages that have been published and built.
+import { documentOrder } from '../layout/document-order.ts';
+import type { createFormatBatch } from './surface-format-batch.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import {
   caretAt,
@@ -81,9 +83,30 @@ export function createBodySelection(host: BodySelectionHost) {
     };
   }
 
-  function selectAll() {
+  function entireRange(layout: SemanticLayout, ids: readonly string[]): SemanticSelection | null {
+    const first = ids[0],
+      last = ids.at(-1);
+    return first && last
+      ? {
+          anchor: { paragraphId: first, offset: 0 },
+          head: { paragraphId: last, offset: paragraphTextFromLayout(layout, last).length },
+        }
+      : null;
+  }
+
+  function selectAll(batch: ReturnType<typeof createFormatBatch>) {
+    // An intervening replacement may still have provisional paragraph ids.
+    // Select the displayed text now. Find its live endpoints again after
+    // publication, even when the previous model selection was also Select All.
+    if (
+      batch.moveInput(
+        (layout) => entireRange(layout, documentOrder(layout)),
+        () => selectAll(batch)
+      )
+    )
+      return;
+    if (!batch.canMove()) host.flush();
     if (host.limit() !== null && !host.shared && host.directBody()) {
-      host.flush();
       const whole = wholeBodyRemoval(session.part());
       if (whole) {
         opening = { anchor: { paragraphId: whole.first.id, offset: 0 }, head: whole.end };
@@ -92,14 +115,8 @@ export function createBodySelection(host: BodySelectionHost) {
       }
     }
     host.complete();
-    const ids = host.order();
-    const first = ids[0],
-      last = ids.at(-1);
-    if (first && last)
-      host.select({
-        anchor: { paragraphId: first, offset: 0 },
-        head: { paragraphId: last, offset: paragraphTextFromLayout(host.layout(), last).length },
-      });
+    const range = entireRange(host.layout(), host.order());
+    if (range) host.select(range);
   }
 
   function wholeCopy(layout: LayoutSession): CopyFlavourInput | null {
@@ -317,7 +334,10 @@ export function createBodySelection(host: BodySelectionHost) {
     selectAll,
     remove,
     cutSource,
-    openingCopy: (layout: LayoutSession) => (pending() ? wholeCopy(layout) : null),
+    // Full-body Cut uses model endpoints. Copy the very same paragraphs
+    // while changed page breaks are still propagating through the body.
+    openingCopy: (layout: LayoutSession, updating: boolean) =>
+      pending() || updating ? wholeCopy(layout) : null,
     formattedCopy,
     rememberCopy,
     sameCopy,

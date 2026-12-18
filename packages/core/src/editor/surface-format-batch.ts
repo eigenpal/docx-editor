@@ -1,6 +1,14 @@
+import type { ListKind } from './surface-list-switch.ts';
+import { insertBreak } from './content-control-keys.ts';
+import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { markerHolding } from '../layout/line-segments.ts';
+import { paragraphTextFromLayout } from '../layout/semantic-interaction.ts';
+import { errorOf, throwFirst, type ThrownError } from './surface-commit-state.ts';
+import { registerPendingInput } from '../binding/session-input-order.ts';
 import { paragraphHasNoDrawing } from '../layout/drawing-paragraph-change.ts';
 import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
 import {
+  joinPreviewPages,
   leadingParagraphCount,
   previewRunPages,
   trailingPart,
@@ -13,6 +21,7 @@ import {
   previewInput,
   type Input,
   type InputCommand,
+  type BreakCommand,
   type FollowUp,
 } from './surface-format-input.ts';
 export type { BreakCommand } from './surface-format-input.ts';
@@ -41,11 +50,13 @@ import { createBodyFormatDraft } from '../store/store/body-format-draft.ts';
 import { wholeBodyRemoval } from '../store/store/whole-body-removal.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
 import { selectionsEqual } from './dom-selection.ts';
-import type { HostTimers } from './host-realm.ts';
+import { hostWindowOf } from './host-realm.ts';
+import { queueTask } from './sliced-steps.ts';
 
 export interface RangeFormat {
   readonly ids: readonly string[];
   readonly numbering?: boolean;
+  listResult?(): ListKind | null;
   readonly clearsFormatting?: boolean;
   readonly properties?: SurfaceProperty | readonly SurfaceProperty[];
   /** A half-open interval of paragraph positions in the original selection. */
@@ -55,9 +66,8 @@ export interface RangeFormat {
 
 interface Host {
   readonly session: TreeDocxSessionView;
-  readonly timers: HostTimers;
   now(): number;
-  surface(): object;
+  surface(): HTMLElement;
   eligible(): boolean;
   visible(): ReadonlySet<number> | undefined;
   opening(): boolean;
@@ -71,6 +81,7 @@ interface Host {
   paint(): void;
   replace(text: string): void;
   undo(): void;
+  stale(): void;
   busy(active: boolean): void;
 }
 
@@ -130,6 +141,7 @@ const CHUNK = 128;
 interface AppliedMarks {
   readonly range: SemanticSelection;
   readonly properties: readonly SurfaceProperty[];
+  readonly list?: ListKind | null;
 }
 
 interface Job extends AppliedMarks {
@@ -174,12 +186,34 @@ function* warmDocument(part: OoxmlPart, host: Host, numbering?: boolean) {
 export function createFormatBatch(host: Host) {
   const { session } = host;
   const captures = createFormatCaptures(host.surface(), flush);
+  const writes = registerPendingInput(session, flush);
   const jobs: Job[] = [];
   const undone: Job[] = [];
   let revision = -1;
-  let timer: ReturnType<HostTimers['setTimeout']> | undefined;
+  let scheduled: (() => void) | undefined;
+  let afterInput: (() => void) | undefined;
   let driving = false;
   let input: Input | undefined;
+  const pending = () => jobs.length > 0 || !!input;
+  let inputMode = currentFieldResultsMode();
+  // A listener can throw after a successful transaction. The next accepted
+  // press must still run against that revision. Report the first listener
+  // error to the caller after draining the queue, like buffered typing.
+  let held: ThrownError | undefined;
+  function deliver(run: () => void) {
+    const before = session.packageRevision();
+    const error = errorOf(run);
+    if (!error) return;
+    if (session.packageRevision() === before) throw error.value;
+    hold(error);
+  }
+  function hold(error: ThrownError) {
+    if (!held) held = error;
+    else
+      queueMicrotask(() => {
+        throw error.value;
+      });
+  }
   const earlierInput: Input[] = [];
   const redoInputs: Input[] = [];
   let redoSelection: SemanticSelection | undefined;
@@ -195,7 +229,7 @@ export function createFormatBatch(host: Host) {
     const undo = pendingUndo;
     pendingUndo = undefined;
     captures.follow(undefined);
-    if (changed) host.undo();
+    if (changed) deliver(host.undo);
     captures.capture(undo);
   }
   // A move changes the selection but preserves redo. An earlier, still
@@ -227,6 +261,12 @@ export function createFormatBatch(host: Host) {
   let visiblePrefix: (Prefix & { pages: SemanticLayout['pages'] }) | undefined;
   // Until pagination reaches the last paragraph the old tail cannot
   // answer a toggle over the whole body. Keep just the applied marks.
+  function list() {
+    const current = displayedJob() ?? visiblePrefix?.marks;
+    return current && !input && selectionsEqual(current.range, host.selection())
+      ? current.list
+      : undefined;
+  }
   function properties() {
     const job = displayedJob();
     if (job) return sameSelection(job) ? job.properties : null;
@@ -291,6 +331,8 @@ export function createFormatBatch(host: Host) {
 
   function order() {
     if (!selectingDuringOpen()) return null;
+    const job = jobs.at(-1);
+    if (job && sameSelection(job)) return job.plan.ids;
     const part = session.part();
     // Exactly the order of the body list walk. A w:vMerge continuation
     // (CT_VMerge, §17.4.84) contributes no visible paragraph.
@@ -311,7 +353,7 @@ export function createFormatBatch(host: Host) {
     pages: SemanticLayout['pages'],
     layout = host.layout()
   ): SemanticLayout {
-    return { ...layout, pages: [...pages, ...layout.pages.slice(pages.length)] };
+    return { ...layout, pages: joinPreviewPages(layout, pages).pages };
   }
   let shown: { job: Job; layout: SemanticLayout; result: SemanticLayout } | undefined;
   function display(job: Job, layout = host.layout()): SemanticLayout {
@@ -328,36 +370,47 @@ export function createFormatBatch(host: Host) {
     return result;
   }
 
-  function stopTimer() {
-    if (timer !== undefined) host.timers.clearTimeout(timer);
-    timer = undefined;
+  function setBusy(active: boolean) {
+    host.busy(active);
+    if (!active && afterInput) {
+      const wake = afterInput;
+      afterInput = undefined;
+      wake();
+    }
   }
 
   function cancel(error: unknown = new Error('format-canceled')) {
     captures.cancel(error);
     pendingUndo = undefined;
-    stopTimer();
+    scheduled = undefined;
     shown = undefined;
     jobs.length = 0;
     input = undefined;
     earlierInput.length = 0;
     clearRedo();
-    host.busy(false);
+    setBusy(false);
   }
 
   function schedule() {
-    if (timer !== undefined || !jobs.length || host.opening()) return;
-    timer = host.timers.setTimeout(() => {
-      timer = undefined;
+    if (scheduled || !pending() || host.opening()) return;
+    const run = () => {
+      if (scheduled !== run) return;
+      scheduled = undefined;
       drive(host.now() + SLICE_MS);
-    }, 0);
+    };
+    scheduled = run;
+    queueTask(run, hostWindowOf(host.surface()));
   }
 
   function refresh() {
     captures.follow(pendingUndo ?? input ?? jobs.at(-1));
-    host.busy(!!jobs.length);
-    host.paint();
+    setBusy(pending());
     schedule();
+    // Refreshing the preview between two publications may also run the
+    // change listener. Its failure cannot invalidate the remaining edits.
+    if (!driving) return host.paint();
+    const error = errorOf(host.paint);
+    if (error) hold(error);
   }
 
   function* prepare(job: Job) {
@@ -389,69 +442,76 @@ export function createFormatBatch(host: Host) {
     if (ok) yield* warmDocument(draft.part(), host, plan.numbering);
     jobs.shift();
     captures.follow(pendingUndo ?? input ?? jobs.at(-1));
-    host.busy(!!jobs.length);
+    setBusy(pending());
     if (ok) {
       remember(session.currentPackage(), host.layout());
       interim = {
         part: draft.part(),
         display: display(job),
         ids: job.prefixIds,
-        marks: { range: job.range, properties: job.properties },
+        marks: { range: job.range, properties: job.properties, list: job.list },
       };
       try {
-        draft.publish(plan.commit);
+        deliver(() => draft.publish(plan.commit));
       } finally {
         interim = undefined;
       }
       if (session.part() === draft.part())
         remember(session.currentPackage(), display(job), {
           ids: job.prefixIds,
-          marks: { range: job.range, properties: job.properties },
+          marks: { range: job.range, properties: job.properties, list: job.list },
         });
-    } else plan.commit(plan.ops(0, plan.ids.length, before));
+    } else deliver(() => plan.commit(plan.ops(0, plan.ids.length, before)));
     finishCapture(job, session.part() !== before);
     revision = session.packageRevision();
     if (redoBase) redoBase = session.currentPackage();
     if (jobs.length || session.part() === before) refresh();
     if (!jobs.length) shown = undefined;
-    if (!jobs.length && input) {
-      const pending = [...earlierInput, input];
-      input = undefined;
-      earlierInput.length = 0;
-      captures.follow(pendingUndo);
-      for (const step of pending) {
-        const before = session.packageRevision();
-        replay(step);
-        if (step === pending.at(-1)) finishCapture(step, session.packageRevision() !== before);
-        else captures.capture(step);
-      }
-      if (redoInputs.length) {
-        // A split or a paste mints real ids only in the live part.
-        redoSelection = host.selection();
-        redoBase = session.currentPackage();
-      }
+    if (!jobs.length) inputMode = job.mode;
+  }
+
+  // Publication and each following edit can each take a frame. Check
+  // the deadline between them, including when a split precedes typing.
+  function replayNext() {
+    const step = earlierInput.shift() ?? input!;
+    if (step === input) input = undefined;
+    captures.follow(pendingUndo ?? input);
+    setBusy(pending());
+    const before = session.packageRevision();
+    deliver(() => replay(step));
+    finishCapture(step, session.packageRevision() !== before);
+    revision = session.packageRevision();
+    if (!input && redoInputs.length) {
+      // A split or a paste mints real ids only in the live part.
+      redoSelection = host.selection();
+      redoBase = session.currentPackage();
     }
   }
 
   function drive(deadline: number) {
-    if (driving || !jobs.length) return;
-    stopTimer();
+    if (driving || !pending()) return;
+    scheduled = undefined;
     driving = true;
     try {
       do {
         if (session.packageRevision() !== revision) {
           cancel();
+          host.stale();
           host.paint();
           return;
         }
-        const job = jobs[0]!;
+        const job = jobs[0];
+        if (!job) {
+          withFieldResultsMode(inputMode, replayNext);
+          continue;
+        }
         const work = (job.work ??= prepare(job));
         withFieldResultsMode(job.mode, () => {
           do {
             if (work.next().done) return;
           } while (host.now() < deadline);
         });
-      } while (jobs.length && host.now() < deadline);
+      } while (pending() && host.now() < deadline);
       schedule();
     } catch (error) {
       cancel(error);
@@ -459,6 +519,11 @@ export function createFormatBatch(host: Host) {
       throw error;
     } finally {
       driving = false;
+      if (!pending() && held) {
+        const first = held;
+        held = undefined;
+        throwFirst(first, undefined);
+      }
     }
   }
 
@@ -512,6 +577,7 @@ export function createFormatBatch(host: Host) {
       plan.ids.length < 4096 ||
       gesture !== host.surface() ||
       driving ||
+      !writes.exclusive() ||
       !host.eligible() ||
       readDocumentProtection(session.settingsRoot()).enforced
     )
@@ -547,6 +613,7 @@ export function createFormatBatch(host: Host) {
       prefixIds: plan.ids.slice(0, leading.end),
       pages,
       properties: applied,
+      list: plan.listResult ? plan.listResult() : plan.clearsFormatting ? undefined : list(),
       mode: currentFieldResultsMode(),
     });
     refresh();
@@ -590,7 +657,7 @@ export function createFormatBatch(host: Host) {
     return true;
   }
   function flush() {
-    if (!jobs.length || driving) return;
+    if (!pending() || driving) return;
     if (host.opening()) host.completeOpening();
     drive(Infinity);
   }
@@ -598,6 +665,26 @@ export function createFormatBatch(host: Host) {
   return {
     start,
     replace,
+    breakInput(surface: PaginatedSurface, command: BreakCommand, fromKey = false) {
+      if (!pending() || driving) return false;
+      if (fromKey && command === 'splitParagraph') {
+        const { head, anchor } = input?.caret ?? host.selection();
+        if (head.offset === 0 && head.paragraphId === anchor.paragraphId && anchor.offset === 0) {
+          const job = jobs.at(-1);
+          const layout = input?.layout ?? (job ? display(job) : host.layout());
+          // Enter on an empty list item changes the list. A paragraph
+          // split cannot preview that change. Let the usual handler run.
+          if (
+            (markerHolding(layout, head.paragraphId) || job?.list) &&
+            !paragraphTextFromLayout(layout, head.paragraphId).length
+          ) {
+            flush();
+            return false;
+          }
+        }
+      }
+      return replace('', { command, replay: () => insertBreak(surface, command, fromKey) });
+    },
     follow(command: InputCommand, replay: () => void) {
       if (
         (command === 'deleteBackward' || command === 'deleteForward') &&
@@ -609,9 +696,13 @@ export function createFormatBatch(host: Host) {
     paste(text: string, html: string | null, replay: () => void) {
       return gesture === host.surface() && replace('', { command: 'paste', text, html, replay });
     },
-    pending: () => jobs.length > 0,
-    canUndo: () => !!displayedJob(),
-    canRedo: () => (pendingUndo || canRedo() ? true : jobs.length ? false : undefined),
+    pending,
+    afterInput(run: () => void) {
+      if (pending()) afterInput = run;
+      else run();
+    },
+    canUndo: () => !!displayedJob() || !!displayedInput(),
+    canRedo: () => (pendingUndo || canRedo() ? true : pending() ? false : undefined),
     beforeCommit() {
       if (!driving) {
         flush();
@@ -651,6 +742,14 @@ export function createFormatBatch(host: Host) {
       }
     },
     properties,
+    list,
+    reflowing: () => pending() || !!visiblePrefix,
+    // Pending whole-body properties overlay the published formatting
+    // answer. Only a smaller, moved selection needs the preview spans.
+    localLayout() {
+      const job = displayedJob();
+      return job && !input && localRange(job) ? display(job) : undefined;
+    },
     range(format?: 'run') {
       const job = jobs.at(-1);
       if (!job && selectingDuringOpen() && order()!.length >= 4096) {
@@ -669,9 +768,13 @@ export function createFormatBatch(host: Host) {
       if (history.length) restoring = revision;
     },
     flush,
-    cancel,
+    dispose() {
+      writes.dispose();
+      cancel();
+    },
     history(direction: 'undo' | 'redo') {
       if (driving) return false;
+      if (!jobs.length && input) flush();
       if (pendingUndo) {
         if (direction === 'redo' && !captures.requested(pendingUndo)) {
           pendingUndo = undefined;
@@ -693,7 +796,7 @@ export function createFormatBatch(host: Host) {
           input = earlierInput.pop();
         } else {
           undone.push(jobs.pop()!);
-          if (!jobs.length) stopTimer();
+          if (!jobs.length) scheduled = undefined;
         }
       } else if (direction === 'redo' && canRedo()) {
         revision = session.packageRevision();

@@ -49,6 +49,8 @@ export interface DeferredLayoutHost {
    * Its later pages do not exist yet, so a pass defers however few of them there are.
    */
   partial?(): boolean;
+  /** A later queued edit supersedes a prepared pass. Resume only the latest. */
+  afterInput?(run: () => void): void;
   /** The model revision now; a finished pass for an older one is not published. */
   revision(): number;
   /** Publish a finished layout of the current revision. */
@@ -202,7 +204,13 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
           wrapUp: undefined,
           settled: false,
         });
-        afterPaint(drive, host.view?.());
+        const current = paused;
+        const resume = () =>
+          afterPaint(() => {
+            if (paused === current) drive();
+          }, host.view?.());
+        if (host.afterInput) host.afterInput(resume);
+        else resume();
         return { ...initial, revision };
       }
       // A large command such as Replace All already spent part of this frame

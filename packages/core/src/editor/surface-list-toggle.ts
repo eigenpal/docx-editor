@@ -99,14 +99,32 @@ export function toggleListOverTarget(
   touched: readonly string[],
   kind: ListKind,
   commit: (ops: readonly TreeDocOp[]) => boolean,
-  stage?: (plan: RangeFormat) => boolean
+  stage?: (plan: RangeFormat) => boolean,
+  prior?: ListKind | null
 ): boolean {
   let target: ListTarget | null | undefined;
   const build = (start: number, end: number) => {
-    if (target === undefined) target = listTarget(deps, touched, kind);
+    // An earlier toggle already decided the kind for this entire
+    // selection. Offscreen markers may still show the preceding list.
+    if (target === undefined) {
+      if (prior === kind) target = 'off';
+      else if (prior === null) {
+        const stock = deps.listSwitch.ensureListDefinition(kind);
+        target = stock === null ? null : { stock };
+      } else target = listTarget(deps, touched, kind);
+    }
     return target ? (listToggleOps(deps, touched.slice(start, end), kind, target) ?? []) : [];
   };
-  if (stage?.({ ids: touched, ops: build, commit, numbering: true })) return true;
+  if (
+    stage?.({
+      ids: touched,
+      ops: build,
+      commit,
+      numbering: true,
+      listResult: () => (target === 'off' ? null : kind),
+    })
+  )
+    return true;
   if (target === null) return false;
   const ops = listToggleOps(deps, touched, kind, target);
   return ops !== null && commit(ops);

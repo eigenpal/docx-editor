@@ -763,7 +763,7 @@ export function mountPaginatedSurface(
       options.onChange?.(currentState());
       return;
     }
-    if (formatBatch.history(direction)) return;
+    if (!typeBuffer.pending() && formatBatch.history(direction)) return;
     // Batched typing becomes its own undo step BEFORE the rewind: undo removes it first.
     const step = () => moveDocumentHistory(direction);
     finishThenThrowHeld(
@@ -1175,6 +1175,12 @@ export function mountPaginatedSurface(
   let stopOpening = (): void => undefined;
   // The pages after the screen finish after the commit; see `surface-deferred-layout.ts`.
   const stablePositions = createStablePositions(session);
+  function updatePendingLayout() {
+    container.toggleAttribute(
+      'data-docx-layout-pending',
+      deferredLayout.pending() || formatBatch.pending() || openingBlockLimit !== null
+    );
+  }
   const deferredLayout = createDeferredLayout({
     now,
     view: () => hostWindowOf(pagesLayer),
@@ -1186,15 +1192,12 @@ export function mountPaginatedSurface(
     },
     current: () => currentLayout,
     partial: () => openingBlockLimit !== null,
+    afterInput: (run) => formatBatch.afterInput(run),
     revision: () => session.packageRevision(),
     publish: (layout) => fieldScope.wrap(() => publishLayout(layout))(),
     snapshot: () => snapshotLayoutSession(layoutSession),
     // Marks the container while later pages still show the previous layout.
-    pendingChanged: (pending) =>
-      container.toggleAttribute(
-        'data-docx-layout-pending',
-        pending || formatBatch.pending() || openingBlockLimit !== null
-      ),
+    pendingChanged: updatePendingLayout,
     passTimed: (ms) => options.onTiming?.('layout', ms),
   });
   let openingBlockLimit: number | null = runtimeOptions.progressiveOpen
@@ -1267,7 +1270,6 @@ export function mountPaginatedSurface(
   const timers = hostTimers(() => pagesLayer);
   const formatBatch = createFormatBatch({
     session,
-    timers,
     now,
     styleCascade,
     surface: () => container,
@@ -1300,13 +1302,10 @@ export function mountPaginatedSurface(
           authorFilter: revisionFilter(),
         })
       ),
-    busy: (active) =>
-      container.toggleAttribute(
-        'data-docx-layout-pending',
-        active || deferredLayout.pending() || openingBlockLimit !== null
-      ),
+    busy: updatePendingLayout,
     replace: (text) => surface.type(text),
     undo: () => stepHistory('undo'),
+    stale: () => publishRefusal(STALE_CARET_REFUSAL),
     paint() {
       selectionSync.noteModelMoved();
       render(false);
@@ -1316,7 +1315,6 @@ export function mountPaginatedSurface(
 
   const format = createSurfaceFormat({
     stage: formatBatch.start,
-    // Any run format meets the same protection; Bold stands for all of them.
     runFormatRefusal: () => {
       const bold = { type: 'toggleMark', mark: 'bold' } as const;
       return (
@@ -1337,7 +1335,7 @@ export function mountPaginatedSurface(
     },
     storyScope,
     paragraphOrder: () => formatBatch.order() ?? paragraphOrder(),
-    layout: () => formatBatch.preview()?.layout ?? editingLayout(),
+    layout: () => formatBatch.localLayout() ?? editingLayout(),
     // Formatting reads the paragraph where the caret SHOWS; see `hidden-mark-joins.ts`.
     selection: () => hiddenMarks.shownSelection(selection),
     displayMode: () => revisionDisplayMode(),
@@ -1395,7 +1393,7 @@ export function mountPaginatedSurface(
     () => session.numberingRoot()
   );
   const structure = createSurfaceStructure({
-    stage: formatBatch.start,
+    batch: formatBatch,
     session: gatedSession,
     storyScope,
     headerFooterSectionIndex: () => hfScope?.getActive()?.sectionIndex,
@@ -4385,7 +4383,8 @@ export function mountPaginatedSurface(
     flushPendingInputAndLayout,
     orderedRange,
     replacementRange: modelRange,
-    openingCopy: () => (showFieldCodes ? null : bodySelection.openingCopy(layoutSession)),
+    openingCopy: () =>
+      showFieldCodes ? null : bodySelection.openingCopy(layoutSession, deferredLayout.pending()),
     pendingPaste: formatBatch.paste,
     restoreWholeCut(text, html) {
       flushPendingInputAndLayout();
@@ -4934,7 +4933,7 @@ export function mountPaginatedSurface(
       applyEditableChrome();
     },
 
-    selectAll: bodySelection.selectAll,
+    selectAll: () => bodySelection.selectAll(formatBatch),
 
     hyperlinks,
     equations,
@@ -5636,7 +5635,7 @@ export function mountPaginatedSurface(
     destroy() {
       if (destroyed) return;
       formatBatch.flush();
-      formatBatch.cancel();
+      formatBatch.dispose();
       destroyed = true;
       proofing?.destroy();
       formatPainter.dropWaitingPaint();
@@ -5893,8 +5892,8 @@ export function mountPaginatedSurface(
     notify: options.onInputRefusal,
   };
   const tableKeyRefusal = createTableKeyRefusalFeedback(container, tableRefusal);
-  const pendingBreak = (command: BreakCommand) =>
-    formatBatch.follow(command, () => surface[command]());
+  const pendingBreak = (command: BreakCommand, fromKey?: boolean) =>
+    formatBatch.breakInput(surface, command, fromKey);
   const dispatchKeyDown = createKeyDownHandler(surface, {
     ...options,
     pendingBreak,

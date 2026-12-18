@@ -1,3 +1,4 @@
+import { orderSessionInput } from './session-input-order.ts';
 import { hasRevisionSite } from '../store/store/tree-op-revisions.ts';
 import { shareUndoHistoryPosition } from '../store/store/undo-history-position.ts';
 import { replaceWholePackage } from '../store/store/tree-package-replace.ts';
@@ -1264,6 +1265,7 @@ export function openSession<Extension extends object>(
       applyPackageUpdate: (pkg) => applyPackageUpdate(packageStore, pkg),
     },
   };
+  orderSessionInput(result.session);
   shareUndoHistoryPosition(result.session, packageStore);
   return result;
 }
