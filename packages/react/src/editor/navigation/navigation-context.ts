@@ -10,6 +10,7 @@ import type { UseDocumentOutlineResult } from './useDocumentOutline';
 import type { UseDocumentSearchResult } from './useDocumentSearch';
 
 export interface NavigationContextValue {
+  readonly paneId: string;
   readonly pane: UseNavigationPaneResult;
   readonly outline: UseDocumentOutlineResult;
   readonly search: UseDocumentSearchResult;

@@ -140,7 +140,7 @@ export function NavigationTab({
   style,
   children,
 }: NavigationTabProps): ReactElement {
-  const { pane, t, goToShortcut } = useNavigationContext('Tab');
+  const { paneId, pane, t, goToShortcut } = useNavigationContext('Tab');
   const shortcut = usePlatformShortcut();
   const apple = useApplePlatform();
   const selected = pane.tab === value;
@@ -153,9 +153,10 @@ export function NavigationTab({
     <button
       type="button"
       role="tab"
-      id={`docx-nav-tab-${value}`}
+      data-docx-nav-tab={value}
+      id={`${paneId}-tab-${value}`}
       aria-selected={selected}
-      aria-controls={`docx-nav-panel-${value}`}
+      aria-controls={`${paneId}-panel-${value}`}
       tabIndex={selected ? 0 : -1}
       className={cx('docx-nav__tab', selected && 'docx-nav__tab--selected', className)}
       style={style}
@@ -243,7 +244,7 @@ function SearchBox({
  * @public
  */
 export function NavigationHeadings({ className, style }: NavigationPartProps): ReactElement {
-  const { pane, outline, intents, t } = useNavigationContext('Headings');
+  const { paneId, pane, outline, intents, t } = useNavigationContext('Headings');
   const [filter, setFilter] = useState('');
   // "This document has no headings" is a claim about the document; while there is none
   // (loading, parse failure, detached) the panel shows neither the claim nor the list.
@@ -262,8 +263,9 @@ export function NavigationHeadings({ className, style }: NavigationPartProps): R
       className={cx('docx-nav__panel', className)}
       style={style}
       role="tabpanel"
-      id="docx-nav-panel-headings"
-      aria-labelledby="docx-nav-tab-headings"
+      data-docx-nav-panel="headings"
+      id={`${paneId}-panel-headings`}
+      aria-labelledby={`${paneId}-tab-headings`}
       hidden={hidden}
     >
       <SearchBox
@@ -348,7 +350,7 @@ function ResultRow({
  * @public
  */
 export function NavigationFind({ className, style }: NavigationPartProps): ReactElement {
-  const { pane, search, intents, t } = useNavigationContext('Find');
+  const { paneId, pane, search, intents, t } = useNavigationContext('Find');
   const hidden = pane.tab !== 'find';
   const hasQuery = search.query.trim().length > 0;
   const autoFocus = pane.open && !hidden;
@@ -373,8 +375,9 @@ export function NavigationFind({ className, style }: NavigationPartProps): React
       className={cx('docx-nav__panel', className)}
       style={style}
       role="tabpanel"
-      id="docx-nav-panel-find"
-      aria-labelledby="docx-nav-tab-find"
+      data-docx-nav-panel="find"
+      id={`${paneId}-panel-find`}
+      aria-labelledby={`${paneId}-tab-find`}
       hidden={hidden}
     >
       <SearchBox

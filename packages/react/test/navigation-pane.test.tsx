@@ -205,6 +205,31 @@ describe('DocxEditor.Navigation', () => {
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('false');
   });
 
+  test('each tab labels only its own panel when two editors share a page', () => {
+    const { container } = render(
+      <>
+        <DocxEditorRoot>
+          <DocxEditorNavigation />
+        </DocxEditorRoot>
+        <DocxEditorRoot>
+          <DocxEditorNavigation />
+        </DocxEditorRoot>
+      </>
+    );
+    const panes = [...container.querySelectorAll('.docx-nav')];
+    expect(panes).toHaveLength(2);
+    for (const pane of panes) {
+      const tabs = [...pane.querySelectorAll<HTMLElement>('[role="tab"]')];
+      expect(tabs).toHaveLength(3);
+      for (const tab of tabs) {
+        const panel = document.getElementById(tab.getAttribute('aria-controls')!);
+        expect(pane.contains(panel)).toBe(true);
+        expect(panel!.getAttribute('aria-labelledby')).toBe(tab.id);
+        expect(document.getElementById(tab.id)).toBe(tab);
+      }
+    }
+  });
+
   test('stays mounted and inert when closed, so a typed query survives a reopen', () => {
     const { container } = render(
       <DocxEditorRoot>
@@ -215,7 +240,7 @@ describe('DocxEditor.Navigation', () => {
     // Present in the DOM (state survives) but out of the tab order and hit testing.
     expect(shell).not.toBeNull();
     expect(shell!.hasAttribute('inert')).toBe(true);
-    expect(container.querySelector('#docx-nav-panel-find')).not.toBeNull();
+    expect(container.querySelector('[data-docx-nav-panel="find"]')).not.toBeNull();
   });
 
   test('publishes no shift while it is closed', () => {
@@ -250,9 +275,9 @@ describe('DocxEditor.Navigation', () => {
     );
     expect(container.querySelector('.docx-nav')).not.toBeNull();
     expect(container.querySelector('.docx-nav')?.getAttribute('data-open')).toBe('false');
-    expect(container.querySelector('#docx-nav-tab-find')?.getAttribute('aria-selected')).toBe(
-      'true'
-    );
+    expect(
+      container.querySelector('[data-docx-nav-tab="find"]')?.getAttribute('aria-selected')
+    ).toBe('true');
     (container.querySelector('.docx-nav__toggle') as HTMLButtonElement).click();
     expect(seen).toEqual([true]);
     expect(container.querySelector('.docx-nav')?.getAttribute('data-open')).toBe('false');
@@ -270,7 +295,7 @@ describe('DocxEditor.Navigation', () => {
       </DocxEditorRoot>
     );
     expect(document.activeElement).toBe(
-      container.querySelector('#docx-nav-panel-find .docx-nav__search-input')
+      container.querySelector('[data-docx-nav-panel="find"] .docx-nav__search-input')
     );
   });
 
@@ -280,10 +305,10 @@ describe('DocxEditor.Navigation', () => {
         <DocxEditorNavigation defaultOpen />
       </DocxEditorRoot>
     );
-    const input = container.querySelector('#docx-nav-panel-find .docx-nav__search-input');
+    const input = container.querySelector('[data-docx-nav-panel="find"] .docx-nav__search-input');
     expect(document.activeElement).not.toBe(input);
     act(() => {
-      fireEvent.click(container.querySelector('#docx-nav-tab-find')!);
+      fireEvent.click(container.querySelector('[data-docx-nav-tab="find"]')!);
     });
     expect(document.activeElement).toBe(input);
   });

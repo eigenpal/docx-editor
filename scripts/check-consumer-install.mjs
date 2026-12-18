@@ -477,6 +477,44 @@ export const POST = telemetryRoute({ forward: async (events) => { validateTeleme
   }
   console.log('Fresh React consumer install/build passed (CSS compiled and scoped).');
 
+  // The supported React 18 line drops inert={true} from the HTML. Check the
+  // actual server output before hydration, where client effects cannot help.
+  const react18Dir = mkdtempSync(path.join(tempRoot, 'react-18-'));
+  const reactPacks = tarballs.filter((file) =>
+    /^docx-editor\.dev-(core|i18n|react)-\d/.test(path.basename(file))
+  );
+  if (reactPacks.length !== 3) throw new Error('Missing React peer test packages');
+  writeFileSync(path.join(react18Dir, 'package.json'), '{"private":true,"type":"module"}');
+  run(
+    'npm',
+    [
+      'install',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      'react@18.0.0',
+      'react-dom@18.0.0',
+      ...reactPacks,
+    ],
+    { cwd: react18Dir }
+  );
+  run(
+    'node',
+    [
+      '--input-type=module',
+      '--eval',
+      `import { createElement } from 'react';
+      import { renderToString } from 'react-dom/server';
+      import { DocxEditor } from '@docx-editor.dev/react';
+      const html = renderToString(createElement(DocxEditor, { document: 'blank', fonts: [] }));
+      if (!/<aside[^>]*class="docx-nav__panel-shell"[^>]*\\binert[ =>]/.test(html)) {
+        throw new Error('The closed navigation pane must be inert before hydration.');
+      }`,
+    ],
+    { cwd: react18Dir }
+  );
+  console.log('React 18 server rendering passed.');
+
   mkdirSync(path.join(vueAppDir, 'src'), { recursive: true });
   writeFileSync(
     path.join(vueAppDir, 'package.json'),

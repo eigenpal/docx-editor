@@ -194,8 +194,9 @@ export const NavigationGoTo = defineComponent({
           class={cx('docx-nav__panel docx-nav__panel--goto', props.className)}
           style={props.style}
           role="tabpanel"
-          id="docx-nav-panel-goto"
-          aria-labelledby="docx-nav-tab-goto"
+          data-docx-nav-panel="goto"
+          id={`${nav.paneId}-panel-goto`}
+          aria-labelledby={`${nav.paneId}-tab-goto`}
           hidden={nav.pane.tab.value !== 'goto'}
         >
           <div class="docx-nav__searchbox">

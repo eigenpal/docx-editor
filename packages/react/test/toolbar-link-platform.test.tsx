@@ -145,7 +145,7 @@ for (const [server, client, title, keys] of [
     expect(markup).toContain('Go to a bookmark (Ctrl+G)');
     platform(client);
     const container = await hydrateEditor(markup);
-    const tab = container.querySelector('#docx-nav-tab-goto')!;
+    const tab = container.querySelector('[data-docx-nav-tab="goto"]')!;
     expect(tab.getAttribute('title')).toBe(`Go to a bookmark (${title})`);
     expect(tab.getAttribute('aria-keyshortcuts')).toBe(keys);
   });

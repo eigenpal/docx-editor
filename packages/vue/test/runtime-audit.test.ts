@@ -177,13 +177,13 @@ describe('controlled navigation props', () => {
     });
     app.mount(container);
     await flush();
-    const findTab = container.querySelector('#docx-nav-tab-find') as HTMLButtonElement;
+    const findTab = container.querySelector('[data-docx-nav-tab="find"]') as HTMLButtonElement;
     findTab.click();
     await nextTick();
     expect(tab.value).toBe('find');
     expect(findTab.getAttribute('aria-selected')).toBe('true');
     expect(
-      (container.querySelector('#docx-nav-tab-headings') as HTMLButtonElement).getAttribute(
+      (container.querySelector('[data-docx-nav-tab="headings"]') as HTMLButtonElement).getAttribute(
         'aria-selected'
       )
     ).toBe('false');
@@ -211,7 +211,7 @@ describe('controlled navigation props', () => {
     app.mount(container);
     await flush();
     expect(document.activeElement).toBe(
-      container.querySelector('#docx-nav-panel-find .docx-nav__search-input')
+      container.querySelector('[data-docx-nav-panel="find"] .docx-nav__search-input')
     );
     app.unmount();
     container.remove();
@@ -232,9 +232,9 @@ describe('controlled navigation props', () => {
     });
     app.mount(container);
     await flush();
-    const input = container.querySelector('#docx-nav-panel-find .docx-nav__search-input');
+    const input = container.querySelector('[data-docx-nav-panel="find"] .docx-nav__search-input');
     expect(document.activeElement).not.toBe(input);
-    (container.querySelector('#docx-nav-tab-find') as HTMLButtonElement).click();
+    (container.querySelector('[data-docx-nav-tab="find"]') as HTMLButtonElement).click();
     await flush();
     expect(document.activeElement).toBe(input);
     app.unmount();

@@ -88,7 +88,7 @@ function Host({
   );
 }
 
-const FIND_QUERY = '#docx-nav-panel-find .docx-nav__search-input';
+const FIND_QUERY = '[data-docx-nav-panel="find"] .docx-nav__search-input';
 const q = (root: ParentNode, selector: string) => root.querySelector(selector) as HTMLElement;
 const pageText = (root: ParentNode) =>
   [...root.querySelectorAll('[data-paragraph-id]')].map((node) => node.textContent).join('|');

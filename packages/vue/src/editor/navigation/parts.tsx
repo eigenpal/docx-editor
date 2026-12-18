@@ -165,9 +165,10 @@ export const NavigationTab = defineComponent({
         <button
           type="button"
           role="tab"
-          id={`docx-nav-tab-${props.value}`}
+          data-docx-nav-tab={props.value}
+          id={`${nav.paneId}-tab-${props.value}`}
           aria-selected={selected}
-          aria-controls={`docx-nav-panel-${props.value}`}
+          aria-controls={`${nav.paneId}-panel-${props.value}`}
           tabindex={selected ? 0 : -1}
           class={cx('docx-nav__tab', selected && 'docx-nav__tab--selected', props.className)}
           style={props.style}
@@ -268,8 +269,9 @@ export const NavigationHeadings = defineComponent({
           class={cx('docx-nav__panel', props.className)}
           style={props.style}
           role="tabpanel"
-          id="docx-nav-panel-headings"
-          aria-labelledby="docx-nav-tab-headings"
+          data-docx-nav-panel="headings"
+          id={`${nav.paneId}-panel-headings`}
+          aria-labelledby={`${nav.paneId}-tab-headings`}
           hidden={hidden}
         >
           <SearchBox
@@ -393,8 +395,9 @@ export const NavigationFind = defineComponent({
           class={cx('docx-nav__panel', props.className)}
           style={props.style}
           role="tabpanel"
-          id="docx-nav-panel-find"
-          aria-labelledby="docx-nav-tab-find"
+          data-docx-nav-panel="find"
+          id={`${nav.paneId}-panel-find`}
+          aria-labelledby={`${nav.paneId}-tab-find`}
           hidden={hidden}
         >
           <SearchBox

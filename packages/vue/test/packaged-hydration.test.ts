@@ -48,6 +48,18 @@ test('the full editor hydrates blank and saved documents before it opens them', 
     expect(container.querySelectorAll('.docx-paginated-surface')).toHaveLength(2);
     for (const toolbar of toolbars) expect(container.contains(toolbar)).toBe(true);
     expect(container.textContent).toContain('hello world');
+    const panes = [...container.querySelectorAll('.docx-nav')];
+    expect(panes).toHaveLength(2);
+    for (const pane of panes) {
+      const tabs = [...pane.querySelectorAll<HTMLElement>('[role="tab"]')];
+      expect(tabs).toHaveLength(3);
+      for (const tab of tabs) {
+        const panel = document.getElementById(tab.getAttribute('aria-controls')!);
+        expect(pane.contains(panel)).toBe(true);
+        expect(panel!.getAttribute('aria-labelledby')).toBe(tab.id);
+        expect(document.getElementById(tab.id)).toBe(tab);
+      }
+    }
   } finally {
     console.error = originalError;
     app.unmount();
