@@ -25,7 +25,7 @@ function previewFormat(deps: InteractiveFormatDeps, input: Input) {
   const { part, layout, caret } = input;
   const opened = openTreeSessionViewFromPackage({
     ok: true,
-    package: withPart(deps.session.currentPackage(), part),
+    package: withPart(input.resources ?? deps.session.currentPackage(), part),
   });
   if (!opened.ok) return;
   const { session } = opened;

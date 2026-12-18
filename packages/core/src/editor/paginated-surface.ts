@@ -5853,7 +5853,7 @@ export function mountPaginatedSurface(
   registerClipboardCopyReader(
     surface,
     (defer) =>
-      (defer && formatBatch.canCopy() ? bodySelection.formattedCopy(layoutSession, defer) : null) ??
+      bodySelection.formattedCopy(formatBatch, layoutSession, defer) ??
       bodySelection.rememberCopy(copyFlavoursNow(defer))
   );
   registerContentLockPolicy(surface, options.contentLockPolicy);

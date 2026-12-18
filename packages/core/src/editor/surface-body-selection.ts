@@ -12,6 +12,7 @@ import { cellSelectionRects, type CellSelection } from '../layout/semantic-cell-
 import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts';
 import { selectionRectsOnPages } from '../layout/selection-rects.ts';
 import { bodyCopyTextSteps } from '../layout/field-copy-text.ts';
+import { withPart } from '../store/package/ooxml-package.ts';
 import { copyTextReader } from './surface-copy-text.ts';
 import { firstTablePages, planInteriorDeletion, prepareInterior } from './surface-body-interior.ts';
 import { wholeBodyRemoval, wholeBodyReplacement } from '../store/store/whole-body-removal.ts';
@@ -46,6 +47,7 @@ import { selectionsEqual } from './dom-selection.ts';
 import type { HistoryMark } from './surface-history-reveal.ts';
 import { storyParagraphOrder } from './surface-scope.ts';
 import {
+  orderedRangeOf,
   fragmentCoverageOf,
   type RangeDeletionPlan,
   surfaceSelectionMarkRects,
@@ -247,7 +249,30 @@ export function createBodySelection(host: BodySelectionHost) {
 
   // Property edits keep the text and all coverage offsets. The browser
   // needs the plain flavour now. Its HTML must carry the new properties.
-  function formattedCopy(layout: LayoutSession, deferHtml: () => Promise<void>) {
+  function formattedCopy(
+    batch: ReturnType<typeof createFormatBatch>,
+    layout: LayoutSession,
+    deferHtml?: () => Promise<void>
+  ) {
+    const input = batch.formattingInput(false);
+    if (input) {
+      // Only a complete replacement can supply both the w:t characters
+      // (CT_Text, §17.3.3.31) and a self-contained clipboard fragment.
+      const { part, caret, layout: body } = input;
+      if (!canDeferFragmentPreparation(part.root)) return null;
+      const order = documentOrder(body);
+      const { from, to } = orderedRangeOf(body, caret, order);
+      if (from.paragraphId === to.paragraphId && from.offset === to.offset)
+        return { text: '', html: null };
+      return buildCopyFlavours({
+        pkg: withPart(input.resources ?? session.currentPackage(), part),
+        text: copyTextReader(body, true).range(part, from, to, order, false),
+        cellRectangle: false,
+        coverage: fragmentCoverageOf(body, part, from, to, order),
+        deferHtml,
+      });
+    }
+    if (!deferHtml || !batch.canCopy()) return null;
     let source = wholeCopy(layout);
     const near = source ? null : interiorRange();
     const range = host.selection();

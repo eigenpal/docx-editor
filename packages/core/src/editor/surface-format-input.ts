@@ -1,6 +1,7 @@
 import { createBodyFormatDraft } from '../store/store/body-format-draft.ts';
 import { previewRangeDeletion } from '../store/store/range-deletion-preview.ts';
-import { indexPositions } from '../layout/document-order.ts';
+import { orderedRangeOf, planRangeDeletion } from './surface-selection-ops.ts';
+import { documentOrder, indexPositions } from '../layout/document-order.ts';
 import type { RangeFormat } from './surface-format-batch.ts';
 import { storyParagraphs } from '../store/package/story-blocks.ts';
 import { interiorPreviewPart, planInteriorDeletion } from './surface-body-interior.ts';
@@ -35,6 +36,8 @@ export type FollowUp = { replay(): void } & (
 export interface Preview {
   readonly part: OoxmlPart;
   readonly caret: SemanticSelection;
+  /** Styles and other parts imported by an earlier clipboard fragment. */
+  readonly resources?: OoxmlPackage;
   readonly typing?: { armed: NonNullable<PendingFormat>; complexScript: boolean };
   /** A caret edit on the first screen keeps all the unedited pages. */
   readonly keepTail: boolean;
@@ -357,7 +360,10 @@ function pastePreview(
           }
         );
         if (!landed.ok || !landed.end) return 'refused';
-        preview = placed(opened.session.part(), landed.end, false);
+        preview = {
+          ...placed(opened.session.part(), landed.end, false),
+          resources: opened.session.currentPackage(),
+        };
         return true;
       },
       insertPlainText(plain) {
@@ -367,6 +373,32 @@ function pastePreview(
     { html: action.html, text: action.text, forcePlain: false }
   );
   return preview;
+}
+
+// The visible replacement contains the whole story. Its w:p ids
+// (CT_P, §17.3.1.22) are local to this draft. Recompute the same range
+// against the live selection on replay, never pass these ops to the host.
+function replacementRange(input: Input, removal: boolean): Replacement | null {
+  const { part, layout, caret } = input;
+  const order = documentOrder(layout);
+  const { from, to } = orderedRangeOf(layout, caret, order);
+  if (from.paragraphId === to.paragraphId && from.offset === to.offset)
+    return removal ? null : { ops: [], remaining: part, collapseTo: from, end: to };
+  const { ops, collapseTo } = planRangeDeletion(
+    layout,
+    part,
+    from,
+    to,
+    order,
+    undefined,
+    false,
+    undefined,
+    removal,
+    !removal
+  );
+  if (!ops.length) return null;
+  const edited = previewRangeDeletion(part, ops);
+  return edited.refusal ? null : { ops, collapseTo, remaining: edited.part, end: to };
 }
 
 export function previewInput(
@@ -394,7 +426,23 @@ export function previewInput(
   }
   const command = action?.command;
   if (previous) {
-    if (command === 'paste') return null;
+    const full = !partial && !previous.keepTail && !previous.tailStart && !previous.shortenedTable;
+    if (
+      command === 'paste' ||
+      command === 'cut' ||
+      (full && previous.caret.anchor.paragraphId !== previous.caret.head.paragraphId)
+    ) {
+      if (!full) return null;
+      const deleting =
+        command === 'cut' || command === 'deleteBackward' || command === 'deleteForward';
+      const plan = replacementRange(previous, deleting);
+      if (!plan) return null;
+      const cleared = placed(plan.remaining, plan.collapseTo, false);
+      if (deleting) return cleared;
+      if (command === 'paste')
+        return action ? pastePreview(previous.resources ?? pkg, previous.part, plan, action) : null;
+      return command ? editAt(cleared, text, command) : replaceText(previous.part, plan, [text]);
+    }
     const next = editAt(
       previous,
       text,

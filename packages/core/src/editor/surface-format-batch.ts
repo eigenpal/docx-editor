@@ -742,7 +742,7 @@ export function createFormatBatch(host: Host) {
   function replace(text: string, action?: FollowUp) {
     const job = jobs.at(-1);
     if (!job || pendingUndo || driving || revision !== session.packageRevision()) return false;
-    if (action?.command === 'cut' && (input || !sameSelection(job))) return false;
+    if (action?.command === 'cut' && !input && !sameSelection(job)) return false;
     // Keep an intervening save or clipboard read at the preceding edit.
     // Other consecutive typing coalesces as it does in the type buffer.
     const merge =
@@ -773,6 +773,7 @@ export function createFormatBatch(host: Host) {
     if (!merge && input) earlierInput.push(input);
     input = {
       ...next,
+      resources: next.resources ?? previous?.resources,
       moves: [],
       before,
       after: next.caret,

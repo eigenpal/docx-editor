@@ -150,3 +150,58 @@ test('a drag keeps its anchor if a queued split finishes during the gesture', ()
   result();
   expect(surface.session.bodyText()).toBe('ABC\nZ');
 });
+
+function clipboardEvent(type: 'paste' | 'copy' | 'cut', text = '', html = '') {
+  const clipboardData = new DataTransfer();
+  if (text) clipboardData.setData('text/plain', text);
+  if (html) clipboardData.setData('text/html', html);
+  const event = new ClipboardEvent(type, { bubbles: true, cancelable: true, clipboardData });
+  scroller.querySelector('.docx-pages')!.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+  return clipboardData;
+}
+function replaceBody() {
+  const gesture = open(paragraph('x').repeat(4096));
+  gesture(() => surface.toggleRunProperty('i'));
+  surface.enqueueType('ABC');
+  expect(surface.session.packageRevision()).toBe(0);
+}
+test('a multiline paste follows provisional typing at the live split', () => {
+  replaceBody();
+  clipboardEvent('paste', 'DE\nFG');
+  surface.enqueueType('H');
+  expect(surface.session.packageRevision()).toBe(0);
+  result();
+  expect(surface.session.bodyText()).toBe('ABCDE\nFGH');
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('ABCDE\nFG');
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('ABC');
+});
+test('a rich paste replaces only the selected replacement and retains the paste formatting', () => {
+  replaceBody();
+  surface.selectAll();
+  clipboardEvent('paste', 'XY', '<p><b>XY</b></p>');
+  expect(surface.session.packageRevision()).toBe(0);
+  expect(result()).toContain('<w:b');
+  expect(surface.session.bodyText()).toBe('XY');
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('ABC');
+  surface.redo();
+  expect(surface.session.bodyText()).toBe('XY');
+});
+test('copy and cut of replacement text see the typed characters and their formatting', () => {
+  replaceBody();
+  surface.selectAll();
+  const copy = clipboardEvent('copy');
+  expect(copy.getData('text/plain')).toBe('ABC');
+  expect(copy.getData('text/html')).toContain('italic');
+  expect(surface.session.packageRevision()).toBe(0);
+  const cut = clipboardEvent('cut');
+  expect(cut.getData('text/plain')).toBe('ABC');
+  expect(surface.session.packageRevision()).toBe(0);
+  result();
+  expect(surface.session.bodyText()).toBe('');
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('ABC');
+});
