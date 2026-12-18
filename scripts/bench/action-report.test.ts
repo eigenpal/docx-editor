@@ -22,15 +22,28 @@ test('existing and improved work stays quiet, new and increased warnings identif
   const text = renderWork(added, report).join('\n');
   for (const detail of [
     'forward range',
+    '1 run per plain paragraph',
     'input',
     row.owner,
-    'panel.ts:2',
+    'Caller `packages/core/src/editor/panel.ts:2`',
     'builds',
     '2 → 3',
     'target 1',
     'bun run bench:actions --work',
   ])
     expect(text).toContain(detail);
+});
+
+test('the comparison distinguishes text runs from samples and lists each peak caller', () => {
+  const callers = ['packages/core/src/editor/a.ts:1', 'packages/core/src/editor/b.ts:2'];
+  const sample = { ...row, runs: 32, callers };
+  const base = { ...report, rows: [{ ...sample, peak: 1 }] };
+  const head = { ...report, rows: [{ ...sample, peak: 2 }] };
+  const text = renderWork(head, base).join('\n');
+  expect(text).toContain('32 runs per plain paragraph');
+  expect(text).toContain(
+    'Callers `packages/core/src/editor/a.ts:1`, `packages/core/src/editor/b.ts:2`'
+  );
 });
 
 test('missing case, changed fixture, runtime and absent baseline never become a zero', () => {
