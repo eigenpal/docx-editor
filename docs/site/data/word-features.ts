@@ -1383,7 +1383,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Rich paste restores supported formatting, tables, images, notes, equations, fields, and tracked changes. Local pastes can reuse unchanged styles, but large transfers can fall back to plain text. Sections, headers, footers, and comments do not transfer, and paste outside the body uses plain text.',
+      'Rich paste includes formatting, tables, images, notes, equations, fields, and tracked changes but omits sections, headers, footers, and comments. Selected body drawings copy whole and accept pastes before their anchors or in their text boxes. Paste uses plain text outside the body and can fall back to plain text for large transfers between editors.',
   },
   {
     id: 'collab.undo-redo',

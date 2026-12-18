@@ -64,7 +64,11 @@ function surfaceOf(editor: Editor): PaginatedSurface | null {
   return candidate.surface ?? null;
 }
 
-/** Only a live control can accept work after the first frame. @internal */
+/**
+ * Live controls use `ok` for acceptance. `changed` reports only committed
+ * edits, so a queued format can return false before the change event.
+ * @internal
+ */
 export function withToolbarInput<T>(editor: Editor | null, press: () => T): T {
   const host = editor && surfaceOf(editor)?.hostElement?.();
   return host ? asFormatGesture(host, press) : press();
