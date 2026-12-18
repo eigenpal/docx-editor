@@ -65,9 +65,13 @@ export function renderWork(head, base) {
   if (changes.length === 0 && unavailable < head.rows.length)
     lines.push('No new or increased warnings in comparable cases.', '');
   for (const { row, previous } of changes.slice(0, 5)) {
-    const caller = row.callers.join(', ') || 'unavailable';
+    const runs = row.runs === 1 ? '1 run' : `${row.runs} runs`;
+    const sites = row.callers.map((site) => `\`${site}\``).join(', ');
+    const callers = sites
+      ? `${row.callers.length === 1 ? 'Caller' : 'Callers'} ${sites}`
+      : 'No caller recorded';
     lines.push(
-      `- **${row.action}** (${row.size} paragraphs, ${row.runs} runs, ${row.phase}) · \`${row.read}.${row.counter}\` peak ${previous} → ${row.peak}, target ${row.limit}. Owner \`${row.owner}\`. Caller \`${caller}\`.`
+      `- **${row.action}** (${row.size} paragraphs, ${runs} per plain paragraph, ${row.phase}) · \`${row.read}.${row.counter}\` peak ${previous} → ${row.peak}, target ${row.limit}. Owner \`${row.owner}\`. ${callers}.`
     );
   }
   if (changes.length > 5)
