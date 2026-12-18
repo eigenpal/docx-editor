@@ -656,7 +656,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'React and Vue support nine wrap modes, dragging, keyboard movement, and resizing. Paragraph-relative images that wrap text keep their anchors when you move them down or into gaps between paragraphs. Cell margins can affect picture placement and row height.',
+      'Both React and Vue support nine wrap modes, dragging, keyboard movement, and resizing. Paragraph-relative images that wrap text keep their anchors when you move them down or into gaps between paragraphs. Cell margins can affect picture placement and row height.',
   },
   {
     id: 'images.bmp-webp',
