@@ -1,0 +1,47 @@
+{
+  "cases": {
+    "bookmarks": {
+      "runner": "reads",
+      "fixture": "One bookmark in 8 and 1024 paragraphs",
+      "expected": "Check selection membership, refusal, and destination.",
+      "limits": "action-work.test.ts checks list requests, ID copies, story reads, and index visits.",
+      "routes": ["query:bookmarks", "command:goToBookmark", "read:snapshot"],
+      "checks": ["bookmarks-8", "bookmarks-1024"]
+    },
+    "dialog": {
+      "runner": "reads",
+      "fixture": "React and Vue bookmark dialogs",
+      "expected": "Show Zeta after Ctrl+Shift+F5.",
+      "limits": "Allow zero list requests when closed and one on the next move when open.",
+      "routes": ["key:edit:Ctrl+Shift+F5:onRequestBookmark"],
+      "checks": ["dialog-react", "dialog-vue"],
+      "callers": [
+        "packages/react/src/editor/useBookmarks.ts:query:bookmarks",
+        "packages/vue/src/editor/useBookmarks.ts:query:bookmarks"
+      ]
+    },
+    "format": {
+      "runner": "format",
+      "fixture": "Six proposal sections with controls",
+      "expected": "Select all, apply bold, and undo the change.",
+      "limits": "Allow four property reads per control or 16 per paragraph for writes.",
+      "routes": ["command:selectAll", "command:toggleMark", "command:undo"]
+    },
+    "drag": {
+      "runner": "selection",
+      "fixture": "1024 paragraphs and 6000 table rows",
+      "expected": "Extend the selection during auto-scroll and stop on release.",
+      "limits": "Allow zero further scroll movement after release.",
+      "routes": ["handler:surface-pointer.ts:onPointerMove"]
+    },
+    "typing": {
+      "runner": "typing",
+      "fixture": "Generated editing-ordered-type burst",
+      "expected": "Preserve the exact text order.",
+      "limits": "Process every event and materialize at most eight pages.",
+      "routes": ["handler:surface-input.ts:createBeforeInputHandler"]
+    }
+  },
+  "exclusions": {},
+  "reviews": {}
+}

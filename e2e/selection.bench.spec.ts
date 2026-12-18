@@ -1,3 +1,4 @@
+import { checked } from '../scripts/bench/action-evidence.ts';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { bodyCompositionFixture } from './empty-line-composition-fixture.ts';
 import { dispatchClipboard } from './edit-browser-burst.ts';
@@ -198,6 +199,7 @@ async function exerciseDocument(page: Page, times: Record<string, number>) {
   expect(await length()).toBeGreaterThan(selected);
   await twoFrames(page);
   expect(await scrollTop()).toBe(stopped);
+  checked('drag', ['handler:surface-pointer.ts:onPointerMove']);
 
   const all = modifier + '+a';
   const undo = modifier + '+z';

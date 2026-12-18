@@ -103,6 +103,11 @@ jobs:
       - name: Lint
         run: bun run lint
         if: "matrix.check == 'lint'"
+      - name: Check action coverage and changed consumers
+        if: "matrix.check == 'lint'"
+        env:
+          ACTION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: bun run bench:actions --coverage --base "$ACTION_BASE"
       - name: Lane boundary compile check
         run: bun run check:lane-boundaries
         if: "matrix.check == 'lint'"

@@ -1,0 +1,24 @@
+{
+  "surface-input.ts": [
+    "createKeyDownHandler",
+    "createBeforeInputHandler",
+    "createClipboardHandlers"
+  ],
+  "surface-pointer.ts": [
+    "onPointerDown",
+    "onPointerMove",
+    "onPointerUp",
+    "onContextMenu",
+    "onWheel",
+    "onScroll"
+  ],
+  "paginated-surface.ts": [
+    "dispatchKeyDown",
+    "onKeyDown",
+    "onBeforeInput",
+    "onCompositionStart",
+    "onCompositionEndThenBreak"
+  ],
+  "surface-selection-sync.ts": ["onCompositionStart", "onCompositionEnd"],
+  "docx-editor.ts": ["loadBytes", "load", "save"]
+}

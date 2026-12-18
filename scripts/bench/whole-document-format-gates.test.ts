@@ -14,6 +14,7 @@
 // about paragraphs × controls times for each toolbar slot: about 2.3 million reads on this
 // 6-section document, against a limit of about 300.
 
+import { checked } from './action-evidence.ts';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
@@ -82,5 +83,6 @@ test('whole-document format commands read each content control a bounded number 
     })
   ).toBeLessThanOrEqual(formatLimit);
   expect(undo).toMatchObject({ ok: true, changed: true });
+  checked('format', ['command:selectAll', 'command:toggleMark', 'command:undo']);
   editor.destroy();
 }, 120_000);

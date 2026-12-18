@@ -1,3 +1,4 @@
+import { checked } from '../scripts/bench/action-evidence.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -549,6 +550,8 @@ test('rapid input backlog and retained heap are measurable', async ({ page, brow
       expect(report.finalSelection?.head).not.toEqual(report.initialSelection);
     }
     assertBurstDocumentState(report);
+    if (report.name === 'editing-ordered-type')
+      checked('typing', ['handler:surface-input.ts:createBeforeInputHandler']);
     if (INJECTED_DELAY_MS === 0) assertBurstLatencyGates(report);
   }
   if (selfTest) {
