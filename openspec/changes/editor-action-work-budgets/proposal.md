@@ -4,6 +4,7 @@ One input can trigger several correct readers that each repeat the same work. In
 
 ## What Changes
 
+- Give agents a local work check during editing. Start with selection changes, toolbar state, and bookmark subscribers.
 - Map built-in commands, gestures, and public reads to tested actions. Show gaps.
 - Attribute work to callers across one action. Warn about duplicate builds, hidden work, and excessive visits.
 - Measure the first correct result, next input, and final completion separately.

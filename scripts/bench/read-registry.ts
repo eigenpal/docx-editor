@@ -6,13 +6,15 @@ interface Read {
   inputs: string;
   lifetime: string;
   work: string;
-  /** Paths in one trial row. Omit for inventory-only entries. */
+  /** Paths in one isolated read trial. */
   counters?: readonly string[];
+  /** Action-level observations, separate from the isolated read trial. */
+  actionCounters?: readonly string[];
   test: `${string}/__tests__/${string}.test.ts`;
 }
 
 // Paths start at packages/core/src. This inventory describes the existing engine.
-// Work names identify what to measure. Only the scenarios in read-bench run here.
+// The read benchmark and the action checks use distinct counter scopes.
 export const reads = {
   'store.node': {
     question: 'Where is a node in one part?',
@@ -21,6 +23,7 @@ export const reads = {
     lifetime: 'The current root owns the index. An edit can move it to the next root.',
     work: 'Complete index builds and node visits',
     counters: ['toc.indexBuilds', 'toc.indexVisits'],
+    actionCounters: ['indexBuilds', 'indexVisits'],
     test: 'store/__tests__/ooxml-edit-index.test.ts',
   },
   'store.order': {
@@ -85,6 +88,15 @@ export const reads = {
     ],
     test: 'layout/__tests__/paragraph-start-page.test.ts',
   },
+  'binding.stories': {
+    question: 'Which parts contain the body, headers, footers, and notes?',
+    owner: 'binding/tree-session.ts#openTreeSessionView',
+    inputs: 'Call session.storyParts() on the current package and resolved sections.',
+    lifetime: 'Each call collects the parts without opening editable story stores.',
+    work: 'Story part enumerations',
+    actionCounters: ['storyParts'],
+    test: 'editor/__tests__/bookmark-goto.test.ts',
+  },
   'binding.search': {
     question: 'Which visible text matches the query?',
     owner: 'binding/document-search.ts#collectTextMatches',
@@ -92,6 +104,25 @@ export const reads = {
     lifetime: 'Per paragraph and field mode for text. Each search walks the requested stories.',
     work: 'Paragraphs consulted, projections built and matches returned',
     test: 'binding/__tests__/document-search.test.ts',
+  },
+  'editor.order': {
+    question:
+      'Where is a paragraph in editable story order, including paragraphs absent from layout?',
+    owner: 'editor/surface-scope.ts#storyParagraphOrder',
+    inputs: 'Session and story scope. Use indexPositions on the returned order for positions.',
+    lifetime: 'Recent body roots share order. Other stories enumerate on each call.',
+    work: 'Paragraph IDs copied by the session, even when paragraph nodes are cached',
+    actionCounters: ['paragraphIds', 'paragraphIdsIn'],
+    test: 'editor/__tests__/paginated-surface.test.ts',
+  },
+  'editor.bookmarks': {
+    question: 'Which bookmarks exist, and which contain the selection start?',
+    owner: 'editor/surface-bookmarks.ts#createSurfaceBookmarks',
+    inputs: 'Story parts, active story, and ordered selection start',
+    lifetime: 'Records per part. The list computes selection state on demand.',
+    work: 'Summary list requests including selection membership',
+    actionCounters: ['lists'],
+    test: 'editor/__tests__/bookmark-commands.test.ts',
   },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',

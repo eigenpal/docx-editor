@@ -28,7 +28,7 @@ In user-facing text, always use the name `EigenPal Pro License`. Do not rename t
 
 Make every change as efficient as possible. Keep every user action under 200 ms from input to visible result.
 
-Check `bun run bench:reads --list` and the owner module before adding scans or caches. Measure work before and after.
+Run `bun run check:reads` before and after editor changes. Check `bun run bench:reads --list` and the owner before adding scans or caches. Test new consumers.
 
 ## Public API compatibility
 

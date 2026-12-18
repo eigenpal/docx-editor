@@ -21,12 +21,15 @@ if (values.list) {
   if (values.json) process.stdout.write(JSON.stringify(reads) + '\n');
   else
     for (const [id, read] of Object.entries(reads)) {
+      const counters = [];
+      if ('counters' in read) counters.push(`bench:reads  ${read.counters.join(', ')}`);
+      if ('actionCounters' in read) counters.push(`check:reads  ${read.actionCounters.join(', ')}`);
       process.stdout.write(`${id}  ${read.question}
   packages/core/src/${read.owner}
   Inputs    ${read.inputs}
   Reuse     ${read.lifetime}
   Work      ${read.work}
-  Counters  ${'counters' in read ? read.counters.join(', ') : 'Inventory only'}
+  ${counters.join('\n  ') || 'Inventory only'}
   Test      packages/core/src/${read.test}
 
 `);

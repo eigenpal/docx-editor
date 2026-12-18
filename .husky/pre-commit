@@ -19,5 +19,10 @@ run_check() {
 # Fix staged formatting first, then validate the resulting source with every gate.
 run_check 'staged formatting and lint' npx lint-staged
 
+# Report unexpected selection work before starting the repository-wide checks.
+if ! git diff --cached --quiet -- packages/core/src packages/react/src packages/vue/src scripts/bench; then
+  run_check 'editor read limits' bun run check:reads
+fi
+
 # The remaining gates only read the tree, so they run side by side; see the script header.
 node scripts/precommit/gates.mjs

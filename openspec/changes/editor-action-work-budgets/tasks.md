@@ -1,10 +1,17 @@
 Start after the read catalog and warning tools. Use a short stack for sections 1–3. Section 4 can start after section 1.
 
+## Local feedback spike
+
+- [x] Observe session reads before mount. Test selection, toolbar slots, subscriber removal, and bookmark commands at two sizes.
+- [x] Check closed and open dialogs in React and Vue. Run the same tests locally, in the commit hook, and in CI.
+- [x] Inject extra reads and check the reported caller, owner, and limit. Verify watch mode.
+
 ## 1. Coverage PR
 
 - [ ] 1.1 Discover routes independently. Test added shortcuts and toolbar controls for existing commands, plus a changed gesture handler.
 - [ ] 1.2 Add the manifest and coverage command. Test base comparison, missing commands, stale entries, exclusions, and failing result checks.
 - [ ] 1.3 Connect existing [selection](../../../e2e/selection.bench.spec.ts), [typing](../../../e2e/edit-browser.bench.spec.ts), and [formatting](../../../scripts/bench/whole-document-format-gates.test.ts) scenarios. Report remaining gaps.
+- [ ] 1.4 Compare changed consumer sites with exercised callers. Test a new panel using an existing query and a dynamic subscription.
 
 ## 2. Profiling PR
 

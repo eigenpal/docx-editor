@@ -1,5 +1,32 @@
 ## ADDED Requirements
 
+### Requirement: Fast local feedback
+
+`bun run check:reads` SHALL exercise common inputs without a browser. Local checks and CI SHALL enforce the same deterministic limits. Known costs above the target SHALL remain visible in the local report.
+
+#### Scenario: An inactive consumer requests a list
+
+- **WHEN** selection changes with no bookmark consumer
+- **THEN** a bookmark list request fails the check even if the elapsed time stays below 200 ms
+- **AND** the error identifies the action, reader, observed work, limit, source, and reproduction command
+
+#### Scenario: Selection moves with a subscriber
+
+- **WHEN** the caret moves inside and outside one bookmark in two documents of different lengths
+- **THEN** the check verifies membership and counts copied IDs independently of cache hits
+- **AND** the check verifies that work stops after unsubscribe
+
+#### Scenario: An action serves multiple consumers
+
+- **WHEN** a second subscriber reads bookmarks during the same selection change
+- **THEN** the check counts the combined work against one action limit
+- **AND** the report distinguishes list requests from copied paragraph IDs
+
+#### Scenario: The probe misses the measured reader
+
+- **WHEN** a positive control cannot observe a known read
+- **THEN** the check fails instead of reporting zero work
+
 ### Requirement: Verified action coverage
 
 The development report SHALL identify uncovered routes. CI SHALL reject lost coverage and new routes without a scenario or justified exclusion.
@@ -19,6 +46,11 @@ The development report SHALL identify uncovered routes. CI SHALL reject lost cov
 
 - **WHEN** a change adds or modifies a gesture handler or its registration
 - **THEN** CI requires an inventory update or a reviewed reason why the routes remain unchanged
+
+#### Scenario: A new subscriber uses a covered command
+
+- **WHEN** a new selection subscriber requests an existing query outside the exercised scenarios
+- **THEN** the coverage report flags the caller as unverified even if the command passes
 
 #### Scenario: An action returns the wrong result
 
