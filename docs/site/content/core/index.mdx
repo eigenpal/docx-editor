@@ -139,6 +139,8 @@ In long documents, the editor can show a format change before it finishes updati
 
 To restore a large selection with its tables after **Cut**, use **Paste** in the same editor. Keep the window focused and leave the caret and document unchanged. This works for supported body content outside shared sessions. Large transfers between editors can fall back to plain text.
 
+When you paste a paragraph within one unshared document, the editor can reuse its original style. This requires an intact clipboard fragment and unchanged style and theme definitions.
+
 Use `pasteWithoutFormatting` or pass only `text` to the `paste` command to insert plain text.
 
 When you cut whole words from body or table text, the cut removes one adjoining space when needed. Paste at a caret in the same editor to restore spacing around the words. A plain-text paste uses the exact clipboard text.

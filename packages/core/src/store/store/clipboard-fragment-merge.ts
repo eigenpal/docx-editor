@@ -67,6 +67,8 @@ import {
 } from './clipboard-fragment-identifiers.ts';
 import {
   canonicalNoteId,
+  literalizeThemeReferences,
+  themeFontsOf,
   relationshipIdsIn,
   noteReferenceClosure,
   withoutDanglingNoteReferences,
@@ -250,6 +252,15 @@ export function mergeFragmentIntoPackage(
   fragment: OoxmlPackage,
   ownerPartName: string
 ): FragmentMergeResult {
+  return mergePasteResources(target, fragment, ownerPartName);
+}
+
+export function mergePasteResources(
+  target: OoxmlPackage,
+  fragment: OoxmlPackage,
+  ownerPartName: string,
+  copiedStyles?: OoxmlElement
+): FragmentMergeResult {
   for (const part of fragment.parts.values()) {
     if (containsClipboardObject([part.root])) return { ok: false, reason: 'unsupported-content' };
   }
@@ -311,6 +322,14 @@ export function mergeFragmentIntoPackage(
   // fingerprinting every target style up front is O(styles.xml) on a paste that collides
   // with none of them.
   const targetSignatures = new Map<string, string>();
+  // A local w:style (CT_Style, ECMA-376 Part 1 §17.7.4.17) can differ
+  // solely because export resolved w:rFonts (CT_Fonts, §17.3.2.26) and
+  // w:color (CT_Color, §17.3.2.6). Compare that exact projection too.
+  // Importing a duplicate would invalidate layout for all existing tables.
+  const localFonts =
+    copiedStyles && copiedStyles === targetStyles.part?.root
+      ? themeFontsOf(target, target.mainDocumentPart)
+      : undefined;
   const targetSignatureOf = (id: string, style: OoxmlElement): string => {
     let signature = targetSignatures.get(id);
     if (signature === undefined) {
@@ -343,7 +362,13 @@ export function mergeFragmentIntoPackage(
     const comparable = styleSignature(
       rewriteIdentifiers(style, { styleIds: styleIdMap, numIds: numIdMap }) as OoxmlElement
     );
-    if (existing && targetSignatureOf(id, existing) === comparable) {
+    if (
+      existing &&
+      (targetSignatureOf(id, existing) === comparable ||
+        (localFonts &&
+          styleSignature(literalizeThemeReferences(existing, localFonts) as OoxmlElement) ===
+            comparable))
+    ) {
       styleIdMap.set(id, id);
       continue;
     }

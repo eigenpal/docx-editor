@@ -26,7 +26,12 @@ import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { wordCutRange } from './clipboard-word-spacing.ts';
 import type { CopyFlavours } from './clipboard-copy-payload.ts';
-import { namePendingCut, pendingCutName, rememberedEditorCopy } from './clipboard-editor-copy.ts';
+import {
+  carryCopySource,
+  namePendingCut,
+  pendingCutName,
+  rememberedEditorCopy,
+} from './clipboard-editor-copy.ts';
 import { cutIdFromHtml, withCutId, sameClipboardFragment } from './clipboard-fragment-codec.ts';
 
 /** The last cut id of each session, keyed by the session object. */
@@ -137,6 +142,7 @@ export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
         }
       : {}),
   };
+  carryCopySource(flavours, marked);
   if (marked.pendingHtml) namePendingCut(marked, id);
   return {
     flavours: marked,

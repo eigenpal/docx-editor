@@ -4362,6 +4362,7 @@ export function mountPaginatedSurface(
   // object: `insertPlainText` is handed to `createSurfaceBeforeInput` by reference.
   const clipboardDeps: SurfaceClipboardDeps = {
     session,
+    localStyles: bodySelection.localStyles,
     textFormFieldId: () => textFormInteraction?.fieldId() ?? null,
     typingSelectionPlan,
     orderReplacement,

@@ -75,6 +75,10 @@ function writePlainText(text: string, view?: Window): void {
  * The window remembers what landed, as `writeClipboardText` does.
  */
 export function writeClipboardRich(text: string, html: string | null, view?: Window): void {
+  writeRich(text, html, view);
+}
+
+function writeRich(text: string, html: string | null, view?: Window, source?: object): void {
   if (text === '' && (html === null || html === '')) return;
   cancelDeferredClipboardWrite(view);
   // One window for all of it: a clipboard rejects a `ClipboardItem` or `Blob` from another.
@@ -96,7 +100,7 @@ export function writeClipboardRich(text: string, html: string | null, view?: Win
         'text/html': new BlobCtor([html], { type: 'text/html' }),
       });
       void clipboard.write([item]).then(
-        () => rememberEditorCopy(view, { text, html }),
+        () => rememberEditorCopy(view, { text, html }, source),
         // The fallback belongs to this write: it must not cancel a newer large copy.
         () => writePlainText(text, view)
       );
@@ -127,7 +131,7 @@ export function writeClipboardFlavours(
     writeDeferredClipboardHtml(view, flavours.text, flavours.pendingHtml, { textWhenNoHtml: true });
     return;
   }
-  writeClipboardRich(flavours.text, flavours.html, view);
+  writeRich(flavours.text, flavours.html, view, flavours);
 }
 
 /**

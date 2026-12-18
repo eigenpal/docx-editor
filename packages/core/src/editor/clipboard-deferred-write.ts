@@ -246,14 +246,15 @@ function nextTask(view: Window): Promise<void> {
 /**
  * The flavours a copy or cut writes. Where `view` can write the HTML later, a large selection
  * answers `pendingHtml` instead of `html` (`clipboard-copy-payload.ts`); elsewhere this is
- * `surface.copyFlavours()`. A newer clipboard action stops the build between its tasks.
+ * a synchronous read that still identifies a local copy. A newer clipboard action stops the build between tasks.
  */
 export function copyFlavoursForClipboard(
   surface: PaginatedSurface,
   view: Window | undefined
 ): CopyFlavours {
   const read = readers.get(surface);
-  if (!read || !view || !canDeferClipboardHtml(view)) return surface.copyFlavours();
+  if (!read) return surface.copyFlavours();
+  if (!view || !canDeferClipboardHtml(view)) return read();
   cancelDeferredClipboardWrite(view);
   const copy: PendingCopy = { cancelled: false };
   pendingCopies.set(view, copy);

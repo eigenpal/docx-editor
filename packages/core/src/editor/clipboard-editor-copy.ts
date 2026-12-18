@@ -58,6 +58,12 @@ export function nameBodyCopy(
   return identity;
 }
 
+// A cut decorates the existing fragment with a move id.
+export function carryCopySource(copy: EditorClipboardCopy, marked: EditorClipboardCopy) {
+  const identity = sources.get(copy);
+  if (identity) sources.set(marked, identity);
+}
+
 export function matchesBodyCopy(owner: Node, identity: object, text: string, html: string | null) {
   const local = rememberedEditorCopy(owner);
   if (!local || sources.get(local) !== identity || text !== local.text) return false;

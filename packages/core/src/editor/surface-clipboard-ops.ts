@@ -132,6 +132,7 @@ export interface SurfaceClipboardDeps {
   openingCopy?(): Parameters<typeof buildCopyFlavours>[0] | null;
   pendingPaste?(text: string, html: string | null, replay: () => void): boolean;
   restoreWholeCut?(text: string, html: string | null): boolean | null;
+  localStyles?(text: string, html: string, bytes: Uint8Array): void;
   replacementRange?(): { from: SemanticPosition; to: SemanticPosition };
   /** Range-edit lane: the current selection as a history mark. */
   selectionMark(): HistoryMark | null;
@@ -914,8 +915,11 @@ export function createSurfaceClipboardOps(
           richStory &&
           (deps.editingMode() === 'edit' ||
             (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)),
-        pasteFragment: (fragmentBytes, lastMarkCovered, rows, ownCopy) =>
-          pasteFragmentBytes(fragmentBytes, lastMarkCovered, rows, ownCopy),
+        pasteFragment: (fragmentBytes, lastMarkCovered, rows, ownCopy) => {
+          if (ownCopy && html && deps.editingMode() === 'edit')
+            deps.localStyles?.(text, html, fragmentBytes);
+          return pasteFragmentBytes(fragmentBytes, lastMarkCovered, rows, ownCopy);
+        },
         insertPlainText,
       },
       { html, text, forcePlain }

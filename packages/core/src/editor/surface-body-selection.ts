@@ -31,6 +31,7 @@ import { openingCopyText } from '../layout/opening-copy-text.ts';
 import type { LayoutSession } from '../layout/layout-session.ts';
 import { fullyCoveredBlocksIn } from './range-deletion-coverage.ts';
 import { nameBodyCopy, matchesBodyCopy } from './clipboard-editor-copy.ts';
+import { noteLocalStyleSource } from '../store/store/tree-package-fragment.ts';
 import { readDocumentProtection } from '../store/package/document-protection.ts';
 import type { CopyFlavours, CopyFlavourInput } from './clipboard-copy-payload.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
@@ -185,7 +186,29 @@ export function createBodySelection(host: BodySelectionHost) {
         partial?: { range: SemanticSelection; end: SemanticSelection['head']; linked: boolean };
       }
     | undefined;
+  // The fragment carries literal fonts and colors for other documents.
+  // Identify a local paste only while all the definitions it came from
+  // remain the same. Never retain the old body or trust a clipboard id.
+  let styleSource: { identity: object; parts: WeakSet<object>; size: number } | undefined;
+  function localStyles(text: string, html: string, bytes: Uint8Array) {
+    if (!styleSource || host.shared || !host.directBody()) return;
+    if (!matchesBodyCopy(host.owner, styleSource.identity, text, html)) return;
+    const pkg = session.currentPackage();
+    if (pkg.parts.size !== styleSource.size || !styleSource.parts.has(pkg.relationships)) return;
+    for (const [name, part] of pkg.parts) {
+      if (name !== pkg.mainDocumentPart && !styleSource.parts.has(part)) return;
+    }
+    const styles = session.stylesRoot();
+    if (styles) noteLocalStyleSource(bytes, styles);
+  }
   function rememberCopy(copy: CopyFlavours): CopyFlavours {
+    styleSource = undefined;
+    if (copy.html && !host.shared && host.directBody() && session.stylesRoot()) {
+      const pkg = session.currentPackage();
+      const parts = new WeakSet<object>(pkg.parts.values());
+      parts.add(pkg.relationships);
+      styleSource = { identity: nameBodyCopy(copy), parts, size: pkg.parts.size };
+    }
     if (
       copy.pendingHtml &&
       !host.shared &&
@@ -598,6 +621,7 @@ export function createBodySelection(host: BodySelectionHost) {
       pending() || updating ? wholeCopy(layout) : null,
     formattedCopy,
     rememberCopy,
+    localStyles,
     sameCopy,
     beforeLayout,
     pageAfterView() {
