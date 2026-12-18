@@ -5,7 +5,7 @@
 
 import './dom-setup.ts';
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { h, nextTick } from 'vue';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
@@ -160,28 +160,49 @@ describe('DocxEditor.BookmarkDialog (Vue)', () => {
     view.unmount();
   });
 
-  test('Ctrl+Shift+F5 opens the dialog where the editor hosts its dialogs', async () => {
-    const view = mountEditorTree(() => h(DocxEditorMenu), SOURCE);
-    await flush();
+  test('bookmark read limits before and after Ctrl+Shift+F5 opens the dialog', async () => {
+    const flushSelection = async () => {
+      await nextTick();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await nextTick();
+    };
+    const view = mountEditorTree(() => h(DocxEditorMenu), SOURCE, undefined, undefined, {
+      fonts: [],
+    });
+    await flushSelection();
     const pages = view.container.querySelector<HTMLElement>('[contenteditable="true"]')!;
     const surface = view.editor().surface!;
     const paragraphId = surface.session.paragraphIds()[0]!;
-    surface.setSelection({ anchor: { paragraphId, offset: 7 }, head: { paragraphId, offset: 7 } });
-    await flush();
-    pages.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'F5',
-        ctrlKey: true,
-        shiftKey: true,
-        bubbles: true,
-        cancelable: true,
-      })
-    );
-    await flush();
-    expect(dialog()).not.toBeNull();
-    // Opened inside a bookmark, the dialog names it.
-    expect(nameInput().value).toBe('Zeta');
-    view.unmount();
+    const reads = spyOn(surface.bookmarkEditing, 'list');
+    try {
+      surface.setSelection({
+        anchor: { paragraphId, offset: 7 },
+        head: { paragraphId, offset: 7 },
+      });
+      await flushSelection();
+      expect(reads).not.toHaveBeenCalled();
+      pages.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'F5',
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await flushSelection();
+      expect(dialog()).not.toBeNull();
+      // Opened inside a bookmark, the dialog names it.
+      expect(nameInput().value).toBe('Zeta');
+      reads.mockClear();
+      const caret = { paragraphId, offset: 0 };
+      surface.setSelection({ anchor: caret, head: caret });
+      await flushSelection();
+      expect(reads).toHaveBeenCalledTimes(1);
+    } finally {
+      reads.mockRestore();
+      view.unmount();
+    }
   });
   test('the bookmark popup is replaceable, can be turned off, and opens by command', async () => {
     const mine = mountEditorTree(

@@ -7,7 +7,7 @@ import './dom-setup.ts';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { zipSync, strToU8 } from 'fflate';
@@ -56,6 +56,7 @@ function mount(
   const view = render(
     <DocxEditorRoot
       document={options.document ?? SOURCE}
+      fonts={[]}
       {...(options.popups ? { popups: options.popups } : {})}
       onReady={(editor) => {
         instance = editor as DocxEditorInstance;
@@ -172,24 +173,33 @@ describe('DocxEditor.BookmarkDialog', () => {
     expect(listOptions(view)).toEqual(['alpha']);
   });
 
-  test('Ctrl+Shift+F5 opens the dialog where the editor hosts its dialogs', async () => {
+  test('bookmark read limits before and after Ctrl+Shift+F5 opens the dialog', async () => {
     const { view, editor } = mount(<DocxEditorMenu />);
     await settle();
     const pages = view.container.querySelector<HTMLElement>('[contenteditable="true"]')!;
-    await act(async () => {
-      const surface = editor().surface!;
-      const paragraphId = surface.session.paragraphIds()[0]!;
-      surface.setSelection({
-        anchor: { paragraphId, offset: 7 },
-        head: { paragraphId, offset: 7 },
+    const surface = editor().surface!;
+    const paragraphId = surface.session.paragraphIds()[0]!;
+    const move = (offset: number) =>
+      act(async () => {
+        const caret = { paragraphId, offset };
+        surface.setSelection({ anchor: caret, head: caret });
       });
-    });
-    await act(async () => {
-      fireEvent.keyDown(pages, { key: 'F5', ctrlKey: true, shiftKey: true });
-    });
-    expect(view.getByRole('dialog', { name: 'Bookmark' })).toBeTruthy();
-    // Opened inside a bookmark, the dialog names it.
-    expect((view.getByLabelText('Bookmark name') as HTMLInputElement).value).toBe('Zeta');
+    const reads = spyOn(surface.bookmarkEditing, 'list');
+    try {
+      await move(7);
+      expect(reads).not.toHaveBeenCalled();
+      await act(async () => {
+        fireEvent.keyDown(pages, { key: 'F5', ctrlKey: true, shiftKey: true });
+      });
+      expect(view.getByRole('dialog', { name: 'Bookmark' })).toBeTruthy();
+      // Opened inside a bookmark, the dialog names it.
+      expect((view.getByLabelText('Bookmark name') as HTMLInputElement).value).toBe('Zeta');
+      reads.mockClear();
+      await move(0);
+      expect(reads).toHaveBeenCalledTimes(1);
+    } finally {
+      reads.mockRestore();
+    }
   });
   test('the bookmark popup is replaceable, can be turned off, and opens by command', async () => {
     const custom = mount(<DocxEditorMenu />, {

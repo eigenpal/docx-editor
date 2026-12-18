@@ -1,0 +1,104 @@
+## ADDED Requirements
+
+### Requirement: Fast local feedback
+
+`bun run check:reads` SHALL exercise common inputs without a browser. Local checks and CI SHALL enforce the same deterministic limits. Known costs above the target SHALL remain visible in the local report.
+
+#### Scenario: An agent adds a selection listener before a test mounts it
+
+- **WHEN** an inline or locally declared selection listener directly requests a known document list
+- **THEN** lint and the commit hook warn at the call site and recommend a work check
+- **AND** the warning alone cannot fail the commit or establish a regression
+
+#### Scenario: An inactive consumer requests a list
+
+- **WHEN** selection changes with no bookmark consumer
+- **THEN** a bookmark list request fails the check even if the elapsed time stays below 200 ms
+- **AND** the error identifies the action, reader, observed work, limit, source, and reproduction command
+
+#### Scenario: Selection moves with a subscriber
+
+- **WHEN** the caret moves inside and outside one bookmark in two documents of different lengths
+- **THEN** the check verifies membership and counts copied IDs independently of cache hits
+- **AND** the check verifies that work stops after unsubscribe
+
+#### Scenario: An action serves multiple consumers
+
+- **WHEN** a second subscriber reads bookmarks during the same selection change
+- **THEN** the check counts the combined work against one action limit
+- **AND** the report distinguishes list requests from copied paragraph IDs
+
+#### Scenario: The probe misses the measured reader
+
+- **WHEN** a positive control cannot observe a known read
+- **THEN** the check fails instead of reporting zero work
+
+### Requirement: Verified action coverage
+
+The development report SHALL identify uncovered routes. CI SHALL reject lost coverage and new routes without a scenario or justified exclusion.
+
+#### Scenario: An existing gap and a newly introduced gap
+
+- **WHEN** a branch adds an uncovered command alongside an existing uncovered command
+- **THEN** the report names both and the coverage check fails on the added command
+
+#### Scenario: Another route invokes an existing command
+
+- **WHEN** a shortcut or toolbar control invokes a covered command through a new binding
+- **THEN** the check detects the binding independently of the scenario manifest
+- **AND** coverage for the old binding cannot satisfy the new one
+
+#### Scenario: A procedural handler changes
+
+- **WHEN** a change adds or modifies a gesture handler or its registration
+- **THEN** CI requires an inventory update or a reviewed reason why the routes remain unchanged
+
+#### Scenario: A new subscriber uses a covered command
+
+- **WHEN** a new selection subscriber requests an existing query outside the exercised scenarios
+- **THEN** the coverage report flags the caller as unverified even if the command passes
+
+#### Scenario: An action returns the wrong result
+
+- **WHEN** a benchmark finishes without verifying the expected outcome
+- **THEN** the route remains unverified and the benchmark fails
+
+### Requirement: Work attribution
+
+The benchmark SHALL attribute work to the initiating action. CI SHALL fail on missing counters, incomplete measurements, and exceeded work limits.
+
+#### Scenario: Two callers request one answer
+
+- **WHEN** both callers request the same read with equivalent live inputs
+- **THEN** the report distinguishes requests from builds and identifies duplicate builds
+- **AND** a shared answer with two lookups triggers no duplicate-build warning
+
+#### Scenario: Input arrives during deferred work
+
+- **WHEN** an earlier action finishes layout after a second action starts
+- **THEN** the report attributes that layout to the earlier action
+- **AND** a changed input, eviction, or required validation cannot cause a false duplicate warning
+
+#### Scenario: An extra traversal finishes quickly
+
+- **WHEN** visits exceed a scenario limit
+- **THEN** the work check fails regardless of elapsed time
+
+### Requirement: Complete action timing
+
+A controlled browser run SHALL check each visible result against the 200 ms ceiling and any stricter applicable budget.
+
+#### Scenario: A fast preview delays typing
+
+- **WHEN** a preview appears immediately and the next input takes at least 200 ms to appear
+- **THEN** the controlled run fails and reports that input even if the median passes
+- **AND** the report distinguishes preview, follow-up, and final completion
+
+### Requirement: Bounded measurement
+
+Disabled profiling SHALL add no per-node clock reads or trace allocations. Shared reports SHALL contain only aggregate work, timings, and approved labels.
+
+#### Scenario: Instrumentation exceeds its recording limit
+
+- **WHEN** an action exhausts the recording budget
+- **THEN** collection stops for that action and the result identifies incomplete data

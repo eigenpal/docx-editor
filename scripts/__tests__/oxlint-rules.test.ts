@@ -76,7 +76,93 @@ const PRELUDE = [
   'declare function f(...a: number[]): void;',
 ].join('\n');
 
+const BODY_ORDER = [
+  "import { documentOrder as body } from '../layout/document-order.ts';",
+  "import { documentOrder } from '@docx-editor.dev/core/layout';",
+  'const ids = body(layout);',
+  'export const a = ids.indexOf(id);',
+  'export const b = () => ids.includes(id);',
+  'export const c = documentOrder(layout).indexOf(id);',
+  'export const offset = ids.indexOf(id, 1);',
+  'export const sliced = ids.slice(1).includes(id);',
+  'export const local = (ids: string[]) => ids.indexOf(id);',
+  'export const other = (body: Function) => body(layout).includes(id);',
+  'export const indexed = indexPositions(ids).has(id);',
+  "import * as layoutAPI from '../layout/index.js';",
+  "export const member = layoutAPI.documentOrder(layout)['indexOf'](id);",
+  'export const dynamic = ids[method](id);',
+  'export const unrelated = layoutAPI.everyStoryOrder(layout).includes(id);',
+  'export const sameName = (layoutAPI: object) => layoutAPI.documentOrder(layout).includes(id);',
+  'export const spread = ids.indexOf(...args);',
+  'export const nonNull = ids!.indexOf(id);',
+  'export const asserted = (body(layout) as readonly string[]).includes(id);',
+  'const checked = body(layout) satisfies readonly string[];',
+  'export const match = checked.indexOf(id);',
+  'export const cast = (<readonly string[]>layoutAPI!.documentOrder!(layout)).includes!(id);',
+  'export const shifted = checked!.indexOf(id, 1);',
+  'export const otherOrder = (ids.slice(1) as string[]).includes(id);',
+].join('\n');
+
+// Generate consumers from the public declarations independently of the lint
+// rule. A new list query must get the same warning as the existing lists.
+function listQueryCalls() {
+  const report = readFileSync(
+    join(root, 'docs/api/docx-editor-core/contracts-editor.api.md'),
+    'utf8'
+  );
+  const declarations = report.split('```ts\n')[1]?.split('```')[0];
+  if (!declarations) throw new Error('Missing editor API declarations');
+  const source = ts.createSourceFile('editor.d.ts', declarations, ts.ScriptTarget.Latest);
+  const calls: string[] = [];
+  for (const def of source.statements) {
+    if (!ts.isInterfaceDeclaration(def) || !def.name.text.endsWith('QueryResults')) continue;
+    for (const member of def.members) {
+      if (!ts.isPropertySignature(member) || !member.type || !ts.isIdentifier(member.name))
+        continue;
+      const type = ts.isTypeOperatorNode(member.type) ? member.type.type : member.type;
+      if (ts.isArrayTypeNode(type))
+        calls.push(
+          `editor.on('selectionChange', () => editor.query({type: '${member.name.text}'}));`
+        );
+    }
+  }
+  if (!calls.length) throw new Error('Missing editor list queries in the API report');
+  return calls;
+}
+
+const LIST_QUERIES = listQueryCalls();
+const SELECTION_READS = [
+  "editor.on('selectionChange', () => editor.query({type: 'bookmarks'}));",
+  "useEditorEvent('selectionChange', function () { return session.paragraphIdsIn(scope); });",
+  "const sync = () => editor?.query({type: 'paragraphs'});",
+  "editor.on('selectionChange', sync);",
+  "editor.on('selectionChange', refresh);",
+  'function refresh() { surface.bookmarkEditing.list(); }',
+  "editor.on('selectionChange', () => editor.query({type: 'selection'}));",
+  "editor.on('change', () => editor.query({type: 'bookmarks'}));",
+  "editor.on('selectionChange', () => onClick(() => session.paragraphIds()));",
+  "editor.on('selectionChange', () => menu.list());",
+  'function unrelated() { const sync = () => session.storyParts(); return sync; }',
+  "editor.on('selectionChange', () => editor.query(opts));",
+  "editor.on('selectionChange', () => service[query]({type: 'bookmarks'}));",
+  "editor[on]('selectionChange', () => session.paragraphIds());",
+  "editor.on('selectionChange', () => editor.query({[type]: 'bookmarks'}));",
+  "editor.on('selectionChange', () => session.paragraphIds());",
+  "editor['on']('selectionChange', () => session['storyParts']());",
+].join('\n');
+
 const FILES: Record<string, string> = {
+  'packages/core/src/editor/lists.ts': LIST_QUERIES.join('\n'),
+  'packages/core/src/editor/consumer.ts': SELECTION_READS,
+  'packages/react/src/consumer.tsx': SELECTION_READS,
+  'packages/vue/src/consumer.ts': SELECTION_READS,
+  'packages/vue/src/__tests__/consumer.test.ts': SELECTION_READS,
+  'packages/core/src/editor/order.ts': BODY_ORDER,
+  'packages/core/src/layout/__tests__/order.test.ts': BODY_ORDER,
+  'packages/core/src/editor/unrelated.ts': BODY_ORDER.replace(
+    /from '[^']+';/g,
+    "from './other.ts';"
+  ),
   // An engine lane: every sink, every spread except the grandfathered ones.
   'packages/core/src/store/sample.ts': `${PRELUDE}\n${SINKS}\n${ALLOWED}\n${SPREADS}\n`,
   // Tests in the engine are exempt from the sink, keyframes, and spread rules.
@@ -190,8 +276,19 @@ function reports(): string[] {
   // load, an invalid config) is the real failure, so report it rather than a diff.
   if (result.stderr.trim()) throw new Error(`oxlint failed:\n${result.stderr}`);
   const { diagnostics } = JSON.parse(result.stdout) as {
-    diagnostics: { code: string; filename: string; labels: { span: { line: number } }[] }[];
+    diagnostics: {
+      code: string;
+      severity: string;
+      filename: string;
+      labels: { span: { line: number } }[];
+    }[];
   };
+  for (const diagnostic of diagnostics) {
+    if (
+      ['docx(prefer-document-order-index)', 'docx(review-selection-read)'].includes(diagnostic.code)
+    )
+      expect(diagnostic.severity).toBe('warning');
+  }
   // oxlint reports a restricted import again where the binding is re-exported; compare
   // unique findings.
   const found = diagnostics
@@ -256,6 +353,16 @@ test('every banned shape is reported where the configuration applies it, and now
   const store = 'packages/core/src/store/sample.ts';
   expect(reports()).toEqual(
     [
+      ...LIST_QUERIES.map(
+        (_, i) => `packages/core/src/editor/lists.ts:${i + 1} docx(review-selection-read)`
+      ),
+      ...['core/src/editor/consumer.ts', 'react/src/consumer.tsx', 'vue/src/consumer.ts'].flatMap(
+        (file) =>
+          [1, 2, 3, 6, 16, 17].map((line) => `packages/${file}:${line} docx(review-selection-read)`)
+      ),
+      ...[4, 5, 6, 13, 18, 19, 21, 22].map(
+        (line) => `packages/core/src/editor/order.ts:${line} docx(prefer-document-order-index)`
+      ),
       'packages/core/src/layout/long.ts:1001 eslint(max-lines)',
       ...realmLines('packages/core/src/editor/realm-sample.ts'),
       ...realmLines('packages/vue/src/realm-sample.ts'),

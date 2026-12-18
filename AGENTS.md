@@ -28,6 +28,8 @@ In user-facing text, always use the name `EigenPal Pro License`. Do not rename t
 
 Make every change as efficient as possible. Keep every user action under 200 ms from input to visible result.
 
+Run `bun run check:reads` before and after editor changes. Check `bun run bench:reads --list` and the owner before adding scans or caches. Test new consumers.
+
 ## Public API compatibility
 
 All public document automation APIs keep the Office.js shape: member names, signatures, enum values, return types, and `load()` / `context.sync()` behavior. Server agents set `document.changeTrackingMode`, then create redlines with standard edits such as `range.insertText(text, 'Replace')` and `range.delete()`.

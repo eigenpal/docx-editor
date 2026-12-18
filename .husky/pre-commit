@@ -16,8 +16,21 @@ run_check() {
   fi
 }
 
-# Fix staged formatting first, then validate the resulting source with every gate.
-run_check 'staged formatting and lint' npx lint-staged
+# Show warnings for staged files even when every rule passes.
+run_check 'staged formatting and lint' npx lint-staged --verbose
+
+# Keep known costs in the interactive report. Print failures before the slower gates.
+check_editor_reads() {
+  read_report=$(bun run check:reads 2>&1) || {
+    read_status=$?
+    printf '%s\n' "$read_report" >&2
+    return "$read_status"
+  }
+}
+
+if ! git diff --cached --quiet -- packages/core/src packages/react/src packages/vue/src scripts/bench; then
+  run_check 'editor read limits' check_editor_reads
+fi
 
 # The remaining gates only read the tree, so they run side by side; see the script header.
 node scripts/precommit/gates.mjs

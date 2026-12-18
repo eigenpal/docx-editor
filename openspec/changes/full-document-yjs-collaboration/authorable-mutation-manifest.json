@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 27
+    "activeOpenSpecChanges": 31
   },
   "storyScopes": [
     {
@@ -1960,6 +1960,16 @@
       "name": "sub-frame-large-document-typing",
       "role": "independent",
       "notes": "Performance. No new mutation kind."
+    },
+    {
+      "name": "incremental-document-reads",
+      "role": "independent",
+      "notes": "Read reuse and navigation add no mutation kind."
+    },
+    {
+      "name": "editor-action-work-budgets",
+      "role": "independent",
+      "notes": "Action profiling and read limits add no mutation kind."
     },
     {
       "name": "document-navigation-pane",
