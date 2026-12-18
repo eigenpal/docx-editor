@@ -4,8 +4,9 @@
 // the document, and read-only documents jump too.
 
 import './dom-setup.ts';
+import { checked, observeCaller } from '../../../scripts/bench/action-evidence.ts';
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { h, nextTick } from 'vue';
 import { zipSync, strToU8 } from 'fflate';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
@@ -106,6 +107,57 @@ const selectedText = (editor: DocxEditorInstance) => {
 };
 
 describe('Go to bookmark in the navigation pane (Vue)', () => {
+  // The pane lists visible w:bookmarkStart (CT_Bookmark, ECMA-376 Part 1
+  // §17.13.6.2) paired with w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
+  test('Go To read limits across opening, selection changes, and closing', async () => {
+    const { container, editor } = mountPane({}, { fonts: [] });
+    const settle = async () => {
+      await nextTick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await nextTick();
+    };
+    await settle();
+    const surface = editor().surface!;
+    const ids = surface.session.paragraphIds();
+    const move = async (index: number) => {
+      const caret = { paragraphId: ids[index]!, offset: 1 };
+      surface.setSelection({ anchor: caret, head: caret });
+      await settle();
+      expect(surface.state().selection.head).toMatchObject(caret);
+    };
+    const list = surface.bookmarkEditing.list;
+    const reads = spyOn(surface.bookmarkEditing, 'list').mockImplementation(() => {
+      observeCaller('query:bookmarks');
+      return list();
+    });
+    try {
+      await move(1);
+      expect(reads).not.toHaveBeenCalled();
+      expect(editor().exec({ type: 'openGoTo' })).toEqual({ ok: true, changed: false });
+      await settle();
+      expect(rowNames(container)).toEqual(['Intro', 'Section2', 'Section10']);
+      expect(reads).toHaveBeenCalledTimes(1);
+      reads.mockClear();
+      await move(2);
+      expect(reads).toHaveBeenCalledTimes(1);
+      await key(nameBox(container), 'Escape');
+      await settle();
+      expect(q(container, '.docx-nav').getAttribute('data-open')).toBe('false');
+      reads.mockClear();
+      await move(0);
+      expect(reads).not.toHaveBeenCalled();
+      const pages = q(container, '.docx-pages');
+      pages.focus();
+      expect((await ctrlG(pages)).defaultPrevented).toBe(true);
+      await settle();
+      expect(rowNames(container)).toEqual(['Intro', 'Section2', 'Section10']);
+      expect(reads).toHaveBeenCalledTimes(1);
+      checked('goto-vue', ['command:openGoTo', 'key:edit:Ctrl+g:onRequestGoTo']);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   test('Ctrl+G opens the pane on Go to with the name box focused', async () => {
     const view = mountPane();
     await flush();

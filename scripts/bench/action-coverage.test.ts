@@ -23,6 +23,8 @@ test('discover public reads, inherited queries, commands and input bindings inde
     'command:goToBookmark',
     'menu:format:text.bold:toggleMark',
     'key:edit:Ctrl+Shift+F5:onRequestBookmark',
+    'key:edit:Ctrl+g:onRequestGoTo',
+    'key:edit:Meta+Alt+g:onRequestGoTo',
     'key:view:Ctrl+Shift+F5:onRequestBookmark',
   ])
     expect(routes).toContain(id);
@@ -127,4 +129,14 @@ test('a change to a local callback needs a new check, even when the registration
   expect(
     changedSites('panel.ts', panel, panel.replace('update(1)', 'update(2)')).consumers[0]?.kind
   ).toBe('subscribe:selectionChange');
+});
+
+test('shortcut discovery restores the platform when dispatch throws', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, 'userAgentData');
+  expect(() =>
+    shortcuts(() => () => {
+      throw new Error('test binding');
+    })
+  ).toThrow('test binding');
+  expect(Object.getOwnPropertyDescriptor(navigator, 'userAgentData')).toEqual(descriptor);
 });

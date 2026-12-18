@@ -8,7 +8,7 @@ Measures each stage of the one pipeline — bytes → parse → identity → sto
 
 Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
 
-Run `bun x oxlint <file>` for a new selection listener. The `docx/review-selection-read` warning flags direct list reads before tests mount the view. The commit hook also shows staged lint warnings. Check indirect reads and selectors in a mounted test.
+Run `bun x oxlint <file>` for a new selection listener. The `docx/review-selection-read` warning flags document lists in selection listeners and `useEditorState` selectors. It follows one local helper call and React `useCallback` wrappers. Check that a mounted consumer needs each read. A warning does not prove a regression. The Go To tests check selection moves before opening, while open, and after closing in both adapters.
 
 The [action check](./action-work.test.ts) moves a selection, reads each toolbar slot twice, and exercises bookmark queries and commands. The [React](../../packages/react/test/bookmark-dialog.test.tsx) and [Vue](../../packages/vue/test/bookmark-dialog.test.ts) tests check a closed and an open dialog. This covers those paths only. It does not measure browser latency.
 
@@ -32,7 +32,7 @@ Run `bun run bench:actions --consumers` to check changed queries and selection s
 
 Run `bun run bench:actions --coverage --list` to see uncovered routes. CI runs the same check without the list. It runs the read and formatting tests. Add `--browser` to run the generated drag and ordered typing cases in Chromium. Each run starts with empty evidence. Skipped browser cases remain unverified.
 
-The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It dispatches generated keys in editable and read-only body contexts. Table, form, and platform-specific contexts need separate cases. A toolbar state check cannot verify a toolbar click.
+The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It dispatches generated keys for macOS and Windows in editable and read-only body contexts. Table and form contexts need separate cases. A toolbar state check cannot verify a toolbar click.
 
 1. Add your scenario to [action-cases.json](./action-cases.json). Specify the runner, generated fixture, expected result, limits, and exact routes.
 2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.

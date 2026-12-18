@@ -34,6 +34,24 @@ const keys = [
 // Record actual dispatch, including arguments (e.g. bold and italic share a method).
 // Only synthetic key data can enter this probe.
 export function shortcuts(factory: Keymap = createKeyDownHandler) {
+  // Probe both Go To bindings regardless of the developer's platform.
+  // The keymap checks navigator synchronously. Restore the host even on failure.
+  const agent = globalThis.navigator;
+  const descriptor = Object.getOwnPropertyDescriptor(agent, 'userAgentData');
+  try {
+    const all = new Set<string>();
+    for (const platform of ['macOS', 'Windows']) {
+      Object.defineProperty(agent, 'userAgentData', { value: { platform }, configurable: true });
+      for (const route of platformShortcuts(factory)) all.add(route);
+    }
+    return [...all];
+  } finally {
+    if (descriptor) Object.defineProperty(agent, 'userAgentData', descriptor);
+    else Reflect.deleteProperty(agent, 'userAgentData');
+  }
+}
+
+function platformShortcuts(factory: Keymap) {
   const routes = new Set<string>();
   for (const mode of ['edit', 'view']) {
     let dispatch = '';
