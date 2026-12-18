@@ -1,6 +1,5 @@
-import { parentNodeOf } from '@docx-editor.dev/core/store';
+import { parentNodeOf, type OoxmlPart } from '@docx-editor.dev/core/store';
 import type { SemanticLayout, SemanticPosition } from '@docx-editor.dev/core/layout';
-import { partOfNodeId } from './surface-scope.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { cellAddressAt, cellSelectionBetween } from '../layout/semantic-cell-selection.ts';
 
@@ -12,14 +11,13 @@ import { cellAddressAt, cellSelectionBetween } from '../layout/semantic-cell-sel
  * laid-out lines (hidden or merged by a hidden mark) keeps the selection before the mark.
  */
 export function lineEndSelection(
-  session: Parameters<typeof partOfNodeId>[0],
+  part: OoxmlPart | null,
   layout: SemanticLayout,
   anchor: SemanticPosition,
   end: SemanticPosition,
   textOf: (id: string) => string
 ) {
   if (end.offset !== textOf(end.paragraphId).length) return null;
-  const part = partOfNodeId(session, end.paragraphId);
   if (!part) return null;
   const parent = parentNodeOf(part, end.paragraphId);
   if (!parent) return null;

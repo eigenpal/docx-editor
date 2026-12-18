@@ -16,7 +16,13 @@ import { pastEmptyTocPlaceholder } from './surface-toc-caret.ts';
 import { lineEndSelection } from './line-end-selection.ts';
 import { orderedRangeOf, collapsedAt } from './surface-selection-ops.ts';
 import { leaveAtomicControl, navigatedSelection } from './surface-atomic-controls.ts';
-import { navigateInActiveScope, type HeaderFooterScopeBinding } from './surface-scope.ts';
+import { paragraphTextFromLayout } from '../layout/semantic-interaction.ts';
+import { moveReplacement } from './surface-format-positions.ts';
+import {
+  navigateInActiveScope,
+  partOfNodeId,
+  type HeaderFooterScopeBinding,
+} from './surface-scope.ts';
 import { collapseHorizontalSelection as collapseSelection } from './surface-selection-collapse.ts';
 import { documentOrder } from '../layout/document-order.ts';
 import { selectionsEqual } from './dom-selection.ts';
@@ -29,7 +35,7 @@ interface MotionHost {
   readonly bodySelection: Pick<ReturnType<typeof createBodySelection>, 'pending' | 'order'>;
   readonly formatBatch: Pick<
     ReturnType<typeof createFormatBatch>,
-    'canMove' | 'preview' | 'moveInput'
+    'canMove' | 'preview' | 'moveInput' | 'formattingInput'
   >;
   editingLayout(): SemanticLayout;
   selection(): SemanticSelection;
@@ -77,34 +83,46 @@ export function createCaretNavigation(host: MotionHost): PaginatedSurface['navig
   return function navigate(command, extend = false) {
     const measurer = host.measurer();
     const collapse = !extend && (command === 'left' || command === 'right');
-    // A replacement may have just split paragraphs. Move over those
-    // lines now and repeat the motion when their final ids are known.
-    if (
-      formatBatch.moveInput(
-        (layout, selection) => {
-          if (collapse && !selectionsEqual(selection, collapsedAt(selection.head))) {
-            const order = documentOrder(layout);
-            const range = orderedRangeOf(layout, selection, order);
-            column.x = null;
-            return collapsedAt(collapseSelection(layout, range, order, command, measurer));
-          }
-          const moved = navigateInActiveScope(
-            layout,
-            selection.head,
-            command,
-            column.x,
-            null,
-            null,
-            measurer
-          );
-          if (!moved) return null;
+    // A replacement may have just split paragraphs. Bind the actual
+    // endpoints the user sees, including the mark selected by Shift+End.
+    // Repeating movement on a different line can cut an extra character.
+    const edit = formatBatch.formattingInput(false);
+    if (edit) {
+      const { layout, caret } = edit;
+      const apply = (next: SemanticSelection) =>
+        moveReplacement(formatBatch, edit, session, next, (live) =>
+          setSelection(live, true, 'head')
+        );
+      if (collapse && !selectionsEqual(caret, collapsedAt(caret.head))) {
+        const order = documentOrder(layout);
+        const range = orderedRangeOf(layout, caret, order);
+        column.x = null;
+        if (apply(collapsedAt(collapseSelection(layout, range, order, command, measurer)))) return;
+      } else {
+        const moved = navigateInActiveScope(
+          layout,
+          caret.head,
+          command,
+          column.x,
+          null,
+          null,
+          measurer
+        );
+        if (!moved) return;
+        const edge =
+          extend && command === 'lineEnd' && host.editing()
+            ? lineEndSelection(edit.part, layout, caret.anchor, moved.position, (id) =>
+                paragraphTextFromLayout(layout, id)
+              )
+            : null;
+        // A rectangle needs the real cell addresses. Finish the edit below.
+        if (edge?.kind !== 'cells') {
+          const head = edge?.head ?? moved.position;
           column.x = moved.desiredX;
-          return { head: moved.position, anchor: extend ? selection.anchor : moved.position };
-        },
-        () => navigate(command, extend)
-      )
-    )
-      return;
+          if (apply({ head, anchor: extend ? caret.anchor : head })) return;
+        }
+      }
+    }
     if (
       command === 'documentEnd' ||
       (bodySelection.pending() && !collapse && command !== 'documentStart')
@@ -146,7 +164,13 @@ export function createCaretNavigation(host: MotionHost): PaginatedSurface['navig
     );
     if (!moved) return;
     if (extend && command === 'lineEnd' && host.editing()) {
-      const edge = lineEndSelection(session, layout, selection.anchor, moved.position, textOf);
+      const edge = lineEndSelection(
+        partOfNodeId(session, moved.position.paragraphId),
+        layout,
+        selection.anchor,
+        moved.position,
+        textOf
+      );
       if (edge?.kind === 'cells') return setCellSelection(edge.cells);
       if (edge?.kind === 'text') moved = { ...moved, position: edge.head, caret: undefined };
     }

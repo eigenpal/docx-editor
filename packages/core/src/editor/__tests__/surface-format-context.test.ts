@@ -102,7 +102,7 @@ test('an early press turns an existing list off across every page', () => {
   expect(xml.match(/<w:numId w:val="(?!0")/g) ?? []).toHaveLength(0);
 });
 
-function pressSecondLine() {
+function splitReplacement(last = 'DEF') {
   open(paragraph('x').repeat(4096));
   const pages = scroller.querySelector<HTMLElement>('.docx-pages')!;
   stubRect(pages, { left: 100, top: 50 });
@@ -118,9 +118,13 @@ function pressSecondLine() {
   press('b');
   surface.enqueueType('ABC');
   press('Enter');
-  surface.enqueueType('DEF');
+  surface.enqueueType(last);
   expect(surface.session.packageRevision()).toBe(0);
-  pages.dispatchEvent(pointer('pointerdown', 32, 45));
+  return pages;
+}
+
+function pressSecondLine() {
+  splitReplacement().dispatchEvent(pointer('pointerdown', 32, 45));
 }
 
 test('a pointer press in a queued split resolves the live paragraph when typing continues', () => {
@@ -165,6 +169,54 @@ function replaceBody() {
   gesture(() => surface.toggleRunProperty('i'));
   surface.enqueueType('ABC');
   expect(surface.session.packageRevision()).toBe(0);
+}
+
+test('Shift+End includes the paragraph mark before extending a cut into a queued split', () => {
+  splitReplacement();
+  surface.navigate('documentStart');
+  surface.navigate('lineEnd', true);
+  expect(surface.selectedText()).toBe('ABC\n');
+  surface.navigate('right', true);
+  expect(surface.selectedText()).toBe('ABC\nD');
+  const cut = clipboardEvent('cut');
+  expect(cut.getData('text/plain')).toBe('ABC\nD');
+  expect(surface.session.packageRevision()).toBe(0);
+  expect(scroller.querySelector('.docx-page')!.textContent).toStartWith('EF');
+  result();
+  expect(surface.session.bodyText()).toBe('EF');
+  clipboardEvent('paste', cut.getData('text/plain'), cut.getData('text/html'));
+  result();
+  expect(surface.session.bodyText()).toBe('ABC\nDEF');
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('EF');
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('ABC\nDEF');
+  expect(surface.selectedText()).toBe('ABC\nD');
+});
+
+for (const split of [false, true]) {
+  test(`cut a word from a pending replacement and preserve spacing (split ${split})`, () => {
+    const text = 'alpha beta gamma';
+    const prefix = split ? 'ABC\n' : '';
+    if (split) splitReplacement(text);
+    else {
+      const press = open(paragraph('x').repeat(4096));
+      press(() => surface.toggleRunProperty('b'));
+      surface.enqueueType(text);
+    }
+    surface.navigate('lineStart');
+    for (let i = 0; i < 6; i++) surface.navigate('right');
+    for (let i = 0; i < 4; i++) surface.navigate('right', true);
+    const cut = clipboardEvent('cut');
+    expect(cut.getData('text/plain')).toBe('beta');
+    expect(surface.session.packageRevision()).toBe(0);
+    expect(scroller.querySelector('.docx-page')!.textContent).toContain('alpha gamma');
+    result();
+    expect(surface.session.bodyText()).toBe(prefix + 'alpha gamma');
+    clipboardEvent('paste', cut.getData('text/plain'), cut.getData('text/html'));
+    result();
+    expect(surface.session.bodyText()).toBe(prefix + text);
+  });
 }
 
 function selectWordAfterBold(start: number, end: number, index = 0) {

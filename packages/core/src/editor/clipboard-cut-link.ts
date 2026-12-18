@@ -93,8 +93,15 @@ export function linkSurfaceCut(surface: PaginatedSurface, flavours: CopyFlavours
     word: { ...word, html },
     flavours: { ...flavours, html },
     remove(removal) {
+      // A split in the preview has its own paragraph id. Confirm the word
+      // and the adjacent space again once the real split has been applied.
+      const current =
+        surface.state().selection.head.paragraphId === word.paragraphId
+          ? word
+          : wordCutRange(surface, flavours.text);
+      if (!current) return removal();
       const previous = activeWordCuts.get(session);
-      activeWordCuts.set(session, word);
+      activeWordCuts.set(session, current);
       try {
         const removed = removal();
         if (removed) wordCutIds.set(session, id);

@@ -20,6 +20,12 @@ export function registerReplacementPositions(surface: PaginatedSurface, batch: B
   batches.set(surface, batch);
 }
 
+export function displayedReplacement(
+  surface: PaginatedSurface
+): Pick<Input, 'part' | 'caret'> | undefined {
+  return batches.get(surface)?.formattingInput(false);
+}
+
 // Preserve a Find result across the publication of its split. The result
 // object stays immutable. Keep only the address while a caller holds it.
 type Address = { draft: string; live?: string };
@@ -64,8 +70,8 @@ function rememberMatches(session: TreeDocxSessionView, input: Input, hits: reado
 // A preview and the final split have the same w:p order (CT_P, §17.3.1.22)
 // but allocate ids independently. Keep the hit in preview coordinates until
 // the preceding edit publishes. A drag can outlive that publication.
-function move(
-  batch: Batch,
+export function moveReplacement(
+  batch: Pick<Batch, 'moveInput'>,
   edit: Input,
   session: TreeDocxSessionView,
   next: SemanticSelection,
@@ -117,7 +123,9 @@ export function replacementSearch(surface: PaginatedSurface, settle = true) {
     remember: (hits: readonly TextMatch[]) => rememberMatches(surface.session, edit, hits),
     finish: batch.flush,
     select(next: SemanticSelection) {
-      return move(batch, edit, surface.session, next, (live) => surface.setSelection(live));
+      return moveReplacement(batch, edit, surface.session, next, (live) =>
+        surface.setSelection(live)
+      );
     },
   };
 }
@@ -135,7 +143,14 @@ export function pointerOnReplacement(
       const edit = batch.formattingInput(false);
       if (
         edit &&
-        move(batch, edit, session, next, (live) => host.setSelection(live, caret), pointer)
+        moveReplacement(
+          batch,
+          edit,
+          session,
+          next,
+          (live) => host.setSelection(live, caret),
+          pointer
+        )
       )
         return;
       host.setSelection(next, caret);
