@@ -656,7 +656,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters let you drag floating images, move and resize them with the keyboard, and choose from nine wrap modes. Paragraphs keep their spacing below header drawings, and square wrapping respects text distances, quarter turns, and cell margins. Pictures with offsets from cell margins can increase row height and move with their anchors to another page.',
+      'React and Vue support nine wrap modes, dragging, keyboard movement, and resizing. Paragraph-relative images that wrap text keep their anchors when you move them down or into gaps between paragraphs. Cell margins can affect picture placement and row height.',
   },
   {
     id: 'images.bmp-webp',

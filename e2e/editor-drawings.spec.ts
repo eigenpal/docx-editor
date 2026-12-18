@@ -98,6 +98,26 @@ async function selectSquareWrapAnchor(page: Page): Promise<Locator> {
   return page.locator('.docx-image-selection-overlay');
 }
 
+test('a wrapped picture moves down across paragraphs without jumping back', async ({ page }) => {
+  await materializeDocument(page);
+  const overlay = await selectSquareWrapAnchor(page);
+  await page.locator('[data-slot="image.wrap"]').click();
+  await page.getByRole('menuitemradio', { name: 'Top and Bottom', exact: true }).click();
+  await expect(page.locator('[data-slot="image.wrap"]')).toHaveAttribute(
+    'title',
+    /Top and Bottom/i
+  );
+  const start = await bridgeOverlay(page);
+  await overlay.focus();
+  // Cross the gap, the original paragraph, and the next paragraph on this page.
+  for (let n = 1; n <= 24; n += 1) {
+    await page.keyboard.press('Shift+ArrowDown');
+    expect((await bridgeOverlay(page)).y - start.y).toBeCloseTo(n * 10, 3);
+  }
+  await page.keyboard.press('ArrowDown');
+  expect((await bridgeOverlay(page)).y - start.y).toBeCloseTo(241, 3);
+});
+
 test('image layout modes demo — wrap, move, alt text, resize, undo/redo, save/reopen', async ({
   page,
 }) => {
@@ -161,6 +181,7 @@ test('image layout modes demo — wrap, move, alt text, resize, undo/redo, save/
   await settle(page);
   await page.evaluate(() => window.__docxDrawingsE2e!.selectDrawing(2, 0));
   await settle(page);
+  expect((await bridgeOverlay(page)).y).toBeCloseTo(beforeOverlay.y, 3);
   expect((await bridgeSelectedImage(page)).wrap).toBe('square');
   await toolbarControl(page, 'image.wrap');
   await expect(wrapTrigger).toHaveAttribute('title', /Square/i);

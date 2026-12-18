@@ -53,7 +53,7 @@ function mountFloatingChart(): DocxEditorInstance {
   return editor;
 }
 
-function chartRecord(editor: DocxEditorInstance) {
+function firstFloat(editor: DocxEditorInstance) {
   for (const page of editor.surface!.layout().pages) {
     const record = page.anchoredDrawings?.[0];
     if (record) return record;
@@ -72,7 +72,7 @@ function paragraphBox(editor: DocxEditorInstance, paragraphId: string) {
 
 /** Moves the selected chart so its frame top lands `pt` below the top of `paragraphId`. */
 function moveTopTo(editor: DocxEditorInstance, paragraphId: string, pt: number) {
-  const record = chartRecord(editor);
+  const record = firstFloat(editor);
   const top = paragraphBox(editor, paragraphId).y + pt;
   return editor.exec({
     type: 'setImagePosition',
@@ -80,16 +80,143 @@ function moveTopTo(editor: DocxEditorInstance, paragraphId: string, pt: number) 
   });
 }
 
+async function mountPictureSample() {
+  const bytes = await Bun.file(
+    new URL('../../../../../e2e/fixtures/image-layout-modes-demo.docx', import.meta.url)
+  ).bytes();
+  const editor = createDocxEditor({ container: document.createElement('div'), document: bytes });
+  const point = { paragraphId: editor.surface!.session.paragraphIds()[2]!, offset: 0 };
+  editor.surface!.setSelection({ anchor: point, head: point });
+  return editor;
+}
+
 describe('moving a floating drawing', () => {
+  test('a nudge above the wrapped text keeps the paragraph and the drawing', async () => {
+    const editor = await mountPictureSample();
+    try {
+      const surface = editor.surface!;
+      const paragraphId = surface.session.paragraphIds()[2]!;
+      expect(editor.exec({ type: 'setImageWrapType', target: 'topAndBottom' }).ok).toBe(true);
+      const before = firstFloat(editor);
+      expect(before.anchorParagraphId).toBe(paragraphId);
+      expect(paragraphBox(editor, paragraphId).y).toBeGreaterThanOrEqual(before.y + before.height);
+      for (const pt of [1, 11, 0]) {
+        expect(editor.exec({ type: 'setImagePosition', verticalEmu: pt * EMU }).ok).toBe(true);
+        const after = firstFloat(editor);
+        expect(after.drawingNodeId).toBe(before.drawingNodeId);
+        expect(after.anchorParagraphId).toBe(paragraphId);
+        expect(after.y - before.y).toBeCloseTo(pt, 3);
+      }
+      // Moving into the text above the original anchor must still change the anchor.
+      expect(editor.exec({ type: 'setImagePosition', verticalEmu: -EMU }).ok).toBe(true);
+      const above = firstFloat(editor);
+      expect(above.anchorParagraphId).toBe(surface.session.paragraphIds()[1]!);
+      expect(above.y - before.y).toBeCloseTo(-1, 3);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  for (const wrap of [
+    'square',
+    'squareLeft',
+    'squareRight',
+    'tight',
+    'through',
+    'topAndBottom',
+  ] as const) {
+    test(`a downward move keeps the drop point when ${wrap} changes the text above it`, async () => {
+      const editor = await mountPictureSample();
+      try {
+        const surface = editor.surface!;
+        const ids = surface.session.paragraphIds();
+        expect(editor.exec({ type: 'setImageWrapType', target: wrap }).ok).toBe(true);
+        const first = firstFloat(editor);
+        expect(first.wrap).toBe(wrap);
+        const top = paragraphBox(editor, ids[5]!).y + 3;
+        expect(moveTopTo(editor, ids[5]!, 3).ok).toBe(true);
+        const moved = firstFloat(editor);
+        expect(moved.drawingNodeId).toBe(first.drawingNodeId);
+        expect(moved.anchorParagraphId).toBe(ids[2]!);
+        expect(moved.y).toBeCloseTo(top, 3);
+        expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+        expect(firstFloat(editor).y).toBeCloseTo(first.y, 3);
+        expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+        expect(firstFloat(editor).y).toBeCloseTo(top, 3);
+        const reopened = createDocxEditor({
+          container: document.createElement('div'),
+          document: new Uint8Array(await editor.save()),
+        });
+        try {
+          expect(firstFloat(reopened).anchorParagraphId).toBe(
+            reopened.surface!.session.paragraphIds()[2]!
+          );
+          expect(firstFloat(reopened).y).toBeCloseTo(top, 3);
+        } finally {
+          reopened.destroy();
+        }
+      } finally {
+        editor.destroy();
+      }
+    });
+  }
+
+  for (const wrap of ['behind', 'inFront'] as const) {
+    test(`the ${wrap} picture uses the paragraph origin above its displaced text`, async () => {
+      const editor = await mountPictureSample();
+      try {
+        const surface = editor.surface!;
+        const ids = surface.session.paragraphIds();
+        expect(editor.exec({ type: 'setImageWrapType', target: wrap }).ok).toBe(true);
+        const target = ids[4]!;
+        const top = paragraphBox(editor, target).y + 3;
+        expect(moveTopTo(editor, target, 3).ok).toBe(true);
+        const moved = surface
+          .layout()
+          .pages.flatMap((page) => page.anchoredDrawings ?? [])
+          .find((d) => d.wrap === wrap);
+        expect(moved?.anchorParagraphId).toBe(target);
+        expect(moved?.y).toBeCloseTo(top, 3);
+      } finally {
+        editor.destroy();
+      }
+    });
+  }
+
+  test('a page-relative picture can still move its anchor to a later paragraph', async () => {
+    const editor = await mountPictureSample();
+    try {
+      const surface = editor.surface!;
+      const first = firstFloat(editor);
+      expect(
+        editor.exec({
+          type: 'setImagePosition',
+          relativeToV: 'page',
+          verticalEmu: Math.round(first.y * EMU),
+        }).ok
+      ).toBe(true);
+      const frame = firstFloat(editor);
+      expect(frame.verticalFrame).toBe('page');
+      const target = surface.session.paragraphIds()[3]!;
+      const y = paragraphBox(editor, target).y + 3;
+      expect(moveTopTo(editor, target, 3).ok).toBe(true);
+      const moved = firstFloat(editor);
+      expect(moved.anchorParagraphId).toBe(target);
+      expect(moved.y).toBeCloseTo(y, 3);
+    } finally {
+      editor.destroy();
+    }
+  });
+
   test('a move up the page anchors the drawing in the paragraph under its new top', () => {
     const editor = mountFloatingChart();
     const ids = editor.surface!.session.paragraphIds();
-    const before = chartRecord(editor);
+    const before = firstFloat(editor);
     expect(before.anchorParagraphId).toBe(ids.at(-1)!);
 
     const target = paragraphBox(editor, ids[1]!);
     expect(moveTopTo(editor, ids[1]!, 4).ok).toBe(true);
-    const after = chartRecord(editor);
+    const after = firstFloat(editor);
     expect(after.anchorParagraphId).toBe(ids[1]!);
     // The frame top stays where the drop put it, though the text now wraps below the chart.
     expect(after.verticalFrameOrigin).toBeCloseTo(target.y, 3);
@@ -103,21 +230,21 @@ describe('moving a floating drawing', () => {
     const editor = mountFloatingChart();
     const ids = editor.surface!.session.paragraphIds();
     expect(moveTopTo(editor, ids[0]!, 2).ok).toBe(true);
-    expect(chartRecord(editor).anchorParagraphId).toBe(ids[0]!);
+    expect(firstFloat(editor).anchorParagraphId).toBe(ids[0]!);
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
-    expect(chartRecord(editor).anchorParagraphId).toBe(ids.at(-1)!);
+    expect(firstFloat(editor).anchorParagraphId).toBe(ids.at(-1)!);
     expect(editor.exec({ type: 'redo' }).ok).toBe(true);
-    expect(chartRecord(editor).anchorParagraphId).toBe(ids[0]!);
+    expect(firstFloat(editor).anchorParagraphId).toBe(ids[0]!);
     // Redo selects the moved chart again, as undo selects the chart in its old place.
-    expect(editor.snapshot().chart?.drawingNodeId).toBe(chartRecord(editor).drawingNodeId);
+    expect(editor.snapshot().chart?.drawingNodeId).toBe(firstFloat(editor).drawingNodeId);
   });
 
   test('a small move inside the anchor paragraph keeps the drawing node', () => {
     const editor = mountFloatingChart();
     const ids = editor.surface!.session.paragraphIds();
-    const before = chartRecord(editor);
+    const before = firstFloat(editor);
     expect(moveTopTo(editor, ids.at(-1)!, 3).ok).toBe(true);
-    const after = chartRecord(editor);
+    const after = firstFloat(editor);
     expect(after.anchorParagraphId).toBe(ids.at(-1)!);
     expect(after.drawingNodeId).toBe(before.drawingNodeId);
   });
@@ -132,7 +259,7 @@ describe('moving a floating drawing', () => {
       document: bytes,
     });
     const reopenedIds = reopened.surface!.session.paragraphIds();
-    expect(chartRecord(reopened).anchorParagraphId).toBe(reopenedIds[2]!);
+    expect(firstFloat(reopened).anchorParagraphId).toBe(reopenedIds[2]!);
     expect(reopened.surface!.session.paragraphIds()).toHaveLength(ids.length);
   });
 });

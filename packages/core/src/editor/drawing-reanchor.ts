@@ -1,4 +1,4 @@
-// A floating drawing moved on its page takes the paragraph under its new top as its anchor.
+// A floating drawing can take the paragraph under its new top as its anchor.
 // The anchor decides which text wraps: a drawing dragged above its anchor paragraph still
 // left the text between the drop point and the anchor running under it. The move is one
 // transaction (delete, then insert at the target paragraph's start with the new position),
@@ -9,6 +9,7 @@ import type { OoxmlDrawingNode, OoxmlNode } from '../store/package/ooxml-tree.ts
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { drawingAnchorLocked, drawingWithPosition } from '../store/store/tree-op-drawings.ts';
 import type { DrawingTreeDocOp } from '../store/store/tree-op-types.ts';
+import { wrapsText } from '../layout/anchor-content-top.ts';
 import type { AnchoredDrawingRecord } from '../layout/drawing-layout.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
@@ -73,7 +74,8 @@ function newTopOf(record: AnchoredDrawingRecord, position: DrawingPositionInput)
  * The ops that move a floating body drawing to the paragraph under its new top, with
  * `position` adjusted to the new paragraph. Null keeps the anchor: a locked anchor, a
  * line-relative or character-relative frame, a drawing in a table or another story, a target
- * that starts on another page, or the same paragraph.
+ * that starts on another page, the same paragraph, or a later paragraph whose position
+ * can change when the drawing stops wrapping the text above it.
  */
 export function planDrawingReanchor(
   surface: PaginatedSurface,
@@ -89,22 +91,51 @@ export function planDrawingReanchor(
     (f) => f.kind === 'paragraph' && !f.positionedFrame && !f.outOfFlow
   );
   // A top-level body anchor only: an anchor in a table cell lays out in the cell.
-  if (!paragraphs.some((f) => f.kind === 'paragraph' && f.paragraphId === record.anchorParagraphId))
-    return null;
+  const sourceIndex = paragraphs.findIndex(
+    (f) => f.kind === 'paragraph' && f.paragraphId === record.anchorParagraphId
+  );
+  if (sourceIndex < 0) return null;
   const top = newTopOf(record, position);
   if (top === null || !Number.isFinite(top)) return null;
-  const target =
-    paragraphs.find((f) => f.box.y <= top && top < f.box.y + f.box.height) ??
-    (top < (paragraphs[0]?.box.y ?? 0) ? paragraphs[0] : paragraphs[paragraphs.length - 1]);
+  // wp:wrapTopAndBottom (CT_WrapTopBottom, ECMA-376 Part 1, 20.4.2.20) can push the
+  // text below the drawing. Keep wp:anchor (CT_Anchor, Part 1, 20.4.2.3) in the same
+  // paragraph when the top stays between text boxes. wp:positionV (CT_PosV, Part 1, 20.4.2.11)
+  // measures wp:posOffset (ST_PositionOffset, Part 1, 20.4.2.12) from its positioning base.
+  let target = paragraphs.find((f) => f.box.y <= top && top < f.box.y + f.box.height);
+  if (!target) {
+    const first = paragraphs[0]!;
+    const last = paragraphs[paragraphs.length - 1]!;
+    if (top < first.box.y) target = first;
+    else if (top >= last.box.y + last.box.height) target = last;
+  }
   if (!target || target.kind !== 'paragraph') return null;
   if (target.paragraphId === record.anchorParagraphId || target.fragmentIndex !== 0) return null;
+  // The paragraph base is the paragraph containing the anchor (ST_RelFromV, Part 1, 20.4.3.5).
+  // Removing a wrapping drawing can pull later paragraphs up. Their current boxes then
+  // give the wrong offset. Keep the existing base: text after it already wraps around the
+  // drawing. This applies to wp:wrapSquare (CT_WrapSquare, Part 1, 20.4.2.17),
+  // wp:wrapThrough (CT_WrapThrough, Part 1, 20.4.2.18), wp:wrapTight (CT_WrapTight,
+  // Part 1, 20.4.2.19), and wp:wrapTopAndBottom (CT_WrapTopBottom, Part 1, 20.4.2.20).
+  if (
+    record.verticalFrame === 'paragraph' &&
+    wrapsText(record.wrap) &&
+    paragraphs.indexOf(target) > sourceIndex
+  )
+    return null;
   const part = surface.session.part();
   const drawing = findNode(part, drawingNodeId);
   if (!drawing || drawing.kind !== 'drawing' || !plainRunDrawing(surface, drawing)) return null;
   if (drawingAnchorLocked(drawing as OoxmlDrawingNode)) return null;
+  // Drawings positioned from the same paragraph share its origin. One of them can push
+  // the paragraph's text below it, so the text box alone does not give that origin.
+  const targetOrigin =
+    page.anchoredDrawings?.find(
+      (other) =>
+        other.anchorParagraphId === target.paragraphId && other.verticalFrame === 'paragraph'
+    )?.verticalFrameOrigin ?? target.box.y;
   const verticalEmu =
     record.verticalFrame === 'paragraph'
-      ? Math.round((top - target.box.y) * EMU_PER_POINT)
+      ? Math.round((top - targetOrigin) * EMU_PER_POINT)
       : PAGE_FRAMES.has(record.verticalFrame)
         ? position.verticalEmu
         : undefined;

@@ -74,6 +74,14 @@ Move images within the active editing region. Protected images and tracked editi
 
 Inline charts and DrawingML diagrams move the same way. A chart with an alternate picture does not move.
 
+### Move a floating image
+
+Drag the image or select its frame and use the arrow keys. You can choose from nine wrap modes. With **Top and Bottom**, the text can start below the image. Moving the image within the gap above the wrapped text keeps its anchor.
+
+If text wraps around a paragraph-relative image, moving it to a later paragraph keeps its original anchor. This keeps the image at the drop point when the text above it moves. The image follows its original paragraph during later edits. Deleting that paragraph also deletes the image. Moving the image up into an earlier body paragraph can change the anchor.
+
+Paragraphs keep their spacing below header drawings. Square wrapping respects text distances, quarter turns, and cell margins. Pictures with offsets from cell margins can increase row height and move with their anchors to another page.
+
 ### Resize and move a DrawingML diagram
 
 Select a DrawingML diagram to resize it, drag it, change its wrapping, set alternative text, or delete it. Its content stays read-only, so crop, replace, rotate, and borders are unavailable.
