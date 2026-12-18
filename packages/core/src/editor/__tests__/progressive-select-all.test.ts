@@ -3,6 +3,9 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, expect, test } from 'bun:test';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import { createFixedMeasurer } from '../../layout/fixed-measurer.ts';
+import { setDeferredLayoutForTest } from '../surface-deferred-layout.ts';
+import { updateSurfaceMeasurement } from '../surface-measurement.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import {
   completeProgressiveOpen,
@@ -79,6 +82,29 @@ test('Select All includes the unplaced text of a nonempty last paragraph', () =>
   expect(surface.state().selection).toEqual(selection);
   expect(surface.selectedText()).toEndWith('Last line 😀');
   expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+});
+
+test('Undo resumes the original pages when Backspace interrupts a font update during opening', () => {
+  const expected = open('Last');
+  const before = serializeOoxmlPart(surface.session.part());
+  const restore = setDeferredLayoutForTest(1, 0);
+  try {
+    updateSurfaceMeasurement(surface, { measurer: createFixedMeasurer(7, 17), producer: 'active' });
+    expect(scroller.querySelector('[data-docx-layout-pending]')).not.toBeNull();
+    surface.deleteBackward();
+    expect(surface.session.bodyText()).toBe('');
+    completeProgressiveOpen(surface);
+    surface.undo();
+    expect(progressiveOpenPending(surface)).toBe(true);
+    expect(surface.state().selection).toEqual(expected);
+    expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+    completeProgressiveOpen(surface);
+    expect(surface.selectedText()).toEndWith('Last');
+    surface.redo();
+    expect(surface.session.bodyText()).toBe('');
+  } finally {
+    restore();
+  }
 });
 
 test('copy and replace use the whole selection during opening', () => {

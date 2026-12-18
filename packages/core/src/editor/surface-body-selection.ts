@@ -443,17 +443,18 @@ export function createBodySelection(host: BodySelectionHost) {
     if (host.shared) return whole;
     if (!whole) return partialRemoval(replace, cut);
     const restore = host.snapshot();
+    const limit = host.limit();
     const revision = session.packageRevision();
     const copy =
       !cut && copied?.revision === revision && !copied.partial ? copied.identity : undefined;
     const source = !replace && (cut || copy) && whole.deleted.length >= DEFERRED_COPY_PARAGRAPHS;
-    if (restore || source)
+    if (restore || source || limit !== null)
       saved = {
         revision,
         body: session.part().root,
         after: replace ? undefined : whole.remaining.root,
         ...(source ? { cut: { part: session.part(), end: whole.end, copy } } : {}),
-        limit: restore ? host.limit() : null,
+        limit,
         ...(restore ? { restore } : {}),
       };
     return whole;
@@ -491,7 +492,14 @@ export function createBodySelection(host: BodySelectionHost) {
     // the committed root, including its validated insert and format ops.
     if (revision === saved.revision + 1) {
       saved.after ??= root;
-      if (root === saved.after) return;
+      if (root === saved.after) {
+        // A paused font update prevents a snapshot at the key press. The
+        // scheduler has now dropped that pass, but has not laid out the
+        // replacement w:body (CT_Body, §17.2.2). Keep the original prefix
+        // so Undo can resume there without paginating the entire document.
+        if (saved.limit !== null) saved.restore ??= host.snapshot() ?? undefined;
+        return;
+      }
     }
     if (revision === saved.revision + 2 && root === saved.body) {
       saved.restore?.();
