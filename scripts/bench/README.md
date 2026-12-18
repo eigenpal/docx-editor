@@ -49,6 +49,18 @@ The [probe](../../e2e/action-profile.bench.spec.ts) types five pairs after one w
 
 The probe sends the next input without waiting for layout to finish. Check `overlappingInputs` before drawing conclusions about deferred work. Pair completion includes driver time and a final layout check. The heap change includes edit history. This case does not replace the [typing acceptance tests](../../openspec/changes/sub-frame-large-document-typing/specs/large-document-typing-acceptance/spec.md).
 
+### Trace overlapping edits
+
+Run `bun run bench:actions --profile --controlled --self-test` to compare two production builds of the example. Both builds run the same typing pairs. The first build excludes the recorder and tests the injected delays. The second build adds the [layout recorder](./action-deferred.ts) through a [test configuration](../../e2e/action-profile.vite.ts). Without `--controlled`, the self-test reports timing breaches without failing on them.
+
+Compare `scriptBytes`, `heapChangeBytes`, and the first and next input timings. The script size includes lazy chunks. The heap measurement follows garbage collection and includes edit history. Repeat the run before attributing a small difference to recording.
+
+The [overlap cases](../../e2e/action-profile-deferred.bench.spec.ts) split the first of 4,097 generated paragraphs. They hold the layout continuation until the browser delivers the next key. Typing supersedes the first pass. A caret move lets that pass finish. Both cases check the model, painted text, and caret.
+
+- `beginMs`, `returnMs`, and `endMs` start at the initiating keydown. They mark layout entry, preview or synchronous return, and publication or termination.
+- `foregroundSteps` and `deferredSteps` count generator advances. The time to publication includes waiting. Use the separate visible result for input latency.
+- The recorder rejects missing results, unfinished passes, and more than 16 passes per run. It exports no paragraph text or identifiers.
+
 ### Inspect an individual read
 
 Find an existing reader before adding a traversal or cache. Run these commands from the repository root.
