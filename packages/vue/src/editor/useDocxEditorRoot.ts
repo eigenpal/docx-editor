@@ -29,6 +29,7 @@ import {
   onUnmounted,
   provide,
   shallowRef,
+  ssrContextKey,
   watch,
   type ComputedRef,
   type InjectionKey,
@@ -469,16 +470,24 @@ export function useDocxEditorRootOwner(
     );
   });
 
-  if (typeof globalThis.window !== 'undefined') {
-    watch(
-      [
-        () => toValue(props).document,
-        () => toValue(props).fontShaping?.maxFontBytes,
-        () => toValue(props).imageDecodePort,
-      ],
-      createEditor,
-      { immediate: true, flush: 'post' }
-    );
+  // A server renderer can run with a DOM shim. It must not open the document.
+  if (typeof globalThis.window !== 'undefined' && !inject(ssrContextKey, null)) {
+    const watchDocument = () => {
+      watch(
+        [
+          () => toValue(props).document,
+          () => toValue(props).fontShaping?.maxFontBytes,
+          () => toValue(props).imageDecodePort,
+        ],
+        createEditor,
+        { immediate: true, flush: 'post' }
+      );
+    };
+    // Vue gives the component its server node before setup during hydration.
+    // Reuse the server's loading snapshot until mount. Ordinary client mounts
+    // still provide the editor to child controls during setup.
+    if (getCurrentInstance()?.vnode.el) onMounted(watchDocument);
+    else watchDocument();
   }
 
   // A new `fonts` value replaces the instance's fonts in place. The instance a remount just
