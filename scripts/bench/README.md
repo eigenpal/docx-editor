@@ -30,7 +30,7 @@ When you add an owner, count builds at the owner and requests at its callers. Ad
 
 Run `bun run bench:actions --consumers` to check changed queries and selection subscriptions with the read tests. The commit hook compares your files with `HEAD`. Other runs use the merge base with `origin/main`. Use `--base <ref>` to change the comparison.
 
-Run `bun run bench:actions --coverage --list` to see uncovered routes. CI runs the same check without the list. It runs the read and formatting tests. Add `--browser` to run the generated drag and ordered typing cases in Chromium. Each run starts with empty evidence. Skipped browser cases remain unverified.
+Run `bun run bench:actions --coverage --list` to see uncovered routes. This runs the read and formatting tests. CI adds `--browser` to verify drag and ordered typing in Chromium. Coverage checks the result and work limits. The standalone benchmarks also check timing. Each run starts with empty evidence. Skipped browser cases remain unverified.
 
 The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It dispatches generated keys in editable and read-only body contexts. Table, form, and platform-specific contexts need separate cases. A toolbar state check cannot verify a toolbar click.
 
@@ -45,7 +45,7 @@ New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with
 
 Run `bun run bench:actions --profile` in Chromium. Use `--controlled` on a dedicated machine to build the production example and enforce the 200 ms ceiling. The default development run reports every breach. Add `--self-test` to inject a delay on each side of the first frame in separate trials.
 
-The [probe](../../e2e/action-profile.bench.spec.ts) types five pairs after one warmup on the generated long document. It checks the model, caret, and visible prefix at a rendering opportunity and again in the following task. This estimates presentation time from a trusted keydown. It cannot measure display hardware latency.
+The [probe](../../e2e/action-profile.bench.spec.ts) types five pairs after one warmup on the generated long document. It checks the model, painted caret, and visible prefix at a rendering opportunity and in the following task. It verifies all painted text in the target paragraph after layout finishes. This estimates presentation time from a trusted keydown. It cannot measure display hardware latency.
 
 The probe sends the next input without waiting for layout to finish. Check `overlappingInputs` before drawing conclusions about deferred work. Pair completion includes driver time and a final layout check. The heap change includes edit history. This case does not replace the [typing acceptance tests](../../openspec/changes/sub-frame-large-document-typing/specs/large-document-typing-acceptance/spec.md).
 

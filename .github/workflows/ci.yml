@@ -73,8 +73,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           # `typecheck` and `packages` compare with the base branch to decide whether to run the
-          # Vue type checks.
-          fetch-depth: "${{ (matrix.check == 'lint' || matrix.check == 'typecheck' || matrix.check == 'packages') && '0' || '1' }}"
+          # Vue type checks. The browser also compares action coverage with the base.
+          fetch-depth: "${{ (matrix.check == 'lint' || matrix.check == 'browser' || matrix.check == 'typecheck' || matrix.check == 'packages') && '0' || '1' }}"
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
@@ -103,11 +103,6 @@ jobs:
       - name: Lint
         run: bun run lint
         if: "matrix.check == 'lint'"
-      - name: Check action coverage and changed consumers
-        if: "matrix.check == 'lint'"
-        env:
-          ACTION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
-        run: bun run bench:actions --coverage --base "$ACTION_BASE"
       - name: Lane boundary compile check
         run: bun run check:lane-boundaries
         if: "matrix.check == 'lint'"
@@ -198,6 +193,11 @@ jobs:
       - name: Install Chromium for browser checks
         if: "matrix.check == 'browser' || matrix.check == 'review-tables' || matrix.check == 'acceptance'"
         run: bash scripts/install-ci-chromium.sh
+      - name: Check action coverage and changed consumers
+        if: "matrix.check == 'browser'"
+        env:
+          ACTION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: bun run bench:actions --coverage --browser --base "$ACTION_BASE"
       - name: Build the PDF server package for export checks
         if: "matrix.check == 'browser'"
         run: bun run build:pdf
