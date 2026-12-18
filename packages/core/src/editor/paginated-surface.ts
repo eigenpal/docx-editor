@@ -371,7 +371,7 @@ import { createPendingFormatOps } from './surface-pending-format-ops.ts';
 import { paintsOffset, replacementOps } from './surface-replacement-order.ts';
 import { mergedRunWrite } from '../store/store/direct-properties.ts';
 import { bindDirectionChord, createDirectionChordHandler } from './surface-direction-chord.ts';
-import { pointerOnReplacement } from './surface-format-pointer.ts';
+import { pointerOnReplacement, registerReplacementPositions } from './surface-format-positions.ts';
 import { createPointerController, type PointerController } from './surface-pointer.ts';
 import {
   crossNoteWriteRefusal,
@@ -5850,6 +5850,7 @@ export function mountPaginatedSurface(
     fieldScope
   );
   registerFormFieldIdentity(surface, textFormInteraction.fieldId);
+  registerReplacementPositions(surface, formatBatch);
   registerClipboardCopyReader(
     surface,
     (defer) =>
@@ -6040,7 +6041,7 @@ export function mountPaginatedSurface(
         layout: () => {
           caretFollowPending = false;
           caretView.without(() => {
-            formatBatch.beforePointerHit();
+            formatBatch.settlePartialInput();
             flushLayout();
           });
           return formatBatch.preview()?.layout ?? editingLayout();

@@ -44,6 +44,35 @@ afterEach(() => {
 });
 
 describe('trackWidestPage', () => {
+  test('opening Find and resizing it only read published geometry', () => {
+    let published = false;
+    const fake = fakeSource([800]);
+    const source: WidestPageSource = {
+      ...fake.source,
+      surface: {
+        readPublished(read) {
+          published = true;
+          try {
+            return read();
+          } finally {
+            published = false;
+          }
+        },
+      },
+      getPageGeometry() {
+        expect(published).toBe(true);
+        return fake.source.getPageGeometry();
+      },
+    };
+    const seen: (number | null)[] = [];
+    const tracker = trackWidestPage(source, (width) => seen.push(width));
+    fake.setPages([820]);
+    tracker.nudge();
+    jest.advanceTimersByTime(WIDEST_PAGE_SETTLE_MS);
+    tracker.dispose();
+    expect(seen).toEqual([800, 820]);
+  });
+
   test('reads once at start and publishes the widest page', () => {
     const fake = fakeSource([816, 1056, 816]);
     const published: Array<number | null> = [];

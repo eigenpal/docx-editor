@@ -9,6 +9,7 @@
 // a proofing panel that fixes one word must not drop the reader into header editing. A match
 // whose expected text is no longer at its offsets is refused before anything changes.
 
+import { publishedTarget, replacementSearch } from './surface-format-positions.ts';
 import type { StoryScope } from '@docx-editor.dev/core/store';
 import { replacementOps } from './replacement-ops.ts';
 import type { EditorCommand, ExecResult, ViewScope } from '../contracts/editor.ts';
@@ -45,7 +46,9 @@ export function replaceMatchTarget(
   match: TextTarget
 ): { readonly ok: true; readonly scope: ViewScope } | Refusal {
   // A match inside a field result covers the whole field; replacing it would replace more.
-  const resolved = resolveTextTarget(surface, match, 'refuse');
+  const current = replacementSearch(surface, false) ?? surface;
+  match = publishedTarget(surface, match);
+  const resolved = resolveTextTarget(current, match, 'refuse');
   if (!resolved.ok) return resolved;
   if (resolved.scope.kind === 'frame') {
     return {
@@ -55,7 +58,7 @@ export function replaceMatchTarget(
     };
   }
   // Struck text stays in the model text, so a search finds it; it is not a word to replace.
-  return removedTextRefusal(surface, match) ?? { ok: true, scope: resolved.scope };
+  return removedTextRefusal(current, match) ?? { ok: true, scope: resolved.scope };
 }
 
 /** The store scope of a story, for a write that does not open it. */
@@ -115,7 +118,7 @@ export function execReplaceMatch(
   surface.flushPendingInput();
   const target = replaceMatchTarget(surface, command.match);
   if (!target.ok) return target;
-  const { blockId, start, length } = command.match;
+  const { blockId, start, length } = publishedTarget(surface, command.match);
   if (!isActiveStory(surface, target.scope)) {
     return replaceInClosedStory(
       surface,

@@ -62,12 +62,14 @@ export function textTargetArgumentRefusal(target: TextTarget | undefined): strin
 }
 
 /** The paragraph a target names, with the part that holds it. */
+type TargetSurface = Pick<PaginatedSurface, 'session' | 'activeScope' | 'layout'>;
+
 interface TargetParagraph {
   readonly part: OoxmlPart;
   readonly paragraph: OoxmlParagraphNode;
 }
 
-function paragraphOfTarget(surface: PaginatedSurface, blockId: string): TargetParagraph | null {
+function paragraphOfTarget(surface: TargetSurface, blockId: string): TargetParagraph | null {
   const part = partOfNodeId(surface.session, blockId);
   const node = part ? findNode(part, blockId) : null;
   return part && isParagraph(node) ? { part, paragraph: node } : null;
@@ -84,7 +86,7 @@ const OVERLAPS_REMOVED: Refusal = Object.freeze({
  * text. Replacing it again would stack a second proposal on a removed word, and editing mode
  * would turn the pending deletion into plain text.
  */
-export function removedTextRefusal(surface: PaginatedSurface, target: TextTarget): Refusal | null {
+export function removedTextRefusal(surface: TargetSurface, target: TextTarget): Refusal | null {
   const found = paragraphOfTarget(surface, target.blockId);
   if (!found) return null;
   const end = target.start + target.length;
@@ -132,7 +134,7 @@ function textRefusal(
 }
 
 /** The relationship ids whose header or footer is `partName`, in section order. */
-function headerFooterRIdsOf(surface: PaginatedSurface, partName: string): string[] {
+function headerFooterRIdsOf(surface: TargetSurface, partName: string): string[] {
   const rIds: string[] = [];
   for (const section of surface.session.headerFooterResolutionBySection()) {
     for (const slots of [section.headers, section.footers]) {
@@ -149,7 +151,7 @@ function headerFooterRIdsOf(surface: PaginatedSurface, partName: string): string
  * relationship: the one `preferred` names wins, then the open one, then the first section's.
  */
 function storyOfParagraph(
-  surface: PaginatedSurface,
+  surface: TargetSurface,
   blockId: string,
   found: TargetParagraph,
   preferred: ViewScope | undefined
@@ -211,7 +213,7 @@ export type ResolvedTextTarget = { readonly ok: true; readonly scope: ViewScope 
  * selection decides that. Its text is checked when its paragraph resolves.
  */
 export function resolveTextTarget(
-  surface: PaginatedSurface,
+  surface: TargetSurface,
   target: TextTarget,
   partial: PartialFieldMatch
 ): ResolvedTextTarget {

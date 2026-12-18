@@ -32,7 +32,7 @@ import {
   navigationShift,
 } from './navigation-geometry';
 import { useNavigationLayoutStore, useNavigationViewportElement } from './navigation-layout';
-import { trackWidestPage, widestPagePx, type WidestPageTracker } from './navigation-widest-page';
+import { trackWidestPage, readWidestPage, type WidestPageTracker } from './navigation-widest-page';
 
 /** The pane's tabs: the outline, Find, and Go to (bookmarks). */
 export type NavigationTab = 'headings' | 'find' | 'goto';
@@ -230,7 +230,7 @@ export function useNavigationPane(options: UseNavigationPaneOptions = {}): UseNa
   // covers the page, so a first frame from a previous open's value, or from none, flashes.
   // Before the first layout there are no pages, and the tracker below reads after paint.
   useLayoutEffect(() => {
-    if (open && editor) setWidestPage(widestPagePx(editor.getPageGeometry()));
+    if (open && editor) setWidestPage(readWidestPage(editor));
   }, [open, editor]);
   useEffect(() => {
     if (!open || !editor) return undefined;

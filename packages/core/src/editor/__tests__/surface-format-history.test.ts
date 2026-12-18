@@ -328,3 +328,52 @@ test('typing after Undo uses the new selection and cancels the queued Redo', () 
   expect(session.bodyText()).toBe('next');
   expect(surface.state().canRedo).toBe(false);
 });
+
+test('Find can select a word in a provisional split and type over the live match', () => {
+  const { surface, session, key, type } = open();
+  type('ABC');
+  key('Enter');
+  type('red red');
+  expect(editor.findMatches('Line')).toHaveLength(0);
+  const hits = editor.findMatches('red');
+  expect(hits).toHaveLength(2);
+  expect(editor.selectMatch(hits[1]!).ok).toBe(true);
+  type('blue');
+  expect(session.packageRevision()).toBe(0);
+  surface.flushPendingInput();
+  expect(session.bodyText()).toBe('ABC\nred blue');
+  expect(surface.state().selection.head).toEqual({
+    paragraphId: session.paragraphIds().at(-1)!,
+    offset: 8,
+  });
+  surface.undo();
+  expect(session.bodyText()).toBe('ABC\nred red');
+});
+
+test('Find rejects a stale match before selecting text in a queued replacement', () => {
+  const { surface, session, type } = open();
+  const old = editor.findMatches('Line4095')[0]!;
+  type('updated');
+  expect(editor.selectMatch(old).ok).toBe(false);
+  type('!');
+  expect(session.packageRevision()).toBe(0);
+  surface.flushPendingInput();
+  expect(session.bodyText()).toBe('updated!');
+  expect(surface.state().lastRejection).toBeFalsy();
+});
+
+test('Find results in a new paragraph still address that paragraph after publication', () => {
+  const { surface, session, key, type } = open();
+  type('ABC');
+  key('Enter');
+  type('fox');
+  const match = editor.findMatches('fox')[0]!;
+  expect(match).toBeDefined();
+  const command = { type: 'replaceMatch', match, text: 'cat' } as const;
+  expect(editor.can(command).ok).toBe(true);
+  expect(session.packageRevision()).toBe(0);
+  surface.flushPendingInput();
+  expect(editor.selectMatch(match).ok).toBe(true);
+  expect(editor.exec(command).ok).toBe(true);
+  expect(session.bodyText()).toBe('ABC\ncat');
+});

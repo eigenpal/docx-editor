@@ -6,8 +6,7 @@ import { hostTimers } from '@docx-editor.dev/core/editor';
 // as wide as its widest page, so a portrait caret in a document with a landscape section
 // measured the stack too narrow and let the pane cover the wider pages.
 //
-// WHEN IT IS READ. `getPageGeometry()` flushes any pending layout commit, so it is not read
-// on every tick, and never on a plain text edit. It is read once when the pane opens, then
+// The pane needs the widths on screen. Read the published pages once when it opens, then
 // once per settled burst of triggers: page-count steps and caret page-width changes (the
 // caller nudges on those), and document changes that add or remove blocks or replace the
 // document, which is how a section break with another page size arrives. A burst settles
@@ -18,6 +17,7 @@ export const WIDEST_PAGE_SETTLE_MS = 150;
 
 /** What the tracker needs from the editor. */
 export interface WidestPageSource {
+  readonly surface?: { readPublished<T>(read: () => T): T } | null;
   getPageGeometry(): readonly { readonly box: { readonly width: number } }[];
   on(event: 'change', handler: (change: WidestPageChange) => void): () => void;
 }
@@ -45,6 +45,14 @@ export function widestPagePx(pages: readonly { readonly box: { readonly width: n
   return widest > 0 ? widest : null;
 }
 
+// The regular geometry getter waits for pending edits. Measuring a pane
+// must not block opening Find on a whole-document formatting command.
+export function readWidestPage(source: WidestPageSource) {
+  const read = () => widestPagePx(source.getPageGeometry());
+  const surface = source.surface;
+  return surface?.readPublished ? surface.readPublished(read) : read();
+}
+
 /** A running tracker. `nudge` schedules a settled re-read; `dispose` stops it. */
 export interface WidestPageTracker {
   nudge(): void;
@@ -68,7 +76,7 @@ export function trackWidestPage(
   let disposed = false;
   const read = () => {
     timer = null;
-    if (!disposed) publish(widestPagePx(source.getPageGeometry()));
+    if (!disposed) publish(readWidestPage(source));
   };
   const nudge = () => {
     if (disposed) return;

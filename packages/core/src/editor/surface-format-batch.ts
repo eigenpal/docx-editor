@@ -1,3 +1,4 @@
+import { bindSearchPositions } from './surface-format-positions.ts';
 import { documentOrder, indexPositions } from '../layout/document-order.ts';
 import type { ListKind } from './surface-list-switch.ts';
 import { insertBreak } from './content-control-keys.ts';
@@ -273,6 +274,7 @@ export function createFormatBatch(host: Host) {
     try {
       if (step.action) step.action.replay();
       else host.replace(step.text);
+      bindSearchPositions(step, session);
       // A later Redo needs its original target even if the user moved
       // elsewhere after Undo. Resolve it against the real split ids.
       const original = next?.previous?.moves;
@@ -860,7 +862,7 @@ export function createFormatBatch(host: Host) {
     selected: () => input?.before,
     pageCount: () => displayedInput()?.layout.pages.length,
     // A hit on an incomplete replacement needs the live paragraphs first.
-    beforePointerHit() {
+    settlePartialInput() {
       if (pendingUndo || (input && !this.formattingInput(false))) flush();
     },
     moveInput(
