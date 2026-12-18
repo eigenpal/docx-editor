@@ -166,6 +166,72 @@ function replaceBody() {
   surface.enqueueType('ABC');
   expect(surface.session.packageRevision()).toBe(0);
 }
+
+function selectWordAfterBold(start: number, end: number, index = 0) {
+  const press = open(paragraph('alpha beta gamma').repeat(4096));
+  const paragraphId = surface.session.paragraphIds()[index]!;
+  press(() => surface.toggleRunProperty('b'));
+  surface.setSelection({
+    anchor: { paragraphId, offset: start },
+    head: { paragraphId, offset: end },
+  });
+  expect(surface.session.packageRevision()).toBe(0);
+  return press;
+}
+
+test('typing over a word selected after Bold updates the first page before publication', () => {
+  selectWordAfterBold(10, 6);
+  surface.enqueueType('N');
+  surface.enqueueType('ew');
+  expect(surface.session.packageRevision()).toBe(0);
+  expect(scroller.querySelector('.docx-page')!.textContent).toContain('alpha New gamma');
+  result();
+  expect(surface.session.bodyText().split('\n')[0]).toBe('alpha New gamma');
+  expect(surface.state().selection.head.offset).toBe(9);
+  surface.undo();
+  expect(surface.session.bodyText().split('\n')[0]).toBe('alpha beta gamma');
+  surface.redo();
+  expect(surface.session.bodyText().split('\n')[0]).toBe('alpha New gamma');
+});
+
+test('Backspace on a smaller range after Bold removes only that range', () => {
+  const press = selectWordAfterBold(6, 11);
+  press(() => surface.deleteBackward());
+  expect(surface.session.packageRevision()).toBe(0);
+  expect(scroller.querySelector('.docx-page')!.textContent).toContain('alpha gamma');
+  result();
+  expect(surface.session.bodyText().split('\n')[0]).toBe('alpha gamma');
+  surface.undo();
+  expect(surface.session.bodyText().split('\n')[0]).toBe('alpha beta gamma');
+});
+
+test('paste at a moved caret after Bold keeps the split and subsequent typing', () => {
+  selectWordAfterBold(6, 6);
+  clipboardEvent('paste', 'one\ntwo');
+  expect(surface.session.packageRevision()).toBe(0);
+  surface.enqueueType('!');
+  expect(surface.session.packageRevision()).toBe(0);
+  expect(scroller.querySelector('.docx-page')!.textContent).toContain('two!beta');
+  result();
+  expect(surface.session.bodyText().split('\n').slice(0, 3)).toEqual([
+    'alpha one',
+    'two!beta gamma',
+    'alpha beta gamma',
+  ]);
+  surface.undo();
+  surface.undo();
+  expect(surface.session.bodyText().split('\n')[0]).toBe('alpha beta gamma');
+});
+
+test('rich paste replaces a smaller range without waiting for Bold', () => {
+  selectWordAfterBold(6, 10);
+  clipboardEvent('paste', 'word', '<p><i>word</i></p>');
+  expect(surface.session.packageRevision()).toBe(0);
+  expect(scroller.querySelector('.docx-page')!.textContent).toContain('alpha word gamma');
+  expect(result()).toContain('<w:i');
+  expect(surface.session.bodyText().split('\n')[0]).toBe('alpha word gamma');
+});
+
 test('a multiline paste follows provisional typing at the live split', () => {
   replaceBody();
   clipboardEvent('paste', 'DE\nFG');

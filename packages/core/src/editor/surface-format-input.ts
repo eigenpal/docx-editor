@@ -392,10 +392,13 @@ function pastePreview(
   return preview;
 }
 
-// The visible replacement contains the whole story. Its w:p ids
-// (CT_P, §17.3.1.22) are local to this draft. Recompute the same range
+// Both ends of the selection must be present in the draft. Its w:p ids
+// (CT_P, §17.3.1.22) can be provisional after a split. Recompute the range
 // against the live selection on replay, never pass these ops to the host.
-function replacementRange(input: Input, removal: boolean): Replacement | null {
+function replacementRange(
+  input: Pick<Input, 'part' | 'layout' | 'caret'>,
+  removal: boolean
+): Replacement | null {
   const { part, layout, caret } = input;
   const order = documentOrder(layout);
   const { from, to } = orderedRangeOf(layout, caret, order);
@@ -416,6 +419,20 @@ function replacementRange(input: Input, removal: boolean): Replacement | null {
   if (!ops.length) return null;
   const edited = previewRangeDeletion(part, ops);
   return edited.refusal ? null : { ops, collapseTo, remaining: edited.part, end: to };
+}
+
+function replaceRange(
+  pkg: OoxmlPackage,
+  source: OoxmlPart,
+  plan: Replacement,
+  text: string,
+  action: Exclude<FollowUp, { command: 'format' | 'style' }> | undefined
+): Preview | null {
+  if (!action) return text ? replaceText(source, plan, [text]) : null;
+  if (action.command === 'paste') return pastePreview(pkg, source, plan, action);
+  const cleared = placed(plan.remaining, plan.collapseTo, false);
+  if (action.command === 'cut' || action.command.startsWith('delete')) return cleared;
+  return editAt(cleared, text, action.command);
 }
 
 // A move left from an empty final paragraph can reach the paragraph
@@ -469,14 +486,11 @@ export function previewInput(
       command === 'cut' ||
       (full && previous.caret.anchor.paragraphId !== previous.caret.head.paragraphId)
     ) {
-      if (!full) return null;
+      if (!full && (!previous.keepTail || partial || previous.shortenedTable)) return null;
       const plan = replacementRange(previous, deleting);
       if (!plan) return null;
-      const cleared = placed(plan.remaining, plan.collapseTo, false);
-      if (deleting) return cleared;
-      if (command === 'paste')
-        return action ? pastePreview(previous.resources ?? pkg, previous.part, plan, action) : null;
-      return command ? editAt(cleared, text, command) : replaceText(previous.part, plan, [text]);
+      const next = replaceRange(previous.resources ?? pkg, previous.part, plan, text, action);
+      return next && { ...next, keepTail: previous.keepTail };
     }
     const next = editAt(
       previous,
@@ -495,8 +509,17 @@ export function previewInput(
       command === 'paste' ||
       anchor.paragraphId !== head.paragraphId ||
       anchor.offset !== head.offset
-    )
-      return null;
+    ) {
+      if (!job.prefixIds.includes(anchor.paragraphId) || !job.prefixIds.includes(head.paragraphId))
+        return null;
+      const plan = replacementRange(
+        { part: job.prefix, layout: context.layout, caret: range },
+        deleting
+      );
+      if (!plan) return null;
+      const next = replaceRange(pkg, job.prefix, plan, text, action);
+      return next && { ...next, keepTail: true };
+    }
     if (job.prefixIds.includes(head.paragraphId))
       return editAt(placed(job.prefix, head, true), text, command, undefined, context.layout);
     const suffix =
@@ -508,15 +531,6 @@ export function previewInput(
   const removal = previewRemoval(pkg, job, deleting, partial);
   if (!removal) return null;
   const { source, plan, shortenedTable } = removal;
-  const cleared = placed(plan.remaining, plan.collapseTo, false);
-  const next = deleting
-    ? cleared
-    : action?.command === 'paste'
-      ? pastePreview(pkg, source, plan, action)
-      : action
-        ? editAt(cleared, text, action.command)
-        : text
-          ? replaceText(source, plan, [text])
-          : null;
+  const next = replaceRange(pkg, source, plan, text, action);
   return next && shortenedTable ? { ...next, shortenedTable } : next;
 }
