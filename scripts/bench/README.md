@@ -30,7 +30,7 @@ When you add an owner, count builds at the owner and requests at its callers. Ad
 
 Run `bun run bench:actions --consumers` to check changed queries and selection subscriptions with the read tests. The commit hook compares your files with `HEAD`. Other runs use the merge base with `origin/main`. Use `--base <ref>` to change the comparison.
 
-Run `bun run bench:actions --coverage --list` to see uncovered routes. CI runs the same check without the list. It runs the read and formatting tests. Add `--browser` to run the generated drag and ordered typing cases in Chromium. Each run starts with empty evidence. Skipped browser cases remain unverified.
+Run `bun run bench:actions --coverage --list` to see uncovered routes. This runs the read and formatting tests. CI adds `--browser` to verify drag and ordered typing in Chromium. Coverage checks the result and work limits. The standalone benchmarks also check timing. Each run starts with empty evidence. Skipped browser cases remain unverified.
 
 The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It dispatches generated keys in editable and read-only body contexts. Table, form, and platform-specific contexts need separate cases. A toolbar state check cannot verify a toolbar click.
 
