@@ -13,11 +13,15 @@ import { backspaceBoundary, nextGraphemeBoundary } from '../layout/grapheme.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import { withPart, type OoxmlPackage } from '../store/package/ooxml-package.ts';
-import type { OoxmlPart, OoxmlElement } from '../store/package/ooxml-tree.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { paragraphTextOf } from '../store/store/paragraph-model-text.ts';
 import { applyTreeOp } from '../store/store/tree-ops.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
-import { wholeBodyRemoval, wholeBodyReplacement } from '../store/store/whole-body-removal.ts';
+import {
+  wholeBodyRemoval,
+  wholeBodyReplacement,
+  withBody,
+} from '../store/store/whole-body-removal.ts';
 import { routePaste } from './clipboard-paste-router.ts';
 import { expandWordRemoval, type LinkedCut } from './clipboard-cut-link.ts';
 import { wordPasteLanding } from './clipboard-word-spacing.ts';
@@ -68,7 +72,7 @@ export interface Preview {
 
 export interface Input extends Preview {
   /** Addresses of Find results follow the typing step across coalescing and Redo. */
-  searchPositions?: Map<string, { draft: string; live?: string }>;
+  searchPositions?: Set<string>;
   /** Live selection before the first edit. Later edits can have provisional ids. */
   readonly before: SemanticSelection;
   /** Caret immediately after the edit, before any navigation. */
@@ -132,11 +136,12 @@ function placed(part: OoxmlPart, at: SemanticPosition, keepTail: boolean): Previ
   return { part, caret: { anchor: at, head: at }, keepTail };
 }
 
-// The draft needs only the formatted ends of the selection. The complete
-// command still runs on the real part. Provisional node ids never leave here.
+// The draft needs only the formatted ends of the selection. The live
+// w:body (CT_Body, §17.2.2) and its preview must reserve ids together.
+// Otherwise Undo and a second split can reuse a previous Find result's id.
 // Replacement keeps the first w:p (CT_P, ECMA-376 Part 1 §17.3.1.22).
 // Delete keeps the last one and its paragraph mark.
-function bookends(job: Prefix) {
+function bookends(job: Prefix, live: OoxmlPart) {
   const part = job.prefix;
   const body = part.root.children.find((n) => n.kind === 'body');
   if (body?.kind !== 'body') return null;
@@ -150,11 +155,8 @@ function bookends(job: Prefix) {
   };
   const tail = body.children.at(-1)?.localName === 'sectPr' ? -2 : -1;
   const ends = { ...body, children: [plain, ...body.children.slice(tail)] };
-  const root = {
-    ...part.root,
-    children: part.root.children.map((n) => (n === body ? ends : n)),
-  } as OoxmlElement;
-  return { ...part, root };
+  const original = live.root.children.find((n) => n.kind === 'body');
+  return original?.kind === 'body' ? withBody(live, original, ends) : null;
 }
 
 function joinAtEdge(previous: Preview, back: boolean): Preview | null {
@@ -370,19 +372,18 @@ function previewRemoval(
   pkg: OoxmlPackage,
   job: Prefix,
   deleting: boolean,
-  partial?: SelectionContext
+  context: SelectionContext
 ) {
-  if (!partial) {
-    const source = bookends(job);
+  const last = context.jobs.at(-1)?.plan;
+  if (!last?.bounds) {
+    const source = bookends(job, context.part);
     if (!source) return null;
     const plan = (deleting ? wholeBodyRemoval : wholeBodyReplacement)(source, job.range);
     return plan && { source, plan, shortenedTable: false };
   }
-  const last = partial.jobs.at(-1)?.plan;
-  if (!last?.bounds) return null;
   const { from, to } = last.bounds;
   const index = indexPositions(last.ids);
-  const edges = planInteriorDeletion(partial.part, partial.layout, from, to, index, !deleting);
+  const edges = planInteriorDeletion(context.part, context.layout, from, to, index, !deleting);
   if (!edges) return null;
   // A join keeps the first w:pPr (CT_PPr, §17.3.1.26). Interior
   // paragraphs that lose both text and mark need no preview style.
@@ -396,7 +397,7 @@ function previewRemoval(
   surviving.add(from.paragraphId);
   surviving.add(to.paragraphId);
   const draft = createBodyFormatDraft(pkg, short ?? edges.source);
-  for (const { plan } of partial.jobs) {
+  for (const { plan } of context.jobs) {
     const ops: TreeDocOp[] = [];
     for (const id of surviving) {
       const at = index.get(id);
@@ -594,7 +595,7 @@ export function previewInput(
     }
     return { part, caret: range, keepTail: true };
   }
-  const partial = context.jobs.at(-1)?.plan.bounds ? context : undefined;
+  const partial = context.jobs.at(-1)?.plan.bounds;
   const { format } = context;
   const command = action?.command;
   const deleting = command === 'cut' || command?.startsWith('delete') === true;
@@ -711,7 +712,7 @@ export function previewInput(
     }
     return editAt(format, placed(job.prefix, head, true), text, command, undefined, context.layout);
   }
-  const removal = previewRemoval(pkg, job, deleting, partial);
+  const removal = previewRemoval(pkg, job, deleting, context);
   if (!removal) return null;
   const { source, plan, shortenedTable } = removal;
   const next = replaceRange(format, pkg, source, plan, text, action);

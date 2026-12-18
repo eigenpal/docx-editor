@@ -27,41 +27,36 @@ export function displayedReplacement(
   return batches.get(surface)?.editingInput('read');
 }
 
-// Preserve a Find result across the publication of its split. The result
-// object stays immutable. Keep only the address while a caller holds it.
-type Address = { draft: string; live?: string };
-const addresses = new WeakMap<TreeDocxSessionView, WeakMap<object, Address>>();
+// TextMatch is plain data. Resolve copies by w:p id (CT_P, §17.3.1.22),
+// not by object identity. Keep only the id pairs of matched paragraphs
+// that actually changed id, never a match, its text or the draft tree.
+const addresses = new WeakMap<TreeDocxSessionView, Map<string, string>>();
 
 export function bindSearchPositions(input: Input, session: TreeDocxSessionView) {
-  const links = input.searchPositions;
-  if (!links) return;
+  const hits = input.searchPositions;
+  if (!hits?.size) return;
   const paragraphs = allParagraphs(input.part);
   const live = session.paragraphIds();
   if (paragraphs.length !== live.length) return;
+  let ids = addresses.get(session);
   for (const [index, p] of paragraphs.entries()) {
-    const link = links.get(p.id);
-    if (link) link.live = live[index];
+    const id = live[index]!;
+    if (p.id === id || !hits.has(p.id)) continue;
+    if (!ids) addresses.set(session, (ids = new Map()));
+    ids.set(p.id, id);
   }
 }
 
 export function publishedTarget(surface: PaginatedSurface, target: TextTarget): TextTarget {
-  const link = addresses.get(surface.session)?.get(target);
-  return link?.live && target.blockId === link.draft && link.live !== link.draft
-    ? { ...target, blockId: link.live }
-    : target;
+  if (target.scope && target.scope.kind !== 'body') return target;
+  const id = addresses.get(surface.session)?.get(target.blockId);
+  return id ? { ...target, blockId: id } : target;
 }
 
-function rememberMatches(session: TreeDocxSessionView, input: Input, hits: readonly TextMatch[]) {
-  if (!hits.length) return hits;
-  let ids = addresses.get(session);
-  if (!ids) addresses.set(session, (ids = new WeakMap()));
-  const links = (input.searchPositions ??= new Map<string, Address>());
+function rememberMatches(input: Input, hits: readonly TextMatch[]) {
   for (const match of hits) {
     if (match.scope && match.scope.kind !== 'body') continue;
-    const draft = match.blockId;
-    let address = links.get(draft);
-    if (!address) links.set(draft, (address = { draft }));
-    ids.set(match, address);
+    (input.searchPositions ??= new Set()).add(match.blockId);
   }
   return hits;
 }
@@ -136,7 +131,7 @@ export function replacementSearch(surface: PaginatedSurface, settle = true) {
     session,
     layout: () => edit.layout,
     activeScope: () => surface.activeScope(),
-    remember: (hits: readonly TextMatch[]) => rememberMatches(surface.session, edit, hits),
+    remember: (hits: readonly TextMatch[]) => rememberMatches(edit, hits),
     finish: batch.flush,
     select(next: SemanticSelection) {
       return moveReplacement(batch, edit, surface.session, next, (live) =>

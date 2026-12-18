@@ -416,3 +416,47 @@ test('Find results in a new paragraph still address that paragraph after publica
   expect(editor.exec(command).ok).toBe(true);
   expect(session.bodyText()).toBe('ABC\ncat');
 });
+
+test('a serialized Find result survives a split, more typing and publication', () => {
+  const { surface, session, key, type } = open();
+  type('fox');
+  key('Enter');
+  type('fox');
+  const found = editor.findMatches('fox')[1]!;
+  const match = JSON.parse(JSON.stringify(found)) as typeof found;
+  type('!');
+  const command = { type: 'replaceMatch', match, text: 'cat' } as const;
+  expect(editor.can(command).ok).toBe(true);
+  expect(session.packageRevision()).toBe(0);
+  surface.flushPendingInput();
+  expect(editor.selectMatch({ ...match }).ok).toBe(true);
+  expect(surface.state().selection.head.paragraphId).toBe(session.paragraphIds()[1]!);
+  expect(editor.exec(command).ok).toBe(true);
+  expect(session.bodyText()).toBe('fox\ncat!');
+  expect(editor.exec(command)).toMatchObject({ ok: false, code: 'notFound' });
+});
+
+test('a Find result cannot target an identical split after undoing the replacement', () => {
+  const { surface, session, key, type } = open();
+  function split() {
+    type('ABC');
+    key('Enter');
+    type('fox');
+    return editor.findMatches('fox')[0]!;
+  }
+  const first = split();
+  key('z');
+  key('z');
+  key('z');
+  const next = split();
+  expect(session.packageRevision()).toBe(0);
+  expect(next.blockId).not.toBe(first.blockId);
+  expect(editor.selectMatch(first).ok).toBe(false);
+  surface.flushPendingInput();
+  expect(editor.exec({ type: 'replaceMatch', match: { ...first }, text: 'wrong' })).toMatchObject({
+    ok: false,
+    code: 'notFound',
+  });
+  expect(editor.selectMatch({ ...next }).ok).toBe(true);
+  expect(session.bodyText()).toBe('ABC\nfox');
+});

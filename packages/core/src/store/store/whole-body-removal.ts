@@ -276,7 +276,7 @@ function retainParagraph(
   };
 }
 
-function withBody(part: OoxmlPart, body: OoxmlBodyNode, kept: OoxmlBodyNode): OoxmlPart {
+export function withBody(part: OoxmlPart, body: OoxmlBodyNode, kept: OoxmlBodyNode): OoxmlPart {
   const children = Object.freeze(part.root.children.map((node) => (node === body ? kept : node)));
   const root = Object.freeze({ ...part.root, children }) as OoxmlElement;
   // A toolbar preview can index the retained paragraph before the edit commits.
