@@ -128,7 +128,8 @@ export const reads = {
     question: 'Which covered tables of contents can the first deletion step remove?',
     owner: 'editor/range-toc-removal.ts#coveredTocRemoval',
     inputs: 'Part, covered paragraphs, selectable order and field mode',
-    lifetime: 'Intermediate parts per input part and table of contents',
+    lifetime:
+      'Validated removals per part, field view and table of contents. Up to 512 node answers per input for four recent inputs.',
     work: 'Removal plans and removal IDs returned',
     counters: ['toc.plans', 'toc.removed'],
     test: 'editor/__tests__/toc-write-lock-cost.test.ts',
