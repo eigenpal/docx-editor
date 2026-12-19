@@ -1,9 +1,9 @@
 {
   "impact": "no-impact",
   "fields": [],
-  "before": "A suggested paste of a paragraph and a table listed the text and the table as two review items. Rejecting the text first joined the original paragraph into the new table's first cell, so rejecting the table next removed that text.",
-  "after": "A whole table one author inserted or deleted is one review item with that author's adjacent edits in the same container: a tracked paragraph mark before it, an edit at the start of the next paragraph, and an adjacent whole table. One rejection restores the original text.",
-  "reason": "Each replica derives the review queue from the shared tree. The change only groups existing revision sites into one review decision, and resolution writes the same accept and reject tree operations in one transaction. Shared nodes, operations, and package serialization are unchanged.",
+  "before": "A suggested paste of a paragraph and table created two review items. Rejecting the text first could move original text into the table. Rejecting the table then removed that text.",
+  "after": "A whole inserted or deleted table joins adjacent edits by the same author in the same direction and container. This includes a preceding paragraph mark, a leading change in the following paragraph, or another whole table. One rejection restores the original text.",
+  "reason": "Each replica derives the review queue from the shared tree. The decision groups existing revision sites and resolves them with existing operations in one transaction. Shared nodes, operations, and package serialization stay unchanged.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-pasted-table-review.test.ts",
     "packages/core/src/editor/__tests__/review-table-boundary-decision.test.ts"

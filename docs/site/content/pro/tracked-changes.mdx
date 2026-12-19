@@ -252,8 +252,8 @@ A revision `w:id` is unique only within a part. `part` defaults to `'body'`, the
 Render `item.text` and `replacedText` as text, never as markup. The document controls these values. Hide **Accept** and **Reject** when `readOnly` is `true`.
 
 - Adjacent insertions, deletions, or matching formatting changes from one author form one decision, even across editing times.
-- A whole table that one author inserted or deleted joins that author's adjacent edits in the same direction: insertions with an inserted table, deletions with a deleted table. These are a tracked paragraph mark just before it, the tracked change that the next paragraph starts with, and an adjacent whole table. Unchanged content before that change, such as a field character, keeps it apart.
-- A pasted paragraph and table is one item. Its `revisionKind` is `'insert'` or `'delete'`, or `'replace'` when the paste replaces selected text. `item.structuralChanges` lists the row changes, and `excludeRevisionKinds: ['structural']` keeps the item.
+- A whole table joins adjacent changes by the same author. Inserted tables join insertions, and deleted tables join deletions. The decision can include the preceding paragraph mark, the next paragraph's first change, or another whole table. Unchanged content, including a field character, separates the changes.
+- A pasted paragraph and table form one item. Its `revisionKind` is `'insert'` or `'delete'`, or `'replace'` when the paste replaces selected text. `item.structuralChanges` lists the row changes. The filter `excludeRevisionKinds: ['structural']` keeps the item.
 - A content control, hyperlink, or simple field keeps its edits apart from a table outside it.
 - Unchanged text separates decisions, even when their ID, author, and date match.
 
