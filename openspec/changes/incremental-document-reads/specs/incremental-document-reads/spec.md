@@ -24,6 +24,14 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **WHEN** two layouts share paragraph IDs but have different page breaks
 - **THEN** each lookup returns the position for its own layout
 
+#### Scenario: A picture can replace a long text selection
+
+- **WHEN** a local toolbar checks an untracked range of consecutive body paragraphs
+- **AND** the editor proves that deleting each middle paragraph leaves no content or marks
+- **THEN** the preview checks the two partial deletions, their join, and the drawing insertion
+- **AND** a repeated check reuses the result only for the same part, endpoints, and field mode
+- **AND** uncertain ranges, collaboration, and actual insertions use the existing complete checks
+
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget
