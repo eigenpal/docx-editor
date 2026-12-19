@@ -197,17 +197,31 @@ export function firstOpeningLimit(session: Pick<TreeDocxSessionView, 'part'>): n
   if (body.firstLimit !== undefined) return body.firstLimit;
   const end = Math.min(body.blocks.length, PROGRESSIVE_OPEN_FIRST_BLOCKS);
   let characters = 0;
-  for (let i = 0; i < end; i++) {
+  let textParagraphs = 0;
+  let limit = PROGRESSIVE_OPEN_FIRST_BLOCKS;
+  for (let i = 0; i < end && i < limit; i++) {
     const block = body.blocks[i]!;
-    if (block.kind !== 'paragraph') continue;
+    // One w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) can hold thousands of
+    // w:tr rows (CT_Row, §17.4.78). Let the next pass place them in slices
+    // after a text cover, dense text, or 32 nonempty w:p blocks (CT_P, §17.3.1.22).
+    if (
+      block.kind === 'table' &&
+      block.children.length >= 64 &&
+      (textParagraphs >= 32 || (textParagraphs > 0 && limit < PROGRESSIVE_OPEN_FIRST_BLOCKS))
+    )
+      return (body.firstLimit = i);
+    if (block.kind !== 'paragraph' || limit < PROGRESSIVE_OPEN_FIRST_BLOCKS) continue;
     const text = paragraphModelTextOf(block);
     characters += text.length;
-    if (characters >= 4096 || text.includes(PAGE_BREAK_CHAR)) {
+    const pageBreak = text.indexOf(PAGE_BREAK_CHAR);
+    const first = text.search(/\S/);
+    if (first >= 0 && (pageBreak === -1 || first < pageBreak)) textParagraphs++;
+    if (characters >= 4096 || pageBreak !== -1) {
       // Include a few blocks after a short cover page for the first scroll.
-      return (body.firstLimit = Math.max(16, i + 1));
+      limit = Math.max(16, i + 1);
     }
   }
-  return (body.firstLimit = PROGRESSIVE_OPEN_FIRST_BLOCKS);
+  return (body.firstLimit = limit);
 }
 
 /**

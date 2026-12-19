@@ -1,0 +1,104 @@
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { expect, test } from 'bun:test';
+import { openTreeSessionView } from '../../binding/tree-session.ts';
+import { rowFactsTestRecorder } from '../../layout/table-row-facts.ts';
+import { mountPaginatedSurface } from '../paginated-surface.ts';
+import { declaredFontFamilies, firstOpeningLimit } from '../resolver-glyph-font-families.ts';
+import {
+  completeProgressiveOpen,
+  continueProgressiveOpen,
+  progressiveOpenPending,
+  PROGRESSIVE_OPEN_FIRST_BLOCKS,
+} from '../surface-progressive-open.ts';
+import { docx, paragraph, putCaret } from './paginated-surface-fixtures.ts';
+
+const pageBreak = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+const cover = paragraph('Contract') + pageBreak;
+const table = (count: number) =>
+  '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' +
+  Array.from(
+    { length: count },
+    (_, i) =>
+      '<w:tr><w:tc><w:p><w:r><w:rPr><w:rFonts w:ascii="Schedule"/></w:rPr>' +
+      `<w:t>Item ${i}</w:t></w:r></w:p></w:tc></w:tr>`
+  ).join('') +
+  '</w:tbl>';
+const schedule = table(150) + paragraph('End');
+
+function read(prefix: string, suffix = schedule) {
+  const opened = openTreeSessionView(docx(prefix + suffix));
+  if (!opened.ok) throw new Error(opened.reason);
+  return opened.session;
+}
+
+test('the first font request stops before a long table after a cover', () => {
+  const session = read(cover);
+  const first = firstOpeningLimit(session);
+  expect(first).toBe(2);
+  expect(declaredFontFamilies(session, first)).not.toContain('Schedule');
+  expect(declaredFontFamilies(session, first + 1)).toContain('Schedule');
+  expect(firstOpeningLimit(read(paragraph('Clause').repeat(40)))).toBe(40);
+  expect(firstOpeningLimit(read(paragraph('Terms '.repeat(750))))).toBe(1);
+});
+
+test('keep a first-page table and the scroll margin after a short cover', () => {
+  for (const prefix of ['', paragraph('Intro'), '<w:p/>'.repeat(40), paragraph(' ').repeat(40)]) {
+    expect(firstOpeningLimit(read(prefix))).toBe(PROGRESSIVE_OPEN_FIRST_BLOCKS);
+  }
+  expect(firstOpeningLimit(read(cover, table(2)))).toBe(16);
+  expect(firstOpeningLimit(read(pageBreak + pageBreak))).toBe(16);
+  expect(
+    firstOpeningLimit(read('<w:p><w:r><w:br w:type="page"/><w:t>Title</w:t></w:r></w:p>'))
+  ).toBe(16);
+});
+
+function mount(progressiveOpen: boolean) {
+  const mounted = mountPaginatedSurface(document.createElement('div'), docx(cover + schedule), {
+    progressiveOpen,
+  } as Parameters<typeof mountPaginatedSurface>[2]);
+  if (!mounted.ok) throw new Error(mounted.reason);
+  return mounted.surface;
+}
+
+test('the cover takes input before any row probe and yields the same complete pages', () => {
+  const reads = rowFactsTestRecorder();
+  try {
+    const sliced = mount(true);
+    try {
+      expect(progressiveOpenPending(sliced)).toBe(true);
+      expect(reads.ordinary).toBe(0);
+      expect(
+        sliced
+          .layout()
+          .pages.flatMap((page) => page.fragments)
+          .some((block) => block.kind === 'table')
+      ).toBe(false);
+      putCaret(sliced, 8);
+      sliced.type('!');
+      expect(sliced.session.bodyText()).toContain('Contract!');
+      expect(reads.ordinary).toBe(0);
+      expect(continueProgressiveOpen(sliced, 0)).toBe(false);
+      sliced.undo();
+      expect(sliced.session.bodyText()).not.toContain('Contract!');
+      sliced.redo();
+      expect(completeProgressiveOpen(sliced)).toBe(true);
+      expect(reads.ordinary).toBeGreaterThan(0);
+      const full = mount(false);
+      try {
+        putCaret(full, 8);
+        full.type('!');
+        full.flushPendingInput();
+        expect(sliced.session.bodyText()).toEqual(full.session.bodyText());
+        expect(sliced.layout().pages).toEqual(full.layout().pages);
+      } finally {
+        full.destroy();
+      }
+    } finally {
+      sliced.destroy();
+    }
+  } finally {
+    reads.dispose();
+  }
+}, 30_000);

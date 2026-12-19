@@ -53,3 +53,19 @@ Within budget, point reads SHALL stop once the destination is certain. Full read
 - **WHEN** a caller requests all text starts before or after a point lookup within the same cursor budget
 - **THEN** the reader processes each page at most once to derive leading-break facts
 - **AND** repeated full reads return the same complete map
+
+### Requirement: Bound opening work after the first page
+
+Progressive opening SHALL use the same body prefix for the first font request and layout. It SHALL preserve the final layout and accept edits to the visible text while opening continues.
+
+#### Scenario: A long table follows a cover page
+
+- **WHEN** a document opens with text, a manual page break, and a long table
+- **THEN** the editor shows the cover before it measures the table rows
+- **AND** later steps load the table fonts and place all cells
+- **AND** edits, Undo, and Redo on the cover produce the same pages as a complete layout
+
+#### Scenario: A table starts on the first page
+
+- **WHEN** a long table starts the document or follows a short introduction on the same page
+- **THEN** the first layout includes the table
