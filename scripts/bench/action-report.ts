@@ -1,3 +1,4 @@
+import { validMeasurement } from './action-report-comment.mjs';
 import type { WorkGroup } from './action-attribution.ts';
 import { reads } from './read-registry.ts';
 
@@ -71,6 +72,53 @@ export function workRows(
   return [];
 }
 
+// A missing trace group and a measured zero look the same in a peak.
+// Check the independent observations before reducing per-input groups.
+export function checkAttribution(
+  action: string,
+  groups: WorkGroup[],
+  work: {
+    lists: number;
+    listBuilds: number;
+    storyBuilds: number;
+    searchBuilds: number;
+    storyParts: number;
+    orderBuilds: number;
+    paragraphIds: number;
+    paragraphIdsIn: number;
+    searchCalls: number;
+    searchVisits: number;
+    storyWalks: number;
+    walkedParagraphs: number;
+  }
+) {
+  function check(
+    read: WorkGroup['read'],
+    metric: 'calls' | 'builds' | 'visits' | 'copied',
+    observed: number
+  ) {
+    const total = groups.reduce(
+      (sum, group) => (group.read === read ? sum + group[metric] : sum),
+      0
+    );
+    if (observed !== total)
+      throw new Error(
+        `${action} recorded ${total} of ${observed} ${read}.${metric}. See ${reads[read].owner}. Run bun run check:reads.`
+      );
+  }
+  check('editor.bookmarks', 'calls', work.lists);
+  check('editor.bookmarks', 'builds', work.listBuilds);
+  check('binding.stories', 'builds', work.storyBuilds);
+  check('binding.search', 'builds', work.searchBuilds);
+  check('binding.stories', 'calls', work.storyParts);
+  check('editor.order', 'builds', work.orderBuilds);
+  check('editor.order', 'copied', work.paragraphIds + work.paragraphIdsIn);
+  check('binding.search', 'calls', work.searchCalls);
+  check('binding.search', 'visits', work.searchVisits);
+  check('store.paragraphs', 'calls', work.storyWalks);
+  check('store.paragraphs', 'visits', work.walkedParagraphs);
+}
+
 // A skipped action must not silently disappear from the head report.
 type Row = ReturnType<typeof workRows>[number];
 export function workReport(rows: Row[]) {
@@ -91,11 +139,16 @@ export function workReport(rows: Row[]) {
     ),
   ];
   const key = (row: Row) =>
-    [row.action, row.size, row.runs, row.phase, row.read, row.counter].join('/');
-  const missing = new Set(expected.map(key));
+    JSON.stringify([row.action, row.size, row.runs, row.phase, row.read, row.counter]);
+  const missing = new Map(expected.map((row) => [key(row), row]));
   for (const row of rows) {
-    if (!missing.delete(key(row))) throw new Error('Unexpected measurement: ' + key(row));
+    if (!validMeasurement(row)) throw new Error('Invalid action measurement');
+    const template = missing.get(key(row));
+    if (!template) throw new Error('Unexpected measurement: ' + key(row));
+    if (template.owner !== row.owner || template.limit !== row.limit)
+      throw new Error('Invalid action measurement: ' + key(row));
+    missing.delete(key(row));
   }
-  if (missing.size) throw new Error('Missing measurements: ' + [...missing].join(', '));
+  if (missing.size) throw new Error('Missing measurements: ' + [...missing.keys()].join(', '));
   return { schema: 1, fixture: 'generated-actions-v1', runtime: Bun.version, rows };
 }
