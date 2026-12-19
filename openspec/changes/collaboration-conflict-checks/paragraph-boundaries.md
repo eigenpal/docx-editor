@@ -1,6 +1,8 @@
 # Keep text in place when a paragraph break changes
 
-**Decision for the experiment.** Keep Yjs, the document store, and the public API. Test one ordered sequence of text and paragraph breaks within each editable container. A join changes the visibility of one break. A split inserts one break. Neither operation needs to copy the text on its right.
+**Recommendation.** Keep Yjs, the document store, and the public API. Put each paragraph join under one placement rule. Record the intended operation, the break, and which text each edit observed. Start with a narrow change that keeps the room structure. Compare its results and cost with a different representation before making another format change.
+
+**Alternative under test.** Use one ordered sequence of text and paragraph breaks within each editable container. A join changes the visibility of one break. A split inserts one break. Neither operation needs to copy the text on its right.
 
 This is a test of a different room representation. It gives no approval for a format change. Keep the existing join repair on the next format branch while we test this design.
 
@@ -25,11 +27,13 @@ Start with three paragraphs. The first contains P, the second is empty, and the 
 | Alice reconnects | `[PXDEF!]` | X still between the two breaks, both hidden |
 | Bob undoes his last join | `[P][XDEF!]` | The first break visible again |
 
-Use Yjs item identities for text. Give each break a stable identity that survives an empty paragraph and a deleted neighbor. Keep each join contribution separate. A break remains hidden while any active join names it. Undo removes only the local contribution. Two participants can then undo the same join independently.
+Use stable logical identities for text. A Yjs item ID can change on redo. Give each break a stable identity that survives an empty paragraph and a deleted neighbor. Keep each join contribution separate. A break remains hidden while any active join names it. Undo removes only the local contribution. Two participants can then undo the same join independently.
 
 Keep the canonical tree as the editor's document. Materialize ordinary paragraphs, runs, text, and paragraph marks for the store and DOCX. Do not write collaboration markers to DOCX. Centralize the rule that maps a break and its neighboring content to visible paragraphs. Use that result for local reads, remote reads, cursors, history, and export.
 
-Start with consecutive sibling paragraphs in one container. Stop at a table, cell, story, or structural control boundary. Keep paragraph properties, list state, section properties, review marks, and unsupported XML with their original owners. Test each transfer against the store's existing join and split behavior. Keep the store's restriction on joins across cells.
+Start with consecutive sibling paragraphs in one container. Stop at a table, cell, story, or structural control boundary. Keep the store's restriction on joins across cells. Check paragraph identity, properties, list state, section boundaries, review marks, and unsupported XML independently.
+
+Share placement of the text. Keep the store's property rules for each command. [Backspace](../../../packages/core/src/store/store/tree-op-apply.ts) retains the first paragraph's properties and transfers the section mark. [Rejecting a suggested break](../../../packages/core/src/store/store/revision-paragraph-merge.ts) can keep the first identity and the last paragraph's properties. Clearing a table cell deliberately removes content. The writer must distinguish clearing from a join before either command removes the paragraphs.
 
 ## What we measured
 
@@ -40,7 +44,7 @@ Each case requires the specified text and paragraph order after delivery, undo, 
 | Reader | Cases that matched | Observation |
 | --- | ---: | --- |
 | Editor at `54f131e12d` | 5 of 66 | Both editors and both exports can lose X. |
-| Editor with the join repair at `4b2b15d423` | 66 of 66 | The current representation can handle these cases with additional placement rules. |
+| Editor with the join repair at `e4ea28ba64` | 66 of 66 | The current representation can handle these cases with additional placement rules. |
 | Plain text with break deletion | 64 of 66 | One undo restores a break that another participant also removed. |
 | Plain text with retained breaks | 66 of 66 | The original characters stay in place through joins and undo. |
 
@@ -48,7 +52,7 @@ The [sequence experiment](../../../scripts/collaboration/experiments/paragraph-b
 
 A single join produced a 26-byte Yjs update for suffix lengths of 1, 1,000, and 100,000 ASCII characters. The test fixes the client IDs, marker ID, and seed. The update excludes transport and room metadata. The experiment scans the entire sequence on a read. These results establish neither editor speed nor room size.
 
-### An undo decision remains open
+### A retained break alone changes undo
 
 Start with `[A][][D]`. Alice types XY offline. Bob removes the first break. Alice reconnects and edits the received paragraph to read `[AX!Y][D]`. Bob undoes the join.
 
@@ -63,7 +67,25 @@ Carol types Z in the same empty paragraph offline. Alice cannot see Z when she e
 
 The [ownership experiment](../../../scripts/collaboration/experiments/paragraph-breaks/ownership.test.ts) tests two representations of Alice's observation in isolation. It omits the unaffected paragraph D. A relative position after Y gives the expected split in six of twelve schedules. In the other six, Z sorts before X. A single cut then gives `[AZX!Y][]`. It cannot produce `[AX!Y][Z]` without changing the order.
 
-Remembering which character identities Alice observed gives the expected result in all twelve schedules. This experiment stores individual identities and tests one edit. It does not implement a general history rule. Test compressed intervals of observed identities and independent ownership of each edit. Bound their cost and include subsequent author undo, concurrent edits, deleted positions, and formatting. Avoid a permanent flag for the whole paragraph.
+The set of observed Yjs item IDs works in all twelve schedules for one edit. It fails in all twelve after Alice undoes and redoes ! before Bob undoes his join. Redo creates a different item ID. The stored set puts ! on the wrong side, even when every reader agrees.
+
+### Test logical identity across restoration
+
+The [history replay](../../../scripts/collaboration/experiments/paragraph-breaks/history.ts) runs three histories with both delivery orders and all six client orders. Each includes edits on both sides after restoring the break. The [text model](../../../scripts/collaboration/experiments/paragraph-breaks/observed-text.ts) assigns each letter an identity that survives redo. Each edit records the visible letters it keeps. Undo withdraws only that edit's observation.
+
+| Alice's action before Bob undoes his join | Required text after Bob's undo |
+| --- | --- |
+| Undo and redo ! | `[AX!Y][Z]` |
+| Insert ? after ! and undo ? | `[AX!Y][Z]` |
+| Undo both ? and ! | `[A][XYZ]` or `[A][ZXY]`, according to the original concurrent insert order |
+
+The model and the repaired editor at `e4ea28ba64` both matched all 36 schedules. The editor used real sessions, fresh readers, and saved and reopened DOCX. At `54f131e12d` the editor lost XY at the first join in every schedule. These histories share that first step. They do not represent 36 distinct losses.
+
+The model uses a Yjs array with one record per letter and full reads for a single break. It provides a reference result. It cannot meet the editor's cost requirements at document scale. First test the [existing logical identities](../../../packages/pro/src/collaboration/document/paragraph-text-identity.ts) and explicit join records. Measure compact spans, retention through repeated edits, and invalidation on undo. Include formatting, subsequent joins, and mixed content before selecting a production design.
+
+### Check the first delivery separately
+
+Start with `[A][][D]`. Alice types 1 in the empty paragraph, then 0 after A. Bob removes the first break. Deliver only 1. Bob sees `[A1][D]` and makes 1 bold. After delivery, require `[A01][D]` through undo and redo of the formatting. Also deliver the left digit first while Bob joins D. The first result must be `[A0D]` before the right digit arrives. A final check alone misses a temporary reversal.
 
 ### Other boundaries need their own rules
 
@@ -88,8 +110,9 @@ bun test ./scripts/collaboration/experiments/paragraph-breaks/ownership.test.ts
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --list
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --case 'edited suffix'
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --json
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --history --json
 ```
 
-The comparison reads the editor in the same checkout. To compare another revision, use the same experiment files with that revision's editor sources. The default report shows differences without making a release decision. Add `--verify-editor` to fail on any editor mismatch. A broken command, disagreement between readers, or failed export always fails the command. The break deletion model is a negative control.
+Use `--history` for the three-writer histories. Add `--list` or `--case` to select one. The comparison reads the editor in the same checkout. To compare another revision, use the same experiment files with that revision's editor sources. The default report shows differences without making a release decision. Add `--verify-editor` to fail on any editor mismatch. A broken command, disagreement between readers, or failed export always fails the command. The break deletion model is a negative control.
 
-ECMA-376 Part 1 defines `w:p` (CT_P, §17.3.1.22), `w:r` (CT_R, §17.3.2.25), and `w:t` (CT_Text, §17.3.3.31). Paragraph marks use `w:ins` and `w:del` (CT_TrackChange, §§17.13.5.20 and 17.13.5.15). The editor owns the concurrency rules.
+ECMA-376 Part 1 defines `w:p` (CT_P, §17.3.1.22), `w:r` (CT_R, §17.3.2.25), and `w:t` (CT_Text, §17.3.3.31). Paragraph marks use `w:ins` and `w:del` (CT_TrackChange, §§17.13.5.20 and 17.13.5.15). Formatting uses `w:b` (CT_OnOff, §17.3.2.1). Table cells use `w:tc` (CT_Tc, §17.4.65). The editor owns the concurrency rules.

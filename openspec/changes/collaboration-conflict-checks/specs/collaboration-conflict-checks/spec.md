@@ -54,9 +54,36 @@ Each covered rule SHALL specify independent expected content, placement, order, 
 - **AND** X arrives from the removed empty paragraph
 - **THEN** the result contains XD in that order
 
+#### Scenario: A split follows a join into an empty paragraph
+
+- **WHEN** a participant types 01 in an empty paragraph while another joins DE into it
+- **AND** either participant splits the merged 01DE between the digits
+- **THEN** the first split and its redo must produce `[0][1DE]`
+- **AND** undo restores `[01DE]` and further typing uses the visible positions
+
+#### Scenario: An edit separates two deliveries
+
+- **WHEN** a participant receives only the right digit of `[A0][1]` after joining the originally empty right paragraph
+- **AND** that participant formats the visible 1 in `[A1]` before 0 arrives
+- **THEN** the check requires `[A01]` after delivery and after undo and redo of formatting
+- **AND** reversing the delivery schedule checks the first partial result separately
+
+#### Scenario: The editor clears a table cell
+
+- **WHEN** replacing a cell clears its extra paragraphs as another writer edits one of them
+- **THEN** the replacement cannot inherit text from a cleared paragraph
+- **AND** undo restores the paragraph and the other writer's text
+
 ### Requirement: Exercise independent readers and history
 
 The check SHALL use real collaboration sessions and compare live, freshly joined, and saved and reopened content. It SHALL exercise actor history independently of update delivery.
+
+#### Scenario: An author restores an edit before another author restores the break
+
+- **WHEN** Alice edits joined text to `AX!Y` while Carol's Z remains offline
+- **AND** Alice undoes and redoes ! before Bob undoes the join
+- **THEN** `AX!Y` stays in the first paragraph and Z returns to the second
+- **AND** subsequent typing on each side stays in the selected paragraph on every reader
 
 #### Scenario: A placement field changes alone
 

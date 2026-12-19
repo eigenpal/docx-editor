@@ -154,3 +154,41 @@ test('equal characters retain four separate positions when readers can no longer
     b.close();
   }
 });
+
+for (const ids of orders) {
+  for (const author of ['Alice', 'Bob']) {
+    test(`${author} splits previously joined text, Alice=${ids.alice}`, () => {
+      const bytes = seed(['', 'DE']);
+      const a = new Writer(ids.alice, bytes, 'retain');
+      const b = new Writer(ids.bob, bytes, 'retain');
+      const editor = author === 'Alice' ? a : b;
+      const check = (expected: string[]) => {
+        a.deliver(b, 'reverse-duplicate');
+        b.deliver(a, 'normal');
+        const late = new Writer(9, Y.encodeStateAsUpdate(a.doc), 'retain');
+        try {
+          for (const reader of [a, b, late]) expect(reader.paragraphs()).toEqual(expected);
+        } finally {
+          late.close();
+        }
+      };
+      try {
+        a.apply(['type', 0, 0, '01']);
+        b.apply(['join', 1]);
+        check(['01DE']);
+        editor.apply(['split', 0, 1]);
+        check(['0', '1DE']);
+        editor.undo();
+        check(['01DE']);
+        editor.redo();
+        check(['0', '1DE']);
+        a.apply(['type', 0, 1, 'a']);
+        b.apply(['type', 1, 0, 'b']);
+        check(['0a', 'b1DE']);
+      } finally {
+        a.close();
+        b.close();
+      }
+    });
+  }
+}

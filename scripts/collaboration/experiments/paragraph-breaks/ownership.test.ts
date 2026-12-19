@@ -5,6 +5,8 @@
 import { expect, test } from 'bun:test';
 import assert from 'node:assert/strict';
 import * as Y from 'yjs';
+import { histories } from './history.ts';
+import { checkObservedText } from './observed-text.ts';
 import { seed, Writer } from './sequence.ts';
 
 function characters(text: Y.Text) {
@@ -58,48 +60,67 @@ for (const alice of [1, 2, 3])
   for (const bob of [1, 2, 3]) {
     if (alice === bob) continue;
     const carol = 6 - alice - bob;
-    for (const timing of ['before', 'after']) {
-      test(`unseen typing ${timing} undo, A=${alice}, B=${bob}, C=${carol}`, () => {
-        const bytes = seed(['A', '']);
-        const a = new Writer(alice, bytes, 'retain');
-        const b = new Writer(bob, bytes, 'retain');
-        const c = new Writer(carol, bytes, 'retain');
-        const relay = (from: Writer, to: Writer) => {
-          Y.applyUpdate(to.doc, Y.encodeStateAsUpdate(from.doc), 'relay');
-        };
-        try {
-          a.apply(['type', 1, 0, 'XY']);
-          c.apply(['type', 1, 0, 'Z']);
-          b.apply(['join', 1]);
-          relay(a, b);
-          relay(b, a);
-          expect(a.paragraphs()).toEqual(['AXY']);
-          a.apply(['type', 0, 2, '!']);
-          expect(a.paragraphs()).toEqual(['AX!Y']);
-          rememberEdit(a);
-          relay(a, b);
-          if (timing === 'before') relay(c, b);
-          b.undo();
-          if (timing === 'after') relay(c, b);
-          relay(b, a);
-          relay(b, c);
-          const late = new Writer(9, Y.encodeStateAsUpdate(b.doc), 'retain');
+    for (const timing of ['before', 'after'])
+      for (const redo of [false, true]) {
+        const label = `${timing} undo, author redo ${redo}, A=${alice}, B=${bob}, C=${carol}`;
+        test(`unseen typing ${label}`, () => {
+          const bytes = seed(['A', '']);
+          const a = new Writer(alice, bytes, 'retain');
+          const b = new Writer(bob, bytes, 'retain');
+          const c = new Writer(carol, bytes, 'retain');
+          const relay = (from: Writer, to: Writer) => {
+            Y.applyUpdate(to.doc, Y.encodeStateAsUpdate(from.doc), 'relay');
+          };
           try {
-            for (const reader of [a, b, c, late]) {
-              // The late insertion can sort before the observed text. One gap then
-              // puts it on the wrong side, even when every reader sees the same gap.
-              const { atGap, byIdentity } = restored(reader);
-              expect(atGap).toEqual(carol < alice ? ['AZX!Y', ''] : ['AX!Y', 'Z']);
-              expect(byIdentity).toEqual(['AX!Y', 'Z']);
+            a.apply(['type', 1, 0, 'XY']);
+            c.apply(['type', 1, 0, 'Z']);
+            b.apply(['join', 1]);
+            relay(a, b);
+            relay(b, a);
+            expect(a.paragraphs()).toEqual(['AXY']);
+            a.apply(['type', 0, 2, '!']);
+            expect(a.paragraphs()).toEqual(['AX!Y']);
+            rememberEdit(a);
+            if (redo) {
+              // Negative control. A saved set of raw Yjs item IDs misclassifies
+              // an author's restored edit, although all the text is present.
+              const prior = characters(a.text).find((token) => token.value === '!')!;
+              a.undo();
+              a.redo();
+              const restoredEdit = characters(a.text).find((token) => token.value === '!')!;
+              expect(restoredEdit.id).not.toBe(prior.id);
+            }
+            relay(a, b);
+            if (timing === 'before') relay(c, b);
+            b.undo();
+            if (timing === 'after') relay(c, b);
+            relay(b, a);
+            relay(b, c);
+            const late = new Writer(9, Y.encodeStateAsUpdate(b.doc), 'retain');
+            try {
+              for (const reader of [a, b, c, late]) {
+                // The late insertion can sort before the observed text. One gap then
+                // puts it on the wrong side, even when every reader sees the same gap.
+                const { atGap, byIdentity } = restored(reader);
+                expect(atGap).toEqual(carol < alice ? ['AZX!Y', ''] : ['AX!Y', 'Z']);
+                expect(byIdentity).toEqual(
+                  redo ? ['AXY', carol < alice ? 'Z!' : '!Z'] : ['AX!Y', 'Z']
+                );
+              }
+            } finally {
+              late.close();
             }
           } finally {
-            late.close();
+            a.close();
+            b.close();
+            c.close();
           }
-        } finally {
-          a.close();
-          b.close();
-          c.close();
-        }
-      });
-    }
+        });
+      }
   }
+
+for (const scenario of histories()) {
+  test('logical identities, ' + scenario.name, async () => {
+    expect(await checkObservedText(scenario)).toBeNull();
+  });
+}

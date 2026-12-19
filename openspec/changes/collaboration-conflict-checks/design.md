@@ -43,7 +43,11 @@ Use the paragraph break as the unit of intent. Map `joinParagraphs` and `rejectR
 | History | [Undo guard](../../../packages/pro/src/collaboration/document/tombstone-guard.ts) | Does undo remove only the local contribution? |
 | Compatibility | [Release scenarios](../../../scripts/collaboration/scenarios.mjs) | Do released participants interpret the same updates identically? |
 
+Distinguish removing a break from clearing a cell. The editor can implement both with a paragraph merge. Only the first command intends to keep unseen text in the removed paragraph. Share text placement across genuine joins. Check paragraph identity and formatting against the specific command. Backspace and tracked rejection can transfer different properties.
+
 Keep capture explicit. Pass the removed paragraph, survivor, and boundary through the existing transaction and journal. Do not infer a join from missing content. Do not rely on the identity of an unrelated array. Use one placement function for a live update and a fresh read. Make its dependencies explicit so a metadata change invalidates both former and current destinations. Test its result against examples that never call this function.
+
+A break remains relevant before the first update from the right and after adoption copies the visible text. Use stable logical identities across undo and redo. Associate each observation with one edit. A single cut or a permanent flag cannot distinguish unseen typing from restored text.
 
 ### Smallest useful experiment
 
@@ -59,6 +63,8 @@ Use short synthetic paragraphs. Each row gives the ordered paragraphs before and
 | --- | --- | --- |
 | `[Second][][Third]` | Alice types X in the empty paragraph. Bob removes the preceding break. | `[SecondX][Third]` |
 | `[Second][][Third]` | Bob rejects the inserted break while Alice types X after it. | `[SecondX][Third]` |
+| `[A][][D]` | Alice types 1 on the right, then 0 after A. Bob joins and formats the first received digit. | `[A1][D]` at first delivery, then `[A01][D]` |
+| `[A][]` | Alice types XY, then edits the joined text to X!Y. Carol types Z offline. Bob undoes the join after Alice restores !. | `[AX!Y][Z]` |
 | `[A][B]` | Alice types X after B. Bob joins B into A. | `[ABX]` |
 | `[A][][][D]` | Alice types X in the second empty paragraph offline. Bob joins it into the first, then appends D. | `[A][XD]` |
 | `[P][A][][][D]` | Carol types X and Y in the empty paragraphs offline. Alice joins the first empty paragraph into A. Bob joins A into P. Then he appends the remaining empty paragraph. | `[PAXY][D]` |
