@@ -64,15 +64,16 @@ function queryType(
   }
 }
 
-// The browser Permissions API has its own query(). Do not suppress
-// queries on arbitrary receivers, including an editor passed as a parameter.
-function directPermissions(receiver: ts.Expression) {
-  const node = expression(receiver)!;
-  if (!ts.isPropertyAccessExpression(node) || node.name.text !== 'permissions') return false;
-  const host = expression(node.expression)!;
-  return ts.isIdentifier(host)
-    ? host.text === 'navigator'
-    : ts.isPropertyAccessExpression(host) && host.name.text === 'navigator';
+// The property names from a declaration down to a nested binding element.
+function bindingKeys(binding: ts.BindingElement) {
+  const keys: string[] = [];
+  for (let node: ts.Node = binding; ts.isBindingElement(node); node = node.parent.parent) {
+    const name = key(node.propertyName ?? node.name);
+    if (!ts.isObjectBindingPattern(node.parent) || node.dotDotDotToken || name === undefined)
+      return;
+    keys.unshift(name);
+  }
+  return keys;
 }
 
 // Compare calls, not file names or query names. Moving a call to a different
@@ -113,16 +114,73 @@ export function sites(
       if (match) return match;
     }
   }
-  function browserPermissions(receiver: ts.Expression) {
-    let node = expression(receiver);
-    const seen = new Set<ts.Node>();
-    while (node && ts.isIdentifier(node)) {
-      const declaration = resolve(node);
-      if (!declaration || !constant(declaration) || seen.has(declaration)) return false;
-      seen.add(declaration);
-      node = expression(declaration.initializer);
+  // A 'let' alias that the file never assigns again holds one value, as a
+  // 'const' does. Any write, including a destructuring target, keeps it open.
+  const writes: ts.Identifier[] = [];
+  let reassigned: Set<ts.Node> | undefined;
+  function fixed(node: ts.Node): node is ts.VariableDeclaration {
+    if (constant(node)) return true;
+    if (
+      !ts.isVariableDeclaration(node) ||
+      !ts.isVariableDeclarationList(node.parent) ||
+      !(node.parent.flags & ts.NodeFlags.Let)
+    )
+      return false;
+    reassigned ??= new Set(writes.map(resolve).filter((item) => !!item));
+    return !reassigned.has(node);
+  }
+  function target(node: ts.Expression | undefined): void {
+    node = expression(node);
+    if (!node) return;
+    if (ts.isIdentifier(node)) writes.push(node);
+    else if (ts.isArrayLiteralExpression(node)) node.elements.forEach(target);
+    else if (ts.isSpreadElement(node)) target(node.expression);
+    else if (ts.isBinaryExpression(node)) target(node.left);
+    else if (ts.isObjectLiteralExpression(node))
+      for (const prop of node.properties) {
+        if (ts.isShorthandPropertyAssignment(prop)) writes.push(prop.name);
+        else if (ts.isPropertyAssignment(prop)) target(prop.initializer);
+        else if (ts.isSpreadAssignment(prop)) target(prop.expression);
+      }
+  }
+  // The receiver as property names from its root, through fixed local
+  // aliases and destructured bindings. An unknown root keeps its own name.
+  function receiverPath(value: ts.Expression | undefined, seen = new Set<ts.Node>()): string[] {
+    const node = expression(value);
+    if (node && (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node))) {
+      const name = ts.isPropertyAccessExpression(node)
+        ? node.name.text
+        : literal(node.argumentExpression);
+      return [...receiverPath(node.expression, seen), name ?? '?'];
     }
-    return !!node && directPermissions(node);
+    if (node && ts.isCallExpression(node)) {
+      const fn = expression(node.expression)!;
+      return ts.isPropertyAccessExpression(fn) && fn.name.text === 'bind'
+        ? receiverPath(fn.expression, seen)
+        : ['?'];
+    }
+    if (!node || !ts.isIdentifier(node)) return ['?'];
+    const binding = resolve(node);
+    if (!binding) return [node.text];
+    if (seen.has(binding)) return ['?'];
+    seen.add(binding);
+    if (fixed(binding))
+      return binding.initializer ? receiverPath(binding.initializer, seen) : ['?'];
+    const declaration = declarationOf(binding);
+    const keys = ts.isBindingElement(binding) && bindingKeys(binding);
+    if (keys && fixed(declaration) && declaration.initializer)
+      return [...receiverPath(declaration.initializer, seen), ...keys];
+    // A parameter or a reassigned binding can shadow a global, such as navigator.
+    // Keep distinct bindings apart when looking for repeated calls in one function.
+    return ['@' + binding.getStart(file) + ':' + node.text];
+  }
+  // The browser Permissions API has its own query(). Do not suppress
+  // queries on arbitrary receivers, including an editor passed as a parameter.
+  function permissions(path: string[]) {
+    return path.at(-1) === 'permissions' && path.at(-2) === 'navigator';
+  }
+  function browserPermissions(receiver: ts.Expression) {
+    return permissions(receiverPath(receiver));
   }
   const hooks = new Map<string, string>();
   for (const statement of file.statements) {
@@ -172,7 +230,7 @@ export function sites(
         if (!member(a) || !member(b) || callName(a) !== callName(b)) return;
         const condition = expression(target.condition);
         const binding = condition && ts.isIdentifier(condition) && resolve(condition);
-        if (binding && constant(binding)) seen.add(binding);
+        if (binding && fixed(binding)) seen.add(binding);
         return method(callName(a));
       }
       if (!ts.isIdentifier(target)) {
@@ -198,12 +256,18 @@ export function sites(
       if (seen.has(declaration)) return;
       seen.add(declaration);
       if (ts.isBindingElement(binding) && ts.isObjectBindingPattern(binding.parent)) {
-        if (binding.dotDotDotToken || (!ts.isParameter(declaration) && !constant(declaration)))
+        if (binding.dotDotDotToken || (!ts.isParameter(declaration) && !fixed(declaration))) return;
+        // Nested patterns can destructure query from navigator.permissions.
+        const keys = bindingKeys(binding);
+        if (
+          declaration.initializer &&
+          keys &&
+          permissions([...receiverPath(declaration.initializer), ...keys.slice(0, -1)])
+        )
           return;
-        if (declaration.initializer && browserPermissions(declaration.initializer)) return;
         return method(key(binding.propertyName ?? binding.name));
       }
-      if (!constant(declaration) || declaration !== binding) return;
+      if (!fixed(declaration) || declaration !== binding) return;
       target = expression(declaration.initializer);
     }
   }
@@ -215,7 +279,7 @@ export function sites(
       let node = expression(value);
       while (node && ts.isIdentifier(node)) {
         const source = resolve(node);
-        if (!source || !constant(source) || declarations.has(source)) break;
+        if (!source || !fixed(source) || declarations.has(source)) break;
         declarations.add(source);
         // The loop variable has no initializer. Its iterable controls which
         // events get registered. Its individual value remains dynamic.
@@ -261,7 +325,7 @@ export function sites(
       if (ts.isConditionalExpression(node)) {
         const condition = expression(node.condition);
         const binding = condition && ts.isIdentifier(condition) && resolve(condition);
-        if (condition && binding && constant(binding))
+        if (condition && binding && fixed(binding))
           visit(registered ?? condition.getText(file), binding);
         pending.push([node.whenFalse, registered], [node.whenTrue, registered]);
       }
@@ -298,18 +362,39 @@ export function sites(
       if (name && !ts.isPropertyAssignment(node)) scope += '/' + name;
     }
     if (ts.isCallExpression(node)) calls.push({ node, scope });
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    )
+      target(node.left);
+    if (
+      (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+      (node.operator === ts.SyntaxKind.PlusPlusToken ||
+        node.operator === ts.SyntaxKind.MinusMinusToken)
+    )
+      target(node.operand);
+    if (
+      (ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
+      !ts.isVariableDeclarationList(node.initializer)
+    )
+      target(node.initializer);
     ts.forEachChild(node, (child) => visit(child, scope));
   }
   visit(file, '');
   // Compare assigned reads in their enclosing function. A new variable
   // name changes the consumer identity, but the call can be identical.
   const callsInFunction = collections ? new Map<string, Site>() : null;
-  function add(node: ts.CallExpression, site: Site) {
+  // A local alias, a bound argument, or optional chaining can repeat a read
+  // under different text. Compare the resolved receiver and the arguments.
+  function add(node: ts.CallExpression, site: Site, fn: ts.Expression, args: ts.Expression[]) {
     if (callsInFunction) {
       let parent: ts.Node = node.parent;
       while (!ts.isSourceFile(parent) && !ts.isFunctionLike(parent)) parent = parent.parent;
-      const key =
-        parent.kind + ':' + parent.getStart(file) + ':' + site.kind + ':' + node.getText(file);
+      const path = receiverPath(fn);
+      const callee = path.includes('?') ? node.getText(file) : path.join('.');
+      const call = callee + '(' + args.map((arg) => arg.getText(file)).join(',') + ')';
+      const key = parent.kind + ':' + parent.getStart(file) + ':' + site.kind + ':' + call;
       const previous = callsInFunction.get(key);
       if (previous) previous.duplicate = site.duplicate = true;
       else callsInFunction.set(key, site);
@@ -317,16 +402,38 @@ export function sites(
     consumers.push(site);
   }
   for (const { node, scope } of calls) {
-    const fn = expression(node.expression)!;
+    let callee = expression(node.expression)!;
+    let callArgs: readonly ts.Expression[] = node.arguments;
+    // method.call(receiver, ...args) and method.apply(receiver, [args]) run
+    // the method itself. An argument list that is not a literal is dynamic.
+    if (
+      ts.isPropertyAccessExpression(callee) &&
+      (callee.name.text === 'call' || callee.name.text === 'apply')
+    ) {
+      const inner = expression(callee.expression)!;
+      const innerName = methodAlias(inner)?.name ?? callName(inner);
+      if (innerName && observes(innerName)) {
+        const list = expression(node.arguments[1]);
+        callArgs =
+          callee.name.text === 'call'
+            ? node.arguments.slice(1)
+            : list && ts.isArrayLiteralExpression(list) && !list.elements.some(ts.isSpreadElement)
+              ? list.elements
+              : [];
+        callee = inner;
+      }
+    }
+    const fn = callee;
     const alias = methodAlias(fn);
     const name = alias?.name ?? callName(fn) ?? '';
-    const [arg, handler] = alias?.args.length ? [...alias.args, ...node.arguments] : node.arguments;
+    const allArgs = [...(alias?.args ?? []), ...callArgs];
+    const [arg, handler] = allArgs;
     if (!observes(name)) continue;
     const value = argument(arg);
     if (collections?.has(name)) {
       // The preview also flags requests for a collection. The runtime
       // inventory still requires evidence for public consumers only.
-      const args = [...(alias?.args ?? []), ...node.arguments].map((item) => {
+      const args = allArgs.map((item) => {
         const input = argument(item);
         input.query();
         return input.source();
@@ -349,21 +456,26 @@ export function sites(
             : ts.isCallExpression(parent) || ts.isNewExpression(parent)
               ? parent.expression.getText(file)
               : '';
-      add(node, {
-        kind: 'collection:' + name,
-        line: line(fn.getStart(file)),
-        end: line(fn.end),
-        dynamic: false,
-        source:
-          scope +
-          ':' +
-          (alias?.source ?? '') +
-          node.getText(file) +
-          ':' +
-          args.join(':') +
-          ':' +
-          use,
-      });
+      add(
+        node,
+        {
+          kind: 'collection:' + name,
+          line: line(fn.getStart(file)),
+          end: line(fn.end),
+          dynamic: false,
+          source:
+            scope +
+            ':' +
+            (alias?.source ?? '') +
+            node.getText(file) +
+            ':' +
+            args.join(':') +
+            ':' +
+            use,
+        },
+        fn,
+        allArgs
+      );
       continue;
     }
     const event = value.event;
@@ -399,13 +511,18 @@ export function sites(
         callbackNodes(selector ? arg : handler, (_, callback) => {
           source += ':' + callback.getText(file);
         });
-      add(node, {
-        kind: (query ? 'query:' : selector ? 'selector:' : 'subscribe:') + (label ?? 'dynamic'),
-        line: line(fn.getStart(file)),
-        end: line(fn.end),
-        dynamic: !label,
-        source,
-      });
+      add(
+        node,
+        {
+          kind: (query ? 'query:' : selector ? 'selector:' : 'subscribe:') + (label ?? 'dynamic'),
+          line: line(fn.getStart(file)),
+          end: line(fn.end),
+          dynamic: !label,
+          source,
+        },
+        fn,
+        allArgs
+      );
     }
   }
   // A line-only stack cannot disambiguate two identical calls on one line.
