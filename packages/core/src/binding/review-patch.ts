@@ -22,7 +22,12 @@ import { carryBodyRevisionItems } from '../store/store/review-reads.ts';
 import { commentMarkersOfParagraph } from '../store/store/comment-reads.ts';
 import { paragraphNestsParagraphs } from '../store/store/review-paragraph-order.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
-import { joinsTable } from '../store/store/review-table-boundaries.ts';
+import { sameCard } from '../store/store/review-item-identity.ts';
+import {
+  joinedMembersOf,
+  joinsTable,
+  leadingRevision,
+} from '../store/store/review-table-boundaries.ts';
 import {
   findNode,
   parentNodeOf,
@@ -150,12 +155,9 @@ export function patchLocalReviewItems(
 
   const patched: ReviewItem[] = [];
   let insertAt: number | null = null;
-  const { groups, absorbed } = absorbedIntoGroups(
-    cached,
-    paragraphOrder,
-    dirtyParagraphId,
-    localRevisions
-  );
+  const patch = absorbedIntoGroups(cached, paragraphOrder, dirtyParagraphId, localRevisions);
+  if (!patch) return null;
+  const { groups, absorbed } = patch;
   const local = filterLocal(
     absorbed.size > 0 ? localRevisions.filter((item) => !absorbed.has(item)) : localRevisions
   );
@@ -288,11 +290,21 @@ function absorbedIntoGroups(
 ): {
   readonly groups: ReadonlyMap<ReviewRevisionItem, ReviewRevisionItem>;
   readonly absorbed: ReadonlySet<ReviewRevisionItem>;
-} {
+} | null {
   const groups = new Map<ReviewRevisionItem, ReviewRevisionItem>();
   const absorbed = new Set<ReviewRevisionItem>();
   const groupOfSite = new Map<string, ReviewRevisionItem>();
   for (const item of cached) {
+    // A paragraph-only read lists the leading insertion or deletion separately. Keep its
+    // table decision only if the entire member, including its sites and offsets, still matches.
+    if (item.kind === 'revision' && revisionAnchoredOutsideParagraph(item, dirtyParagraphId)) {
+      const member = joinedMembersOf(item)?.at(-1)?.item;
+      if (!member || !isRevisionWhollyInParagraph(member, dirtyParagraphId)) return null;
+      const match = localRevisions.find((local) => sameCard(member, local));
+      if (!match) return null;
+      absorbed.add(match);
+      continue;
+    }
     if (
       item.kind === 'revision' &&
       isParagraphPropertyGroup(item) &&
@@ -454,7 +466,10 @@ const isBlockChild = (node: OoxmlNode): boolean =>
  * tracked table joins the edit that starts the next paragraph (`review-table-boundaries.ts`).
  */
 export function previousHoldsMarkRevision(part: OoxmlPart, paragraphId: string): boolean {
-  if (followsTrackedTable(part, paragraphId)) return true;
+  return followsTrackedTable(part, paragraphId) || followsTrackedMark(part, paragraphId);
+}
+
+function followsTrackedMark(part: OoxmlPart, paragraphId: string): boolean {
   const previous = formattingPredecessor(part, paragraphId);
   return (
     previous !== undefined &&
@@ -618,8 +633,15 @@ export function localReviewPatchParagraphId(
 
   // A local edit can CREATE a cross-paragraph group. The cached queue cannot prove
   // that boundary safe: before typing after Enter, only the preceding mark exists.
-  if (previousHoldsMarkRevision(part, paragraphId)) return null;
-
+  // A tracked row (w:trPr/w:ins or w:del, CT_TrackChange, §§17.13.5.17, 17.13.5.12)
+  // can already own the leading w:ins or w:del (CT_RunTrackChange, §§17.13.5.18, 17.13.5.14).
+  // Edits later in that paragraph can use its local read. Validate the entire leading
+  // decision against that read in absorbedIntoGroups before keeping the table card.
+  const followsTable = followsTrackedTable(part, paragraphId);
+  if (!followsTable && followsTrackedMark(part, paragraphId)) return null;
+  const leading =
+    followsTable && change.impact === 'text-local' ? leadingRevision(paragraph) : undefined;
+  let joined = false;
   for (const item of items) {
     if (item.kind === 'comment') {
       // Typing moves a comment's ends within the paragraph; the patch reads them again from
@@ -635,12 +657,25 @@ export function localReviewPatchParagraphId(
     }
     // Full derivation, not the fast path: the paragraph walk cannot see this item's markup,
     // so patching would delete a decision the document still holds.
-    if (revisionAnchoredOutsideParagraph(item, paragraphId)) return null;
+    if (revisionAnchoredOutsideParagraph(item, paragraphId)) {
+      const tail = joinedMembersOf(item)?.at(-1)?.item;
+      if (
+        !leading ||
+        joined ||
+        !tail ||
+        holdsStructuralChange(tail) ||
+        !isRevisionWhollyInParagraph(tail, paragraphId) ||
+        !revisionSiteNodeIdsOf(tail).includes(leading.id)
+      )
+        return null;
+      joined = true;
+      continue;
+    }
     if (
       revisionCrossesParagraphBoundary(item, paragraphId) &&
       !(change.impact === 'text-local' && isParagraphPropertyGroup(item))
     )
       return null;
   }
-  return paragraphId;
+  return followsTable && !joined ? null : paragraphId;
 }

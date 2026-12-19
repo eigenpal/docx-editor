@@ -19,6 +19,7 @@ import {
   serializeOoxmlPart,
   type ReviewRevisionItem,
 } from '@docx-editor.dev/core/store';
+import { docx, picture, run, text as textRun } from './embedded-object-fixtures.ts';
 import type { EditorModule } from '../../contracts/modules.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 
@@ -795,6 +796,55 @@ describe('around a pasted table', () => {
           ]);
       expect(shape(editor)).toEqual(shape(reopened));
     });
+
+  // The leading w:ins stays with the row when a new w:del or w:ins changes later text
+  // (CT_RunTrackChange, ECMA-376 Part 1 §§17.13.5.14, 17.13.5.18). An intervening
+  // w:drawing (CT_Drawing, §17.3.3.9) occupies one position in this paragraph.
+  for (const withPicture of [false, true])
+    for (const action of ['delete', 'type'])
+      test(`suggest ${action} after joined text (picture ${withPicture}) without reading the full queue`, async () => {
+        const editor = mount(
+          docx([], {
+            bare: true,
+            paragraphs:
+              table(`<w:ins w:id="1" ${ANN}/>`) +
+              `<w:p><w:ins w:id="2" ${ANN}>${textRun('Start')}</w:ins>` +
+              (withPicture ? run(picture) : '') +
+              textRun('Remaining') +
+              '</w:p>',
+          })
+        );
+        const surface = editor.surface!;
+        expect(editor.setEditingMode('suggesting').ok).toBe(true);
+        const paragraphId = surface.session.paragraphIds()[2]!;
+        const end = 'StartRemaining'.length + Number(withPicture);
+        const select = (from: number, to = from) =>
+          surface.setSelection({
+            anchor: { paragraphId, offset: from },
+            head: { paragraphId, offset: to },
+          });
+        select(end);
+        const joined = revisions(editor)[0]!;
+        expect(joined.text).toBe('Cell\nStart');
+        fullReads = 0;
+        for (const [i, text] of [...'xyzabc'].entries()) {
+          if (action === 'delete') select(end - i - 1, end - i);
+          expect(
+            editor.exec(action === 'delete' ? { type: 'deleteText' } : { type: 'insertText', text })
+              .ok
+          ).toBe(true);
+          expect(revisions(editor)[0]).toEqual(joined);
+        }
+        expect(fullReads).toBe(0);
+        const reopened = mount(new Uint8Array(await editor.save()));
+        const shape = (of: DocxEditorInstance) =>
+          revisions(of).map((item) => [
+            item.text,
+            item.revisionKind,
+            item.ranges.map(({ start, end }) => [start.offset, end.offset]),
+          ]);
+        expect(shape(editor)).toEqual(shape(reopened));
+      });
 
   test('a reply to a table-first paste answers that item', () => {
     const editor = mount(THREE);
