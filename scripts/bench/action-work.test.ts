@@ -11,6 +11,8 @@ import {
   nodeIndexTestRecorder,
 } from '../../packages/core/src/store/package/ooxml-edit.ts';
 import { reads } from './read-registry.ts';
+import { observeStoryOrder } from './action-story-order.ts';
+import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { fixture as freshPart } from './read-scenarios.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
@@ -98,6 +100,7 @@ function observe(size: number) {
       if (result && typeof result === 'object' && 'then' in result)
         throw new Error('The synchronous read check cannot measure deferred work');
       return {
+        warmOrderReads: active.warmOrderReads ?? 0,
         paragraphIds: active.paragraphIds ?? 0,
         paragraphIdsIn: active.paragraphIdsIn ?? 0,
         storyParts: active.storyParts ?? 0,
@@ -130,12 +133,12 @@ function observe(size: number) {
     }
     return work;
   }
-  return { mount, action, measure, count, callers };
+  return { mount, action, measure, count };
 }
 
 for (const size of [8, 1024]) {
   test(`selection and bookmark read limits with ${size} paragraphs`, () => {
-    const { mount, action, count, measure, callers } = observe(size);
+    const { mount, action, count, measure } = observe(size);
     const container = document.body.appendChild(document.createElement('div'));
     const editor = mount(container);
     try {
@@ -181,57 +184,40 @@ for (const size of [8, 1024]) {
           results.push(rows[0]!.atSelection);
         });
       const off = subscribe();
-      const summary = { lists: 1, storyParts: 2 };
-      // Existing debt. A bookmark in another paragraph makes holdsSelection
-      // copy the entire model order. The target after migration is zero copies.
-      const outside = { ...summary, paragraphIdsIn: size };
-      // The first cross-paragraph query also asks for the selection's model order.
-      const first = action('forward range', { ...summary, paragraphIdsIn: 2 * size }, () =>
-        move(0, 2)
-      );
-      const sources = callers.get('paragraphIdsIn');
-      const repeated = action('reverse range', outside, () => move(2, 0));
-      action('selection inside bookmark', summary, () => move(1));
-      const offSecond = subscribe();
-      const both = action(
-        'selection with two subscribers',
-        { lists: 2, storyParts: 4, paragraphIdsIn: 2 * size },
-        () => move(3)
-      );
-      offSecond();
-      off();
-      expect(results).toEqual([false, false, true, false, false]);
-      action('selection after unsubscribe', {}, () => move(0));
-      const missing = action('can go to missing bookmark', outside, () => {
-        expect(editor.can({ type: 'goToBookmark', name: 'Absent' })).toMatchObject({
-          ok: false,
-          code: 'notFound',
-        });
-      });
-      const jump = action(
-        'go to bookmark',
-        { lists: 2, storyParts: 5, paragraphIdsIn: 2 * size },
+      const summary = { lists: 1, storyParts: 1 };
+      // At most one cold body order for the selection and all bookmark consumers.
+      action('forward range', { ...summary, paragraphIdsIn: size }, () => move(0, 2));
+      const order = storyParagraphOrder(session, { kind: 'body' });
+      expect(order).toHaveLength(size);
+      observeStoryOrder(
+        order,
+        () => count('warmOrderReads'),
         () => {
-          expect(editor.exec({ type: 'goToBookmark', name: 'Mark' }).ok).toBe(true);
-          expect(surface.state().selection).toMatchObject({
-            anchor: { paragraphId: ids[1], offset: 0 },
-            head: { paragraphId: ids[1], offset: 3 },
+          expect(measure(() => order.slice()).warmOrderReads).toBe(size);
+          // The field reader inspects the three selected paragraphs.
+          action('reverse range', { ...summary, warmOrderReads: 3 }, () => move(2, 0));
+          action('selection inside bookmark', summary, () => move(1));
+          const offSecond = subscribe();
+          action('selection with two subscribers', { lists: 2, storyParts: 2 }, () => move(3));
+          offSecond();
+          off();
+          expect(results).toEqual([false, false, true, false, false]);
+          action('selection after unsubscribe', {}, () => move(0));
+          action('can go to missing bookmark', { storyParts: 1 }, () => {
+            expect(editor.can({ type: 'goToBookmark', name: 'Absent' })).toMatchObject({
+              ok: false,
+              code: 'notFound',
+            });
+          });
+          action('go to bookmark', { storyParts: 3 }, () => {
+            expect(editor.exec({ type: 'goToBookmark', name: 'mArK' }).ok).toBe(true);
+            expect(surface.state().selection).toMatchObject({
+              anchor: { paragraphId: ids[1], offset: 0 },
+              head: { paragraphId: ids[1], offset: 3 },
+            });
           });
         }
       );
-      if (process.env.npm_lifecycle_event === 'check:reads') {
-        const warm = [repeated, both, missing, jump].map((step) => step.paragraphIdsIn);
-        if (first.paragraphIdsIn > size || warm.some(Boolean)) {
-          console.warn(
-            `[advisory] editor.order · ${size} paragraphs · first range copied ${first.paragraphIdsIn} IDs via ${sources?.join(', ') ?? 'no copies'}.\n` +
-              `Warm copies (reverse, two subscribers, missing name, Go To) = ${warm.join(', ')}. Target 0. See ${reads['editor.order'].owner}.`
-          );
-        }
-        if (missing.lists || jump.lists)
-          console.warn(
-            `[advisory] editor.bookmarks · lists for one name (missing, Go To) = ${missing.lists}, ${jump.lists}. Target 0. See ${reads['editor.bookmarks'].owner}.`
-          );
-      }
       // A detached recorder looks like a perfect result. Exercise each method directly.
       const part = freshPart(0, 0);
       const control = measure(() => {
