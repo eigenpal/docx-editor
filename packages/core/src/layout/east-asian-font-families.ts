@@ -154,6 +154,8 @@ export type EastAsianLanguageFontScanner = ((
   stylesRoot: OoxmlElement | null,
   theme: ThemeFonts
 ) => readonly string[]) & {
+  /** Share the cascade with the first-page scan without reading the styles twice. */
+  styleCascade(stylesRoot: OoxmlElement | null, theme: ThemeFonts): StyleCascadeTable;
   /**
    * Scan rows `[from, to)` of the top-level `table` into the cache a full read uses, with the
    * same cell scopes. Answers the row count, so a caller knows when it is done.
@@ -201,6 +203,8 @@ export function createEastAsianLanguageFontScanner(): EastAsianLanguageFontScann
     theme: ThemeFonts
   ) => scan([...roots].reverse(), contextFor(stylesRoot, theme));
   return Object.assign(scanner, {
+    styleCascade: (stylesRoot: OoxmlElement | null, theme: ThemeFonts) =>
+      contextFor(stylesRoot, theme).styles,
     warmTableRows(
       table: OoxmlElement,
       from: number,

@@ -60,12 +60,12 @@ Progressive opening SHALL use the same body prefix for the first font request an
 
 #### Scenario: A long table follows a cover page
 
-- **WHEN** a document opens with text, an unformatted manual page break, and a long table
+- **WHEN** a document opens with text, a visible manual page break, and a long table
 - **THEN** the editor shows the cover before it measures the table rows
 - **AND** later steps load the table fonts and place all cells
 - **AND** edits, Undo, and Redo on the cover produce the same pages as a complete layout
 
 #### Scenario: A table starts on the first page
 
-- **WHEN** a long table starts the document or follows compact text or a hidden break on the first page
+- **WHEN** a long table starts the document or follows compact text or a break hidden by formatting or styles on the first page
 - **THEN** the first layout includes the table

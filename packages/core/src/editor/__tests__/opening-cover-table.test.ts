@@ -2,6 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { expect, test } from 'bun:test';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { openTreeSessionView } from '../../binding/tree-session.ts';
 import { rowFactsTestRecorder } from '../../layout/table-row-facts.ts';
 import { mountPaginatedSurface } from '../paginated-surface.ts';
@@ -12,7 +13,7 @@ import {
   progressiveOpenPending,
   PROGRESSIVE_OPEN_FIRST_BLOCKS,
 } from '../surface-progressive-open.ts';
-import { docx, paragraph, putCaret } from './paginated-surface-fixtures.ts';
+import { docx, formatDefaultsDocx, paragraph, putCaret } from './paginated-surface-fixtures.ts';
 
 const pageBreak = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
 const cover = paragraph('Contract') + pageBreak;
@@ -44,6 +45,55 @@ test('the first font request stops before a long table after a cover', () => {
   ).toBe(1);
   expect(firstOpeningLimit(read(cover + paragraph('Intro')))).toBe(3);
 });
+
+// A w:proofErr (CT_ProofErr, §17.13.8.1) or w:lang (CT_Language, §17.3.2.20)
+// on a w:p (CT_P, §17.3.1.22) does not hide a break.
+test('a formatted cover break can still end the first slice', () => {
+  const language = '<w:rPr><w:lang w:val="en-US"/></w:rPr>';
+  const formatted =
+    '<w:p><w:pPr>' +
+    language +
+    '</w:pPr><w:proofErr w:type="spellStart"/>' +
+    '<w:r>' +
+    language +
+    '<w:br w:type="page"/></w:r><w:proofErr w:type="spellEnd"/></w:p>';
+  expect(firstOpeningLimit(read(paragraph('Cover') + formatted))).toBe(2);
+});
+
+// A default paragraph style or w:rPrDefault (CT_RPrDefault, ECMA-376 Part 1
+// §17.7.5.5) applies even when the run itself has no properties.
+for (const [source, styles] of [
+  [
+    'paragraph style',
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:vanish/></w:rPr></w:style>',
+  ],
+  [
+    'document defaults',
+    '<w:docDefaults><w:rPrDefault><w:rPr><w:vanish/></w:rPr></w:rPrDefault></w:docDefaults>',
+  ],
+] as const) {
+  test('a break hidden by ' + source + ' keeps the table on the first page', () => {
+    const title = '<w:p><w:r><w:rPr><w:vanish w:val="0"/></w:rPr><w:t>Cover</w:t></w:r></w:p>';
+    const parts = unzipSync(formatDefaultsDocx(title + pageBreak + schedule));
+    parts['word/styles.xml'] = strToU8(
+      '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+        styles +
+        '</w:styles>'
+    );
+    const opening = mountPaginatedSurface(document.createElement('div'), zipSync(parts), {
+      progressiveOpen: true,
+    } as Parameters<typeof mountPaginatedSurface>[2]);
+    if (!opening.ok) throw new Error(opening.reason);
+    try {
+      const first = opening.surface.layout().pages[0]!;
+      expect(first.fragments.some((block) => block.kind === 'table')).toBe(true);
+      completeProgressiveOpen(opening.surface);
+      expect(first).toEqual(opening.surface.layout().pages[0]!);
+    } finally {
+      opening.surface.destroy();
+    }
+  });
+}
 
 test('keep a first-page table and the scroll margin after a short cover', () => {
   for (const prefix of ['', paragraph('Intro'), '<w:p/>'.repeat(40), paragraph(' ').repeat(40)]) {
