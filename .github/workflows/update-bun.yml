@@ -1,0 +1,80 @@
+name: Update Bun
+
+on:
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency: update-bun
+
+jobs:
+  update:
+    if: github.repository_owner == 'eigenpal' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Prepare the latest stable update after seven days
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bun scripts/ci/update-bun.mjs --write
+          if git diff --quiet -- .bun-version; then
+            exit 0
+          fi
+          version=$(cat .bun-version)
+          branch="chore/bun-$version"
+          # Respect closed PRs and leave existing reviews and edits intact.
+          prior=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=all \
+            -f head="$GITHUB_REPOSITORY_OWNER:$branch" --jq '.[0].html_url // empty')
+          if [ -n "$prior" ]; then
+            echo "Already proposed $version at $prior"
+            exit 0
+          fi
+          git add -u -- .bun-version bun.lock ':(glob)**/package.json'
+          git diff --cached --check
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # An App-authored PR starts the normal pull_request workflows.
+      - name: Get a token for this repository
+        if: steps.update.outputs.version
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.RELEASE_PAL_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PAL_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open a pull request for review
+        if: steps.update.outputs.version
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          VERSION: ${{ steps.update.outputs.version }}
+        run: |
+          branch="chore/bun-$VERSION"
+          title="chore(deps): update Bun to $VERSION"
+          gh auth setup-git
+          # Retry an interrupted PR creation only if the remote tree is identical.
+          if [ -n "$(git ls-remote origin "refs/heads/$branch")" ]; then
+            git fetch origin "refs/heads/$branch"
+            git diff --cached --exit-code FETCH_HEAD
+          else
+            git -c user.name='eigenpal-release-pal[bot]' \
+              -c user.email='eigenpal-release-pal[bot]@users.noreply.github.com' commit -m "$title"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          gh pr create --base main --head "$branch" --title "$title" \
+            --body "Update the runtime and types to [Bun $VERSION](https://github.com/oven-sh/bun/releases/tag/bun-v$VERSION). All releases passed the seven-day wait. Review the CI results before merging."

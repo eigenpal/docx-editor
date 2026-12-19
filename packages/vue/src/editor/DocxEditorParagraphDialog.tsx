@@ -478,7 +478,7 @@ const ParagraphDialogImpl = defineComponent({
                   </label>
                   <select
                     id={`${fieldId}-alignment`}
-                    class="docx-dialog__input"
+                    class="docx-dialog__select"
                     value={mixed.value.alignment ? '' : alignment.value}
                     onChange={(event) => {
                       resolve('alignment');
@@ -502,7 +502,7 @@ const ParagraphDialogImpl = defineComponent({
                   </label>
                   <select
                     id={`${fieldId}-direction`}
-                    class="docx-dialog__input"
+                    class="docx-dialog__select"
                     // Empty when the selection mixes directions, like Alignment.
                     value={mixed.value.direction ? '' : direction.value}
                     onChange={(event) => {
@@ -542,7 +542,7 @@ const ParagraphDialogImpl = defineComponent({
                   </label>
                   <select
                     id={`${fieldId}-special`}
-                    class="docx-dialog__input"
+                    class="docx-dialog__select"
                     value={mixed.value.special ? '' : special.value}
                     onChange={(event) => {
                       resolve('special');
@@ -634,7 +634,7 @@ const ParagraphDialogImpl = defineComponent({
                     </label>
                     <select
                       id={`${fieldId}-tabAlignment`}
-                      class="docx-dialog__input"
+                      class="docx-dialog__select"
                       value={newTabAlignment.value}
                       onChange={(event) => {
                         newTabAlignment.value = (event.target as HTMLSelectElement)
@@ -658,7 +658,7 @@ const ParagraphDialogImpl = defineComponent({
                     </label>
                     <select
                       id={`${fieldId}-tabLeader`}
-                      class="docx-dialog__input"
+                      class="docx-dialog__select"
                       value={newTabLeader.value}
                       onChange={(event) => {
                         newTabLeader.value = (event.target as HTMLSelectElement)
@@ -708,7 +708,7 @@ const ParagraphDialogImpl = defineComponent({
                   </label>
                   <select
                     id={`${fieldId}-lineSpacing`}
-                    class="docx-dialog__input"
+                    class="docx-dialog__select"
                     value={mixed.value.lineSpacing ? '' : lineRule.value}
                     onChange={(event) => {
                       const next = (event.target as HTMLSelectElement)

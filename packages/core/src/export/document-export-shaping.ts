@@ -430,10 +430,11 @@ export async function acquireDocumentExportShaping(
 
   try {
     throwIfAborted(controller.signal);
-    const work = (async (): Promise<DocumentExportShaping | undefined> => {
-      const fontByteLease = createDocumentFontByteLease(options.onActiveFontBytesChange);
-      let leaseTransferred = false;
-      try {
+    // The race owns the lease until it returns a session. An origin can outlive cancellation.
+    const fontByteLease = createDocumentFontByteLease(options.onActiveFontBytesChange);
+    let result: DocumentExportShaping | undefined;
+    try {
+      const work = (async (): Promise<DocumentExportShaping | undefined> => {
         // Family names are file-supplied, so the cap truncates rather than refuses the document.
         // documentFontFamilies orders body before furniture before notes, which makes the cut
         // safe: a hostile header cannot crowd the body's faces out. The editor caps the same way.
@@ -535,16 +536,13 @@ export async function acquireDocumentExportShaping(
         );
         publishFontResolutionReport(report, options);
         enforceStrictFontPolicy(report, options, options.glyphFallbacks);
-        leaseTransferred = true;
-        return Object.freeze({
-          ...shaping,
-          dispose: fontByteLease.release,
-        });
-      } finally {
-        if (!leaseTransferred) fontByteLease.release();
-      }
-    })();
-    return await Promise.race([work, abortFailure(controller.signal)]);
+        return Object.freeze({ ...shaping, dispose: fontByteLease.release });
+      })();
+      result = await Promise.race([work, abortFailure(controller.signal)]);
+      return result;
+    } finally {
+      if (!result) fontByteLease.release();
+    }
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', abortFromHost);
