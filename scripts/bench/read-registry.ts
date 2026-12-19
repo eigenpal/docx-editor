@@ -136,9 +136,11 @@ export const reads = {
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',
     owner: 'editor/docx-editor-images.ts#insertImageDryRunRefusal',
-    inputs: 'Surface, selection or explicit target, and image command',
-    lifetime: 'One dry run. Use gateImageCommand for full eligibility.',
-    work: 'Speculative edit operations and affected paragraphs',
+    inputs:
+      'Surface, story part, range, editing mode, collaboration, field mode, explicit target and image command',
+    lifetime:
+      'One checked interval and one answer per immutable body part for plain ranges. Always run gateImageCommand.',
+    work: 'Speculative edit operations and paragraphs in each picture replacement preview',
     test: 'editor/__tests__/insert-image-range-selection.test.ts',
   },
 } as const satisfies Record<string, Read>;

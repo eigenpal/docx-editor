@@ -10,6 +10,7 @@ import {
   findNode,
   nodeIndexTestRecorder,
 } from '../../packages/core/src/store/package/ooxml-edit.ts';
+import { checkPictureRange } from './action-picture-range.ts';
 import { reads } from './read-registry.ts';
 import { fixture as freshPart } from './read-scenarios.ts';
 
@@ -256,4 +257,10 @@ for (const size of [8, 1024]) {
       container.remove();
     }
   });
+}
+
+for (const size of [40, 1024]) {
+  test('picture replacement read limits with ' + size + ' paragraphs', () =>
+    checkPictureRange(size)
+  );
 }
