@@ -3,6 +3,10 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import { JoinedTextOrder } from './empty-join-order.ts';
+import type { FollowingText } from './paragraph-text-follow.ts';
+import type { FollowAnchor } from './paragraph-text-moves.ts';
+import type { TextIdentities } from './paragraph-text-identity.ts';
 import type { LogicalId } from './identity.ts';
 
 /** Where an undo or a paragraph join places text left in the removed paragraph. */
@@ -24,6 +28,7 @@ const MAX_JOIN_DEPTH = 64;
  * paragraph then sees their text after the text in the first one, at the same boundary.
  */
 export class TextJoinTargets {
+  private readonly order = new JoinedTextOrder();
   private readonly dependents = new Map<LogicalId, Set<LogicalId>>();
   private readonly inputs = new Map<LogicalId, Set<LogicalId>>();
 
@@ -37,8 +42,35 @@ export class TextJoinTargets {
   }
 
   clear(): void {
+    this.order.clear();
     this.dependents.clear();
     this.inputs.clear();
+  }
+
+  /** Resolve earlier adoptions before moving any source or reading its dependencies. */
+  prepare(
+    pending: Set<LogicalId>,
+    read: (source: LogicalId) => TextIdentities | null,
+    shownCopy: (identity: string) => LogicalId | null
+  ): ReadonlyMap<LogicalId, TextJoinTarget | null> {
+    const placements = new Map<LogicalId, TextJoinTarget | null>();
+    for (const source of pending) {
+      const text = read(source);
+      const target = this.update(source, !!text);
+      placements.set(source, target);
+      this.order.update(source, target, text, shownCopy);
+    }
+    this.order.settle(pending);
+    // A changed predecessor can also move an otherwise unchanged source.
+    for (const source of pending) {
+      const ordered = this.order.target(source);
+      if (ordered) placements.set(source, ordered);
+    }
+    return placements;
+  }
+
+  placed(source: LogicalId): TextJoinTarget | null {
+    return this.order.target(source) ?? this.read(source);
   }
 
   update(source: LogicalId, active: boolean): TextJoinTarget | null {
@@ -77,4 +109,32 @@ export class TextJoinTargets {
     }
     return null;
   }
+}
+
+/** Place unseen typing after its adopted neighbor or the join's original boundary. */
+export function placementAtJoin(
+  source: LogicalId,
+  id: string,
+  into: TextJoinTarget | null,
+  anchored: { identity: string; target: LogicalId; atStart?: true } | null,
+  isDeleted: (id: LogicalId) => boolean,
+  identities: TextIdentities,
+  position: number
+): (FollowAnchor & Pick<FollowingText, 'target' | 'atStart' | 'joinRank'>) | undefined {
+  // A restored character can also follow another piece of incoming text
+  // (`paragraph-text-follow-chain.ts`), as an undo puts back a character a peer's
+  // join left behind in a paragraph the join deleted.
+  const chained = identities.restored[position] ? identities.copiedAfter[position]?.[0] : undefined;
+  const inFollowing = chained === undefined ? undefined : { identity: chained, before: false };
+  if (into === null || into.paragraph === source) return inFollowing;
+  const rank = into.joinRank ? { joinRank: into.joinRank } : {};
+  if (anchored && anchored.target !== source) return { ...anchored, before: false, ...rank };
+  if (isDeleted(into.paragraph)) return inFollowing;
+  return {
+    identity: into.anchors?.[0] ?? id,
+    before: false,
+    target: into.paragraph,
+    ...(into.atStart ? { atStart: true as const } : {}),
+    ...rank,
+  };
 }

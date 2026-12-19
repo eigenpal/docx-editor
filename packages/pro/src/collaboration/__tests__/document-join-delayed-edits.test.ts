@@ -1,0 +1,239 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+import { expect, spyOn, test } from 'bun:test';
+import * as Y from 'yjs';
+import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import { PACKAGE_NODES_KEY, nodeRecordTombstoned } from '../document/schema';
+import { collectKind, loadPackage, nodeText } from './document-support';
+import {
+  ORDERS,
+  THREE_PEER_ORDERS,
+  type Order,
+  type Room,
+  registerEditorDOM,
+  room,
+  paragraphs,
+  lines,
+  savedXml,
+  converged,
+  caret,
+  typeAt,
+  joinAfter,
+  undoRedo,
+} from './document-empty-join-support';
+
+registerEditorDOM();
+
+function backspace(r: Room, index: number) {
+  caret(r.bob, index, 0);
+  r.bob.surface!.deleteBackward();
+  r.sync();
+}
+
+function bold(editor: DocxEditorInstance, offset: number) {
+  const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+  editor.surface!.setSelection({
+    anchor: { paragraphId, offset },
+    head: { paragraphId, offset: offset + 1 },
+  });
+  expect(editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+}
+
+for (const order of Object.keys(ORDERS) as Order[]) {
+  // Bold (w:b, CT_OnOff, ECMA-376 Part 1 §17.3.2.1) adopts the first character
+  // before the second update arrives. Both digits must stay in their original order.
+  for (const start of ['Cost ', ''])
+    for (const separate of [false, true])
+      for (const edit of ['bold', 'prefix', 'split']) {
+        const scope = separate ? 'two paragraphs' : 'one paragraph';
+        test(`${order}: ${edit} after "${start}1" keeps delayed digits in order across ${scope}`, async () => {
+          const r = await room(order, separate ? [start, '', '', 'D'] : [start, '', 'D']);
+          try {
+            r.pause();
+            typeAt(r.alice, 1, 0, '1');
+            r.sync();
+            const first = Y.encodeStateAsUpdate(r.aliceDoc);
+            typeAt(r.alice, separate ? 2 : 1, separate ? 0 : 1, '0');
+            r.sync();
+            backspace(r, 1);
+            if (separate) backspace(r, 1);
+            Y.applyUpdate(r.bobDoc, first, 'relay');
+            r.sync();
+            expect(lines(r.bob)).toEqual([start + '1', 'D']);
+            if (edit === 'bold') bold(r.bob, start.length);
+            else if (edit === 'prefix') typeAt(r.bob, 0, 0, '!');
+            else {
+              caret(r.bob, 0, start.length);
+              expect(r.bob.exec({ type: 'splitParagraph' }).ok).toBe(true);
+            }
+            r.sync();
+            r.resume();
+            r.sync();
+            const expected =
+              edit === 'split'
+                ? [start, '10', 'D']
+                : [(edit === 'prefix' ? '!' : '') + start + '10', 'D'];
+            expect(await converged(r)).toEqual(expected);
+            expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+            await undoRedo(r, [start + '10', 'D'], expected);
+          } finally {
+            r.close();
+          }
+        });
+      }
+
+  // Removing the extra paragraphs when clearing a cell (w:tc, CT_Tc, §17.4.65)
+  // discards concurrent typing there. A cell replacement does not join that text.
+  for (const action of ['delete', 'replace'])
+    for (const carry of [false, true])
+      test(`${order}: ${action} in a cell with an empty boundary, earlier join ${carry}`, async () => {
+        const { selectCellRectangle } =
+          await import('../../../../core/src/editor/__tests__/paginated-surface-fixtures.ts');
+        const td = (...values: string[]) => '<w:tc>' + paragraphs(values) + '</w:tc>';
+        const body =
+          paragraphs(['before']) +
+          '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+          '<w:tr>' +
+          (carry ? td('A1', '', 'A1b') : td('', 'A1b')) +
+          td('B1') +
+          '</w:tr><w:tr>' +
+          td('A2') +
+          td('B2') +
+          '</w:tr></w:tbl>' +
+          paragraphs(['after']) +
+          '<w:sectPr/>';
+        const r = await room(order, [], false, body);
+        try {
+          if (carry) backspace(r, 3);
+          r.concurrently(
+            () => typeAt(r.alice, 2, 3, '-p'),
+            () => {
+              selectCellRectangle(r.bob.surface!, { row: 0, column: 0 }, { row: 1, column: 1 });
+              if (action === 'delete') r.bob.surface!.deleteForward();
+              else r.bob.surface!.type('MK');
+            }
+          );
+          const cell = async (e: DocxEditorInstance) =>
+            nodeText(collectKind(loadPackage(new Uint8Array(await e.save())), 'tableCell')[0]!);
+          const expected = action === 'delete' ? '' : 'MK';
+          for (const editor of [r.alice, r.bob, await r.late()])
+            expect(await cell(editor)).toBe(expected);
+          expect(r.bob.exec({ type: 'undo' }).ok).toBe(true);
+          r.sync();
+          expect(await cell(r.bob)).toBe((carry ? 'A1' : '') + 'A1b-p');
+          expect(r.bob.exec({ type: 'redo' }).ok).toBe(true);
+          r.sync();
+          expect(await cell(r.bob)).toBe(expected);
+        } finally {
+          r.close();
+        }
+      });
+
+  for (const append of [false, true])
+    test(`${order}: typing on both sides of the break keeps its order, append ${append}`, async () => {
+      const r = await room(order, ['A', '', 'D']);
+      try {
+        r.concurrently(
+          () => {
+            typeAt(r.alice, 0, 1, '1');
+            typeAt(r.alice, 1, 0, '0');
+          },
+          () => {
+            backspace(r, 1);
+            if (append) backspace(r, 1);
+          }
+        );
+        const expected = append ? ['A10D'] : ['A10', 'D'];
+        expect(await converged(r)).toEqual(expected);
+        expect(lines(await r.late())).toEqual(expected);
+        await undoRedo(r, append ? ['A10', 'D'] : ['A1', '0', 'D'], expected);
+      } finally {
+        r.close();
+      }
+    });
+}
+
+for (const order of Object.keys(THREE_PEER_ORDERS) as Order[])
+  for (const early of [false, true])
+    test(`${order}: undo keeps edited text and returns unseen typing, early delivery ${early}`, async () => {
+      const r = await room(order, ['A', '', 'D'], true);
+      try {
+        typeAt(r.carol!, 1, 0, 'Z');
+        r.sync();
+        r.concurrently(
+          () => typeAt(r.alice, 1, 0, 'XY'),
+          () => joinAfter(r.bob, 0)
+        );
+        expect(await converged(r)).toEqual(['AXY', 'D']);
+        typeAt(r.alice, 0, 2, '!');
+        r.sync();
+        expect(await converged(r)).toEqual(['AX!Y', 'D']);
+        // The author's undo and redo can replace Yjs items. The restored edit
+        // still belongs to the same visible text when Bob undoes his join.
+        for (const type of ['undo', 'redo'] as const) {
+          expect(r.alice.exec({ type }).ok).toBe(true);
+          r.sync();
+          expect(await converged(r)).toEqual([type === 'undo' ? 'AXY' : 'AX!Y', 'D']);
+        }
+        if (early) r.deliverCarol();
+        r.sync();
+        expect(r.bob.exec({ type: 'undo' }).ok).toBe(true);
+        r.sync();
+        r.deliverCarol();
+        r.sync();
+        expect(await converged(r)).toEqual(['AX!Y', 'Z', 'D']);
+        expect(lines(r.carol!)).toEqual(['AX!Y', 'Z', 'D']);
+        expect(lines(await r.late())).toEqual(['AX!Y', 'Z', 'D']);
+        typeAt(r.alice, 0, 4, 'a');
+        typeAt(r.bob, 1, 1, 'b');
+        r.sync();
+        r.deliverCarol();
+        r.sync();
+        expect(await converged(r)).toEqual(['AX!Ya', 'Zb', 'D']);
+        expect(lines(r.carol!)).toEqual(['AX!Ya', 'Zb', 'D']);
+      } finally {
+        r.close();
+      }
+    });
+
+test('an unrelated keystroke does not revisit the paragraphs in a chain of joins', async () => {
+  const n = 32;
+  const r = await room('Alice first', ['word', ...Array<string>(n).fill(''), 'Hi']);
+  try {
+    r.concurrently(
+      () => {
+        for (let i = 1; i <= n; i++) typeAt(r.alice, i, 0, 'X');
+      },
+      () => {
+        for (let i = n; i > 0; i--) backspace(r, i);
+      }
+    );
+    expect(lines(r.alice)).toEqual(['word' + 'X'.repeat(n), 'Hi']);
+    const nodes = r.aliceDoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+    const removed = new Set(
+      [...nodes].filter(([, record]) => nodeRecordTombstoned(record)).map(([id]) => id)
+    );
+    expect(removed.size).toBeGreaterThanOrEqual(n);
+    const reads = spyOn(nodes, 'get');
+    try {
+      typeAt(r.alice, 1, 2, 'a');
+      r.sync();
+      caret(r.alice, 1, 3);
+      r.alice.surface!.deleteBackward();
+      r.sync();
+      typeAt(r.alice, 1, 2, 'b');
+      r.sync();
+      reads.mockClear();
+      typeAt(r.alice, 1, 3, 'c');
+      r.sync();
+      expect(reads.mock.calls.filter(([id]) => removed.has(id))).toHaveLength(0);
+    } finally {
+      reads.mockRestore();
+    }
+  } finally {
+    r.close();
+  }
+});

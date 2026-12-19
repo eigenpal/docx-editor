@@ -29,7 +29,7 @@ import {
   type TextIdentities,
 } from './paragraph-text-identity.ts';
 import type { FollowAnchor } from './paragraph-text-moves.ts';
-import { TextJoinTargets, type TextJoinTarget } from './text-join-target.ts';
+import { placementAtJoin, TextJoinTargets, type TextJoinTarget } from './text-join-target.ts';
 import { CopyHolderOrder } from './copy-holder-order.ts';
 import { atEmptyJoin } from './empty-join-placement.ts';
 import { besideDuplicates } from './paragraph-text-duplicates.ts';
@@ -145,24 +145,14 @@ export class TextFollow {
   /** For each live holder read in one `relocate`, the identities its following text shows. */
   private readonly followingIdsOf = new Map<LogicalId, ReadonlySet<Identity>>();
   private readonly joins: TextJoinTargets;
-  /**
-   * `typedSources`, kept per source: a source's entries change only with its own text, so a
-   * change reads that source again and nothing else. Every keystroke in a document with a
-   * source that reads others places that source again, and building the map from every
-   * source each time cost the whole document per keystroke.
-   */
+  /** Refresh `typedSources` for changed paragraphs only. */
   private readonly typedAnchored = new Map<Identity, TypedOriginal[]>();
   /** The identities each source has entries for in `typedAnchored`. */
   private readonly typedOf = new Map<LogicalId, Identity[]>();
   /** Sources whose entries are out of date; every source until the first read. */
   private readonly typedStale = new Set<LogicalId>();
   private typedBuilt = false;
-  /**
-   * Identities as the last read left them. A read happens when a paragraph changes, and a
-   * writer that changes a text inside a transaction drops its entry (`invalidate`). An entry
-   * holds several values for each character, and a cold build reads every paragraph, so only
-   * the sources and the paragraphs read last keep theirs (`touch`).
-   */
+  /** Keep identities only for sources and recent reads. Writers invalidate changed texts. */
   private readonly identities = new Map<LogicalId, { text: Y.Text; identities: TextIdentities }>();
   /** The cached paragraphs that are not sources, read last at the end. */
   private readonly recent = new Set<LogicalId>();
@@ -239,11 +229,18 @@ export class TextFollow {
     for (const source of this.readsOtherSources)
       if (this.sources.has(source)) this.pending.add(source);
     this.readsOtherSources.clear();
-    const sources = [...this.pending];
+    const placements = this.joins.prepare(
+      this.pending,
+      (id) => {
+        const text = this.sources.has(id) ? this.textOf(id) : null;
+        return text ? this.identitiesOf(id, text) : null;
+      },
+      (identity) => this.shownCopy(identity)
+    );
     const own = [...this.ownChanges];
     this.pending.clear();
     this.ownChanges.clear();
-    const changed = this.relocate(sources);
+    const changed = this.relocate(placements);
     for (const source of own)
       for (const target of this.targetsOf.get(source) ?? []) changed.add(target);
     if (changed.size > 0) this.viewsChanged(changed);
@@ -338,9 +335,13 @@ export class TextFollow {
     });
     const beside = besideDuplicates(paragraphId, identities, hidden, duplicates);
     const distinct = distinctIncoming(this.incomingOf.get(paragraphId) ?? [], identities, hidden);
-    const incoming = this.hasStartJoin(paragraphId)
-      ? atEmptyJoin(paragraphId, identities, hidden, distinct)
-      : distinct;
+    const incoming = atEmptyJoin(
+      paragraphId,
+      identities,
+      hidden,
+      distinct,
+      this.hasStartJoin(paragraphId)
+    );
     return {
       identities,
       hidden,
@@ -569,23 +570,22 @@ export class TextFollow {
   }
 
   /** Place the following text of `sources` again. Returns the targets whose view changed. */
-  private relocate(sources: readonly LogicalId[]): Set<LogicalId> {
+  private relocate(placements: ReadonlyMap<LogicalId, TextJoinTarget | null>): Set<LogicalId> {
     this.followingIdsOf.clear();
     const touched = new Set<LogicalId>();
-    for (const source of sources)
+    for (const source of placements.keys())
       for (const target of this.targetsOf.get(source) ?? []) touched.add(target);
     const before = new Map<LogicalId, string>();
     for (const target of touched)
       before.set(target, JSON.stringify(this.incomingOf.get(target) ?? []));
     // A source hides what it passes on, so a source whose outgoing text changes changes too.
     const outgoingBefore = new Map<LogicalId, string>();
-    for (const source of sources) {
+    for (const source of placements.keys()) {
       outgoingBefore.set(source, JSON.stringify(this.outgoingOf.get(source)?.positions ?? []));
     }
-    const moving = new Set(sources);
     for (const target of touched) {
       const kept = (this.incomingOf.get(target) ?? []).filter(
-        (following) => !moving.has(following.source)
+        (following) => !placements.has(following.source)
       );
       if (kept.length > 0) this.incomingOf.set(target, kept);
       else this.incomingOf.delete(target);
@@ -629,7 +629,7 @@ export class TextFollow {
       LogicalId,
       { identities: TextIdentities; outgoing: Map<number, Identity | null> }
     >();
-    for (const source of sources) {
+    for (const [source, into] of placements) {
       this.targetsOf.delete(source);
       this.outgoingOf.delete(source);
       for (const identity of this.followingCopiesOf.get(source) ?? []) {
@@ -639,7 +639,6 @@ export class TextFollow {
       this.followingCopiesOf.delete(source);
       const text = this.sources.has(source) ? this.textOf(source) : null;
       const identities = text ? this.identitiesOf(source, text) : null;
-      const into = this.joins.update(source, !!identities);
       this.dependencies.update(source, identities ? dependencyRuns(identities, into?.anchors) : []);
       if (!identities) continue;
       const outgoing = new Map<number, Identity | null>();
@@ -707,7 +706,7 @@ export class TextFollow {
     source: LogicalId,
     identities: TextIdentities,
     asLive?: boolean,
-    into = this.joins.read(source)
+    into = this.joins.placed(source)
   ) {
     type Open = {
       source: LogicalId;
@@ -721,7 +720,7 @@ export class TextFollow {
       identities: (Identity | null)[];
       items: string[];
     };
-    const anchored = joinTarget(into?.anchors, this, this.originalParagraph, this.isDeleted);
+    let anchored = joinTarget(into?.anchors, this, this.originalParagraph, this.isDeleted);
     const out: Open[] = [];
     let open: Open | null = null;
     const ownCopies = copiesIn(identities);
@@ -753,6 +752,10 @@ export class TextFollow {
       const elsewhere =
         shownIn !== null &&
         !(shownIn === source && ((identities.restored[position] && !movedHere(id!)) || adopted));
+      // A partial delivery can leave an earlier character of this same paragraph
+      // already adopted by the destination. Its next character follows that copy.
+      if (elsewhere && id && shownIn && into?.joinRank?.[0] && !identities.deleted[position])
+        anchored = { identity: id, target: shownIn };
       if (
         identities.deleted[position] ||
         (id !== null && (elsewhere || (!isCopy && ownCopies.has(id))))
@@ -951,18 +954,17 @@ export class TextFollow {
     if (!id) return undefined;
     const holders = this.holdersOf(id);
     if (!isCopyAt(identities, position) && holders.length > 0) return undefined;
-    // The original follows by its anchors only when one leads to a copy that shows; otherwise
-    // this copy is the only place the text can show. What another source holds can change
-    // this, so this source is placed again with every placement.
-    this.readsOtherSources.add(source);
-    const originals = this.typedSources().get(id) ?? [];
-    if (originals.some((original) => original.source !== source && this.follows(original))) {
-      return undefined;
-    }
-    // So does an original that comes along with following text of a live paragraph, typed
-    // right after it without anchors of its own.
-    if (holders.some((holder) => holder !== source && this.followsOutOf(holder, id))) {
-      return undefined;
+    // Only copies can share an identity with an original in another source. The
+    // dependency index already tracks the holders of an original. Rechecking all
+    // empty joins on every unrelated keystroke also walked each chain again.
+    if (isCopyAt(identities, position)) {
+      this.readsOtherSources.add(source);
+      const originals = this.typedSources().get(id) ?? [];
+      if (originals.some((original) => original.source !== source && this.follows(original)))
+        return undefined;
+      // A character can also follow another source's typing without an anchor.
+      if (holders.some((holder) => holder !== source && this.followsOutOf(holder, id)))
+        return undefined;
     }
     for (const identity of identities.copiedAfter[position] ?? []) {
       const target = this.shownCopy(identity);
@@ -977,23 +979,6 @@ export class TextFollow {
         return { identity: id, before: false, target: original };
       }
     }
-    // Else it follows the character it went in after where that one shows as following text
-    // only (`paragraph-text-follow-chain.ts`), as an undo puts back a character a peer's
-    // join left behind in a paragraph the join deleted.
-    const chained = identities.restored[position]
-      ? identities.copiedAfter[position]?.[0]
-      : undefined;
-    const inFollowing = chained === undefined ? undefined : { identity: chained, before: false };
-    if (into === null || into.paragraph === source) return inFollowing;
-    const rank = into.joinRank ? { joinRank: into.joinRank } : {};
-    if (anchored && anchored.target !== source) return { ...anchored, before: false, ...rank };
-    if (this.isDeleted(into.paragraph)) return inFollowing;
-    return {
-      identity: into.anchors?.[0] ?? id,
-      before: false,
-      target: into.paragraph,
-      ...(into.atStart ? { atStart: true as const } : {}),
-      ...rank,
-    };
+    return placementAtJoin(source, id, into, anchored, this.isDeleted, identities, position);
   }
 }

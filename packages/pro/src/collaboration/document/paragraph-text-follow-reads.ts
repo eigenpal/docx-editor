@@ -116,16 +116,18 @@ const NO_JOIN = [LAST, LAST, LAST] as const;
  * in the source.
  */
 export function byIncomingOrder(left: FollowingText, right: FollowingText): number {
-  const a = left.joinRank ?? NO_JOIN;
-  const b = right.joinRank ?? NO_JOIN;
-  for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    if (a[i] !== b[i]) return a[i]! - b[i]!;
-  }
   return (
-    a.length - b.length ||
+    compareJoinRanks(left.joinRank ?? NO_JOIN, right.joinRank ?? NO_JOIN) ||
     (left.source < right.source ? -1 : left.source > right.source ? 1 : 0) ||
     left.positions[0]! - right.positions[0]!
   );
+}
+
+export function compareJoinRanks(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (a[i] !== b[i]) return a[i]! - b[i]!;
+  }
+  return a.length - b.length;
 }
 
 /**

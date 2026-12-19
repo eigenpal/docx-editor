@@ -200,14 +200,6 @@ export function noteParagraphJoin(from: string, into: string): void {
   if (frame?.observed && !frame.suppressDepth) (frame.joins ??= new Map()).set(from, into);
 }
 
-/** Note a join op's effect (`noteParagraphJoin`), and answer it. */
-export function notedJoin<T extends { readonly kept: string; readonly removed: string }>(
-  join: T
-): T {
-  noteParagraphJoin(join.removed, join.kept);
-  return join;
-}
-
 /** Length of the current observed frame's effect list. Used to drop a capture that then failed. */
 export function journalCaptureMark(): number {
   return topFrame()?.effects?.length ?? 0;
