@@ -513,3 +513,112 @@ for (const order of Object.keys(ORDERS) as (keyof typeof ORDERS)[]) {
         }
       });
 }
+
+// Alice and Carol continue the same left-hand text while Bob edits the joined
+// paragraph. Their updates can arrive on opposite sides of Bob's copy of xy.
+// A live reader and a fresh reader must show both continuations before xy.
+for (const order of Object.keys(THREE_PEER_ORDERS) as Order[])
+  for (const delivery of ['Alice only', 'Alice then Carol', 'Carol then Alice']) {
+    const withCarol = delivery !== 'Alice only';
+    if (!withCarol && !(order in ORDERS)) continue;
+    for (const action of ['bold', 'join', 'split']) {
+      const label = `${order}: continue the left text after ${action}, deliver ${delivery}`;
+      test(label, async () => {
+        const r = await room(order, ['A', '', 'DE'], withCarol);
+        try {
+          r.pause();
+          typeAt(r.alice, 0, 1, '12');
+          r.sync();
+          if (withCarol) {
+            Y.applyUpdate(r.carolDoc!, Y.encodeStateAsUpdate(r.aliceDoc), 'relay');
+            r.sync();
+            typeAt(r.carol!, 0, 3, 'C');
+            r.sync();
+          }
+          typeAt(r.alice, 1, 0, 'xy');
+          r.sync();
+          const seen = Y.encodeStateAsUpdate(r.aliceDoc);
+          typeAt(r.alice, 0, 3, '3');
+          r.sync();
+          backspace(r, 1);
+          Y.applyUpdate(r.bobDoc, seen, 'relay');
+          r.sync();
+          expect(lines(r.bob)).toEqual(['A12xy', 'DE']);
+          if (action === 'bold') bold(r.bob, 1);
+          else if (action === 'join') backspace(r, 1);
+          else {
+            caret(r.bob, 0, 4);
+            expect(r.bob.exec({ type: 'splitParagraph' }).ok).toBe(true);
+          }
+          r.sync();
+          if (delivery === 'Carol then Alice') {
+            Y.applyUpdate(r.bobDoc, Y.encodeStateAsUpdate(r.carolDoc!), 'relay');
+            r.sync();
+          }
+          r.resume();
+          const ids = THREE_PEER_ORDERS[order];
+          const left = 'A12' + (!withCarol ? '3' : ids.alice < ids.carol ? '3C' : 'C3');
+          const whole = [left + 'xy', 'DE'];
+          const expected =
+            action === 'split'
+              ? [left + 'x', 'y', 'DE']
+              : action === 'join'
+                ? [left + 'xyDE']
+                : whole;
+          for (const step of ['merge', 'undo', 'redo'] as const) {
+            if (step !== 'merge') expect(r.bob.exec({ type: step }).ok).toBe(true);
+            r.sync();
+            r.deliverCarol();
+            r.sync();
+            const wanted = step === 'undo' ? whole : expected;
+            expect(await converged(r)).toEqual(wanted);
+            if (withCarol) expect(lines(r.carol!)).toEqual(wanted);
+            expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+          }
+        } finally {
+          r.close();
+        }
+      });
+    }
+  }
+
+for (const order of Object.keys(ORDERS) as Order[])
+  for (const leftFirst of [true, false])
+    for (const append of [true, false])
+      test(`${order}: restore the left anchor after a split, left first ${leftFirst}, append ${append}`, async () => {
+        const r = await room(order, ['', '', 'DE']);
+        try {
+          r.pause();
+          const write = (left: boolean) => {
+            typeAt(r.alice, left ? 0 : 1, 0, left ? '12' : 'xy');
+            r.sync();
+            return Y.encodeStateAsUpdate(r.aliceDoc);
+          };
+          const first = write(leftFirst);
+          const second = write(!leftFirst);
+          typeAt(r.alice, 0, 2, '3');
+          r.sync();
+          backspace(r, 1);
+          if (append) backspace(r, 1);
+          const tail = (last: string) => (append ? [last + 'DE'] : [last, 'DE']);
+          Y.applyUpdate(r.bobDoc, first, 'relay');
+          r.sync();
+          expect(lines(r.bob)).toEqual(tail(leftFirst ? '12' : 'xy'));
+          bold(r.bob, 0);
+          r.sync();
+          Y.applyUpdate(r.bobDoc, second, 'relay');
+          r.sync();
+          expect(lines(r.bob)).toEqual(tail('12xy'));
+          caret(r.bob, 0, 1);
+          expect(r.bob.exec({ type: 'splitParagraph' }).ok).toBe(true);
+          r.sync();
+          r.resume();
+          r.sync();
+          const expected = ['1', ...tail('23xy')];
+          expect(await converged(r)).toEqual(expected);
+          expect(lines(await r.late())).toEqual(expected);
+          await undoRedo(r, tail('123xy'), expected);
+        } finally {
+          r.close();
+        }
+      });

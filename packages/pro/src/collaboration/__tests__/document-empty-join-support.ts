@@ -89,6 +89,7 @@ export async function room(
     carol: peers[2]?.editor,
     aliceDoc: pair.alice.ydoc,
     bobDoc: pair.bob.ydoc,
+    carolDoc: carolPeer?.ydoc,
     pause: pair.pause,
     resume: pair.resume,
     /** A participant who joins now, from Alice's state. */

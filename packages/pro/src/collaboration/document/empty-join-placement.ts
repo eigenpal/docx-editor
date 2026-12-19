@@ -31,6 +31,20 @@ export function rankAtJoin(
   return {};
 }
 
+/** A restored character can refer to an earlier neighbor without a live left origin. */
+function continuesLeft(
+  text: TextIdentities,
+  at: number,
+  anchor: string | null,
+  left: ReadonlySet<string> | undefined
+) {
+  const prior = text.lefts[at];
+  if (prior === anchor || (prior && left?.has(prior))) return true;
+  return text.anchors[at]?.some(
+    (a) => !a.before && (left?.has(a.identity) || (prior === null && a.identity === anchor))
+  );
+}
+
 /**
  * When one writer removes a break (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22),
  * concurrent typing to its left precedes typing to its right. Text copied from
@@ -45,7 +59,9 @@ export function atEmptyJoin(
   recorded: JoinBoundaries | undefined,
   observed?: Map<string | null, string>
 ): readonly FollowingText[] {
-  if (!observed && !incoming.length && (!recorded || !text.moved.includes(true))) return incoming;
+  if (!observed && !incoming.length && !recorded) return incoming;
+  const hasCopies = text.moved.includes(true);
+  if (!observed && !incoming.length && !hasCopies) return incoming;
   const anchors = new Set<string>();
   for (const piece of incoming) {
     const key = boundary(piece);
@@ -78,6 +94,10 @@ export function atEmptyJoin(
   const displaced: FollowingText[] = [];
   let anchor: string | null | undefined = recorded?.has(null) ? null : undefined;
   let last: string | null = null;
+  // Several writers can continue the same left character while a peer copies
+  // the joined text. Their inserts can land on opposite sides of that copy.
+  // Remember the left characters in this region for the duration of this read.
+  const left = hasCopies ? new Set<string>() : undefined;
   let right: number[] = [];
   let native = true;
   let reorder = false;
@@ -106,6 +126,7 @@ export function atEmptyJoin(
       finish();
       anchor = id;
       last = null;
+      left?.clear();
       right = [];
       native = true;
       reorder = false;
@@ -114,13 +135,7 @@ export function atEmptyJoin(
     if (anchor === undefined) continue;
     if (moved(at)) {
       native = false;
-    } else if (
-      text.starts[at] &&
-      (text.lefts[at] === anchor ||
-        (text.lefts[at] === null &&
-          text.anchors[at]?.some((a) => !a.before && a.identity === anchor)))
-    ) {
-      // Restored typing can name the copy as an anchor even without a live left neighbor.
+    } else if (text.starts[at] && continuesLeft(text, at, anchor, left)) {
       native =
         !suffix || (!suffix.has(id!) && !text.anchors[at]?.some((a) => suffix.has(a.identity)));
     }
@@ -128,6 +143,7 @@ export function atEmptyJoin(
     if (!native) right.push(at);
     if (!native || !id) continue;
     if (right.length) reorder = true;
+    left?.add(id);
     last = id;
   }
   finish();
