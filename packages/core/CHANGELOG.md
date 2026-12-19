@@ -1,5 +1,15 @@
 # @docx-editor.dev/core
 
+## 2.46.1
+
+### Patch Changes
+
+- 4f5d431: Keep document text aligned with the page and caret when the browser sets a minimum font size. Fixes #2946
+- c5c6856: Dialog drop-down lists keep space between the chevron and the border, and share the `docx-dialog__select` class. The page numbers "Start at" field lines up with the other fields. Fixes #2943
+- 54f131e: The editor rejects hyperlink targets that contain vertical tabs or form feeds, including at either end.
+- 54f131e: Document export releases its font memory allowance before it reports a timeout or cancellation. You can retry immediately.
+- Updated dependencies: @docx-editor.dev/i18n@2.46.1
+
 ## 2.46.0
 
 ### Minor Changes
