@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 33
+    "activeOpenSpecChanges": 34
   },
   "storyScopes": [
     {
@@ -1980,6 +1980,11 @@
       "name": "editor-action-work-budgets",
       "role": "independent",
       "notes": "Action profiling and read limits add no mutation kind."
+    },
+    {
+      "name": "bookmark-point-reads",
+      "role": "independent",
+      "notes": "Single bookmark lookup adds no mutation kind."
     },
     {
       "name": "document-navigation-pane",

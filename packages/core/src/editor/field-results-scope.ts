@@ -62,7 +62,12 @@ export const COLLABORATION_FIELD_RESULTS_REFUSAL =
   'fieldResults "editable" is not supported in a collaboration session: shared paragraph text keeps each field one unit';
 
 export function createFieldResultsScope(mode: FieldResultsMode): FieldResultsScope {
-  if (mode === 'atomic') return ATOMIC_SCOPE;
+  return mode === 'atomic' ? ATOMIC_SCOPE : createNestedFieldResultsScope(mode);
+}
+
+// A service callable from another editor's event must also enter atomic
+// mode explicitly. It cannot inherit that editor's editable field offsets.
+export function createNestedFieldResultsScope(mode: FieldResultsMode): FieldResultsScope {
   const run = <T>(fn: () => T): T => withFieldResultsMode(mode, fn);
   const wrap = <A extends unknown[], R>(fn: (...args: A) => R): ((...args: A) => R) =>
     function (this: unknown, ...args: A): R {
