@@ -11,7 +11,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { strToU8, zipSync } from 'fflate';
+import { docx as docxOf } from './table-command-plan-fixtures.ts';
 import {
   collectReviewItems,
   findNode,
@@ -23,29 +23,10 @@ import { docx, picture, run, text as textRun } from './embedded-object-fixtures.
 import type { EditorModule } from '../../contracts/modules.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 
-const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
-const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
-const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 const ANN = 'w:author="Ann" w:date="2026-01-02T03:04:00Z"';
 const BOB = 'w:author="Bob" w:date="2026-01-02T03:04:00Z"';
 const THREE =
   '<w:p><w:r><w:t>First</w:t></w:r></w:p><w:p><w:r><w:t>Second</w:t></w:r></w:p><w:p><w:r><w:t>Third</w:t></w:r></w:p>';
-
-function docxOf(body: string): Uint8Array {
-  return zipSync({
-    '[Content_Types].xml': strToU8(
-      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
-    ),
-    '_rels/.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
-    ),
-    'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
-    ),
-  });
-}
 
 /** Full review derivations since the last reset. Typing must not add any. */
 let fullReads = 0;
@@ -247,6 +228,31 @@ describe('a pasted table in suggesting mode', () => {
 describe('a tracked table beside tracked text in a file', () => {
   const mark = (attrs: string, kind = 'ins') =>
     `<w:pPr><w:rPr><w:${kind} w:id="1" ${attrs}/></w:rPr></w:pPr>`;
+
+  for (const action of ['accept', 'reject'] as const)
+    test(`${action} the table after typing separates the mark from a locked change`, async () => {
+      const editor = mount(
+        `<w:p>${mark(ANN)}<w:ins w:id="2" ${ANN}>` +
+          '<w:sdt><w:sdtPr><w:id w:val="1000"/><w:lock w:val="sdtContentLocked"/></w:sdtPr>' +
+          `<w:sdtContent>${textRun('Lock')}</w:sdtContent></w:sdt></w:ins></w:p>` +
+          table(`<w:ins w:id="4" ${ANN}/>`) +
+          `<w:p>${textRun('Trailing')}</w:p>`,
+        'Bob'
+      );
+      expect(keys(editor)).toHaveLength(2);
+      const surface = editor.surface!;
+      const end = { paragraphId: surface.session.paragraphIds()[0]!, offset: 4 };
+      surface.setSelection({ anchor: end, head: end });
+      expect(editor.exec({ type: 'insertText', text: 'Y' }).ok).toBe(true);
+      const live = revisionShape(editor);
+      expect(live).toEqual(revisionShape(mount(new Uint8Array(await editor.save()))));
+      const key = keys(editor)[1]!;
+      const result =
+        action === 'accept' ? editor.acceptReviewItem(key) : editor.rejectReviewItem(key);
+      expect(result.ok).toBe(true);
+      expect(revisions(editor).map((item) => item.text)).toEqual(['Lock']);
+      expect(bodyXml(editor).includes('Cell')).toBe(action === 'accept');
+    });
 
   test('another author keeps the table a separate item', () => {
     const editor = mount(
@@ -935,6 +941,34 @@ describe('around a pasted table', () => {
           expect(revisions(editor)[0]!.text).toBe('Cell\nStartWithMore' + extra);
           await editBesideTable(editor, paragraphId, end, action, !inside);
         });
+
+  const wrappedRow = (lock: string) => (row: string) =>
+    `<w:sdt><w:sdtPr><w:id w:val="1000"/>${lock}</w:sdtPr><w:sdtContent>${row}</w:sdtContent></w:sdt>`;
+  for (const [label, wrap, cells] of [
+    ['a row control', wrappedRow(''), ['Cell\nCell']],
+    ['a locked row', wrappedRow('<w:lock w:val="sdtContentLocked"/>'), ['Cell\nCell']],
+    [
+      'a bookmark between rows',
+      (row: string) =>
+        `<w:bookmarkStart w:id="40" w:name="Chapter"/>${row}<w:bookmarkEnd w:id="40"/>`,
+      ['Cell', 'Cell'],
+    ],
+  ] as const)
+    test(`editing after ${label} keeps the local review path`, async () => {
+      const row = (id: number) =>
+        `<w:tr><w:trPr><w:ins w:id="${id}" ${ANN}/></w:trPr><w:tc><w:p>${textRun('Cell')}</w:p></w:tc></w:tr>`;
+      const editor = mount(
+        '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="9360"/></w:tblGrid>' +
+          row(1) +
+          wrap(row(2)) +
+          '</w:tbl>' +
+          `<w:p><w:ins w:id="3" ${ANN}>${textRun('StartWithMore')}</w:ins>${textRun('Remaining')}</w:p>`
+      );
+      expect(editor.setEditingMode('suggesting').ok).toBe(true);
+      expect(revisions(editor).map((item) => item.text)).toEqual([...cells, 'StartWithMore']);
+      const last = editor.surface!.session.paragraphIds().at(-1)!;
+      await editBesideTable(editor, last, 'StartWithMoreRemaining'.length, 'delete', true);
+    });
 
   test('a reply to a table-first paste answers that item', () => {
     const editor = mount(THREE);

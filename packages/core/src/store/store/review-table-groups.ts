@@ -48,7 +48,7 @@ function holdsTableStructure(node: OoxmlNode): boolean {
 }
 
 /** A table's row-level children, with the rows of row-level controls and custom XML in place. */
-function rowLevelChildren(node: OoxmlElement): OoxmlNode[] {
+export function rowLevelChildren(node: OoxmlElement): OoxmlNode[] {
   const out: OoxmlNode[] = [];
   for (const child of node.children) {
     if (isW(child, 'sdt') && child.kind !== 'textValue') {

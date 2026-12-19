@@ -62,7 +62,8 @@ export function mergeParagraphBreakEdits(
   order: ReadonlyMap<string, number>,
   previewByNode: ReadonlyMap<string, { readonly range: ReviewRange; readonly text: string }>,
   /** The container an item sits in; a join across a mark stays inside one. */
-  containerOf: (item: ReviewRevisionItem) => string = () => '',
+  containerOf: (item: ReviewRevisionItem) => string,
+  fieldBetween: (nodeId: string, edge: 'start' | 'end', mark: boolean) => boolean,
   /** Move destinations with no source, which join as insertions, mark and text alike. */
   sourceless: ReadonlySet<string> = new Set()
 ): readonly ReviewRevisionItem[] {
@@ -109,8 +110,16 @@ export function mergeParagraphBreakEdits(
   // Dates do not separate the edits: text, the mark, and the next paragraph's leading edit by
   // one author are one decision even when the file stamps them months apart, as inline
   // adjacency already treats them.
-  const join = (index: number, others: readonly number[]): void => {
-    for (const other of others) parent[find(other)] = find(index);
+  const join = (index: number, others: readonly number[], edge: 'start' | 'end'): void => {
+    for (const other of others) {
+      if (other === index) continue;
+      // An unchanged w:fldChar (CT_FldChar, ECMA-376 Part 1 §17.16.18) takes no text
+      // offset. It still separates a field result from a tracked paragraph mark.
+      const item = items[other]!;
+      const site = revisionSiteNodeIdsOf(item)[0];
+      if (site && fieldBetween(site, edge, item.revisionKind === 'paragraphMark')) continue;
+      parent[find(other)] = find(index);
+    }
   };
   items.forEach((item, index) => {
     if (
@@ -120,9 +129,9 @@ export function mergeParagraphBreakEdits(
     )
       return;
     for (const range of item.ranges) {
-      join(index, ends.get(key(item, range.start.paragraphId, range.start.offset)) ?? []);
+      join(index, ends.get(key(item, range.start.paragraphId, range.start.offset)) ?? [], 'end');
       const next = following.get(range.end.paragraphId);
-      if (next) join(index, starts.get(key(item, next, 0)) ?? []);
+      if (next) join(index, starts.get(key(item, next, 0)) ?? [], 'start');
     }
   });
   const groups = new Map<number, ReviewRevisionItem[]>();

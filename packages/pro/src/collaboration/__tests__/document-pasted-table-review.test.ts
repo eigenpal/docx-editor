@@ -33,9 +33,9 @@ const kinds = (editor: DocxEditorInstance) =>
   queue(editor).map((entry) => (entry.item.kind === 'revision' ? entry.item.revisionKind : ''));
 const lines = (editor: DocxEditorInstance) => editor.surface!.session.bodyText().split('\n');
 
-async function room(order: Order) {
+async function room(order: Order, body = BODY) {
   const harness = createPeerHarness('pasted-table-review', { offlineEditing: true }, ORDERS[order]);
-  const pair = await harness.pair(zipDocument(BODY));
+  const pair = await harness.pair(zipDocument(body));
   const mount = (peer: Peer, author: string) => {
     peer.detach();
     const container = document.createElement('div');
@@ -136,7 +136,58 @@ async function pasted(order: Order): Promise<Room> {
   return r;
 }
 
+const first = `<w:p>${run('First')}</w:p>`;
+const cell = `<w:tc><w:p>${run('Cell')}</w:p></w:tc>`;
+const row = (id: number) =>
+  `<w:tr><w:trPr><w:ins w:id="${id}" w:author="Ann"/></w:trPr>${cell}</w:tr>`;
+const table = (rows: string) =>
+  `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>${rows}</w:tbl>`;
+const field =
+  '<w:p><w:pPr><w:rPr><w:ins w:id="1" w:author="Ann"/></w:rPr></w:pPr>' +
+  '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r>' +
+  `<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:ins w:id="2" w:author="Ann">${run('1')}</w:ins>` +
+  '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+const lockedRow =
+  '<w:sdt><w:sdtPr><w:id w:val="1000"/><w:lock w:val="sdtContentLocked"/></w:sdtPr>' +
+  `<w:sdtContent>${row(4)}</w:sdtContent></w:sdt>`;
+
 for (const order of Object.keys(ORDERS) as Order[]) {
+  for (const [label, body, retained] of [
+    ['field result', first + field + table(row(3)) + '<w:p/>', 'insert'],
+    [
+      'locked row',
+      first +
+        table(row(3) + lockedRow) +
+        `<w:p><w:ins w:id="5" w:author="Ann">${run('After')}</w:ins></w:p>`,
+      'structural',
+    ],
+  ] as const)
+    test(`${order}: rejecting the adjacent change preserves the ${label} on reconnect`, async () => {
+      const r = await room(order, body);
+      try {
+        const [alice, bob] = r.peers;
+        const initial = await converged(r);
+        expect(initial).toHaveLength(2);
+        const key = queue(bob.editor)[1]!.key;
+        r.concurrently(
+          () => typeAt(alice.editor, 0, 0, 'Now '),
+          () => expect(bob.editor.rejectReviewItem(key).ok).toBe(true)
+        );
+        expect(await converged(r)).toEqual([retained]);
+        expect(lines(alice.editor)[0]).toBe('Now First');
+        expect(await reopened(bob.editor)).toEqual([retained]);
+        expect(bob.editor.exec({ type: 'undo' }).ok).toBe(true);
+        r.sync();
+        expect(await converged(r)).toEqual(initial);
+        expect(bob.editor.exec({ type: 'redo' }).ok).toBe(true);
+        r.sync();
+        expect(await converged(r)).toEqual([retained]);
+        expect(await reopened(alice.editor)).toEqual([retained]);
+      } finally {
+        r.close();
+      }
+    });
+
   test(`${order}: both replicas list the pasted paragraph and table as one decision`, async () => {
     const r = await pasted(order);
     try {

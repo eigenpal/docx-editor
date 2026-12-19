@@ -23,7 +23,7 @@ import { commentMarkersOfParagraph } from '../store/store/comment-reads.ts';
 import { paragraphNestsParagraphs } from '../store/store/review-paragraph-order.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
 import {
-  joinsTable,
+  adjacentTableEdges,
   tableEdgesOf,
   patchTableMember,
 } from '../store/store/review-table-boundaries.ts';
@@ -95,6 +95,12 @@ export function canApplyLocalReviewPatch(
   dirtyParagraphId: string,
   part: OoxmlPart
 ): boolean {
+  const paragraph = findNode(part, dirtyParagraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return false;
+  // An edit can expose a new leading change. Use the complete local decision here:
+  // even a later site can hold a locked control. Two tables can own opposite edges.
+  let leadingOwned = false;
+  let markOwned = false;
   for (const local of localRevisions) {
     if (local.ranges.length === 0) return false;
   }
@@ -112,6 +118,12 @@ export function canApplyLocalReviewPatch(
   // removed is simply gone; one that still exists elsewhere needs the whole derivation.
   const localSites = new Set(localRevisions.flatMap((item) => revisionSiteNodeIdsOf(item)));
   for (const item of cached) {
+    if (item.kind === 'revision' && revisionAnchoredOutsideParagraph(item, dirtyParagraphId)) {
+      const edges = tableEdgesOf(item, paragraph);
+      if (!edges || (edges.leading && leadingOwned) || (edges.mark && markOwned)) return false;
+      leadingOwned ||= edges.leading;
+      markOwned ||= edges.mark;
+    }
     if (
       item.kind === 'revision' &&
       isRevisionWhollyInParagraph(item, dirtyParagraphId) &&
@@ -120,7 +132,8 @@ export function canApplyLocalReviewPatch(
       return false;
     }
   }
-  return true;
+  const edges = adjacentTableEdges(part, paragraph, localRevisions);
+  return leadingOwned === edges.leading && markOwned === edges.mark;
 }
 
 /**
@@ -462,7 +475,13 @@ const isBlockChild = (node: OoxmlNode): boolean =>
  * tracked table joins the edit that starts the next paragraph (`review-table-boundaries.ts`).
  */
 export function previousHoldsMarkRevision(part: OoxmlPart, paragraphId: string): boolean {
-  return followsTrackedTable(part, paragraphId) || followsTrackedMark(part, paragraphId);
+  const paragraph = findNode(part, paragraphId);
+  return (
+    !paragraph ||
+    paragraph.kind !== 'paragraph' ||
+    adjacentTableEdges(part, paragraph).leading ||
+    followsTrackedMark(part, paragraphId)
+  );
 }
 
 function followsTrackedMark(part: OoxmlPart, paragraphId: string): boolean {
@@ -472,20 +491,6 @@ function followsTrackedMark(part: OoxmlPart, paragraphId: string): boolean {
     previous.kind !== 'textValue' &&
     collectRevisionSites({ ...part, root: previous }).some((site) => site.paragraphMark)
   );
-}
-
-// Only a change the paragraph starts with, by the table rows' author and direction, joins the
-// table (`joinsTable`). Typing after it, or after untracked content, keeps the fast path.
-function followsTrackedTable(part: OoxmlPart, paragraphId: string): boolean {
-  const paragraph = findNode(part, paragraphId);
-  if (!paragraph || paragraph.kind !== 'paragraph') return true;
-  const owner = parentNodeOf(part, paragraphId);
-  if (!owner) return false;
-  const previous = previousContent(
-    owner.children,
-    owner.children.findIndex((child) => child.id === paragraphId)
-  );
-  return previous?.kind === 'table' && joinsTable(previous, paragraph);
 }
 
 /** Carry a queue only when its decisions and membership cannot change. */
@@ -629,14 +634,8 @@ export function localReviewPatchParagraphId(
 
   // A local edit can CREATE a cross-paragraph group. The cached queue cannot prove
   // that boundary safe: before typing after Enter, only the preceding mark exists.
-  // Text beside a table may already belong to the tracked rows. Check both the
-  // connecting site here and the complete local member in absorbedIntoGroups.
-  const followsTable = followsTrackedTable(part, paragraphId);
-  if (!followsTable && followsTrackedMark(part, paragraphId)) return null;
-  // Two independent decisions can meet here. The preceding table can own the
-  // leading revision while the next table owns a different revision at the mark.
-  let leadingOwned = false;
-  let markOwned = false;
+  // Check table membership in canApplyLocalReviewPatch after reading the paragraph.
+  if (followsTrackedMark(part, paragraphId)) return null;
   for (const item of items) {
     if (item.kind === 'comment') {
       // Typing moves a comment's ends within the paragraph; the patch reads them again from
@@ -654,10 +653,6 @@ export function localReviewPatchParagraphId(
     // text member can be refreshed here, when all of its boundaries still hold.
     if (revisionAnchoredOutsideParagraph(item, paragraphId)) {
       if (change.impact !== 'text-local') return null;
-      const edges = tableEdgesOf(item, paragraph);
-      if (!edges || (edges.leading && leadingOwned) || (edges.mark && markOwned)) return null;
-      leadingOwned ||= edges.leading;
-      markOwned ||= edges.mark;
       continue;
     }
     if (
@@ -666,5 +661,5 @@ export function localReviewPatchParagraphId(
     )
       return null;
   }
-  return leadingOwned === followsTable ? paragraphId : null;
+  return paragraphId;
 }

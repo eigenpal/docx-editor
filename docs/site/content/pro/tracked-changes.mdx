@@ -255,6 +255,7 @@ Render `item.text` and `replacedText` as text, never as markup. The document con
 - A whole table joins adjacent changes by the same author. Inserted tables join insertions, and deleted tables join deletions. The decision can include the preceding paragraph mark, the next paragraph's first change, or another whole table. Unchanged content, including a field character, separates the changes.
 - A pasted paragraph and table form one item. Its `revisionKind` is `'insert'` or `'delete'`, or `'replace'` when the paste replaces selected text. `item.structuralChanges` lists the row changes. The filter `excludeRevisionKinds: ['structural']` keeps the item.
 - A content control, hyperlink, or simple field keeps its edits apart from a table outside it.
+- Review adjacent text separately if a row has a content control around it. The same rule applies if the table contains a locked or data-bound control. It also applies if a nested table must stay.
 - Unchanged text separates decisions, even when their ID, author, and date match.
 
 A reply to a revision is a comment with `parentRevisionId`. Omit comments with `parentId` or `parentRevisionId` from top-level lists.

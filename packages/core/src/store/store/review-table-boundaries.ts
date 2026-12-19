@@ -21,17 +21,25 @@
 // about the row's cells. This is a review presentation rule. Each joined site keeps its own
 // revision id, so resolution still decides every site, all in one transaction.
 
-import { WML_NAMESPACE_URI, type OoxmlNode, type OoxmlPart } from '../package/ooxml-tree.ts';
+import {
+  WML_NAMESPACE_URI,
+  type OoxmlNode,
+  type OoxmlPart,
+  type OoxmlTableNode,
+} from '../package/ooxml-tree.ts';
 import {
   holdsStructuralChange,
   registerRevisionSiteNodeIds,
   revisionSiteNodeIdsOf,
   type ReviewRevisionItem,
 } from './review-items.ts';
-import { parentNodeOf } from '../package/ooxml-edit.ts';
+import { findNode, parentNodeOf } from '../package/ooxml-edit.ts';
+import { contentControlsIn, controlAccessProperties } from '../package/content-control-nodes.ts';
 import { ancestorIdsOf } from './node-ancestors.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import { tableChildren } from './revision-table-children.ts';
+import { retainsNestedTable } from './revision-table-preserve-nested.ts';
+import { rowLevelChildren } from './review-table-groups.ts';
 import { breakInTableOrder } from './review-paragraph-breaks.ts';
 import { sameCard } from './review-item-identity.ts';
 import { textUnder } from './review-text.ts';
@@ -81,17 +89,66 @@ export function leadingRevision(paragraph: OoxmlNode): OoxmlNode | undefined {
   return paragraphMarkMarker(paragraph);
 }
 
-/** The direction and author every row of `table` is tracked with, or undefined. */
-function wholeTableChange(
-  table: OoxmlNode
-): { direction: Direction; author: string; markers: string[] } | undefined {
+interface TableChange {
+  readonly direction: Direction;
+  readonly author: string;
+  readonly markers: readonly string[];
+}
+
+// The full queue and a local edit beside the table must use the same answer. The
+// table is immutable. Editing a cell or changing a lock replaces it, so a keystroke
+// in the next paragraph never rescans unchanged rows, controls, or nested tables.
+const tableChanges = new WeakMap<OoxmlTableNode, TableChange | null>();
+function wholeTableChange(table: OoxmlNode): TableChange | undefined {
   if (table.kind !== 'table') return undefined;
-  const rows = tableChildren(table, 'tableRow');
-  if (rows.length === 0) return undefined;
+  const cached = tableChanges.get(table);
+  if (cached !== undefined) return cached ?? undefined;
+  const change = readTableChange(table);
+  tableChanges.set(table, change ?? null);
+  return change;
+}
+
+// A row w:sdt (CT_SdtRow, ECMA-376 Part 1 §17.5.2.30) separates its markers from
+// outside text. A control on a cell, block, or run (CT_SdtCell, CT_SdtBlock,
+// CT_SdtRun, §§17.5.2.32, 17.5.2.29, 17.5.2.31) can also prevent removal through
+// w:lock (CT_Lock, §17.5.2.23) or w:dataBinding (CT_DataBinding, §17.5.2.6).
+function separatesDecision(node: OoxmlNode): boolean {
+  for (const { node: control } of contentControlsIn(node)) {
+    const properties = controlAccessProperties(control);
+    if (
+      properties.lock !== 'unlocked' ||
+      properties.dataBinding ||
+      (node.kind === 'table' && tableChildren(control, 'tableRow').length)
+    )
+      return true;
+  }
+  return false;
+}
+
+// A w:ins or w:del (CT_RunTrackChange, §§17.13.5.18, 17.13.5.14) can itself
+// contain a locked control. Check every site in the adjacent decision.
+function protectedEdit(part: OoxmlPart, item: ReviewRevisionItem): boolean {
+  return revisionSiteNodeIdsOf(item).some((id) => {
+    const site = findNode(part, id);
+    return !site || separatesDecision(site);
+  });
+}
+
+/** Only combine adjacent text with rows that the same decision can remove. */
+function readTableChange(table: OoxmlTableNode): TableChange | undefined {
+  // Use the row grouping order. Even a w:bookmarkStart (CT_Bookmark, §17.13.6.2)
+  // between rows separates two decisions. A marker outside the rows does not.
+  const rows = rowLevelChildren(table);
+  let ended = false;
   let direction: Direction | undefined;
   let author: string | undefined;
   const markers: string[] = [];
   for (const row of rows) {
+    if (row.kind !== 'tableRow') {
+      if (markers.length) ended = true;
+      continue;
+    }
+    if (ended) return undefined;
     const marker = trackedMarker(row.children.find((child) => isW(child, 'trPr')));
     const rowAuthor = marker ? authorOf(marker) : undefined;
     if (!marker || marker.kind === 'textValue' || rowAuthor === undefined) return undefined;
@@ -102,23 +159,48 @@ function wholeTableChange(
     author = rowAuthor;
     markers.push(marker.id);
   }
-  return direction && author !== undefined ? { direction, author, markers } : undefined;
+  if (!direction || author === undefined || separatesDecision(table)) return undefined;
+  // Use the resolver's rule for a nested w:tbl (CT_Tbl, §17.4.37) that must stay.
+  const remove = direction === 'ins' ? 'reject' : 'accept';
+  if (rows.some((row) => row.kind === 'tableRow' && retainsNestedTable(row, remove)))
+    return undefined;
+  return { direction, author, markers };
+}
+
+/** The next sibling in either direction, past range markers. */
+function adjacentBlock(children: readonly OoxmlNode[], index: number, step: 1 | -1) {
+  let at = index + step;
+  while (at >= 0 && at < children.length && isInertMarker(children[at]!)) at += step;
+  return children[at];
 }
 
 /**
- * Whether the change `paragraph` starts with (`leadingRevision`) has the author and direction
- * every row of `table` is tracked with, so it can join the table's decision. The incremental
- * review paths read only these markers (`review-patch.ts`).
+ * Which edges of a fresh local decision can join the neighboring tables? A new
+ * character can detach the paragraph mark from a locked edit and expose the mark
+ * to the next table. Check both edges even when the cached decision owned neither.
  */
-export function joinsTable(table: OoxmlNode, paragraph: OoxmlNode): boolean {
-  const leading = leadingRevision(paragraph);
-  if (!leading || leading.kind === 'textValue') return false;
-  const change = wholeTableChange(table);
-  return (
-    change !== undefined &&
-    leading.localName === change.direction &&
-    authorOf(leading) === change.author
-  );
+export function adjacentTableEdges(
+  part: OoxmlPart,
+  paragraph: OoxmlNode,
+  revisions?: readonly ReviewRevisionItem[]
+): { leading: boolean; mark: boolean } {
+  const owner = parentNodeOf(part, paragraph.id);
+  if (!owner) return { leading: false, mark: false };
+  const index = owner.children.findIndex((child) => child.id === paragraph.id);
+  const joins = (step: 1 | -1): boolean => {
+    const table = adjacentBlock(owner.children, index, step);
+    if (table?.kind !== 'table') return false;
+    const site = step === -1 ? leadingRevision(paragraph) : paragraphMarkMarker(paragraph);
+    if (!site || site.kind === 'textValue') return false;
+    const change = wholeTableChange(table);
+    if (!change || site.localName !== change.direction || authorOf(site) !== change.author)
+      return false;
+    // Without a fresh paragraph read, conservatively allow for a possible join.
+    if (!revisions) return true;
+    const member = revisions.find((item) => revisionSiteNodeIdsOf(item).includes(site.id));
+    return !member || !protectedEdit(part, member);
+  };
+  return { leading: joins(-1), mark: joins(1) };
 }
 
 /** Whether `id` sits at or below the node `ancestor`. */
@@ -216,6 +298,7 @@ export function mergeTableBoundaryEdits(
     const change = wholeTableChange(table);
     const owner = change ? ownerOfSite.get(change.markers[0]!) : undefined;
     const item = owner === undefined ? undefined : items[owner];
+    const container = siteContainerOf(table.id);
     if (
       change &&
       owner !== undefined &&
@@ -224,7 +307,9 @@ export function mergeTableBoundaryEdits(
       !item.readOnly &&
       item.author === change.author &&
       directionOf(item) === change.direction &&
-      change.markers.every((id) => ownerOfSite.get(id) === owner) &&
+      change.markers.every(
+        (id) => ownerOfSite.get(id) === owner && siteContainerOf(id) === container
+      ) &&
       revisionSiteNodeIdsOf(item).every((id) => isInside(part, id, table.id)) &&
       showsEveryParagraph(item, table)
     ) {
@@ -233,7 +318,7 @@ export function mergeTableBoundaryEdits(
         item: owner,
         direction: change.direction,
         author: change.author,
-        container: siteContainerOf(change.markers[0]!),
+        container,
       };
     }
     wholeTables.set(table.id, found);
@@ -276,6 +361,7 @@ export function mergeTableBoundaryEdits(
       item.author === table.author &&
       directionOf(item) === table.direction &&
       containerOf(item) === table.container &&
+      !protectedEdit(part, item) &&
       // One revision identity that also reaches into the table stays apart, as the row
       // grouping keeps it (`review-table-groups.ts`).
       !revisionSiteNodeIdsOf(item).some((id) => isInside(part, id, table.id))
@@ -307,9 +393,7 @@ export function mergeTableBoundaryEdits(
       visit(child, depth + 1);
       const table = child.kind === 'table' ? wholeTable(child) : null;
       if (!table) continue;
-      let before = index - 1;
-      while (before >= 0 && isInertMarker(children[before]!)) before--;
-      const previous = children[before];
+      const previous = adjacentBlock(children, index, -1);
       if (previous?.kind === 'paragraph') {
         const mark = paragraphMarkMarker(previous);
         if (
@@ -323,9 +407,7 @@ export function mergeTableBoundaryEdits(
           if (joinable(owner, table, 'before')) join(table.item, owner!);
         }
       }
-      let after = index + 1;
-      while (after < children.length && isInertMarker(children[after]!)) after++;
-      const next = children[after];
+      const next = adjacentBlock(children, index, 1);
       if (next?.kind === 'paragraph') {
         for (const owner of startsAt.get(next.id) ?? []) {
           if (joinable(owner, table, 'after') && leadsParagraph(next, items[owner]!))

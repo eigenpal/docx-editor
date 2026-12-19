@@ -475,6 +475,7 @@ function computeRevisionItemsOf(
       order,
       previewByNode,
       containerOfItem,
+      segments.fieldBetween,
       sourceless
     ),
     part,
