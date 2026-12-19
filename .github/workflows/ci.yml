@@ -3,7 +3,7 @@ name: CI
 # Source checks, browser checks, package verification, and unit test shards run
 # concurrently. The stable `test` gate requires every verification lane to pass.
 #
-# Pull requests skip the seeded collaboration scenarios and replays in
+# Except for Bun updates, pull requests skip the seeded scenarios and replays in
 # benchmarks/collaboration-server. They are about half of the unit test time
 # and rarely fail on a change that the rest of the suite passes. Every push to
 # main runs the complete suite, and the Release workflow runs it again before
@@ -447,9 +447,8 @@ jobs:
         shard: ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']
     name: unit (${{ matrix.shard }})
     runs-on: ubuntu-24.04
-    # Pushes also run the collaboration scenarios and replays, 150 to 550 seconds per file, so
-    # their shards get more time than pull request shards.
-    timeout-minutes: ${{ github.event_name == 'push' && 30 || 20 }}
+    # Main and Bun updates run the full suite, including the long collaboration scenarios.
+    timeout-minutes: ${{ (github.event_name == 'push' || startsWith(github.head_ref, 'chore/bun-')) && 30 || 20 }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -479,11 +478,11 @@ jobs:
       - name: Run unit test shard
         env:
           TEST_SHARD: '${{ matrix.shard }}'
-          EVENT_NAME: '${{ github.event_name }}'
+          FULL_SUITE: ${{ github.event_name == 'push' || startsWith(github.head_ref, 'chore/bun-') }}
         run: |
           set -- --shard "$TEST_SHARD" --fail-fast --retry-failed --balance \
             --durations-out shard-durations.json
-          if [ "$EVENT_NAME" = pull_request ]; then
+          if [ "$FULL_SUITE" != true ]; then
             set -- "$@" \
               --exclude benchmarks/collaboration-server/collaboration-scenarios- \
               --exclude benchmarks/collaboration-server/collaboration-replays-

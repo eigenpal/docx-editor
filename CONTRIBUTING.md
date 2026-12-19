@@ -46,7 +46,9 @@ Before submission, run the checks in [Make changes](#make-changes).
 
 ## Code style
 
-Dependabot groups Bun packages separately. It does not update `.bun-version`. When you review a Bun package update, compare `bun info bun version` with `.bun-version`. Update the runtime pin and `@types/bun` together. Run `bun install` and the checks below with that Bun version. CI and preview builds read the runtime pin.
+[Update Bun](.github/workflows/update-bun.yml) checks stable releases daily. It waits at least seven days after the runtime, preview binary, and matching type packages ship. It opens one pull request per version for `.bun-version`, `@types/bun`, and `bun.lock`. Review the CI results before you approve the update. Closing the pull request skips that version.
+
+Run `bun scripts/ci/update-bun.mjs` to check eligibility with the GitHub CLI. Add `--write` to apply the update locally.
 
 Use `bun run lint` and `bun run format:check`. These scripts use `bun lint` and `bun fmt`. Pre-commit hooks run both checks. The lint configuration is `.oxlintrc.json`, and repository-specific rules live in `scripts/oxlint/docx-rules.mjs`.
 
