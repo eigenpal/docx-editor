@@ -1,4 +1,9 @@
 import { contentsLink } from './paragraph-repeat-link.ts';
+import {
+  projectTrackedLines,
+  sameTrackedParagraph,
+  trackedParagraphLabel,
+} from './paragraph-repeat-tracked.ts';
 import { sameOrderedChildren } from '../store/package/same-ordered-children.ts';
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import type { ParagraphKeyMemoEntry, ParagraphLayoutCache } from './layout-cache.ts';
@@ -157,7 +162,14 @@ export function repeatedParagraphLines(
     content.children[1]?.kind === 'hyperlink' ? contentsLink(content, request) : undefined;
   if (!toc && flow.tocLinkStyleRanges?.length) return;
   const plain = toc ? undefined : plainLabel(content, MAX_BREAK_TEXT, true);
-  if (!toc && (plain === undefined || !ordinaryBreakParagraph(content))) return;
+  // w:ins and w:del (CT_RunTrackChange, §17.13.5.18 and §17.13.5.14)
+  // with records of their own. See paragraph-repeat-tracked.ts.
+  const tracked =
+    toc || plain
+      ? undefined
+      : trackedParagraphLabel(content, flow.revisionAuthorFilter, MAX_BREAK_TEXT);
+  if (!toc && tracked === undefined && (plain === undefined || !ordinaryBreakParagraph(content)))
+    return;
   const v = index.variant(paragraph, key);
   if (!v) return;
   // Include exact dimensions in addition to the cache's rounded width. Only an
@@ -180,13 +192,23 @@ export function repeatedParagraphLines(
     : '';
   // Keep the contents entry's placement inputs exact. For plain text
   // a hash collision only costs a failed sameOrderedChildren comparison.
-  const label = toc?.tag ?? plain!.hash;
+  const label = toc?.tag ?? plain?.hash ?? `t${tracked}`;
   const tag = `${v.producerIdentity}:${v.drawingIdentity}:${projection}:${v.exclusionIdentity}:${v.propertiesToken}:${request.available}:${request.indentLeft}:${flow.firstLineOffset ?? 0}:${marker}:${pageBreak}:${label}`;
   const previous = index.candidates.get(tag);
   const other = previous?.paragraph.deref();
   const prior = other && breakContent(other);
   const oldLink = toc && prior?.children[1];
-  if (
+  if (tracked !== undefined) {
+    const source =
+      previous && prior && sameTrackedParagraph(prior, content)
+        ? readOnlyBreakCache(cache)?.get(previous.key)
+        : undefined;
+    const result = source && projectTrackedLines(source, prior!, content, paragraphId);
+    if (result) {
+      carryNumericWidthProof(source, result);
+      return result;
+    }
+  } else if (
     previous &&
     prior &&
     sameOrderedChildren(
