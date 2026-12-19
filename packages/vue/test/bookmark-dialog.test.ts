@@ -4,6 +4,7 @@
 // names explain why.
 
 import './dom-setup.ts';
+import { checked, observeCaller } from '../../../scripts/bench/action-evidence.ts';
 
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { h, nextTick } from 'vue';
@@ -173,7 +174,11 @@ describe('DocxEditor.BookmarkDialog (Vue)', () => {
     const pages = view.container.querySelector<HTMLElement>('[contenteditable="true"]')!;
     const surface = view.editor().surface!;
     const paragraphId = surface.session.paragraphIds()[0]!;
-    const reads = spyOn(surface.bookmarkEditing, 'list');
+    const list = surface.bookmarkEditing.list;
+    const reads = spyOn(surface.bookmarkEditing, 'list').mockImplementation(() => {
+      observeCaller('query:bookmarks');
+      return list();
+    });
     try {
       surface.setSelection({
         anchor: { paragraphId, offset: 7 },
@@ -199,6 +204,7 @@ describe('DocxEditor.BookmarkDialog (Vue)', () => {
       surface.setSelection({ anchor: caret, head: caret });
       await flushSelection();
       expect(reads).toHaveBeenCalledTimes(1);
+      checked('dialog-vue', ['key:edit:Ctrl+Shift+F5:onRequestBookmark']);
     } finally {
       reads.mockRestore();
       view.unmount();

@@ -64,6 +64,7 @@
     "bench:lifecycle:browser": "playwright test --config e2e/document-lifecycle-bench.config.ts",
     "bench:huge": "bun scripts/bench/settle-bench.ts",
     "bench:huge:browser": "bun scripts/bench/typing-url-audit.mjs",
+    "bench:actions": "bun scripts/bench/action-coverage.ts",
     "bench:reads": "bun scripts/bench/read-bench.ts",
     "bench:scope-waste": "bun scripts/bench/scope-waste-bench.ts",
     "bench:startup": "node scripts/bench/editor-startup.mjs",

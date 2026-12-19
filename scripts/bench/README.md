@@ -16,7 +16,22 @@ The [action check](./action-work.test.ts) moves a selection, reads each toolbar 
 - An advisory shows existing work above the target. For example, a warm bookmark query copies paragraph IDs even when the nodes are cached. Lower the limit in the same change that removes the work.
 - To cover another consumer, add an `action` case under `read limits`. Verify its result. Unspecified counters have a zero limit. Test the consumer off, on, and off again. Vary unrelated content while holding the requested output fixed.
 
-See the [design](../../openspec/changes/editor-action-work-budgets/design.md) for the selection example and planned coverage checks.
+See the [design](../../openspec/changes/editor-action-work-budgets/design.md) for the selection example and coverage checks.
+
+### Check action coverage
+
+Run `bun run bench:actions --consumers` to check changed queries and selection subscriptions with the read tests. The commit hook compares your files with `HEAD`. Other runs use the merge base with `origin/main`. Use `--base <ref>` to change the comparison.
+
+Run `bun run bench:actions --coverage --list` to see uncovered routes. This runs the read and formatting tests. CI adds `--browser` to verify drag and ordered typing in Chromium. Coverage checks the result and work limits. The standalone benchmarks also check timing. Each run starts with empty evidence. Skipped browser cases remain unverified.
+
+The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It dispatches generated keys in editable and read-only body contexts. Table, form, and platform-specific contexts need separate cases. A toolbar state check cannot verify a toolbar click.
+
+1. Add your scenario to [action-cases.json](./action-cases.json). Specify the runner, generated fixture, expected result, limits, and exact routes.
+2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
+3. For an adapter caller, call `observeCaller` from the test spy and list the source path and query in `callers`.
+4. Update [action-handlers.json](./action-handlers.json) for input changes. For unchanged routes, add the reported file key and reason to `reviews`.
+
+New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
 
 ### Inspect an individual read
 
