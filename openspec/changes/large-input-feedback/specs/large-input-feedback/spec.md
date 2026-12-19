@@ -14,7 +14,7 @@ The test SHALL check visible results before accepting a time. It SHALL report ev
 - **WHEN** a large paste moves the caret
 - **THEN** measure each response and the interval from the paste through the next visible key
 - **AND** verify the text and caret after each input
-- **AND** verify the previous model and layout after each Undo
+- **AND** verify the previous model, layout, selection, and visible caret after each Undo
 
 #### Scenario: Reject incorrect results
 

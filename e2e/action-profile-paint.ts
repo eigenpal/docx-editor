@@ -15,6 +15,14 @@ export function paintProbe(observeOpening: boolean) {
       element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
     );
   }
+  // Check that an opening overlay does not cover the sample.
+  function exposed(element: HTMLElement) {
+    if (!visible(element)) return false;
+    const box = element.getBoundingClientRect();
+    return element.contains(
+      document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    );
+  }
   function text(id: string, expected: string, complete: boolean) {
     const spans = '[data-paragraph-id="' + CSS.escape(id) + '"][data-start]';
     let value = '';
@@ -77,8 +85,8 @@ export function paintProbe(observeOpening: boolean) {
     const title = heading?.querySelector<HTMLElement>('[data-paragraph-id][data-start="0"]');
     if (
       !title?.dataset.paragraphId ||
-      !visible(title) ||
-      !text(title.dataset.paragraphId, 'Schedule 1', false)
+      !exposed(title) ||
+      !text(title.dataset.paragraphId, 'Schedule 1 —', false)
     )
       return false;
     const marker = page?.querySelector<HTMLElement>('.docx-list-marker');
@@ -88,7 +96,7 @@ export function paintProbe(observeOpening: boolean) {
       marker?.querySelector<HTMLElement>('span');
     if (
       !glyph ||
-      !visible(glyph) ||
+      !exposed(glyph) ||
       (glyph.dataset.docxMarkerText ?? glyph.textContent)?.trim() !== '1.'
     )
       return false;
@@ -108,11 +116,12 @@ export function paintProbe(observeOpening: boolean) {
     const first = paragraph?.querySelector<HTMLElement>('[data-paragraph-id][data-start="0"]');
     return (
       !!first?.dataset.paragraphId &&
-      visible(first) &&
+      exposed(first) &&
       text(first.dataset.paragraphId, 'The Supplier shall ensure', false)
     );
   }
   if (observeOpening) {
+    performance.setResourceTimingBufferSize(2048);
     const inspect = () => {
       if (!numbered()) {
         requestAnimationFrame(inspect);

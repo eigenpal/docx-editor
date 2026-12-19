@@ -59,7 +59,6 @@ async function pastePair(page: Page, marker: string) {
       transfer.setData('text/plain', text);
       const pending = () => !!document.querySelector('[data-docx-layout-pending]');
       const controller = new AbortController();
-      let firstX: number | undefined;
       let pasteStart = 0;
       let throughNextMs: number | undefined;
       function inspect(index: 0 | 1) {
@@ -75,12 +74,9 @@ async function pastePair(page: Page, marker: string) {
           return 'selection';
         if (editor.benchmarkParagraphModelText(id) !== text + suffix + original)
           return 'model text';
-        if (!paint.at(id, offset, marker + suffix))
+        // A new key can wrap to the next line. Check its own glyph and caret.
+        if (!paint.at(id, offset, suffix || marker))
           return 'painted paste ending and caret position';
-        const caret = paint.caret();
-        if (!caret || (index && (firstX === undefined || caret.left <= firstX)))
-          return 'visible caret';
-        if (!index) firstX = caret.left;
         return null;
       }
       async function visible(
@@ -152,7 +148,13 @@ async function pastePair(page: Page, marker: string) {
         },
         restored(keepPaste: boolean) {
           const prefix = keepPaste ? text : '';
+          const selection = editor.benchmarkSelection();
           return (
+            !!selection &&
+            [selection.anchor, selection.head].every(
+              (p) => p.paragraphId === id && p.offset === prefix.length
+            ) &&
+            paint.at(id, prefix.length, keepPaste ? marker : drawn[0]!) &&
             editor.benchmarkParagraphModelText(id) === prefix + original &&
             editor.benchmarkParagraphText(id) === prefix + drawn
           );
@@ -178,7 +180,7 @@ async function pastePair(page: Page, marker: string) {
       await twoFrames(page);
       expect(
         await probe.evaluate((p, keepPaste) => p.restored(keepPaste), i === 0),
-        'Each Undo must restore the previous model and layout'
+        'Each Undo must restore the previous text, layout, selection, and visible caret'
       ).toBe(true);
     }
     return { first, ...next };
@@ -262,7 +264,7 @@ test('the paste probe rejects stale text, wrong offsets and misplaced carets', a
 test('opening needs a visible list number and its paragraph', async ({ page }) => {
   await page.setContent(`<div class="docx-editor__scroll-container" style="height:200px">
     <div class="docx-page" data-materialized="true">
-      <div class="docx-paragraph-fragment"><span data-paragraph-id="heading" data-start="0">Schedule 1</span></div>
+      <div class="docx-paragraph-fragment"><span data-paragraph-id="heading" data-start="0">Schedule 1 — generated</span></div>
       <div class="docx-paragraph-fragment">
         <span class="docx-list-marker"><span>1.</span></span>
         <span data-paragraph-id="p" data-start="0">The Supplier shall ensure</span>
@@ -277,6 +279,13 @@ test('opening needs a visible list number and its paragraph', async ({ page }) =
         const body = document.querySelector<HTMLElement>('[data-paragraph-id="p"]')!;
         const title = document.querySelector<HTMLElement>('[data-paragraph-id="heading"]')!;
         const results = [probe.numbered()];
+        title.textContent = 'Schedule 10 — generated';
+        results.push(probe.numbered());
+        title.textContent = 'Schedule 1 — generated';
+        const overlay = document.body.appendChild(document.createElement('div'));
+        overlay.style.cssText = 'position:fixed;inset:0;background:white;z-index:10';
+        results.push(probe.numbered());
+        overlay.remove();
         title.style.opacity = '0';
         results.push(probe.numbered());
         title.style.opacity = '1';
@@ -308,7 +317,7 @@ test('opening needs a visible list number and its paragraph', async ({ page }) =
         results.push(probe.numbered());
         return results;
       })
-    ).toEqual([true, false, false, false, false, false, false, false, true, false]);
+    ).toEqual([true, false, false, false, false, false, false, false, false, false, true, false]);
   } finally {
     await paint.dispose();
   }
