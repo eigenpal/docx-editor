@@ -40,7 +40,7 @@ export interface ParagraphView {
   /** The ID a shell shows here. */
   shownId(id: string): string;
   /** Which characters of the paragraph's text show, and what text of others shows here. */
-  shown(text: Y.Text): ShownText;
+  shown(text: Y.Text, observed?: Map<string | null, string>): ShownText;
   /** Another paragraph's shared text, for text that follows a move into this one. */
   textOf(paragraphId: LogicalId): Y.Text | null;
   /** Note that the view shows something the paragraph's text does not say. */
@@ -326,7 +326,7 @@ export class InlineIndex {
         const holders = this.holders.get(id);
         return !holders || holders.size < 2 || firstHolder(holders) === paragraphId;
       },
-      shown: (text) => this.follow.shown(paragraphId, text),
+      shown: (text, observed) => this.follow.shown(paragraphId, text, observed),
       textOf: (id) => this.textOf(id),
       lineageOf: (id) => relocatedMarkerLineage(this.nodes.get(id)),
       listed: (id) => !this.isDeleted(asLogicalId(id)),
@@ -461,7 +461,6 @@ export class InlineIndex {
   /** A join boundary appeared or disappeared without a text edit. */
   boundariesChanged(id: LogicalId): void {
     if (!this.built) return;
-    this.follow.boundaryChanged(id);
     this.affected.add(id);
   }
 

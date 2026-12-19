@@ -679,3 +679,101 @@ for (const order of Object.keys(ORDERS) as Order[])
           }
         });
       }
+
+// An empty source can share a boundary with one whose word arrived earlier.
+// Removing the next break (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) must not
+// separate those sources or change the order of the letters already on screen.
+for (const order of Object.keys(ORDERS) as Order[])
+  for (const start of ['A', ''])
+    for (const delayed of [false, true]) {
+      test(`${order}: keep visible digits at a shared boundary in "${start}", delayed ${delayed}`, async () => {
+        const r = await room(order, [start, '', '', '']);
+        try {
+          r.pause();
+          typeAt(r.alice, 0, start.length, '1');
+          r.sync();
+          typeAt(r.alice, 2, 0, '2');
+          r.sync();
+          const seen = Y.encodeStateAsUpdate(r.aliceDoc);
+          if (delayed) {
+            typeAt(r.alice, 1, 0, 'X');
+            r.sync();
+            typeAt(r.alice, 3, 0, 'Z');
+            r.sync();
+          }
+          backspace(r, 1);
+          backspace(r, 1);
+          if (delayed) Y.applyUpdate(r.bobDoc, seen, 'relay');
+          else r.resume();
+          r.sync();
+          const visible = [start + '12', ''];
+          expect(lines(r.bob)).toEqual(visible);
+          if (!delayed) expect(await converged(r)).toEqual(visible);
+          backspace(r, 1);
+          expect(lines(r.bob)).toEqual([start + '12']);
+          if (delayed) r.resume();
+          r.sync();
+          const joined = [start + (delayed ? '1X2Z' : '12')];
+          expect(await converged(r)).toEqual(joined);
+          expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+          await undoRedo(r, delayed ? [start + '1X2', 'Z'] : visible, joined);
+        } finally {
+          r.close();
+        }
+      });
+    }
+
+// The first packet can also fill an entire paragraph before it moves. Its
+// continuation still precedes every paragraph subsequently joined after it.
+for (const order of Object.keys(ORDERS) as Order[])
+  for (const plan of ['123', '213', '321'])
+    for (const edit of ['join', 'bold', 'split']) {
+      const first = plan === '123' ? 2 : 1;
+      test(`${order}: keep a moved word together across breaks ${plan}, ${edit}`, async () => {
+        const r = await room(order, ['A', '', '', '', 'D']);
+        try {
+          const values = ['0', 'X', 'Y', 'Z'];
+          const send = (index: number, value: string) => {
+            typeAt(r.alice, index, lines(r.alice)[index]!.length, value);
+            r.sync();
+          };
+          r.pause();
+          send(0, '0');
+          send(first, values[first]!);
+          const partial = Y.encodeStateAsUpdate(r.aliceDoc);
+          for (const i of [1, 2, 3]) if (i !== first) send(i, values[i]!);
+          send(0, '9');
+          send(first, '!');
+          const active = [0, 1, 2, 3];
+          for (const [step, id] of Array.from(plan, Number).entries()) {
+            const index = active.indexOf(id);
+            backspace(r, index);
+            active.splice(index, 1);
+            if (step === 0) {
+              Y.applyUpdate(r.bobDoc, partial, 'relay');
+              r.sync();
+            }
+          }
+          expect(lines(r.bob)).toEqual(['A0' + values[first], 'D']);
+          if (edit === 'bold') bold(r.bob, 1);
+          if (edit === 'split') {
+            caret(r.bob, 0, 2);
+            expect(r.bob.exec({ type: 'splitParagraph' }).ok).toBe(true);
+          }
+          r.sync();
+          r.resume();
+          r.sync();
+          const left = first === 2 ? 'A09X' : 'A09';
+          const right = first === 2 ? 'Y!Z' : 'X!YZ';
+          const whole = [left + right, 'D'];
+          const joined = edit === 'split' ? [left, right, 'D'] : whole;
+          const previous =
+            plan === '321' ? ['A09', right, 'D'] : [left + right.slice(0, -1), 'Z', 'D'];
+          expect(await converged(r)).toEqual(joined);
+          expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+          await undoRedo(r, edit === 'join' ? previous : whole, joined);
+        } finally {
+          r.close();
+        }
+      });
+    }

@@ -7,7 +7,6 @@ import type { JoinBoundaries } from './join-sequences.ts';
 import type { LogicalId } from './identity.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
-import type { FollowAnchor } from './paragraph-text-moves.ts';
 
 /** A join follows either the start of the paragraph or its last visible character. */
 function boundary(piece: FollowingText): string | null | undefined {
@@ -16,19 +15,30 @@ function boundary(piece: FollowingText): string | null | undefined {
 }
 
 /**
- * A split can move a break's left character before either side finishes typing.
- * Both pieces then follow the same copy. Put the original's continuation first.
- * Text moved from a later paragraph still comes after both pieces.
+ * When a character moves, the rest of its word and a later joined
+ * paragraph (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) can both follow it.
+ * Resolve that conflict once at the destination. Put the continuation
+ * first if both letters came from the same source. A suffix from another
+ * paragraph stays after the joined text. Preserve order within each group.
  */
-export function rankAtJoin(
-  placement: (FollowAnchor & Pick<FollowingText, 'joinRank'>) | undefined,
-  moved: boolean,
-  boundaries: JoinBoundaries | undefined
-): Pick<FollowingText, 'joinRank'> {
-  if (placement?.joinRank) return { joinRank: placement.joinRank };
-  if (placement && !moved && !placement.before && boundaries?.has(placement.identity))
-    return { joinRank: [0] };
-  return {};
+function continuationsFirst(
+  incoming: readonly FollowingText[],
+  original: (identity: string) => LogicalId | null
+): readonly FollowingText[] {
+  if (incoming.length < 2) return incoming;
+  let joined: Set<string> | undefined;
+  let first: Set<FollowingText> | undefined;
+  // Incoming pieces arrive in join order, followed by unranked pieces.
+  for (const piece of incoming) {
+    const key = boundary(piece);
+    if (key) (joined ??= new Set()).add(key);
+    if (piece.joinRank || piece.before || !joined?.has(piece.after)) continue;
+    const id = piece.identities[0];
+    if (id && original(piece.after) === piece.source && original(id) === piece.source)
+      (first ??= new Set()).add(piece);
+  }
+  if (!first) return incoming;
+  return [...first, ...incoming.filter((piece) => !first.has(piece))];
 }
 
 /** A restored character can refer to an earlier neighbor without a live left origin. */
@@ -55,10 +65,12 @@ export function atEmptyJoin(
   paragraph: LogicalId,
   text: TextIdentities,
   hidden: Set<number>,
-  incoming: readonly FollowingText[],
+  pieces: readonly FollowingText[],
+  original: (identity: string) => LogicalId | null,
   recorded: JoinBoundaries | undefined,
   observed?: Map<string | null, string>
 ): readonly FollowingText[] {
+  const incoming = continuationsFirst(pieces, original);
   if (!observed && !incoming.length && !recorded) return incoming;
   const hasCopies = text.moved.includes(true);
   if (!observed && !incoming.length && !hasCopies) return incoming;

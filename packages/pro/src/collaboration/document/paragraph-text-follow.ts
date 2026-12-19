@@ -32,7 +32,7 @@ import {
 import type { FollowAnchor } from './paragraph-text-moves.ts';
 import { placementAtJoin, TextJoinTargets, type TextJoinTarget } from './text-join-target.ts';
 import { CopyHolderOrder } from './copy-holder-order.ts';
-import { atEmptyJoin, rankAtJoin } from './empty-join-placement.ts';
+import { atEmptyJoin } from './empty-join-placement.ts';
 import { besideDuplicates } from './paragraph-text-duplicates.ts';
 import {
   chainAnchorsOf,
@@ -181,9 +181,9 @@ export class TextFollow {
   private readonly holders: CopyHolderOrder;
 
   /** The original join, before adoption redirects text to a visible copy. */
-  joinOf(identity: Identity): TextJoinTarget | null {
+  joinOf(identity: Identity): TextJoinTarget | undefined {
     const source = this.originalParagraph(identity);
-    return source && this.isDeleted(source) ? this.joins.read(source) : null;
+    return source ? this.joins.original(source) : undefined;
   }
 
   /**
@@ -230,11 +230,6 @@ export class TextFollow {
     for (const target of this.targetsOf.get(paragraphId) ?? []) affected.add(target);
     affected.delete(paragraphId);
     return affected;
-  }
-
-  /** A change of boundary can change the order of this source's outgoing typing. */
-  boundaryChanged(id: LogicalId): void {
-    if (this.sources.has(id)) this.pending.add(id);
   }
 
   /** Place the following text of every waiting source, and report the views that changed. */
@@ -354,6 +349,7 @@ export class TextFollow {
       identities,
       hidden,
       distinct,
+      this.originalParagraph,
       this.boundariesOf(paragraphId),
       observed
     );
@@ -815,7 +811,7 @@ export class TextFollow {
           before: placement ? placement.before : false,
           ...(placement?.target ? { target: placement.target } : {}),
           ...(placement?.atStart ? { atStart: true as const } : {}),
-          ...rankAtJoin(placement, !!identities.moved[position], this.boundariesOf(source)),
+          ...(placement?.joinRank ? { joinRank: placement.joinRank } : {}),
           ...(chain ? { chain } : {}),
           positions: [position],
           identities: [id],

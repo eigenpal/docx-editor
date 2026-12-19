@@ -33,9 +33,9 @@ import {
 } from './schema.ts';
 
 /**
- * A join can put a suffix into a previously empty paragraph (w:p, CT_P,
- * ECMA-376 Part 1 §17.3.1.22). Preserve that start on the next join, even
- * after an edit to the suffix. A moved character alone does not imply a join.
+ * A join can put text into a previously empty paragraph (w:p, CT_P,
+ * ECMA-376 Part 1 §17.3.1.22). Carry its boundaries when the paragraph
+ * itself moves, even after an edit. A moved character alone implies no join.
  */
 export function hasEmptyJoinBoundary(
   registry: DocumentRegistry,
@@ -45,7 +45,7 @@ export function hasEmptyJoinBoundary(
   return (
     registry.inline.textOf(removed)?.length === 0 ||
     registry.inline.textOf(survivor)?.length === 0 ||
-    registry.adoption.lastSequence(removed, null) > 0
+    registry.adoption.boundariesOf(removed) !== undefined
   );
 }
 
@@ -91,10 +91,14 @@ function lastInPieces(
  * reads the view from the end: the paragraph's characters and the following text placed
  * among them, in the order the view shows them, so a long paragraph is not decoded.
  */
-function lastShownCharacter(registry: DocumentRegistry, paragraphId: LogicalId): string | null {
+function lastShownCharacter(
+  registry: DocumentRegistry,
+  paragraphId: LogicalId,
+  observed?: Map<string | null, string>
+): string | null {
   const text = registry.inline.textOf(paragraphId);
   if (!text) return null;
-  const shown = registry.inline.viewOf(paragraphId).shown(text);
+  const shown = registry.inline.viewOf(paragraphId).shown(text, observed);
   const placement = placeFollowingText(shown);
   const atEnd = lastInPieces(placement.atEnd, placement);
   if (atEnd !== null) return atEnd;
@@ -157,10 +161,9 @@ export function moveJoinBoundaries(
   if (!cuts.length && !joins?.size) return;
   const paragraphs = new Set<LogicalId>();
   for (const cut of cuts) if (cut.nodeId !== null) paragraphs.add(cut.paragraphId);
-  joins?.forEach((into, from) => {
-    paragraphs.add(from);
-    paragraphs.add(into);
-  });
+  // Appending a paragraph leaves the survivor in place. Moving only the
+  // unseen members of its boundary would put the visible ones ahead of it.
+  joins?.forEach((_, from) => paragraphs.add(from));
   const moved = new Map<string, number>();
   for (const id of paragraphs) {
     const boundaries = registry.adoption.boundariesOf(id);
@@ -190,10 +193,16 @@ export function moveJoinBoundaries(
  * A split can move it to a different survivor. Use its own position there.
  */
 function joinBoundary(registry: DocumentRegistry, survivor: LogicalId): string | null {
-  const last = lastShownCharacter(registry, survivor);
-  if (!last || !registry.adoption.boundariesOf(survivor)) return last;
+  const observed = registry.adoption.boundariesOf(survivor)
+    ? new Map<string | null, string>()
+    : undefined;
+  const last = lastShownCharacter(registry, survivor, observed);
+  if (!last || !observed) return last;
+  // Either side can arrive first. A left-hand continuation extends the
+  // existing boundary. A right-hand one belongs to its original join.
+  for (const [anchor, end] of observed) if (last === end) return anchor;
   const previous = registry.inline.follow.joinOf(last);
-  if (!previous?.joinRank?.[0] || previous.paragraph !== survivor) return last;
+  if (previous?.paragraph !== survivor) return last;
   return previous.atStart ? null : (previous.anchors?.[0] ?? last);
 }
 

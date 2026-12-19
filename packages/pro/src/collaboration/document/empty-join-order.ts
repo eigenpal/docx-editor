@@ -89,6 +89,11 @@ export class JoinedTextOrder {
     this.changed.clear();
   }
 
+  /** Only a source with text left to forward participates in this order. */
+  original(source: LogicalId): TextJoinTarget | undefined {
+    return this.members.get(source)?.target;
+  }
+
   target(source: LogicalId): TextJoinTarget | undefined {
     const member = this.members.get(source);
     if (!member?.previous) return member?.target;

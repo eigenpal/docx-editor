@@ -69,6 +69,11 @@ export class TextJoinTargets {
     return placements;
   }
 
+  /** The recorded boundary of active typing, before adjusting for earlier copies. */
+  original(source: LogicalId): TextJoinTarget | undefined {
+    return this.order.original(source);
+  }
+
   placed(source: LogicalId): TextJoinTarget | null {
     return this.order.target(source) ?? this.read(source);
   }
