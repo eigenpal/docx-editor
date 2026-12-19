@@ -7,6 +7,7 @@ import type { JoinBoundaries } from './join-sequences.ts';
 import type { LogicalId } from './identity.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
+import { STAY } from './paragraph-text-moves.ts';
 
 /** A join follows either the start of the paragraph or its last visible character. */
 function boundary(piece: FollowingText): string | null | undefined {
@@ -75,7 +76,10 @@ export function atEmptyJoin(
     for (const position of own) hidden.add(position);
     displaced.push({
       source: paragraph,
-      after: anchor ?? last,
+      // A displaced prefix has no predecessor at the paragraph start. Adoption
+      // copies this anchor. Naming the last letter would move the entire prefix
+      // with that letter when Enter splits the run (w:r, CT_R, §17.3.2.25).
+      after: anchor ?? STAY,
       before: false,
       ...(anchor === null ? { atStart: true as const } : {}),
       positions: own,

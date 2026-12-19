@@ -321,3 +321,49 @@ test('a boundary change also refreshes the left side before any typing arrives o
     r.close();
   }
 });
+
+for (const order of Object.keys(ORDERS) as Order[])
+  for (const author of ['alice', 'bob'] as const)
+    for (const separate of [false, true])
+      for (const extra of [false, true]) {
+        const label = `${order}: ${author} splits displaced typing, separate keys ${separate}, extra break ${extra}`;
+        test(label, async () => {
+          const r = await room(order, extra ? ['', '', 'DE'] : ['', 'DE']);
+          try {
+            r.concurrently(
+              () => {
+                if (separate) {
+                  typeAt(r.alice, 0, 0, '0');
+                  r.sync();
+                  typeAt(r.alice, 0, 1, '1');
+                } else typeAt(r.alice, 0, 0, '01');
+                if (extra) typeAt(r.alice, 1, 0, '23');
+              },
+              () => {
+                backspace(r, 1);
+                if (extra) backspace(r, 1);
+              }
+            );
+            const suffix = extra ? '123DE' : '1DE';
+            expect(await converged(r)).toEqual(['0' + suffix]);
+            const editor = r[author];
+            caret(editor, 0, 1);
+            expect(editor.exec({ type: 'splitParagraph' }).ok).toBe(true);
+            r.sync();
+            expect(await converged(r)).toEqual(['0', suffix]);
+            expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+            for (const type of ['undo', 'redo'] as const) {
+              expect(editor.exec({ type }).ok).toBe(true);
+              r.sync();
+              expect(await converged(r)).toEqual(type === 'undo' ? ['0' + suffix] : ['0', suffix]);
+            }
+            typeAt(editor, 0, 1, 'a');
+            r.sync();
+            typeAt(editor, 1, 0, 'b');
+            r.sync();
+            expect(await converged(r)).toEqual(['0a', 'b' + suffix]);
+          } finally {
+            r.close();
+          }
+        });
+      }
