@@ -359,6 +359,15 @@ function touches(before: ReviewRevisionItem, after: ReviewRevisionItem): boolean
   );
 }
 
+/**
+ * Whether a decision holds table rows or cells: a structural one, or text joined with a whole
+ * inserted or deleted table (`review-table-boundaries.ts`). Its row and cell markers sit in
+ * `w:trPr` and `w:tcPr`, outside the paragraphs its ranges name.
+ */
+export function holdsStructuralChange(item: ReviewRevisionItem): boolean {
+  return item.revisionKind === 'structural' || (item.structuralChanges?.length ?? 0) > 0;
+}
+
 /** What a review key names, or null for text no review queue produces. */
 export type ParsedReviewItemKey =
   | { readonly kind: 'revision' | 'comment' | 'custom'; readonly id: string }
