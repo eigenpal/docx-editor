@@ -490,14 +490,31 @@ test('colored terminal failures stream immediately and keep the result counts', 
   expect(checks.summary(1, 0).text).toContain('3 pass, 1 fail');
 });
 
+// Exercise the real child processes without importing the editor in each one.
+// The two inputs must stay disjoint even if another check gains a read limit.
+function filterProject() {
+  const { dir, write } = project({
+    'scripts/bench/reads.test.ts':
+      "import { test, expect } from 'bun:test'; test('read limits for a generated check', () => expect(1).toBe(1));",
+    'scripts/bench/other.test.ts':
+      "import { test, expect } from 'bun:test'; test('unrelated check', () => expect(1).toBe(1));",
+  });
+  for (const suffix of ['', '-graph', '-run', '-loaded']) {
+    const name = 'check-reads' + suffix + '.ts';
+    write('scripts/bench/' + name, readFileSync(join(import.meta.dir, name), 'utf8'));
+  }
+  return dir;
+}
+
 test('a user filter can select one file but cannot silently select no tests', () => {
+  const cwd = filterProject();
   const run = (pattern: string) =>
     spawnSync(
       process.execPath,
       [
-        join(import.meta.dir, 'check-reads.ts'),
-        './scripts/bench/action-attribution.test.ts',
-        './scripts/bench/action-coverage.test.ts',
+        join(cwd, 'scripts/bench/check-reads.ts'),
+        './scripts/bench/reads.test.ts',
+        './scripts/bench/other.test.ts',
         '-t',
         'read limits',
         '-t',
@@ -505,9 +522,9 @@ test('a user filter can select one file but cannot silently select no tests', ()
         '--jobs',
         '1',
       ],
-      { cwd: root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }
+      { cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }
     );
-  const some = run('read limits distinguish duplicate builds');
+  const some = run('read limits for a generated check');
   expect(some.status).toBe(0);
   expect(some.stdout).toContain('1 pass, 0 fail');
   const none = run('no matching test anywhere');
@@ -551,30 +568,29 @@ test('on a small machine, batch editor setups and keep all input dependencies', 
 });
 
 test('a matching test in one file cannot hide a missing or filtered file', () => {
+  const cwd = filterProject();
   const run = (other: string, ...args: string[]) =>
     spawnSync(
       process.execPath,
       [
-        join(import.meta.dir, 'check-reads.ts'),
-        './scripts/bench/action-attribution.test.ts',
+        join(cwd, 'scripts/bench/check-reads.ts'),
+        './scripts/bench/reads.test.ts',
         './scripts/bench/' + other,
         '-t',
         'read limits',
         ...args,
       ],
-      { cwd: root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }
+      { cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }
     );
   // This file loads but has no test with that name.
-  const filtered = run('action-coverage.test.ts');
+  const filtered = run('other.test.ts');
   expect(filtered.status).toBe(1);
-  expect(filtered.stderr).toContain('action-coverage.test.ts matched 0 tests');
+  expect(filtered.stderr).toContain('other.test.ts matched 0 tests');
   const gone = run('missing-reader.test.ts');
   expect(gone.status).toBe(1);
   expect(gone.stderr).toContain('missing-reader.test.ts');
   // Explicitly narrowing the active cases is allowed.
-  expect(
-    run('action-coverage.test.ts', '-t', 'read limits distinguish duplicate builds').status
-  ).toBe(0);
+  expect(run('other.test.ts', '-t', 'read limits for a generated check').status).toBe(0);
 }, 30000);
 
 test('a batch identifies the failed file and keeps process errors separate', () => {
