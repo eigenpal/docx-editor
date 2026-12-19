@@ -622,3 +622,60 @@ for (const order of Object.keys(ORDERS) as Order[])
           r.close();
         }
       });
+
+// A first delivery can end inside a word. When Bob removes the next break
+// (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22), keep the rest of that word together.
+// A prior join can leave a sibling or a nested source at the same position.
+for (const order of Object.keys(ORDERS) as Order[])
+  for (const start of ['A', ''])
+    for (const path of ['direct', 'sibling', 'nested'])
+      for (const format of ['none', 'before', 'after']) {
+        const label = `${order}: continue a ${path} join into ${start || 'blank'}, bold ${format}`;
+        test(label, async () => {
+          const index = path === 'direct' ? 1 : 2;
+          const r = await room(
+            order,
+            index === 1 ? [start, '', '', 'D'] : [start, '', '', '', 'D']
+          );
+          try {
+            r.pause();
+            typeAt(r.alice, index, 0, 'X');
+            r.sync();
+            const first = Y.encodeStateAsUpdate(r.aliceDoc);
+            typeAt(r.alice, index, 1, 'Y');
+            r.sync();
+            typeAt(r.alice, index + 1, 0, 'Z');
+            r.sync();
+            if (index === 2) {
+              typeAt(r.alice, 1, 0, 'U');
+              r.sync();
+              backspace(r, path === 'nested' ? 2 : 1);
+            }
+            backspace(r, 1);
+            Y.applyUpdate(r.bobDoc, first, 'relay');
+            r.sync();
+            expect(lines(r.bob)).toEqual([start + 'X', '', 'D']);
+            if (format === 'before') {
+              bold(r.bob, start.length);
+              r.sync();
+            }
+            backspace(r, 1);
+            if (format === 'after') {
+              bold(r.bob, start.length);
+              r.sync();
+            }
+            expect(lines(r.bob)).toEqual([start + 'X', 'D']);
+            r.resume();
+            r.sync();
+            const prefix = start + (index === 1 ? '' : 'U');
+            const joined = [prefix + 'XYZ', 'D'];
+            const undone = format === 'after' ? joined : [prefix + 'XY', 'Z', 'D'];
+            expect(await converged(r)).toEqual(joined);
+            expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+            await undoRedo(r, undone, joined);
+            expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+          } finally {
+            r.close();
+          }
+        });
+      }

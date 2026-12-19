@@ -50,10 +50,11 @@ export const NODE_CHILDREN_FIELD = 'c';
 export const NODE_DELETED_FIELD = 'deleted';
 export const NODE_REPLACED_BY_FIELD = 'replacedBy';
 /**
- * On a paragraph an empty-paragraph join removed: `<sequence>~<client:clock>`, the order of
- * the join and the last character of the survivor, even when that character later moves
- * (`empty-join-anchor.ts`). Text typed into the paragraph shows after it.
- * A survivor that showed no character gives `<sequence>~` alone: the order of the joins.
+ * An empty paragraph join stores `<sequence>~<client:clock>` on the removed
+ * paragraph. The character marks the boundary in the survivor. At the start
+ * of an empty survivor, use `<sequence>~` alone. Successive joins share the
+ * boundary even when part of an earlier paragraph has arrived. See
+ * `empty-join-anchor.ts` (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22).
  */
 export const NODE_JOINED_AFTER_FIELD = 'joinedAfter';
 

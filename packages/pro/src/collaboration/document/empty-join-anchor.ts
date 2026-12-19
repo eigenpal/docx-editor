@@ -7,8 +7,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * Where text typed into an empty paragraph shows after a join removes that paragraph.
  *
  * A join of a paragraph that holds no text moves no character, so text a peer types there
- * meanwhile has nothing to follow. The join records the character its survivor showed last
- * (`NODE_JOINED_AFTER_FIELD`): typed text shows right after that character, wherever it shows,
+ * meanwhile has nothing to follow. The join records its position in the survivor
+ * (`NODE_JOINED_AFTER_FIELD`). Typed text follows the character at that position,
  * as text typed after it would. A later join that adds text to the survivor then adds it after
  * the typed text, and a join that moves the survivor's text elsewhere takes the typed text
  * along. Joins after one character take the next sequence number, so the
@@ -183,17 +183,30 @@ export function moveJoinBoundaries(
 }
 
 /**
- * The `joinedAfter` value for a paragraph an edit joins into `survivor`, read before the edit
- * writes its text: the survivor's last shown character, and one more than the last sequence after
- * that character, even if another paragraph held it then. An empty survivor uses the sequence
- * alone, counted over earlier joins at its start.
+ * The last visible letter can come from an earlier joined paragraph (w:p,
+ * CT_P, ECMA-376 Part 1 §17.3.1.22). Its remaining letters can arrive later.
+ * Keep those paragraphs at one boundary and order them by join sequence.
+ * Read the original identity even when a formatting edit copied the letter.
+ * A split can move it to a different survivor. Use its own position there.
+ */
+function joinBoundary(registry: DocumentRegistry, survivor: LogicalId): string | null {
+  const last = lastShownCharacter(registry, survivor);
+  if (!last || !registry.adoption.boundariesOf(survivor)) return last;
+  const previous = registry.inline.follow.joinOf(last);
+  if (!previous?.joinRank?.[0] || previous.paragraph !== survivor) return last;
+  return previous.atStart ? null : (previous.anchors?.[0] ?? last);
+}
+
+/**
+ * Count joins at the same character even after a move. At the start of
+ * an empty paragraph the sequence belongs to the paragraph itself.
  */
 export function emptyJoinAnchor(
   registry: DocumentRegistry,
   survivor: LogicalId,
   moved?: ReadonlyMap<string, number>
 ): string {
-  const identity = lastShownCharacter(registry, survivor);
+  const identity = joinBoundary(registry, survivor);
   const sequence = Math.max(
     registry.adoption.lastSequence(survivor, identity),
     identity ? (moved?.get(identity) ?? 0) : 0

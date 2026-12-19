@@ -180,6 +180,12 @@ export class TextFollow {
   /** Which of two holders of one moved copy shows it (`copy-holder-order.ts`). */
   private readonly holders: CopyHolderOrder;
 
+  /** The original join, before adoption redirects text to a visible copy. */
+  joinOf(identity: Identity): TextJoinTarget | null {
+    const source = this.originalParagraph(identity);
+    return source && this.isDeleted(source) ? this.joins.read(source) : null;
+  }
+
   /**
    * Read one paragraph's text again. Returns the other paragraphs whose view changed now;
    * placing following text again waits for the next read (`settle`).
