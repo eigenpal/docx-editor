@@ -4,7 +4,7 @@
 - [x] 0.2 Test delivery variants, equal characters, a third writer, undo, redo, and encoded update size in the model.
 - [x] 0.3 Record the undo mismatch after editing received text. Document the limits of the [experiment](paragraph-boundaries.md).
 - [x] 0.4 Compare one return position with observed character identities. Include edits that the actor did not see.
-- [x] 0.5 Check author undo and redo, independent edits, and subsequent typing on both sides in the editor and model.
+- [x] 0.5 Check author undo and redo. Test later typing on both sides in the editor and model.
 - [x] 0.6 Vary the first delivery before a split or another join. Stop on a wrong prerequisite.
 - [ ] 0.7 Compare indexed reads, reviewer actions, formatting, selection, and long histories before proposing a production representation.
 
@@ -32,6 +32,7 @@
 - [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
 - [ ] 3.5 Connect the checks to released reader tests and format decisions. Keep release approval separate.
+- [ ] 3.6 Review the first changed checkpoint and its PB reference before the empty-paragraph repair enters the format batch.
 
 ## Production work
 

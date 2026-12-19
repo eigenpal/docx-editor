@@ -3,8 +3,8 @@
 const observations = [
   { edit: 'prefix', offset: 0, joined: 'qAXY', undone: ['qA', 'XY'] },
   { edit: 'seam', offset: 1, joined: 'AqXY', undone: ['Aq', 'XY'] },
-  { edit: 'inside', offset: 2, joined: 'AXqY', undone: ['AXqY', ''] },
-  { edit: 'end', offset: 3, joined: 'AXYq', undone: ['AXYq', ''] },
+  { edit: 'inside', offset: 2, joined: 'AXqY', undone: ['A', 'XqY'] },
+  { edit: 'end', offset: 3, joined: 'AXYq', undone: ['A', 'XYq'] },
   { edit: 'delete', joined: 'AY', undone: ['A', 'Y'] },
   { edit: 'format', joined: 'AXY', undone: ['A', 'XY'] },
 ] as const;
@@ -17,18 +17,47 @@ export function* histories() {
       for (const timing of ['before', 'after'] as const)
         for (const action of ['redo', 'undo second', 'undo both'] as const) {
           const name = `${action}, Z ${timing} undo, A=${alice}, B=${bob}, C=${carol}`;
-          yield { name, alice, bob, carol, timing, action, kind: 'restoration' as const };
+          yield {
+            name,
+            alice,
+            bob,
+            carol,
+            timing,
+            action,
+            issue: action === 'redo' ? 'PB-07' : action === 'undo second' ? 'PB-08' : 'PB-09',
+            kind: 'restoration' as const,
+          };
         }
-      for (const observation of observations) {
-        const name = `Carol ${observation.edit}, A=${alice}, B=${bob}, C=${carol}`;
-        yield { name, alice, bob, carol, observation, kind: 'scope' as const };
+      for (const source of ['late', 'original', 'received'] as const) {
+        for (const observation of observations) {
+          const label = source === 'late' ? '' : source + ' ';
+          const name = `${label}Carol ${observation.edit}, A=${alice}, B=${bob}, C=${carol}`;
+          yield {
+            name,
+            alice,
+            bob,
+            carol,
+            source,
+            observation,
+            issue:
+              source !== 'late'
+                ? 'PB-26'
+                : observation.edit === 'format' || observation.edit === 'delete'
+                  ? 'PB-12'
+                  : observation.edit === 'inside' || observation.edit === 'end'
+                    ? 'PB-11'
+                    : 'PB-10',
+            kind: 'scope' as const,
+          };
+        }
       }
     }
 }
 
 export type HistoryCase = ReturnType<typeof histories> extends Generator<infer T> ? T : never;
 
-export const restoredOrders = ['XYZ', 'ZXY'] as const;
+export const restoredOrders = (keepEdit: boolean) =>
+  keepEdit ? (['X!YZ', 'ZX!Y'] as const) : (['XYZ', 'ZXY'] as const);
 
 interface Author {
   join(): void;
@@ -45,23 +74,31 @@ export async function replayHistory<T extends Author>(
   b: T,
   c: T,
   send: (from: T, to: T) => void,
-  read: (readers: T[], bold?: string) => Promise<string[]>,
+  read: (readers: T[]) => Promise<{ paragraphs: string[]; bold: string }>,
   order: 'client' | 'either',
   recordOrder?: (text: string) => void
 ) {
   const check = async (checkpoint: string, readers: T[], expected: string[], bold?: string) => {
-    const actual = await read(readers, bold);
-    return expected.length === actual.length && expected.every((p, i) => p === actual[i])
+    const { paragraphs: actual, bold: actualBold } = await read(readers);
+    const format =
+      (bold ?? '') === actualBold ? undefined : { expected: bold ?? '', actual: actualBold };
+    return !format && expected.length === actual.length && expected.every((p, i) => p === actual[i])
       ? null
       : {
           checkpoint,
           expected,
           actual,
+          ...(format ? { format } : {}),
           readers: readers.map((r) => (r === a ? 'Alice' : r === b ? 'Bob' : 'Carol')),
         };
   };
 
-  a.type(1, 0, 'XY');
+  if (scenario.source !== 'original') a.type(1, 0, 'XY');
+  if (scenario.source === 'received') send(a, b);
+  if (scenario.source === 'original' || scenario.source === 'received') {
+    const before = await check('before join', [a, b], ['A', 'XY']);
+    if (before) return before;
+  }
   if (scenario.kind === 'restoration') c.type(1, 0, 'Z');
   b.join();
   send(a, b);
@@ -86,11 +123,14 @@ export async function replayHistory<T extends Author>(
     send(b, a);
     send(b, c);
     const restored = await check('join undo', [a, b, c], [...change.undone], bold);
-    if (restored) return restored;
+    if (restored && !restored.format) return restored;
     b.redo();
     send(b, a);
     send(b, c);
-    return check('join redo', [a, b, c], [change.joined], bold);
+    // Formatting alone cannot invalidate the next text position. Check redo
+    // even if undo lost the mark. A second failure must change the evidence.
+    const redone = await check('join redo', [a, b, c], [change.joined], bold);
+    return restored && redone ? { ...restored, redone } : (restored ?? redone);
   }
   a.type(0, 2, '!');
   if (scenario.action === 'redo') {
@@ -115,15 +155,15 @@ export async function replayHistory<T extends Author>(
   if (scenario.timing === 'after') send(c, b);
   send(b, a);
   send(b, c);
-  const left = keepEdit ? 'AX!Y' : 'A';
-  // With both observations withdrawn, the two inserts share their original gap.
-  let right = keepEdit ? 'Z' : restoredOrders[scenario.carol < scenario.alice ? 1 : 0];
+  const left = 'A';
+  const choices = restoredOrders(keepEdit);
+  let right = choices[scenario.carol < scenario.alice ? 1 : 0];
   const undone = await check('join undo', [a, b, c], [left, right]);
   if (undone) {
-    const other = restoredOrders.find((order) => order !== right);
+    const other = choices.find((order) => order !== right);
     if (
       order === 'client' ||
-      keepEdit ||
+      undone.format ||
       !other ||
       undone.actual.length !== 2 ||
       undone.actual[0] !== left ||
@@ -132,7 +172,7 @@ export async function replayHistory<T extends Author>(
       return undone;
     right = other;
   }
-  if (!keepEdit) recordOrder?.(right);
+  recordOrder?.(right);
 
   a.type(0, left.length, 'a');
   b.type(1, right.length, 'b');

@@ -242,3 +242,81 @@
 {"id":"history/Carol end, A=3, B=2, C=1","failure":{"checkpoint":"join","expected":["AXY"],"actual":["A"],"readers":["Alice","Bob","fresh","DOCX"],"issue":"#2947","kind":"loss"}}
 {"id":"history/Carol delete, A=3, B=2, C=1","failure":{"checkpoint":"join","expected":["AXY"],"actual":["A"],"readers":["Alice","Bob","fresh","DOCX"],"issue":"#2947","kind":"loss"}}
 {"id":"history/Carol format, A=3, B=2, C=1","failure":{"checkpoint":"join","expected":["AXY"],"actual":["A"],"readers":["Alice","Bob","fresh","DOCX"],"issue":"#2947","kind":"loss"}}
+{"id":"history/original Carol prefix, A=1, B=2, C=3"}
+{"id":"history/original Carol seam, A=1, B=2, C=3"}
+{"id":"history/original Carol inside, A=1, B=2, C=3"}
+{"id":"history/original Carol end, A=1, B=2, C=3"}
+{"id":"history/original Carol delete, A=1, B=2, C=3"}
+{"id":"history/original Carol format, A=1, B=2, C=3","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/received Carol prefix, A=1, B=2, C=3"}
+{"id":"history/received Carol seam, A=1, B=2, C=3"}
+{"id":"history/received Carol inside, A=1, B=2, C=3"}
+{"id":"history/received Carol end, A=1, B=2, C=3"}
+{"id":"history/received Carol delete, A=1, B=2, C=3"}
+{"id":"history/received Carol format, A=1, B=2, C=3","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/original Carol prefix, A=1, B=3, C=2"}
+{"id":"history/original Carol seam, A=1, B=3, C=2"}
+{"id":"history/original Carol inside, A=1, B=3, C=2"}
+{"id":"history/original Carol end, A=1, B=3, C=2"}
+{"id":"history/original Carol delete, A=1, B=3, C=2"}
+{"id":"history/original Carol format, A=1, B=3, C=2","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/received Carol prefix, A=1, B=3, C=2"}
+{"id":"history/received Carol seam, A=1, B=3, C=2"}
+{"id":"history/received Carol inside, A=1, B=3, C=2"}
+{"id":"history/received Carol end, A=1, B=3, C=2"}
+{"id":"history/received Carol delete, A=1, B=3, C=2"}
+{"id":"history/received Carol format, A=1, B=3, C=2","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/original Carol prefix, A=2, B=1, C=3"}
+{"id":"history/original Carol seam, A=2, B=1, C=3"}
+{"id":"history/original Carol inside, A=2, B=1, C=3"}
+{"id":"history/original Carol end, A=2, B=1, C=3"}
+{"id":"history/original Carol delete, A=2, B=1, C=3"}
+{"id":"history/original Carol format, A=2, B=1, C=3","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/received Carol prefix, A=2, B=1, C=3"}
+{"id":"history/received Carol seam, A=2, B=1, C=3"}
+{"id":"history/received Carol inside, A=2, B=1, C=3"}
+{"id":"history/received Carol end, A=2, B=1, C=3"}
+{"id":"history/received Carol delete, A=2, B=1, C=3"}
+{"id":"history/received Carol format, A=2, B=1, C=3","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/original Carol prefix, A=2, B=3, C=1"}
+{"id":"history/original Carol seam, A=2, B=3, C=1"}
+{"id":"history/original Carol inside, A=2, B=3, C=1"}
+{"id":"history/original Carol end, A=2, B=3, C=1"}
+{"id":"history/original Carol delete, A=2, B=3, C=1"}
+{"id":"history/original Carol format, A=2, B=3, C=1","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/received Carol prefix, A=2, B=3, C=1"}
+{"id":"history/received Carol seam, A=2, B=3, C=1"}
+{"id":"history/received Carol inside, A=2, B=3, C=1"}
+{"id":"history/received Carol end, A=2, B=3, C=1"}
+{"id":"history/received Carol delete, A=2, B=3, C=1"}
+{"id":"history/received Carol format, A=2, B=3, C=1","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/original Carol prefix, A=3, B=1, C=2"}
+{"id":"history/original Carol seam, A=3, B=1, C=2"}
+{"id":"history/original Carol inside, A=3, B=1, C=2"}
+{"id":"history/original Carol end, A=3, B=1, C=2"}
+{"id":"history/original Carol delete, A=3, B=1, C=2"}
+{"id":"history/original Carol format, A=3, B=1, C=2","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/received Carol prefix, A=3, B=1, C=2"}
+{"id":"history/received Carol seam, A=3, B=1, C=2"}
+{"id":"history/received Carol inside, A=3, B=1, C=2"}
+{"id":"history/received Carol end, A=3, B=1, C=2"}
+{"id":"history/received Carol delete, A=3, B=1, C=2"}
+{"id":"history/received Carol format, A=3, B=1, C=2","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/original Carol prefix, A=3, B=2, C=1"}
+{"id":"history/original Carol seam, A=3, B=2, C=1"}
+{"id":"history/original Carol inside, A=3, B=2, C=1"}
+{"id":"history/original Carol end, A=3, B=2, C=1"}
+{"id":"history/original Carol delete, A=3, B=2, C=1"}
+{"id":"history/original Carol format, A=3, B=2, C=1","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"history/received Carol prefix, A=3, B=2, C=1"}
+{"id":"history/received Carol seam, A=3, B=2, C=1"}
+{"id":"history/received Carol inside, A=3, B=2, C=1"}
+{"id":"history/received Carol end, A=3, B=2, C=1"}
+{"id":"history/received Carol delete, A=3, B=2, C=1"}
+{"id":"history/received Carol format, A=3, B=2, C=1","failure":{"checkpoint":"join undo","expected":["A","XY"],"actual":["A","XY"],"format":{"expected":"X","actual":""},"readers":["Alice","Bob","Carol","fresh","DOCX"],"issue":"PB-26","kind":"formatting"}}
+{"id":"partial/restore the joined break/empty left, A=1, B=2","failure":{"issue":"PB-05","checkpoint":"undone","readers":["Alice","Bob","fresh","DOCX"],"kind":"paragraph boundary","expected":{"received":["B"],"joined":["","B"],"undone":["","B"],"redone":["","B"]},"actual":{"received":["B"],"joined":["","B"],"undone":["","B",""],"redone":["","B"]}}}
+{"id":"partial/restore the joined break/empty left, A=2, B=1","failure":{"issue":"PB-05","checkpoint":"undone","readers":["Alice","Bob","fresh","DOCX"],"kind":"paragraph boundary","expected":{"received":["B"],"joined":["","B"],"undone":["","B"],"redone":["","B"]},"actual":{"received":["B"],"joined":["","B"],"undone":["","B",""],"redone":["","B"]}}}
+{"id":"partial/restore the joined break/empty right, A=1, B=2","failure":{"issue":"PB-05","checkpoint":"undone","readers":["Alice","Bob","fresh","DOCX"],"kind":"paragraph boundary","expected":{"received":["A"],"joined":["A",""],"undone":["A",""],"redone":["A",""]},"actual":{"received":["A"],"joined":["A",""],"undone":["A","",""],"redone":["A",""]}}}
+{"id":"partial/restore the joined break/empty right, A=2, B=1","failure":{"issue":"PB-05","checkpoint":"undone","readers":["Alice","Bob","fresh","DOCX"],"kind":"paragraph boundary","expected":{"received":["A"],"joined":["A",""],"undone":["A",""],"redone":["A",""]},"actual":{"received":["A"],"joined":["A",""],"undone":["A","",""],"redone":["A",""]}}}
+{"id":"partial/restore the joined break/both empty, A=1, B=2","failure":{"issue":"PB-05","checkpoint":"undone","readers":["Alice","Bob","fresh","DOCX"],"kind":"paragraph boundary","expected":{"received":[""],"joined":["",""],"undone":["",""],"redone":["",""]},"actual":{"received":[""],"joined":["",""],"undone":["","",""],"redone":["",""]}}}
+{"id":"partial/restore the joined break/both empty, A=2, B=1","failure":{"issue":"PB-05","checkpoint":"undone","readers":["Alice","Bob","fresh","DOCX"],"kind":"paragraph boundary","expected":{"received":[""],"joined":["",""],"undone":["",""],"redone":["",""]},"actual":{"received":[""],"joined":["",""],"undone":["","",""],"redone":["",""]}}}

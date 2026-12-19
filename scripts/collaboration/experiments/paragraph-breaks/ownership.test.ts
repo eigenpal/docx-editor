@@ -1,12 +1,12 @@
 // Restoring the break of an empty paragraph after someone edited the joined text.
-// The candidate editor keeps the visible, edited text on the left. It returns an
+// The staged repair keeps the visible, edited text on the left. It returns an
 // unseen insertion to the right. Neither a count nor one caret position identifies
-// which characters the editor saw. This experiment handles one break and ASCII.
+// which characters the editor saw. The initial probes test this rejected alternative.
 import { expect, test } from 'bun:test';
 import assert from 'node:assert/strict';
 import * as Y from 'yjs';
 import { histories, restoredOrders } from './history.ts';
-import { checkObservedText } from './observed-text.ts';
+import { checkRetainedHistory } from './history-model.ts';
 import { seed, Writer } from './sequence.ts';
 
 function characters(text: Y.Text) {
@@ -63,7 +63,7 @@ for (const alice of [1, 2, 3])
     for (const timing of ['before', 'after'])
       for (const redo of [false, true]) {
         const label = `${timing} undo, author redo ${redo}, A=${alice}, B=${bob}, C=${carol}`;
-        test(`unseen typing ${label}`, () => {
+        test(`alternative that keeps text on the left, unseen typing ${label}`, () => {
           const bytes = seed(['A', '']);
           const a = new Writer(alice, bytes, 'retain');
           const b = new Writer(bob, bytes, 'retain');
@@ -121,23 +121,25 @@ for (const alice of [1, 2, 3])
 
 for (const scenario of histories()) {
   test('logical identities, ' + scenario.name, async () => {
-    expect(await checkObservedText(scenario)).toBeNull();
+    expect(await checkRetainedHistory(scenario)).toBeNull();
   });
 }
 
-test('a concurrent tie uses the same order before and after the join undo', async () => {
+test('a concurrent tie keeps its order when Z arrives before or after undo', async () => {
   const choices = new Map<string, string[]>();
   for (const scenario of histories()) {
-    if (scenario.kind !== 'restoration' || scenario.action !== 'undo both') continue;
-    const key = [scenario.alice, scenario.bob, scenario.carol].join('/');
+    if (scenario.kind !== 'restoration') continue;
+    const key = [scenario.action, scenario.alice, scenario.bob, scenario.carol].join('/');
     const orders = choices.get(key) ?? [];
-    expect(await checkObservedText(scenario, (order) => orders.push(order))).toBeNull();
+    expect(await checkRetainedHistory(scenario, (order) => orders.push(order))).toBeNull();
     choices.set(key, orders);
   }
-  expect(choices.size).toBe(6);
-  for (const orders of choices.values()) {
+  expect(choices.size).toBe(18);
+  for (const [key, orders] of choices) {
     expect(orders).toHaveLength(2);
-    expect(restoredOrders.some((choice) => choice === orders[0])).toBe(true);
+    expect(
+      restoredOrders(!key.startsWith('undo both')).some((choice) => choice === orders[0])
+    ).toBe(true);
     expect(orders[0]).toBe(orders[1]!);
   }
 });

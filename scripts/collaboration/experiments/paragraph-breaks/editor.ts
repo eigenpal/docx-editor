@@ -70,7 +70,10 @@ function apply(editor: DocxEditorInstance, action: Edit) {
   const surface = editor.surface!;
   const paragraphId = surface.session.paragraphIds()[action[1]]!;
   assert(paragraphId);
-  const position = { paragraphId, offset: action[0] === 'join' ? 0 : action[2] };
+  const position = {
+    paragraphId,
+    offset: action[0] === 'join' ? 0 : action[2],
+  };
   surface.setSelection({ anchor: position, head: position });
   if (action[0] === 'type') assert(editor.exec({ type: 'insertText', text: action[3] }).ok);
   else if (action[0] === 'split') assert(editor.exec({ type: 'splitParagraph' }).ok);
@@ -215,7 +218,9 @@ export async function checkEditorHistory(scenario: HistoryCase) {
     { offlineEditing: true },
     { alice, bob, carol }
   );
-  const pair = await harness.pair(zipDocument('<w:p><w:r><w:t>A</w:t></w:r></w:p><w:p/>'));
+  const pair = await harness.pair(
+    zipDocument(documentBody(['A', scenario.source === 'original' ? 'XY' : '']))
+  );
   pair.pause();
   const author = (peer: Peer, name: string) => {
     const mounted = mount(peer, name);
@@ -271,11 +276,12 @@ export async function checkEditorHistory(scenario: HistoryCase) {
         Y.applyUpdate(to.peer.ydoc, Y.encodeStateAsUpdate(from.peer.ydoc), 'relay');
         to.peer.room.session.flushPendingJournals();
       },
-      async (readers, bold) => {
+      async (readers) => {
         const first = readers[0]!;
         const fresh = mount(await harness.joinDetached(first.peer, 'fresh'), 'Fresh');
         try {
           const paragraphs = lines(first.editor);
+          const bold = boldText(first.editor.surface!.session.currentPackage());
           const fingerprint = await saved(first.editor, paragraphs, bold);
           for (const reader of [...readers.slice(1), fresh]) {
             assert.deepEqual(lines(reader.editor), paragraphs, 'Readers differ');
@@ -285,7 +291,7 @@ export async function checkEditorHistory(scenario: HistoryCase) {
               'Saved content differs'
             );
           }
-          return paragraphs;
+          return { paragraphs, bold };
         } finally {
           fresh.close();
         }

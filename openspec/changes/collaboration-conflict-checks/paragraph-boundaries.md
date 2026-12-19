@@ -2,7 +2,7 @@
 
 The [production plan](../collaboration-paragraph-boundaries/proposal.md) uses these results. Its [first task](../collaboration-paragraph-boundaries/tasks.md#1-reproduce-the-remaining-failure) targets joins where both paragraphs contain text.
 
-**Recommendation.** Keep Yjs, the document store, and the public API. Put each paragraph join under one placement rule. Record the intended operation, the break, and which text each edit observed. Start with a narrow change that keeps the room structure. Compare its results and cost with a different representation before making another format change.
+**Recommendation.** Keep Yjs, the document store, and the public API. Put each paragraph join under one placement rule. Record the intended operation, the break, and the original side of each edit. Start with a narrow change that keeps the room structure. Compare its results and cost with a different representation before making another format change.
 
 **Alternative under test.** Use one ordered sequence of text and paragraph breaks within each editable container. A join changes the visibility of one break. A split restores one hidden break or inserts a distinct break. Neither operation needs to copy the text on its right.
 
@@ -39,7 +39,7 @@ Share placement of the text. Keep the store's property rules for each command. [
 
 ## What we measured
 
-The editor baseline uses main at `8c51a84231`. The repair column records the separate [staged repair](https://github.com/eigenpal/docx-editor/pull/2958). The tests require no checkout of that branch. The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/known-failures.jsonl) records 244 schedules. Seven match the requirement on main. The other 237 reproduce known failures. Many stop at the same prerequisite. A passing baseline check verifies the recorded outcomes, including the failures.
+The editor baseline uses main at `8c51a84231`. The repair column records the separate [staged repair](https://github.com/eigenpal/docx-editor/pull/2958). The tests require no checkout of that branch. The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/known-failures.jsonl) records 322 schedules. On main, 67 match the requirement and 255 reproduce known failures. Many stop at the same prerequisite. A passing baseline check verifies the recorded outcomes, including the failures.
 
 The [replay](../../../scripts/collaboration/experiments/paragraph-breaks/compare.ts) uses 33 short synthetic cases and both orders of client IDs. Twenty-four cases reorder four joins across three empty paragraphs. The other nine cover distinct operations, including deliberate deletion, a split, and duplicate typing. These cases target known faults. They do not measure their frequency in real documents.
 
@@ -52,7 +52,7 @@ Each case requires the specified text and paragraph order after delivery, undo, 
 | Plain text with break deletion | 64 of 66 | One undo restores a break that another participant also removed. |
 | Plain text with retained breaks | 66 of 66 | The original characters stay in place through joins and undo. |
 
-The [sequence experiment](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.ts) uses real Yjs updates and local undo. It handles plain text only. It has no DOCX reader, formatting, tracked changes, or selection handling. A separate [test](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.test.ts) checks normal, reversed and duplicated, and merged deliveries. It covers six client orders for three writers and both first recipients of the offline update. It also checks four equal characters by identity.
+The [sequence experiment](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.ts) uses real Yjs updates and local undo. The pair fixtures use plain text. The model has no DOCX reader, tracked changes, or selection handling. A separate [test](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.test.ts) checks normal, reversed and duplicated, and merged deliveries. It covers six client orders for three writers and both first recipients of the offline update. It also checks four equal characters by identity.
 
 ### Copying the right paragraph changes the update size
 
@@ -73,53 +73,62 @@ Two runs with fixed client IDs gave the same sizes. The editor includes document
 
 ### A retained break alone changes undo
 
-Start with `[A][][D]`. Alice types XY offline. Bob removes the first break. Alice reconnects and edits the received paragraph to read `[AX!Y][D]`. Bob undoes the join.
+Start with `[A][][D]`. Alice types XY offline. Bob removes the first break. Alice reconnects and edits the joined paragraph to read `[AX!Y][D]`. Bob undoes his join.
 
-- The repaired editor keeps Alice's edit in place and shows `[AX!Y][][D]`.
-- The retained break alone returns to its original position and shows `[A][X!Y][D]`.
+- The staged repair keeps the edited text on the left and shows `[AX!Y][][D]`.
+- The retained break restores the original sides and shows `[A][X!Y][D]`.
 
-Both preserve every character. PB-07 requires an insertion inside XY to keep that observed span together. Main loses XY before the edit. The proposal therefore specifies the required result independently.
+Both preserve every character. The [proposed undo rule](../collaboration-paragraph-boundaries/design.md#which-edits-keep-text-after-undo) selects the second outcome. It keeps X!Y together on the same side regardless of delivery. Main loses XY before the edit when Bob joins an empty paragraph.
 
 ### Which edits affect ownership
 
-Start with `[A][]`. Alice types XY while Bob joins. Carol receives `[AXY]` and edits it. Bob receives her edit and undoes the join. The [ownership rule](../collaboration-paragraph-boundaries/design.md#which-edits-keep-text-after-undo) distinguishes a continuation from an edit elsewhere.
+Start with `[A][]`. Alice types XY while Bob joins. Carol receives `[AXY]` and edits it. Bob receives her edit and undoes the join. Compare this with an original `[A][XY]` and an update that gives Bob XY before joining. In all three cases Carol sees the same text.
 
-| Carol's edit             | Proposed result after undo | Staged repair after undo |
-| ------------------------ | -------------------------- | ------------------------ |
-| Insert q before A        | `[qA][XY]`                 | `[qAXY][]`               |
-| Insert q between A and X | `[Aq][XY]`                 | `[AqXY][]`               |
-| Insert q between X and Y | `[AXqY][]`                 | `[AXqY][]`               |
-| Insert q after Y         | `[AXYq][]`                 | `[AXYq][]`               |
-| Delete X                 | `[A][Y]`                   | `[AY][]`                 |
-| Make X bold              | `[A][XY]` with bold X      | `[AXY][]` with bold X    |
+| Carol's edit | Proposed result after undo | Staged repair with XY arriving late | Both versions with XY visible before joining |
+| --- | --- | --- | --- |
+| Insert q before A | `[qA][XY]` | `[qAXY][]` | `[qA][XY]` |
+| Insert q between A and X | `[Aq][XY]` | `[AqXY][]` | `[Aq][XY]` |
+| Insert q between X and Y | `[A][XqY]` | `[AXqY][]` | `[A][XqY]` |
+| Insert q after Y | `[A][XYq]` | `[AXYq][]` | `[A][XYq]` |
+| Delete X | `[A][Y]` | `[AY][]` | `[A][Y]` |
+| Make X bold | `[A][XY]` with bold X | `[AXY][]` with bold X | `[A][XY]` without bold |
 
-These six edits use all six client orders. The staged repair matches 12 of these 36 schedules. The model matches all 36. Main loses XY before Carol edits in every case. The staged repair keeps all received text after any of these edits. The proposed rule avoids moving untouched text because someone edited another part of the paragraph. This choice needs compatibility review.
+Each row uses all six client orders. In the 36 late cases, main loses XY before Carol edits. The staged repair keeps the entire joined paragraph after any of these edits. In the 72 other cases, both editors match 60 results. The 12 formatting cases lose bold on undo and restore it on redo. Live readers, a fresh reader, and reopened documents agree on the loss. A text check alone misses it.
+
+The [retained model](../../../scripts/collaboration/experiments/paragraph-breaks/history-model.ts) matches all 108 schedules. It uses one break and a direct bold mark on X. This gives no evidence about rich styles, arbitrary ranges, bindings, or DOCX serialization in that model.
 
 ### A split can restore a hidden break
 
-Bob joins `[A][B]`. Alice receives `[AB]` and presses Enter between the letters. Bob receives `[A][B]` and undoes his join. Main and the staged repair show `[A][B][]` in both client orders. Deleting the break in the plain model gives `[A][][B]`. PB-05 requires `[A][B]` through Bob's undo and redo. The retained model restores the unique hidden break between visible characters and passes both orders. It does not resolve several hidden breaks at the same offset.
+Bob joins two paragraphs. Alice receives the result and presses Enter at the original break. Bob receives the two paragraphs and undoes his join. PB-05 requires the two original paragraphs through his undo and redo.
+
+| Start    | Main and staged repair after undo | Required result and retained model |
+| -------- | --------------------------------- | ---------------------------------- |
+| `[A][B]` | `[A][B][]`                        | `[A][B]`                           |
+| `[A][]`  | `[A][][]`                         | `[A][]`                            |
+| `[][B]`  | `[][B][]`                         | `[][B]`                            |
+| `[][]`   | `[][][]`                          | `[][]`                             |
+
+Both client orders give the same result. The model restores one unique hidden break, including at a paragraph edge. It does not resolve several hidden breaks at the same offset.
 
 ### One saved position cannot identify the observed text
 
-Carol types Z in the same empty paragraph offline. Alice cannot see Z when she edits XY. After Bob's undo, the repaired editor keeps X!Y with A and returns Z to its original paragraph. We verified this in two editors and a late reader. All six client orders passed with Carol reconnecting before or after undo.
+We also tested the alternative that keeps edited text on the left. Carol types Z in the same empty paragraph offline. Alice cannot see Z when she edits XY. The staged repair keeps X!Y with A and returns Z to its original paragraph. A single cut after Y cannot identify this assignment when Z sorts before X.
 
-The [ownership experiment](../../../scripts/collaboration/experiments/paragraph-breaks/ownership.test.ts) tests two representations of Alice's observation in isolation. It omits the unaffected paragraph D. A relative position after Y gives the expected split in six of twelve schedules. In the other six, Z sorts before X. A single cut then gives `[AZX!Y][]`. It cannot produce `[AX!Y][Z]` without changing the order.
-
-The set of observed Yjs item IDs works in all twelve schedules for one edit. It fails in all twelve after Alice undoes and redoes ! before Bob undoes his join. Redo creates a different item ID. The stored set puts ! on the wrong side, even when every reader agrees.
+The [comparison](../../../scripts/collaboration/experiments/paragraph-breaks/ownership.test.ts) tests two representations of this alternative in isolation. A relative position after Y gives the staged split in six of twelve schedules. The other six give `[AZX!Y][]`. Observed Yjs item IDs work in all twelve for one edit. They fail in all twelve after Alice undoes and redoes ! because redo changes its physical identity. Keeping the original sides avoids recording a separate set of observed identities for each edit.
 
 ### Test logical identity across restoration
 
-The [history replay](../../../scripts/collaboration/experiments/paragraph-breaks/history.ts) runs three histories with both delivery orders and all six client orders. Each includes edits on both sides after restoring the break. The [text model](../../../scripts/collaboration/experiments/paragraph-breaks/observed-text.ts) assigns each letter an identity that survives redo. Each edit records the visible letters it keeps. Undo withdraws only that edit's observation.
+The [history replay](../../../scripts/collaboration/experiments/paragraph-breaks/history.ts) also runs three author histories with both delivery orders and all six client orders. Each includes edits on both sides after restoring the break. Carol types Z in the original right paragraph without seeing Alice's XY.
 
-| Alice's action before Bob undoes his join | Required text after Bob's undo |
-| --- | --- |
-| Undo and redo ! | `[AX!Y][Z]` |
-| Insert ? after ! and undo ? | `[AX!Y][Z]` |
-| Undo both ? and ! | `[A][XYZ]` or `[A][ZXY]`, according to the original concurrent insert order |
+| Alice's action before Bob undoes his join | Required text after Bob's undo | Staged repair    |
+| ----------------------------------------- | ------------------------------ | ---------------- |
+| Undo and redo !                           | `[A][X!YZ]` or `[A][ZX!Y]`     | `[AX!Y][Z]`      |
+| Insert ? after ! and undo ?               | `[A][X!YZ]` or `[A][ZX!Y]`     | `[AX!Y][Z]`      |
+| Undo both ? and !                         | `[A][XYZ]` or `[A][ZXY]`       | Same as required |
 
-The model and the staged repair both matched all 36 schedules. The editor used real sessions, fresh readers, and saved and reopened DOCX. At `8c51a84231` the editor lost XY at the first join in every schedule. These histories share that first step. They do not represent 36 distinct losses.
+For each set of identities, the order must stay the same across deliveries. The model matches all 36 schedules. The repair matches 12. On main the first join loses XY in all 36. These histories share that prerequisite. They do not represent 36 distinct losses.
 
-The model uses a Yjs array with one record per letter and full reads for a single break. It provides a reference result. It cannot meet the editor's cost requirements at document scale. First test the [existing logical identities](../../../packages/pro/src/collaboration/document/paragraph-text-identity.ts) and explicit join records. Measure compact spans, retention through repeated edits, and invalidation on undo. Include formatting, subsequent joins, and mixed content before selecting a production design.
+The [sequence model](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.ts) uses Yjs text, embedded breaks, and separate join contributions. The model scans the sequence. Measure indexed reads, retention, invalidation, and rich content before selecting a production design.
 
 ### Check the first delivery separately
 
@@ -135,7 +144,7 @@ Check delivery between joins, too. Start with `[A][][][D]`. Alice types XY in th
 
 Check the visible text before deleting another break. Start with `[A][][][]`. Alice types 1 after A and 2 in the third paragraph. Bob removes two breaks. After receiving Alice's edits, he sees `[A12][]`. Removing the last break must give `[A12]`. Moving only one of the two earlier boundaries can change 12 to 21. The repair keeps those boundaries together. Another variant delays X in the second paragraph and Z in the fourth. It must give `[A1X2Z]`.
 
-The pilot runs 50 cases with Alice sending first in both client orders. It checks Bob's view before the next command. A wrong view stops that replay. At `8c51a84231`, the first difference occurred at the initial delivery in 48 schedules. Another 52 first differed after reconnect. The staged repair and the retained-break model matched all 100. The deletion model matched 98. Its two differences only changed the order of x and ! for fixed IDs. Neither lost a character. The two PB-05 schedules deliver Bob's edit first. Together these groups give 102 partial delivery schedules.
+The pilot runs 50 cases with Alice sending first in both client orders. It checks Bob's view before the next command. A wrong view stops that replay. At `8c51a84231`, the first difference occurred at the initial delivery in 48 schedules. Another 52 first differed after reconnect. The staged repair and the retained-break model matched all 100. The deletion model matched 98. Its two differences only changed the order of x and ! for fixed IDs. Neither lost a character. The eight PB-05 schedules deliver Bob's edit first. Together these groups give 108 partial delivery schedules.
 
 These cases check the editor's visible text at first delivery. After reconnect, undo, and redo, they also check a fresh reader and reopened DOCX. The model tests repeat the schedules with reversed and duplicated, normal, and merged deliveries. The model does not serialize DOCX.
 

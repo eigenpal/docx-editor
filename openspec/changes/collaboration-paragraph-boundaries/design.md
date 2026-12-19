@@ -14,11 +14,11 @@ Run the same commands in separate, disposable rooms. Never let two experimental 
 2. **Retained breaks.** Compare an ordered sequence of text, inline references, and break identities within one editable container. Keep both text spans in place. Each join names a break and a distinct operation. Undo withdraws only that operation. A break remains visible when no effective join hides it. Apply the split rule below.
 3. **Choose using evidence.** Prefer compatible writes when they meet all requirements. If a released reader cannot represent a required outcome, record the smallest failing history and both readers' results. Evaluate a change to the reader separately from a change to storage. If neither candidate passes, retain the existing format and keep the failing test.
 
-The [plain text experiment](../collaboration-conflict-checks/paragraph-boundaries.md) establishes feasibility for selected cases. It scans the sequence and omits rich document content. It cannot serve as the production reader. A retained break alone also restores previously edited text to the wrong paragraph on undo.
+The [plain text experiment](../collaboration-conflict-checks/paragraph-boundaries.md) establishes feasibility for selected cases. It scans the sequence and omits rich document content. It cannot serve as the production reader. The retained model tests the proposed undo rule against edits made before and after delivery.
 
 ### First compatibility trial
 
-Can the writer prevent a released reader from ordering copied X before a concurrent 9? Use PB-01 with original and recently received text. Pin the released packages from the release catalog. Run both client ID orders and each delivery order. Keep the commands identical. Compare both readers on each room and reopen their exports.
+Can a writer keep copied X after a concurrent 9 on released readers? Use PB-01 with original and recently received text. Pin the released packages from the release catalog. Run both client ID orders and each delivery order. Keep the commands identical. Compare both readers on each room and reopen their exports.
 
 | Join writer | Typist    | Required compatible result                                          |
 | ----------- | --------- | ------------------------------------------------------------------- |
@@ -47,28 +47,28 @@ Capture these facts in the existing transaction and [primitive journal](../../..
 1. Give original breaks deterministic identities within the room generation. Give inserted breaks unique operation identities. Preserve those identities across moves and redo. Distinguish adjacent empty paragraphs without consulting nearby text.
 2. Resolve a delayed insertion from the writer's logical neighbors and side of the break. An insert after `0` on the left precedes an insert in the original right paragraph. Use the existing concurrent insertion order only for edits at the same logical gap. Preserve the original position when an adjacent character disappears.
 3. At a hidden break, keep the side of a caret that predates the join. A later edit uses the visible neighbors and the command's selection direction. Record the resolved position once. A receiving editor must not derive it from its own caret.
-4. Record the spans that a qualifying insertion continues, as defined below. Store compact ranges of logical identities per edit. Split ranges at unseen identities. A pair of visible offsets cannot describe gaps in an author's knowledge. Reuse an observation across redo. Undo withdraws only that edit's observation.
+4. Preserve the original side of each span and its continuations. Apply deletion and explicit moves by logical identity. A join alone never transfers permanent ownership. Do not copy a paragraph merely because an author formats it.
 5. Produce one ordered set of visible spans, their paragraph owners, and mappings in both directions. Each visible text identity has one owner. A removed identity has an explicit reason. Missing or contradictory ownership must stop publication and report a recoverable error.
-
-For example, Alice types XY in the right paragraph. Bob joins it into A. Alice sees AXY and inserts ! between X and Y. Carol's Z remains offline. Bob's undo must yield `[AX!Y][Z]` after delivery. Alice's edit keeps the observed text with A. A single offset cannot express this result when Z sorts before X. A raw Yjs item ID also fails when Alice undoes and redoes !. See the [three-participant histories](../collaboration-conflict-checks/paragraph-boundaries.md#test-logical-identity-across-restoration).
 
 ### Which edits keep text after undo
 
-Use this proposed rule for PB-07 through PB-12. For each hidden break, identify the visible right-hand span that the insertion continues. A span contains adjacent visible identities from the same source paragraph and continuations of that text. Formatting boundaries do not split it. Stop at a different source or structural boundary. Include only identities visible to the author at insertion time. Record the span and the insertion independently for each such edit.
+Undo restores the break. It leaves concurrent work intact on the side where it belongs. Use the same rule for original text, text received before the join, and text received afterwards. Only an explicit move can change that ownership. An insertion inside a span or immediately after its last character continues that span. A deletion consumes only the selected identities. A format change follows its targets. A replacement applies the deletion rule first, then the insertion rule at the resolved gap.
 
-Typing inside that span or immediately after its last character continues it. Typing before its first character with left affinity does not. A fresh collapsed caret at the seam defaults to the left. A caret from before the join keeps its original side. A deletion consumes only the selected identities. A format change follows its targets. Neither claims surviving text. A replacement applies the deletion rule first, then the insertion rule at the resolved gap.
+At the exact gap between the sides, respect the side of a caret placed before the join. A fresh collapsed caret there defaults to the left. Record the author's resolved side in the operation. For `[A][XY]` joined as `[AXY]`, typing q after A leaves `[Aq][XY]` on undo. Typing after X leaves `[A][XqY]`. In both cases the later edit remains next to its original neighbor.
 
-For `[A][XY]` joined as `[AXY]`, typing q after A must leave `[Aq][XY]` on undo. Typing after X instead leaves `[AXqY][]`. This intentionally differs from the staged repair for prefix edits, deletion, and formatting. See the [recorded outcomes](../collaboration-conflict-checks/paragraph-boundaries.md#which-edits-affect-ownership). Require a compatibility decision before implementation.
+Alice inserts ! between X and Y. Carol's Z remains offline. Bob's undo restores `[A][X!YZ]` or `[A][ZX!Y]` in the original concurrent order. Alice can undo and redo ! without changing its side. See the [three-participant histories](../collaboration-conflict-checks/paragraph-boundaries.md#test-logical-identity-across-restoration).
+
+We also tested keeping received text on the left after any edit or only after an edit inside that text. Both approaches give different results for the same visible edit depending on delivery. They also need a record of what each edit observed. The proposed rule avoids that dependency. The [staged repair](../collaboration-conflict-checks/paragraph-boundaries.md#which-edits-affect-ownership) uses different undo behavior. Resolve the [format decision](#before-the-next-format-batch) before adopting either behavior.
 
 ### Restoring a break
 
-When exactly one hidden break separates the selected logical neighbors, a split restores that break. Record the observed join contributions suppressed by this split. Undo withdraws only the split's suppression. Redo restores the same suppression. A later distinct join can still hide that break. Two independent joins still need two withdrawals unless an explicit split overrides them.
+Restore a unique hidden break at the selected gap. The start and end of a paragraph also identify gaps. For `[A][]` joined as `[A]`, Enter after A restores `[A][]`. For `[][B]`, Enter before B restores `[][B]`. Enter in the result of joining `[][]` restores two empty paragraphs. Record the observed join contributions suppressed by this split. Undo withdraws only the split's suppression. Redo restores the same suppression. A later distinct join can still hide that break. Two independent joins still need two withdrawals unless an explicit split overrides them.
 
 For PB-05, Alice splits `[AB]` at the original break. Bob's undo and redo must both leave `[A][B]`. Alice's later undo can then expose Bob's join. A second Enter at a visible break creates a distinct empty paragraph. Several hidden breaks at one visible offset require the recorded logical position and side. Never merge them by visible offset alone.
 
 ### Concurrent ties
 
-Only insertions at the same logical gap can use a tie rule. The two permitted prefixes are `Ax!` and `A!x`. PB-09 permits `XYZ` and `ZXY`. Require one consistent choice for the same identities across all deliveries, undo, redo, and readers. A compatible change must keep the released order. A different format can define another deterministic order. PB-01 places text on distinct sides and permits only one result from a candidate join.
+Only insertions at the same logical gap can use a tie rule. The two permitted prefixes are `Ax!` and `A!x`. PB-09 permits `XYZ` and `ZXY`. PB-07 and PB-08 permit `X!YZ` and `ZX!Y`. Require one consistent choice for the same identities across all deliveries, undo, redo, and readers. A compatible change must keep the released order. A different format can define another deterministic order. PB-01 places text on distinct sides and permits only one result from a candidate join.
 
 ## Keep document semantics separate
 
@@ -112,3 +112,11 @@ Validate identities, bounds, ancestry, and references before using shared data. 
 Retain identities while offline updates or undo can still reference them. Retire history only at a coordinated [generation change](../../../packages/pro/src/collaboration/room-generation.ts). Refuse stale generations before applying updates. Provide recovery for unsent edits. Test backup, interrupted migration, and recovery after edits in the new generation. Never restore an old snapshot over newer accepted edits.
 
 Follow the [compatibility policy](../../../docs/architecture/collaboration-compatibility.md). A released writer's existing error alone does not require migration. Different meanings for the same shared state require a format decision and coordinated upgrade. Batch incompatible changes on `collaboration-format-next` under the normal 30-day policy. Keep one writer format per room generation. Retire obsolete placement rules only after all supported paths pass. Keep the earlier reader available for recovery. A prior export cannot restore text it omitted.
+
+## Before the next format batch
+
+[PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) proposes repair version 7 in format `1.6.7.2`. Its undo rule can keep the entire edited paragraph on the left. PB-07, PB-08, and PB-10 through PB-12 return edits with the original right span. Decide this behavior before the repair enters `collaboration-format-next`.
+
+Prefer implementing the agreed undo behavior in the same unpublished format batch. Update the decision record, tests, and migration guide together. If the batch keeps the staged behavior, record each remaining difference under the [exception procedure](../collaboration-conflict-checks/design.md#review-a-changed-failure). Include the intended outcome and reviewer approval in that PR. An exception permits a documented gap in the pilot. It never grants compatibility or release approval.
+
+Once a format ships, treat any change to how readers interpret the same state as incompatible. Do not silently change the meaning of repair version 7. Use the next eligible batch if another migration becomes necessary.

@@ -121,9 +121,9 @@ export class Writer {
       if (edit[0] === 'type') this.text.insert(index, edit[3]);
       else if (edit[0] === 'split') {
         const key = this.id + '/' + ++this.serial;
-        // A single hidden break between visible characters identifies this gap.
+        // A single hidden break also identifies a gap at the paragraph edge.
         // Cancel only the joins seen here. A later join can still hide it.
-        const boundary = offset > 0 && offset < p.content.length && p.hidden.get(offset);
+        const boundary = p.hidden.get(offset);
         if (boundary) {
           this.restored.set(
             key,
@@ -135,6 +135,21 @@ export class Writer {
         this.text.delete(index - 1, 1);
       }
     }, this.id);
+  }
+
+  bold(row: number, offset: number) {
+    const index = this.read()[row]?.positions[offset];
+    assert(index !== undefined);
+    this.history.stopCapturing();
+    this.doc.transact(() => this.text.format(index, 1, { bold: true }), this.id);
+  }
+
+  boldText() {
+    let bold = '';
+    for (const { insert, attributes } of this.text.toDelta()) {
+      if (typeof insert === 'string' && attributes?.bold) bold += insert;
+    }
+    return bold;
   }
 
   undo() {

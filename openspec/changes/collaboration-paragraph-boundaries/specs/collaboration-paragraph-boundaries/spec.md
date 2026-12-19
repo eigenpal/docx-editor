@@ -39,10 +39,11 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **WHEN** Alice splits between A and B and Bob receives `[A][B]`
 - **THEN** Bob's undo and redo both leave `[A][B]`
 - **AND** Alice's undo after Bob's redo restores `[AB]` and her redo restores `[A][B]`
+- **AND** the same sequence with `[A][]`, `[][B]`, or `[][]` restores exactly the original two paragraphs
 
 ### Requirement: Restore only the effect of the selected operation
 
-The collaboration layer SHALL distinguish each participant's contribution to a join. An insertion continuing a visible right-hand span in the joined paragraph SHALL keep that span and the insertion with the survivor. An edit before that span, deletion alone, or formatting alone SHALL NOT move the surviving text. Unseen insertions SHALL retain their original side. Undo withdraws only the selected contribution. Redo SHALL preserve logical identities across changes of physical storage identity.
+Undo SHALL withdraw only the selected participant's contribution. Restoring a break SHALL return each span to its original side with subsequent edits and formatting intact. The result SHALL be independent of whether the join writer saw the span before joining. Explicit moves and deletions still apply. Redo SHALL preserve logical identities across changes of physical storage identity.
 
 #### Scenario: PB-06 Two participants remove the same break
 
@@ -56,16 +57,16 @@ The collaboration layer SHALL distinguish each participant's contribution to a j
 - **GIVEN** Alice types XY in the empty paragraph of `[A][]` and Bob joins it into A
 - **AND** Alice sees AXY, inserts ! between X and Y, then undoes and redoes !
 - **WHEN** Bob undoes his join and Carol delivers an unseen Z from the original right paragraph
-- **THEN** either delivery order produces `[AX!Y][Z]`
+- **THEN** both delivery orders produce `[A][X!YZ]` or `[A][ZX!Y]` with the same ordering for fixed identities
 - **AND** subsequent typing on either side stays in the selected paragraph
 
-#### Scenario: PB-08 Undo removes one observation
+#### Scenario: PB-08 An author withdraws the second edit
 
 - **GIVEN** Alice edits `[AXY]` to `[AX!Y]` and then `[AX!?Y]` while Carol's Z remains unseen
 - **WHEN** Alice undoes only `?` before Bob restores the break after A
-- **THEN** the result after delivery is `[AX!Y][Z]`
+- **THEN** the result after delivery is `[A][X!YZ]` or `[A][ZX!Y]` according to the original concurrent order
 
-#### Scenario: PB-09 Undo removes both observations
+#### Scenario: PB-09 An author withdraws both edits
 
 - **GIVEN** Alice edits the joined XY in `[AXY]` twice while Carol's Z remains unseen
 - **WHEN** Alice undoes both edits before Bob restores the break after A
@@ -73,24 +74,33 @@ The collaboration layer SHALL distinguish each participant's contribution to a j
 
 #### Scenario: PB-10 A third author edits before the right span
 
-- **GIVEN** Alice types XY in the empty paragraph of `[A][]`, Bob joins, and Carol receives `[AXY]`
+- **GIVEN** Bob joins `[A][]` before receiving Alice's XY in the empty paragraph and Carol receives `[AXY]`
 - **WHEN** Carol types q before A or between A and X with left affinity and Bob receives her edit
 - **THEN** Bob's undo yields `[qA][XY]` or `[Aq][XY]` respectively
 - **AND** Bob's redo yields `[qAXY]` or `[AqXY]` respectively
 
 #### Scenario: PB-11 A third author continues the right span
 
-- **GIVEN** Carol receives `[AXY]` after Bob joins Alice's `[A][XY]`
+- **GIVEN** Bob joins `[A][]` before receiving Alice's XY in the empty paragraph and Carol receives `[AXY]`
 - **WHEN** Carol types q between X and Y or after Y and Bob receives her edit
-- **THEN** Bob's undo yields `[AXqY][]` or `[AXYq][]` respectively
+- **THEN** Bob's undo yields `[A][XqY]` or `[A][XYq]` respectively
 - **AND** Bob's redo yields `[AXqY]` or `[AXYq]` respectively
 
 #### Scenario: PB-12 A deletion or formatting change affects only X
 
-- **GIVEN** Carol receives `[AXY]` after Bob joins Alice's `[A][XY]`
+- **GIVEN** Bob joins `[A][]` before receiving Alice's XY in the empty paragraph and Carol receives `[AXY]`
 - **WHEN** Carol deletes X or makes only X bold and Bob receives her edit
 - **THEN** Bob's undo yields `[A][Y]` or `[A][XY]` with only X bold respectively
 - **AND** Bob's redo yields `[AY]` or `[AXY]` with only X bold respectively
+
+#### Scenario: PB-26 The join writer sees XY before joining
+
+- **GIVEN** Bob sees `[A][XY]` from the document or a received update before joining
+- **WHEN** Carol edits `[AXY]` and Bob receives her edit before undoing his join
+- **THEN** q before A or after A yields `[qA][XY]` or `[Aq][XY]` respectively
+- **AND** q after X or Y yields `[A][XqY]` or `[A][XYq]` respectively
+- **AND** deleting X yields `[A][Y]` and formatting only X yields `[A][XY]` with X bold
+- **AND** redo restores the joined text with Carol's change intact
 
 ### Requirement: Distinguish structural intent from content removal
 

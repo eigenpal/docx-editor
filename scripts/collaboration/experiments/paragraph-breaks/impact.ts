@@ -22,7 +22,7 @@ const inventory =
 const bodyJoin = {
   key: 'paragraph-join',
   scope:
-    'Body paragraphs. The replay covers plain text. Review and cell commands need their own checks.',
+    'Body paragraphs. The replay covers plain text and one bold mark. Review and cell commands need their own checks.',
   operations: ['joinParagraphs', 'splitParagraph', 'insertText', 'deleteText', 'rejectRevision'],
   requirements: [
     spec + 'specs/collaboration-conflict-checks/spec.md',
@@ -33,10 +33,17 @@ const bodyJoin = {
     'openspec/changes/full-document-yjs-collaboration/collaboration-budgets.md',
   ],
   owners: {
-    command: [core + 'editor/surface-input.ts', core + 'editor/cell-rectangle-clear.ts'],
+    command: [
+      core + 'editor/surface-input.ts',
+      core + 'editor/paginated-surface.ts',
+      core + 'editor/cell-rectangle-clear.ts',
+    ],
     capture: [
       core + 'store/store/tree-store.ts',
       core + 'store/store/tree-op-apply.ts',
+      core + 'store/store/tree-op-rejection.ts',
+      core + 'store/store/split-cut-package-edit.ts',
+      core + 'store/store/split-cut-tracker.ts',
       core + 'store/store/revision-paragraph-merge.ts',
       core + 'store/package/canonical-primitive-capture.ts',
       core + 'store/package/canonical-primitive-journal.ts',
@@ -44,9 +51,22 @@ const bodyJoin = {
       core + 'collaboration/primitive-journal.ts',
       core + 'collaboration/replication.ts',
       document + 'journal-split-cuts.ts',
+      document + 'projected-merges.ts',
+      document + 'split-text-recording.ts',
     ],
     writer: [document + 'journal.ts', document + 'paragraph-text-apply.ts', document + 'schema.ts'],
     placement: [
+      document + 'materialize-adoption.ts',
+      document + 'split-dedup.ts',
+      document + 'split-mark-moves.ts',
+      document + 'split-points.ts',
+      document + 'split-relisted-order.ts',
+      document + 'split-run-ranks.ts',
+      document + 'split-sibling-order.ts',
+      document + 'split-sibling-pin.ts',
+      document + 'split-sibling-run-order.ts',
+      document + 'split-text-boundaries.ts',
+      document + 'split-text-sources.ts',
       document + 'paragraph-text-identity.ts',
       document + 'paragraph-text-follow.ts',
       document + 'paragraph-text-follow-reads.ts',
@@ -57,10 +77,15 @@ const bodyJoin = {
     invalidation: [
       document + 'registry.ts',
       document + 'registry-adoption.ts',
+      document + 'registry-contested-placement.ts',
       document + 'registry-dirty-paths.ts',
       document + 'paragraph-inline-index.ts',
     ],
-    history: [document + 'tombstone-guard.ts', document + 'undo-unlisted-text.ts'],
+    history: [
+      document + 'tombstone-guard.ts',
+      document + 'undo-stranded-copies.ts',
+      document + 'undo-unlisted-text.ts',
+    ],
     fixtures: [pro + '__tests__/document-peer-support.ts', pro + '__tests__/document-support.ts'],
     readers: [
       pro + 'document-session.ts',
@@ -161,6 +186,7 @@ export function verifyRule(rule: Rule, has = isFile) {
     boundaryPlan + 'tasks.md',
     inventory,
     pilot + 'known-failures.jsonl',
+    pilot + 'history-model.ts',
     pilot + 'compare.ts',
     pilot + 'update-size.ts',
   ];
@@ -210,7 +236,9 @@ export function impact(
       // Outside this pilot we still show every check, without blocking an
       // unrelated engine edit. An unowned join dependency is a hard failure.
       const inScope =
-        /\/(?:paragraph-text-|text-join-|empty-join-|paragraph-join-|cell-rectangle-|journal-split-|registry-adoption)/.test(
+        path.startsWith(document + 'split-') ||
+        path.startsWith(core + 'store/store/split-') ||
+        /\/(?:paragraph-text-|text-join-|empty-join-|paragraph-join-|cell-rectangle-|journal-split-|registry-adoption|materialize-adoption|registry-contested-|undo-stranded-|projected-merge)/.test(
           path
         );
       (inScope ? gaps : unmapped).push(path);

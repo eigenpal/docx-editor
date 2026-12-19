@@ -5,7 +5,7 @@ This checklist tracks production work. Checked items record evidence only. The [
 ## 1. Reproduce the remaining failure
 
 - [x] 1.1 Record the [two populated examples](../collaboration-conflict-checks/paragraph-boundaries.md#test-populated-paragraphs-separately) on main and the empty-paragraph repair.
-- [x] 1.2 Record the [undo failure](../collaboration-conflict-checks/paragraph-boundaries.md#a-retained-break-alone-changes-undo) of the plain retained-break model.
+- [x] 1.2 Record the [undo difference](../collaboration-conflict-checks/paragraph-boundaries.md#a-retained-break-alone-changes-undo) of the plain retained-break model and the staged repair.
 - [ ] 1.3 Add the populated examples to the production peer tests with the fix. Include undo, redo, and further typing.
 - [ ] 1.4 Trace the original positions of 0, 9, X, and ! through capture, writes, reads, and export.
 - [ ] 1.5 Freeze the expected result at each step. Prove the tests reject shared loss, duplication, reversal, and a stale reader.
@@ -22,17 +22,18 @@ The baseline checks for changes to [recorded failures](../../../scripts/collabor
 
 ## 2. Establish the placement contract
 
+- [ ] 2.0 Resolve the [undo decision](design.md#before-the-next-format-batch) before batching the staged repair. Review each changed failure against its PB scenario.
 - [ ] 2.1 Give each captured action an explicit intent. Cover joins, splits, text deletion, cell replacement, moves, and review decisions.
 - [ ] 2.2 Capture ordered boundaries for multi-break edits before mutation. Verify atomic refusal when any step fails.
 - [ ] 2.3 Define stable position, side, and identity across empty paragraphs, moved text, deleted neighbors, and author redo.
-- [ ] 2.4 Verify the [observation rule](design.md#which-edits-keep-text-after-undo) across multiple sources, overlapping observations, and independent author history.
+- [ ] 2.4 Verify the [undo rule](design.md#which-edits-keep-text-after-undo) across multiple sources, explicit moves, and independent author history.
 - [ ] 2.5 Specify each command's paragraph survivor, properties, and revision effects independently of text placement.
 
 ## 3. Decide the representation
 
 - [ ] 3.1 Test whether a writer alone can order X after 9. Run the [writer combinations](design.md#first-compatibility-trial) against released readers.
 - [ ] 3.2 If it fails, save the first distinguishing example. Determine whether a reader change alone can solve it.
-- [ ] 3.3 Test the alternative sequence in isolated rooms with compact observed ranges, rich runs, embedded nodes, and indexed reads.
+- [ ] 3.3 Test the alternative sequence in isolated rooms with stable logical positions, rich runs, embedded nodes, and indexed reads.
 - [ ] 3.4 Compare behavior, work, retained state, and recovery on the same fixtures. Record rejected alternatives and unresolved cases.
 - [ ] 3.5 Select the least disruptive passing design. If neither passes, stop before production changes.
 - [ ] 3.6 If storage changes, revise the one-text-per-paragraph contract and relevant replication requirements before implementation.
@@ -52,7 +53,7 @@ The baseline checks for changes to [recorded failures](../../../scripts/collabor
 ## 5. Bound cost and failure
 
 - [ ] 5.1 Measure 32, 64, and 128 successive joins and reversals. Verify that unrelated edits avoid the join history.
-- [ ] 5.2 Check cold load, repeated undo, stored bytes, and changes of 1, 1,000, and 100,000 characters on either side.
+- [ ] 5.2 Measure cold load, repeated undo, and bytes. Vary each side across 1, 1,000, and 100,000 characters.
 - [ ] 5.3 Run the [existing budgets](../full-document-yjs-collaboration/collaboration-budgets.md) and browser input checks on maintained hardware.
 - [ ] 5.4 Test malformed values, missing dependencies, cycles, duplicate identities, bounded retries, and resource exhaustion.
 - [ ] 5.5 Prove that compaction retains referenced content or changes generations safely. Recover unsent edits without duplicate writes.

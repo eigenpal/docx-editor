@@ -48,7 +48,8 @@ test('a command change selects the writer and readers, history, tests, and curre
   expect(rule.diagnostics.some((s) => s.includes('--partial'))).toBe(true);
   expect(rule.populated).toEqual(['populated/original', 'populated/received']);
   expect(rule.diagnostics.some((s) => s.includes('--populated --verify-editor'))).toBe(true);
-  expect(rule.histories.length).toBe(72);
+  expect(rule.histories.length).toBe(144);
+  expect(rule.coverage.find((r) => r.id === 'PB-26')?.cases).toHaveLength(72);
 });
 
 test('both names of a rename select all cases and report an unowned destination', () => {
@@ -65,6 +66,35 @@ test('an unclassified join implementation fails the check', () => {
   expect(status).toBe(1);
   expect(result.gaps).toEqual([unknown]);
   expect(result.rule?.key).toBe('paragraph-join');
+});
+
+test('join entry points, adoption, split placement, and undo select their owners', () => {
+  const dir = 'packages/pro/src/collaboration/document/';
+  const { status, result } = run(
+    'packages/core/src/editor/paginated-surface.ts',
+    'packages/core/src/store/store/tree-op-rejection.ts',
+    ...[
+      'materialize-adoption',
+      'projected-merges',
+      'registry-contested-placement',
+      'undo-stranded-copies',
+      'split-sibling-order',
+      'split-text-recording',
+    ].map((k) => dir + k + '.ts')
+  );
+  expect(status).toBe(0);
+  expect(result.unmapped).toEqual([]);
+  expect(result.reasons.map((r) => r.role).sort()).toEqual([
+    'capture',
+    'capture',
+    'capture',
+    'command',
+    'history',
+    'invalidation',
+    'placement',
+    'placement',
+  ]);
+  expect(run(dir + 'split-unowned.ts').status).toBe(1);
 });
 
 test('unmapped engine edits list every pilot case without claiming coverage or failing', () => {

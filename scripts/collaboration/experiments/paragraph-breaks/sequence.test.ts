@@ -48,8 +48,8 @@ test('one join changes break visibility without rewriting either text span', () 
   }
 });
 
-// This is an explicit limitation, not the editor's expected undo behavior.
-test('a bare retained break restores the original split after the received text was edited', () => {
+// Undo restores the original sides and preserves edits inside the right span.
+test('undo keeps an insertion inside the text it continued', () => {
   const bytes = seed(['A', '', 'D']);
   const a = new Writer(1, bytes, 'retain');
   const b = new Writer(2, bytes, 'retain');

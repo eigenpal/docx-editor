@@ -346,15 +346,22 @@ for (const start of ['A', '']) {
 }
 
 // Bob's undo must not add another paragraph at the break Alice just restored.
-partial.push({
-  name: 'restore the joined break',
-  seed: ['A', 'B'],
-  alice: [['split', 0, 1]],
-  bob: [['join', 1]],
-  delivery: { to: 'alice', aliceSteps: 0, bobSteps: 1, received: ['AB'] },
-  joined: ['A', 'B'],
-  undone: ['A', 'B'],
-});
+for (const [label, left, right] of [
+  ['', 'A', 'B'],
+  ['/empty left', '', 'B'],
+  ['/empty right', 'A', ''],
+  ['/both empty', '', ''],
+] as const) {
+  partial.push({
+    name: 'restore the joined break' + label,
+    seed: [left, right],
+    alice: [['split', 0, left.length]],
+    bob: [['join', 1]],
+    delivery: { to: 'alice', aliceSteps: 0, bobSteps: 1, received: [left + right] },
+    joined: [left, right],
+    undone: [left, right],
+  });
+}
 
 // Controls for the separate case where both sides have text at the join.
 // The first two cases have identical visible text when Bob presses Backspace.

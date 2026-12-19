@@ -6,7 +6,7 @@ import { firstDifference, verifyBaseline } from './baseline.ts';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { editorReplay, checkEditorHistory } from './editor.ts';
 import { histories } from './history.ts';
-import { checkObservedText } from './observed-text.ts';
+import { checkRetainedHistory } from './history-model.ts';
 import {
   scenarios,
   partial,
@@ -31,14 +31,17 @@ const { values } = parseArgs({
     case: { type: 'string' },
     json: { type: 'boolean' },
     baseline: { type: 'boolean' },
+    'prune-resolved': { type: 'boolean' },
     'verify-editor': { type: 'boolean' },
   },
 });
 const match = (s: { name: string }) => values.case === undefined || s.name === values.case;
 assert(
-  !values.baseline || Object.keys(values).every((k) => k === 'baseline' || k === 'json'),
-  '--baseline requires the full editor run. Only --json can accompany it.'
+  !values.baseline ||
+    Object.keys(values).every((k) => ['baseline', 'json', 'prune-resolved'].includes(k)),
+  '--baseline requires the full editor run.'
 );
+assert(!values['prune-resolved'] || values.baseline, 'Use --prune-resolved with --baseline.');
 assert(!values.list || !values['verify-editor'], '--list does not verify the editor.');
 assert(
   [values.partial, values.history, values.populated].filter(Boolean).length <= 1,
@@ -58,7 +61,7 @@ if (values.list) {
   if (ownDom) GlobalRegistrator.register();
   try {
     if (values.baseline) {
-      const result = await verifyBaseline();
+      const result = await verifyBaseline(values['prune-resolved']);
       if (result.problems.length) process.exitCode = 1;
       if (values.json) report(JSON.stringify(result));
       else {
@@ -66,11 +69,17 @@ if (values.list) {
           `Editor — ${result.matched} matched, ${result.known.length} known failures, ${result.problems.length} unexpected results in ${result.total} schedules.`
         );
         for (const problem of result.problems) report(JSON.stringify(problem));
+        if (result.removed)
+          report(
+            'Removed',
+            result.removed,
+            'resolved failures. Review the diff and rerun --baseline.'
+          );
       }
     } else if (values.history) {
       for (const [mode, run] of [
         ['editor', checkEditorHistory],
-        ['observed', checkObservedText],
+        ['history model', checkRetainedHistory],
       ] as const) {
         const details = [];
         for (const scenario of history) {
@@ -84,7 +93,7 @@ if (values.list) {
         }
         const total = history.length;
         const passed = total - details.length;
-        if (details.length && (mode === 'observed' || values['verify-editor']))
+        if (details.length && (mode === 'history model' || values['verify-editor']))
           process.exitCode = 1;
         if (values.json) report(JSON.stringify({ mode, passed, total, details }));
         else {

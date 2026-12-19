@@ -4,9 +4,9 @@ Keep Yjs for update delivery and shared identity. Keep the tree store as the sou
 
 ## Evaluate a different text representation
 
-The [paragraph experiment](paragraph-boundaries.md) compares the editor with two models that keep text in one ordered sequence. Hiding a break by contributor preserves the original positions of text, even between two empty paragraphs. One undo cannot cancel someone else's join. The experiment also shows why the marker alone cannot replace the existing editor. An edit after joining can change where text belongs on undo.
+The [paragraph experiment](paragraph-boundaries.md) compares the editor with two models that keep text in one ordered sequence. Hiding a break by contributor preserves the original positions of text, even between two empty paragraphs. One undo cannot cancel someone else's join. The [undo comparison](paragraph-boundaries.md#which-edits-affect-ownership) shows how the staged repair differs from restoring the original sides.
 
-Use the same [cases](../../../scripts/collaboration/experiments/paragraph-breaks/cases.ts) and independent expectations for all readers. Group them by conflict family before interpreting their counts. The experiment covers plain text. The local pilot covers one conflict rule. Production readiness checks remain separate work.
+Use the same [cases](../../../scripts/collaboration/experiments/paragraph-breaks/cases.ts) and independent expectations for all readers. Group them by conflict family before interpreting their counts. The experiment covers plain text and one direct bold mark. The local pilot covers one conflict rule. Production readiness checks remain separate work.
 
 ## Why the existing checks miss cases
 
@@ -68,7 +68,7 @@ Distinguish removing a break from clearing a cell. The editor can implement both
 
 Keep capture explicit. Pass the removed paragraph, survivor, and boundary through the existing transaction and journal. Do not infer a join from missing content. Do not rely on the identity of an unrelated array. Use one placement function for a live update and a fresh read. Make its dependencies explicit so a metadata change invalidates both former and current destinations. Test its result against examples that never call this function.
 
-A break remains relevant before the first update from the right and after adoption copies the visible text. Use stable logical identities across undo and redo. Associate each observation with one edit. A single cut or a permanent flag cannot distinguish unseen typing from restored text.
+A break remains relevant before the first update from the right and after adoption copies the visible text. Use stable logical identities across undo and redo. Keep each continuation with its source. Use the same rule whether the join writer saw the text or received it later.
 
 ### Smallest useful experiment
 
@@ -90,7 +90,7 @@ Use short synthetic paragraphs. Each row gives the ordered paragraphs before and
 | `[A][][][D]` | Alice types 12 after A, y in the third paragraph, then x in the second. Bob joins twice, receives only 12 and y, and splits between the digits. | `[A1][2xy][D]` |
 | `[A][][D]` | Bob joins, sees A12xy, and splits between x and y. Alice continues 2 with 3. | `[A123x][y][D]` |
 | `[A][][][]` | Alice types 1 after A and 2 in the third paragraph. Bob joins twice, sees A12, and removes the last break. | `[A12]` |
-| `[A][]` | Alice types XY, then edits the joined text to X!Y. Carol types Z offline. Bob undoes the join after Alice restores !. | `[AX!Y][Z]` |
+| `[A][]` | Alice types XY, then edits the joined text to X!Y. Carol types Z offline. Bob undoes the join after Alice restores !. | `[A][X!YZ]` or `[A][ZX!Y]` in the original concurrent order |
 | `[A][B]` | Alice types X after B. Bob joins B into A. | `[ABX]` |
 | `[A0][X][D]` | Alice appends 9 to the first paragraph and ! to the second. Bob removes the first break. | `[A09X!][D]` |
 | `[A][][][D]` | Alice types X in the second empty paragraph offline. Bob joins it into the first, then appends D. | `[A][XD]` |
@@ -109,7 +109,19 @@ At each settled step compare editor content, canonical fingerprints, a fresh roo
 
 Use the same case IDs, limits, and pass criteria locally and in CI. The [baseline](../../../scripts/collaboration/experiments/paragraph-breaks/known-failures.jsonl) records one line per editor schedule. The ID names the case and participant IDs. A failure records the checkpoint, readers, type, expectation, actual result, and issue or tracked PB scenario. The runner compares all recorded checkpoints. An incorrect prerequisite stops later commands. This preserves the first difference without fabricating later results.
 
-Only an exact failure match counts as known. A new or changed failure, a missing or duplicate schedule, or an incomplete run fails the check. Reader disagreement and export errors always fail it. When a case passes, the stale entry fails. Keep the ID and remove only its `failure` field. Review the positive test and the correction together. Add a schedule with its ID first. Do not regenerate the baseline from the candidate or use it to derive expectations. Review any added exception separately with evidence from the unchanged engine.
+Only an exact failure match counts as known. A new or changed failure, a missing or duplicate schedule, or an incomplete run fails the check. Reader disagreement and export errors always fail it. A resolved failure reports a stale entry. Keep the ID and remove only its `failure` field. Review the positive test and the correction together. Add a schedule with its ID first. Never regenerate the baseline from a candidate or use it to derive expectations.
+
+### Review a changed failure
+
+Run `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline --json` on both revisions with the same cases. A change to a later checkpoint can expose another failure. It cannot count as a fix for the whole case.
+
+1. For a resolved case, remove the `failure` field. The optional `--baseline --prune-resolved` command removes only those fields after a complete run. The command still exits unsuccessfully when it finds stale entries. Review the diff and rerun `--baseline`.
+2. For a changed failure, prefer fixing the remaining defect. Keep the independent expectation. Record the previous checkpoint and the new expected and actual states in the PR.
+3. If an earlier failure prevented this checkpoint, link the exact PB scenario and show both replays. An independent reviewer must approve the replacement exception in the same PR before merging. Change only that failure record. The test validates the PB link and the exact result. Code review verifies the approval.
+4. For a failure already present on the unchanged engine, require its reproduction and a reviewed issue or PB reference. Never exempt a regression in a passing case, reader disagreement, a refused command, or an incomplete run.
+5. Reject stale entries and all unreviewed changes. Keep the format decision separate. A test exception cannot authorize a different interpretation of an existing room.
+
+For the [staged repair](../collaboration-paragraph-boundaries/design.md#before-the-next-format-batch), 173 failures resolved and 60 cases reached a different failure. The other 22 failures stayed the same. The changed cases cover PB-07, PB-08, and PB-10 through PB-12. The proposed undo rule and the staged rule differ. Resolve those cases before batching the repair. Keep the candidate's existing compatibility decision and its migration tests under review.
 
 ## Delivery and release
 

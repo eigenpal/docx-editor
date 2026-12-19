@@ -82,7 +82,7 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 
 - **WHEN** Alice edits joined text to `AX!Y` while Carol's Z remains offline
 - **AND** Alice undoes and redoes ! before Bob undoes the join
-- **THEN** `AX!Y` stays in the first paragraph and Z returns to the second
+- **THEN** A stays on the left and X!Y returns with Z as `[A][X!YZ]` or `[A][ZX!Y]`
 - **AND** subsequent typing on each side stays in the selected paragraph on every reader
 
 #### Scenario: CC-13 A placement field changes alone
@@ -140,6 +140,13 @@ The development check SHALL bound generated work and emit deterministic syntheti
 - **WHEN** a required case fails at a different checkpoint or on another reader
 - **THEN** local checks and CI reject the failure even if the case already has a baseline entry
 - **AND** both checks reject missing required cases and obsolete entries
+
+#### Scenario: CC-26 A fix reaches a later failure
+
+- **GIVEN** a replay previously lost XY at the join and now fails only when the author undoes that join
+- **WHEN** a contributor removes resolved failure records
+- **THEN** the check retains that schedule and fails on the changed result
+- **AND** a replacement exception requires a linked PB scenario and independent review of the before and after results
 
 #### Scenario: CC-21 Delivery order reveals a failure
 

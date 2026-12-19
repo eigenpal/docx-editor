@@ -12,32 +12,38 @@ export const plans = {
 const pilot = 'scripts/collaboration/experiments/paragraph-breaks/';
 const peer = 'packages/pro/src/collaboration/__tests__/';
 const history = [...histories()];
-const family = (prefix: string) =>
-  history.filter((h) => h.name.startsWith(prefix)).map((h) => h.name);
+const family = (issue: string) => history.filter((h) => h.issue === issue).map((h) => h.name);
 
 type Coverage = { cases?: string[]; test?: string; task?: string };
 const discovery = { test: pilot + 'impact.test.ts' };
 const model = { test: pilot + 'sequence.test.ts' };
 const baseline = { test: pilot + 'baseline.test.ts' };
 const cells = peer + 'document-cell-rectangle-typing.test.ts';
-const split = peer + 'document-split-collaboration.test.ts';
-const undo = family('redo,');
+const undo = family('PB-07');
 const delayed = ['split inside/A/separate/x', 'split inside/A/separate/3x'];
 
 export const links: Record<string, Coverage> = {
   'PB-01': { cases: ['populated/original', 'populated/received'] },
   'PB-02': { cases: ['visible digits/A/received', 'visible digits/A/delayed'] },
   'PB-03': { cases: delayed, task: '4.6' },
-  'PB-04': { cases: ['equal text on both sides'], task: '4.3' },
-  'PB-05': { cases: ['restore the joined break'], task: '4.6' },
+  'PB-04': { task: '4.3' },
+  'PB-05': {
+    cases: [
+      'restore the joined break',
+      'restore the joined break/empty left',
+      'restore the joined break/empty right',
+      'restore the joined break/both empty',
+    ],
+    task: '4.6',
+  },
   'PB-06': { cases: ['identical joins'], task: '4.6' },
   'PB-07': { cases: undo },
-  'PB-08': { cases: family('undo second,') },
-  'PB-09': { cases: family('undo both,') },
-  'PB-10': { cases: [...family('Carol prefix,'), ...family('Carol seam,')] },
-  'PB-11': { cases: [...family('Carol inside,'), ...family('Carol end,')] },
-  'PB-12': { cases: [...family('Carol delete,'), ...family('Carol format,')] },
-  'PB-13': { test: split, task: '4.4' },
+  'PB-08': { cases: family('PB-08') },
+  'PB-09': { cases: family('PB-09') },
+  'PB-10': { cases: family('PB-10') },
+  'PB-11': { cases: family('PB-11') },
+  'PB-12': { cases: family('PB-12') },
+  'PB-13': { task: '4.4' },
   'PB-14': { test: cells, task: '4.5' },
   'PB-15': { test: peer + 'document-join-concurrent-typing.test.ts', task: '4.4' },
   'PB-16': { task: '4.3' },
@@ -50,6 +56,7 @@ export const links: Record<string, Coverage> = {
   'PB-23': { cases: ['populated/original', 'populated/received'], task: '3.1' },
   'PB-24': { task: '6.3' },
   'PB-25': { task: '5.5' },
+  'PB-26': { cases: family('PB-26') },
   'CC-01': discovery,
   'CC-02': discovery,
   'CC-03': { ...discovery, task: '1.5' },
@@ -65,7 +72,7 @@ export const links: Record<string, Coverage> = {
   'CC-13': { task: '2.3' },
   'CC-14': { cases: ['identical joins'], task: '2.4' },
   'CC-15': { ...model, task: '2.4' },
-  'CC-16': { cases: family('Carol inside,') },
+  'CC-16': { cases: family('PB-11') },
   'CC-17': { cases: ['edited suffix'] },
   'CC-18': { ...model, task: '0.7' },
   'CC-19': { ...model, task: '3.1' },
@@ -75,6 +82,7 @@ export const links: Record<string, Coverage> = {
   'CC-23': { task: '3.5' },
   'CC-24': { task: '3.5' },
   'CC-25': { task: '3.5' },
+  'CC-26': { ...baseline, task: '3.6' },
 };
 
 const read = (file: string) => readFileSync(resolve(import.meta.dir, '../../../..', file), 'utf8');
