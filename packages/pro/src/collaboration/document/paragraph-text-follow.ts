@@ -40,6 +40,8 @@ import {
   type WaitingPiece,
 } from './paragraph-text-follow-chain.ts';
 import {
+  byIncomingOrder,
+  joinTarget,
   copiesIn,
   dependencyRuns,
   distinctIncoming,
@@ -53,7 +55,7 @@ const EMPTY: ReadonlySet<LogicalId> = new Set();
 const MAX_CACHED_IDENTITIES = 64;
 
 /** Where following text shows: by an anchor, or in a paragraph that `target` names. */
-type Placement = FollowAnchor & { readonly target?: LogicalId; readonly atStart?: true };
+type Placement = FollowAnchor & Pick<FollowingText, 'target' | 'atStart' | 'joinRank'>;
 
 /**
  * A run `followingOf` found, with the characters it was typed after when none of them has a
@@ -95,6 +97,8 @@ export interface FollowingText extends PlacedText {
   readonly target?: LogicalId;
   /** It shows at the start of `target`, where an undo joins it (`undo-unlisted-text.ts`). */
   readonly atStart?: true;
+  /** The join that sent it to `target` (`UndoneInto.joinRank`): it orders text from joins. */
+  readonly joinRank?: readonly [number, number, number];
 }
 
 export { positionsNow } from './paragraph-text-follow-reads.ts';
@@ -633,7 +637,8 @@ export class TextFollow {
       this.followingCopiesOf.delete(source);
       const text = this.sources.has(source) ? this.textOf(source) : null;
       const identities = text ? this.identitiesOf(source, text) : null;
-      this.dependencies.update(source, identities ? dependencyRuns(identities) : []);
+      const joinedAfter = this.undoneInto(source)?.after;
+      this.dependencies.update(source, identities ? dependencyRuns(identities, joinedAfter) : []);
       if (!identities) continue;
       const outgoing = new Map<number, Identity | null>();
       if (!this.isDeleted(source)) outgoingBy.set(source, { identities, outgoing });
@@ -668,17 +673,8 @@ export class TextFollow {
         items: positions.map((position) => identities.items[position]!),
       });
     }
-    // Text from several sources can follow one character. Every replica shows it in one
-    // order, whatever order it relocated the sources in.
-    for (const target of before.keys()) {
-      this.incomingOf
-        .get(target)
-        ?.sort(
-          (left, right) =>
-            (left.source < right.source ? -1 : left.source > right.source ? 1 : 0) ||
-            left.positions[0]! - right.positions[0]!
-        );
-    }
+    // Text from several sources can follow one character (`byIncomingOrder`).
+    for (const target of before.keys()) this.incomingOf.get(target)?.sort(byIncomingOrder);
     const changed = new Set<LogicalId>();
     for (const [source, json] of outgoingBefore) {
       if (JSON.stringify(this.outgoingOf.get(source)?.positions ?? []) !== json) {
@@ -712,6 +708,7 @@ export class TextFollow {
       before: boolean;
       target?: LogicalId;
       atStart?: true;
+      joinRank?: readonly [number, number, number];
       chain?: readonly Identity[];
       positions: number[];
       identities: (Identity | null)[];
@@ -790,6 +787,7 @@ export class TextFollow {
           before: placement ? placement.before : false,
           ...(placement?.target ? { target: placement.target } : {}),
           ...(placement?.atStart ? { atStart: true as const } : {}),
+          ...(placement?.joinRank ? { joinRank: placement.joinRank } : {}),
           ...(chain ? { chain } : {}),
           positions: [position],
           identities: [id],
@@ -983,12 +981,17 @@ export class TextFollow {
     const sources = this.joinedFrom.get(into.paragraph) ?? new Set<LogicalId>();
     sources.add(source);
     this.joinedFrom.set(into.paragraph, sources);
+    const rank = into.joinRank ? { joinRank: into.joinRank } : {};
+    const anchored = joinTarget(into.after, this, this.originalParagraph, this.isDeleted);
+    if (anchored && anchored !== source)
+      return { identity: into.after!, before: false, target: anchored, ...rank };
     if (this.isDeleted(into.paragraph)) return inFollowing;
     return {
       identity: id,
       before: false,
       target: into.paragraph,
       ...(into.atStart ? { atStart: true as const } : {}),
+      ...rank,
     };
   }
 }

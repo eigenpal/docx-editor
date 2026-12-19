@@ -41,6 +41,14 @@ const MAX_ID_LENGTH = 512;
 export interface UndoneInto {
   readonly paragraph: LogicalId;
   readonly atStart: boolean;
+  /** For text a join sends on: the character it shows after (`empty-join-anchor.ts`). */
+  readonly after?: string;
+  /**
+   * For text a join sends on: the join's sequence after its character, then the Yjs id of
+   * its `replacedBy` write as `[clock, client]` (`survivorEdgeOf`). Text from several joins
+   * after one character shows in the order of the joins.
+   */
+  readonly joinRank?: readonly [number, number, number];
 }
 
 function isParagraph(record: unknown): boolean {

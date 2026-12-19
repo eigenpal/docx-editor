@@ -147,6 +147,7 @@ export {
   isJournalOutsideUndo,
   isNewCommentJournal,
   splitCutsOfJournal,
+  paragraphJoinsOfJournal,
   type CanonicalClipboardMove,
   type CanonicalCutLinks,
   type CanonicalCutPaste,

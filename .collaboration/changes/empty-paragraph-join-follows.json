@@ -1,0 +1,17 @@
+{
+  "impact": "migration-required",
+  "earlyRelease": "Without this rule, text that a participant types into an empty paragraph is lost when another participant joins that paragraph away at the same time.",
+  "fields": [
+    "repairVersion"
+  ],
+  "before": "Text that a participant typed into an empty paragraph showed nowhere when another participant joined that paragraph into the one before it at the same time, by deleting the break or by rejecting a suggested paragraph break. The joined paragraph moved no character, so the typed text had nothing to follow.",
+  "after": "When one edit joins exactly one empty paragraph into another, by deleting the break or by rejecting the last inserted paragraph mark of a run, the edit records the paragraph it kept as the removed paragraph's replacement, and, in the new optional record field joinedAfter, the identity of the last character that paragraph showed and a sequence number: one more than the earlier joins into that paragraph after the same character. Text typed into the empty paragraph then shows right after that character, wherever the character shows, on every replica, also when it arrives after the join. Text from several such joins after one character shows in sequence order, then in the order of the replacement writes. A later join that adds text to the paragraph adds it after the typed text, and a later join of that paragraph takes the typed text along. Undo of the join shows the text in its own paragraph again, unless a participant edited it where the join put it, which makes it that paragraph's text. An edit that joins several paragraphs into one, and a paragraph with only an empty run or a bookmark, still show such text nowhere. When the joined paragraph showed no character, the text shows at its end. repairVersion increases to 7, so the format becomes docx-collaboration:1.6.7.2.",
+  "reason": "The read rule that places typed text from a removed paragraph changes: for the same shared state, a format 1.6.6.2 replica shows the text nowhere and a format 1.6.7.2 replica shows it after the recorded character. That decides which content survives a conflict, so it is repair semantics. The joinedAfter field is a new optional key on a paragraph record, written by the joining edit in the transaction that removes the paragraph, so an undo of the join removes it with the removal. Values are validated, and a malformed value is ignored, as a missing one is. sharedSchemaVersion does not change: no existing field changes meaning, and a record without the field shows its text as before. repairVersion increases to 7, so replicas of the two formats refuse each other's rooms.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-empty-paragraph-join.test.ts",
+    "packages/pro/src/collaboration/__tests__/format-1672-migration.test.ts",
+    "packages/pro/src/collaboration/__tests__/read-collaboration-document.test.ts"
+  ],
+  "changeset": "empty-paragraph-join-follows",
+  "migration": "upgrade-rooms-to-format-1672"
+}

@@ -5,6 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import {
   splitCutsOfJournal,
+  paragraphJoinsOfJournal,
   type CanonicalPrimitiveJournal,
   type CanonicalSplitCut,
 } from '@docx-editor.dev/core/collaboration/replication';
@@ -33,12 +34,29 @@ function oldTextOf(
   return oldText;
 }
 
+/** The paragraphs an edit joined into another, by the cut list `journalSplitCuts` made for it. */
+const joinsOfCuts = new WeakMap<object, ReadonlyMap<LogicalId, LogicalId>>();
+
+/**
+ * The paragraphs the edit whose cut list this is joined into another, in shared identities
+ * (`noteParagraphJoin` in core): removed paragraph to the paragraph it joined.
+ */
+export function paragraphJoinsOfCuts(
+  cuts: readonly unknown[]
+): ReadonlyMap<LogicalId, LogicalId> | undefined {
+  return joinsOfCuts.get(cuts);
+}
+
+/**
+ * Where the edit split paragraphs, in shared identities (`split-cut-tracker.ts` in core). The
+ * list also carries the paragraphs the edit joined (`paragraphJoinsOfCuts`).
+ */
 export function journalSplitCuts(
   journal: CanonicalPrimitiveJournal,
   materializer: PackageMaterializer,
   resolve: (id: string) => LogicalId
 ) {
-  return splitCutsOfJournal(journal).map((cut) => ({
+  const cuts = splitCutsOfJournal(journal).map((cut) => ({
     ...cut,
     paragraphId: resolve(cut.paragraphId),
     nodeId: cut.nodeId === null ? null : resolve(cut.nodeId),
@@ -55,4 +73,11 @@ export function journalSplitCuts(
     })),
     oldText: oldTextOf(materializer, cut, resolve),
   }));
+  const joins = paragraphJoinsOfJournal(journal);
+  if (joins) {
+    const targets = new Map<LogicalId, LogicalId>();
+    joins.forEach((into, from) => targets.set(resolve(from), resolve(into)));
+    joinsOfCuts.set(cuts, targets);
+  }
+  return cuts;
 }

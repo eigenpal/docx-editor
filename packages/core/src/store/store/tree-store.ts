@@ -23,6 +23,7 @@ import { applyProtectedTextFormEdit } from './tree-op-field-results.ts';
 // package reference and transfers its node index instead of rebuilding complete lookup maps.
 
 import { runWithTransactionActor } from '../package/actor-scoped-ids.ts';
+import { notedJoin } from '../package/canonical-primitive-capture.ts';
 import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import {
   createStagedPackageWriter,
@@ -659,7 +660,7 @@ export class TreeDocumentStore {
       for (const key of result.effect.dependencyKeys) dependencyKeys.add(key);
       if (result.effect.split) splitJoin.push({ split: result.effect.split });
       for (const split of result.effect.splits ?? []) splitJoin.push({ split });
-      if (result.effect.join) splitJoin.push({ join: result.effect.join });
+      if (result.effect.join) splitJoin.push({ join: notedJoin(result.effect.join) });
       if (IMPACT_RANK[result.effect.impact] > IMPACT_RANK[impact]) impact = result.effect.impact;
       if (result.effect.caret) {
         const at = result.effect.caret.offset ?? 0;

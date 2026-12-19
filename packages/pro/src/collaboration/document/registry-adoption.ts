@@ -14,6 +14,7 @@ import {
 
 /** The most survivors one adoption walks through; a longer chain is not a document's. */
 const MAX_SURVIVOR_CHAIN = 1024;
+const EMPTY: ReadonlySet<LogicalId> = new Set();
 
 /**
  * Which children each join survivor adopts from the tombstones that name it. Derived from
@@ -33,6 +34,11 @@ export class AdoptionIndex {
       readonly listersOf: (id: LogicalId) => Iterable<LogicalId>;
     }
   ) {}
+
+  /** The tombstones that name `survivorId` as their replacement. */
+  sourcesOf(survivorId: LogicalId): ReadonlySet<LogicalId> {
+    return this.sources.get(survivorId) ?? EMPTY;
+  }
 
   reset(): void {
     this.adoptees = new Map();

@@ -33,6 +33,8 @@ import {
   rememberCut,
 } from './paragraph-text-cut-moves.ts';
 import type { SplitCut } from './paragraph-text-split-diff.ts';
+import { paragraphJoinsOfCuts } from './journal-split-cuts.ts';
+import { emptyJoinAnchor } from './empty-join-anchor.ts';
 import type { LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect, type SharedNodeDescriptor } from './shared-effect.ts';
 import {
@@ -50,6 +52,7 @@ import {
   JOURNAL_ORIGIN,
   listingArriving,
   mapFieldArriving,
+  NODE_JOINED_AFTER_FIELD,
 } from './schema.ts';
 import { INLINE_FIELD } from './paragraph-text.ts';
 import { SharedTextValueRefused } from './paragraph-text-codec.ts';
@@ -722,7 +725,7 @@ function applyPlannedJournal(
         tail
       );
     });
-    tombstoneRemoved(registry, effects, planned, formerChildren);
+    tombstoneRemoved(registry, effects, planned, formerChildren, paragraphJoinsOfCuts(cuts));
     const removed = deleteCopiesOfRemoved(registry, planned.removed);
     const nested = textOfRemovedContainers(registry, planned, formerChildren);
     const written: InlineWritten = plan
@@ -811,25 +814,53 @@ function tombstoneRemoved(
   registry: DocumentRegistry,
   effects: readonly SharedEffect[],
   planned: JournalPlan,
-  formerChildren: ReadonlyMap<LogicalId, readonly LogicalId[]>
+  formerChildren: ReadonlyMap<LogicalId, readonly LogicalId[]>,
+  joins?: ReadonlyMap<LogicalId, LogicalId>
 ): void {
   if (planned.removed.length === 0) return;
   // Read once. `partEntries` walks the whole part directory and sorts it, and asking it per
   // removed id gave the same answer every time.
   const partRoots = new Set<LogicalId>();
   for (const part of registry.partEntries()) partRoots.add(part.rootLogicalId);
+  // How many removed paragraphs the edit joined into each paragraph. Only a survivor that
+  // takes exactly one is named below: that paragraph's content went to the survivor's end.
+  // Text typed into one of several joined paragraphs would need their order, and a range
+  // deletion across many would make the survivor adopt each of them.
+  const joinedInto = new Map<LogicalId, number>();
+  if (joins)
+    for (const id of planned.removed) {
+      const into = joins.get(id);
+      if (into) joinedInto.set(into, (joinedInto.get(into) ?? 0) + 1);
+    }
   for (const id of planned.removed) {
     // A node the journal moved and left listed survives; one it moved and then removed does not.
     if (planned.reinserted.has(id) && !planned.unlistedAtEnd.has(id)) continue;
     if (!registry.hasNode(id) || registry.isTombstoned(id)) continue;
     if (partRoots.has(id)) continue;
-    const survivor = inferReplacement(registry, id, formerChildren, effects);
+    // The paragraph the edit joined this one into (`noteParagraphJoin` in core), when it stays.
+    const joined = joins?.get(id);
+    const into =
+      joined &&
+      joinedInto.get(joined) === 1 &&
+      !planned.unlistedAtEnd.has(joined) &&
+      !registry.isTombstoned(joined) &&
+      registry.kindOf(joined) === 'paragraph'
+        ? joined
+        : undefined;
+    // An empty paragraph has no moved child to identify its join: the join names the
+    // survivor. Keep the tombstone, so a concurrent redo cannot list the joined paragraph
+    // again.
+    const empty = into !== undefined && registry.inline.textOf(id)?.length === 0;
+    const survivor = empty ? into : inferReplacement(registry, id, formerChildren, effects);
+    // Where text typed into the empty paragraph shows (`empty-join-anchor.ts`).
+    const anchor = empty ? emptyJoinAnchor(registry, into) : null;
     // The survivor adopts whatever the tombstone still lists, and the tombstone still lists
     // the children this edit REPLACED — a split run keeps the `w:t` the split superseded.
     // Dropping the seen children leaves the survivor adopting only what a concurrent peer
     // added, which is the case adoption exists for.
     if (survivor) registry.unlistChildren(id, formerChildren.get(id) ?? []);
     registry.tombstone(id, survivor);
+    if (anchor) registry.schema.nodes.get(id)?.set(NODE_JOINED_AFTER_FIELD, anchor);
   }
 }
 

@@ -18,6 +18,7 @@ export {
   clipboardMoveOfJournal,
   historyGroupOfJournal,
   splitCutsOfJournal,
+  paragraphJoinsOfJournal,
   isJournalOutsideUndo,
   isNewCommentJournal,
 } from '../store/package/canonical-primitive-journal.ts';

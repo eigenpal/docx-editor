@@ -20,7 +20,13 @@ import { fieldOf, holderItem, structAt } from './yjs-items.ts';
 import * as Y from 'yjs';
 import { asLogicalId, parseClientClock, type LogicalId } from './identity.ts';
 import { keyId } from './registry-node-reads.ts';
-import { isNodeMap } from './schema.ts';
+import {
+  isNodeMap,
+  nodeRecordJoinedAfter,
+  nodeRecordReplacedBy,
+  nodeRecordTombstoned,
+  survivorEdgeOf,
+} from './schema.ts';
 import { relocatedMarkerLineage } from './relocated-markers.ts';
 import { undoneIntoOf } from './undo-unlisted-text.ts';
 import type { DocumentLimits } from './limits.ts';
@@ -192,7 +198,21 @@ export class InlineIndex {
       order,
       (paragraphs) => this.noteOthers(paragraphs),
       (identity) => this.paragraphHolding(identity),
-      (paragraphId) => undoneIntoOf(this.nodes.get(paragraphId)),
+      (paragraphId) => {
+        const record = this.nodes.get(paragraphId);
+        if (!nodeRecordTombstoned(record)) return undoneIntoOf(record);
+        // Only a join names a survivor (`tombstoneRemoved` in journal.ts). A deletion has none.
+        const paragraph = nodeRecordReplacedBy(record);
+        if (!paragraph || !this.textOf(paragraph)) return null;
+        const { clock, client } = survivorEdgeOf(record);
+        const joined = nodeRecordJoinedAfter(record);
+        return {
+          paragraph,
+          atStart: false,
+          ...(joined ? { after: joined.identity } : {}),
+          joinRank: [joined?.sequence ?? 0, clock, client],
+        };
+      },
       isGone
     );
   }

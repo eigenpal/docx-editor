@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /** What `paragraph-text-follow.ts` reads from one text's identities. */
-import { parseClientClock } from './identity.ts';
+import { parseClientClock, type LogicalId } from './identity.ts';
 import { identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
 import { isCopyAt, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
 import type { FollowingText, PlacedText } from './paragraph-text-follow.ts';
@@ -25,7 +25,11 @@ export function copiesIn(identities: TextIdentities): Set<Identity> {
  * characters, which follow only while no copy of them shows, the characters it was typed
  * after or copied after, and the characters before an anchor a participant deleted.
  */
-export function dependencyRuns(identities: TextIdentities): IdentityRun[] {
+export function dependencyRuns(
+  identities: TextIdentities,
+  /** The character a join that removed the paragraph sends its text after (`UndoneInto`). */
+  joinedAfter?: Identity
+): IdentityRun[] {
   const runs = identityRuns(identities).map((run) => ({ ...run, kind: 'original' as const }));
   const add = (identity: Identity): void => {
     const parsed = parseClientClock(identity);
@@ -41,6 +45,7 @@ export function dependencyRuns(identities: TextIdentities): IdentityRun[] {
     for (const anchor of anchors ?? []) add(anchor.identity);
   for (const anchors of identities.behind) for (const anchor of anchors ?? []) add(anchor.identity);
   for (const copied of identities.copiedAfter) for (const identity of copied ?? []) add(identity);
+  if (joinedAfter !== undefined) add(joinedAfter);
   return runs;
 }
 
@@ -97,4 +102,42 @@ export function positionsNow(placed: PlacedText, current: Pick<TextIdentities, '
     const position = at.get(item);
     return position === undefined ? [] : [position];
   });
+}
+
+const NO_JOIN = [-1, -1, -1] as const;
+
+/**
+ * The order text from several sources shows in where it follows one character, the same on
+ * every replica, whatever order it relocated the sources in. Text that joins sent on shows in
+ * the order of the joins (`FollowingText.joinRank`: sequence, then `bySurvivorEdge` order), after
+ * other text. Then by source, and by position in the source.
+ */
+export function byIncomingOrder(left: FollowingText, right: FollowingText): number {
+  const a = left.joinRank ?? NO_JOIN;
+  const b = right.joinRank ?? NO_JOIN;
+  return (
+    a[0] - b[0] ||
+    a[1] - b[1] ||
+    a[2] - b[2] ||
+    (left.source < right.source ? -1 : left.source > right.source ? 1 : 0) ||
+    left.positions[0]! - right.positions[0]!
+  );
+}
+
+/**
+ * Where text a join sent on shows (`empty-join-anchor.ts`): after the character its survivor
+ * showed last, wherever that one shows now. A copy that shows it decides, else its own live
+ * paragraph. Null when it names no character or the character shows nowhere.
+ */
+export function joinTarget(
+  after: Identity | undefined,
+  follow: { shownCopy(identity: Identity): LogicalId | null },
+  originalParagraph: (identity: Identity) => LogicalId | null,
+  isDeleted: (paragraphId: LogicalId) => boolean
+): LogicalId | null {
+  if (after === undefined) return null;
+  const shown = follow.shownCopy(after);
+  if (shown !== null) return shown;
+  const original = originalParagraph(after);
+  return original !== null && !isDeleted(original) ? original : null;
 }

@@ -120,7 +120,7 @@ export class DocumentRegistry {
   private listings = new Map<LogicalId, Set<LogicalId>>();
   private readonly pendingListings = new PendingListings();
   private childrenSnapshot = new Map<LogicalId, readonly LogicalId[]>();
-  private readonly adoption: AdoptionIndex;
+  readonly adoption: AdoptionIndex;
   /** Which paragraph's shared text holds each inline ID. */
   readonly inline: InlineIndex;
   /** The order concurrent splits of one paragraph show their new paragraphs in. */

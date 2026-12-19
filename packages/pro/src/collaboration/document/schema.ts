@@ -50,6 +50,12 @@ export const NODE_CHILDREN_FIELD = 'c';
 export const NODE_DELETED_FIELD = 'deleted';
 export const NODE_REPLACED_BY_FIELD = 'replacedBy';
 /**
+ * On a paragraph an empty-paragraph join removed: `<sequence>~<client:clock>`, the character
+ * the join's survivor showed last, and how many joins into that survivor after that character
+ * came before this one (`empty-join-anchor.ts`). Text typed into the paragraph shows after it.
+ */
+export const NODE_JOINED_AFTER_FIELD = 'joinedAfter';
+/**
  * Set on a comment or note an undo took out of its part (`history-undone.ts`): no repair
  * gives it an edge back, and the redo that lists it again clears the mark.
  */
@@ -654,16 +660,36 @@ export function bySurvivorEdge<Id extends string, Value>(
   nodes: Y.Map<Value>,
   ids: Iterable<Id> | undefined
 ): Id[] {
-  const edge = (id: Id): { client: number; clock: number } => {
-    const record = nodes.get(id);
-    if (!isNodeMap(record)) return { client: 0, clock: 0 };
-    return mapEntry(record, NODE_REPLACED_BY_FIELD)?.id ?? { client: 0, clock: 0 };
-  };
+  const edge = (id: Id): { client: number; clock: number } => survivorEdgeOf(nodes.get(id));
   return [...(ids ?? [])].sort((left, right) => {
     const a = edge(left);
     const b = edge(right);
     return a.clock - b.clock || a.client - b.client || (left < right ? -1 : left > right ? 1 : 0);
   });
+}
+
+/** The Yjs id of a tombstone's `replacedBy` write (`bySurvivorEdge`), or zero for none. */
+export function survivorEdgeOf(record: unknown): { client: number; clock: number } {
+  if (!isNodeMap(record)) return { client: 0, clock: 0 };
+  return mapEntry(record, NODE_REPLACED_BY_FIELD)?.id ?? { client: 0, clock: 0 };
+}
+
+/** The longest `joinedAfter` value, and the largest sequence it may name. */
+const MAX_JOINED_AFTER_LENGTH = 64;
+const MAX_JOIN_SEQUENCE = 1_000_000;
+
+/** A tombstone's join anchor (`NODE_JOINED_AFTER_FIELD`), or null for none or a malformed one. */
+export function nodeRecordJoinedAfter(
+  record: unknown
+): { readonly sequence: number; readonly identity: string } | null {
+  if (!isNodeMap(record)) return null;
+  const value = record.get(NODE_JOINED_AFTER_FIELD);
+  if (typeof value !== 'string' || value.length > MAX_JOINED_AFTER_LENGTH) return null;
+  const match = /^(\d{1,7})~(\d{1,16}:\d{1,16})$/.exec(value);
+  if (!match) return null;
+  const sequence = Number(match[1]);
+  if (sequence < 1 || sequence > MAX_JOIN_SEQUENCE) return null;
+  return { sequence, identity: match[2]! };
 }
 
 /** The original run a split produced this one from, guarded against peer-planted shapes. */
