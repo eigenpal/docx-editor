@@ -24,6 +24,13 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **WHEN** two layouts share paragraph IDs but have different page breaks
 - **THEN** each lookup returns the position for its own layout
 
+#### Scenario: A selection crosses a field boundary
+
+- **WHEN** the editor checks an unchanged interval of body paragraphs with no field candidates
+- **THEN** the next check inside that interval reads no body order positions
+- **AND** extending the interval onto a field checks its actual offsets and lock state
+- **AND** a partial read never skips fields in an unexamined suffix
+
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget
