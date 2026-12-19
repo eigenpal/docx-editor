@@ -76,6 +76,29 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **THEN** all participants satisfy the expected checkpoints after synchronization
 - **AND** duplicate delivery leaves the result unchanged
 
+#### Scenario: Another writer edits the text after a join
+
+- **WHEN** a participant has edited the received text and the joining participant undoes the join
+- **THEN** the check compares paragraph ownership and order against the stated undo rule
+- **AND** matching character counts alone cannot pass the check
+
+### Requirement: Compare representations with the same commands
+
+The experiment SHALL replay identical command sequences on isolated readers. It SHALL distinguish text-only evidence from editor and DOCX results.
+
+#### Scenario: One writer changes the suffix before the next join
+
+- **WHEN** Alice types X in the empty paragraph of `[P][][DEF]` offline
+- **AND** Bob joins DEF into that paragraph, appends !, and joins the result into P
+- **THEN** every reader must show `[PXDEF!]` after delivery and `[P][XDEF!]` after Bob's undo
+- **AND** a failure names the first differing checkpoint and the observed paragraphs
+
+#### Scenario: A text model preserves content without a DOCX adapter
+
+- **WHEN** a text-only model matches all selected paragraph examples
+- **THEN** the result identifies missing editor, formatting, review, selection, and export evidence
+- **AND** the result grants no production or migration approval
+
 ### Requirement: Reproduce and limit generated failures
 
 The development check SHALL bound generated work and emit deterministic synthetic replays. It SHALL distinguish covered cases, known failures, unsupported cases, and missing evidence.

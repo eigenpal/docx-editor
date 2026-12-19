@@ -1,0 +1,156 @@
+import { expect, test } from 'bun:test';
+import * as Y from 'yjs';
+import { orders, scenarios } from './cases.ts';
+import { Writer, replay, seed } from './sequence.ts';
+
+for (const delivery of ['normal', 'reverse-duplicate', 'merged'] as const) {
+  for (const ids of orders) {
+    for (const scenario of scenarios) {
+      test(`${scenario.name}, Alice=${ids.alice}, ${delivery}`, () => {
+        expect(replay(scenario, ids, 'retain', delivery)).toEqual({
+          joined: scenario.joined,
+          undone: scenario.undone,
+          redone: scenario.joined,
+        });
+      });
+    }
+  }
+}
+
+test('deleting a shared break loses the other join on the first undo', () => {
+  const identical = scenarios.find((s) => s.name === 'identical joins')!;
+  for (const ids of orders) {
+    const actual = replay(identical, ids, 'erase', 'normal');
+    expect(actual.joined).toEqual(identical.joined);
+    expect(actual.undone).toEqual(identical.seed);
+    expect(actual.undone).not.toEqual(identical.undone);
+  }
+});
+
+test('one join changes break visibility without rewriting either text span', () => {
+  for (const length of [1, 1000, 100000]) {
+    const a = new Writer(1, seed(['A', 'D'.repeat(length)]), 'retain');
+    try {
+      const before = Y.encodeStateVector(a.doc);
+      const positions = [0, 2, length + 1].map((at) =>
+        Y.createRelativePositionFromTypeIndex(a.text, at)
+      );
+      const typed = a.text.toDelta();
+      a.apply(['join', 1]);
+      expect(a.text.toDelta()).toEqual(typed);
+      expect(
+        positions.map((point) => Y.createAbsolutePositionFromRelativePosition(point, a.doc)?.index)
+      ).toEqual([0, 2, length + 1]);
+      expect(Y.encodeStateAsUpdate(a.doc, before).length).toBeLessThan(64);
+    } finally {
+      a.close();
+    }
+  }
+});
+
+// This is an explicit limitation, not the editor's expected undo behavior.
+test('a bare retained break restores the original split after the received text was edited', () => {
+  const bytes = seed(['A', '', 'D']);
+  const a = new Writer(1, bytes, 'retain');
+  const b = new Writer(2, bytes, 'retain');
+  try {
+    a.apply(['type', 1, 0, 'XY']);
+    b.apply(['join', 1]);
+    a.deliver(b, 'normal');
+    b.deliver(a, 'normal');
+    a.apply(['type', 0, 2, '!']);
+    a.deliver(b, 'normal');
+    expect(b.paragraphs()).toEqual(['AX!Y', 'D']);
+    b.undo();
+    b.deliver(a, 'normal');
+    expect(a.paragraphs()).toEqual(['A', 'X!Y', 'D']);
+    expect(b.paragraphs()).toEqual(a.paragraphs());
+    expect(a.paragraphs()).not.toEqual(['AX!Y', '', 'D']);
+  } finally {
+    a.close();
+    b.close();
+  }
+});
+
+// The last writer doesn't see either join. Replaying a full update twice also
+// checks that marker visibility does not depend on transport deduplication.
+for (const alice of [1, 2, 3])
+  for (const bob of [1, 2, 3]) {
+    if (alice === bob) continue;
+    const carol = 6 - alice - bob;
+    for (const first of ['a', 'b']) {
+      test(`offline third writer, A=${alice}, B=${bob}, C=${carol}, delivers to ${first} first`, () => {
+        const bytes = seed(['P', 'A', '', '', 'D']);
+        const a = new Writer(alice, bytes, 'retain');
+        const b = new Writer(bob, bytes, 'retain');
+        const c = new Writer(carol, bytes, 'retain');
+        const peers = first === 'a' ? [a, b] : [b, a];
+        const exchange = () => {
+          for (const peer of peers) {
+            const delayed = Y.encodeStateAsUpdate(c.doc);
+            Y.applyUpdate(peer.doc, delayed, 'relay');
+            Y.applyUpdate(peer.doc, delayed, 'relay');
+            Y.applyUpdate(c.doc, Y.encodeStateAsUpdate(peer.doc), 'relay');
+          }
+          for (const peer of peers) Y.applyUpdate(peer.doc, Y.encodeStateAsUpdate(c.doc), 'relay');
+        };
+        const check = (expected: string[]) => {
+          exchange();
+          const late = new Writer(9, Y.encodeStateAsUpdate(c.doc), 'retain');
+          try {
+            for (const writer of [a, b, c, late]) expect(writer.paragraphs()).toEqual(expected);
+          } finally {
+            late.close();
+          }
+        };
+        try {
+          c.apply(['type', 2, 0, 'X']);
+          c.apply(['type', 3, 0, 'Y']);
+          a.apply(['join', 2]);
+          a.deliver(b, 'normal');
+          expect(b.paragraphs()).toEqual(['P', 'A', '', 'D']);
+          b.apply(['join', 1]);
+          expect(b.paragraphs()).toEqual(['PA', '', 'D']);
+          b.apply(['join', 1]);
+          expect(b.paragraphs()).toEqual(['PA', 'D']);
+          b.deliver(a, 'reverse-duplicate');
+          check(['PAXY', 'D']);
+          b.undo();
+          check(['PAX', 'Y', 'D']);
+          b.redo();
+          check(['PAXY', 'D']);
+          c.undo();
+          check(['PAX', 'D']);
+          c.redo();
+          check(['PAXY', 'D']);
+        } finally {
+          a.close();
+          b.close();
+          c.close();
+        }
+      });
+    }
+  }
+
+test('equal characters retain four separate positions when readers can no longer distinguish the paragraphs', () => {
+  const s = scenarios.find((item) => item.name === 'equal text on both sides')!;
+  const bytes = seed(s.seed);
+  const a = new Writer(1, bytes, 'retain');
+  const b = new Writer(2, bytes, 'retain');
+  try {
+    for (const edit of s.alice) a.apply(edit);
+    const indices = [2, 3, 5, 6];
+    const points = indices.map((pos) => Y.createRelativePositionFromTypeIndex(a.text, pos));
+    expect(new Set(points.map((p) => JSON.stringify(p.item))).size).toBe(4);
+    for (const edit of s.bob) b.apply(edit);
+    b.deliver(a, 'reverse-duplicate');
+    a.deliver(b, 'normal');
+    expect(b.paragraphs()).toEqual(s.joined);
+    expect(
+      points.map((p) => Y.createAbsolutePositionFromRelativePosition(p, b.doc)?.index)
+    ).toEqual(indices);
+  } finally {
+    a.close();
+    b.close();
+  }
+});

@@ -1,3 +1,11 @@
+## 0. Test the representation with plain text
+
+- [x] 0.1 Compare the current editor, break deletion, and retained breaks on identical commands in both client orders.
+- [x] 0.2 Test delivery variants, equal characters, a third writer, undo, redo, and encoded update size in the model.
+- [x] 0.3 Record the undo mismatch after editing received text. Document the limits of the [experiment](paragraph-boundaries.md).
+- [x] 0.4 Compare one return position with observed character identities. Include edits that the actor did not see.
+- [ ] 0.5 Compare indexed reads, reviewer actions, formatting, selection, and long histories before proposing a production representation.
+
 ## 1. Discover the affected work
 
 - [ ] 1.1 Add a development catalog for paragraph joins. Link the mutation manifest, owners, readers, tests, and decisions.

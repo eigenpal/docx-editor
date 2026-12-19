@@ -1,0 +1,95 @@
+# Keep text in place when a paragraph break changes
+
+**Decision for the experiment.** Keep Yjs, the document store, and the public API. Test one ordered sequence of text and paragraph breaks within each editable container. A join changes the visibility of one break. A split inserts one break. Neither operation needs to copy the text on its right.
+
+This is a test of a different room representation. It gives no approval for a format change. Keep the existing join repair on the next format branch while we test this design.
+
+## Why this problem repeats
+
+Each paragraph owns shared text. Joining paragraphs can write the same character into a second shared text and remove the original. The reader then decides which copy appears. It must also place edits that arrive later. The writer, undo handler, and cached editor view all need the same answer.
+
+Three earlier fixes cover related cases. [PR #2417](https://github.com/eigenpal/docx-editor/pull/2417) fixed undo after an earlier join. [PR #2474](https://github.com/eigenpal/docx-editor/pull/2474) preserved typing when another participant undid a join. [PR #2482](https://github.com/eigenpal/docx-editor/pull/2482) followed typing after someone deleted its anchor. [Issue #2947](https://github.com/eigenpal/docx-editor/issues/2947) exposes the empty paragraph case. It never had a character to follow.
+
+A replicated update can arrive intact while every editor and export omits the same character. A reconnect or a different provider cannot fix a rule that places that character nowhere.
+
+## What changes in the model
+
+Start with three paragraphs. The first contains P, the second is empty, and the third contains DEF.
+
+| Step | What a participant sees | What the proposed room keeps |
+| --- | --- | --- |
+| Start | `[P][][DEF]` | Two distinct breaks, even with no text between them |
+| Alice edits offline | `[P][X][DEF]` | X between the original breaks |
+| Bob joins DEF into the empty paragraph | `[P][DEF]` | A join for the second break, with DEF still in place |
+| Bob appends ! and joins again | `[PDEF!]` | A join for the first break, with ! after F |
+| Alice reconnects | `[PXDEF!]` | X still between the two breaks, both hidden |
+| Bob undoes his last join | `[P][XDEF!]` | The first break visible again |
+
+Use Yjs item identities for text. Give each break a stable identity that survives an empty paragraph and a deleted neighbor. Keep each join contribution separate. A break remains hidden while any active join names it. Undo removes only the local contribution. Two participants can then undo the same join independently.
+
+Keep the canonical tree as the editor's document. Materialize ordinary paragraphs, runs, text, and paragraph marks for the store and DOCX. Do not write collaboration markers to DOCX. Centralize the rule that maps a break and its neighboring content to visible paragraphs. Use that result for local reads, remote reads, cursors, history, and export.
+
+Start with consecutive sibling paragraphs in one container. Stop at a table, cell, story, or structural control boundary. Keep paragraph properties, list state, section properties, review marks, and unsupported XML with their original owners. Test each transfer against the store's existing join and split behavior. Keep the store's restriction on joins across cells.
+
+## What we measured
+
+The [replay](../../../scripts/collaboration/experiments/paragraph-breaks/compare.ts) uses 33 short synthetic cases and both orders of client IDs. Twenty-four cases reorder four joins across three empty paragraphs. The other nine cover distinct operations, including deliberate deletion, a split, and duplicate typing. These cases target known faults. They do not measure their frequency in real documents.
+
+Each case requires the specified text and paragraph order after delivery, undo, and redo. Both live readers and a fresh reader must agree. The editor runs also compare the saved documents and reopen each one.
+
+| Reader | Cases that matched | Observation |
+| --- | ---: | --- |
+| Editor at `54f131e12d` | 5 of 66 | Both editors and both exports can lose X. |
+| Editor with the join repair at `4b2b15d423` | 66 of 66 | The current representation can handle these cases with additional placement rules. |
+| Plain text with break deletion | 64 of 66 | One undo restores a break that another participant also removed. |
+| Plain text with retained breaks | 66 of 66 | The original characters stay in place through joins and undo. |
+
+The [sequence experiment](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.ts) uses real Yjs updates and local undo. It handles plain text only. It has no DOCX reader, formatting, tracked changes, or selection handling. A separate [test](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.test.ts) checks normal, reversed and duplicated, and merged deliveries. It covers six client orders for three writers and both first recipients of the offline update. It also checks four equal characters by identity.
+
+A single join produced a 26-byte Yjs update for suffix lengths of 1, 1,000, and 100,000 ASCII characters. The test fixes the client IDs, marker ID, and seed. The update excludes transport and room metadata. The experiment scans the entire sequence on a read. These results establish neither editor speed nor room size.
+
+### An undo decision remains open
+
+Start with `[A][][D]`. Alice types XY offline. Bob removes the first break. Alice reconnects and edits the received paragraph to read `[AX!Y][D]`. Bob undoes the join.
+
+- The repaired editor keeps Alice's edit in place and shows `[AX!Y][][D]`.
+- The retained break alone returns to its original position and shows `[A][X!Y][D]`.
+
+Both preserve every character. The difference matters to the user. Require the editor's existing behavior before a replacement.
+
+### One saved position cannot identify the observed text
+
+Carol types Z in the same empty paragraph offline. Alice cannot see Z when she edits XY. After Bob's undo, the repaired editor keeps X!Y with A and returns Z to its original paragraph. We verified this in two editors and a late reader. All six client orders passed with Carol reconnecting before or after undo.
+
+The [ownership experiment](../../../scripts/collaboration/experiments/paragraph-breaks/ownership.test.ts) tests two representations of Alice's observation in isolation. It omits the unaffected paragraph D. A relative position after Y gives the expected split in six of twelve schedules. In the other six, Z sorts before X. A single cut then gives `[AZX!Y][]`. It cannot produce `[AX!Y][Z]` without changing the order.
+
+Remembering which character identities Alice observed gives the expected result in all twelve schedules. This experiment stores individual identities and tests one edit. It does not implement a general history rule. Test compressed intervals of observed identities and independent ownership of each edit. Bound their cost and include subsequent author undo, concurrent edits, deleted positions, and formatting. Avoid a permanent flag for the whole paragraph.
+
+### Other boundaries need their own rules
+
+[PR #2761](https://github.com/eigenpal/docx-editor/pull/2761) and [PR #2916](https://github.com/eigenpal/docx-editor/pull/2916) involve moving text across containers. A retained paragraph break alone cannot move text out of a deleted table. Record a move with its source range, destination, and stable operation identity. Ordinary paste creates independent content. Explicit deletion consumes only the content covered by the command's conflict rule. Require a separate decision for concurrent removal of a container and edits inside it.
+
+## Conditions for a production trial
+
+1. **Preserve content.** Account for each accepted insertion once, at an allowed position. Explain every removal through a command or a documented conflict rule. Check equal characters before export. Refuse an unsupported operation before writing shared state.
+2. **Preserve behavior.** Replay joins, splits, tracked rejection, formatting, undo, selection, and reconnect through real editors. Check fresh readers, saved rooms, and DOCX after each step. Include the undo decision above.
+3. **Bound work.** Index visible text lengths and visible break counts by range in each container. Invalidate affected ranges from the transaction. Compare work counters with the [existing budgets](../full-document-yjs-collaboration/collaboration-budgets.md). Measure long sessions, saved bytes, and observed input latency against 200 ms. Reject a design that reads the entire story per key.
+4. **Bound history.** Retain identities while an offline writer, saved generation, or undo item can reference them. Compact only at a coordinated checkpoint with an explicit stale-client recovery path. Bound input size, nesting, and reference validation. Fail visibly on malformed or unsupported states.
+5. **Compare both readers.** Keep experiments outside production. Feed one synthetic command stream into isolated rooms. Compare the independent expected result after each command and delivery. A second writer must never update a live room during this experiment.
+6. **Limit migrations.** First test a compatible change with released readers. If stored state needs different interpretation, use the [compatibility policy](../../../docs/architecture/collaboration-compatibility.md). Test one coordinated upgrade, old-client refusal, backup, reopen, further edits, and rollback. Combine ready changes into one unpublished batch. Do not wait for an unproven replacement to fix a known loss. Keep old data until recovery checks pass.
+
+## Repeat the experiment
+
+Run these commands from the repository root with its pinned Bun version.
+
+```sh
+bun test ./scripts/collaboration/experiments/paragraph-breaks/sequence.test.ts
+bun test ./scripts/collaboration/experiments/paragraph-breaks/ownership.test.ts
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --list
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --case 'edited suffix'
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --json
+```
+
+The comparison reads the editor in the same checkout. To compare another revision, use the same experiment files with that revision's editor sources. The default report shows differences without making a release decision. Add `--verify-editor` to fail on any editor mismatch. A broken command, disagreement between readers, or failed export always fails the command. The break deletion model is a negative control.
+
+ECMA-376 Part 1 defines `w:p` (CT_P, §17.3.1.22), `w:r` (CT_R, §17.3.2.25), and `w:t` (CT_Text, §17.3.3.31). Paragraph marks use `w:ins` and `w:del` (CT_TrackChange, §§17.13.5.20 and 17.13.5.15). The editor owns the concurrency rules.

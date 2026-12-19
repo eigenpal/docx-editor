@@ -10,6 +10,7 @@ For example, one participant types in an empty paragraph while another removes i
 - Check the expected result of each edit separately from agreement between participants.
 - Replay small, deterministic sequences through real collaboration sessions and turn failures into focused tests.
 - Start with paragraph joins. Check moves, splits, deletion, undo, reconnect, late participants, and saved documents.
+- Compare retained paragraph breaks with the current room representation on the same edits. Keep this experiment outside production.
 - Require evidence from released readers before treating a change to shared behavior as compatible.
 - Group incompatible changes into the next planned room upgrade under the existing release policy.
 
@@ -25,4 +26,4 @@ None. This supplies evidence for the existing [conformance requirements](../full
 
 ## Impact
 
-Start with development tools and tests. Keep Yjs, the canonical tree, public APIs, room formats, and release gates unchanged. Any production change needs a separate review and compatibility decision. See the [design](design.md) and [implementation tasks](tasks.md).
+Start with development tools and tests. Keep Yjs, the canonical tree, public APIs, room formats, and release gates unchanged. Any production change needs a separate review and compatibility decision. See the [design](design.md), [paragraph experiment and results](paragraph-boundaries.md), and [implementation tasks](tasks.md).

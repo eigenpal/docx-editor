@@ -2,6 +2,12 @@
 
 Keep Yjs for update delivery and shared identity. Keep the tree store as the source of document content. Give each conflict rule one owner that decides which content belongs where. Centralize discovery and checks in development tools, as the [read catalog](../incremental-document-reads/design.md) does. Do not add a runtime dispatcher or another copy of the document.
 
+## Evaluate a different text representation
+
+The [paragraph experiment](paragraph-boundaries.md) compares the editor with two models that keep text in one ordered sequence. Hiding a break by contributor preserves the original positions of text, even between two empty paragraphs. One undo cannot cancel someone else's join. The experiment also shows why the marker alone cannot replace the existing editor. An edit after joining can change where text belongs on undo.
+
+Use the same [cases](../../../scripts/collaboration/experiments/paragraph-breaks/cases.ts) and independent expectations for all readers. Group them by conflict family before interpreting their counts. The experiment covers plain text. The proposed development catalog and production readiness checks below remain separate work.
+
 ## Why the existing checks miss cases
 
 The [mutation manifest](../full-document-yjs-collaboration/authorable-mutation-manifest.json) lists operations and story scopes. The [conformance plan](../full-document-yjs-collaboration/tasks.md) calls for schedules with two and three participants in tasks 10.1 and 10.2. The [peer harness](../../../packages/pro/src/collaboration/__tests__/document-peer-support.ts) compares package fingerprints and save/reopen digests. Individual tests also assert expected text. The missing link connects a changed implementation to all applicable expectations.
@@ -14,7 +20,7 @@ A second failure has a different cause. An open editor can miss a change to plac
 
 Add a typed development catalog under `scripts/collaboration/`. Reference the existing manifest and tests by stable keys. A row identifies the rule, operation kinds, entry points, applicable stories, owner, shared inputs, and affected readers. It also names expected outcomes, schedules, regression tests, and compatibility evidence. Reference existing decision records where they apply. Keep the release decision in one place.
 
-Proposed commands, after implementation:
+The following commands describe the planned interface. The [experiment commands](paragraph-boundaries.md#repeat-the-experiment) run today.
 
 ```sh
 bun run check:collaboration --list --changed origin/main
