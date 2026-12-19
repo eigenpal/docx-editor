@@ -5,11 +5,17 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // The join anchor a peer writes on a removed paragraph is untrusted: only well-formed values
 // with a sequence in range and a safe-integer client and clock name a character.
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import { AdoptionIndex } from '../document/registry-adoption.ts';
 import * as Y from 'yjs';
 import { asLogicalId } from '../document/identity.ts';
 import { TextJoinTargets } from '../document/text-join-target.ts';
-import { NODE_JOINED_AFTER_FIELD, nodeRecordJoinedAfter } from '../document/schema';
+import {
+  NODE_JOINED_AFTER_FIELD,
+  NODE_REPLACED_BY_FIELD,
+  NODE_DELETED_FIELD,
+  nodeRecordJoinedAfter,
+} from '../document/schema';
 
 function record(value: unknown): Y.Map<unknown> {
   const doc = new Y.Doc();
@@ -69,4 +75,41 @@ test('a cycle of empty joins stops and an updated chain drops obsolete dependenc
   expect(joins.sourcesOf(b)).toBeUndefined();
   joins.update(a, false);
   expect(joins.sourcesOf(c)).toBeUndefined();
+});
+
+test('indexing empty paragraph joins reads each record a bounded number of times', () => {
+  const doc = new Y.Doc();
+  const nodes = doc.getMap<Y.Map<unknown>>('nodes');
+  const indexes = new AdoptionIndex(nodes, {
+    kindOf: () => 'paragraph',
+    isTombstoned: () => false,
+    listersOf: () => [],
+  });
+  const count = 64;
+  for (let i = 0; i < count; i++) {
+    const node = new Y.Map<unknown>();
+    nodes.set('p' + i, node);
+    node.set(NODE_DELETED_FIELD, true);
+    node.set(NODE_REPLACED_BY_FIELD, 'survivor');
+    node.set(NODE_JOINED_AFTER_FIELD, `${i + 1}~1:37`);
+  }
+  const reads = spyOn(nodes, 'get');
+  try {
+    for (const id of nodes.keys()) indexes.sync(asLogicalId(id));
+    const owner = asLogicalId('survivor');
+    expect(indexes.adoptees.size).toBe(0);
+    expect(indexes.lastSequence(owner, '1:37')).toBe(count);
+    expect(indexes.lastSequence(asLogicalId('moved'), '1:37')).toBe(count);
+    expect(reads.mock.calls.length).toBeLessThanOrEqual(count * 3);
+    const last = asLogicalId('p' + (count - 1));
+    nodes.get(last)!.set(NODE_JOINED_AFTER_FIELD, '1~');
+    indexes.sync(last);
+    expect(indexes.lastSequence(owner, '1:37')).toBe(count - 1);
+    expect(indexes.lastSequence(owner, null)).toBe(1);
+    nodes.get(last)!.delete(NODE_DELETED_FIELD);
+    indexes.sync(last);
+    expect(indexes.lastSequence(owner, null)).toBe(0);
+  } finally {
+    reads.mockRestore();
+  }
 });

@@ -33,6 +33,7 @@ import {
 import type { FollowAnchor } from './paragraph-text-moves.ts';
 import { TextJoinTargets, type TextJoinTarget } from './text-join-target.ts';
 import { CopyHolderOrder } from './copy-holder-order.ts';
+import { atEmptyJoin } from './empty-join-placement.ts';
 import { besideDuplicates } from './paragraph-text-duplicates.ts';
 import {
   chainAnchorsOf,
@@ -337,7 +338,8 @@ export class TextFollow {
       if (deleted) hidden.add(position);
     });
     const beside = besideDuplicates(paragraphId, identities, hidden, duplicates);
-    const incoming = distinctIncoming(this.incomingOf.get(paragraphId) ?? [], identities, hidden);
+    const distinct = distinctIncoming(this.incomingOf.get(paragraphId) ?? [], identities, hidden);
+    const incoming = atEmptyJoin(paragraphId, identities, hidden, distinct);
     return {
       identities,
       hidden,

@@ -20,7 +20,32 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import { placeFollowingText, type FollowingPlacement } from './paragraph-text-placement.ts';
-import { MAX_JOIN_SEQUENCE, nodeRecordJoinedAfter } from './schema.ts';
+import { marksOfText } from './paragraph-text-marks.ts';
+import { MAX_JOIN_SEQUENCE } from './schema.ts';
+
+/**
+ * A paragraph can gain a suffix from another join while its own original content
+ * is still empty. A peer can type at that empty boundary before seeing either join.
+ * Preserve it across the next join, without treating deleted native text as a move.
+ * Check the move marks by span. An ordinary paragraph stops at its first character.
+ */
+export function hasEmptyJoinBoundary(registry: DocumentRegistry, id: LogicalId): boolean {
+  const text = registry.inline.textOf(id);
+  if (!text) return false;
+  if (text.length === 0 || registry.adoption.lastSequence(id, null) > 0) return true;
+  const marks = marksOfText(text);
+  for (let item = text._start; item; item = item.right) {
+    if (item.deleted || !item.countable) continue;
+    if (!(item.content instanceof Y.ContentString)) return false;
+    const end = item.id.clock + item.length;
+    for (let clock = item.id.clock; clock < end;) {
+      const move = marks.origin('move', item.id.client, clock);
+      if (!move || move.firstClock + move.length <= clock) return false;
+      clock = move.firstClock + move.length;
+    }
+  }
+  return true;
+}
 
 /**
  * The positions of `text` that hold characters, as runs from the end: the view places
@@ -94,11 +119,7 @@ function lastShownCharacter(registry: DocumentRegistry, paragraphId: LogicalId):
  */
 export function emptyJoinAnchor(registry: DocumentRegistry, survivor: LogicalId): string {
   const identity = lastShownCharacter(registry, survivor);
-  let sequence = 0;
-  for (const source of registry.adoption.joinsAt(survivor, identity)) {
-    const joined = nodeRecordJoinedAfter(registry.schema.nodes.get(source));
-    if (joined?.identity === identity && joined.sequence > sequence) sequence = joined.sequence;
-  }
+  const sequence = registry.adoption.lastSequence(survivor, identity);
   // At the limit use the existing deterministic tie break. Never write an unreadable value.
   return `${Math.min(sequence + 1, MAX_JOIN_SEQUENCE)}~${identity ?? ''}`;
 }

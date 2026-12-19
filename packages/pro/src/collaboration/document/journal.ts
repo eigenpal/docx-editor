@@ -33,7 +33,7 @@ import {
   rememberCut,
 } from './paragraph-text-cut-moves.ts';
 import type { SplitCut } from './paragraph-text-split-diff.ts';
-import { emptyJoinAnchor } from './empty-join-anchor.ts';
+import { emptyJoinAnchor, hasEmptyJoinBoundary } from './empty-join-anchor.ts';
 import type { LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect, type SharedNodeDescriptor } from './shared-effect.ts';
 import {
@@ -848,13 +848,11 @@ function tombstoneRemoved(
       registry.kindOf(joined) === 'paragraph'
         ? joined
         : undefined;
-    // An empty paragraph has no moved child to identify its join: the join names the
-    // survivor. Keep the tombstone, so a concurrent redo cannot list the joined paragraph
-    // again.
-    const empty = into !== undefined && registry.inline.textOf(id)?.length === 0;
-    const survivor = empty ? into : inferReplacement(registry, id, formerChildren, effects);
-    // Where text typed into the empty paragraph shows (`empty-join-anchor.ts`).
-    const anchor = empty ? emptyJoinAnchor(registry, into) : null;
+    // A join can move an empty paragraph boundary with no character to follow
+    // (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22). Preserve it across successive joins.
+    const carry = into !== undefined && hasEmptyJoinBoundary(registry, id);
+    const survivor = carry ? into : inferReplacement(registry, id, formerChildren, effects);
+    const anchor = carry ? emptyJoinAnchor(registry, into) : null;
     // The survivor adopts whatever the tombstone still lists, and the tombstone still lists
     // the children this edit REPLACED — a split run keeps the `w:t` the split superseded.
     // Dropping the seen children leaves the survivor adopting only what a concurrent peer

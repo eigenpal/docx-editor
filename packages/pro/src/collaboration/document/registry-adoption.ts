@@ -15,7 +15,15 @@ import {
 
 /** The most survivors one adoption walks through; a longer chain is not a document's. */
 const MAX_SURVIVOR_CHAIN = 1024;
-const EMPTY: ReadonlySet<LogicalId> = new Set();
+interface JoinBoundary {
+  readonly sequences: Map<LogicalId, number>;
+  maximum: number;
+}
+
+// The same character can move to another paragraph. A boundary without a character
+// belongs to the paragraph itself, in a separate key space from character identities.
+const boundaryKey = (survivor: LogicalId, identity: string | null): string =>
+  identity === null ? 'p:' + survivor : 'c:' + identity;
 
 /**
  * Which children each join survivor adopts from the tombstones that name it. Derived from
@@ -27,9 +35,8 @@ export class AdoptionIndex {
   /** Which survivor's source set lists each tombstone. */
   private survivorOf = new Map<LogicalId, LogicalId>();
 
-  // A character can move to another survivor. Keep the joins after it with its identity.
-  private readonly after = new Map<string, Set<LogicalId>>();
-  private readonly anchorOf = new Map<LogicalId, string>();
+  private readonly boundaries = new Map<string, JoinBoundary>();
+  private readonly boundaryOf = new Map<LogicalId, string>();
 
   constructor(
     private readonly nodes: Y.Map<Y.Map<unknown>>,
@@ -40,14 +47,42 @@ export class AdoptionIndex {
     }
   ) {}
 
-  /** The earlier joins at one boundary. Only an empty destination uses the paragraph id. */
-  joinsAt(survivor: LogicalId, identity: string | null): ReadonlySet<LogicalId> {
-    return (identity === null ? this.sources.get(survivor) : this.after.get(identity)) ?? EMPTY;
+  /** Read one boundary without visiting the other joins into this paragraph. */
+  lastSequence(survivor: LogicalId, identity: string | null): number {
+    return this.boundaries.get(boundaryKey(survivor, identity))?.maximum ?? 0;
+  }
+
+  private updateBoundary(id: LogicalId, survivor: LogicalId | null, record: unknown): void {
+    const join = survivor ? nodeRecordJoinedAfter(record) : null;
+    const key = survivor && join ? boundaryKey(survivor, join.identity) : undefined;
+    const previous = this.boundaryOf.get(id);
+    if (previous !== undefined) {
+      const group = this.boundaries.get(previous)!;
+      const sequence = group.sequences.get(id);
+      if (key === previous && sequence === join?.sequence) return;
+      this.boundaryOf.delete(id);
+      group.sequences.delete(id);
+      if (!group.sequences.size) this.boundaries.delete(previous);
+      else if (sequence === group.maximum) {
+        group.maximum = 0;
+        for (const other of group.sequences.values())
+          group.maximum = Math.max(other, group.maximum);
+      }
+    }
+    if (!key || !join) return;
+    const group = this.boundaries.get(key) ?? {
+      sequences: new Map<LogicalId, number>(),
+      maximum: 0,
+    };
+    group.sequences.set(id, join.sequence);
+    group.maximum = Math.max(group.maximum, join.sequence);
+    this.boundaries.set(key, group);
+    this.boundaryOf.set(id, key);
   }
 
   reset(): void {
-    this.after.clear();
-    this.anchorOf.clear();
+    this.boundaries.clear();
+    this.boundaryOf.clear();
     this.adoptees = new Map();
     this.sources = new Map();
     this.survivorOf = new Map();
@@ -56,13 +91,6 @@ export class AdoptionIndex {
   sync(removedId: LogicalId): void {
     // A tombstone lists one survivor, so the reverse index names the one source set holding
     // `removedId`; scanning every survivor made each tombstone event cost every tombstone.
-    const anchor = this.anchorOf.get(removedId);
-    if (anchor !== undefined) {
-      this.anchorOf.delete(removedId);
-      const group = this.after.get(anchor);
-      group?.delete(removedId);
-      if (!group?.size) this.after.delete(anchor);
-    }
     const previous = this.survivorOf.get(removedId);
     if (previous !== undefined) {
       this.survivorOf.delete(removedId);
@@ -74,22 +102,22 @@ export class AdoptionIndex {
     }
     const rec = this.nodes.get(removedId);
     const survivor = nodeRecordReplacedBy(rec);
+    const removed = nodeRecordTombstoned(rec);
+    this.updateBoundary(removedId, removed ? survivor : null, rec);
     // Undoing a join removes `replacedBy` too, so the former survivor must give the
     // adopted children back here; returning first left them shown in both paragraphs.
     if (previous !== undefined && previous !== survivor) this.recompute(previous);
     if (survivor === null) return;
-    if (nodeRecordTombstoned(rec)) {
+    if (removed) {
       const sources = this.sources.get(survivor) ?? new Set<LogicalId>();
       sources.add(removedId);
       this.sources.set(survivor, sources);
       this.survivorOf.set(removedId, survivor);
-      const identity = nodeRecordJoinedAfter(rec)?.identity;
-      if (identity) {
-        const group = this.after.get(identity) ?? new Set<LogicalId>();
-        group.add(removedId);
-        this.after.set(identity, group);
-        this.anchorOf.set(removedId, identity);
-      }
+      // A childless source adds nothing to structural adoption. Keep the reverse
+      // edge for future children. In particular a cold read of N empty joins must
+      // not sort and revisit the first 1, 2, …, N sources.
+      if (previous === undefined && !childArrayOf(rec)?.length && !this.adoptees.has(removedId))
+        return;
     }
     // An un-tombstoned node keeps its `replacedBy`, and its former survivor has to give the
     // adopted children back, so the survivor recomputes in both branches.

@@ -501,6 +501,41 @@ for (const order of Object.keys(THREE_PEER_ORDERS) as Order[])
       });
 
 for (const order of Object.keys(ORDERS) as Order[]) {
+  // Text typed into the first empty paragraph stays before the second paragraph's text.
+  // Text joined from a later paragraph follows both, even if the boundary moves again.
+  for (const local of ['', 'X'])
+    for (const steps of [1, 2, 3])
+      test(`${order}: keep ${local}Y in paragraph order through ${steps} Backspace joins`, async () => {
+        const r = await room(order, ['P', '', '', 'D']);
+        try {
+          r.concurrently(
+            () => {
+              if (local) typeAt(r.alice, 1, 0, local);
+              typeAt(r.alice, 2, 0, 'Y');
+            },
+            () => {
+              for (const index of [2, 2, 1].slice(0, steps)) {
+                caret(r.bob, index, 0);
+                r.bob.surface!.deleteBackward();
+                r.sync();
+              }
+            }
+          );
+          const states = [
+            ['P', local, 'Y', 'D'],
+            ['P', local + 'Y', 'D'],
+            ['P', local + 'YD'],
+            ['P' + local + 'YD'],
+          ];
+          const joined = states[steps]!;
+          expect(await converged(r)).toEqual(joined);
+          expect(lines(await r.late())).toEqual(joined);
+          await undoRedo(r, states[steps - 1]!, joined);
+        } finally {
+          r.close();
+        }
+      });
+
   test(`${order}: undo the second of two joins through an empty destination`, async () => {
     const r = await room(order, ['A', '', '', 'D']);
     try {
@@ -608,6 +643,82 @@ for (const order of Object.keys(ORDERS) as Order[]) {
       );
       expect(await converged(r)).toEqual(['PAX', 'C']);
       expect(lines(await r.late())).toEqual(['PAX', 'C']);
+    } finally {
+      r.close();
+    }
+  });
+}
+
+// Generate commands independently of the client IDs. A number identifies the original
+// paragraph break, even when an earlier command has changed its current index.
+function permutations(breaks: readonly number[]): number[][] {
+  if (!breaks.length) return [[]];
+  return breaks.flatMap((first) =>
+    permutations(breaks.filter((id) => id !== first)).map((rest) => [first, ...rest])
+  );
+}
+
+for (const plan of permutations([1, 2, 3, 4])) {
+  // A separate model joins visible strings. It never consults the shared records.
+  const remaining = [0, 1, 2, 3, 4];
+  const paragraphs = ['P', 'X', 'Y', 'Z', 'D'];
+  let beforeLast: string[] = [];
+  const commands = plan.map((id) => {
+    const index = remaining.indexOf(id);
+    beforeLast = [...paragraphs];
+    paragraphs[index - 1] += paragraphs[index]!;
+    paragraphs.splice(index, 1);
+    remaining.splice(index, 1);
+    return index;
+  });
+  for (const order of Object.keys(ORDERS) as Order[])
+    test(`${order}: offline typing survives break order ${plan.join(',')}`, async () => {
+      const r = await room(order, ['P', '', '', '', 'D']);
+      try {
+        r.concurrently(
+          () => {
+            for (const [i, text] of ['X', 'Y', 'Z'].entries()) typeAt(r.alice, i + 1, 0, text);
+          },
+          () => {
+            for (const index of commands) {
+              caret(r.bob, index, 0);
+              r.bob.surface!.deleteBackward();
+              r.sync();
+            }
+          }
+        );
+        expect(await converged(r)).toEqual(paragraphs);
+        expect(lines(await r.late())).toEqual(paragraphs);
+        await undoRedo(r, beforeLast, paragraphs);
+      } finally {
+        r.close();
+      }
+    });
+}
+
+for (const order of Object.keys(ORDERS) as Order[]) {
+  test(`${order}: editing between two delayed inserts preserves the suffix`, async () => {
+    const r = await room(order, ['P', '', '', 'DEF']);
+    try {
+      r.concurrently(
+        () => {
+          typeAt(r.alice, 1, 0, 'Xa');
+          typeAt(r.alice, 2, 0, 'Yb');
+        },
+        () => {
+          for (let step = 0; step < 2; step++) {
+            caret(r.bob, 2, 0);
+            r.bob.surface!.deleteBackward();
+            r.sync();
+          }
+        }
+      );
+      expect(await converged(r)).toEqual(['P', 'XaYbDEF']);
+      typeAt(r.bob, 1, 2, '!');
+      r.sync();
+      expect(await converged(r)).toEqual(['P', 'Xa!YbDEF']);
+      expect(lines(await r.late())).toEqual(['P', 'Xa!YbDEF']);
+      await undoRedo(r, ['P', 'XaYbDEF'], ['P', 'Xa!YbDEF']);
     } finally {
       r.close();
     }

@@ -422,7 +422,7 @@ Format `docx-collaboration:1.5.6.1` keeps text order when participants split a p
 
 Format `docx-collaboration:1.6.7.2` preserves concurrent typing when a participant joins one empty paragraph into the preceding paragraph. You can delete the break or reject a suggested paragraph break (`w:ins` in the paragraph mark properties). Format `docx-collaboration:1.6.6.2` hides the concurrent text.
 
-The text follows the last visible character of the preceding paragraph, even if a later edit moves that character. If the preceding paragraph was empty, the text starts that paragraph. A later join appends its content after the concurrent text. Successive joins at the same character preserve their order. All participants use the same order for simultaneous joins.
+The text follows the last visible character of the preceding paragraph, even if a later edit moves that character. If both paragraphs were empty, text typed into the first paragraph precedes text typed into the second. A later join appends its content after the concurrent text. Successive joins at the same character preserve their order. All participants use the same order for simultaneous joins.
 
 Undo restores the text to its own paragraph unless someone edited the joined paragraph first. That edit makes the text part of the joined paragraph. When two participants make the same join, undoing one join leaves the other in effect.
 
