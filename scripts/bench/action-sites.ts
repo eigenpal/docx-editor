@@ -6,6 +6,7 @@ export interface Site {
   end: number;
   dynamic: boolean;
   source: string;
+  duplicate?: boolean;
 }
 
 function expression(node?: ts.Expression) {
@@ -76,7 +77,13 @@ function directPermissions(receiver: ts.Expression) {
 
 // Compare calls, not file names or query names. Moving a call to a different
 // component, adding a second copy, or changing an inline handler needs evidence.
-export function sites(path: string, text: string, handlers: string[] = []) {
+export function sites(
+  path: string,
+  text: string,
+  handlers: string[] = [],
+  collections?: ReadonlySet<string>
+) {
+  const observes = (name: string) => methods.has(name) || collections?.has(name);
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
   const consumers: Site[] = [];
   // Multiple components often call their own callback 'refresh'. Resolve a
@@ -124,7 +131,12 @@ export function sites(path: string, text: string, handlers: string[] = []) {
     if (!names || !ts.isNamedImports(names)) continue;
     for (const item of names.elements) {
       const name = item.propertyName?.text;
-      if (name === 'useEditorState' || name === 'useEditorEvent' || name === 'useCallback')
+      if (
+        name === 'useEditorState' ||
+        name === 'useEditorEvent' ||
+        name === 'useCallback' ||
+        (name && collections?.has(name))
+      )
         hooks.set(item.name.text, name);
     }
   }
@@ -140,7 +152,7 @@ export function sites(path: string, text: string, handlers: string[] = []) {
     let target: ts.Expression | undefined = called;
     const seen = new Set<ts.Node>();
     const method = (name?: string) => {
-      if (!name || !methods.has(name)) return;
+      if (!name || !observes(name)) return;
       return { name, args, source: [...seen].map((node) => node.getText(file)).join(':') };
     };
     while (target) {
@@ -176,7 +188,9 @@ export function sites(path: string, text: string, handlers: string[] = []) {
       if (!binding) {
         const name = callName(target);
         return (seen.size || target !== called) &&
-          (name === 'useEditorState' || name === 'useEditorEvent')
+          (name === 'useEditorState' ||
+            name === 'useEditorEvent' ||
+            (name && collections?.has(name)))
           ? method(name)
           : undefined;
       }
@@ -287,13 +301,71 @@ export function sites(path: string, text: string, handlers: string[] = []) {
     ts.forEachChild(node, (child) => visit(child, scope));
   }
   visit(file, '');
+  // Compare assigned reads in their enclosing function. A new variable
+  // name changes the consumer identity, but the call can be identical.
+  const callsInFunction = collections ? new Map<string, Site>() : null;
+  function add(node: ts.CallExpression, site: Site) {
+    if (callsInFunction) {
+      let parent: ts.Node = node.parent;
+      while (!ts.isSourceFile(parent) && !ts.isFunctionLike(parent)) parent = parent.parent;
+      const key =
+        parent.kind + ':' + parent.getStart(file) + ':' + site.kind + ':' + node.getText(file);
+      const previous = callsInFunction.get(key);
+      if (previous) previous.duplicate = site.duplicate = true;
+      else callsInFunction.set(key, site);
+    }
+    consumers.push(site);
+  }
   for (const { node, scope } of calls) {
     const fn = expression(node.expression)!;
     const alias = methodAlias(fn);
     const name = alias?.name ?? callName(fn) ?? '';
     const [arg, handler] = alias?.args.length ? [...alias.args, ...node.arguments] : node.arguments;
-    if (!methods.has(name)) continue;
+    if (!observes(name)) continue;
     const value = argument(arg);
+    if (collections?.has(name)) {
+      // The preview also flags requests for a collection. The runtime
+      // inventory still requires evidence for public consumers only.
+      const args = [...(alias?.args ?? []), ...node.arguments].map((item) => {
+        const input = argument(item);
+        input.query();
+        return input.source();
+      });
+      let target: ts.Expression = node;
+      while (
+        ts.isParenthesizedExpression(target.parent) ||
+        ts.isAsExpression(target.parent) ||
+        ts.isNonNullExpression(target.parent) ||
+        ts.isSatisfiesExpression(target.parent)
+      )
+        target = target.parent;
+      const parent = target.parent;
+      const use = ts.isSpreadElement(parent)
+        ? 'spread'
+        : ts.isPropertyAccessExpression(parent)
+          ? parent.name.text
+          : ts.isElementAccessExpression(parent)
+            ? 'index'
+            : ts.isCallExpression(parent) || ts.isNewExpression(parent)
+              ? parent.expression.getText(file)
+              : '';
+      add(node, {
+        kind: 'collection:' + name,
+        line: line(fn.getStart(file)),
+        end: line(fn.end),
+        dynamic: false,
+        source:
+          scope +
+          ':' +
+          (alias?.source ?? '') +
+          node.getText(file) +
+          ':' +
+          args.join(':') +
+          ':' +
+          use,
+      });
+      continue;
+    }
     const event = value.event;
     if (
       registrations.has(name) &&
@@ -327,7 +399,7 @@ export function sites(path: string, text: string, handlers: string[] = []) {
         callbackNodes(selector ? arg : handler, (_, callback) => {
           source += ':' + callback.getText(file);
         });
-      consumers.push({
+      add(node, {
         kind: (query ? 'query:' : selector ? 'selector:' : 'subscribe:') + (label ?? 'dynamic'),
         line: line(fn.getStart(file)),
         end: line(fn.end),
@@ -352,9 +424,15 @@ export function sites(path: string, text: string, handlers: string[] = []) {
   return { consumers, inputs };
 }
 
-export function changedSites(path: string, before: string, after: string, handlers: string[] = []) {
-  const base = sites(path, before, handlers);
-  const head = sites(path, after, handlers);
+export function changedSites(
+  path: string,
+  before: string,
+  after: string,
+  handlers: string[] = [],
+  collections?: ReadonlySet<string>
+) {
+  const base = sites(path, before, handlers, collections);
+  const head = sites(path, after, handlers, collections);
   // An inserted copy can precede the original. Check every occurrence
   // against its own line evidence when the number of copies increases.
   const delta = new Map<string, number>();

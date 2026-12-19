@@ -10,6 +10,13 @@
 - **THEN** lint and the commit hook warn at the call site and recommend a work check
 - **AND** the warning alone cannot fail the commit or establish a regression
 
+#### Scenario: An agent changes a document read during a watch run
+
+- **WHEN** an agent saves a changed consumer or a recognized collection read
+- **THEN** the watcher identifies its source and possible duplicate calls without waiting for the mounted tests
+- **AND** the preview cannot verify a consumer or replace a measured work check
+- **AND** a missing preview cannot change the exit status of the generated tests
+
 #### Scenario: An inactive consumer requests a list
 
 - **WHEN** selection changes with no bookmark consumer
