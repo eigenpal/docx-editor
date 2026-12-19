@@ -42,8 +42,10 @@ export function mountTestSurface<T extends object>(
         selection.removeAllRanges();
     });
   });
+  // Keep the stack in scope until every fixture property has been read.
+  const result = { ...fixture, [Symbol.dispose]: () => lifetime.dispose() };
   const lifetime = cleanup.move();
-  return { ...fixture, [Symbol.dispose]: () => lifetime.dispose() };
+  return result;
 }
 
 // These tests run many large editors in the same process. Finish queued
