@@ -10234,9 +10234,39 @@ p.docx-review__refused {
     border-color 0.12s ease,
     box-shadow 0.12s ease;
 }
+/* A drop-down list draws its own chevron, so it keeps room from the inline-end border and
+   follows the theme's muted text colour. Two gradient halves make the chevron without an
+   image. A list box (`multiple` or `size` above 1) keeps the platform look. */
 .docx-editor .docx-dialog__select {
-  padding-inline-end: 4px;
+  --docx-dialog-select-chevron: var(--doc-text-muted);
+  padding-inline-end: 28px;
   cursor: pointer;
+}
+.docx-editor .docx-dialog__select:where(:not([multiple], [size]:not([size='1']))) {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--docx-dialog-select-chevron) 50%),
+    linear-gradient(135deg, var(--docx-dialog-select-chevron) 50%, transparent 50%);
+  background-position:
+    right 15px center,
+    right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.docx-editor .docx-dialog__select:where(:not([multiple], [size]:not([size='1'])):dir(rtl)) {
+  background-position:
+    left 10px center,
+    left 15px center;
+}
+.docx-editor .docx-dialog__select:where(:disabled) {
+  --docx-dialog-select-chevron: var(--doc-text-subtle);
+}
+/* Forced colours drop background images, so the list gets the platform arrow back. */
+@media (forced-colors: active) {
+  .docx-editor .docx-dialog__select {
+    appearance: auto;
+    padding-inline-end: 4px;
+  }
 }
 .docx-editor .docx-dialog__textarea {
   height: auto;
@@ -10283,7 +10313,8 @@ p.docx-review__refused {
 .docx-editor .docx-dialog__select:where(:disabled),
 .docx-editor .docx-dialog__textarea:where(:disabled) {
   color: var(--doc-text-subtle);
-  background: var(--doc-bg-subtle);
+  /* The colour only, so a disabled list keeps its chevron. */
+  background-color: var(--doc-bg-subtle);
   border-color: var(--doc-border);
   cursor: default;
 }
@@ -10303,8 +10334,28 @@ p.docx-review__refused {
   color: var(--doc-text);
   cursor: pointer;
 }
-/* After the base rule, so a disabled option reads as disabled. */
-.docx-editor .docx-dialog__checkbox-row:has(input:disabled),
+/* A choice with its own field, such as "Start at" in the page numbers dialog. The choice takes
+   the label column (96px, as `.docx-dialog__label`), so the field starts on the same column as
+   the fields after a row label. A longer translated choice wraps, as a row label does. */
+.docx-editor .docx-dialog__checkbox-row--field {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  cursor: default;
+}
+.docx-editor .docx-dialog__checkbox-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+/* After the base rule, so a disabled option reads as disabled. Only the choice's own check box
+   or radio button counts: a disabled field next to a live choice ("Start at") is not. */
+.docx-editor
+  .docx-dialog__checkbox-row:has(input:where([type='checkbox'], [type='radio']):disabled),
 .docx-editor .docx-dialog__checkbox-row :where(input:disabled) {
   color: var(--doc-text-subtle);
   cursor: default;
@@ -10922,17 +10973,6 @@ p.docx-review__refused {
   flex-direction: column;
   gap: 0.25rem;
 }
-.docx-revision-markup-dialog select {
-  min-width: 0;
-  padding: 0.3rem 0.375rem;
-  border: 1px solid var(--doc-border);
-  border-radius: 0.25rem;
-  color: var(--doc-text);
-  background: var(--doc-bg);
-}
-.docx-revision-markup-dialog select:disabled {
-  opacity: 0.5;
-}
 .docx-revision-markup-dialog p {
   font-size: 0.75rem;
   color: var(--doc-text-muted);
@@ -11260,6 +11300,10 @@ p.docx-review__refused {
   background-color: var(--doc-bg-input, var(--doc-surface));
   border: 1px solid var(--doc-border-input);
   border-radius: 8px;
+}
+/* The pane's padding resets the list's room for its chevron. */
+.docx-editor .docx-chart-pane :where(.docx-dialog__select) {
+  padding-inline-end: 28px;
 }
 .docx-editor .docx-chart-pane :where(.docx-dialog__input, .docx-dialog__select):focus-visible {
   outline: 2px solid var(--doc-focus-ring);

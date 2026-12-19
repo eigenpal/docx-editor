@@ -1,0 +1,228 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
+import { impact, joinRule, paragraphJoin, verifyRule } from './impact.ts';
+import { links, scenarioCoverage } from './coverage.ts';
+
+const coreEdit = 'packages/core/src/editor/cell-rectangle-clear.ts';
+const input = 'packages/pro/src/collaboration/document/schema.ts';
+const renamed = 'packages/core/src/editor/cell-rectangle-reset.ts';
+const cli = resolve(import.meta.dir, 'affected.mjs');
+
+function run(...paths: string[]) {
+  const process = Bun.spawnSync([
+    Bun.which('bun')!,
+    cli,
+    '--json',
+    ...paths.flatMap((p) => ['--path', p]),
+  ]);
+  const result = JSON.parse(process.stdout.toString()) as ReturnType<typeof impact>;
+  return { status: process.exitCode, result };
+}
+
+test('a command change selects the writer and readers, history, tests, and current manifest entries', () => {
+  const { status, result } = run('./' + coreEdit, input);
+  expect(status).toBe(0);
+  expect(result.reasons).toEqual([
+    { path: coreEdit, role: 'command' },
+    { path: input, role: 'writer' },
+  ]);
+  const rule = result.rule!;
+  expect(rule.owners.invalidation.length).toBeGreaterThan(0);
+  expect(rule.owners.readers.length).toBeGreaterThan(0);
+  expect(rule.owners.history.length).toBeGreaterThan(0);
+  expect(rule.owners.compatibility.length).toBeGreaterThan(0);
+  expect(rule.decisions.length).toBeGreaterThan(0);
+  expect(run(rule.decisions[0]!).result.reasons[0]?.role).toBe('compatibility decision');
+  expect(rule.operations.map((op) => op.kind)).toContain('joinParagraphs');
+  expect(rule.operations.find((op) => op.kind === 'joinParagraphs')?.storyScopes).toContain('body');
+  expect(rule.unsupported).toContain('addRepeatingSectionItem');
+  expect(rule.outsidePilot).not.toContain('addRepeatingSectionItem');
+  expect(rule.commands).toEqual(paragraphJoin.tests.map((file) => 'bun test ./' + file));
+  expect(rule.baseline).toEndWith('compare.ts --baseline');
+  expect(rule.operations.find((op) => op.kind === 'rejectRevision')?.replay).toBe('planned');
+  expect(rule.diagnostics.some((s) => s.includes('--history'))).toBe(true);
+  expect(rule.cases).toContain('empty source');
+  expect(rule.partial).toContain('right first/split');
+  expect(rule.partial).toContain('visible digits/A/delayed');
+  expect(rule.diagnostics.some((s) => s.includes('--partial'))).toBe(true);
+  expect(rule.populated).toEqual(['populated/original', 'populated/received']);
+  expect(rule.diagnostics.some((s) => s.includes('--populated --verify-editor'))).toBe(true);
+  expect(rule.histories.length).toBe(144);
+  expect(rule.coverage.find((r) => r.id === 'PB-26')?.cases).toHaveLength(72);
+});
+
+test('both names of a rename select all cases and report an unowned destination', () => {
+  const { status, result } = run(coreEdit, renamed, renamed);
+  expect(status).toBe(1);
+  expect(result.gaps).toEqual([renamed]);
+  expect(result.reasons).toHaveLength(2);
+  expect(result.rule?.cases).toEqual(run().result.rule?.cases);
+});
+
+test('an unclassified join implementation fails the check', () => {
+  const unknown = 'packages/pro/src/collaboration/document/paragraph-text-unknown.ts';
+  const { status, result } = run(unknown);
+  expect(status).toBe(1);
+  expect(result.gaps).toEqual([unknown]);
+  expect(result.rule?.key).toBe('paragraph-join');
+});
+
+test('join entry points, adoption, split placement, and undo select their owners', () => {
+  const dir = 'packages/pro/src/collaboration/document/';
+  const { status, result } = run(
+    'packages/core/src/editor/paginated-surface.ts',
+    'packages/core/src/store/store/tree-op-rejection.ts',
+    'packages/core/src/store/store/tree-op-split-mark.ts',
+    ...[
+      'materialize-adoption',
+      'materialize-split-projection',
+      'undo-kept-properties',
+      'projected-merges',
+      'registry-contested-placement',
+      'undo-stranded-copies',
+      'split-sibling-order',
+      'split-text-recording',
+    ].map((k) => dir + k + '.ts')
+  );
+  expect(status).toBe(0);
+  expect(result.unmapped).toEqual([]);
+  expect(result.reasons.map((r) => r.role).sort()).toEqual([
+    'capture',
+    'capture',
+    'capture',
+    'capture',
+    'command',
+    'history',
+    'history',
+    'invalidation',
+    'placement',
+    'placement',
+    'placement',
+  ]);
+  expect(run(dir + 'split-unowned.ts').status).toBe(1);
+});
+
+test('unmapped engine edits list every pilot case without claiming coverage or failing', () => {
+  const path = 'packages/core/src/editor/chrome-controls.ts';
+  const { status, result } = run(path);
+  expect(status).toBe(0);
+  expect(result.unmapped).toEqual([path]);
+  expect(result.selection).toBe('all pilot cases with unmapped paths');
+  expect(result.rule?.cases).toEqual(run().result.rule?.cases);
+});
+
+test('changing storage requirements or budgets selects the join rule', () => {
+  const { status, result } = run(...paragraphJoin.constraints);
+  expect(status).toBe(0);
+  expect(result.reasons.map((r) => r.role)).toEqual(['existing contract', 'existing contract']);
+  expect(result.rule?.coverage.find((r) => r.id === 'PB-01')?.cases).toEqual(
+    result.rule?.populated
+  );
+  expect(result.rule?.coverage.find((r) => r.id === 'PB-17')).toMatchObject({
+    status: 'planned',
+    task: '4.4',
+  });
+});
+
+test('a scenario needs a case, a linked test, or a specific open task', () => {
+  const broken = structuredClone(links);
+  delete broken['PB-04'];
+  broken['PB-03'] = { cases: ['removed'] };
+  broken['PB-02'] = { test: 'removed.test.ts' };
+  broken['PB-01'] = { task: '1.1' };
+  broken['CC-40'] = { task: '2.1' };
+  const { issues } = scenarioCoverage(paragraphJoin.tests, broken);
+  expect(issues).toEqual([
+    'PB-01 missing open task 1.1',
+    'PB-02 missing test removed.test.ts',
+    'PB-03 missing case removed',
+    'Unmapped scenario PB-04 Equal text loses its neighbor',
+    'Missing scenario CC-40',
+  ]);
+});
+
+test('fixtures, the catalog, linked tests, and the manifest trigger the rule', () => {
+  const { status, result } = run(
+    'scripts/collaboration/experiments/paragraph-breaks/cases.ts',
+    'scripts/collaboration/experiments/paragraph-breaks/impact.ts',
+    paragraphJoin.tests[0]!,
+    'openspec/changes/full-document-yjs-collaboration/authorable-mutation-manifest.json'
+  );
+  expect(status).toBe(0);
+  expect(result.reasons.map((r) => r.role).sort()).toEqual([
+    'experiment',
+    'experiment',
+    'operation coverage',
+    'regression',
+  ]);
+});
+
+test('a change to the boundary plan selects the join replays and identifies the contract', () => {
+  const plan = 'openspec/changes/collaboration-paragraph-boundaries/';
+  const contract = plan + 'specs/collaboration-paragraph-boundaries/spec.md';
+  const { status, result } = run(plan + 'design.md', contract);
+  expect(status).toBe(0);
+  expect(result.reasons).toEqual([
+    { path: plan + 'design.md', role: 'boundary plan' },
+    { path: contract, role: 'boundary plan' },
+  ]);
+  expect(result.rule?.populated).toContain('populated/received');
+  expect(run(input).result.rule?.requirements).toContain(contract);
+  expect(verifyRule(paragraphJoin, (path) => path !== contract)).toEqual([
+    'Missing path ' + contract,
+  ]);
+});
+
+test('unrelated changes and no changes select nothing', () => {
+  expect(run('docs/site/content/fonts.mdx').result.rule).toBeNull();
+  expect(impact([], () => true).selection).toBe('no changes');
+  expect(impact([], () => true).rule).toBeNull();
+});
+
+test('a broken operation, role, owner, test, or fixture names the problem', () => {
+  expect(verifyRule(paragraphJoin)).toEqual([]);
+  const broken = structuredClone(paragraphJoin);
+  broken.owners.capture = [];
+  broken.owners.history = ['missing-owner.ts'];
+  broken.tests = ['missing.test.ts'];
+  broken.operations = ['missing-op'];
+  broken.decisions = ['missing-decision.json'];
+  broken.examples = ['missing-example'];
+  expect(verifyRule(broken)).toEqual([
+    'Missing owner for capture',
+    'Missing path missing-owner.ts',
+    'Missing path missing.test.ts',
+    'Missing path missing-decision.json',
+    'Missing operation missing-op',
+    'Missing fixture missing-example',
+  ]);
+});
+
+test('the working copy includes untracked pilot fixtures in path selection', () => {
+  const dir = mkdtempSync(resolve(import.meta.dir, 'untracked-'));
+  const file = resolve(dir, 'commands.ts');
+  try {
+    writeFileSync(file, 'export const controls = [];\n');
+    const child = Bun.spawnSync([Bun.which('bun')!, cli, '--json', '--changed', 'HEAD']);
+    const result = JSON.parse(child.stdout.toString()) as ReturnType<typeof impact>;
+    const path = relative(resolve(import.meta.dir, '../../../..'), file);
+    expect(result.reasons).toContainEqual({ path, role: 'experiment' });
+  } finally {
+    unlinkSync(file);
+    rmdirSync(dir);
+  }
+});
+
+test('the staged decision selects all owners and catches removal of an individual dependency', () => {
+  const decision = '.collaboration/changes/empty-paragraph-join-follows.json';
+  const owner = 'packages/pro/src/collaboration/document/empty-join-placement.ts';
+  const staged = joinRule((path) => path === decision);
+  expect(staged.owners.placement).toContain(owner);
+  expect(staged.tests).toContain(
+    'packages/pro/src/collaboration/__tests__/document-join-delayed-edits.test.ts'
+  );
+  expect(verifyRule(staged, (path) => path !== owner)).toEqual(['Missing path ' + owner]);
+  expect(joinRule((path) => path === owner).decisions).toContain(decision);
+  expect(joinRule(() => false).owners.placement).not.toContain(owner);
+});
