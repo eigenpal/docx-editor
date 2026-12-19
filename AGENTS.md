@@ -116,6 +116,8 @@ Feature support is in `docs/site/data/word-features.ts`. Public API snapshots ar
 
 Collaboration support is part of each editor feature. Check it for each feature you add or change.
 
+For paragraph joins and splits, run `bun ./scripts/collaboration/experiments/paragraph-breaks/affected.mjs --changed origin/main` before editing. Use `--path FILE` to check a planned change. The [pilot](openspec/changes/collaboration-conflict-checks/design.md#try-the-local-pilot) lists owners, tests, and known gaps for plain body text. Run the listed tests. Use `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline` to identify new, changed, and resolved failures. Check the [required outcomes](openspec/changes/collaboration-paragraph-boundaries/specs/collaboration-paragraph-boundaries/spec.md) before changing any expectation. Keep known failures separate from intended results. Agreement between readers can hide lost or reordered text.
+
 For room storage, start with the [SDK recipe](docs/site/content/recipes/collaboration-storage.mdx) and [runnable storage examples](examples/collaboration-hocuspocus/README.md#choose-room-storage). Keep PostgreSQL and S3 drivers on the example server. The [storage plan](docs/architecture/collaboration-storage-plan.md) covers the Docker probes and saved-room upgrade checks. Preview affected services with `node scripts/collaboration/storage/probe.mjs --changed origin/main --list`.
 
 - Exercise the feature through two editor instances attached to real collaboration sessions.
