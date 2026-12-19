@@ -13,15 +13,16 @@ import { readZip } from '../../store/package/zip.ts';
 import {
   collectDisposedSurfaces,
   mountTestSurface,
-  testViewport,
+  testViewportHost,
 } from './large-surface-cleanup.ts';
 
 afterEach(collectDisposedSurfaces);
 
+// Keep all 4,096 paragraphs for the large-format cases. Offscreen
+// w:bidi (CT_OnOff, §17.3.1.6) and w:sz (CT_HpsMeasure, §17.3.2.38)
+// still participate in the edit and the saved document.
 function open(body: string | Uint8Array = paragraph('x').repeat(4096), progressiveOpen = false) {
-  const scroller = testViewport();
-  const container = document.createElement('div');
-  scroller.append(container);
+  const { scroller, container } = testViewportHost();
   return mountTestSurface(scroller, (own) => {
     const loaded = mountPaginatedSurface(
       container,

@@ -8,9 +8,11 @@ import { docx, paragraph } from './paginated-surface-fixtures.ts';
 import {
   collectDisposedSurfaces,
   mountTestSurface,
-  testViewport,
+  testViewportHost,
 } from './large-surface-cleanup.ts';
 
+// Select All and Bold must still span every w:p (CT_P, ECMA-376
+// Part 1 §17.3.1.22), including w:b (CT_OnOff, §17.3.2.1) outside the viewport.
 const source = docx(
   Array.from({ length: 4096 }, (_, index) => paragraph('Line' + index)).join('') + '<w:sectPr/>'
 );
@@ -18,9 +20,7 @@ const source = docx(
 afterEach(collectDisposedSurfaces);
 
 function open() {
-  const scroller = testViewport();
-  const container = document.createElement('div');
-  scroller.append(container);
+  const { scroller, container } = testViewportHost();
   return mountTestSurface(scroller, (own) => {
     const editor = createDocxEditor({ container, document: source, fonts: [] });
     own(editor);

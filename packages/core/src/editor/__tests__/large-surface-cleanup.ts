@@ -1,9 +1,28 @@
+import { expect } from 'bun:test';
+
 // Give the renderer a visible page range in the test DOM.
 export function testViewport() {
   const scroller = document.createElement('div');
   scroller.className = 'docx-editor__scroll-container';
   Object.defineProperty(scroller, 'clientHeight', { value: 900 });
   return scroller;
+}
+
+// The editor looks for a scrolling ancestor at attach time.
+export function testViewportHost() {
+  const scroller = testViewport();
+  const container = document.createElement('div');
+  scroller.append(container);
+  return { scroller, container };
+}
+
+// A large fixture still lays out all pages. Keep the paint window
+// active so creating every text element cannot silently return.
+export function expectWindowedPaint(container: HTMLElement) {
+  const sheets = container.querySelectorAll('.docx-page');
+  const painted = container.querySelectorAll('.docx-page[data-materialized="true"]');
+  expect(painted.length).toBeGreaterThan(0);
+  expect(painted.length).toBeLessThan(sheets.length);
 }
 
 // Register each release when the fixture acquires its resource. A failed
