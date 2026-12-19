@@ -23,10 +23,9 @@ import { commentMarkersOfParagraph } from '../store/store/comment-reads.ts';
 import { paragraphNestsParagraphs } from '../store/store/review-paragraph-order.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
 import {
-  joinedMembersOf,
   joinsTable,
-  leadingRevision,
-  patchTableTail,
+  ownsTableBoundary,
+  patchTableMember,
 } from '../store/store/review-table-boundaries.ts';
 import {
   findNode,
@@ -278,7 +277,7 @@ function isParagraphPropertyGroup(item: ReviewRevisionItem): boolean {
 }
 
 /**
- * The cached paragraph-property groups that cross the dirty paragraph, each rebuilt with that
+ * The cached table and paragraph-property groups that cross the dirty paragraph, with that
  * paragraph's fresh ranges, and the local items they take in. A paragraph walk sees only its
  * own part of such a group, as an item of its own; the cached group already holds it.
  */
@@ -296,10 +295,10 @@ function absorbedIntoGroups(
   const groupOfSite = new Map<string, ReviewRevisionItem>();
   for (const item of cached) {
     if (item.kind === 'revision' && revisionAnchoredOutsideParagraph(item, dirtyParagraphId)) {
-      const patch = patchTableTail(item, localRevisions, dirtyParagraphId);
+      const patch = patchTableMember(item, localRevisions, dirtyParagraphId, paragraphOrder);
       if (!patch) return null;
       absorbed.add(patch.member);
-      if (item !== patch.group) groups.set(item, patch.group);
+      groups.set(item, patch.group);
       continue;
     }
     if (
@@ -630,14 +629,10 @@ export function localReviewPatchParagraphId(
 
   // A local edit can CREATE a cross-paragraph group. The cached queue cannot prove
   // that boundary safe: before typing after Enter, only the preceding mark exists.
-  // A tracked row (w:trPr/w:ins or w:del, CT_TrackChange, §§17.13.5.17, 17.13.5.12)
-  // can already own the leading w:ins or w:del (CT_RunTrackChange, §§17.13.5.18, 17.13.5.14).
-  // Edits later in that paragraph can use its local read. Validate the entire leading
-  // decision against that read in absorbedIntoGroups before keeping the table card.
+  // Text beside a table may already belong to the tracked rows. Check both the
+  // connecting site here and the complete local member in absorbedIntoGroups.
   const followsTable = followsTrackedTable(part, paragraphId);
   if (!followsTable && followsTrackedMark(part, paragraphId)) return null;
-  const leading =
-    followsTable && change.impact === 'text-local' ? leadingRevision(paragraph) : undefined;
   let joined = false;
   for (const item of items) {
     if (item.kind === 'comment') {
@@ -652,17 +647,13 @@ export function localReviewPatchParagraphId(
       if (item.range?.start.paragraphId === paragraphId) return null;
       continue;
     }
-    // Full derivation, not the fast path: the paragraph walk cannot see this item's markup,
-    // so patching would delete a decision the document still holds.
+    // A row marker itself is outside the paragraph walk. Only the table's existing
+    // text member can be refreshed here, when all of its boundaries still hold.
     if (revisionAnchoredOutsideParagraph(item, paragraphId)) {
-      const tail = joinedMembersOf(item)?.at(-1)?.item;
       if (
-        !leading ||
+        change.impact !== 'text-local' ||
         joined ||
-        !tail ||
-        holdsStructuralChange(tail) ||
-        !isRevisionWhollyInParagraph(tail, paragraphId) ||
-        !revisionSiteNodeIdsOf(tail).includes(leading.id)
+        !ownsTableBoundary(item, paragraph, followsTable)
       )
         return null;
       joined = true;

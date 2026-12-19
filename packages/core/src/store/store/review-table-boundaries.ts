@@ -23,6 +23,7 @@
 
 import { WML_NAMESPACE_URI, type OoxmlNode, type OoxmlPart } from '../package/ooxml-tree.ts';
 import {
+  holdsStructuralChange,
   registerRevisionSiteNodeIds,
   revisionSiteNodeIdsOf,
   type ReviewRevisionItem,
@@ -31,6 +32,7 @@ import { parentNodeOf } from '../package/ooxml-edit.ts';
 import { ancestorIdsOf } from './node-ancestors.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import { tableChildren } from './revision-table-children.ts';
+import { breakInTableOrder } from './review-paragraph-breaks.ts';
 import { sameCard } from './review-item-identity.ts';
 import { textUnder } from './review-text.ts';
 
@@ -426,32 +428,78 @@ export function joinedText(ordered: readonly ReviewRevisionItem[]): {
 }
 
 /**
- * A local read sees the w:ins or w:del after a tracked table (CT_RunTrackChange,
- * ECMA-376 Part 1 §§17.13.5.18, 17.13.5.14) as a separate decision. Keep the table
- * group when that member still starts the paragraph and only its text and offsets changed.
- * A change of sites, nesting, or ownership needs the full grouping rules.
+ * A local read can refresh one member beside a table, including a paragraph between
+ * two tables. A row marker anchored to a cell paragraph belongs to the row instead.
  */
-export function patchTableTail(
+function paragraphMember(members: readonly JoinedMember[], paragraphId: string): number {
+  return members.findIndex(
+    ({ item }) =>
+      !holdsStructuralChange(item) &&
+      item.ranges.length > 0 &&
+      item.ranges.every(
+        ({ start, end }) => start.paragraphId === paragraphId && end.paragraphId === paragraphId
+      )
+  );
+}
+
+/**
+ * The member before a table must still own its paragraph mark (CT_TrackChange,
+ * ECMA-376 Part 1 §§17.13.5.20, 17.13.5.15). After a table it must own the first
+ * w:ins or w:del (CT_RunTrackChange, §§17.13.5.18, 17.13.5.14). A text edit changes
+ * no neighboring row. Verify each edge the full grouping used for this paragraph.
+ */
+export function ownsTableBoundary(
+  item: ReviewRevisionItem,
+  paragraph: OoxmlNode,
+  followsTable: boolean
+): boolean {
+  const members = joinedMembersOf(item);
+  if (!members) return false;
+  const index = paragraphMember(members, paragraph.id);
+  const after = index > 0;
+  if (index < 0 || after !== followsTable) return false;
+  const sites = revisionSiteNodeIdsOf(members[index]!.item);
+  const owns = (node: OoxmlNode | undefined) => !!node && sites.includes(node.id);
+  return (
+    (!followsTable || owns(leadingRevision(paragraph))) &&
+    (index === members.length - 1 || owns(paragraphMarkMarker(paragraph)))
+  );
+}
+
+/**
+ * A paragraph walk sees the member as a separate decision. Keep the table group only
+ * when the member's sites, order, nesting, and ownership match the cached decision.
+ */
+export function patchTableMember(
   item: ReviewRevisionItem,
   local: readonly ReviewRevisionItem[],
-  paragraphId: string
+  paragraphId: string,
+  order: ReadonlyMap<string, number>
 ): { member: ReviewRevisionItem; group: ReviewRevisionItem } | null {
   const members = joinedMembersOf(item);
-  const old = members?.at(-1)?.item;
-  if (!members || !old) return null;
-  const member = local.find((candidate) => candidate.id === old.id);
-  if (!member) return null;
-  if (sameCard(old, member)) return { member, group: item };
-  // Adjacent insertions can form one member. The local derivation supplies all new
-  // offsets. The sites and their order must still match, including unchanged siblings.
+  if (!members) return null;
+  const index = paragraphMember(members, paragraphId);
+  if (index < 0) return null;
+  const old = members[index]!.item;
+  let member: ReviewRevisionItem | undefined;
+  let ordered: ReviewRevisionItem | undefined;
+  for (const candidate of local) {
+    const decision = breakInTableOrder(candidate, order);
+    if (decision.id !== old.id) continue;
+    member = candidate;
+    ordered = decision;
+    break;
+  }
+  if (!member || !ordered) return null;
+  if (sameCard(old, ordered)) return { member, group: item };
   if (
-    member.ranges[0]?.start.offset !== 0 ||
+    (index > 0 && member.ranges[0]?.start.offset !== 0) ||
     member.ranges.length !== old.ranges.length ||
     member.ranges.some(
-      ({ start, end, partName }, index) =>
+      ({ start, end, partName }, at) =>
         start.paragraphId !== paragraphId ||
         end.paragraphId !== paragraphId ||
-        partName !== old.ranges[index]!.partName
+        partName !== old.ranges[at]!.partName
     )
   )
     return null;
@@ -459,16 +507,18 @@ export function patchTableTail(
     { ...old, text: member.text, ranges: member.ranges },
     revisionSiteNodeIdsOf(old)
   );
-  if (!sameCard(updated, member)) return null;
-  // This is the last member and the only one in this paragraph. Preserve the earlier
-  // members, reply links and site IDs. Keep the range order used by joinedDecision.
-  const earlier = item.ranges.filter(
-    (r) => r.start.paragraphId !== paragraphId && r.end.paragraphId !== paragraphId
+  if (!sameCard(updated, ordered)) return null;
+
+  // Replace only this paragraph's ranges. Preserve the other paragraphs, reply links
+  // and site IDs. Keep the range order used by joinedDecision.
+  const localRanges = [...member.ranges].sort((a, b) => a.start.offset - b.start.offset);
+  let at = 0;
+  const ranges = item.ranges.map((range) =>
+    range.start.paragraphId === paragraphId ? localRanges[at++]! : range
   );
-  if (earlier.length + old.ranges.length !== item.ranges.length) return null;
-  const ranges = earlier.concat([...member.ranges].sort((a, b) => a.start.offset - b.start.offset));
+  if (at !== localRanges.length) return null;
   const parts = members.map(({ item }) => item);
-  parts[parts.length - 1] = member;
+  parts[index] = ordered;
   const { text, layout } = joinedText(parts);
   const group = registerJoinedMembers(
     registerRevisionSiteNodeIds({ ...item, ranges, text }, revisionSiteNodeIdsOf(item)),

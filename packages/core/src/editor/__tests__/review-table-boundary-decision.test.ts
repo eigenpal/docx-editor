@@ -109,6 +109,13 @@ function revisions(editor: DocxEditorInstance): ReviewRevisionItem[] {
     .flatMap((placement) => (placement.item.kind === 'revision' ? [placement.item] : []));
 }
 
+const revisionShape = (of: DocxEditorInstance) =>
+  revisions(of).map((item) => [
+    item.text,
+    item.revisionKind,
+    item.ranges.map(({ start, end }) => [start.offset, end.offset]),
+  ]);
+
 function keys(editor: DocxEditorInstance): string[] {
   return editor
     .getReviewItems({ placement: false })
@@ -797,6 +804,51 @@ describe('around a pasted table', () => {
       expect(shape(editor)).toEqual(shape(reopened));
     });
 
+  // The paragraph before the table owns an inserted mark (w:ins, CT_TrackChange,
+  // ECMA-376 Part 1 §17.13.5.20). Its offsets can change while the sites stay together.
+  for (const withPicture of [false, true])
+    for (const inside of [false, true])
+      for (const action of ['delete', 'type'])
+        test(`suggest ${action} in ${inside ? 'pasted' : 'original'} text before a table (picture ${withPicture}) without reading the full queue`, async () => {
+          const editor = mount(
+            docx([], {
+              bare: true,
+              paragraphs:
+                '<w:p>' + (withPicture ? run(picture) : '') + textRun('Original') + '</w:p><w:p/>',
+            })
+          );
+          const surface = editor.surface!;
+          expect(editor.setEditingMode('suggesting').ok).toBe(true);
+          const paragraphId = surface.session.paragraphIds()[1]!;
+          const select = (from: number, to = from) =>
+            surface.setSelection({
+              anchor: { paragraphId, offset: from },
+              head: { paragraphId, offset: to },
+            });
+          const start = 'Original'.length + Number(withPicture);
+          select(start);
+          const html = `<p>StartWithMore</p>${TABLE_HTML}`;
+          expect(editor.exec({ type: 'paste', html, text: 'StartWithMore\nCell' }).ok).toBe(true);
+          const joined = revisions(editor)[0]!;
+          expect(joined.text).toBe('StartWithMore\nCell');
+          const end = start + (inside ? 8 : -1);
+          select(end);
+          fullReads = 0;
+          for (const [i, text] of [...'xyzabc'].entries()) {
+            if (action === 'delete') select(end - i - 1, end - i);
+            expect(
+              editor.exec(
+                action === 'delete' ? { type: 'deleteText' } : { type: 'insertText', text }
+              ).ok
+            ).toBe(true);
+            expect(revisions(editor).some((item) => item.id === joined.id)).toBe(true);
+          }
+          const reads = fullReads;
+          const reopened = mount(new Uint8Array(await editor.save()));
+          expect(revisionShape(editor)).toEqual(revisionShape(reopened));
+          expect(reads).toBe(0);
+        });
+
   // The leading w:ins stays with the row when a new w:del or w:ins changes later text
   // (CT_RunTrackChange, ECMA-376 Part 1 §§17.13.5.14, 17.13.5.18). An intervening
   // w:drawing (CT_Drawing, §17.3.3.9) occupies one position in this paragraph.
@@ -846,13 +898,7 @@ describe('around a pasted table', () => {
           }
           expect(fullReads).toBe(0);
           const reopened = mount(new Uint8Array(await editor.save()));
-          const shape = (of: DocxEditorInstance) =>
-            revisions(of).map((item) => [
-              item.text,
-              item.revisionKind,
-              item.ranges.map(({ start, end }) => [start.offset, end.offset]),
-            ]);
-          expect(shape(editor)).toEqual(shape(reopened));
+          expect(revisionShape(editor)).toEqual(revisionShape(reopened));
         });
 
   test('a reply to a table-first paste answers that item', () => {

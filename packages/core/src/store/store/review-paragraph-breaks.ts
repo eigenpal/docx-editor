@@ -4,6 +4,7 @@ import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { NESTED_PARAGRAPH, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import {
   registerRevisionSiteNodeIds,
+  reviewItemPositionRank,
   revisionSiteNodeIdsOf,
   type ReviewRevisionItem,
   type ReviewRange,
@@ -151,24 +152,54 @@ export function mergeParagraphBreakEdits(
           order.get(a.range.start.paragraphId)! - order.get(b.range.start.paragraphId)! ||
           a.range.start.offset - b.range.start.offset
       );
-    const first = group[0]!;
     const content = group.find((item) => item.revisionKind !== 'paragraphMark');
-    const addresses = [
-      ...new Map(
-        group.flatMap((item) => item.addresses).map((address) => [JSON.stringify(address), address])
-      ).values(),
-    ];
-    return registerRevisionSiteNodeIds(
-      {
-        ...first,
-        id: group.map((item) => item.id).join('+'),
-        revisionKind: content?.revisionKind ?? 'paragraphMark',
-        ...(content ? { markDirection: undefined } : {}),
-        addresses,
-        ranges,
-        text: content ? preview.map((segment) => segment.text).join('') : '',
-      },
-      group.flatMap((item) => revisionSiteNodeIdsOf(item))
-    );
+    const text = content ? preview.map((segment) => segment.text).join('') : '';
+    const decision = breakDecision(group, ranges, text, content);
+    if (part.root.kind === 'paragraph' && content && group[0]!.revisionKind === 'paragraphMark')
+      localBreakParts.set(decision, group);
+    return decision;
   });
+}
+
+// A paragraph walk encounters its mark in w:pPr before the text. A story with a tracked
+// row orders decisions by position first (groupTableRevisions). Retain only the pieces of
+// local mark-first groups so a table patch can use that same order, without another walk.
+const localBreakParts = new WeakMap<ReviewRevisionItem, readonly ReviewRevisionItem[]>();
+
+export function breakInTableOrder(
+  item: ReviewRevisionItem,
+  order: ReadonlyMap<string, number>
+): ReviewRevisionItem {
+  const parts = localBreakParts.get(item);
+  if (!parts) return item;
+  const ordered = [...parts].sort(
+    (a, b) => reviewItemPositionRank(a, order) - reviewItemPositionRank(b, order)
+  );
+  return breakDecision(ordered, item.ranges, item.text, item);
+}
+
+function breakDecision(
+  group: readonly ReviewRevisionItem[],
+  ranges: readonly ReviewRange[],
+  text: string,
+  content: ReviewRevisionItem | undefined
+): ReviewRevisionItem {
+  const first = group[0]!;
+  const addresses = [
+    ...new Map(
+      group.flatMap((item) => item.addresses).map((address) => [JSON.stringify(address), address])
+    ).values(),
+  ];
+  return registerRevisionSiteNodeIds(
+    {
+      ...first,
+      id: group.map((item) => item.id).join('+'),
+      revisionKind: content?.revisionKind ?? 'paragraphMark',
+      ...(content ? { markDirection: undefined } : {}),
+      addresses,
+      ranges,
+      text,
+    },
+    group.flatMap((item) => revisionSiteNodeIdsOf(item))
+  );
 }
