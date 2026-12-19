@@ -4,7 +4,7 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import manifest from '../../../../openspec/changes/full-document-yjs-collaboration/authorable-mutation-manifest.json';
 import { COLLABORATION_UNCOVERED } from '../../../../packages/core/src/store/store/collaboration-coverage-contract.ts';
-import { scenarios } from './cases.ts';
+import { scenarios, partial } from './cases.ts';
 import { histories } from './history.ts';
 
 const root = resolve(import.meta.dir, '../../../..');
@@ -17,7 +17,7 @@ const records = '.collaboration/changes/';
 const inventory =
   'openspec/changes/full-document-yjs-collaboration/authorable-mutation-manifest.json';
 
-export const paragraphJoin = {
+const bodyJoin = {
   key: 'paragraph-join',
   scope:
     'Body paragraphs. The replay covers plain text. Review and cell commands need their own checks.',
@@ -29,24 +29,36 @@ export const paragraphJoin = {
       core + 'store/store/tree-op-apply.ts',
       core + 'store/store/revision-paragraph-merge.ts',
       core + 'store/package/canonical-primitive-capture.ts',
+      core + 'store/package/canonical-primitive-journal.ts',
+      core + 'store/package/canonical-primitive-publish.ts',
+      core + 'collaboration/primitive-journal.ts',
+      core + 'collaboration/replication.ts',
+      document + 'journal-split-cuts.ts',
     ],
     writer: [document + 'journal.ts', document + 'paragraph-text-apply.ts', document + 'schema.ts'],
     placement: [
       document + 'paragraph-text-identity.ts',
       document + 'paragraph-text-follow.ts',
+      document + 'paragraph-text-follow-reads.ts',
+      document + 'paragraph-text-moves.ts',
+      document + 'paragraph-text-split-diff.ts',
       document + 'paragraph-text-placement.ts',
     ],
     invalidation: [
       document + 'registry.ts',
+      document + 'registry-adoption.ts',
       document + 'registry-dirty-paths.ts',
       document + 'paragraph-inline-index.ts',
     ],
-    history: [document + 'tombstone-guard.ts'],
+    history: [document + 'tombstone-guard.ts', document + 'undo-unlisted-text.ts'],
+    fixtures: [pro + '__tests__/document-peer-support.ts', pro + '__tests__/document-support.ts'],
     readers: [pro + 'document-session.ts', pro + 'document-read.ts', pilot + 'editor.ts'],
     compatibility: [
       pro + 'document-compatibility.ts',
       'scripts/collaboration/scenarios.mjs',
       'docs/architecture/collaboration-compatibility.md',
+      'docs/api/docx-editor-core/collaboration-replication.api.md',
+      'docs/site/content/pro/collaboration-versions.mdx',
     ],
   },
   decisions: [
@@ -64,6 +76,10 @@ export const paragraphJoin = {
     'edited suffix',
   ],
   tests: [
+    core + 'store/__tests__/split-cut-tracker.test.ts',
+    core + 'store/__tests__/split-cut-package-edit.test.ts',
+    pro + '__tests__/format-1661-migration.test.ts',
+    pro + '__tests__/read-collaboration-document.test.ts',
     pro + '__tests__/document-concurrent-joins.test.ts',
     pro + '__tests__/document-join-concurrent-typing.test.ts',
     pro + '__tests__/document-join-adoption-edits.test.ts',
@@ -75,9 +91,44 @@ export const paragraphJoin = {
   ],
 };
 
-export type Rule = typeof paragraphJoin;
+export type Rule = typeof bodyJoin;
+const isFile = (path: string) =>
+  statSync(resolve(root, path), { throwIfNoEntry: false })?.isFile() === true;
 
-export function verifyRule(rule: Rule) {
+// The staging branch carries these owners together. A partial set must
+// report missing files. A checkout before that change has none of them.
+export function joinRule(has: (path: string) => boolean): Rule {
+  const rule = structuredClone(bodyJoin);
+  const owners = {
+    capture: [core + 'store/store/paragraph-join-intent.ts'],
+    writer: [document + 'empty-join-anchor.ts'],
+    placement: [
+      document + 'empty-join-placement.ts',
+      document + 'empty-join-order.ts',
+      document + 'text-join-target.ts',
+    ],
+    invalidation: [document + 'join-sequences.ts'],
+    fixtures: [pro + '__tests__/document-empty-join-support.ts'],
+  };
+  const tests = [
+    pro + '__tests__/document-empty-paragraph-join.test.ts',
+    pro + '__tests__/document-join-delayed-edits.test.ts',
+    pro + '__tests__/joined-after-field.test.ts',
+    pro + '__tests__/format-1672-migration.test.ts',
+  ];
+  const decision = records + 'empty-paragraph-join-follows.json';
+  if ([decision, ...tests, ...Object.values(owners).flat()].some(has)) {
+    for (const role of Object.keys(owners) as (keyof typeof owners)[])
+      rule.owners[role].push(...owners[role]);
+    rule.decisions.push(decision);
+    rule.tests.push(...tests);
+  }
+  return rule;
+}
+
+export const paragraphJoin = joinRule(isFile);
+
+export function verifyRule(rule: Rule, has = isFile) {
   const issues: string[] = [];
   for (const role of Object.keys(paragraphJoin.owners) as (keyof Rule['owners'])[]) {
     if (!rule.owners[role]?.length) issues.push('Missing owner for ' + role);
@@ -90,8 +141,7 @@ export function verifyRule(rule: Rule) {
     pilot + 'compare.ts',
   ];
   for (const path of paths) {
-    if (!statSync(resolve(root, path), { throwIfNoEntry: false })?.isFile())
-      issues.push('Missing path ' + path);
+    if (!has(path)) issues.push('Missing path ' + path);
   }
   for (const kind of rule.operations) {
     if (!manifest.operations.some((row) => row.kind === kind))
@@ -169,9 +219,11 @@ export function impact(
             .map((op) => op.kind),
           examples: rule.examples,
           cases: scenarios.map(({ name }) => name),
+          partial: partial.map(({ name }) => name),
           histories: [...histories()].map(({ name }) => name),
           commands: [
             `bun ./${pilot}compare.ts --verify-editor`,
+            `bun ./${pilot}compare.ts --partial --verify-editor`,
             `bun ./${pilot}compare.ts --history --verify-editor`,
             ...rule.tests.map((path) => 'bun test ./' + path),
           ],

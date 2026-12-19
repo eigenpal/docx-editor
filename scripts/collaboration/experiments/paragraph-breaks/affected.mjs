@@ -30,7 +30,7 @@ else {
     for (const [role, files] of Object.entries(rule.owners)) line(`  ${role}  ${files.join(', ')}`);
     for (const path of rule.decisions) line(`  compatibility decision  ${path}`);
     line(
-      `\n${rule.cases.length} cases in both client orders, ${rule.histories.length} history cases.`
+      `\n${rule.cases.length} offline and ${rule.partial.length} partial cases in both client orders, ${rule.histories.length} history cases.`
     );
     line(
       `${rule.outsidePilot.length} other operations outside this pilot. ${rule.unsupported.length} unsupported operations.`

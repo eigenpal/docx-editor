@@ -2,7 +2,7 @@
 // ECMA-376 Part 1 §17.3.1.22). No production schema, editor, or migration code.
 import assert from 'node:assert/strict';
 import * as Y from 'yjs';
-import type { Edit, Scenario } from './cases.ts';
+import { play, type Edit, type Scenario } from './cases.ts';
 
 export type Mode = 'erase' | 'retain';
 export type Delivery = 'normal' | 'reverse-duplicate' | 'merged';
@@ -161,14 +161,22 @@ export function replay(
     }
   };
   try {
-    for (const edit of scenario.alice) a.apply(edit);
-    for (const edit of scenario.bob) b.apply(edit);
+    const { ready, result } = play(
+      scenario,
+      (edit) => a.apply(edit),
+      (edit) => b.apply(edit),
+      () => {
+        a.deliver(b, delivery);
+        return b.paragraphs();
+      }
+    );
+    if (!ready) return result;
     const joined = checkpoint();
     b.undo();
     const undone = checkpoint();
     b.redo();
     const redone = checkpoint();
-    return { joined, undone, redone };
+    return { ...result, joined, undone, redone };
   } finally {
     a.close();
     b.close();

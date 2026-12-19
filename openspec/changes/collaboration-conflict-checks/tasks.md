@@ -5,7 +5,8 @@
 - [x] 0.3 Record the undo mismatch after editing received text. Document the limits of the [experiment](paragraph-boundaries.md).
 - [x] 0.4 Compare one return position with observed character identities. Include edits that the actor did not see.
 - [x] 0.5 Check author undo and redo, independent edits, and subsequent typing on both sides in the editor and model.
-- [ ] 0.6 Compare indexed reads, reviewer actions, formatting, selection, and long histories before proposing a production representation.
+- [x] 0.6 Vary the first delivery before a split or another join. Stop on a wrong prerequisite.
+- [ ] 0.7 Compare indexed reads, reviewer actions, formatting, selection, and long histories before proposing a production representation.
 
 ## 1. Discover the affected work
 

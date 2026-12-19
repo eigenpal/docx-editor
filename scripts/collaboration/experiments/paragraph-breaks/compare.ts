@@ -6,7 +6,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { editorReplay, checkEditorHistory } from './editor.ts';
 import { histories } from './history.ts';
 import { checkObservedText } from './observed-text.ts';
-import { scenarios, orders } from './cases.ts';
+import { scenarios, partial, orders, expectedResult } from './cases.ts';
 import { replay } from './sequence.ts';
 
 function report(...parts: unknown[]) {
@@ -18,13 +18,15 @@ const { values } = parseArgs({
   options: {
     list: { type: 'boolean' },
     history: { type: 'boolean' },
+    partial: { type: 'boolean' },
     case: { type: 'string' },
     json: { type: 'boolean' },
     'verify-editor': { type: 'boolean' },
   },
 });
 const match = (s: { name: string }) => values.case === undefined || s.name === values.case;
-const selected = scenarios.filter(match);
+assert(!values.partial || !values.history, 'Choose either --partial or --history.');
+const selected = (values.partial ? partial : scenarios).filter(match);
 const history = [...histories()].filter(match);
 const listing = values.history ? history : selected;
 assert(listing.length, 'Unknown case. Use --list.');
@@ -65,14 +67,14 @@ if (values.list) {
         let passed = 0;
         for (const s of selected)
           for (const ids of orders) {
-            const expected = { joined: s.joined, undone: s.undone, redone: s.joined };
+            const expected = expectedResult(s, ids);
             const key = { case: s.name, first: ids.alice === 1 ? 'Alice' : 'Bob' };
             try {
               const actual =
                 mode === 'editor' ? await editorReplay(s, ids) : replay(s, ids, mode, 'normal');
               if (isDeepStrictEqual(actual, expected)) passed++;
               else {
-                const firstDifference = (['joined', 'undone', 'redone'] as const).find(
+                const firstDifference = (['received', 'joined', 'undone', 'redone'] as const).find(
                   (step) => !isDeepStrictEqual(actual[step], expected[step])
                 )!;
                 details.push({ ...key, firstDifference, actual, expected });

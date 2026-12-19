@@ -1,17 +1,13 @@
 import { expect, test } from 'bun:test';
 import * as Y from 'yjs';
-import { orders, scenarios } from './cases.ts';
+import { orders, scenarios, partial, play, expectedResult } from './cases.ts';
 import { Writer, replay, seed } from './sequence.ts';
 
 for (const delivery of ['normal', 'reverse-duplicate', 'merged'] as const) {
   for (const ids of orders) {
-    for (const scenario of scenarios) {
+    for (const scenario of [...scenarios, ...partial]) {
       test(`${scenario.name}, Alice=${ids.alice}, ${delivery}`, () => {
-        expect(replay(scenario, ids, 'retain', delivery)).toEqual({
-          joined: scenario.joined,
-          undone: scenario.undone,
-          redone: scenario.joined,
-        });
+        expect(replay(scenario, ids, 'retain', delivery)).toEqual(expectedResult(scenario, ids));
       });
     }
   }
@@ -192,3 +188,25 @@ for (const ids of orders) {
     });
   }
 }
+
+test('a wrong first delivery stops later commands and identifies the failing step', () => {
+  const s = partial.find((item) => item.name === 'split inside/A/separate/x')!;
+  const commands: string[] = [];
+  const attempt = play(
+    s,
+    () => commands.push('Alice'),
+    () => commands.push('Bob'),
+    () => ['A', 'DE']
+  );
+  expect(attempt).toEqual({ ready: false, result: { received: ['A', 'DE'] } });
+  expect(commands).toEqual(['Alice', 'Bob']);
+});
+
+test('each schedule has a unique replay name and a valid first delivery', () => {
+  const all = [...scenarios, ...partial];
+  expect(new Set(all.map(({ name }) => name)).size).toBe(all.length);
+  for (const s of partial) {
+    expect(s.delivery!.aliceSteps).toBeLessThan(s.alice.length);
+    expect(s.delivery!.bobSteps).toBeLessThan(s.bob.length);
+  }
+});

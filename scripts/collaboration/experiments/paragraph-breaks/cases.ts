@@ -11,8 +11,16 @@ export interface Scenario {
   // Both writers start offline. Every action makes a separate undo step.
   readonly alice: Edit[];
   readonly bob: Edit[];
+  /** A one-way delivery before either writer finishes their command list. */
+  readonly delivery?: {
+    readonly aliceSteps: number;
+    readonly bobSteps: number;
+    readonly received: string[];
+  };
   readonly joined: string[];
   readonly undone: string[];
+  /** Only the order of truly concurrent inserts can depend on the author IDs. */
+  readonly bobFirst?: { joined: string[]; undone: string[] };
 }
 
 function permutations(ids: number[]): number[][] {
@@ -157,4 +165,140 @@ for (const plan of permutations([1, 2, 3, 4])) {
     joined,
     undone,
   });
+}
+
+// Generate each schedule once. Only the transport and client IDs vary between
+// trials. The visible text at first delivery is a prerequisite for the next edit.
+export const partial: Scenario[] = [];
+for (const start of ['', 'A']) {
+  for (const append of [false, true]) {
+    const tail = (last: string) => (append ? [last + 'DE'] : [last, 'DE']);
+    for (const step of ['split before', 'split inside', 'move', 'join again']) {
+      const move = step === 'move';
+      const another = step === 'join again';
+      const index = move ? 1 : 0;
+      const seed = [start, '', 'DE'];
+      if (move) seed.unshift('P');
+      if (another) seed.splice(2, 0, '');
+      for (const extra of ['', '3']) {
+        const alice: Edit[] = [['type', index, start.length, '12']];
+        if (extra) alice.push(['type', index, start.length + 2, extra]);
+        alice.push(['type', index + 1, 0, 'x']);
+        if (another) alice.push(['type', 2, 0, 'y']);
+        const bob: Edit[] = [['join', index + 1]];
+        if (append && !another) bob.push(['join', index + 1]);
+        const received = another ? [start + '12', '', 'DE'] : tail(start + '12');
+        if (move) received.unshift('P');
+        const delivery = { aliceSteps: 1, bobSteps: bob.length, received };
+        const full = start + '12' + extra + 'x';
+        let joined: string[];
+        let undone: string[];
+        if (move) {
+          bob.push(['join', 1]);
+          joined = tail('P' + full);
+          undone = ['P', ...tail(full)];
+        } else if (another) {
+          bob.push(['join', 1]);
+          if (append) bob.push(['join', 1]);
+          joined = tail(full + 'y');
+          undone = append ? [full + 'y', 'DE'] : [full, 'y', 'DE'];
+        } else {
+          const offset = start.length + Number(step === 'split inside');
+          bob.push(['split', 0, offset]);
+          joined = [full.slice(0, offset), ...tail(full.slice(offset))];
+          undone = tail(full);
+        }
+        const name = [step, start || 'empty', append ? 'suffix' : 'separate', extra + 'x'].join(
+          '/'
+        );
+        partial.push({ name, seed, alice, bob, delivery, joined, undone });
+      }
+    }
+  }
+}
+
+// Bob inserts ! after A once he sees the right-hand digits. Alice's x also
+// follows A. Their tie depends on the IDs. Both must always precede the digits.
+for (const split of [false, true]) {
+  const expectText = (prefix: string) => ({
+    joined: split ? [prefix + '1', '2', 'D'] : [prefix + '12D'],
+    undone: [prefix + '12', 'D'],
+  });
+  partial.push({
+    name: split ? 'right first/split' : 'right first/join',
+    seed: ['A', '', 'D'],
+    alice: [
+      ['type', 1, 0, '12'],
+      ['type', 0, 1, 'x'],
+    ],
+    bob: [['join', 1], ['type', 0, 1, '!'], split ? ['split', 0, 3] : ['join', 1]],
+    delivery: { aliceSteps: 1, bobSteps: 1, received: ['A12', 'D'] },
+    ...expectText('Ax!'),
+    bobFirst: expectText('A!x'),
+  });
+}
+
+// Receive the first or the second empty paragraph before a split. The position
+// of the missed text depends on which paragraph is still unseen.
+for (const first of [1, 2]) {
+  for (const edit of [false, true]) {
+    const right = edit ? '!2xy' : '2xy';
+    const value = (i: number) => (i === 1 ? 'x' : 'y');
+    const bob: Edit[] = [
+      ['join', 1],
+      ['join', 1],
+    ];
+    if (edit) bob.push(['type', 0, 2, '!']);
+    bob.push(['split', 0, 2]);
+    partial.push({
+      name: 'two breaks/' + value(first) + (edit ? '/edit' : '/split'),
+      seed: ['A', '', '', 'D'],
+      alice: [
+        ['type', 0, 1, '12'],
+        ['type', first, 0, value(first)],
+        ['type', 3 - first, 0, value(3 - first)],
+      ],
+      bob,
+      delivery: { aliceSteps: 2, bobSteps: 2, received: ['A12' + value(first), 'D'] },
+      joined: ['A1', right, 'D'],
+      undone: ['A1' + right, 'D'],
+    });
+  }
+}
+
+export type Result = Partial<Record<'received' | 'joined' | 'undone' | 'redone', string[]>>;
+
+export function expectedResult(s: Scenario, ids: { alice: number; bob: number }): Result {
+  const outcome = ids.bob < ids.alice && s.bobFirst ? s.bobFirst : s;
+  return {
+    ...(s.delivery ? { received: s.delivery.received } : {}),
+    joined: outcome.joined,
+    undone: outcome.undone,
+    redone: outcome.joined,
+  };
+}
+
+/** Use one command schedule for the model and both editors. */
+export function play(
+  s: Scenario,
+  alice: (edit: Edit) => void,
+  bob: (edit: Edit) => void,
+  deliverToBob: () => string[]
+): { ready: boolean; result: Result } {
+  const d = s.delivery;
+  const result: Result = {};
+  if (d) {
+    for (const edit of s.alice.slice(0, d.aliceSteps)) alice(edit);
+    for (const edit of s.bob.slice(0, d.bobSteps)) bob(edit);
+    result.received = deliverToBob();
+    // Never issue an edit against a paragraph that is already wrong.
+    if (
+      result.received.length !== d.received.length ||
+      result.received.some((text, i) => text !== d.received[i])
+    )
+      return { ready: false, result };
+  }
+  for (const action of s.alice.slice(d?.aliceSteps ?? 0)) alice(action);
+  for (const action of s.bob.slice(d?.bobSteps ?? 0)) bob(action);
+  return { ready: true, result };
 }

@@ -15,7 +15,7 @@ import {
   loadPackage,
   nodeText,
 } from '@docx-editor.dev/pro/collaboration/__tests__/document-support.ts';
-import type { Scenario, Edit } from './cases.ts';
+import { play, type Scenario, type Edit } from './cases.ts';
 import { replayHistory, type HistoryCase } from './history.ts';
 
 function mount(peer: Peer, author: string) {
@@ -95,21 +95,30 @@ export async function editorReplay(scenario: Scenario, ids: { alice: number; bob
   };
   try {
     pair.pause();
-    for (const action of scenario.alice) {
-      apply(a.editor, action);
-      flush();
-    }
-    for (const action of scenario.bob) {
-      apply(b.editor, action);
-      flush();
-    }
+    const { ready, result } = play(
+      scenario,
+      (edit) => {
+        apply(a.editor, edit);
+        flush();
+      },
+      (edit) => {
+        apply(b.editor, edit);
+        flush();
+      },
+      () => {
+        Y.applyUpdate(pair.bob.ydoc, Y.encodeStateAsUpdate(pair.alice.ydoc), 'relay');
+        flush();
+        return lines(b.editor);
+      }
+    );
+    if (!ready) return result;
     pair.resume();
     const joined = await checkpoint('joined');
     assert(b.editor.exec({ type: 'undo' }).ok);
     const undone = await checkpoint('undone');
     assert(b.editor.exec({ type: 'redo' }).ok);
     const redone = await checkpoint('redone');
-    return { joined, undone, redone };
+    return { ...result, joined, undone, redone };
   } finally {
     a.close();
     b.close();

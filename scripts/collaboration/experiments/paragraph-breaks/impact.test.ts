@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { impact, paragraphJoin, verifyRule } from './impact.ts';
+import { impact, joinRule, paragraphJoin, verifyRule } from './impact.ts';
 
 const coreEdit = 'packages/core/src/editor/cell-rectangle-clear.ts';
 const input = 'packages/pro/src/collaboration/document/schema.ts';
@@ -39,6 +39,8 @@ test('a command change selects the writer and readers, history, tests, and curre
   expect(rule.outsidePilot).not.toContain('addRepeatingSectionItem');
   expect(rule.commands.some((s) => s.includes('--history'))).toBe(true);
   expect(rule.cases).toContain('empty source');
+  expect(rule.partial).toContain('right first/split');
+  expect(rule.commands.some((s) => s.includes('--partial'))).toBe(true);
   expect(rule.histories.length).toBe(36);
 });
 
@@ -112,4 +114,17 @@ test('the working copy includes untracked pilot fixtures in path selection', () 
     unlinkSync(file);
     rmdirSync(dir);
   }
+});
+
+test('the staged decision selects all owners and catches removal of an individual dependency', () => {
+  const decision = '.collaboration/changes/empty-paragraph-join-follows.json';
+  const owner = 'packages/pro/src/collaboration/document/empty-join-placement.ts';
+  const staged = joinRule((path) => path === decision);
+  expect(staged.owners.placement).toContain(owner);
+  expect(staged.tests).toContain(
+    'packages/pro/src/collaboration/__tests__/document-join-delayed-edits.test.ts'
+  );
+  expect(verifyRule(staged, (path) => path !== owner)).toEqual(['Missing path ' + owner]);
+  expect(joinRule((path) => path === owner).decisions).toContain(decision);
+  expect(joinRule(() => false).owners.placement).not.toContain(owner);
 });
