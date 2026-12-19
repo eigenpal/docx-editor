@@ -15,6 +15,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * that another peer's split moved to a new paragraph. The ID shows bare in the first holder
  * by ID and tagged in the others, so every replica shows the same unique IDs.
  */
+import type { JoinBoundaries } from './join-sequences.ts';
 import { rejectDangerousKey } from './limits.ts';
 import { fieldOf, holderItem, structAt } from './yjs-items.ts';
 import * as Y from 'yjs';
@@ -192,7 +193,7 @@ export class InlineIndex {
     private readonly textChanged: (paragraphId: LogicalId) => void = () => {},
     /** Whether a paragraph is out of the document (`isOutOfDocument`). */
     isGone: (paragraphId: LogicalId) => boolean = isDeleted,
-    hasStartJoin: (paragraphId: LogicalId) => boolean = () => false
+    boundariesOf: (id: LogicalId) => JoinBoundaries | undefined = () => undefined
   ) {
     this.follow = new TextFollow(
       (id) => this.textOf(id),
@@ -217,7 +218,7 @@ export class InlineIndex {
         };
       },
       isGone,
-      hasStartJoin
+      boundariesOf
     );
   }
 
@@ -458,8 +459,8 @@ export class InlineIndex {
     if (others.size > 0) this.noteDrift();
   }
 
-  /** A join at this paragraph's start appeared or disappeared without a text edit. */
-  startChanged(id: LogicalId): void {
+  /** A join boundary appeared or disappeared without a text edit. */
+  boundariesChanged(id: LogicalId): void {
     if (this.built) this.affected.add(id);
   }
 

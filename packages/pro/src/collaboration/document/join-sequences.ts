@@ -11,8 +11,15 @@ import { nodeRecordJoinedAfter } from './schema.ts';
 const boundaryKey = (survivor: LogicalId, identity: string | null): string =>
   identity === null ? 'p:' + survivor : 'c:' + identity;
 
+/** A reader only needs to know whether a boundary is still present. */
+export interface JoinBoundaries {
+  has(identity: string | null): boolean;
+}
+
 interface Entry {
   readonly key: string;
+  readonly survivor: LogicalId;
+  readonly identity: string | null;
   readonly sequence: number;
   index: number;
 }
@@ -26,6 +33,13 @@ interface Entry {
 export class JoinSequences {
   private readonly heaps = new Map<string, Entry[]>();
   private readonly bySource = new Map<LogicalId, Entry>();
+  // The left side needs its boundary before any typing arrives on the right,
+  // and after an edit copies all right-hand text into the survivor.
+  private readonly bySurvivor = new Map<LogicalId, Map<string | null, number>>();
+
+  boundariesOf(id: LogicalId): JoinBoundaries | undefined {
+    return this.bySurvivor.get(id);
+  }
 
   last(survivor: LogicalId, identity: string | null): number {
     return this.heaps.get(boundaryKey(survivor, identity))?.[0]?.sequence ?? 0;
@@ -34,26 +48,63 @@ export class JoinSequences {
   clear(): void {
     this.heaps.clear();
     this.bySource.clear();
+    this.bySurvivor.clear();
   }
 
-  sync(source: LogicalId, survivor: LogicalId | null, record: unknown): void {
+  sync(
+    source: LogicalId,
+    survivor: LogicalId | null,
+    record: unknown,
+    changed?: (id: LogicalId) => void
+  ): void {
     const join = survivor ? nodeRecordJoinedAfter(record) : null;
     const key = survivor && join ? boundaryKey(survivor, join.identity) : undefined;
     const previous = this.bySource.get(source);
     if (previous) {
-      if (previous.key === key && previous.sequence === join?.sequence) return;
+      if (
+        previous.key === key &&
+        previous.survivor === survivor &&
+        previous.sequence === join?.sequence
+      )
+        return;
       this.bySource.delete(source);
       const old = this.heaps.get(previous.key)!;
       const tail = old.pop()!;
       if (!old.length) this.heaps.delete(previous.key);
       else if (tail !== previous) place(old, previous.index, tail);
     }
-    if (!key || !join) return;
+    if (previous?.key !== key || previous?.survivor !== survivor) {
+      if (previous) this.count(previous.survivor, previous.identity, -1, changed);
+      if (survivor && join) this.count(survivor, join.identity, 1, changed);
+    }
+    if (!key || !join || !survivor) return;
     const heap = this.heaps.get(key) ?? [];
-    const entry = { key, sequence: join.sequence, index: heap.length };
+    const entry = {
+      key,
+      survivor,
+      identity: join.identity,
+      sequence: join.sequence,
+      index: heap.length,
+    };
     this.bySource.set(source, entry);
     this.heaps.set(key, heap);
     place(heap, heap.length, entry);
+  }
+
+  private count(
+    survivor: LogicalId,
+    identity: string | null,
+    delta: 1 | -1,
+    changed?: (id: LogicalId) => void
+  ): void {
+    const boundaries = this.bySurvivor.get(survivor) ?? new Map<string | null, number>();
+    const before = boundaries.get(identity) ?? 0;
+    const after = before + delta;
+    if (after > 0) boundaries.set(identity, after);
+    else boundaries.delete(identity);
+    if (boundaries.size) this.bySurvivor.set(survivor, boundaries);
+    else this.bySurvivor.delete(survivor);
+    if (!before || !after) changed?.(survivor);
   }
 }
 

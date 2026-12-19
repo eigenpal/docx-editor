@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { JoinSequences } from './join-sequences.ts';
+import { JoinSequences, type JoinBoundaries } from './join-sequences.ts';
 import type * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
 import {
@@ -33,7 +33,7 @@ export class AdoptionIndex {
     private readonly reads: {
       readonly kindOf: (id: LogicalId) => string | null;
       readonly isTombstoned: (id: LogicalId) => boolean;
-      readonly startChanged?: (id: LogicalId) => void;
+      readonly boundariesChanged?: (id: LogicalId) => void;
       readonly listersOf: (id: LogicalId) => Iterable<LogicalId>;
     }
   ) {}
@@ -41,6 +41,10 @@ export class AdoptionIndex {
   /** Read one boundary without visiting the other joins into this paragraph. */
   lastSequence(survivor: LogicalId, identity: string | null): number {
     return this.joins.last(survivor, identity);
+  }
+
+  boundariesOf(id: LogicalId): JoinBoundaries | undefined {
+    return this.joins.boundariesOf(id);
   }
 
   reset(): void {
@@ -54,14 +58,7 @@ export class AdoptionIndex {
     const previous = this.survivorOf.get(removedId);
     const rec = this.nodes.get(removedId);
     const survivor = nodeRecordTombstoned(rec) ? nodeRecordReplacedBy(rec) : null;
-    const hadStart = previous !== undefined && this.lastSequence(previous, null) > 0;
-    const hasStart = survivor !== null && this.lastSequence(survivor, null) > 0;
-    this.joins.sync(removedId, survivor, rec);
-    // A changed boundary can reorder the survivor even when the source has no text.
-    if (previous && hadStart && !this.lastSequence(previous, null))
-      this.reads.startChanged?.(previous);
-    if (survivor && !hasStart && this.lastSequence(survivor, null))
-      this.reads.startChanged?.(survivor);
+    this.joins.sync(removedId, survivor, rec, this.reads.boundariesChanged);
 
     // Keep every reverse edge, including empty paragraphs that may receive children
     // later. Only sources with listed or inherited children need structural adoption.

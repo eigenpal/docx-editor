@@ -133,7 +133,7 @@ test('out-of-order joins, edits, and removals preserve the largest surviving seq
     kindOf: () => 'paragraph',
     isTombstoned: () => false,
     listersOf: () => [],
-    startChanged: (id) => changed.push(id),
+    boundariesChanged: (id) => changed.push(id),
   });
   const expected = new Map<number, number>();
   for (let step = 0; step < 190; step++) {
@@ -159,4 +159,42 @@ test('out-of-order joins, edits, and removals preserve the largest surviving seq
     expect(index.lastSequence(owner, null)).toBe(Math.max(0, ...expected.values()));
   }
   expect(changed).toEqual([owner, owner]);
+});
+
+test('moving an anchor updates each owner without discarding other sources at that boundary', () => {
+  const doc = new Y.Doc();
+  const nodes = doc.getMap<Y.Map<unknown>>('nodes');
+  const first = asLogicalId('first');
+  const second = asLogicalId('second');
+  const changed: string[] = [];
+  const index = new AdoptionIndex(nodes, {
+    kindOf: () => 'paragraph',
+    isTombstoned: () => false,
+    listersOf: () => [],
+    boundariesChanged: (id) => changed.push(id),
+  });
+  const a = asLogicalId('a');
+  const b = asLogicalId('b');
+  for (const id of [a, b]) {
+    const node = new Y.Map<unknown>();
+    nodes.set(id, node);
+    node.set(NODE_DELETED_FIELD, true);
+    node.set(NODE_REPLACED_BY_FIELD, first);
+    node.set(NODE_JOINED_AFTER_FIELD, '1~1:37');
+    index.sync(id);
+  }
+  expect(changed).toEqual([first]);
+  nodes.get(a)!.set(NODE_REPLACED_BY_FIELD, second);
+  index.sync(a);
+  expect(index.boundariesOf(first)?.has('1:37')).toBe(true);
+  expect(index.boundariesOf(second)?.has('1:37')).toBe(true);
+  expect(changed).toEqual([first, second]);
+  nodes.get(b)!.set(NODE_JOINED_AFTER_FIELD, 'invalid');
+  index.sync(b);
+  expect(index.boundariesOf(first)).toBeUndefined();
+  expect(index.lastSequence(second, '1:37')).toBe(1);
+  expect(changed).toEqual([first, second, first]);
+  index.reset();
+  expect(index.boundariesOf(second)).toBeUndefined();
+  doc.destroy();
 });

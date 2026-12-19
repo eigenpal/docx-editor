@@ -3,6 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import type { JoinBoundaries } from './join-sequences.ts';
 import type { LogicalId } from './identity.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
@@ -24,15 +25,24 @@ export function atEmptyJoin(
   text: TextIdentities,
   hidden: Set<number>,
   incoming: readonly FollowingText[],
-  start: boolean
+  recorded: JoinBoundaries | undefined
 ): readonly FollowingText[] {
-  if (!start && !incoming.length) return incoming;
+  if (!incoming.length && (!recorded || !text.moved.includes(true))) return incoming;
   const anchors = new Set<string>();
   for (const piece of incoming) {
     const key = boundary(piece);
     if (key) anchors.add(key);
   }
-  if ((!start && !anchors.size) || !text.moved.includes(false)) return incoming;
+  if ((!recorded && !anchors.size) || !text.moved.includes(false)) return incoming;
+
+  // An edit can adopt the paragraph's own displaced typing. Its original stays
+  // hidden in this text. The local copy belongs on the same side of the break.
+  const local = new Set<string>();
+  for (const at of hidden) {
+    const id = text.ids[at];
+    if (id && !text.moved[at] && !text.deleted[at]) local.add(id);
+  }
+  const moved = (at: number) => text.moved[at] && !local.has(text.ids[at]!);
 
   // A before anchor can name a moved character, or a peer's original typing.
   // Read right to left so a prefix of a prefix follows the same group.
@@ -40,10 +50,7 @@ export function atEmptyJoin(
   if (suffix)
     for (let at = text.ids.length - 1; at >= 0; at--) {
       const id = text.ids[at];
-      if (
-        id &&
-        (text.moved[at] || text.anchors[at]?.some((a) => a.before && suffix.has(a.identity)))
-      )
+      if (id && (moved(at) || text.anchors[at]?.some((a) => a.before && suffix.has(a.identity))))
         suffix.add(id);
     }
 
@@ -51,7 +58,7 @@ export function atEmptyJoin(
   // A copy used as an anchor already places delayed text inside adopted content.
   const after = new Map<string | null, string>();
   const displaced: FollowingText[] = [];
-  let anchor: string | null | undefined = start ? null : undefined;
+  let anchor: string | null | undefined = recorded?.has(null) ? null : undefined;
   let own: number[] = [];
   let beforeCopy = true;
   let native = true;
@@ -79,16 +86,16 @@ export function atEmptyJoin(
   for (let at = 0; at < text.ids.length; at++) {
     if (hidden.has(at)) continue;
     const id = text.ids[at];
-    if (id && anchors.delete(id)) {
+    if (id && !moved(at) && (anchors.delete(id) || recorded?.has(id))) {
       finish();
-      anchor = text.moved[at] ? undefined : id;
+      anchor = id;
       own = [];
       beforeCopy = native = true;
       reorder = false;
       continue;
     }
     if (anchor === undefined) continue;
-    if (text.moved[at]) {
+    if (moved(at)) {
       beforeCopy = false;
       native = false;
     } else if (text.starts[at] && text.lefts[at] === anchor) {

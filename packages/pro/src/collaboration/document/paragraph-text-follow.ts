@@ -19,6 +19,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *   paragraph that a peer joins into the one before it, which leaves a deleted paragraph
  *   showing nothing, or typing in text that a peer's Enter moves into a new paragraph.
  */
+import type { JoinBoundaries } from './join-sequences.ts';
 import type * as Y from 'yjs';
 import { parseClientClock, type LogicalId } from './identity.ts';
 import { IdentityIndex, identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
@@ -168,7 +169,7 @@ export class TextFollow {
     joinInto: (paragraphId: LogicalId) => TextJoinTarget | null = () => null,
     /** Whether a paragraph is out of the document, also by a deleted ancestor. */
     private readonly isGone: (paragraphId: LogicalId) => boolean = isDeleted,
-    private readonly hasStartJoin: (id: LogicalId) => boolean = () => false
+    private readonly boundariesOf: (id: LogicalId) => JoinBoundaries | undefined = () => undefined
   ) {
     this.joins = new TextJoinTargets(joinInto, isDeleted);
     this.holders = new CopyHolderOrder(textOf, order);
@@ -340,7 +341,7 @@ export class TextFollow {
       identities,
       hidden,
       distinct,
-      this.hasStartJoin(paragraphId)
+      this.boundariesOf(paragraphId)
     );
     return {
       identities,

@@ -6,7 +6,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, spyOn, test } from 'bun:test';
 import * as Y from 'yjs';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
-import { PACKAGE_NODES_KEY, nodeRecordTombstoned } from '../document/schema';
+import {
+  PACKAGE_NODES_KEY,
+  NODE_JOINED_AFTER_FIELD,
+  nodeRecordJoinedAfter,
+  nodeRecordTombstoned,
+} from '../document/schema';
 import { collectKind, loadPackage, nodeText } from './document-support';
 import {
   ORDERS,
@@ -132,6 +137,56 @@ for (const order of Object.keys(ORDERS) as Order[]) {
         }
       });
 
+  // Receive one digit and edit the visible text before receiving the other
+  // digits. The first visible digit can be either side of the removed break.
+  // A second joined paragraph can also depend on an already adopted copy.
+  for (const start of ['A', ''])
+    for (const digits of ['10', '01', '102'])
+      for (const append of [false, true])
+        for (const edit of ['bold', 'prefix']) {
+          const label = `${order}: ${edit} after receiving ${digits[0]} of ${digits} at "${start}", append ${append}`;
+          test(label, async () => {
+            const r = await room(order, [start, ...Array<string>(digits.length - 1).fill(''), 'D']);
+            try {
+              r.pause();
+              const write = (digit: string) => {
+                const index = Number(digit);
+                typeAt(r.alice, index, index === 0 ? start.length : 0, digit);
+                r.sync();
+              };
+              write(digits[0]!);
+              const first = Y.encodeStateAsUpdate(r.aliceDoc);
+              for (const digit of digits.slice(1)) write(digit);
+              for (let step = 1; step < digits.length; step++) backspace(r, 1);
+              if (append) backspace(r, 1);
+              Y.applyUpdate(r.bobDoc, first, 'relay');
+              r.sync();
+              const withSuffix = (value: string) => (append ? [value + 'D'] : [value, 'D']);
+              expect(lines(r.bob)).toEqual(withSuffix(start + digits[0]));
+              if (edit === 'bold') bold(r.bob, start.length);
+              else typeAt(r.bob, 0, 0, '!');
+              r.sync();
+              r.resume();
+              r.sync();
+              const ordered = start + (digits.length === 2 ? '01' : '012');
+              // A prefix before the first received character stays beside it.
+              const before = start ? 0 : Number(digits[0]);
+              const value =
+                edit === 'bold' ? ordered : ordered.slice(0, before) + '!' + ordered.slice(before);
+              const expected = withSuffix(value);
+              expect(await converged(r)).toEqual(expected);
+              expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+              await undoRedo(r, withSuffix(ordered), expected);
+              // A subsequent local edit reads the order the user saw.
+              typeAt(r.bob, 0, value.indexOf('1') + 1, '-');
+              r.sync();
+              expect(await converged(r)).toEqual(withSuffix(value.replace('1', '1-')));
+            } finally {
+              r.close();
+            }
+          });
+        }
+
   for (const append of [false, true])
     test(`${order}: typing on both sides of the break keeps its order, append ${append}`, async () => {
       const r = await room(order, ['A', '', 'D']);
@@ -232,6 +287,35 @@ test('an unrelated keystroke does not revisit the paragraphs in a chain of joins
       expect(reads.mock.calls.filter(([id]) => removed.has(id))).toHaveLength(0);
     } finally {
       reads.mockRestore();
+    }
+  } finally {
+    r.close();
+  }
+});
+
+test('a boundary change also refreshes the left side before any typing arrives on the right', async () => {
+  const r = await room('Bob first', ['A', '', 'D']);
+  try {
+    r.concurrently(
+      () => typeAt(r.alice, 0, 1, '0'),
+      () => {
+        backspace(r, 1);
+        backspace(r, 1);
+      }
+    );
+    expect(await converged(r)).toEqual(['A0D']);
+    const nodes = r.aliceDoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+    const record = [...nodes.values()].find((node) => nodeRecordJoinedAfter(node)?.identity);
+    if (!record) throw new Error('Missing recorded position');
+    const original = record.get(NODE_JOINED_AFTER_FIELD);
+    for (const [value, expected] of [
+      ['invalid', 'AD0'],
+      [original, 'A0D'],
+    ] as const) {
+      record.set(NODE_JOINED_AFTER_FIELD, value);
+      r.sync();
+      expect(await converged(r)).toEqual([expected]);
+      expect(lines(await r.late())).toEqual([expected]);
     }
   } finally {
     r.close();

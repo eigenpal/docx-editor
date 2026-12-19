@@ -177,13 +177,13 @@ export class DocumentRegistry {
         ),
       (id) => this.splitSiblings.textChanged(id),
       (id) => isOutOfDocument(this, id, (at) => this.parentIndex.get(at) ?? null),
-      (id) => this.adoption.lastSequence(id, null) > 0
+      (id) => this.adoption.boundariesOf(id)
     );
     this.adoption = new AdoptionIndex(this.schema.nodes, {
       kindOf: (id) => this.kindOf(id),
       isTombstoned: (id) => this.isTombstoned(id),
       listersOf: (id) => this.listings.get(id) ?? [],
-      startChanged: (id) => this.inline.startChanged(id),
+      boundariesChanged: (id) => this.inline.boundariesChanged(id),
     });
     this.splitTextSources = new SplitTextSources(this.schema.nodes, this.doc, this.limits);
     // Restore marks or deletion records can arrive separately from the affected text.
