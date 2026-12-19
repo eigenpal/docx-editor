@@ -111,9 +111,8 @@ const NO_JOIN = [LAST, LAST, LAST] as const;
  * The order text from several sources shows in where it follows one character, the same on
  * every replica, whatever order it relocated the sources in. Text that joins sent on shows in
  * the order of the joins (`FollowingText.joinRank`: sequence, then `bySurvivorEdge` order),
- * before other text: it shows right after the character, as it did in the survivor, and the
- * survivor's own text after that character follows it there. Then by source, and by position
- * in the source.
+ * after the left paragraph's own typing (rank zero) and before later moved text.
+ * Break ties by source and position in that source.
  */
 export function byIncomingOrder(left: FollowingText, right: FollowingText): number {
   return (

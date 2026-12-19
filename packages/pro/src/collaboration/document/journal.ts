@@ -33,7 +33,7 @@ import {
   rememberCut,
 } from './paragraph-text-cut-moves.ts';
 import type { SplitCut } from './paragraph-text-split-diff.ts';
-import { emptyJoinAnchor, hasEmptyJoinBoundary } from './empty-join-anchor.ts';
+import { emptyJoinAnchor, hasEmptyJoinBoundary, moveJoinBoundaries } from './empty-join-anchor.ts';
 import type { LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect, type SharedNodeDescriptor } from './shared-effect.ts';
 import {
@@ -685,6 +685,7 @@ function applyPlannedJournal(
     // transaction: shared state takes the edit now and the events arrive later, so anything
     // reading a derived index in between has to know it is looking at the older tree.
     registry.noteWrite();
+    const movedBoundaries = moveJoinBoundaries(registry, cuts, joins);
     const formerChildren = captureChildLists(registry, planned.removed);
     const unaliased: { removedId: LogicalId; runs: LogicalId[] }[] = [];
     const insertedRuns: LogicalId[] = [];
@@ -726,7 +727,7 @@ function applyPlannedJournal(
         tail
       );
     });
-    tombstoneRemoved(registry, effects, planned, formerChildren, joins);
+    tombstoneRemoved(registry, effects, planned, formerChildren, joins, movedBoundaries);
     const removed = deleteCopiesOfRemoved(registry, planned.removed);
     const nested = textOfRemovedContainers(registry, planned, formerChildren);
     const written: InlineWritten = plan
@@ -816,7 +817,8 @@ function tombstoneRemoved(
   effects: readonly SharedEffect[],
   planned: JournalPlan,
   formerChildren: ReadonlyMap<LogicalId, readonly LogicalId[]>,
-  joins?: ReadonlyMap<LogicalId, LogicalId>
+  joins?: ReadonlyMap<LogicalId, LogicalId>,
+  movedBoundaries?: ReadonlyMap<string, number>
 ): void {
   if (planned.removed.length === 0) return;
   // Read once. `partEntries` walks the whole part directory and sorts it, and asking it per
@@ -852,7 +854,7 @@ function tombstoneRemoved(
     // (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22). Preserve it across successive joins.
     const carry = into !== undefined && hasEmptyJoinBoundary(registry, id, into);
     const survivor = carry ? into : inferReplacement(registry, id, formerChildren, effects);
-    const anchor = carry ? emptyJoinAnchor(registry, into) : null;
+    const anchor = carry ? emptyJoinAnchor(registry, into, movedBoundaries) : null;
     // The survivor adopts whatever the tombstone still lists, and the tombstone still lists
     // the children this edit REPLACED — a split run keeps the `w:t` the split superseded.
     // Dropping the seen children leaves the survivor adopting only what a concurrent peer

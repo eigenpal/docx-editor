@@ -11,10 +11,8 @@ import { nodeRecordJoinedAfter } from './schema.ts';
 const boundaryKey = (survivor: LogicalId, identity: string | null): string =>
   identity === null ? 'p:' + survivor : 'c:' + identity;
 
-/** A reader only needs to know whether a boundary is still present. */
-export interface JoinBoundaries {
-  has(identity: string | null): boolean;
-}
+/** The removed paragraphs at each visible break, grouped by the original survivor. */
+export type JoinBoundaries = ReadonlyMap<string | null, ReadonlySet<LogicalId>>;
 
 interface Entry {
   readonly key: string;
@@ -35,7 +33,7 @@ export class JoinSequences {
   private readonly bySource = new Map<LogicalId, Entry>();
   // The left side needs its boundary before any typing arrives on the right,
   // and after an edit copies all right-hand text into the survivor.
-  private readonly bySurvivor = new Map<LogicalId, Map<string | null, number>>();
+  private readonly bySurvivor = new Map<LogicalId, Map<string | null, Set<LogicalId>>>();
 
   boundariesOf(id: LogicalId): JoinBoundaries | undefined {
     return this.bySurvivor.get(id);
@@ -74,8 +72,8 @@ export class JoinSequences {
       else if (tail !== previous) place(old, previous.index, tail);
     }
     if (previous?.key !== key || previous?.survivor !== survivor) {
-      if (previous) this.count(previous.survivor, previous.identity, -1, changed);
-      if (survivor && join) this.count(survivor, join.identity, 1, changed);
+      if (previous) this.record(previous.survivor, previous.identity, source, false, changed);
+      if (survivor && join) this.record(survivor, join.identity, source, true, changed);
     }
     if (!key || !join || !survivor) return;
     const heap = this.heaps.get(key) ?? [];
@@ -91,20 +89,23 @@ export class JoinSequences {
     place(heap, heap.length, entry);
   }
 
-  private count(
+  private record(
     survivor: LogicalId,
     identity: string | null,
-    delta: 1 | -1,
+    source: LogicalId,
+    add: boolean,
     changed?: (id: LogicalId) => void
   ): void {
-    const boundaries = this.bySurvivor.get(survivor) ?? new Map<string | null, number>();
-    const before = boundaries.get(identity) ?? 0;
-    const after = before + delta;
-    if (after > 0) boundaries.set(identity, after);
+    const boundaries = this.bySurvivor.get(survivor) ?? new Map<string | null, Set<LogicalId>>();
+    const sources = boundaries.get(identity) ?? new Set<LogicalId>();
+    const before = sources.size;
+    if (add) sources.add(source);
+    else sources.delete(source);
+    if (sources.size) boundaries.set(identity, sources);
     else boundaries.delete(identity);
     if (boundaries.size) this.bySurvivor.set(survivor, boundaries);
     else this.bySurvivor.delete(survivor);
-    if (!before || !after) changed?.(survivor);
+    if (!before || !sources.size) changed?.(survivor);
   }
 }
 

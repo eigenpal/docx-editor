@@ -7,12 +7,28 @@ import type { JoinBoundaries } from './join-sequences.ts';
 import type { LogicalId } from './identity.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
-import { STAY } from './paragraph-text-moves.ts';
+import type { FollowAnchor } from './paragraph-text-moves.ts';
 
 /** A join follows either the start of the paragraph or its last visible character. */
 function boundary(piece: FollowingText): string | null | undefined {
   if (piece.before || !piece.joinRank?.[0]) return undefined;
   return piece.atStart ? null : piece.after;
+}
+
+/**
+ * A split can move a break's left character before either side finishes typing.
+ * Both pieces then follow the same copy. Put the original's continuation first.
+ * Text moved from a later paragraph still comes after both pieces.
+ */
+export function rankAtJoin(
+  placement: (FollowAnchor & Pick<FollowingText, 'joinRank'>) | undefined,
+  moved: boolean,
+  boundaries: JoinBoundaries | undefined
+): Pick<FollowingText, 'joinRank'> {
+  if (placement?.joinRank) return { joinRank: placement.joinRank };
+  if (placement && !moved && !placement.before && boundaries?.has(placement.identity))
+    return { joinRank: [0] };
+  return {};
 }
 
 /**
@@ -26,9 +42,10 @@ export function atEmptyJoin(
   text: TextIdentities,
   hidden: Set<number>,
   incoming: readonly FollowingText[],
-  recorded: JoinBoundaries | undefined
+  recorded: JoinBoundaries | undefined,
+  observed?: Map<string | null, string>
 ): readonly FollowingText[] {
-  if (!incoming.length && (!recorded || !text.moved.includes(true))) return incoming;
+  if (!observed && !incoming.length && (!recorded || !text.moved.includes(true))) return incoming;
   const anchors = new Set<string>();
   for (const piece of incoming) {
     const key = boundary(piece);
@@ -57,34 +74,29 @@ export function atEmptyJoin(
 
   // Visit each region once, even if several paragraphs joined after one character.
   // A copy used as an anchor already places delayed text inside adopted content.
-  const after = new Map<string | null, string>();
+  const after = observed ?? new Map<string | null, string>();
   const displaced: FollowingText[] = [];
   let anchor: string | null | undefined = recorded?.has(null) ? null : undefined;
-  let own: number[] = [];
-  let beforeCopy = true;
+  let last: string | null = null;
+  let right: number[] = [];
   let native = true;
   let reorder = false;
   const finish = () => {
-    if (anchor === undefined || !own.length) return;
-    const last = text.ids[own[own.length - 1]!]!;
-    if (!reorder) {
-      after.set(anchor, last);
-      return;
-    }
-    // As in besideDuplicates, place the displaced characters as one piece.
-    // Hide their old positions so save, adoption, and undo each see them once.
-    for (const position of own) hidden.add(position);
+    if (anchor === undefined || last === null) return;
+    after.set(anchor, last);
+    if (!reorder) return;
+    // Keep the original typing in place. A peer can insert between its
+    // characters while the later paragraph (w:p, CT_P, §17.3.1.22) moves.
+    // Moving the typing instead would leave the peer editing a hidden copy.
+    for (const position of right) hidden.add(position);
     displaced.push({
       source: paragraph,
-      // A displaced prefix has no predecessor at the paragraph start. Adoption
-      // copies this anchor. Naming the last letter would move the entire prefix
-      // with that letter when Enter splits the run (w:r, CT_R, §17.3.2.25).
-      after: anchor ?? STAY,
+      displaced: true,
+      after: last,
       before: false,
-      ...(anchor === null ? { atStart: true as const } : {}),
-      positions: own,
-      identities: own.map((at) => text.ids[at]!),
-      items: own.map((at) => text.items[at]!),
+      positions: right,
+      identities: right.map((at) => text.ids[at] ?? null),
+      items: right.map((at) => text.items[at]!),
     });
   };
   for (let at = 0; at < text.ids.length; at++) {
@@ -93,24 +105,30 @@ export function atEmptyJoin(
     if (id && !moved(at) && (anchors.delete(id) || recorded?.has(id))) {
       finish();
       anchor = id;
-      own = [];
-      beforeCopy = native = true;
+      last = null;
+      right = [];
+      native = true;
       reorder = false;
       continue;
     }
     if (anchor === undefined) continue;
     if (moved(at)) {
-      beforeCopy = false;
       native = false;
-    } else if (text.starts[at] && text.lefts[at] === anchor) {
+    } else if (
+      text.starts[at] &&
+      (text.lefts[at] === anchor ||
+        (text.lefts[at] === null &&
+          text.anchors[at]?.some((a) => !a.before && a.identity === anchor)))
+    ) {
       // Restored typing can name the copy as an anchor even without a live left neighbor.
       native =
         !suffix || (!suffix.has(id!) && !text.anchors[at]?.some((a) => suffix.has(a.identity)));
     }
     if (!native && id) suffix?.add(id);
+    if (!native) right.push(at);
     if (!native || !id) continue;
-    if (!beforeCopy) reorder = true;
-    own.push(at);
+    if (right.length) reorder = true;
+    last = id;
   }
   finish();
   const placed = !after.size
@@ -120,5 +138,5 @@ export function atEmptyJoin(
         const last = key === undefined ? undefined : after.get(key);
         return last ? { ...piece, after: last, atStart: undefined } : piece;
       });
-  return displaced.length ? [...displaced, ...placed] : placed;
+  return displaced.length ? [...placed, ...displaced] : placed;
 }

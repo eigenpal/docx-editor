@@ -461,7 +461,9 @@ export class InlineIndex {
 
   /** A join boundary appeared or disappeared without a text edit. */
   boundariesChanged(id: LogicalId): void {
-    if (this.built) this.affected.add(id);
+    if (!this.built) return;
+    this.follow.boundaryChanged(id);
+    this.affected.add(id);
   }
 
   /** Document order changed; paragraphs whose shown copies depend on it read again. */

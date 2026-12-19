@@ -20,7 +20,14 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import { placeFollowingText, type FollowingPlacement } from './paragraph-text-placement.ts';
-import { MAX_JOIN_SEQUENCE } from './schema.ts';
+import type { SplitCut } from './paragraph-text-split-diff.ts';
+import {
+  MAX_JOIN_SEQUENCE,
+  NODE_JOINED_AFTER_FIELD,
+  nodeRecordJoinedAfter,
+  nodeRecordReplacedBy,
+  nodeRecordTombstoned,
+} from './schema.ts';
 
 /**
  * A join can put a suffix into a previously empty paragraph (w:p, CT_P,
@@ -104,14 +111,63 @@ function lastShownCharacter(registry: DocumentRegistry, paragraphId: LogicalId):
 }
 
 /**
+ * A peer can extend the left side of a removed paragraph break (w:p, CT_P,
+ * ECMA-376 Part 1 §17.3.1.22) before the right side arrives. A split or join
+ * can move that extension. Carry the visible boundary with its last character
+ * while the old paragraph still shows which side each character belongs to.
+ * A subsequent join in this same transaction must count those earlier breaks.
+ */
+export function moveJoinBoundaries(
+  registry: DocumentRegistry,
+  cuts: readonly SplitCut[],
+  joins?: ReadonlyMap<LogicalId, LogicalId>
+): ReadonlyMap<string, number> | undefined {
+  if (!cuts.length && !joins?.size) return;
+  const paragraphs = new Set<LogicalId>();
+  for (const cut of cuts) if (cut.nodeId !== null) paragraphs.add(cut.paragraphId);
+  joins?.forEach((into, from) => {
+    paragraphs.add(from);
+    paragraphs.add(into);
+  });
+  const moved = new Map<string, number>();
+  for (const id of paragraphs) {
+    const boundaries = registry.adoption.boundariesOf(id);
+    if (!boundaries) continue;
+    const text = registry.inline.textOf(id);
+    if (!text) continue;
+    const observed = new Map<string | null, string>();
+    registry.inline.follow.shown(id, text, observed);
+    for (const [anchor, last] of observed) {
+      if (anchor === last) continue;
+      for (const source of boundaries.get(anchor) ?? []) {
+        const node = registry.schema.nodes.get(source);
+        if (!node || !nodeRecordTombstoned(node) || nodeRecordReplacedBy(node) !== id) continue;
+        const old = nodeRecordJoinedAfter(node);
+        if (!old || old.identity !== anchor) continue;
+        node.set(NODE_JOINED_AFTER_FIELD, `${old.sequence}~${last}`);
+        moved.set(last, Math.max(moved.get(last) ?? 0, old.sequence));
+      }
+    }
+  }
+  return moved;
+}
+
+/**
  * The `joinedAfter` value for a paragraph an edit joins into `survivor`, read before the edit
  * writes its text: the survivor's last shown character, and one more than the last sequence after
  * that character, even if another paragraph held it then. An empty survivor uses the sequence
  * alone, counted over earlier joins at its start.
  */
-export function emptyJoinAnchor(registry: DocumentRegistry, survivor: LogicalId): string {
+export function emptyJoinAnchor(
+  registry: DocumentRegistry,
+  survivor: LogicalId,
+  moved?: ReadonlyMap<string, number>
+): string {
   const identity = lastShownCharacter(registry, survivor);
-  const sequence = registry.adoption.lastSequence(survivor, identity);
+  const sequence = Math.max(
+    registry.adoption.lastSequence(survivor, identity),
+    identity ? (moved?.get(identity) ?? 0) : 0
+  );
   // At the limit use the existing deterministic tie break. Never write an unreadable value.
   return `${Math.min(sequence + 1, MAX_JOIN_SEQUENCE)}~${identity ?? ''}`;
 }

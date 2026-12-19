@@ -32,7 +32,7 @@ import {
 import type { FollowAnchor } from './paragraph-text-moves.ts';
 import { placementAtJoin, TextJoinTargets, type TextJoinTarget } from './text-join-target.ts';
 import { CopyHolderOrder } from './copy-holder-order.ts';
-import { atEmptyJoin } from './empty-join-placement.ts';
+import { atEmptyJoin, rankAtJoin } from './empty-join-placement.ts';
 import { besideDuplicates } from './paragraph-text-duplicates.ts';
 import {
   chainAnchorsOf,
@@ -90,6 +90,8 @@ export interface PlacedText {
  * `after`, or before it when `before` is set.
  */
 export interface FollowingText extends PlacedText {
+  /** This suffix of the same paragraph must move out of its old position on adoption. */
+  readonly displaced?: true;
   readonly source: LogicalId;
   readonly after: Identity;
   readonly before: boolean;
@@ -224,6 +226,11 @@ export class TextFollow {
     return affected;
   }
 
+  /** A change of boundary can change the order of this source's outgoing typing. */
+  boundaryChanged(id: LogicalId): void {
+    if (this.sources.has(id)) this.pending.add(id);
+  }
+
   /** Place the following text of every waiting source, and report the views that changed. */
   settle(): void {
     if (this.pending.size === 0) return;
@@ -248,7 +255,7 @@ export class TextFollow {
   }
 
   /** What a paragraph shows, read from its text and the index. */
-  shown(paragraphId: LogicalId, text: Y.Text): ShownText {
+  shown(paragraphId: LogicalId, text: Y.Text, observed?: Map<string | null, string>): ShownText {
     this.settle();
     const identities = this.identitiesOf(paragraphId, text);
     const hidden = new Set<number>();
@@ -341,7 +348,8 @@ export class TextFollow {
       identities,
       hidden,
       distinct,
-      this.boundariesOf(paragraphId)
+      this.boundariesOf(paragraphId),
+      observed
     );
     return {
       identities,
@@ -801,7 +809,7 @@ export class TextFollow {
           before: placement ? placement.before : false,
           ...(placement?.target ? { target: placement.target } : {}),
           ...(placement?.atStart ? { atStart: true as const } : {}),
-          ...(placement?.joinRank ? { joinRank: placement.joinRank } : {}),
+          ...rankAtJoin(placement, !!identities.moved[position], this.boundariesOf(source)),
           ...(chain ? { chain } : {}),
           positions: [position],
           identities: [id],

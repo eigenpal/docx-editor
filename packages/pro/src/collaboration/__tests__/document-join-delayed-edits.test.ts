@@ -367,3 +367,71 @@ for (const order of Object.keys(ORDERS) as Order[])
           }
         });
       }
+
+// Splitting a paragraph (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) moves its
+// suffix. A delayed insert across a removed break stays after that suffix.
+// The expected text comes from the original paragraph order, before delivery.
+for (const order of Object.keys(ORDERS) as Order[])
+  for (const start of ['', 'A'])
+    for (const append of [false, true])
+      for (const step of ['split before', 'split inside', 'move', 'next join'])
+        for (const next of ['', '3']) {
+          const label = `${order}: ${step} after "${start}12", delayed "${next}x", append ${append}`;
+          test(label, async () => {
+            const move = step === 'move';
+            const another = step === 'next join';
+            const initial = [start, '', 'DE'];
+            if (move) initial.unshift('P');
+            if (another) initial.splice(2, 0, '');
+            const r = await room(order, initial);
+            try {
+              const index = move ? 1 : 0;
+              r.pause();
+              typeAt(r.alice, index, start.length, '12');
+              r.sync();
+              const first = Y.encodeStateAsUpdate(r.aliceDoc);
+              if (next) {
+                typeAt(r.alice, index, start.length + 2, next);
+                r.sync();
+              }
+              typeAt(r.alice, index + 1, 0, 'x');
+              r.sync();
+              if (another) typeAt(r.alice, index + 2, 0, 'y');
+              r.sync();
+              backspace(r, index + 1);
+              if (!another && append) backspace(r, index + 1);
+              Y.applyUpdate(r.bobDoc, first, 'relay');
+              r.sync();
+              const tail = (s: string) => (append ? [s + 'DE'] : [s, 'DE']);
+              expect(lines(r.bob)[index]).toBe(start + '12' + (append && !another ? 'DE' : ''));
+
+              const joined = start + '12' + next + 'x';
+              let expected: string[];
+              let undone: string[];
+              if (move) {
+                backspace(r, 1);
+                expected = tail('P' + joined);
+                undone = ['P', ...tail(joined)];
+              } else if (another) {
+                backspace(r, 1);
+                if (append) backspace(r, 1);
+                expected = tail(joined + 'y');
+                undone = append ? [joined + 'y', 'DE'] : [joined, 'y', 'DE'];
+              } else {
+                const offset = start.length + (step === 'split inside' ? 1 : 0);
+                caret(r.bob, 0, offset);
+                expect(r.bob.exec({ type: 'splitParagraph' }).ok).toBe(true);
+                r.sync();
+                expected = [joined.slice(0, offset), ...tail(joined.slice(offset))];
+                undone = tail(joined);
+              }
+              r.resume();
+              r.sync();
+              expect(await converged(r)).toEqual(expected);
+              expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+              await undoRedo(r, undone, expected);
+            } finally {
+              r.close();
+            }
+          });
+        }
