@@ -17,10 +17,11 @@ test('Vercel builds use the workspace Bun version and frozen lockfile', () => {
 
   for (const file of [join(root, 'vercel.json'), ...deployments]) {
     const { installCommand, buildCommand } = JSON.parse(readFileSync(file, 'utf8'));
-    expect(installCommand, file).toContain(
-      'bunx bun@$(cat .bun-version) install --frozen-lockfile'
-    );
-    expect(buildCommand, file).toContain('bunx bun@$(cat .bun-version) run build:');
+    expect(installCommand, file).toContain('sh scripts/preview-bun.sh install --frozen-lockfile');
+    expect(buildCommand, file).toContain('sh scripts/preview-bun.sh run build:');
+    if (deployments.includes(file)) {
+      expect(buildCommand, file).toContain('sh ../../scripts/preview-bun.sh run build');
+    }
   }
 });
 

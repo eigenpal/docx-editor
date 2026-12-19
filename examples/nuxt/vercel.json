@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nuxtjs",
-  "installCommand": "cd ../.. && HUSKY=0 bunx bun@$(cat .bun-version) install --frozen-lockfile",
-  "buildCommand": "cd ../.. && bunx bun@$(cat .bun-version) run build:packages:vue && cd examples/nuxt && bunx bun@$(cat ../../.bun-version) run build"
+  "installCommand": "cd ../.. && HUSKY=0 sh scripts/preview-bun.sh install --frozen-lockfile",
+  "buildCommand": "cd ../.. && sh scripts/preview-bun.sh run build:packages:vue && cd examples/nuxt && sh ../../scripts/preview-bun.sh run build"
 }
