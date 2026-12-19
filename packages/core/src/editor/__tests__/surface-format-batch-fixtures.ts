@@ -4,7 +4,7 @@ import { createDocxEditor } from '../docx-editor.ts';
 import { copyFlavoursForClipboard } from '../clipboard-deferred-write.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { docx } from './paginated-surface-fixtures.ts';
-import { mountTestSurface } from './large-surface-cleanup.ts';
+import { mountTestSurface, testViewport } from './large-surface-cleanup.ts';
 
 // Cross the deferred formatting threshold. Keep w:b and w:i (CT_OnOff,
 // ECMA-376 Part 1 §§17.3.2.1, 17.3.2.16) inside w:rPr (CT_RPr, §17.3.2.28).
@@ -16,9 +16,7 @@ export const body =
 export const bytes = docx(body);
 
 function mountContainer() {
-  const scroller = document.createElement('div');
-  scroller.className = 'docx-editor__scroll-container';
-  Object.defineProperty(scroller, 'clientHeight', { value: 900 });
+  const scroller = testViewport();
   const container = document.createElement('div');
   scroller.append(container);
   return { scroller, container };

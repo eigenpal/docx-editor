@@ -14,7 +14,11 @@ import { afterEach, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import type { BlockFragmentRecord } from '../../layout/semantic-records.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
-import { collectDisposedSurfaces, mountTestSurface } from './large-surface-cleanup.ts';
+import {
+  collectDisposedSurfaces,
+  mountTestSurface,
+  testViewport,
+} from './large-surface-cleanup.ts';
 
 afterEach(collectDisposedSurfaces);
 
@@ -112,8 +116,7 @@ function linesOf(surface: PaginatedSurface): string[] {
   return out;
 }
 
-function mount(bytes: Uint8Array) {
-  const container = document.createElement('div');
+function mount(bytes: Uint8Array, container = document.createElement('div')) {
   return mountTestSurface(container, (own) => {
     const opened = mountPaginatedSurface(container, bytes);
     if (!opened.ok) throw new Error(opened.reason);
@@ -123,7 +126,9 @@ function mount(bytes: Uint8Array) {
 }
 
 function coldLines(surface: PaginatedSurface): string[] {
-  using cold = mount(surface.session.save());
+  // Compare every layout page. Only the comparison needs a viewport to
+  // avoid painting offscreen lines. Keep edits on a synchronous surface.
+  using cold = mount(surface.session.save(), testViewport());
   return linesOf(cold.surface);
 }
 

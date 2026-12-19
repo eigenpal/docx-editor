@@ -1,3 +1,11 @@
+// Give the renderer a visible page range in the test DOM.
+export function testViewport() {
+  const scroller = document.createElement('div');
+  scroller.className = 'docx-editor__scroll-container';
+  Object.defineProperty(scroller, 'clientHeight', { value: 900 });
+  return scroller;
+}
+
 // Register each release when the fixture acquires its resource. A failed
 // mount or initial selection never reaches the test's own using statement.
 export function mountTestSurface<T extends object>(
