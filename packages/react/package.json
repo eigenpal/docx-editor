@@ -28,10 +28,10 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "build": "node ../../scripts/check-built-siblings.mjs && tsup",
+    "build": "bun ../../scripts/check-built-siblings.mjs && tsup",
     "typecheck": "bun check",
-    "api:extract": "node ../../scripts/api-extractor.mjs --package @docx-editor.dev/react --local",
-    "api:check": "node ../../scripts/api-extractor.mjs --package @docx-editor.dev/react"
+    "api:extract": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/react --local",
+    "api:check": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/react"
   },
   "peerDependencies": {
     "@docx-editor.dev/core": "~2.46.0",

@@ -138,7 +138,7 @@ bun run i18n:validate
 openspec validate typed-ooxml-paragraph-editor --strict
 ```
 
-- **Lint** — oxlint over `packages/*/src` and `examples/*/src`. It enforces `max-lines` caps (1000 lines for most files), the rules in `scripts/oxlint/docx-rules.mjs`, and framework-isolation `no-restricted-imports`. Only lint catches the caps. Extract code; do not raise a cap. Extend `scripts/__tests__/oxlint-rules.test.ts` when you add a rule.
+- **Lint** — `bun lint` over `packages/*/src` and `examples/*/src`. It enforces `max-lines` caps (1000 lines for most files), the rules in `scripts/oxlint/docx-rules.mjs`, and framework-isolation `no-restricted-imports`. Only lint catches the caps. Extract code; do not raise a cap. Extend `scripts/__tests__/oxlint-rules.test.ts` when you add a rule.
 - **Tests** — `bun run test` runs one process per file (`--jobs N` pins the width). CI runs the same command. Use `bun test` for a single file, `-t`, or `--watch`. `bun run test:serial` runs the suite in one process.
 - **`bun run test:changed`** — runs the test files that import a changed file, compared with the merge base with `main`. `--list` prints the selection.
 - **`bun run test:no-collab`** — skips the collaboration tests. Use it for engine changes that do not touch shared state, operations, or the editor.
@@ -227,7 +227,7 @@ Every code PR gets a changeset (`bun changeset`, or a hand-written `.changeset/*
 - **Bugs** — `gh issue view <N> --repo eigenpal/docx-editor`. Dev server `bun run dev` → `http://localhost:5173/`. Live demo `http://docx-editor.dev/editor`. Commit `fix: ... (fixes #N)`. Screenshots → `screenshots/`.
 - **Issues** — every issue gets exactly ONE `area:*` label, ONE `priority:*` label, and a native type: `gh issue create --type Bug|Feature|Task --label "area:...,priority:..."`. Optional `component:*` names the package. The taxonomy is in `README.md` under "Issue conventions". The labels drive the public roadmap board.
 - **ESM only** — no `require()`.
-- **TypeScript** — `typecheck` scripts run `bun check` (Bun 1.4.3 or later). Declaration builds run TypeScript 7, installed as `typescript7`. The `typescript` dependency stays on 6, because build tools load it as a library. At the root and in `examples/write-agent`, call `node node_modules/typescript7/bin/tsc`; never use bare `bunx tsc`. Declarations come from `scripts/build-declarations.mjs` through `withDeclarations`. Do not turn tsup's `dts` back on.
+- **TypeScript** — `typecheck` scripts run `bun check` (use the version in `.bun-version`). Declaration builds run TypeScript 7, installed as `typescript7`. The `typescript` dependency stays on 6, because build tools load it as a library. At the root and in `examples/write-agent`, call `node node_modules/typescript7/bin/tsc`; never use bare `bunx tsc`. Declarations come from `scripts/build-declarations.mjs` through `withDeclarations`. Do not turn tsup's `dts` back on.
 - **Tailwind** — scoped to `.docx-editor` at core build time. Use inline styles on painted elements. Never put Tailwind utilities on the element that carries `docx-editor`; scoped utilities only match descendants.
 - **Focus stealing** — any mousedown that reaches the painted pages moves the caret.
 - **Icons** — inline SVG (Material Symbol paths), not a font. A missing name renders raw text.

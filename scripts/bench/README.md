@@ -8,7 +8,7 @@ Measures each stage of the one pipeline — bytes → parse → identity → sto
 
 Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
 
-Run `bun x oxlint <file>` for a new selection listener. The `docx/review-selection-read` warning flags direct list reads before tests mount the view. The commit hook also shows staged lint warnings. Check indirect reads and selectors in a mounted test.
+Run `bun lint --no-script <file>` for a new selection listener. The `docx/review-selection-read` warning flags direct list reads before tests mount the view. The commit hook also shows staged lint warnings. Check indirect reads and selectors in a mounted test.
 
 The [action check](./action-work.test.ts) moves a selection, reads each toolbar slot twice, and exercises bookmark queries and commands. The [React](../../packages/react/test/bookmark-dialog.test.tsx) and [Vue](../../packages/vue/test/bookmark-dialog.test.ts) tests check a closed and an open dialog. This covers those paths only. It does not measure browser latency.
 

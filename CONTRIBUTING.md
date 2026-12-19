@@ -4,7 +4,7 @@ This guide covers setup, tests, and pull requests for the monorepo.
 
 ## Prerequisites
 
-- [Bun](https://bun.sh/) 1.4.3, the release workflow version.
+- [Bun](https://bun.sh/) at the version in `.bun-version`. CI uses the same version.
 - [Node.js](https://nodejs.org/) 24, the CI and release workflow version.
 
 These versions apply to repository development. Published packages declare their supported Node.js versions in their `engines` fields.
@@ -46,7 +46,9 @@ Before submission, run the checks in [Make changes](#make-changes).
 
 ## Code style
 
-The project uses [oxlint](https://oxc.rs/docs/guide/usage/linter.html) and Prettier. Pre-commit hooks run both checks. The lint configuration is `.oxlintrc.json`, and repository-specific rules live in `scripts/oxlint/docx-rules.mjs`.
+Dependabot groups Bun packages separately. It does not update `.bun-version`. When you review a Bun package update, compare `bun info bun version` with `.bun-version`. Update the runtime pin and `@types/bun` together. Run `bun install` and the checks below with that Bun version. CI and preview builds read the runtime pin.
+
+Use `bun run lint` and `bun run format:check`. These scripts use `bun lint` and `bun fmt`. Pre-commit hooks run both checks. The lint configuration is `.oxlintrc.json`, and repository-specific rules live in `scripts/oxlint/docx-rules.mjs`.
 
 ```bash
 # Manual lint/format
@@ -54,9 +56,9 @@ bun run lint:fix
 bun run format
 ```
 
-The pre-commit hook formats and lints staged files, then runs the full typecheck, parity, license, API, formatting, and lint checks. It prints the duration of each step. Local commits use a content-based Prettier cache; CI runs the uncached package commands. The type check and oxlint need no cache. The first commit after creating or clearing the cache takes longer.
+The pre-commit hook runs `bun fmt --staged` and `bun lint --no-script --staged --fix` with the repository file patterns. If a partially staged file needs a fix, Bun stops. Format or fix the file, then stage the intended changes again.
 
-The Prettier cache lives under the root `node_modules/.cache/precommit/`, outside the source and license scans. To diagnose a suspected stale cache, run `bun run typecheck`, `bun run lint`, or `bun run format:check` without the hook's cache flags.
+The hook then runs the full typecheck, parity, license, API, formatting, and lint checks. It prints the duration of each step. The hook and CI use the same formatting and lint commands.
 
 ## Contributor license agreement
 
