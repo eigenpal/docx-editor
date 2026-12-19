@@ -6,7 +6,7 @@ This checklist tracks production work. Checked items record evidence only. The [
 
 - [x] 1.1 Record the [two populated examples](../collaboration-conflict-checks/paragraph-boundaries.md#test-populated-paragraphs-separately) on main and the empty-paragraph repair.
 - [x] 1.2 Record the [undo failure](../collaboration-conflict-checks/paragraph-boundaries.md#a-retained-break-alone-changes-undo) of the plain retained-break model.
-- [ ] 1.3 Add the populated examples to the production peer tests. Test both client orders, undo, redo, and further typing.
+- [ ] 1.3 Add the populated examples to the production peer tests with the fix. Include undo, redo, and further typing.
 - [ ] 1.4 Trace the original positions of 0, 9, X, and ! through capture, writes, reads, and export.
 - [ ] 1.5 Freeze the expected result at each step. Prove the tests reject shared loss, duplication, reversal, and a stale reader.
 
@@ -14,22 +14,23 @@ Run from the repository root with the pinned Bun version.
 
 ```sh
 bun ./scripts/collaboration/experiments/paragraph-breaks/affected.mjs --path packages/pro/src/collaboration/document/paragraph-text-follow.ts
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --populated --verify-editor
 ```
 
-The second command must fail on `8c51a84231` and `99754e38e9` for Bob's lower client ID. It must pass all four schedules on the replacement. Do not remove the failing schedules.
+The baseline checks for changes to [recorded failures](../../../scripts/collaboration/experiments/paragraph-breaks/known-failures.jsonl). Strict verification fails for Bob's lower client ID on main and the staged repair. It must pass all four schedules on the replacement. Keep each schedule. Once it passes, remove only its `failure` field. Add the positive peer test in the same commit. Never set the required result to the observed failure.
 
 ## 2. Establish the placement contract
 
 - [ ] 2.1 Give each captured action an explicit intent. Cover joins, splits, text deletion, cell replacement, moves, and review decisions.
 - [ ] 2.2 Capture ordered boundaries for multi-break edits before mutation. Verify atomic refusal when any step fails.
 - [ ] 2.3 Define stable position, side, and identity across empty paragraphs, moved text, deleted neighbors, and author redo.
-- [ ] 2.4 Specify which visible spans each edit keeps after undo. Cover overlapping observations and independent author history.
+- [ ] 2.4 Verify the [observation rule](design.md#which-edits-keep-text-after-undo) across multiple sources, overlapping observations, and independent author history.
 - [ ] 2.5 Specify each command's paragraph survivor, properties, and revision effects independently of text placement.
 
 ## 3. Decide the representation
 
-- [ ] 3.1 Implement the smallest writer trial using existing fields. Replay identical updates through released and candidate readers.
+- [ ] 3.1 Test whether a writer alone can order X after 9. Run the [writer combinations](design.md#first-compatibility-trial) against released readers.
 - [ ] 3.2 If it fails, save the first distinguishing example. Determine whether a reader change alone can solve it.
 - [ ] 3.3 Test the alternative sequence in isolated rooms with compact observed ranges, rich runs, embedded nodes, and indexed reads.
 - [ ] 3.4 Compare behavior, work, retained state, and recovery on the same fixtures. Record rejected alternatives and unresolved cases.
@@ -43,7 +44,7 @@ The second command must fail on `8c51a84231` and `99754e38e9` for Bob's lower cl
 - [ ] 4.3 Test empty, populated, repeated, and mixed content. Include empty runs, bookmarks, drawings, wrappers, and non-BMP text.
 - [ ] 4.4 Exercise Backspace, forward deletion, Enter, range replacement, formatting, suggestions, single decisions, and bulk decisions.
 - [ ] 4.5 Exercise body, headers, footers, notes, tables, and cells. Test moves and intentional removal at each container edge.
-- [ ] 4.6 Replay two and three participants with independent ID and delivery orders, duplicate updates, reconnect, late join, and undo.
+- [ ] 4.6 Vary participant IDs and deliveries independently. Include duplicate updates, reconnect, late join, and each author's undo in PB-03, PB-05, and PB-06.
 - [ ] 4.7 Check both caret directions, remote selections, further editing, canonical fingerprints, saved rooms, and reopened DOCX.
 - [ ] 4.8 Register each affected owner and regression in the discovery command. Run the required cases locally and in CI.
 - [ ] 4.9 Block new failures, missing cases, and incomplete runs. Convert each reduced failure into a permanent test.

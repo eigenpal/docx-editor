@@ -1,12 +1,20 @@
 // Run from the checkout under test. Uses two real editors, their local history,
 // a cold participant, and reopened DOCX paragraphs. This is a comparison, not a gate.
 import assert from 'node:assert/strict';
-import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { parseArgs } from 'node:util';
+import { firstDifference, verifyBaseline } from './baseline.ts';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { editorReplay, checkEditorHistory } from './editor.ts';
 import { histories } from './history.ts';
 import { checkObservedText } from './observed-text.ts';
-import { scenarios, partial, populated, orders, expectedResult } from './cases.ts';
+import {
+  scenarios,
+  partial,
+  populated,
+  orders,
+  expectedResult,
+  permittedResults,
+} from './cases.ts';
 import { replay } from './sequence.ts';
 
 function report(...parts: unknown[]) {
@@ -22,10 +30,16 @@ const { values } = parseArgs({
     populated: { type: 'boolean' },
     case: { type: 'string' },
     json: { type: 'boolean' },
+    baseline: { type: 'boolean' },
     'verify-editor': { type: 'boolean' },
   },
 });
 const match = (s: { name: string }) => values.case === undefined || s.name === values.case;
+assert(
+  !values.baseline || Object.keys(values).every((k) => k === 'baseline' || k === 'json'),
+  '--baseline requires the full editor run. Only --json can accompany it.'
+);
+assert(!values.list || !values['verify-editor'], '--list does not verify the editor.');
 assert(
   [values.partial, values.history, values.populated].filter(Boolean).length <= 1,
   'Choose only one case group.'
@@ -37,12 +51,23 @@ const history = [...histories()].filter(match);
 const listing = values.history ? history : selected;
 assert(listing.length, 'Unknown case. Use --list.');
 if (values.list) {
-  for (const s of listing) report(s.name);
+  if (values.json) report(JSON.stringify(listing.map((s) => s.name)));
+  else for (const s of listing) report(s.name);
 } else {
   const ownDom = !GlobalRegistrator.isRegistered;
   if (ownDom) GlobalRegistrator.register();
   try {
-    if (values.history) {
+    if (values.baseline) {
+      const result = await verifyBaseline();
+      if (result.problems.length) process.exitCode = 1;
+      if (values.json) report(JSON.stringify(result));
+      else {
+        report(
+          `Editor — ${result.matched} matched, ${result.known.length} known failures, ${result.problems.length} unexpected results in ${result.total} schedules.`
+        );
+        for (const problem of result.problems) report(JSON.stringify(problem));
+      }
+    } else if (values.history) {
       for (const [mode, run] of [
         ['editor', checkEditorHistory],
         ['observed', checkObservedText],
@@ -78,13 +103,14 @@ if (values.list) {
             try {
               const actual =
                 mode === 'editor' ? await editorReplay(s, ids) : replay(s, ids, mode, 'normal');
-              if (isDeepStrictEqual(actual, expected)) passed++;
-              else {
-                const firstDifference = (['received', 'joined', 'undone', 'redone'] as const).find(
-                  (step) => !isDeepStrictEqual(actual[step], expected[step])
-                )!;
-                details.push({ ...key, firstDifference, actual, expected });
-              }
+              const step = firstDifference(expected, actual);
+              if (
+                !step ||
+                (mode === 'retain' &&
+                  permittedResults(s).some((choice) => !firstDifference(choice, actual)))
+              )
+                passed++;
+              else details.push({ ...key, firstDifference: step, actual, expected });
             } catch (error) {
               details.push({ ...key, error: String(error) });
               process.exitCode = 1;
@@ -92,7 +118,11 @@ if (values.list) {
           }
         const total = orders.length * selected.length;
         assert.equal(passed + details.length, total);
-        if (mode === 'editor' && values['verify-editor'] && passed !== total) process.exitCode = 1;
+        if (
+          passed !== total &&
+          (mode === 'retain' || (mode === 'editor' && values['verify-editor']))
+        )
+          process.exitCode = 1;
         if (values.json) report(JSON.stringify({ mode, passed, total, details }));
         else {
           const title = {

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { impact, joinRule, paragraphJoin, verifyRule } from './impact.ts';
+import { links, scenarioCoverage } from './coverage.ts';
 
 const coreEdit = 'packages/core/src/editor/cell-rectangle-clear.ts';
 const input = 'packages/pro/src/collaboration/document/schema.ts';
@@ -37,14 +38,17 @@ test('a command change selects the writer and readers, history, tests, and curre
   expect(rule.operations.find((op) => op.kind === 'joinParagraphs')?.storyScopes).toContain('body');
   expect(rule.unsupported).toContain('addRepeatingSectionItem');
   expect(rule.outsidePilot).not.toContain('addRepeatingSectionItem');
-  expect(rule.commands.some((s) => s.includes('--history'))).toBe(true);
+  expect(rule.commands).toEqual(paragraphJoin.tests.map((file) => 'bun test ./' + file));
+  expect(rule.baseline).toEndWith('compare.ts --baseline');
+  expect(rule.operations.find((op) => op.kind === 'rejectRevision')?.replay).toBe('planned');
+  expect(rule.diagnostics.some((s) => s.includes('--history'))).toBe(true);
   expect(rule.cases).toContain('empty source');
   expect(rule.partial).toContain('right first/split');
   expect(rule.partial).toContain('visible digits/A/delayed');
-  expect(rule.commands.some((s) => s.includes('--partial'))).toBe(true);
+  expect(rule.diagnostics.some((s) => s.includes('--partial'))).toBe(true);
   expect(rule.populated).toEqual(['populated/original', 'populated/received']);
-  expect(rule.commands.some((s) => s.includes('--populated --verify-editor'))).toBe(true);
-  expect(rule.histories.length).toBe(36);
+  expect(rule.diagnostics.some((s) => s.includes('--populated --verify-editor'))).toBe(true);
+  expect(rule.histories.length).toBe(72);
 });
 
 test('both names of a rename select all cases and report an unowned destination', () => {
@@ -55,12 +59,51 @@ test('both names of a rename select all cases and report an unowned destination'
   expect(result.rule?.cases).toEqual(run().result.rule?.cases);
 });
 
-test('unclassified implementation files cannot bypass the check', () => {
-  const unknown = 'packages/core/src/binding/unclassified.ts';
+test('an unclassified join implementation fails the check', () => {
+  const unknown = 'packages/pro/src/collaboration/document/paragraph-text-unknown.ts';
   const { status, result } = run(unknown);
   expect(status).toBe(1);
   expect(result.gaps).toEqual([unknown]);
   expect(result.rule?.key).toBe('paragraph-join');
+});
+
+test('unmapped engine edits list every pilot case without claiming coverage or failing', () => {
+  const path = 'packages/core/src/editor/chrome-controls.ts';
+  const { status, result } = run(path);
+  expect(status).toBe(0);
+  expect(result.unmapped).toEqual([path]);
+  expect(result.selection).toBe('all pilot cases with unmapped paths');
+  expect(result.rule?.cases).toEqual(run().result.rule?.cases);
+});
+
+test('changing storage requirements or budgets selects the join rule', () => {
+  const { status, result } = run(...paragraphJoin.constraints);
+  expect(status).toBe(0);
+  expect(result.reasons.map((r) => r.role)).toEqual(['existing contract', 'existing contract']);
+  expect(result.rule?.coverage.find((r) => r.id === 'PB-01')?.cases).toEqual(
+    result.rule?.populated
+  );
+  expect(result.rule?.coverage.find((r) => r.id === 'PB-17')).toMatchObject({
+    status: 'planned',
+    task: '4.4',
+  });
+});
+
+test('a scenario needs a case, a linked test, or a specific open task', () => {
+  const broken = structuredClone(links);
+  delete broken['PB-04'];
+  broken['PB-03'] = { cases: ['removed'] };
+  broken['PB-02'] = { test: 'removed.test.ts' };
+  broken['PB-01'] = { task: '1.1' };
+  broken['CC-40'] = { task: '2.1' };
+  const { issues } = scenarioCoverage(paragraphJoin.tests, broken);
+  expect(issues).toEqual([
+    'PB-01 missing open task 1.1',
+    'PB-02 missing test removed.test.ts',
+    'PB-03 missing case removed',
+    'Unmapped scenario PB-04 Equal text loses its neighbor',
+    'Missing scenario CC-40',
+  ]);
 });
 
 test('fixtures, the catalog, linked tests, and the manifest trigger the rule', () => {

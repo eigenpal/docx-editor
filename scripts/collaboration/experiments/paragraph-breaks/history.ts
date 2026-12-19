@@ -1,5 +1,14 @@
 // One retained break, three actors, and an independent expectation at each
 // checkpoint. The same commands run on the text model and on real editors.
+const observations = [
+  { edit: 'prefix', offset: 0, joined: 'qAXY', undone: ['qA', 'XY'] },
+  { edit: 'seam', offset: 1, joined: 'AqXY', undone: ['Aq', 'XY'] },
+  { edit: 'inside', offset: 2, joined: 'AXqY', undone: ['AXqY', ''] },
+  { edit: 'end', offset: 3, joined: 'AXYq', undone: ['AXYq', ''] },
+  { edit: 'delete', joined: 'AY', undone: ['A', 'Y'] },
+  { edit: 'format', joined: 'AXY', undone: ['A', 'XY'] },
+] as const;
+
 export function* histories() {
   for (const alice of [1, 2, 3])
     for (const bob of [1, 2, 3]) {
@@ -8,16 +17,24 @@ export function* histories() {
       for (const timing of ['before', 'after'] as const)
         for (const action of ['redo', 'undo second', 'undo both'] as const) {
           const name = `${action}, Z ${timing} undo, A=${alice}, B=${bob}, C=${carol}`;
-          yield { name, alice, bob, carol, timing, action };
+          yield { name, alice, bob, carol, timing, action, kind: 'restoration' as const };
         }
+      for (const observation of observations) {
+        const name = `Carol ${observation.edit}, A=${alice}, B=${bob}, C=${carol}`;
+        yield { name, alice, bob, carol, observation, kind: 'scope' as const };
+      }
     }
 }
 
 export type HistoryCase = ReturnType<typeof histories> extends Generator<infer T> ? T : never;
 
+export const restoredOrders = ['XYZ', 'ZXY'] as const;
+
 interface Author {
   join(): void;
   type(row: number, offset: number, value: string): void;
+  erase(row: number, offset: number): void;
+  bold(row: number, offset: number): void;
   undo(): void;
   redo(): void;
 }
@@ -28,22 +45,53 @@ export async function replayHistory<T extends Author>(
   b: T,
   c: T,
   send: (from: T, to: T) => void,
-  read: (readers: T[]) => Promise<string[]>
+  read: (readers: T[], bold?: string) => Promise<string[]>,
+  order: 'client' | 'either',
+  recordOrder?: (text: string) => void
 ) {
-  const check = async (checkpoint: string, readers: T[], expected: string[]) => {
-    const actual = await read(readers);
+  const check = async (checkpoint: string, readers: T[], expected: string[], bold?: string) => {
+    const actual = await read(readers, bold);
     return expected.length === actual.length && expected.every((p, i) => p === actual[i])
       ? null
-      : { checkpoint, expected, actual };
+      : {
+          checkpoint,
+          expected,
+          actual,
+          readers: readers.map((r) => (r === a ? 'Alice' : r === b ? 'Bob' : 'Carol')),
+        };
   };
 
   a.type(1, 0, 'XY');
-  c.type(1, 0, 'Z');
+  if (scenario.kind === 'restoration') c.type(1, 0, 'Z');
   b.join();
   send(a, b);
   send(b, a);
   const joined = await check('join', [a, b], ['AXY']);
   if (joined) return joined;
+  if (scenario.kind === 'scope') {
+    // Carol receives the result before editing it. She owns neither the join nor XY.
+    send(b, c);
+    const received = await check('Carol receives', [a, b, c], ['AXY']);
+    if (received) return received;
+    const change = scenario.observation;
+    const bold = change.edit === 'format' ? 'X' : undefined;
+    if (change.edit === 'delete') c.erase(0, 2);
+    else if (change.edit === 'format') c.bold(0, 1);
+    else c.type(0, change.offset, 'q');
+    send(c, b);
+    send(c, a);
+    const edited = await check('Carol edits', [a, b, c], [change.joined], bold);
+    if (edited) return edited;
+    b.undo();
+    send(b, a);
+    send(b, c);
+    const restored = await check('join undo', [a, b, c], [...change.undone], bold);
+    if (restored) return restored;
+    b.redo();
+    send(b, a);
+    send(b, c);
+    return check('join redo', [a, b, c], [change.joined], bold);
+  }
   a.type(0, 2, '!');
   if (scenario.action === 'redo') {
     a.undo();
@@ -69,9 +117,22 @@ export async function replayHistory<T extends Author>(
   send(b, c);
   const left = keepEdit ? 'AX!Y' : 'A';
   // With both observations withdrawn, the two inserts share their original gap.
-  const right = keepEdit ? 'Z' : scenario.carol < scenario.alice ? 'ZXY' : 'XYZ';
+  let right = keepEdit ? 'Z' : restoredOrders[scenario.carol < scenario.alice ? 1 : 0];
   const undone = await check('join undo', [a, b, c], [left, right]);
-  if (undone) return undone;
+  if (undone) {
+    const other = restoredOrders.find((order) => order !== right);
+    if (
+      order === 'client' ||
+      keepEdit ||
+      !other ||
+      undone.actual.length !== 2 ||
+      undone.actual[0] !== left ||
+      undone.actual[1] !== other
+    )
+      return undone;
+    right = other;
+  }
+  if (!keepEdit) recordOrder?.(right);
 
   a.type(0, left.length, 'a');
   b.type(1, right.length, 'b');

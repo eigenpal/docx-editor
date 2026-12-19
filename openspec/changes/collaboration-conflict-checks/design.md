@@ -30,7 +30,14 @@ bun ./scripts/collaboration/experiments/paragraph-breaks/affected.mjs --path pac
 bun ./scripts/collaboration/experiments/paragraph-breaks/affected.mjs --json
 ```
 
-With no path filter, you get the entire pilot. An unknown collaboration source selects all pilot cases and returns a failing status. The command also fails on missing owners, linked files, operations, or examples. It lists unsupported operation kinds separately from operations outside this pilot. A listed operation does not guarantee coverage of every variant or story. Keep the existing tests for review decisions and cells. The pilot has no CI or release hook.
+With no path filter, you get the entire pilot. An unowned join dependency selects all pilot cases and fails the command. An unmapped path outside that family selects every pilot case and reports a warning. The command also fails on missing owners, linked files, operations, or examples. It lists unsupported operation kinds separately from operations outside this pilot. A listed operation does not guarantee coverage of every variant or story. Keep the existing tests for review decisions and cells.
+
+The [scenario map](../../../scripts/collaboration/experiments/paragraph-breaks/coverage.ts) links each CC and PB requirement to checks or an open task. The JSON report includes case names, linked tests, and task numbers. A pilot entry has a check. A partial entry needs more work. A planned entry has no direct check. These labels describe coverage. They do not say that the editor passes.
+
+1. Run the regression tests under `commands` in the JSON report. All must pass. The regular test suite includes [real editor controls](../../../scripts/collaboration/experiments/paragraph-breaks/editor.test.ts) and model tests.
+2. Use `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline` for the same editor checks as `baseline.test.ts`. Check the reported matches and known failures separately.
+3. Use the separate `diagnostics` to isolate a failure. Add `--json` to inspect every difference. Strict verification rejects even known failures.
+4. Stop on a changed failure, missing case, or incomplete run. Add a focused regression before changing placement. The selector and diagnostic comparisons have no separate release hook.
 
 ### Proposed general interface
 
@@ -100,7 +107,9 @@ At each settled step compare editor content, canonical fingerprints, a fresh roo
 
 ## Local and CI results
 
-Use the same case IDs, limits, and pass criteria locally and in CI. Require a baseline entry to name a case, schedule, checkpoint, reader, failure type, expected result, observed result, and issue. Show an exact match as a known failure. Reject a new or changed failure, a missing required case, or an incomplete run. Reject stale entries when their cases pass. Review baseline changes separately from expected results. Keep unmapped paths visible during rollout. Fail missing ownership inside a family once that family enters the required set.
+Use the same case IDs, limits, and pass criteria locally and in CI. The [baseline](../../../scripts/collaboration/experiments/paragraph-breaks/known-failures.jsonl) records one line per editor schedule. The ID names the case and participant IDs. A failure records the checkpoint, readers, type, expectation, actual result, and issue or tracked PB scenario. The runner compares all recorded checkpoints. An incorrect prerequisite stops later commands. This preserves the first difference without fabricating later results.
+
+Only an exact failure match counts as known. A new or changed failure, a missing or duplicate schedule, or an incomplete run fails the check. Reader disagreement and export errors always fail it. When a case passes, the stale entry fails. Keep the ID and remove only its `failure` field. Review the positive test and the correction together. Add a schedule with its ID first. Do not regenerate the baseline from the candidate or use it to derive expectations. Review any added exception separately with evidence from the unchanged engine.
 
 ## Delivery and release
 
@@ -108,7 +117,7 @@ Use the same case IDs, limits, and pass criteria locally and in CI. Require a ba
 2. Add bounded sequence generation around affected rules. Preserve prerequisites while reducing a failing sequence.
 3. Save a synthetic replay with a stable case ID, actor IDs, commands, delivery order, and expected checkpoints.
 4. Check in each reduced failure as a focused regression. Block new regressions in covered cases. Keep existing failures visible.
-5. Expand to split, table removal, and tracked review paths. Run the broader corpus before a format promotion.
+5. Expand to split, table removal, and tracked review paths. Run the broader seeded tests before a format promotion.
 
 ### Conditional production follow-up
 

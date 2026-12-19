@@ -6,14 +6,15 @@ import manifest from '../../../../openspec/changes/full-document-yjs-collaborati
 import { COLLABORATION_UNCOVERED } from '../../../../packages/core/src/store/store/collaboration-coverage-contract.ts';
 import { scenarios, partial, populated } from './cases.ts';
 import { histories } from './history.ts';
+import { plans, scenarioCoverage } from './coverage.ts';
 
 const root = resolve(import.meta.dir, '../../../..');
 const pilot = 'scripts/collaboration/experiments/paragraph-breaks/';
 const core = 'packages/core/src/';
 const pro = 'packages/pro/src/collaboration/';
 const document = pro + 'document/';
-const spec = 'openspec/changes/collaboration-conflict-checks/';
-const boundaryPlan = 'openspec/changes/collaboration-paragraph-boundaries/';
+const spec = plans.CC;
+const boundaryPlan = plans.PB;
 const records = '.collaboration/changes/';
 const inventory =
   'openspec/changes/full-document-yjs-collaboration/authorable-mutation-manifest.json';
@@ -26,6 +27,10 @@ const bodyJoin = {
   requirements: [
     spec + 'specs/collaboration-conflict-checks/spec.md',
     boundaryPlan + 'specs/collaboration-paragraph-boundaries/spec.md',
+  ],
+  constraints: [
+    'openspec/changes/paragraph-text-collaboration/specs/paragraph-text-collaboration/spec.md',
+    'openspec/changes/full-document-yjs-collaboration/collaboration-budgets.md',
   ],
   owners: {
     command: [core + 'editor/surface-input.ts', core + 'editor/cell-rectangle-clear.ts'],
@@ -95,8 +100,11 @@ const bodyJoin = {
     pro + '__tests__/document-join-adoption-edits.test.ts',
     pro + '__tests__/document-undo-rejoin-cycle-fuzz.test.ts',
     pro + '__tests__/document-cell-rectangle-typing.test.ts',
+    pro + '__tests__/document-split-collaboration.test.ts',
+    pilot + 'baseline.test.ts',
     pilot + 'sequence.test.ts',
     pilot + 'ownership.test.ts',
+    pilot + 'editor.test.ts',
     pilot + 'impact.test.ts',
   ],
 };
@@ -148,7 +156,11 @@ export function verifyRule(rule: Rule, has = isFile) {
     ...rule.tests,
     ...rule.decisions,
     ...rule.requirements,
+    ...rule.constraints,
+    spec + 'tasks.md',
+    boundaryPlan + 'tasks.md',
     inventory,
+    pilot + 'known-failures.jsonl',
     pilot + 'compare.ts',
     pilot + 'update-size.ts',
   ];
@@ -176,9 +188,11 @@ export function impact(
   for (const [role, files] of Object.entries(rule.owners))
     for (const path of files) owners.set(path, role);
   for (const test of rule.tests) owners.set(test, 'regression');
+  for (const path of rule.constraints) owners.set(path, 'existing contract');
   for (const record of rule.decisions) owners.set(record, 'compatibility decision');
   const reasons = [];
   const gaps: string[] = [];
+  const unmapped: string[] = [];
   for (const path of [...new Set(paths?.map((value) => value.replace(/^\.\//, '')))].sort()) {
     const role = owners.get(path);
     if (role) reasons.push({ path, role });
@@ -193,11 +207,19 @@ export function impact(
       path.startsWith('scripts/collaboration/') ||
       path.startsWith('.collaboration/')
     ) {
-      gaps.push(path);
-      reasons.push({ path, role: 'unknown dependency' });
+      // Outside this pilot we still show every check, without blocking an
+      // unrelated engine edit. An unowned join dependency is a hard failure.
+      const inScope =
+        /\/(?:paragraph-text-|text-join-|empty-join-|paragraph-join-|cell-rectangle-|journal-split-|registry-adoption)/.test(
+          path
+        );
+      (inScope ? gaps : unmapped).push(path);
+      reasons.push({ path, role: inScope ? 'unknown dependency' : 'unmapped' });
     }
   }
   const issues = verifyRule(rule);
+  const coverage = issues.length ? { issues: [], rows: [] } : scenarioCoverage(rule.tests);
+  issues.push(...coverage.issues);
   const selected = paths === undefined || reasons.length > 0;
   const unsupported = new Set<string>(COLLABORATION_UNCOVERED.opKinds.keys());
   return {
@@ -208,9 +230,12 @@ export function impact(
           ? 'unrelated'
           : gaps.length
             ? 'all pilot cases with gaps'
-            : 'all pilot cases',
+            : unmapped.length
+              ? 'all pilot cases with unmapped paths'
+              : 'all pilot cases',
     reasons,
     gaps,
+    unmapped,
     issues,
     rule: !selected
       ? null
@@ -219,6 +244,8 @@ export function impact(
           scope: rule.scope,
           owners: rule.owners,
           requirements: rule.requirements,
+          constraints: rule.constraints,
+          coverage: coverage.rows,
           decisions: rule.decisions,
           operations: manifest.operations
             .filter((op) => rule.operations.includes(op.kind))
@@ -226,6 +253,7 @@ export function impact(
               kind,
               commandExposure,
               storyScopes,
+              replay: kind === 'rejectRevision' ? 'planned' : 'plain text only',
             })),
           unsupported: [...unsupported],
           outsidePilot: manifest.operations
@@ -236,13 +264,14 @@ export function impact(
           partial: partial.map(({ name }) => name),
           populated: populated.map(({ name }) => name),
           histories: [...histories()].map(({ name }) => name),
-          commands: [
+          commands: rule.tests.map((path) => 'bun test ./' + path),
+          baseline: `bun ./${pilot}compare.ts --baseline`,
+          diagnostics: [
             `bun ./${pilot}compare.ts --verify-editor`,
             `bun ./${pilot}compare.ts --partial --verify-editor`,
             `bun ./${pilot}compare.ts --populated --verify-editor`,
             `bun ./${pilot}compare.ts --history --verify-editor`,
             `bun ./${pilot}update-size.ts`,
-            ...rule.tests.map((path) => 'bun test ./' + path),
           ],
         },
   };

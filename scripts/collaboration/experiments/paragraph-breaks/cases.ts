@@ -13,6 +13,7 @@ export interface Scenario {
   readonly bob: Edit[];
   /** A one-way delivery before either writer finishes their command list. */
   readonly delivery?: {
+    readonly to?: 'alice' | 'bob';
     readonly aliceSteps: number;
     readonly bobSteps: number;
     readonly received: string[];
@@ -344,6 +345,17 @@ for (const start of ['A', '']) {
   }
 }
 
+// Bob's undo must not add another paragraph at the break Alice just restored.
+partial.push({
+  name: 'restore the joined break',
+  seed: ['A', 'B'],
+  alice: [['split', 0, 1]],
+  bob: [['join', 1]],
+  delivery: { to: 'alice', aliceSteps: 0, bobSteps: 1, received: ['AB'] },
+  joined: ['A', 'B'],
+  undone: ['A', 'B'],
+});
+
 // Controls for the separate case where both sides have text at the join.
 // The first two cases have identical visible text when Bob presses Backspace.
 // Only the origin of the characters differs.
@@ -377,14 +389,20 @@ export const populated: Scenario[] = [
 
 export type Result = Partial<Record<'received' | 'joined' | 'undone' | 'redone', string[]>>;
 
-export function expectedResult(s: Scenario, ids: { alice: number; bob: number }): Result {
-  const outcome = ids.bob < ids.alice && s.bobFirst ? s.bobFirst : s;
-  return {
+// Keep the released tie order in compatibility tests. A different format can
+// choose either whole outcome, but cannot mix them across delivery or history.
+export function permittedResults(s: Scenario): Result[] {
+  return (s.bobFirst ? [s, s.bobFirst] : [s]).map((outcome) => ({
     ...(s.delivery ? { received: s.delivery.received } : {}),
     joined: outcome.joined,
     undone: outcome.undone,
     redone: outcome.joined,
-  };
+  }));
+}
+
+export function expectedResult(s: Scenario, ids: { alice: number; bob: number }): Result {
+  const choices = permittedResults(s);
+  return choices[ids.bob < ids.alice && s.bobFirst ? 1 : 0]!;
 }
 
 /** Use one command schedule for the model and both editors. */
@@ -392,14 +410,14 @@ export function play(
   s: Scenario,
   alice: (edit: Edit) => void,
   bob: (edit: Edit) => void,
-  deliverToBob: () => string[]
+  deliver: (to: 'alice' | 'bob') => string[]
 ): { ready: boolean; result: Result } {
   const d = s.delivery;
   const result: Result = {};
   if (d) {
     for (const edit of s.alice.slice(0, d.aliceSteps)) alice(edit);
     for (const edit of s.bob.slice(0, d.bobSteps)) bob(edit);
-    result.received = deliverToBob();
+    result.received = deliver(d.to ?? 'bob');
     // Never issue an edit against a paragraph that is already wrong.
     if (
       result.received.length !== d.received.length ||

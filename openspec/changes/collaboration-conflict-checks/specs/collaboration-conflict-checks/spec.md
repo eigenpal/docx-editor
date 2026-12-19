@@ -4,25 +4,25 @@
 
 The development check SHALL map changed paths to conflict rules, implementation owners, affected readers, and executable cases. It SHALL report missing coverage separately from successful checks.
 
-#### Scenario: A core edit changes how a paragraph join starts
+#### Scenario: CC-01 A core edit changes how a paragraph join starts
 
 - **WHEN** a core command changes without a change inside the collaboration package
 - **THEN** the selector applies the compatibility path rules and follows the affected operations
 - **AND** catalog, fixture, test, and manifest changes also select their cases
 
-#### Scenario: An edit changes a placement input
+#### Scenario: CC-02 An edit changes a placement input
 
 - **WHEN** a contributor changes the field that identifies a join destination
 - **THEN** the report lists the writer, placement reader, invalidation, undo, late reader, and release checks
 - **AND** each selection identifies its cause and a command that runs the case
 
-#### Scenario: A new path has no owner
+#### Scenario: CC-03 A new path has no owner
 
 - **WHEN** a contributor changes an unclassified collaboration source
 - **THEN** the check runs all registered rules and reports an ownership gap
 - **AND** it cannot report complete coverage
 
-#### Scenario: The catalog loses a dependency
+#### Scenario: CC-04 The catalog loses a dependency
 
 - **WHEN** a catalog entry names an absent operation, owner, case, or test
 - **THEN** the catalog check fails and names the broken reference
@@ -31,44 +31,44 @@ The development check SHALL map changed paths to conflict rules, implementation 
 
 Each covered rule SHALL specify independent expected content, placement, order, and intentional removals. The check SHALL verify these outcomes separately from replica agreement.
 
-#### Scenario: Every participant loses the same character
+#### Scenario: CC-05 Every participant loses the same character
 
 - **WHEN** one participant types X in an empty paragraph while another joins it into Second
 - **THEN** the check requires SecondX exactly once in the surviving paragraph
 - **AND** it fails if every participant and every reopened document shows Second
 
-#### Scenario: The actor deletes observed text
+#### Scenario: CC-06 The actor deletes observed text
 
 - **WHEN** a participant sees X, deletes it explicitly, and joins the empty paragraph
 - **THEN** the check fails if a merge restores X
 
-#### Scenario: The destination changes between joins
+#### Scenario: CC-07 The destination changes between joins
 
 - **WHEN** two offline insertions occupy successive empty paragraphs
 - **AND** a participant moves the first join destination before the second join
 - **THEN** each insertion appears exactly once in the original paragraph order at the resulting boundary
 
-#### Scenario: A participant appends text after a join into an empty paragraph
+#### Scenario: CC-08 A participant appends text after a join into an empty paragraph
 
 - **WHEN** a join combines two empty paragraphs before a later join appends D
 - **AND** X arrives from the removed empty paragraph
 - **THEN** the result contains XD in that order
 
-#### Scenario: A split follows a join into an empty paragraph
+#### Scenario: CC-09 A split follows a join into an empty paragraph
 
 - **WHEN** a participant types 01 in an empty paragraph while another joins DE into it
 - **AND** either participant splits the merged 01DE between the digits
 - **THEN** the first split and its redo must produce `[0][1DE]`
 - **AND** undo restores `[01DE]` and further typing uses the visible positions
 
-#### Scenario: An edit separates two deliveries
+#### Scenario: CC-10 An edit separates two deliveries
 
 - **WHEN** a participant receives only the right digit of `[A0][1]` after joining the originally empty right paragraph
 - **AND** that participant formats the visible 1 in `[A1]` before 0 arrives
 - **THEN** the check requires `[A01]` after delivery and after undo and redo of formatting
 - **AND** reversing the delivery schedule checks the first partial result separately
 
-#### Scenario: The editor clears a table cell
+#### Scenario: CC-11 The editor clears a table cell
 
 - **WHEN** replacing a cell clears its extra paragraphs as another writer edits one of them
 - **THEN** the replacement cannot inherit text from a cleared paragraph
@@ -78,32 +78,32 @@ Each covered rule SHALL specify independent expected content, placement, order, 
 
 The check SHALL use real collaboration sessions and compare live, freshly joined, and saved and reopened content. It SHALL exercise actor history independently of update delivery.
 
-#### Scenario: An author restores an edit before another author restores the break
+#### Scenario: CC-12 An author restores an edit before another author restores the break
 
 - **WHEN** Alice edits joined text to `AX!Y` while Carol's Z remains offline
 - **AND** Alice undoes and redoes ! before Bob undoes the join
 - **THEN** `AX!Y` stays in the first paragraph and Z returns to the second
 - **AND** subsequent typing on each side stays in the selected paragraph on every reader
 
-#### Scenario: A placement field changes alone
+#### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes
 - **THEN** open editors and a late participant show the expected content at the same position
 - **AND** their canonical fingerprints and reopened semantic digests agree
 
-#### Scenario: Two participants remove the same break
+#### Scenario: CC-14 Two participants remove the same break
 
 - **WHEN** two participants make the same join and one undoes it
 - **THEN** the other join remains effective and concurrent typing remains visible exactly once
 - **AND** redo preserves that typing
 
-#### Scenario: A participant reconnects
+#### Scenario: CC-15 A participant reconnects
 
 - **WHEN** a third participant delivers offline edits after successive joins
 - **THEN** all participants satisfy the expected checkpoints after synchronization
 - **AND** duplicate delivery leaves the result unchanged
 
-#### Scenario: Another writer edits the text after a join
+#### Scenario: CC-16 Another writer edits the text after a join
 
 - **WHEN** a participant has edited the received text and the joining participant undoes the join
 - **THEN** the check compares paragraph ownership and order against the stated undo rule
@@ -113,14 +113,14 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 
 The experiment SHALL replay identical command sequences on isolated readers. It SHALL distinguish text-only evidence from editor and DOCX results.
 
-#### Scenario: One writer changes the suffix before the next join
+#### Scenario: CC-17 One writer changes the suffix before the next join
 
 - **WHEN** Alice types X in the empty paragraph of `[P][][DEF]` offline
 - **AND** Bob joins DEF into that paragraph, appends !, and joins the result into P
 - **THEN** every reader must show `[PXDEF!]` after delivery and `[P][XDEF!]` after Bob's undo
 - **AND** a failure names the first differing checkpoint and the observed paragraphs
 
-#### Scenario: A text model preserves content without a DOCX adapter
+#### Scenario: CC-18 A text model preserves content without a DOCX adapter
 
 - **WHEN** a text-only model matches all selected paragraph examples
 - **THEN** the result identifies missing editor, formatting, review, selection, and export evidence
@@ -130,24 +130,24 @@ The experiment SHALL replay identical command sequences on isolated readers. It 
 
 The development check SHALL bound generated work and emit deterministic synthetic replays. It SHALL distinguish covered cases, known failures, unsupported cases, and missing evidence.
 
-#### Scenario: A contributor changes client identities
+#### Scenario: CC-19 A contributor changes client identities
 
 - **WHEN** the runner varies client IDs for the same seed
 - **THEN** the commands, undo groups, and delivery plan remain fixed unless the case explicitly varies them
 
-#### Scenario: A known failure changes
+#### Scenario: CC-20 A known failure changes
 
 - **WHEN** a required case fails at a different checkpoint or on another reader
 - **THEN** local checks and CI reject the failure even if the case already has a baseline entry
 - **AND** both checks reject missing required cases and obsolete entries
 
-#### Scenario: Delivery order reveals a failure
+#### Scenario: CC-21 Delivery order reveals a failure
 
 - **WHEN** a generated case fails
 - **THEN** the report records the rule, seed, actor IDs, commands, deliveries, and first differing checkpoint
 - **AND** replay preserves the same failure without private document data
 
-#### Scenario: A run exhausts its work limit
+#### Scenario: CC-22 A run exhausts its work limit
 
 - **WHEN** the runner reaches its configured limit before it completes the selected cases
 - **THEN** it reports the remaining cases as incomplete
@@ -157,18 +157,18 @@ The development check SHALL bound generated work and emit deterministic syntheti
 
 The check SHALL associate changed shared behavior with the existing collaboration compatibility decision. The check SHALL NOT change version fields or authorize a release.
 
-#### Scenario: Released readers understand a corrected write
+#### Scenario: CC-23 Released readers understand a corrected write
 
 - **WHEN** released and candidate readers agree on corrected writes, ordinary mixed edits, and saved rooms
 - **THEN** the report supplies that evidence for compatibility review without requesting a format change
 
-#### Scenario: Equal shared state produces different content
+#### Scenario: CC-24 Equal shared state produces different content
 
 - **WHEN** released and candidate readers interpret the same shared state differently
 - **THEN** the report rejects a compatible classification and identifies the failing case
 - **AND** migration checks verify refusal before mixed updates enter the room
 
-#### Scenario: Several fixes affect the same unpublished format field
+#### Scenario: CC-25 Several fixes affect the same unpublished format field
 
 - **WHEN** maintainers combine incompatible fixes for the next release
 - **THEN** each change retains its decision and the batch shares one increment for that field

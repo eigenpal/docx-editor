@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as Y from 'yjs';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
-import { canonicalOoxmlFingerprint } from '@docx-editor.dev/core/store';
+import { canonicalOoxmlFingerprint, type OoxmlPackage } from '@docx-editor.dev/core/store';
 import { escapeXml } from '@docx-editor.dev/core/store/package/sinks.ts';
 import { collaborationModule, reviewModule } from '@docx-editor.dev/pro';
 import {
@@ -14,6 +14,7 @@ import {
   collectKind,
   loadPackage,
   nodeText,
+  WML,
 } from '@docx-editor.dev/pro/collaboration/__tests__/document-support.ts';
 import { play, type Scenario, type Edit } from './cases.ts';
 import { replayHistory, type HistoryCase } from './history.ts';
@@ -38,7 +39,34 @@ function mount(peer: Peer, author: string) {
   };
 }
 
+const lines = (editor: DocxEditorInstance) => editor.surface!.session.bodyText().split('\n');
+
+// Compute the local result before the editor can clamp an invalid position.
+// The pilot only erases single ASCII characters.
+function afterEdit(before: string[], action: Edit) {
+  const [kind, row] = action;
+  const text = before[row];
+  assert(text !== undefined, 'Missing paragraph for ' + JSON.stringify(action));
+  if (kind === 'join') {
+    assert(row > 0, 'No preceding paragraph');
+    before.splice(row - 1, 2, before[row - 1]! + text);
+  } else {
+    const offset = action[2];
+    assert(offset >= 0 && offset <= text.length, 'Invalid offset for ' + JSON.stringify(action));
+    const left = text.slice(0, offset);
+    const right = text.slice(offset);
+    if (kind === 'type') before[row] = left + action[3] + right;
+    else if (kind === 'split') before.splice(row, 1, left, right);
+    else {
+      assert(offset > 0, 'Erasing a character cannot join paragraphs');
+      before[row] = left.slice(0, -1) + right;
+    }
+  }
+  return before;
+}
+
 function apply(editor: DocxEditorInstance, action: Edit) {
+  const expected = afterEdit(lines(editor), action);
   const surface = editor.surface!;
   const paragraphId = surface.session.paragraphIds()[action[1]]!;
   assert(paragraphId);
@@ -46,17 +74,44 @@ function apply(editor: DocxEditorInstance, action: Edit) {
   surface.setSelection({ anchor: position, head: position });
   if (action[0] === 'type') assert(editor.exec({ type: 'insertText', text: action[3] }).ok);
   else if (action[0] === 'split') assert(editor.exec({ type: 'splitParagraph' }).ok);
-  else {
-    const before = surface.session.bodyText();
-    surface.deleteBackward();
-    assert.notEqual(surface.session.bodyText(), before);
-  }
+  else surface.deleteBackward();
+  assert.deepEqual(lines(editor), expected, 'Wrong local result for ' + JSON.stringify(action));
 }
 
-const lines = (editor: DocxEditorInstance) => editor.surface!.session.bodyText().split('\n');
-const saved = async (editor: DocxEditorInstance, expected: string[]) => {
+// The fixtures set direct w:b (CT_OnOff, ECMA-376 Part 1, 17.3.2.1) only.
+function boldText(pkg: OoxmlPackage) {
+  return collectKind(pkg, 'run')
+    .filter((run) =>
+      run.children.some(
+        (p) =>
+          p.kind !== 'textValue' &&
+          p.localName === 'rPr' &&
+          p.children.some(
+            (b) =>
+              b.kind !== 'textValue' &&
+              b.namespaceUri === WML &&
+              b.localName === 'b' &&
+              !b.attributes.some(
+                (attr) => attr.localName === 'val' && ['false', 'off', '0'].includes(attr.value)
+              )
+          )
+      )
+    )
+    .map(nodeText)
+    .join('');
+}
+
+const saved = async (editor: DocxEditorInstance, expected: string[], bold?: string) => {
   const pkg = loadPackage(new Uint8Array(await editor.save()));
   assert.deepEqual(collectKind(pkg, 'paragraph').map(nodeText), expected, 'Reopen differs');
+  if (bold !== undefined) {
+    assert.equal(
+      boldText(editor.surface!.session.currentPackage()),
+      bold,
+      'Live bold text differs'
+    );
+    assert.equal(boldText(pkg), bold, 'Saved bold text differs');
+  }
   return canonicalOoxmlFingerprint(pkg.parts.get(pkg.mainDocumentPart)!);
 };
 
@@ -109,13 +164,11 @@ export async function editorReplay(scenario: Scenario, ids: { alice: number; bob
     const expected = lines(a.editor);
     const fresh = mount(await harness.joinDetached(pair.alice, label), label);
     try {
-      assert.deepEqual(lines(b.editor), expected, 'Live readers differ');
-      assert.deepEqual(lines(fresh.editor), expected, 'Fresh reader differs');
-      assert.equal(
-        await saved(a.editor, expected),
-        await saved(b.editor, expected),
-        'DOCX content differs'
-      );
+      assert.deepEqual(lines(b.editor), expected, label + ' live readers differ');
+      assert.deepEqual(lines(fresh.editor), expected, label + ' fresh reader differs');
+      const fingerprint = await saved(a.editor, expected);
+      assert.equal(await saved(b.editor, expected), fingerprint, label + ' Bob DOCX differs');
+      assert.equal(await saved(fresh.editor, expected), fingerprint, label + ' fresh DOCX differs');
       return expected;
     } finally {
       fresh.close();
@@ -133,10 +186,11 @@ export async function editorReplay(scenario: Scenario, ids: { alice: number; bob
         apply(b.editor, edit);
         flush();
       },
-      () => {
-        Y.applyUpdate(pair.bob.ydoc, Y.encodeStateAsUpdate(pair.alice.ydoc), 'relay');
+      (to) => {
+        const from = to === 'alice' ? 'bob' : 'alice';
+        Y.applyUpdate(pair[to].ydoc, Y.encodeStateAsUpdate(pair[from].ydoc), 'relay');
         flush();
-        return lines(b.editor);
+        return lines(to === 'alice' ? a.editor : b.editor);
       }
     );
     if (!ready) return result;
@@ -178,6 +232,22 @@ export async function checkEditorHistory(scenario: HistoryCase) {
         apply(editor, ['type', row, offset, value]);
         flush();
       },
+      erase(row: number, offset: number) {
+        apply(editor, ['erase', row, offset]);
+        flush();
+      },
+      bold(row: number, offset: number) {
+        const surface = editor.surface!;
+        const paragraphId = surface.session.paragraphIds()[row]!;
+        assert(paragraphId && lines(editor)[row]?.[offset] === 'X');
+        surface.setSelection({
+          anchor: { paragraphId, offset },
+          head: { paragraphId, offset: offset + 1 },
+        });
+        assert(editor.exec({ type: 'toggleMark', mark: 'bold' }).ok);
+        flush();
+        assert.equal(boldText(surface.session.currentPackage()), 'X');
+      },
       undo() {
         assert(editor.exec({ type: 'undo' }).ok);
         flush();
@@ -201,16 +271,16 @@ export async function checkEditorHistory(scenario: HistoryCase) {
         Y.applyUpdate(to.peer.ydoc, Y.encodeStateAsUpdate(from.peer.ydoc), 'relay');
         to.peer.room.session.flushPendingJournals();
       },
-      async (readers) => {
+      async (readers, bold) => {
         const first = readers[0]!;
         const fresh = mount(await harness.joinDetached(first.peer, 'fresh'), 'Fresh');
         try {
           const paragraphs = lines(first.editor);
-          const fingerprint = await saved(first.editor, paragraphs);
+          const fingerprint = await saved(first.editor, paragraphs, bold);
           for (const reader of [...readers.slice(1), fresh]) {
             assert.deepEqual(lines(reader.editor), paragraphs, 'Readers differ');
             assert.equal(
-              await saved(reader.editor, paragraphs),
+              await saved(reader.editor, paragraphs, bold),
               fingerprint,
               'Saved content differs'
             );
@@ -219,7 +289,8 @@ export async function checkEditorHistory(scenario: HistoryCase) {
         } finally {
           fresh.close();
         }
-      }
+      },
+      'client'
     );
   } finally {
     a.close();

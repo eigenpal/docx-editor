@@ -13,10 +13,12 @@
 - [x] 1.1 Add a development catalog for paragraph joins. Link the mutation manifest, owners, readers, tests, and decisions.
 - [x] 1.2 List affected owners, replay commands, and all pilot cases for unknown dependencies.
 - [x] 1.3 Test renamed and deleted paths, untracked sources, missing tests, broken owners, and unrelated changes.
-- [ ] 1.4 Promote the [pilot](design.md#try-the-local-pilot) to the general command. Document it in AGENTS.md and the collaboration guide.
+- [x] 1.4 Link the [pilot](design.md#try-the-local-pilot) from AGENTS.md. Separate regression tests from diagnostic comparisons.
+- [ ] 1.5 Promote the pilot to the general command. Update AGENTS.md and the collaboration guide.
 
 ## 2. Establish independent expectations
 
+- [x] 2.0 Run real editor controls for simultaneous joins, deliberate deletion, and typing after a move. Check reopened documents from all readers.
 - [ ] 2.1 Run the design examples with two real editors and both client ID orders. Include Backspace and tracked rejection.
 - [ ] 2.2 Verify local command results, deliberate deletion, insertion counts, paragraph order, selection, and remote cursors.
 - [ ] 2.3 Compare live editors, a fresh room reader, canonical fingerprints, saved content, and reopened digests.
@@ -27,8 +29,9 @@
 
 - [ ] 3.1 Add bounded seeded schedules. Vary actor identifiers independently of message order, duplication, and reconnect.
 - [ ] 3.2 Reduce failures while preserving valid commands and dependencies. Test replay of the first differing checkpoint.
-- [ ] 3.3 Add a small regression check to CI. Separate known gaps, incomplete runs, and new failures.
+- [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
+- [ ] 3.5 Connect the checks to released reader tests and format decisions. Keep release approval separate.
 
 ## Production work
 

@@ -1,13 +1,17 @@
 import { expect, test } from 'bun:test';
 import * as Y from 'yjs';
-import { orders, scenarios, partial, populated, play, expectedResult } from './cases.ts';
+import { orders, scenarios, partial, populated, play, permittedResults } from './cases.ts';
 import { Writer, replay, seed } from './sequence.ts';
 
 for (const delivery of ['normal', 'reverse-duplicate', 'merged'] as const) {
   for (const ids of orders) {
     for (const scenario of [...scenarios, ...partial, ...populated]) {
       test(`${scenario.name}, Alice=${ids.alice}, ${delivery}`, () => {
-        expect(replay(scenario, ids, 'retain', delivery)).toEqual(expectedResult(scenario, ids));
+        const actual = replay(scenario, ids, 'retain', delivery);
+        expect(permittedResults(scenario)).toContainEqual(actual);
+        if (scenario.bobFirst && delivery !== 'normal') {
+          expect(actual).toEqual(replay(scenario, ids, 'retain', 'normal'));
+        }
       });
     }
   }
@@ -207,10 +211,11 @@ test('each schedule has a unique replay name and a valid first delivery', () => 
   expect(new Set(all.map(({ name }) => name)).size).toBe(all.length);
   for (const s of all) {
     if (!s.delivery) continue;
-    // Alice can finish her edits before Bob issues his last command.
-    expect(s.delivery.aliceSteps).toBeGreaterThan(0);
-    expect(s.delivery.aliceSteps).toBeLessThanOrEqual(s.alice.length);
-    expect(s.delivery.bobSteps).toBeGreaterThanOrEqual(0);
-    expect(s.delivery.bobSteps).toBeLessThan(s.bob.length);
+    const { aliceSteps, bobSteps, to } = s.delivery;
+    const [sent, received] = to === 'alice' ? [bobSteps, aliceSteps] : [aliceSteps, bobSteps];
+    expect(sent).toBeGreaterThan(0);
+    expect(sent).toBeLessThanOrEqual(to === 'alice' ? s.bob.length : s.alice.length);
+    expect(received).toBeGreaterThanOrEqual(0);
+    expect(received).toBeLessThan(to === 'alice' ? s.alice.length : s.bob.length);
   }
 });

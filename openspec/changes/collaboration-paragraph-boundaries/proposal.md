@@ -12,7 +12,7 @@ Today a join can copy text into another shared paragraph. Later operations must 
 
 - Give each paragraph break an identity independent of its text, current owner, and visible offset.
 - Give joins, splits, and undo one rule for ordering text. Keep paragraph properties specific to each command.
-- Track which text a later edit observed. Preserve independent edits when another participant restores a break.
+- Keep a visible span with its continuation. Let untouched text return to its paragraph when another participant restores a break.
 - Use the same placement result for editing, remote selections, history, new participants, and export.
 - Test existing room fields first. Compare them with an ordered sequence that retains hidden breaks.
 - Require expected content, bounded work, and recovery tests before choosing a storage format.

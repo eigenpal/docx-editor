@@ -5,7 +5,7 @@
 import { expect, test } from 'bun:test';
 import assert from 'node:assert/strict';
 import * as Y from 'yjs';
-import { histories } from './history.ts';
+import { histories, restoredOrders } from './history.ts';
 import { checkObservedText } from './observed-text.ts';
 import { seed, Writer } from './sequence.ts';
 
@@ -124,3 +124,20 @@ for (const scenario of histories()) {
     expect(await checkObservedText(scenario)).toBeNull();
   });
 }
+
+test('a concurrent tie uses the same order before and after the join undo', async () => {
+  const choices = new Map<string, string[]>();
+  for (const scenario of histories()) {
+    if (scenario.kind !== 'restoration' || scenario.action !== 'undo both') continue;
+    const key = [scenario.alice, scenario.bob, scenario.carol].join('/');
+    const orders = choices.get(key) ?? [];
+    expect(await checkObservedText(scenario, (order) => orders.push(order))).toBeNull();
+    choices.set(key, orders);
+  }
+  expect(choices.size).toBe(6);
+  for (const orders of choices.values()) {
+    expect(orders).toHaveLength(2);
+    expect(restoredOrders.some((choice) => choice === orders[0])).toBe(true);
+    expect(orders[0]).toBe(orders[1]!);
+  }
+});

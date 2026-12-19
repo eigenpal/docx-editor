@@ -25,6 +25,7 @@ class ObservedText {
   private readonly flow = this.doc.getArray<Atom>('flow');
   private readonly joins = this.doc.getMap<string>('joins');
   private readonly edits = this.doc.getMap<string[]>('edits');
+  private readonly marks = this.doc.getMap<boolean>('bold');
   private readonly history: Y.UndoManager;
   private serial = 0;
 
@@ -34,7 +35,7 @@ class ObservedText {
   ) {
     this.doc.clientID = actor;
     Y.applyUpdate(this.doc, bytes, 'relay');
-    this.history = new Y.UndoManager([this.flow, this.joins, this.edits], {
+    this.history = new Y.UndoManager([this.flow, this.joins, this.edits, this.marks], {
       trackedOrigins: new Set([actor]),
       captureTimeout: 0,
     });
@@ -81,10 +82,38 @@ class ObservedText {
       // Each edit owns its own observations. Undo withdraws that edit's contribution
       // alone. A later edit to the restored left paragraph can still follow a letter
       // physically stored on the right, even when unseen text sorts before it.
-      const keep = joined ? positions.filter((i) => i > boundary).map((i) => atoms[i]!.id) : [];
+      // Only a continuation of the right span claims it. Prefix typing and
+      // typing at the left edge do not claim a span merely because it is visible.
+      const keep =
+        joined && index > boundary
+          ? positions.filter((i) => i > boundary).map((i) => atoms[i]!.id)
+          : [];
       if (row === 0 && index > boundary) keep.push(...added.map((a) => a.id));
       if (keep.length) this.edits.set(key, keep);
     }, this.actor);
+  }
+
+  erase(row: number, offset: number) {
+    const index = this.read().rows[row]?.[offset - 1];
+    assert(index !== undefined);
+    this.doc.transact(() => this.flow.delete(index, 1), this.actor);
+  }
+
+  bold(row: number, offset: number) {
+    const { rows, atoms } = this.read();
+    const index = rows[row]?.[offset];
+    assert(index !== undefined);
+    this.doc.transact(() => this.marks.set(atoms[index]!.id, true), this.actor);
+  }
+
+  boldText() {
+    const { rows, atoms } = this.read();
+    return rows
+      .flat()
+      .map((i) => atoms[i]!)
+      .filter((atom) => this.marks.get(atom.id))
+      .map((atom) => atom.value)
+      .join('');
   }
 
   undo() {
@@ -109,7 +138,10 @@ class ObservedText {
   }
 }
 
-export async function checkObservedText(scenario: HistoryCase) {
+export async function checkObservedText(
+  scenario: HistoryCase,
+  recordOrder?: (text: string) => void
+) {
   const bytes = sample();
   const a = new ObservedText(scenario.alice, bytes);
   const b = new ObservedText(scenario.bob, bytes);
@@ -121,18 +153,22 @@ export async function checkObservedText(scenario: HistoryCase) {
       b,
       c,
       (from, to) => to.receive(from),
-      async (readers) => {
+      async (readers, bold) => {
         const first = readers[0]!;
         const fresh = new ObservedText(9, first.bytes());
         try {
           const paragraphs = first.paragraphs();
-          for (const reader of [...readers, fresh])
+          for (const reader of [...readers, fresh]) {
             assert.deepEqual(reader.paragraphs(), paragraphs);
+            assert.equal(reader.boldText(), bold ?? '');
+          }
           return paragraphs;
         } finally {
           fresh.close();
         }
-      }
+      },
+      'either',
+      recordOrder
     );
   } finally {
     a.close();

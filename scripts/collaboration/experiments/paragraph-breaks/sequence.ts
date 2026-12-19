@@ -28,6 +28,7 @@ interface Paragraph {
   content: string;
   // UTF-16 offsets for the short synthetic ASCII fixtures only.
   positions: number[];
+  hidden: Map<number, string | null>;
 }
 
 /** One isolated writer. Update delivery and local undo use real Yjs transactions. */
@@ -35,6 +36,7 @@ export class Writer {
   readonly doc = new Y.Doc();
   readonly text = this.doc.getText('text');
   readonly joins = this.doc.getMap<string>('joins');
+  private readonly restored = this.doc.getMap<string[]>('restored');
   private readonly history: Y.UndoManager;
   private serial = 0;
   private readonly outbox: Uint8Array[] = [];
@@ -46,7 +48,7 @@ export class Writer {
   ) {
     this.doc.clientID = id;
     Y.applyUpdate(this.doc, bytes, 'relay');
-    this.history = new Y.UndoManager([this.text, this.joins], {
+    this.history = new Y.UndoManager([this.text, this.joins, this.restored], {
       trackedOrigins: new Set([id]),
       captureTimeout: 0,
     });
@@ -62,8 +64,13 @@ export class Writer {
 
   // This intentionally simple reader scans the flow. It cannot serve an editor hot path.
   private read(): Paragraph[] {
-    const hidden = new Set(this.joins.values());
-    const paragraphs: Paragraph[] = [{ preceding: null, start: 0, content: '', positions: [] }];
+    const restored = new Set([...this.restored.values()].flat());
+    const hidden = new Set(
+      [...this.joins].filter(([key]) => !restored.has(key)).map(([, id]) => id)
+    );
+    const paragraphs: Paragraph[] = [
+      { preceding: null, start: 0, content: '', positions: [], hidden: new Map() },
+    ];
     let index = 0;
     for (const { insert } of this.text.toDelta()) {
       if (typeof insert === 'string') {
@@ -78,7 +85,12 @@ export class Writer {
             start: index + 1,
             content: '',
             positions: [],
+            hidden: new Map(),
           });
+        } else {
+          const last = paragraphs.at(-1)!;
+          const at = last.content.length;
+          last.hidden.set(at, last.hidden.has(at) ? null : insert.break);
         }
         index++;
       }
@@ -107,9 +119,18 @@ export class Writer {
       assert(offset >= 0 && offset <= p.content.length);
       const index = offset === 0 ? p.start : p.positions[offset - 1]! + 1;
       if (edit[0] === 'type') this.text.insert(index, edit[3]);
-      else if (edit[0] === 'split')
-        this.text.insertEmbed(index, { break: this.id + '/' + ++this.serial });
-      else {
+      else if (edit[0] === 'split') {
+        const key = this.id + '/' + ++this.serial;
+        // A single hidden break between visible characters identifies this gap.
+        // Cancel only the joins seen here. A later join can still hide it.
+        const boundary = offset > 0 && offset < p.content.length && p.hidden.get(offset);
+        if (boundary) {
+          this.restored.set(
+            key,
+            [...this.joins].filter(([, id]) => id === boundary).map(([id]) => id)
+          );
+        } else this.text.insertEmbed(index, { break: key });
+      } else {
         assert(offset > 0);
         this.text.delete(index - 1, 1);
       }
@@ -165,9 +186,10 @@ export function replay(
       scenario,
       (edit) => a.apply(edit),
       (edit) => b.apply(edit),
-      () => {
-        a.deliver(b, delivery);
-        return b.paragraphs();
+      (to) => {
+        const [sender, recipient] = to === 'alice' ? [b, a] : [a, b];
+        sender.deliver(recipient, delivery);
+        return recipient.paragraphs();
       }
     );
     if (!ready) return result;

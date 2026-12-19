@@ -2,16 +2,16 @@
 
 ### Requirement: Preserve the original sides of a paragraph break
 
-The collaboration layer SHALL preserve every accepted insertion exactly once unless a specified operation removes it. It SHALL preserve the order of the two sides of a joined break regardless of delivery or client ID. An empty paragraph SHALL retain a position without requiring a neighboring character.
+The collaboration layer SHALL preserve every accepted insertion exactly once unless a specified operation removes it. A candidate join writer SHALL preserve both sides in order for every delivery and client ID order. An empty paragraph SHALL retain a position without requiring a neighboring character. PB-23 specifies the controls for older writers.
 
-#### Scenario: Both paragraphs contain text
+#### Scenario: PB-01 Both paragraphs contain text
 
 - **GIVEN** either the seed or a received update supplies `[A0][X][D]`
-- **WHEN** Alice appends 9 to the first paragraph and ! to the second while Bob joins the first two paragraphs
+- **WHEN** Alice appends 9 and ! to the respective paragraphs and Bob joins them with the candidate writer
 - **THEN** both client orders produce `[A09X!][D]`
 - **AND** Bob's undo restores `[A09][X!][D]` and redo restores `[A09X!][D]`
 
-#### Scenario: A third break disappears after partial delivery
+#### Scenario: PB-02 A third break disappears after partial delivery
 
 - **GIVEN** four paragraphs `[A][][][]`
 - **WHEN** Alice types 1 after A and 2 in the third paragraph while Bob removes the first two breaks
@@ -19,30 +19,39 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **THEN** he sees `[A12][]` followed by `[A12]`
 - **AND** delayed X in the original second paragraph and Z in the fourth produce `[A1X2Z]`
 
-#### Scenario: The author splits before an update arrives
+#### Scenario: PB-03 The author splits before an update arrives
 
 - **GIVEN** Alice types 12 after A in `[A][][D]` and x in the empty paragraph
 - **WHEN** Bob joins the first two paragraphs, receives only 12, and splits between 1 and 2
 - **THEN** receiving x produces `[A1][2x][D]`
 - **AND** a later 3 following the original 2 produces `[A1][23x][D]`
 
-#### Scenario: Equal text loses its neighbor
+#### Scenario: PB-04 Equal text loses its neighbor
 
-- **WHEN** participants insert identical letters on opposite sides and another edit deletes a neighboring character
-- **THEN** each surviving letter retains its own logical identity and original side
-- **AND** deleting either visible letter removes only that identity
+- **GIVEN** Alice appends X after L and Bob inserts X before R in `[L][R]`
+- **WHEN** Carol receives both edits, deletes L, and joins the paragraphs
+- **THEN** `[XXR]` contains Alice's X before Bob's X
+- **AND** deleting the first X leaves Bob's `[XR]` and deleting the second instead leaves Alice's `[XR]`
+
+#### Scenario: PB-05 Another author splits at the joined break
+
+- **GIVEN** Bob joins `[A][B]` and Alice receives `[AB]`
+- **WHEN** Alice splits between A and B and Bob receives `[A][B]`
+- **THEN** Bob's undo and redo both leave `[A][B]`
+- **AND** Alice's undo after Bob's redo restores `[AB]` and her redo restores `[A][B]`
 
 ### Requirement: Restore only the effect of the selected operation
 
-The collaboration layer SHALL distinguish each participant's contribution to a join. It SHALL distinguish the text an edit kept with the survivor from text the author never saw. Undo and redo SHALL preserve these distinctions across changes of physical storage identity.
+The collaboration layer SHALL distinguish each participant's contribution to a join. An insertion continuing a visible right-hand span in the joined paragraph SHALL keep that span and the insertion with the survivor. An edit before that span, deletion alone, or formatting alone SHALL NOT move the surviving text. Unseen insertions SHALL retain their original side. Undo withdraws only the selected contribution. Redo SHALL preserve logical identities across changes of physical storage identity.
 
-#### Scenario: Two participants remove the same break
+#### Scenario: PB-06 Two participants remove the same break
 
-- **WHEN** Alice and Bob independently remove the same break and Alice undoes her join
-- **THEN** Bob's join keeps the break hidden
-- **AND** Bob's undo restores one break with no duplicate text
+- **GIVEN** Alice and Bob independently join `[A][B][D]` and both receive `[AB][D]`
+- **WHEN** Alice undoes her join
+- **THEN** Bob's join keeps `[AB][D]` visible
+- **AND** Bob's undo restores `[A][B][D]` with no duplicate text
 
-#### Scenario: An author restores an edit before another author restores the break
+#### Scenario: PB-07 An author restores an edit before another author restores the break
 
 - **GIVEN** Alice types XY in the empty paragraph of `[A][]` and Bob joins it into A
 - **AND** Alice sees AXY, inserts ! between X and Y, then undoes and redoes !
@@ -50,86 +59,115 @@ The collaboration layer SHALL distinguish each participant's contribution to a j
 - **THEN** either delivery order produces `[AX!Y][Z]`
 - **AND** subsequent typing on either side stays in the selected paragraph
 
-#### Scenario: Undo removes one observation
+#### Scenario: PB-08 Undo removes one observation
 
 - **GIVEN** Alice edits `[AXY]` to `[AX!Y]` and then `[AX!?Y]` while Carol's Z remains unseen
 - **WHEN** Alice undoes only `?` before Bob restores the break after A
 - **THEN** the result after delivery is `[AX!Y][Z]`
 
-#### Scenario: Undo removes both observations
+#### Scenario: PB-09 Undo removes both observations
 
 - **GIVEN** Alice edits the joined XY in `[AXY]` twice while Carol's Z remains unseen
 - **WHEN** Alice undoes both edits before Bob restores the break after A
 - **THEN** the result is `[A][XYZ]` or `[A][ZXY]` according to the original concurrent order
 
+#### Scenario: PB-10 A third author edits before the right span
+
+- **GIVEN** Alice types XY in the empty paragraph of `[A][]`, Bob joins, and Carol receives `[AXY]`
+- **WHEN** Carol types q before A or between A and X with left affinity and Bob receives her edit
+- **THEN** Bob's undo yields `[qA][XY]` or `[Aq][XY]` respectively
+- **AND** Bob's redo yields `[qAXY]` or `[AqXY]` respectively
+
+#### Scenario: PB-11 A third author continues the right span
+
+- **GIVEN** Carol receives `[AXY]` after Bob joins Alice's `[A][XY]`
+- **WHEN** Carol types q between X and Y or after Y and Bob receives her edit
+- **THEN** Bob's undo yields `[AXqY][]` or `[AXYq][]` respectively
+- **AND** Bob's redo yields `[AXqY]` or `[AXYq]` respectively
+
+#### Scenario: PB-12 A deletion or formatting change affects only X
+
+- **GIVEN** Carol receives `[AXY]` after Bob joins Alice's `[A][XY]`
+- **WHEN** Carol deletes X or makes only X bold and Bob receives her edit
+- **THEN** Bob's undo yields `[A][Y]` or `[A][XY]` with only X bold respectively
+- **AND** Bob's redo yields `[AY]` or `[AXY]` with only X bold respectively
+
 ### Requirement: Distinguish structural intent from content removal
 
 The store and collaboration writer SHALL distinguish joins, splits, moves, deletion, replacement, and review decisions. A command affecting several breaks SHALL capture the complete ordered operation before removing its sources. The system SHALL preserve each command's paragraph identity and property rules.
 
-#### Scenario: Rejecting an inserted break preserves offline typing
+#### Scenario: PB-13 Rejecting an inserted break preserves offline typing
 
-- **WHEN** Alice types X in an empty paragraph while Bob rejects the inserted break before it
-- **THEN** X follows the preceding text exactly once as it does after a content-preserving Backspace
+- **GIVEN** the first paragraph mark in `[Second][][Third]` carries an insertion
+- **WHEN** Alice types X in the empty paragraph while Bob rejects the inserted break
+- **THEN** the result is `[SecondX][Third]` and undo restores `[Second][X][Third]` with the insertion
 - **AND** each command retains the properties, section mark, and revision effects specified by the store
 
-#### Scenario: Replacing a table cell deliberately removes content
+#### Scenario: PB-14 Replacing a table cell deliberately removes content
 
 - **GIVEN** a selected cell contains an empty paragraph followed by A1b
 - **WHEN** Alice appends -p to A1b offline and Bob replaces the selected cells with MK
 - **THEN** the replacement cell contains MK without the removed paragraph's suffix
 - **AND** undo restores the removed paragraph with Alice's edit
 
-#### Scenario: Multiple breaks and explicit deletion
+#### Scenario: PB-15 Multiple breaks and explicit deletion
 
-- **WHEN** one command removes several sibling breaks and an explicit text range
-- **THEN** the reader preserves surviving spans in their original order and excludes the explicitly deleted identities
+- **GIVEN** `[AB][CD][EF]` and an offline insertion of X after F
+- **WHEN** one command replaces the range from after A to before F with q
+- **THEN** all readers show `[AqFX]` after delivery and `[AB][CD][EFX]` after undo
 - **AND** a disallowed cross-cell join leaves the document, journal, and shared state unchanged
 
-#### Scenario: Rich content survives a join and a split
+#### Scenario: PB-16 Rich content survives a join and a split
 
-- **WHEN** a supported edit crosses runs, empty text elements, bookmarks, or inline drawings
-- **THEN** the result preserves surviving node identities, wrapper order, run properties, and paired markers
+- **GIVEN** `[A][B◊C]` with bold B, an empty run, one drawing ◊, and a bookmark around B through C
+- **WHEN** Bob joins and Alice receives `[AB◊C]` and splits immediately before the bookmark
+- **THEN** `[A][B◊C]` retains the empty run after B, bold B, one drawing, and the original bookmark pair
+- **AND** both marker identities, the drawing reference, and the wrapper order survive save and reopen
 
-#### Scenario: Formatting changes no text position
+#### Scenario: PB-17 Formatting changes no text position
 
 - **GIVEN** Alice types 1 on the right of `[A][]` and then 0 after A
 - **WHEN** Bob joins, receives only 1, and makes 1 bold before 0 arrives
 - **THEN** both client orders show `[A01]` after delivery and after undo and redo of the formatting
 
-#### Scenario: A move preserves identity and a paste creates a copy
+#### Scenario: PB-18 A move preserves identity and a paste creates a copy
 
-- **WHEN** an author moves text and another author continues typing in the moved span
-- **THEN** the supported move preserves that continuation at the destination exactly once
-- **AND** pasting the same visible text elsewhere creates independent identities
+- **GIVEN** `[AB][D]` and Alice's offline insertion of x after B
+- **WHEN** a supported move transfers B to the end of D
+- **THEN** delivery yields `[A][DBx]` with B and x at the destination exactly once
+- **AND** copying B there instead gives `[ABx][DB]` with independent identities
 
 ### Requirement: Use one placement result for every reader
 
 The system SHALL map logical positions to the same visible spans for editing, history, presence, and materialization. The checks SHALL verify expected content independently of agreement among replicas.
 
-#### Scenario: Placement changes without a new character
+#### Scenario: PB-19 Placement changes without a new character
 
-- **WHEN** a boundary changes ownership or visibility through metadata alone
-- **THEN** the live reader invalidates both former and current destinations
+- **GIVEN** the reader shows `[AX][B]` with X assigned to A by a placement record
+- **WHEN** only that record moves X before B
+- **THEN** the live reader invalidates both paragraphs and shows `[A][XB]`
+- **AND** undo gives `[AX][B]` and redo gives `[A][XB]`
 - **AND** the readers agree with the expected content after delivery, undo, redo, reconnect, and a fresh room load
 - **AND** saved documents preserve canonical content and reopened semantic digests without collaboration metadata
 
-#### Scenario: Selection follows the same text
+#### Scenario: PB-20 Selection follows the same text
 
-- **WHEN** a split or join moves either endpoint of a selection containing non-BMP text
-- **THEN** both selection directions preserve the intended endpoints at valid UTF-16 boundaries
-- **AND** the remote cursor follows the same logical text and the next edit affects the selected position
+- **GIVEN** Alice selects the musical symbol 𝄞 in `[A][𝄞B]` from UTF-16 offsets 0 to 2 or in reverse
+- **WHEN** Bob joins the paragraphs
+- **THEN** `[A𝄞B]` shows the selection at offsets 1 and 3 in the same direction on both editors
+- **AND** replacing that selection with X produces `[AXB]` with the caret after X
 
 ### Requirement: Bound work and preserve recoverable state
 
 The implementation SHALL meet the existing collaboration and editor budgets. It SHALL bound resource use for invalid or incomplete shared records. It SHALL preserve the last valid document and pending edits when placement cannot complete.
 
-#### Scenario: History grows without changing an unrelated paragraph
+#### Scenario: PB-21 History grows without changing an unrelated paragraph
 
 - **WHEN** a writer doubles a sequence of joins and reversals and then types in an unrelated paragraph
 - **THEN** the unrelated edit does not traverse the accumulated history
 - **AND** index construction and removal avoid quadratic work and meet the existing budget checks
 
-#### Scenario: A dependency arrives late or contains a cycle
+#### Scenario: PB-22 A dependency arrives late or contains a cycle
 
 - **WHEN** an update references an unavailable identity
 - **THEN** the reader waits within a bounded limit and rechecks the affected locations when the dependency arrives
@@ -139,20 +177,22 @@ The implementation SHALL meet the existing collaboration and editor budgets. It 
 
 The implementation SHALL test the chosen writer against released readers before selecting a format. It SHALL keep identities available while an accepted offline update or undo can reference them. It SHALL follow the existing release policy when shared meaning changes.
 
-#### Scenario: A compatible writer corrects a bad operation
+#### Scenario: PB-23 A compatible writer corrects a bad operation
 
-- **WHEN** released and candidate readers interpret the candidate's writes and stored state identically
-- **AND** both writer directions pass the compatibility checks
-- **THEN** an older writer's existing error alone does not require migration
+- **GIVEN** the PB-01 input, two client orders, and the released and candidate versions of each writer
+- **WHEN** the candidate writes the join and either writer types
+- **THEN** both readers must show `[A09X!][D]` for a compatible change
+- **AND** a released join writer must match the released control on both readers for the same IDs and input
+- **AND** an incompatible combination refuses before mutation
 
-#### Scenario: Shared meaning changes
+#### Scenario: PB-24 Shared meaning changes
 
 - **WHEN** the same state produces different document content on released and candidate readers
 - **THEN** incompatible participants refuse synchronization before applying updates
 - **AND** the upgrade retains the original generation and verifies the new generation before switching writers
 - **AND** interruption and rollback preserve edits accepted after the backup
 
-#### Scenario: A disconnected writer returns after compaction
+#### Scenario: PB-25 A disconnected writer returns after compaction
 
 - **WHEN** an earlier generation sends pending updates after referenced identities have retired
 - **THEN** the room rejects the stale updates before mutation and preserves them for explicit recovery

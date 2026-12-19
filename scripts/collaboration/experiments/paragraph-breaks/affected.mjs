@@ -26,8 +26,18 @@ else {
   const rule = result.rule;
   if (rule) {
     line(`\n${rule.key} — ${rule.scope}`);
-    line(rule.operations.map((op) => op.kind).join(', '));
+    for (const op of rule.operations) line(`  ${op.kind}  ${op.replay}`);
     for (const path of rule.requirements) line(`  proposed requirements  ${path}`);
+    for (const path of rule.constraints) line(`  existing contract  ${path}`);
+    for (const status of ['pilot', 'partial', 'planned']) {
+      line(
+        `  ${status}  ${rule.coverage
+          .filter((c) => c.status === status)
+          .map((c) => c.id)
+          .join(', ')}`
+      );
+    }
+    line('Use --json for case names, linked tests, and remaining tasks.');
     for (const [role, files] of Object.entries(rule.owners)) line(`  ${role}  ${files.join(', ')}`);
     for (const path of rule.decisions) line(`  compatibility decision  ${path}`);
     line(
@@ -37,16 +47,24 @@ else {
     line(
       `${rule.outsidePilot.length} other operations outside this pilot. ${rule.unsupported.length} unsupported operations.`
     );
-    line('Example replays');
+    line('Compare with known failures. This runs the same schedules as baseline.test.ts.');
+    line(rule.baseline);
+    line('Regression tests');
+    for (const command of rule.commands) line(command);
+    line('Diagnostic replays and measurements');
+    line('The editor has known failures. Compare each difference with the base revision.');
+    line('See openspec/changes/collaboration-conflict-checks/paragraph-boundaries.md');
+    for (const command of rule.diagnostics) line(command);
+    line('Example replays without strict editor verification');
     for (const name of rule.examples)
       line(
         `  bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --case '${name}'`
       );
-    line('Checks');
-    for (const command of rule.commands) line(command);
   }
   for (const message of result.issues) line(message);
   if (result.gaps.length)
     line('Some changed files have no owner. Check all pilot cases and review the gaps.');
+  if (result.unmapped.length)
+    line('Some paths fall outside the mapped rule. Check their impact separately.');
 }
 if (result.issues.length || result.gaps.length) process.exitCode = 1;
