@@ -19,11 +19,14 @@ import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
+import { compareJoinRanks } from './paragraph-text-follow-reads.ts';
+import { INLINE_FIELD } from './paragraph-text.ts';
 import { placeFollowingText, type FollowingPlacement } from './paragraph-text-placement.ts';
 import type { SplitCut } from './paragraph-text-split-diff.ts';
 import {
   MAX_JOIN_SEQUENCE,
   NODE_JOINED_AFTER_FIELD,
+  joinRankOf,
   nodeRecordJoinedAfter,
   nodeRecordReplacedBy,
   nodeRecordTombstoned,
@@ -111,6 +114,35 @@ function lastShownCharacter(registry: DocumentRegistry, paragraphId: LogicalId):
 }
 
 /**
+ * A structural edit copies the received text into the visible paragraph.
+ * That copy anchors later arrivals in the same and subsequent paragraphs
+ * (JoinedTextOrder). Keep the original boundary for typing still arriving
+ * on its left. Only the earlier, unseen paragraphs lack a copy to follow.
+ */
+function unseenBeforeFirstCopy(
+  registry: DocumentRegistry,
+  survivor: LogicalId,
+  anchor: string | null,
+  sources: ReadonlySet<LogicalId>
+) {
+  type Rank = ReturnType<typeof joinRankOf>;
+  const pending: { node: Y.Map<unknown>; rank: Rank }[] = [];
+  let first: Rank | undefined;
+  for (const source of sources) {
+    const node = registry.schema.nodes.get(source);
+    if (!node || !nodeRecordTombstoned(node) || nodeRecordReplacedBy(node) !== survivor) continue;
+    const join = nodeRecordJoinedAfter(node);
+    if (!join || join.identity !== anchor) continue;
+    const text = node.get(INLINE_FIELD);
+    if (!(text instanceof Y.Text)) continue;
+    const rank = joinRankOf(node, join.sequence);
+    if (!text.length) pending.push({ node, rank });
+    else if (!first || compareJoinRanks(rank, first) < 0) first = rank;
+  }
+  return first ? pending.filter(({ rank }) => compareJoinRanks(rank, first) < 0) : pending;
+}
+
+/**
  * A peer can extend the left side of a removed paragraph break (w:p, CT_P,
  * ECMA-376 Part 1 §17.3.1.22) before the right side arrives. A split or join
  * can move that extension. Carry the visible boundary with its last character
@@ -138,14 +170,12 @@ export function moveJoinBoundaries(
     const observed = new Map<string | null, string>();
     registry.inline.follow.shown(id, text, observed);
     for (const [anchor, last] of observed) {
-      if (anchor === last) continue;
-      for (const source of boundaries.get(anchor) ?? []) {
-        const node = registry.schema.nodes.get(source);
-        if (!node || !nodeRecordTombstoned(node) || nodeRecordReplacedBy(node) !== id) continue;
-        const old = nodeRecordJoinedAfter(node);
-        if (!old || old.identity !== anchor) continue;
-        node.set(NODE_JOINED_AFTER_FIELD, `${old.sequence}~${last}`);
-        moved.set(last, Math.max(moved.get(last) ?? 0, old.sequence));
+      const sources = boundaries.get(anchor);
+      if (!sources || anchor === last) continue;
+      for (const { node, rank } of unseenBeforeFirstCopy(registry, id, anchor, sources)) {
+        const [sequence] = rank;
+        node.set(NODE_JOINED_AFTER_FIELD, `${sequence}~${last}`);
+        moved.set(last, Math.max(moved.get(last) ?? 0, sequence));
       }
     }
   }

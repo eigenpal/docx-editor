@@ -435,3 +435,81 @@ for (const order of Object.keys(ORDERS) as Order[])
             }
           });
         }
+
+// An edit to the joined text adopts the visible characters. Preserve the
+// original boundary for a peer who has only seen the two separate paragraphs.
+for (const order of Object.keys(ORDERS) as (keyof typeof ORDERS)[]) {
+  for (const action of ['split', 'join'])
+    test(`${order}: a ${action} keeps delayed typing before adopted text`, async () => {
+      const r = await room(order, ['A', '', 'D']);
+      try {
+        r.pause();
+        typeAt(r.alice, 1, 0, '12');
+        r.sync();
+        const first = Y.encodeStateAsUpdate(r.aliceDoc);
+        typeAt(r.alice, 0, 1, 'x');
+        r.sync();
+        backspace(r, 1);
+        Y.applyUpdate(r.bobDoc, first, 'relay');
+        r.sync();
+        expect(lines(r.bob)).toEqual(['A12', 'D']);
+        typeAt(r.bob, 0, 1, '!');
+        r.sync();
+        expect(lines(r.bob)).toEqual(['A!12', 'D']);
+        if (action === 'split') {
+          caret(r.bob, 0, 3);
+          expect(r.bob.exec({ type: 'splitParagraph' }).ok).toBe(true);
+          r.sync();
+        } else backspace(r, 1);
+        r.resume();
+        r.sync();
+        // Both inserts follow A. The client IDs order the tie before 12.
+        const left = ORDERS[order].alice < ORDERS[order].bob ? 'Ax!' : 'A!x';
+        const expected = action === 'split' ? [left + '1', '2', 'D'] : [left + '12D'];
+        expect(await converged(r)).toEqual(expected);
+        expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+        await undoRedo(r, [left + '12', 'D'], expected);
+      } finally {
+        r.close();
+      }
+    });
+
+  for (const first of [1, 2])
+    for (const edit of [false, true])
+      test(`${order}: receiving paragraph ${first} first, edit ${edit}, then split before the rest arrives`, async () => {
+        const r = await room(order, ['A', '', '', 'D']);
+        try {
+          r.pause();
+          typeAt(r.alice, 0, 1, '12');
+          r.sync();
+          const type = (index: number) => {
+            typeAt(r.alice, index, 0, index === 1 ? 'x' : 'y');
+            r.sync();
+          };
+          type(first);
+          const partial = Y.encodeStateAsUpdate(r.aliceDoc);
+          type(3 - first);
+          backspace(r, 1);
+          backspace(r, 1);
+          Y.applyUpdate(r.bobDoc, partial, 'relay');
+          r.sync();
+          expect(lines(r.bob)).toEqual([first === 1 ? 'A12x' : 'A12y', 'D']);
+          if (edit) {
+            typeAt(r.bob, 0, 2, '!');
+            r.sync();
+          }
+          caret(r.bob, 0, 2);
+          expect(r.bob.exec({ type: 'splitParagraph' }).ok).toBe(true);
+          r.sync();
+          r.resume();
+          r.sync();
+          const right = edit ? '!2xy' : '2xy';
+          const expected = ['A1', right, 'D'];
+          expect(await converged(r)).toEqual(expected);
+          expect(await savedXml(await r.late())).toBe(await savedXml(r.bob));
+          await undoRedo(r, ['A1' + right, 'D'], expected);
+        } finally {
+          r.close();
+        }
+      });
+}

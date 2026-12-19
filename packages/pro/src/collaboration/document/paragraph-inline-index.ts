@@ -26,7 +26,7 @@ import {
   nodeRecordJoinedAfter,
   nodeRecordReplacedBy,
   nodeRecordTombstoned,
-  survivorEdgeOf,
+  joinRankOf,
 } from './schema.ts';
 import { relocatedMarkerLineage } from './relocated-markers.ts';
 import { joinAnchors } from './paragraph-text-identity.ts';
@@ -208,13 +208,12 @@ export class InlineIndex {
         const paragraph = nodeRecordReplacedBy(record);
         const text = paragraph && this.textOf(paragraph);
         if (!paragraph || !text) return null;
-        const { clock, client } = survivorEdgeOf(record);
         const joined = nodeRecordJoinedAfter(record);
         return {
           paragraph,
           atStart: joined?.identity === null,
           ...(joined?.identity ? { anchors: joinAnchors(text, joined.identity) } : {}),
-          joinRank: [joined?.sequence ?? 0, clock, client],
+          joinRank: joinRankOf(record, joined?.sequence ?? 0),
         };
       },
       isGone,

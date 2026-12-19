@@ -687,6 +687,12 @@ export function survivorEdgeOf(record: unknown): { client: number; clock: number
   return mapEntry(record, NODE_REPLACED_BY_FIELD)?.id ?? { client: 0, clock: 0 };
 }
 
+/** Join order at a shared position, including concurrent or saturated sequence numbers. */
+export function joinRankOf(record: unknown, sequence: number): readonly [number, number, number] {
+  const { clock, client } = survivorEdgeOf(record);
+  return [sequence, clock, client];
+}
+
 /** The longest `joinedAfter` value, and the largest sequence it may name. */
 const MAX_JOINED_AFTER_LENGTH = 64;
 export const MAX_JOIN_SEQUENCE = 1_000_000;
