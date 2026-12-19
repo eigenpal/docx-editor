@@ -133,6 +133,14 @@ export const reads = {
     counters: ['toc.plans', 'toc.removed'],
     test: 'editor/__tests__/toc-write-lock-cost.test.ts',
   },
+  'editor.nativeCaret': {
+    question: 'Where does the browser place the caret after an edit?',
+    owner: 'editor/dom-selection.ts#applySelectionToDom',
+    inputs: 'Current painted pages, collapsed selection, and caret geometry from the same write',
+    lifetime: 'One selection write. Ambiguous positions use the complete search.',
+    work: 'Text spans inspected after a paste and after the next key',
+    test: 'editor/__tests__/painted-caret-reads.test.ts',
+  },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',
     owner: 'editor/docx-editor-images.ts#insertImageDryRunRefusal',

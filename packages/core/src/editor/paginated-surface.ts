@@ -3625,9 +3625,9 @@ export function mountPaginatedSurface(
     flushLayout: () => flushLayout(),
     flushToPaint: () => flushToPaint(),
     repaintCaretAround: (writeSelection) =>
-      caret.updateAround(() => {
+      caret.updateAround((caret) => {
         syncActiveFieldShading(pagesLayer, collapsedCaretPosition());
-        writeSelection();
+        writeSelection(caret);
       }),
     textOf: (paragraphId) => textOf(paragraphId),
     pendingFormatOps: (paragraphId, offset, length, replacing, planned) =>
