@@ -60,14 +60,42 @@ const saved = async (editor: DocxEditorInstance, expected: string[]) => {
   return canonicalOoxmlFingerprint(pkg.parts.get(pkg.mainDocumentPart)!);
 };
 
-export async function editorReplay(scenario: Scenario, ids: { alice: number; bob: number }) {
+function documentBody(paragraphs: readonly string[]) {
   // w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), w:r (CT_R, §17.3.2.25),
   // and w:t (CT_Text, §17.3.3.31). Only the rich editor produces a DOCX.
-  const xml = scenario.seed
+  return paragraphs
     .map((s) =>
       s ? '<w:p><w:r><w:t xml:space="preserve">' + escapeXml(s) + '</w:t></w:r></w:p>' : '<w:p/>'
     )
     .join('');
+}
+
+/** Bytes from Bob's pre-join state vector. The measurement excludes network traffic. */
+export async function editorJoinBytes(paragraphs: [string, string]) {
+  const harness = createPeerHarness('single-join', { offlineEditing: true }, { alice: 1, bob: 2 });
+  const pair = await harness.pair(zipDocument(documentBody(paragraphs)));
+  const alice = mount(pair.alice, 'Alice');
+  const bob = mount(pair.bob, 'Bob');
+  try {
+    pair.pause();
+    const before = Y.encodeStateVector(pair.bob.ydoc);
+    apply(bob.editor, ['join', 1]);
+    pair.bob.room.session.flushPendingJournals();
+    const update = Y.encodeStateAsUpdate(pair.bob.ydoc, before);
+    pair.resume();
+    const expected = [paragraphs.join('')];
+    for (const { editor } of [alice, bob]) assert.deepEqual(lines(editor), expected);
+    assert.equal(await saved(alice.editor, expected), await saved(bob.editor, expected));
+    return update.byteLength;
+  } finally {
+    alice.close();
+    bob.close();
+    harness.cleanup();
+  }
+}
+
+export async function editorReplay(scenario: Scenario, ids: { alice: number; bob: number }) {
+  const xml = documentBody(scenario.seed);
   const harness = createPeerHarness('paragraph-breaks', { offlineEditing: true }, ids);
   const pair = await harness.pair(zipDocument(xml));
   const a = mount(pair.alice, 'Alice');

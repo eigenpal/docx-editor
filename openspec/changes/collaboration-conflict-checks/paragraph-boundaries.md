@@ -44,13 +44,28 @@ Each case requires the specified text and paragraph order after delivery, undo, 
 | Reader | Cases that matched | Observation |
 | --- | ---: | --- |
 | Editor at `54f131e12d` | 5 of 66 | Both editors and both exports can lose X. |
-| Editor with the join repair at `4311a5fa53` | 66 of 66 | The current representation can handle these cases with additional placement rules. |
+| Editor with the join repair at `e2b3662b4f` | 66 of 66 | The current representation can handle these cases with additional placement rules. |
 | Plain text with break deletion | 64 of 66 | One undo restores a break that another participant also removed. |
 | Plain text with retained breaks | 66 of 66 | The original characters stay in place through joins and undo. |
 
 The [sequence experiment](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.ts) uses real Yjs updates and local undo. It handles plain text only. It has no DOCX reader, formatting, tracked changes, or selection handling. A separate [test](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.test.ts) checks normal, reversed and duplicated, and merged deliveries. It covers six client orders for three writers and both first recipients of the offline update. It also checks four equal characters by identity.
 
-A single join produced a 26-byte Yjs update for suffix lengths of 1, 1,000, and 100,000 ASCII characters. The test fixes the client IDs, marker ID, and seed. The update excludes transport and room metadata. The experiment scans the entire sequence on a read. These results establish neither editor speed nor room size.
+### Copying the right paragraph changes the update size
+
+The [size check](../../../scripts/collaboration/experiments/paragraph-breaks/update-size.ts) compares a single Backspace with either paragraph empty. Both editor runs start with a synthetic DOCX and two disconnected editors. Bob joins the paragraphs. The check encodes the difference from his previous Yjs state vector. Both editors must agree on the text and the reopened DOCX after delivery.
+
+| Empty paragraph | ASCII characters in the other paragraph | Editor at `54f131e12d` | Repair at `e2b3662b4f` | Plain text with retained breaks |
+| --- | ---: | ---: | ---: | ---: |
+| Left | 1 | 221 B | 284 B | 26 B |
+| Left | 1,000 | 1,228 B | 1,291 B | 26 B |
+| Left | 100,000 | 100,235 B | 100,298 B | 26 B |
+| Right | 1 | 23 B | 90 B | 26 B |
+| Right | 1,000 | 25 B | 96 B | 26 B |
+| Right | 100,000 | 27 B | 102 B | 26 B |
+
+The editor copies the right paragraph's characters into the left paragraph. The repair adds 63 bytes in these three cases with an empty left paragraph. The copy accounts for most of the large update. The retained-break model writes a contribution to hide the break. It leaves both text spans in place.
+
+Two runs with fixed client IDs gave the same sizes. The editor includes document metadata. The model has only plain text, breaks, and join contributions. The measurement excludes network framing. It does not measure saved room size, memory, or input latency. The experimental reader still scans the entire sequence.
 
 ### A retained break alone changes undo
 
@@ -79,7 +94,7 @@ The [history replay](../../../scripts/collaboration/experiments/paragraph-breaks
 | Insert ? after ! and undo ? | `[AX!Y][Z]` |
 | Undo both ? and ! | `[A][XYZ]` or `[A][ZXY]`, according to the original concurrent insert order |
 
-The model and the repaired editor at `4311a5fa53` both matched all 36 schedules. The editor used real sessions, fresh readers, and saved and reopened DOCX. At `54f131e12d` the editor lost XY at the first join in every schedule. These histories share that first step. They do not represent 36 distinct losses.
+The model and the repaired editor at `e2b3662b4f` both matched all 36 schedules. The editor used real sessions, fresh readers, and saved and reopened DOCX. At `54f131e12d` the editor lost XY at the first join in every schedule. These histories share that first step. They do not represent 36 distinct losses.
 
 The model uses a Yjs array with one record per letter and full reads for a single break. It provides a reference result. It cannot meet the editor's cost requirements at document scale. First test the [existing logical identities](../../../packages/pro/src/collaboration/document/paragraph-text-identity.ts) and explicit join records. Measure compact spans, retention through repeated edits, and invalidation on undo. Include formatting, subsequent joins, and mixed content before selecting a production design.
 
@@ -91,7 +106,11 @@ The [partial delivery cases](../../../scripts/collaboration/experiments/paragrap
 
 Reverse the sides. Alice types 12 in the empty paragraph, then x after A. Bob joins, receives only 12, and inserts ! after A. He splits between 1 and 2. Both inserts follow A, so their order depends on the client IDs. Both must precede 1. Keeping only the last position Bob saw can move x behind 1. With two breaks, the position also depends on which paragraph arrived first.
 
-The pilot runs 38 cases in both client orders. It checks Bob's view before the next command. A wrong view stops that replay. At `54f131e12d`, the first difference occurred at the initial delivery in 24 schedules. Another 52 first differed after reconnect. The editor at `4311a5fa53` and the retained-break model matched all 76. The deletion model matched 74. Its two differences only changed the order of x and ! for fixed IDs. Neither lost a character.
+Also deliver both initial inserts before the last keystroke. Alice types 12 on the left and xy on the right. Bob joins, sees A12xy, and splits between x and y. A delayed 3 after 2 must give `[A123x][y]`. If Carol also continues 2, both inserts must precede x. The repaired editor tests both arrival orders for all six client orders.
+
+Check delivery between joins, too. Start with `[A][][][D]`. Alice types XY in the first empty paragraph and Z in the second. Bob removes one break, receives X, then removes the next break. Bob must see `[AXYZ][D]` on reconnect. A rule that treats X as the end of the earlier paragraph gives `[AXZY][D]`. The editor at `173df137c3` failed all 12 variants of this test. The next repair uses the original boundary for the whole group.
+
+The pilot runs 46 cases in both client orders. It checks Bob's view before the next command. A wrong view stops that replay. At `54f131e12d`, the first difference occurred at the initial delivery in 40 schedules. Another 52 first differed after reconnect. The editor at `e2b3662b4f` and the retained-break model matched all 92. The deletion model matched 90. Its two differences only changed the order of x and ! for fixed IDs. Neither lost a character.
 
 These cases check the editor's visible text at first delivery. After reconnect, undo, and redo, they also check a fresh reader and reopened DOCX. The model tests repeat the schedules with reversed and duplicated, normal, and merged deliveries. The model does not serialize DOCX.
 
@@ -121,6 +140,7 @@ bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --json
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --partial --case 'right first/split'
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --partial --json
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --history --json
+bun ./scripts/collaboration/experiments/paragraph-breaks/update-size.ts
 ```
 
 Use `--partial` for the partial delivery cases. Use `--history` for the three-writer histories. Add `--list` or `--case` to select one. The comparison reads the editor in the same checkout. To compare another revision, use the same experiment files with that revision's editor sources. The default report shows differences without making a release decision. Add `--verify-editor` to fail on any editor mismatch. A broken command, disagreement between readers, or failed export always fails the command. The break deletion model is a negative control.

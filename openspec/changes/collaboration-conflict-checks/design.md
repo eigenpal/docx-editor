@@ -81,6 +81,7 @@ Use short synthetic paragraphs. Each row gives the ordered paragraphs before and
 | `[A][][D]` | Alice types 12 on the left and x on the right. Bob joins, receives only 12, and splits between the digits. | `[A1][2x][D]` |
 | `[A][][D]` | Alice types 12 on the right and x on the left. Bob joins, sees 12, inserts ! after A, and splits between the digits. | `[A!x1][2][D]` or `[Ax!1][2][D]` according to the original client IDs |
 | `[A][][][D]` | Alice types 12 after A, y in the third paragraph, then x in the second. Bob joins twice, receives only 12 and y, and splits between the digits. | `[A1][2xy][D]` |
+| `[A][][D]` | Bob joins, sees A12xy, and splits between x and y. Alice continues 2 with 3. | `[A123x][y][D]` |
 | `[A][]` | Alice types XY, then edits the joined text to X!Y. Carol types Z offline. Bob undoes the join after Alice restores !. | `[AX!Y][Z]` |
 | `[A][B]` | Alice types X after B. Bob joins B into A. | `[ABX]` |
 | `[A][][][D]` | Alice types X in the second empty paragraph offline. Bob joins it into the first, then appends D. | `[A][XD]` |

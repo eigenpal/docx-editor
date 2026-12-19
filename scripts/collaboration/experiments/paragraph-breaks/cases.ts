@@ -266,6 +266,59 @@ for (const first of [1, 2]) {
   }
 }
 
+// Bob has received both original inserts. The next update continues the
+// left-hand text after 2. A structural change must preserve that origin.
+for (const split of [false, true]) {
+  partial.push({
+    name: split ? 'continue left/split' : 'continue left/join',
+    seed: ['A', '', 'DE'],
+    alice: [
+      ['type', 0, 1, '12'],
+      ['type', 1, 0, 'xy'],
+      ['type', 0, 3, '3'],
+    ],
+    bob: [['join', 1], split ? ['split', 0, 4] : ['join', 1]],
+    delivery: { aliceSteps: 2, bobSteps: 1, received: ['A12xy', 'DE'] },
+    joined: split ? ['A123x', 'y', 'DE'] : ['A123xyDE'],
+    undone: ['A123xy', 'DE'],
+  });
+}
+
+// The first letter of an earlier joined paragraph can arrive between two
+// Backspaces. That paragraph still owns its later letters. The next join must
+// not treat that first letter as the end of the paragraph.
+for (const start of ['A', '']) {
+  for (const [label, plan, index] of [
+    ['direct', [1, 2], 1],
+    ['previous sibling', [1, 2, 3], 2],
+    ['nested', [2, 1, 3], 2],
+  ] as const) {
+    const active = [0, ...plan].sort((a, b) => a - b);
+    const bob: Edit[] = [];
+    for (const id of plan) {
+      const current = active.indexOf(id);
+      bob.push(['join', current]);
+      active.splice(current, 1);
+    }
+    const prefix = start + (index === 2 ? 'U' : '');
+    const alice: Edit[] = [
+      ['type', index, 0, 'X'],
+      ['type', index, 1, 'Y'],
+      ['type', index + 1, 0, 'Z'],
+    ];
+    if (index === 2) alice.push(['type', 1, 0, 'U']);
+    partial.push({
+      name: 'between joins/' + label + '/' + (start || 'empty'),
+      seed: [start, ...plan.map(() => ''), 'D'],
+      alice,
+      bob,
+      delivery: { aliceSteps: 1, bobSteps: plan.length - 1, received: [start + 'X', '', 'D'] },
+      joined: [prefix + 'XYZ', 'D'],
+      undone: [prefix + 'XY', 'Z', 'D'],
+    });
+  }
+}
+
 export type Result = Partial<Record<'received' | 'joined' | 'undone' | 'redone', string[]>>;
 
 export function expectedResult(s: Scenario, ids: { alice: number; bob: number }): Result {

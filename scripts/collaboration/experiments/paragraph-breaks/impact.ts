@@ -139,6 +139,7 @@ export function verifyRule(rule: Rule, has = isFile) {
     ...rule.decisions,
     inventory,
     pilot + 'compare.ts',
+    pilot + 'update-size.ts',
   ];
   for (const path of paths) {
     if (!has(path)) issues.push('Missing path ' + path);
@@ -225,6 +226,7 @@ export function impact(
             `bun ./${pilot}compare.ts --verify-editor`,
             `bun ./${pilot}compare.ts --partial --verify-editor`,
             `bun ./${pilot}compare.ts --history --verify-editor`,
+            `bun ./${pilot}update-size.ts`,
             ...rule.tests.map((path) => 'bun test ./' + path),
           ],
         },
