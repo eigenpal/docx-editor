@@ -60,6 +60,21 @@
       "expected": "Preserve the exact text order.",
       "limits": "Process every event and materialize at most eight pages.",
       "routes": ["handler:surface-input.ts:createBeforeInputHandler"]
+    },
+    "toc": {
+      "runner": "reads",
+      "fixture": "An unlinked table of contents row and a heading after 80 body paragraphs",
+      "expected": "Ctrl-click and Command-click reach the heading. The next edit, Undo, and Redo change only the heading.",
+      "limits": "Read no outline on a plain click. Read one outline and jump once on a modified click.",
+      "routes": [
+        "handler:paginated-surface.ts:onTocRowClick",
+        "query:isInsideToc",
+        "command:insertText",
+        "command:undo",
+        "command:redo",
+        "read:getSelectionRange"
+      ],
+      "checks": ["toc-ctrlKey", "toc-metaKey"]
     }
   },
   "exclusions": {},

@@ -45,7 +45,10 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 1. Add your scenario to [action-cases.json](./action-cases.json). Specify the runner, generated fixture, expected result, limits, and exact routes.
 2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
 3. Call `observeCaller(kind)` from the adapter test spy. Use `observeCaller(kind, source)` for a specific core source path. List the source path and query or subscription in `callers`.
-4. Update [action-handlers.json](./action-handlers.json) for input changes. For unchanged routes, add the reported file key and reason to `reviews`.
+4. For each changed input handler, update [action-handlers.json](./action-handlers.json) and its case in [action-cases.json](./action-cases.json). For unchanged routes, add the reported file key and reason to `reviews`.
+5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name.
+
+Only the browser drag and typing checks use visible results in place of source frames. Their exceptions name both the check and the route. A different handler needs a mounted test. The coverage check ignores changes to spacing in case descriptions.
 
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
 

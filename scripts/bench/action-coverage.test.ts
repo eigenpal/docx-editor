@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { callerSite } from './action-evidence.ts';
 import handlers from './action-handlers.json';
-import { compare, lostRegistrations, validateArgs } from './action-coverage.ts';
+import { compare, lostRegistrations, pendingInputs, validateArgs } from './action-coverage.ts';
 import { inventory, publicReads, shortcuts, toolbarRoutes } from './action-routes.ts';
 import { changedSites, exercised, unverifiedConsumers } from './action-sites.ts';
 
@@ -507,4 +507,35 @@ test('exclude permission requests through a local alias without hiding editor qu
     "function run(perms: Editor) { const get = perms.query.bind(perms); get({type:'bookmarks'}); }",
   ].join('\n');
   expect(changedSites('panels.tsx', '', panel).consumers).toMatchObject([{ kind: route, line: 2 }]);
+});
+
+test('only an updated and executed case covers its changed callback', () => {
+  const name = 'gesture.ts';
+  const route = 'handler:gesture.ts:jump';
+  const input = ['callback:jump', 'jump', 'callback:delete', 'registration:click'];
+  const prior = { handlers: { [name]: ['jump', 'delete'] }, manifest: empty };
+  const changed = {
+    handlers: { [name]: ['jump', 'delete', 'unrelated'] },
+    manifest: {
+      ...empty,
+      cases: { tap: { ...scenario, routes: [route], checks: ['ctrl', 'meta'] } },
+    },
+  };
+  const full = new Map([
+    [
+      'reads',
+      new Map([
+        ['ctrl', new Set([route])],
+        ['meta', new Set([route])],
+      ]),
+    ],
+  ]);
+  expect(pendingInputs(name, input, prior, changed, full)).toEqual(input.slice(2));
+  expect(pendingInputs(name, input, changed, changed, full)).toEqual(input);
+  const padded = structuredClone(changed);
+  padded.manifest.cases.tap.expected += ' ';
+  expect(pendingInputs(name, input, changed, padded, full)).toEqual(input);
+  expect(pendingInputs(name, input, prior, { ...changed, handlers: {} }, full)).toEqual(input);
+  full.get('reads')!.delete('ctrl');
+  expect(pendingInputs(name, input, prior, changed, full)).toEqual(input);
 });
