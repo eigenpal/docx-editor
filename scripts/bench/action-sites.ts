@@ -118,7 +118,7 @@ export function sites(
   // 'const' does. Any write, including a destructuring target, keeps it open.
   const writes: ts.Identifier[] = [];
   let reassigned: Set<ts.Node> | undefined;
-  function fixed(node: ts.Node): node is ts.VariableDeclaration {
+  function fixed(node: ts.Node, binding: ts.Node = node): node is ts.VariableDeclaration {
     if (constant(node)) return true;
     if (
       !ts.isVariableDeclaration(node) ||
@@ -127,7 +127,7 @@ export function sites(
     )
       return false;
     reassigned ??= new Set(writes.map(resolve).filter((item) => !!item));
-    return !reassigned.has(node);
+    return !reassigned.has(binding);
   }
   function target(node: ts.Expression | undefined): void {
     node = expression(node);
@@ -168,7 +168,7 @@ export function sites(
       return binding.initializer ? receiverPath(binding.initializer, seen) : ['?'];
     const declaration = declarationOf(binding);
     const keys = ts.isBindingElement(binding) && bindingKeys(binding);
-    if (keys && fixed(declaration) && declaration.initializer)
+    if (keys && fixed(declaration, binding) && declaration.initializer)
       return [...receiverPath(declaration.initializer, seen), ...keys];
     // A parameter or a reassigned binding can shadow a global, such as navigator.
     // Keep distinct bindings apart when looking for repeated calls in one function.
@@ -207,16 +207,19 @@ export function sites(
   // with the call so a receiver or bound argument change needs fresh proof.
   function methodAlias(called: ts.Expression) {
     let args: ts.Expression[] = [];
+    let bound: ts.CallExpression | undefined;
     let target: ts.Expression | undefined = called;
     const seen = new Set<ts.Node>();
     const method = (name?: string) => {
       if (!name || !observes(name)) return;
-      return { name, args, source: [...seen].map((node) => node.getText(file)).join(':') };
+      return { name, args, bound, source: [...seen].map((node) => node.getText(file)).join(':') };
     };
     while (target) {
       if (ts.isCallExpression(target)) {
         const fn = expression(target.expression)!;
         if (!ts.isPropertyAccessExpression(fn) || fn.name.text !== 'bind') return;
+        // The innermost bind fixes the receiver, even across a later call or apply.
+        bound = target;
         args = [...target.arguments.slice(1), ...args];
         target = expression(fn.expression);
         continue;
@@ -256,7 +259,11 @@ export function sites(
       if (seen.has(declaration)) return;
       seen.add(declaration);
       if (ts.isBindingElement(binding) && ts.isObjectBindingPattern(binding.parent)) {
-        if (binding.dotDotDotToken || (!ts.isParameter(declaration) && !fixed(declaration))) return;
+        if (
+          binding.dotDotDotToken ||
+          (!ts.isParameter(declaration) && !fixed(declaration, binding))
+        )
+          return;
         // Nested patterns can destructure query from navigator.permissions.
         const keys = bindingKeys(binding);
         if (
@@ -387,11 +394,20 @@ export function sites(
   const callsInFunction = collections ? new Map<string, Site>() : null;
   // A local alias, a bound argument, or optional chaining can repeat a read
   // under different text. Compare the resolved receiver and the arguments.
-  function add(node: ts.CallExpression, site: Site, fn: ts.Expression, args: ts.Expression[]) {
+  function add(
+    node: ts.CallExpression,
+    site: Site,
+    fn: ts.Expression,
+    args: ts.Expression[],
+    bound?: ts.CallExpression
+  ) {
     if (callsInFunction) {
       let parent: ts.Node = node.parent;
       while (!ts.isSourceFile(parent) && !ts.isFunctionLike(parent)) parent = parent.parent;
-      const path = receiverPath(fn);
+      const receiver = bound ?? (expression(node.expression) !== fn ? node : undefined);
+      const path = receiver
+        ? [...receiverPath(receiver.arguments[0]), receiverPath(fn).at(-1) ?? '?']
+        : receiverPath(fn);
       const callee = path.includes('?') ? node.getText(file) : path.join('.');
       const call = callee + '(' + args.map((arg) => arg.getText(file)).join(',') + ')';
       const key = parent.kind + ':' + parent.getStart(file) + ':' + site.kind + ':' + call;
@@ -474,7 +490,8 @@ export function sites(
             use,
         },
         fn,
-        allArgs
+        allArgs,
+        alias?.bound
       );
       continue;
     }
@@ -521,7 +538,8 @@ export function sites(
           source,
         },
         fn,
-        allArgs
+        allArgs,
+        alias?.bound
       );
     }
   }

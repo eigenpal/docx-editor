@@ -30,6 +30,8 @@ test('local bindings named navigator can hold editor consumers', () => {
     `try {} catch (navigator) { ${read} }`,
     "function g(navigator: Editor) { navigator.permissions.query({type:'bookmarks'}); }",
     "let p = navigator.permissions; p = editor; p.query({type:'bookmarks'});",
+    "let {permissions:p} = navigator; p = editor; p.query({type:'bookmarks'});",
+    "let {permissions} = navigator; permissions = editor; permissions.query({type:'bookmarks'});",
   ])
     expect(kinds(source)).toEqual([route + ':1']);
 });
@@ -140,4 +142,29 @@ test('repeated reads match through aliases, bound arguments and optional chainin
   expect(found.filter((site) => site.duplicate)).toHaveLength(6);
   // The consumer inventory never marks duplicates without the preview mode.
   expect(sites('panel.ts', panel).consumers.some((site) => site.duplicate)).toBe(false);
+});
+
+test('each destructured alias has its own writes', () => {
+  expect(
+    kinds("let {query: read} = editor; read = other.fetch; read({type:'bookmarks'});")
+  ).toEqual([]);
+  expect(kinds("let {query: read, on} = editor; on = noop; read({type:'bookmarks'});")).toEqual([
+    route + ':1',
+  ]);
+  expect(
+    kinds("let {permissions:p, language} = navigator; language = 'en'; p.query({name:'camera'});")
+  ).toEqual([]);
+});
+
+test('call, apply, and bind compare the actual receiver', () => {
+  const panel = [
+    "editor.query({type:'bookmarks'});",
+    "editor.query.call(other, {type:'bookmarks'});",
+    "editor.query.apply(another, [{type:'bookmarks'}]);",
+    "const alias = editor.query.bind(third); alias.call(other, {type:'bookmarks'});",
+    "editor.query.apply(editor, [{type:'bookmarks'}]);",
+    "third.query({type:'bookmarks'});",
+  ].join('\n');
+  const found = sites('panel.ts', panel, [], new Set()).consumers;
+  expect(found.filter((site) => site.duplicate).map((site) => site.line)).toEqual([1, 4, 5, 6]);
 });
