@@ -1683,6 +1683,8 @@ export function mountPaginatedSurface(
   let paintedLayout: SemanticLayout | null = null;
   /** The scale of that paint. A zoom that waits for a composition moves `scale` before it. */
   let paintedScale: number | null = null;
+  let paintedMinimumFontPx = 0;
+  const fontMinimumChanged = () => paintedMinimumFontPx !== (viewportBinding?.minimumFontPx() ?? 0);
   const readingAnchor = createReadingAnchorKeeper(
     container,
     () => paintedLayout ?? currentLayout,
@@ -1695,7 +1697,10 @@ export function mountPaginatedSurface(
   /** Whether a paint now would replace the nodes an input method is composing into. */
   const paintHeld = (): boolean =>
     heldLayout !== null &&
-    (currentLayout !== heldLayout || scale !== heldScale || selectionSync.hasDrawingComposition());
+    (currentLayout !== heldLayout ||
+      scale !== heldScale ||
+      fontMinimumChanged() ||
+      selectionSync.hasDrawingComposition());
   /** The viewport centre of a zoom that waited for a composition; restored by its paint. */
   let owedZoomAnchor: ReturnType<typeof viewportCentreAnchor> = null;
 
@@ -2944,11 +2949,13 @@ export function mountPaginatedSurface(
     const emptyTocIds = emptyTocPlaceholderParagraphIds(session.part());
     paintedLayout = currentLayout;
     paintedScale = scale;
+    paintedMinimumFontPx = viewportBinding?.minimumFontPx() ?? 0;
     paintSemanticLayoutWithAuthorSlots(
       pagesLayer,
       currentLayout,
       {
         scale,
+        minimumFontPx: paintedMinimumFontPx,
         readOnlyParagraphIds: fullyProtectedTocParagraphs(session.part()),
         ...(emptyTocIds.size > 0 ? { emptyTocPlaceholderIds: emptyTocIds } : {}),
         ...(options.fontAlias ? { fontAlias: options.fontAlias } : {}),
@@ -3058,6 +3065,7 @@ export function mountPaginatedSurface(
     const nextExtent = surfaceExtent(currentLayout, nextSet);
     if (
       materializedExtent &&
+      !fontMinimumChanged() &&
       equalPageSets(nextSet, materializedSet) &&
       equalSurfaceExtents(nextExtent, materializedExtent)
     ) {
