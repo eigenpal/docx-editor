@@ -7,6 +7,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // with a sequence in range and a safe-integer client and clock name a character.
 import { expect, test } from 'bun:test';
 import * as Y from 'yjs';
+import { asLogicalId } from '../document/identity.ts';
+import { TextJoinTargets } from '../document/text-join-target.ts';
 import { NODE_JOINED_AFTER_FIELD, nodeRecordJoinedAfter } from '../document/schema';
 
 function record(value: unknown): Y.Map<unknown> {
@@ -37,4 +39,34 @@ test('a malformed join anchor names nothing', () => {
     42,
   ])
     expect(nodeRecordJoinedAfter(record(value))).toBeNull();
+});
+
+test('a cycle of empty joins stops and an updated chain drops obsolete dependencies', () => {
+  const a = asLogicalId('a');
+  const b = asLogicalId('b');
+  const c = asLogicalId('c');
+  const destinations = new Map([
+    [a, b],
+    [b, a],
+  ]);
+  const joins = new TextJoinTargets(
+    (id) => {
+      const paragraph = destinations.get(id);
+      return paragraph ? { paragraph, atStart: true, joinRank: [1, 2, 3] } : null;
+    },
+    (id) => id !== c
+  );
+  expect(joins.update(a, true)).toBeNull();
+  destinations.set(b, c);
+  expect(joins.update(a, true)).toEqual({
+    paragraph: c,
+    atStart: true,
+    joinRank: [1, 2, 3, 1, 2, 3],
+  });
+  expect(joins.sourcesOf(b)?.has(a)).toBe(true);
+  destinations.set(a, c);
+  expect(joins.update(a, true)?.paragraph).toBe(c);
+  expect(joins.sourcesOf(b)).toBeUndefined();
+  joins.update(a, false);
+  expect(joins.sourcesOf(c)).toBeUndefined();
 });

@@ -50,9 +50,9 @@ export const NODE_CHILDREN_FIELD = 'c';
 export const NODE_DELETED_FIELD = 'deleted';
 export const NODE_REPLACED_BY_FIELD = 'replacedBy';
 /**
- * On a paragraph an empty-paragraph join removed: `<sequence>~<client:clock>`, the character
- * the join's survivor showed last, and how many joins into that survivor after that character
- * came before this one (`empty-join-anchor.ts`). Text typed into the paragraph shows after it.
+ * On a paragraph an empty-paragraph join removed: `<sequence>~<client:clock>`, the order of
+ * the join and the last character of the survivor, even when that character later moves
+ * (`empty-join-anchor.ts`). Text typed into the paragraph shows after it.
  * A survivor that showed no character gives `<sequence>~` alone: the order of the joins.
  */
 export const NODE_JOINED_AFTER_FIELD = 'joinedAfter';
@@ -689,7 +689,7 @@ export function survivorEdgeOf(record: unknown): { client: number; clock: number
 
 /** The longest `joinedAfter` value, and the largest sequence it may name. */
 const MAX_JOINED_AFTER_LENGTH = 64;
-const MAX_JOIN_SEQUENCE = 1_000_000;
+export const MAX_JOIN_SEQUENCE = 1_000_000;
 
 /**
  * A tombstone's join anchor (`NODE_JOINED_AFTER_FIELD`), or null for none or a malformed one.

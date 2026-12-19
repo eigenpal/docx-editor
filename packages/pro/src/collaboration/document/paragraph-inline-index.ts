@@ -28,6 +28,7 @@ import {
   survivorEdgeOf,
 } from './schema.ts';
 import { relocatedMarkerLineage } from './relocated-markers.ts';
+import { joinAnchors } from './paragraph-text-identity.ts';
 import { undoneIntoOf } from './undo-unlisted-text.ts';
 import type { DocumentLimits } from './limits.ts';
 import { decodeAttributes, INLINE_FIELD } from './paragraph-text.ts';
@@ -203,13 +204,14 @@ export class InlineIndex {
         if (!nodeRecordTombstoned(record)) return undoneIntoOf(record);
         // Only a join names a survivor (`tombstoneRemoved` in journal.ts). A deletion has none.
         const paragraph = nodeRecordReplacedBy(record);
-        if (!paragraph || !this.textOf(paragraph)) return null;
+        const text = paragraph && this.textOf(paragraph);
+        if (!paragraph || !text) return null;
         const { clock, client } = survivorEdgeOf(record);
         const joined = nodeRecordJoinedAfter(record);
         return {
           paragraph,
-          atStart: false,
-          ...(joined?.identity ? { after: joined.identity } : {}),
+          atStart: joined?.identity === null,
+          ...(joined?.identity ? { anchors: joinAnchors(text, joined.identity) } : {}),
           joinRank: [joined?.sequence ?? 0, clock, client],
         };
       },

@@ -11,7 +11,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * (`NODE_JOINED_AFTER_FIELD`): typed text shows right after that character, wherever it shows,
  * as text typed after it would. A later join that adds text to the survivor then adds it after
  * the typed text, and a join that moves the survivor's text elsewhere takes the typed text
- * along. Joins into one survivor after one character take the next sequence number, so the
+ * along. Joins after one character take the next sequence number, so the
  * typed text of joins one after another shows in the order of the joins. A survivor that shows
  * no character records the sequence number alone.
  */
@@ -20,7 +20,7 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import { placeFollowingText, type FollowingPlacement } from './paragraph-text-placement.ts';
-import { nodeRecordJoinedAfter } from './schema.ts';
+import { MAX_JOIN_SEQUENCE, nodeRecordJoinedAfter } from './schema.ts';
 
 /**
  * The positions of `text` that hold characters, as runs from the end: the view places
@@ -88,16 +88,17 @@ function lastShownCharacter(registry: DocumentRegistry, paragraphId: LogicalId):
 
 /**
  * The `joinedAfter` value for a paragraph an edit joins into `survivor`, read before the edit
- * writes its text: the survivor's last shown character, and one more than the joins into the
- * survivor after that character so far. A survivor that shows no character gives the sequence
- * alone, counted over the joins into it that recorded none.
+ * writes its text: the survivor's last shown character, and one more than the last sequence after
+ * that character, even if another paragraph held it then. An empty survivor uses the sequence
+ * alone, counted over earlier joins at its start.
  */
 export function emptyJoinAnchor(registry: DocumentRegistry, survivor: LogicalId): string {
   const identity = lastShownCharacter(registry, survivor);
   let sequence = 0;
-  for (const source of registry.adoption.sourcesOf(survivor)) {
+  for (const source of registry.adoption.joinsAt(survivor, identity)) {
     const joined = nodeRecordJoinedAfter(registry.schema.nodes.get(source));
     if (joined?.identity === identity && joined.sequence > sequence) sequence = joined.sequence;
   }
-  return `${sequence + 1}~${identity ?? ''}`;
+  // At the limit use the existing deterministic tie break. Never write an unreadable value.
+  return `${Math.min(sequence + 1, MAX_JOIN_SEQUENCE)}~${identity ?? ''}`;
 }

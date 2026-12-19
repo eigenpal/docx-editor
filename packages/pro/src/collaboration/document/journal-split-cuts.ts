@@ -34,23 +34,7 @@ function oldTextOf(
   return oldText;
 }
 
-/** The paragraphs an edit joined into another, by the cut list `journalSplitCuts` made for it. */
-const joinsOfCuts = new WeakMap<object, ReadonlyMap<LogicalId, LogicalId>>();
-
-/**
- * The paragraphs the edit whose cut list this is joined into another, in shared identities
- * (`noteParagraphJoin` in core): removed paragraph to the paragraph it joined.
- */
-export function paragraphJoinsOfCuts(
-  cuts: readonly unknown[]
-): ReadonlyMap<LogicalId, LogicalId> | undefined {
-  return joinsOfCuts.get(cuts);
-}
-
-/**
- * Where the edit split paragraphs, in shared identities (`split-cut-tracker.ts` in core). The
- * list also carries the paragraphs the edit joined (`paragraphJoinsOfCuts`).
- */
+/** Resolve both splits and joins before the journal changes any paragraph identities. */
 export function journalSplitCuts(
   journal: CanonicalPrimitiveJournal,
   materializer: PackageMaterializer,
@@ -74,10 +58,7 @@ export function journalSplitCuts(
     oldText: oldTextOf(materializer, cut, resolve),
   }));
   const joins = paragraphJoinsOfJournal(journal);
-  if (joins) {
-    const targets = new Map<LogicalId, LogicalId>();
-    joins.forEach((into, from) => targets.set(resolve(from), resolve(into)));
-    joinsOfCuts.set(cuts, targets);
-  }
-  return cuts;
+  const targets = joins ? new Map<LogicalId, LogicalId>() : undefined;
+  if (targets) joins?.forEach((into, from) => targets.set(resolve(from), resolve(into)));
+  return { cuts, joins: targets };
 }

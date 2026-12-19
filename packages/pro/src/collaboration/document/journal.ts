@@ -33,7 +33,6 @@ import {
   rememberCut,
 } from './paragraph-text-cut-moves.ts';
 import type { SplitCut } from './paragraph-text-split-diff.ts';
-import { paragraphJoinsOfCuts } from './journal-split-cuts.ts';
 import { emptyJoinAnchor } from './empty-join-anchor.ts';
 import type { LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect, type SharedNodeDescriptor } from './shared-effect.ts';
@@ -587,7 +586,8 @@ export function applyPrimitiveJournal(
   /** Where the edit split paragraphs, as the store recorded it (`splitCutsOfJournal`). */
   cuts: readonly SplitCut[] = [],
   /** The cut, or the paste of it, the edit is (`clipboardMoveOfJournal`). */
-  move?: SharedClipboardMove
+  move?: SharedClipboardMove,
+  joins?: ReadonlyMap<LogicalId, LogicalId>
 ): ApplyJournalResult {
   if (typed) {
     let written = false;
@@ -655,7 +655,7 @@ export function applyPrimitiveJournal(
     return { ok: false, code: error.code, detail: error.detail };
   }
   try {
-    applyPlannedJournal(registry, effects, planned, plan, tokens, cuts, move);
+    applyPlannedJournal(registry, effects, planned, plan, tokens, cuts, move, joins);
   } finally {
     endSplitPointEdit();
   }
@@ -669,7 +669,8 @@ function applyPlannedJournal(
   plan: InlinePlan | null | undefined,
   tokens: ReadonlyMap<LogicalId, Token[]>,
   cuts: readonly SplitCut[],
-  move: SharedClipboardMove | undefined
+  move: SharedClipboardMove | undefined,
+  joins?: ReadonlyMap<LogicalId, LogicalId>
 ): void {
   // A cut is read before it writes: the paste of it pairs with what it removed.
   const cutSource =
@@ -725,7 +726,7 @@ function applyPlannedJournal(
         tail
       );
     });
-    tombstoneRemoved(registry, effects, planned, formerChildren, paragraphJoinsOfCuts(cuts));
+    tombstoneRemoved(registry, effects, planned, formerChildren, joins);
     const removed = deleteCopiesOfRemoved(registry, planned.removed);
     const nested = textOfRemovedContainers(registry, planned, formerChildren);
     const written: InlineWritten = plan

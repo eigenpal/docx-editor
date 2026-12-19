@@ -26,6 +26,7 @@ import {
   NODE_DELETED_FIELD,
   nodeRecordTombstoned,
 } from './schema.ts';
+import type { TextJoinTarget } from './text-join-target.ts';
 import { INLINE_FIELD } from './paragraph-text.ts';
 import { itemIdentity, type Identity } from './paragraph-text-identity.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
@@ -37,20 +38,6 @@ export const NODE_UNDONE_INTO_FIELD = 'undoneInto';
 /** The longest logical ID the field holds; a longer value names no paragraph. */
 const MAX_ID_LENGTH = 512;
 
-/** Where an undo joins an unlisted paragraph's text: the end of a paragraph, or its start. */
-export interface UndoneInto {
-  readonly paragraph: LogicalId;
-  readonly atStart: boolean;
-  /** For text a join sends on: the character it shows after (`empty-join-anchor.ts`). */
-  readonly after?: string;
-  /**
-   * For text a join sends on: the join's sequence after its character, then the Yjs id of
-   * its `replacedBy` write as `[clock, client]` (`survivorEdgeOf`). Text from several joins
-   * after one character shows in the order of the joins.
-   */
-  readonly joinRank?: readonly [number, number, number];
-}
-
 function isParagraph(record: unknown): boolean {
   return isNodeMap(record) && record.get(INLINE_FIELD) instanceof Y.Text;
 }
@@ -59,7 +46,7 @@ function isParagraph(record: unknown): boolean {
  * Where what others typed in a paragraph an undo unlisted shows, or null when nowhere: no
  * undo recorded a place, or the paragraph is deleted.
  */
-export function undoneIntoOf(record: unknown): UndoneInto | null {
+export function undoneIntoOf(record: unknown): TextJoinTarget | null {
   if (!isNodeMap(record) || nodeRecordTombstoned(record)) return null;
   const value = record.get(NODE_UNDONE_INTO_FIELD);
   if (typeof value !== 'string' || value.length > MAX_ID_LENGTH) return null;

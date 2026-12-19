@@ -27,8 +27,8 @@ export function copiesIn(identities: TextIdentities): Set<Identity> {
  */
 export function dependencyRuns(
   identities: TextIdentities,
-  /** The character a join that removed the paragraph sends its text after (`UndoneInto`). */
-  joinedAfter?: Identity
+  /** A join depends on its boundary and the characters behind it. */
+  joinedAfter?: readonly Identity[]
 ): IdentityRun[] {
   const runs = identityRuns(identities).map((run) => ({ ...run, kind: 'original' as const }));
   const add = (identity: Identity): void => {
@@ -45,7 +45,7 @@ export function dependencyRuns(
     for (const anchor of anchors ?? []) add(anchor.identity);
   for (const anchors of identities.behind) for (const anchor of anchors ?? []) add(anchor.identity);
   for (const copied of identities.copiedAfter) for (const identity of copied ?? []) add(identity);
-  if (joinedAfter !== undefined) add(joinedAfter);
+  for (const identity of joinedAfter ?? []) add(identity);
   return runs;
 }
 
@@ -118,29 +118,40 @@ const NO_JOIN = [LAST, LAST, LAST] as const;
 export function byIncomingOrder(left: FollowingText, right: FollowingText): number {
   const a = left.joinRank ?? NO_JOIN;
   const b = right.joinRank ?? NO_JOIN;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (a[i] !== b[i]) return a[i]! - b[i]!;
+  }
   return (
-    a[0] - b[0] ||
-    a[1] - b[1] ||
-    a[2] - b[2] ||
+    a.length - b.length ||
     (left.source < right.source ? -1 : left.source > right.source ? 1 : 0) ||
     left.positions[0]! - right.positions[0]!
   );
 }
 
 /**
- * Where text a join sent on shows (`empty-join-anchor.ts`): after the character its survivor
- * showed last, wherever that one shows now. A copy that shows it decides, else its own live
- * paragraph. Null when it names no character or the character shows nowhere.
+ * A join follows the nearest visible character at its boundary. The original paragraph
+ * can still exist after the character disappears. Only a live holder fixes the position.
+ * If no character survives there, text from the join precedes any later appended text.
  */
 export function joinTarget(
-  after: Identity | undefined,
-  follow: { shownCopy(identity: Identity): LogicalId | null },
+  anchors: readonly Identity[] | undefined,
+  follow: {
+    shownCopy(identity: Identity): LogicalId | null;
+    holdersOf(identity: Identity): readonly LogicalId[];
+  },
   originalParagraph: (identity: Identity) => LogicalId | null,
   isDeleted: (paragraphId: LogicalId) => boolean
-): LogicalId | null {
-  if (after === undefined) return null;
-  const shown = follow.shownCopy(after);
-  if (shown !== null) return shown;
-  const original = originalParagraph(after);
-  return original !== null && !isDeleted(original) ? original : null;
+): { identity: Identity; target: LogicalId; atStart?: true } | null {
+  if (!anchors?.length) return null;
+  for (const identity of anchors) {
+    // The index excludes deleted characters and tombstoned paragraphs. After checking
+    // the displayed copy, only the one original can remain.
+    const target = follow.shownCopy(identity) ?? follow.holdersOf(identity)[0];
+    if (target !== undefined) return { identity, target };
+  }
+  const identity = anchors[0]!;
+  const original = originalParagraph(identity);
+  return original !== null && !isDeleted(original)
+    ? { identity, target: original, atStart: true }
+    : null;
 }

@@ -5,15 +5,21 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Text typed into an empty paragraph while a peer joins that paragraph into the one before it
 // (#2947). The join moves no character of the empty paragraph, so typed text has nothing to
-// follow. The joining edit names the paragraph it joined into, and the typed text shows at its
-// end on every replica: for a join by deletion, and for the rejection of an inserted paragraph
-// mark (w:pPr/w:rPr/w:ins, CT_TrackChange, ECMA-376 Part 1 §17.13.5.20), also before a table.
+// follow. The joining edit records a boundary, and all replicas show the text there.
+// Both a deletion and the rejection of an inserted paragraph mark can join paragraphs
+// (w:pPr/w:rPr/w:ins, CT_TrackChange, ECMA-376 Part 1 §17.13.5.20), also before a table.
 import { afterAll, expect, test } from 'bun:test';
-import { NODE_JOINED_AFTER_FIELD, PACKAGE_NODES_KEY } from '../document/schema';
+import {
+  MAX_JOIN_SEQUENCE,
+  NODE_JOINED_AFTER_FIELD,
+  PACKAGE_NODES_KEY,
+  nodeRecordJoinedAfter,
+} from '../document/schema';
 import * as Y from 'yjs';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
-import { canonicalOoxmlFingerprint, readOoxmlPackage } from '@docx-editor.dev/core/store';
+import { canonicalOoxmlFingerprint } from '@docx-editor.dev/core/store';
+import { collectKind, loadPackage, nodeText } from './document-support';
 import { collaborationModule, reviewModule } from '../../index';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support';
 
@@ -31,7 +37,14 @@ const ORDERS = {
   'Alice first': { alice: 1, bob: 2, carol: 3 },
   'Bob first': { alice: 2, bob: 1, carol: 3 },
 };
-type Order = keyof typeof ORDERS;
+const THREE_PEER_ORDERS = {
+  ...ORDERS,
+  'Alice, Carol, Bob': { alice: 1, bob: 3, carol: 2 },
+  'Bob, Carol, Alice': { alice: 3, bob: 1, carol: 2 },
+  'Carol, Alice, Bob': { alice: 2, bob: 3, carol: 1 },
+  'Carol, Bob, Alice': { alice: 3, bob: 2, carol: 1 },
+};
+type Order = keyof typeof THREE_PEER_ORDERS;
 
 const lines = (editor: DocxEditorInstance) => editor.surface!.session.bodyText().split('\n');
 const queue = (editor: DocxEditorInstance) =>
@@ -41,7 +54,7 @@ async function room(order: Order, texts: readonly string[], withCarol = false) {
   const harness = createPeerHarness(
     'empty-paragraph-join',
     { offlineEditing: true },
-    ORDERS[order]
+    THREE_PEER_ORDERS[order]
   );
   const pair = await harness.pair(zipDocument(paragraphs(texts)));
   const mount = (peer: Peer, author: string) => {
@@ -87,9 +100,10 @@ async function room(order: Order, texts: readonly string[], withCarol = false) {
       return mounted.editor;
     },
     /** Carol reconnects: she and the others exchange everything they hold. */
-    deliverCarol() {
+    deliverCarol(first: 'alice' | 'bob' = 'alice') {
       if (!carolPeer) return;
-      for (const other of [pair.alice, pair.bob]) {
+      const others = first === 'alice' ? [pair.alice, pair.bob] : [pair.bob, pair.alice];
+      for (const other of others) {
         Y.applyUpdate(other.ydoc, Y.encodeStateAsUpdate(carolPeer.ydoc), 'relay');
         Y.applyUpdate(carolPeer.ydoc, Y.encodeStateAsUpdate(other.ydoc), 'relay');
       }
@@ -113,9 +127,10 @@ async function room(order: Order, texts: readonly string[], withCarol = false) {
 type Room = Awaited<ReturnType<typeof room>>;
 
 async function savedXml(editor: DocxEditorInstance): Promise<string> {
-  const loaded = readOoxmlPackage(new Uint8Array(await editor.save()));
-  if (!loaded.ok) throw new Error(loaded.reason);
-  return canonicalOoxmlFingerprint(loaded.package.parts.get(loaded.package.mainDocumentPart)!);
+  const loaded = loadPackage(new Uint8Array(await editor.save()));
+  // Agreement alone can hide a lost edit. These documents have only visible paragraph text.
+  expect(collectKind(loaded, 'paragraph').map(nodeText)).toEqual(lines(editor));
+  return canonicalOoxmlFingerprint(loaded.parts.get(loaded.mainDocumentPart)!);
 }
 
 /** Both replicas save the same document. Answers its paragraphs. */
@@ -345,7 +360,6 @@ for (const order of Object.keys(ORDERS) as Order[]) {
     }
   });
 
-  // Round 5 review findings.
   test(`${order}: an undo of one of two identical joins keeps the other join's typed text`, async () => {
     const r = await room(order, ['P', 'A', '', 'D'], true);
     try {
@@ -436,3 +450,192 @@ for (const order of Object.keys(ORDERS) as Order[]) {
     }
   });
 }
+
+// A paragraph break can move again before the offline participant returns.
+// Check the required order separately from agreement between the live and fresh readers.
+for (const order of Object.keys(THREE_PEER_ORDERS) as Order[])
+  for (const first of ['alice', 'bob'] as const)
+    for (const [action, expected] of [
+      ['move', ['PAXY', 'D']],
+      ['split', ['P', '', 'AXY', 'D']],
+      ['combine empty paragraphs', ['P', 'AXY', 'D']],
+    ] as const)
+      test(`${order}, deliver to ${first} first: offline typing keeps its position after ${action}`, async () => {
+        const r = await room(order, ['P', 'A', '', '', 'D'], true);
+        try {
+          typeAt(r.carol!, 2, 0, 'X');
+          typeAt(r.carol!, 3, 0, 'Y');
+          r.sync();
+          expect(lines(r.carol!)).toEqual(['P', 'A', 'X', 'Y', 'D']);
+          if (action === 'combine empty paragraphs') {
+            for (const index of [3, 2]) {
+              caret(r.bob, index, 0);
+              r.bob.surface!.deleteBackward();
+              r.sync();
+            }
+          } else {
+            joinAfter(r.alice, 1);
+            r.sync();
+            if (action === 'move') joinAfter(r.bob, 0);
+            else {
+              caret(r.alice, 1, 0);
+              expect(r.alice.exec({ type: 'splitParagraph' }).ok).toBe(true);
+            }
+            r.sync();
+            joinAfter(r.bob, action === 'move' ? 0 : 2);
+            r.sync();
+          }
+          r.deliverCarol(first);
+          r.sync();
+          expect(await converged(r)).toEqual([...expected]);
+          expect(lines(r.carol!)).toEqual([...expected]);
+          const late = await r.late();
+          expect(lines(late)).toEqual([...expected]);
+          expect(await savedXml(late)).toBe(await savedXml(r.alice));
+          r.deliverCarol(first);
+          r.sync();
+          expect(await converged(r)).toEqual([...expected]);
+        } finally {
+          r.close();
+        }
+      });
+
+for (const order of Object.keys(ORDERS) as Order[]) {
+  test(`${order}: undo the second of two joins through an empty destination`, async () => {
+    const r = await room(order, ['A', '', '', 'D']);
+    try {
+      r.concurrently(
+        () => typeAt(r.alice, 2, 0, 'X'),
+        () => {
+          for (const index of [2, 1]) {
+            caret(r.bob, index, 0);
+            r.bob.surface!.deleteBackward();
+            r.sync();
+          }
+        }
+      );
+      expect(await converged(r)).toEqual(['AX', 'D']);
+      expect(r.bob.exec({ type: 'undo' }).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['A', 'X', 'D']);
+      expect(lines(await r.late())).toEqual(['A', 'X', 'D']);
+      expect(r.bob.exec({ type: 'redo' }).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['AX', 'D']);
+      expect(lines(await r.late())).toEqual(['AX', 'D']);
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: deleting visible joined text keeps it deleted on a fresh read`, async () => {
+    const r = await room(order, ['A', '', 'D']);
+    try {
+      r.concurrently(
+        () => typeAt(r.alice, 1, 0, 'X'),
+        () => joinAfter(r.bob, 0)
+      );
+      expect(await converged(r)).toEqual(['AX', 'D']);
+      caret(r.bob, 0, 2);
+      r.bob.surface!.deleteBackward();
+      r.sync();
+      expect(await converged(r)).toEqual(['A', 'D']);
+      expect(lines(await r.late())).toEqual(['A', 'D']);
+      await undoRedo(r, ['AX', 'D'], ['A', 'D']);
+    } finally {
+      r.close();
+    }
+  });
+
+  for (const prefix of ['A', ''])
+    test(`${order}: an unseen edit stays before appended text after deleting the last character of ${prefix}B`, async () => {
+      const r = await room(order, [prefix + 'B', '', 'D']);
+      try {
+        r.concurrently(
+          () => typeAt(r.alice, 1, 0, 'X'),
+          () => {
+            joinAfter(r.bob, 0);
+            r.sync();
+            caret(r.bob, 0, prefix.length + 1);
+            r.bob.surface!.deleteBackward();
+            r.sync();
+            // A selection from offset zero deletes a whole paragraph. Backspace joins it.
+            caret(r.bob, 1, 0);
+            r.bob.surface!.deleteBackward();
+          }
+        );
+        expect(await converged(r)).toEqual([prefix + 'XD']);
+        expect(lines(await r.late())).toEqual([prefix + 'XD']);
+      } finally {
+        r.close();
+      }
+    });
+
+  test(`${order}: an empty destination keeps offline typing before a later join`, async () => {
+    const r = await room(order, ['A', '', '', 'D']);
+    try {
+      r.concurrently(
+        () => typeAt(r.alice, 2, 0, 'X'),
+        () => {
+          for (let step = 0; step < 2; step++) {
+            caret(r.bob, 2, 0);
+            r.bob.surface!.deleteBackward();
+            r.sync();
+          }
+        }
+      );
+      expect(await converged(r)).toEqual(['A', 'XD']);
+      expect(lines(await r.late())).toEqual(['A', 'XD']);
+      await undoRedo(r, ['A', 'X', 'D'], ['A', 'XD']);
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: a join after deleting a neighboring character keeps unseen typing`, async () => {
+    const r = await room(order, ['P', 'AB', '', 'C']);
+    try {
+      r.concurrently(
+        () => typeAt(r.alice, 2, 0, 'X'),
+        () => {
+          joinAfter(r.bob, 1);
+          r.sync();
+          caret(r.bob, 1, 2);
+          r.bob.surface!.deleteBackward();
+          r.sync();
+          joinAfter(r.bob, 0);
+        }
+      );
+      expect(await converged(r)).toEqual(['PAX', 'C']);
+      expect(lines(await r.late())).toEqual(['PAX', 'C']);
+    } finally {
+      r.close();
+    }
+  });
+}
+
+test('a join after the largest sequence still writes a readable boundary', async () => {
+  const r = await room('Alice first', ['A', '', '', 'D']);
+  try {
+    joinAfter(r.alice, 0);
+    r.sync();
+    const nodes = r.aliceDoc.getMap(PACKAGE_NODES_KEY);
+    nodes.forEach((record) => {
+      if (!(record instanceof Y.Map)) return;
+      const anchor = nodeRecordJoinedAfter(record);
+      if (anchor?.identity)
+        record.set(NODE_JOINED_AFTER_FIELD, `${MAX_JOIN_SEQUENCE}~${anchor.identity}`);
+    });
+    r.sync();
+    joinAfter(r.alice, 0);
+    r.sync();
+    const sequences: (number | undefined)[] = [];
+    nodes.forEach((record) => {
+      if (record instanceof Y.Map && record.has(NODE_JOINED_AFTER_FIELD))
+        sequences.push(nodeRecordJoinedAfter(record)?.sequence);
+    });
+    expect(sequences).toEqual([MAX_JOIN_SEQUENCE, MAX_JOIN_SEQUENCE]);
+  } finally {
+    r.close();
+  }
+});

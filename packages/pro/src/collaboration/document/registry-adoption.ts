@@ -8,6 +8,7 @@ import type { LogicalId } from './identity.ts';
 import {
   bySurvivorEdge,
   childArrayOf,
+  nodeRecordJoinedAfter,
   nodeRecordReplacedBy,
   nodeRecordTombstoned,
 } from './schema.ts';
@@ -26,6 +27,10 @@ export class AdoptionIndex {
   /** Which survivor's source set lists each tombstone. */
   private survivorOf = new Map<LogicalId, LogicalId>();
 
+  // A character can move to another survivor. Keep the joins after it with its identity.
+  private readonly after = new Map<string, Set<LogicalId>>();
+  private readonly anchorOf = new Map<LogicalId, string>();
+
   constructor(
     private readonly nodes: Y.Map<Y.Map<unknown>>,
     private readonly reads: {
@@ -35,12 +40,14 @@ export class AdoptionIndex {
     }
   ) {}
 
-  /** The tombstones that name `survivorId` as their replacement. */
-  sourcesOf(survivorId: LogicalId): ReadonlySet<LogicalId> {
-    return this.sources.get(survivorId) ?? EMPTY;
+  /** The earlier joins at one boundary. Only an empty destination uses the paragraph id. */
+  joinsAt(survivor: LogicalId, identity: string | null): ReadonlySet<LogicalId> {
+    return (identity === null ? this.sources.get(survivor) : this.after.get(identity)) ?? EMPTY;
   }
 
   reset(): void {
+    this.after.clear();
+    this.anchorOf.clear();
     this.adoptees = new Map();
     this.sources = new Map();
     this.survivorOf = new Map();
@@ -49,6 +56,13 @@ export class AdoptionIndex {
   sync(removedId: LogicalId): void {
     // A tombstone lists one survivor, so the reverse index names the one source set holding
     // `removedId`; scanning every survivor made each tombstone event cost every tombstone.
+    const anchor = this.anchorOf.get(removedId);
+    if (anchor !== undefined) {
+      this.anchorOf.delete(removedId);
+      const group = this.after.get(anchor);
+      group?.delete(removedId);
+      if (!group?.size) this.after.delete(anchor);
+    }
     const previous = this.survivorOf.get(removedId);
     if (previous !== undefined) {
       this.survivorOf.delete(removedId);
@@ -69,6 +83,13 @@ export class AdoptionIndex {
       sources.add(removedId);
       this.sources.set(survivor, sources);
       this.survivorOf.set(removedId, survivor);
+      const identity = nodeRecordJoinedAfter(rec)?.identity;
+      if (identity) {
+        const group = this.after.get(identity) ?? new Set<LogicalId>();
+        group.add(removedId);
+        this.after.set(identity, group);
+        this.anchorOf.set(removedId, identity);
+      }
     }
     // An un-tombstoned node keeps its `replacedBy`, and its former survivor has to give the
     // adopted children back, so the survivor recomputes in both branches.

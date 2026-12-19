@@ -420,15 +420,17 @@ Format `docx-collaboration:1.5.6.1` keeps text order when participants split a p
 
 ### Upgrade rooms to format 1.6.7.2
 
-Format `docx-collaboration:1.6.7.2` keeps text that a participant types into an empty paragraph while another participant joins that paragraph into the paragraph before it. The join can delete the paragraph break, or reject a suggested paragraph break (`w:ins` in the paragraph mark properties). The text shows after the last character that the paragraph it joined into showed at the time of the join, on every participant. Text that a later join adds goes after it, and a later join of that paragraph takes the text along. When participants join several such paragraphs one after another, their text shows in the order of the joins. Concurrent joins show the text in one order on every participant. Format `docx-collaboration:1.6.6.2` participants show that text nowhere.
+Format `docx-collaboration:1.6.7.2` preserves concurrent typing when a participant joins one empty paragraph into the preceding paragraph. You can delete the break or reject a suggested paragraph break (`w:ins` in the paragraph mark properties). Format `docx-collaboration:1.6.6.2` hides the concurrent text.
 
-An undo of the join shows the text in its own paragraph again. When a participant edits the joined paragraph before the undo arrives, the text becomes part of that paragraph and stays there. When two participants make the same join and one of them undoes it, the other join keeps the text.
+The text follows the last visible character of the preceding paragraph, even if a later edit moves that character. If the preceding paragraph was empty, the text starts that paragraph. A later join appends its content after the concurrent text. Successive joins at the same character preserve their order. All participants use the same order for simultaneous joins.
 
-This applies when one edit joins one paragraph into the paragraph before it. Text still shows nowhere when one edit joins several paragraphs into one, as a deletion across several paragraphs does. It also shows nowhere when the paragraph holds only an empty run or a bookmark. An upgraded room starts from the export of the earlier room, so the upgrade cannot recover text that the earlier format already lost.
+Undo restores the text to its own paragraph unless someone edited the joined paragraph first. That edit makes the text part of the joined paragraph. When two participants make the same join, undoing one join leaves the other in effect.
 
-The repair version increases to 7, because the two formats show different text for the same shared state. The join writes one optional field, `joinedAfter`, on the paragraph it removes. The shared schema version stays at 6, because no existing field changes meaning. Format `docx-collaboration:1.6.6.2` participants and format `docx-collaboration:1.6.7.2` participants refuse each other's rooms.
+This rule applies to one join per destination in an edit. It excludes whole paragraph deletions, joins across several paragraphs, and paragraphs that contain only empty runs or bookmarks. Deleted characters and long chains of joins can limit recovery of the original position. An upgrade cannot recover text that the earlier room export omitted.
 
-A server with [`collaborationServerExtension`](/docs/2.x/pro/collaboration#run-a-room-server) and room storage upgrades each room when it loads the room, as [Rooms upgrade when the server loads them](#rooms-upgrade-when-the-server-loads-them) describes. For other rooms, export each room with 2.46.0 and [upgrade saved rooms](#upgrade-saved-rooms). Change the browser storage key, and upgrade clients, servers, export workers, and agents together.
+The join writes the optional `joinedAfter` field on the removed paragraph. The shared schema version stays at 6. The repair version increases to 7 because the two formats display different text for the same shared state. Each format refuses rooms from the other format.
+
+A server with [`collaborationServerExtension`](/docs/2.x/pro/collaboration#run-a-room-server) and room storage [upgrades each room on load](#rooms-upgrade-when-the-server-loads-them). For other rooms, export each room with 2.46.0 and [upgrade saved rooms](#upgrade-saved-rooms). Change the browser storage key, and upgrade clients, servers, export workers, and agents together.
 
 ### Replace the experimental text collaboration API
 
