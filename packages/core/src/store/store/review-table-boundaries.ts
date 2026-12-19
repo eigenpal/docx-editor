@@ -370,17 +370,11 @@ export function mergeTableBoundaryEdits(
   return out;
 }
 
-/** One decision a joined decision holds, and where its text starts in the joined preview. */
-export interface JoinedMember {
-  readonly offset: number;
-  readonly item: ReviewRevisionItem;
-}
-
 /** Each joined decision's members, so typing can update one member's text in place. */
-const joinedMembers = new WeakMap<object, readonly JoinedMember[]>();
+const joinedMembers = new WeakMap<object, readonly ReviewRevisionItem[]>();
 
 /** The members of a decision `mergeTableBoundaryEdits` joined, in preview order. */
-export function joinedMembersOf(item: object): readonly JoinedMember[] | undefined {
+export function joinedMembersOf(item: object): readonly ReviewRevisionItem[] | undefined {
   return joinedMembers.get(item);
 }
 
@@ -394,24 +388,18 @@ export function carryJoinedMembers<T extends object>(from: object, copy: T): T {
 /** Record a joined decision's members on a new copy of it. Answers the copy. */
 export function registerJoinedMembers<T extends object>(
   item: T,
-  members: readonly JoinedMember[]
+  members: readonly ReviewRevisionItem[]
 ): T {
   joinedMembers.set(item, members);
   return item;
 }
 
 /**
- * The preview of joined decisions in preview order, and where each one's text starts. The
- * table's text is its rows' paragraphs. A row end is a break, so a line separates it from the
- * text after the table, as a paragraph mark separates two paragraphs. Typing that changes a
- * member's text builds the preview again here (`review-text-change.ts`).
+ * Rebuild the joined preview. A row end separates the table from adjacent text,
+ * as a paragraph mark separates two paragraphs. A member can already end in a break.
  */
-export function joinedText(ordered: readonly ReviewRevisionItem[]): {
-  readonly text: string;
-  readonly layout: JoinedMember[];
-} {
+export function joinedText(ordered: readonly ReviewRevisionItem[]): string {
   let text = '';
-  const layout: JoinedMember[] = [];
   for (const [index, item] of ordered.entries()) {
     const previous = ordered[index - 1];
     if (
@@ -421,19 +409,18 @@ export function joinedText(ordered: readonly ReviewRevisionItem[]): {
       (previous.revisionKind === 'structural' || item.revisionKind === 'structural')
     )
       text += '\n';
-    layout.push({ offset: text.length, item });
     text += item.text;
   }
-  return { text, layout };
+  return text;
 }
 
 /**
  * A local read can refresh one member beside a table, including a paragraph between
  * two tables. A row marker anchored to a cell paragraph belongs to the row instead.
  */
-function paragraphMember(members: readonly JoinedMember[], paragraphId: string): number {
+function paragraphMember(members: readonly ReviewRevisionItem[], paragraphId: string): number {
   return members.findIndex(
-    ({ item }) =>
+    (item) =>
       !holdsStructuralChange(item) &&
       item.ranges.length > 0 &&
       item.ranges.every(
@@ -448,22 +435,21 @@ function paragraphMember(members: readonly JoinedMember[], paragraphId: string):
  * w:ins or w:del (CT_RunTrackChange, §§17.13.5.18, 17.13.5.14). A text edit changes
  * no neighboring row. Verify each edge the full grouping used for this paragraph.
  */
-export function ownsTableBoundary(
+export function tableEdgesOf(
   item: ReviewRevisionItem,
-  paragraph: OoxmlNode,
-  followsTable: boolean
-): boolean {
+  paragraph: OoxmlNode
+): { leading: boolean; mark: boolean } | null {
   const members = joinedMembersOf(item);
-  if (!members) return false;
+  if (!members) return null;
   const index = paragraphMember(members, paragraph.id);
-  const after = index > 0;
-  if (index < 0 || after !== followsTable) return false;
-  const sites = revisionSiteNodeIdsOf(members[index]!.item);
+  if (index < 0) return null;
+  const leading = index > 0;
+  const mark = index < members.length - 1;
+  const sites = revisionSiteNodeIdsOf(members[index]!);
   const owns = (node: OoxmlNode | undefined) => !!node && sites.includes(node.id);
-  return (
-    (!followsTable || owns(leadingRevision(paragraph))) &&
-    (index === members.length - 1 || owns(paragraphMarkMarker(paragraph)))
-  );
+  if (leading && !owns(leadingRevision(paragraph))) return null;
+  if (mark && !owns(paragraphMarkMarker(paragraph))) return null;
+  return { leading, mark };
 }
 
 /**
@@ -480,7 +466,7 @@ export function patchTableMember(
   if (!members) return null;
   const index = paragraphMember(members, paragraphId);
   if (index < 0) return null;
-  const old = members[index]!.item;
+  const old = members[index]!;
   let member: ReviewRevisionItem | undefined;
   let ordered: ReviewRevisionItem | undefined;
   for (const candidate of local) {
@@ -517,12 +503,12 @@ export function patchTableMember(
     range.start.paragraphId === paragraphId ? localRanges[at++]! : range
   );
   if (at !== localRanges.length) return null;
-  const parts = members.map(({ item }) => item);
+  const parts = [...members];
   parts[index] = ordered;
-  const { text, layout } = joinedText(parts);
+  const text = joinedText(parts);
   const group = registerJoinedMembers(
     registerRevisionSiteNodeIds({ ...item, ranges, text }, revisionSiteNodeIdsOf(item)),
-    layout
+    parts
   );
   return { member, group };
 }
@@ -538,7 +524,7 @@ function joinedDecision(
   const content = ordered.find(
     (item) => item.revisionKind === 'insert' || item.revisionKind === 'delete'
   );
-  const { text, layout } = joinedText(ordered);
+  const text = joinedText(ordered);
   const structuralChanges = [...new Set(ordered.flatMap((item) => item.structuralChanges ?? []))];
   const ranges = ordered
     .flatMap((item) => item.ranges)
@@ -566,5 +552,5 @@ function joinedDecision(
     },
     ordered.flatMap((item) => revisionSiteNodeIdsOf(item))
   );
-  return registerJoinedMembers(joined, layout);
+  return registerJoinedMembers(joined, ordered);
 }

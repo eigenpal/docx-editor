@@ -70,9 +70,7 @@ export function proposalRevisionError(
   // A joined decision (`review-table-boundaries.ts`) keeps each member's own rule: a paragraph
   // mark stays a mark (w:rPr/w:ins or w:del, ECMA-376 Part 1 §§17.13.5.20, 17.13.5.15) and
   // table rows stay rows (w:trPr, §§17.13.5.17, 17.13.5.12).
-  const items = revisionItemsOf(story.part).flatMap(
-    (item) => joinedMembersOf(item)?.map((member) => member.item) ?? [item]
-  );
+  const items = revisionItemsOf(story.part).flatMap((item) => joinedMembersOf(item) ?? [item]);
   const ancestors = new Set<string>();
   if (items.some((item) => item.revisionKind === 'structural')) {
     for (

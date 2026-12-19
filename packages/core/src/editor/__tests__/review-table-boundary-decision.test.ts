@@ -116,6 +116,36 @@ const revisionShape = (of: DocxEditorInstance) =>
     item.ranges.map(({ start, end }) => [start.offset, end.offset]),
   ]);
 
+/** Each key keeps the same table decisions. The saved queue must confirm the live preview. */
+async function editBesideTable(
+  editor: DocxEditorInstance,
+  paragraphId: string,
+  end: number,
+  action: 'type' | 'delete',
+  unchanged = false
+) {
+  const tableItems = () => revisions(editor).filter((item) => item.structuralChanges);
+  const initial = tableItems();
+  const ids = initial.map((item) => item.id);
+  const point = (offset: number) => ({ paragraphId, offset });
+  const surface = editor.surface!;
+  surface.setSelection({ anchor: point(end), head: point(end) });
+  fullReads = 0;
+  for (const [i, text] of [...'xyzabc'].entries()) {
+    if (action === 'delete')
+      surface.setSelection({ anchor: point(end - i - 1), head: point(end - i) });
+    expect(
+      editor.exec(action === 'delete' ? { type: 'deleteText' } : { type: 'insertText', text }).ok
+    ).toBe(true);
+    const current = tableItems();
+    if (unchanged) expect(current).toEqual(initial);
+    else expect(current.map((item) => item.id)).toEqual(ids);
+  }
+  expect(fullReads).toBe(0);
+  const reopened = mount(new Uint8Array(await editor.save()));
+  expect(revisionShape(editor)).toEqual(revisionShape(reopened));
+}
+
 function keys(editor: DocxEditorInstance): string[] {
   return editor
     .getReviewItems({ placement: false })
@@ -804,11 +834,51 @@ describe('around a pasted table', () => {
       expect(shape(editor)).toEqual(shape(reopened));
     });
 
+  // Two independent decisions can share the same paragraph. One owns its first
+  // w:ins and the other owns the last w:ins and paragraph mark (§§17.13.5.18, 17.13.5.20).
+  for (const withPicture of [false, true])
+    for (const action of ['delete', 'type'] as const)
+      test(`suggest ${action} between separate pasted tables (picture ${withPicture}) without a full review read`, async () => {
+        const editor = mount(
+          docx([], {
+            bare: true,
+            paragraphs:
+              '<w:p>' +
+              textRun('Original') +
+              (withPicture ? run(picture) : '') +
+              textRun('Remaining') +
+              '</w:p><w:p/>',
+          })
+        );
+        const surface = editor.surface!;
+        expect(editor.setEditingMode('suggesting').ok).toBe(true);
+        const select = (from: number, to = from) => {
+          const paragraphId = surface.session.paragraphIds().at(-2)!;
+          surface.setSelection({
+            anchor: { paragraphId, offset: from },
+            head: { paragraphId, offset: to },
+          });
+        };
+        select(0);
+        const paste = (html: string) =>
+          expect(editor.exec({ type: 'paste', html, text: 'fallback' }).ok).toBe(true);
+        paste(`${TABLE_HTML}<p>FirstSentence</p>`);
+        select('FirstSentenceOriginalRemaining'.length + Number(withPicture));
+        paste(`<p>LastSentence</p>${TABLE_HTML}`);
+        const both = revisions(editor);
+        expect(both.map((item) => item.text)).toEqual([
+          'Cell\nFirstSentence',
+          'LastSentence\nCell',
+        ]);
+        const paragraphId = both[0]!.ranges.at(-1)!.end.paragraphId;
+        await editBesideTable(editor, paragraphId, 'FirstSentenceOrigina'.length, action);
+      });
+
   // The paragraph before the table owns an inserted mark (w:ins, CT_TrackChange,
   // ECMA-376 Part 1 §17.13.5.20). Its offsets can change while the sites stay together.
   for (const withPicture of [false, true])
     for (const inside of [false, true])
-      for (const action of ['delete', 'type'])
+      for (const action of ['delete', 'type'] as const)
         test(`suggest ${action} in ${inside ? 'pasted' : 'original'} text before a table (picture ${withPicture}) without reading the full queue`, async () => {
           const editor = mount(
             docx([], {
@@ -832,21 +902,7 @@ describe('around a pasted table', () => {
           const joined = revisions(editor)[0]!;
           expect(joined.text).toBe('StartWithMore\nCell');
           const end = start + (inside ? 8 : -1);
-          select(end);
-          fullReads = 0;
-          for (const [i, text] of [...'xyzabc'].entries()) {
-            if (action === 'delete') select(end - i - 1, end - i);
-            expect(
-              editor.exec(
-                action === 'delete' ? { type: 'deleteText' } : { type: 'insertText', text }
-              ).ok
-            ).toBe(true);
-            expect(revisions(editor).some((item) => item.id === joined.id)).toBe(true);
-          }
-          const reads = fullReads;
-          const reopened = mount(new Uint8Array(await editor.save()));
-          expect(revisionShape(editor)).toEqual(revisionShape(reopened));
-          expect(reads).toBe(0);
+          await editBesideTable(editor, paragraphId, end, action);
         });
 
   // The leading w:ins stays with the row when a new w:del or w:ins changes later text
@@ -858,7 +914,7 @@ describe('around a pasted table', () => {
     ['inside adjacent', true, 'Extra'],
   ] as const)
     for (const withPicture of [false, true])
-      for (const action of ['delete', 'type'])
+      for (const action of ['delete', 'type'] as const)
         test(`suggest ${action} ${location} joined text (picture ${withPicture}) without reading the full queue`, async () => {
           const editor = mount(
             docx([], {
@@ -876,29 +932,8 @@ describe('around a pasted table', () => {
           expect(editor.setEditingMode('suggesting').ok).toBe(true);
           const paragraphId = surface.session.paragraphIds()[2]!;
           const end = inside ? 8 : 'StartWithMoreRemaining'.length + Number(withPicture);
-          const select = (from: number, to = from) =>
-            surface.setSelection({
-              anchor: { paragraphId, offset: from },
-              head: { paragraphId, offset: to },
-            });
-          select(end);
-          const joined = revisions(editor)[0]!;
-          expect(joined.text).toBe('Cell\nStartWithMore' + extra);
-          fullReads = 0;
-          for (const [i, text] of [...'xyzabc'].entries()) {
-            if (action === 'delete') select(end - i - 1, end - i);
-            expect(
-              editor.exec(
-                action === 'delete' ? { type: 'deleteText' } : { type: 'insertText', text }
-              ).ok
-            ).toBe(true);
-            const current = revisions(editor)[0]!;
-            if (inside) expect(current.id).toBe(joined.id);
-            else expect(current).toEqual(joined);
-          }
-          expect(fullReads).toBe(0);
-          const reopened = mount(new Uint8Array(await editor.save()));
-          expect(revisionShape(editor)).toEqual(revisionShape(reopened));
+          expect(revisions(editor)[0]!.text).toBe('Cell\nStartWithMore' + extra);
+          await editBesideTable(editor, paragraphId, end, action, !inside);
         });
 
   test('a reply to a table-first paste answers that item', () => {

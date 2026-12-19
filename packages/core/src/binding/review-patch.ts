@@ -24,7 +24,7 @@ import { paragraphNestsParagraphs } from '../store/store/review-paragraph-order.
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
 import {
   joinsTable,
-  ownsTableBoundary,
+  tableEdgesOf,
   patchTableMember,
 } from '../store/store/review-table-boundaries.ts';
 import {
@@ -296,7 +296,7 @@ function absorbedIntoGroups(
   for (const item of cached) {
     if (item.kind === 'revision' && revisionAnchoredOutsideParagraph(item, dirtyParagraphId)) {
       const patch = patchTableMember(item, localRevisions, dirtyParagraphId, paragraphOrder);
-      if (!patch) return null;
+      if (!patch || absorbed.has(patch.member)) return null;
       absorbed.add(patch.member);
       groups.set(item, patch.group);
       continue;
@@ -633,7 +633,10 @@ export function localReviewPatchParagraphId(
   // connecting site here and the complete local member in absorbedIntoGroups.
   const followsTable = followsTrackedTable(part, paragraphId);
   if (!followsTable && followsTrackedMark(part, paragraphId)) return null;
-  let joined = false;
+  // Two independent decisions can meet here. The preceding table can own the
+  // leading revision while the next table owns a different revision at the mark.
+  let leadingOwned = false;
+  let markOwned = false;
   for (const item of items) {
     if (item.kind === 'comment') {
       // Typing moves a comment's ends within the paragraph; the patch reads them again from
@@ -650,13 +653,11 @@ export function localReviewPatchParagraphId(
     // A row marker itself is outside the paragraph walk. Only the table's existing
     // text member can be refreshed here, when all of its boundaries still hold.
     if (revisionAnchoredOutsideParagraph(item, paragraphId)) {
-      if (
-        change.impact !== 'text-local' ||
-        joined ||
-        !ownsTableBoundary(item, paragraph, followsTable)
-      )
-        return null;
-      joined = true;
+      if (change.impact !== 'text-local') return null;
+      const edges = tableEdgesOf(item, paragraph);
+      if (!edges || (edges.leading && leadingOwned) || (edges.mark && markOwned)) return null;
+      leadingOwned ||= edges.leading;
+      markOwned ||= edges.mark;
       continue;
     }
     if (
@@ -665,5 +666,5 @@ export function localReviewPatchParagraphId(
     )
       return null;
   }
-  return followsTable && !joined ? null : paragraphId;
+  return leadingOwned === followsTable ? paragraphId : null;
 }

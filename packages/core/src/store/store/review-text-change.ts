@@ -295,15 +295,15 @@ export function repositionTextReviews(
       if (item.readOnly) return null;
       const moved: ReviewRevisionItem[] = [];
       for (const member of members) {
-        const next = update(member.item, true);
+        const next = update(member, true);
         if (!next) return null;
         moved.push(next);
       }
       // A member's text can gain or lose its last line break, which decides the separator.
-      const { text, layout } = joinedText(moved);
+      const text = joinedText(moved);
       return registerJoinedMembers(
         registerRevisionSiteNodeIds({ ...item, ranges, text }, sites),
-        layout
+        moved
       );
     }
     // A decision that holds a table's rows with other edits, but no member list, is read again.
