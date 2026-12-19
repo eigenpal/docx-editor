@@ -1768,7 +1768,8 @@ function* layoutBlocksPass(
           : { lineCounter, breakKeys: keyBase + collectingCellBreakKeys.keys().length },
     };
     const steps = paginateTableInFlowSteps(table, flow);
-    const result = yield* withTablePageProgress(steps, session && !positioned ? pages : undefined);
+    const live = session && !positioned ? pages : undefined;
+    const result = yield* withTablePageProgress(steps, live, table, options);
     cursorY = result.outOfFlow ? savedCursorY : (carry.close() ?? flow.cursorY);
     return result;
   }

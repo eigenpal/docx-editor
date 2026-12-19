@@ -270,14 +270,14 @@ function* settleExclusionLayout(
   if (
     (!options.inlineDrawingLayout || knownDrawingFreeBlocks(bodies)) &&
     !frameWrap.hasParagraphFrames(bodies, options.styleCascade) &&
-    !tableWrap.hasFloatingTables(
+    !(yield* tableWrap.hasFloatingTablesSteps(
       bodies,
       contentWidthForReflow,
       options.styleCascade,
       options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE,
       options.revisionAuthorFilter,
       options.compatibilityMode
-    )
+    ))
   )
     return null;
   const exclusionColumnLayout = exclusionColumnLayoutOf(columns, contentWidthForReflow);
