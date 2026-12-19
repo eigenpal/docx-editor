@@ -85,10 +85,6 @@ async function formatRoom1551(): Promise<{ state: Uint8Array; exported: Uint8Arr
 const paragraphs = (docx: Uint8Array) => collectKind(loadPackage(docx), 'paragraph').map(nodeText);
 
 describe('upgrade rooms to format 1.6.6.2', () => {
-  test('the current format is 1.6.6.2', () => {
-    expect(COLLABORATION_FORMAT_VERSION).toBe('docx-collaboration:1.6.6.2');
-  });
-
   test('this build refuses a room of the unreleased format 1.6.6.1', async () => {
     const { state } = await formatRoom1551();
     const room = new Y.Doc();

@@ -1,0 +1,18 @@
+{
+  "impact": "migration-required",
+  "fields": [
+    "repairVersion"
+  ],
+  "before": "A join moved no characters from an empty paragraph. Concurrent typing in that paragraph stayed in the shared state but disappeared from every view and export.",
+  "after": "A deletion or tracked rejection can join one empty paragraph into its predecessor. The removed paragraph names the survivor. The joinedAfter field records the character at the boundary and a sequence. An empty survivor uses the sequence alone. Successive joins share the boundary when only part of an earlier joined paragraph has arrived. Typing on either side of the empty paragraph break keeps its order before text from a later join. Adding a paragraph at the end leaves the earlier boundaries together. Later arrivals follow the preceding text, including copies made by intervening edits. Cell replacement and clearing do not preserve text from the removed paragraphs. A later join can carry this boundary even after an edit to the moved text. A sequence follows its character across moves and saturates at 1000000. Ties use the replacement write order. Empty destinations can join again, with outer joins ordered first. Undo restores the original position unless an edit already adopted the text. An identical concurrent join survives undo of its peer. Whole paragraph deletions, multi-paragraph joins, and paragraphs containing only empty runs or bookmarks remain outside this rule. Ordinary joins between populated paragraphs can still reorder simultaneous typing.",
+  "reason": "Readers disagree on visible and exported content for the same shared state. Format 1.6.6.2 hides the text, so a writer change alone cannot make mixed rooms safe. Format 1.6.7.2 raises repairVersion to 7. The optional key changes no existing field, so sharedSchemaVersion stays at 6. An undo removes the boundary with the join. Readers validate length, sequence, and safe integer identities. They ignore malformed values and stop on cycles or after 64 joins. Changes to the boundary or its dependencies refresh affected views.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-empty-paragraph-join.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-join-delayed-edits.test.ts",
+    "packages/pro/src/collaboration/__tests__/joined-after-field.test.ts",
+    "packages/pro/src/collaboration/__tests__/format-1672-migration.test.ts",
+    "packages/pro/src/collaboration/__tests__/read-collaboration-document.test.ts"
+  ],
+  "changeset": "empty-paragraph-join-follows",
+  "migration": "upgrade-rooms-to-format-1672"
+}

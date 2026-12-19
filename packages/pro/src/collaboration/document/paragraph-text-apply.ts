@@ -395,6 +395,12 @@ function adoptFollowingText(
   // Written where the view shows it, so the write that follows reads the paragraph in the
   // order the editor showed it.
   const placement = placeFollowingText(shown);
+  // Only a displaced suffix moves inside this text. A second copy would hide
+  // behind its earlier occurrence. Remove those old items after all placements.
+  const displaced = itemIdsAt(
+    text,
+    shown.incoming.flatMap((f) => (f.displaced ? f.positions : []))
+  );
   const orderOf = new Map(shown.incoming.map((following, order) => [following, order]));
   interface Placed {
     readonly following: FollowingText;
@@ -626,6 +632,7 @@ function adoptFollowingText(
   for (const following of unplaced) {
     adoptInside(following, adoptPiece(following, text.length));
   }
+  deleteItemIds(text, displaced);
   for (const source of changedSources) registry.inline.follow.invalidate(source);
   registry.inline.follow.invalidate(paragraphId);
   registry.inline.noteDrift();

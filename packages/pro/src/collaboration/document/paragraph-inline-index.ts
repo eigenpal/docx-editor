@@ -15,13 +15,21 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * that another peer's split moved to a new paragraph. The ID shows bare in the first holder
  * by ID and tagged in the others, so every replica shows the same unique IDs.
  */
+import type { JoinBoundaries } from './join-sequences.ts';
 import { rejectDangerousKey } from './limits.ts';
 import { fieldOf, holderItem, structAt } from './yjs-items.ts';
 import * as Y from 'yjs';
 import { asLogicalId, parseClientClock, type LogicalId } from './identity.ts';
 import { keyId } from './registry-node-reads.ts';
-import { isNodeMap } from './schema.ts';
+import {
+  isNodeMap,
+  nodeRecordJoinedAfter,
+  nodeRecordReplacedBy,
+  nodeRecordTombstoned,
+  joinRankOf,
+} from './schema.ts';
 import { relocatedMarkerLineage } from './relocated-markers.ts';
+import { joinAnchors } from './paragraph-text-identity.ts';
 import { undoneIntoOf } from './undo-unlisted-text.ts';
 import type { DocumentLimits } from './limits.ts';
 import { decodeAttributes, INLINE_FIELD } from './paragraph-text.ts';
@@ -32,7 +40,7 @@ export interface ParagraphView {
   /** The ID a shell shows here. */
   shownId(id: string): string;
   /** Which characters of the paragraph's text show, and what text of others shows here. */
-  shown(text: Y.Text): ShownText;
+  shown(text: Y.Text, observed?: Map<string | null, string>): ShownText;
   /** Another paragraph's shared text, for text that follows a move into this one. */
   textOf(paragraphId: LogicalId): Y.Text | null;
   /** Note that the view shows something the paragraph's text does not say. */
@@ -184,7 +192,8 @@ export class InlineIndex {
     /** Hears each paragraph whose text or marks changed, before the index is first built too. */
     private readonly textChanged: (paragraphId: LogicalId) => void = () => {},
     /** Whether a paragraph is out of the document (`isOutOfDocument`). */
-    isGone: (paragraphId: LogicalId) => boolean = isDeleted
+    isGone: (paragraphId: LogicalId) => boolean = isDeleted,
+    boundariesOf: (id: LogicalId) => JoinBoundaries | undefined = () => undefined
   ) {
     this.follow = new TextFollow(
       (id) => this.textOf(id),
@@ -192,8 +201,23 @@ export class InlineIndex {
       order,
       (paragraphs) => this.noteOthers(paragraphs),
       (identity) => this.paragraphHolding(identity),
-      (paragraphId) => undoneIntoOf(this.nodes.get(paragraphId)),
-      isGone
+      (paragraphId) => {
+        const record = this.nodes.get(paragraphId);
+        if (!nodeRecordTombstoned(record)) return undoneIntoOf(record);
+        // Only a join names a survivor (`tombstoneRemoved` in journal.ts). A deletion has none.
+        const paragraph = nodeRecordReplacedBy(record);
+        const text = paragraph && this.textOf(paragraph);
+        if (!paragraph || !text) return null;
+        const joined = nodeRecordJoinedAfter(record);
+        return {
+          paragraph,
+          atStart: joined?.identity === null,
+          ...(joined?.identity ? { anchors: joinAnchors(text, joined.identity) } : {}),
+          joinRank: joinRankOf(record, joined?.sequence ?? 0),
+        };
+      },
+      isGone,
+      boundariesOf
     );
   }
 
@@ -302,7 +326,7 @@ export class InlineIndex {
         const holders = this.holders.get(id);
         return !holders || holders.size < 2 || firstHolder(holders) === paragraphId;
       },
-      shown: (text) => this.follow.shown(paragraphId, text),
+      shown: (text, observed) => this.follow.shown(paragraphId, text, observed),
       textOf: (id) => this.textOf(id),
       lineageOf: (id) => relocatedMarkerLineage(this.nodes.get(id)),
       listed: (id) => !this.isDeleted(asLogicalId(id)),
@@ -432,6 +456,12 @@ export class InlineIndex {
   private noteOthers(others: ReadonlySet<LogicalId>): void {
     for (const other of others) this.affected.add(other);
     if (others.size > 0) this.noteDrift();
+  }
+
+  /** A join boundary appeared or disappeared without a text edit. */
+  boundariesChanged(id: LogicalId): void {
+    if (!this.built) return;
+    this.affected.add(id);
   }
 
   /** Document order changed; paragraphs whose shown copies depend on it read again. */

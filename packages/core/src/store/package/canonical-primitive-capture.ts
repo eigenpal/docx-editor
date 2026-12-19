@@ -51,6 +51,8 @@ interface CaptureFrame {
   suppressDepth: number;
   /** What the transaction knows of its paragraph splits (`split-cut-tracker.ts`), if any. */
   splitCuts: SplitCutSource | null;
+  /** Paragraphs this transaction joined into another, by removed id: the survivor's id. */
+  joins?: Map<string, string>;
   /** Nodes an earlier edit of this transaction removed, by id (`reassigned-node-ids.ts`). */
   retired: Map<string, RetiredNode> | null;
 }
@@ -186,6 +188,16 @@ export function splitCutSlot<T extends SplitCutSource>(create: () => T): T | nul
   if (!frame || !frame.observed || frame.suppressDepth !== 0) return null;
   frame.splitCuts ??= create();
   return frame.splitCuts as T;
+}
+
+/**
+ * Note that this observed transaction removed paragraph `from` by joining it into `into`. A
+ * collaborating replica reads it for an empty paragraph, whose join moves no content that could
+ * name the survivor: text a peer types there at the same time then shows at the survivor's end.
+ */
+export function noteParagraphJoin(from: string, into: string): void {
+  const frame = topFrame();
+  if (frame?.observed && !frame.suppressDepth) (frame.joins ??= new Map()).set(from, into);
 }
 
 /** Length of the current observed frame's effect list. Used to drop a capture that then failed. */
@@ -343,7 +355,8 @@ export function runObservedStoreTransaction<T>(
         frame.splitCuts?.cuts() ?? [],
         cutLinksOf(frame),
         frame.clipboardMove,
-        newComment
+        newComment,
+        frame.joins
       );
     }
     completed = true;

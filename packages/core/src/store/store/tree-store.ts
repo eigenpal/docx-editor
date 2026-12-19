@@ -13,16 +13,14 @@ export type { TransactOptions, TreeDocumentStoreOptions } from './tree-store-opt
 import { textFormFieldForEdit } from './text-form-fields.ts';
 import { applyProtectedTextFormEdit } from './tree-op-field-results.ts';
 // Tree-backed document store with intent-scoped semantic history (tasks 5.2, 5.4-5.6).
-//
-// One transaction = one atomic publication = one history entry. `apply` stages ops against
-// a working part; nothing is visible until `transact` returns, so a rejected op mid-batch
-// leaves revision, tree, indexes and subscribers exactly as they were.
-//
+// One transaction publishes once and creates one history entry. A failed operation
+// leaves the published tree, its indexes, and subscribers unchanged.
 // A command or composition groups the ops for one user gesture.
 // Entries retain package snapshots and share unchanged tree nodes. History restores the
 // package reference and transfers its node index instead of rebuilding complete lookup maps.
 
 import { runWithTransactionActor } from '../package/actor-scoped-ids.ts';
+import { captureJoin } from './paragraph-join-intent.ts';
 import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import {
   createStagedPackageWriter,
@@ -659,7 +657,10 @@ export class TreeDocumentStore {
       for (const key of result.effect.dependencyKeys) dependencyKeys.add(key);
       if (result.effect.split) splitJoin.push({ split: result.effect.split });
       for (const split of result.effect.splits ?? []) splitJoin.push({ split });
-      if (result.effect.join) splitJoin.push({ join: result.effect.join });
+      if (result.effect.join) {
+        captureJoin(op, result.effect.join);
+        splitJoin.push({ join: result.effect.join });
+      }
       if (IMPACT_RANK[result.effect.impact] > IMPACT_RANK[impact]) impact = result.effect.impact;
       if (result.effect.caret) {
         const at = result.effect.caret.offset ?? 0;

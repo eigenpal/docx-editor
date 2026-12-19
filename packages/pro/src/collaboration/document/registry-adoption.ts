@@ -3,6 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import { JoinSequences, type JoinBoundaries } from './join-sequences.ts';
 import type * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
 import {
@@ -25,48 +26,64 @@ export class AdoptionIndex {
   /** Which survivor's source set lists each tombstone. */
   private survivorOf = new Map<LogicalId, LogicalId>();
 
+  private readonly joins = new JoinSequences();
+
   constructor(
     private readonly nodes: Y.Map<Y.Map<unknown>>,
     private readonly reads: {
       readonly kindOf: (id: LogicalId) => string | null;
       readonly isTombstoned: (id: LogicalId) => boolean;
+      readonly boundariesChanged?: (id: LogicalId) => void;
       readonly listersOf: (id: LogicalId) => Iterable<LogicalId>;
     }
   ) {}
 
+  /** Read one boundary without visiting the other joins into this paragraph. */
+  lastSequence(survivor: LogicalId, identity: string | null): number {
+    return this.joins.last(survivor, identity);
+  }
+
+  boundariesOf(id: LogicalId): JoinBoundaries | undefined {
+    return this.joins.boundariesOf(id);
+  }
+
   reset(): void {
+    this.joins.clear();
     this.adoptees = new Map();
     this.sources = new Map();
     this.survivorOf = new Map();
   }
 
   sync(removedId: LogicalId): void {
-    // A tombstone lists one survivor, so the reverse index names the one source set holding
-    // `removedId`; scanning every survivor made each tombstone event cost every tombstone.
     const previous = this.survivorOf.get(removedId);
-    if (previous !== undefined) {
-      this.survivorOf.delete(removedId);
-      const sources = this.sources.get(previous);
-      if (sources) {
-        sources.delete(removedId);
-        if (sources.size === 0) this.sources.delete(previous);
-      }
-    }
     const rec = this.nodes.get(removedId);
-    const survivor = nodeRecordReplacedBy(rec);
-    // Undoing a join removes `replacedBy` too, so the former survivor must give the
-    // adopted children back here; returning first left them shown in both paragraphs.
-    if (previous !== undefined && previous !== survivor) this.recompute(previous);
-    if (survivor === null) return;
-    if (nodeRecordTombstoned(rec)) {
-      const sources = this.sources.get(survivor) ?? new Set<LogicalId>();
-      sources.add(removedId);
-      this.sources.set(survivor, sources);
-      this.survivorOf.set(removedId, survivor);
-    }
-    // An un-tombstoned node keeps its `replacedBy`, and its former survivor has to give the
-    // adopted children back, so the survivor recomputes in both branches.
-    this.recompute(survivor);
+    const survivor = nodeRecordTombstoned(rec) ? nodeRecordReplacedBy(rec) : null;
+    this.joins.sync(removedId, survivor, rec, this.reads.boundariesChanged);
+
+    // Keep every reverse edge, including empty paragraphs that may receive children
+    // later. Only sources with listed or inherited children need structural adoption.
+    const contributed = previous !== undefined && this.removeSource(previous, removedId);
+    if (survivor) this.survivorOf.set(removedId, survivor);
+    else this.survivorOf.delete(removedId);
+    const contributes = survivor && this.addSource(survivor, removedId, rec);
+    if (contributed && previous !== survivor) this.recompute(previous);
+    if (survivor && (contributes || (contributed && previous === survivor)))
+      this.recompute(survivor);
+  }
+
+  private removeSource(survivor: LogicalId, source: LogicalId): boolean {
+    const sources = this.sources.get(survivor);
+    if (!sources?.delete(source)) return false;
+    if (!sources.size) this.sources.delete(survivor);
+    return true;
+  }
+
+  private addSource(survivor: LogicalId, source: LogicalId, record: unknown): boolean {
+    if (!childArrayOf(record)?.length && !this.adoptees.has(source)) return false;
+    const sources = this.sources.get(survivor) ?? new Set<LogicalId>();
+    sources.add(source);
+    this.sources.set(survivor, sources);
+    return true;
   }
 
   /**
@@ -97,7 +114,12 @@ export class AdoptionIndex {
       visiting.add(current);
       this.recomputeOne(current);
       // A survivor that is a tombstone itself passes what it adopts on to its own survivor.
-      current = this.survivorOf.get(current);
+      const next: LogicalId | undefined = this.survivorOf.get(current);
+      if (next !== undefined) {
+        this.removeSource(next, current);
+        this.addSource(next, current, this.nodes.get(current));
+      }
+      current = next;
     }
   }
 

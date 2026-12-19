@@ -293,6 +293,9 @@ export function noteRestoredText(node: OoxmlElement): void;
 export function orderMergedParagraphProperties<T>(children: readonly T[], wmlNameOf: (child: T) => string | undefined): readonly T[];
 
 // @internal
+export function paragraphJoinsOfJournal(journal: CanonicalPrimitiveJournal): ReadonlyMap<string, string> | undefined;
+
+// @internal
 export function registerUndoHistoryPosition(owner: object, position: UndoHistoryPosition): void;
 
 // @public (undocumented)

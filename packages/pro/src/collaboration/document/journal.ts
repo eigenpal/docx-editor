@@ -33,6 +33,7 @@ import {
   rememberCut,
 } from './paragraph-text-cut-moves.ts';
 import type { SplitCut } from './paragraph-text-split-diff.ts';
+import { emptyJoinAnchor, hasEmptyJoinBoundary, moveJoinBoundaries } from './empty-join-anchor.ts';
 import type { LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect, type SharedNodeDescriptor } from './shared-effect.ts';
 import {
@@ -50,6 +51,7 @@ import {
   JOURNAL_ORIGIN,
   listingArriving,
   mapFieldArriving,
+  NODE_JOINED_AFTER_FIELD,
 } from './schema.ts';
 import { INLINE_FIELD } from './paragraph-text.ts';
 import { SharedTextValueRefused } from './paragraph-text-codec.ts';
@@ -584,7 +586,8 @@ export function applyPrimitiveJournal(
   /** Where the edit split paragraphs, as the store recorded it (`splitCutsOfJournal`). */
   cuts: readonly SplitCut[] = [],
   /** The cut, or the paste of it, the edit is (`clipboardMoveOfJournal`). */
-  move?: SharedClipboardMove
+  move?: SharedClipboardMove,
+  joins?: ReadonlyMap<LogicalId, LogicalId>
 ): ApplyJournalResult {
   if (typed) {
     let written = false;
@@ -652,7 +655,7 @@ export function applyPrimitiveJournal(
     return { ok: false, code: error.code, detail: error.detail };
   }
   try {
-    applyPlannedJournal(registry, effects, planned, plan, tokens, cuts, move);
+    applyPlannedJournal(registry, effects, planned, plan, tokens, cuts, move, joins);
   } finally {
     endSplitPointEdit();
   }
@@ -666,7 +669,8 @@ function applyPlannedJournal(
   plan: InlinePlan | null | undefined,
   tokens: ReadonlyMap<LogicalId, Token[]>,
   cuts: readonly SplitCut[],
-  move: SharedClipboardMove | undefined
+  move: SharedClipboardMove | undefined,
+  joins?: ReadonlyMap<LogicalId, LogicalId>
 ): void {
   // A cut is read before it writes: the paste of it pairs with what it removed.
   const cutSource =
@@ -681,6 +685,7 @@ function applyPlannedJournal(
     // transaction: shared state takes the edit now and the events arrive later, so anything
     // reading a derived index in between has to know it is looking at the older tree.
     registry.noteWrite();
+    const movedBoundaries = moveJoinBoundaries(registry, cuts, joins);
     const formerChildren = captureChildLists(registry, planned.removed);
     const unaliased: { removedId: LogicalId; runs: LogicalId[] }[] = [];
     const insertedRuns: LogicalId[] = [];
@@ -722,7 +727,7 @@ function applyPlannedJournal(
         tail
       );
     });
-    tombstoneRemoved(registry, effects, planned, formerChildren);
+    tombstoneRemoved(registry, effects, planned, formerChildren, joins, movedBoundaries);
     const removed = deleteCopiesOfRemoved(registry, planned.removed);
     const nested = textOfRemovedContainers(registry, planned, formerChildren);
     const written: InlineWritten = plan
@@ -811,25 +816,52 @@ function tombstoneRemoved(
   registry: DocumentRegistry,
   effects: readonly SharedEffect[],
   planned: JournalPlan,
-  formerChildren: ReadonlyMap<LogicalId, readonly LogicalId[]>
+  formerChildren: ReadonlyMap<LogicalId, readonly LogicalId[]>,
+  joins?: ReadonlyMap<LogicalId, LogicalId>,
+  movedBoundaries?: ReadonlyMap<string, number>
 ): void {
   if (planned.removed.length === 0) return;
   // Read once. `partEntries` walks the whole part directory and sorts it, and asking it per
   // removed id gave the same answer every time.
   const partRoots = new Set<LogicalId>();
   for (const part of registry.partEntries()) partRoots.add(part.rootLogicalId);
+  // How many removed paragraphs the edit joined into each paragraph. Only a survivor that
+  // takes exactly one is named below: that paragraph's content went to the survivor's end.
+  // Text typed into one of several joined paragraphs would need their order, and a range
+  // deletion across many would make the survivor adopt each of them.
+  const joinedInto = new Map<LogicalId, number>();
+  if (joins)
+    for (const id of planned.removed) {
+      const into = joins.get(id);
+      if (into) joinedInto.set(into, (joinedInto.get(into) ?? 0) + 1);
+    }
   for (const id of planned.removed) {
     // A node the journal moved and left listed survives; one it moved and then removed does not.
     if (planned.reinserted.has(id) && !planned.unlistedAtEnd.has(id)) continue;
     if (!registry.hasNode(id) || registry.isTombstoned(id)) continue;
     if (partRoots.has(id)) continue;
-    const survivor = inferReplacement(registry, id, formerChildren, effects);
+    // The paragraph the edit joined this one into (`noteParagraphJoin` in core), when it stays.
+    const joined = joins?.get(id);
+    const into =
+      joined &&
+      joinedInto.get(joined) === 1 &&
+      !planned.unlistedAtEnd.has(joined) &&
+      !registry.isTombstoned(joined) &&
+      registry.kindOf(joined) === 'paragraph'
+        ? joined
+        : undefined;
+    // A join can move an empty paragraph boundary with no character to follow
+    // (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22). Preserve it across successive joins.
+    const carry = into !== undefined && hasEmptyJoinBoundary(registry, id, into);
+    const survivor = carry ? into : inferReplacement(registry, id, formerChildren, effects);
+    const anchor = carry ? emptyJoinAnchor(registry, into, movedBoundaries) : null;
     // The survivor adopts whatever the tombstone still lists, and the tombstone still lists
     // the children this edit REPLACED — a split run keeps the `w:t` the split superseded.
     // Dropping the seen children leaves the survivor adopting only what a concurrent peer
     // added, which is the case adoption exists for.
     if (survivor) registry.unlistChildren(id, formerChildren.get(id) ?? []);
     registry.tombstone(id, survivor);
+    if (anchor) registry.schema.nodes.get(id)?.set(NODE_JOINED_AFTER_FIELD, anchor);
   }
 }
 

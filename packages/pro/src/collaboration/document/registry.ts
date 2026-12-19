@@ -29,6 +29,7 @@ import {
   NODE_SHELL_FIELD,
   NODE_TEXT_FIELD,
   SPLIT_BRANCH_FIELDS,
+  tombstoneFieldChanged,
   childArrayOf,
   internNamespace,
   namespaceIdOf,
@@ -120,7 +121,7 @@ export class DocumentRegistry {
   private listings = new Map<LogicalId, Set<LogicalId>>();
   private readonly pendingListings = new PendingListings();
   private childrenSnapshot = new Map<LogicalId, readonly LogicalId[]>();
-  private readonly adoption: AdoptionIndex;
+  readonly adoption: AdoptionIndex;
   /** Which paragraph's shared text holds each inline ID. */
   readonly inline: InlineIndex;
   /** The order concurrent splits of one paragraph show their new paragraphs in. */
@@ -175,16 +176,17 @@ export class DocumentRegistry {
           b
         ),
       (id) => this.splitSiblings.textChanged(id),
-      (id) => isOutOfDocument(this, id, (at) => this.parentIndex.get(at) ?? null)
+      (id) => isOutOfDocument(this, id, (at) => this.parentIndex.get(at) ?? null),
+      (id) => this.adoption.boundariesOf(id)
     );
     this.adoption = new AdoptionIndex(this.schema.nodes, {
       kindOf: (id) => this.kindOf(id),
       isTombstoned: (id) => this.isTombstoned(id),
       listersOf: (id) => this.listings.get(id) ?? [],
+      boundariesChanged: (id) => this.inline.boundariesChanged(id),
     });
     this.splitTextSources = new SplitTextSources(this.schema.nodes, this.doc, this.limits);
-    // A mark or a deletion record can change without its text: an undo's restore marks, or a
-    // peer's update that brings them after their text. Those paragraphs read again and rebuild.
+    // Restore marks or deletion records can arrive separately from the affected text.
     this.stopMarks = subscribeTextReads(doc, {
       inline: this.inline,
       loading: () => this.bulkLoad > 0,
@@ -819,7 +821,7 @@ export class DocumentRegistry {
       if (
         event.target instanceof Y.Map &&
         event.path.length === 1 &&
-        (event.changes.keys.has(INLINE_FIELD) || event.changes.keys.has(NODE_DELETED_FIELD))
+        (event.changes.keys.has(INLINE_FIELD) || tombstoneFieldChanged(event.changes.keys))
       ) {
         this.inline.paragraphChanged(keyId(event.path[0]!));
       }
@@ -834,13 +836,12 @@ export class DocumentRegistry {
             this.nodeCountCache += change.action === 'add' ? 1 : -1;
           }
           if (rejectDangerousKey(String(key))) continue;
+          if (change.action !== 'add') this.adoption.sync(keyId(key));
           if (change.action === 'delete') {
-            // A removed record's text no longer holds IDs or copies.
             this.inline.paragraphChanged(keyId(key));
             continue;
           }
-          // A run a peer split off carries its origin; index it so the loser-dedup sees the
-          // concurrent split the moment the remote record arrives, not only after a rebuild.
+          // Index a concurrent split on receipt, before a rebuild.
           this.splitDedup.indexExisting(keyId(key));
           // A new record can be the source a waiting alias names, so its aliases re-read too.
           this.splitTextSources.noteChanged(keyId(key));
@@ -848,7 +849,8 @@ export class DocumentRegistry {
           this.inline.paragraphChanged(keyId(key));
           this.inline.recordArrived(keyId(key));
           // A record can arrive already joined into another; its survivor adopts from it.
-          if (this.isTombstoned(keyId(key))) this.adoption.sync(keyId(key));
+          if (change.action === 'add' && this.isTombstoned(keyId(key)))
+            this.adoption.sync(keyId(key));
           this.adoption.recomputeListerSurvivors(keyId(key));
         }
         continue;
@@ -875,8 +877,7 @@ export class DocumentRegistry {
       if (
         event.target instanceof Y.Map &&
         event.path.length === 1 &&
-        (event.changes.keys.has(NODE_DELETED_FIELD) ||
-          event.changes.keys.has(NODE_REPLACED_BY_FIELD))
+        tombstoneFieldChanged(event.changes.keys)
       ) {
         structural = true;
         const id = keyId(event.path[0]!);

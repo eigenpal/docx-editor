@@ -602,9 +602,8 @@ class DocumentSession implements DocumentCollaborationSession {
     );
     if ('code' in prepared) return this.refuseLocalJournal(prepared);
     const { translated, opaque } = prepared;
-    // Where the edit split paragraphs, in shared identities (`split-cut-tracker.ts` in core).
     const resolve = (id: string) => this.identityMap.resolve(id);
-    const cuts = journalSplitCuts(journal, this.materializer, resolve);
+    const { cuts, joins } = journalSplitCuts(journal, this.materializer, resolve);
     const memberRefusal = prepareMemberRootJournal(this.materializer, translated, () =>
       awaitingUpdates(this.ydoc)
     );
@@ -671,7 +670,8 @@ class DocumentSession implements DocumentCollaborationSession {
           projected.plan,
           projected.typed,
           cuts,
-          sharedClipboardMove(journal, resolve)
+          sharedClipboardMove(journal, resolve),
+          joins
         );
         if (result.ok && opaque) writeOpaqueParts(this.registry, opaque.entries);
         if (!result.ok) {

@@ -34,6 +34,7 @@ interface PendingJournal {
   readonly cutLinks: CanonicalCutLinks;
   readonly clipboardMove: CanonicalClipboardMove | undefined;
   readonly newComment: boolean;
+  readonly joins?: ReadonlyMap<string, string>;
 }
 
 type JournalListener = (journal: CanonicalPrimitiveJournal) => void;
@@ -138,7 +139,8 @@ function publishStore(store: object): void {
             item.splitCuts,
             item.cutLinks,
             item.clipboardMove,
-            item.newComment
+            item.newComment,
+            item.joins
           )
         );
       }
@@ -163,7 +165,8 @@ export function publishCanonicalPrimitiveJournal(
   splitCuts: readonly CanonicalSplitCut[] = [],
   cutLinks: CanonicalCutLinks = {},
   clipboardMove?: CanonicalClipboardMove,
-  newComment = false
+  newComment = false,
+  joins?: ReadonlyMap<string, string>
 ): void {
   pending.push({
     store,
@@ -174,6 +177,7 @@ export function publishCanonicalPrimitiveJournal(
     cutLinks,
     clipboardMove,
     newComment,
+    joins,
   });
   publishStore(store);
 }
