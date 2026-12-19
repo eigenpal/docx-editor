@@ -22,11 +22,11 @@ import { carryBodyRevisionItems } from '../store/store/review-reads.ts';
 import { commentMarkersOfParagraph } from '../store/store/comment-reads.ts';
 import { paragraphNestsParagraphs } from '../store/store/review-paragraph-order.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
-import { sameCard } from '../store/store/review-item-identity.ts';
 import {
   joinedMembersOf,
   joinsTable,
   leadingRevision,
+  patchTableTail,
 } from '../store/store/review-table-boundaries.ts';
 import {
   findNode,
@@ -295,14 +295,11 @@ function absorbedIntoGroups(
   const absorbed = new Set<ReviewRevisionItem>();
   const groupOfSite = new Map<string, ReviewRevisionItem>();
   for (const item of cached) {
-    // A paragraph-only read lists the leading insertion or deletion separately. Keep its
-    // table decision only if the entire member, including its sites and offsets, still matches.
     if (item.kind === 'revision' && revisionAnchoredOutsideParagraph(item, dirtyParagraphId)) {
-      const member = joinedMembersOf(item)?.at(-1)?.item;
-      if (!member || !isRevisionWhollyInParagraph(member, dirtyParagraphId)) return null;
-      const match = localRevisions.find((local) => sameCard(member, local));
-      if (!match) return null;
-      absorbed.add(match);
+      const patch = patchTableTail(item, localRevisions, dirtyParagraphId);
+      if (!patch) return null;
+      absorbed.add(patch.member);
+      if (item !== patch.group) groups.set(item, patch.group);
       continue;
     }
     if (

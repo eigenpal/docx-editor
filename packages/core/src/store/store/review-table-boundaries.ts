@@ -31,6 +31,7 @@ import { parentNodeOf } from '../package/ooxml-edit.ts';
 import { ancestorIdsOf } from './node-ancestors.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import { tableChildren } from './revision-table-children.ts';
+import { sameCard } from './review-item-identity.ts';
 import { textUnder } from './review-text.ts';
 
 type Direction = 'ins' | 'del';
@@ -422,6 +423,62 @@ export function joinedText(ordered: readonly ReviewRevisionItem[]): {
     text += item.text;
   }
   return { text, layout };
+}
+
+/**
+ * A local read sees the w:ins or w:del after a tracked table (CT_RunTrackChange,
+ * ECMA-376 Part 1 §§17.13.5.18, 17.13.5.14) as a separate decision. Keep the table
+ * group when that member still starts the paragraph and only its text and end moved.
+ * A change of sites, nesting, or ownership needs the full grouping rules.
+ */
+export function patchTableTail(
+  item: ReviewRevisionItem,
+  local: readonly ReviewRevisionItem[],
+  paragraphId: string
+): { member: ReviewRevisionItem; group: ReviewRevisionItem } | null {
+  const members = joinedMembersOf(item);
+  const old = members?.at(-1)?.item;
+  if (!members || !old) return null;
+  const member = local.find((candidate) => candidate.id === old.id);
+  if (!member) return null;
+  if (sameCard(old, member)) return { member, group: item };
+  const range = member.ranges[0];
+  const previous = old.ranges[0];
+  if (
+    !range ||
+    !previous ||
+    member.ranges.length !== 1 ||
+    old.ranges.length !== 1 ||
+    range.start.paragraphId !== paragraphId ||
+    range.end.paragraphId !== paragraphId ||
+    range.start.offset !== 0 ||
+    range.end.offset <= 0 ||
+    item.ranges.filter(
+      (r) => r.start.paragraphId === paragraphId || r.end.paragraphId === paragraphId
+    ).length !== 1
+  )
+    return null;
+  const updated = registerRevisionSiteNodeIds(
+    {
+      ...old,
+      text: member.text,
+      ranges: [{ ...previous, end: { ...previous.end, offset: range.end.offset } }],
+    },
+    revisionSiteNodeIdsOf(old)
+  );
+  if (!sameCard(updated, member)) return null;
+  const parts = members.map(({ item }) => item);
+  parts[parts.length - 1] = member;
+  // The range starts where it did. Keep the existing order, reply links, and site IDs.
+  const ranges = item.ranges.map((current) =>
+    current.start.paragraphId === paragraphId ? range : current
+  );
+  const { text, layout } = joinedText(parts);
+  const group = registerJoinedMembers(
+    registerRevisionSiteNodeIds({ ...item, ranges, text }, revisionSiteNodeIdsOf(item)),
+    layout
+  );
+  return { member, group };
 }
 
 function joinedDecision(
