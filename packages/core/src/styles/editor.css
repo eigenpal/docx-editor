@@ -783,10 +783,13 @@ a.docx-hyperlink:not([href]) {
   cursor: default;
 }
 
-a.docx-hyperlink:focus-visible {
-  outline: 2px solid var(--doc-focus-ring);
-  outline-offset: 1px;
-  border-radius: 2px;
+/* Keep focus visible on w:hyperlink (CT_Hyperlink, ECMA-376 Part 1 §17.16.22)
+ * and on a:hlinkClick (CT_Hyperlink, §21.1.2.3.5) inside a scaled drawing. */
+a.docx-hyperlink:focus-visible,
+[data-docx-scaled] .docx-drawing[data-docx-drawing-link]:focus-visible {
+  outline: calc(2 * var(--docx-screen-pixel, 1px)) solid var(--doc-focus-ring);
+  outline-offset: var(--docx-screen-pixel, 1px);
+  border-radius: calc(2 * var(--docx-screen-pixel, 1px));
 }
 
 /* Selection in hyperlinks */
@@ -948,15 +951,16 @@ a.docx-hyperlink:focus-visible {
 .docx-toc-empty-placeholder {
   box-sizing: border-box;
   /* Light-page values: the dark theme inverts the page content that holds this box. */
-  border: 1px solid color-mix(in srgb, var(--doc-primary) 28%, var(--doc-page-bg));
-  border-radius: 3px;
+  border: var(--docx-screen-pixel, 1px) solid
+    color-mix(in srgb, var(--doc-primary) 28%, var(--doc-page-bg));
+  border-radius: calc(3 * var(--docx-screen-pixel, 1px));
   background: color-mix(in srgb, var(--doc-primary) 6%, var(--doc-page-bg));
 }
 
 .docx-toc-empty-placeholder::before {
   content: var(--docx-toc-empty-hint, none);
   position: absolute;
-  inset-inline: 6px;
+  inset-inline: calc(6 * var(--docx-screen-pixel, 1px));
   top: 50%;
   transform: translateY(-50%);
   overflow: hidden;
@@ -1833,12 +1837,15 @@ a.docx-hyperlink:focus-visible {
   width: 100%;
   min-width: 0;
 }
+/* FORMCHECKBOX (§17.16.5.20) stores w:checkBox (CT_FFCheckBox, §17.16.7)
+ * in w:ffData (CT_FFData, §17.16.17). Its w:size (CT_HpsMeasure, §17.16.29)
+ * controls the square. Keep the hit area and focus ring in screen pixels. */
 .docx-form-checkbox-hit {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: max(100%, 24px);
-  height: max(100%, 24px);
+  width: max(100%, 24 * var(--docx-screen-pixel, 1px));
+  height: max(100%, 24 * var(--docx-screen-pixel, 1px));
   transform: translate(-50%, -50%);
   cursor: pointer;
 }
@@ -2742,7 +2749,7 @@ a.docx-hyperlink:focus-visible {
   width: 1em;
   height: 1em;
   transform: translate(-50%, -50%);
-  border: 0.0625em solid currentcolor;
+  border: max(0.0625em, var(--docx-screen-pixel, 0px)) solid currentcolor;
   border-radius: 0;
   background: inherit;
   z-index: 1;
@@ -2777,12 +2784,12 @@ a.docx-hyperlink:focus-visible {
 
 /* Focus and hover affordances are canvas ink too, so they survive the dark theme's inversion. */
 .docx-page [data-docx-form-checkbox]:focus-visible {
-  outline: 2px solid currentcolor;
-  outline-offset: 2px;
+  outline: calc(2 * var(--docx-screen-pixel, 1px)) solid currentcolor;
+  outline-offset: calc(2 * var(--docx-screen-pixel, 1px));
 }
 
 .docx-page [data-docx-form-checkbox]:hover::before {
-  border-width: 0.125em;
+  border-width: max(0.125em, var(--docx-screen-pixel, 0px));
 }
 
 /* The box prints, exactly like the field's glyph would; only the affordances drop. */
@@ -2814,7 +2821,8 @@ a.docx-hyperlink:focus-visible {
   background-color: var(--doc-revision-format-wash);
   text-decoration-line: underline;
   text-decoration-style: dotted;
-  text-decoration-thickness: 1px;
+  /* w:rPrChange (CT_RPrChange, ECMA-376 Part 1 §17.13.5.31). */
+  text-decoration-thickness: var(--docx-screen-pixel, 1px);
   text-decoration-color: var(--doc-revision-format);
 }
 

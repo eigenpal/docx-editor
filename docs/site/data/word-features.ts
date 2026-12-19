@@ -1429,7 +1429,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Automatic zoom fits the page width between 50% and 100%. Hosts can choose fixed zoom, uncapped width fitting, or smaller pages beside the review pane. Navigation and review panels adjust the available page width; the navigation pane covers a page that cannot fit beside it.',
+      'Automatic zoom fits pages between 50% and 100%, preserving document font sizes at each zoom despite browser minimums. Hosts can choose fixed zoom, uncapped width fitting, or smaller pages beside the review pane. Navigation and review panels adjust the available width, and the navigation pane covers pages that cannot fit beside it.',
   },
   {
     id: 'collab.document-refresh',

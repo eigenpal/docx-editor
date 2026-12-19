@@ -201,15 +201,31 @@ function reflowBlocks(
     const prior = found < 0 || used.has(found) ? undefined : before.blocks[found];
     const element = prior ? painted.blocks[found] : undefined;
     if (prior) used.add(found);
+    // A changed w:gridCol (CT_TblGridCol, ECMA-376 Part 1 §17.4.16) in
+    // w:tblGrid (CT_TblGrid, §17.4.48) can move every w:tr (CT_Row, §17.4.78).
+    // Place a retained paragraph in cell pixels. Its size, lines, shading and
+    // marker still use the local factor that paintFragment set on it.
+    const blockScale =
+      prior !== block && prior?.kind === 'paragraph'
+        ? scale * (Number(element?.dataset.docxScaled) || 1)
+        : scale;
     if (
       prior &&
       element &&
       (prior === block ||
         (prior.kind === 'paragraph' &&
           block.kind === 'paragraph' &&
-          reflowParagraph(element, prior, block, repaint)))
+          reflowParagraph(element, prior, block, repaint, blockScale)))
     ) {
-      moveRelativeBox(element.style, prior.box, before.box, block.box, after.box, scale);
+      moveRelativeBox(
+        element.style,
+        prior.box,
+        before.box,
+        block.box,
+        after.box,
+        scale,
+        blockScale
+      );
       blocks.push(element);
       continue;
     }
