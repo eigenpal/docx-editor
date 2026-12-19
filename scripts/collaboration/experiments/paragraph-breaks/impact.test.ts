@@ -1,0 +1,115 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
+import { impact, paragraphJoin, verifyRule } from './impact.ts';
+
+const coreEdit = 'packages/core/src/editor/cell-rectangle-clear.ts';
+const input = 'packages/pro/src/collaboration/document/schema.ts';
+const renamed = 'packages/core/src/editor/cell-rectangle-reset.ts';
+const cli = resolve(import.meta.dir, 'affected.mjs');
+
+function run(...paths: string[]) {
+  const process = Bun.spawnSync([
+    Bun.which('bun')!,
+    cli,
+    '--json',
+    ...paths.flatMap((p) => ['--path', p]),
+  ]);
+  const result = JSON.parse(process.stdout.toString()) as ReturnType<typeof impact>;
+  return { status: process.exitCode, result };
+}
+
+test('a command change selects the writer and readers, history, tests, and current manifest entries', () => {
+  const { status, result } = run('./' + coreEdit, input);
+  expect(status).toBe(0);
+  expect(result.reasons).toEqual([
+    { path: coreEdit, role: 'command' },
+    { path: input, role: 'writer' },
+  ]);
+  const rule = result.rule!;
+  expect(rule.owners.invalidation.length).toBeGreaterThan(0);
+  expect(rule.owners.readers.length).toBeGreaterThan(0);
+  expect(rule.owners.history.length).toBeGreaterThan(0);
+  expect(rule.owners.compatibility.length).toBeGreaterThan(0);
+  expect(rule.decisions.length).toBeGreaterThan(0);
+  expect(run(rule.decisions[0]!).result.reasons[0]?.role).toBe('compatibility decision');
+  expect(rule.operations.map((op) => op.kind)).toContain('joinParagraphs');
+  expect(rule.operations.find((op) => op.kind === 'joinParagraphs')?.storyScopes).toContain('body');
+  expect(rule.unsupported).toContain('addRepeatingSectionItem');
+  expect(rule.outsidePilot).not.toContain('addRepeatingSectionItem');
+  expect(rule.commands.some((s) => s.includes('--history'))).toBe(true);
+  expect(rule.cases).toContain('empty source');
+  expect(rule.histories.length).toBe(36);
+});
+
+test('both names of a rename select all cases and report an unowned destination', () => {
+  const { status, result } = run(coreEdit, renamed, renamed);
+  expect(status).toBe(1);
+  expect(result.gaps).toEqual([renamed]);
+  expect(result.reasons).toHaveLength(2);
+  expect(result.rule?.cases).toEqual(run().result.rule?.cases);
+});
+
+test('unclassified implementation files cannot bypass the check', () => {
+  const unknown = 'packages/core/src/binding/unclassified.ts';
+  const { status, result } = run(unknown);
+  expect(status).toBe(1);
+  expect(result.gaps).toEqual([unknown]);
+  expect(result.rule?.key).toBe('paragraph-join');
+});
+
+test('fixtures, the catalog, linked tests, and the manifest trigger the rule', () => {
+  const { status, result } = run(
+    'scripts/collaboration/experiments/paragraph-breaks/cases.ts',
+    'scripts/collaboration/experiments/paragraph-breaks/impact.ts',
+    paragraphJoin.tests[0]!,
+    'openspec/changes/full-document-yjs-collaboration/authorable-mutation-manifest.json'
+  );
+  expect(status).toBe(0);
+  expect(result.reasons.map((r) => r.role).sort()).toEqual([
+    'experiment',
+    'experiment',
+    'operation coverage',
+    'regression',
+  ]);
+});
+
+test('unrelated changes and no changes select nothing', () => {
+  expect(run('docs/site/content/fonts.mdx').result.rule).toBeNull();
+  expect(impact([], () => true).selection).toBe('no changes');
+  expect(impact([], () => true).rule).toBeNull();
+});
+
+test('a broken operation, role, owner, test, or fixture names the problem', () => {
+  expect(verifyRule(paragraphJoin)).toEqual([]);
+  const broken = structuredClone(paragraphJoin);
+  broken.owners.capture = [];
+  broken.owners.history = ['missing-owner.ts'];
+  broken.tests = ['missing.test.ts'];
+  broken.operations = ['missing-op'];
+  broken.decisions = ['missing-decision.json'];
+  broken.examples = ['missing-example'];
+  expect(verifyRule(broken)).toEqual([
+    'Missing owner for capture',
+    'Missing path missing-owner.ts',
+    'Missing path missing.test.ts',
+    'Missing path missing-decision.json',
+    'Missing operation missing-op',
+    'Missing fixture missing-example',
+  ]);
+});
+
+test('the working copy includes untracked pilot fixtures in path selection', () => {
+  const dir = mkdtempSync(resolve(import.meta.dir, 'untracked-'));
+  const file = resolve(dir, 'commands.ts');
+  try {
+    writeFileSync(file, 'export const controls = [];\n');
+    const child = Bun.spawnSync([Bun.which('bun')!, cli, '--json', '--changed', 'HEAD']);
+    const result = JSON.parse(child.stdout.toString()) as ReturnType<typeof impact>;
+    const path = relative(resolve(import.meta.dir, '../../../..'), file);
+    expect(result.reasons).toContainEqual({ path, role: 'experiment' });
+  } finally {
+    unlinkSync(file);
+    rmdirSync(dir);
+  }
+});

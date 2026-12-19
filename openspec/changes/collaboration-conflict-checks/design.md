@@ -6,7 +6,7 @@ Keep Yjs for update delivery and shared identity. Keep the tree store as the sou
 
 The [paragraph experiment](paragraph-boundaries.md) compares the editor with two models that keep text in one ordered sequence. Hiding a break by contributor preserves the original positions of text, even between two empty paragraphs. One undo cannot cancel someone else's join. The experiment also shows why the marker alone cannot replace the existing editor. An edit after joining can change where text belongs on undo.
 
-Use the same [cases](../../../scripts/collaboration/experiments/paragraph-breaks/cases.ts) and independent expectations for all readers. Group them by conflict family before interpreting their counts. The experiment covers plain text. The proposed development catalog and production readiness checks below remain separate work.
+Use the same [cases](../../../scripts/collaboration/experiments/paragraph-breaks/cases.ts) and independent expectations for all readers. Group them by conflict family before interpreting their counts. The experiment covers plain text. The local pilot covers one conflict rule. Production readiness checks remain separate work.
 
 ## Why the existing checks miss cases
 
@@ -19,6 +19,20 @@ A second failure has a different cause. An open editor can miss a change to plac
 ## Find the affected rules
 
 Add a typed development catalog under `scripts/collaboration/`. Reference the existing manifest and tests by stable keys. A row identifies the rule, operation kinds, entry points, applicable stories, owner, shared inputs, and affected readers. It also names expected outcomes, schedules, regression tests, and compatibility evidence. Reference existing decision records where they apply. Keep the release decision in one place.
+
+### Try the local pilot
+
+The [catalog](../../../scripts/collaboration/experiments/paragraph-breaks/impact.ts) covers one rule for plain body paragraphs. The [command](../../../scripts/collaboration/experiments/paragraph-breaks/affected.mjs) lists the affected operations, owners, regression tests, compatibility decisions, and replay commands. It reads the working copy. It makes no edits and runs no tests.
+
+```sh
+bun ./scripts/collaboration/experiments/paragraph-breaks/affected.mjs --changed origin/main
+bun ./scripts/collaboration/experiments/paragraph-breaks/affected.mjs --path packages/core/src/editor/cell-rectangle-clear.ts
+bun ./scripts/collaboration/experiments/paragraph-breaks/affected.mjs --json
+```
+
+With no path filter, you get the entire pilot. An unknown collaboration source selects all pilot cases and returns a failing status. The command also fails on missing owners, linked files, operations, or examples. It lists unsupported operation kinds separately from operations outside this pilot. A listed operation does not guarantee coverage of every variant or story. Keep the existing tests for review decisions and cells. The pilot has no CI or release hook.
+
+### Proposed general interface
 
 The following commands describe the planned interface. The [experiment commands](paragraph-boundaries.md#repeat-the-experiment) run today.
 

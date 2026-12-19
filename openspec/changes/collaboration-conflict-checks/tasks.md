@@ -9,10 +9,10 @@
 
 ## 1. Discover the affected work
 
-- [ ] 1.1 Add a development catalog for paragraph joins. Link the mutation manifest, owners, readers, tests, and decisions.
-- [ ] 1.2 Implement listing, path selection, replay, and full selection for unknown dependencies.
-- [ ] 1.3 Test renamed and deleted paths, untracked sources, missing tests, broken owners, and unrelated changes.
-- [ ] 1.4 Document the command in AGENTS.md and the collaboration guide after the command works.
+- [x] 1.1 Add a development catalog for paragraph joins. Link the mutation manifest, owners, readers, tests, and decisions.
+- [x] 1.2 List affected owners, replay commands, and all pilot cases for unknown dependencies.
+- [x] 1.3 Test renamed and deleted paths, untracked sources, missing tests, broken owners, and unrelated changes.
+- [ ] 1.4 Promote the [pilot](design.md#try-the-local-pilot) to the general command. Document it in AGENTS.md and the collaboration guide.
 
 ## 2. Establish independent expectations
 

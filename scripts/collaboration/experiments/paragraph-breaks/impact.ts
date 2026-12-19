@@ -1,0 +1,180 @@
+// One development rule. The operation manifest remains the source of command
+// and story scope. The coverage contract remains the source of unsupported ops.
+import { statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import manifest from '../../../../openspec/changes/full-document-yjs-collaboration/authorable-mutation-manifest.json';
+import { COLLABORATION_UNCOVERED } from '../../../../packages/core/src/store/store/collaboration-coverage-contract.ts';
+import { scenarios } from './cases.ts';
+import { histories } from './history.ts';
+
+const root = resolve(import.meta.dir, '../../../..');
+const pilot = 'scripts/collaboration/experiments/paragraph-breaks/';
+const core = 'packages/core/src/';
+const pro = 'packages/pro/src/collaboration/';
+const document = pro + 'document/';
+const spec = 'openspec/changes/collaboration-conflict-checks/';
+const records = '.collaboration/changes/';
+const inventory =
+  'openspec/changes/full-document-yjs-collaboration/authorable-mutation-manifest.json';
+
+export const paragraphJoin = {
+  key: 'paragraph-join',
+  scope:
+    'Body paragraphs. The replay covers plain text. Review and cell commands need their own checks.',
+  operations: ['joinParagraphs', 'splitParagraph', 'insertText', 'deleteText', 'rejectRevision'],
+  owners: {
+    command: [core + 'editor/surface-input.ts', core + 'editor/cell-rectangle-clear.ts'],
+    capture: [
+      core + 'store/store/tree-store.ts',
+      core + 'store/store/tree-op-apply.ts',
+      core + 'store/store/revision-paragraph-merge.ts',
+      core + 'store/package/canonical-primitive-capture.ts',
+    ],
+    writer: [document + 'journal.ts', document + 'paragraph-text-apply.ts', document + 'schema.ts'],
+    placement: [
+      document + 'paragraph-text-identity.ts',
+      document + 'paragraph-text-follow.ts',
+      document + 'paragraph-text-placement.ts',
+    ],
+    invalidation: [
+      document + 'registry.ts',
+      document + 'registry-dirty-paths.ts',
+      document + 'paragraph-inline-index.ts',
+    ],
+    history: [document + 'tombstone-guard.ts'],
+    readers: [pro + 'document-session.ts', pro + 'document-read.ts', pilot + 'editor.ts'],
+    compatibility: [
+      pro + 'document-compatibility.ts',
+      'scripts/collaboration/scenarios.mjs',
+      'docs/architecture/collaboration-compatibility.md',
+    ],
+  },
+  decisions: [
+    records + 'collab-join-concurrent-typing.json',
+    records + 'collab-undo-after-rejoin.json',
+    records + 'collab-undo-join-peer-typing.json',
+    records + 'collab-follow-behind-deleted-anchor.json',
+    records + 'collab-reject-break-in-joined-paragraph.json',
+  ],
+  examples: [
+    'empty source',
+    'empty destination',
+    'identical joins',
+    'observed deletion',
+    'edited suffix',
+  ],
+  tests: [
+    pro + '__tests__/document-concurrent-joins.test.ts',
+    pro + '__tests__/document-join-concurrent-typing.test.ts',
+    pro + '__tests__/document-join-adoption-edits.test.ts',
+    pro + '__tests__/document-undo-rejoin-cycle-fuzz.test.ts',
+    pro + '__tests__/document-cell-rectangle-typing.test.ts',
+    pilot + 'sequence.test.ts',
+    pilot + 'ownership.test.ts',
+    pilot + 'impact.test.ts',
+  ],
+};
+
+export type Rule = typeof paragraphJoin;
+
+export function verifyRule(rule: Rule) {
+  const issues: string[] = [];
+  for (const role of Object.keys(paragraphJoin.owners) as (keyof Rule['owners'])[]) {
+    if (!rule.owners[role]?.length) issues.push('Missing owner for ' + role);
+  }
+  const paths = [
+    ...Object.values(rule.owners).flat(),
+    ...rule.tests,
+    ...rule.decisions,
+    inventory,
+    pilot + 'compare.ts',
+  ];
+  for (const path of paths) {
+    if (!statSync(resolve(root, path), { throwIfNoEntry: false })?.isFile())
+      issues.push('Missing path ' + path);
+  }
+  for (const kind of rule.operations) {
+    if (!manifest.operations.some((row) => row.kind === kind))
+      issues.push('Missing operation ' + kind);
+  }
+  for (const example of rule.examples) {
+    if (!scenarios.some((row) => row.name === example)) issues.push('Missing fixture ' + example);
+  }
+  return issues;
+}
+
+// Include both names of a rename. The policy's changedPaths() supplies them.
+// Unknown implementation changes select every pilot case and leave a visible gap.
+export function impact(
+  paths: string[] | undefined,
+  relevant: (path: string) => boolean,
+  rule = paragraphJoin
+) {
+  const owners = new Map<string, string>();
+  for (const [role, files] of Object.entries(rule.owners))
+    for (const path of files) owners.set(path, role);
+  for (const test of rule.tests) owners.set(test, 'regression');
+  for (const record of rule.decisions) owners.set(record, 'compatibility decision');
+  const reasons = [];
+  const gaps: string[] = [];
+  for (const path of [...new Set(paths?.map((value) => value.replace(/^\.\//, '')))].sort()) {
+    const role = owners.get(path);
+    if (role) reasons.push({ path, role });
+    else if (path === inventory || path === core + 'store/store/collaboration-coverage-contract.ts')
+      reasons.push({ path, role: 'operation coverage' });
+    else if (path.startsWith(pilot) || path.startsWith(spec))
+      reasons.push({ path, role: 'experiment' });
+    else if (
+      relevant(path) ||
+      path.startsWith(pro) ||
+      path.startsWith('scripts/collaboration/') ||
+      path.startsWith('.collaboration/')
+    ) {
+      gaps.push(path);
+      reasons.push({ path, role: 'unknown dependency' });
+    }
+  }
+  const issues = verifyRule(rule);
+  const selected = paths === undefined || reasons.length > 0;
+  const unsupported = new Set<string>(COLLABORATION_UNCOVERED.opKinds.keys());
+  return {
+    selection:
+      paths?.length === 0
+        ? 'no changes'
+        : !selected
+          ? 'unrelated'
+          : gaps.length
+            ? 'all pilot cases with gaps'
+            : 'all pilot cases',
+    reasons,
+    gaps,
+    issues,
+    rule: !selected
+      ? null
+      : {
+          key: rule.key,
+          scope: rule.scope,
+          owners: rule.owners,
+          decisions: rule.decisions,
+          operations: manifest.operations
+            .filter((op) => rule.operations.includes(op.kind))
+            .map(({ kind, commandExposure, storyScopes }) => ({
+              kind,
+              commandExposure,
+              storyScopes,
+            })),
+          unsupported: [...unsupported],
+          outsidePilot: manifest.operations
+            .filter((op) => !rule.operations.includes(op.kind) && !unsupported.has(op.kind))
+            .map((op) => op.kind),
+          examples: rule.examples,
+          cases: scenarios.map(({ name }) => name),
+          histories: [...histories()].map(({ name }) => name),
+          commands: [
+            `bun ./${pilot}compare.ts --verify-editor`,
+            `bun ./${pilot}compare.ts --history --verify-editor`,
+            ...rule.tests.map((path) => 'bun test ./' + path),
+          ],
+        },
+  };
+}

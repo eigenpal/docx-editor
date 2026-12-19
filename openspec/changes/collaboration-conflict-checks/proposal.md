@@ -26,4 +26,4 @@ None. This supplies evidence for the existing [conformance requirements](../full
 
 ## Impact
 
-Start with development tools and tests. Keep Yjs, the canonical tree, public APIs, room formats, and release gates unchanged. Any production change needs a separate review and compatibility decision. See the [design](design.md), [paragraph experiment and results](paragraph-boundaries.md), and [implementation tasks](tasks.md).
+Start with development tools and tests. Keep Yjs, the canonical tree, public APIs, room formats, and release gates unchanged. Any production change needs a separate review and compatibility decision. Try the [local discovery command](design.md#try-the-local-pilot). See the [design](design.md), [paragraph experiment and results](paragraph-boundaries.md), and [implementation tasks](tasks.md).
