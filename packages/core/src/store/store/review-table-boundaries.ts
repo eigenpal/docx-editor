@@ -428,7 +428,7 @@ export function joinedText(ordered: readonly ReviewRevisionItem[]): {
 /**
  * A local read sees the w:ins or w:del after a tracked table (CT_RunTrackChange,
  * ECMA-376 Part 1 §§17.13.5.18, 17.13.5.14) as a separate decision. Keep the table
- * group when that member still starts the paragraph and only its text and end moved.
+ * group when that member still starts the paragraph and only its text and offsets changed.
  * A change of sites, nesting, or ownership needs the full grouping rules.
  */
 export function patchTableTail(
@@ -442,37 +442,33 @@ export function patchTableTail(
   const member = local.find((candidate) => candidate.id === old.id);
   if (!member) return null;
   if (sameCard(old, member)) return { member, group: item };
-  const range = member.ranges[0];
-  const previous = old.ranges[0];
+  // Adjacent insertions can form one member. The local derivation supplies all new
+  // offsets. The sites and their order must still match, including unchanged siblings.
   if (
-    !range ||
-    !previous ||
-    member.ranges.length !== 1 ||
-    old.ranges.length !== 1 ||
-    range.start.paragraphId !== paragraphId ||
-    range.end.paragraphId !== paragraphId ||
-    range.start.offset !== 0 ||
-    range.end.offset <= 0 ||
-    item.ranges.filter(
-      (r) => r.start.paragraphId === paragraphId || r.end.paragraphId === paragraphId
-    ).length !== 1
+    member.ranges[0]?.start.offset !== 0 ||
+    member.ranges.length !== old.ranges.length ||
+    member.ranges.some(
+      ({ start, end, partName }, index) =>
+        start.paragraphId !== paragraphId ||
+        end.paragraphId !== paragraphId ||
+        partName !== old.ranges[index]!.partName
+    )
   )
     return null;
   const updated = registerRevisionSiteNodeIds(
-    {
-      ...old,
-      text: member.text,
-      ranges: [{ ...previous, end: { ...previous.end, offset: range.end.offset } }],
-    },
+    { ...old, text: member.text, ranges: member.ranges },
     revisionSiteNodeIdsOf(old)
   );
   if (!sameCard(updated, member)) return null;
+  // This is the last member and the only one in this paragraph. Preserve the earlier
+  // members, reply links and site IDs. Keep the range order used by joinedDecision.
+  const earlier = item.ranges.filter(
+    (r) => r.start.paragraphId !== paragraphId && r.end.paragraphId !== paragraphId
+  );
+  if (earlier.length + old.ranges.length !== item.ranges.length) return null;
+  const ranges = earlier.concat([...member.ranges].sort((a, b) => a.start.offset - b.start.offset));
   const parts = members.map(({ item }) => item);
   parts[parts.length - 1] = member;
-  // The range starts where it did. Keep the existing order, reply links, and site IDs.
-  const ranges = item.ranges.map((current) =>
-    current.start.paragraphId === paragraphId ? range : current
-  );
   const { text, layout } = joinedText(parts);
   const group = registerJoinedMembers(
     registerRevisionSiteNodeIds({ ...item, ranges, text }, revisionSiteNodeIdsOf(item)),

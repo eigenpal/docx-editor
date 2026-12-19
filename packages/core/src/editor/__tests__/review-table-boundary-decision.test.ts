@@ -800,16 +800,21 @@ describe('around a pasted table', () => {
   // The leading w:ins stays with the row when a new w:del or w:ins changes later text
   // (CT_RunTrackChange, ECMA-376 Part 1 §§17.13.5.14, 17.13.5.18). An intervening
   // w:drawing (CT_Drawing, §17.3.3.9) occupies one position in this paragraph.
-  for (const inside of [false, true])
+  for (const [location, inside, extra] of [
+    ['after', false, ''],
+    ['inside', true, ''],
+    ['inside adjacent', true, 'Extra'],
+  ] as const)
     for (const withPicture of [false, true])
       for (const action of ['delete', 'type'])
-        test(`suggest ${action} ${inside ? 'inside' : 'after'} joined text (picture ${withPicture}) without reading the full queue`, async () => {
+        test(`suggest ${action} ${location} joined text (picture ${withPicture}) without reading the full queue`, async () => {
           const editor = mount(
             docx([], {
               bare: true,
               paragraphs:
                 table(`<w:ins w:id="1" ${ANN}/>`) +
                 `<w:p><w:ins w:id="2" ${ANN}>${textRun('StartWithMore')}</w:ins>` +
+                (extra ? `<w:ins w:id="3" ${ANN}>${textRun(extra)}</w:ins>` : '') +
                 (withPicture ? run(picture) : '') +
                 textRun('Remaining') +
                 '</w:p>',
@@ -826,7 +831,7 @@ describe('around a pasted table', () => {
             });
           select(end);
           const joined = revisions(editor)[0]!;
-          expect(joined.text).toBe('Cell\nStartWithMore');
+          expect(joined.text).toBe('Cell\nStartWithMore' + extra);
           fullReads = 0;
           for (const [i, text] of [...'xyzabc'].entries()) {
             if (action === 'delete') select(end - i - 1, end - i);
