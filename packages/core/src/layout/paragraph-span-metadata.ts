@@ -8,6 +8,9 @@ import { isSplittableSpan, splitSpanParts } from './span-parts.ts';
 import { syntheticBoldParts } from './synthetic-bold.ts';
 import type { TextMeasurer } from './text-measurer.ts';
 
+/** The metadata of a piece that carries none: one shared, frozen answer for most spans. */
+export const NO_SPAN_METADATA: Readonly<Record<string, never>> = Object.freeze({});
+
 /** Preserve the projection and revision metadata of every published span. */
 export const paragraphSpanMetadata = (
   piece: FieldAwarePiece
@@ -25,7 +28,7 @@ export const paragraphSpanMetadata = (
     fitTextGroupOf(piece) === undefined &&
     !isFormFieldPlaceholder(piece)
   )
-    return {};
+    return NO_SPAN_METADATA;
   return {
     // A fitted group sets its own spacing; line adjustments read this marker to leave it alone.
     ...fitTextSpanMarker(piece),
@@ -66,6 +69,11 @@ export function markSyntheticBoldSpans(
   let spans: StyleSpanRecord[] | undefined;
   for (let index = 0; index < line.spans.length; index++) {
     const span = line.spans[index]!;
+    // A span that is not bold, or already marked, has no parts to widen.
+    if (!span.style.bold || span.syntheticBold) {
+      spans?.push(span);
+      continue;
+    }
     const parts = boldParts(span, measurer);
     if (!parts.some((part) => part.widened)) {
       spans?.push(span);

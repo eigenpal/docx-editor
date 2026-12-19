@@ -827,8 +827,10 @@ export function breakParagraph(
     // Mark wrap advances after merging, using the shape paint receives.
     coalesceIdeographicSpans(line);
     markPendingLineWrapAdvances(line);
-    const deleted = rangesWithin(deletedRanges, line.start, line.end);
-    if (deleted.length > 0) line.deletedRanges = deleted;
+    if (deletedRanges.length > 0) {
+      const deleted = rangesWithin(deletedRanges, line.start, line.end);
+      if (deleted.length > 0) line.deletedRanges = deleted;
+    }
     const sites = changeSitesOn(line, line.spans, line.changeSites);
     if (sites.length > 0) line.changeSites = sites;
     recordWrapSegment();
@@ -1098,6 +1100,7 @@ export function breakParagraph(
         faceStyle,
         lineBandText(piece, displayText(candidate, faceStyle))
       );
+      const candidateMetrics = metrics;
       exclusionProbe.setMetrics(runLineBox(metrics, faceStyle));
       const spanRange = layoutOwned
         ? { paragraphId, start: piece.start, end: piece.end }
@@ -1580,10 +1583,14 @@ export function breakParagraph(
       // The chop leaves its final protected group pending, including oversized groups
       // whose next run may start with another closing character or combining mark.
       if (remaining.length > 0) {
-        const metrics = measurer.lineMetrics(
-          faceStyle,
-          lineBandText(piece, displayText(remaining, faceStyle))
-        );
+        // An uncut candidate asks the measurer the question it answered above.
+        const metrics =
+          remaining === candidate
+            ? candidateMetrics
+            : measurer.lineMetrics(
+                faceStyle,
+                lineBandText(piece, displayText(remaining, faceStyle))
+              );
         if (line.spans.length && line.end === remainingStart) {
           const prior = consumed ? lastEmitted : line.spans.at(-1)!;
           line.width += lineEndSpaces.pairKern(prior, remaining, faceStyle, measureFace, piece);
