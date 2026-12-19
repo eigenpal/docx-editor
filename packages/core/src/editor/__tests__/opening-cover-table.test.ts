@@ -39,8 +39,10 @@ test('the first font request stops before a long table after a cover', () => {
   expect(first).toBe(2);
   expect(declaredFontFamilies(session, first)).not.toContain('Schedule');
   expect(declaredFontFamilies(session, first + 1)).toContain('Schedule');
-  expect(firstOpeningLimit(read(paragraph('Clause').repeat(40)))).toBe(40);
-  expect(firstOpeningLimit(read(paragraph('Terms '.repeat(750))))).toBe(1);
+  expect(
+    firstOpeningLimit(read('<w:p><w:r><w:t>Cover</w:t><w:br w:type="page"/></w:r></w:p>'))
+  ).toBe(1);
+  expect(firstOpeningLimit(read(cover + paragraph('Intro')))).toBe(3);
 });
 
 test('keep a first-page table and the scroll margin after a short cover', () => {
@@ -48,14 +50,38 @@ test('keep a first-page table and the scroll margin after a short cover', () => 
     expect(firstOpeningLimit(read(prefix))).toBe(PROGRESSIVE_OPEN_FIRST_BLOCKS);
   }
   expect(firstOpeningLimit(read(cover, table(2)))).toBe(16);
+  expect(firstOpeningLimit(read(paragraph('Terms '.repeat(750))))).toBe(16);
   expect(firstOpeningLimit(read(pageBreak + pageBreak))).toBe(16);
   expect(
     firstOpeningLimit(read('<w:p><w:r><w:br w:type="page"/><w:t>Title</w:t></w:r></w:p>'))
   ).toBe(16);
 });
 
-function mount(progressiveOpen: boolean) {
-  const mounted = mountPaginatedSurface(document.createElement('div'), docx(cover + schedule), {
+// Small w:sz (CT_HpsMeasure, ECMA-376 Part 1 §17.3.2.38) and compact
+// w:spacing (CT_Spacing, §17.3.1.33) can leave room on the first page.
+const compact =
+  '<w:p><w:pPr><w:spacing w:after="0" w:line="240"/></w:pPr>' +
+  '<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>a</w:t></w:r></w:p>';
+const hidden = '<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:br w:type="page"/></w:r></w:p>';
+for (const [label, prefix] of [
+  ['compact paragraphs', compact.repeat(32)],
+  ['hidden break', paragraph('Intro') + hidden],
+] as const) {
+  test('the first paint keeps a table below ' + label, () => {
+    const sliced = mount(true, prefix);
+    try {
+      const first = sliced.layout().pages[0]!;
+      expect(first.fragments.some((block) => block.kind === 'table')).toBe(true);
+      completeProgressiveOpen(sliced);
+      expect(first).toEqual(sliced.layout().pages[0]!);
+    } finally {
+      sliced.destroy();
+    }
+  });
+}
+
+function mount(progressiveOpen: boolean, prefix = cover) {
+  const mounted = mountPaginatedSurface(document.createElement('div'), docx(prefix + schedule), {
     progressiveOpen,
   } as Parameters<typeof mountPaginatedSurface>[2]);
   if (!mounted.ok) throw new Error(mounted.reason);

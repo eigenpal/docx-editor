@@ -1,7 +1,7 @@
 import { warmRenderedFontSubtrees } from '../store/package/rendered-fonts.ts';
 import { composeFontSubtrees } from '../store/package/subtree-memo-policy.ts';
 import { numberingFontInputs } from './numbering-font-inputs.ts';
-import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
+import { isPageBreakNode, PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
 import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import {
@@ -197,31 +197,50 @@ export function firstOpeningLimit(session: Pick<TreeDocxSessionView, 'part'>): n
   if (body.firstLimit !== undefined) return body.firstLimit;
   const end = Math.min(body.blocks.length, PROGRESSIVE_OPEN_FIRST_BLOCKS);
   let characters = 0;
-  let textParagraphs = 0;
-  let limit = PROGRESSIVE_OPEN_FIRST_BLOCKS;
-  for (let i = 0; i < end && i < limit; i++) {
+  let hasText = false;
+  for (let i = 0; i < end; i++) {
     const block = body.blocks[i]!;
-    // One w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) can hold thousands of
-    // w:tr rows (CT_Row, §17.4.78). Let the next pass place them in slices
-    // after a text cover, dense text, or 32 nonempty w:p blocks (CT_P, §17.3.1.22).
-    if (
-      block.kind === 'table' &&
-      block.children.length >= 64 &&
-      (textParagraphs >= 32 || (textParagraphs > 0 && limit < PROGRESSIVE_OPEN_FIRST_BLOCKS))
-    )
-      return (body.firstLimit = i);
-    if (block.kind !== 'paragraph' || limit < PROGRESSIVE_OPEN_FIRST_BLOCKS) continue;
+    if (block.kind !== 'paragraph') continue;
     const text = paragraphModelTextOf(block);
     characters += text.length;
     const pageBreak = text.indexOf(PAGE_BREAK_CHAR);
-    const first = text.search(/\S/);
-    if (first >= 0 && (pageBreak === -1 || first < pageBreak)) textParagraphs++;
     if (characters >= 4096 || pageBreak !== -1) {
-      // Include a few blocks after a short cover page for the first scroll.
-      limit = Math.max(16, i + 1);
+      // Preserve the usual scroll margin unless a plain page break separates
+      // the cover text from a long w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37).
+      // Its w:tr rows (CT_Row, §17.4.78) can then use the next layout slices.
+      const limit = Math.max(16, i + 1);
+      if (
+        pageBreak !== -1 &&
+        (hasText || /\S/.test(text.slice(0, pageBreak))) &&
+        plainPageBreak(block)
+      ) {
+        for (let j = i + 1; j < Math.min(end, limit); j++) {
+          const next = body.blocks[j]!;
+          // Count direct children, including table properties, without a row walk.
+          if (next.kind === 'table' && next.children.length >= 64) return (body.firstLimit = j);
+        }
+      }
+      return (body.firstLimit = limit);
     }
+    hasText ||= /\S/.test(text);
   }
-  return (body.firstLimit = limit);
+  return (body.firstLimit = PROGRESSIVE_OPEN_FIRST_BLOCKS);
+}
+
+// A break in hidden text (w:vanish, CT_OnOff, ECMA-376 Part 1 §17.3.2.41)
+// does not turn a page. Leave styled or wrapped breaks to the usual layout.
+// Accept direct w:r (CT_R, §17.3.2.25) without w:rPr (CT_RPr, §17.3.2.28)
+// on the break or w:pPr (CT_PPr, §17.3.1.26) on its w:p (CT_P, §17.3.1.22).
+function plainPageBreak(block: OoxmlElement): boolean {
+  return (
+    block.children.every((node) => node.kind === 'run') &&
+    block.children.some(
+      (run) =>
+        run.kind === 'run' &&
+        !run.children.some((node) => node.kind === 'runProperties') &&
+        run.children.some(isPageBreakNode)
+    )
+  );
 }
 
 /**
