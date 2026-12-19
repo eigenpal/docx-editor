@@ -13,6 +13,7 @@ const core = 'packages/core/src/';
 const pro = 'packages/pro/src/collaboration/';
 const document = pro + 'document/';
 const spec = 'openspec/changes/collaboration-conflict-checks/';
+const boundaryPlan = 'openspec/changes/collaboration-paragraph-boundaries/';
 const records = '.collaboration/changes/';
 const inventory =
   'openspec/changes/full-document-yjs-collaboration/authorable-mutation-manifest.json';
@@ -22,6 +23,10 @@ const bodyJoin = {
   scope:
     'Body paragraphs. The replay covers plain text. Review and cell commands need their own checks.',
   operations: ['joinParagraphs', 'splitParagraph', 'insertText', 'deleteText', 'rejectRevision'],
+  requirements: [
+    spec + 'specs/collaboration-conflict-checks/spec.md',
+    boundaryPlan + 'specs/collaboration-paragraph-boundaries/spec.md',
+  ],
   owners: {
     command: [core + 'editor/surface-input.ts', core + 'editor/cell-rectangle-clear.ts'],
     capture: [
@@ -52,7 +57,12 @@ const bodyJoin = {
     ],
     history: [document + 'tombstone-guard.ts', document + 'undo-unlisted-text.ts'],
     fixtures: [pro + '__tests__/document-peer-support.ts', pro + '__tests__/document-support.ts'],
-    readers: [pro + 'document-session.ts', pro + 'document-read.ts', pilot + 'editor.ts'],
+    readers: [
+      pro + 'document-session.ts',
+      pro + 'document-read.ts',
+      document + 'selection-anchors.ts',
+      pilot + 'editor.ts',
+    ],
     compatibility: [
       pro + 'document-compatibility.ts',
       'scripts/collaboration/scenarios.mjs',
@@ -137,6 +147,7 @@ export function verifyRule(rule: Rule, has = isFile) {
     ...Object.values(rule.owners).flat(),
     ...rule.tests,
     ...rule.decisions,
+    ...rule.requirements,
     inventory,
     pilot + 'compare.ts',
     pilot + 'update-size.ts',
@@ -173,6 +184,7 @@ export function impact(
     if (role) reasons.push({ path, role });
     else if (path === inventory || path === core + 'store/store/collaboration-coverage-contract.ts')
       reasons.push({ path, role: 'operation coverage' });
+    else if (path.startsWith(boundaryPlan)) reasons.push({ path, role: 'boundary plan' });
     else if (path.startsWith(pilot) || path.startsWith(spec))
       reasons.push({ path, role: 'experiment' });
     else if (
@@ -206,6 +218,7 @@ export function impact(
           key: rule.key,
           scope: rule.scope,
           owners: rule.owners,
+          requirements: rule.requirements,
           decisions: rule.decisions,
           operations: manifest.operations
             .filter((op) => rule.operations.includes(op.kind))

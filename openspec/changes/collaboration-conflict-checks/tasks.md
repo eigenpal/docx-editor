@@ -30,12 +30,6 @@
 - [ ] 3.3 Add a small regression check to CI. Separate known gaps, incomplete runs, and new failures.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
 
-## 4. Evaluate the production design separately
+## Production work
 
-These tasks require a separate production proposal. They do not block the development checks.
-
-- [ ] 4.1 Try a compatible writer first. Compare released and candidate readers on the same updates and saved rooms.
-- [ ] 4.2 If necessary, compare explicit boundary representations using the same cases and resource limits.
-- [ ] 4.3 Document ownership, retention, and invalidation. Check malformed records, cycles, sequence limits, cold reads, history size, and input latency.
-- [ ] 4.4 Record the compatibility decision for each production change. Route incompatible changes to the next format batch.
-- [ ] 4.5 Verify refusal, backup, migration, reopen, editing, and rollback for the combined batch before promotion.
+Track representation, integration, and migration in the [paragraph boundary plan](../collaboration-paragraph-boundaries/tasks.md). Those tasks do not block the development checks.

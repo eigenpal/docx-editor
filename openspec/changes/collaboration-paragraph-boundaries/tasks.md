@@ -1,0 +1,67 @@
+# Implementation plan
+
+This checklist tracks production work. Checked items record evidence only. The [conflict checks](../collaboration-conflict-checks/tasks.md) own the shared test tools. Keep the [requirements](specs/collaboration-paragraph-boundaries/spec.md) independent of any proposed storage format.
+
+## 1. Reproduce the remaining failure
+
+- [x] 1.1 Record the [two populated examples](../collaboration-conflict-checks/paragraph-boundaries.md#test-populated-paragraphs-separately) on main and the empty-paragraph repair.
+- [x] 1.2 Record the [undo failure](../collaboration-conflict-checks/paragraph-boundaries.md#a-retained-break-alone-changes-undo) of the plain retained-break model.
+- [ ] 1.3 Add the populated examples to the production peer tests. Test both client orders, undo, redo, and further typing.
+- [ ] 1.4 Trace the original positions of 0, 9, X, and ! through capture, writes, reads, and export.
+- [ ] 1.5 Freeze the expected result at each step. Prove the tests reject shared loss, duplication, reversal, and a stale reader.
+
+Run from the repository root with the pinned Bun version.
+
+```sh
+bun ./scripts/collaboration/experiments/paragraph-breaks/affected.mjs --path packages/pro/src/collaboration/document/paragraph-text-follow.ts
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --populated --verify-editor
+```
+
+The second command must fail on `8c51a84231` and `99754e38e9` for Bob's lower client ID. It must pass all four schedules on the replacement. Do not remove the failing schedules.
+
+## 2. Establish the placement contract
+
+- [ ] 2.1 Give each captured action an explicit intent. Cover joins, splits, text deletion, cell replacement, moves, and review decisions.
+- [ ] 2.2 Capture ordered boundaries for multi-break edits before mutation. Verify atomic refusal when any step fails.
+- [ ] 2.3 Define stable position, side, and identity across empty paragraphs, moved text, deleted neighbors, and author redo.
+- [ ] 2.4 Specify which visible spans each edit keeps after undo. Cover overlapping observations and independent author history.
+- [ ] 2.5 Specify each command's paragraph survivor, properties, and revision effects independently of text placement.
+
+## 3. Decide the representation
+
+- [ ] 3.1 Implement the smallest writer trial using existing fields. Replay identical updates through released and candidate readers.
+- [ ] 3.2 If it fails, save the first distinguishing example. Determine whether a reader change alone can solve it.
+- [ ] 3.3 Test the alternative sequence in isolated rooms with compact observed ranges, rich runs, embedded nodes, and indexed reads.
+- [ ] 3.4 Compare behavior, work, retained state, and recovery on the same fixtures. Record rejected alternatives and unresolved cases.
+- [ ] 3.5 Select the least disruptive passing design. If neither passes, stop before production changes.
+- [ ] 3.6 If storage changes, revise the one-text-per-paragraph contract and relevant replication requirements before implementation.
+
+## 4. Integrate and prevent regressions
+
+- [ ] 4.1 Route live edits, fresh reads, history, presence, and saved content through one placement implementation.
+- [ ] 4.2 Validate cold indexing, metadata-only changes, former owners, and new owners against independent full reads.
+- [ ] 4.3 Test empty, populated, repeated, and mixed content. Include empty runs, bookmarks, drawings, wrappers, and non-BMP text.
+- [ ] 4.4 Exercise Backspace, forward deletion, Enter, range replacement, formatting, suggestions, single decisions, and bulk decisions.
+- [ ] 4.5 Exercise body, headers, footers, notes, tables, and cells. Test moves and intentional removal at each container edge.
+- [ ] 4.6 Replay two and three participants with independent ID and delivery orders, duplicate updates, reconnect, late join, and undo.
+- [ ] 4.7 Check both caret directions, remote selections, further editing, canonical fingerprints, saved rooms, and reopened DOCX.
+- [ ] 4.8 Register each affected owner and regression in the discovery command. Run the required cases locally and in CI.
+- [ ] 4.9 Block new failures, missing cases, and incomplete runs. Convert each reduced failure into a permanent test.
+
+## 5. Bound cost and failure
+
+- [ ] 5.1 Measure 32, 64, and 128 successive joins and reversals. Verify that unrelated edits avoid the join history.
+- [ ] 5.2 Check cold load, repeated undo, stored bytes, and changes of 1, 1,000, and 100,000 characters on either side.
+- [ ] 5.3 Run the [existing budgets](../full-document-yjs-collaboration/collaboration-budgets.md) and browser input checks on maintained hardware.
+- [ ] 5.4 Test malformed values, missing dependencies, cycles, duplicate identities, bounded retries, and resource exhaustion.
+- [ ] 5.5 Prove that compaction retains referenced content or changes generations safely. Recover unsent edits without duplicate writes.
+
+## 6. Release only after verification
+
+- [ ] 6.1 Record the compatibility decision for each production change. Run the release catalog with both writer directions.
+- [ ] 6.2 For incompatible changes, document affected fields, migration, and recovery. Use the next format batch and a minor release or higher.
+- [ ] 6.3 Test old-client refusal before mutation, backup, interruption, migration, reopen, further edits, and rollback without overwriting later edits.
+- [ ] 6.4 Confirm no unintended changes to public APIs, supported commands, or DOCX fidelity. Keep the existing format until all checks pass.
+- [ ] 6.5 Remove superseded placement paths and unused caches. Retain the reader and fixtures needed for recovery.
+
+Completion requires evidence for each applicable task. Record why a conditional task does not apply. Passing the plain text experiment or merging the empty-paragraph repair does not complete this plan.

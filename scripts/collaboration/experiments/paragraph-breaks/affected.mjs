@@ -27,6 +27,7 @@ else {
   if (rule) {
     line(`\n${rule.key} — ${rule.scope}`);
     line(rule.operations.map((op) => op.kind).join(', '));
+    for (const path of rule.requirements) line(`  proposed requirements  ${path}`);
     for (const [role, files] of Object.entries(rule.owners)) line(`  ${role}  ${files.join(', ')}`);
     for (const path of rule.decisions) line(`  compatibility decision  ${path}`);
     line(

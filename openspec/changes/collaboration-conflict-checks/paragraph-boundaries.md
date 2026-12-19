@@ -1,5 +1,7 @@
 # Keep text in place when a paragraph break changes
 
+The [production plan](../collaboration-paragraph-boundaries/proposal.md) uses these results. Its [first task](../collaboration-paragraph-boundaries/tasks.md#1-reproduce-the-remaining-failure) targets joins where both paragraphs contain text.
+
 **Recommendation.** Keep Yjs, the document store, and the public API. Put each paragraph join under one placement rule. Record the intended operation, the break, and which text each edit observed. Start with a narrow change that keeps the room structure. Compare its results and cost with a different representation before making another format change.
 
 **Alternative under test.** Use one ordered sequence of text and paragraph breaks within each editable container. A join changes the visibility of one break. A split inserts one break. Neither operation needs to copy the text on its right.
@@ -42,7 +44,7 @@ The [replay](../../../scripts/collaboration/experiments/paragraph-breaks/compare
 Each case requires the specified text and paragraph order after delivery, undo, and redo. Both live readers and a fresh reader must agree. The editor runs also compare the saved documents and reopen each one.
 
 | Reader | Cases that matched | Observation |
-| --- | ---: | --- |
+| --- | --: | --- |
 | Editor at `8c51a84231` | 5 of 66 | Both editors and both exports can lose X. |
 | Editor with the join repair at `99754e38e9` | 66 of 66 | The current representation can handle these cases with additional placement rules. |
 | Plain text with break deletion | 64 of 66 | One undo restores a break that another participant also removed. |
@@ -55,7 +57,7 @@ The [sequence experiment](../../../scripts/collaboration/experiments/paragraph-b
 The [size check](../../../scripts/collaboration/experiments/paragraph-breaks/update-size.ts) compares a single Backspace with either paragraph empty. Both editor runs start with a synthetic DOCX and two disconnected editors. Bob joins the paragraphs. The check encodes the difference from his previous Yjs state vector. Both editors must agree on the text and the reopened DOCX after delivery.
 
 | Empty paragraph | ASCII characters in the other paragraph | Editor at `8c51a84231` | Repair at `99754e38e9` | Plain text with retained breaks |
-| --- | ---: | ---: | ---: | ---: |
+| --- | --: | --: | --: | --: |
 | Left | 1 | 221 B | 284 B | 26 B |
 | Left | 1,000 | 1,228 B | 1,291 B | 26 B |
 | Left | 100,000 | 100,235 B | 100,298 B | 26 B |

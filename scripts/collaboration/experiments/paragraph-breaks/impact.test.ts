@@ -79,6 +79,22 @@ test('fixtures, the catalog, linked tests, and the manifest trigger the rule', (
   ]);
 });
 
+test('a change to the boundary plan selects the join replays and identifies the contract', () => {
+  const plan = 'openspec/changes/collaboration-paragraph-boundaries/';
+  const contract = plan + 'specs/collaboration-paragraph-boundaries/spec.md';
+  const { status, result } = run(plan + 'design.md', contract);
+  expect(status).toBe(0);
+  expect(result.reasons).toEqual([
+    { path: plan + 'design.md', role: 'boundary plan' },
+    { path: contract, role: 'boundary plan' },
+  ]);
+  expect(result.rule?.populated).toContain('populated/received');
+  expect(run(input).result.rule?.requirements).toContain(contract);
+  expect(verifyRule(paragraphJoin, (path) => path !== contract)).toEqual([
+    'Missing path ' + contract,
+  ]);
+});
+
 test('unrelated changes and no changes select nothing', () => {
   expect(run('docs/site/content/fonts.mdx').result.rule).toBeNull();
   expect(impact([], () => true).selection).toBe('no changes');
