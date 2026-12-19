@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import handlers from './action-handlers.json';
-import { compare, lostRegistrations, validateArgs } from './action-coverage.ts';
+import { compare, lostRegistrations, profileOptions, validateArgs } from './action-coverage.ts';
 import { inventory, publicReads, shortcuts, toolbarRoutes } from './action-routes.ts';
 import { changedSites, exercised } from './action-sites.ts';
 
@@ -180,4 +180,21 @@ test('reject flags that silently skip requested coverage', () => {
     expect(() => validateArgs(args)).toThrow();
   validateArgs(['--consumers', '--base', 'HEAD']);
   validateArgs(['--coverage', '--browser', '--list']);
+});
+
+test('a large input profile cannot replace another requested check', () => {
+  for (const flags of [
+    ['--large'],
+    ['--profile', '--large', '--self-test'],
+    ['--profile', '--large', '--large'],
+    ['--profile', '--coverage'],
+    ['--profile', '--controlled', '--consumers'],
+  ])
+    expect(() => profileOptions(flags)).toThrow('--profile');
+  expect(profileOptions(['--profile'])).toEqual({ large: false, selfTest: false });
+  expect(profileOptions(['--large', '--profile', '--controlled'])).toEqual({
+    large: true,
+    selfTest: false,
+  });
+  expect(profileOptions(['--profile', '--self-test'])).toEqual({ large: false, selfTest: true });
 });

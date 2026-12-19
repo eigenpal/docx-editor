@@ -331,12 +331,25 @@ function main(args: string[]) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+export function profileOptions(args: string[]) {
+  const options = new Set(args);
+  const large = options.has('--large');
+  const selfTest = options.has('--self-test');
+  if (
+    !options.has('--profile') ||
+    options.size !== args.length ||
+    (large && selfTest) ||
+    args.some((arg) => !['--profile', '--controlled', '--large', '--self-test'].includes(arg))
+  )
+    throw new Error('Use bun run bench:actions --profile [--controlled] [--self-test | --large]');
+  return { large, selfTest };
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.includes('--profile')) {
-    if (args.some((arg) => !['--profile', '--controlled', '--self-test'].includes(arg)))
-      throw new Error('Use bun run bench:actions --profile [--controlled] [--self-test]');
-    const selfTest = args.includes('--self-test');
+    const { large, selfTest } = profileOptions(args);
     // Keep the controlled baseline free of test hooks. Only the second build
     // wraps layout. Both builds use the same generated input and browser.
     for (const trace of selfTest ? ['0', '1'] : ['0']) {
@@ -350,6 +363,7 @@ if (import.meta.main) {
             ACTION_CONTROLLED: args.includes('--controlled') ? '1' : '0',
             ACTION_SELF_TEST: selfTest ? '1' : '0',
             ACTION_TRACE: trace,
+            ACTION_LARGE: large ? '1' : '0',
           },
         }
       );
