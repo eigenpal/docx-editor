@@ -4,7 +4,7 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import manifest from '../../../../openspec/changes/full-document-yjs-collaboration/authorable-mutation-manifest.json';
 import { COLLABORATION_UNCOVERED } from '../../../../packages/core/src/store/store/collaboration-coverage-contract.ts';
-import { scenarios, partial } from './cases.ts';
+import { scenarios, partial, populated } from './cases.ts';
 import { histories } from './history.ts';
 
 const root = resolve(import.meta.dir, '../../../..');
@@ -221,10 +221,12 @@ export function impact(
           examples: rule.examples,
           cases: scenarios.map(({ name }) => name),
           partial: partial.map(({ name }) => name),
+          populated: populated.map(({ name }) => name),
           histories: [...histories()].map(({ name }) => name),
           commands: [
             `bun ./${pilot}compare.ts --verify-editor`,
             `bun ./${pilot}compare.ts --partial --verify-editor`,
+            `bun ./${pilot}compare.ts --populated --verify-editor`,
             `bun ./${pilot}compare.ts --history --verify-editor`,
             `bun ./${pilot}update-size.ts`,
             ...rule.tests.map((path) => 'bun test ./' + path),

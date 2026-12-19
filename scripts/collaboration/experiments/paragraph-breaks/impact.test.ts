@@ -40,7 +40,10 @@ test('a command change selects the writer and readers, history, tests, and curre
   expect(rule.commands.some((s) => s.includes('--history'))).toBe(true);
   expect(rule.cases).toContain('empty source');
   expect(rule.partial).toContain('right first/split');
+  expect(rule.partial).toContain('visible digits/A/delayed');
   expect(rule.commands.some((s) => s.includes('--partial'))).toBe(true);
+  expect(rule.populated).toEqual(['populated/original', 'populated/received']);
+  expect(rule.commands.some((s) => s.includes('--populated --verify-editor'))).toBe(true);
   expect(rule.histories.length).toBe(36);
 });
 

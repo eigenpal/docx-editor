@@ -319,6 +319,62 @@ for (const start of ['A', '']) {
   }
 }
 
+// A later Backspace leaves the survivor in place. Its earlier joins share
+// one boundary even if one of the removed paragraphs is still empty.
+for (const start of ['A', '']) {
+  for (const later of [false, true]) {
+    const alice: Edit[] = [
+      ['type', 0, start.length, '1'],
+      ['type', 2, 0, '2'],
+    ];
+    if (later) alice.push(['type', 1, 0, 'X'], ['type', 3, 0, 'Z']);
+    partial.push({
+      name: 'visible digits/' + (start || 'empty') + (later ? '/delayed' : '/received'),
+      seed: [start, '', '', ''],
+      alice,
+      bob: [
+        ['join', 1],
+        ['join', 1],
+        ['join', 1],
+      ],
+      delivery: { aliceSteps: 2, bobSteps: 2, received: [start + '12', ''] },
+      joined: [start + (later ? '1X2Z' : '12')],
+      undone: later ? [start + '1X2', 'Z'] : [start + '12', ''],
+    });
+  }
+}
+
+// Controls for the separate case where both sides have text at the join.
+// The first two cases have identical visible text when Bob presses Backspace.
+// Only the origin of the characters differs.
+export const populated: Scenario[] = [
+  {
+    name: 'populated/original',
+    seed: ['A0', 'X', 'D'],
+    alice: [
+      ['type', 0, 2, '9'],
+      ['type', 1, 1, '!'],
+    ],
+    bob: [['join', 1]],
+    joined: ['A09X!', 'D'],
+    undone: ['A09', 'X!', 'D'],
+  },
+  {
+    name: 'populated/received',
+    seed: ['A', '', 'D'],
+    alice: [
+      ['type', 0, 1, '0'],
+      ['type', 1, 0, 'X'],
+      ['type', 0, 2, '9'],
+      ['type', 1, 1, '!'],
+    ],
+    bob: [['join', 1]],
+    delivery: { aliceSteps: 2, bobSteps: 0, received: ['A0', 'X', 'D'] },
+    joined: ['A09X!', 'D'],
+    undone: ['A09', 'X!', 'D'],
+  },
+];
+
 export type Result = Partial<Record<'received' | 'joined' | 'undone' | 'redone', string[]>>;
 
 export function expectedResult(s: Scenario, ids: { alice: number; bob: number }): Result {

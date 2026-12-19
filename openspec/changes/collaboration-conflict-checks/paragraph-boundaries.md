@@ -43,8 +43,8 @@ Each case requires the specified text and paragraph order after delivery, undo, 
 
 | Reader | Cases that matched | Observation |
 | --- | ---: | --- |
-| Editor at `54f131e12d` | 5 of 66 | Both editors and both exports can lose X. |
-| Editor with the join repair at `e2b3662b4f` | 66 of 66 | The current representation can handle these cases with additional placement rules. |
+| Editor at `8c51a84231` | 5 of 66 | Both editors and both exports can lose X. |
+| Editor with the join repair at `99754e38e9` | 66 of 66 | The current representation can handle these cases with additional placement rules. |
 | Plain text with break deletion | 64 of 66 | One undo restores a break that another participant also removed. |
 | Plain text with retained breaks | 66 of 66 | The original characters stay in place through joins and undo. |
 
@@ -54,7 +54,7 @@ The [sequence experiment](../../../scripts/collaboration/experiments/paragraph-b
 
 The [size check](../../../scripts/collaboration/experiments/paragraph-breaks/update-size.ts) compares a single Backspace with either paragraph empty. Both editor runs start with a synthetic DOCX and two disconnected editors. Bob joins the paragraphs. The check encodes the difference from his previous Yjs state vector. Both editors must agree on the text and the reopened DOCX after delivery.
 
-| Empty paragraph | ASCII characters in the other paragraph | Editor at `54f131e12d` | Repair at `e2b3662b4f` | Plain text with retained breaks |
+| Empty paragraph | ASCII characters in the other paragraph | Editor at `8c51a84231` | Repair at `99754e38e9` | Plain text with retained breaks |
 | --- | ---: | ---: | ---: | ---: |
 | Left | 1 | 221 B | 284 B | 26 B |
 | Left | 1,000 | 1,228 B | 1,291 B | 26 B |
@@ -94,7 +94,7 @@ The [history replay](../../../scripts/collaboration/experiments/paragraph-breaks
 | Insert ? after ! and undo ? | `[AX!Y][Z]` |
 | Undo both ? and ! | `[A][XYZ]` or `[A][ZXY]`, according to the original concurrent insert order |
 
-The model and the repaired editor at `e2b3662b4f` both matched all 36 schedules. The editor used real sessions, fresh readers, and saved and reopened DOCX. At `54f131e12d` the editor lost XY at the first join in every schedule. These histories share that first step. They do not represent 36 distinct losses.
+The model and the repaired editor at `99754e38e9` both matched all 36 schedules. The editor used real sessions, fresh readers, and saved and reopened DOCX. At `8c51a84231` the editor lost XY at the first join in every schedule. These histories share that first step. They do not represent 36 distinct losses.
 
 The model uses a Yjs array with one record per letter and full reads for a single break. It provides a reference result. It cannot meet the editor's cost requirements at document scale. First test the [existing logical identities](../../../packages/pro/src/collaboration/document/paragraph-text-identity.ts) and explicit join records. Measure compact spans, retention through repeated edits, and invalidation on undo. Include formatting, subsequent joins, and mixed content before selecting a production design.
 
@@ -110,9 +110,21 @@ Also deliver both initial inserts before the last keystroke. Alice types 12 on t
 
 Check delivery between joins, too. Start with `[A][][][D]`. Alice types XY in the first empty paragraph and Z in the second. Bob removes one break, receives X, then removes the next break. Bob must see `[AXYZ][D]` on reconnect. A rule that treats X as the end of the earlier paragraph gives `[AXZY][D]`. The editor at `173df137c3` failed all 12 variants of this test. The next repair uses the original boundary for the whole group.
 
-The pilot runs 46 cases in both client orders. It checks Bob's view before the next command. A wrong view stops that replay. At `54f131e12d`, the first difference occurred at the initial delivery in 40 schedules. Another 52 first differed after reconnect. The editor at `e2b3662b4f` and the retained-break model matched all 92. The deletion model matched 90. Its two differences only changed the order of x and ! for fixed IDs. Neither lost a character.
+Check the visible text before deleting another break. Start with `[A][][][]`. Alice types 1 after A and 2 in the third paragraph. Bob removes two breaks. After receiving Alice's edits, he sees `[A12][]`. Removing the last break must give `[A12]`. At `e2b3662b4f`, the editor moved only one of two earlier boundaries and changed 12 to 21. The repair keeps those boundaries together. Another variant delays X in the second paragraph and Z in the fourth. It must give `[A1X2Z]`.
+
+The pilot runs 50 cases in both client orders. It checks Bob's view before the next command. A wrong view stops that replay. At `8c51a84231`, the first difference occurred at the initial delivery in 48 schedules. Another 52 first differed after reconnect. The editor at `99754e38e9` and the retained-break model matched all 100. The deletion model matched 98. Its two differences only changed the order of x and ! for fixed IDs. Neither lost a character.
 
 These cases check the editor's visible text at first delivery. After reconnect, undo, and redo, they also check a fresh reader and reopened DOCX. The model tests repeat the schedules with reversed and duplicated, normal, and merged deliveries. The model does not serialize DOCX.
+
+### Test populated paragraphs separately
+
+Bob sees `[A0][X][D]`. Alice appends 9 to the first paragraph and ! to the second while offline. Bob removes the first break. The 9 belongs after 0 and before X. Neither participant chose a position between ! and D for that digit.
+
+Run this case twice. First, put 0 and X in the original document. Then start with `[A][][D]` and deliver Alice's 0 and X before Bob removes the break. Both paragraphs contain text at the join in both cases.
+
+With Bob's lower client ID, both editors and exports show `[A0X!9][D]` on both revisions. Undo gives `[A09][X!][D]` and redo repeats the error. With Alice's lower ID they show `[A09X!][D]` as required. Both plain text models pass all four schedules. The join repair targets empty paragraphs. These four controls remain separate from the 100 partial deliveries. The `--populated --verify-editor` command fails on both editor revisions.
+
+This is a reason to test retained breaks beyond the empty case. They let a delayed character keep its position relative to the original break. They still need a rule for edits that cross a hidden break and survive undo.
 
 ### Other boundaries need their own rules
 
@@ -139,10 +151,11 @@ bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --case 'edit
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --json
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --partial --case 'right first/split'
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --partial --json
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --populated --json
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --history --json
 bun ./scripts/collaboration/experiments/paragraph-breaks/update-size.ts
 ```
 
-Use `--partial` for the partial delivery cases. Use `--history` for the three-writer histories. Add `--list` or `--case` to select one. The comparison reads the editor in the same checkout. To compare another revision, use the same experiment files with that revision's editor sources. The default report shows differences without making a release decision. Add `--verify-editor` to fail on any editor mismatch. A broken command, disagreement between readers, or failed export always fails the command. The break deletion model is a negative control.
+Use `--partial` for the partial delivery cases. Use `--populated` for joins between two populated paragraphs. Use `--history` for the three-writer histories. Add `--list` or `--case` to select one. The comparison reads the editor in the same checkout. To compare another revision, use the same experiment files with that revision's editor sources. The default report shows differences without making a release decision. Add `--verify-editor` to fail on any editor mismatch. A broken command, disagreement between readers, or failed export always fails the command. The break deletion model is a negative control.
 
 ECMA-376 Part 1 defines `w:p` (CT_P, §17.3.1.22), `w:r` (CT_R, §17.3.2.25), and `w:t` (CT_Text, §17.3.3.31). Paragraph marks use `w:ins` and `w:del` (CT_TrackChange, §§17.13.5.20 and 17.13.5.15). Formatting uses `w:b` (CT_OnOff, §17.3.2.1). Table cells use `w:tc` (CT_Tc, §17.4.65). The editor owns the concurrency rules.

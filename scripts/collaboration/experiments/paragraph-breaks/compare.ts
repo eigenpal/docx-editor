@@ -6,7 +6,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { editorReplay, checkEditorHistory } from './editor.ts';
 import { histories } from './history.ts';
 import { checkObservedText } from './observed-text.ts';
-import { scenarios, partial, orders, expectedResult } from './cases.ts';
+import { scenarios, partial, populated, orders, expectedResult } from './cases.ts';
 import { replay } from './sequence.ts';
 
 function report(...parts: unknown[]) {
@@ -19,14 +19,20 @@ const { values } = parseArgs({
     list: { type: 'boolean' },
     history: { type: 'boolean' },
     partial: { type: 'boolean' },
+    populated: { type: 'boolean' },
     case: { type: 'string' },
     json: { type: 'boolean' },
     'verify-editor': { type: 'boolean' },
   },
 });
 const match = (s: { name: string }) => values.case === undefined || s.name === values.case;
-assert(!values.partial || !values.history, 'Choose either --partial or --history.');
-const selected = (values.partial ? partial : scenarios).filter(match);
+assert(
+  [values.partial, values.history, values.populated].filter(Boolean).length <= 1,
+  'Choose only one case group.'
+);
+const selected = (values.partial ? partial : values.populated ? populated : scenarios).filter(
+  match
+);
 const history = [...histories()].filter(match);
 const listing = values.history ? history : selected;
 assert(listing.length, 'Unknown case. Use --list.');
