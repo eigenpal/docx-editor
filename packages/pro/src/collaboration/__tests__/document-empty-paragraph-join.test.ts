@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // end on every replica: for a join by deletion, and for the rejection of an inserted paragraph
 // mark (w:pPr/w:rPr/w:ins, CT_TrackChange, ECMA-376 Part 1 §17.13.5.20), also before a table.
 import { afterAll, expect, test } from 'bun:test';
+import { NODE_JOINED_AFTER_FIELD, PACKAGE_NODES_KEY } from '../document/schema';
 import * as Y from 'yjs';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
@@ -77,6 +78,14 @@ async function room(order: Order, texts: readonly string[], withCarol = false) {
     alice: peers[0]!.editor,
     bob: peers[1]!.editor,
     carol: peers[2]?.editor,
+    aliceDoc: pair.alice.ydoc,
+    /** A participant who joins now, from Alice's state. */
+    async late() {
+      const peer = await harness.joinDetached(pair.alice, 'dave');
+      const mounted = mount(peer, 'Dave');
+      peers.push(mounted);
+      return mounted.editor;
+    },
     /** Carol reconnects: she and the others exchange everything they hold. */
     deliverCarol() {
       if (!carolPeer) return;
@@ -331,6 +340,97 @@ for (const order of Object.keys(ORDERS) as Order[]) {
         () => expect(r.bob.exec({ type: 'rejectAllRevisions' }).ok).toBe(true)
       );
       expect(await converged(r)).toEqual(['First', 'SecondX', 'Third']);
+    } finally {
+      r.close();
+    }
+  });
+
+  // Round 5 review findings.
+  test(`${order}: an undo of one of two identical joins keeps the other join's typed text`, async () => {
+    const r = await room(order, ['P', 'A', '', 'D'], true);
+    try {
+      typeAt(r.carol!, 2, 0, 'X');
+      r.concurrently(
+        () => joinAfter(r.alice, 1),
+        () => joinAfter(r.bob, 1)
+      );
+      joinAfter(r.alice, 0);
+      r.sync();
+      r.deliverCarol();
+      r.sync();
+      expect(await converged(r)).toEqual(['PAX', 'D']);
+      await undoRedo(r, ['PAX', 'D'], ['PAX', 'D']);
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: a change to a join's anchor alone shows the same text on every replica`, async () => {
+    const r = await room(order, ['A', '', 'D']);
+    try {
+      r.concurrently(
+        () => typeAt(r.alice, 1, 0, 'X'),
+        () => {
+          joinAfter(r.bob, 0);
+          joinAfter(r.bob, 0);
+        }
+      );
+      expect(await converged(r)).toEqual(['AXD']);
+      const nodes = r.aliceDoc.getMap(PACKAGE_NODES_KEY);
+      let changed = 0;
+      r.aliceDoc.transact(() => {
+        nodes.forEach((record) => {
+          if (!(record instanceof Y.Map) || !record.has(NODE_JOINED_AFTER_FIELD)) return;
+          record.set(NODE_JOINED_AFTER_FIELD, 'oops');
+          changed += 1;
+        });
+      });
+      expect(changed).toBe(1);
+      r.sync();
+      const shown = await converged(r);
+      const late = await r.late();
+      expect(lines(late)).toEqual(shown);
+      expect(await savedXml(late)).toBe(await savedXml(r.alice));
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: joins into an empty paragraph keep the order of text a third typed offline`, async () => {
+    const r = await room(order, ['P', '', '', '', 'D'], true);
+    try {
+      const carol = r.carol!;
+      typeAt(carol, 2, 0, 'X');
+      typeAt(carol, 3, 0, 'Y');
+      caret(r.alice, 2, 0);
+      r.alice.surface!.deleteBackward();
+      r.sync();
+      caret(r.bob, 2, 0);
+      r.bob.surface!.deleteBackward();
+      r.sync();
+      r.deliverCarol();
+      r.sync();
+      expect(await converged(r)).toEqual(['P', 'XY', 'D']);
+      expect(lines(carol)).toEqual(['P', 'XY', 'D']);
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: text typed into a joined paragraph shows before text a later join adds`, async () => {
+    const r = await room(order, ['P', 'A', '', 'D'], true);
+    try {
+      typeAt(r.carol!, 2, 0, 'X');
+      r.concurrently(
+        () => joinAfter(r.alice, 0),
+        () => {
+          joinAfter(r.bob, 1);
+          joinAfter(r.bob, 1);
+        }
+      );
+      r.deliverCarol();
+      r.sync();
+      expect(await converged(r)).toEqual(['PAXD']);
     } finally {
       r.close();
     }

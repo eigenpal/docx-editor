@@ -29,6 +29,7 @@ import {
   NODE_SHELL_FIELD,
   NODE_TEXT_FIELD,
   SPLIT_BRANCH_FIELDS,
+  tombstoneFieldChanged,
   childArrayOf,
   internNamespace,
   namespaceIdOf,
@@ -819,7 +820,7 @@ export class DocumentRegistry {
       if (
         event.target instanceof Y.Map &&
         event.path.length === 1 &&
-        (event.changes.keys.has(INLINE_FIELD) || event.changes.keys.has(NODE_DELETED_FIELD))
+        (event.changes.keys.has(INLINE_FIELD) || tombstoneFieldChanged(event.changes.keys))
       ) {
         this.inline.paragraphChanged(keyId(event.path[0]!));
       }
@@ -875,8 +876,7 @@ export class DocumentRegistry {
       if (
         event.target instanceof Y.Map &&
         event.path.length === 1 &&
-        (event.changes.keys.has(NODE_DELETED_FIELD) ||
-          event.changes.keys.has(NODE_REPLACED_BY_FIELD))
+        tombstoneFieldChanged(event.changes.keys)
       ) {
         structural = true;
         const id = keyId(event.path[0]!);

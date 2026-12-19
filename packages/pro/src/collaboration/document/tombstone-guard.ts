@@ -22,10 +22,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * A removal that names a survivor, as a cell merge does, writes the survivor that shows the
  * removed node's remaining children in a second key, in the same step. That key is lost the same
  * way, with the deletion or alone, and it is written again the same way, with the survivor this
- * replica named.
+ * replica named. A join of an empty paragraph also writes where text typed there shows
+ * (`NODE_JOINED_AFTER_FIELD`, `empty-join-anchor.ts`) in the same step: it is lost and written
+ * again with the survivor.
  */
 import * as Y from 'yjs';
-import { NODE_DELETED_FIELD, NODE_REPLACED_BY_FIELD } from './schema.ts';
+import { NODE_DELETED_FIELD, NODE_JOINED_AFTER_FIELD, NODE_REPLACED_BY_FIELD } from './schema.ts';
 import { deleteSetRuns, structAt } from './yjs-items.ts';
 
 /** The transaction origin of the writes; no undo stack tracks it, the step it joins does. */
@@ -71,7 +73,7 @@ export function restoreLostTombstones(
     record: Y.Map<unknown>;
     step: StackItemShape;
     deletion: boolean;
-    survivor: string | null;
+    survivor: Survivor | null;
   }[] = [];
   for (const [record, { deletion }] of emptied) {
     const deleted = record.get(NODE_DELETED_FIELD);
@@ -98,6 +100,12 @@ export function restoreLostTombstones(
   }
 }
 
+/** A survivor this replica named, and the join anchor it wrote with it, if any. */
+interface Survivor {
+  readonly survivor: string;
+  readonly joinedAfter?: string;
+}
+
 /**
  * The survivors this replica named on each record, by the ID of the `replacedBy` write.
  *
@@ -107,7 +115,7 @@ export function restoreLostTombstones(
  * split there at the same time, show nowhere. Yjs collects the content of a write
  * another client's write replaced, so the value is kept here when this replica writes it.
  */
-const ownSurvivors = new WeakMap<Y.Map<unknown>, Map<string, string>>();
+const ownSurvivors = new WeakMap<Y.Map<unknown>, Map<string, Survivor>>();
 
 /** At most this many survivors are kept per record; a dropped one is only not written again. */
 const MAX_SURVIVORS_PER_RECORD = 64;
@@ -127,7 +135,15 @@ function noteOwnSurvivors(transaction: Y.Transaction, nodes: unknown): void {
     let kept = ownSurvivors.get(record);
     if (!kept) ownSurvivors.set(record, (kept = new Map()));
     if (kept.size >= MAX_SURVIVORS_PER_RECORD) kept.delete(kept.keys().next().value!);
-    kept.set(writeKey(item.id), value);
+    // The anchor counts only when this transaction wrote it with the survivor.
+    const anchor = keys.has(NODE_JOINED_AFTER_FIELD)
+      ? record._map.get(NODE_JOINED_AFTER_FIELD)
+      : null;
+    const joinedAfter = anchor && !anchor.deleted ? record.get(NODE_JOINED_AFTER_FIELD) : undefined;
+    kept.set(writeKey(item.id), {
+      survivor: value,
+      ...(typeof joinedAfter === 'string' ? { joinedAfter } : {}),
+    });
   }
 }
 
@@ -135,7 +151,7 @@ function noteOwnSurvivors(transaction: Y.Transaction, nodes: unknown): void {
  * The survivor this replica's lost write named, unless its own survivor holds the key: its own
  * `replacedBy` write that `writes` holds.
  */
-function ownLostSurvivor(record: Y.Map<unknown>, client: number, writes: unknown): string | null {
+function ownLostSurvivor(record: Y.Map<unknown>, client: number, writes: unknown): Survivor | null {
   // A peer's survivor can hold the key: it goes when that peer undoes, and this one stays.
   if (ownValueStands(record, client, NODE_REPLACED_BY_FIELD)) return null;
   const kept = ownSurvivors.get(record);
@@ -149,19 +165,23 @@ function ownLostSurvivor(record: Y.Map<unknown>, client: number, writes: unknown
   return null;
 }
 
-function writeDeletion(record: Y.Map<unknown>, deletion: boolean, survivor: string | null): void {
+function writeDeletion(record: Y.Map<unknown>, deletion: boolean, survivor: Survivor | null): void {
   if (deletion) record.set(NODE_DELETED_FIELD, true);
-  if (survivor !== null) record.set(NODE_REPLACED_BY_FIELD, survivor);
+  if (survivor === null) return;
+  record.set(NODE_REPLACED_BY_FIELD, survivor.survivor);
+  if (survivor.joinedAfter !== undefined) record.set(NODE_JOINED_AFTER_FIELD, survivor.joinedAfter);
 }
 
 function joinWrites(
   step: StackItemShape,
   record: Y.Map<unknown>,
   deletion: boolean,
-  survivor: string | null
+  survivor: Survivor | null
 ): void {
   if (deletion) joinStep(step, record, NODE_DELETED_FIELD);
-  if (survivor !== null) joinStep(step, record, NODE_REPLACED_BY_FIELD);
+  if (survivor === null) return;
+  joinStep(step, record, NODE_REPLACED_BY_FIELD);
+  if (survivor.joinedAfter !== undefined) joinStep(step, record, NODE_JOINED_AFTER_FIELD);
 }
 
 /** Add the current write of `field` on `record` to `step`, so the step's undo removes it. */

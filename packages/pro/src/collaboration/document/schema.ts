@@ -53,8 +53,21 @@ export const NODE_REPLACED_BY_FIELD = 'replacedBy';
  * On a paragraph an empty-paragraph join removed: `<sequence>~<client:clock>`, the character
  * the join's survivor showed last, and how many joins into that survivor after that character
  * came before this one (`empty-join-anchor.ts`). Text typed into the paragraph shows after it.
+ * A survivor that showed no character gives `<sequence>~` alone: the order of the joins.
  */
 export const NODE_JOINED_AFTER_FIELD = 'joinedAfter';
+
+/**
+ * Whether a record change touches a field that decides whether the node shows, and where its
+ * remaining content shows: its deletion, its survivor, or its join anchor.
+ */
+export function tombstoneFieldChanged(keys: ReadonlyMap<string, unknown>): boolean {
+  return (
+    keys.has(NODE_DELETED_FIELD) ||
+    keys.has(NODE_REPLACED_BY_FIELD) ||
+    keys.has(NODE_JOINED_AFTER_FIELD)
+  );
+}
 /**
  * Set on a comment or note an undo took out of its part (`history-undone.ts`): no repair
  * gives it an edge back, and the redo that lists it again clears the mark.
@@ -678,18 +691,26 @@ export function survivorEdgeOf(record: unknown): { client: number; clock: number
 const MAX_JOINED_AFTER_LENGTH = 64;
 const MAX_JOIN_SEQUENCE = 1_000_000;
 
-/** A tombstone's join anchor (`NODE_JOINED_AFTER_FIELD`), or null for none or a malformed one. */
+/**
+ * A tombstone's join anchor (`NODE_JOINED_AFTER_FIELD`), or null for none or a malformed one.
+ * `identity` is null when the survivor showed no character.
+ */
 export function nodeRecordJoinedAfter(
   record: unknown
-): { readonly sequence: number; readonly identity: string } | null {
+): { readonly sequence: number; readonly identity: string | null } | null {
   if (!isNodeMap(record)) return null;
   const value = record.get(NODE_JOINED_AFTER_FIELD);
   if (typeof value !== 'string' || value.length > MAX_JOINED_AFTER_LENGTH) return null;
-  const match = /^(\d{1,7})~(\d{1,16}:\d{1,16})$/.exec(value);
+  const match = /^(\d{1,7})~(?:(\d{1,16}):(\d{1,16}))?$/.exec(value);
   if (!match) return null;
   const sequence = Number(match[1]);
   if (sequence < 1 || sequence > MAX_JOIN_SEQUENCE) return null;
-  return { sequence, identity: match[2]! };
+  if (match[2] === undefined) return { sequence, identity: null };
+  // A client and clock are Yjs numbers: a value past the safe integers names no character.
+  const client = Number(match[2]);
+  const clock = Number(match[3]);
+  if (!Number.isSafeInteger(client) || !Number.isSafeInteger(clock)) return null;
+  return { sequence, identity: `${match[2]}:${match[3]}` };
 }
 
 /** The original run a split produced this one from, guarded against peer-planted shapes. */

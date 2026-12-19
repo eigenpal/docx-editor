@@ -8,10 +8,9 @@ import type { LogicalId } from './identity.ts';
 import { keyId } from './registry-node-reads.ts';
 import { rejectDangerousKey } from './limits.ts';
 import {
-  NODE_DELETED_FIELD,
-  NODE_REPLACED_BY_FIELD,
   parseAttributeMapKey,
   parseBindingMapKey,
+  tombstoneFieldChanged,
   type DirtyPaths,
   type PackageSchema,
 } from './schema.ts';
@@ -32,11 +31,7 @@ export function observeDirtyPaths(
       }
       logicalIds.add(keyId(path[0]!));
       if (event.target instanceof Y.Array) membershipChanged = true;
-      if (
-        event.target instanceof Y.Map &&
-        (event.changes.keys.has(NODE_DELETED_FIELD) ||
-          event.changes.keys.has(NODE_REPLACED_BY_FIELD))
-      ) {
+      if (event.target instanceof Y.Map && tombstoneFieldChanged(event.changes.keys)) {
         membershipChanged = true;
       }
     }

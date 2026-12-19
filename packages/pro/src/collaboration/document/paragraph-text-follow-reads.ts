@@ -104,13 +104,16 @@ export function positionsNow(placed: PlacedText, current: Pick<TextIdentities, '
   });
 }
 
-const NO_JOIN = [-1, -1, -1] as const;
+const LAST = Number.MAX_SAFE_INTEGER;
+const NO_JOIN = [LAST, LAST, LAST] as const;
 
 /**
  * The order text from several sources shows in where it follows one character, the same on
  * every replica, whatever order it relocated the sources in. Text that joins sent on shows in
- * the order of the joins (`FollowingText.joinRank`: sequence, then `bySurvivorEdge` order), after
- * other text. Then by source, and by position in the source.
+ * the order of the joins (`FollowingText.joinRank`: sequence, then `bySurvivorEdge` order),
+ * before other text: it shows right after the character, as it did in the survivor, and the
+ * survivor's own text after that character follows it there. Then by source, and by position
+ * in the source.
  */
 export function byIncomingOrder(left: FollowingText, right: FollowingText): number {
   const a = left.joinRank ?? NO_JOIN;

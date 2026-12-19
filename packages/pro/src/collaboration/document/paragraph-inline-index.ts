@@ -209,7 +209,7 @@ export class InlineIndex {
         return {
           paragraph,
           atStart: false,
-          ...(joined ? { after: joined.identity } : {}),
+          ...(joined?.identity ? { after: joined.identity } : {}),
           joinRank: [joined?.sequence ?? 0, clock, client],
         };
       },
