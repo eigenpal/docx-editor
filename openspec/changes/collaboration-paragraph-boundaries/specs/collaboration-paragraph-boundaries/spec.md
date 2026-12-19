@@ -38,8 +38,11 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **GIVEN** Bob joins `[A][B]` and Alice receives `[AB]`
 - **WHEN** Alice splits between A and B and Bob receives `[A][B]`
 - **THEN** Bob's undo and redo both leave `[A][B]`
+- **AND** if Bob has undone his join, Alice's undo leaves `[A][B]` visible
 - **AND** Alice's undo after Bob's redo restores `[AB]` and her redo restores `[A][B]`
 - **AND** the same sequence with `[A][]`, `[][B]`, or `[][]` restores exactly the original two paragraphs
+- **AND** Enter uses the store's split properties even when the original `w:pPr` values differ
+- **AND** joining centered A with end-aligned B, then splitting, gives two centered paragraphs on all readers
 
 ### Requirement: Restore only the effect of the selected operation
 

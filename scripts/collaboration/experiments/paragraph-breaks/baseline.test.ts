@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import {
   checkInventory,
   checkTrial,
+  classify,
   editorTrials,
   readEvidence,
   removeResolved,
@@ -41,7 +42,17 @@ test('only an exact known failure can match the record', async () => {
   };
   const entry = { id, failure: { ...failure, issue: '#1' } };
   const check = (result: Failure | null, record: Evidence = entry) =>
-    checkTrial({ id, name: id, run: async () => result }, record);
+    checkTrial(
+      {
+        id,
+        name: id,
+        run: async (observe) => {
+          observe('joined', failure.expected);
+          return result;
+        },
+      },
+      record
+    );
   expect((await check(failure)).status).toBe('known');
   expect((await check(null)).status).toBe('stale');
   expect((await check(failure, { id })).status).toBe('new');
@@ -67,6 +78,114 @@ test('only an exact known failure can match the record', async () => {
     entry
   );
   expect(broken.status).toBe('incomplete');
+});
+
+test('a change to the expected text or mark cannot resolve a failure', async () => {
+  const id = 'synthetic';
+  const record = {
+    id,
+    failure: {
+      issue: '#1',
+      checkpoint: 'join undo',
+      readers: ['Alice', 'Bob', 'Carol', 'fresh', 'DOCX'],
+      kind: 'formatting',
+      expected: ['A', 'XY'],
+      actual: ['A', 'XY'],
+      format: { expected: 'X', actual: '' },
+    },
+  };
+  const check = (expected: string[], bold: string, checkpoint = 'join undo') =>
+    checkTrial(
+      {
+        id,
+        name: id,
+        run: async (observe) => {
+          observe(checkpoint, expected, bold);
+          return null;
+        },
+      },
+      record
+    );
+  expect((await check(['A', 'XY'], 'X')).status).toBe('stale');
+  expect((await check(['A', 'XY'], 'X', 'join')).status).toBe('incomplete');
+  const raw = JSON.stringify(record) + '\n';
+  for (const result of [await check(['A', 'XY'], ''), await check(['AXY', ''], 'X')]) {
+    expect(result.status).toBe('changed expectation');
+    expect(removeResolved(raw, [result])).toBe(raw);
+  }
+});
+
+test('a passing pair cannot erase an earlier expectation for another checkpoint', async () => {
+  const trial = trials.find((entry) => entry.name === 'observed deletion')!;
+  const expected = { joined: ['A'], undone: ['A', 'X'], redone: ['A'] };
+  const result = await checkTrial(trial, {
+    id: trial.id,
+    failure: {
+      checkpoint: 'joined',
+      readers: ['Alice', 'Bob', 'fresh', 'DOCX'],
+      kind: 'loss',
+      expected,
+      actual: { joined: [''] },
+      issue: '#1',
+    },
+  });
+  expect(result.status).toBe('changed expectation');
+});
+
+test('fixing a join cannot conceal a revised expectation for a later undo', async () => {
+  const id = 'history/Carol inside, A=1, B=2, C=3';
+  const record: Evidence = {
+    id,
+    history: [
+      ['join', ['AXY']],
+      ['Carol receives', ['AXY']],
+      ['Carol edits', ['AXqY']],
+      ['join undo', ['A', 'XqY']],
+      ['join redo', ['AXqY']],
+    ],
+    failure: {
+      issue: '#2947',
+      checkpoint: 'join',
+      readers: ['Alice', 'Bob', 'fresh', 'DOCX'],
+      kind: 'loss',
+      expected: ['AXY'],
+      actual: ['A'],
+    },
+  };
+  const check = (undone: string[], bold = '', omitRedo = false) =>
+    checkTrial(
+      {
+        id,
+        name: id,
+        run: async (observe) => {
+          observe('join', ['AXY']);
+          observe('Carol receives', ['AXY']);
+          observe('Carol edits', ['AXqY']);
+          observe('join undo', undone, bold);
+          if (!omitRedo) observe('join redo', ['AXqY']);
+          return null;
+        },
+      },
+      record
+    );
+  const raw = JSON.stringify(record) + '\n';
+  const correct = ['A', 'XqY'];
+  for (const result of [await check(['AXqY', '']), await check(correct, 'X')]) {
+    expect(result.status).toBe('changed expectation');
+    expect(removeResolved(raw, [result])).toBe(raw);
+  }
+  expect((await check(correct, '', true)).status).toBe('incomplete');
+  const fixed = await check(correct);
+  expect(fixed.status).toBe('stale');
+  expect(readEvidence(removeResolved(raw, [fixed]))).toEqual([{ id, history: record.history }]);
+  expect(() => readEvidence(JSON.stringify({ id }))).toThrow('Missing history');
+});
+
+test('only equal text and boundaries can have a formatting-only failure', () => {
+  expect(classify(['A', 'XY'], ['A', 'XY'])).toBe('formatting');
+  expect(classify(['A', 'XY'], ['AXY', ''])).toBe('paragraph boundary');
+  expect(classify(['A', 'XY'], ['A', 'X'])).toBe('loss');
+  expect(classify(['A', 'XY'], ['A', 'YX'])).toBe('text order or content');
 });
 
 test('a reviewed PB reference must cover the named case', () => {

@@ -17,7 +17,7 @@ import {
   WML,
 } from '@docx-editor.dev/pro/collaboration/__tests__/document-support.ts';
 import { play, type Scenario, type Edit } from './cases.ts';
-import { replayHistory, type HistoryCase } from './history.ts';
+import { replayHistory, type HistoryCase, type HistoryObservation } from './history.ts';
 
 function mount(peer: Peer, author: string) {
   peer.detach();
@@ -152,6 +152,54 @@ export async function editorJoinBytes(paragraphs: [string, string]) {
   }
 }
 
+// A restoring split follows the store's paragraph properties. ECMA-376 Part 1
+// w:pPr (CT_PPr, §17.3.1.26), w:jc (CT_Jc, §17.3.1.13), w:val (ST_Jc, §17.18.44).
+export async function checkSplitAlignment(ids: { alice: number; bob: number }) {
+  const xml =
+    '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>A</w:t></w:r></w:p>' +
+    '<w:p><w:pPr><w:jc w:val="end"/></w:pPr><w:r><w:t>B</w:t></w:r></w:p>';
+  const harness = createPeerHarness('split-alignment', { offlineEditing: true }, ids);
+  const pair = await harness.pair(zipDocument(xml));
+  const a = mount(pair.alice, 'Alice');
+  const b = mount(pair.bob, 'Bob');
+  const state = (pkg: OoxmlPackage) =>
+    collectKind(pkg, 'paragraph').map((p) => {
+      const props = p.children.find((c) => c.kind === 'paragraphProperties');
+      assert(props && props.kind !== 'textValue');
+      const jc = props.children.find((c) => c.kind !== 'textValue' && c.localName === 'jc');
+      assert(jc && jc.kind !== 'textValue');
+      return [nodeText(p), jc.attributes.find((a) => a.localName === 'val')?.value];
+    });
+  try {
+    assert.deepEqual(state(b.editor.surface!.session.currentPackage()), [
+      ['A', 'center'],
+      ['B', 'end'],
+    ]);
+    apply(b.editor, ['join', 1]);
+    pair.bob.room.session.flushPendingJournals();
+    assert.deepEqual(state(a.editor.surface!.session.currentPackage()), [['AB', 'center']]);
+    apply(a.editor, ['split', 0, 1]);
+    pair.alice.room.session.flushPendingJournals();
+    const fresh = mount(await harness.joinDetached(pair.bob, 'fresh'), 'Fresh');
+    try {
+      for (const { editor } of [a, b, fresh]) {
+        const expected = [
+          ['A', 'center'],
+          ['B', 'center'],
+        ];
+        assert.deepEqual(state(editor.surface!.session.currentPackage()), expected);
+        assert.deepEqual(state(loadPackage(new Uint8Array(await editor.save()))), expected);
+      }
+    } finally {
+      fresh.close();
+    }
+  } finally {
+    a.close();
+    b.close();
+    harness.cleanup();
+  }
+}
+
 export async function editorReplay(scenario: Scenario, ids: { alice: number; bob: number }) {
   const xml = documentBody(scenario.seed);
   const harness = createPeerHarness('paragraph-breaks', { offlineEditing: true }, ids);
@@ -211,7 +259,7 @@ export async function editorReplay(scenario: Scenario, ids: { alice: number; bob
   }
 }
 
-export async function checkEditorHistory(scenario: HistoryCase) {
+export async function checkEditorHistory(scenario: HistoryCase, observation?: HistoryObservation) {
   const { alice, bob, carol } = scenario;
   const harness = createPeerHarness(
     'paragraph-history',
@@ -296,7 +344,8 @@ export async function checkEditorHistory(scenario: HistoryCase) {
           fresh.close();
         }
       },
-      'client'
+      'client',
+      observation
     );
   } finally {
     a.close();

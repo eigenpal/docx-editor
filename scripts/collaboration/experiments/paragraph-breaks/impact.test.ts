@@ -73,8 +73,11 @@ test('join entry points, adoption, split placement, and undo select their owners
   const { status, result } = run(
     'packages/core/src/editor/paginated-surface.ts',
     'packages/core/src/store/store/tree-op-rejection.ts',
+    'packages/core/src/store/store/tree-op-split-mark.ts',
     ...[
       'materialize-adoption',
+      'materialize-split-projection',
+      'undo-kept-properties',
       'projected-merges',
       'registry-contested-placement',
       'undo-stranded-copies',
@@ -88,9 +91,12 @@ test('join entry points, adoption, split placement, and undo select their owners
     'capture',
     'capture',
     'capture',
+    'capture',
     'command',
     'history',
+    'history',
     'invalidation',
+    'placement',
     'placement',
     'placement',
   ]);

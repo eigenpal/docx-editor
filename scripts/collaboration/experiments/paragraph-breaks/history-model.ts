@@ -47,7 +47,7 @@ export async function checkRetainedHistory(
         }
       },
       'either',
-      recordOrder
+      { recordOrder }
     );
   } finally {
     a.close();

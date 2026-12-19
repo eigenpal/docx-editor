@@ -1,5 +1,5 @@
-// Compare a complete editor run with recorded evidence. Only matching text
-// differences qualify. Reader divergence, export errors and exceptions always fail.
+// Compare a complete editor run with recorded evidence. Only exact text and
+// formatting differences qualify. Reader divergence and export errors always fail.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
@@ -14,11 +14,12 @@ export function firstDifference(expected: Result, actual: Result) {
   );
 }
 
-function classify(expected: string[], actual: string[]) {
+export function classify(expected: string[], actual: string[]) {
   const want = expected.join('');
   const got = actual.join('');
   if (want.length !== got.length) return want.length > got.length ? 'loss' : 'extra text';
-  return want === got ? 'paragraph boundary' : 'text order or content';
+  if (want !== got) return 'text order or content';
+  return isDeepStrictEqual(expected, actual) ? 'formatting' : 'paragraph boundary';
 }
 
 export type Failure = {
@@ -30,8 +31,14 @@ export type Failure = {
   format?: { expected: string; actual: string };
 };
 
-export type Evidence = { id: string; failure?: Failure & { issue: string } };
-type Trial = { id: string; name: string; run: () => Promise<Failure | null> };
+type HistoryStep = [step: string, paragraphs: string[], bold?: string];
+export type Evidence = {
+  id: string;
+  history?: HistoryStep[];
+  failure?: Failure & { issue: string };
+};
+type Expectation = (checkpoint: string, expected: Result | string[], bold?: string) => void;
+type Trial = { id: string; name: string; run: (observe: Expectation) => Promise<Failure | null> };
 
 export function* editorTrials(): Generator<Trial> {
   for (const [group, fixtures] of Object.entries({ offline: scenarios, partial, populated })) {
@@ -41,8 +48,10 @@ export function* editorTrials(): Generator<Trial> {
         yield {
           id,
           name: scenario.name,
-          async run() {
+          async run(observe) {
             const expected = expectedResult(scenario, ids);
+            // Pair records cover the complete schedule, even at the first difference.
+            for (const step of Object.keys(expected)) observe(step, expected);
             const actual = await editorReplay(scenario, ids);
             const checkpoint = firstDifference(expected, actual);
             if (!checkpoint) return null;
@@ -63,13 +72,13 @@ export function* editorTrials(): Generator<Trial> {
     yield {
       id: 'history/' + scenario.name,
       name: scenario.name,
-      async run() {
-        const diff = await checkEditorHistory(scenario);
+      async run(expectation) {
+        const diff = await checkEditorHistory(scenario, { expectation });
         if (!diff) return null;
         return {
           ...diff,
           readers: [...diff.readers, 'fresh', 'DOCX'],
-          kind: diff.format ? 'formatting' : classify(diff.expected, diff.actual),
+          kind: classify(diff.expected, diff.actual),
         };
       },
     };
@@ -85,6 +94,8 @@ export function readEvidence(raw = readFileSync(file, 'utf8')) {
     .map((line): Evidence => {
       const row = JSON.parse(line);
       assert(typeof row?.id === 'string' && row.id.length, 'Invalid schedule ID');
+      if (row.id.startsWith('history/'))
+        assert(Array.isArray(row.history) && row.history.length, 'Missing history for ' + row.id);
       if ('failure' in row)
         assert(typeof row.failure?.issue === 'string', 'Missing issue for ' + row.id);
       return row;
@@ -122,8 +133,32 @@ export async function checkTrial(trial: Trial, record: Evidence) {
   const id = trial.id;
   assert.equal(record.id, id);
   try {
-    const failure = await trial.run();
-    if (failure === null) return { id, status: record.failure ? 'stale' : 'matched' };
+    const observed = new Map<string, { expected: Result | string[]; bold: string }>();
+    const history: HistoryStep[] = [];
+    const failure = await trial.run((step, expected, bold = '') => {
+      assert(!observed.has(step), 'Duplicate checkpoint ' + step);
+      observed.set(step, { expected, bold });
+      if (Array.isArray(expected)) history.push(bold ? [step, expected, bold] : [step, expected]);
+    });
+    if (record.history) {
+      // An earlier loss can prevent undo from running. On a correction, verify
+      // every newly reached expectation before retiring the earlier failure.
+      if (!failure) assert.equal(history.length, record.history.length, 'Incomplete history');
+      const previous = record.history.slice(0, history.length);
+      if (!isDeepStrictEqual(history, previous))
+        return { id, status: 'changed expectation', previous, current: history };
+    }
+    if (failure === null) {
+      if (!record.failure) return { id, status: 'matched' };
+      // Changing the expected result to match a defect must never make it prunable.
+      const { checkpoint, expected, format } = record.failure;
+      const current = observed.get(checkpoint);
+      assert(current, 'Missing recorded checkpoint ' + checkpoint);
+      const previous = { expected, bold: format?.expected ?? '' };
+      if (!isDeepStrictEqual(current, previous))
+        return { id, status: 'changed expectation', checkpoint, previous, current };
+      return { id, status: 'stale' };
+    }
     if (!record.failure) return { id, status: 'new', failure };
     const { issue, ...previous } = record.failure;
     if (isDeepStrictEqual(failure, previous)) return { id, status: 'known' };
@@ -146,7 +181,9 @@ export function removeResolved(raw: string, results: { id: string; status: strin
       const row = rows[i]!;
       const status = byId.get(row.id);
       assert(status && status !== 'incomplete', 'Incomplete run');
-      return status === 'stale' && row.failure ? JSON.stringify({ id: row.id }) : line;
+      if (status !== 'stale' || !row.failure) return line;
+      delete row.failure;
+      return JSON.stringify(row);
     })
     .join('\n');
 }

@@ -1,5 +1,7 @@
 // One retained break, three actors, and an independent expectation at each
 // checkpoint. The same commands run on the text model and on real editors.
+import { isDeepStrictEqual } from 'node:util';
+
 const observations = [
   { edit: 'prefix', offset: 0, joined: 'qAXY', undone: ['qA', 'XY'] },
   { edit: 'seam', offset: 1, joined: 'AqXY', undone: ['Aq', 'XY'] },
@@ -68,6 +70,11 @@ interface Author {
   redo(): void;
 }
 
+export type HistoryObservation = {
+  expectation?: (checkpoint: string, text: string[], bold: string) => void;
+  recordOrder?: (text: string) => void;
+};
+
 export async function replayHistory<T extends Author>(
   scenario: HistoryCase,
   a: T,
@@ -76,21 +83,19 @@ export async function replayHistory<T extends Author>(
   send: (from: T, to: T) => void,
   read: (readers: T[]) => Promise<{ paragraphs: string[]; bold: string }>,
   order: 'client' | 'either',
-  recordOrder?: (text: string) => void
+  observation: HistoryObservation = {}
 ) {
-  const check = async (checkpoint: string, readers: T[], expected: string[], bold?: string) => {
+  const check = async (checkpoint: string, readers: T[], expected: string[], bold = '') => {
+    observation.expectation?.(checkpoint, expected, bold);
     const { paragraphs: actual, bold: actualBold } = await read(readers);
-    const format =
-      (bold ?? '') === actualBold ? undefined : { expected: bold ?? '', actual: actualBold };
-    return !format && expected.length === actual.length && expected.every((p, i) => p === actual[i])
-      ? null
-      : {
-          checkpoint,
-          expected,
-          actual,
-          ...(format ? { format } : {}),
-          readers: readers.map((r) => (r === a ? 'Alice' : r === b ? 'Bob' : 'Carol')),
-        };
+    if (bold === actualBold && isDeepStrictEqual(actual, expected)) return null;
+    return {
+      checkpoint,
+      expected,
+      actual,
+      ...(bold || actualBold ? { format: { expected: bold, actual: actualBold } } : {}),
+      readers: readers.map((r) => (r === a ? 'Alice' : r === b ? 'Bob' : 'Carol')),
+    };
   };
 
   if (scenario.source !== 'original') a.type(1, 0, 'XY');
@@ -123,7 +128,7 @@ export async function replayHistory<T extends Author>(
     send(b, a);
     send(b, c);
     const restored = await check('join undo', [a, b, c], [...change.undone], bold);
-    if (restored && !restored.format) return restored;
+    if (restored && !isDeepStrictEqual(restored.expected, restored.actual)) return restored;
     b.redo();
     send(b, a);
     send(b, c);
@@ -172,7 +177,7 @@ export async function replayHistory<T extends Author>(
       return undone;
     right = other;
   }
-  recordOrder?.(right);
+  observation.recordOrder?.(right);
 
   a.type(0, left.length, 'a');
   b.type(1, right.length, 'b');

@@ -64,7 +64,9 @@ We also tested keeping received text on the left after any edit or only after an
 
 Restore a unique hidden break at the selected gap. The start and end of a paragraph also identify gaps. For `[A][]` joined as `[A]`, Enter after A restores `[A][]`. For `[][B]`, Enter before B restores `[][B]`. Enter in the result of joining `[][]` restores two empty paragraphs. Record the observed join contributions suppressed by this split. Undo withdraws only the split's suppression. Redo restores the same suppression. A later distinct join can still hide that break. Two independent joins still need two withdrawals unless an explicit split overrides them.
 
-For PB-05, Alice splits `[AB]` at the original break. Bob's undo and redo must both leave `[A][B]`. Alice's later undo can then expose Bob's join. A second Enter at a visible break creates a distinct empty paragraph. Several hidden breaks at one visible offset require the recorded logical position and side. Never merge them by visible offset alone.
+For PB-05, Alice splits `[AB]` at the original break. Bob's undo and redo must both leave `[A][B]`. If Alice undoes the split while Bob's join remains withdrawn, both paragraphs stay visible. If Bob has redone the join, her undo exposes `[AB]`. A second Enter at a visible break creates a distinct empty paragraph. Several hidden breaks at one visible offset require the recorded logical position and side. Never merge them by visible offset alone.
+
+Enter restores only the logical break identity and text placement. The [store's split](../../../packages/core/src/store/store/tree-op-apply.ts) supplies paragraph identities and properties. The [mark rule](../../../packages/core/src/store/store/tree-op-split-mark.ts) keeps the original section break and mark revisions on the last piece. For centered A and end-aligned B, Backspace gives centered AB. Enter between A and B gives two centered paragraphs. A remote reader must not restore B's former alignment. Verify this in [task 2.5](tasks.md#2-establish-the-placement-contract).
 
 ### Concurrent ties
 
@@ -81,6 +83,7 @@ ECMA-376 defines the following structures. The editor defines concurrent placeme
 | Elements | Schema types in order | ECMA-376 subclauses in order |
 | --- | --- | --- |
 | `w:p`, `w:pPr` | CT_P, CT_PPr | Part 1, 17.3.1.22 and 17.3.1.26 |
+| `w:jc`, its `w:val` | CT_Jc, ST_Jc | Part 1, 17.3.1.13 and 17.18.44 |
 | `w:numPr`, `w:sectPr` | CT_NumPr, CT_SectPr | Part 1, 17.3.1.19 and 17.6.18 |
 | `w:r`, `w:rPr` | CT_R, CT_RPr | Part 1, 17.3.2.25 and 17.3.2.28 |
 | `w:t`, `w:b` | CT_Text, CT_OnOff | Part 1, 17.3.3.31 and 17.3.2.1 |

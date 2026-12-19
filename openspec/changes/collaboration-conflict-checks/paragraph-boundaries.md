@@ -108,7 +108,9 @@ Bob joins two paragraphs. Alice receives the result and presses Enter at the ori
 | `[][B]`  | `[][B][]`                         | `[][B]`                            |
 | `[][]`   | `[][][]`                          | `[][]`                             |
 
-Both client orders give the same result. The model restores one unique hidden break, including at a paragraph edge. It does not resolve several hidden breaks at the same offset.
+Both client orders give the same result. The model restores one unique hidden break, including at a paragraph edge. It does not resolve several hidden breaks at the same offset. The [model tests](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.test.ts) also withdraw Alice's split. The break stays visible after Bob's undo. It disappears if Bob has redone his join.
+
+Enter also has its own paragraph properties. The [editor control](../../../scripts/collaboration/experiments/paragraph-breaks/editor.test.ts) starts with centered A and end-aligned B. Bob joins them. Alice splits between A and B. Both editors, a fresh reader, and their reopened documents show two centered paragraphs. This check covers the split before Bob's undo.
 
 ### One saved position cannot identify the observed text
 

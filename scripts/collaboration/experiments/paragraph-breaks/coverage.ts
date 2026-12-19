@@ -28,6 +28,7 @@ export const links: Record<string, Coverage> = {
   'PB-03': { cases: delayed, task: '4.6' },
   'PB-04': { task: '4.3' },
   'PB-05': {
+    test: pilot + 'editor.test.ts',
     cases: [
       'restore the joined break',
       'restore the joined break/empty left',

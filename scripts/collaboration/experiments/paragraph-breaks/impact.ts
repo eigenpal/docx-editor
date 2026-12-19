@@ -22,7 +22,7 @@ const inventory =
 const bodyJoin = {
   key: 'paragraph-join',
   scope:
-    'Body paragraphs. The replay covers plain text and one bold mark. Review and cell commands need their own checks.',
+    'Body paragraphs. Checks cover plain text, one bold mark, and split alignment. Review and cell commands need separate checks.',
   operations: ['joinParagraphs', 'splitParagraph', 'insertText', 'deleteText', 'rejectRevision'],
   requirements: [
     spec + 'specs/collaboration-conflict-checks/spec.md',
@@ -42,6 +42,7 @@ const bodyJoin = {
       core + 'store/store/tree-store.ts',
       core + 'store/store/tree-op-apply.ts',
       core + 'store/store/tree-op-rejection.ts',
+      core + 'store/store/tree-op-split-mark.ts',
       core + 'store/store/split-cut-package-edit.ts',
       core + 'store/store/split-cut-tracker.ts',
       core + 'store/store/revision-paragraph-merge.ts',
@@ -57,6 +58,7 @@ const bodyJoin = {
     writer: [document + 'journal.ts', document + 'paragraph-text-apply.ts', document + 'schema.ts'],
     placement: [
       document + 'materialize-adoption.ts',
+      document + 'materialize-split-projection.ts',
       document + 'split-dedup.ts',
       document + 'split-mark-moves.ts',
       document + 'split-points.ts',
@@ -83,6 +85,7 @@ const bodyJoin = {
     ],
     history: [
       document + 'tombstone-guard.ts',
+      document + 'undo-kept-properties.ts',
       document + 'undo-stranded-copies.ts',
       document + 'undo-unlisted-text.ts',
     ],

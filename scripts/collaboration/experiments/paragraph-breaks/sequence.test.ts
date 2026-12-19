@@ -193,6 +193,46 @@ for (const ids of orders) {
   }
 }
 
+for (const ids of orders) {
+  for (const scenario of partial.filter((s) => s.name.startsWith('restore the joined break'))) {
+    test(`independent undo after ${scenario.name}, Alice=${ids.alice}`, () => {
+      const bytes = seed(scenario.seed);
+      const a = new Writer(ids.alice, bytes, 'retain');
+      const b = new Writer(ids.bob, bytes, 'retain');
+      const joined = [scenario.seed.join('')];
+      const check = (expected: string[]) => {
+        a.deliver(b, 'reverse-duplicate');
+        b.deliver(a, 'normal');
+        expect(a.paragraphs()).toEqual(expected);
+        expect(b.paragraphs()).toEqual(expected);
+      };
+      try {
+        b.apply(['join', 1]);
+        check(joined);
+        a.apply(['split', 0, scenario.seed[0]!.length]);
+        check(scenario.seed);
+        b.undo();
+        check(scenario.seed);
+        // Bob has no active join. Withdrawing the split cannot hide the break.
+        a.undo();
+        check(scenario.seed);
+        a.redo();
+        check(scenario.seed);
+        b.redo();
+        check(scenario.seed);
+        // Bob's join is active again. Alice's undo now exposes that join.
+        a.undo();
+        check(joined);
+        a.redo();
+        check(scenario.seed);
+      } finally {
+        a.close();
+        b.close();
+      }
+    });
+  }
+}
+
 test('a wrong first delivery stops later commands and identifies the failing step', () => {
   const s = partial.find((item) => item.name === 'split inside/A/separate/x')!;
   const commands: string[] = [];

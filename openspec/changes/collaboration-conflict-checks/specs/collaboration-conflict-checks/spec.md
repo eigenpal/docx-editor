@@ -146,6 +146,8 @@ The development check SHALL bound generated work and emit deterministic syntheti
 - **GIVEN** a replay previously lost XY at the join and now fails only when the author undoes that join
 - **WHEN** a contributor removes resolved failure records
 - **THEN** the check retains that schedule and fails on the changed result
+- **AND** changing the expected text or formatting to the observed failure cannot make the record eligible for removal
+- **AND** the check includes later steps that the earlier failure prevented the runner from reaching
 - **AND** a replacement exception requires a linked PB scenario and independent review of the before and after results
 
 #### Scenario: CC-21 Delivery order reveals a failure

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { expectedResult, orders, scenarios, type Scenario } from './cases.ts';
-import { editorReplay } from './editor.ts';
+import { checkSplitAlignment, editorReplay } from './editor.ts';
 
 // These controls must always pass on real editors. The diagnostic suite also
 // covers known failures. Do not copy their observed output into expectations.
@@ -15,6 +15,10 @@ const suffix: Scenario = {
 };
 
 for (const ids of orders) {
+  test(`Enter uses the store's split alignment, Alice=${ids.alice}`, async () => {
+    await checkSplitAlignment(ids);
+  });
+
   for (const name of ['observed deletion', 'identical joins', suffix.name]) {
     test(`editor, ${name}, Alice=${ids.alice}, Bob=${ids.bob}`, async () => {
       const scenario = [suffix, ...scenarios].find((s) => s.name === name)!;

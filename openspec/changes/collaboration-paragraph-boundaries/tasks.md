@@ -27,7 +27,7 @@ The baseline checks for changes to [recorded failures](../../../scripts/collabor
 - [ ] 2.2 Capture ordered boundaries for multi-break edits before mutation. Verify atomic refusal when any step fails.
 - [ ] 2.3 Define stable position, side, and identity across empty paragraphs, moved text, deleted neighbors, and author redo.
 - [ ] 2.4 Verify the [undo rule](design.md#which-edits-keep-text-after-undo) across multiple sources, explicit moves, and independent author history.
-- [ ] 2.5 Specify each command's paragraph survivor, properties, and revision effects independently of text placement.
+- [ ] 2.5 Verify paragraph identities, properties, and revision effects independently of text placement. Include PB-05 with different alignments and section marks.
 
 ## 3. Decide the representation
 
@@ -49,6 +49,7 @@ The baseline checks for changes to [recorded failures](../../../scripts/collabor
 - [ ] 4.7 Check both caret directions, remote selections, further editing, canonical fingerprints, saved rooms, and reopened DOCX.
 - [ ] 4.8 Register each affected owner and regression in the discovery command. Run the required cases locally and in CI.
 - [ ] 4.9 Block new failures, missing cases, and incomplete runs. Convert each reduced failure into a permanent test.
+- [ ] 4.10 Fix the existing PB-26 bold loss on undo with original or previously received text. Check the mark after redo and reopen.
 
 ## 5. Bound cost and failure
 
