@@ -139,6 +139,9 @@ function scanForPlaceableContent(
   boundary: number,
   pageBreaksIgnored: boolean
 ): boolean | undefined {
+  // Match a lookup outside the suffix array even before the table exists.
+  if (!Number.isInteger(boundary) || boundary < 0 || boundary > pieces[pieceIndex]!.text.length)
+    return false;
   let budget = CONTENT_SCAN_BUDGET;
   let cursor = boundary;
   for (let index = pieceIndex; index < pieces.length; index += 1) {

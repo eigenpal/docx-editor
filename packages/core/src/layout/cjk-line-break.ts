@@ -487,9 +487,6 @@ export function lineOpenDecisionAt(
     lastUnit === 0x200b ||
     isBreakingSpaceUnit(firstUnit) ||
     (isBreakAfterDashUnit(lastUnit) && !isBreakAfterDashUnit(firstUnit));
-  // Both seam units below the first ideographic range: no CJK rule can observe the seam,
-  // so the pre-ideographic decision above is final. This is the hot path for pure-Latin
-  // text — no decode, no set lookups. (A surrogate unit is above the threshold.)
   // Both seam units below the first combining mark: neither a zero-width space, a stacking
   // sign nor a combining mark stands at the seam, so only the mark and break rules decide.
   if (lastUnit < FIRST_CLUSTER_EXTENDER_UNIT && firstUnit < FIRST_CLUSTER_EXTENDER_UNIT) {
@@ -503,6 +500,8 @@ export function lineOpenDecisionAt(
   if (isCombiningMark(candidate.codePointAt(0)) && marksContinue(lastUnit || undefined))
     return 'forbidden';
   if (spaceHoldsMarks && spaceHoldsToMark(lastEmitted, candidate, 0)) return 'continues';
+  // Below the first ideographic range, only the cluster check remains.
+  // A surrogate unit is above this threshold.
   if (lastUnit < FIRST_IDEOGRAPHIC_UNIT && firstUnit < FIRST_IDEOGRAPHIC_UNIT) {
     // A run seam can split a combining mark, tone mark, or vowel sign from its base. Below
     // U+0300 no code point extends a cluster, so ASCII seams skip the check.

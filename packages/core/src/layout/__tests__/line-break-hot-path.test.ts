@@ -229,6 +229,9 @@ test('following content agrees with a full table, across long blank runs and eve
       for (const order of ['forward', 'backward'] as const) {
         const follows = placeableContentSuffixes(pieces, ignored);
         const positions: [number, number][] = [];
+        expect(follows(0, -1)).toBe(false);
+        expect(follows(0, 0.5)).toBe(false);
+        expect(follows(0, pieces[0]!.text.length + 1)).toBe(false);
         pieces.forEach((p, index) => {
           for (let at = 0; at <= p.text.length; at += 1) positions.push([index, at]);
         });

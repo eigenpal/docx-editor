@@ -44,7 +44,6 @@ export const paragraphSpanMetadata = (
 };
 
 function boldParts(span: StyleSpanRecord, measurer: TextMeasurer) {
-  if (!span.style.bold || span.syntheticBold) return [];
   const style = styleForFontSlot(span.style, span.fontSlot);
   if (isSplittableSpan(span)) {
     const parts = measurer.syntheticBoldParts?.(span.text, style);
