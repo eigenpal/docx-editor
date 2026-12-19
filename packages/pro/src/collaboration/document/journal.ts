@@ -850,7 +850,7 @@ function tombstoneRemoved(
         : undefined;
     // A join can move an empty paragraph boundary with no character to follow
     // (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22). Preserve it across successive joins.
-    const carry = into !== undefined && hasEmptyJoinBoundary(registry, id);
+    const carry = into !== undefined && hasEmptyJoinBoundary(registry, id, into);
     const survivor = carry ? into : inferReplacement(registry, id, formerChildren, effects);
     const anchor = carry ? emptyJoinAnchor(registry, into) : null;
     // The survivor adopts whatever the tombstone still lists, and the tombstone still lists

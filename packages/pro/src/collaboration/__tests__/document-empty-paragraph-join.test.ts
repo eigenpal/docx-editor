@@ -750,3 +750,101 @@ test('a join after the largest sequence still writes a readable boundary', async
     r.close();
   }
 });
+
+for (const order of Object.keys(ORDERS) as Order[]) {
+  for (const prefix of ['', '!', '?!'])
+    test(`${order}: offline prefix "${prefix}" stays with its typing after two joins`, async () => {
+      const r = await room(order, ['', '', 'DEF']);
+      try {
+        r.concurrently(
+          () => {
+            typeAt(r.alice, 0, 0, 'Xa');
+            for (const character of [...prefix].reverse()) typeAt(r.alice, 0, 0, character);
+            typeAt(r.alice, 1, 0, 'Y');
+          },
+          () => {
+            for (let step = 0; step < 2; step++) {
+              caret(r.bob, 1, 0);
+              r.bob.surface!.deleteBackward();
+              r.sync();
+            }
+          }
+        );
+        const joined = [prefix + 'XaYDEF'];
+        expect(await converged(r)).toEqual(joined);
+        expect(lines(await r.late())).toEqual(joined);
+        await undoRedo(r, [prefix + 'XaY', 'DEF'], joined);
+      } finally {
+        r.close();
+      }
+    });
+
+  test(`${order}: redo keeps original typing before text joined into an empty paragraph`, async () => {
+    const r = await room(order, ['', 'DEF']);
+    try {
+      r.concurrently(
+        () => typeAt(r.alice, 0, 0, 'Xa'),
+        () => {
+          caret(r.bob, 1, 0);
+          r.bob.surface!.deleteBackward();
+        }
+      );
+      expect(await converged(r)).toEqual(['XaDEF']);
+      await undoRedo(r, ['Xa', 'DEF'], ['XaDEF']);
+      expect(lines(await r.late())).toEqual(['XaDEF']);
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: appending to a moved suffix before joining again preserves unseen typing`, async () => {
+    const r = await room(order, ['P', '', 'DEF']);
+    try {
+      r.concurrently(
+        () => typeAt(r.alice, 1, 0, 'X'),
+        () => {
+          caret(r.bob, 2, 0);
+          r.bob.surface!.deleteBackward();
+          r.sync();
+          typeAt(r.bob, 1, 3, '!');
+          r.sync();
+          caret(r.bob, 1, 0);
+          r.bob.surface!.deleteBackward();
+        }
+      );
+      expect(await converged(r)).toEqual(['PXDEF!']);
+      expect(lines(await r.late())).toEqual(['PXDEF!']);
+      await undoRedo(r, ['P', 'XDEF!'], ['PXDEF!']);
+    } finally {
+      r.close();
+    }
+  });
+}
+
+test('a change at an empty destination refreshes its order without a text update', async () => {
+  const r = await room('Bob first', ['', 'DEF']);
+  try {
+    r.concurrently(
+      () => typeAt(r.alice, 0, 0, 'X'),
+      () => {
+        caret(r.bob, 1, 0);
+        r.bob.surface!.deleteBackward();
+      }
+    );
+    expect(await converged(r)).toEqual(['XDEF']);
+    const records = [...r.aliceDoc.getMap(PACKAGE_NODES_KEY).values()];
+    const source = records.find((record) => nodeRecordJoinedAfter(record)?.identity === null);
+    if (!(source instanceof Y.Map)) throw new Error('Missing start of paragraph');
+    for (const [value, expected] of [
+      ['invalid', 'DEFX'],
+      ['1~', 'XDEF'],
+    ] as const) {
+      source.set(NODE_JOINED_AFTER_FIELD, value);
+      r.sync();
+      expect(await converged(r)).toEqual([expected]);
+      expect(lines(await r.late())).toEqual([expected]);
+    }
+  } finally {
+    r.close();
+  }
+});

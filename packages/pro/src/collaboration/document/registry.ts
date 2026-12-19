@@ -176,16 +176,17 @@ export class DocumentRegistry {
           b
         ),
       (id) => this.splitSiblings.textChanged(id),
-      (id) => isOutOfDocument(this, id, (at) => this.parentIndex.get(at) ?? null)
+      (id) => isOutOfDocument(this, id, (at) => this.parentIndex.get(at) ?? null),
+      (id) => this.adoption.lastSequence(id, null) > 0
     );
     this.adoption = new AdoptionIndex(this.schema.nodes, {
       kindOf: (id) => this.kindOf(id),
       isTombstoned: (id) => this.isTombstoned(id),
       listersOf: (id) => this.listings.get(id) ?? [],
+      startChanged: (id) => this.inline.startChanged(id),
     });
     this.splitTextSources = new SplitTextSources(this.schema.nodes, this.doc, this.limits);
-    // A mark or a deletion record can change without its text: an undo's restore marks, or a
-    // peer's update that brings them after their text. Those paragraphs read again and rebuild.
+    // Restore marks or deletion records can arrive separately from the affected text.
     this.stopMarks = subscribeTextReads(doc, {
       inline: this.inline,
       loading: () => this.bulkLoad > 0,
@@ -835,13 +836,12 @@ export class DocumentRegistry {
             this.nodeCountCache += change.action === 'add' ? 1 : -1;
           }
           if (rejectDangerousKey(String(key))) continue;
+          if (change.action !== 'add') this.adoption.sync(keyId(key));
           if (change.action === 'delete') {
-            // A removed record's text no longer holds IDs or copies.
             this.inline.paragraphChanged(keyId(key));
             continue;
           }
-          // A run a peer split off carries its origin; index it so the loser-dedup sees the
-          // concurrent split the moment the remote record arrives, not only after a rebuild.
+          // Index a concurrent split on receipt, before a rebuild.
           this.splitDedup.indexExisting(keyId(key));
           // A new record can be the source a waiting alias names, so its aliases re-read too.
           this.splitTextSources.noteChanged(keyId(key));
@@ -849,7 +849,8 @@ export class DocumentRegistry {
           this.inline.paragraphChanged(keyId(key));
           this.inline.recordArrived(keyId(key));
           // A record can arrive already joined into another; its survivor adopts from it.
-          if (this.isTombstoned(keyId(key))) this.adoption.sync(keyId(key));
+          if (change.action === 'add' && this.isTombstoned(keyId(key)))
+            this.adoption.sync(keyId(key));
           this.adoption.recomputeListerSurvivors(keyId(key));
         }
         continue;

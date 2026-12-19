@@ -422,13 +422,13 @@ Format `docx-collaboration:1.5.6.1` keeps text order when participants split a p
 
 Format `docx-collaboration:1.6.7.2` preserves concurrent typing when a participant joins one empty paragraph into the preceding paragraph. You can delete the break or reject a suggested paragraph break (`w:ins` in the paragraph mark properties). Format `docx-collaboration:1.6.6.2` hides the concurrent text.
 
-The text follows the last visible character of the preceding paragraph, even if a later edit moves that character. If both paragraphs were empty, text typed into the first paragraph precedes text typed into the second. A later join appends its content after the concurrent text. Successive joins at the same character preserve their order. All participants use the same order for simultaneous joins.
+The text follows the last visible character of the preceding paragraph, even if a later edit moves that character. If the preceding paragraph was empty, its concurrent typing appears before the text from the next paragraph. A later join appends its content after the concurrent text. Successive joins at the same character preserve their order. All participants use the same order for simultaneous joins.
 
 Undo restores the text to its own paragraph unless someone edited the joined paragraph first. That edit makes the text part of the joined paragraph. When two participants make the same join, undoing one join leaves the other in effect.
 
 This rule applies to one join per destination in an edit. It excludes whole paragraph deletions, joins across several paragraphs, and paragraphs that contain only empty runs or bookmarks. Deleted characters and long chains of joins can limit recovery of the original position. An upgrade cannot recover text that the earlier room export omitted.
 
-The join writes the optional `joinedAfter` field on the removed paragraph. The shared schema version stays at 6. The repair version increases to 7 because the two formats display different text for the same shared state. Each format refuses rooms from the other format.
+The join writes the optional `joinedAfter` field when either paragraph is empty. A later join can carry this position with the paragraph. The shared schema version stays at 6. The repair version increases to 7 because the two formats display different text for the same shared state. Each format refuses rooms from the other format.
 
 A server with [`collaborationServerExtension`](/docs/2.x/pro/collaboration#run-a-room-server) and room storage [upgrades each room on load](#rooms-upgrade-when-the-server-loads-them). For other rooms, export each room with 2.46.0 and [upgrade saved rooms](#upgrade-saved-rooms). Change the browser storage key, and upgrade clients, servers, export workers, and agents together.
 

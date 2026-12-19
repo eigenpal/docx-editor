@@ -20,31 +20,23 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import { placeFollowingText, type FollowingPlacement } from './paragraph-text-placement.ts';
-import { marksOfText } from './paragraph-text-marks.ts';
 import { MAX_JOIN_SEQUENCE } from './schema.ts';
 
 /**
- * A paragraph can gain a suffix from another join while its own original content
- * is still empty. A peer can type at that empty boundary before seeing either join.
- * Preserve it across the next join, without treating deleted native text as a move.
- * Check the move marks by span. An ordinary paragraph stops at its first character.
+ * A join can put a suffix into a previously empty paragraph (w:p, CT_P,
+ * ECMA-376 Part 1 §17.3.1.22). Preserve that start on the next join, even
+ * after an edit to the suffix. A moved character alone does not imply a join.
  */
-export function hasEmptyJoinBoundary(registry: DocumentRegistry, id: LogicalId): boolean {
-  const text = registry.inline.textOf(id);
-  if (!text) return false;
-  if (text.length === 0 || registry.adoption.lastSequence(id, null) > 0) return true;
-  const marks = marksOfText(text);
-  for (let item = text._start; item; item = item.right) {
-    if (item.deleted || !item.countable) continue;
-    if (!(item.content instanceof Y.ContentString)) return false;
-    const end = item.id.clock + item.length;
-    for (let clock = item.id.clock; clock < end;) {
-      const move = marks.origin('move', item.id.client, clock);
-      if (!move || move.firstClock + move.length <= clock) return false;
-      clock = move.firstClock + move.length;
-    }
-  }
-  return true;
+export function hasEmptyJoinBoundary(
+  registry: DocumentRegistry,
+  removed: LogicalId,
+  survivor: LogicalId
+): boolean {
+  return (
+    registry.inline.textOf(removed)?.length === 0 ||
+    registry.inline.textOf(survivor)?.length === 0 ||
+    registry.adoption.lastSequence(removed, null) > 0
+  );
 }
 
 /**

@@ -191,7 +191,8 @@ export class InlineIndex {
     /** Hears each paragraph whose text or marks changed, before the index is first built too. */
     private readonly textChanged: (paragraphId: LogicalId) => void = () => {},
     /** Whether a paragraph is out of the document (`isOutOfDocument`). */
-    isGone: (paragraphId: LogicalId) => boolean = isDeleted
+    isGone: (paragraphId: LogicalId) => boolean = isDeleted,
+    hasStartJoin: (paragraphId: LogicalId) => boolean = () => false
   ) {
     this.follow = new TextFollow(
       (id) => this.textOf(id),
@@ -215,7 +216,8 @@ export class InlineIndex {
           joinRank: [joined?.sequence ?? 0, clock, client],
         };
       },
-      isGone
+      isGone,
+      hasStartJoin
     );
   }
 
@@ -454,6 +456,11 @@ export class InlineIndex {
   private noteOthers(others: ReadonlySet<LogicalId>): void {
     for (const other of others) this.affected.add(other);
     if (others.size > 0) this.noteDrift();
+  }
+
+  /** A join at this paragraph's start appeared or disappeared without a text edit. */
+  startChanged(id: LogicalId): void {
+    if (this.built) this.affected.add(id);
   }
 
   /** Document order changed; paragraphs whose shown copies depend on it read again. */

@@ -20,10 +20,20 @@ export function atEmptyJoin(
   incoming: readonly FollowingText[]
 ): readonly FollowingText[] {
   const boundary = (piece: FollowingText) => piece.atStart && piece.joinRank;
-  // A later undo can leave only the moved suffix and concurrent original text.
-  // The suffix went into an empty paragraph, so it names no character on its left.
-  const unanchoredCopy = text.moved[0] && text.copiedAfter[0]?.length === 0;
-  if (!unanchoredCopy && !incoming.some(boundary)) return incoming;
+  if (!text.moved.includes(false) || (!incoming.some(boundary) && !text.moved.includes(true)))
+    return incoming;
+  // A before anchor can name a moved character, or a peer's original typing.
+  // Read right to left so a prefix of a prefix follows the same group.
+  const suffix = text.hasAnchors || text.hasLeadingAnchors ? new Set<string>() : null;
+  if (suffix)
+    for (let at = text.ids.length - 1; at >= 0; at--) {
+      const id = text.ids[at];
+      if (
+        id &&
+        (text.moved[at] || text.anchors[at]?.some((a) => a.before && suffix.has(a.identity)))
+      )
+        suffix.add(id);
+    }
   const own: number[] = [];
   let beforeCopy = true;
   let native = true;
@@ -34,9 +44,12 @@ export function atEmptyJoin(
       beforeCopy = false;
       native = false;
     } else if (text.starts[at] && !text.lefts[at]) {
-      // Typing explicitly anchored in front of the copy belongs with that copy.
-      native = !text.anchors[at]?.some((anchor) => anchor.before);
+      // Restored typing can name the copy as an anchor even with no live left neighbor.
+      native =
+        !suffix ||
+        (!suffix.has(text.ids[at]!) && !text.anchors[at]?.some((a) => suffix.has(a.identity)));
     }
+    if (!native && text.ids[at]) suffix?.add(text.ids[at]!);
     if (!native || !text.ids[at]) continue;
     if (!beforeCopy) reorder = true;
     own.push(at);

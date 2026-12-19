@@ -109,7 +109,54 @@ test('indexing empty paragraph joins reads each record a bounded number of times
     nodes.get(last)!.delete(NODE_DELETED_FIELD);
     indexes.sync(last);
     expect(indexes.lastSequence(owner, null)).toBe(0);
+    reads.mockClear();
+    for (let i = count - 2; i >= 0; i--) {
+      const id = asLogicalId('p' + i);
+      const node = nodes.get(id)!;
+      node.delete(NODE_DELETED_FIELD);
+      node.delete(NODE_REPLACED_BY_FIELD);
+      indexes.sync(id);
+      expect(indexes.lastSequence(owner, '1:37')).toBe(i);
+    }
+    expect(reads.mock.calls.length).toBeLessThanOrEqual(count * 3);
   } finally {
     reads.mockRestore();
   }
+});
+
+test('out-of-order joins, edits, and removals preserve the largest surviving sequence', () => {
+  const doc = new Y.Doc();
+  const nodes = doc.getMap<Y.Map<unknown>>('nodes');
+  const owner = asLogicalId('survivor');
+  const changed: string[] = [];
+  const index = new AdoptionIndex(nodes, {
+    kindOf: () => 'paragraph',
+    isTombstoned: () => false,
+    listersOf: () => [],
+    startChanged: (id) => changed.push(id),
+  });
+  const expected = new Map<number, number>();
+  for (let step = 0; step < 190; step++) {
+    const n = (step * 47) % 97;
+    const id = asLogicalId('p' + n);
+    if (!nodes.has(id)) nodes.set(id, new Y.Map<unknown>());
+    const node = nodes.get(id)!;
+    node.set(NODE_DELETED_FIELD, true);
+    node.set(NODE_REPLACED_BY_FIELD, owner);
+    const sequence = (step % 19) + 1;
+    node.set(NODE_JOINED_AFTER_FIELD, sequence + '~');
+    index.sync(id);
+    expected.set(n, sequence);
+    expect(index.lastSequence(owner, null)).toBe(Math.max(...expected.values()));
+  }
+  expect(changed).toEqual([owner]);
+  for (let step = 0; step < 97; step++) {
+    const n = (step * 13) % 97;
+    const id = asLogicalId('p' + n);
+    nodes.delete(id);
+    index.sync(id);
+    expected.delete(n);
+    expect(index.lastSequence(owner, null)).toBe(Math.max(0, ...expected.values()));
+  }
+  expect(changed).toEqual([owner, owner]);
 });

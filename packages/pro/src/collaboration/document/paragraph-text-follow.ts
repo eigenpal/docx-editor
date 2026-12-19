@@ -4,9 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /**
- * Which characters a paragraph shows, when moves have put one character in two places.
- *
- * Every replica reads the same shared state, so every replica decides alike:
+ * All readers place each character once, even when a move leaves several copies.
  *
  * - A moved copy shows in one paragraph that holds a copy of its character, and only once
  *   there. Two peers that split one paragraph each make a copy: the paragraph whose split fell
@@ -179,7 +177,8 @@ export class TextFollow {
     private readonly originalParagraph: (identity: Identity) => LogicalId | null,
     joinInto: (paragraphId: LogicalId) => TextJoinTarget | null = () => null,
     /** Whether a paragraph is out of the document, also by a deleted ancestor. */
-    private readonly isGone: (paragraphId: LogicalId) => boolean = isDeleted
+    private readonly isGone: (paragraphId: LogicalId) => boolean = isDeleted,
+    private readonly hasStartJoin: (id: LogicalId) => boolean = () => false
   ) {
     this.joins = new TextJoinTargets(joinInto, isDeleted);
     this.holders = new CopyHolderOrder(textOf, order);
@@ -339,7 +338,9 @@ export class TextFollow {
     });
     const beside = besideDuplicates(paragraphId, identities, hidden, duplicates);
     const distinct = distinctIncoming(this.incomingOf.get(paragraphId) ?? [], identities, hidden);
-    const incoming = atEmptyJoin(paragraphId, identities, hidden, distinct);
+    const incoming = this.hasStartJoin(paragraphId)
+      ? atEmptyJoin(paragraphId, identities, hidden, distinct)
+      : distinct;
     return {
       identities,
       hidden,
