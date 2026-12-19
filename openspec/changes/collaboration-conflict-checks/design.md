@@ -1,0 +1,93 @@
+## Decision
+
+Keep Yjs for update delivery and shared identity. Keep the tree store as the source of document content. Give each conflict rule one owner that decides which content belongs where. Centralize discovery and checks in development tools, as the [read catalog](../incremental-document-reads/design.md) does. Do not add a runtime dispatcher or another copy of the document.
+
+## Why the existing checks miss cases
+
+The [mutation manifest](../full-document-yjs-collaboration/authorable-mutation-manifest.json) lists operations and story scopes. The [conformance plan](../full-document-yjs-collaboration/tasks.md) calls for schedules with two and three participants in tasks 10.1 and 10.2. The [peer harness](../../../packages/pro/src/collaboration/__tests__/document-peer-support.ts) compares package fingerprints and save/reopen digests. Individual tests also assert expected text. The missing link connects a changed implementation to all applicable expectations.
+
+For example, a join moves characters from one paragraph into another. Concurrent typing can follow a moved character. An empty paragraph has no character to follow. A correct delivery of every update can therefore leave accepted text invisible. A test that only compares the peers cannot distinguish this result from success.
+
+A second failure has a different cause. An open editor can miss a change to placement metadata. A late participant reads the same room from scratch and sees different text. A test needs both a fresh reader and an independent expected result.
+
+## Find the affected rules
+
+Add a typed development catalog under `scripts/collaboration/`. Reference the existing manifest and tests by stable keys. A row identifies the rule, operation kinds, entry points, applicable stories, owner, shared inputs, and affected readers. It also names expected outcomes, schedules, regression tests, and compatibility evidence. Reference existing decision records where they apply. Keep the release decision in one place.
+
+Proposed commands, after implementation:
+
+```sh
+bun run check:collaboration --list --changed origin/main
+bun run check:collaboration --rule paragraph-join
+bun run check:collaboration --replay paragraph-join/empty/offline/2-1
+```
+
+Reuse [changedPaths and relevant](../../../scripts/collaboration/policy.mjs) for implementation files, including core editing paths. Include both sides of renames, staged, unstaged, and untracked changes. In CI, use the pull request base and head. Include catalog, rule, fixture, manifest, and test changes explicitly. A test import graph alone misses these dependencies. Use the [coverage contract](../../../packages/core/src/store/store/collaboration-coverage-contract.ts) for unsupported operations and variants. Check new manifest entries for a rule or an explicit coverage gap. A replay fixture alone proves no conflict outcome. Report the changed path and reason for each selection. Follow dependencies from shared inputs to all readers. Select all rules for common infrastructure or uncertain dependencies. Report an unmatched collaboration path as a gap, even if the full run passes. Distinguish a known gap, an unsupported operation, and an unrelated change. Keep `collaboration:check` responsible for release policy and `collaboration:test` responsible for testing released packages.
+
+### First rule and owners
+
+Use the paragraph break as the unit of intent. Map `joinParagraphs` and `rejectRevision` to the same join outcome where applicable. Include `insertText`, `deleteText`, and `splitParagraph` as interacting operations. Test command paths separately. A direct journal test cannot prove that a command captured the join.
+
+| Responsibility | Starting point | Question for the contributor |
+| --- | --- | --- |
+| Capture | [Store](../../../packages/core/src/store/store/tree-store.ts) and [revision resolution](../../../packages/core/src/store/store/revision-paragraph-merge.ts) | Which paragraph survives, and which text did the actor actually delete? |
+| Shared writes | [Journal](../../../packages/pro/src/collaboration/document/journal.ts) | Can a reader distinguish a join from deletion after offline delivery? |
+| Placement | [Text placement](../../../packages/pro/src/collaboration/document/paragraph-text-follow.ts) | Where does each surviving insertion appear, and in what order? |
+| Invalidation | [Registry](../../../packages/pro/src/collaboration/document/registry.ts) and [dirty paths](../../../packages/pro/src/collaboration/document/registry-dirty-paths.ts) | Which sources and destinations change when only one field changes? |
+| History | [Undo guard](../../../packages/pro/src/collaboration/document/tombstone-guard.ts) | Does undo remove only the local contribution? |
+| Compatibility | [Release scenarios](../../../scripts/collaboration/scenarios.mjs) | Do released participants interpret the same updates identically? |
+
+Keep capture explicit. Pass the removed paragraph, survivor, and boundary through the existing transaction and journal. Do not infer a join from missing content. Do not rely on the identity of an unrelated array. Use one placement function for a live update and a fresh read. Make its dependencies explicit so a metadata change invalidates both former and current destinations. Test its result against examples that never call this function.
+
+### Smallest useful experiment
+
+First test a writer that uses only existing identities and fields. If the room lacks enough information, prototype a stable boundary for a joined paragraph. The boundary needs a position even when both paragraphs start empty. It must preserve the order of successive joins when the survivor moves or splits. A sequence number local to one destination loses that order. A fallback to the current paragraph end puts earlier text after later additions.
+
+Compare representations on the same fixtures before choosing one. Include removal of the neighboring character, chains of empty paragraphs, repeated text, and undo of identical joins. Reject cycles, unsafe values, and unbounded traversal. Check that the writer only emits values its reader accepts. Measure affected paragraphs, visited characters, encoded update size, and retained history using the [existing budgets](../full-document-yjs-collaboration/collaboration-budgets.md). Check the 200 ms input target separately on the editor surface. Do not scan a whole room to locate a boundary on each key.
+
+## Check the result independently
+
+Use short synthetic paragraphs. Each row gives the ordered paragraphs before and after the edit. A pair of brackets denotes one paragraph. Empty brackets denote an empty paragraph. The expected results below are test requirements for the experiment. They do not describe released support.
+
+| Initial paragraphs | Concurrent or delayed actions | Required paragraphs after synchronization |
+| --- | --- | --- |
+| `[Second][][Third]` | Alice types X in the empty paragraph. Bob removes the preceding break. | `[SecondX][Third]` |
+| `[Second][][Third]` | Bob rejects the inserted break while Alice types X after it. | `[SecondX][Third]` |
+| `[A][B]` | Alice types X after B. Bob joins B into A. | `[ABX]` |
+| `[A][][][D]` | Alice types X in the second empty paragraph offline. Bob joins it into the first, then appends D. | `[A][XD]` |
+| `[P][A][][][D]` | Carol types X and Y in the empty paragraphs offline. Alice joins the first empty paragraph into A. Bob joins A into P. Then he appends the remaining empty paragraph. | `[PAXY][D]` |
+| `[P][A][][][D]` | Carol types X and Y in the empty paragraphs offline. Bob joins the two empty paragraphs first, then joins their result into A. | `[P][AXY][D]` |
+| `[P][AB][][C]` | Alice types X in the empty paragraph offline. Bob joins it into AB, deletes B, then joins A into P. | `[PAX][C]` |
+| `[A][X]` | Bob sees X, explicitly deletes X, and joins the paragraphs. | `[A]` |
+
+For each case, verify successful command results and the local state before delivery. Track synthetic insertions by actor and action, including equal characters from different actions. Require exactly one visible occurrence per surviving insertion, its correct destination, and the specified order. Distinguish deliberate deletion from unseen typing. Never require all conflicting edits to survive indiscriminately. For truly concurrent ties, list permitted outcomes and require one stable result across delivery orders for fixed identities.
+
+Extend the [independent join model](../../../packages/pro/src/collaboration/__tests__/document-undo-rejoin-cycle-fuzz.test.ts). Generate the commands once per seed. Replay the same commands with both client ID orders or all six three-writer orders. Keep message dependencies, delivery order, journal flushes, and undo group boundaries explicit. A sender can issue an action only after it observes the prerequisites for that action. Vary delivery separately, including updates that Yjs holds until a prerequisite arrives. Check equal characters by identity in the live room. Use distinct surrounding text and counts after DOCX export removes identities. If two assignments remain indistinguishable after export, report that limit and check authorship before export. Use the peer harness with detached peers for delayed, reversed, duplicate, and merged updates. Include an offline third writer, a late reader, and a participant who reconnects. Exercise undo and redo by each actor at defined points. Check the unaffected actor's content after each step. For identical joins, one undo must leave the other join in effect. Check cursor and selection destinations when the visible paragraph changes.
+
+At each settled step compare editor content, canonical fingerprints, a fresh room reader, and saved and reopened DOCX content. Compare the reopened result to the expectation too. A saved room and a DOCX have different histories. Keep package relationships, unknown content, formatting, and review markers in the relevant fixtures. Record the first differing step and reader. Classify command refusal, lost or duplicated content, wrong position, divergence, and save failure separately.
+
+## Local and CI results
+
+Use the same case IDs, limits, and pass criteria locally and in CI. Require a baseline entry to name a case, schedule, checkpoint, reader, failure type, expected result, observed result, and issue. Show an exact match as a known failure. Reject a new or changed failure, a missing required case, or an incomplete run. Reject stale entries when their cases pass. Review baseline changes separately from expected results. Keep unmapped paths visible during rollout. Fail missing ownership inside a family once that family enters the required set.
+
+## Delivery and release
+
+1. Start with fixed examples and both client ID orders. Show uncovered combinations and known failures in a local report.
+2. Add bounded sequence generation around affected rules. Preserve prerequisites while reducing a failing sequence.
+3. Save a synthetic replay with a stable case ID, actor IDs, commands, delivery order, and expected checkpoints.
+4. Check in each reduced failure as a focused regression. Block new regressions in covered cases. Keep existing failures visible.
+5. Expand to split, table removal, and tracked review paths. Run the broader corpus before a format promotion.
+
+### Conditional production follow-up
+
+A separate design decision must select a representation and define its owner, retention, invalidation, and malformed-input behavior. The experiment does not authorize implementation, migration, or promotion. Use the [compatibility policy](../../../docs/architecture/collaboration-compatibility.md). Test a corrected writer with released readers and ordinary edits in both directions. Include saved rooms and the exact conflict. An older writer can still have its original defect. A corrected write can remain compatible if both readers interpret it identically. An unchanged byte layout does not prove equal interpretation. If the same room gives different content, classify the change as `migration-required` and identify each affected version field. Never assign a format bump solely because a test fails.
+
+Group incompatible fixes on `collaboration-format-next`. Share each unpublished field increment across the batch. Keep one decision per change. Test the combined candidate against the published catalog. Verify old-client refusal before applying updates, backup, migration, reopen, further edits, and rollback. Keep the existing 30-day interval and documented emergency exception. This proposal requests no early release. An upgrade cannot infer missing history from an exported DOCX. Document any limits on recovery.
+
+## Alternatives
+
+- Replacing Yjs still requires rules for paragraph identity, review decisions, and undo. There is no evidence that transport replacement fixes these cases.
+- Running every pair of commands on every commit multiplies story, order, and history combinations. Use a small required set and a broader seeded run.
+- A runtime catalog duplicates the store and adds input cost. Keep ownership in the modules and make the development catalog fail on drift.
+
+ECMA-376 Part 1 describes `w:p` (CT_P, §17.3.1.22), `w:r` (CT_R, §17.3.2.25), and `w:t` (CT_Text, §17.3.3.31). Paragraph marks use `w:ins` and `w:del` (CT_TrackChange, §§17.13.5.20 and 17.13.5.15). The product defines concurrency outcomes.

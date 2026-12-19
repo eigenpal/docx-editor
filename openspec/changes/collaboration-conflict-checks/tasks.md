@@ -1,0 +1,31 @@
+## 1. Discover the affected work
+
+- [ ] 1.1 Add a development catalog for paragraph joins. Link the mutation manifest, owners, readers, tests, and decisions.
+- [ ] 1.2 Implement listing, path selection, replay, and full selection for unknown dependencies.
+- [ ] 1.3 Test renamed and deleted paths, untracked sources, missing tests, broken owners, and unrelated changes.
+- [ ] 1.4 Document the command in AGENTS.md and the collaboration guide after the command works.
+
+## 2. Establish independent expectations
+
+- [ ] 2.1 Run the design examples with two real editors and both client ID orders. Include Backspace and tracked rejection.
+- [ ] 2.2 Verify local command results, deliberate deletion, insertion counts, paragraph order, selection, and remote cursors.
+- [ ] 2.3 Compare live editors, a fresh room reader, canonical fingerprints, saved content, and reopened digests.
+- [ ] 2.4 Exercise actor undo and redo, identical joins, changed metadata, lost neighbors, and a delayed third participant.
+- [ ] 2.5 Prove the checks detect shared loss, duplication, reversal, and a stale editor. Keep the failing examples reproducible.
+
+## 3. Make discovery repeatable
+
+- [ ] 3.1 Add bounded seeded schedules. Vary actor identifiers independently of message order, duplication, and reconnect.
+- [ ] 3.2 Reduce failures while preserving valid commands and dependencies. Test replay of the first differing checkpoint.
+- [ ] 3.3 Add a small regression check to CI. Separate known gaps, incomplete runs, and new failures.
+- [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
+
+## 4. Evaluate the production design separately
+
+These tasks require a separate production proposal. They do not block the development checks.
+
+- [ ] 4.1 Try a compatible writer first. Compare released and candidate readers on the same updates and saved rooms.
+- [ ] 4.2 If necessary, compare explicit boundary representations using the same cases and resource limits.
+- [ ] 4.3 Document ownership, retention, and invalidation. Check malformed records, cycles, sequence limits, cold reads, history size, and input latency.
+- [ ] 4.4 Record the compatibility decision for each production change. Route incompatible changes to the next format batch.
+- [ ] 4.5 Verify refusal, backup, migration, reopen, editing, and rollback for the combined batch before promotion.

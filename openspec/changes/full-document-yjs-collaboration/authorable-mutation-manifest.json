@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 31
+    "activeOpenSpecChanges": 32
   },
   "storyScopes": [
     {
@@ -1965,6 +1965,11 @@
       "name": "incremental-document-reads",
       "role": "independent",
       "notes": "Read reuse and navigation add no mutation kind."
+    },
+    {
+      "name": "collaboration-conflict-checks",
+      "role": "independent",
+      "notes": "Conflict checks exercise existing operations. They add no mutation kind."
     },
     {
       "name": "editor-action-work-budgets",

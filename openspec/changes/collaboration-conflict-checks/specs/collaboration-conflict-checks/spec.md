@@ -1,0 +1,125 @@
+## ADDED Requirements
+
+### Requirement: Discover affected conflict rules
+
+The development check SHALL map changed paths to conflict rules, implementation owners, affected readers, and executable cases. It SHALL report missing coverage separately from successful checks.
+
+#### Scenario: A core edit changes how a paragraph join starts
+
+- **WHEN** a core command changes without a change inside the collaboration package
+- **THEN** the selector applies the compatibility path rules and follows the affected operations
+- **AND** catalog, fixture, test, and manifest changes also select their cases
+
+#### Scenario: An edit changes a placement input
+
+- **WHEN** a contributor changes the field that identifies a join destination
+- **THEN** the report lists the writer, placement reader, invalidation, undo, late reader, and release checks
+- **AND** each selection identifies its cause and a command that runs the case
+
+#### Scenario: A new path has no owner
+
+- **WHEN** a contributor changes an unclassified collaboration source
+- **THEN** the check runs all registered rules and reports an ownership gap
+- **AND** it cannot report complete coverage
+
+#### Scenario: The catalog loses a dependency
+
+- **WHEN** a catalog entry names an absent operation, owner, case, or test
+- **THEN** the catalog check fails and names the broken reference
+
+### Requirement: Verify the effect of each accepted edit
+
+Each covered rule SHALL specify independent expected content, placement, order, and intentional removals. The check SHALL verify these outcomes separately from replica agreement.
+
+#### Scenario: Every participant loses the same character
+
+- **WHEN** one participant types X in an empty paragraph while another joins it into Second
+- **THEN** the check requires SecondX exactly once in the surviving paragraph
+- **AND** it fails if every participant and every reopened document shows Second
+
+#### Scenario: The actor deletes observed text
+
+- **WHEN** a participant sees X, deletes it explicitly, and joins the empty paragraph
+- **THEN** the check fails if a merge restores X
+
+#### Scenario: The destination changes between joins
+
+- **WHEN** two offline insertions occupy successive empty paragraphs
+- **AND** a participant moves the first join destination before the second join
+- **THEN** each insertion appears exactly once in the original paragraph order at the resulting boundary
+
+#### Scenario: A participant appends text after a join into an empty paragraph
+
+- **WHEN** a join combines two empty paragraphs before a later join appends D
+- **AND** X arrives from the removed empty paragraph
+- **THEN** the result contains XD in that order
+
+### Requirement: Exercise independent readers and history
+
+The check SHALL use real collaboration sessions and compare live, freshly joined, and saved and reopened content. It SHALL exercise actor history independently of update delivery.
+
+#### Scenario: A placement field changes alone
+
+- **WHEN** only placement metadata changes
+- **THEN** open editors and a late participant show the expected content at the same position
+- **AND** their canonical fingerprints and reopened semantic digests agree
+
+#### Scenario: Two participants remove the same break
+
+- **WHEN** two participants make the same join and one undoes it
+- **THEN** the other join remains effective and concurrent typing remains visible exactly once
+- **AND** redo preserves that typing
+
+#### Scenario: A participant reconnects
+
+- **WHEN** a third participant delivers offline edits after successive joins
+- **THEN** all participants satisfy the expected checkpoints after synchronization
+- **AND** duplicate delivery leaves the result unchanged
+
+### Requirement: Reproduce and limit generated failures
+
+The development check SHALL bound generated work and emit deterministic synthetic replays. It SHALL distinguish covered cases, known failures, unsupported cases, and missing evidence.
+
+#### Scenario: A contributor changes client identities
+
+- **WHEN** the runner varies client IDs for the same seed
+- **THEN** the commands, undo groups, and delivery plan remain fixed unless the case explicitly varies them
+
+#### Scenario: A known failure changes
+
+- **WHEN** a required case fails at a different checkpoint or on another reader
+- **THEN** local checks and CI reject the failure even if the case already has a baseline entry
+- **AND** both checks reject missing required cases and obsolete entries
+
+#### Scenario: Delivery order reveals a failure
+
+- **WHEN** a generated case fails
+- **THEN** the report records the rule, seed, actor IDs, commands, deliveries, and first differing checkpoint
+- **AND** replay preserves the same failure without private document data
+
+#### Scenario: A run exhausts its work limit
+
+- **WHEN** the runner reaches its configured limit before it completes the selected cases
+- **THEN** it reports the remaining cases as incomplete
+- **AND** it never treats an incomplete check as a pass
+
+### Requirement: Separate repair evidence from format decisions
+
+The check SHALL associate changed shared behavior with the existing collaboration compatibility decision. The check SHALL NOT change version fields or authorize a release.
+
+#### Scenario: Released readers understand a corrected write
+
+- **WHEN** released and candidate readers agree on corrected writes, ordinary mixed edits, and saved rooms
+- **THEN** the report supplies that evidence for compatibility review without requesting a format change
+
+#### Scenario: Equal shared state produces different content
+
+- **WHEN** released and candidate readers interpret the same shared state differently
+- **THEN** the report rejects a compatible classification and identifies the failing case
+- **AND** migration checks verify refusal before mixed updates enter the room
+
+#### Scenario: Several fixes affect the same unpublished format field
+
+- **WHEN** maintainers combine incompatible fixes for the next release
+- **THEN** each change retains its decision and the batch shares one increment for that field
+- **AND** the release check tests the combined candidate against published rooms
