@@ -105,6 +105,6 @@ bun run check:docs-chrome-slots
 bun run check:public-docs-surface
 ```
 
-Check internal links and both navigation files when adding or moving a page. Format edited MDX files with the repository's Prettier configuration.
+Check internal links and both navigation files when adding or moving a page. Format edited MDX files with `bun fmt`.
 
 The website application lives in a separate repository. These checks validate source conventions and documented API names; they do not build or render the website.

@@ -2,7 +2,7 @@
 # Compromised packages (stolen maintainer tokens) are almost always yanked
 # within hours, well before this window elapses.
 #
-# Two package streams, one grouped PR each per week:
+# Two package streams, with Bun updates grouped separately:
 #
 #   library  — the root workspace minus examples/. It uses the `bun` ecosystem
 #              because the root lockfile is `bun.lock`; the `npm` ecosystem
@@ -29,6 +29,8 @@
 #
 # Dependabot v2 rejects YAML aliases (dependabot-core#1582), so the cooldown
 # and group blocks are spelled out per entry.
+#
+# Dependabot updates packages and actions. Update the Bun runtime separately in .bun-version.
 version: 2
 updates:
   - package-ecosystem: 'bun'
@@ -40,9 +42,14 @@ updates:
       day: 'monday'
     cooldown:
       default-days: 7
+      # Remove these Bun exceptions after 2026-12-26 00:07 UTC.
+      exclude: ['bun', '@types/bun', 'bun-types']
     commit-message:
       prefix: 'chore(deps)'
     groups:
+      bun-tooling:
+        patterns: ['bun', '@types/bun', 'bun-types']
+        update-types: ['minor', 'patch']
       library:
         patterns: ['*']
         update-types: ['minor', 'patch']
@@ -64,9 +71,14 @@ updates:
       day: 'monday'
     cooldown:
       default-days: 7
+      # Remove these Bun exceptions after 2026-12-26 00:07 UTC.
+      exclude: ['bun', '@types/bun', 'bun-types']
     commit-message:
       prefix: 'chore(deps-examples)'
     groups:
+      bun-example-tooling:
+        patterns: ['bun', '@types/bun', 'bun-types']
+        update-types: ['minor', 'patch']
       examples:
         patterns: ['*']
         update-types: ['minor', 'patch']

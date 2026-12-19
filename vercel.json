@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "bun run build:pdf && bun run build:preview",
+  "buildCommand": "bunx bun@$(cat .bun-version) run build:pdf && bunx bun@$(cat .bun-version) run build:preview",
   "outputDirectory": "examples/parity/dist",
-  "installCommand": "HUSKY=0 bunx bun@1.4.2 install --frozen-lockfile",
+  "installCommand": "HUSKY=0 bunx bun@$(cat .bun-version) install --frozen-lockfile",
   "functions": {
     "api/convert.ts": {
       "maxDuration": 90,

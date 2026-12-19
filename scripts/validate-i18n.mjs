@@ -1,17 +1,17 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * i18n CLI — manage locale files for the docx-editor.
  *
  * Commands:
- *   node scripts/validate-i18n.mjs validate        Check locale JSONs are in sync with en.json + typed exports are in sync with JSONs
- *   node scripts/validate-i18n.mjs validate --fix  Auto-repair: add missing keys as null, remove extras, regenerate typed exports
- *   node scripts/validate-i18n.mjs new <lang>      Scaffold a new locale file AND auto-wire it into the typed exports
- *   node scripts/validate-i18n.mjs status          Show translation coverage for all locales
- *   node scripts/validate-i18n.mjs codegen         Regenerate the typed exports in packages/i18n/src/index.ts from on-disk JSONs
+ *   bun scripts/validate-i18n.mjs validate        Check locale JSONs are in sync with en.json + typed exports are in sync with JSONs
+ *   bun scripts/validate-i18n.mjs validate --fix  Auto-repair: add missing keys as null, remove extras, regenerate typed exports
+ *   bun scripts/validate-i18n.mjs new <lang>      Scaffold a new locale file AND auto-wire it into the typed exports
+ *   bun scripts/validate-i18n.mjs status          Show translation coverage for all locales
+ *   bun scripts/validate-i18n.mjs codegen         Regenerate the typed exports in packages/i18n/src/index.ts from on-disk JSONs
  *
  * Shorthand (no subcommand = validate):
- *   node scripts/validate-i18n.mjs                 Same as `validate`
- *   node scripts/validate-i18n.mjs --fix           Same as `validate --fix`
+ *   bun scripts/validate-i18n.mjs                 Same as `validate`
+ *   bun scripts/validate-i18n.mjs --fix           Same as `validate --fix`
  *
  * Exit codes:
  *   0 = success

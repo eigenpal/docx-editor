@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Bun runtime entry and build script for the docx-to-markdown Python package.",
   "scripts": {
-    "build:runtime": "node runtime/build.mjs",
+    "build:runtime": "bun runtime/build.mjs",
     "typecheck:runtime": "bun check"
   },
   "dependencies": {
@@ -14,7 +14,7 @@
     "@docx-editor.dev/fonts": "workspace:*"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "typescript7": "npm:typescript@^7.0.2"
   }
 }

@@ -21,10 +21,10 @@ jobs:
       published: ${{ steps.source.outputs.published }}
       version: ${{ steps.source.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Identify a published and tagged release
@@ -73,7 +73,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       # Release comments run only after the archived candidate passes verification.
@@ -81,7 +81,7 @@ jobs:
       - name: Mint release-pal App token
         if: ${{ needs.source.outputs.published == 'true' && github.ref == 'refs/heads/main' }}
         id: pal-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_PAL_APP_ID }}
           private-key: ${{ secrets.RELEASE_PAL_PRIVATE_KEY }}
@@ -131,6 +131,7 @@ jobs:
           # non-zero (NOT_FOUND alongside the data), so tolerate the failure
           # and read what did resolve.
           BACKFILL=0
+          # shellcheck disable=SC2016 # GraphQL binds the variables in this query.
           PROJECT_JSON=$(GH_TOKEN="$PROJECT_TOKEN" gh api graphql -f query='
             query($org: String!, $number: Int!, $field: String!) {
               organization(login: $org) {
@@ -147,6 +148,7 @@ jobs:
           if [ -z "$PROJECT_ID" ]; then
             echo "::warning::Roadmap project did not resolve (PROJECT_TOKEN?); issues get comments only."
           elif [ -z "$FIELD_ID" ]; then
+            # shellcheck disable=SC2016 # GraphQL binds the variables in this query.
             FIELD_ID=$(GH_TOKEN="$PROJECT_TOKEN" gh api graphql -f query='
               mutation($project: ID!, $name: String!) {
                 createProjectV2Field(input: {projectId: $project, dataType: TEXT, name: $name}) {
@@ -189,6 +191,7 @@ jobs:
             local item_id=""
             if [ -n "$FIELD_ID" ]; then
               local issue_json
+              # shellcheck disable=SC2016 # GraphQL binds the variables in this query.
               if ! issue_json=$(GH_TOKEN="$PROJECT_TOKEN" gh api graphql -f query='
                 query($owner: String!, $name: String!, $number: Int!) {
                   repository(owner: $owner, name: $name) {
@@ -206,6 +209,7 @@ jobs:
             else
               # Board unavailable: still verify the number is an issue
               # before commenting on it.
+              # shellcheck disable=SC2016 # GraphQL binds the variables in this query.
               if ! gh api graphql -f query='
                 query($owner: String!, $name: String!, $number: Int!) {
                   repository(owner: $owner, name: $name) { issue(number: $number) { id } }
@@ -218,6 +222,7 @@ jobs:
               comment_release issue "$n" "$tag" "$release_url"
             fi
             if [ -n "$item_id" ]; then
+              # shellcheck disable=SC2016 # GraphQL binds the variables in this query.
               GH_TOKEN="$PROJECT_TOKEN" gh api graphql -f query='
                 mutation($project: ID!, $item: ID!, $field: ID!, $text: String!) {
                   updateProjectV2ItemFieldValue(input: {
@@ -256,6 +261,7 @@ jobs:
               if [ "$do_comment" -eq 1 ]; then
                 comment_release pr "$pr" "$tag" "$release_url"
               fi
+              # shellcheck disable=SC2016 # GraphQL binds the variables in this query.
               refs=$(gh api graphql -f query='
                 query($owner: String!, $name: String!, $pr: Int!) {
                   repository(owner: $owner, name: $name) {
@@ -311,11 +317,11 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: scripts/collaboration
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       # One message per release that lists every job with its result and a link.

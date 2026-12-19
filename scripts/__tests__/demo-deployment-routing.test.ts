@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { assertRoutingContract } from '../check-demo-deployment.mjs';
@@ -7,6 +7,22 @@ import { assertRoutingContract } from '../check-demo-deployment.mjs';
 const config = JSON.parse(
   readFileSync(join(import.meta.dir, '..', '..', 'vercel.json'), 'utf8')
 ) as { rewrites: Array<Record<string, unknown>> };
+
+test('Vercel builds use the workspace Bun version and frozen lockfile', () => {
+  const root = join(import.meta.dir, '..', '..');
+  const examples = join(root, 'examples');
+  const deployments = readdirSync(examples)
+    .map((name) => join(examples, name, 'vercel.json'))
+    .filter((file) => existsSync(file));
+
+  for (const file of [join(root, 'vercel.json'), ...deployments]) {
+    const { installCommand, buildCommand } = JSON.parse(readFileSync(file, 'utf8'));
+    expect(installCommand, file).toContain(
+      'bunx bun@$(cat .bun-version) install --frozen-lockfile'
+    );
+    expect(buildCommand, file).toContain('bunx bun@$(cat .bun-version) run build:');
+  }
+});
 
 test('the current rewrite order satisfies every host and path route', () => {
   expect(() => assertRoutingContract(config.rewrites)).not.toThrow();
