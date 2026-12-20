@@ -2,6 +2,7 @@ import { expect, spyOn } from 'bun:test';
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
 import { toolbarCommandState } from '../../packages/core/src/editor/toolbar-commands.ts';
+import * as bookmarks from '../../packages/core/src/store/package/bookmark-list.ts';
 import * as preview from '../../packages/core/src/store/store/range-deletion-preview.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { indexPositions } from '../../packages/core/src/layout/document-order.ts';
@@ -13,9 +14,25 @@ import { reads } from './read-registry.ts';
 
 // A caption contains a w:fldSimple (CT_SimpleField, ECMA-376 Part 1 §17.16.19).
 // A partial selection beside the field can refuse an image after the join.
-export function checkPictureRange(size: number) {
+export function checkPictureRange(size: number, marked = false) {
   const run = (text: string) => '<w:r><w:t>' + text + '</w:t></w:r>';
-  const lines = Array.from({ length: size }, (_, i) => '<w:p>' + run('Line ' + i) + '</w:p>');
+  // w:bookmarkStart (CT_Bookmark, §17.13.6.2) and w:bookmarkEnd
+  // (CT_MarkupRange, §17.13.6.1) either go together or span an endpoint.
+  const lines = Array.from({ length: size }, (_, i) => {
+    const content = run('Line ' + i);
+    if (!marked || !i) return '<w:p>' + content + '</w:p>';
+    return (
+      '<w:p><w:bookmarkStart w:id="' +
+      i +
+      '" w:name="Line' +
+      i +
+      '"/>' +
+      content +
+      '<w:bookmarkEnd w:id="' +
+      i +
+      '"/></w:p>'
+    );
+  });
   const caption =
     '<w:p>' +
     run('Fig.') +
@@ -30,6 +47,7 @@ export function checkPictureRange(size: number) {
     document: docx(lines.join('') + caption + lines[0]),
   });
   const probe = spyOn(preview, 'previewRangeDeletion');
+  const pairs = spyOn(bookmarks, 'listBookmarkPairs');
   let restore = () => {};
   try {
     const surface = editor.surface!;
@@ -61,7 +79,8 @@ export function checkPictureRange(size: number) {
     indexPositions(order);
     findNode(part, ids[0]!);
     carriedFieldDepth(part, ids[0]!);
-    const command = (limit: number) => {
+    const command = (limit: number, listLimit = 0) => {
+      pairs.mockClear();
       let slots = 0;
       blocks = 0;
       all.mockClear();
@@ -74,6 +93,20 @@ export function checkPictureRange(size: number) {
       for (const call of [...all.mock.results, ...inScope.mock.results]) {
         if (call.type === 'return' && Array.isArray(call.value)) slots += call.value.length;
       }
+      const requests = pairs.mock.calls.filter(
+        ([candidate]) => candidate.root === part.root
+      ).length;
+      if (requests !== listLimit)
+        throw new Error(
+          'editor.image requested the bookmark list ' +
+            requests +
+            ' times (expected ' +
+            listLimit +
+            ') for ' +
+            size +
+            ' paragraphs at ' +
+            reads['editor.image'].owner
+        );
       if (slots || blocks > limit)
         throw new Error(
           'editor.image read ' +
@@ -95,7 +128,12 @@ export function checkPictureRange(size: number) {
         last = point(end, offset);
       probe.mockClear();
       surface.setSelection(reverse ? { anchor: last, head: first } : { anchor: first, head: last });
-      const state = command(2 + Math.max(0, end - covered));
+      // Include the first uncached pair scan. Every later range uses the same part.
+      const cold = marked && covered < 0;
+      const state = command(
+        2 + Math.max(0, end - covered) + (cold ? body.children.length : 0),
+        cold ? 1 : 0
+      );
       covered = Math.max(end, covered);
       expect(state.enabled).toBe(enabled);
       const operations = probe.mock.calls.reduce((n, [, ops]) => n + ops.length, 0);
@@ -108,7 +146,7 @@ export function checkPictureRange(size: number) {
             ' paragraphs at ' +
             reads['editor.image'].owner
         );
-      if (end !== size) expect(probe.mock.calls).toHaveLength(0);
+      if (end !== size && !(marked && end < size)) expect(probe.mock.calls).toHaveLength(0);
       else {
         expect(probe.mock.calls).toHaveLength(1);
         const [part, ops] = probe.mock.calls[0]!;
@@ -121,6 +159,7 @@ export function checkPictureRange(size: number) {
       expect(probe.mock.calls).toHaveLength(0);
     };
     check(size - 1, 1, true, true);
+    if (marked) check(size - 2, 2, true);
     check(size, 3, true);
     check(size, 4, false);
     check(size, 5, true, true);
@@ -132,6 +171,7 @@ export function checkPictureRange(size: number) {
     expect(probe.mock.calls[0]?.[1].length).toBeGreaterThan(3);
   } finally {
     restore();
+    pairs.mockRestore();
     probe.mockRestore();
     editor.destroy();
     container.remove();

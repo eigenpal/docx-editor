@@ -263,4 +263,7 @@ for (const size of [40, 1024]) {
   test('picture replacement read limits with ' + size + ' paragraphs', () =>
     checkPictureRange(size)
   );
+  test('bookmarked picture replacement read limits with ' + size + ' paragraphs', () =>
+    checkPictureRange(size, true)
+  );
 }

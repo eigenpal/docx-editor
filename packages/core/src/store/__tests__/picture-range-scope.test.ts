@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { listBookmarkPairs } from '../package/bookmark-list.ts';
 import { withFieldResultsMode } from '../package/field-result-mode.ts';
 import { carryIndexToHistoryRoot, findNode } from '../package/ooxml-edit.ts';
 import {
@@ -10,6 +11,7 @@ import {
 import { carriedFieldDepth } from '../store/cross-paragraph-field.ts';
 import { pictureRangeRefusal } from '../store/picture-range-scope.ts';
 import { previewRangeDeletion } from '../store/range-deletion-preview.ts';
+import { enclosedBookmarkDeletionsByIndex } from '../store/tree-op-bookmarks.ts';
 import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
 import type { TreeDocOp } from '../store/tree-op-types.ts';
 import { insertImageRefusal } from '../store/tree-package-images.ts';
@@ -45,7 +47,14 @@ function point(p: OoxmlParagraphNode, offset: number) {
 // Use the original untracked replacement on every selected w:p (CT_P, §17.3.1.22).
 // The drawing (CT_Drawing, §17.3.3.9) lands after the deletions and joins.
 function complete(part: OoxmlPart, ps: readonly OoxmlParagraphNode[], x: number, y: number) {
-  const ops: TreeDocOp[] = [];
+  const ops: TreeDocOp[] = [
+    ...enclosedBookmarkDeletionsByIndex(
+      part,
+      point(ps[0]!, x),
+      point(ps.at(-1)!, y),
+      new Map(ps.map((paragraph, i) => [paragraph.id, i]))
+    ),
+  ];
   for (const [i, p] of ps.entries()) {
     const start = i === 0 ? x : 0;
     const end = i === ps.length - 1 ? y : paragraphOffsetIndex(p).length;
@@ -92,7 +101,7 @@ test('unsupported structures keep the full selection plan', () => {
   const unsupported = [
     p(seq),
     p(seq.replace('SEQ Figure', 'TOC') + run(' x')),
-    p('<w:bookmarkStart w:id="1" w:name="Mark"/>' + run('x') + '<w:bookmarkEnd w:id="1"/>'),
+    p('<w:bookmarkStart w:id="1" w:name="Mark"/>' + run('x') + '<w:bookmarkEnd w:id="2"/>'),
     p('<w:r><w:rPr><w:vanish/></w:rPr><w:t>hidden</w:t></w:r>'),
     p('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'),
     '<w:sdt><w:sdtContent>' + text + '</w:sdtContent></w:sdt>',
@@ -145,4 +154,94 @@ test('a repeated range reads only its endpoints and cannot cross an unchecked in
   expect(probe(0, 160)).toBeUndefined();
   expect(probe(0, 159)).toBeUndefined();
   expect(visits).toBe(0);
+});
+
+// A range bookmark with one marker at each edge of a body paragraph.
+// w:bookmarkStart (CT_Bookmark, §17.13.6.2), w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
+const start = (i: number, name = 'Mark' + i) =>
+  '<w:bookmarkStart w:id="' + i + '" w:name="' + name + '"/>';
+const end = (i: number) => '<w:bookmarkEnd w:id="' + i + '"/>';
+const marked = (i: number, content = run('word'), name?: string) =>
+  p(start(i, name) + content + end(i));
+
+test('picture replacement agrees with the full bookmark plan at each boundary', () => {
+  const { part, paragraphs: ps } = source(
+    text + marked(1, run('a😀') + run('b')) + marked(2) + marked(3) + text + caption
+  );
+  expect(listBookmarkPairs(part)).toHaveLength(3);
+  // First prime a large interval, then move either endpoint into a previous interior paragraph.
+  for (const [a, b] of [
+    [0, 5],
+    [1, 3],
+    [0, 2],
+    [2, 5],
+    [1, 4],
+    [1, 2],
+  ] as const) {
+    const selected = ps.slice(a, b + 1);
+    for (const x of [0, 1, 2, 4]) {
+      for (let y = 0; y <= paragraphOffsetIndex(ps[b]!).length; y++) {
+        const expected = complete(part, selected, x, y);
+        const actual = pictureRangeRefusal(part, point(ps[a]!, x), point(ps[b]!, y), a, b);
+        expect({ a, b, x, y, actual }).toEqual({ a, b, x, y, actual: expected });
+      }
+    }
+  }
+});
+
+test('ambiguous bookmark pairs and nonliteral ranges keep the complete preview', () => {
+  for (const [before, middle, after] of [
+    ['', p(start(1) + run('word')), ''],
+    ['', p(start(1) + run('word') + end(2)), ''],
+    ['', p(start(1) + run('x') + start(2) + end(1) + run('y') + end(2)), ''],
+    ['', marked(1, ''), ''],
+    ['', marked(1, run('')), ''],
+    ['', marked(1, run('x'), ''), ''],
+    ['', marked(1, run('x'), 'x'.repeat(257)), ''],
+    ['', marked(1, seq + run('x')), ''],
+    ['', marked(1), marked(2, run('y'), 'MARK1')],
+    [p(start(1, 'other') + run('a')), marked(1), ''],
+    ['', p(start(1) + run('a')) + p(run('b') + end(1)), ''],
+  ] as const) {
+    const { part, paragraphs: ps } = source(before + text + middle + text + after);
+    const a = before ? 1 : 0,
+      b = ps.length - 1 - (after ? 1 : 0);
+    expect(pictureRangeRefusal(part, point(ps[a]!, 1), point(ps[b]!, 1), a, b)).toBeUndefined();
+  }
+});
+
+test('moving an endpoint through bookmarked text visits only the two selected boundaries', () => {
+  for (const count of [40, 512, 4096]) {
+    const {
+      part,
+      body,
+      paragraphs: ps,
+    } = source(Array.from({ length: count }, (_, i) => marked(i)).join(''));
+    let visits = 0;
+    const observed = withBody(part, body, {
+      ...body,
+      children: new Proxy(body.children, {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) visits++;
+          return Reflect.get(target, key, receiver);
+        },
+      }),
+    });
+    findNode(observed, ps[0]!.id);
+    carriedFieldDepth(observed, ps[0]!.id);
+    const pairs = listBookmarkPairs(observed);
+    expect(pairs).toHaveLength(count);
+    visits = 0;
+    const probe = (a: number, b: number, x: number, y: number) =>
+      pictureRangeRefusal(observed, point(ps[a]!, x), point(ps[b]!, y), a, b);
+    expect(probe(0, count - 1, 1, 1)).toBeNull();
+    expect(visits).toBeLessThanOrEqual(count + 2);
+    for (let i = 1; i < 10; i++) {
+      visits = 0;
+      expect(probe(i, count - 1 - i, i % 5, (i + 2) % 5)).toBeNull();
+      expect(visits).toBe(2);
+    }
+    expect(listBookmarkPairs(observed)).toBe(pairs);
+    expect(withFieldResultsMode('editable', () => probe(0, count - 1, 1, 1))).toBeUndefined();
+  }
 });

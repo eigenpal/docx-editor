@@ -32,6 +32,14 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **AND** a repeated check reuses the result only for the same part, endpoints, and field mode
 - **AND** uncertain ranges, collaboration, and actual insertions use the existing complete checks
 
+#### Scenario: A picture selection crosses whole bookmarked paragraphs
+
+- **WHEN** a local picture check encounters a single bookmark around a paragraph of literal text
+- **THEN** the check uses the resolved marker pair for that part
+- **AND** moving a boundary inside the checked interval reads only the two boundary paragraphs
+- **AND** a partial bookmark stays on the boundary preview
+- **AND** an unresolved, empty, or ambiguous pair uses the complete plan
+
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget
