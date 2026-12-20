@@ -13,15 +13,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ImportGraph, PRELOADS } from './check-reads-graph.ts';
-import {
-  CheckRunner,
-  Fingerprints,
-  counts,
-  failedBatch,
-  type ChildRun,
-  type Exit,
-  type Stream,
-} from './check-reads-run.ts';
+import { CheckRunner, Fingerprints, counts, failedBatch } from './check-reads-run.ts';
+import { PASS, runner, type FakeRun } from './read-check-fixture.ts';
 import { checkBatches, parseArguments, watchInputs } from './check-reads.ts';
 
 const root = resolve(import.meta.dir, '../..');
@@ -29,7 +22,6 @@ const script: string = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8
   'check:reads'
 ];
 const checks = parseArguments(script.split(/\s+/).slice(2)).files;
-const PASS = ' 2 pass\n 0 fail\n 5 expect() calls\nRan 2 tests across 1 file.\n';
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -47,61 +39,6 @@ function project(files: Record<string, string>) {
   return { dir, write };
 }
 
-interface FakeRun {
-  file: string;
-  killed: boolean;
-  /** Write a chunk to the process's stderr before it exits. */
-  write(chunk: string): void;
-  finish(code?: number, output?: string, loaded?: string[]): Promise<void>;
-}
-
-function runner(
-  dir: string,
-  files: string[],
-  jobs = 2,
-  canStart?: () => boolean,
-  batches?: Map<string, string[]>
-) {
-  const runs: FakeRun[] = [];
-  const reports: string[] = [];
-  const streams: Record<Stream, string> = { stdout: '', stderr: '' };
-  const launch = (file: string, onStderr: (chunk: string) => void): ChildRun => {
-    let end!: (exit: Exit) => void;
-    const done = new Promise<Exit>((resolveDone) => (end = resolveDone));
-    let written = '';
-    const run: FakeRun = {
-      file,
-      killed: false,
-      write(chunk) {
-        written += chunk;
-        onStderr(chunk);
-      },
-      // Bun writes test results to stderr.
-      async finish(code = 0, output = PASS, loaded = []) {
-        onStderr(output);
-        end({ code, stdout: '', stderr: written + output, loaded });
-        await done;
-        await Bun.sleep(0);
-      },
-    };
-    runs.push(run);
-    return { done, kill: () => (run.killed = true) };
-  };
-  const checks = new CheckRunner({
-    root: dir,
-    files,
-    jobs,
-    launch,
-    canStart,
-    batches,
-    report: (text, stream) => {
-      reports.push(text);
-      streams[stream] += text;
-    },
-  });
-  return { checks, runs, reports, streams };
-}
-
 test('rerun only the adapter checks that load a changed bookmark hook', () => {
   expect(checks).toContain('scripts/bench/action-work.test.ts');
   const { checks: selection } = runner(root, checks);
@@ -114,7 +51,11 @@ test('rerun only the adapter checks that load a changed bookmark hook', () => {
   // A core editor file reaches the generated actions and both adapters.
   const core = selection.affected(['packages/core/src/editor/docx-editor.ts']);
   expect(core).toEqual(
-    checks.filter((file) => file !== 'scripts/bench/action-attribution.test.ts')
+    checks.filter(
+      (file) =>
+        file !== 'scripts/bench/action-attribution.test.ts' &&
+        file !== 'scripts/bench/action-selectors.test.ts'
+    )
   );
   expect(selection.affected(['bunfig.toml'])).toEqual(checks);
   expect(selection.affected(['packages/core/package.json'])).toEqual(checks);
@@ -129,6 +70,54 @@ test('rerun only the adapter checks that load a changed bookmark hook', () => {
     'packages/core/src/no-such-directory/src',
   ])
     expect([path, selection.affected([path])]).toEqual([path, []]);
+});
+
+test('selector faults depend only on the recorder and their own output', () => {
+  const faults = 'scripts/bench/action-selectors.test.ts';
+  const recorder = 'scripts/bench/action-selectors.ts';
+  const adapter = 'packages/vue/test/action-selectors.test.ts';
+  const helper = 'packages/vue/test/helpers/action-location.ts';
+  const control = 'packages/vue/src/editor/useBookmarks.ts';
+  const { dir } = project({
+    [faults]: [
+      "import { readFileSync } from 'node:fs';",
+      "import './action-selectors.ts';",
+      "export const callers = (dir) => readFileSync(dir + '/callers');",
+    ].join('\n'),
+    [recorder]: "import './action-evidence.ts';",
+    'scripts/bench/action-evidence.ts': "import { appendFileSync } from 'node:fs';",
+    [adapter]: [
+      "import '../../../scripts/bench/action-selectors.ts';",
+      "import './helpers/action-location.ts';",
+      "import '../src/editor/useBookmarks.ts';",
+    ].join('\n'),
+    [helper]: "import { readFileSync } from 'node:fs';",
+    [control]: 'export const useBookmarks = () => [];',
+  });
+  const { checks } = runner(dir, [faults, adapter]);
+  expect(checks.affected([recorder])).toEqual([faults, adapter]);
+  expect(checks.affected([control])).toEqual([adapter]);
+  expect(checks.affected([helper])).toEqual([adapter]);
+  expect(checks.affected([faults])).toEqual([faults]);
+  expect(checks.affected(['docs/site/content/index.mdx'])).toEqual([]);
+});
+
+test('rerun the checks that write or compare work reports when the writer changes', () => {
+  const work = 'scripts/bench/action-work.test.ts';
+  const pages = 'scripts/bench/action-pages.ts';
+  const triage = 'scripts/bench/action-triage.ts';
+  const report = 'scripts/bench/action-report-comment.mjs';
+  const write = "import { appendFileSync } from 'node:fs';";
+  const { dir } = project({
+    [work]: write + "import './action-pages.ts'; import './action-triage.ts';",
+    [pages]: write,
+    [triage]: "import { readFileSync } from 'node:fs'; import './action-report-comment.mjs';",
+    [report]: "import { readFileSync } from 'node:fs';",
+  });
+  const { checks } = runner(dir, [work]);
+  for (const file of [work, pages, triage, report])
+    expect([file, checks.affected([file])]).toEqual([file, [work]]);
+  expect(checks.affected(['packages/vue/src/editor/useBookmarks.ts'])).toEqual([]);
 });
 
 test('review each check module that reads files at runtime', () => {

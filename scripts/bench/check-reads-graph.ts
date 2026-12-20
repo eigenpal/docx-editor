@@ -32,10 +32,20 @@ export const RUN_EVERYTHING = [
 export const KNOWN_READERS: Record<string, string> = {
   // Reads the module that Bun loads. That module is in the graph already.
   'packages/vue/test/bun-plugin-jsx.ts': 'loaded modules',
+  // Reads Vue editor sources that the check executes. They are in the graph already.
+  'packages/vue/test/helpers/action-location.ts': 'executed Vue sources',
+  // Reads the report that the same check process writes.
+  'scripts/bench/action-triage.ts': 'its own output',
+  // The recorder test reads only the callers it writes in its temporary directory.
+  'scripts/bench/action-selectors.test.ts': 'its own evidence',
+  // `readWork` reads a report for the CI comment. The checks call only `validMeasurement`.
+  'scripts/bench/action-report-comment.mjs': 'a work report that the CI comment names',
   // The runner preloads it into each check process. It writes the list of loaded modules.
   'scripts/bench/check-reads-loaded.ts': 'nothing',
-  // This appends evidence for `bench:actions` with `appendFileSync`. It reads nothing.
+  // These append evidence for `bench:actions` with `appendFileSync`. They read nothing.
   'scripts/bench/action-evidence.ts': 'nothing',
+  'scripts/bench/action-pages.ts': 'nothing',
+  'scripts/bench/action-work.test.ts': 'nothing',
 };
 
 /** Built-in modules that can read files or run a program that reads them, such as `git show`. */
