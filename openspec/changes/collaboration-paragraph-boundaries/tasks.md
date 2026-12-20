@@ -22,7 +22,7 @@ The baseline checks for changes to [recorded failures](../../../scripts/collabor
 
 ## 2. Establish the placement contract
 
-- [ ] 2.0 Resolve the [undo decision](design.md#before-the-next-format-batch) before batching the staged repair. Review each changed failure against its PB scenario.
+- [ ] 2.0 Verify the [undo rule](design.md#before-promotion) before promotion. Require the original right span to return with its edits.
 - [ ] 2.1 Give each captured action an explicit intent. Cover joins, splits, text deletion, cell replacement, moves, and review decisions.
 - [ ] 2.2 Capture ordered boundaries for multi-break edits before mutation. Verify atomic refusal when any step fails.
 - [ ] 2.3 Define stable position, side, and identity across empty paragraphs, moved text, deleted neighbors, and author redo.

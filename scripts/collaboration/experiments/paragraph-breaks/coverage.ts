@@ -11,8 +11,8 @@ export const plans = {
 };
 const pilot = 'scripts/collaboration/experiments/paragraph-breaks/';
 const peer = 'packages/pro/src/collaboration/__tests__/';
-const history = [...histories()];
-const family = (issue: string) => history.filter((h) => h.issue === issue).map((h) => h.name);
+const fixtures = [...scenarios, ...partial, ...populated, ...histories()];
+const family = (issue: string) => fixtures.filter((h) => h.issue === issue).map((h) => h.name);
 
 type Coverage = { cases?: string[]; test?: string; task?: string };
 const discovery = { test: pilot + 'impact.test.ts' };
@@ -20,24 +20,18 @@ const model = { test: pilot + 'sequence.test.ts' };
 const baseline = { test: pilot + 'baseline.test.ts' };
 const cells = peer + 'document-cell-rectangle-typing.test.ts';
 const undo = family('PB-07');
-const delayed = ['split inside/A/separate/x', 'split inside/A/separate/3x'];
 
 export const links: Record<string, Coverage> = {
-  'PB-01': { cases: ['populated/original', 'populated/received'] },
-  'PB-02': { cases: ['visible digits/A/received', 'visible digits/A/delayed'] },
-  'PB-03': { cases: delayed, task: '4.6' },
+  'PB-01': { cases: family('PB-01') },
+  'PB-02': { cases: family('PB-02') },
+  'PB-03': { cases: family('PB-03'), task: '4.6' },
   'PB-04': { task: '4.3' },
   'PB-05': {
     test: pilot + 'editor.test.ts',
-    cases: [
-      'restore the joined break',
-      'restore the joined break/empty left',
-      'restore the joined break/empty right',
-      'restore the joined break/both empty',
-    ],
+    cases: family('PB-05'),
     task: '4.6',
   },
-  'PB-06': { cases: ['identical joins'], task: '4.6' },
+  'PB-06': { cases: family('PB-06'), task: '4.6' },
   'PB-07': { cases: undo },
   'PB-08': { cases: family('PB-08') },
   'PB-09': { cases: family('PB-09') },
@@ -58,6 +52,12 @@ export const links: Record<string, Coverage> = {
   'PB-24': { task: '6.3' },
   'PB-25': { task: '5.5' },
   'PB-26': { cases: family('PB-26') },
+  'PB-27': { cases: family('PB-27') },
+  'PB-28': { cases: family('PB-28') },
+  'PB-29': { cases: family('PB-29') },
+  'PB-30': { cases: family('PB-30') },
+  'PB-31': { cases: family('PB-31') },
+  'PB-32': { cases: family('PB-32') },
   'CC-01': discovery,
   'CC-02': discovery,
   'CC-03': { ...discovery, task: '1.5' },
@@ -89,7 +89,7 @@ export const links: Record<string, Coverage> = {
 const read = (file: string) => readFileSync(resolve(import.meta.dir, '../../../..', file), 'utf8');
 
 export function scenarioCoverage(tests: string[], catalog = links, load = read) {
-  const fixtures = new Set([...scenarios, ...partial, ...populated, ...history].map((s) => s.name));
+  const names = new Set(fixtures.map((s) => s.name));
   const issues: string[] = [];
   const rows = [];
   const seen = new Set<string>();
@@ -113,7 +113,7 @@ export function scenarioCoverage(tests: string[], catalog = links, load = read) 
       seen.add(id);
       if (link.cases && !link.cases.length) issues.push('Empty case family ' + id);
       for (const name of link.cases ?? []) {
-        if (!fixtures.has(name)) issues.push(id + ' missing case ' + name);
+        if (!names.has(name)) issues.push(id + ' missing case ' + name);
       }
       if (link.test && !tests.includes(link.test)) issues.push(id + ' missing test ' + link.test);
       if (link.task && !pending.has(link.task)) issues.push(id + ' missing open task ' + link.task);
@@ -122,5 +122,9 @@ export function scenarioCoverage(tests: string[], catalog = links, load = read) 
     }
   }
   for (const id of Object.keys(catalog)) if (!seen.has(id)) issues.push('Missing scenario ' + id);
+  // The reverse check catches a fixture that a spec or catalog edit silently orphaned.
+  for (const { issue, name } of fixtures) {
+    if (!catalog[issue]?.cases?.includes(name)) issues.push(issue + ' missing link to ' + name);
+  }
   return { issues, rows };
 }

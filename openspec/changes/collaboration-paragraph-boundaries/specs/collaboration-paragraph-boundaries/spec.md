@@ -210,3 +210,55 @@ The implementation SHALL test the chosen writer against released readers before 
 - **WHEN** an earlier generation sends pending updates after referenced identities have retired
 - **THEN** the room rejects the stale updates before mutation and preserves them for explicit recovery
 - **AND** the editor never guesses a destination from the nearest current paragraph
+
+### Requirement: Preserve interval ownership across compound commands
+
+The placement rule SHALL account for each inserted span by its creation operation and original interval. It SHALL preserve the order within and between source paragraphs. Each absence SHALL have an explicit cause. A formatting change, join, or deleted neighbor SHALL NOT transfer ownership. A delivery prerequisite SHALL match its expected result before the next position-dependent edit.
+
+#### Scenario: PB-27 An empty side receives text
+
+- **GIVEN** `[Second][][Third]` and offline X in the empty paragraph
+- **WHEN** another participant joins that paragraph into Second
+- **THEN** delivery produces `[SecondX][Third]`, undo gives `[Second][X][Third]`, and redo gives `[SecondX][Third]`
+- **AND** joining `[][DEF]` with offline Xa in the first paragraph produces `[XaDEF]`
+- **AND** joining DEF into the empty paragraph of `[P][][DEF]`, appending !, and joining into P gives `[PXDEF!]` with offline X
+
+#### Scenario: PB-28 Join order cannot change source order
+
+- **GIVEN** `[P][][][][D]` and offline X, Y, and Z in successive empty paragraphs
+- **WHEN** Bob removes all four breaks in any order
+- **THEN** delivery and redo give `[PXYZD]` and undo restores only the last removed break at its original gap
+- **AND** two independent XX insertions in `[A][][][D]` yield `[AXXXX][D]` after both empty paragraphs join A
+- **AND** a prefix ! before Xa and Y in the next paragraph of `[][][DEF]` gives `[!XaYDEF]` after both joins
+
+#### Scenario: PB-29 Explicit deletion names its own target
+
+- **GIVEN** Bob deletes the observed X in `[A][X]` and joins the paragraphs
+- **WHEN** Bob undoes only the join
+- **THEN** `[A][]` retains the deletion and redo yields `[A]`
+- **AND** clearing BC in `[A][BC]` and then joining keeps an unseen x before, inside, or after BC as `[Ax]`
+- **AND** undo of that join gives `[A][x]` and undo of the deletion restores BC around x at its original position
+- **AND** joining the blank paragraph in `[P][AB][][C]`, deleting B, and joining into P keeps offline X as `[PAX][C]`
+
+#### Scenario: PB-30 A split preserves delayed text on its side
+
+- **GIVEN** Alice types 12 after A and x in the next paragraph of `[A][][DE]`
+- **WHEN** Bob joins, receives only 12, and splits before 1
+- **THEN** delivery gives `[A][12x][DE]`, undo gives `[A12x][DE]`, and redo restores the split
+- **AND** splitting `[AB]` after A following a join of `[AB][][C]` places offline X as `[A][BX][C]`
+- **AND** with two joined empty paragraphs, X in the first and Y in the second follow 2 in source order
+
+#### Scenario: PB-31 A later join cannot cut a continuation
+
+- **GIVEN** Alice types X and then Y in the first empty paragraph of `[A][][][D]` and Z in the second
+- **WHEN** Bob joins the first paragraph break, receives only X, and removes the second break
+- **THEN** delivery and redo produce `[AXYZ][D]` and undo gives `[AXY][Z][D]`
+- **AND** given `[A12xy][DE]` from joined left 12 and right xy, splitting between x and y before 3 arrives after 2 gives `[A123x][y][DE]`
+- **AND** moving a joined interval into an earlier survivor preserves that interval's order
+
+#### Scenario: PB-32 Concurrent ties cannot cross a boundary
+
+- **GIVEN** Alice inserts 12 on the right of `[A][][D]` and later x after A
+- **WHEN** Bob joins, receives only 12, inserts ! after A, and splits between 1 and 2
+- **THEN** both x and ! precede 1, giving `[Ax!1][2][D]` or `[A!x1][2][D]` in the required tie order
+- **AND** undo and redo keep that order, including when Bob appends D instead of splitting

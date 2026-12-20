@@ -3,6 +3,8 @@ import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { impact, joinRule, paragraphJoin, verifyRule } from './impact.ts';
 import { links, scenarioCoverage } from './coverage.ts';
+import { orders, partial, populated, scenarios } from './cases.ts';
+import { histories } from './history.ts';
 
 const coreEdit = 'packages/core/src/editor/cell-rectangle-clear.ts';
 const input = 'packages/pro/src/collaboration/document/schema.ts';
@@ -128,9 +130,9 @@ test('changing storage requirements or budgets selects the join rule', () => {
 test('a scenario needs a case, a linked test, or a specific open task', () => {
   const broken = structuredClone(links);
   delete broken['PB-04'];
-  broken['PB-03'] = { cases: ['removed'] };
-  broken['PB-02'] = { test: 'removed.test.ts' };
-  broken['PB-01'] = { task: '1.1' };
+  broken['PB-03']!.cases!.push('removed');
+  broken['PB-02']!.test = 'removed.test.ts';
+  broken['PB-01']!.task = '1.1';
   broken['CC-40'] = { task: '2.1' };
   const { issues } = scenarioCoverage(paragraphJoin.tests, broken);
   expect(issues).toEqual([
@@ -225,4 +227,28 @@ test('the staged decision selects all owners and catches removal of an individua
   expect(verifyRule(staged, (path) => path !== owner)).toEqual(['Missing path ' + owner]);
   expect(joinRule((path) => path === owner).decisions).toContain(decision);
   expect(joinRule(() => false).owners.placement).not.toContain(owner);
+});
+
+test('every fixed editor case names its placement requirement in the change report', () => {
+  const { status, result } = run(input);
+  expect(status).toBe(0);
+  const owners = result.rule!.coverage.filter((row) => row.id.startsWith('PB-'));
+  const pairs = [...scenarios, ...partial, ...populated];
+  const history = [...histories()];
+  expect(pairs.length * orders.length + history.length).toBe(322);
+  for (const fixture of [...pairs, ...history]) {
+    const owner = owners.find((row) => row.id === fixture.issue);
+    expect(owner?.cases).toContain(fixture.name);
+  }
+  expect(owners.find((row) => row.id === 'PB-28')?.cases).toHaveLength(26);
+  expect(owners.find((row) => row.id === 'PB-29')?.cases).toContain('observed deletion');
+});
+
+test('a live fixture without its own placement requirement fails discovery', () => {
+  const broken = structuredClone(links);
+  broken['PB-27'] = { cases: ['empty source', 'empty destination'] };
+  // An unrelated case mentioning the missing name cannot supply the evidence.
+  broken['PB-28']!.cases!.push('edited suffix');
+  const { issues } = scenarioCoverage(paragraphJoin.tests, broken);
+  expect(issues).toContain('PB-27 missing link to edited suffix');
 });
