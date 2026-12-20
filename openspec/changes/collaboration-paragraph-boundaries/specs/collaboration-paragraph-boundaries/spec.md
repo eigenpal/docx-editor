@@ -27,7 +27,8 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **THEN** receiving x produces `[A1][2x][D]`
 - **AND** a later 3 following the original 2 produces `[A1][23x][D]`
 - **AND** starting with `[A][][DE]` keeps DE separate unless Bob also joins it before splitting
-- **AND** joining DE gives `[A1][2xDE]` or `[A1][23xDE]`. Starting without A keeps 1 first
+- **AND** joining DE gives `[A1][2xDE]` or `[A1][23xDE]`
+- **AND** with an empty first paragraph, the first result paragraph is `[1]`. The other paragraphs stay the same
 
 #### Scenario: PB-04 Equal text loses its neighbor
 
@@ -216,7 +217,7 @@ The implementation SHALL test the chosen writer against released readers before 
 
 ### Requirement: Preserve interval ownership across compound commands
 
-The placement rule SHALL account for each inserted span by its creation operation and original interval. It SHALL preserve the order within and between source paragraphs. Each absence SHALL have an explicit cause. A formatting change, join, or deleted neighbor SHALL NOT transfer ownership. A delivery prerequisite SHALL match its expected result before the next position-dependent edit.
+The placement rule SHALL account for each inserted span by its creation operation and original interval. It SHALL preserve the order within and between source paragraphs. Each absence SHALL have an explicit cause. A formatting change, join, or deleted neighbor SHALL NOT transfer ownership.
 
 #### Scenario: PB-27 An empty side receives text
 
@@ -242,12 +243,17 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **AND** clearing BC in `[A][BC]` and then joining keeps an unseen x before, inside, or after BC as `[Ax]`
 - **AND** undo of that join gives `[A][x]` and undo of the deletion restores BC around x at its original position
 - **AND** joining the blank paragraph in `[P][AB][][C]`, deleting B, and joining into P keeps offline X as `[PAX][C]`
+- **AND** if two authors each delete X from `[A][X]`, either author's first undo leaves `[A][]`
+- **AND** only undoing both deletions restores `[A][X]`
 
 #### Scenario: PB-30 A split preserves delayed text on its side
 
 - **GIVEN** Alice types 12 after A and x in the next paragraph of `[A][][DE]`
 - **WHEN** Bob joins, receives only 12, and splits before 1
 - **THEN** delivery gives `[A][12x][DE]`, undo gives `[A12x][DE]`, and redo restores the split
+- **AND** a delayed 3 after 2 gives `[A][123x][DE]`
+- **AND** if Bob also joins DE before the split, delivery gives `[A][12xDE]` or `[A][123xDE]`
+- **AND** starting with `[][][DE]` leaves the first result paragraph empty in all four cases
 - **AND** splitting `[AB]` after A following a join of `[AB][][C]` places offline X as `[A][BX][C]`
 - **AND** x and y in successive empty paragraphs of `[A][][][D]` stay in source order after 2
 - **AND** receiving either x or y first and splitting after 1 gives `[A1][2xy][D]`
@@ -258,11 +264,14 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **GIVEN** Alice types X and then Y in the first empty paragraph of `[A][][][D]` and Z in the second
 - **WHEN** Bob joins the first paragraph break, receives only X, and removes the second break
 - **THEN** delivery and redo produce `[AXYZ][D]` and undo gives `[AXY][Z][D]`
-- **AND** given `[A12xy][DE]` from joined left 12 and right xy, splitting between x and y before 3 arrives after 2 gives `[A123x][y][DE]`
-- **AND** joining `[A12xy][DE]` instead gives `[A123xyDE]`
-- **AND** moving a joined interval into an earlier survivor preserves that interval's order
+- **AND** if a paragraph with delayed U precedes XY, either join order gives `[AUXYZ][D]`. Undo gives `[AUXY][Z][D]`
+- **AND** for `[A12xy][DE]`, Bob splits between x and y. A delayed 3 after 2 gives `[A123x][y][DE]`
+- **AND** joining DE instead of splitting gives `[A123xyDE]` when 3 arrives
+- **AND** joining the result of `[P][A][][DE]` into P after receiving only 12 gives `[PA123x][DE]` after delivery
+- **AND** if Bob also joined DE before receiving 12, the result is `[PA123xDE]`
+- **AND** undo restores P as a separate paragraph and keeps the remaining text in order
 - **AND** joining again after receiving only 12 in `[A][][][DE]` keeps delayed 3, x, and y in `[A123xy][DE]`
-- **AND** joining DE gives `[A123xyDE]`. The same order applies without the initial A or the delayed 3.
+- **AND** joining DE gives `[A123xyDE]`. Omit A for an empty start or 3 if Alice never typed it
 
 #### Scenario: PB-32 Concurrent ties cannot cross a boundary
 

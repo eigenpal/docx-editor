@@ -18,14 +18,14 @@ A second failure has a different cause. An open editor can miss a change to plac
 
 ## Trace the action that caused the change
 
-Apply the following patterns from the performance checks. The pilot can run without the referenced branches.
+Use these performance checks as examples. Each link identifies the revision that informed the design. The pilot runs independently.
 
 | Performance check | Required collaboration evidence |
 | --- | --- |
-| [Indirect callers](https://github.com/eigenpal/docx-editor/pull/2971) and [actual execution](https://github.com/eigenpal/docx-editor/pull/2974) | Identify the initiating command and actor. Verify the store operation and the shared write separately. |
-| [Missing measurements](https://github.com/eigenpal/docx-editor/pull/2963) | Fix the reader list and checkpoints before execution. Distinguish an incomplete observation from a successful read of an empty paragraph. |
-| [The next input](https://github.com/eigenpal/docx-editor/pull/2938) | After undo and redo, type on both sides. A matching screenshot cannot prove the next edit reaches the correct paragraph. |
-| [Grouped results](https://github.com/eigenpal/docx-editor/pull/2996) | Report the first difference by requirement, actor order, delivery, reader, and checkpoint. Keep the underlying result and a replay command. |
+| [Indirect callers](https://github.com/eigenpal/docx-editor/pull/2971/commits/e5c6508aa0a127a99d04f7f62f41a19fee526260) and [actual execution](https://github.com/eigenpal/docx-editor/pull/2974/commits/52c8e8e0e865580ce8a98bd980022518477b4751) | Identify the initiating command and actor. Verify the store operation and the shared write separately. |
+| [Missing measurements](https://github.com/eigenpal/docx-editor/pull/2963/commits/1521c7b5c876216a1dbb5d386be90d5da885198d) | Fix the reader list and checkpoints before execution. Distinguish an incomplete observation from a successful read of an empty paragraph. |
+| [The next input](https://github.com/eigenpal/docx-editor/pull/2938/commits/966f34b5b5b496274502efd2bac593ad84c191ea) | After undo and redo, type on both sides. A matching screenshot cannot prove the next edit reaches the correct paragraph. |
+| [Grouped results](https://github.com/eigenpal/docx-editor/pull/2996/commits/62b44ab5d3b418e0683e9b292a18f543ad0110e9) | Report the first difference by requirement, actor order, delivery, reader, and checkpoint. Keep the underlying result and a replay command. |
 
 The pilot maps each fixed command sequence to its primary PB requirement. Use `affected.mjs --json` to find the cases under `rule.coverage`. A case can also check another rule. For example, PB-23 uses the PB-01 cases for compatibility. Keep the issue reference on a recorded failure separate from the rule that defines the expected result.
 

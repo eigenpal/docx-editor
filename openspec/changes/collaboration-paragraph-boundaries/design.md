@@ -8,7 +8,7 @@ Keep the [tree store](../../../packages/core/src/store/store/tree-store.ts) auth
 
 ## Account for each edit
 
-Within a room generation, identify an insertion by its creation operation and original UTF-16 interval. A break retains its identity when both sides are empty. A physical copy can change during undo. The original owner and order must remain recoverable.
+Within a room generation, identify an insertion by its creation operation and original UTF-16 interval. Each break keeps its identity, even when both sides are empty. A physical copy can change during undo. The original owner and order must remain recoverable.
 
 | Stage | What the implementation must prove |
 | --- | --- |

@@ -254,3 +254,17 @@ test('a live fixture without its own placement requirement fails discovery', () 
   const { issues } = scenarioCoverage(paragraphJoin.tests, broken);
   expect(issues).toContain('PB-27 missing link to edited suffix');
 });
+
+test('a borrowed case alone cannot mark another placement rule as covered', () => {
+  const broken = structuredClone(links);
+  broken['PB-04'] = { cases: ['populated/original'] };
+  expect(scenarioCoverage(paragraphJoin.tests, broken).issues).toContain(
+    'PB-04 missing primary case'
+  );
+});
+
+test('two fixed cases cannot share a replay name', () => {
+  const duplicate = [...scenarios, ...partial, ...populated, ...histories(), scenarios[0]!];
+  const { issues } = scenarioCoverage(paragraphJoin.tests, links, undefined, duplicate);
+  expect(issues).toEqual(['Duplicate case ' + scenarios[0]!.name]);
+});

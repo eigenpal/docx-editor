@@ -448,7 +448,7 @@ export function play(
     for (const edit of s.alice.slice(0, d.aliceSteps)) alice(edit);
     for (const edit of s.bob.slice(0, d.bobSteps)) bob(edit);
     result.received = deliver(d.to ?? 'bob');
-    // Never requirement an edit against a paragraph that is already wrong.
+    // Stop before the next edit if the paragraph already differs.
     if (
       result.received.length !== d.received.length ||
       result.received.some((text, i) => text !== d.received[i])

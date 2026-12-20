@@ -50,7 +50,7 @@ The baseline checks for changes to [recorded failures](../../../scripts/collabor
 - [ ] 4.8 Register each affected owner and regression in the discovery command. Run the required cases locally and in CI.
 - [ ] 4.9 Block new failures, missing cases, and incomplete runs. Convert each reduced failure into a permanent test.
 - [ ] 4.10 Fix the existing PB-26 bold loss on undo with original or previously received text. Check the mark after redo and reopen.
-- [ ] 4.11 Extend PB-29 to clearing BC in `[A][BC]` with unseen x before, inside, and after BC. Check undo of both the join and the deletion.
+- [ ] 4.11 Extend PB-29 to clearing BC in `[A][BC]` with unseen x before, inside, and after BC. Check undo of both the join and the deletion. Also let two authors delete the same character. Check both undo orders.
 
 ## 5. Bound cost and failure
 

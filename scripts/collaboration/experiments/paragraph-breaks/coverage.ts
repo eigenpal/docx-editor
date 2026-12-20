@@ -100,9 +100,13 @@ export const links: Record<string, Coverage> = {
 
 const read = (file: string) => readFileSync(resolve(import.meta.dir, '../../../..', file), 'utf8');
 
-export function scenarioCoverage(tests: string[], catalog = links, load = read) {
-  const names = new Set(fixtures.map((s) => s.name));
+export function scenarioCoverage(tests: string[], catalog = links, load = read, cases = fixtures) {
+  const owners = new Map<string, string>();
   const issues: string[] = [];
+  for (const { name, requirement } of cases) {
+    if (owners.has(name)) issues.push('Duplicate case ' + name);
+    owners.set(name, requirement);
+  }
   const rows = [];
   const seen = new Set<string>();
   for (const [prefix, dir] of Object.entries(plans)) {
@@ -125,7 +129,10 @@ export function scenarioCoverage(tests: string[], catalog = links, load = read) 
       seen.add(id);
       if (link.cases && !link.cases.length) issues.push('Empty case family ' + id);
       for (const name of link.cases ?? []) {
-        if (!names.has(name)) issues.push(id + ' missing case ' + name);
+        if (!owners.has(name)) issues.push(id + ' missing case ' + name);
+      }
+      if (prefix === 'PB' && !link.task && !link.cases?.some((name) => owners.get(name) === id)) {
+        issues.push(id + ' missing primary case');
       }
       if (link.test && !tests.includes(link.test)) issues.push(id + ' missing test ' + link.test);
       if (link.task && !pending.has(link.task)) issues.push(id + ' missing open task ' + link.task);
@@ -135,7 +142,7 @@ export function scenarioCoverage(tests: string[], catalog = links, load = read) 
   }
   for (const id of Object.keys(catalog)) if (!seen.has(id)) issues.push('Missing scenario ' + id);
   // A secondary check such as PB-23 cannot stand in for the primary placement rule.
-  for (const { requirement, name } of fixtures) {
+  for (const { requirement, name } of cases) {
     if (requirement === 'PB-23' || !catalog[requirement]?.cases?.includes(name)) {
       issues.push(requirement + ' missing link to ' + name);
     }
