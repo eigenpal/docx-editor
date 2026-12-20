@@ -975,7 +975,8 @@ function* layoutBlocksPass(
           : undefined
       ),
       options.paragraphLineUnitPt,
-      styleCascade
+      styleCascade,
+      unframed
     );
     if (prepared.length >= 512) yield;
     const keys = prepared.map((entry) => entry.key);
