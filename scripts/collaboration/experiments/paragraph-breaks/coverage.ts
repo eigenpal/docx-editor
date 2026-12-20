@@ -12,32 +12,44 @@ export const plans = {
 const pilot = 'scripts/collaboration/experiments/paragraph-breaks/';
 const peer = 'packages/pro/src/collaboration/__tests__/';
 const fixtures = [...scenarios, ...partial, ...populated, ...histories()];
-const family = (issue: string) => fixtures.filter((h) => h.issue === issue).map((h) => h.name);
+// Map stable case names independently of each fixture's requirement. The
+// baseline records all concrete variants, including deliveries and client IDs.
+function family(...groups: string[]) {
+  return fixtures
+    .map(({ name }) => name)
+    .filter((name) => {
+      const group = name
+        .split(/[/,]/, 1)[0]!
+        .replace(/^break order [1-4]{4}$/, 'break order')
+        .replace(/^(original|received) Carol [a-z]+$/, '$1 Carol');
+      return groups.includes(group);
+    });
+}
 
 type Coverage = { cases?: string[]; test?: string; task?: string };
 const discovery = { test: pilot + 'impact.test.ts' };
 const model = { test: pilot + 'sequence.test.ts' };
 const baseline = { test: pilot + 'baseline.test.ts' };
 const cells = peer + 'document-cell-rectangle-typing.test.ts';
-const undo = family('PB-07');
+const undo = family('redo');
 
 export const links: Record<string, Coverage> = {
-  'PB-01': { cases: family('PB-01') },
-  'PB-02': { cases: family('PB-02') },
-  'PB-03': { cases: family('PB-03'), task: '4.6' },
+  'PB-01': { cases: family('populated') },
+  'PB-02': { cases: family('visible digits') },
+  'PB-03': { cases: family('split inside'), task: '4.6' },
   'PB-04': { task: '4.3' },
   'PB-05': {
     test: pilot + 'editor.test.ts',
-    cases: family('PB-05'),
+    cases: family('restore the joined break'),
     task: '4.6',
   },
-  'PB-06': { cases: family('PB-06'), task: '4.6' },
+  'PB-06': { cases: family('identical joins'), task: '4.6' },
   'PB-07': { cases: undo },
-  'PB-08': { cases: family('PB-08') },
-  'PB-09': { cases: family('PB-09') },
-  'PB-10': { cases: family('PB-10') },
-  'PB-11': { cases: family('PB-11') },
-  'PB-12': { cases: family('PB-12') },
+  'PB-08': { cases: family('undo second') },
+  'PB-09': { cases: family('undo both') },
+  'PB-10': { cases: family('Carol prefix', 'Carol seam') },
+  'PB-11': { cases: family('Carol inside', 'Carol end') },
+  'PB-12': { cases: family('Carol delete', 'Carol format') },
   'PB-13': { task: '4.4' },
   'PB-14': { test: cells, task: '4.5' },
   'PB-15': { test: peer + 'document-join-concurrent-typing.test.ts', task: '4.4' },
@@ -51,13 +63,13 @@ export const links: Record<string, Coverage> = {
   'PB-23': { cases: ['populated/original', 'populated/received'], task: '3.1' },
   'PB-24': { task: '6.3' },
   'PB-25': { task: '5.5' },
-  'PB-26': { cases: family('PB-26') },
-  'PB-27': { cases: family('PB-27') },
-  'PB-28': { cases: family('PB-28') },
-  'PB-29': { cases: family('PB-29') },
-  'PB-30': { cases: family('PB-30') },
-  'PB-31': { cases: family('PB-31') },
-  'PB-32': { cases: family('PB-32') },
+  'PB-26': { cases: family('original Carol', 'received Carol') },
+  'PB-27': { cases: family('empty source', 'empty destination', 'edited suffix') },
+  'PB-28': { cases: family('offline prefix', 'equal text on both sides', 'break order') },
+  'PB-29': { cases: family('last neighbor deleted', 'observed deletion'), task: '4.11' },
+  'PB-30': { cases: family('split across a hidden break', 'split before', 'two breaks') },
+  'PB-31': { cases: family('move', 'join again', 'continue left', 'between joins') },
+  'PB-32': { cases: family('right first') },
   'CC-01': discovery,
   'CC-02': discovery,
   'CC-03': { ...discovery, task: '1.5' },
@@ -73,7 +85,7 @@ export const links: Record<string, Coverage> = {
   'CC-13': { task: '2.3' },
   'CC-14': { cases: ['identical joins'], task: '2.4' },
   'CC-15': { ...model, task: '2.4' },
-  'CC-16': { cases: family('PB-11') },
+  'CC-16': { cases: family('Carol inside', 'Carol end') },
   'CC-17': { cases: ['edited suffix'] },
   'CC-18': { ...model, task: '0.7' },
   'CC-19': { ...model, task: '3.1' },
@@ -122,9 +134,11 @@ export function scenarioCoverage(tests: string[], catalog = links, load = read) 
     }
   }
   for (const id of Object.keys(catalog)) if (!seen.has(id)) issues.push('Missing scenario ' + id);
-  // The reverse check catches a fixture that a spec or catalog edit silently orphaned.
-  for (const { issue, name } of fixtures) {
-    if (!catalog[issue]?.cases?.includes(name)) issues.push(issue + ' missing link to ' + name);
+  // A secondary check such as PB-23 cannot stand in for the primary placement rule.
+  for (const { requirement, name } of fixtures) {
+    if (requirement === 'PB-23' || !catalog[requirement]?.cases?.includes(name)) {
+      issues.push(requirement + ' missing link to ' + name);
+    }
   }
   return { issues, rows };
 }

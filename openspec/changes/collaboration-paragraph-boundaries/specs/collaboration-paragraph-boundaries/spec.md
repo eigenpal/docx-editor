@@ -18,6 +18,7 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **AND** Bob receives those edits before removing the last break
 - **THEN** he sees `[A12][]` followed by `[A12]`
 - **AND** delayed X in the original second paragraph and Z in the fourth produce `[A1X2Z]`
+- **AND** with an empty first paragraph, the same deliveries give `[12][]`, `[12]`, and `[1X2Z]`
 
 #### Scenario: PB-03 The author splits before an update arrives
 
@@ -25,6 +26,8 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **WHEN** Bob joins the first two paragraphs, receives only 12, and splits between 1 and 2
 - **THEN** receiving x produces `[A1][2x][D]`
 - **AND** a later 3 following the original 2 produces `[A1][23x][D]`
+- **AND** starting with `[A][][DE]` keeps DE separate unless Bob also joins it before splitting
+- **AND** joining DE gives `[A1][2xDE]` or `[A1][23xDE]`. Starting without A keeps 1 first
 
 #### Scenario: PB-04 Equal text loses its neighbor
 
@@ -246,7 +249,9 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **WHEN** Bob joins, receives only 12, and splits before 1
 - **THEN** delivery gives `[A][12x][DE]`, undo gives `[A12x][DE]`, and redo restores the split
 - **AND** splitting `[AB]` after A following a join of `[AB][][C]` places offline X as `[A][BX][C]`
-- **AND** with two joined empty paragraphs, X in the first and Y in the second follow 2 in source order
+- **AND** x and y in successive empty paragraphs of `[A][][][D]` stay in source order after 2
+- **AND** receiving either x or y first and splitting after 1 gives `[A1][2xy][D]`
+- **AND** inserting ! just before 2 before the same split gives `[A1][!2xy][D]`
 
 #### Scenario: PB-31 A later join cannot cut a continuation
 
@@ -254,11 +259,14 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **WHEN** Bob joins the first paragraph break, receives only X, and removes the second break
 - **THEN** delivery and redo produce `[AXYZ][D]` and undo gives `[AXY][Z][D]`
 - **AND** given `[A12xy][DE]` from joined left 12 and right xy, splitting between x and y before 3 arrives after 2 gives `[A123x][y][DE]`
+- **AND** joining `[A12xy][DE]` instead gives `[A123xyDE]`
 - **AND** moving a joined interval into an earlier survivor preserves that interval's order
+- **AND** joining again after receiving only 12 in `[A][][][DE]` keeps delayed 3, x, and y in `[A123xy][DE]`
+- **AND** joining DE gives `[A123xyDE]`. The same order applies without the initial A or the delayed 3.
 
 #### Scenario: PB-32 Concurrent ties cannot cross a boundary
 
 - **GIVEN** Alice inserts 12 on the right of `[A][][D]` and later x after A
 - **WHEN** Bob joins, receives only 12, inserts ! after A, and splits between 1 and 2
 - **THEN** both x and ! precede 1, giving `[Ax!1][2][D]` or `[A!x1][2][D]` in the required tie order
-- **AND** undo and redo keep that order, including when Bob appends D instead of splitting
+- **AND** undo and redo keep that order, including when Bob joins the D paragraph instead of splitting
