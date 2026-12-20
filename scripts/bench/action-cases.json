@@ -124,23 +124,36 @@
     "pointerDown": {
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
-      "expected": "A press, a shift press, and a double press on the last page place the expected caret, range, and word, and capture the pointer. A secondary press keeps the selection and captures nothing. The next edit changes only the pressed paragraph, and Undo restores it. Viewing mode refuses the edit and Undo. Each step must witness exactly its own pointer or selection handler.",
-      "limits": "Read the target page at most 23 times and each other page at most 8 times. On eight pages, read the seven other pages at most 40 times in total. In editing mode, read the paragraph order at most seven times.",
+      "expected": "A press, a shift press, and a double press on the last page place the expected caret, range, and word, and capture the pointer. A secondary press keeps the selection and captures nothing. The next edit changes only the pressed paragraph, and Undo restores it. Viewing mode refuses the edit and Undo. Each step checks the handlers that it calls.",
+      "limits": "In editing mode, read the target page at most 23 times and each other page at most 8 times. On eight pages, read the seven other pages at most 40 times in total. In viewing mode, read the target page at most 16 times and the other page at most 5 times. In editing mode, read the paragraph order at most seven times.",
       "routes": ["handler:surface-pointer.ts:onPointerDown", "command:insertText", "command:undo"],
       "checks": ["pointer-down-2", "pointer-down-8", "pointer-down-view"]
     },
     "pointerMove": {
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
-      "expected": "A drag selects three whole lines with the expected text. Another pointer and a move after pointercancel change nothing. Each step must witness exactly its own pointer or selection handler.",
-      "limits": "Read the target page at most 23 times and each other page at most 8 times. On eight pages, read the seven other pages at most 40 times in total. The selected text reads the paragraph order at most twice.",
+      "expected": "A drag selects three whole lines with the expected text. Another pointer and a move after pointercancel change nothing. Each step checks the handlers that it calls.",
+      "limits": "In editing mode, read the target page at most 23 times and each other page at most 8 times. On eight pages, read the seven other pages at most 40 times in total. In viewing mode, read the target page at most 17 times and the other page at most 5 times. The selected text reads the paragraph order at most twice.",
       "routes": ["handler:surface-pointer.ts:onPointerMove", "query:selectedText"],
       "checks": ["pointer-move-2", "pointer-move-8", "pointer-move-view"]
+    },
+    "tableHover": {
+      "runner": "reads",
+      "fixture": "Two tables on page eight, plus the two-page, eight-page, and viewing mode text cases.",
+      "expected": "The select handle follows the pointer between tables without moving the caret. Moving back to text hides the handle after 120 ms. Re-entry and disposal cancel the pending timer.",
+      "limits": "Each move must reach the table hover handler. The text cases use the pointer move limits. On entry, read other pages at most 16 times in total. On each later move, read them at most 9 times. Hiding the handle reads no other page.",
+      "routes": ["handler:surface-table-select-handle.ts:onPointerMove"],
+      "checks": [
+        "table-hover-cells",
+        "table-hover-text-2",
+        "table-hover-text-8",
+        "table-hover-text-view"
+      ]
     },
     "pointerUp": {
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
-      "expected": "A release and pointercancel end the gesture, release the pointer capture, and keep the selection. The browser selection matches the model. Each step must witness exactly its own pointer or selection handler.",
+      "expected": "A release and pointercancel end the gesture, release the pointer capture, and keep the selection. The browser selection matches the model. Each step checks the handlers that it calls.",
       "limits": "Read the target page at most 6 times and each other page at most once.",
       "routes": ["handler:surface-pointer.ts:onPointerUp"],
       "checks": ["pointer-up-2", "pointer-up-8", "pointer-up-view"]
@@ -148,7 +161,7 @@
     "selectionChange": {
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
-      "expected": "The model adopts a browser selection in painted text. A selection outside the pages keeps the model selection. Each step must witness exactly its own pointer or selection handler.",
+      "expected": "The model adopts a browser selection in painted text. A selection outside the pages keeps the model selection. Each step checks the handlers that it calls.",
       "limits": "Read the target page at most 10 times and each other page at most 3 times.",
       "routes": ["handler:surface-selection-sync.ts:onSelectionChange"],
       "checks": ["selection-change-2", "selection-change-8", "selection-change-view"]
@@ -181,7 +194,7 @@
       "runner": "reads",
       "fixture": "Two pages of eight single-line paragraphs, in editing mode.",
       "expected": "After the commit, the registered end callback inserts the page break that Ctrl+Enter queued. The break takes a paragraph of its own between the text and the tail, and the caret starts the tail. Without a queued break, the callback only calls the selection handler, so those captures prove only that handler.",
-      "limits": "A commit with a break reads the target page at most 39 times, each other page at most 28 times, and the model paragraph order once. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
+      "limits": "A commit with a break reads the target page at most 39 times and each other page at most 28 times. It reads the other pages at most 50 times in total and the model paragraph order once. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
       "routes": ["handler:paginated-surface.ts:onCompositionEndThenBreak"],
       "checks": ["composition-surface-end-2"]
     }
