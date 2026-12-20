@@ -301,27 +301,88 @@ describe('migration', () => {
     });
   }
 
-  test('the server refuses to upgrade a state that waits, and keeps it', async () => {
-    const room = await pendingRoom('undo-typing');
-    const earlier = await earlierFormatOf(room.stored);
-    const memory = memoryStorage(earlier);
-    const events: CollaborationServerEvent[] = [];
-    const document = serverDocument();
-    const refusal = await extensionOf({
-      storage: memory.storage,
-      onEvent: (event) => events.push(event),
-    })
-      .onLoadDocument(loadPayload(document))
-      .catch((error: unknown) => (error as { reason?: string }).reason);
-    expect(refusal).toBe('saved-room-unavailable');
-    expect(events).toContainEqual({
-      type: 'room-upgrade-refused',
-      roomName: ROOM,
-      reason: 'error',
-      code: 'remote-apply-failed',
+  for (const edit of ['type-after', 'undo-typing'] as const) {
+    for (const reason of ['no-export', 'too-large', 'stale-export', 'error'] as const) {
+      test(`the server keeps the earlier room and reports ${reason} (${edit})`, async () => {
+        const room = await pendingRoom(edit);
+        const earlier = await earlierFormatOf(room.stored);
+        const stored = {
+          state: earlier.state,
+          export:
+            reason === 'no-export'
+              ? null
+              : reason === 'stale-export'
+                ? { ...earlier.export!, stateDigest: await sha256Hex(room.seed) }
+                : earlier.export,
+        };
+        const memory = memoryStorage(stored);
+        const events: CollaborationServerEvent[] = [];
+        const refusal = await extensionOf({
+          storage: memory.storage,
+          ...(reason === 'too-large' ? { maxUpgradeStateBytes: 1 } : {}),
+          onEvent: (event) => events.push(event),
+        })
+          .onLoadDocument(loadPayload(serverDocument()))
+          .catch((error: unknown) => (error as { reason?: string }).reason);
+        // The client has the target format. Only the operator can repair this room.
+        expect(refusal).toBe('saved-room-unavailable');
+        expect(events).toContainEqual({
+          type: 'room-upgrade-refused',
+          roomName: ROOM,
+          reason,
+          ...(reason === 'error' ? { code: 'remote-apply-failed' } : {}),
+        });
+        expect(memory.saves).toHaveLength(0);
+        expect(memory.backups).toHaveLength(0);
+        expect(memory.stored()).toBe(stored);
+      });
+    }
+
+    test(`the server upgrades the recovered room and backs up the earlier bytes (${edit})`, async () => {
+      const room = await pendingRoom(edit);
+      const earlier = await earlierFormatOf(room.complete);
+      const memory = memoryStorage(earlier);
+      const loaded = serverDocument();
+      await extensionOf({ storage: memory.storage }).onLoadDocument(loadPayload(loaded));
+      expect(memory.backups).toEqual([earlier.state]);
+      expect(textsOf(memory.stored()!.state)).toEqual(COMPLETE_TEXTS[edit]);
+      expect(textsOfDocx(readCollaborationDocument(loaded))).toEqual(COMPLETE_TEXTS[edit]);
     });
-    expect(memory.saves).toHaveLength(0);
-    expect(memory.backups).toHaveLength(0);
-    expect(memory.stored()).toBe(earlier);
-  });
+  }
 });
+
+for (const kind of ['missing', 'stale', 'matching'] as const) {
+  test(`on-load compaction keeps the original generation with a ${kind} export`, async () => {
+    const room = await pendingRoom('type-and-join');
+    const stored = {
+      state: room.stored,
+      export:
+        kind === 'missing'
+          ? null
+          : {
+              docx: exportOf(kind === 'matching' ? room.stored : room.seed),
+              stateDigest: await sha256Hex(kind === 'matching' ? room.stored : room.seed),
+            },
+    };
+    const memory = memoryStorage(stored);
+    const loaded = serverDocument();
+    await extensionOf({ storage: memory.storage, compactOnLoad: true }).onLoadDocument(
+      loadPayload(loaded)
+    );
+    expect(await sha256Hex(memory.stored()!.state)).toBe(await sha256Hex(room.stored));
+    expect(awaitingUpdates(loaded)).toBe(true);
+    Y.applyUpdate(loaded, room.first);
+    expect(textsOfDocx(readCollaborationDocument(loaded))).toEqual(['AXD']);
+  });
+}
+
+/** The export of the applied part of a state. */
+function exportOf(state: Uint8Array): Uint8Array {
+  const room = new Y.Doc();
+  try {
+    Y.applyUpdate(room, state);
+    return readCollaborationDocument(room);
+  } finally {
+    room.destroy();
+  }
+}

@@ -12,7 +12,7 @@
 - [ ] 2.1 Check Hocuspocus unload after a deletion that triggers no store.
 - [ ] 2.2 Measure record reads during unrelated typing and release observers after use.
 - [ ] 2.3 Check positive controls for complete rooms, conditional writes, and failed stores.
-- [ ] 2.4 Document detection, recovery, and a separately approved fork as a last resort.
+- [x] 2.4 Document detection, recovery, and a separately approved fork as a last resort.
 - [x] 2.5 Record the compatibility decision without changing the format.
 - [ ] 2.6 Check that a cached relationship cannot hide an unreadable change outside the document story.
 - [ ] 2.7 Follow a split from the main document to a relationship. Reopen the last readable state after a failed save.

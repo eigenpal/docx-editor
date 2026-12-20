@@ -228,7 +228,8 @@ export async function migrateCollaborationRoom(
   if (earlier.awaiting) {
     throw new CollaborationSchemaError(
       'remote-apply-failed',
-      'The room is missing earlier updates. Restore them before migration.'
+      'The room is missing earlier updates. Reconnect with the previous client and server builds. ' +
+        'Export the complete room again before retrying migration.'
     );
   }
   const given = options.documentId ?? earlier.documentId;

@@ -264,17 +264,19 @@ export function exportIsCurrent(state: Uint8Array, stateDigest: string | undefin
 }
 ```
 
-A matching digest alone cannot prove that the export contains all the edits. Alert on `room-upgrade-refused` with `code: remote-apply-failed`.
+A matching digest alone cannot prove that the export contains all the edits. In `onEvent`, check for `room-upgrade-refused` with `reason: error` and `code: remote-apply-failed`. Alert the operator. Other operations can use that code for a different failure.
+
+The client receives only `saved-room-unavailable`. [Help users preserve their edits](/docs/2.x/pro/collaboration-versions#help-users-recover). The server does not schedule another attempt.
 
 #### Get the missing update
 
 Only the participant that made the edit, or a replica that received it, holds the missing update. A DOCX cannot restore it.
 
 1. Find the participants who edited the room while offline or during a disconnection.
-2. Back up the room and route it to one server that supports the saved format. Disable compaction and upgrades. If that server lacks these checks, isolate it and protect the last complete export separately.
-3. Ask those participants to reconnect without clearing browser storage. Synchronization can supply missing updates that their replicas still hold.
-4. Check that the room no longer waits and that the export digest matches the state.
-5. Retry the upgrade or compaction.
+2. Back up the room and the last complete export separately. Isolate one server from the previous deployment that reads the saved format. Disable compaction and upgrades.
+3. Use the previous client build with that server. Ask participants to reconnect with their original replicas without clearing browser storage. Synchronization can supply missing updates that their replicas still hold.
+4. Stop other writers. Check that `roomWaits` returns `false` on the saved state. Export again with the previous build. Check the digest with `exportIsCurrent`.
+5. Retry the upgrade with the target build. For a same-format room, you can enable compaction again.
 
 #### Fork a room as a last resort
 
@@ -300,7 +302,7 @@ The [example app](https://github.com/eigenpal/docx-editor/tree/main/examples/col
 | `collaboration-server-outdated` | The server needs an update. | Wait for the server deployment. Retry if the initial join times out. |
 | `collaboration-client-outdated` | The tab uses an earlier format. | Save unsent changes in a copy, then reload the tab. |
 | `collaboration-format-mismatch` | The client and the server are of different formats, or the client sent no format. | Deploy the client and the server from one release. Reload the tab. |
-| `saved-room-unavailable` | The server did not upgrade the stored room. | Find `room-upgrade-refused` in the server log, and migrate the room. |
+| `saved-room-unavailable` | The server did not upgrade the stored room. | Check `room-upgrade-refused` in the server log. [Recover missing updates](#get-the-missing-update) before you migrate. |
 | `invalid-saved-room` | The stored state forms no document. | Restore the room from a backup or from its DOCX export. |
 | `room-generation-changed` | The server upgraded or compacted the room while this tab was away. | Rejoin the room. |
 | `initialization-timeout` | The server did not synchronize in time. A long upgrade can cause this. | Retry, or raise `syncedTimeoutMs`. |

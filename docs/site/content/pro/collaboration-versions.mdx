@@ -203,7 +203,7 @@ The server upgrades a room only when all of these are true:
 | The new room equals the export in every XML part, media file, and link target. | `check-failed` |
 | The state and the export can be read. | `error`, with a code |
 
-For these checks, the server leaves the stored room unchanged. It sends `saved-room-unavailable` to the client and `room-upgrade-refused` to `onEvent`. Repair the export with the original build or [migrate the room offline](#migrate-rooms-on-a-server).
+For these checks, the server leaves the stored room unchanged. It sends `saved-room-unavailable` to the client and `room-upgrade-refused` to `onEvent`. Check the event before you retry. For missing updates, [recover the room](/docs/2.x/pro/collaboration-server#get-the-missing-update) before you export or migrate it.
 
 Verify an independent backup before switching. From format `1.6.6.2`, `room-upgraded.backup` reports `completed` when the adapter finishes `backUp`. Without that method, migration can proceed and the event reports `not-configured`.
 
@@ -255,7 +255,9 @@ export async function exportRoomOnce(storage: CollaborationRoomStorage, roomName
 }
 ```
 
-Run this job for closed rooms before a format change. Stop other writers unless your adapter enforces ownership and conditional saves. If the result is `changed`, reload the saved room and check it again. A same-format load also replaces missing or stale exports of complete rooms.
+Run this job for closed rooms before a format change. Stop other writers unless your adapter enforces ownership and conditional saves. If the result is `changed`, reload the saved room and check it again.
+
+A same-format load can write a partial DOCX when an export is missing or stale. An export job that skips the two queue checks can do the same. Keep a separate backup of the last complete export. Check both queues even when the digest matches.
 
 The result `waits` means that the room waits for missing updates. Its export would lack edits. See [Rooms that wait for updates](/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates).
 
@@ -668,7 +670,7 @@ Unsynchronized edits and collaboration undo history do not transfer automaticall
 | Where compatibility fails | Suggested message | Application action |
 | --- | --- | --- |
 | A client is refused before synchronization | "This app version cannot join the document. Save your work, then open the compatible version." | Link the compatible deployment. |
-| Your server cannot open a saved room | "This document needs a collaboration upgrade. Contact your administrator." | Keep the room and migrate it. |
+| The server returns `saved-room-unavailable` | "This document cannot open. Keep this tab open, save a copy of your edits, and contact your administrator." | Stop reconnecting. Preserve offline work and check the server event. |
 | An active session reports a mismatch | "Collaboration stopped. Save a copy of your changes." | Preserve local work. |
 
 - `collaboration-format-mismatch`, `protocol-version-mismatch`, and `schema-version-mismatch` mean the formats differ, not which side is older. Choose the message by the failed operation, and stop reconnecting.

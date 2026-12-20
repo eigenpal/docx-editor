@@ -2,4 +2,4 @@
 '@docx-editor.dev/pro': patch
 ---
 
-Room compaction and upgrades wait for missing updates. This keeps edits that the saved DOCX can omit.
+Compaction keeps the original room when updates are missing. The server refuses upgrades until those updates arrive.
