@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { handlerAttribution } from './action-handler-frames.ts';
+import { listenerReport, inspectListeners, describeListeners } from './action-listeners.ts';
 import { inventory } from './action-routes.ts';
 import { changedSites, sites, unverifiedConsumers } from './action-sites.ts';
 import cases from './action-cases.json';
@@ -52,6 +53,21 @@ const editor = 'packages/core/src/editor/';
 const file = (path: string) => readFileSync(path, 'utf8');
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
 
+function witnessed(run: Results | undefined, checks: string[], route: string) {
+  return !!run && checks.length > 0 && checks.every((check) => run.get(check)?.has(route));
+}
+export function verifiedHandlers(cases: Manifest['cases'], results: Map<string, Results>) {
+  const verified = new Set<string>();
+  for (const [id, scenario] of Object.entries(cases)) {
+    const run = results.get(scenario.runner);
+    for (const route of scenario.routes) {
+      if (route.startsWith('handler:') && witnessed(run, scenario.checks ?? [id], route))
+        verified.add(route);
+    }
+  }
+  return verified;
+}
+
 export function compare(
   base: string[],
   head: string[],
@@ -79,7 +95,7 @@ export function compare(
       declared.add(route);
       if (!available.has(route)) errors.push('Stale scenario: ' + id + ' ' + route);
       const run = results.get(runner);
-      if (run && checks.every((check) => run.get(check)?.has(route))) verified.add(route);
+      if (witnessed(run, checks, route)) verified.add(route);
       else if (run || !old.has(route)) errors.push('Missing result check: ' + id + ' ' + route);
     }
   }
@@ -329,6 +345,8 @@ function inspect(
       ...roots
     ).split('\0'),
   ]);
+  const listeners = listenerReport();
+  const verified = verifiedHandlers(manifest.cases, results);
   let total = 0;
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -348,6 +366,14 @@ function inspect(
       ...(handlers[name as keyof typeof handlers] ?? []),
     ]);
     const changes = changedSites(path, before, after, [...inputs]);
+    if (path.startsWith(editor))
+      inspectListeners(
+        listeners,
+        name,
+        changes.listeners,
+        handlers[name as keyof typeof handlers] ?? [],
+        verified
+      );
     total += changes.consumers.length;
     for (const site of unverifiedConsumers(path, changes.consumers, expected, callers)) {
       warnings.push(
@@ -366,7 +392,7 @@ function inspect(
           review
       );
   }
-  return { errors, warnings, total };
+  return { errors, warnings, total, listeners };
 }
 
 export function validateArgs(args: string[]) {
@@ -404,15 +430,18 @@ function main(args: string[]) {
       ? ['reads']
       : ['reads', 'format', ...(args.includes('--browser') ? ['selection', 'typing'] : [])];
     const { results, callers, missing } = runCases(dir, names);
-    const { warnings, errors, total } = inspect(base, prior, cases, callers, results);
+    const { warnings, errors, total, listeners } = inspect(base, prior, cases, callers, results);
     errors.push(...missing);
     if (allConsumers) {
       process.stdout.write(
         `${total - warnings.length} of ${total} consumer sites have action evidence. ${warnings.length} unverified.\n`
       );
       for (const warning of warnings) process.stdout.write(warning + '\n');
+      process.stdout.write(describeListeners(listeners) + '\n');
+      for (const warning of listeners.warnings) process.stdout.write(warning + '\n');
     } else {
-      for (const warning of warnings) console.warn('[advisory] ' + warning);
+      for (const warning of [...warnings, ...listeners.warnings])
+        console.warn('[advisory] ' + warning);
     }
     if (prior) {
       const head = [...inventory(), ...procedural('.', handlers)];

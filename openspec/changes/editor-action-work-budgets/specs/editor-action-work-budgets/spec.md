@@ -60,6 +60,13 @@ The development report SHALL identify uncovered routes. CI SHALL reject lost cov
 - **WHEN** a change adds or modifies a gesture handler or its registration
 - **THEN** CI requires an inventory update or a reviewed reason why the routes remain unchanged
 
+#### Scenario: An input listener has no action evidence
+
+- **WHEN** an agent lists editor input consumers
+- **THEN** the report distinguishes missing registrations, unresolved bindings, and registered callbacks without action evidence
+- **AND** the watch preview identifies changed input listeners by source location and event when known
+- **AND** an ambiguous local name cannot borrow evidence from another callback
+
 #### Scenario: A new subscriber uses a covered command
 
 - **WHEN** a new selection subscriber requests an existing query outside the exercised scenarios

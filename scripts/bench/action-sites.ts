@@ -1,5 +1,13 @@
 import ts from 'typescript';
 
+export interface ListenerSite {
+  line: number;
+  event: string;
+  /** A unique, local callback. A registration alone never proves that it ran. */
+  callback?: string;
+  source: string;
+}
+
 export interface Site {
   kind: string;
   line: number;
@@ -118,6 +126,10 @@ export function sites(
   // 'const' does. Any write, including a destructuring target, keeps it open.
   const writes: ts.Identifier[] = [];
   let reassigned: Set<ts.Node> | undefined;
+  function hasWrite(binding: ts.Node) {
+    reassigned ??= new Set(writes.map(resolve).filter((item) => !!item));
+    return reassigned.has(binding);
+  }
   function fixed(node: ts.Node, binding: ts.Node = node): node is ts.VariableDeclaration {
     if (constant(node)) return true;
     if (
@@ -126,8 +138,7 @@ export function sites(
       !(node.parent.flags & ts.NodeFlags.Let)
     )
       return false;
-    reassigned ??= new Set(writes.map(resolve).filter((item) => !!item));
-    return !reassigned.has(binding);
+    return !hasWrite(binding);
   }
   function target(node: ts.Expression | undefined): void {
     node = expression(node);
@@ -347,10 +358,38 @@ export function sites(
       if (ts.isVariableDeclaration(source)) pending.push([source.initializer, name]);
     }
   }
+  const listeners: ListenerSite[] = [];
+  const declarations = new Map<string, number>();
+  // Do not attribute a property, a parameter, or a conditional choice to a
+  // similarly named function. A fixed local alias can point at the real callback.
+  function listenerCallback(handler?: ts.Expression): string | undefined {
+    let current = expression(handler);
+    const seen = new Set<ts.Node>();
+    while (current && ts.isIdentifier(current)) {
+      const binding = resolve(current);
+      if (!binding || seen.has(binding)) return;
+      seen.add(binding);
+      const name = current.text;
+      if (declarations.get(name) !== 1 || !/^[a-zA-Z_$][a-zA-Z0-9_$]{0,80}$/.test(name)) return;
+      if (ts.isFunctionDeclaration(binding))
+        return binding.body && !hasWrite(binding) ? name : undefined;
+      if (!fixed(binding) || !ts.isIdentifier(binding.name)) return;
+      current = expression(binding.initializer);
+      if (
+        current &&
+        (ts.isArrowFunction(current) ||
+          ts.isFunctionExpression(current) ||
+          (ts.isCallExpression(current) && handlers.includes(name)))
+      )
+        return name;
+    }
+  }
   const inputs = new Map<string, string[]>();
   const line = (offset: number) => file.getLineAndCharacterOfPosition(offset).line + 1;
   function input(name: string, node: ts.Node, sources = '') {
-    inputs.set(name, [...(inputs.get(name) ?? []), node.getText(file) + sources]);
+    const text = node.getText(file) + sources;
+    inputs.set(name, [...(inputs.get(name) ?? []), text]);
+    return text;
   }
   const calls: { node: ts.CallExpression; scope: string }[] = [];
   function visit(node: ts.Node, scope: string): void {
@@ -365,6 +404,13 @@ export function sites(
       const name = node.name?.getText(file);
       if (name && (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)))
         define(node, name);
+      if (
+        name &&
+        (ts.isFunctionDeclaration(node) ||
+          ts.isVariableDeclaration(node) ||
+          handlers.includes(name))
+      )
+        declarations.set(name, (declarations.get(name) ?? 0) + 1);
       if (name && handlers.includes(name)) input(name, node);
       if (name && !ts.isPropertyAssignment(node)) scope += '/' + name;
     }
@@ -503,13 +549,28 @@ export function sites(
           event
         ))
     ) {
-      input(
-        'registration:' + (event ?? 'dynamic'),
-        node,
-        (alias?.source ?? '') + ':' + value.source()
-      );
-      // Follow local named callbacks even in a newly added input module.
-      callbackNodes(handler, (id, source) => input('callback:' + id, source));
+      const dependencies = (alias?.source ?? '') + ':' + value.source();
+      // A later assignment or another declaration can make a binding ambiguous
+      // without changing the registration text itself.
+      const callback = listenerCallback(handler);
+      const source = [
+        scope,
+        input(
+          'registration:' + (event ?? 'dynamic'),
+          node,
+          JSON.stringify([dependencies, callback])
+        ),
+      ];
+      // A local callback edit also changes its registration's test obligations.
+      callbackNodes(handler, (id, declaration) => {
+        source.push(input('callback:' + id, declaration));
+      });
+      listeners.push({
+        line: line(fn.getStart(file)),
+        event: event && /^[a-zA-Z][a-zA-Z0-9_]{0,80}$/.test(event) ? event : 'dynamic',
+        callback,
+        source: JSON.stringify(source),
+      });
     }
     const member = ts.isPropertyAccessExpression(fn) || ts.isElementAccessExpression(fn);
     const query = name === 'query' && (!!alias || (member && !browserPermissions(fn.expression)));
@@ -556,7 +617,16 @@ export function sites(
     )
       site.dynamic = true;
   }
-  return { consumers, inputs };
+  return { consumers, inputs, listeners };
+}
+
+// An inserted copy can precede the original. Check each occurrence
+// against its own line evidence when the number of copies increases.
+function addedSites<T extends { source: string }>(base: T[], head: T[]) {
+  const delta = new Map<string, number>();
+  for (const { source } of base) delta.set(source, (delta.get(source) ?? 0) - 1);
+  for (const { source } of head) delta.set(source, (delta.get(source) ?? 0) + 1);
+  return head.filter((site) => delta.get(site.source)! > 0);
 }
 
 export function changedSites(
@@ -568,16 +638,12 @@ export function changedSites(
 ) {
   const base = sites(path, before, handlers, collections);
   const head = sites(path, after, handlers, collections);
-  // An inserted copy can precede the original. Check every occurrence
-  // against its own line evidence when the number of copies increases.
-  const delta = new Map<string, number>();
-  for (const { source } of base.consumers) delta.set(source, (delta.get(source) ?? 0) - 1);
-  for (const { source } of head.consumers) delta.set(source, (delta.get(source) ?? 0) + 1);
-  const consumers = head.consumers.filter((site) => delta.get(site.source)! > 0);
+  const consumers = addedSites(base.consumers, head.consumers);
+  const listeners = addedSites(base.listeners, head.listeners);
   const inputs = [...new Set([...base.inputs.keys(), ...head.inputs.keys()])].filter(
     (key) => JSON.stringify(base.inputs.get(key)) !== JSON.stringify(head.inputs.get(key))
   );
-  return { consumers, inputs };
+  return { consumers, inputs, listeners };
 }
 
 export function exercised(path: string, site: Site, evidence: Set<string>) {
