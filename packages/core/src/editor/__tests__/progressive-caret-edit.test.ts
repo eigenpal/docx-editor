@@ -58,9 +58,17 @@ function mount(bytes: Uint8Array, mode: Mode, view: MountOptions = {}): Paginate
 const COUNT = 400;
 const TARGET = COUNT - 10;
 const run = (text: string, rPr = '') => `<w:r>${rPr}<w:t xml:space="preserve">${text}</w:t></w:r>`;
-function body(target: string): Uint8Array {
+function body(target: string, cell = false): Uint8Array {
   const paragraphs = Array.from({ length: COUNT }, (_, i) => {
-    if (i === TARGET) return `<w:p>${target}</w:p>`;
+    if (i === TARGET) {
+      const p = `<w:p>${target}</w:p>`;
+      return cell
+        ? '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+            '<w:tr><w:tc>' +
+            p +
+            '</w:tc></w:tr></w:tbl>'
+        : p;
+    }
     const brk = i % 7 === 0 ? '<w:pPr><w:pageBreakBefore/></w:pPr>' : '';
     return `<w:p>${brk}${run(`para ${i} some words`)}</w:p>`;
   });
@@ -172,6 +180,23 @@ test('Backspace and Delete in an unplaced plain paragraph take one grapheme', ()
 });
 
 for (const mode of ['edit', 'suggest'] as const) {
+  // The caret can follow a bookmark into a w:tc (CT_Tc, §17.4.65) before the
+  // w:tr (CT_Row, §17.4.78) of the w:tbl (CT_Tbl, §17.4.37) appears.
+  test(`caret edits in an unplaced plain cell keep the opening in slices (${mode})`, async () => {
+    const target =
+      '<w:bookmarkStart w:id="7" w:name="Cell"/>' +
+      run('Cell target') +
+      '<w:bookmarkEnd w:id="7"/>';
+    const bytes = body(target, true);
+    for (const kind of EDITS) {
+      const fast = edit(bytes, mode, kind, 3, false);
+      await nextJob();
+      const slow = edit(bytes, mode, kind, 3, true);
+      await nextJob();
+      expect(fast).toEqual({ ...slow, pending: true, outside: true });
+    }
+  }, 30_000);
+
   test(`caret edits in unplaced plain text keep the opening in slices (${mode})`, async () => {
     for (const outcome of await compare(PLAIN, mode, INTERIOR)) expect(outcome.pending).toBe(true);
   }, 120_000);

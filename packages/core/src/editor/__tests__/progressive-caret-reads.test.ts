@@ -68,6 +68,27 @@ for (const count of [1, 128]) {
   });
 }
 
+// A w:tc (CT_Tc, §17.4.65) with w:tcPr (CT_TcPr, §17.4.69) can merge
+// vertically through w:vMerge (CT_VMerge, §17.4.84). A w:tr (CT_Row,
+// §17.4.78) with w:trPr (CT_TrPr, §17.4.81) can hide a row. Leave these cells to layout.
+test('cell and row properties keep the layout check for an opening caret', () => {
+  for (const [row, cell] of [
+    ['', '<w:tcPr><w:vMerge w:val="restart"/></w:tcPr>'],
+    ['<w:trPr/>', ''],
+  ] as const) {
+    const table =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr>' +
+      row +
+      '<w:tc>' +
+      cell +
+      '<w:p><w:r><w:t>abc</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+    const surface = mountOpeningRange(docx(table + '<w:sectPr/>'));
+    const { session } = surface;
+    const id = session.paragraphIds()[0]!;
+    expect(pendingCaretText(session.part(), undefined, id)).toBeNull();
+  }
+});
+
 test('opening caret reads stay bounded and follow the package and review view', () => {
   const body = '<w:p><w:r><w:t>Start</w:t></w:r></w:p>'.repeat(1024);
   const end =
@@ -89,6 +110,11 @@ test('opening caret reads stay bounded and follow the package and review view', 
       },
     },
     packageRevision: { value: () => revision },
+    paragraphIdsIn: {
+      value: () => {
+        throw new Error('a collapsed caret does not need the body order');
+      },
+    },
   });
   const selection = createBodySelection({
     session: observed,
@@ -111,6 +137,7 @@ test('opening caret reads stay bounded and follow the package and review view', 
     visible: () => undefined,
   });
 
+  selection.storeOrderedEdit(() => expect(selection.storeRangeTexts()).toBeNull());
   const read = () => selection.unplacedText(head.paragraphId);
   for (let i = 0; i < 4; i++) expect(read()).toBe('End');
   expect(reads).toBe(1);

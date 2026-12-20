@@ -231,6 +231,23 @@ export function pendingRangeTexts(input: PendingRangeInput): ReadonlyMap<string,
 }
 
 /**
+ * A caret in a plain w:tc (CT_Tc, ECMA-376 Part 1 §17.4.65) of a body w:tbl
+ * (CT_Tbl, §17.4.37) also addresses the text of one paragraph. Check only
+ * its parents. Cell and row properties precede content in CT_Tc and CT_Row
+ * (w:tr, §17.4.78). Leave w:tcPr (CT_TcPr, §17.4.69) and w:trPr (CT_TrPr,
+ * §17.4.81) to layout, including merged cells and tracked row deletions.
+ */
+function directCaretParagraph(part: OoxmlPart, paragraphId: string): boolean {
+  const parent = parentNodeOf(part, paragraphId);
+  if (parent?.kind === 'body') return true;
+  if (parent?.kind !== 'tableCell' || parent.children[0]?.kind !== 'paragraph') return false;
+  const row = parentNodeOf(part, parent.id);
+  if (row?.kind !== 'tableRow' || row.children[0]?.kind !== 'tableCell') return false;
+  const table = parentNodeOf(part, row.id);
+  return table?.kind === 'table' && parentNodeOf(part, table.id)?.kind === 'body';
+}
+
+/**
  * The model text of one body w:p for a collapsed caret, or null when it needs the layout.
  *
  * A caret that automation puts past the opening prefix has no layout text. Backspace, Delete
@@ -250,7 +267,7 @@ export function pendingCaretText(
   const paragraph = findNode(part, paragraphId);
   if (!paragraph) return undefined;
   if (paragraph.kind !== 'paragraph' || !plainStyles(styles, 'caret')) return null;
-  if (parentNodeOf(part, paragraphId)?.kind !== 'body') return null;
+  if (!directCaretParagraph(part, paragraphId)) return null;
   const deletions: OoxmlNode[] | undefined = allMarkup ? [] : undefined;
   if (!plainParagraph(paragraph, 'caret', deletions)) return null;
   if (!deletions?.length) return { text: paragraphModelTextOf(paragraph), deleted: NO_RANGES };
