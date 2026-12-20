@@ -7,7 +7,7 @@ import { reviewModule } from '@docx-editor.dev/pro';
 import { docx } from '../../../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { createDocxEditorE2EHook } from './table-editing-e2e-hook.ts';
 
-function open(mode: 'edit' | 'view' | 'suggest') {
+function open(mode: 'edit' | 'view' | 'suggesting') {
   const container = document.createElement('div');
   document.body.appendChild(container);
   try {
@@ -33,7 +33,7 @@ function open(mode: 'edit' | 'view' | 'suggest') {
 }
 
 test('the benchmark switches the toolbar and the next edit together', () => {
-  const { editor, hook, close } = open('suggest');
+  const { editor, hook, close } = open('suggesting');
   try {
     expect(editor.snapshot().editingMode).toBe('suggesting');
     expect(hook.prepareEditBenchmark(0, 'edit')).not.toBeNull();
@@ -53,7 +53,7 @@ test('the benchmark switches the toolbar and the next edit together', () => {
 });
 
 test('clipboard setup leaves the editor in editing mode', () => {
-  const { editor, hook, close } = open('suggest');
+  const { editor, hook, close } = open('suggesting');
   try {
     expect(editor.getEditingMode()).toBe('suggesting');
     expect(hook.prepareClipboardBenchmark(0, 1)?.expectedText).toBe('First\nLast');
