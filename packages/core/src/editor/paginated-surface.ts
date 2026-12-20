@@ -340,6 +340,7 @@ import {
   viewportCentreAnchor,
   surfaceExtent,
   surfaceScroller,
+  surfaceTopInScroller,
   visiblePageSet,
   viewportPage,
   type SurfaceExtent,
@@ -752,7 +753,7 @@ export function mountPaginatedSurface(
     revealStoryCaret: () => revealStoryCaret(),
     scroller: () => surfaceScroller(container),
     scale: () => scale,
-    offsetTop: () => container.offsetTop,
+    surfaceTop: (scroller) => surfaceTopInScroller(container, scroller),
     pagesLayer: () => pagesLayer,
     scrollToContentY: (top, height, scrollOptions) => scrollToContentY(top, height, scrollOptions),
   });
