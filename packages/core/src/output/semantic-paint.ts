@@ -25,7 +25,6 @@ import {
   rememberPaintedTable,
   previousTableElement,
   type MovedTableRows,
-  type PageMovedRows,
   type TableRepaint,
 } from './semantic-paint-table-retention.ts';
 import type { TableRowFragmentRecord } from '../layout/semantic-records.ts';
@@ -1566,9 +1565,10 @@ function paintTableFragment(
   fragment: TableFragmentRecord,
   ctx: DrawingPaintHostContext,
   previous?: HTMLElement,
-  moved?: PageMovedRows,
+  movedRows?: MovedTableRows,
   origin?: { readonly x: number; readonly y: number }
 ): HTMLElement {
+  const moved = movedRows?.page(ctx.tabLeaderOriginXPt ?? 0);
   // Rows, cells and cell paragraphs whose paint inputs are unchanged, or moved only, are kept.
   // Gap bands are cut around every cell of the fragment; a band that paints the same is kept.
   const repaint: TableRepaint = {
@@ -1722,12 +1722,11 @@ function paintPage(
     content.append(rule);
   }
   const blocks = painted ? new Map<BlockFragmentRecord, HTMLElement>() : null;
-  const moved = movedRows?.page(options.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const block =
       incoming?.get(fragment) ??
       (fragment.kind === 'table'
-        ? paintTableFragment(document, fragment, options, undefined, moved)
+        ? paintTableFragment(document, fragment, options, undefined, movedRows)
         : paintFragment(document, fragment, options));
     blocks?.set(fragment, block);
     content.append(block);
@@ -1865,7 +1864,6 @@ function adoptPageBlocks(
   };
   const blocks = new Map<BlockFragmentRecord, HTMLElement>();
   const elements: HTMLElement[] = [];
-  const pageMoved = moved?.page(blockOptions.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const element =
       incoming?.get(fragment) ??
@@ -1877,7 +1875,7 @@ function adoptPageBlocks(
             fragment,
             blockOptions,
             previousTableElement(previousBlocks, fragment),
-            pageMoved
+            moved
           )
         : paintFragment(document, fragment, blockOptions));
     blocks.set(fragment, element);
@@ -2072,7 +2070,7 @@ export function paintSemanticLayoutWithAuthorSlots(
   let byIndex: Map<number, RetainedPage> | undefined;
   const movedRows =
     parametersUnchanged && previous.records !== layout.pages
-      ? createMovedTableRows(previous.pages, layout.pages)
+      ? createMovedTableRows(previous.visible ?? previous.pages, layout.pages)
       : undefined;
   const bodies =
     parametersUnchanged && previous.records.length !== layout.pages.length
@@ -2183,8 +2181,9 @@ export function paintSemanticLayoutWithAuthorSlots(
   container.dataset.revision = String(layout.revision);
 
   markDenseTablePages(visible, resolved.scale);
-  if (urlRegistry) {
-    // Keep decoded images and URLs only for painted pages, including selection pins.
+  if (urlRegistry && !urlRegistry.empty) {
+    // Reconcile w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) resources
+    // after paint can add the first image. Include pages pinned by selection.
     const paintedLayout = { ...layout, pages: visible.map((entry) => entry.record) };
     urlRegistry.reconcile(
       collectUsedDrawingResourceKeys(paintedLayout),
