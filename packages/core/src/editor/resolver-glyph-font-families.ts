@@ -10,6 +10,7 @@ import {
 } from '../store/package/story-blocks.ts';
 import type { ThemeFonts } from '../layout/run-style.ts';
 import { createEastAsianLanguageFontScanner } from '../layout/east-asian-font-families.ts';
+import { styleBuildScopeOf } from '../layout/style-build-scope.ts';
 import type { DocumentThemeFonts } from '../binding/document-theme.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import { collectDocumentFonts, collectSymbolFontFamilies } from '../binding/document-catalog.ts';
@@ -52,7 +53,12 @@ const scanners = new WeakMap<
 
 function scannerOf(session: TreeDocxSessionView) {
   let scanner = scanners.get(session);
-  if (!scanner) scanners.set(session, (scanner = createEastAsianLanguageFontScanner()));
+  // The scanner and list marker faces share the session's style table (style-build-scope.ts).
+  if (!scanner)
+    scanners.set(
+      session,
+      (scanner = createEastAsianLanguageFontScanner(styleBuildScopeOf(session)))
+    );
   return scanner;
 }
 
@@ -322,7 +328,9 @@ export function* prepareNumberingFonts(
   const stylesRoot = session.stylesRoot();
   const theme = session.documentThemeFonts();
   const numberingInputs = numberingFontInputs(roots);
-  const numberingFamilies = yield* numberingFontSteps(roots, numberingRoot, stylesRoot, theme);
+  const numberingFamilies = yield* numberingFontSteps(roots, numberingRoot, stylesRoot, theme, {
+    scope: styleBuildScopeOf(session),
+  });
   preparedNumbering.set(session, {
     numberingInputs,
     numberingRoot,
@@ -360,7 +368,11 @@ function storyMarkerFaces(
       continue;
     }
     (seenMain ? after : before).push(
-      drainLayoutSteps(numberingFaceSteps([root], numberingRoot, stylesRoot, theme))
+      drainLayoutSteps(
+        numberingFaceSteps([root], numberingRoot, stylesRoot, theme, {
+          scope: styleBuildScopeOf(session),
+        })
+      )
     );
   }
   return { before, after };
@@ -396,7 +408,14 @@ function openingMarkerFaces(
   for (let index = 0; index < body.length; index += 1)
     if (blocks[index] !== body.blocks[index]) return null;
   const whole = drainLayoutSteps(
-    continueStoryMarkerFaces(blocks.slice(body.length), numberingRoot, stylesRoot, theme, body)
+    continueStoryMarkerFaces(
+      blocks.slice(body.length),
+      numberingRoot,
+      stylesRoot,
+      theme,
+      body,
+      styleBuildScopeOf(session)
+    )
   );
   return sortedMarkerFaces([...before, whole.items, whole.textboxes, ...after]);
 }
@@ -534,7 +553,9 @@ export function resolverGlyphFontFamilies(
     theme,
     numberingFamilies:
       openingMarkerFaces(session, revision, numberingRoot, stylesRoot, theme) ??
-      usedNumberingFontFamilies(roots, numberingRoot, stylesRoot, theme),
+      usedNumberingFontFamilies(roots, numberingRoot, stylesRoot, theme, {
+        scope: styleBuildScopeOf(session),
+      }),
   };
   const families = [
     ...session.symbolFontFamilies(),
@@ -596,7 +617,8 @@ function prefixGlyphFontFamilies(session: TreeDocxSessionView, limit: number): r
         numberingRoot,
         stylesRoot,
         theme,
-        grows ? cached.markers.body : undefined
+        grows ? cached.markers.body : undefined,
+        styleBuildScopeOf(session)
       )
     ),
   };

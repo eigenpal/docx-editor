@@ -12,6 +12,7 @@ import { validFontFamily } from '../store/package/run-defaults.ts';
 import { collectFlowBlocks } from '../store/package/content-control-walk.ts';
 import { buildNumberingIndex } from './numbering-index.ts';
 import { buildStyleCascadeTable } from './style-cascade.ts';
+import type { StyleBuildScope } from './style-build-scope.ts';
 import { storyListItemSteps, type ResolvedListItem } from './list-resolve.ts';
 import { continuedStoryListItemSteps } from './list-resolve-continue.ts';
 import type { ListNumContinuation } from './list-resolve-listnum.ts';
@@ -156,15 +157,20 @@ const ASSUME_AVAILABLE = (): boolean => true;
 /** East Asian blocks a list marker can draw in the East Asian face. */
 const EAST_ASIAN_MARKER_TEXT = /[ᄀ-ᇿ⺀-鿿ꥠ-꥿가-퟿豈-﫿︰-﹏＀-￯]/u;
 
+interface NumberingFontOptions {
+  readonly noteText?: (text: string) => void;
+  readonly scope?: StyleBuildScope;
+}
+
 export function usedNumberingFontFamilies(
   storyRoots: readonly OoxmlElement[],
   numberingRoot: OoxmlElement | null,
   stylesRoot: OoxmlElement | null,
   theme: NumberingTheme,
-  noteText?: (text: string) => void
+  options?: NumberingFontOptions
 ): readonly string[] {
   return drainLayoutSteps(
-    numberingFontSteps(storyRoots, numberingRoot, stylesRoot, theme, noteText)
+    numberingFontSteps(storyRoots, numberingRoot, stylesRoot, theme, options)
   );
 }
 
@@ -191,15 +197,21 @@ const numberingFontContexts = new WeakMap<OoxmlElement, NumberingFontContext>();
 function numberingFontContext(
   numberingRoot: OoxmlElement,
   stylesRoot: OoxmlElement | null,
-  theme: NumberingTheme
+  theme: NumberingTheme,
+  scope: StyleBuildScope | undefined
 ): NumberingFontContext {
   const known = numberingFontContexts.get(numberingRoot);
   if (known && known.stylesRoot === stylesRoot && known.theme === theme) return known;
+  // With the scope of a view or session, use the w:styles (CT_Styles, ECMA-376 Part 1
+  // §17.7.4.18) table of its font discovery and the w:numbering (CT_Numbering, §17.9.16)
+  // definitions of its layout, without building them again.
   const context = {
     stylesRoot,
     theme,
-    numbering: buildNumberingIndex(numberingRoot),
-    styles: buildStyleCascadeTable(stylesRoot, theme),
+    numbering: scope ? scope.numberingIndex(numberingRoot) : buildNumberingIndex(numberingRoot),
+    styles: scope
+      ? scope.styleCascade(stylesRoot, theme)
+      : buildStyleCascadeTable(stylesRoot, theme),
   };
   numberingFontContexts.set(numberingRoot, context);
   return context;
@@ -286,14 +298,19 @@ export function* numberingFaceSteps(
   numberingRoot: OoxmlElement | null,
   stylesRoot: OoxmlElement | null,
   theme: NumberingTheme,
-  noteText?: (text: string) => void
+  options?: NumberingFontOptions
 ): Generator<void, ReadonlyMap<string, string>> {
   const byFold = new Map<string, string>();
   if (!numberingRoot) return byFold;
-  const context = numberingFontContext(numberingRoot, stylesRoot, theme);
+  const context = numberingFontContext(numberingRoot, stylesRoot, theme, options?.scope);
   for (const root of storyRoots) {
     for (const container of storyFlowContainers(root)) {
-      yield* containerMarkerFaces(collectFlowBlocks(container.children), context, byFold, noteText);
+      yield* containerMarkerFaces(
+        collectFlowBlocks(container.children),
+        context,
+        byFold,
+        options?.noteText
+      );
     }
   }
   return byFold;
@@ -304,10 +321,10 @@ export function* numberingFontSteps(
   numberingRoot: OoxmlElement | null,
   stylesRoot: OoxmlElement | null,
   theme: NumberingTheme,
-  noteText?: (text: string) => void
+  options?: NumberingFontOptions
 ): Generator<void, readonly string[]> {
   return sortedMarkerFaces([
-    yield* numberingFaceSteps(storyRoots, numberingRoot, stylesRoot, theme, noteText),
+    yield* numberingFaceSteps(storyRoots, numberingRoot, stylesRoot, theme, options),
   ]);
 }
 
@@ -349,7 +366,8 @@ export function* continueStoryMarkerFaces(
   numberingRoot: OoxmlElement | null,
   stylesRoot: OoxmlElement | null,
   theme: NumberingTheme,
-  previous?: StoryMarkerFaces
+  previous?: StoryMarkerFaces,
+  scope?: StyleBuildScope
 ): Generator<void, StoryMarkerFaces> {
   const after =
     previous !== undefined &&
@@ -362,7 +380,7 @@ export function* continueStoryMarkerFaces(
   const textboxes = new Map(after?.textboxes);
   let continuation = after?.continuation;
   if (numberingRoot) {
-    const context = numberingFontContext(numberingRoot, stylesRoot, theme);
+    const context = numberingFontContext(numberingRoot, stylesRoot, theme, scope);
     const read = yield* continuedStoryListItemSteps(
       blocks,
       context.numbering,
