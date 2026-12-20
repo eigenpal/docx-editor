@@ -30,6 +30,20 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **THEN** the reader releases the cursor, counts the fallback, and preserves the reference result
 - **AND** the fallback does not retain unbounded maps through the live page list
 
+#### Scenario: An edit can move a picture and its anchor character
+
+- **WHEN** a picture follows a character horizontally and the page vertically
+- **AND** an edit can change the line containing that character
+- **THEN** the horizontal position and line breaks match a fresh layout, including after undo and redo
+- **AND** an edit on a later page does not repeat the wrapping passes for the unchanged picture page
+- **AND** an edit on the picture page lays out only the picture pages again, unless the picture moves or its wrap cycles
+
+#### Scenario: An anchor moves without changing the picture rectangle
+
+- **WHEN** an edit changes the anchor paragraph, text offset, or positioning frame
+- **THEN** the layout checks which lines the picture can affect, even if its rectangle stays the same
+- **AND** line breaks match a fresh layout after a split, Undo, and Redo
+
 ### Requirement: Incremental leading-break navigation
 
 Within budget, point reads SHALL stop once the destination is certain. Full reads SHALL preserve the complete text-start map and page assignments.

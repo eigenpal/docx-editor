@@ -277,9 +277,7 @@ export function layoutSemanticDocument(
 }
 
 /**
- * {@link layoutSemanticDocument}, pausing inside long tables of a single-section body without
- * notes; see `layout-steps.ts`. Other documents lay out as one step.
- *
+ * Runs {@link layoutSemanticDocument} in steps so the host can yield to input.
  * @internal
  */
 export function layoutSemanticDocumentSteps(
@@ -1876,6 +1874,7 @@ function* layoutBlocksPass(
   );
   let converged = false;
   let convergedAt = prepared.length;
+  let reusedTailStart: number | undefined;
   let replacedOpening = false;
   /** Whole pages the convergence tail moved by; reused checkpoints shift with it. */
   let convergedPageDelta = 0;
@@ -1944,6 +1943,7 @@ function* layoutBlocksPass(
             tail[0] = opening;
             replacedOpening = true;
           }
+          if (!delta) reusedTailStart = pages.length + Number(!!opening);
           pages.push(...tail);
           reusedPages += tail.length - (opening ? 1 : 0);
           converged = true;
@@ -2878,6 +2878,8 @@ function* layoutBlocksPass(
   return {
     layout,
     pages,
+    unchangedPageCount: checkpoints[firstChanged]?.pageCount ?? 0,
+    reusedTailStart,
     lineCounter,
     endCursorY,
     endSpaceAfter,
