@@ -492,28 +492,34 @@ npm init -y && npm pkg set type=module
 npm install @docx-editor.dev/pro@2.27.0 @docx-editor.dev/core@2.27.0 yjs@^13.6.32
 ```
 
-Export each room and hash the exact state you exported:
+For file storage, [run the example exporter](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#migrate-saved-rooms) with `--check` before the export. Copy the script into the earlier installation. It reports rooms that wait for updates and keeps the existing files.
+
+For other storage, check each room and hash the exact state you export. The preparation hook is absent from earlier builds such as 2.27.0.
 
 ```ts
 import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
-import {
-  prepareCollaborationServerDocument,
-  readCollaborationDocument,
-} from '@docx-editor.dev/pro/collaboration';
+import * as collaboration from '@docx-editor.dev/pro/collaboration';
 
 export function exportRoom(state: Uint8Array) {
   const room = new Y.Doc();
+  let stop: (() => void) | undefined;
   try {
-    prepareCollaborationServerDocument(room);
+    if (
+      'prepareCollaborationServerDocument' in collaboration &&
+      typeof collaboration.prepareCollaborationServerDocument === 'function'
+    ) {
+      stop = collaboration.prepareCollaborationServerDocument(room);
+    }
     Y.applyUpdate(room, state);
     // The room waits for missing updates. Its export would lack edits.
     if (room.store.pendingStructs !== null || room.store.pendingDs !== null) return null;
     return {
-      exported: readCollaborationDocument(room),
+      exported: collaboration.readCollaborationDocument(room),
       stateDigest: createHash('sha256').update(state).digest('hex'),
     };
   } finally {
+    stop?.();
     room.destroy();
   }
 }

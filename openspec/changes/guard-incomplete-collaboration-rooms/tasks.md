@@ -6,6 +6,7 @@
 - [x] 1.4 Defer compaction. Refuse migration with a matching partial export.
 - [ ] 1.5 Check the recovered state and export the complete document.
 - [ ] 1.6 Defer export backfill while a room waits for an update.
+- [x] 1.7 Check offline exports with `bun test ./examples/collaboration-hocuspocus/server/room-migration.test.ts`. Preserve the previous files while an insertion or deletion waits.
 
 ## 2. Verify the boundary
 

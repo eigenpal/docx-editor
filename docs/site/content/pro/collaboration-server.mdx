@@ -115,7 +115,7 @@ Deploy the upgrade protocol to clients and servers while they still use the same
 
 - Implement `hold(roomName, holder, owner)` as an atomic operation. Include rooms without stored state. When `owner` is null, acquire only an unowned or expired room. For renewal or release, match the live owner. A null holder releases the room. Return `false` on conflict. Give each process a unique `serverId`.
 - Return the holder from `load`. In `save`, compare `condition.replaces` with the stored state digest. Check `condition.serverId` against the live owner when present. Check both conditions and write in one transaction. Return `false` without writing if either check fails.
-- Implement `list` to backfill exports on startup. Run `backfillExports()` and check the failure count before changing formats.
+- Implement `list` to backfill exports on startup. Check the failure count and [check each room for missing updates](#detect-a-waiting-room) before changing formats. A successful export alone cannot establish that the room is complete.
 - Stop routing new connections before shutdown. Hocuspocus `Server.destroy()` requests a drain. For a custom server, await `drain()`, close connections, and flush pending stores. Compare `answered` with `asked` in `rooms-drained`. Only clients with the upgrade protocol can answer.
 
 A drain waits up to 2,000 ms by default. Automatic shutdown continues after a timeout. To control the deadline, set `drainOnStop: false` and call `await extension.drain({ timeoutMs: 10000 })` before shutdown. Stop new connections first. Keep the previous format if a participant cannot confirm the drain. Check the final save before you switch.
@@ -209,7 +209,7 @@ export function onEvent(event: CollaborationServerEvent): void {
 | `rooms-drained` | The server requested confirmation before shutdown. | Compare `answered` with `asked`. Check `unsupported` on servers running `2.46.0` or later. On the `2.45.x` bridge, verify participation separately. |
 | `room-upgrade-deferred` | Another server holds the room, or a lock operation is pending. | Check `heldBy`. For this server, check pending renewals and releases. For another server, check routing and wait for release. |
 | `room-store-conflict` | Storage rejected a stale writer. | Reconnect to the current owner. Never force a save over the stored room. |
-| `room-export-backfilled` | The server created a missing or outdated export. | No action required. |
+| `room-export-backfilled` | The server created a missing or outdated export. | [Check for missing updates](#detect-a-waiting-room) before using the export. |
 | `room-upgrade-refused` | The server did not upgrade a room of an earlier format. | See the next table. |
 | `room-load-refused` | The stored room is of a later format, or it forms no document. | Serve it with the release that wrote it, or restore it. |
 | `room-export-failed` | The room does not export, so the server did not store it. | Check `code`. Storage keeps the last room that exported. |
@@ -241,7 +241,9 @@ The server can still save a partial export. An update that starts no store can a
 
 #### Detect a waiting room
 
-The server sends no event when the wait starts. Check stored rooms in a job. Alert when a room waits longer than your reconnect window. Test these Yjs fields when you update Yjs.
+The server sends no event when the wait starts. Check stored rooms before you deploy the target build. This lets users reconnect while the previous server still runs. Alert when a room waits longer than your reconnect window.
+
+For file storage, [run the example exporter in check mode](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#migrate-saved-rooms). It reports the room ID without changing any files. For other storage, check both Yjs queues in a job. Test these Yjs fields when you update Yjs.
 
 ```ts
 import { createHash } from 'node:crypto';
@@ -303,7 +305,7 @@ The [example app](https://github.com/eigenpal/docx-editor/tree/main/examples/col
 | `collaboration-client-outdated` | The tab uses an earlier format. | Save unsent changes in a copy, then reload the tab. |
 | `collaboration-format-mismatch` | The client and the server are of different formats, or the client sent no format. | Deploy the client and the server from one release. Reload the tab. |
 | `saved-room-unavailable` | The server did not upgrade the stored room. | Check `room-upgrade-refused` in the server log. [Recover missing updates](#get-the-missing-update) before you migrate. |
-| `invalid-saved-room` | The stored state forms no document. | Restore the room from a backup or from its DOCX export. |
+| `invalid-saved-room` | The stored state forms no document. | Keep the original state. Restore a verified backup. A DOCX can lack edits. [Get approval before you fork](#fork-a-room-as-a-last-resort). |
 | `room-generation-changed` | The server upgraded or compacted the room while this tab was away. | Rejoin the room. |
 | `initialization-timeout` | The server did not synchronize in time. A long upgrade can cause this. | Retry, or raise `syncedTimeoutMs`. |
 

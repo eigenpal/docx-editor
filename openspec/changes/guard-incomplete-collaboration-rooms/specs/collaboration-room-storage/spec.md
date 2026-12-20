@@ -53,6 +53,13 @@ An export digest SHALL identify the input bytes. A matching digest SHALL NOT be 
 - **AND** backfill skips the room
 - **AND** migration refuses the incomplete source without a replacement or backup write
 
+#### Scenario: An offline export would replace the last complete copy
+
+- **WHEN** the earlier build opens a file-backed room that still waits for an update
+- **THEN** the example exporter reports the affected room and exits with a failure
+- **AND** it preserves the room, the previous DOCX, and its digest
+- **AND** check mode never writes files, even when the room is complete
+
 #### Scenario: All missing updates arrive
 
 - **WHEN** the source receives all missing updates and passes validation
