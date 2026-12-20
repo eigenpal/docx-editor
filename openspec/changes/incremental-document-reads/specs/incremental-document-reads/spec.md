@@ -30,6 +30,13 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **THEN** the reader releases the cursor, counts the fallback, and preserves the reference result
 - **AND** the fallback does not retain unbounded maps through the live page list
 
+#### Scenario: A paragraph has no fields, text boxes, or symbols
+
+- **GIVEN** a complete content scan of an immutable paragraph rules out these elements
+- **WHEN** readers ask for LISTNUM fields, text box contents, and symbol fonts
+- **THEN** the readers return empty results without reading the descendants again
+- **AND** an incomplete scan leaves each reader and its limits in effect
+
 ### Requirement: Incremental leading-break navigation
 
 Within budget, point reads SHALL stop once the destination is certain. Full reads SHALL preserve the complete text-start map and page assignments.

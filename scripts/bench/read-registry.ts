@@ -26,6 +26,14 @@ export const reads = {
     actionCounters: ['indexBuilds', 'indexVisits'],
     test: 'store/__tests__/ooxml-edit-index.test.ts',
   },
+  'store.paragraphContentFlags': {
+    question: 'Can a paragraph contain fields, nested stories, or symbol characters?',
+    owner: 'store/package/paragraph-content-flags.ts#paragraphContentFlags',
+    inputs: 'The paragraph and its descendants, including generic elements',
+    lifetime: 'One immutable paragraph. An incomplete scan leaves all readers enabled.',
+    work: 'Child reads during LISTNUM, text box, and symbol font discovery after the flag scan',
+    test: 'editor/__tests__/content-flag-walk-skips.test.ts',
+  },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
     owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',

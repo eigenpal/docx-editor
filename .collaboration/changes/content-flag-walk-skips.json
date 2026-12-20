@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Readers search paragraph descendants for fields, text boxes, and symbol characters.",
+  "after": "Readers can skip a search when the complete paragraph scan rules out the requested elements.",
+  "reason": "The editor reads immutable nodes. Stored content, operations, and collaboration formats stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/content-flag-walk-skips.test.ts",
+    "packages/core/src/store/__tests__/paragraph-content-flags.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-inline-textboxes.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-tracked-field-insert.test.ts"
+  ],
+  "changeset": "content-flag-walk-skips",
+  "migration": null
+}
