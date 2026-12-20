@@ -208,7 +208,7 @@ for (const mode of ['edit', 'suggest'] as const) {
       mode
     );
     for (const outcome of outcomes) {
-      expect(outcome.pending).toBe(false);
+      expect(outcome.pending).toBe(true);
       expect(/<w:(ins|del)\b/.test(outcome.xml)).toBe(mode === 'suggest');
     }
   }, 120_000);

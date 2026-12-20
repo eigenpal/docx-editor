@@ -104,6 +104,7 @@ import {
 import {
   PROGRESSIVE_OPEN_FIRST_BLOCKS,
   completeProgressiveOpen,
+  openThroughCaret,
   openingReveals,
   openingInputWait,
   startOpeningSlices,
@@ -4783,6 +4784,7 @@ export function mountPaginatedSurface(
       revealTravelledTo,
       selection: () => selection,
       completeOpening: () => completeProgressiveOpen(surface),
+      measureOpeningCaret: () => openThroughCaret(surface, collapsedCaretPosition(), layoutSession),
       shown: hiddenMarks.shown,
       active: () => hfScope?.getActive() ?? null,
       notes: () => noteOps,

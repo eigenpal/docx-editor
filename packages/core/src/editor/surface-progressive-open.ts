@@ -6,6 +6,7 @@
 // surface contract, like `surface-measurement.ts`.
 
 import { drainLayoutSteps, type LayoutSteps } from '../layout/layout-steps.ts';
+import type { LayoutSession } from '../layout/layout-session.ts';
 import { caretAt } from '../layout/semantic-interaction.ts';
 import type { SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
@@ -18,7 +19,12 @@ import { showOpeningIndicator } from './surface-opening-indicator.ts';
 export const PROGRESSIVE_OPEN_FIRST_BLOCKS = 64;
 
 /** A surface's opening step; `force` runs it even while an IME composition is open. */
-type OpeningStep = (budgetMs: number, force?: boolean) => boolean;
+type OpeningStep = (budgetMs: number, force?: boolean, cut?: MotionCut) => boolean;
+interface MotionCut {
+  readonly paragraphId: string;
+  through?: number;
+  published: boolean;
+}
 const steps = new WeakMap<object, OpeningStep>();
 /** What a surface's opening waits for before its next step can go on. */
 const waits = new WeakMap<object, () => Promise<void> | null>();
@@ -133,8 +139,19 @@ const MAX_PREFIX_STEP = 4096;
 export function nextPrefixLimit(
   limit: number,
   total: number,
-  blockAt: (index: number) => unknown
+  blockAt: (index: number) => unknown,
+  cut?: MotionCut
 ): number {
+  // A move can start in the last paragraph of the prefix. Include its
+  // successor so layout measures the boundary at both ends of the w:p
+  // (CT_P, ECMA-376 Part 1 §17.3.1.22) before the key moves the caret.
+  if (cut) {
+    if (cut.through !== undefined) return Math.min(cut.through, total);
+    if (limit > 0 && holdsCaret(blockAt(limit - 1), cut)) {
+      cut.through = limit + 1;
+      return Math.min(cut.through, total);
+    }
+  }
   let characters = 0;
   let next = limit;
   while (
@@ -142,10 +159,21 @@ export function nextPrefixLimit(
     next - limit < MAX_PREFIX_STEP &&
     (next - limit < MIN_PREFIX_STEP || characters < PREFIX_STEP_CHARACTERS)
   ) {
-    characters += bodyBlockWeight(blockAt(next));
+    const block = blockAt(next);
+    if (cut && holdsCaret(block, cut)) {
+      cut.through = next + 2;
+      return Math.min(cut.through, total, limit + MAX_PREFIX_STEP);
+    }
+    characters += bodyBlockWeight(block);
     next += 1;
   }
   return next;
+}
+
+function holdsCaret(block: unknown, cut: MotionCut): boolean {
+  return (
+    typeof block === 'object' && block !== null && 'id' in block && block.id === cut.paragraphId
+  );
 }
 
 const blockWeights = new WeakMap<object, number>();
@@ -249,7 +277,7 @@ export function startOpeningSlices(
     else drainLayoutSteps(paused);
     rollback = null;
   };
-  const step = (budgetMs: number, force = false): boolean => {
+  const step = (budgetMs: number, force = false, cut?: MotionCut): boolean => {
     if (!force && host.composing()) return false;
     const deadline =
       host.now() + (pendingReveals.has(surface) ? Math.max(budgetMs, REVEAL_SLICE_MS) : budgetMs);
@@ -269,11 +297,13 @@ export function startOpeningSlices(
           if (force && host.busy()) host.finishBusy();
           return true;
         }
-        if (nextLimit === null) {
+        // A pending font request may hold a larger step. Choose the shorter
+        // prefix of w:body (CT_Body, §17.2.2) before forcing that request.
+        if (nextLimit === null || cut) {
           nextLimit =
             total === undefined
               ? limit + growth
-              : nextPrefixLimit(limit, total, (index) => host.bodyBlock(index));
+              : nextPrefixLimit(limit, total, (index) => host.bodyBlock(index), cut);
         }
         // An edit during font discovery can move the cut past the chosen limit.
         if (nextLimit <= host.limit()!) {
@@ -305,9 +335,14 @@ export function startOpeningSlices(
       rollback = null;
       const waiting = pendingReveals.get(surface);
       const reached = waiting?.covers(result.value) === true;
+      if (cut?.through !== undefined) {
+        const end = host.limit();
+        if (end !== null && end >= cut.through && end < (host.bodyBlockCount() ?? 0))
+          cut.published = true;
+      }
       if (
         host.limit() !== null &&
-        (reached || host.now() - publishedAt >= PREFIX_PUBLISH_INTERVAL_MS)
+        (reached || cut?.published || host.now() - publishedAt >= PREFIX_PUBLISH_INTERVAL_MS)
       ) {
         host.publish(result.value);
         publishedAt = host.now();
@@ -318,8 +353,11 @@ export function startOpeningSlices(
       }
       // Before the first pass reports the block count, steps double; see the constants above.
       growth = Math.min(MAX_PREFIX_STEP, growth * 2);
-      if (host.now() >= deadline || host.inputPending()) return false;
+      if (cut?.published || host.now() >= deadline || host.inputPending()) return false;
     }
+    // A replacement may have cleared the limit between steps. A normal
+    // completion already finished the font scan before the final layout.
+    if (!host.destroyed()) host.fontsDone?.();
     return true;
   };
   container().removeAttribute('data-docx-opening-preview');
@@ -382,14 +420,13 @@ export function startOpeningSlices(
     if (pendingReveals.has(surface)) return null;
     return host.inputWait?.() ?? feedback;
   });
-  registerProgressiveOpen(surface, (budgetMs, force) => {
-    const done = step(budgetMs, force);
+  registerProgressiveOpen(surface, (budgetMs, force, cut) => {
+    const done = step(budgetMs, force, cut);
     if (!done) {
       indicator.place();
       return false;
     }
     stop();
-    if (!host.destroyed()) host.fontsDone?.();
     const waiting = pendingReveals.get(surface);
     pendingReveals.delete(surface);
     if (!host.destroyed()) waiting?.reveal();
@@ -403,8 +440,27 @@ export function startOpeningSlices(
  * TOC page numbers), even while an IME composition is open. True when there was one to finish.
  */
 export function completeProgressiveOpen(surface: object): boolean {
+  return drainOpening(surface);
+}
+
+/** Publish a complete prefix for an arrow key. An already started pass can go farther. */
+export function openThroughCaret(
+  surface: object,
+  caret: SemanticPosition | null,
+  session: LayoutSession
+): void {
+  // A note beyond these pages can change the space for the body. Keep
+  // the full layout for w:footnoteReference (§17.11.14) and
+  // w:endnoteReference (§17.11.7), both CT_FtnEdnRef.
+  if (!caret || session.notes !== null || session.notePageBottomReserves !== null) return;
+  drainOpening(surface, { paragraphId: caret.paragraphId, published: false });
+}
+
+function drainOpening(surface: object, cut?: MotionCut): boolean {
   if (!steps.has(surface)) return false;
-  while (!steps.get(surface)?.(Number.POSITIVE_INFINITY, true) && steps.has(surface));
+  while (!steps.get(surface)?.(Number.POSITIVE_INFINITY, true, cut) && steps.has(surface)) {
+    if (cut?.published) break;
+  }
   return true;
 }
 
