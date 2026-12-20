@@ -47,6 +47,7 @@ import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.
 import {
   projectVisibleParagraphText,
   type ProjectedParagraphText,
+  type ProjectedTextOccurrences,
 } from '../store/store/text-projection.ts';
 import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
@@ -474,6 +475,37 @@ export function paragraphHasMoreMatches(
   return searchableTextOf(paragraph).findOccurrences(query, count + 1, scan).matches.length > count;
 }
 
+/**
+ * The occurrences of `query` in one paragraph, read up to `max`, under the same projection
+ * and flags as a search. A read only: it builds no match. Give the answer to
+ * {@link scanSearchParagraph} as `known`, so that the scan does not read the paragraph again.
+ */
+export function paragraphOccurrences(
+  paragraph: OoxmlParagraphNode,
+  query: string,
+  max: number,
+  scan: ReturnType<typeof searchScanOptions>
+): ProjectedTextOccurrences {
+  return searchableTextOf(paragraph).findOccurrences(query, max, scan);
+}
+
+/**
+ * The answer of `findOccurrences(query, limit)` derived from an earlier read of the same
+ * paragraph, query and flags, or undefined when that read cannot prove it.
+ */
+function knownOccurrences(
+  known: ProjectedTextOccurrences,
+  limit: number
+): ProjectedTextOccurrences | undefined {
+  const { matches } = known;
+  // Fewer matches than the limit prove the total only when the read saw the paragraph end.
+  if (matches.length < limit) return known.truncated ? undefined : known;
+  return {
+    matches: matches.length === limit ? matches : matches.slice(0, limit),
+    truncated: matches.length > limit || known.truncated,
+  };
+}
+
 // Navigation and incremental refill must use identical projection, run
 // addresses, context windows and match budgets. Return true when at least
 // one query is known to have another match past its limit.
@@ -485,7 +517,9 @@ export function scanSearchParagraph(
   open: readonly number[],
   results: { matches: DocumentSearchMatch[]; truncated: boolean }[],
   scan: ReturnType<typeof searchScanOptions>,
-  limit: number
+  limit: number,
+  // An earlier `paragraphOccurrences` read of this paragraph for the single query in `open`.
+  known?: ProjectedTextOccurrences
 ): boolean {
   const projected = searchableTextOf(paragraph);
   if (projected.text.length === 0) return false;
@@ -497,7 +531,10 @@ export function scanSearchParagraph(
     // One budget per query, not per paragraph or story.
     const remaining = limit - result.matches.length;
     // Once full, scan for one more occurrence to tell an exact total from truncation.
-    const found = projected.findOccurrences(queries[queryIndex]!, Math.max(remaining, 1), scan);
+    const budget = Math.max(remaining, 1);
+    const found =
+      (known && open.length === 1 && knownOccurrences(known, budget)) ||
+      projected.findOccurrences(queries[queryIndex]!, budget, scan);
     if (remaining === 0 && found.matches.length > 0) {
       result.truncated = true;
       closed = true;

@@ -196,7 +196,7 @@ export const reads = {
     inputs: 'Stories, paragraph nodes, field mode, query and search options',
     lifetime:
       '32 answers per revision. One active body query across a run of text edits in one paragraph and two recent roots. One answer for the headers, footers and notes of that query while their story list stays the same. Other cases walk the requested stories.',
-    work: 'Paragraphs consulted and matched during an edit, refill, Undo and Redo',
+    work: 'Paragraphs consulted and matched during an edit, refill, Undo and Redo. An early Find refresh reads the edited paragraph once per check, and its update reuses that read.',
     test: 'binding/__tests__/document-search-incremental.test.ts',
   },
   'output.tableRows': {

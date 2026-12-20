@@ -9,3 +9,5 @@
 - [x] 1.7 Count visits after typing bursts in the Find panel and compare random local and remote bursts with a new search.
 - [x] 1.8 Check longer queries after a capped prefix, scoped results, and read-only answers.
 - [x] 1.9 Compare body bursts in documents with headers, footers, and notes with a new search, and count story walks.
+- [x] 1.10 Show added and removed matches early, and count reads for edits that only move matches.
+- [x] 1.11 Show early answers with editable field results, read the edited paragraph once, and keep early answers for Undo and Redo.

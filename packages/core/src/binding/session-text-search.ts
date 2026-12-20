@@ -27,11 +27,20 @@ import {
   carryBodyOrder,
   type BodyOrder,
 } from './body-search-order.ts';
-import { updateBodySearch, type BodySearch } from './incremental-search.ts';
+import { countEditedParagraph, updateBodySearch, type BodySearch } from './incremental-search.ts';
 import { extendSearchEditRun, type SearchEditRun } from './search-edit-run.ts';
 import type { SearchStory } from './document-search-frames.ts';
 
 const CACHE_ENTRIES = 32;
+
+/** An early answer: the matches of the last answer keep their paragraphs. */
+export const UNCHANGED = 'unchanged';
+
+type EarlyAnswer = DocumentSearchResult | typeof UNCHANGED | undefined;
+
+type EarlySearch = (query: string, options?: DocumentSearchOptions, most?: number) => EarlyAnswer;
+
+const withoutWalk = new WeakMap<SessionTextSearch, EarlySearch>();
 
 /** The session's `findText`: one query, or many in one walk. */
 export interface SessionTextSearch {
@@ -42,8 +51,20 @@ export interface SessionTextSearch {
 function otherStories(
   part: OoxmlPart,
   pkg: OoxmlPackage,
+  sections: readonly HeaderFooterSectionResolution[],
+  collect: false
+): boolean;
+function otherStories(
+  part: OoxmlPart,
+  pkg: OoxmlPackage,
   sections: readonly HeaderFooterSectionResolution[]
-): DocumentSearchSources | undefined {
+): DocumentSearchSources | undefined;
+function otherStories(
+  part: OoxmlPart,
+  pkg: OoxmlPackage,
+  sections: readonly HeaderFooterSectionResolution[],
+  collect = true
+): DocumentSearchSources | boolean | undefined {
   const footnotes = resolveNotesPart(pkg, 'footnote') ?? null;
   const endnotes = resolveNotesPart(pkg, 'endnote') ?? null;
   if (
@@ -51,7 +72,8 @@ function otherStories(
     !endnotes &&
     !sections.some((section) => section.headers.size || section.footers.size)
   )
-    return;
+    return collect ? undefined : false;
+  if (!collect) return true;
   const referencedNoteIds = { footnote: new Set<number>(), endnote: new Set<number>() };
   if (footnotes || endnotes) {
     for (const reference of collectNoteReferences(part)) {
@@ -147,11 +169,13 @@ export function createSessionTextSearch(deps: {
     query: string,
     options: DocumentSearchOptions,
     key: string,
-    revision: number
-  ) {
+    revision: number,
+    walk: boolean,
+    most = Infinity
+  ): DocumentSearchResult | typeof UNCHANGED | undefined {
     const body = bodyStoryRoot(part);
     if (!body || body.kind === 'textValue')
-      return collectTextMatchesForQueries(part, [query], options)[0]!;
+      return walk ? collectTextMatchesForQueries(part, [query], options)[0]! : undefined;
     // Undo and redo can restore the exact immutable part. Do not retain a
     // package per undo step. Separate projections and all query options by key.
     const restored = history?.get(part.root);
@@ -161,10 +185,20 @@ export function createSessionTextSearch(deps: {
       return latest.result;
     }
     const change = latest?.key === key && run?.pkg === pkg ? run.change : null;
+    // An early refresh reads the edited paragraph once. It needs only to know that the
+    // matches keep their paragraphs, and it refuses a long answer before it builds it.
+    const counted =
+      !walk && change && latest
+        ? countEditedParagraph(latest, change, revision, body, query, options)
+        : undefined;
+    if (counted?.unchanged) return UNCHANGED;
+    if (counted && counted.size > most) return;
     const updated =
       change && latest
-        ? updateBodySearch(latest, change, revision, body, query, options)
+        ? updateBodySearch(latest, change, revision, body, query, options, counted?.found)
         : undefined;
+    // An early refresh can only use an answer that needs no story walk.
+    if (!updated && !walk) return;
     // A short query can reach its cap early. Extend its direct-child positions
     // during the next longer search, without another walk or a shorter prefix.
     const carried = change && latest ? carryBodyOrder(latest, change, revision, body) : undefined;
@@ -186,6 +220,8 @@ export function createSessionTextSearch(deps: {
         childCount: body.children.length,
         result,
       };
+      // Undo and Redo find the roots of shown answers. An early answer takes the place of
+      // the complete refresh that the editor then cancels, so it joins them too.
       (history ??= createRecentRootCache<BodySearch>(2)).set(part.root, latest);
     } else latest = undefined;
     return result;
@@ -207,7 +243,7 @@ export function createSessionTextSearch(deps: {
     revision: number,
     sources: DocumentSearchSources
   ): DocumentSearchResult {
-    const body = single(part, pkg, query, options, key, revision);
+    const body = single(part, pkg, query, options, key, revision, true) as DocumentSearchResult;
     if (body.truncated) return body;
     const stories = secondarySearchStories(sources);
     if (secondary?.key !== key || !sameStories(secondary.stories, stories)) {
@@ -218,7 +254,12 @@ export function createSessionTextSearch(deps: {
     return appendSecondary(body, secondary.result, searchLimit(options));
   }
 
-  return ((query: string | readonly string[], options: DocumentSearchOptions = {}) => {
+  function search(
+    query: string | readonly string[],
+    options: DocumentSearchOptions,
+    walk: boolean,
+    most = Infinity
+  ): DocumentSearchResult | readonly DocumentSearchResult[] | typeof UNCHANGED | undefined {
     const revision = deps.revision();
     const pkg = deps.currentPackage();
     const many = typeof query !== 'string';
@@ -230,17 +271,32 @@ export function createSessionTextSearch(deps: {
     const cached = cache.results.get(key);
     if (cached) return cached;
     const part = deps.bodyPart();
-    const sources =
-      options.stories === 'body' || (!many && !isSearchableQuery(query))
-        ? undefined
-        : otherStories(part, pkg, deps.headerFooterBySection());
-    const result = many
-      ? collectTextMatchesForQueries(part, query, options, sources)
-      : !isSearchableQuery(query)
-        ? collectTextMatchesForQueries(part, [query], options, sources)[0]!
-        : sources
-          ? withSecondary(part, pkg, query, options, key, revision, sources)
-          : single(part, pkg, query, options, key, revision);
+    let result: DocumentSearchResult | DocumentSearchResult[];
+    if (!walk) {
+      // Notes, headers and footers need a complete walk. Their parts are
+      // found by relationship, without reading the body story.
+      if (many || !isSearchableQuery(query)) return;
+      if (
+        options.stories !== 'body' &&
+        otherStories(part, pkg, deps.headerFooterBySection(), false)
+      )
+        return;
+      const early = single(part, pkg, query, options, key, revision, false, most);
+      if (!early || early === UNCHANGED) return early;
+      result = early;
+    } else {
+      const sources =
+        options.stories === 'body' || (!many && !isSearchableQuery(query))
+          ? undefined
+          : otherStories(part, pkg, deps.headerFooterBySection());
+      result = many
+        ? collectTextMatchesForQueries(part, query, options, sources)
+        : !isSearchableQuery(query)
+          ? collectTextMatchesForQueries(part, [query], options, sources)[0]!
+          : sources
+            ? withSecondary(part, pkg, query, options, key, revision, sources)
+            : (single(part, pkg, query, options, key, revision, true) as DocumentSearchResult);
+    }
     if (Array.isArray(result)) {
       for (const item of result) protectResult(item);
       Object.freeze(result);
@@ -249,5 +305,44 @@ export function createSessionTextSearch(deps: {
       cache.results.delete(cache.results.keys().next().value!);
     cache.results.set(key, result);
     return result;
-  }) as SessionTextSearch;
+  }
+
+  const findText = ((query: string | readonly string[], options: DocumentSearchOptions = {}) =>
+    search(query, options, true)!) as SessionTextSearch;
+  withoutWalk.set(
+    findText,
+    (query, options = {}, most) => search(query, options, false, most) as EarlyAnswer
+  );
+  return findText;
+}
+
+/**
+ * Keep the early answer of `findText` on `scoped`, a wrapper of it. `wrap` gives the early
+ * answer the same entry as the wrapper, for example the field-results mode of an editor, so
+ * that both answers read the same cache key.
+ */
+export function scopeTextSearch(
+  findText: SessionTextSearch,
+  scoped: SessionTextSearch,
+  wrap: (search: EarlySearch) => EarlySearch
+): void {
+  const early = withoutWalk.get(findText);
+  if (early && scoped !== findText) withoutWalk.set(scoped, wrap(early));
+}
+
+/**
+ * The answer `findText` gives for one query, when the session can give it without a story
+ * walk: from the same revision, or from the previous answer after text edits of one body
+ * paragraph. {@link UNCHANGED} when those edits keep the match count of their paragraph:
+ * the session then reads that paragraph only and keeps its state. Otherwise undefined, and
+ * the session stays as it was. Undefined also for a `findText` this module did not create.
+ * Undefined, before any match is built, when the new answer has more than `most` matches.
+ */
+export function findTextWithoutWalk(
+  findText: SessionTextSearch,
+  query: string,
+  options?: DocumentSearchOptions,
+  most?: number
+): EarlyAnswer {
+  return withoutWalk.get(findText)?.(query, options, most);
 }

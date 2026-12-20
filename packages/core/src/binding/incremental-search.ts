@@ -11,6 +11,7 @@ import { collectStoryParagraphs } from '../store/package/story-blocks.ts';
 import { keepsBodyOrder, unchangedPrefix, type BodyOrder } from './body-search-order.ts';
 import {
   paragraphHasMoreMatches,
+  paragraphOccurrences,
   scanSearchParagraph,
   searchLimit,
   searchScanOptions,
@@ -18,6 +19,7 @@ import {
   type DocumentSearchOptions,
   type DocumentSearchResult,
 } from './document-search.ts';
+import type { ProjectedTextOccurrences } from '../store/store/text-projection.ts';
 
 type Body = Exclude<OoxmlNode, { kind: 'textValue' }>;
 export interface BodySearch extends BodyOrder {
@@ -34,7 +36,9 @@ export function updateBodySearch(
   revision: number,
   body: Body,
   query: string,
-  options: DocumentSearchOptions
+  options: DocumentSearchOptions,
+  // The `countEditedParagraph` read of the edited paragraph, so that it is read once.
+  known?: ProjectedTextOccurrences
 ): DocumentSearchResult | undefined {
   if (!keepsBodyOrder(before, change, revision, body)) return;
   // Matches outside the body have a separate paragraph order.
@@ -66,14 +70,14 @@ export function updateBodySearch(
   const queries = [query];
   const open = [0];
   const results = [result];
-  const scan = (node: OoxmlParagraphNode, index: number) =>
-    scanSearchParagraph(node, index, undefined, queries, open, results, flags, limit);
+  const scan = (node: OoxmlParagraphNode, index: number, read?: ProjectedTextOccurrences) =>
+    scanSearchParagraph(node, index, undefined, queries, open, results, flags, limit, read);
   for (const match of old.matches) {
     if (match.paragraphIndex >= Math.min(at, resume)) break;
     result.matches.push(match);
   }
   if (at < resume) {
-    if (scan(changed, at)) return result;
+    if (scan(changed, at, known)) return result;
     for (const match of old.matches) {
       if (match.paragraphIndex <= at) continue;
       if (match.paragraphIndex >= resume) break;
@@ -101,6 +105,85 @@ export function updateBodySearch(
     }
   }
   return result;
+}
+
+/** The one read of an edited paragraph that an early refresh makes. */
+export interface EditedParagraphCount {
+  /** The edit keeps the match count of its paragraph. */
+  readonly unchanged: boolean;
+  /** The occurrences read, for `updateBodySearch` as `known`. */
+  readonly found: ProjectedTextOccurrences;
+  /** The least number of matches in the updated answer. */
+  readonly size: number;
+}
+
+/**
+ * Count the matches in the w:p (CT_P, §17.3.1.22) that `change` edited. `unchanged` when
+ * the count stays, so every match of the last answer stays in the same paragraph. The
+ * check reads the edited paragraph alone, once, up to the budget that `updateBodySearch`
+ * gives it, so the update can take this read. Undefined when the edit is not one body
+ * paragraph that the update can take. In a capped answer the last paragraph and the
+ * paragraphs after it can hide matches, so an edit there is undefined too.
+ */
+export function countEditedParagraph(
+  before: BodySearch,
+  change: TreeModelChange,
+  revision: number,
+  body: Body,
+  query: string,
+  options: DocumentSearchOptions
+): EditedParagraphCount | undefined {
+  if (!keepsBodyOrder(before, change, revision, body)) return;
+  const id = change.dirty[0]!;
+  const at = before.slots.get(id);
+  const changed = at === undefined ? undefined : body.children[at];
+  if (
+    changed?.kind !== 'paragraph' ||
+    changed.id !== id ||
+    paragraphContentFlags(changed) & (DRAWING | NESTED_PARAGRAPH)
+  )
+    return;
+  const old = before.result;
+  const last = old.matches.at(-1);
+  if (old.truncated && (!last || at! >= last.paragraphIndex)) return;
+  // Matches outside the body have a separate paragraph order.
+  if (hasScopedMatch(old)) return;
+  // The matches are in paragraph order, and a direct w:body child has its
+  // index as its paragraph ordinal.
+  const first = firstAfter(old.matches, at! - 1);
+  const count = firstAfter(old.matches, at!) - first;
+  // `updateBodySearch` scans this paragraph with the budget that the matches before it leave.
+  const limit = searchLimit(options);
+  const budget = Math.max(count + 1, limit - first);
+  const found = paragraphOccurrences(changed, query, budget, searchScanOptions(options));
+  return {
+    unchanged: !found.truncated && found.matches.length === count,
+    found,
+    size: Math.min(limit, old.matches.length - count + found.matches.length),
+  };
+}
+
+const scoped = new WeakMap<DocumentSearchResult, boolean>();
+
+function hasScopedMatch(result: DocumentSearchResult): boolean {
+  let value = scoped.get(result);
+  if (value === undefined) {
+    value = result.matches.some((match) => match.scope);
+    scoped.set(result, value);
+  }
+  return value;
+}
+
+/** The index of the first match after paragraph ordinal `index`. */
+function firstAfter(matches: readonly DocumentSearchMatch[], index: number): number {
+  let low = 0;
+  let high = matches.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (matches[middle]!.paragraphIndex <= index) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
 // A capped answer holds matches up to its last paragraph and evidence of one
