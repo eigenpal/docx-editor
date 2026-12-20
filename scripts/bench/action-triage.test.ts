@@ -148,7 +148,12 @@ test('measurement failures preserve caller and route evidence and report no work
 test('compare like work separately from the current findings and flag missing measurements', () => {
   const before = { ...complete.work, rows: [{ ...row, peak: 2 }] };
   const work = { ...before, rows: [{ ...row, peak: 3 }] };
-  expect(compareWork(before, before)).toEqual({ changes: [], unavailable: [], removed: [] });
+  expect(compareWork(before, before)).toEqual({
+    changes: [],
+    targets: [],
+    unavailable: [],
+    removed: [],
+  });
   const comparison = compareWork(work, before);
   const review = triageReport('a', true, [duplicate], [], { ...complete, work, comparison });
   expect(review.status).toBe('failed');
@@ -169,6 +174,7 @@ test('compare like work separately from the current findings and flag missing me
   const id = { action, size, phase, read, counter };
   expect(mismatch).toEqual({
     changes: [],
+    targets: [],
     unavailable: [{ ...id, runs: row.runs }],
     removed: [{ ...id, runs: 32 }],
   });
@@ -179,6 +185,19 @@ test('compare like work separately from the current findings and flag missing me
     expect(() => compareWork(work, { ...before, [key]: 'other' })).toThrow(
       'same generated fixture'
     );
+});
+
+test('raising a target cannot hide a larger peak', () => {
+  const before = { ...complete.work, rows: [{ ...row, peak: 2, limit: 1 }] };
+  const work = { ...before, rows: [{ ...row, peak: 3, limit: 3 }] };
+  const comparison = compareWork(work, before);
+  const review = triageReport('a', true, [], [], { ...complete, work, comparison });
+  expect(review.status).toBe('failed');
+  expect(review.reasons).toEqual([{ kind: 'changedTarget', scope: 'changed', count: 1 }]);
+  expect(review.work?.comparison?.targets).toEqual([
+    { row: work.rows[0], previousLimit: 1, previousPeak: 2 },
+  ]);
+  expect(review.work?.overBudget).toEqual([]);
 });
 
 test('invalid triage arguments give one JSON failure with the usage and no argument values', () => {

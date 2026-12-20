@@ -88,43 +88,46 @@ function comparable(head, base) {
 }
 
 // Only the measurement identity is needed to reproduce a missing case.
-export function unmatchedMeasurements(report, other) {
-  const present = new Set(other.rows.map(key));
-  return report.rows
-    .filter((row) => !present.has(key(row)))
-    .map(({ action, size, runs, phase, read, counter }) => ({
-      action,
-      size,
-      runs,
-      phase,
-      read,
-      counter,
-    }));
+function identify({ action, size, runs, phase, read, counter }) {
+  return { action, size, runs, phase, read, counter };
 }
 
-export function workChanges(head, base) {
+export function compareMeasurements(head, base) {
   const previous = new Map(comparable(head, base) ? base.rows.map((row) => [key(row), row]) : []);
   const changes = [];
-  let unavailable = 0;
+  const targets = [];
+  const unavailable = [];
   for (const row of head.rows) {
-    const before = previous.get(key(row));
+    const id = key(row);
+    const before = previous.get(id);
     if (!before) {
-      unavailable++;
+      unavailable.push(identify(row));
       continue;
     }
+    previous.delete(id);
+    // Raising a target must not hide a change in the measured work.
+    if (before.limit !== row.limit)
+      targets.push({ row, previousLimit: before.limit, previousPeak: before.peak });
     if (row.peak > row.limit && (before.peak <= before.limit || row.peak > before.peak))
       changes.push({ row, previous: before.peak });
   }
-  return { changes, unavailable };
+  return { changes, targets, unavailable, removed: [...previous.values()].map(identify) };
+}
+
+export function workChanges(head, base) {
+  const { changes, unavailable } = compareMeasurements(head, base);
+  return { changes, unavailable: unavailable.length };
 }
 
 export function renderWork(head, base) {
   if (!head) return [];
-  const { changes, unavailable } = workChanges(head, base);
+  const { changes, unavailable, removed: missing } = compareMeasurements(head, base);
   const lines = ['### Editor reads', ''];
-  if (unavailable)
-    lines.push(`Baseline unavailable for ${unavailable} of ${head.rows.length} measurements.`, '');
-  const missing = comparable(head, base) ? unmatchedMeasurements(base, head) : [];
+  if (unavailable.length)
+    lines.push(
+      `Baseline unavailable for ${unavailable.length} of ${head.rows.length} measurements.`,
+      ''
+    );
   const removed = missing.length;
   if (removed) {
     lines.push(
@@ -138,7 +141,7 @@ export function renderWork(head, base) {
     if (removed > 5) lines.push(`Check the baseline for ${removed - 5} more missing measurements.`);
     lines.push('');
   }
-  if (!removed && changes.length === 0 && unavailable < head.rows.length)
+  if (!removed && changes.length === 0 && unavailable.length < head.rows.length)
     lines.push('No new or increased warnings in comparable cases.', '');
   for (const { row, previous } of changes.slice(0, 5)) {
     const runs = row.runs === 1 ? '1 run' : `${row.runs} runs`;
@@ -153,7 +156,7 @@ export function renderWork(head, base) {
   if (changes.length > 5)
     lines.push(`See the benchmark artifact for ${changes.length - 5} more warnings.`);
   if (changes.length) lines.push('');
-  if (changes.length || unavailable || removed)
+  if (changes.length || unavailable.length || removed)
     lines.push('Reproduce with `bun run bench:actions --work`.', '');
   return lines;
 }

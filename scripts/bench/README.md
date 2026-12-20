@@ -29,7 +29,14 @@ Add `--strict` to fail on all review items, including existing findings. A clean
 - `work.overBudget` lists measurements above advisory targets. Compare `peak` with `limit`. Unavailable sections are `null`.
 - `routes` includes existing gaps. An unverified route can have other tests. Use `bun run bench:actions --coverage --browser --list` to inspect routes.
 
-To identify added or increased warnings, run `bun run bench:actions --work > local/before.json` before editing. Then run `bun run bench:actions --triage --compare-work local/before.json`. Use the same generated fixture and Bun version. `work.comparison.changes` shows the previous peak and the new measurement. A lower target can cause a warning with the same peak. Check `work.comparison.unavailable` for measurements without a baseline. Check `work.comparison.removed` for measurements that appeared only in the baseline. Removing a measured case fails the check. Without a report, `work.comparison` is `null`. The `--base` revision selects code for coverage checks only.
+To compare work before and after an edit, use the same generated fixture and Bun version.
+
+1. Before editing, run `bun run bench:actions --work > local/before.json`. Create `local/` first if necessary.
+2. Run `bun run bench:actions --triage --compare-work local/before.json` after editing.
+3. Check `work.comparison.changes` for new or increased warnings. Check `work.comparison.targets` for changes to a target, even if the new peak meets it.
+4. Check `work.comparison.unavailable` for measurements without a baseline. Each entry in `work.comparison.removed` fails the check. Restore a missing measurement. For an intentional rename, retain the original measurement key while you compare the results.
+
+With a compatible baseline, no `changed` reason means no new warnings, target changes, or unverified changed consumers. The comparison covers the rows from `--work`. Check `observations` separately for duplicate builds in other actions. Without a baseline, `work.comparison` is `null`. The `--base` revision selects code for coverage checks only.
 
 The local report sets `browser.measured` to `false`. Run `bun run bench:edit:browser` for typing. Use `bun run bench:lifecycle:browser` to measure opening and saving.
 

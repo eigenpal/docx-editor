@@ -2,12 +2,7 @@
 // document identity, input strings, absolute source paths, or raw stacks.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  unmatchedMeasurements,
-  validMeasurement,
-  workChanges,
-  type readWork,
-} from './action-report-comment.mjs';
+import { compareMeasurements, validMeasurement, type readWork } from './action-report-comment.mjs';
 import type { workReport } from './action-report.ts';
 
 interface Observation {
@@ -130,11 +125,7 @@ export function compareWork(
     before.runtime !== head.runtime
   )
     throw new Error('Use the same generated fixture and Bun version for both work reports.');
-  return {
-    changes: workChanges(head, before).changes,
-    unavailable: unmatchedMeasurements(head, before),
-    removed: unmatchedMeasurements(before, head),
-  };
+  return compareMeasurements(head, before);
 }
 
 export function triageReport(
@@ -159,6 +150,7 @@ export function triageReport(
       count: observations.filter((entry) => entry.kind === 'duplicate').length,
     },
     { kind: 'aboveTarget', scope: 'measured', count: overBudget?.length ?? 0 },
+    { kind: 'changedTarget', scope: 'changed', count: comparison?.targets.length ?? 0 },
     { kind: 'newOrIncreasedWarning', scope: 'changed', count: comparison?.changes.length ?? 0 },
     {
       kind: 'unavailableBaseline',
