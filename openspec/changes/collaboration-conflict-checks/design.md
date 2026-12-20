@@ -22,10 +22,10 @@ Use these performance checks as examples. Each link identifies the revision that
 
 | Performance check | Required collaboration evidence |
 | --- | --- |
-| [Indirect callers](https://github.com/eigenpal/docx-editor/pull/2971/commits/e5c6508aa0a127a99d04f7f62f41a19fee526260) and [actual execution](https://github.com/eigenpal/docx-editor/pull/2974/commits/52c8e8e0e865580ce8a98bd980022518477b4751) | Identify the initiating command and actor. Verify the store operation and the shared write separately. |
+| [Indirect callers](https://github.com/eigenpal/docx-editor/pull/2971/commits/6b2cf9eded375393b18fd843597575df53b3e09d) and [actual execution](https://github.com/eigenpal/docx-editor/pull/2974/commits/52c8e8e0e865580ce8a98bd980022518477b4751) | Identify the initiating command and actor. Verify the store operation and the shared write separately. |
 | [Missing measurements](https://github.com/eigenpal/docx-editor/pull/2963/commits/1521c7b5c876216a1dbb5d386be90d5da885198d) | Fix the reader list and checkpoints before execution. Distinguish an incomplete observation from a successful read of an empty paragraph. |
-| [The next input](https://github.com/eigenpal/docx-editor/pull/2938/commits/966f34b5b5b496274502efd2bac593ad84c191ea) | After undo and redo, type on both sides. A matching screenshot cannot prove the next edit reaches the correct paragraph. |
-| [Grouped results](https://github.com/eigenpal/docx-editor/pull/2996/commits/62b44ab5d3b418e0683e9b292a18f543ad0110e9) | Report the first difference by requirement, actor order, delivery, reader, and checkpoint. Keep the underlying result and a replay command. |
+| [The next input](https://github.com/eigenpal/docx-editor/pull/2938/commits/06bc76037c731b39a2b7d2be9e75f7eb0f05c1f0) | After undo and redo, type on both sides. A matching screenshot cannot prove the next edit reaches the correct paragraph. |
+| [Grouped results](https://github.com/eigenpal/docx-editor/pull/2996/commits/4e80403a4739a4d7fcd9bc05b6f44cc876b24fcc) | Report the first difference by requirement, actor order, delivery, reader, and checkpoint. Keep the underlying result and a replay command. |
 
 The pilot maps each fixed command sequence to its primary PB requirement. Use `affected.mjs --json` to find the cases under `rule.coverage`. A case can also check another rule. For example, PB-23 uses the PB-01 cases for compatibility. Keep the issue reference on a recorded failure separate from the rule that defines the expected result.
 

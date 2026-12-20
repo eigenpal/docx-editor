@@ -22,12 +22,12 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 
 #### Scenario: PB-03 The author splits before an update arrives
 
-- **GIVEN** Alice types 12 after A in `[A][][D]` and x in the empty paragraph
+- **GIVEN** Alice types 12 after A in `[A][][DE]` and x in the empty paragraph
 - **WHEN** Bob joins the first two paragraphs, receives only 12, and splits between 1 and 2
-- **THEN** receiving x produces `[A1][2x][D]`
-- **AND** a later 3 following the original 2 produces `[A1][23x][D]`
-- **AND** starting with `[A][][DE]` keeps DE separate unless Bob also joins it before splitting
-- **AND** joining DE gives `[A1][2xDE]` or `[A1][23xDE]`
+- **THEN** receiving x produces `[A1][2x][DE]`
+- **AND** a later 3 following the original 2 produces `[A1][23x][DE]`
+- **AND** if Bob joins DE before receiving 12, the result is `[A1][2xDE]` or `[A1][23xDE]`
+- **AND** a shorter final paragraph `[D]` gives the same results without E
 - **AND** with an empty first paragraph, the first result paragraph is `[1]`. The other paragraphs stay the same
 
 #### Scenario: PB-04 Equal text loses its neighbor
@@ -259,19 +259,27 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **AND** receiving either x or y first and splitting after 1 gives `[A1][2xy][D]`
 - **AND** inserting ! just before 2 before the same split gives `[A1][!2xy][D]`
 
-#### Scenario: PB-31 A later join cannot cut a continuation
+#### Scenario: PB-31 A later join or split preserves the original typing order
 
 - **GIVEN** Alice types X and then Y in the first empty paragraph of `[A][][][D]` and Z in the second
 - **WHEN** Bob joins the first paragraph break, receives only X, and removes the second break
 - **THEN** delivery and redo produce `[AXYZ][D]` and undo gives `[AXY][Z][D]`
-- **AND** if a paragraph with delayed U precedes XY, either join order gives `[AUXYZ][D]`. Undo gives `[AUXY][Z][D]`
-- **AND** for `[A12xy][DE]`, Bob splits between x and y. A delayed 3 after 2 gives `[A123x][y][DE]`
-- **AND** joining DE instead of splitting gives `[A123xyDE]` when 3 arrives
-- **AND** joining the result of `[P][A][][DE]` into P after receiving only 12 gives `[PA123x][DE]` after delivery
-- **AND** if Bob also joined DE before receiving 12, the result is `[PA123xDE]`
-- **AND** undo restores P as a separate paragraph and keeps the remaining text in order
-- **AND** joining again after receiving only 12 in `[A][][][DE]` keeps delayed 3, x, and y in `[A123xy][DE]`
-- **AND** joining DE gives `[A123xyDE]`. Omit A for an empty start or 3 if Alice never typed it
+- **AND** in `[A][][][][D]`, Alice types XY and Z in the last two empty paragraphs and U in the first
+- **AND** Bob removes the first two breaks in either order before receiving X. He then removes the break before Z
+- **AND** delivery gives `[AUXYZ][D]`. Undo gives `[AUXY][Z][D]`. Both examples also apply without A
+
+For the numeric cases, Alice types 12 after A and later types 3 after 2. Bob joins the paragraph after A into A before he receives 12. Each row starts a separate room. Redo restores the result after delivery.
+
+| Case and starting paragraphs | What Bob sees and does | After delivery | After undo |
+| --- | --- | --- | --- |
+| Continue left in `[A][][DE]`. Alice types xy in the empty paragraph before typing 3. | He sees `[A12xy][DE]` and splits between x and y. | `[A123x][y][DE]` | `[A123xy][DE]` |
+| Continue left with the same edits. | He sees `[A12xy][DE]` and joins DE. | `[A123xyDE]` | `[A123xy][DE]` |
+| Move in `[P][A][][DE]`. Alice types x in the empty paragraph. | He sees `[P][A12][DE]` and joins into P. | `[PA123x][DE]` | `[P][A123x][DE]` |
+| Move with the same edits. | He also joins DE before receiving 12, then joins into P. | `[PA123xDE]` | `[P][A123xDE]` |
+| Join again in `[A][][][DE]`. Alice types x and y in successive empty paragraphs. | He sees `[A12][][DE]` and joins the empty paragraph. | `[A123xy][DE]` | `[A123x][y][DE]` |
+| Join again with the same edits. | He also joins DE after the empty paragraph. | `[A123xyDE]` | `[A123xy][DE]` |
+
+For each Move and Join again row, also start with an empty paragraph in place of A. Remove A from all views. With either start, also omit 3 from all views when Alice never types it.
 
 #### Scenario: PB-32 Concurrent ties cannot cross a boundary
 
