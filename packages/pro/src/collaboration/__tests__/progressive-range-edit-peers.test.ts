@@ -273,3 +273,40 @@ test('repeated Suggesting keystrokes past the opening prefix converge with a pee
     release();
   }
 }, 60_000);
+
+// Motion can need the rest of the layout even while a later font is pending.
+test('a concurrent edit preserves the character selected after two Left keys during opening', async () => {
+  const { alice, bob, converged, release, peers } = await openPair();
+  try {
+    const surface = alice.surface!;
+    const id = surface.session.paragraphIds()[FROM]!;
+    const caret = { paragraphId: id, offset: 6 };
+    const start = { paragraphId: id, offset: 0 };
+    const row = () => surface.session.bodyText().split('\n')[FROM];
+    surface.setSelection({ anchor: caret, head: caret });
+    expect(documentOrder(surface.layout())).not.toContain(id);
+    expect(progressiveOpenPending(surface)).toBe(true);
+    peers.pause();
+    surface.navigate('left');
+    surface.navigate('left');
+    expect(surface.state().selection.head).toEqual({ paragraphId: id, offset: 4 });
+    surface.deleteBackward();
+    expect(row()).toBe(`Pargraph ${FROM}${SENTENCES}`);
+    bob.surface!.setSelection({ anchor: start, head: start });
+    bob.surface!.type('Bob ');
+    peers.resume();
+    converged();
+    expect(row()).toBe(`Bob Pargraph ${FROM}${SENTENCES}`);
+    // A public selection read first carries the caret over the peer's insertion.
+    expect(alice.getSelectionRange()).not.toBeNull();
+    expect(surface.state().selection.head).toEqual({ paragraphId: id, offset: 7 });
+    expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+    converged();
+    expect(row()).toBe(`Bob Paragraph ${FROM}${SENTENCES}`);
+    expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+    converged();
+    expect(row()).toBe(`Bob Pargraph ${FROM}${SENTENCES}`);
+  } finally {
+    release();
+  }
+}, 60_000);

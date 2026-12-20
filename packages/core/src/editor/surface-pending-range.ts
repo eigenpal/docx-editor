@@ -13,6 +13,7 @@ import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
+import { RIGHT_TO_LEFT_LETTER } from '../layout/rtl-letter.ts';
 import { indexPositions } from '../layout/document-order.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from '../layout/revision-projection.ts';
 
@@ -66,20 +67,30 @@ const PLAIN_RUN_PROPERTIES = new Set([
  */
 const CARET_RUN_PROPERTIES = new Set([...PLAIN_RUN_PROPERTIES, 'caps', 'smallCaps']);
 
-type TextUse = 'range' | 'caret';
-const runProperties = { range: PLAIN_RUN_PROPERTIES, caret: CARET_RUN_PROPERTIES };
+type TextUse = 'range' | 'caret' | 'collapse';
+const runProperties = {
+  range: PLAIN_RUN_PROPERTIES,
+  caret: CARET_RUN_PROPERTIES,
+  collapse: PLAIN_RUN_PROPERTIES,
+};
 
 // A w:styles part (CT_Styles, ECMA-376 Part 1 §17.7.4.18) can hide text or add list
-// markers. Read it once for both uses. Capitals can change range text alone.
+// markers. Read it once for text and motion. Capitals can change range text alone.
 const stylesChecked = new WeakMap<object, Record<TextUse, boolean>>();
 function plainStyles(styles: OoxmlPart | undefined, use: TextUse): boolean {
   if (!styles) return true;
   const known = stylesChecked.get(styles.root);
   if (known) return known[use];
-  const plain = { range: true, caret: true };
+  const plain = { range: true, caret: true, collapse: true };
   function inspect(node: OoxmlNode): void {
     if (node.kind === 'textValue') return;
     switch (node.localName) {
+      // w:bidi (§17.3.1.6) and w:rtl (§17.3.2.30) use CT_OnOff. They can
+      // reverse the visual selection edges without changing text offsets.
+      case 'bidi':
+      case 'rtl':
+        plain.collapse = false;
+        break;
       case 'caps':
       case 'smallCaps':
         plain.range = false;
@@ -101,6 +112,7 @@ function plainStyles(styles: OoxmlPart | undefined, use: TextUse): boolean {
     }
   }
   inspect(styles.root);
+  plain.collapse &&= plain.range;
   stylesChecked.set(styles.root, plain);
   return plain[use];
 }
@@ -156,6 +168,15 @@ function plainRun(run: OoxmlNode, use: TextUse, text: string): boolean {
   for (const item of run.children) {
     if (item.kind === 'runProperties') {
       if (!plainProperties(item, runProperties[use])) return false;
+    } else if (
+      use === 'collapse' &&
+      item.kind === 'drawing' &&
+      item.children.some((child) => child.kind === 'inlineDrawing')
+    ) {
+      // After a picture insert, Left or Right collapses the selected w:drawing
+      // (CT_Drawing, §17.3.3.9). Its wp:inline (CT_Inline, §20.4.2.8) takes one
+      // position in the surrounding text. Range edits still need its layout.
+      continue;
     } else if (item.kind === 'hardBreak' && use === 'caret') {
       // A w:br (CT_Br, ECMA-376 Part 1 §17.3.3.1) takes one caret offset, including a
       // leading column or page break. A range still needs its placement in the layout.
@@ -301,3 +322,24 @@ export function insideDeletion(caret: PendingCaretText, offset: number): boolean
 }
 
 const NO_RANGES: PendingCaretText['deleted'] = Object.freeze([]);
+
+/**
+ * A collapsed selection in one plain w:p (CT_P, §17.3.1.22) needs only its
+ * logical endpoints if every run reads left to right. Use the same letter
+ * test as layout. Leave bidi controls and supplementary RTL scripts to layout.
+ */
+export function pendingLeftToRight(
+  part: OoxmlPart,
+  styles: OoxmlPart | undefined,
+  paragraphId: string
+): boolean {
+  const paragraph = findNode(part, paragraphId);
+  if (paragraph?.kind !== 'paragraph' || parentNodeOf(part, paragraphId)?.kind !== 'body')
+    return false;
+  if (!plainStyles(styles, 'collapse') || !plainParagraph(paragraph, 'collapse')) return false;
+  const text = paragraphModelTextOf(paragraph);
+  return (
+    !RIGHT_TO_LEFT_LETTER.test(text) &&
+    !/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u.test(text)
+  );
+}

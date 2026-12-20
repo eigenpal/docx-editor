@@ -92,3 +92,11 @@ An edit that reaches beyond the visible pages SHALL give the same document and c
 - **AND** repeated edits in Suggesting mode respect the displayed revisions
 - **AND** repeated reads reuse the same paragraph text only while the document and revision visibility permit it
 - **AND** the editor resolves the layout before using uncertain character or word boundaries
+
+#### Scenario: Move a caret before its page appears
+
+- **WHEN** a caret or selection endpoint falls outside the pages that the editor has finished
+- **AND** the user moves or extends that selection with the keyboard
+- **THEN** the next edit, Undo, and Redo use the same positions as after opening
+- **AND** Left and Right can collapse a selection within one plain left-to-right paragraph without finishing the document
+- **AND** the editor resolves uncertain visual positions through layout
