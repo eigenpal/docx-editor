@@ -902,15 +902,13 @@ export function mountPaginatedSurface(
 
   const hfOutsideBox = () => storyOutsideTextbox(textboxEditing, hfScope);
   const paragraphOrder = () => scopedDocumentOrder(editingLayout(), hfOutsideBox(), noteScopeId());
+  const bodyStory = () => storyScope().kind === 'body' && !textboxEditing?.active();
   const bodySelection = createBodySelection({
     session,
     owner: pagesLayer,
     shared: !!collaborationSession,
-    directBody: () =>
-      !refreshWriteBlocked(container) &&
-      editingMode === 'edit' &&
-      storyScope().kind === 'body' &&
-      !textboxEditing?.active(),
+    directBody: () => !refreshWriteBlocked(container) && editingMode === 'edit' && bodyStory(),
+    bodyStory,
     layout: editingLayout,
     selection: () => selection,
     order: paragraphOrder,
@@ -918,6 +916,7 @@ export function mountPaginatedSurface(
     flush: flushPendingInputAndLayout,
     limit: () => openingBlockLimit,
     complete: () => completeProgressiveOpen(surface),
+    revisionView,
     snapshot: () => {
       if (deferredLayout.pending()) return null;
       finishOpeningPass('replace');
@@ -3278,8 +3277,9 @@ export function mountPaginatedSurface(
   const wordDeletion = createSurfaceWordDeletion({
     pending: formatBatch.follow,
     selection: () => selection,
+    settle: bodySelection.settleDeletedWords,
     layout: editingLayout,
-    textOf: (paragraphId) => textOf(paragraphId),
+    textOf: (paragraphId) => caretTextOf(paragraphId),
     fieldBoundary: () => textFormInteraction?.wordDeletionBoundary,
     promptIsSelected: () => promptIsSelected(),
     deleteSelection: () => surface.deleteSelection(),
@@ -3305,7 +3305,7 @@ export function mountPaginatedSurface(
   }
 
   const characterDeletion = createSurfaceCharacterDeletion({
-    textOf: (id) => textOf(id),
+    textOf: (id) => caretTextOf(id),
     partOf: (id) => partOfNodeId(session, id) ?? session.part(),
     applyOps: (ops, caret) => applyOps(ops, selectionMark(), caret && caretMark(caret)),
     tracking: () => trackedAuthorOrNone() !== undefined,
@@ -4210,7 +4210,7 @@ export function mountPaginatedSurface(
     selectionMark,
     orderedRange: modelRange,
     orderedStart,
-    textOf,
+    textOf: layoutTextOf,
     atomicControlDeletion,
     selectionOverPrompts,
     promptIsSelected,
@@ -4249,6 +4249,10 @@ export function mountPaginatedSurface(
     atParagraphEnd: (paragraphId, offset) => nextStyle.atParagraphEnd(paragraphId, offset),
     revisionView,
   });
+  // A w:p past the opening prefix reads its model text when it can (`unplacedText`). Only a
+  // caret deletion lays out the body for one that needs the layout.
+  const textOf = (id: string) => bodySelection.unplacedText(id) ?? layoutTextOf(id);
+  const caretTextOf = (id: string) => bodySelection.unplacedText(id, true) ?? layoutTextOf(id);
 
   const fieldUpdates = createFieldUpdates({
     session,
@@ -4605,6 +4609,7 @@ export function mountPaginatedSurface(
       const armed = armedAtCaret() ?? undefined;
       const position = hiddenMarks.shown(selection.head);
       if (position.offset === 0 && !characterDeletion.atValueEdge(position, 'backward')) {
+        bodySelection.settleCaretEdge(position.paragraphId); // The join reads both w:p.
         // Backspace at the start of a paragraph pulls it into the previous one. Refusing
         // here made the key look broken: a caret at the paragraph start is where a user
         // presses Backspace precisely because they want the paragraphs merged.
@@ -4783,14 +4788,14 @@ export function mountPaginatedSurface(
       // the caret the deletion leaves.
       const armed = armedAtCaret() ?? undefined;
       const position = hiddenMarks.shown(selection.head);
-      const text = textOf(position.paragraphId);
+      const text = caretTextOf(position.paragraphId);
       if (position.offset < text.length || characterDeletion.atValueEdge(position, 'forward')) {
         deleteCharacter(position, 'forward', armed);
         return;
       }
       // At the end of a paragraph, Delete pulls the NEXT one up — the mirror of Backspace at
       // offset zero, and the reason a document can be flattened without reaching for a mouse.
-      if (paragraphOrder().at(-1) === position.paragraphId) completeProgressiveOpen(surface); // Its successor needs the rest of a large open laid out.
+      bodySelection.settleCaretEdge(position.paragraphId); // Its successor needs the layout.
       const order = withinOpenNote(editingLayout(), noteScopeId(), paragraphOrder()); // Not past it.
       const next = order[order.indexOf(position.paragraphId) + 1];
       if (!next) return;
