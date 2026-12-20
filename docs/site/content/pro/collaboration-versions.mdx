@@ -149,7 +149,7 @@ export function loadRoom(live: Y.Doc, snapshot: Uint8Array): void {
     prepareCollaborationServerDocument(candidate);
     Y.applyUpdate(candidate, snapshot);
     assertCollaborationFormatCompatibility(readCollaborationFormatVersion(candidate));
-    readCollaborationDocument(candidate); // Validates that a complete DOCX exports.
+    readCollaborationDocument(candidate); // Checks only the applied content.
     Y.applyUpdate(live, snapshot);
   } finally {
     candidate.destroy();
@@ -199,6 +199,7 @@ The server upgrades a room only when all of these are true:
 | Storage holds an export of the room. | `no-export` |
 | The export's digest equals the SHA-256 of the stored state. | `stale-export` |
 | The state is not larger than `maxUpgradeStateBytes`. | `too-large` |
+| Yjs has applied all received updates. | `error` with `remote-apply-failed` |
 | The new room equals the export in every XML part, media file, and link target. | `check-failed` |
 | The state and the export can be read. | `error`, with a code |
 
@@ -214,7 +215,7 @@ Check storage errors separately. For format `1.6.6.2`, a failed `backUp` emits `
 - **Keep one server process for each room.** Two servers that load one earlier-format room at the same time each create a room, and the later store replaces the other.
 - **Large rooms block the server.** An upgrade runs on the server's thread: on a laptop, 0.5 seconds for a 75 KB document and 7 seconds for a 521-page document. The default limit is 64 MiB of state. To keep long upgrades off the server, lower `maxUpgradeStateBytes` and migrate larger rooms in a job. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
 - **The check compares the new room with the export.** It cannot read the earlier state. Store each export with the digest that arrives with it, so that an export of another state is never used.
-- **Pending edits do not transfer.** Ask users with offline edits to reconnect before the deployment, as [Help users recover](#help-users-recover) describes.
+- **Pending edits do not transfer.** Ask users with offline edits to reconnect before the deployment, as [Help users recover](#help-users-recover) describes. The server refuses to upgrade a room that waits for their updates, with `code: remote-apply-failed`.
 
 ### Export existing rooms once
 
@@ -224,6 +225,7 @@ Rooms that you stored before you added the extension have no export. Give each o
 import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import {
+  prepareCollaborationServerDocument,
   readCollaborationDocument,
   type CollaborationRoomStorage,
 } from '@docx-editor.dev/pro/collaboration';
@@ -232,21 +234,30 @@ export async function exportRoomOnce(storage: CollaborationRoomStorage, roomName
   const stored = await storage.load(roomName);
   if (!stored) return 'no-room';
   const stateDigest = createHash('sha256').update(stored.state).digest('hex');
-  if (stored.export?.stateDigest === stateDigest) return 'current';
   const room = new Y.Doc();
   try {
+    prepareCollaborationServerDocument(room);
     Y.applyUpdate(room, stored.state);
+    // A matching digest does not prove a complete export. Check for waiting updates first.
+    if (room.store.pendingStructs !== null || room.store.pendingDs !== null) return 'waits';
+    if (stored.export?.stateDigest === stateDigest) return 'current';
     // Throws `CollaborationSchemaError` for a room that forms no document.
     const docx = readCollaborationDocument(room);
-    await storage.save(roomName, { state: stored.state, export: { docx, stateDigest } });
-    return 'exported';
+    const saved = await storage.save(
+      roomName,
+      { state: stored.state, export: { docx, stateDigest } },
+      { replaces: stateDigest }
+    );
+    return saved === false ? 'changed' : 'exported';
   } finally {
     room.destroy();
   }
 }
 ```
 
-The server also does this when it loads a room of its own format: a missing or stale export is replaced. The job is for rooms that nobody opens before the format changes.
+Run this job for closed rooms before a format change. Stop other writers unless your adapter enforces ownership and conditional saves. If the result is `changed`, reload the saved room and check it again. A same-format load also replaces missing or stale exports of complete rooms.
+
+The result `waits` means that the room waits for missing updates. Its export would lack edits. See [Rooms that wait for updates](/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates).
 
 ### Read the release table as data
 
@@ -453,7 +464,7 @@ The new build provides two byte-in, byte-out functions in `@docx-editor.dev/pro/
 | Function | Result |
 | --- | --- |
 | `collaborationMigrationNeed(state)` | `current`, `earlier-format`, or `later-format`. Only `earlier-format` needs migration. Never open or replace a `later-format` room with this build. |
-| `migrateCollaborationRoom({ state, exported, documentId? })` | Seeds a current-format room from the export and checks every XML part, media file, and link target. The check ignores namespace declarations, relationship parts, and renumbered paragraph and `w:id` values. References must keep their targets, and revision IDs must stay unique. Returns `{ ok: true, state, report }`, or `ok: false` with `reason` `check-failed` (plus `report`), `current`, or `later-format`. Omit `documentId` to keep the earlier ID. |
+| `migrateCollaborationRoom({ state, exported, documentId? })` | Seeds a current-format room from the export and checks every XML part, media file, and link target. The check ignores namespace declarations, relationship parts, and renumbered paragraph and `w:id` values. References must keep their targets, and revision IDs must stay unique. Returns `{ ok: true, state, report }`, or `ok: false` with `reason` `check-failed` (plus `report`), `current`, or `later-format`. Omit `documentId` to keep the earlier ID. Throws `CollaborationSchemaError` with `remote-apply-failed` when the earlier room awaits missing updates. [Restore those updates](/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates) before you retry. |
 
 Old replicas can still hold a migrated room's ID. The new servers must call `prepareCollaborationServerDocument` before state loads, as in [Prepare the room document on a server](/docs/2.x/pro/collaboration#prepare-the-room-document-on-a-server). They must also call `checkCollaborationRoomGeneration` in `beforeHandleMessage`, as in [Compact rooms on a server](/docs/2.x/pro/collaboration#compact-rooms-on-a-server). New-build clients then rejoin after `room-generation-changed`, and earlier-build tabs are refused until reloaded.
 
@@ -484,12 +495,18 @@ Export each room and hash the exact state you exported:
 ```ts
 import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
-import { readCollaborationDocument } from '@docx-editor.dev/pro/collaboration';
+import {
+  prepareCollaborationServerDocument,
+  readCollaborationDocument,
+} from '@docx-editor.dev/pro/collaboration';
 
 export function exportRoom(state: Uint8Array) {
   const room = new Y.Doc();
   try {
+    prepareCollaborationServerDocument(room);
     Y.applyUpdate(room, state);
+    // The room waits for missing updates. Its export would lack edits.
+    if (room.store.pendingStructs !== null || room.store.pendingDs !== null) return null;
     return {
       exported: readCollaborationDocument(room),
       stateDigest: createHash('sha256').update(state).digest('hex'),
@@ -500,7 +517,9 @@ export function exportRoom(state: Uint8Array) {
 }
 ```
 
-The digest ties the export to the state. Your migration compares digests; `migrateCollaborationRoom` does not. If a room changes after export, export it again.
+The digest ties the export to the state. Compare digests in your migration job. `migrateCollaborationRoom` does not compare them. If a room changes after export, export it again.
+
+`exportRoom` returns `null` for a room that waits for missing updates. Earlier releases do not check this. A digest can match an export that lacks edits. Store no export for such a room, and [get the missing update](/docs/2.x/pro/collaboration-server#get-the-missing-update) with the earlier deployment first.
 
 #### Migrate each room
 
@@ -571,6 +590,7 @@ You can rerun the migration after an interruption.
 | `not-initialized` | No openable document. | Keep it backed up, and drop it from the set. |
 | `invalid-document-id` | No usable document ID. | Pass the clients' ID as `documentId`. |
 | `invalid-baseline` | Not room state, or the export is not a DOCX. | Read both again, then contact support. |
+| `remote-apply-failed` | The room waits for missing updates. Its export lacks edits. Unchanged. | [Get the missing update](/docs/2.x/pro/collaboration-server#get-the-missing-update) with the earlier deployment, export again, and retry. |
 | A limit code, such as `too-many-nodes` | Export too large for a room. | Contact support with the code. |
 
 | Report field | Meaning |
@@ -633,7 +653,7 @@ The [Hocuspocus example migration scripts](https://github.com/eigenpal/docx-edit
 ### Replace rooms with new IDs
 
 1. Pause editing and background jobs, and let accepted updates finish. Ask users with offline edits to reconnect or save their work.
-2. Back up each room. Keep the build that opens the backup, and [export a DOCX](#export-rooms-with-the-earlier-build) with it.
+2. Back up each room. Keep the build that opens the backup, and [export a DOCX](#export-rooms-with-the-earlier-build) with it. For a room that waits for updates, see [Fork a room as a last resort](/docs/2.x/pro/collaboration-server#fork-a-room-as-a-last-resort).
 3. Reopen the DOCX and check its content. An export does not repair existing damage.
 4. Deploy compatible clients, servers, agents, and workers. Call `migrateCollaborationRoom({ state, exported, documentId })` with the new room ID. If `ok` is false, keep the original room.
 5. Store the result under a new storage key and browser persistence key, and route the document link to it. Never copy data or pending updates from the old room.

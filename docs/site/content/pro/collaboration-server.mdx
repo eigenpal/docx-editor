@@ -219,14 +219,74 @@ A refused upgrade leaves the room unchanged in storage. `reason` says why:
 
 | `reason` | Cause | Action |
 | --- | --- | --- |
-| `no-export` | Storage holds no export of the room. | Migrate the room in a job. |
-| `stale-export` | The server stopped before it exported the last state. | Migrate the room in a job. |
+| `no-export` | Storage holds no export of the room. | Check for waiting updates before you export or migrate it. |
+| `stale-export` | The export belongs to an earlier state. | Check for waiting updates. Refresh the export only when the room is complete. |
 | `too-large` | The state is larger than `maxUpgradeStateBytes`, 64 MiB by default. | Migrate the room in a job, or raise the limit. |
 | `check-failed` | The upgraded room differs from the export. | Read `changedParts` in the event, and report the defect. |
-| `error` | A read or backup failed. | For `backup-failed`, restore backup access and verify the original state before retrying. For other codes, check the state and export. |
+| `error` | A read or backup failed. | For `backup-failed`, restore backup access and verify the original state before retrying. For `remote-apply-failed`, see [Rooms that wait for updates](#rooms-that-wait-for-updates). For other codes, check the state and export. |
 | `disabled` | `upgradeOnLoad` is `false`. | Migrate the room in a job. |
 
 The job exports each room with the earlier release and migrates it with the target release. See [Migrate rooms on a server](/docs/2.x/pro/collaboration-versions#migrate-rooms-on-a-server).
+
+### Rooms that wait for updates
+
+Yjs can receive updates out of order. It applies the parts it can resolve and saves the rest for later.
+
+- An insertion whose earlier items are missing. Yjs keeps it in `doc.store.pendingStructs`.
+- A deletion of items that the state does not hold yet. Yjs keeps it in `doc.store.pendingDs`.
+
+A DOCX shows only the edits that Yjs applied. It can lack text that a waiting edit moved. Keep the original generation until Yjs can apply every update. Compaction returns `null` while the room waits. An upgrade can return `no-export` or `stale-export`. Even with a matching digest, the server refuses an upgrade with `reason: error` and `code: remote-apply-failed`.
+
+The server can still save a partial export. An update that starts no store can also be lost on unload. Back up the live Yjs state before you stop a room that waits for updates.
+
+#### Detect a waiting room
+
+The server sends no event when the wait starts. Check stored rooms in a job. Alert when a room waits longer than your reconnect window. Test these Yjs fields when you update Yjs.
+
+```ts
+import { createHash } from 'node:crypto';
+import * as Y from 'yjs';
+import { prepareCollaborationServerDocument } from '@docx-editor.dev/pro/collaboration';
+
+export function roomWaits(state: Uint8Array): boolean {
+  const room = new Y.Doc();
+  try {
+    prepareCollaborationServerDocument(room);
+    Y.applyUpdate(room, state);
+    return room.store.pendingStructs !== null || room.store.pendingDs !== null;
+  } finally {
+    room.destroy();
+  }
+}
+
+export function exportIsCurrent(state: Uint8Array, stateDigest: string | undefined): boolean {
+  return !roomWaits(state) && createHash('sha256').update(state).digest('hex') === stateDigest;
+}
+```
+
+A matching digest alone cannot prove that the export contains all the edits. Alert on `room-upgrade-refused` with `code: remote-apply-failed`.
+
+#### Get the missing update
+
+Only the participant that made the edit, or a replica that received it, holds the missing update. A DOCX cannot restore it.
+
+1. Find the participants who edited the room while offline or during a disconnection.
+2. Back up the room and route it to one server that supports the saved format. Disable compaction and upgrades. If that server lacks these checks, isolate it and protect the last complete export separately.
+3. Ask those participants to reconnect without clearing browser storage. Synchronization can supply missing updates that their replicas still hold.
+4. Check that the room no longer waits and that the export digest matches the state.
+5. Retry the upgrade or compaction.
+
+#### Fork a room as a last resort
+
+Fork the room only when no participant can return, and only with approval from the document owner. The fork can miss edits. Never use it silently or accept it automatically.
+
+1. Back up the stored room, and keep it unchanged. A participant can still complete it later.
+2. Use the earlier build to read the applied part with `readCollaborationDocument`. Stop if it cannot read the room. Assign a new room ID and a new `documentId` to the fork. Run `createCollaborationState(docx, { documentId })` with the target build.
+3. Store the result under a new storage key, for example from `createRoom`. Never store it under the original key.
+4. Tell the reviewers that the fork holds only the applied edits, and can miss text.
+5. Compare the fork with the last complete DOCX and available replicas. Ask the owner to approve any differences before you move a link.
+
+If the original room completes later, reconcile its changes with the fork by hand. Never send updates from one room to the other. For the general procedure, see [Replace rooms with new IDs](/docs/2.x/pro/collaboration-versions#replace-rooms-with-new-ids).
 
 ## Troubleshoot a refused client
 
