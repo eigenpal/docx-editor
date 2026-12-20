@@ -164,6 +164,14 @@ export const reads = {
     counters: ['toc.plans', 'toc.removed'],
     test: 'editor/__tests__/toc-write-lock-cost.test.ts',
   },
+  'editor.openingRange': {
+    question: 'Which selected paragraphs can supply their text before their pages appear?',
+    owner: 'editor/surface-pending-range.ts#pendingRangeTexts',
+    inputs: 'Body and styles roots, body order, visible prefix, and selection endpoints',
+    lifetime: 'One replacement command for the same body root and selection',
+    work: 'Order entries read after indexing, selected paragraph texts, and reuse within the command',
+    test: 'editor/__tests__/progressive-range-reads.test.ts',
+  },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',
     owner: 'editor/docx-editor-images.ts#insertImageDryRunRefusal',

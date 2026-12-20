@@ -499,7 +499,7 @@ export function planRangeDeletion(
             restOrder,
             view,
             false,
-            tocs.kept,
+            rewritten.size === 0 ? tocs.kept : new Map([...rewritten, ...tocs.kept]),
             removal
           );
       return {

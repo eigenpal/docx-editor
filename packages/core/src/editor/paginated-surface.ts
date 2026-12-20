@@ -137,7 +137,6 @@ import {
 import { createContentControlPictureWidget } from './content-control-picture-widget.ts';
 import {
   insertOwnerOf,
-  promptInsertionLanding,
   typedInsertText,
   selectedPromptTyping,
   typingDestination,
@@ -369,7 +368,7 @@ import { createInteractiveFormat } from './surface-format-replacement.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
 import { createPendingFormatOps } from './surface-pending-format-ops.ts';
-import { paintsOffset, replacementOps } from './surface-replacement-order.ts';
+import { createReplacementOrder } from './surface-replacement-order.ts';
 import { bindDirectionChord, createDirectionChordHandler } from './surface-direction-chord.ts';
 import { pointerOnReplacement, registerReplacementPositions } from './surface-format-positions.ts';
 import { createPointerController, type PointerController } from './surface-pointer.ts';
@@ -3262,20 +3261,13 @@ export function mountPaginatedSurface(
     return editingMode === 'suggest' && writer ? writer : undefined;
   }
 
-  /** A replacement's ops, ordered or anchored in its container (`surface-replacement-order.ts`). */
-  function orderReplacement(paragraphId: string, ops: readonly TreeDocOp[]): readonly TreeDocOp[] {
-    const part = partOfNodeId(session, paragraphId) ?? session.part();
-    const inTextForm = (textFormInteraction?.fieldId() ?? null) !== null;
-    const painted = (id: string, at: number) => paintsOffset(editingLayout(), id, at);
-    return replacementOps(part, ops, trackedAuthorOrNone(), inTextForm, painted);
-  }
-
-  /** Where typed or composed text leaves the caret; a tracked insertion keeps the prompt. */
-  function typedLanding(paragraphId: string, offset: number, length: number, inside?: string) {
-    const part = partOfNodeId(session, paragraphId) ?? session.part();
-    const tracked = !!trackedAuthorOrNone();
-    return promptInsertionLanding(part, paragraphId, offset, length, tracked, inside);
-  }
+  const { orderReplacement, typedLanding } = createReplacementOrder({
+    session,
+    editingLayout,
+    trackedAuthorOrNone,
+    inTextForm: () => (textFormInteraction?.fieldId() ?? null) !== null,
+    storeRangeTexts: bodySelection.storeRangeTexts,
+  });
 
   /** Suggesting attributes text and structural row edits as tracked changes. */
   function trackedOps(ops: readonly TreeDocOp[], date = revisionDateNow()): TreeDocOp[] {
@@ -3283,14 +3275,6 @@ export function mountPaginatedSurface(
     if (author === undefined) return [...ops];
     return attributeTrackedOps(ops, { author, date }, formattingTracked());
   }
-
-  /**
-   * The history mark for a caret, which is what REDO restores.
-   *
-   * `applyOps` takes it as its third argument and the store records it on the entry. Only
-   * `type()` ever supplied one, so redo put the caret back where the edit STARTED — after
-   * redoing Enter the next character went into the paragraph above the one it belonged to.
-   */
 
   /** The view layout removes hidden-mark paragraphs in; see `hidden-mark-joins.ts`. */
   function revisionView(): RevisionView {
@@ -4265,6 +4249,7 @@ export function mountPaginatedSurface(
     paragraphOrder: bodySelection.order,
     flushPendingInputAndLayout,
     settleSelectionLayout,
+    storeRangeTexts: bodySelection.storeRangeTexts,
     wholeReplacement: () => {
       if (
         selection.anchor.paragraphId === selection.head.paragraphId ||
@@ -4435,10 +4420,12 @@ export function mountPaginatedSurface(
     // A complete plain body has no controls. Cut removes it like Delete.
     const whole = !cellSelection && bodySelection.remove(false, cut);
     if (whole) return whole;
+    // Delete plans a range past the opening prefix from the store order when it can.
+    if (!cut) return bodySelection.storeOrderedEdit(() => deleteSelectionPlan(undefined, true));
     // Cut of all of a control's content takes the control: its content joins into one
     // paragraph, and the control around it goes (`cut-control-removal.ts`).
     const removals =
-      cut && trackedAuthorOrNone() === undefined
+      trackedAuthorOrNone() === undefined
         ? cutControlRemovalOps(session, orderedRange(), (id) => textOf(id).length)
         : [];
     // A `contentLocked` control inside the range goes whole only in a deleting plan
@@ -4454,6 +4441,64 @@ export function mountPaginatedSurface(
     const { ops } = rangeRemoval(true);
     const atomic = atomicControlDeletion('backward', (at) => hiddenMarks.shown(at));
     return atomic || textFormInteraction?.fieldId() || writeRefusal(true, ops) ? null : ops;
+  }
+
+  function typeOverSelection(text: string): void {
+    // Insert at the selection's START, not its head: deleting a selection removes the range from
+    // its start, so inserting at the head (maybe the far end) puts the text where the removed
+    // characters used to be rather than where the user was typing.
+    const plan = typingSelectionPlan();
+    const tracked = !!trackedAuthorOrNone();
+    const prompt = selectedPromptTyping(currentLayout, selection, session, tracked);
+    const caretOwner = () => insertOwnerOf(contentControlAtCaret(), session);
+    const { ops, target, inside } = typingDestination(plan, prompt, caretOwner);
+    const insertion = typedInsertText(target, text, inside);
+    // Text that replaces a range goes into the first replaced character's run.
+    const insertOps = orderReplacement(target.paragraphId, [
+      ...ops,
+      plan.outsidePromptId && insertion.op === 'insertText'
+        ? { ...insertion, bias: 'left' }
+        : typingContinuation.continued(insertion, ops.length === 0),
+    ]);
+    // Consume the stored caret format (armed only at a collapsed caret, so it cannot
+    // coexist with the delete ops below): the typed range gets the caret run's own
+    // properties plus the armed ones, in the SAME transaction — one undo step. Over a
+    // selection it takes the first replaced character's run properties instead.
+    const pendingOps = consumePendingFormatOps(
+      target.paragraphId,
+      target.offset,
+      text.length,
+      undefined,
+      ops.length > 0 ? insertOps : undefined
+    );
+    // Typing at a prompt's edge replaces the prompt, so the text lands where the prompt
+    // began; a caret counted from the pressed offset sat past the paragraph's new end.
+    const landing = typedLanding(target.paragraphId, target.offset, text.length, inside);
+    const redoMark = { paragraphId: target.paragraphId, start: landing, end: landing };
+    // Letters in a right-to-left script start a `w:rtl` run, joined to the caret format.
+    const formatOps = typedDirectionOps(target, landing, text, pendingOps);
+    const refused = commit(
+      () =>
+        withoutPendingOnRejection(
+          [...insertOps, ...formatOps],
+          insertOps,
+          selectionMark(),
+          redoMark
+        ),
+      () => {
+        retainPromptBoundary(plan.outsidePromptId);
+        return collapsedAt({ paragraphId: target.paragraphId, offset: landing });
+      }
+    );
+    if (refused === null) typingContinuation.landed(selection, text.length);
+    // A caret whose paragraph is gone has nowhere to put the text. Say so in words. The
+    // commit reports the store code as its user sentence (`STORE_REJECTION_REASONS`).
+    if (
+      refused === 'unknown-paragraph' ||
+      refused === STORE_REJECTION_REASONS['unknown-paragraph']
+    ) {
+      lastRejection = refuse(STALE_CARET_REFUSAL, refused);
+    }
   }
 
   let destroyed = false;
@@ -4548,61 +4593,8 @@ export function mountPaginatedSurface(
 
     type(text) {
       if (typeParagraphs(text) || typingInDropdown(currentLayout, selection)) return; // Not run text.
-      // Insert at the selection's START, not its head: deleting a selection removes the range from
-      // its start, so inserting at the head (maybe the far end) puts the text where the removed
-      // characters used to be rather than where the user was typing.
-      const plan = typingSelectionPlan();
-      const tracked = !!trackedAuthorOrNone();
-      const prompt = selectedPromptTyping(currentLayout, selection, session, tracked);
-      const caretOwner = () => insertOwnerOf(contentControlAtCaret(), session);
-      const { ops, target, inside } = typingDestination(plan, prompt, caretOwner);
-      const insertion = typedInsertText(target, text, inside);
-      // Text that replaces a range goes into the first replaced character's run.
-      const insertOps = orderReplacement(target.paragraphId, [
-        ...ops,
-        plan.outsidePromptId && insertion.op === 'insertText'
-          ? { ...insertion, bias: 'left' }
-          : typingContinuation.continued(insertion, ops.length === 0),
-      ]);
-      // Consume the stored caret format (armed only at a collapsed caret, so it cannot
-      // coexist with the delete ops below): the typed range gets the caret run's own
-      // properties plus the armed ones, in the SAME transaction — one undo step. Over a
-      // selection it takes the first replaced character's run properties instead.
-      const pendingOps = consumePendingFormatOps(
-        target.paragraphId,
-        target.offset,
-        text.length,
-        undefined,
-        ops.length > 0 ? insertOps : undefined
-      );
-      // Typing at a prompt's edge replaces the prompt, so the text lands where the prompt
-      // began; a caret counted from the pressed offset sat past the paragraph's new end.
-      const landing = typedLanding(target.paragraphId, target.offset, text.length, inside);
-      const redoMark = { paragraphId: target.paragraphId, start: landing, end: landing };
-      // Letters in a right-to-left script start a `w:rtl` run, joined to the caret format.
-      const formatOps = typedDirectionOps(target, landing, text, pendingOps);
-      const refused = commit(
-        () =>
-          withoutPendingOnRejection(
-            [...insertOps, ...formatOps],
-            insertOps,
-            selectionMark(),
-            redoMark
-          ),
-        () => {
-          retainPromptBoundary(plan.outsidePromptId);
-          return collapsedAt({ paragraphId: target.paragraphId, offset: landing });
-        }
-      );
-      if (refused === null) typingContinuation.landed(selection, text.length);
-      // A caret whose paragraph is gone has nowhere to put the text. Say so in words. The
-      // commit reports the store code as its user sentence (`STORE_REJECTION_REASONS`).
-      if (
-        refused === 'unknown-paragraph' ||
-        refused === STORE_REJECTION_REASONS['unknown-paragraph']
-      ) {
-        lastRejection = refuse(STALE_CARET_REFUSAL, refused);
-      }
+      // The plan and the replaced run's format read one range order (`storeOrderedEdit`).
+      bodySelection.storeOrderedEdit(() => typeOverSelection(text));
     },
     proposeTextChange: (kind, text, author) => commitProposedTextChange(kind, text, author),
     replaceTextInPlace,
@@ -5599,6 +5591,7 @@ export function mountPaginatedSurface(
       inFieldScope: fieldScope.run,
       ...pictureInsertHooks(() => surface, documentSelectionHistory),
       ...pictureSelectionReplacement({
+        storeOrderedEdit: bodySelection.storeOrderedEdit,
         selection: () => selection,
         cellSelected: () => cellSelection !== null,
         clearCellSelection: () => setCellSelection(null),
