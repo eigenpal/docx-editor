@@ -34,6 +34,15 @@ export const reads = {
     work: 'Blocks visited and paragraph IDs returned',
     test: 'store/__tests__/toc-remove.test.ts',
   },
+  'layout.propertyFields': {
+    question: 'Does a change to document properties affect this paragraph?',
+    owner: 'layout/text-projection-epoch.ts#createStoryProjectionDependencies',
+    inputs: 'Paragraph, field instructions, link targets, and document properties',
+    lifetime:
+      'Reuse the descriptor for the same paragraph node. Read property values at each package revision.',
+    work: 'Paragraphs projected to find fields that show a document property',
+    test: 'layout/__tests__/text-projection-field-scan.test.ts',
+  },
   'layout.order': {
     question: 'Which body paragraph comes next in logical display order?',
     owner: 'layout/document-order.ts#documentOrder',
