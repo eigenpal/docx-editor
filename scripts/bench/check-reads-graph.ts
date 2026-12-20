@@ -446,6 +446,16 @@ export class ImportGraph {
 
   /** Modules in `files` that read files at runtime and are not reviewed. */
   unknownReaders(files: Iterable<string>) {
-    return [...files].filter((path) => this.node(path)?.readsFiles && !KNOWN_READERS[path]);
+    const inputs = [...files];
+    return inputs.filter((path) => {
+      if (!this.node(path)?.readsFiles || KNOWN_READERS[path]) return false;
+      // The witness reads the editor sources from captured stack frames and imports
+      // the handler list. For a factory callback it also reads the registration on
+      // the surface, even if the surface is absent from the stack.
+      if (path === 'scripts/bench/action-handler-witness.ts') {
+        return !inputs.includes('packages/core/src/editor/paginated-surface.ts');
+      }
+      return true;
+    });
   }
 }

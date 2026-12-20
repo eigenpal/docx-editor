@@ -138,6 +138,35 @@ test('review each check module that reads files at runtime', () => {
   expect(graph.unknownReaders(['scripts/bench/check-reads-loaded.ts'])).toEqual([]);
 });
 
+test('rerun a handler check for the executed source and handler list only', () => {
+  const check = 'scripts/bench/action-pointer.test.ts';
+  const handler = 'packages/core/src/editor/surface-pointer.ts';
+  const registry = 'scripts/bench/action-handlers.json';
+  const witness = 'scripts/bench/action-handler-witness.ts';
+  const surface = 'packages/core/src/editor/paginated-surface.ts';
+  const { dir } = project({
+    [check]:
+      "import './action-handler-witness.ts'; import '../../packages/core/src/editor/paginated-surface.ts';",
+    [surface]: "import './surface-pointer.ts';",
+    'factory.test.ts': "import './scripts/bench/action-handler-witness.ts';",
+    [handler]: 'export function onPointerDown() {}',
+    [registry]: '{"surface-pointer.ts":["onPointerDown"]}',
+    [witness]: [
+      "import { readFileSync } from 'node:fs';",
+      "import handlers from './action-handlers.json';",
+      "export const source = () => readFileSync('packages/core/src/editor/' + Object.keys(handlers)[0]);",
+    ].join('\n'),
+  });
+  const { checks } = runner(dir, [check]);
+  for (const input of [witness, registry, surface, handler]) {
+    expect([input, checks.affected([input])]).toEqual([input, [check]]);
+  }
+  expect(checks.affected(['packages/react/src/editor/useBookmarks.ts'])).toEqual([]);
+  // With no surface in the graph, keep the conservative fallback.
+  const factory = runner(dir, ['factory.test.ts']).checks;
+  expect(factory.affected([surface])).toEqual(['factory.test.ts']);
+});
+
 test('an unreviewed file reader makes its check depend on every change', () => {
   const readers = [
     "import { readFileSync } from 'node:fs'; readFileSync(process.argv[2]!);",
