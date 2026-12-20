@@ -129,7 +129,7 @@ test('each paste route on eight pages fails on extra reads under its own limit',
   }
 });
 
-test('a copy fails when it writes no HTML flavour', () => {
+test('a copy requires both formats and the expected HTML paragraphs', () => {
   const { surface, root, at, close } = mountClipboard(2, 'edit');
   const copy = (drop: string | null) => {
     const event = clipboardEvent('copy');
@@ -142,7 +142,17 @@ test('a copy fails when it writes no HTML flavour', () => {
   };
   try {
     surface.setSelection({ anchor: at(2, 2), head: at(2, 6) });
-    expectFlavours('control', copy(null), 'cdef');
+    const original = copy(null);
+    expectFlavours('control', original, 'cdef');
+    // Keep the text and the fragment, but remove the paragraph boundary.
+    const html = original.html!.replace('<p ', '<div ').replace('</p>', '</div>');
+    expect(() => expectFlavours('no paragraph', { ...original, html }, 'cdef')).toThrow(
+      'no paragraph: HTML paragraphs'
+    );
+    const edited = original.html!.replace('>cdef<', '>cdeg<');
+    expect(() => expectFlavours('wrong text', { ...original, html: edited }, 'cdef')).toThrow(
+      'wrong text: HTML paragraphs'
+    );
     expect(() => expectFlavours('no html', copy('text/html'), 'cdef')).toThrow(
       'no html: text/html is missing'
     );

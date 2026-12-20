@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { fragmentFromHtml } from '../../packages/core/src/editor/clipboard-fragment-codec.ts';
 import { checked } from './action-evidence.ts';
 import { VIEWING_WRITE_LOCK } from '../../packages/core/src/editor/write-lock.ts';
 import { hasEditorClipboardCopy } from '../../packages/core/src/editor/clipboard-editor-copy.ts';
@@ -365,11 +364,7 @@ test('large copy read limits and deferred HTML', async () => {
     witness.expect('copy event', [CLIPBOARD]);
     const writes = await recorder.written();
     expect(writes, 'one deferred rich write').toHaveLength(1);
-    expect(writes[0]!.text).toBe(text);
-    const html = writes[0]!.html ?? '';
-    expect(fragmentFromHtml(html), 'deferred editor fragment').not.toBeNull();
-    const pasted = new DOMParser().parseFromString(html, 'text/html').body;
-    expect(Array.from(pasted.querySelectorAll('p'), (p) => p.textContent).join('\n')).toBe(text);
+    expectFlavours('deferred copy', writes[0]!, text);
     expect(surface.session.bodyText()).toBe(text);
     expect(surface.state().selection).toEqual(selection);
     witness.done();

@@ -1,5 +1,6 @@
 import { expect } from 'bun:test';
 import { fragmentFromHtml } from '../../packages/core/src/editor/clipboard-fragment-codec.ts';
+import { readXml, textContent } from '../../packages/core/src/store/package/xml-reader.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { VIEWING_WRITE_LOCK } from '../../packages/core/src/editor/write-lock.ts';
@@ -71,8 +72,17 @@ export function expectFlavours(label: string, flavours: Flavours, text: string) 
   expect(flavours.text, label + ': text/plain').toBe(text);
   const html = flavours.html ?? '';
   expect(html, label + ': text/html is missing').not.toBe('');
-  const visible = new DOMParser().parseFromString(html, 'text/html').body.textContent;
-  expect(visible, label + ': visible text of text/html').toBe(text);
+  // The generated HTML contains a div with one p per line and no void
+  // elements. Read that subset as bounded XML, without creating DOM nodes.
+  const parsed = readXml(html);
+  const wrapper = parsed.ok && parsed.nodes.length === 1 ? parsed.nodes[0] : undefined;
+  const paragraphs =
+    wrapper?.type === 'element' && wrapper.name === 'div'
+      ? wrapper.children.map((p) =>
+          p.type === 'element' && p.name === 'p' ? textContent(p) : null
+        )
+      : null;
+  expect(paragraphs, label + ': HTML paragraphs').toEqual(text.split('\n'));
   expect(fragmentFromHtml(html), label + ': editor fragment in text/html').not.toBeNull();
 }
 
