@@ -24,6 +24,13 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **WHEN** two layouts share paragraph IDs but have different page breaks
 - **THEN** each lookup returns the position for its own layout
 
+#### Scenario: A viewport moves with its pages
+
+- **WHEN** an edit adds or removes a page and all visible sheets can move intact
+- **THEN** paint checks only materialized sheets for reuse and skips the document block index
+- **AND** each moved sheet has the same content, page index, and geometry as a fresh paint
+- **AND** a sheet with a picture, body page field, or content control does not move intact
+
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget

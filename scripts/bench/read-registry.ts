@@ -1,7 +1,7 @@
 // Development only. Call the typed owner directly. Never import this directory from packages/.
 interface Read {
   question: string;
-  owner: `${'store' | 'binding' | 'layout' | 'editor'}/${string}.ts#${string}`;
+  owner: `${'store' | 'binding' | 'layout' | 'output' | 'editor'}/${string}.ts#${string}`;
   /** A change to any input requires a new answer unless the owner proves equality. */
   inputs: string;
   lifetime: string;
@@ -132,6 +132,14 @@ export const reads = {
     work: 'Removal plans and removal IDs returned',
     counters: ['toc.plans', 'toc.removed'],
     test: 'editor/__tests__/toc-write-lock-cost.test.ts',
+  },
+  'output.movedSheets': {
+    question: 'Which painted sheets can move after a page count change?',
+    owner: 'output/semantic-paint-moved-sheets.ts#movedSheets',
+    inputs: 'Previous painted pages, new layout pages, visible page indexes, and facing pages',
+    lifetime: 'One paint pass with unchanged parameters. Each retained page can move once.',
+    work: 'Visible page comparisons and block index reads for bodies that move separately',
+    test: 'output/__tests__/semantic-paint-moved-sheets.test.ts',
   },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',

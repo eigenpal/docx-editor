@@ -2,6 +2,7 @@ import {
   paragraphFragmentsOfBlocks,
   type BlockFragmentRecord,
   type PageRecord,
+  type ParagraphFragmentRecord,
 } from '../layout/semantic-records.ts';
 import { sameDataWithin } from './semantic-paint-record-equality.ts';
 import { controlLayers } from './semantic-paint-content-controls.ts';
@@ -47,13 +48,25 @@ export const retainedPaints = new WeakMap<Element, RetainedPaint>();
 
 type BlockElements = ReadonlyMap<BlockFragmentRecord, HTMLElement>;
 
-function hasPicture(block: BlockFragmentRecord): boolean {
-  const paragraphs =
-    block.kind === 'paragraph' ? [block] : paragraphFragmentsOfBlocks([block], true);
-  return paragraphs.some(
-    (paragraph) =>
-      paragraph.marker?.picture || paragraph.lines.some((line) => line.drawings?.length)
-  );
+function paragraphHasPicture(paragraph: ParagraphFragmentRecord): boolean {
+  return !!paragraph.marker?.picture || paragraph.lines.some((line) => line.drawings?.length);
+}
+
+/** A w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) needs the new page's image key. */
+export function hasPicture(block: BlockFragmentRecord): boolean {
+  return block.kind === 'paragraph'
+    ? paragraphHasPicture(block)
+    : paragraphFragmentsOfBlocks([block], true).some(paragraphHasPicture);
+}
+
+function uniqueTargets(pages: readonly PageRecord[]) {
+  const targets = new Map<string, { page: PageRecord; block: BlockFragmentRecord } | null>();
+  for (const page of pages) {
+    for (const block of page.fragments) {
+      targets.set(block.id, targets.has(block.id) ? null : { page, block });
+    }
+  }
+  return targets;
 }
 
 /**
@@ -71,21 +84,22 @@ function hasPicture(block: BlockFragmentRecord): boolean {
 export function movedPageBodies(
   previous: readonly RetainedPage[],
   next: readonly PageRecord[],
-  materialize?: ReadonlySet<number>
+  materialize?: ReadonlySet<number>,
+  /** Sheets that moved whole to another index. They keep their blocks. */
+  claimed?: ReadonlySet<RetainedPage>
 ): {
   incoming: ReadonlyMap<number, BlockElements>;
   remaining: ReadonlyMap<number, BlockElements>;
 } {
-  const targets = new Map<string, { page: PageRecord; block: BlockFragmentRecord } | null>();
-  for (const page of next) {
-    for (const block of page.fragments) {
-      targets.set(block.id, targets.has(block.id) ? null : { page, block });
-    }
-  }
+  // The viewport can move entirely by whole sheets. Only index every block
+  // if an unclaimed body has blocks that can move separately.
+  let targets: ReturnType<typeof uniqueTargets> | undefined;
   const incoming = new Map<number, Map<BlockFragmentRecord, HTMLElement>>();
   const remaining = new Map<number, Map<BlockFragmentRecord, HTMLElement>>();
-  for (const { record, blocks, content, element } of previous) {
+  for (const entry of previous) {
+    const { record, blocks, content, element } = entry;
     if (
+      claimed?.has(entry) ||
       !blocks ||
       blocks.size !== record.fragments.length ||
       content?.parentElement !== element ||
@@ -93,6 +107,7 @@ export function movedPageBodies(
     )
       continue;
     for (const [source, node] of blocks) {
+      targets ??= uniqueTargets(next);
       const match = targets.get(source.id);
       if (!match) continue;
       const { page, block } = match;

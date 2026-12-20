@@ -118,6 +118,7 @@ import {
   type ChangeBarsMode,
 } from './semantic-paint-change-bars.ts';
 import { applyHeaderFooterPaintChrome } from './semantic-paint-hf-chrome.ts';
+import { movedSheets, sheetContext } from './semantic-paint-moved-sheets.ts';
 import { characterFillLayer } from './semantic-paint-character-fill.ts';
 import {
   paintHeaderFooterLayer,
@@ -1665,11 +1666,7 @@ function paintPage(
   // Every drawing painted below carries this page's instance key, so a repaint of the
   // page reuses its own already-decoded <img> elements (no per-keystroke flash) without
   // ever stealing a repeated header image from a sibling page.
-  const options = {
-    ...baseOptions,
-    paintInstance: `p${page.index}`,
-    tabLeaderOriginXPt: page.contentBox.x - page.box.x,
-  };
+  const options = sheetContext(baseOptions, page);
   // Body anchored records are per-page CONTENT-relative (a page-frame drawing at offset 0
   // publishes paintBounds x/y = -margin). The layer lives on the page element, so the
   // origin is the negated content inset — never page.box, which is absolute and would
@@ -1858,11 +1855,7 @@ function adoptPageBlocks(
 ): RetainedPage | null {
   const content = retained.content;
   if (!content || !previousBlocks || content.parentElement !== retained.element) return null;
-  const blockOptions = {
-    ...options,
-    paintInstance: `p${page.index}`,
-    tabLeaderOriginXPt: page.contentBox.x - page.box.x,
-  };
+  const blockOptions = sheetContext(options, page);
   const blocks = new Map<BlockFragmentRecord, HTMLElement>();
   const elements: HTMLElement[] = [];
   const pageMoved = moved?.page(blockOptions.tabLeaderOriginXPt);
@@ -2074,9 +2067,17 @@ export function paintSemanticLayoutWithAuthorSlots(
     parametersUnchanged && previous.records !== layout.pages
       ? createMovedTableRows(previous.pages, layout.pages)
       : undefined;
+  // A sheet that only moved keeps its element. No other page takes it or its blocks.
+  const sheets =
+    parametersUnchanged && !chromeChanged ? movedSheets(previous, layout, options) : undefined;
   const bodies =
     parametersUnchanged && previous.records.length !== layout.pages.length
-      ? movedPageBodies(previous.pages, layout.pages, options.materialize)
+      ? movedPageBodies(
+          previous.visible ?? previous.pages,
+          layout.pages,
+          options.materialize,
+          sheets?.claimed
+        )
       : undefined;
   const pages: RetainedPage[] = layout.pages.map((page, index) => {
     const materialized = options.materialize?.has(page.index) ?? true;
@@ -2085,6 +2086,9 @@ export function paintSemanticLayoutWithAuthorSlots(
       byIndex ??= new Map(previous.pages.map((entry) => [entry.record.index, entry]));
       prior = byIndex.get(page.index);
     }
+    const taken = sheets?.take(page, resolved, (at) => furniturePainter(document, at));
+    if (taken) return taken;
+    if (prior && sheets?.claimed.has(prior)) prior = undefined;
     if (parametersUnchanged && prior?.record === page && prior.materialized === materialized) {
       if (materialized && chromeChanged) {
         paintContentControlChrome(document, prior.element, page, resolved, true);
@@ -2106,11 +2110,7 @@ export function paintSemanticLayoutWithAuthorSlots(
         : null;
     if (moved && prior) {
       // The same context `paintPage` hands the layer.
-      const furniture = {
-        ...resolved,
-        paintInstance: `p${page.index}`,
-        tabLeaderOriginXPt: page.contentBox.x - page.box.x,
-      };
+      const furniture = sheetContext(resolved, page);
       const countChanged = previous?.records.length !== layout.pages.length;
       const retainedLayer =
         !moved.furniture ||
