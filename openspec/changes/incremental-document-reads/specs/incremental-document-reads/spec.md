@@ -24,6 +24,13 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **WHEN** two layouts share paragraph IDs but have different page breaks
 - **THEN** each lookup returns the position for its own layout
 
+#### Scenario: Remove enclosed bookmarks
+
+- **WHEN** a local edit removes many unambiguous bookmark pairs in one range
+- **THEN** the preview and the edit each resolve the pairs once and rebuild shared ancestors once
+- **AND** the resulting tree and bookmark order match individual removals
+- **AND** an ambiguous match, protection, or a collaboration journal preserves the checks and effects of each removal
+
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget

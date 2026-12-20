@@ -34,6 +34,15 @@ export const reads = {
     work: 'Blocks visited and paragraph IDs returned',
     test: 'store/__tests__/toc-remove.test.ts',
   },
+  'store.bookmarkPairs': {
+    question: 'Which bookmark marker pairs does one part hold, including duplicate names?',
+    owner: 'store/package/bookmark-list.ts#listBookmarkPairs',
+    inputs: 'Part root and field mode',
+    lifetime:
+      'Eight recent roots per field mode. A root that only lost pairs of a w:id whose markers alternate and all pair derives its list from the earlier scan.',
+    work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
+    test: 'store/__tests__/bookmark-pair-removal.test.ts',
+  },
   'layout.order': {
     question: 'Which body paragraph comes next in logical display order?',
     owner: 'layout/document-order.ts#documentOrder',
