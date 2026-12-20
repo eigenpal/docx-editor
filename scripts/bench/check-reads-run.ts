@@ -12,8 +12,9 @@
 // their exit, so the output of two processes never mixes.
 import { readFileSync, statSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
-import { isAbsolute, resolve } from 'node:path';
-import { ImportGraph, RUN_EVERYTHING, repoPath } from './check-reads-graph.ts';
+import { isAbsolute, posix, resolve } from 'node:path';
+import { Directories, inputDirectories, type Listing } from './check-reads-dirs.ts';
+import { ImportGraph, RUN_EVERYTHING, repoPath, stem, withinAny } from './check-reads-graph.ts';
 
 export interface Exit {
   code: number;
@@ -83,11 +84,10 @@ export class Fingerprints {
   private readonly stamps = new Map<string, Stamp>();
   constructor(private readonly root: string) {}
 
-  /** Forget a file, or every file below a directory. */
-  forget(path: string) {
-    this.stamps.delete(path);
-    const below = path + '/';
-    for (const name of this.stamps.keys()) if (name.startsWith(below)) this.stamps.delete(name);
+  /** Forget files, and every file below a directory in `paths`. */
+  forget(paths: ReadonlySet<string>) {
+    const inside = withinAny(paths);
+    for (const name of this.stamps.keys()) if (inside(name)) this.stamps.delete(name);
   }
 
   /**
@@ -154,6 +154,8 @@ export function counts(output: string) {
 interface Running {
   child: ChildRun;
   inputs: Map<string, string>;
+  /** The entries of the directories that hold the inputs, before the process started. */
+  dirs: Map<string, Listing>;
   started: number;
   stopped: boolean;
   /** Stderr so far, and how much of it is already shown. */
@@ -174,8 +176,42 @@ export interface Options {
   /** False when the machine has no room for another process. One process can always run. */
   canStart?: () => boolean;
   narrowed?: boolean;
-  /** Install watches before taking a snapshot, including modules discovered at runtime. */
-  observe?: (inputs: Iterable<string>) => void;
+  /**
+   * Install watches before taking a snapshot, including modules discovered at runtime.
+   * `possibleRelativeImports` names the top-level directories of unresolved relative imports.
+   */
+  observe?: (inputs: Iterable<string>, possibleRelativeImports?: ReadonlySet<string>) => void;
+}
+
+/**
+ * A module that the graph names in a `touched` directory while the process loaded another
+ * module that the same import can load: the same path without its extension, or an index
+ * file and a file next to its directory.
+ */
+function replacedModule(
+  inputs: ReadonlySet<string>,
+  loaded: ReadonlySet<string>,
+  touched: ReadonlySet<string>
+) {
+  const keys = (path: string) => {
+    const dir = posix.dirname(path);
+    const index = stem(posix.basename(path)) === 'index';
+    return { dir, list: index ? [stem(path), dir] : [stem(path)], index };
+  };
+  const byKey = new Map<string, string[]>();
+  for (const path of loaded) {
+    for (const key of keys(path).list) byKey.set(key, [...(byKey.get(key) ?? []), path]);
+  }
+  for (const path of inputs) {
+    if (loaded.has(path)) continue;
+    const { dir, list, index } = keys(path);
+    if (!touched.has(dir) && !(index && touched.has(posix.dirname(dir)))) continue;
+    for (const key of list) {
+      const other = byKey.get(key)?.find((module) => module !== path);
+      if (other) return path;
+    }
+  }
+  return undefined;
 }
 
 /** How often a full pool checks `canStart` again. */
@@ -184,6 +220,7 @@ const RETRY_MS = 500;
 export class CheckRunner {
   readonly graph: ImportGraph;
   readonly fingerprints: Fingerprints;
+  private readonly directories: Directories;
   readonly results = new Map<string, Result & { inputs: Map<string, string> }>();
   private readonly running = new Map<string, Running>();
   /** Stopped processes that have not exited yet. They still hold a job. */
@@ -211,6 +248,7 @@ export class CheckRunner {
     this.files = options.files.filter((file) => !grouped.has(file));
     this.graph = options.graph ?? new ImportGraph(options.root);
     this.fingerprints = options.fingerprints ?? new Fingerprints(options.root);
+    this.directories = new Directories(options.root);
     this.report = options.report ?? ((text, stream) => process[stream].write(text));
   }
 
@@ -246,41 +284,62 @@ export class CheckRunner {
    */
   affected(paths: Iterable<string>) {
     const changed = [...new Set(paths)];
-    for (const path of changed) {
-      this.graph.forget(path);
-      this.fingerprints.forget(path);
-    }
+    const changedSet = new Set(changed);
+    const inside = withinAny(changedSet);
+    this.graph.forget(changedSet);
+    this.fingerprints.forget(changedSet);
     if (changed.some((path) => RUN_EVERYTHING.some((pattern) => pattern.test(path))))
       return [...this.files];
-    // A new file can satisfy an import that did not resolve. A moved directory can do the
-    // same without an event for each file in it.
-    const before = new Map(this.files.map((file) => [file, this.inputs(file)]));
-    const all = new Set([...before.values()].flatMap((inputs) => [...inputs]));
-    const resolved = new Set(this.graph.resolvedSince(all));
+    const { before, moved } = this.resolveAgain(changed);
     const affected: string[] = [];
     for (const file of this.files) {
       const inputs = before.get(file)!;
-      if ([...inputs].some((path) => resolved.has(path))) {
+      if (moved.has(file)) {
         affected.push(file);
         continue;
       }
       const seen = this.running.get(file)?.inputs ?? this.results.get(file)?.inputs;
       const known = new Set([...inputs, ...(seen?.keys() ?? [])]);
-      const hit = changed.some((path) => {
-        // A path can name a file or a directory that moved or went away. Compare each input
-        // at or below it.
-        const below = path + '/';
-        for (const input of known) {
-          if (input !== path && !input.startsWith(below)) continue;
+      // A path can name a file or a directory that moved or went away. Compare each input
+      // at or below a changed path. Each input looks up itself and its directories, so a
+      // checkout with thousands of changed paths costs one pass over the inputs.
+      const hit =
+        changed.length > 0 &&
+        ([...known].some((input) => {
+          if (!inside(input)) return false;
           // A module that left the graph still changes the result.
           if (!seen || !inputs.has(input)) return true;
-          if (seen.get(input) !== this.fingerprints.of(input)) return true;
-        }
-        return this.graph.unknownReaders(inputs).length > 0;
-      });
+          return seen.get(input) !== this.fingerprints.of(input);
+        }) ||
+          this.graph.unknownReaders(inputs).length > 0);
       if (hit) affected.push(file);
     }
     return affected;
+  }
+
+  /**
+   * Resolve again the imports that `changed` paths can satisfy, and update the graph. Returns
+   * the inputs of each file before the update, and the files that now load other modules.
+   */
+  private resolveAgain(changed: readonly string[]) {
+    // A new file can satisfy an import that did not resolve. A moved directory can do the
+    // same without an event for each file in it.
+    const before = new Map(this.files.map((file) => [file, this.inputs(file)]));
+    const all = new Set([...before.values()].flatMap((inputs) => [...inputs]));
+    const resolved = new Set(this.graph.resolvedSince(all, changed));
+    // A new, deleted or moved file can also replace a module that an import resolved to.
+    for (const path of this.graph.shadowed(changed, all)) resolved.add(path);
+    const moved = new Set<string>();
+    for (const file of this.files) {
+      const inputs = before.get(file)!;
+      if ([...inputs].some((path) => resolved.has(path))) moved.add(file);
+      // A module loaded with a computed specifier has no import to resolve again. Any
+      // changed path that can replace it reruns the file.
+      const runtime = this.loaded.get(file);
+      if (runtime?.size && changed.some((path) => this.graph.mayReplace(path, runtime, inputs)))
+        moved.add(file);
+    }
+    return { before, moved };
   }
 
   /** Stop every process and clear the queue. */
@@ -314,9 +373,10 @@ export class CheckRunner {
   private snapshot(file: string) {
     const inputs = new Map<string, string>();
     const paths = this.inputs(file);
-    this.options.observe?.(paths);
+    this.options.observe?.(paths, this.graph.possibleRelativeImports(paths));
+    const dirs = this.directories.snapshot(inputDirectories(paths));
     for (const path of paths) inputs.set(path, this.fingerprints.of(path));
-    return inputs;
+    return { inputs, dirs };
   }
 
   private pump() {
@@ -343,8 +403,8 @@ export class CheckRunner {
 
   private start(file: string) {
     const started = Date.now();
-    const inputs = this.snapshot(file);
-    const run = { inputs, started, stopped: false, stderr: '', shown: 0 } as Running;
+    const { inputs, dirs } = this.snapshot(file);
+    const run = { inputs, dirs, started, stopped: false, stderr: '', shown: 0 } as Running;
     run.child = this.options.launch(file, (chunk) => this.stream(file, run, chunk));
     this.running.set(file, run);
     run.child.done.then(
@@ -381,11 +441,13 @@ export class CheckRunner {
     const ms = Date.now() - run.started;
     this.durations.set(file, ms);
     const extra = new Set(this.loaded.get(file));
+    const loaded = new Set<string>();
     for (const path of exit.loaded) {
       // Bun lists built-in modules by name. Only absolute repository paths are inputs.
       if (!isAbsolute(path)) continue;
       const name = repoPath(this.options.root, path);
       if (name.startsWith('..') || name.split('/').includes('node_modules')) continue;
+      loaded.add(name);
       if (!run.inputs.has(name)) extra.add(name);
     }
     this.options.observe?.(extra);
@@ -401,6 +463,7 @@ export class CheckRunner {
       if (this.fingerprints.modifiedSince(path, run.started)) stale ??= path;
       run.inputs.set(path, this.fingerprints.of(path));
     }
+    stale ??= this.movedWhileRunning(file, run, loaded);
     if (stale) {
       const count = (this.staleRuns.get(file) ?? 0) + 1;
       this.staleRuns.set(file, count);
@@ -444,6 +507,43 @@ export class CheckRunner {
     // Only the part that the stream did not show. The launcher keeps the complete stderr.
     this.report(line(run.shown ? exit.stderr.slice(run.shown) : exit.stderr), 'stderr');
     this.pump();
+  }
+
+  /**
+   * A path whose addition, deletion or move during the run can change a module that the
+   * process loaded. The watch event for it can arrive later or never, so the result must not
+   * wait for it. Other files that it affects run again too, unless they already run or wait.
+   */
+  private movedWhileRunning(file: string, run: Running, loaded: ReadonlySet<string>) {
+    const { paths, touched } = this.directories.changes(run.dirs);
+    if (!touched.size) return undefined;
+    let stale: string | undefined;
+    if (paths.length) {
+      const changed = new Set(paths);
+      this.graph.forget(changed);
+      this.fingerprints.forget(changed);
+      const everything = paths.find((path) => RUN_EVERYTHING.some((test) => test.test(path)));
+      const others = everything ? this.files : [...this.resolveAgain(paths).moved];
+      if (everything) stale = everything;
+      else if (others.includes(file)) {
+        // Name a path that shares its name with an input, not a scratch file next to it.
+        const names = new Set([...run.inputs.keys()].map((input) => posix.basename(stem(input))));
+        stale = paths.find((path) => names.has(posix.basename(stem(path)))) ?? paths[0];
+      }
+      const idle = others.filter(
+        (other) => other !== file && !this.running.has(other) && !this.queue.has(other)
+      );
+      // Queue them before this run ends, so the runner is not idle in between.
+      if (idle.length) this.schedule(idle);
+    }
+    // Another run can update the graph first. The graph now names a module that this run
+    // did not see.
+    stale ??= [...this.inputs(file)].find((path) => !run.inputs.has(path));
+    // The same entries can hide a file that was added and deleted again during the run. A
+    // module that the process loaded is then current only when the graph names it, and not
+    // another module with the same name, such as `helper.js` for `helper.ts`.
+    if (!stale && loaded.size) stale = replacedModule(this.inputs(file), loaded, touched);
+    return stale;
   }
 
   /** One line for the current results of every file. */

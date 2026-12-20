@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
 import {
   fstatSync,
+  lstatSync,
   statSync,
   mkdtempSync,
   readFileSync,
@@ -280,9 +281,26 @@ export function watchInputs(
       onChange(paths);
     }, 25);
   };
+  /** Top-level directories that an unresolved relative import names. See `include`. */
+  const requested = new Set<string>();
+  /** The requested directories that `appear` watches. Only these stop with their directory. */
+  const appeared = new Set<string>();
   // Watch extra source directories only when a check actually imports them.
   // Watching the whole checkout would include the dependency and build caches.
-  const include = (inputs: Iterable<string>) => {
+  const include = (inputs: Iterable<string>, possibleRelativeImports: Iterable<string> = []) => {
+    // A missing import can name a top-level directory that does not exist yet, or one that
+    // no input uses. Watch it when it exists, and wait for it on the root events otherwise.
+    // The root watcher is not recursive, so it cannot see a file inside that directory.
+    for (const base of possibleRelativeImports) {
+      if (requested.has(base) || base === '..' || SKIP.test(base)) continue;
+      requested.add(base);
+      try {
+        appear(base);
+      } catch (error) {
+        queueMicrotask(() => onError(new Error('Cannot watch ' + base, { cause: error })));
+        return;
+      }
+    }
     for (const input of inputs) {
       if (!input.includes('/')) continue;
       const base = input.slice(0, input.indexOf('/'));
@@ -297,10 +315,31 @@ export function watchInputs(
       }
     }
   };
+  /** Watch a requested directory that exists, and stop watching one that went away. */
+  const appear = (base: string) => {
+    // `lstat` refuses a link, which can lead outside the checkout.
+    const exists = lstatSync(join(root, base), { throwIfNoEntry: false })?.isDirectory();
+    const watcher = watchers.get(base);
+    if (exists && !watcher) {
+      add(base);
+      appeared.add(base);
+    } else if (!exists && watcher && appeared.delete(base)) {
+      watcher.close();
+      watchers.delete(base);
+    }
+  };
   const add = (base: string) => {
-    const watcher = watch(join(root, base), { recursive: base !== '.' }, (_, file) =>
-      queue(base, file)
-    );
+    const watcher = watch(join(root, base), { recursive: base !== '.' }, (_, file) => {
+      // Add the watcher before the queued change runs, so a later file in it is seen.
+      if (base === '.' && file && requested.has(file)) {
+        try {
+          appear(file);
+        } catch (error) {
+          onError(new Error('Cannot watch ' + file + '. Restart the watcher.', { cause: error }));
+        }
+      }
+      queue(base, file);
+    });
     watcher.on('error', (error) => {
       // A stale passing result is worse than a watcher that must be restarted.
       onError(new Error('Cannot watch ' + base + '. Restart the watcher.', { cause: error }));
@@ -333,7 +372,7 @@ async function main() {
   const batches =
     watching && !jobs && !narrowed ? checkBatches(files) : new Map<string, string[]>();
   const runner = new CheckRunner({
-    ...(watching ? { observe: (inputs) => observer.include(inputs) } : {}),
+    ...(watching ? { observe: (inputs, tops) => observer.include(inputs, tops) } : {}),
     root,
     files,
     batches,

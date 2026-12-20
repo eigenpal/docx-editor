@@ -5,16 +5,19 @@
 // so they are not inputs. The selection errs toward running more: a configuration change or
 // a module that can read files at runtime reruns the check on any change, unless the module
 // is on the reviewed list. An import that does not resolve is kept, so the importer reruns
-// when the missing module appears.
-import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, relative, resolve, sep } from 'node:path';
+// when the missing module appears. A new or deleted file can also change the module that a
+// resolved import names, such as `helper.ts` next to `helper.js`. See `shadowed`.
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, posix, relative, resolve, sep } from 'node:path';
 
 /** Every check file loads these first. See bunfig.toml. */
 export const PRELOADS = ['scripts/test/preload-dom.ts', 'packages/vue/test/bun-plugin-jsx.ts'];
 
 /** Changes that the import graph cannot see. Any of these reruns every check file. */
 export const RUN_EVERYTHING = [
-  /^(packages\/[^/]+\/)?package\.json$/,
+  // Any package file. Its `main` or `exports` can change what a directory or a name loads,
+  // and Bun keeps the parsed file.
+  /(^|\/)package\.json$/,
   /^bun\.lock$/,
   /^bunfig\.toml$/,
   /^\.bun-version$/,
@@ -54,6 +57,10 @@ function transpiler(path: string) {
 
 interface Node {
   imports: string[];
+  /** The specifier of each entry in `imports`. */
+  specifiers: string[];
+  /** The lookup keys of each entry in `imports`, made on first use. See `importKeys`. */
+  keys: string[][];
   /** Specifiers that did not resolve when the module was read. */
   unresolved: string[];
   readsFiles: boolean;
@@ -88,6 +95,171 @@ function resolveImport(specifier: string, from: string) {
   }
 }
 
+/** A name that no module uses. Bun reads a directory again after a lookup in it misses. */
+const MISS = './.check-reads-no-such-module';
+
+/**
+ * Bun 1.4 keeps each directory listing that the resolver reads. A file added to or deleted
+ * from that directory does not change the cached result for an import that resolved, so
+ * `./helper` keeps `helper.js` after `helper.ts` appears. A missed lookup reads the listing
+ * again. `check-reads.test.ts` compares the result with a new process.
+ */
+function refreshDirectory(dir: string) {
+  try {
+    Bun.resolveSync(MISS, dir);
+  } catch {
+    // The miss is the purpose.
+  }
+}
+
+/** True when `path`, or a directory that holds it, is in `paths`. */
+export function within(path: string, paths: ReadonlySet<string>) {
+  if (paths.has(path)) return true;
+  for (let end = path.lastIndexOf('/'); end > 0; end = path.lastIndexOf('/', end - 1))
+    if (paths.has(path.slice(0, end))) return true;
+  return false;
+}
+
+/**
+ * A test for `within(path, paths)`. A few paths compare by prefix, which costs no slices. A
+ * checkout can change thousands, so more paths look up each directory of `path` instead.
+ */
+export function withinAny(paths: ReadonlySet<string>): (path: string) => boolean {
+  if (paths.size > 8) return (path) => within(path, paths);
+  const list = [...paths];
+  return (path) => list.some((item) => path === item || path.startsWith(item + '/'));
+}
+
+/** The path without its last extension, so `a/b.ts`, `a/b.js` and `a/b` share `a/b`. */
+export function stem(path: string) {
+  const name = basename(path);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? path.slice(0, path.length - name.length + dot) : path;
+}
+
+/** A changed path, with the names that an import can use for it. */
+interface Change {
+  path: string;
+  /** The path as a directory. */
+  below: string;
+  /** The directory of the path, as a prefix. */
+  near: string;
+  /** The path without its extension. */
+  base: string;
+  dir: string;
+  index: boolean;
+  /** The last part of each relative request that the path can satisfy. */
+  names: string[];
+}
+
+function prepare(path: string): Change {
+  const base = stem(path);
+  const dir = dirname(path);
+  const index = stem(basename(path)) === 'index';
+  const names = [basename(path), basename(base)];
+  if (index) names.push(basename(dir));
+  return { path, below: path + '/', near: dir === '.' ? '' : dir + '/', base, dir, index, names };
+}
+
+const RELATIVE = /^\.\.?(\/|$)/;
+
+/**
+ * True when a file or directory at `change` can change the module that an import resolves
+ * to. The import named `specifier` from `importer` resolved to `target`. A relative import
+ * gives the exact request. Another import, such as a path alias, gives only its target. The
+ * test errs toward true: a match only makes the graph resolve the importer again.
+ *
+ * Limit: a path alias with more than one target, such as `"@/*": ["src/*", "gen/*"]`, can
+ * resolve to `gen/a.ts`. A new `src/a.ts` then replaces it, but it is in another directory, so
+ * this test and the directory check of a run do not see it. Restart the watcher after such a
+ * change. No `tsconfig` file in this repository has an alias with more than one target.
+ */
+function mayResolveTo(change: Change, importer: string, specifier: string, target: string) {
+  const { path, base } = change;
+  // Every case below has a target in the directory of the change, or below it.
+  if (!target.startsWith(change.near)) return false;
+  // A deleted target, or a target inside a moved or deleted directory.
+  if (target === path || target.startsWith(change.below)) return true;
+  if (specifier.charCodeAt(0) !== 46 /* . */ || !RELATIVE.test(specifier)) {
+    // A path alias gives only its target. A file with another extension, or a file next to
+    // a directory that holds the target, can replace it.
+    return target.startsWith(base) && (stem(target) === base || target.startsWith(base + '/'));
+  }
+  // Most imports end with another name. Reject them before the path join.
+  const last = specifier.slice(specifier.lastIndexOf('/') + 1);
+  if (
+    last &&
+    last !== '.' &&
+    last !== '..' &&
+    !change.names.includes(last) &&
+    !change.names.includes(stem(last))
+  )
+    return false;
+  // `./b` can load `b.ts`, `b.js` or `b/index.ts`, and `./b.js` can load `b.ts`.
+  const request = posix.join(dirname(importer), specifier).replace(/\/$/, '');
+  return (
+    request === path ||
+    request === base ||
+    stem(request) === base ||
+    (change.index && request === change.dir)
+  );
+}
+
+/**
+ * Changed paths, keyed by each name that `mayResolveTo` compares, so each import looks up only
+ * the changes that can match it. A checkout can change thousands of paths, and the closures
+ * hold thousands of imports. Each lookup returns a superset of the matches, and
+ * `mayResolveTo` decides.
+ */
+class ChangeIndex {
+  /** By `path`, by `base` and, for an index file, by `dir`. */
+  private readonly keys = new Map<string, Change[]>();
+
+  constructor(changed: readonly string[]) {
+    for (const path of changed) {
+      const change = prepare(path);
+      this.add(change.path, change);
+      if (change.base !== change.path) this.add(change.base, change);
+      if (change.index) this.add(change.dir, change);
+    }
+  }
+
+  private add(key: string, change: Change) {
+    const list = this.keys.get(key);
+    if (list) {
+      if (!list.includes(change)) list.push(change);
+    } else this.keys.set(key, [change]);
+  }
+
+  /** The changes that `keys` name, from `importKeys`. */
+  near(keys: readonly string[]): Set<Change> | undefined {
+    let found: Set<Change> | undefined;
+    for (const key of keys) {
+      const list = this.keys.get(key);
+      if (!list) continue;
+      found ??= new Set();
+      for (const change of list) found.add(change);
+    }
+    return found;
+  }
+}
+
+/**
+ * The names that a change can have and still match an import of `target` with `specifier`
+ * from `importer`: the target, a directory that holds it, a file with the stem of either, and
+ * the request of a relative import. Each module keeps these, so a lookup costs no path joins.
+ */
+function importKeys(importer: string, specifier: string, target: string) {
+  const keys = [target, stem(target)];
+  for (let end = target.lastIndexOf('/'); end > 0; end = target.lastIndexOf('/', end - 1))
+    keys.push(target.slice(0, end));
+  if (RELATIVE.test(specifier)) {
+    const request = posix.join(dirname(importer), specifier).replace(/\/$/, '');
+    keys.push(request, stem(request));
+  }
+  return keys;
+}
+
 export class ImportGraph {
   private readonly nodes = new Map<string, Node | null>();
 
@@ -96,22 +268,29 @@ export class ImportGraph {
     private readonly read = (path: string) => readFileSync(resolve(root, path), 'utf8')
   ) {}
 
-  /** Forget a changed, added or deleted file, or every file below a directory. */
-  forget(path: string) {
-    this.nodes.delete(path);
-    const below = path + '/';
-    for (const name of this.nodes.keys()) if (name.startsWith(below)) this.nodes.delete(name);
+  /** Forget changed, added or deleted files, and every file below a changed directory. */
+  forget(paths: ReadonlySet<string>) {
+    const inside = withinAny(paths);
+    for (const name of this.nodes.keys()) if (inside(name)) this.nodes.delete(name);
   }
 
   /**
    * Modules in `files` with an import that resolves now but did not resolve when the module
    * was read. Each one is forgotten, so the next closure follows the new module.
    */
-  resolvedSince(files: Iterable<string>) {
+  resolvedSince(files: Iterable<string>, changed: readonly string[] = []) {
     const found: string[] = [];
+    let refreshed = false;
     for (const path of files) {
       const node = this.nodes.get(path);
       if (!node?.unresolved.length) continue;
+      // Bun keeps the listing of a directory that a failed lookup read. A path alias can
+      // name that directory, and `resolveImport` cannot refresh it from the specifier.
+      if (!refreshed) {
+        refreshed = true;
+        const dirs = new Set(changed.flatMap((change) => [change, dirname(change)]));
+        for (const dir of dirs) refreshDirectory(resolve(this.root, dir));
+      }
       const from = dirname(resolve(this.root, path));
       const resolves = (specifier: string) => {
         try {
@@ -128,12 +307,102 @@ export class ImportGraph {
     return found;
   }
 
+  /**
+   * The top-level directories that an unresolved relative import in `files` names, such as
+   * `gen` for `../gen/x` from `src/a.ts`. The watcher can then see the module appear in a
+   * directory that no input uses yet. A path alias gives no request, so it is not included.
+   */
+  possibleRelativeImports(files: Iterable<string>) {
+    const tops = new Set<string>();
+    for (const path of files) {
+      const node = this.nodes.get(path);
+      if (!node?.unresolved.length) continue;
+      for (const specifier of node.unresolved) {
+        if (!RELATIVE.test(specifier)) continue;
+        const request = posix.join(posix.dirname(path), specifier);
+        const slash = request.indexOf('/');
+        if (slash > 0) tops.add(request.slice(0, slash));
+        // A bare directory request can start resolving when it gains an index file.
+        else if (slash < 0 && request !== '.' && request !== '..') tops.add(request);
+      }
+    }
+    return tops;
+  }
+
+  /**
+   * Modules in `files` whose resolved imports change because the paths in `changed` were
+   * added, deleted or moved. Each one is read again, so the next closure follows the module
+   * that a new process loads. The test only resolves again the imports that a changed path
+   * can satisfy. A save of a file that exists keeps every import, so it costs one scan.
+   */
+  shadowed(changed: readonly string[], files: Iterable<string>) {
+    const candidates = new Set<string>();
+    const directories = new Set<string>();
+    const changes = new ChangeIndex(changed);
+    for (const path of files) {
+      const node = this.nodes.get(path);
+      if (!node) continue;
+      for (let index = 0; index < node.imports.length; index++) {
+        const target = node.imports[index]!;
+        const specifier = node.specifiers[index]!;
+        const near = changes.near((node.keys[index] ??= importKeys(path, specifier, target)));
+        if (!near) continue;
+        for (const change of near) {
+          // A save of the target itself keeps the import.
+          if (target === change.path && existsSync(resolve(this.root, target))) continue;
+          if (!mayResolveTo(change, path, specifier, target)) continue;
+          candidates.add(path);
+          directories.add(change.dir);
+          directories.add(change.path);
+          directories.add(dirname(target));
+        }
+      }
+    }
+    if (!candidates.size) return [];
+    for (const directory of directories) refreshDirectory(resolve(this.root, directory));
+    const found: string[] = [];
+    for (const path of candidates) {
+      const before = this.nodes.get(path)!;
+      this.nodes.delete(path);
+      const after = this.node(path);
+      if (
+        !after ||
+        after.imports.length !== before.imports.length ||
+        after.imports.some((name, index) => name !== before.imports[index])
+      )
+        found.push(path);
+    }
+    return found;
+  }
+
+  /**
+   * True when `path` can replace a module in `loaded` that no import in the graph names.
+   * The specifier is unknown, so only the target decides.
+   */
+  mayReplace(path: string, loaded: Iterable<string>, inputs: ReadonlySet<string>) {
+    // Bun adds only module extensions to a request. A moved directory can hold any module.
+    if (!CODE.test(path) && !path.endsWith('.json') && /\.[^/]*$/.test(basename(path)))
+      return false;
+    const change = prepare(path);
+    for (const module of loaded) {
+      if (module === path || !mayResolveTo(change, module, '', module)) continue;
+      if (!this.named(module, inputs)) return true;
+    }
+    return false;
+  }
+
+  /** True when a module in `files` imports `module`. */
+  private named(module: string, files: Iterable<string>) {
+    for (const path of files) if (this.nodes.get(path)?.imports.includes(module)) return true;
+    return false;
+  }
+
   private node(path: string): Node | null {
     if (this.nodes.has(path)) return this.nodes.get(path)!;
     let node: Node | null = null;
     try {
       const text = this.read(path);
-      node = { imports: [], unresolved: [], readsFiles: false };
+      node = { imports: [], specifiers: [], keys: [], unresolved: [], readsFiles: false };
       if (CODE.test(path)) {
         node.readsFiles = BUN_READS.test(text);
         const from = dirname(resolve(this.root, path));
@@ -152,6 +421,7 @@ export class ImportGraph {
           const name = repoPath(this.root, target);
           if (name.startsWith('..') || name.split('/').includes('node_modules')) continue;
           node.imports.push(name);
+          node.specifiers.push(item.path);
         }
       }
     } catch {

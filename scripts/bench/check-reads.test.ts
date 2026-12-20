@@ -1,8 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
-  closeSync,
-  openSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,7 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { ImportGraph } from './check-reads-graph.ts';
+import { ImportGraph, PRELOADS } from './check-reads-graph.ts';
 import {
   CheckRunner,
   Fingerprints,
@@ -202,6 +201,113 @@ test('rerun an importer when a missing module appears, as a file or a moved dire
   expect(checks.inputs('b.test.ts').has('lib/index.ts')).toBe(true);
 });
 
+/** The file that a new Bun process loads for `specifier`, relative to `dir`. */
+function freshResolve(dir: string, from: string, specifier: string) {
+  const code = 'console.log(Bun.resolveSync(process.argv[1], process.argv[2]))';
+  const run = spawnSync(process.execPath, ['-e', code, specifier, join(dir, from)], {
+    encoding: 'utf8',
+  });
+  return run.stdout.trim().slice(dir.length + 1);
+}
+
+test('a new, deleted or moved file that replaces a resolved module reruns its importers', async () => {
+  const { dir, write } = project({
+    'a.test.ts': "import './src/helper';",
+    'b.test.ts': "import './src/helper.js';",
+    'c.test.ts': "import './lib';",
+    'd.test.ts': "import './src/a.ts';",
+    'src/a.ts': "export * from './other';",
+    'src/helper.js': 'export {};',
+    'src/other.js': 'export {};',
+    'lib/index.js': 'export {};',
+    'e.test.ts': "await import('./src/late');",
+    'src/late.js': 'export {};',
+  });
+  const files = ['a.test.ts', 'b.test.ts', 'c.test.ts', 'd.test.ts', 'e.test.ts'];
+  const { checks, runs } = runner(dir, files, 5);
+  checks.schedule(files);
+  for (const run of runs) await run.finish();
+  const step = (path: string, change: () => void) => {
+    change();
+    return checks.affected([path]);
+  };
+  // An import without an extension now loads the TypeScript file. An import that names
+  // `helper.js` keeps it, because the exact file comes first.
+  expect(step('src/helper.ts', () => write('src/helper.ts', 'export {};'))).toEqual(['a.test.ts']);
+  expect(checks.inputs('a.test.ts').has('src/helper.ts')).toBe(true);
+  expect(checks.inputs('b.test.ts').has('src/helper.ts')).toBe(false);
+  expect(freshResolve(dir, '.', './src/helper')).toBe('src/helper.ts');
+  expect(freshResolve(dir, '.', './src/helper.js')).toBe('src/helper.js');
+  // A later edit of the new module reruns its check.
+  write('src/helper.ts', 'export const changed = 1;');
+  expect(checks.affected(['src/helper.ts'])).toEqual(['a.test.ts']);
+  // Deleting it restores the JavaScript file, and the graph follows it.
+  expect(step('src/helper.ts', () => rmSync(join(dir, 'src/helper.ts')))).toEqual(['a.test.ts']);
+  expect(checks.inputs('a.test.ts').has('src/helper.js')).toBe(true);
+  // The resolver sees each new change in the same directory.
+  expect(step('src/helper.tsx', () => write('src/helper.tsx', 'export {};'))).toEqual([
+    'a.test.ts',
+  ]);
+  expect(freshResolve(dir, '.', './src/helper')).toBe('src/helper.tsx');
+  // An index file, and a file next to the directory.
+  expect(step('lib/index.ts', () => write('lib/index.ts', 'export {};'))).toEqual(['c.test.ts']);
+  expect(step('lib.ts', () => write('lib.ts', 'export {};'))).toEqual(['c.test.ts']);
+  expect(checks.inputs('c.test.ts').has('lib.ts')).toBe(true);
+  expect(freshResolve(dir, '.', './lib')).toBe('lib.ts');
+  // A transitive import, through a rename.
+  write('src/staged.ts', 'export {};');
+  renameSync(join(dir, 'src/staged.ts'), join(dir, 'src/other.ts'));
+  expect(checks.affected(['src/staged.ts', 'src/other.ts'])).toEqual(['d.test.ts']);
+  expect(checks.inputs('d.test.ts').has('src/other.ts')).toBe(true);
+  // A dynamic import with a literal specifier is in the graph.
+  expect(step('src/late.ts', () => write('src/late.ts', 'export {};'))).toEqual(['e.test.ts']);
+  // Files that replace nothing.
+  for (const path of ['src/helper.test.ts', 'src/helper.d.ts', 'src/helper.ts.map', 'libs.ts'])
+    expect([path, step(path, () => write(path, ''))]).toEqual([path, []]);
+});
+
+test('a file that can replace a module loaded at runtime reruns its check', async () => {
+  const { dir, write } = project({
+    'a.test.ts': "const name = './plugin'; await import(name);",
+    'plugin.js': 'export {};',
+    'b.test.ts': '',
+  });
+  const { checks, runs } = runner(dir, ['a.test.ts', 'b.test.ts']);
+  checks.schedule(checks.files);
+  await runs[0]!.finish(0, PASS, [join(dir, 'plugin.js')]);
+  await runs[1]!.finish();
+  write('plugin.ts', 'export {};');
+  expect(checks.affected(['plugin.ts'])).toEqual(['a.test.ts']);
+  write('plugin.css', '');
+  expect(checks.affected(['plugin.css'])).toEqual([]);
+});
+
+test('a save of a resolved module resolves no import again', async () => {
+  const reads: string[] = [];
+  const { dir, write } = project({
+    'a.test.ts': "import './src/helper';",
+    'src/helper.js': "import './dep';",
+    'src/dep.ts': 'export {};',
+  });
+  const graph = new ImportGraph(dir, (path) => {
+    reads.push(path);
+    return readFileSync(join(dir, path), 'utf8');
+  });
+  const checks = new CheckRunner({
+    root: dir,
+    files: ['a.test.ts'],
+    jobs: 1,
+    graph,
+    launch: () => ({ done: new Promise(() => {}), kill() {} }),
+  });
+  checks.inputs('a.test.ts');
+  reads.length = 0;
+  write('src/helper.js', "import './dep'; export const changed = 1;");
+  expect(checks.affected(['src/helper.js'])).toEqual(['a.test.ts']);
+  // Only the saved file is read again.
+  expect(reads).toEqual(['src/helper.js']);
+});
+
 test('a moved or deleted directory reruns the checks that load files in it', async () => {
   const { dir } = project({
     'a.test.ts': "import './src/b.ts';",
@@ -214,6 +320,125 @@ test('a moved or deleted directory reruns the checks that load files in it', asy
   expect(checks.affected(['src'])).toEqual([]);
   rmSync(join(dir, 'src'), { recursive: true });
   expect(checks.affected(['src'])).toEqual(['a.test.ts']);
+});
+
+/** A small deterministic generator, so a failure names the seed that reproduces it. */
+function random(seed: number) {
+  let state = seed >>> 0 || 1;
+  return (count: number) => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) % count;
+  };
+}
+
+/**
+ * The modules that a new Bun process loads for each check file. One process resolves every
+ * import of every module that it reaches, so no resolver cache in this process takes part.
+ */
+function freshClosures(dir: string, files: string[]) {
+  const code = `
+    const { readFileSync } = require('node:fs');
+    const { dirname, join, relative } = require('node:path');
+    const root = process.argv[1];
+    const scanner = new Bun.Transpiler({ loader: 'ts' });
+    const out = {};
+    for (const file of process.argv.slice(2)) {
+      const seen = new Set();
+      const stack = [file];
+      while (stack.length) {
+        const path = stack.pop();
+        if (seen.has(path)) continue;
+        seen.add(path);
+        for (const item of scanner.scanImports(readFileSync(join(root, path), 'utf8'))) {
+          try {
+            stack.push(relative(root, Bun.resolveSync(item.path, dirname(join(root, path)))));
+          } catch {}
+        }
+      }
+      out[file] = [...seen].sort();
+    }
+    console.log(JSON.stringify(out));`;
+  const run = spawnSync(process.execPath, ['-e', code, dir, ...files], { encoding: 'utf8' });
+  return JSON.parse(run.stdout) as Record<string, string[]>;
+}
+
+test('generated moves give the closure that a new Bun process loads', async () => {
+  const names = ['helper', 'lib', 'util'];
+  const dirs = ['src', 'src/lib', 'lib'];
+  const extensions = ['.ts', '.js', '.tsx'];
+  const specifiers = [
+    './helper',
+    './helper.js',
+    './lib',
+    './util',
+    '../helper',
+    '../lib',
+    './lib/util',
+    // Path aliases give the graph only the target.
+    '@/helper',
+    '@/lib',
+    '@/lib/util',
+  ];
+  // Moved directories give one event for the directory, not for each file in it.
+  const moves = ['src/lib', 'lib'];
+  for (const seed of [1, 7, 42, 2981, 5, 99]) {
+    const next = random(seed);
+    const pick = <T>(items: readonly T[]) => items[next(items.length)]!;
+    const candidates = dirs.flatMap((dir) =>
+      [...names.map((name) => dir + '/' + name), dir + '/index'].flatMap((stem) =>
+        extensions.map((extension) => stem + extension)
+      )
+    );
+    const module = () =>
+      Array.from({ length: 2 }, () => `import '${pick(specifiers)}';`).join('\n');
+    const files: Record<string, string> = {
+      'tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '@/*': ['./src/*'] } } }),
+    };
+    for (const path of candidates) if (next(3) === 0) files[path] = module();
+    const tests = ['a.test.ts', 'b.test.ts', 'c.test.ts'];
+    for (const [index, test] of tests.entries())
+      files[test] = `import './${dirs[index]}/helper';\nimport './${dirs[index]}';`;
+    const { dir, write } = project(files);
+    const { checks, runs } = runner(dir, tests, tests.length);
+    checks.schedule(tests);
+    for (const run of runs) await run.finish();
+    for (let round = 0; round < 10; round++) {
+      // Add or delete one to three candidate modules, or move a directory away and back.
+      const changed: string[] = [];
+      for (let count = 1 + next(3); count > 0; count--) {
+        if (next(4) === 0) {
+          const from = pick(moves);
+          const [a, b] = existsSync(join(dir, from))
+            ? [from, from + '-moved']
+            : [from + '-moved', from];
+          // A write can create the directory again after it moved away.
+          if (!existsSync(join(dir, a)) || existsSync(join(dir, b))) continue;
+          renameSync(join(dir, a), join(dir, b));
+          changed.push(a, b);
+          continue;
+        }
+        const path = pick(candidates);
+        changed.push(path);
+        if (existsSync(join(dir, path))) rmSync(join(dir, path));
+        else write(path, module());
+      }
+      if (!changed.length) continue;
+      const before = new Map(tests.map((file) => [file, [...checks.inputs(file)]]));
+      const affected = checks.affected(changed);
+      const fresh = freshClosures(dir, tests);
+      for (const file of tests) {
+        const inputs = [...checks.inputs(file)].filter((path) => !PRELOADS.includes(path));
+        const label = `seed ${seed}, round ${round}, ${file}, ${changed.join(' ')}`;
+        expect([label, inputs.sort()]).toEqual([label, fresh[file]!]);
+        const old = before.get(file)!.filter((path) => !PRELOADS.includes(path));
+        // A file whose closure changed runs again.
+        if (fresh[file]!.join() !== old.sort().join())
+          expect([label, affected.includes(file)]).toEqual([label, true]);
+      }
+    }
+  }
 });
 
 test('a module that appears during a run makes the result stale', async () => {
@@ -271,6 +496,115 @@ test('an input that changes during a run makes the result stale', async () => {
   expect(checks.summary(1, 0).text).toContain('not current: a.test.ts');
   await runs[1]!.finish();
   expect(checks.summary(1, 0)).toMatchObject({ ok: true });
+});
+
+test('a file that replaces a loaded module during a run makes the result stale without an event', async () => {
+  const { dir, write } = project({
+    'a.test.ts': "import './src/helper';",
+    'b.test.ts': "import './src/helper';",
+    'c.test.ts': "import './lib';",
+    'src/helper.js': 'export {};',
+    'lib/index.js': 'export {};',
+  });
+  const files = ['a.test.ts', 'b.test.ts', 'c.test.ts'];
+  const { checks, runs, reports } = runner(dir, files, 3);
+  const loaded = (...paths: string[]) => paths.map((path) => join(dir, path));
+  checks.schedule(files);
+  await runs[1]!.finish(0, PASS, loaded('b.test.ts', 'src/helper.js'));
+  // The process has loaded `helper.js` when `helper.ts` appears. The watcher has not
+  // reported it, and it can drop the event.
+  write('src/helper.ts', 'export {};');
+  await runs[0]!.finish(0, PASS, loaded('a.test.ts', 'src/helper.js'));
+  expect(reports.join('')).toContain('src/helper.ts changed while a.test.ts ran');
+  expect(checks.inputs('a.test.ts').has('src/helper.ts')).toBe(true);
+  // The other importer has a result already. It runs again too.
+  expect(
+    runs
+      .slice(3)
+      .map((run) => run.file)
+      .sort()
+  ).toEqual(['a.test.ts', 'b.test.ts']);
+  // A file next to the directory of an index module.
+  write('lib.ts', 'export {};');
+  await runs[2]!.finish(0, PASS, loaded('c.test.ts', 'lib/index.js'));
+  expect(reports.join('')).toContain('lib.ts changed while c.test.ts ran');
+  for (const run of runs.slice(3)) {
+    const module = run.file === 'c.test.ts' ? 'lib.ts' : 'src/helper.ts';
+    await run.finish(0, PASS, loaded(run.file, module));
+  }
+  expect(checks.summary(3, 0)).toMatchObject({ ok: true });
+  // The late event changes nothing.
+  expect(checks.affected(['src/helper.ts', 'lib.ts'])).toEqual([]);
+});
+
+test('a module that is added and deleted again during a run makes the result stale', async () => {
+  const { dir, write } = project({
+    'a.test.ts': "import './src/helper';",
+    'src/helper.js': 'export {};',
+    'src/helper.ts': 'export {};',
+  });
+  // Old file times, so only the directory shows the change.
+  const old = new Date(Date.now() - 60_000);
+  for (const path of ['a.test.ts', 'src/helper.js', 'src/helper.ts'])
+    utimesSync(join(dir, path), old, old);
+  const { checks, runs, reports } = runner(dir, ['a.test.ts']);
+  const loaded = (...paths: string[]) => paths.map((path) => join(dir, path));
+  checks.schedule(['a.test.ts']);
+  // The process loads `helper.js` while `helper.ts` is away, then it returns unchanged.
+  rmSync(join(dir, 'src/helper.ts'));
+  write('src/helper.ts', 'export {};');
+  utimesSync(join(dir, 'src/helper.ts'), old, old);
+  await runs[0]!.finish(0, PASS, loaded('a.test.ts', 'src/helper.js'));
+  expect(reports.join('')).toContain('src/helper.ts changed while a.test.ts ran');
+  expect(runs).toHaveLength(2);
+  await runs[1]!.finish(0, PASS, loaded('a.test.ts', 'src/helper.ts'));
+  expect(checks.summary(1, 0)).toMatchObject({ ok: true });
+  // A module that is loaded, then deleted.
+  write('src/helper.tsx', 'export {};');
+  checks.schedule(['a.test.ts']);
+  rmSync(join(dir, 'src/helper.tsx'));
+  await runs[2]!.finish(0, PASS, loaded('a.test.ts', 'src/helper.tsx'));
+  expect(runs).toHaveLength(4);
+});
+
+test('a save, a scratch file or a directory time change keeps a result current', async () => {
+  const { dir, write } = project({
+    'a.test.ts': "import './src/helper';",
+    'src/helper.ts': 'export {};',
+  });
+  const { checks, runs } = runner(dir, ['a.test.ts']);
+  const loaded = [join(dir, 'a.test.ts'), join(dir, 'src/helper.ts')];
+  checks.schedule(['a.test.ts']);
+  // An editor saves through a temporary file and a rename. The content stays the same.
+  write('src/.helper.ts.swp', 'export {};');
+  renameSync(join(dir, 'src/.helper.ts.swp'), join(dir, 'src/helper.ts'));
+  // A test writes scratch output next to its modules, and removes some of it.
+  write('src/output.log', 'log');
+  write('src/helper.tmp', '');
+  rmSync(join(dir, 'src/helper.tmp'));
+  const later = new Date(Date.now() + 5000);
+  utimesSync(join(dir, 'src'), later, later);
+  await runs[0]!.finish(0, PASS, loaded);
+  expect(runs).toHaveLength(1);
+  expect(checks.summary(1, 0)).toMatchObject({ ok: true });
+});
+
+test('a directory that changes during every run stops after a bounded number of runs', async () => {
+  const { dir, write } = project({
+    'a.test.ts': "import './src/helper';",
+    'src/helper.js': 'export {};',
+  });
+  const { checks, runs } = runner(dir, ['a.test.ts']);
+  checks.schedule(['a.test.ts']);
+  for (let index = 0; index < 5 && runs[index]; index++) {
+    const add = !existsSync(join(dir, 'src/helper.ts'));
+    if (add) write('src/helper.ts', 'export {};');
+    else rmSync(join(dir, 'src/helper.ts'));
+    const module = add ? 'src/helper.js' : 'src/helper.ts';
+    await runs[index]!.finish(0, PASS, [join(dir, 'a.test.ts'), join(dir, module)]);
+  }
+  expect(runs).toHaveLength(3);
+  expect(checks.summary(1, 0).text).toContain('not current: a.test.ts');
 });
 
 test('an edit stops the running check and discards its result', async () => {
@@ -499,7 +833,7 @@ function filterProject() {
     'scripts/bench/other.test.ts':
       "import { test, expect } from 'bun:test'; test('unrelated check', () => expect(1).toBe(1));",
   });
-  for (const suffix of ['', '-graph', '-run', '-loaded']) {
+  for (const suffix of ['', '-dirs', '-graph', '-run', '-loaded']) {
     const name = 'check-reads' + suffix + '.ts';
     write('scripts/bench/' + name, readFileSync(join(import.meta.dir, name), 'utf8'));
   }
@@ -612,36 +946,4 @@ test('a stopped process releases stderr before it exits', async () => {
   await runs[0]!.finish(1);
   await runs[1]!.finish(1);
   await runs[2]!.finish();
-});
-
-test('ignore a redirected log but still watch another log in the same folder', async () => {
-  const { dir, write } = project({ 'packages/a.ts': '', 'scripts/a.ts': '' });
-  const fd = openSync(join(dir, 'writer.log'), 'w');
-  let stop = () => {};
-  try {
-    const changed = new Promise<string[]>((resolve, reject) => {
-      stop = watchInputs(dir, resolve, reject, [fd]);
-    });
-    writeFileSync(fd, 'output');
-    write('other.log', 'input');
-    expect(await changed).toEqual(['other.log']);
-  } finally {
-    stop();
-    closeSync(fd);
-  }
-}, 15000);
-
-test('a missing input directory reports an error to the shutdown handler', async () => {
-  const { dir } = project({ 'packages/a.ts': '', 'scripts/a.ts': '' });
-  let stop = () => {};
-  try {
-    const error = new Promise<Error>((resolve) => {
-      const observer = watchInputs(dir, () => {}, resolve);
-      stop = observer;
-      observer.include(['missing/import.ts']);
-    });
-    expect((await error).message).toContain('Cannot watch input missing/import.ts');
-  } finally {
-    stop();
-  }
 });
