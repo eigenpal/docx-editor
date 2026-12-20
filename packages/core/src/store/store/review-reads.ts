@@ -1,5 +1,4 @@
-import { answersComment } from '../package/comment-lifecycle-thread.ts';
-import { breakParentCycles } from './comment-parent-cycles.ts';
+import { breakParentCycles, linkInferredParents } from './comment-parent-cycles.ts';
 import { tableHistoryDecisions } from './revision-table-unbound-history.ts';
 import { ordinaryMoveRanges, ordinaryMoveInsertionSites } from './revision-move-ranges.ts';
 import { mergeAdjacentSameKindEdits } from './review-inline-groups.ts';
@@ -557,12 +556,9 @@ export function commentItemsOf(
     const shared = state === undefined && !parent ? coincidentParent.get(comment.id) : undefined;
     if (shared !== undefined && byId.has(shared)) inferredParent.set(comment.id, shared);
   }
-  // Coincidence never overrides a stated link: an inferred parent that already answers the
-  // comment would close a loop, so it is dropped, as the thread index drops it
-  // (`threadChildrenOf`), and the thread a resolve walks is the thread the rail shows.
-  for (const [child, parent] of inferredParent) {
-    if (!answersComment(parent, child, parentOf)) parentOf.set(child, parent);
-  }
+  // Check new links in comment order. Skip a link if the proposed parent
+  // already replies to the child through an earlier link.
+  linkInferredParents(parentOf, inferredParent);
   // A file can still describe a cycle (A replies to B, B replies to A). Breaking it here keeps
   // the rail's "top-level cards only" filter from hiding every card in the loop.
   breakParentCycles(parentOf);

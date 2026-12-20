@@ -34,6 +34,14 @@ export const reads = {
     work: 'Blocks visited and paragraph IDs returned',
     test: 'store/__tests__/toc-remove.test.ts',
   },
+  'store.inferredReplies': {
+    question: 'Which comments on the same text can share a thread without creating a cycle?',
+    owner: 'store/store/comment-parent-cycles.ts#linkInferredParents',
+    inputs: 'Stated parent links and inferred links in comment order',
+    lifetime: 'One review queue read. Conflicting links for duplicate IDs use the original walk.',
+    work: 'Parent lookups across nested replies and chains of inferred links',
+    test: 'store/__tests__/comment-parent-cycles.test.ts',
+  },
   'layout.order': {
     question: 'Which body paragraph comes next in logical display order?',
     owner: 'layout/document-order.ts#documentOrder',
