@@ -7,7 +7,6 @@
 // `updateFields` as one undo step; a field that the engine cannot compute is refused with the
 // engine's reason and keeps its saved result.
 
-import { useCallback } from 'react';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import { useEditorCommand } from '../useEditorCommand';
 import { useEditorState } from '../useEditorState';
@@ -24,7 +23,7 @@ const selectFieldAtSelection = (snapshot: { fieldUpdate?: { readonly atSelection
 
 /** Whether the selection touches a field that `updateFields` supports. @internal */
 export function useFieldAtSelection(): boolean {
-  return useEditorState(useCallback(selectFieldAtSelection, []), (a, b) => a === b);
+  return useEditorState(selectFieldAtSelection);
 }
 
 const UPDATE_FIELD: EditorCommand = { type: 'updateFields', scope: 'selection' };

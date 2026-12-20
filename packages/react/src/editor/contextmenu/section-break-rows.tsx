@@ -5,7 +5,7 @@
 // break the rows render nothing, so a document with many sections does not show them on every
 // right-click.
 
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { EditorCommand, SectionBreakKind } from '@docx-editor.dev/core/contracts/editor';
 import { useEditorCommand } from '../useEditorCommand';
 import { useEditorState } from '../useEditorState';
@@ -22,7 +22,7 @@ const selectSectionBreak = (snapshot: { sectionBreak?: SectionBreakKind | null }
 
 /** The kind of the break at the end of the selection's paragraph, or null. @internal */
 export function useSectionBreakAtSelection(): SectionBreakKind | null {
-  return useEditorState(useCallback(selectSectionBreak, []), (a, b) => a === b);
+  return useEditorState(selectSectionBreak);
 }
 
 const REMOVE: EditorCommand = { type: 'removeSectionBreak' };

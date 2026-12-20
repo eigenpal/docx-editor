@@ -21,9 +21,8 @@ type QueryType = 'listNumberingValue' | 'splitCellConfig';
 // A role names one call site. The anchor finds its line in the current
 // source, so an edit above the call cannot move the evidence elsewhere.
 type Role = { file: string; anchor: string; kind: Kind; type?: QueryType; helper?: string };
-// A number n means n calls from n mounted instances. A pair pins calls and
-// instances separately where one instance runs its selector more than once.
-type Limit = number | [calls: number, instances: number];
+// A selector needs one call per mounted instance. A query counts calls.
+type Limits = Record<string, number>;
 
 /** Hooks whose whole body is `return useEditorState(...)`. */
 export const LIST_TABLE_HELPERS = [
@@ -134,7 +133,7 @@ function roles(adapter: Adapter): Record<string, Role> {
     },
     rowNumberingState: {
       file: parts,
-      anchor: "as a command row's state is",
+      anchor: react ? 'useEditorState(selectReason)' : "as a command row's state is",
       kind: 'selector',
     },
     rowNumberingRead: { file: parts, anchor: `type: '${list}'`, kind: 'query', type: list },
@@ -154,16 +153,6 @@ function roles(adapter: Adapter): Record<string, Role> {
       kind: 'query',
       type: list,
     },
-    ...(react
-      ? {}
-      : {
-          numberingOpenRead: {
-            file: numbering,
-            anchor: 'const opened = editor.value?.query',
-            kind: 'query',
-            type: list,
-          } satisfies Role,
-        }),
     splitState: {
       file: split,
       anchor: react ? 'useEditorState(selectRevision)' : 'const snapshot = useEditorState',
@@ -327,7 +316,7 @@ export function watchListTable(
     },
     // Unlisted roles must not run. A selector count also requires one call per
     // mounted instance, so a second evaluation in one change fails.
-    async step(label: string, fn: () => Promise<void>, expected: Record<string, Limit>) {
+    async step(label: string, fn: () => Promise<void>, expected: Limits) {
       for (const name of Object.keys(expected))
         if (!named[name]) throw new Error('Unknown role ' + name);
       calls.clear();
@@ -345,8 +334,7 @@ export function watchListTable(
       ).toEqual([]);
       for (const name of Object.keys(named)) {
         const observed = calls.get(name) ?? 0;
-        const pinned = expected[name] ?? 0;
-        const [limit, mounted] = typeof pinned === 'number' ? [pinned, pinned] : pinned;
+        const limit = expected[name] ?? 0;
         const message = adapter + ' ' + label + ' ' + name + ' at ' + sites.get(name);
         expect(
           observed,
@@ -356,7 +344,7 @@ export function watchListTable(
               : '. Check the active menu and its read site.')
         ).toBe(limit);
         if (named[name]!.kind === 'selector')
-          expect(instances.get(name)?.size ?? 0, message + ' instances').toBe(mounted);
+          expect(instances.get(name)?.size ?? 0, message + ' instances').toBe(limit);
         if (observed) active.add(name);
       }
     },
@@ -387,15 +375,8 @@ export type ListTableHost = {
 };
 
 // The packaged menu stays mounted while closed. It reads three visibility
-// flags on each change. In React, a render of the menu runs them again,
-// because each helper passes a new comparison function to useEditorState,
-// and the hook rebuilds its memo when that identity changes.
+// flags once on each change, even when the menu renders again.
 const ALWAYS = { menuTable: 1, menuField: 1, menuSection: 1 } as const;
-const RENDERED: Record<string, Limit> = {
-  menuTable: [2, 1],
-  menuField: [2, 1],
-  menuSection: [2, 1],
-};
 const ROWS = { rowChart: 1, rowShape: 1, rowParagraph: 1 } as const;
 
 export async function runListTableCase(
@@ -464,41 +445,27 @@ export async function runListTableCase(
     });
   const step = recorder.step;
   const react = adapter === 'react';
-  // Each pair is [React, Vue]. A difference names a duplicate in one adapter.
-  const pick = (both: [Record<string, Limit>, Record<string, Limit>]) => both[react ? 0 : 1];
-  const rendered = react ? RENDERED : ALWAYS;
+  // On confirmation React receives the new revision before the dialog closes.
+  const pick = (both: [Limits, Limits]) => both[react ? 0 : 1];
 
   expect(markers()).toEqual(['1.', '2.', '3.', null]);
 
   // Closed menu: only the always-mounted visibility selectors run. Entering
   // and leaving the list or the table changes the menu's groups and renders it.
-  const closed: [number, Record<string, Limit>][] = [
-    [1, ALWAYS],
-    [2, ALWAYS],
-    [3, rendered],
-    [4, rendered],
-    [5, ALWAYS],
-  ];
-  for (const [index, limit] of closed)
-    await step('closed move ' + index, () => caret(index), limit);
-  expect(menu()).toBeNull();
+  for (const index of [1, 2, 3, 4, 5])
+    await step('closed move ' + index, () => caret(index), ALWAYS);
 
-  // Menu on a list item. In React, placement renders the open panel a second
-  // time, and the Set numbering value row reads the list on every render.
+  // The placement render reuses the number for the same editor state.
   await caret(1);
   const list = { ...ROWS, rowNumberingState: 1, rowNumberingRead: 1 };
-  await step(
-    'open menu on a list item',
-    openMenu,
-    pick([{ ...RENDERED, ...list, rowNumberingRead: 2 }, list])
-  );
+  await step('open menu on a list item', openMenu, list);
   expect(menu()).not.toBeNull();
   expect(row('list.setNumberingValue')?.getAttribute('aria-disabled')).not.toBe('true');
   expect(row('paragraph.dialog')).not.toBeNull();
   await step('move in an open list menu', () => caret(2), { ...ALWAYS, ...list });
   expect(row('list.setNumberingValue')?.getAttribute('aria-disabled')).not.toBe('true');
-  // In React, Escape returns the focus to the document, which notifies once.
-  await step('close the list menu', () => escape(), pick([ALWAYS, {}]));
+  // Escape returns focus without changing the selection.
+  await step('close the list menu', () => escape(), {});
   expect(menu()).toBeNull();
   await step('move after the list menu closes', () => caret(1), ALWAYS);
 
@@ -507,12 +474,7 @@ export async function runListTableCase(
   await step(
     'open the numbering dialog',
     () => update(() => row('list.setNumberingValue')!.click()),
-    // Vue reads the opening value and the live value separately, both on one
-    // revision. Keep the duplicate visible in this limit until one read remains.
-    pick([
-      { ...ALWAYS, numberingState: 1, numberingRead: 1 },
-      { numberingState: 1, numberingRead: 1, numberingOpenRead: 1 },
-    ])
+    { numberingState: 1, numberingRead: 1 }
   );
   const numbering = dialog('numberingValue')!;
   expect(numbering).not.toBeNull();
@@ -540,14 +502,7 @@ export async function runListTableCase(
   // Table menu: five top-level table parts read the table flag, and so does
   // the menu. Only Delete table has a plural label at the top level.
   await caret(4);
-  await step(
-    'open menu in a table',
-    openMenu,
-    pick([
-      { ...RENDERED, ...ROWS, menuTable: [12, 6], rowTablePlural: [2, 1] },
-      { ...ROWS, menuTable: 5, rowTablePlural: 1 },
-    ])
-  );
+  await step('open menu in a table', openMenu, { ...ROWS, menuTable: 5, rowTablePlural: 1 });
   expect(row('table.deleteTable')).not.toBeNull();
   expect(row('list.setNumberingValue')).toBeNull();
   await step('move to the next cell with the menu open', () => caret(5), {
@@ -565,14 +520,10 @@ export async function runListTableCase(
   expect(splitRow?.getAttribute('aria-disabled')).not.toBe('true');
 
   // Split cells: one limit read per opening, and one state read per change.
-  await step(
-    'open the split dialog',
-    () => update(() => splitRow!.click()),
-    pick([
-      { ...ALWAYS, splitRead: 1, splitState: 1 },
-      { splitRead: 1, splitState: 1 },
-    ])
-  );
+  await step('open the split dialog', () => update(() => splitRow!.click()), {
+    splitRead: 1,
+    splitState: 1,
+  });
   const split = dialog('splitCell')!;
   expect(split).not.toBeNull();
   expect(menu()).toBeNull();
@@ -592,7 +543,7 @@ export async function runListTableCase(
   expect(dialog('splitCell')).toBeNull();
   expect(cells()).toBe(4);
   expect(editor.surface!.session.paragraphIds()).toHaveLength(9);
-  await step('move after the split dialog closes', () => caret(3), rendered);
+  await step('move after the split dialog closes', () => caret(3), ALWAYS);
   expect(markers()).toEqual(['1.', '5.', '6.', null]);
 
   return recorder.credit([

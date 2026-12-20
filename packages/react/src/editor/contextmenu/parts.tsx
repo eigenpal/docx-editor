@@ -236,8 +236,6 @@ export const ContextMenuContinueNumbering = defineCommandRow(
   }
 );
 
-const selectSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => snapshot;
-
 /**
  * Open the Set numbering value dialog for the numbered list item at the caret: restart its
  * list at a number (`w:startOverride`, §17.9.26), or continue the list before it and advance
@@ -252,10 +250,18 @@ export const ContextMenuSetNumberingValue = Object.assign(
     const dialogs = useDialogHost();
     const editor = useDocxEditor();
     const { t } = useTranslation();
-    // Asked again on every editor change, as a command row's state is.
-    useEditorState(selectSnapshot);
+    // Read w:numPr (CT_NumPr, ECMA-376 Part 1 §17.3.1.19) once per snapshot.
+    // The second render places the menu and can reuse the same answer.
+    const active = !hidden && !!dialogs;
+    const selectReason = useCallback(
+      () =>
+        active
+          ? numberingValueRefusal(editor?.query({ type: 'listNumberingValue' }) ?? null)
+          : null,
+      [active, editor]
+    );
+    const reason = useEditorState(selectReason);
     if (hidden || !dialogs) return null;
-    const reason = numberingValueRefusal(editor?.query({ type: 'listNumberingValue' }) ?? null);
     const disabledReason = reason ? (localizeDisabledReason(reason, t) ?? reason) : null;
     return (
       <MenuRow
@@ -488,7 +494,7 @@ function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: 
     const label = useMenuLabel();
     const tableVisible = useTableContextMenuVisible();
     const { isEnabled, disabledReason, execute, isActive } = useEditorCommand(command);
-    const several = useEditorState(selectsSeveral, (a, b) => a === b);
+    const several = useEditorState(selectsSeveral);
     if (hidden || !tableVisible) return null;
     return (
       <MenuRow
@@ -829,12 +835,11 @@ export const TOC_CONTEXT_ROWS = [
   ContextMenuRemoveToc,
 ] as const;
 
+const selectsTable = (snapshot: EditorSnapshot) => snapshot.table != null;
+
 /** Whether table context rows should render for the current selection. @internal */
 export function useTableContextMenuVisible(): boolean {
-  return useEditorState(
-    useCallback((snapshot) => snapshot.table != null, []),
-    (a, b) => a === b
-  );
+  return useEditorState(selectsTable);
 }
 
 /** Fixed table context rows in registry order. @internal */
