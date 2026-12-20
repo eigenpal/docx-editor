@@ -30,6 +30,14 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **THEN** the reader releases the cursor, counts the fallback, and preserves the reference result
 - **AND** the fallback does not retain unbounded maps through the live page list
 
+#### Scenario: An edit reaches a later page during opening
+
+- **WHEN** the next opening step can stop at the body caret without changing note pagination
+- **THEN** the editor finds the caret during the existing pass over body blocks
+- **AND** the editor can show the caret page before it lays out the remaining steps
+- **AND** moving the caret cancels priority for the old paragraph
+- **AND** a following edit, Undo, and Redo produce the same result as a complete layout
+
 ### Requirement: Incremental leading-break navigation
 
 Within budget, point reads SHALL stop once the destination is certain. Full reads SHALL preserve the complete text-start map and page assignments.

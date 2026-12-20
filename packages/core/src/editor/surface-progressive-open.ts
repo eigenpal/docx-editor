@@ -117,9 +117,9 @@ export function progressiveOpenPending(surface: object): boolean {
 const PREFIX_STEP_CHARACTERS = 60_000;
 
 /**
- * The shortest time between two shown prefixes. Showing one repaints the visible pages and the
+ * The usual delay between two shown prefixes. Showing one repaints the visible pages and the
  * comment highlights; doing it after every step took a fifth of the opening. Only what the
- * screen shows follows the clock: every prefix pass still runs, so the layout is the same.
+ * screen shows follows the clock. A reveal or a pass that reaches the caret can show sooner.
  */
 const PREFIX_PUBLISH_INTERVAL_MS = 300;
 const MIN_PREFIX_STEP = 16;
@@ -128,13 +128,27 @@ const MAX_PREFIX_STEP = 4096;
 /**
  * The body block limit after `limit`: at least {@link MIN_PREFIX_STEP} more blocks, then more
  * until the step holds {@link PREFIX_STEP_CHARACTERS} of text, at most {@link MAX_PREFIX_STEP}.
- * A function of the content alone.
+ * This is the normal schedule without an active destination.
  */
 export function nextPrefixLimit(
   limit: number,
   total: number,
   blockAt: (index: number) => unknown
 ): number {
+  return openingPrefix(limit, total, blockAt).limit;
+}
+
+/**
+ * Size the prefix of w:body (CT_Body, ECMA-376 Part 1 §17.2.2) and find the
+ * caret's w:p (CT_P, §17.3.1.22) in the same pass. A caret in a table or
+ * outside this step keeps the usual cut. The final pass already shows everything.
+ */
+export function openingPrefix(
+  limit: number,
+  total: number,
+  blockAt: (index: number) => unknown,
+  caret?: string
+): { limit: number; caret?: string } {
   let characters = 0;
   let next = limit;
   while (
@@ -142,10 +156,21 @@ export function nextPrefixLimit(
     next - limit < MAX_PREFIX_STEP &&
     (next - limit < MIN_PREFIX_STEP || characters < PREFIX_STEP_CHARACTERS)
   ) {
-    characters += bodyBlockWeight(blockAt(next));
+    const block = blockAt(next);
+    if (
+      caret &&
+      typeof block === 'object' &&
+      block !== null &&
+      'id' in block &&
+      block.id === caret
+    ) {
+      const cut = Math.max(next + 1, limit + MIN_PREFIX_STEP);
+      return cut < total ? { limit: cut, caret } : { limit: total };
+    }
+    characters += bodyBlockWeight(block);
     next += 1;
   }
-  return next;
+  return { limit: next };
 }
 
 const blockWeights = new WeakMap<object, number>();
@@ -176,6 +201,8 @@ export interface OpeningSlicesHost {
   /** Restore the last completed prefix and its block boundary. */
   snapshot(): () => void;
   bodyBlockCount(): number | undefined;
+  /** A collapsed body caret that can end the next pass early. */
+  openingCaret?(): string | undefined;
   /** A prefix layout to `limit` body blocks, as steps that may pause inside a long table. */
   prefixPass(limit: number): LayoutSteps<unknown>;
   /** The normal full layout, resumed from the last prefix; it ends the opening. */
@@ -237,6 +264,7 @@ export function startOpeningSlices(
   let publishedAt = host.now();
   let pass: LayoutSteps<unknown> | null = null;
   let nextLimit: number | null = null;
+  let priority: string | undefined;
   let rollback: (() => void) | null = null;
   const finishPaused = (intent?: 'replace'): void => {
     const paused = pass;
@@ -270,10 +298,15 @@ export function startOpeningSlices(
           return true;
         }
         if (nextLimit === null) {
-          nextLimit =
-            total === undefined
-              ? limit + growth
-              : nextPrefixLimit(limit, total, (index) => host.bodyBlock(index));
+          if (total === undefined) {
+            nextLimit = limit + growth;
+            priority = undefined;
+          } else {
+            const caret = force ? undefined : host.openingCaret?.();
+            const plan = openingPrefix(limit, total, (index) => host.bodyBlock(index), caret);
+            nextLimit = plan.limit;
+            priority = plan.caret;
+          }
         }
         // An edit during font discovery can move the cut past the chosen limit.
         if (nextLimit <= host.limit()!) {
@@ -305,9 +338,13 @@ export function startOpeningSlices(
       rollback = null;
       const waiting = pendingReveals.get(surface);
       const reached = waiting?.covers(result.value) === true;
+      // The caret can move during font discovery or layout. A stale target must
+      // not publish early or override a cancelled reveal.
+      const showCaret = !force && priority !== undefined && host.openingCaret?.() === priority;
+      priority = undefined;
       if (
         host.limit() !== null &&
-        (reached || host.now() - publishedAt >= PREFIX_PUBLISH_INTERVAL_MS)
+        (reached || showCaret || host.now() - publishedAt >= PREFIX_PUBLISH_INTERVAL_MS)
       ) {
         host.publish(result.value);
         publishedAt = host.now();
@@ -318,7 +355,8 @@ export function startOpeningSlices(
       }
       // Before the first pass reports the block count, steps double; see the constants above.
       growth = Math.min(MAX_PREFIX_STEP, growth * 2);
-      if (host.now() >= deadline || host.inputPending()) return false;
+      // Give the page and the next key a turn before starting another pass.
+      if (showCaret || host.now() >= deadline || host.inputPending()) return false;
     }
     return true;
   };

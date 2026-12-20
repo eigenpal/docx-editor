@@ -133,6 +133,14 @@ export const reads = {
     counters: ['toc.plans', 'toc.removed'],
     test: 'editor/__tests__/toc-write-lock-cost.test.ts',
   },
+  'editor.openingPrefix': {
+    question: 'How much of the next opening step does the caret need?',
+    owner: 'editor/surface-progressive-open.ts#openingPrefix',
+    inputs: 'Previous block limit, projected body blocks, and body caret paragraph',
+    lifetime: 'One opening step, with a second check of the target before display',
+    work: 'Body blocks read to choose the next limit, including the caret lookup',
+    test: 'editor/__tests__/opening-caret-page.test.ts',
+  },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',
     owner: 'editor/docx-editor-images.ts#insertImageDryRunRefusal',
