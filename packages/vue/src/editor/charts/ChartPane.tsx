@@ -15,7 +15,16 @@ import { useDocxEditor } from '../context';
 import { useChromeScopeClassName } from '../color-mode-context';
 import { ScopedByAncestorContext } from '../scope-context';
 import { DocxEditorPaneSections } from '../objects/pane-sections';
-import { useSelectedChart } from './useSelectedChart';
+import { useObjectSlot } from '../objects/object-controls';
+import { useChartAppearance } from './useSelectedChart';
+
+const ChartRefusal = defineComponent({
+  name: 'ChartRefusal',
+  setup() {
+    const { control } = useObjectSlot('chart.type');
+    return () => <p class="docx-chart-pane__empty-body">{control.disabledReason.value ?? ''}</p>;
+  },
+});
 
 /** Props for `DocxEditor.ChartPane`. @public */
 export interface DocxEditorChartPaneProps {
@@ -37,7 +46,7 @@ export const DocxEditorChartPane = defineComponent({
     const scope = useChromeScopeClassName();
     provide(ScopedByAncestorContext, true);
     const editorRef = useDocxEditor();
-    const selected = useSelectedChart();
+    const selected = useChartAppearance();
     const root = ref<HTMLDivElement | null>(null);
     // Edit chart asks for the focus. A host that mounts the pane for the request mounts it
     // after the request, so the pane takes a pending one when it mounts.
@@ -75,9 +84,7 @@ export const DocxEditorChartPane = defineComponent({
           {format ? null : (
             <div class="docx-chart-pane__empty">
               <p class="docx-chart-pane__empty-title">{t('chart.pane.notEditableTitle')}</p>
-              <p class="docx-chart-pane__empty-body">
-                {selected.formatDisabledReason.value ?? selected.readReason.value ?? ''}
-              </p>
+              <ChartRefusal />
             </div>
           )}
           <DocxEditorPaneSections

@@ -186,7 +186,13 @@ export function readChartFormat(chartSpace: Element): ChartFormatRead {
 export function readChartControls(chartSpace: Element) {
   const read = readChartModel(chartSpace);
   const data = read.ok ? { editable: true } : { editable: false, reason: read.reason };
-  return { data, format: formatOf(chartSpace, read) };
+  // A c:pieChart (CT_PieChart, §21.2.2.141) colors points. Its color
+  // count does not tell the controls how many series the chart has.
+  return {
+    data,
+    format: formatOf(chartSpace, read),
+    seriesCount: read.ok ? read.model.series.length : 0,
+  };
 }
 
 function formatOf(chartSpace: Element, read?: ReturnType<typeof readChartModel>): ChartFormatRead {

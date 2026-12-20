@@ -120,7 +120,7 @@ export const reads = {
     owner: 'editor/selected-chart.ts#chartControlState',
     inputs: 'Editor, selected chart, current content protection, and editing mode',
     lifetime:
-      'The current selection owns one chart format. Data edits and public queries read fresh data.',
+      'Format controls share the selected chart and series count. Data fields, edits, and public queries read fresh data.',
     work: 'Data and format queries for all controls, data edits, and formatting edits',
     test: 'editor/__tests__/chart-commands.test.ts',
   },

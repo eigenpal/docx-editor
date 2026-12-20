@@ -17,7 +17,7 @@ import { useTranslation } from '../../i18n';
 import { chromeIcon } from '../toolbar/ToolbarButton';
 import { DELETE_PATHS } from '../contextmenu/contextmenu-icons';
 import { ChartField } from '../charts/chart-fields';
-import { useSelectedChart } from '../charts/useSelectedChart';
+import { useChartData } from '../charts/useSelectedChart';
 import { objectControlProps, objectPart, useObjectSlot } from './object-controls';
 
 /** The categories and series of the selected chart, or why they cannot change. @public */
@@ -28,7 +28,7 @@ export const DocxEditorChartData = objectPart(
     props: objectControlProps,
     setup(props) {
       const { t } = useTranslation();
-      const selected = useSelectedChart();
+      const selected = useChartData();
       const { control, apply: applySlot } = useObjectSlot('chart.data');
       const root = ref<HTMLDivElement | null>(null);
       const refusal = ref<string | null>(null);

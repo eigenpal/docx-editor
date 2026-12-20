@@ -6,6 +6,7 @@ import { computed, type ComputedRef } from 'vue';
 import {
   editSelectedChartData,
   execSelectedChart,
+  readChartAppearance,
   readSelectedChart,
   type ChartPaneChange,
   type ChartData,
@@ -53,6 +54,36 @@ export interface UseSelectedChartReturn {
 const selectChart = (snapshot: EditorSnapshot) => snapshot.chart;
 const selectEditable = (snapshot: EditorSnapshot) => snapshot.editable;
 const selectMode = (snapshot: EditorSnapshot) => snapshot.editingMode;
+
+export function useChartAppearance() {
+  const editor = useDocxEditor();
+  const chart = useEditorState(selectChart);
+  const view = computed(() => readChartAppearance(editor.value, chart.value));
+  return {
+    chart,
+    format: computed(() => view.value.format),
+    seriesCount: computed(() => view.value.seriesCount),
+  };
+}
+
+export function useChartData() {
+  const editor = useDocxEditor();
+  const chart = useEditorState(selectChart);
+  const { t } = useTranslation();
+  const read = computed(() => {
+    if (!editor.value || !chart.value) return null;
+    const result = editor.value.query({
+      type: 'chartData',
+      drawingNodeId: chart.value.drawingNodeId,
+    });
+    return result.ok ? { data: result.data, reason: null } : { data: null, reason: result.reason };
+  });
+  return {
+    chart,
+    data: computed(() => read.value?.data ?? null),
+    readReason: computed(() => localizeDisabledReason(read.value?.reason ?? null, t)),
+  };
+}
 
 /**
  * The selected chart, its data and format, whether each can change, and `execute` for the

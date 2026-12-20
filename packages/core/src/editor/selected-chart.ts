@@ -70,12 +70,51 @@ function modeRefusal(snapshot: Pick<EditorSnapshot, 'editable' | 'editingMode'>)
 // In particular, never expose the shared format as a public query result.
 type ChartControlReader = (
   selection: SelectedChartState
-) => { data: { editable: boolean }; format: ChartFormatRead } | undefined;
+) => { data: { editable: boolean }; format: ChartFormatRead; seriesCount: number } | undefined;
 
 const controlReads = new WeakMap<Editor, ChartControlReader>();
 
 export function registerChartControls(editor: Editor, read: ChartControlReader) {
   controlReads.set(editor, read);
+}
+
+// The controls may keep the old format across a type change. Each
+// nested value comes from the private chart read. Public query results
+// remain independent and mutable.
+function sharedFormat(format: ChartFormat): ChartFormat {
+  if (Object.isFrozen(format)) return format;
+  if (format.axisTitles) Object.freeze(format.axisTitles);
+  for (const entry of format.colors) {
+    if (entry.color && typeof entry.color !== 'string') Object.freeze(entry.color);
+    if (typeof entry.automatic !== 'string') Object.freeze(entry.automatic);
+    Object.freeze(entry);
+  }
+  Object.freeze(format.colors);
+  return Object.freeze(format);
+}
+
+/**
+ * Read the appearance of the selected c:chart (CT_Chart, §21.2.2.27)
+ * for the packaged controls. Only data controls need the workbook.
+ * @internal
+ */
+export function readChartAppearance(
+  editor: Editor | null,
+  chart: SelectedChartState | null
+): {
+  readonly format: ChartFormat | null;
+  readonly seriesCount: number;
+} {
+  if (!editor || !chart) return { format: null, seriesCount: 0 };
+  const known = controlReads.get(editor)?.(chart);
+  if (known)
+    return {
+      format: known.format.ok ? sharedFormat(known.format.format) : null,
+      seriesCount: known.seriesCount,
+    };
+  // Custom editors and older snapshots cannot use the active selection.
+  const current = readSelectedChart(editor, chart, editor.snapshot());
+  return { format: current.format, seriesCount: current.data?.series.length ?? 0 };
 }
 
 function permissions(
