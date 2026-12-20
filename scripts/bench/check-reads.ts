@@ -7,6 +7,9 @@
 // files keep their result only while all of their inputs are unchanged. The summary line
 // counts every file, so one line confirms the complete runtime result.
 // The optional source preview reports changes while those tests run.
+//
+// A run fails and prints a restart command when its launch contract changes: the package
+// script that started it, or a runner module. See `check-reads-contract.ts`.
 import { spawn } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
 import {
@@ -21,6 +24,11 @@ import {
 } from 'node:fs';
 import { availableParallelism, freemem, tmpdir, totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
+import {
+  launchContract,
+  type ContractChange,
+  type LaunchContract,
+} from './check-reads-contract.ts';
 import { repoPath } from './check-reads-graph.ts';
 import { CheckRunner, type ChildRun, type Exit } from './check-reads-run.ts';
 
@@ -120,8 +128,33 @@ function missed(files: string[]) {
     .join('');
 }
 
+/**
+ * Print why the result is not current. A fatal change also prints the command that gives a
+ * current result. A file that cannot be read yet needs no restart.
+ */
+export function contractFailure(change: ContractChange, contract: LaunchContract) {
+  const failure = `[check:reads] FAIL: ${change.reason} No result is current.\n`;
+  if (!change.fatal) return failure;
+  const note = contract.restartNote ? `[check:reads] ${contract.restartNote}\n` : '';
+  return failure + `[check:reads] Restart: ${contract.restart}\n` + note;
+}
+
+/**
+ * The modules that this process loaded. Bun 1.4 leaves the entry module out of
+ * `require.cache`, so this module adds itself and `Bun.main`.
+ */
+function runnerModules() {
+  return new Set([import.meta.path, Bun.main, ...Object.keys(require.cache)]);
+}
+
 // A cold run needs neither an import graph nor a new editor environment for each file.
-async function runOnce(files: string[], passthrough: string[], scratch: string, narrowed: boolean) {
+async function runOnce(
+  files: string[],
+  passthrough: string[],
+  scratch: string,
+  narrowed: boolean,
+  contract: LaunchContract
+) {
   const path = join(scratch, 'loaded');
   const tests = Bun.spawn(
     [
@@ -153,6 +186,11 @@ async function runOnce(files: string[], passthrough: string[], scratch: string, 
         process.stderr.write(missed(missing));
         process.exitCode = 1;
       }
+    }
+    const change = contract.check();
+    if (change) {
+      process.stderr.write(contractFailure(change, contract));
+      process.exitCode = 1;
     }
   } finally {
     process.off('SIGINT', interrupt);
@@ -362,13 +400,20 @@ export function watchInputs(
 async function main() {
   const { files, passthrough, watching, jobs } = parseArguments(process.argv.slice(2));
   if (!files.length) throw new Error('check:reads needs at least one test file');
+  // Record the contract before any other module loads. The source preview is not part of it.
+  const contract = launchContract({
+    root,
+    argv: process.argv.slice(2),
+    env: process.env,
+    modules: runnerModules(),
+  });
   const scratch = mkdtempSync(join(tmpdir(), 'check-reads-'));
   const live = new Set<number>();
   // The package command supplies one filter. Only an extra filter from
   // the caller may leave some of the configured files without matches.
   const narrowed =
     passthrough.filter((flag) => /^(-t|--test-name-pattern)(=|$)/.test(flag)).length > 1;
-  if (!watching && !jobs) return runOnce(files, passthrough, scratch, narrowed);
+  if (!watching && !jobs) return runOnce(files, passthrough, scratch, narrowed, contract);
   const batches =
     watching && !jobs && !narrowed ? checkBatches(files) : new Map<string, string[]>();
   const runner = new CheckRunner({
@@ -402,10 +447,13 @@ async function main() {
     runner.schedule(runner.files);
     await runner.idle();
     if (stopping) return;
+    const change = contract.check();
     const { ok, text, stream } = runner.summary(runner.completed, Date.now() - started);
-    process[stream].write(text);
+    // A broken contract replaces the summary, so no line can claim a pass.
+    if (change) process.stderr.write(contractFailure(change, contract));
+    else process[stream].write(text);
     rmSync(scratch, { recursive: true, force: true });
-    process.exitCode = ok ? 0 : 1;
+    process.exitCode = ok && !change ? 0 : 1;
     return;
   }
 
@@ -417,8 +465,31 @@ async function main() {
     console.warn('[read preview] Cannot watch sources. The generated checks still run.');
   }
   if (stopping) return;
+  /**
+   * A broken contract stops the runner. An unreadable contract file can be a save in progress,
+   * so it only withholds the summary until the file reads again. Returns true when results
+   * count.
+   */
+  const verify = (change = contract.check()) => {
+    if (!change) return true;
+    process.stderr.write(contractFailure(change, contract));
+    if (change.fatal) void stop(1);
+    return false;
+  };
   let batch = 0;
   let settled = true;
+  /** The run counts of a summary that `verify` withheld. A later valid event prints it. */
+  let withheld: { ran: number; ms: number } | undefined;
+  const report = (ran: number, ms: number) => {
+    const total = { ran: (withheld?.ran ?? 0) + ran, ms: (withheld?.ms ?? 0) + ms };
+    if (!verify()) {
+      withheld = total;
+      return;
+    }
+    withheld = undefined;
+    const { text, stream } = runner.summary(total.ran, total.ms);
+    process[stream].write(text);
+  };
   /** The files that the current burst of saves runs again. */
   const rerun = new Set<string>();
   const settle = async (id: number) => {
@@ -426,20 +497,35 @@ async function main() {
     if (stopping || id !== batch) return;
     settled = true;
     rerun.clear();
-    const { text, stream } = runner.summary(runner.completed - before, Date.now() - started);
-    process[stream].write(text);
+    // The watch event for an edit during the run can arrive after the run, or never.
+    report(runner.completed - before, Date.now() - started);
   };
   const observer = watchInputs(
     root,
     (paths) => {
+      if (stopping) return;
+      // Stop at once, before the old file list runs again. Ordinary edits skip this check.
+      // The summary reports a contract file that cannot be read yet.
+      const bound = paths.some((path) => contract.paths.has(path));
+      const change = bound ? contract.check() : undefined;
+      if (change?.fatal) {
+        verify(change);
+        return;
+      }
       const affected = runner.affected(paths);
       const shown = paths.length === 1 ? paths[0] : paths.length + ' files';
-      if (paths.some((path) => path.startsWith('scripts/bench/check-reads')))
-        console.warn('[check:reads] The runner changed. Restart it to use the change.');
       if (!affected.length) {
         // The file is not an input, or its content is the same.
         // A log redirected to the repository root must not trigger its own message.
-        if (settled && paths.some((path) => path.includes('/')))
+        if (!settled) return;
+        // No run follows, so report the contract here. After a withheld summary, the first
+        // valid event prints that summary, also when the file comes back with the same text.
+        if (withheld) return report(0, 0);
+        if (change && !verify(change)) {
+          withheld = { ran: 0, ms: 0 };
+          return;
+        }
+        if (paths.some((path) => path.includes('/')))
           process.stdout.write(`[check:reads] ${shown} changed. Every result stays current.\n`);
         return;
       }

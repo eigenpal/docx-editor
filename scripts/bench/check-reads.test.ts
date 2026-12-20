@@ -862,7 +862,7 @@ function filterProject() {
     'scripts/bench/other.test.ts':
       "import { test, expect } from 'bun:test'; test('unrelated check', () => expect(1).toBe(1));",
   });
-  for (const suffix of ['', '-dirs', '-graph', '-run', '-loaded']) {
+  for (const suffix of ['', '-contract', '-dirs', '-graph', '-run', '-loaded']) {
     const name = 'check-reads' + suffix + '.ts';
     write('scripts/bench/' + name, readFileSync(join(import.meta.dir, name), 'utf8'));
   }
