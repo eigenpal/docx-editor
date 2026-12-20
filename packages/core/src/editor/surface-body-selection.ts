@@ -138,6 +138,9 @@ export function createBodySelection(host: BodySelectionHost) {
     selection: SemanticSelection = host.selection()
   ): ReadonlyMap<string, string> | null {
     if (storeEdits === 0 || host.limit() === null || !host.directBody()) return null;
+    // A caret has no range to order. The caret check below reads its text once.
+    const { anchor, head } = selection;
+    if (anchor.paragraphId === head.paragraphId && anchor.offset === head.offset) return null;
     if (!selectionsEqual(selection, host.selection()) || pending(selection)) return null;
     const root = session.part().root;
     if (storeRange?.root === root && selectionsEqual(storeRange.selection, selection)) {
