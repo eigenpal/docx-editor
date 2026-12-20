@@ -88,7 +88,11 @@ import { splitNoteFragments } from './note-splitting.ts';
 import { evictsReferenceLine } from './note-eviction-guard.ts';
 import { continuedRow } from './note-table-reference-band.ts';
 import { holdOutReserveNeed } from './note-reserve-holdout.ts';
-import { searchFootnoteReserves, type ReserveSearchState } from './note-reserve-search.ts';
+import {
+  recordNoteMarkProjection,
+  searchFootnoteReserves,
+  type ReserveSearchState,
+} from './note-reserve-search.ts';
 export { noteRoundBlocks } from './note-reserve-search.ts';
 import type { ReserveComputeRange, ReserveComputeResult } from './note-reserve-walk.ts';
 import { takeReadReserves, withReadReserves } from './note-reserve-resume.ts';
@@ -737,6 +741,7 @@ export function reprojectBodyNoteMarks(
     if (!blocksCarryNoteNav(page.fragments)) return page;
     const fragments = reprojectBodyBlocks(page.fragments, noteMarks);
     if (fragments === page.fragments) return page;
+    recordNoteMarkProjection(page.fragments, fragments);
     anyPageChanged = true;
     return { ...page, fragments };
   });

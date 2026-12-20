@@ -67,6 +67,15 @@ export const reads = {
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
   },
+  'layout.noteMarkProjection': {
+    question:
+      'Does the page still have the same body after it displays the final footnote numbers?',
+    owner: 'layout/note-reserve-search.ts#recordNoteMarkProjection',
+    inputs: 'The immutable body fragments before and after the display text changes',
+    lifetime: 'Weak keys for the fragment arrays. The shared identity retains no layout.',
+    work: 'Compare the page frames and identities before inspecting individual lines',
+    test: 'layout/__tests__/footnote-warm-equals-fresh.test.ts',
+  },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
