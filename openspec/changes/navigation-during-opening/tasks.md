@@ -15,5 +15,7 @@
 - [x] 1.13 Check paragraph reads per command and test concurrent edits inside the selection.
 - [x] 1.14 Compare character and word deletion at a caret beyond the opening pages, including repeated edits in Suggesting mode.
 - [x] 1.15 Check caret reads after a package or review view change and when two editors work in the same paragraph.
+- [x] 1.16 Compare keyboard motion before and after opening, including grapheme clusters, direction changes, and Shift.
+- [x] 1.17 Check shared style reads and concurrent edits at a moved caret.
 
 A bookmark after the last break of a break-only paragraph can select the paragraph mark. The editor finishes layout for that jump, for a table after a break, or for an ambiguous field result.
