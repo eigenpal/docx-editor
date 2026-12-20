@@ -179,6 +179,8 @@ const insert = (session: TreeDocxSession, paragraphId: string, offset: number, t
 function reads<T>(body: () => T) {
   const spies = {
     walks: spyOn(frames, 'searchStoryParagraphs'),
+    occurrences: spyOn(search, 'paragraphOccurrences'),
+    scans: spyOn(search, 'scanSearchParagraph'),
     secondary: spyOn(search, 'collectSecondaryTextMatches'),
     stories: spyOn(search, 'secondarySearchStories'),
     references: spyOn(notes, 'collectNoteReferences'),
@@ -342,6 +344,45 @@ describe('Find keeps the other stories after edits in nested blocks', () => {
       expect(refresh.value.matches.some((match) => match.scope?.kind === 'note')).toBe(true);
     }
   });
+
+  for (const size of [8, 1024, 4250]) {
+    test(`Find read limits for edits in and after tables across ${size} paragraphs`, () => {
+      const session = open(fixture(size, 1));
+      const options: DocumentSearchOptions = { stories: 'all' };
+      // The header phrase stays below the match limit at all three sizes.
+      const others = session.findText('key head', options).matches.filter((match) => match.scope);
+      expect(others.length).toBeGreaterThan(0);
+      const cells = nested(session).filter((node) => !holdsNoteReference(node));
+      expect(cells.length).toBeGreaterThan(0);
+      for (const target of [cells[0]!, cells.at(-1)!, paragraphs(session).at(-1)!]) {
+        expect(insert(session, target.id, 0, 'key head ')).toBe(true);
+        const early = reads(() => findTextWithoutWalk(session.findText, 'key head', options));
+        expect(early).toMatchObject({
+          occurrences: 1,
+          scans: 1,
+          walks: 0,
+          indexBuilds: 0,
+          secondary: 0,
+          references: 0,
+          stories: 0,
+        });
+        const fresh = complete(session, 'key head', options);
+        expect(early.value, 'refresh the edited paragraph at its story position').toEqual(fresh);
+        const refresh = reads(() => session.findText('key head', options));
+        expect(refresh.value).toEqual(fresh);
+        expect(refresh.value.matches.filter((match) => match.scope)).toEqual(others);
+        expect(refresh).toMatchObject({
+          occurrences: 0,
+          scans: 0,
+          walks: 0,
+          indexBuilds: 0,
+          secondary: 0,
+          references: 0,
+          stories: 0,
+        });
+      }
+    });
+  }
 
   test('typing after a text box gives early answers with the reused other stories', () => {
     const session = open(fixture(300, 2));

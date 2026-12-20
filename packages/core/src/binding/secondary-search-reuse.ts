@@ -134,7 +134,7 @@ export function reusableSecondary(
     const at = latest.slots.get(id);
     // A direct w:body paragraph is its own scanned paragraph. Find any other by its ancestors.
     let scanned: OoxmlNode | undefined;
-    if (at === undefined) scanned = scannedParagraph(part, body, id);
+    if (at === undefined || at >= latest.direct) scanned = scannedParagraph(part, body, id);
     else {
       const node = body.children[at];
       if (node?.kind === 'paragraph' && node.id === id) scanned = node;

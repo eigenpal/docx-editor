@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Find waits for a complete refresh after typing in or after a table or content control.",
+  "after": "Find can refresh the edited paragraph using the position from the previous query.",
+  "reason": "Only local search results change. Peer operations, persistence, and history use the same format.",
+  "tests": [
+    "packages/core/src/binding/__tests__/document-search-secondary-nested.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-search-early-secondary-peers.test.ts"
+  ],
+  "changeset": "find-in-table-edits",
+  "migration": null
+}

@@ -98,12 +98,12 @@ export const reads = {
     test: 'editor/__tests__/bookmark-goto.test.ts',
   },
   'binding.searchOrder': {
-    question: 'Which leading body paragraphs keep the same position in Find?',
+    question: 'Which body paragraphs keep their position in Find?',
     owner: 'binding/body-search-order.ts#captureBodyOrder',
     inputs: 'Story order, direct body children, nested paragraphs, revision and change details',
     lifetime:
       'At most 16,384 leading positions for the active body search. Recheck each adjacent edit.',
-    work: 'Story walks and paragraph visits before a table, a control or a bookmark',
+    work: 'Story walks and paragraph reads before, inside, and after tables and controls',
     test: 'binding/__tests__/document-search-body-prefix.test.ts',
   },
   'binding.search': {

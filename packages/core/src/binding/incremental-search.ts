@@ -7,6 +7,7 @@ import {
   NESTED_PARAGRAPH,
   paragraphContentFlags,
 } from '../store/package/paragraph-content-flags.ts';
+import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
 import { collectStoryParagraphs } from '../store/package/story-blocks.ts';
 import { keepsBodyOrder, unchangedPrefix, type BodyOrder } from './body-search-order.ts';
 import {
@@ -27,6 +28,24 @@ export interface BodySearch extends BodyOrder {
   readonly result: DocumentSearchResult;
 }
 
+/**
+ * A story ordinal can name a paragraph in a cell (w:tc, CT_Tc, §17.4.65)
+ * or follow one. Outside the direct prefix, use the existing unique part
+ * index only. An absent index must never cause a build for the early answer.
+ */
+function editedParagraph(order: BodyOrder, body: Body, root: Body, id: string) {
+  const at = order.slots.get(id);
+  if (at === undefined) return;
+  const paragraph = at < order.direct ? body.children[at] : cachedUniqueNode(root, id);
+  if (
+    paragraph?.kind !== 'paragraph' ||
+    paragraph.id !== id ||
+    paragraphContentFlags(paragraph) & (DRAWING | NESTED_PARAGRAPH)
+  )
+    return;
+  return { at, paragraph };
+}
+
 // ECMA-376 Part 1: a change to w:t (CT_Text, §17.3.3.31) inside a w:r
 // (CT_R, §17.3.2.25) can change all addresses within its w:p (CT_P,
 // §17.3.1.22). Rebuild that paragraph even when the hit text is identical.
@@ -37,8 +56,9 @@ export function updateBodySearch(
   body: Body,
   query: string,
   options: DocumentSearchOptions,
-  // The `countEditedParagraph` read of the edited paragraph, so that it is read once.
-  known?: ProjectedTextOccurrences
+  root: Body,
+  // Share the lookup and the scan with the early count.
+  known?: EditedParagraphCount
 ): DocumentSearchResult | undefined {
   if (!keepsBodyOrder(before, change, revision, body)) return;
   // Matches outside the body have a separate paragraph order.
@@ -47,25 +67,23 @@ export function updateBodySearch(
   const flags = searchScanOptions(options);
   const unchanged = unchangedCappedResult(before, id, body, query, flags);
   if (unchanged) return unchanged;
-  const at = before.slots.get(id);
-  if (at === undefined) return;
-  const changed = body.children[at];
-  if (
-    changed?.kind !== 'paragraph' ||
-    changed.id !== id ||
-    paragraphContentFlags(changed) & (DRAWING | NESTED_PARAGRAPH)
-  )
-    return;
+  const edited = known ?? editedParagraph(before, body, root, id);
+  if (!edited) return;
+  const { at, paragraph: changed } = edited;
   const result = { matches: [] as DocumentSearchMatch[], truncated: false };
   const limit = searchLimit(options);
   const old = before.result;
   // A truncated paragraph may itself contain hidden matches. Resume at
   // its start, not at the following paragraph, if a slot opens up.
   const boundary = old.truncated ? old.matches.at(-1) : undefined;
-  // A previous query may only have proved the first few positions. A
-  // flattened w:tc (CT_Tc, §17.4.65) position is not a w:body child index
-  // (CT_Body, §17.2.2). Require direct membership for both starting points.
-  if (boundary && before.slots.get(boundary.blockId) !== boundary.paragraphIndex) return;
+  // Refill starts at a w:body child (CT_Body, §17.2.2), so it needs a direct
+  // position even when a local update can use a story ordinal alone.
+  if (
+    boundary &&
+    (boundary.paragraphIndex >= before.direct ||
+      before.slots.get(boundary.blockId) !== boundary.paragraphIndex)
+  )
+    return;
   const resume = boundary?.paragraphIndex ?? Infinity;
   const queries = [query];
   const open = [0];
@@ -77,7 +95,7 @@ export function updateBodySearch(
     result.matches.push(match);
   }
   if (at < resume) {
-    if (scan(changed, at, known)) return result;
+    if (scan(changed, at, known?.found)) return result;
     for (const match of old.matches) {
       if (match.paragraphIndex <= at) continue;
       if (match.paragraphIndex >= resume) break;
@@ -109,6 +127,8 @@ export function updateBodySearch(
 
 /** The one read of an edited paragraph that an early refresh makes. */
 export interface EditedParagraphCount {
+  readonly at: number;
+  readonly paragraph: OoxmlParagraphNode;
   /** The edit keeps the match count of its paragraph. */
   readonly unchanged: boolean;
   /** The occurrences read, for `updateBodySearch` as `known`. */
@@ -131,32 +151,29 @@ export function countEditedParagraph(
   revision: number,
   body: Body,
   query: string,
-  options: DocumentSearchOptions
+  options: DocumentSearchOptions,
+  root: Body
 ): EditedParagraphCount | undefined {
   if (!keepsBodyOrder(before, change, revision, body)) return;
   const id = change.dirty[0]!;
-  const at = before.slots.get(id);
-  const changed = at === undefined ? undefined : body.children[at];
-  if (
-    changed?.kind !== 'paragraph' ||
-    changed.id !== id ||
-    paragraphContentFlags(changed) & (DRAWING | NESTED_PARAGRAPH)
-  )
-    return;
+  const edited = editedParagraph(before, body, root, id);
+  if (!edited) return;
+  const { at, paragraph: changed } = edited;
   const old = before.result;
   const last = old.matches.at(-1);
-  if (old.truncated && (!last || at! >= last.paragraphIndex)) return;
+  if (old.truncated && (!last || at >= last.paragraphIndex)) return;
   // Matches outside the body have a separate paragraph order.
   if (hasScopedMatch(old)) return;
-  // The matches are in paragraph order, and a direct w:body child has its
-  // index as its paragraph ordinal.
-  const first = firstAfter(old.matches, at! - 1);
-  const count = firstAfter(old.matches, at!) - first;
+  // Both the matches and the edited paragraph use story ordinals.
+  const first = firstAfter(old.matches, at - 1);
+  const count = firstAfter(old.matches, at) - first;
   // `updateBodySearch` scans this paragraph with the budget that the matches before it leave.
   const limit = searchLimit(options);
   const budget = Math.max(count + 1, limit - first);
   const found = paragraphOccurrences(changed, query, budget, searchScanOptions(options));
   return {
+    at,
+    paragraph: changed,
     unchanged: !found.truncated && found.matches.length === count,
     found,
     size: Math.min(limit, old.matches.length - count + found.matches.length),
@@ -201,7 +218,11 @@ function unchangedCappedResult(
   const last = old.matches.at(-1);
   if (!old.truncated || !last || last.scope) return;
   const boundary = last.paragraphIndex;
-  if (boundary >= unchangedPrefix(before, id) || before.slots.get(last.blockId) !== boundary)
+  if (
+    boundary >= before.direct ||
+    boundary >= unchangedPrefix(before, id) ||
+    before.slots.get(last.blockId) !== boundary
+  )
     return;
   const paragraph = body.children[boundary];
   if (paragraph?.kind !== 'paragraph' || paragraph.id !== last.blockId) return;

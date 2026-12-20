@@ -444,12 +444,14 @@ describe('early Find answers with headers, footers and notes', () => {
     session.applyTreeOps([{ op: 'insertText', paragraphId: plain.id, offset: 0, text: 'key ' }]);
     expect(findTextWithoutWalk(session.findText, 'key', options)).toBeUndefined();
     expect(session.findText('key', options)).toEqual(complete(session, 'key', options));
-    // A paragraph after a table is not a direct position.
+    // The story ordinal, not the child index, locates a paragraph after a table.
     const table = open(fixture(80, 4, { table: true }));
     table.findText('key', options);
     const late = bodyParagraphs(table).at(-1)!;
     table.applyTreeOps([{ op: 'insertText', paragraphId: late.id, offset: 0, text: 'key ' }]);
-    expect(findTextWithoutWalk(table.findText, 'key', options)).toBeUndefined();
+    expect(findTextWithoutWalk(table.findText, 'key', options)).toEqual(
+      complete(table, 'key', options)
+    );
   });
 
   test('the content flags and a bounded walk find a note reference', () => {
