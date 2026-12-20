@@ -93,9 +93,7 @@ export function checkPictureRange(size: number, marked = false) {
       for (const call of [...all.mock.results, ...inScope.mock.results]) {
         if (call.type === 'return' && Array.isArray(call.value)) slots += call.value.length;
       }
-      const requests = pairs.mock.calls.filter(
-        ([candidate]) => candidate.root === part.root
-      ).length;
+      const requests = pairs.mock.calls.length;
       if (requests !== listLimit)
         throw new Error(
           'editor.image requested the bookmark list ' +
@@ -159,7 +157,10 @@ export function checkPictureRange(size: number, marked = false) {
       expect(probe.mock.calls).toHaveLength(0);
     };
     check(size - 1, 1, true, true);
-    if (marked) check(size - 2, 2, true);
+    if (marked) {
+      check(size - 2, 2, true);
+      check(size - 2, ('Line ' + (size - 2)).length, true);
+    }
     check(size, 3, true);
     check(size, 4, false);
     check(size, 5, true, true);

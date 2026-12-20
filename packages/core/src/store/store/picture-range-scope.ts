@@ -12,7 +12,7 @@ import { carriedFieldDepth } from './cross-paragraph-field.ts';
 import { scopedInsertImageRefusal } from './insert-image-scope.ts';
 import { previewRangeDeletion } from './range-deletion-preview.ts';
 import { paragraphsRemovableWhole } from './range-paragraph-removal.ts';
-import { enclosedBookmarkDeletionsByIndex } from './tree-op-bookmarks.ts';
+import { createRecentRootCache } from './recent-root-cache.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
 import { validateTreeOp } from './tree-op-validate.ts';
@@ -31,10 +31,16 @@ function literal(node: OoxmlNode): boolean {
   );
 }
 
+// Undo keeps older parts alive. Bound the full pair index separately from
+// the constant-size interval and answer for each part.
+const endsByRoot = createRecentRootCache<ReadonlyMap<string, string>>(8);
+
 // The part's existing bookmark list resolves cross-paragraph pairs, duplicate
 // starts and the listing limit. Index it only for a selection with markers.
 // Do not match raw w:id values independently of the deletion planner.
 function pairedEnds(part: OoxmlPart): ReadonlyMap<string, string> {
+  const known = endsByRoot.get(part.root);
+  if (known) return known;
   const index = new Map<string, string>();
   for (const pair of listBookmarkPairs(part)) {
     if (
@@ -44,6 +50,7 @@ function pairedEnds(part: OoxmlPart): ReadonlyMap<string, string> {
     )
       index.set(pair.startNodeId, pair.endNodeId);
   }
+  endsByRoot.set(part.root, index);
   return index;
 }
 
@@ -91,7 +98,6 @@ function clears(part: OoxmlPart, node: OoxmlNode): boolean {
 }
 
 interface Checked {
-  ends: ReadonlyMap<string, string> | undefined;
   first: number;
   last: number;
   from: number;
@@ -153,7 +159,7 @@ export function pictureRangeRefusal(
   // the insertion point. Keep both cases on the complete plan.
   const markedStart = first.children[0]?.kind === 'bookmarkStart';
   if ((!markedStart && !first.children.every(literal)) || carriedFieldDepth(part, first.id)) return;
-  let ends = known?.ends;
+  let ends: ReadonlyMap<string, string> | undefined;
   for (let i = a; i <= b; i++) {
     if (known && i >= known.first && i <= known.last) {
       i = known.last;
@@ -169,19 +175,18 @@ export function pictureRangeRefusal(
   }
   const joins = known && a <= known.last + 1 && b >= known.first - 1;
   const end = paragraphOffsetIndex(first).length;
-  const scope = withBody(part, body, { ...body, children: [first, last] });
+  // Both markers of a fully selected pair are direct paragraph children.
+  // Omit them from the two-paragraph preview only. Resolving their IDs
+  // again on a synthetic root would displace the document's shared list.
   const markedEnd = last.children[0]?.kind === 'bookmarkStart';
+  const left =
+    markedStart && from.offset === 0 ? { ...first, children: first.children.slice(1, -1) } : first;
+  const right =
+    markedEnd && to.offset === paragraphOffsetIndex(last).length
+      ? { ...last, children: last.children.slice(1, -1) }
+      : last;
+  const scope = withBody(part, body, { ...body, children: [left, right] });
   const ops: TreeDocOp[] = [];
-  if (
-    (markedStart && from.offset === 0) ||
-    (markedEnd && to.offset === paragraphOffsetIndex(last).length)
-  ) {
-    const order = new Map([
-      [first.id, 0],
-      [last.id, 1],
-    ]);
-    ops.push(...enclosedBookmarkDeletionsByIndex(scope, from, to, order));
-  }
   if (from.offset !== end)
     ops.push({ op: 'deleteText', paragraphId: first.id, start: from.offset, end });
   if (to.offset !== 0)
@@ -204,7 +209,6 @@ export function pictureRangeRefusal(
     refusal = result.refusal ?? insertImageRefusal(result.part, point);
   }
   checked.set(part, {
-    ends,
     first: joins ? Math.min(a, known.first) : a,
     last: joins ? Math.max(b, known.last) : b,
     from: a,

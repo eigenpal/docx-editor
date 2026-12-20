@@ -37,7 +37,9 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **WHEN** a local picture check encounters a single bookmark around a paragraph of literal text
 - **THEN** the check uses the resolved marker pair for that part
 - **AND** moving a boundary inside the checked interval reads only the two boundary paragraphs
-- **AND** a partial bookmark stays on the boundary preview
+- **AND** the boundary preview keeps both markers of a partially selected bookmark
+- **AND** moving a boundary across whole bookmarks does not request another bookmark list
+- **AND** the preview retains full bookmark indexes for at most eight recent roots
 - **AND** an unresolved, empty, or ambiguous pair uses the complete plan
 
 #### Scenario: A navigation cursor exceeds its budget

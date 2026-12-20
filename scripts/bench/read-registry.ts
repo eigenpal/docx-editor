@@ -139,7 +139,7 @@ export const reads = {
     inputs:
       'Surface, story part, range, editing mode, collaboration, field mode, explicit target and image command',
     lifetime:
-      'One interval and result per immutable body part. Index resolved bookmark pairs on demand. Always run gateImageCommand.',
+      'One interval and result per immutable body part. Index resolved bookmark pairs on demand for up to eight roots. Always run gateImageCommand.',
     work: 'Body children, bookmark list requests, and edit operations for each picture replacement preview',
     test: 'editor/__tests__/insert-image-range-selection.test.ts',
   },

@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import * as bookmarks from '../package/bookmark-list.ts';
 import { listBookmarkPairs } from '../package/bookmark-list.ts';
 import { withFieldResultsMode } from '../package/field-result-mode.ts';
 import { carryIndexToHistoryRoot, findNode } from '../package/ooxml-edit.ts';
@@ -10,6 +11,7 @@ import {
 } from '../package/ooxml-tree.ts';
 import { carriedFieldDepth } from '../store/cross-paragraph-field.ts';
 import { pictureRangeRefusal } from '../store/picture-range-scope.ts';
+import * as preview from '../store/range-deletion-preview.ts';
 import { previewRangeDeletion } from '../store/range-deletion-preview.ts';
 import { enclosedBookmarkDeletionsByIndex } from '../store/tree-op-bookmarks.ts';
 import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
@@ -243,5 +245,71 @@ test('moving an endpoint through bookmarked text visits only the two selected bo
     }
     expect(listBookmarkPairs(observed)).toBe(pairs);
     expect(withFieldResultsMode('editable', () => probe(0, count - 1, 1, 1))).toBeUndefined();
+  }
+});
+
+test('moving across whole bookmarks keeps the shared pair list', () => {
+  const { part, paragraphs: ps } = source(Array.from({ length: 48 }, (_, i) => marked(i)).join(''));
+  const pairs = listBookmarkPairs(part);
+  for (let i = 0; i < 12; i++) {
+    expect(
+      pictureRangeRefusal(part, point(ps[i]!, 0), point(ps[47 - i]!, 4), i, 47 - i)
+    ).toBeNull();
+  }
+  expect(listBookmarkPairs(part) === pairs).toBe(true);
+});
+
+test('older undo roots release their picture bookmark index', () => {
+  const xml = Array.from({ length: 10 }, (_, i) => marked(i)).join('');
+  const history = Array.from({ length: 9 }, () => source(xml));
+  const probe = (version: number, last: number) => {
+    const { part, paragraphs: ps } = history[version]!;
+    expect(pictureRangeRefusal(part, point(ps[0]!, 1), point(ps[last]!, 1), 0, last)).toBeNull();
+  };
+  const lists = spyOn(bookmarks, 'listBookmarkPairs');
+  try {
+    for (let i = 0; i < history.length; i++) probe(i, 6);
+    lists.mockClear();
+    // Extend the interval to a bookmark outside the previous selection.
+    probe(8, 7);
+    expect(lists.mock.calls).toHaveLength(0);
+    probe(0, 7);
+    expect(lists.mock.calls).toHaveLength(1);
+    expect(lists.mock.calls[0]![0]).toBe(history[0]!.part);
+    probe(0, 8);
+    expect(lists.mock.calls).toHaveLength(1);
+  } finally {
+    lists.mockRestore();
+  }
+});
+
+test('the endpoint plan keeps only partially selected bookmark pairs', () => {
+  const { part, paragraphs: ps } = source(marked(0) + text + marked(2) + text);
+  const probe = spyOn(preview, 'previewRangeDeletion');
+  try {
+    for (const [x, y, b] of [
+      [0, 2, 2],
+      [2, 4, 2],
+      [2, 2, 2],
+      [2, 1, 3],
+    ] as const) {
+      probe.mockClear();
+      expect(pictureRangeRefusal(part, point(ps[0]!, x), point(ps[b]!, y), 0, b)).toBeNull();
+      expect(probe.mock.calls).toHaveLength(1);
+      const [scope, ops] = probe.mock.calls[0]!;
+      const body = scope.root.children.find((child) => child.kind === 'body');
+      const markerIds = body?.children.flatMap((p) =>
+        p.children
+          .filter((c) => c.kind === 'bookmarkStart' || c.kind === 'bookmarkEnd')
+          .map((c) => c.id)
+      );
+      const selected = [...(x === 0 ? [] : [0]), ...(b === 2 && y !== 4 ? [2] : [])];
+      expect(markerIds).toEqual(
+        selected.flatMap((i) => [ps[i]!.children[0]!.id, ps[i]!.children.at(-1)!.id])
+      );
+      expect(ops.map((op) => op.op)).toEqual(['deleteText', 'deleteText', 'joinParagraphs']);
+    }
+  } finally {
+    probe.mockRestore();
   }
 });
