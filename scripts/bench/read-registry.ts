@@ -72,8 +72,8 @@ export const reads = {
     owner: 'layout/field-instruction-paragraphs.ts#scanFieldInstructionParagraphs',
     inputs: 'Story blocks and their field markers and text',
     lifetime: 'One scan. Each immutable paragraph keeps its marker sequence.',
-    work: 'Two block visits per paragraph and one insertion per result and paragraph',
-    test: 'layout/__tests__/field-instruction-scan-cost.test.ts',
+    work: 'Paragraphs whose children the scan reads on first use, repeat, edit, and restoration',
+    test: 'layout/__tests__/field-instruction-reuse.test.ts',
   },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
