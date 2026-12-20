@@ -4,7 +4,12 @@
 // command language as the packaged one. DOM-free.
 
 import type { Editor, EditorCommand, EditorSnapshot, ExecResult } from '../contracts/editor.ts';
-import type { ChartData, ChartFormat, SelectedChartState } from '../contracts/chart.ts';
+import type {
+  ChartData,
+  ChartFormat,
+  ChartFormatRead,
+  SelectedChartState,
+} from '../contracts/chart.ts';
 import { CHART_SUGGESTING_REFUSAL, CHART_VIEWING_REFUSAL } from './surface-chart-ops.ts';
 import { chartPaneCommand, type ChartPaneChange } from './chart-pane.ts';
 
@@ -60,6 +65,50 @@ function modeRefusal(snapshot: Pick<EditorSnapshot, 'editable' | 'editingMode'>)
   return snapshot.editingMode === 'suggesting' ? CHART_SUGGESTING_REFUSAL : null;
 }
 
+// A selected c:chart (CT_Chart, ECMA-376 Part 1 §21.2.2.27) already
+// has these answers at snapshot creation. Keep them private to the toolbar.
+// In particular, never expose the shared format as a public query result.
+type ChartControlReader = (
+  selection: SelectedChartState
+) => { data: { editable: boolean }; format: ChartFormatRead } | undefined;
+
+const controlReads = new WeakMap<Editor, ChartControlReader>();
+
+export function registerChartControls(editor: Editor, read: ChartControlReader) {
+  controlReads.set(editor, read);
+}
+
+function permissions(
+  chart: SelectedChartState,
+  snapshot: Pick<EditorSnapshot, 'editable' | 'editingMode'>,
+  hasData: boolean,
+  hasFormat: boolean
+) {
+  const mode = modeRefusal(snapshot);
+  const dataDisabledReason = mode ?? (chart.editable ? null : (chart.reason ?? null));
+  const formatDisabledReason = mode ?? (chart.formattable ? null : (chart.formatReason ?? null));
+  return {
+    canEditData: hasData && chart.editable && mode === null,
+    canEditFormat: hasFormat && chart.formattable && mode === null,
+    dataDisabledReason:
+      !hasData && dataDisabledReason === null ? 'chart.errors.noChart' : dataDisabledReason,
+    formatDisabledReason:
+      !hasFormat && formatDisabledReason === null ? 'chart.errors.noChart' : formatDisabledReason,
+  };
+}
+
+export function chartControlState(editor: Editor, snapshot: EditorSnapshot) {
+  const { chart } = snapshot;
+  if (!chart) return NO_CHART;
+  const known = controlReads.get(editor)?.(chart);
+  // A host can supply its own Editor and snapshots.
+  if (!known) return readSelectedChart(editor, chart, snapshot);
+  return {
+    format: known.format.ok ? known.format.format : null,
+    ...permissions(chart, snapshot, known.data.editable, known.format.ok),
+  };
+}
+
 /**
  * Read `chart`, the snapshot's selected chart, for a host's chart controls. Call it again when
  * `chart` changes: the snapshot gives a new object each time the chart part changes. @public
@@ -73,24 +122,12 @@ export function readSelectedChart(
   const id = chart.drawingNodeId;
   const dataRead = editor.query({ type: 'chartData', drawingNodeId: id });
   const formatRead = editor.query({ type: 'chartFormat', drawingNodeId: id });
-  const mode = modeRefusal(snapshot);
-  const data = dataRead.ok ? dataRead.data : null;
-  const format = formatRead.ok ? formatRead.format : null;
-  const dataDisabledReason = mode ?? (chart.editable ? null : (chart.reason ?? null));
-  const formatDisabledReason = mode ?? (chart.formattable ? null : (chart.formatReason ?? null));
   return {
     chart,
-    data,
-    format,
+    data: dataRead.ok ? dataRead.data : null,
+    format: formatRead.ok ? formatRead.format : null,
     readReason: !dataRead.ok ? dataRead.reason : !formatRead.ok ? formatRead.reason : null,
-    canEditData: data !== null && chart.editable && mode === null,
-    canEditFormat: format !== null && chart.formattable && mode === null,
-    dataDisabledReason:
-      data === null && dataDisabledReason === null ? 'chart.errors.noChart' : dataDisabledReason,
-    formatDisabledReason:
-      format === null && formatDisabledReason === null
-        ? 'chart.errors.noChart'
-        : formatDisabledReason,
+    ...permissions(chart, snapshot, dataRead.ok, formatRead.ok),
   };
 }
 

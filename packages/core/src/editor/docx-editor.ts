@@ -193,8 +193,7 @@ import {
   gateModeOf,
   isContentControlEditorCommand,
 } from './content-controls.ts';
-import { createChartStateCache } from './chart-commands.ts';
-import { createEmbeddedObjectStateCache } from './embedded-objects.ts';
+import { createObjectStateReaders } from './object-state-readers.ts';
 import {
   selectedImageStateOf,
   canExecuteImageByteCommand as canExecuteImageCommandOf,
@@ -1442,8 +1441,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   /** The right-click TOC context, reference-stable while the id holds — see support. */
   const tocContextOf = createTocContextCache();
-  const chartStateOf = createChartStateCache();
-  const embeddedObjectOf = createEmbeddedObjectStateCache();
+  const objects = createObjectStateReaders();
   const activeNoteOf = createActiveNoteRead(() => surface);
   const writeLockOf = createWriteLockRead();
   const writeLockInputs = () => ({ container, surface, hostMode: hostConfig.mode(), editingMode });
@@ -1485,8 +1483,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       table: tableContextOf(surface),
       tocContext: tocContextOf(state?.contextTocId ?? null),
       image: selectedImageStateOf(surface),
-      chart: chartStateOf(surface),
-      embeddedObject: embeddedObjectOf(surface),
+      chart: objects.chart(surface),
+      embeddedObject: objects.embeddedObject(surface),
       page: { current: currentPageOf(surface), total: totalPagesOf(surface) },
       canUndo: state?.canUndo ?? false,
       canRedo: state?.canRedo ?? false,
@@ -2581,6 +2579,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // Host calls read and write saved field results in this editor's mode.
   readPublishedMembers(editor, () => surface);
   const instance = fieldScope.methods(events.holdReads(editor, HELD_EDITOR_READS));
+  objects.bind(instance);
   tocTab.bind(instance);
   registerEditorHost(instance, () => container);
   registerEditorAutomation(instance, historyGroups, modules.review?.compareDocuments);
