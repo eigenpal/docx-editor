@@ -75,6 +75,70 @@
         "read:getSelectionRange"
       ],
       "checks": ["toc-ctrlKey", "toc-metaKey"]
+    },
+    "pointerDown": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing and viewing modes.",
+      "expected": "A press, a shift press, and a double press on the last page place the expected caret, range, and word, and capture the pointer. A secondary press keeps the selection and captures nothing. The next edit changes only the pressed paragraph, and Undo restores it. Viewing mode refuses the edit and Undo. Each step must witness exactly its own pointer or selection handler.",
+      "limits": "Read the target page at most 23 times and each other page at most 8 times. In editing mode, read the paragraph order at most seven times.",
+      "routes": ["handler:surface-pointer.ts:onPointerDown", "command:insertText", "command:undo"],
+      "checks": ["pointer-down-2", "pointer-down-view"]
+    },
+    "pointerMove": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing and viewing modes.",
+      "expected": "A drag selects three whole lines with the expected text. Another pointer and a move after pointercancel change nothing. Each step must witness exactly its own pointer or selection handler.",
+      "limits": "Read the target page at most 23 times and each other page at most 8 times. The selected text reads the paragraph order at most twice.",
+      "routes": ["handler:surface-pointer.ts:onPointerMove", "query:selectedText"],
+      "checks": ["pointer-move-2", "pointer-move-view"]
+    },
+    "pointerUp": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing and viewing modes.",
+      "expected": "A release and pointercancel end the gesture, release the pointer capture, and keep the selection. The browser selection matches the model. Each step must witness exactly its own pointer or selection handler.",
+      "limits": "Read the target page at most 6 times and each other page at most once.",
+      "routes": ["handler:surface-pointer.ts:onPointerUp"],
+      "checks": ["pointer-up-2", "pointer-up-view"]
+    },
+    "selectionChange": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing and viewing modes.",
+      "expected": "The model adopts a browser selection in painted text. A selection outside the pages keeps the model selection. Each step must witness exactly its own pointer or selection handler.",
+      "limits": "Read the target page at most 10 times and each other page at most 3 times.",
+      "routes": ["handler:surface-selection-sync.ts:onSelectionChange"],
+      "checks": ["selection-change-2", "selection-change-view"]
+    },
+    "compositionSurfaceStart": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing mode.",
+      "expected": "The start lands queued typing before the input method takes the page. A Ctrl+Enter during the composition waits for the commit. The typing, the composition, and the page break are three history steps for Undo and Redo. A capture witnesses only its innermost handler. Viewing mode refuses typing, so its captures prove only the selection handler.",
+      "limits": "A start that lands queued typing reads the target page at most 22 times and each other page at most 13 times. Ctrl+Enter reads no page or order. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
+      "routes": ["handler:paginated-surface.ts:onCompositionStart", "command:undo", "command:redo"],
+      "checks": ["composition-surface-start-2"]
+    },
+    "compositionSyncStart": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing and viewing modes.",
+      "expected": "The selection handler keeps the model selection during a composition, in editing and viewing modes.",
+      "limits": "A start with no queued typing reads no page and no paragraph order.",
+      "routes": ["handler:surface-selection-sync.ts:onCompositionStart"],
+      "checks": ["composition-sync-start-2", "composition-sync-start-view"]
+    },
+    "compositionSyncEnd": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing and viewing modes.",
+      "expected": "The end commits, cancels, or joins the composed text with the expected caret and one history step. Viewing mode refuses the text, Undo, and Redo, repaints the original text, and records the refusal.",
+      "limits": "Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout. A commit reads the target page at most 25 times and each other page at most 14 times. A cancel reads them at most 10 and 3 times. A join reads them at most 34 and 16 times, and at most 8 entries of the layout paragraph order. A refusal reads them at most 15 and 7 times.",
+      "routes": ["handler:surface-selection-sync.ts:onCompositionEnd"],
+      "checks": ["composition-sync-end-2", "composition-sync-end-view"]
+    },
+    "compositionSurfaceEnd": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing mode.",
+      "expected": "After the commit, the registered end callback inserts the page break that Ctrl+Enter queued. The break takes a paragraph of its own between the text and the tail, and the caret starts the tail. Without a queued break, the callback only calls the selection handler, so those captures prove only that handler.",
+      "limits": "A commit with a break reads the target page at most 39 times, each other page at most 28 times, and the model paragraph order once. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
+      "routes": ["handler:paginated-surface.ts:onCompositionEndThenBreak"],
+      "checks": ["composition-surface-end-2"]
     }
   },
   "exclusions": {},
