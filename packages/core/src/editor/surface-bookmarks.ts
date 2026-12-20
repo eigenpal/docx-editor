@@ -350,6 +350,8 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
     },
     writeRefusal: (named) => deps.writeRefusal(named),
     goTo(name) {
+      // Settle buffered typing before reading the bookmark offsets.
+      deps.beforeChange();
       const entry = find(name);
       if (!entry) return false;
       const { start, end } = entry.record;

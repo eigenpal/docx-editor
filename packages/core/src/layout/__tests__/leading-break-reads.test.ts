@@ -8,6 +8,8 @@ import {
   pastLeadingBreaks,
   paragraphStartPages,
 } from '../paragraph-start-page.ts';
+import { buildStyleCascadeTable } from '../style-cascade.ts';
+import { caretAt } from '../semantic-interaction.ts';
 import { fullBreakReference } from './leading-break-reference.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:br (CT_Br, §17.3.3.1),
@@ -71,6 +73,31 @@ test('complete maps and point reads match the original walks with leading, conse
         '<w:sectPr><w:cols w:num="2"/></w:sectPr>'
     )
   );
+});
+
+test('column tails skip no authored empty lines or terminal breaks', () => {
+  for (const between of [
+    '',
+    '<w:p/>',
+    paragraph('<w:br/>'),
+    paragraph('<w:t xml:space="preserve"> </w:t>'),
+  ]) {
+    const pages = layout(paragraph(text) + paragraph(column) + between + paragraph(column + text));
+    const ids = [
+      ...new Set(pages.flatMap((p) => paragraphFragmentsOf(p).map((f) => f.paragraphId))),
+    ];
+    expect(pastLeadingBreaks(pages, { paragraphId: ids[1]!, offset: 0 })).toEqual({
+      paragraphId: ids[2]!,
+      offset: between ? 0 : 1,
+    });
+    check(pages);
+    const batch = createLeadingBreakReader(0).batch(pages);
+    expect(batch({ paragraphId: ids[1]!, offset: 0 })).toEqual({
+      paragraphId: ids[2]!,
+      offset: between ? 0 : 1,
+    });
+  }
+  check(layout(paragraph(text) + paragraph(column)));
 });
 
 test('split cells and repeated table headers do not add destinations', () => {
@@ -291,5 +318,51 @@ test('read limits: export visits each page once per batch after cursor overflow'
       expect(resolve(at)).toEqual(reference.point(at));
     expect(visits).toEqual(raw.map(() => pass));
     expect(reader.retentionFallbacks).toBe(1);
+  }
+});
+
+// PAGEREF (§17.16.5.45) in w:fldSimple (CT_SimpleField, §17.16.19)
+// names a mark after a w:br (CT_Br, §17.3.3.1). A column break and a
+// legacy split page break place the mark on the second page.
+test('a bookmark after a break keeps the page that holds its caret', () => {
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  function parse(name: string, xml: string) {
+    const read = readOoxmlPart(xml, {
+      name: '/word/' + name + '.xml',
+      contentType: 'application/xml',
+    });
+    if (!read.ok) throw new Error(read.reason);
+    return read.part;
+  }
+  const settings = parse(
+    'settings',
+    `<w:settings xmlns:w="${W}"><w:compat><w:splitPgBreakAndParaMark/></w:compat></w:settings>`
+  );
+  for (const kind of ['page', 'column']) {
+    const doc = parse(
+      'document',
+      `<w:document xmlns:w="${W}"><w:body>` +
+        '<w:p><w:r><w:t xml:space="preserve">page </w:t></w:r><w:fldSimple w:instr=" PAGEREF target "/></w:p>' +
+        `<w:p><w:r><w:br w:type="${kind}"/></w:r><w:bookmarkStart w:id="1" w:name="target"/><w:bookmarkEnd w:id="1"/></w:p>` +
+        paragraph(text) +
+        '</w:body></w:document>'
+    );
+    const layout = layoutSemanticDocument(doc, 1, {
+      measurer: createFixedMeasurer(6, 14),
+      ...(kind === 'page'
+        ? { styleCascade: buildStyleCascadeTable(null, undefined, settings.root) }
+        : {}),
+    });
+    const pages = layout.pages;
+    const first = paragraphFragmentsOf(pages[0]!);
+    const paragraphId = first[1]!.paragraphId;
+    const mark = { paragraphId, offset: 1 };
+    expect(caretAt(layout, mark)?.pageIndex).toBe(1);
+    expect(paragraphStartPages(pages).get(paragraphId)).toBe(pages[1]!);
+    expect(first[0]!.lines[0]!.spans.map((s) => s.text).join('')).toBe('page 2');
+    expect(pastLeadingBreaks(pages, mark)).toEqual(mark);
+    const batch = createLeadingBreakReader(0).batch(pages);
+    expect(batch(mark)).toEqual(mark);
+    check(pages);
   }
 });

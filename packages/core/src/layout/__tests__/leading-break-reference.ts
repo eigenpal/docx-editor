@@ -19,6 +19,27 @@ function breaks(fragment: ParagraphFragmentRecord) {
 }
 
 export function fullBreakReference(pages: readonly PageRecord[]) {
+  // Check a possible empty tail against the preceding fragment of its own
+  // paragraph. Compute this independently of the point reader and its cursor.
+  const prior = new Map<string, ParagraphFragmentRecord>();
+  const tails = new Set<ParagraphFragmentRecord>();
+  for (const page of pages) {
+    for (const f of paragraphFragmentsOf(page)) {
+      const previous = prior.get(f.paragraphId);
+      if (
+        previous &&
+        breaks(previous) &&
+        previous.lines.at(-1)?.breakAfter === 'column' &&
+        f.paragraphEnd &&
+        f.range.start === f.range.end &&
+        !f.lines.some(
+          (line) => line.drawings?.length || line.spans.some((span) => span.text.length)
+        )
+      )
+        tails.add(f);
+      prior.set(f.paragraphId, f);
+    }
+  }
   const starts = new Map<string, { fragmentIndex: number; offset: number }>();
   const opened = new Set<string>();
   for (const page of pages) {
@@ -38,13 +59,15 @@ export function fullBreakReference(pages: readonly PageRecord[]) {
     for (const fragment of paragraphFragmentsOf(page)) {
       const id = fragment.paragraphId;
       if (opened.has(id)) continue;
-      if (breaks(fragment)) {
+      if (breaks(fragment) || tails.has(fragment)) {
         pending.add(id);
         continue;
       }
       opened.add(id);
       for (const waiting of pending) {
-        if (waiting !== id) targets.set(waiting, { paragraphId: id, offset: fragment.range.start });
+        if (waiting === id) continue;
+        const start = fragment.lines.at(0)?.range ?? fragment.range;
+        targets.set(waiting, { paragraphId: start.paragraphId, offset: start.start });
       }
       pending.clear();
     }
@@ -59,9 +82,12 @@ export function fullBreakReference(pages: readonly PageRecord[]) {
         firstPages.set(paragraphId, page);
     }
   }
+  const tailIds = new Set([...tails].map((fragment) => fragment.paragraphId));
   function point(at: Point) {
     const start = starts.get(at.paragraphId);
-    if (start) return { paragraphId: at.paragraphId, offset: Math.max(at.offset, start.offset) };
+    if (start && at.offset >= start.offset) return at;
+    if (start && !tailIds.has(at.paragraphId))
+      return { paragraphId: at.paragraphId, offset: start.offset };
     return targets.get(at.paragraphId) ?? at;
   }
   return { starts, firstPages, point };
