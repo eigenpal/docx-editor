@@ -40,9 +40,14 @@ const CANCEL = { targetReads: 10, perOtherPage: 3 };
 const REFUSED = { targetReads: 15, perOtherPage: 7 };
 // A start that lands queued typing before the input method takes the page.
 const FLUSHED_START = { targetReads: 22, perOtherPage: 13 };
-// A commit, then the page break that Ctrl+Enter queued. The break reads the
-// whole model paragraph order once.
-const BREAK = (size: number) => ({ targetReads: 39, perOtherPage: 28, modelIds: size });
+// A queued break reads the model order once. It also adds a page. That
+// page exists only after the commit, so its share of the total is smaller.
+const breakBudget = (pageCount: number) => ({
+  targetReads: 39,
+  perOtherPage: 28,
+  maxOtherReads: 28 * (pageCount - 1) + 22,
+  modelIds: pageCount * 8,
+});
 
 async function verifyComposition(pageCount: number, mode: 'edit' | 'view') {
   const size = pageCount * 8;
@@ -88,12 +93,14 @@ async function verifyComposition(pageCount: number, mode: 'edit' | 'view') {
       published
     );
     try {
+      // Without a break, the total is the sum of the limits on all other pages.
+      const maxOtherReads = budget.maxOtherReads ?? (budget.perOtherPage ?? 0) * (pageCount - 1);
       const { otherReads } = watch.measure(
         mode + ' composition ' + label,
-        { targetPage: target, ...budget },
+        { targetPage: target, ...budget, maxOtherReads },
         run
       );
-      advisory.add(label, otherReads);
+      advisory.add(label, otherReads, maxOtherReads);
     } finally {
       watch.close();
     }
@@ -171,7 +178,7 @@ async function verifyComposition(pageCount: number, mode: 'edit' | 'view') {
     expect(body()).toBe(withX.join('\n'));
     // The commit lands the composed text. Then the break takes a paragraph of
     // its own, between the text and the tail, and the caret starts the tail.
-    act('end with break', BREAK(size), () => finish('中'), [SYNC_END, SURFACE_END]);
+    act('end with break', breakBudget(pageCount), () => finish('中'), [SYNC_END, SURFACE_END]);
     const broken = withX.slice();
     broken.splice(target * 8 + 7, 1, 'abcx中', '\f', 'defgh');
     expect(body()).toBe(broken.join('\n'));

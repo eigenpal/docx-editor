@@ -6,7 +6,7 @@ import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface
 // Every eighth paragraph starts a page with w:pageBreakBefore (CT_OnOff,
 // §17.3.1.23).
 export const TEXT = 'abcdefgh';
-export function pageFixture(size: number) {
+export function pageFixture(size: number, tail = '') {
   return docx(
     Array.from(
       { length: size },
@@ -16,7 +16,7 @@ export function pageFixture(size: number) {
         '<w:r><w:t>' +
         TEXT +
         '</w:t></w:r></w:p>'
-    ).join('')
+    ).join('') + tail
   );
 }
 
@@ -196,9 +196,8 @@ export function monitorPages(
 
   function measure<T>(label: string, budget: PageBudget, run: () => T) {
     if (
-      test === 'pointer' &&
       (budget.perOtherPage ?? 0) > 0 &&
-      !Number.isSafeInteger(budget.maxOtherReads)
+      (!Number.isSafeInteger(budget.maxOtherReads) || budget.maxOtherReads! < 0)
     )
       throw new Error(label + ' needs a total limit for reads outside the target page');
     const hits: number[] = [];
