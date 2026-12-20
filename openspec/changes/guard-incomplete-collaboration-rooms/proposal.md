@@ -21,6 +21,6 @@ None.
 
 ## Impact
 
-The first change checks both Yjs queues before compaction and migration. Store, backfill, and unload checks follow separately. Existing storage adapters keep their conditional save contract. The [compatibility decision](../../../.collaboration/changes/keep-room-generation.json) changes no room field or public signature.
+The server extension and the direct compaction and migration functions check both Yjs queues. Existing storage adapters keep their conditional save contract. The [generation checks](../../../.collaboration/changes/keep-room-generation.json) and [storage checks](../../../.collaboration/changes/keep-pending-room-updates.json) change no room field or public signature.
 
 This change protects received data. Paragraph placement after all updates arrive remains a [separate decision](../collaboration-paragraph-boundaries/proposal.md).

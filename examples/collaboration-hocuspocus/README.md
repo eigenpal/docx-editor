@@ -165,7 +165,7 @@ The server creates a room only for the tab that starts it. That tab asks for a n
 
 If a room has a record but no state, the server refuses it with `saved-room-unavailable` and does not seed it again. A second seed would replace every edit with the original document. Participants keep their copies while you restore the `.ydoc` file. A document that cannot seed a room, such as one over the seed size limit, is refused with its failure code, such as `baseline-too-large`.
 
-Keep the export and its digest together. The digest tells a later server whether the export belongs to the stored state.
+Keep the export and its digest together. The digest tells a later server whether the export belongs to the stored state. It does not prove that the export holds every edit. See [Rooms that wait for updates](https://www.docx-editor.dev/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates).
 
 When a saved room is at least twice the size of a fresh build of its content, the extension compacts it with `compactCollaborationState` and stores the new generation in place of the old state, because the server sets `compactOnLoad`. The server replaces each file atomically, so an interrupted write leaves either its previous state or its complete replacement. If compaction throws `CollaborationSchemaError`, the server keeps the stored state unchanged. `beforeHandleMessage` calls `checkCollaborationRoomGeneration`, which refuses a client that still holds the room from before a compaction. That client reports `room-generation-changed` and can rejoin. For more information, see [Compact rooms on a server](https://www.docx-editor.dev/docs/2.x/pro/collaboration#compact-rooms-on-a-server).
 

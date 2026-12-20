@@ -257,7 +257,7 @@ export async function exportRoomOnce(storage: CollaborationRoomStorage, roomName
 
 Run this job for closed rooms before a format change. Stop other writers unless your adapter enforces ownership and conditional saves. If the result is `changed`, reload the saved room and check it again.
 
-A same-format load can write a partial DOCX when an export is missing or stale. An export job that skips the two queue checks can do the same. Keep a separate backup of the last complete export. Check both queues even when the digest matches.
+A same-format load replaces missing or stale exports of complete rooms. An export job that skips the two queue checks can still publish a partial DOCX. Keep a separate backup of the last complete export. Check both queues even when the digest matches.
 
 The result `waits` means that the room waits for missing updates. Its export would lack edits. See [Rooms that wait for updates](/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates).
 

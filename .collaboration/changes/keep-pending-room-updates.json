@@ -1,0 +1,17 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A stored export could omit edits that Yjs still held. Unload could drop updates that triggered no store.",
+  "after": "The server preserves pending updates across unload and reload. It keeps the previous export and defers backfill. Unreadable pending state cannot replace storage.",
+  "reason": "Only storage and publication timing change. Existing readers use the same Yjs updates, format, and synchronization protocol.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/room-pending-updates.test.ts",
+    "packages/pro/src/collaboration/__tests__/read-collaboration-document.test.ts",
+    "packages/pro/src/collaboration/__tests__/collaboration-server.test.ts",
+    "packages/pro/src/collaboration/__tests__/collaboration-room-upgrade.test.ts",
+    "packages/pro/src/collaboration/__tests__/room-generation.test.ts",
+    "packages/pro/src/collaboration/__tests__/room-migration.test.ts"
+  ],
+  "changeset": "keep-pending-room-updates",
+  "migration": null
+}

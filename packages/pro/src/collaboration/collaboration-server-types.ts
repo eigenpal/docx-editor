@@ -278,17 +278,19 @@ export interface CollaborationServerOptions {
    */
   readonly compactOnLoad?: boolean | CompactCollaborationStateOptions;
   /**
-   * The shortest time, in milliseconds, between two exports of one room while people are
-   * connected. Default 0: every store exports, so every stored state is one that exports.
+   * The interval in milliseconds between routine exports while people are connected.
+   * Default 0 checks each store. The server always checks the last store on unload.
    * An export runs on the server's thread: on a laptop, 0.2 seconds for a 75 KB document
    * and 2 seconds for a 521-page document. Raise this for large documents.
    *
-   * A store inside the interval writes a state that the server did not check, and leaves
-   * the stored export stale. A room always exports before it unloads. If the server stops
-   * before that, the next load in the same format replaces the export; a load in a later
-   * format refuses the room. If an unchecked state does not export, every later load
-   * refuses it with `invalid-saved-room`, and the stored export holds the last document
-   * that exported.
+   * Inside the interval an ordinary store saves unchecked state. The stored export can
+   * lag until the next export, unload or same-format load. A later format refuses a
+   * stale export. If the unchecked state cannot export, later loads refuse it with
+   * `invalid-saved-room`.
+   *
+   * While Yjs waits for missing updates, the server checks the applied package and
+   * keeps the previous export. This can last indefinitely. The first store after
+   * recovery checks and exports the complete room even inside the interval.
    */
   readonly exportIntervalMs?: number;
   /**
@@ -342,7 +344,10 @@ export interface CollaborationBackfillResult {
   readonly exported: number;
   /** Rooms whose export was current already. */
   readonly current: number;
-  /** Rooms left alone: open, held by another server, or of another format. */
+  /**
+   * Rooms left alone: open, held by another server, of another format, or waiting for
+   * updates that their state does not hold.
+   */
   readonly skipped: number;
   /** Rooms that do not form a document. */
   readonly failed: number;

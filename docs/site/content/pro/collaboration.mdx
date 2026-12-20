@@ -448,7 +448,7 @@ Pass these options to `collaborationServerExtension`:
 | `upgradeOnLoad` | `true` | `false` refuses a stored room of an earlier format. |
 | `maxUpgradeStateBytes` | 64 MiB | The largest stored state that the server upgrades on load. A larger room is refused. Upgrade it in a job. |
 | `compactOnLoad` | `false` | Compacts a stored room on load, as [Compact rooms on a server](#compact-rooms-on-a-server) describes. Accepts the same options. |
-| `exportIntervalMs` | 0 | The shortest time between two exports of one room while people are connected. 0 exports on each store. |
+| `exportIntervalMs` | 0 | Milliseconds between routine exports while participants stay connected. 0 checks each store. |
 | `readClientFormat` | Query parameter | Reads the client's format from another place, such as your token. |
 | `onEvent` | None | Receives room events. See [Log room events](#log-room-events). |
 
@@ -459,7 +459,8 @@ Pass these options to `collaborationServerExtension`:
 - If `save` throws, Hocuspocus logs the error and does not try that store again. The extension stores the room again before the room unloads, and an error then keeps the room in memory.
 - Store each export with the digest that arrives with it. The digest is the only link between an export and a state, and the server never uses an export of another state.
 - An export and an upgrade run on the server's thread, and every room on the process waits. See [Plan for the cost of exports and upgrades](#plan-for-the-cost-of-exports-and-upgrades).
-- With `exportIntervalMs` above 0, a store inside the interval writes a state that the server did not check, and leaves a stale export. A room always exports before it unloads. If the server stops before that, the next load with the same release replaces the export. A load after a format change refuses the room. If an unchecked state does not export, each later load refuses it with `invalid-saved-room`, and the stored export holds the last document that exported.
+- With `exportIntervalMs` above 0, routine stores inside the interval save unchecked state and keep the previous export. Unload or a same-format load refreshes the export of a complete room. A later format refuses a stale export. If the unchecked state cannot export, later loads refuse it with `invalid-saved-room`.
+- While Yjs waits for updates, the server checks the applied package and saves the state without publishing an export. The first store after recovery checks and exports the complete room, even inside the interval. See [Rooms that wait for updates](/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates).
 - One server process must hold a room at a time. If two servers load one earlier-format room at the same time, each creates its own room, and the later store replaces the other.
 - A custom provider has no extension. Run the same checks in its admission flow, as [Integrate a custom Yjs provider](#integrate-a-custom-yjs-provider) describes.
 
@@ -572,7 +573,7 @@ Use this only between releases of one collaboration format. A client of another 
 
 ### Plan for the cost of exports and upgrades
 
-The extension exports the room on each load and each store, and an upgrade creates the room again. This work runs on the server's thread, so every room on that process waits. A room state is much larger than its DOCX file. These values are from one laptop. The times were measured with the larger rooms of format 1.5.5.1, so they are an upper limit:
+The extension checks each load and, by default, each store. An upgrade creates the room again. This work runs on the server's thread, so every room on that process waits. A room state is much larger than its DOCX file. These values are from one laptop. The times were measured with the larger rooms of format 1.5.5.1, so they are an upper limit:
 
 | Document | DOCX size | Room state | Load check | Export on a store | Upgrade on load |
 | --- | --- | --- | --- | --- | --- |
@@ -583,7 +584,7 @@ The extension exports the room on each load and each store, and an upgrade creat
 
 A store with no export took 0.02 seconds for the sample document and 0.17 seconds for the 521-page document.
 
-- **Stores.** Hocuspocus stores a room that people type in about every 10 seconds. For long documents, set `exportIntervalMs`, for example to 60,000. A store inside the interval is then cheap, but it writes a state that the server did not check.
+- **Stores.** Hocuspocus stores a room that people type in about every 10 seconds. For long documents, set `exportIntervalMs`, for example to 60,000. Routine stores inside the interval skip the export check. When updates wait, a reader checks the applied package. After its first read, it reuses unaffected records for typing.
 - **Upgrades.** One upgrade runs for each room, when its first participant opens it after a format change. To keep long upgrades off the server, lower `maxUpgradeStateBytes` and upgrade larger rooms in a [migration job](/docs/2.x/pro/collaboration-versions#migrate-rooms-on-a-server).
 - **Processes.** One Node.js process runs this work on one core. Put rooms with long documents on their own processes, and route each room to one process.
 - **Memory.** A load holds the room twice while it checks the stored state.
@@ -750,13 +751,38 @@ async onLoadDocument({ documentName, document }) {
 
 ## Read a room from a server
 
-`readCollaborationDocument(ydoc)` returns the room as `.docx` bytes. Call it from Hocuspocus `onStoreDocument` for export, autosave, or indexing:
+`readCollaborationDocument(ydoc)` returns the applied edits as DOCX bytes. It joins no session and writes no edits. It can return a partial document while Yjs waits for updates. Use `collaborationServerExtension` with `storage` for automatic room storage.
+
+### Keep updates that wait
+
+If you write your own storage hooks, check for both pending insertions and pending deletions. The example uses fields from the pinned Yjs version. Test those fields when you change Yjs.
 
 ```ts
-await writeFile(`${roomFile(documentName)}.docx`, readCollaborationDocument(document));
+import * as Y from 'yjs';
+import { readCollaborationDocument } from '@docx-editor.dev/pro/collaboration';
+
+type Room = { documentName: string; document: Y.Doc };
+declare function saveRoom(name: string, state: Uint8Array, docx: Uint8Array | null): Promise<void>;
+
+const waits = (doc: Y.Doc) => doc.store.pendingStructs !== null || doc.store.pendingDs !== null;
+
+async function onStoreDocument({ documentName, document }: Room) {
+  // Read the state and check the applied content before any asynchronous work.
+  const state = Y.encodeStateAsUpdate(document);
+  const applied = readCollaborationDocument(document);
+  await saveRoom(documentName, state, waits(document) ? null : applied);
+}
+
+async function beforeUnloadDocument(payload: Room) {
+  // A queued deletion can arrive without a change event. Retry failed saves here too.
+  await onStoreDocument(payload);
+}
 ```
 
-It joins nothing and does not write. An unseeded or unsynced `Y.Doc` throws `not-initialized`. It also throws `CollaborationSchemaError` for `concurrent-seed`, `blob-digest-mismatch`, materialization, and resource-limit failures. Keep the last valid export.
+- Serialize writes per room. Have `saveRoom` check the previous state and current owner before writing. See the [storage recipe](/docs/2.x/recipes/collaboration-storage).
+- For a complete room, save the state, DOCX, and state digest together. When `docx` is `null`, save the state and preserve the previous DOCX and digest.
+- An unseeded room throws `not-initialized`. Concurrent seeds, invalid blobs, missing content, and resource limits can also stop the read. Keep storage unchanged when the read fails. Propagate unload failures so the server keeps unsaved edits in memory.
+- See [Rooms that wait for updates](/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates) for detection and recovery.
 
 ## Integrate a custom Yjs provider
 

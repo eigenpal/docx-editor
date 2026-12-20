@@ -212,7 +212,7 @@ export function onEvent(event: CollaborationServerEvent): void {
 | `room-export-backfilled` | The server created a missing or outdated export. | [Check for missing updates](#detect-a-waiting-room) before using the export. |
 | `room-upgrade-refused` | The server did not upgrade a room of an earlier format. | See the next table. |
 | `room-load-refused` | The stored room is of a later format, or it forms no document. | Serve it with the release that wrote it, or restore it. |
-| `room-export-failed` | The room does not export, so the server did not store it. | Check `code`. Storage keeps the last room that exported. |
+| `room-export-failed` | The room does not export, so the server did not store it. | Check `code`. Storage keeps the last room that exported. If the room waits for updates, the server does not unload it. See [Keep a room that stays loaded](#keep-a-room-that-stays-loaded). |
 | `room-compaction-failed` | A compaction on load failed. The room loaded as stored. | Check `code`. |
 
 A refused upgrade leaves the room unchanged in storage. `reason` says why:
@@ -235,9 +235,17 @@ Yjs can receive updates out of order. It applies the parts it can resolve and sa
 - An insertion whose earlier items are missing. Yjs keeps it in `doc.store.pendingStructs`.
 - A deletion of items that the state does not hold yet. Yjs keeps it in `doc.store.pendingDs`.
 
-A DOCX shows only the edits that Yjs applied. It can lack text that a waiting edit moved. Keep the original generation until Yjs can apply every update. Compaction returns `null` while the room waits. An upgrade can return `no-export` or `stale-export`. Even with a matching digest, the server refuses an upgrade with `reason: error` and `code: remote-apply-failed`.
+A DOCX shows only applied edits. It can lack text that a waiting edit moved. The extension protects the stored room.
 
-The server can still save a partial export. An update that starts no store can also be lost on unload. Back up the live Yjs state before you stop a room that waits for updates.
+- It saves the state, with the waiting updates, and `export: null`. Storage keeps the last complete DOCX and its digest.
+- It checks for waiting updates when the last client leaves, even if no edit started a store.
+- It checks the applied package before each save. If that fails, it reports `room-export-failed` and preserves storage. It stops unload if the room still fails the check.
+- `compactOnLoad` keeps the room generation. `backfillExports()` counts the room in `skipped`.
+- An upgrade can return `no-export` or `stale-export`. Even with a matching digest, it refuses the upgrade with `reason: error` and `code: remote-apply-failed`.
+
+#### Effect on other edits
+
+The wait has no time limit. A peer can send an update that refers to an edit that never arrives. Each successful state save includes other participants’ edits. The stored DOCX can lack all those edits. Do not serve or index it as current. The first successful store after recovery refreshes the DOCX, even inside `exportIntervalMs`.
 
 #### Detect a waiting room
 
@@ -266,7 +274,9 @@ export function exportIsCurrent(state: Uint8Array, stateDigest: string | undefin
 }
 ```
 
-A matching digest alone cannot prove that the export contains all the edits. In `onEvent`, check for `room-upgrade-refused` with `reason: error` and `code: remote-apply-failed`. Alert the operator. Other operations can use that code for a different failure.
+A matching digest alone cannot prove that the export contains all the edits. In `onEvent`, check for `room-upgrade-refused` with `reason: error` and `code: remote-apply-failed`. Other operations can use that code for a different failure. Earlier builds could save a partial export with a matching digest.
+
+Alert the operator on that refusal and on `room-export-failed`. [Check rooms that stay loaded](#keep-a-room-that-stays-loaded) after a store failure.
 
 The client receives only `saved-room-unavailable`. [Help users preserve their edits](/docs/2.x/pro/collaboration-versions#help-users-recover). The server does not schedule another attempt.
 
@@ -279,6 +289,13 @@ Only the participant that made the edit, or a replica that received it, holds th
 3. Use the previous client build with that server. Ask participants to reconnect with their original replicas without clearing browser storage. Synchronization can supply missing updates that their replicas still hold.
 4. Stop other writers. Check that `roomWaits` returns `false` on the saved state. Export again with the previous build. Check the digest with `exportIsCurrent`.
 5. Retry the upgrade with the target build. For a same-format room, you can enable compaction again.
+
+#### Keep a room that stays loaded
+
+A failed unload keeps the live room and can keep its storage lock. Hocuspocus might never retry unload. A process failure can lose edits since the last successful save.
+
+- Keep the process running. Route reconnecting participants to it. Verify the next successful save and unload before you move the room.
+- Before a restart, store `Y.encodeStateAsUpdate(document)` under a separate backup key. It keeps the waiting updates. Never write it over the room key.
 
 #### Fork a room as a last resort
 
@@ -317,7 +334,7 @@ The [example app](https://github.com/eigenpal/docx-editor/tree/main/examples/col
 - **Plan for blocking work.** An export and an upgrade run on the server's thread: 0.2 and 0.5 seconds for a 75 KB document, 2 and 7 seconds for a 521-page document. For long documents, set `exportIntervalMs`. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
 - **Compress stored state.** A room state is about five times its uncompressed XML, and gzip reduces it about eight times.
 - **Plan for many joins at once.** Each join encodes the whole room on the server's thread: about 30 ms for a 75 KB document. When 100 participants join within seconds, edits wait up to 0.6 seconds, and memory peaks near 1 GB. The process keeps that peak after the joins end, so size memory for it. Leave WebSocket compression off: it compresses each update again for each participant and multiplies server CPU. To measure your own documents, run the [load benchmark](https://github.com/eigenpal/docx-editor/tree/main/benchmarks/collaboration-server).
-- **Alert on `room-upgrade-refused` and `room-export-failed`.**
+- **Alert on `room-upgrade-refused` and `room-export-failed`.** Also alert on stored rooms that [wait for updates](#detect-a-waiting-room).
 
 ## Try an upgrade
 
