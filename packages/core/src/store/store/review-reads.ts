@@ -1,4 +1,5 @@
 import { answersComment } from '../package/comment-lifecycle-thread.ts';
+import { breakParentCycles } from './comment-parent-cycles.ts';
 import { tableHistoryDecisions } from './revision-table-unbound-history.ts';
 import { ordinaryMoveRanges, ordinaryMoveInsertionSites } from './revision-move-ranges.ts';
 import { mergeAdjacentSameKindEdits } from './review-inline-groups.ts';
@@ -564,18 +565,7 @@ export function commentItemsOf(
   }
   // A file can still describe a cycle (A replies to B, B replies to A). Breaking it here keeps
   // the rail's "top-level cards only" filter from hiding every card in the loop.
-  for (const child of [...parentOf.keys()]) {
-    const seen = new Set<string>([child]);
-    let walk = parentOf.get(child);
-    while (walk !== undefined) {
-      if (seen.has(walk)) {
-        parentOf.delete(child);
-        break;
-      }
-      seen.add(walk);
-      walk = parentOf.get(walk);
-    }
-  }
+  breakParentCycles(parentOf);
   // Replies in `comments.xml` order, whichever rule linked them, so an inferred reply keeps
   // its place before a later stated one.
   const repliesOf = new Map<string, string[]>();
