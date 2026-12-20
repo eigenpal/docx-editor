@@ -111,9 +111,19 @@ export const reads = {
     owner: 'binding/document-search.ts#scanSearchParagraph',
     inputs: 'Stories, paragraph nodes, field mode, query and search options',
     lifetime:
-      '32 answers per revision. One active body query across a run of text edits in one paragraph and two recent roots. One answer for the headers, footers and notes of that query while their story list stays the same. Other cases walk the requested stories.',
-    work: 'Paragraphs consulted and matched during an edit, refill, Undo and Redo. An early Find refresh reads the edited paragraph once per check, and its update reuses that read.',
+      '32 answers per revision. One active body query across a run of text edits in one paragraph and two recent roots.',
+    work: 'Paragraphs read during an edit, refill, Undo and Redo. An early Find refresh and its update share the edited paragraph.',
     test: 'binding/__tests__/document-search-incremental.test.ts',
+  },
+  'binding.secondarySearch': {
+    question: 'Can Find keep the matches in headers, footers, and notes after a body edit?',
+    owner: 'binding/secondary-search-reuse.ts#reusableSecondary',
+    inputs:
+      'Query, story order, edited paragraph, body change, note references, and part identities',
+    lifetime:
+      'One active result while the same stories remain in the same order. Fall back when evidence is incomplete.',
+    work: 'Check the edited paragraph and its ancestors without searching body siblings or collecting note references again.',
+    test: 'binding/__tests__/document-search-secondary-nested.test.ts',
   },
   'editor.order': {
     question:

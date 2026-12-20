@@ -234,6 +234,16 @@ export function secondarySearchStories(sources: DocumentSearchSources): SearchSt
   return stories;
 }
 
+/**
+ * The painted w:hdr and w:ftr stories (CT_HdrFtr, §17.10.4, §17.10.3) that start
+ * {@link secondarySearchStories}, in the same order. It reads no note. @internal
+ */
+export function furnitureSearchStories(
+  sections: readonly HeaderFooterSectionResolution[]
+): SearchStory[] {
+  return furnitureStories(sections, new Set());
+}
+
 function searchStories(part: OoxmlPart, sources?: DocumentSearchSources): SearchStory[] {
   const stories = bodyStories(part);
   if (sources) for (const story of secondarySearchStories(sources)) stories.push(story);
