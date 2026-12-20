@@ -23,9 +23,8 @@ export function collapseHorizontalSelection(
     ({ line }) => line.id === from.lineId
   )?.line;
   if (!line?.spans.some((span) => span.style.shaping)) return fallback;
-  // A shaped line, such as right-to-left text (w:rtl, ECMA-376 Part 1 §17.3.2.30), looks up
-  // the paragraph of every span. The body order carries its index, so a line near the end of
-  // a long document needs no scan.
+  // For shaped text such as w:rtl (CT_OnOff, ECMA-376 Part 1 §17.3.2.30),
+  // use the paragraph index for every span. A late line needs no body scan.
   const startIndex = paragraphIndexIn(order, range.from.paragraphId),
     endIndex = paragraphIndexIn(order, range.to.paragraphId);
   let selected: { readonly position: SemanticPosition; readonly x: number } | undefined;
