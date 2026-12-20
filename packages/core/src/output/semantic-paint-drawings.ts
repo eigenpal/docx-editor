@@ -80,6 +80,8 @@ export interface DrawingPaintContext {
   readonly includePartial?: boolean;
   readonly unsupportedSource?: (nodeId: string, ownerPartName?: string) => OoxmlElement | null;
   readonly scale: number;
+  /** Local pixels per CSS pixel for an inline drawing inside a scaled paragraph. */
+  readonly screenPixel?: number;
   readonly strings: DrawingPaintStrings;
   readonly imageUrlPort?: PaintImageUrlPort;
   readonly inertLinks?: boolean;

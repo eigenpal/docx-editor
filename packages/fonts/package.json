@@ -44,15 +44,15 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "build": "tsup && node scripts/check-built-assets.mjs",
-    "assets:check": "node scripts/check-built-assets.mjs",
+    "build": "tsup && bun scripts/check-built-assets.mjs",
+    "assets:check": "bun scripts/check-built-assets.mjs",
     "check:consumer": "node scripts/check-consumer.mjs",
     "typecheck": "bun check",
-    "manifest": "node scripts/generate-manifest.mjs",
-    "manifest:check": "node scripts/generate-manifest.mjs --check",
-    "google:catalog": "node scripts/generate-google-catalog.mjs",
-    "google:check": "node scripts/generate-google-catalog.mjs --check",
-    "google:verify": "node scripts/generate-google-catalog.mjs --verify",
+    "manifest": "bun scripts/generate-manifest.mjs",
+    "manifest:check": "bun scripts/generate-manifest.mjs --check",
+    "google:catalog": "bun scripts/generate-google-catalog.mjs",
+    "google:check": "bun scripts/generate-google-catalog.mjs --check",
+    "google:verify": "bun scripts/generate-google-catalog.mjs --verify",
     "width:check": "bun scripts/check-width-fidelity.ts",
     "substitutions:sync": "bun scripts/substitution-sync.ts",
     "substitutions:check": "bun scripts/substitution-sync.ts --check"

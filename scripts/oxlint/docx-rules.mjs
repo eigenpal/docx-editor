@@ -1,6 +1,4 @@
-// Repository lint rules that oxlint has no built-in for. ESLint expressed them as
-// `no-restricted-syntax` selectors; oxlint has no such rule, so each concern is its own rule
-// here, with the same selectors and messages.
+// Bun loads these rules through jsPlugins in .oxlintrc.json.
 //
 // One rule per concern also removes a trap the ESLint config had to work around. There, every
 // block that set `no-restricted-syntax` REPLACED the earlier value, so a block that added one
@@ -9,7 +7,7 @@
 // test exemption: `.oxlintrc.json` turns the sink rules off for tests, and the adapter blocks
 // after it turn them back on for their own tests. A new adapter block must do the same.
 //
-// oxlint runs JavaScript plugins in alpha, outside semver. `scripts/__tests__/oxlint-rules.test.ts`
+// `scripts/__tests__/oxlint-rules.test.ts`
 // lints a fixture of every banned shape, so a version that stops running these rules fails CI.
 import { dirname, resolve } from 'node:path';
 

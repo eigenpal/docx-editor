@@ -1695,6 +1695,8 @@ export function mountPaginatedSurface(
   let paintedLayout: SemanticLayout | null = null;
   /** The scale of that paint. A zoom that waits for a composition moves `scale` before it. */
   let paintedScale: number | null = null;
+  let paintedMinimumFontPx = 0;
+  const fontMinimumChanged = () => paintedMinimumFontPx !== (viewportBinding?.minimumFontPx() ?? 0);
   const readingAnchor = createReadingAnchorKeeper(
     container,
     () => paintedLayout ?? currentLayout,
@@ -1707,7 +1709,10 @@ export function mountPaginatedSurface(
   /** Whether a paint now would replace the nodes an input method is composing into. */
   const paintHeld = (): boolean =>
     heldLayout !== null &&
-    (currentLayout !== heldLayout || scale !== heldScale || selectionSync.hasDrawingComposition());
+    (currentLayout !== heldLayout ||
+      scale !== heldScale ||
+      fontMinimumChanged() ||
+      selectionSync.hasDrawingComposition());
   /** The viewport centre of a zoom that waited for a composition; restored by its paint. */
   let owedZoomAnchor: ReturnType<typeof viewportCentreAnchor> = null;
 
@@ -2959,11 +2964,13 @@ export function mountPaginatedSurface(
     const emptyTocIds = emptyTocPlaceholderParagraphIds(session.part());
     paintedLayout = currentLayout;
     paintedScale = scale;
+    paintedMinimumFontPx = viewportBinding?.minimumFontPx() ?? 0;
     paintSemanticLayoutWithAuthorSlots(
       pagesLayer,
       currentLayout,
       {
         scale,
+        minimumFontPx: paintedMinimumFontPx,
         readOnlyParagraphIds: fullyProtectedTocParagraphs(session.part()),
         ...(emptyTocIds.size > 0 ? { emptyTocPlaceholderIds: emptyTocIds } : {}),
         ...(options.fontAlias ? { fontAlias: options.fontAlias } : {}),
@@ -3073,6 +3080,7 @@ export function mountPaginatedSurface(
     const nextExtent = surfaceExtent(currentLayout, nextSet);
     if (
       materializedExtent &&
+      !fontMinimumChanged() &&
       equalPageSets(nextSet, materializedSet) &&
       equalSurfaceExtents(nextExtent, materializedExtent)
     ) {
@@ -5740,9 +5748,8 @@ export function mountPaginatedSurface(
     pendingFormats = null;
     const formSelection = textFormInteraction?.restoreAfterHistory();
     if (!mark && formSelection) selection = formSelection;
-    // The tree about to be published is not the one the DOM selection was made against, so
-    // the flush below must not read it back: offsets in the reverted tree do not correspond
-    // to offsets in the one that replaced it.
+    // The DOM selection still describes the replaced tree. Keep the flush
+    // from copying its offsets into the restored tree.
     selectionSync.noteModelMoved();
     flushLayout();
     const shared = !!collaborationSession;

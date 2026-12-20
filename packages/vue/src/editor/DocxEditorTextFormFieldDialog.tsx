@@ -146,7 +146,7 @@ const Impl = defineComponent({
             {field(
               'type',
               <select
-                class="docx-dialog__input"
+                class="docx-dialog__select"
                 value={v.type}
                 onChange={(e) => {
                   v.type = (e.target as HTMLSelectElement).value;
@@ -180,7 +180,7 @@ const Impl = defineComponent({
             {field(
               'format',
               <select
-                class="docx-dialog__input"
+                class="docx-dialog__select"
                 value={v.format}
                 onChange={(e) => {
                   v.format = (e.target as HTMLSelectElement).value;

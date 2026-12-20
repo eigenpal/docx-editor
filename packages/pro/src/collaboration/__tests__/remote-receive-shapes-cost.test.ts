@@ -61,7 +61,9 @@ describe('receiving edits beside many shapes', () => {
       times.push(performance.now() - started);
       full.push(materializedPassCounts().full - before);
     }
-    console.log(`[shapes-cost] keystroke round trip median ${median(times).toFixed(3)} ms`);
+    process.stdout.write(
+      `[shapes-cost] keystroke round trip median ${median(times).toFixed(3)} ms\n`
+    );
     expect(full.every((count) => count === 0)).toBe(true);
     harness.expectConverged(alice, bob);
   });
@@ -103,7 +105,9 @@ describe('receiving edits beside many shapes', () => {
       times.push(performance.now() - started);
       full.push(materializedPassCounts().full - before);
     }
-    console.log(`[shapes-cost] fill change round trip median ${median(times).toFixed(3)} ms`);
+    process.stdout.write(
+      `[shapes-cost] fill change round trip median ${median(times).toFixed(3)} ms\n`
+    );
     expect(full.every((count) => count === 0)).toBe(true);
     harness.expectConverged(alice, bob);
   });

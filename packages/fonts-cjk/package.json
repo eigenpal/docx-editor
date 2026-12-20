@@ -34,8 +34,8 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "bun check",
-    "api:extract": "node ../../scripts/api-extractor.mjs --package @docx-editor.dev/fonts-cjk --local",
-    "api:check": "node ../../scripts/api-extractor.mjs --package @docx-editor.dev/fonts-cjk"
+    "api:extract": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/fonts-cjk --local",
+    "api:check": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/fonts-cjk"
   },
   "devDependencies": {
     "typescript7": "npm:typescript@^7.0.2"
