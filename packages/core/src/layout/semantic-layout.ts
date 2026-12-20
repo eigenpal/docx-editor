@@ -53,6 +53,7 @@ import {
   withDrawingContext,
 } from './layout-cache.ts';
 import { pendingLineFlowExtentAtPlacement, type PendingLine } from './paragraph-flow.ts';
+import { rememberSingleOwner } from './story-fragments.ts';
 import { placeBodyLine } from './body-line-placement.ts';
 import {
   DEFAULT_REVISION_DISPLAY_MODE,
@@ -2498,6 +2499,7 @@ function* layoutBlocksPass(
         ...emptyParagraphStyleFields(pending, markRunProperties, styleCascade?.themeFonts, isLast),
         box: { x: columnX + indent.left, y: top, width: available, height },
       };
+      if (options.session && !mergedLines) rememberSingleOwner(publishedFragment);
       if (frame) paragraphFrames.add(frame, publishedFragment, frameStart?.groupId, index);
       else pageFragments.push(publishedFragment);
       const anchorRange = {

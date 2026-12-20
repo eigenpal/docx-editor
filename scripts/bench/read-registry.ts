@@ -55,8 +55,18 @@ export const reads = {
     question: 'Which lines contain this paragraph?',
     owner: 'layout/paragraph-lines.ts#paragraphLinesFor',
     inputs: 'Layout and paragraph ID',
-    lifetime: 'Per layout. Only page numbers can survive a geometry change.',
+    lifetime:
+      'Per layout. A fragment keeps its paragraph owner by identity. Geometry stays with its placement.',
     work: 'Page traversals and lines returned',
+    test: 'layout/__tests__/paragraph-lines.test.ts',
+  },
+  'layout.pageParagraphs': {
+    question: 'Which paragraphs supply the lines, text, and drawings on this page?',
+    owner: 'layout/story-fragments.ts#pageNamedParagraphs',
+    inputs: 'Page, story fragments, and the paragraph IDs on their lines',
+    lifetime: 'Per page. Only the exact fragment keeps the proof of a single owner.',
+    work: 'Paragraph fragments on the last page and reads of their line lists',
+    counters: ['ownership.fragments', 'ownership.lineReads'],
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
   'layout.placement': {

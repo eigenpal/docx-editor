@@ -19,6 +19,7 @@ function validate(row: Row) {
       throw new Error(`${label}: missing or invalid counter ${path}`);
   }
   const { pages, front, chain, repeat, tail, totalPageReads, maxReadsPerPage, toc } = row;
+  if (!row.ownership.fragments) throw new Error(`${label}: no paragraph owners checked`);
   const canReuse = row.variant === 'spike' && (row.step === 'undo' || row.step === 'redo');
   if (!toc.removed || (!canReuse && !toc.plans)) throw new Error(`${label}: missing removal plan`);
   // Every complete index visits at least its root. The generated pages each
@@ -94,6 +95,7 @@ export function readWarnings(rows: readonly Row[]): Warning[] {
       if (!warning.steps.includes(step)) warning.steps.push(step);
     }
 
+    check('layout.pageParagraphs', 'ownership.lineReads', row.ownership.lineReads, 0);
     // Eviction can require an exact pass. Report the cause once.
     if (row.retentionFallbacks)
       check('layout.breaks', 'retentionFallbacks', row.retentionFallbacks, 0);
