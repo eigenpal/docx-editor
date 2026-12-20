@@ -30,6 +30,13 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **THEN** the reader releases the cursor, counts the fallback, and preserves the reference result
 - **AND** the fallback does not retain unbounded maps through the live page list
 
+#### Scenario: An agent checks the colors of chart slices
+
+- **WHEN** a format read resolves pie or doughnut chart colors
+- **THEN** it reads each point a bounded number of times regardless of category count
+- **AND** it preserves the first exact index match and the automatic color for unmatched categories
+- **AND** it releases the point lookup after the read
+
 ### Requirement: Incremental leading-break navigation
 
 Within budget, point reads SHALL stop once the destination is certain. Full reads SHALL preserve the complete text-start map and page assignments.
