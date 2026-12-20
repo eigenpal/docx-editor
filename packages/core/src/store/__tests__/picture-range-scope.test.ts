@@ -298,7 +298,8 @@ test('the endpoint plan keeps only partially selected bookmark pairs', () => {
       expect(probe.mock.calls).toHaveLength(1);
       const [scope, ops] = probe.mock.calls[0]!;
       const body = scope.root.children.find((child) => child.kind === 'body');
-      const markerIds = body?.children.flatMap((p) =>
+      if (body?.kind !== 'body') throw Error('missing preview body');
+      const markerIds = body.children.flatMap((p) =>
         p.children
           .filter((c) => c.kind === 'bookmarkStart' || c.kind === 'bookmarkEnd')
           .map((c) => c.id)

@@ -316,6 +316,7 @@ describe('the dry run and the write use the same field-result mode', () => {
         caretAt(editor, 10);
         const can = editor.canExecuteImageCommand(insert);
         expect(can).toMatchObject({ ok: false, reason: INSERT_FIELD_RESULT_REASON });
+        if (can.ok) throw new Error('expected a field refusal');
         expect(await editor.executeImageCommand(insert)).toEqual(can);
       } finally {
         editor.destroy();

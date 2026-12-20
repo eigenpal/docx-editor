@@ -56,7 +56,7 @@ export function checkPictureRange(size: number, marked = false) {
     const session = surface.session;
     const source = session.part();
     const body = source.root.children.find((child) => child.kind === 'body');
-    if (!body) throw new Error('missing body');
+    if (body?.kind !== 'body') throw new Error('missing body');
     // Body children are frozen. Observe the same children behind a read-only
     // proxy. Keep the root and position index stable across toolbar queries.
     let blocks = 0;
@@ -149,7 +149,8 @@ export function checkPictureRange(size: number, marked = false) {
         expect(probe.mock.calls).toHaveLength(1);
         const [part, ops] = probe.mock.calls[0]!;
         const body = part.root.children.find((child) => child.kind === 'body');
-        expect(body?.children).toHaveLength(2);
+        if (body?.kind !== 'body') throw new Error('missing preview body');
+        expect(body.children).toHaveLength(2);
         expect(ops.map((op) => op.op)).toEqual(['deleteText', 'deleteText', 'joinParagraphs']);
       }
       probe.mockClear();
