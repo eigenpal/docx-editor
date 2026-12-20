@@ -88,16 +88,25 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     targetReads,
     perOtherPage,
   });
+  // A press or a move can reach four full walks and four binary searches
+  // of page tops. Extra visits can stay below the per-page maximum.
+  const maxOtherReads = 4 * (pageCount - 1 + Math.ceil(Math.log2(pageCount)));
   const press: PageBudget = {
     ...limit(LIMITS[mode].press),
+    maxOtherReads,
     // In editing mode, a press ranks the selection endpoints and the pressed
     // position in the paragraph order (editor/surface-text-drag.ts). Each rank
     // scans the order up to the paragraph. On the last page, nine ranks can
     // read up to nine times the order. The limit pins the observed seven.
     ...(mode === 'edit' ? { displayIds: 7 * size } : {}),
   };
-  const move = limit(LIMITS[mode].move);
-  const release = limit(LIMITS[mode].release);
+  const move: PageBudget = { ...limit(LIMITS[mode].move), maxOtherReads };
+  // Release and selection change can read every other page up to the per-page limit.
+  const everyPage = (pair: readonly [number, number]): PageBudget => ({
+    ...limit(pair),
+    maxOtherReads: (pageCount - 1) * pair[1],
+  });
+  const release = everyPage(LIMITS[mode].release);
   const kinds = new Map<PageBudget, string>([
     [press, 'press'],
     [move, 'move'],
@@ -111,7 +120,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     expect(documentOrder(layout)).toBe(order);
     expect(storyParagraphOrder(surface.session, { kind: 'body' })).toBe(model);
     witness.expect(label, handlers);
-    advisory.add(kinds.get(budget) ?? label, otherReads);
+    advisory.add(kinds.get(budget) ?? label, otherReads, budget.maxOtherReads);
     return result;
   }
   // happy-dom keeps the pointer capture state. A press captures pointer 1,
@@ -167,16 +176,14 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     // The text of a range finds both endpoints in the paragraph order
     // (editor/surface-selection-ops.ts). Each search scans the order.
     const read: PageBudget = {
-      targetPage: target,
-      targetReads: 5,
-      perOtherPage: 5,
+      ...everyPage([5, 5]),
       displayIds: 2 * size,
     };
     const { result: text, otherReads } = watch.measure(mode + ' selected text', read, () =>
       editor.query({ type: 'selectedText' })
     );
     expect(text).toBe([TEXT, TEXT, TEXT].join('\n'));
-    advisory.add('selected text', otherReads);
+    advisory.add('selected text', otherReads, read.maxOtherReads);
 
     // Cancelled: pointercancel ends the gesture. A later move changes nothing.
     down('cancel press', END, 5);
@@ -236,7 +243,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     await Promise.resolve();
     act(
       'selection change',
-      limit(LIMITS[mode].change),
+      everyPage(LIMITS[mode].change),
       () => {
         root.dispatchEvent(new Event('selectstart', { bubbles: true }));
         document.getSelection()!.setBaseAndExtent(textNode, 2, textNode, 5);
@@ -316,10 +323,13 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
 
 test('pointer selection read limits on 2 pages', () => verifyPointer(2, 'edit'));
 
+// Separate a full sweep from the smaller set of binary search probes.
+test('pointer selection read limits on 8 pages', () => verifyPointer(8, 'edit'));
+
 // Viewing mode keeps pointer selection and refuses edits. The page and
 // order limits are the same as in editing mode or lower.
 test('pointer selection read limits in viewing mode', () => verifyPointer(2, 'view'));
 
-// The page scans grow with the page count. This case is too slow for every
+// The large fixture checks the same limits. It is too slow for every
 // check:reads run, so its name does not match the 'read limits' filter.
 test('pointer selection page scans on 128 pages', () => verifyPointer(128, 'edit'));
