@@ -162,6 +162,46 @@ describe('createRemoteCaret', () => {
     expect(last.caretOf.map(caret('b', 2)).head).toEqual({ paragraphId: 'a', offset: 5 });
   });
 
+  test('a deleted empty or short paragraph is a removal, not a join', () => {
+    // 'Alpha' ends with '' and with 'a': the end of the text alone claimed a join.
+    const empty = screen({ a: 'Alpha', b: '', c: 'Charlie' });
+    empty.caretOf.note(caret('b', 0), [], true);
+    empty.show({ a: 'Alpha', c: 'Charlie' });
+    expect(empty.caretOf.map(caret('b', 0)).head).toEqual({ paragraphId: 'c', offset: 0 });
+
+    const short = screen({ a: 'Alpha', b: 'a', c: 'Charlie' });
+    short.caretOf.note(caret('b', 1), [], true);
+    short.show({ a: 'Alpha', c: 'Charlie' });
+    expect(short.caretOf.map(caret('b', 1)).head).toEqual({ paragraphId: 'c', offset: 0 });
+  });
+
+  test('a join onto a paragraph with the same end still carries the caret', () => {
+    const view = screen({ a: 'Alpha', b: 'pha', c: 'Charlie' });
+    view.caretOf.note(caret('b', 1), [], true);
+    view.show({ a: 'Alphapha', c: 'Charlie' });
+    expect(view.caretOf.map(caret('b', 1)).head).toEqual({ paragraphId: 'a', offset: 6 });
+  });
+
+  test('on reconnect, a join keeps both copies of a word after a peer types at the start', () => {
+    const view = screen({ a: 'Tail', b: 'Tail', c: 'Later' });
+    view.caretOf.note(caret('b', 2), [], true);
+    view.show({ a: 'XTailTail', c: 'Later' });
+    expect(view.caretOf.map(caret('b', 2)).head).toEqual({ paragraphId: 'a', offset: 7 });
+  });
+
+  test('a collapsed caret reads each paragraph once before a remote update', () => {
+    const calls: string[] = [];
+    const remote = createRemoteCaret({
+      order: () => ['a', 'b', 'c'],
+      textOf: (id) => {
+        calls.push(id);
+        return 'Text';
+      },
+    });
+    remote.note(caret('b', 1), [], true);
+    expect(calls.sort()).toEqual(['a', 'b']);
+  });
+
   test('an undo puts the caret at the change, wherever the user had moved to', () => {
     const view = screen({ a: 'AlphaXYZ beta', b: 'Bravo' });
     view.caretOf.expectHistory(true);

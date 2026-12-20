@@ -21,6 +21,7 @@ import type {
   EditorCollaborationSession,
 } from '../collaboration/index.ts';
 import { mapOffsetAcrossText } from '../collaboration/offset-mapping.ts';
+import { paragraphIndexIn } from '../layout/document-order.ts';
 
 /**
  * A selection carried across a change to ONE paragraph's text: each endpoint stays next to
@@ -54,6 +55,33 @@ export interface RemoteCaretDeps {
     readonly from: SemanticSelection;
     readonly to: SemanticSelection;
   } | null;
+  /**
+   * Body paragraphs outside `order`, read from the store: the paragraphs after the laid-out
+   * prefix of a pending opening. Null when every paragraph of the story is in `order`.
+   */
+  readonly unplaced?: () => UnplacedParagraphs | null;
+}
+
+/** Paragraphs a pending opening has not laid out, read from the store. */
+export interface UnplacedParagraphs {
+  /** The text of such a paragraph now, or null when the body has no such paragraph. */
+  textOf(paragraphId: string): string | null;
+  /**
+   * The text of such a paragraph in the store before the remote commit being noted, with
+   * walks to its neighbours there, or null when it was not one. A walk reads only the
+   * paragraphs it passes.
+   */
+  before(paragraphId: string): UnplacedBefore | null;
+}
+
+export interface UnplacedBefore {
+  readonly text: string;
+  /** The text of another body paragraph in the same store before the commit, or null. */
+  textBefore(paragraphId: string): string | null;
+  /** The nearest paragraph before it that `keep` accepts, or null. */
+  previous(keep: (paragraphId: string) => boolean): string | null;
+  /** The nearest paragraph after it that `keep` accepts, or null. */
+  next(keep: (paragraphId: string) => boolean): string | null;
 }
 
 interface EndpointContext {
@@ -70,6 +98,33 @@ interface Capture {
   readonly context: { readonly anchor: EndpointContext; readonly head: EndpointContext };
   /** Paragraphs an undo or redo rewrote, with their text before; the first that changed wins. */
   readonly history: readonly { readonly id: string; readonly text: string }[];
+  /** Endpoint paragraphs outside `order`, with their neighbours before the commit. */
+  readonly outside: ReadonlyMap<string, UnplacedBefore>;
+  /** The text of the paragraph right before each endpoint paragraph in `order`, by its id. */
+  readonly previousBefore: ReadonlyMap<string, string>;
+}
+
+/**
+ * Whether a removed w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) was joined onto the end of the
+ * paragraph before it, from the text of that paragraph before and after the commit.
+ * A join leaves the earlier text followed by the removed text. A paragraph that already ended with the same letters, or that a removed
+ * empty paragraph leaves as it was, is a removal: the end of the text alone matched both.
+ * When the paragraph before changed too, as on a reconnect, the removed text must be new at
+ * its end. Without its earlier text, only a non-empty match counts.
+ */
+export function joinedOnto(
+  previousBefore: string | null | undefined,
+  previousNow: string,
+  removed: string
+): boolean {
+  if (removed === '' || !previousNow.endsWith(removed)) return false;
+  if (previousBefore === null || previousBefore === undefined) return true;
+  // The same reconnect can bring typing before both joined paragraphs.
+  // Match their adjacent text without constructing a combined string.
+  return (
+    previousNow.endsWith(previousBefore, previousNow.length - removed.length) ||
+    !previousBefore.endsWith(removed)
+  );
 }
 
 /** The lengths of text before an endpoint tried to find its place, longest first. */
@@ -197,9 +252,26 @@ export function createRemoteCaret(deps: RemoteCaretDeps): RemoteCaret {
         return;
       }
       const before = new Map<string, string>();
+      const outside = new Map<string, UnplacedBefore>();
+      const previousBefore = new Map<string, string>();
+      // Only during an opening, and only for an endpoint outside the laid-out prefix.
+      const unplaced = deps.unplaced?.() ?? null;
+      const order = deps.order();
       for (const id of [selection.anchor.paragraphId, selection.head.paragraphId]) {
+        if (before.has(id)) continue;
+        const at = paragraphIndexIn(order, id);
+        const far = unplaced && at < 0 ? unplaced.before(id) : null;
+        if (far) {
+          outside.set(id, far);
+          before.set(id, far.text);
+          continue;
+        }
         const text = deps.textOf(id);
         if (text !== null) before.set(id, text);
+        // A join reads the paragraph before as it was, so a removal is not taken for one.
+        const previous = at > 0 ? order[at - 1]! : null;
+        const previousText = previous === null ? null : deps.textOf(previous);
+        if (previous !== null && previousText !== null) previousBefore.set(previous, previousText);
       }
       const contextOf = (position: SemanticPosition): EndpointContext => {
         const text = before.get(position.paragraphId) ?? '';
@@ -212,9 +284,11 @@ export function createRemoteCaret(deps: RemoteCaretDeps): RemoteCaret {
       capture = {
         selection,
         before,
-        order: deps.order(),
+        order,
         context: { anchor: contextOf(selection.anchor), head: contextOf(selection.head) },
         history: history ? historyOf(dirty) : [],
+        outside,
+        previousBefore,
       };
     },
     noteLocal() {
@@ -266,6 +340,11 @@ export function createRemoteCaret(deps: RemoteCaretDeps): RemoteCaret {
     const present = new Set(after);
     const moved = carriedTo(taken.selection);
     if (moved) return moved;
+    // An endpoint after the laid-out prefix of an opening is read from the store.
+    const unplaced = taken.outside.size > 0 ? (deps.unplaced?.() ?? null) : null;
+    const textNow = (id: string): string | null =>
+      present.has(id) ? deps.textOf(id) : (unplaced?.textOf(id) ?? null);
+    const exists = (id: string): boolean => present.has(id) || textNow(id) !== null;
     const known = new Set(taken.order);
     // A peer pressed Enter before the caret: the paragraph keeps the head of its text and a
     // new paragraph right after it starts with the rest. The caret goes with its characters.
@@ -285,12 +364,14 @@ export function createRemoteCaret(deps: RemoteCaretDeps): RemoteCaret {
     const headSplit = followSplit(selection.head);
     let mapped = selection;
     for (const [id, beforeText] of taken.before) {
-      if (!present.has(id)) continue;
-      mapped = mapSelectionAcrossText(mapped, id, beforeText, deps.textOf(id) ?? beforeText);
+      if (!exists(id)) continue;
+      mapped = mapSelectionAcrossText(mapped, id, beforeText, textNow(id) ?? beforeText);
     }
     mapped = { anchor: anchorSplit ?? mapped.anchor, head: headSplit ?? mapped.head };
     const survive = (position: SemanticPosition): SemanticPosition => {
       if (present.has(position.paragraphId)) return position;
+      const far = taken.outside.get(position.paragraphId);
+      if (far) return surviveOutside(position, far);
       const at = taken.order.indexOf(position.paragraphId);
       let previous: string | null = null;
       for (let index = at - 1; index >= 0 && previous === null; index -= 1) {
@@ -299,7 +380,11 @@ export function createRemoteCaret(deps: RemoteCaretDeps): RemoteCaret {
       // A join: the paragraph's text now ends the one before it, so the caret follows it.
       const removedText = taken.before.get(position.paragraphId);
       const previousText = previous === null ? '' : (deps.textOf(previous) ?? '');
-      if (previous !== null && removedText !== undefined && previousText.endsWith(removedText)) {
+      if (
+        previous !== null &&
+        removedText !== undefined &&
+        joinedOnto(taken.previousBefore.get(previous), previousText, removedText)
+      ) {
         const offset = previousText.length - removedText.length + position.offset;
         return { paragraphId: previous, offset };
       }
@@ -309,6 +394,23 @@ export function createRemoteCaret(deps: RemoteCaretDeps): RemoteCaret {
         const id = taken.order[index]!;
         if (present.has(id)) return { paragraphId: id, offset: 0 };
       }
+      return previous === null ? position : { paragraphId: previous, offset: previousText.length };
+    };
+    // The same rules for a paragraph outside the laid-out prefix, over its stored neighbours.
+    // Each walk passes only removed paragraphs before it stops. When the body has no other
+    // paragraph left, the position stays, and the surface clamps it.
+    const surviveOutside = (position: SemanticPosition, far: UnplacedBefore): SemanticPosition => {
+      if (exists(position.paragraphId)) return position;
+      const previous = far.previous(exists);
+      const previousText = previous === null ? '' : (textNow(previous) ?? '');
+      if (previous !== null && joinedOnto(far.textBefore(previous), previousText, far.text)) {
+        return {
+          paragraphId: previous,
+          offset: previousText.length - far.text.length + position.offset,
+        };
+      }
+      const next = far.next(exists);
+      if (next !== null) return { paragraphId: next, offset: 0 };
       return previous === null ? position : { paragraphId: previous, offset: previousText.length };
     };
     // The text around the caret names its place only when the paragraphs themselves changed:

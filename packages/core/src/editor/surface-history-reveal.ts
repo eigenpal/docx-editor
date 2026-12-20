@@ -5,6 +5,7 @@
 // "in sight" is the body block that holds the restored selection: a paragraph, or a whole
 // table (`w:tbl`, CT_Tbl, ECMA-376 Part 1, 17.4.37), which can run across several pages.
 
+import { paragraphIndexIn } from '../layout/document-order.ts';
 import { fragmentParagraphs } from '../layout/line-segments.ts';
 import { caretAt, type SemanticSelection } from '../layout/semantic-interaction.ts';
 import type {
@@ -12,7 +13,7 @@ import type {
   SemanticLayout,
   TextMeasurer,
 } from '../layout/semantic-records.ts';
-import { clampedToDocument } from './surface-selection-ops.ts';
+import { clampedToDocument, type UnplacedParagraphLength } from './surface-selection-ops.ts';
 import { storyContentBox } from './surface-story-geometry.ts';
 import { findNode } from '../store/index.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
@@ -177,7 +178,8 @@ export function historySelectionIn(
   order: readonly string[],
   mark: HistoryMark | null,
   current: SemanticSelection,
-  shared: boolean
+  shared: boolean,
+  unplaced?: UnplacedParagraphLength
 ): { readonly selection: SemanticSelection; readonly inStory: boolean } {
   const restored: SemanticSelection | null =
     mark === null || 'anchor' in mark
@@ -187,13 +189,23 @@ export function historySelectionIn(
           head: { paragraphId: mark.paragraphId, offset: mark.end },
         };
   // Commands without selection metadata still need a caret within the restored tree.
-  if (!restored) return { selection: clampedToDocument(layout, order, current), inStory: true };
-  const ends = [restored.anchor.paragraphId, restored.head.paragraphId];
-  if (!ends.some((id) => order.includes(id)))
-    return { selection: clampedToDocument(layout, order, current), inStory: false };
-  const local = !shared && ends.every((id) => order.includes(id));
+  if (!restored)
+    return { selection: clampedToDocument(layout, order, current, unplaced), inStory: true };
+  // A body w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) past the laid-out prefix of an opening is
+  // still in the story. Without this, undo after a jump moved the caret to the story start.
+  const inOrder = (id: string) =>
+    paragraphIndexIn(order, id) >= 0 || (unplaced !== undefined && unplaced(id) !== null);
+  // The same paragraph can hold both ends of a selection.
+  const anchorIn = inOrder(restored.anchor.paragraphId);
+  const headIn =
+    restored.head.paragraphId === restored.anchor.paragraphId
+      ? anchorIn
+      : inOrder(restored.head.paragraphId);
+  if (!anchorIn && !headIn)
+    return { selection: clampedToDocument(layout, order, current, unplaced), inStory: false };
+  const local = !shared && anchorIn && headIn;
   return {
-    selection: local ? restored : clampedToDocument(layout, order, restored),
+    selection: local ? restored : clampedToDocument(layout, order, restored, unplaced),
     inStory: true,
   };
 }
