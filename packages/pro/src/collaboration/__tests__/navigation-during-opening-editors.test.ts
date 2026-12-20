@@ -333,6 +333,51 @@ test('a bookmark jump during opening edits the target text for both participants
   expect(await reopened(bob.editor)).toBe(saved);
 }, 60_000);
 
+// ECMA-376 Part 1: a block w:customXml (CT_CustomXmlBlock, §17.5.1.6)
+// in a w:tc (CT_Tc, §17.4.65) keeps the w:instrText (CT_Text, §17.16.23)
+// between w:fldChar begin and separate (CT_FldChar, §17.16.18).
+test('a refused jump in a cell keeps the next edit at the shared caret', async () => {
+  const field =
+    '<w:p><w:r><w:t>Figure </w:t><w:fldChar w:fldCharType="begin"/></w:r></w:p>' +
+    '<w:customXml w:element="caption"><w:p><w:bookmarkStart w:id="3" w:name="Code"/>' +
+    '<w:r><w:instrText> SEQ Figure </w:instrText></w:r><w:bookmarkEnd w:id="3"/></w:p></w:customXml>' +
+    '<w:p><w:r><w:fldChar w:fldCharType="separate"/><w:t>1</w:t>' +
+    '<w:fldChar w:fldCharType="end"/></w:r></w:p>';
+  const bytes = packageOf(BODY.replace(para('Cell before'), field + para('Cell before')));
+  const ctx = await openPair('navigation-opening-field-cell', bytes);
+  const { alice, bob, pair } = ctx;
+  try {
+    const start = { paragraphId: ids(alice.editor)[3]!, offset: 0 };
+    alice.editor.surface!.setSelection({ anchor: start, head: start });
+    expect(bob.editor.surface!.navigation.goToBookmark('Code')).toBe(false);
+    expect(alice.editor.surface!.navigation.goToBookmark('Code')).toBe(false);
+    expect(progressiveOpenPending(alice.editor.surface!)).toBe(true);
+    expect(head(alice.editor)).toEqual(start);
+    expect(text(bob.editor)).toContain('Body 5\n');
+
+    pair.pause();
+    expect(alice.editor.exec({ type: 'insertText', text: 'kj' }).ok).toBe(true);
+    bobRemoves(bob.editor, 5, 6);
+    ctx.flush();
+    pair.resume();
+    ctx.converged();
+    expect(text(bob.editor)).toContain('kjBody 3');
+    expect(text(alice.editor)).not.toContain('Body 5\n');
+    expect(ctx.aliceSeenByBob()).toEqual({ index: 3, offset: 2 });
+    expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+    ctx.converged();
+    expect(text(bob.editor)).not.toContain('kjBody 3');
+    expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+    ctx.converged();
+    expect(text(bob.editor)).toContain('kjBody 3');
+  } finally {
+    await ctx.finishOpening();
+  }
+  expect(alice.editor.surface!.navigation.goToBookmark('Code')).toBe(false);
+  expect(await reopened(alice.editor)).toBe(text(bob.editor));
+  expect(await reopened(bob.editor)).toBe(text(alice.editor));
+}, 60_000);
+
 test('a TOC row jump during opening edits the heading text and survives a concurrent delete', async () => {
   const ctx = await openPair('navigation-opening-toc');
   const { alice, bob, pair } = ctx;

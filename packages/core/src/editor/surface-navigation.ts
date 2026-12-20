@@ -47,10 +47,11 @@ export interface NavigationDeps {
   readonly scale: () => number;
   readonly layout: () => SemanticLayout;
   readonly bookmarks: () => BookmarkIndex;
+  /** The edit position for a jump, or null when layout draws no part of its paragraph. */
   readonly textStart: (position: { paragraphId: string; offset: number }) => {
     paragraphId: string;
     offset: number;
-  };
+  } | null;
   readonly linkById: (linkId: string) => SurfaceHyperlink | null;
   /** Sanitized `a:hlinkClick` on a painted drawing, keyed by drawing node id. */
   readonly drawingLinkById?: (drawingNodeId: string) => SurfaceHyperlink | null;
@@ -250,7 +251,8 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     // position goes on: the bookmark record also carries its name, which a caret must not.
     const { paragraphId, offset } = anchor;
     const at = { paragraphId, offset };
-    return goToPosition(deps.textStart(at)) === true;
+    const start = deps.textStart(at);
+    return start !== null && goToPosition(start) === true;
   };
 
   /**

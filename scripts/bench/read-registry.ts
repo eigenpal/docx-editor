@@ -67,6 +67,36 @@ export const reads = {
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
   },
+  'layout.fieldCodes': {
+    question: 'Can complex field codes cross this block boundary during a jump?',
+    owner: 'layout/field-code-reach.ts#fieldCodesCanReach',
+    inputs:
+      'Flow blocks, position, projected part, styles, numbering, field mode, revisions and authors',
+    lifetime:
+      'Up to eight views per immutable flow. Reuse boundaries and cell positions across jumps.',
+    work: 'Blocks read through the target and field end.',
+    test: 'layout/__tests__/field-code-reach.test.ts',
+  },
+  'layout.fieldCodeHidden': {
+    question: 'Does layout leave this jump target out because it lies inside field codes?',
+    owner: 'layout/field-code-hidden-target.ts#insideFieldCodesProven',
+    inputs:
+      'Body or cell flow list, projected part, styles, numbering, field mode, revisions and authors',
+    lifetime:
+      'One id set per immutable flow list. Read only after field codes can reach the target.',
+    work: 'One field-code scan of the flow list with removed paragraphs put back.',
+    test: 'layout/__tests__/field-code-hidden-target.test.ts',
+  },
+  'layout.containerFlow': {
+    question:
+      'Which paragraphs in this container remain visible after a change to paragraph marks?',
+    owner: 'layout/container-flow.ts#containerFlow',
+    inputs: 'Child list, field mode, revision view, author filter and omitted revisions',
+    lifetime: 'At most eight views per immutable child list.',
+    work: 'Field navigation and caret placement share one block list for each view.',
+    actionCounters: ['containerFlowBuilds'],
+    test: 'layout/__tests__/field-code-reach.test.ts',
+  },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
