@@ -199,14 +199,22 @@ async function runOnce(
   }
 }
 
-// On a small machine, booting one editor environment per file costs more than the tests.
-// Give the adapter checks and the core checks one process each. A batch has one result,
-// so an edit to any member always reruns the whole batch. Never group a custom filter.
+// Boot the editor once per package on a small machine. With only one or two CPUs,
+// keep one setup for all adapter files. Script checks always have their own batch.
+// An edit to any member reruns its entire batch. Never group a custom filter.
 export function checkBatches(files: string[], cpus = availableParallelism()) {
   const batches = new Map<string, string[]>();
   if (cpus > 4) return batches;
-  for (const prefix of ['packages/', 'scripts/']) {
-    const group = files.filter((file) => file.startsWith(prefix));
+  const groups = new Map<string, string[]>();
+  for (const file of files) {
+    const [root, pkg] = file.split('/', 2);
+    if (root !== 'packages' && root !== 'scripts') continue;
+    const key = root === 'packages' && cpus > 2 ? root + '/' + pkg : root;
+    const group = groups.get(key);
+    if (group) group.push(file);
+    else groups.set(key, [file]);
+  }
+  for (const group of groups.values()) {
     if (group.length > 1) batches.set(group[0]!, group);
   }
   return batches;
