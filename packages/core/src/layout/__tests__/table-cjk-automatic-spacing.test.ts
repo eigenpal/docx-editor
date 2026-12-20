@@ -1,5 +1,6 @@
 import { withAuthoredCjkGapMetric } from '../cjk-auto-spacing-metric-port.ts';
-import { expect, test } from 'bun:test';
+import * as automaticSpacing from '../cjk-automatic-spacing.ts';
+import { expect, spyOn, test } from 'bun:test';
 import { readOoxmlPart, serializeOoxmlPart, type OoxmlElement } from '@docx-editor.dev/core/store';
 import {
   buildStyleCascadeTable,
@@ -250,5 +251,25 @@ test('a combining mark preserves the previous Bopomofo base across a style chang
       const pair = run(base + '\u0301') + run(after, 24, '<w:b/>');
       expect(widths(pair).max - widths(pair, disable).max).toBeCloseTo(3, 8);
     }
+  }
+});
+
+test('autofit read limits skip word gap checks in plain text', () => {
+  const within = spyOn(automaticSpacing, 'automaticTextSpacingAdvance');
+  const between = spyOn(automaticSpacing, 'automaticTextGap');
+  try {
+    for (const count of [2, 64]) {
+      const row = widths(run('Alpha beta 42 '.repeat(count)));
+      expect(row.max).toBeGreaterThan(row.min);
+      expect(within).not.toHaveBeenCalled();
+      expect(between).not.toHaveBeenCalled();
+    }
+    // A real CJK seam must still exercise both pricing paths.
+    widths(run('甲A 乙') + run('Abc', 24, '<w:b/>'));
+    expect(within).toHaveBeenCalled();
+    expect(between).toHaveBeenCalled();
+  } finally {
+    between.mockRestore();
+    within.mockRestore();
   }
 });
