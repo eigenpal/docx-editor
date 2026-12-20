@@ -7,7 +7,7 @@
 // is on the reviewed list. An import that does not resolve is kept, so the importer reruns
 // when the missing module appears. A new or deleted file can also change the module that a
 // resolved import names, such as `helper.ts` next to `helper.js`. See `shadowed`.
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, posix, relative, resolve, sep } from 'node:path';
 
 /** Every check file loads these first. See bunfig.toml. */
@@ -47,6 +47,14 @@ export const KNOWN_READERS: Record<string, string> = {
   'scripts/bench/action-pages.ts': 'nothing',
   'scripts/bench/action-work.test.ts': 'nothing',
 };
+
+// The list and table recorder locates selector calls in the adapter's editor sources.
+// A new caller can change its answer even if the check never imports the caller.
+const MENU_READER = 'scripts/bench/action-list-table-case.ts';
+const MENU_SOURCES = [
+  ['packages/react/test/action-list-table.test.tsx', 'packages/react/src/editor'],
+  ['packages/vue/test/action-list-table.test.ts', 'packages/vue/src/editor'],
+] as const;
 
 /** Built-in modules that can read files or run a program that reads them, such as `git show`. */
 const FILE_MODULES = /^(node:)?(fs|fs\/promises|child_process)$/;
@@ -454,11 +462,34 @@ export class ImportGraph {
     return files;
   }
 
+  /** Source files that a menu check reads without importing them. */
+  *menuSources(inputs: Pick<ReadonlySet<string>, 'has'>, changed?: readonly string[]) {
+    if (!inputs.has(MENU_READER)) return;
+    for (const [check, base] of MENU_SOURCES) {
+      if (!inputs.has(check)) continue;
+      // A file event can also name an ancestor that moved or disappeared.
+      if (
+        changed &&
+        !changed.some(
+          (path) => path === base || path.startsWith(base + '/') || base.startsWith(path + '/')
+        )
+      )
+        continue;
+      const dir = resolve(this.root, base);
+      if (!existsSync(dir)) continue;
+      for (const file of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+        if (/\.tsx?$/.test(file)) yield base + '/' + file.replaceAll('\\', '/');
+      }
+    }
+  }
+
   /** Modules in `files` that read files at runtime and are not reviewed. */
   unknownReaders(files: Iterable<string>) {
     const inputs = [...files];
     return inputs.filter((path) => {
       if (!this.node(path)?.readsFiles || KNOWN_READERS[path]) return false;
+      // Outside these two checks we do not know which adapter the helper reads.
+      if (path === MENU_READER) return !MENU_SOURCES.some(([check]) => inputs.includes(check));
       // The witness reads the editor sources from captured stack frames and imports
       // the handler list. For a factory callback it also reads the registration on
       // the surface, even if the surface is absent from the stack.

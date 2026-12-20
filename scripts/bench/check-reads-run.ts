@@ -299,7 +299,8 @@ export class CheckRunner {
         continue;
       }
       const seen = this.running.get(file)?.inputs ?? this.results.get(file)?.inputs;
-      const known = new Set([...inputs, ...(seen?.keys() ?? [])]);
+      const sources = new Set(this.graph.menuSources(inputs, changed));
+      const known = new Set([...inputs, ...sources, ...(seen?.keys() ?? [])]);
       // A path can name a file or a directory that moved or went away. Compare each input
       // at or below a changed path. Each input looks up itself and its directories, so a
       // checkout with thousands of changed paths costs one pass over the inputs.
@@ -308,7 +309,7 @@ export class CheckRunner {
         ([...known].some((input) => {
           if (!inside(input)) return false;
           // A module that left the graph still changes the result.
-          if (!seen || !inputs.has(input)) return true;
+          if (!seen || (!inputs.has(input) && !sources.has(input))) return true;
           return seen.get(input) !== this.fingerprints.of(input);
         }) ||
           this.graph.unknownReaders(inputs).length > 0);
@@ -373,6 +374,7 @@ export class CheckRunner {
   private snapshot(file: string) {
     const inputs = new Map<string, string>();
     const paths = this.inputs(file);
+    for (const source of this.graph.menuSources(paths)) paths.add(source);
     this.options.observe?.(paths, this.graph.possibleRelativeImports(paths));
     const dirs = this.directories.snapshot(inputDirectories(paths));
     for (const path of paths) inputs.set(path, this.fingerprints.of(path));
@@ -456,6 +458,15 @@ export class CheckRunner {
     let stale = [...run.inputs].find(
       ([path, hash]) => this.fingerprints.of(path, true) !== hash
     )?.[0];
+    // A new caller can be the first file in an unobserved, previously empty directory.
+    if (!stale) {
+      for (const source of this.graph.menuSources(run.inputs)) {
+        if (!run.inputs.has(source)) {
+          stale = source;
+          break;
+        }
+      }
+    }
     // A module that did not resolve at the start can exist now.
     stale ??= this.graph.resolvedSince(run.inputs.keys())[0];
     for (const path of extra) {
