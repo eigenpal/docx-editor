@@ -28,6 +28,8 @@ export interface PageBudget {
   targetReads?: number;
   /** Reads of each page that is not the target page. */
   perOtherPage?: number;
+  /** Total reads outside the target, including pages below their individual limit. */
+  maxOtherReads?: number;
   /** Element reads of the layout paragraph order. */
   displayIds?: number;
   /** Element reads of the model paragraph order. */
@@ -193,6 +195,12 @@ export function monitorPages(
   }
 
   function measure<T>(label: string, budget: PageBudget, run: () => T) {
+    if (
+      test === 'pointer' &&
+      (budget.perOtherPage ?? 0) > 0 &&
+      !Number.isSafeInteger(budget.maxOtherReads)
+    )
+      throw new Error(label + ' needs a total limit for reads outside the target page');
     const hits: number[] = [];
     const ids = { displayIds: 0, modelIds: 0 };
     // Reads of each array position, by the line that read it.
@@ -233,6 +241,24 @@ export function monitorPages(
       const lines = readsByLine(callers.get(name)!);
       problems.push(`${name} = ${count} (limit ${limitOf(key, i)}). Reads by line:`, ...lines);
     }
+    const otherReads = hits.reduce((sum, n, i) => (i === budget.targetPage ? sum : sum + n), 0);
+    if (budget.maxOtherReads !== undefined && otherReads > budget.maxOtherReads) {
+      // Group the same call across all pages. A scan can stay below every per-page limit.
+      const paths = new Map<string, number>();
+      hits.forEach((count, i) => {
+        if (!count || i === budget.targetPage) return;
+        for (const [path, n] of callers.get('page[' + i + ']')!)
+          paths.set(path, (paths.get(path) ?? 0) + n);
+      });
+      problems.push(
+        'otherReads = ' +
+          otherReads +
+          ' (limit ' +
+          budget.maxOtherReads +
+          '). Reads outside the target by line:',
+        ...readsByLine(paths)
+      );
+    }
     if (problems.length)
       throw new Error(
         [
@@ -241,7 +267,6 @@ export function monitorPages(
           `Reproduce with bun test ./scripts/bench/action-${test}.test.ts`,
         ].join('\n')
       );
-    const otherReads = hits.reduce((sum, n, i) => (i === budget.targetPage ? sum : sum + n), 0);
     return { result, hits, ids, otherReads };
   }
   return { measure, close };
@@ -250,18 +275,23 @@ export function monitorPages(
 /** Report the largest measured count per step on this fixture. A
  * per-page limit is an upper bound, not an estimate of actual work. */
 export function otherPageAdvisory(label: string, pageCount: number) {
-  const steps = new Map<string, number>();
+  const steps = new Map<string, { reads: number; limit?: number }>();
   function summary() {
     if (!steps.size) return;
     return (
       `[advisory] ${label} · ${pageCount} pages · reads outside the target page · ` +
-      [...steps].map(([step, n]) => `${step} ${n}`).join(', ') +
+      [...steps]
+        .map(
+          ([step, { reads, limit }]) =>
+            step + ' ' + reads + (limit === undefined ? '' : '/' + limit)
+        )
+        .join(', ') +
       ' · target 0 · bun run check:reads'
     );
   }
   return {
-    add(step: string, otherReads: number) {
-      if (otherReads > (steps.get(step) ?? 0)) steps.set(step, otherReads);
+    add(step: string, reads: number, limit?: number) {
+      if (reads > (steps.get(step)?.reads ?? 0)) steps.set(step, { reads, limit });
     },
     summary,
     report() {
