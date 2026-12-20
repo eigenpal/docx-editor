@@ -180,6 +180,14 @@ export const reads = {
     work: 'Run checks with indexed offsets, shared style checks, and repeated paragraph reads',
     test: 'editor/__tests__/progressive-caret-reads.test.ts',
   },
+  'editor.openingMotion': {
+    question: 'Can an arrow collapse this selection before the caret page appears?',
+    owner: 'editor/surface-pending-range.ts#pendingLeftToRight',
+    inputs: 'Body and styles roots, paragraph ID, and displayed text direction',
+    lifetime: 'One motion, with the style check shared by range and caret reads',
+    work: 'Style checks shared with earlier commands for the same styles root',
+    test: 'editor/__tests__/progressive-caret-reads.test.ts',
+  },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',
     owner: 'editor/docx-editor-images.ts#insertImageDryRunRefusal',

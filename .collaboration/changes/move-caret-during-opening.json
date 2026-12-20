@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An arrow key could leave the caret at its old position before its page appeared.",
+  "after": "Keyboard motion uses the same caret positions as after opening.",
+  "reason": "The editor resolves the local selection before creating edits. The shared operations and stored data stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/progressive-caret-navigation.test.ts",
+    "packages/pro/src/collaboration/__tests__/progressive-range-edit-peers.test.ts"
+  ],
+  "changeset": "move-caret-during-opening",
+  "migration": null
+}

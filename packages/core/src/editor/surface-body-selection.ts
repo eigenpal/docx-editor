@@ -49,6 +49,7 @@ import { storyParagraphOrder } from './surface-scope.ts';
 import {
   insideDeletion,
   pendingCaretText,
+  pendingLeftToRight,
   pendingRangeTexts,
   revisionTextKept,
   type PendingCaretText,
@@ -765,6 +766,26 @@ export function createBodySelection(host: BodySelectionHost) {
     if (text === null && settle) host.complete();
     return text ?? null;
   }
+  // Keyboard motion reads caret stops, lines and bidi order from the layout. A selection end in a
+  // w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) past the opening prefix has no stops, and the last w:p
+  // of the prefix can be cut short. Model text cannot stand in: soft line wraps, shaped clusters
+  // and bidi order decide where a step lands. True means that motion lays out the rest first.
+  // Left or Right that collapses a selection inside one such w:p needs only its direction: a w:p
+  // that `pendingLeftToRight` proves left to right collapses to the logical end without layout.
+  function unplacedEndpoint(collapsing = false): boolean {
+    if (host.limit() === null || !host.bodyStory()) return false;
+    const { anchor, head } = host.selection();
+    const order = host.order();
+    const index = indexPositions(order);
+    const last = order.length - 1;
+    const one = anchor.paragraphId === head.paragraphId;
+    const a = index.get(anchor.paragraphId);
+    const h = one ? a : index.get(head.paragraphId);
+    if (a !== undefined && h !== undefined && a !== last && h !== last) return false;
+    if (!collapsing || !one || anchor.offset === head.offset) return true;
+    const styles = stylesPartOf(session.currentPackage());
+    return !pendingLeftToRight(session.part(), styles, anchor.paragraphId);
+  }
   function pastPrefix(): boolean {
     if (host.limit() === null) return false;
     const { anchor, head } = host.selection();
@@ -843,6 +864,7 @@ export function createBodySelection(host: BodySelectionHost) {
     storeOrderedEdit,
     storeRangeTexts: () => storeRangeTexts(),
     unplacedText,
+    unplacedEndpoint,
     settleCaretEdge,
     settleDeletedWords,
   };
