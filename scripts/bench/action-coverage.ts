@@ -11,6 +11,14 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { parseWork } from './action-report-comment.mjs';
+import {
+  compareWork,
+  failedTriage,
+  problemsIn,
+  triageReport,
+  type Evidence,
+} from './action-triage.ts';
 import { workReport } from './action-report.ts';
 import { inventory } from './action-routes.ts';
 import { changedSites, exercised, sites } from './action-sites.ts';
@@ -235,8 +243,9 @@ function inspect(
     ...git('ls-files', '--others', '--exclude-standard', '--', ...roots).split('\n'),
   ]);
   const errors: string[] = [];
-  const warnings: string[] = [];
-  const expected = Object.values(manifest.cases).flatMap((c) => c.callers ?? []);
+  const unverified: { kind: string; path: string; line: number }[] = [];
+  const expected = new Set(Object.values(manifest.cases).flatMap((c) => c.callers ?? []));
+  let total = 0;
   for (const label of expected) {
     if (![...callers].some((site) => site.replace(/:\d+:/, ':') === label))
       errors.push('Missing caller: ' + label);
@@ -248,17 +257,10 @@ function inspect(
     const name = path.startsWith(editor) ? path.slice(editor.length) : path;
     const current: Handlers = handlers;
     const changes = changedSites(path, before, after, prior?.[name]);
+    total += changes.consumers.length;
     for (const site of changes.consumers) {
-      if (!exercised(path, site, callers) || !expected.includes(path + ':' + site.kind))
-        warnings.push(
-          'Unverified ' +
-            site.kind +
-            ' at ' +
-            path +
-            ':' +
-            site.line +
-            '. Test active and inactive consumers.'
-        );
+      if (!exercised(path, site, callers) || !expected.has(path + ':' + site.kind))
+        unverified.push({ kind: site.kind, path, line: site.line });
     }
     if (!prior || !path.startsWith(editor) || !changes.inputs.length) continue;
     const review = path + '@' + (after ? git('hash-object', path) : 'deleted');
@@ -274,14 +276,19 @@ function inspect(
           review
       );
   }
-  return { errors, warnings };
+  return { errors, unverified, total };
 }
 
 export function validateArgs(args: string[]) {
   if (args.length === 1 && args[0] === '--work') return;
+  const triage = args.includes('--triage');
   const coverage = args.includes('--coverage');
   const valid = new Set(
-    coverage ? ['--coverage', '--list', '--browser', '--base'] : ['--consumers', '--base']
+    triage
+      ? ['--triage', '--strict', '--base', '--compare-work']
+      : coverage
+        ? ['--coverage', '--list', '--browser', '--base']
+        : ['--consumers', '--base']
   );
   const seen = new Set<string>();
   for (let i = 0; i < args.length; i++) {
@@ -291,50 +298,99 @@ export function validateArgs(args: string[]) {
     seen.add(flag);
     if (flag === '--base' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
       throw new Error('--base requires a Git revision');
+    if (flag === '--compare-work' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
+      throw new Error('--compare-work requires a work report');
   }
-  if (!coverage && !seen.has('--consumers'))
-    throw new Error('Use bun run bench:actions --coverage, --work, or --consumers');
+  if (!triage && !coverage && !seen.has('--consumers'))
+    throw new Error('Use bun run bench:actions --triage, --coverage, --work, or --consumers');
+}
+
+function measuredWork(dir: string, results: Map<string, Results>) {
+  const executed = results.get('reads')!;
+  for (const [id, scenario] of Object.entries<Scenario>(cases.cases)) {
+    if (scenario.runner !== 'reads') continue;
+    for (const check of scenario.checks ?? [id])
+      if (!scenario.routes.every((route) => executed.get(check)?.has(route)))
+        throw new Error('Missing action check: ' + check);
+  }
+  const rows = file(join(dir, 'reads', 'work'))
+    .trim()
+    .split('\n')
+    .flatMap((line) => JSON.parse(line));
+  return workReport(rows);
 }
 
 function main(args: string[]) {
-  validateArgs(args);
-  const dir = mkdtempSync(join(tmpdir(), 'editor-actions-'));
+  let dir: string | undefined;
+  const triage = args.includes('--triage');
+  const strict = args.includes('--strict');
+  let base: string | undefined;
+  let stage = 'Use --triage [--strict] [--base <revision>] [--compare-work <file>].';
+  const evidence: Evidence = {};
+  const errors: string[] = [];
   try {
+    validateArgs(args);
+    stage = 'Could not create the temporary evidence directory.';
+    dir = mkdtempSync(join(tmpdir(), 'editor-actions-'));
+    stage = 'Could not compare revisions.';
     if (args.includes('--work')) {
       const { results } = runCases(dir, ['reads'], true);
-      const executed = results.get('reads')!;
-      for (const [id, scenario] of Object.entries<Scenario>(cases.cases)) {
-        if (scenario.runner !== 'reads') continue;
-        for (const check of scenario.checks ?? [id])
-          if (!scenario.routes.every((route) => executed.get(check)?.has(route)))
-            throw new Error('Missing action check: ' + check);
-      }
-      const rows = file(join(dir, 'reads', 'work'))
-        .trim()
-        .split('\n')
-        .flatMap((line) => JSON.parse(line));
-      process.stdout.write(JSON.stringify(workReport(rows)) + '\n');
+      process.stdout.write(JSON.stringify(measuredWork(dir, results)) + '\n');
       return;
     }
     const index = args.indexOf('--base');
-    const base = git('merge-base', 'HEAD', index < 0 ? 'origin/main' : args[index + 1]!);
+    base = git('merge-base', 'HEAD', index < 0 ? 'origin/main' : args[index + 1]!);
     const quick = args.includes('--consumers');
     const prior = quick ? null : baseline(base, dir);
     const names = quick
       ? ['reads']
       : ['reads', 'format', ...(args.includes('--browser') ? ['selection', 'typing'] : [])];
-    const { results, callers } = runCases(dir, names);
-    const { warnings, errors } = inspect(base, prior?.handlers, cases, callers);
-    for (const warning of warnings) console.warn('[advisory] ' + warning);
+    stage = 'Could not run the generated action checks.';
+    const { results, callers } = runCases(dir, names, triage);
+    stage = 'Could not inspect changed consumers.';
+    const { unverified, errors: missing, total } = inspect(base, prior?.handlers, cases, callers);
+    errors.push(...missing);
+    evidence.consumers = { total, unverified };
+    if (!triage)
+      for (const { kind, path, line } of unverified)
+        console.warn(
+          '[advisory] Unverified ' +
+            kind +
+            ' at ' +
+            path +
+            ':' +
+            line +
+            '. Test active and inactive consumers.'
+        );
     if (prior) {
+      stage = 'Could not check action evidence.';
       const head = [...inventory(), ...procedural('.', handlers)];
       const report = compare(prior.routes, head, prior.manifest, cases, results);
+      evidence.routes = report;
       errors.push(
         ...report.errors,
         ...lostRegistrations(prior.manifest, cases, prior.handlers, handlers, (path) =>
           existsSync(path) ? file(path) : ''
         )
       );
+      if (triage) {
+        stage = 'Missing or invalid work measurements. Run bun run bench:actions --work.';
+        evidence.work = measuredWork(dir, results);
+        const fileIndex = args.indexOf('--compare-work');
+        if (fileIndex >= 0) {
+          stage = 'Could not read the file for --compare-work. Check the file path.';
+          const contents = file(args[fileIndex + 1]!);
+          stage = 'Invalid baseline. Generate the file with bun run bench:actions --work.';
+          const before = parseWork(contents);
+          stage = 'Generate both reports with the same fixture and Bun version.';
+          evidence.comparison = compareWork(evidence.work, before);
+        }
+        stage = 'Could not read all editor action observations.';
+        const summary = triageReport(base, strict, problemsIn(dir), errors, evidence);
+        process.stdout.write(JSON.stringify(summary) + '\n');
+        if (summary.status === 'failed') process.exitCode = 1;
+        return;
+      }
       process.stdout.write(
         report.verified.length +
           ' verified, ' +
@@ -346,8 +402,16 @@ function main(args: string[]) {
     }
     for (const error of errors) console.error(error);
     if (errors.length) process.exitCode = 1;
+  } catch (error) {
+    if (!triage) throw error;
+    // The test runner writes the full failure to stderr. Do not copy
+    // stack traces or arbitrary child output into a machine-readable report.
+    console.error(error instanceof Error ? error.message : 'Action check failed');
+    const summary = failedTriage(dir, base, strict, stage, evidence, errors);
+    process.stdout.write(JSON.stringify(summary) + '\n');
+    process.exitCode = 1;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    if (dir) rmSync(dir, { recursive: true, force: true });
   }
 }
 if (import.meta.main) main(process.argv.slice(2));

@@ -30,6 +30,8 @@ Make every change as efficient as possible. Keep every user action under 200 ms 
 
 Run `bun run check:reads` before and after editor changes. Check `bun run bench:reads --list` and the owner before adding scans or caches. Test new consumers.
 
+Before editing, save the baseline with `bun run bench:actions --work > local/before.json`. Create `local/` first if necessary. Use `bun run check:reads --watch` during development. After editing, run `bun run bench:actions --triage --compare-work local/before.json`. Check changed consumers and new warnings. Add `--strict` to fail on existing warnings too. Follow the [action checks](scripts/bench/README.md#investigate-a-performance-or-interaction-problem) for browser timing, generated fixtures, and independent correctness checks.
+
 ## Public API compatibility
 
 All public document automation APIs keep the Office.js shape: member names, signatures, enum values, return types, and `load()` / `context.sync()` behavior. Server agents set `document.changeTrackingMode`, then create redlines with standard edits such as `range.insertText(text, 'Replace')` and `range.delete()`.

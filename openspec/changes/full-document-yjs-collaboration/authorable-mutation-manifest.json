@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 31
+    "activeOpenSpecChanges": 32
   },
   "storyScopes": [
     {
@@ -1970,6 +1970,11 @@
       "name": "editor-action-work-budgets",
       "role": "independent",
       "notes": "Action profiling and read limits add no mutation kind."
+    },
+    {
+      "name": "editor-action-triage",
+      "role": "independent",
+      "notes": "Development feedback adds no mutation kind."
     },
     {
       "name": "document-navigation-pane",

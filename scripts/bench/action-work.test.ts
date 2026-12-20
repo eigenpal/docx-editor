@@ -8,6 +8,12 @@ import { currentFieldResultsMode } from '../../packages/core/src/store/package/f
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkAttribution, workRows } from './action-report.ts';
+import {
+  captureProblems,
+  checkedProblem,
+  recordProblem,
+  sourceLocations,
+} from './action-triage.ts';
 import { checked } from './action-evidence.ts';
 import { expect, spyOn, test } from 'bun:test';
 import * as tree from '../../packages/core/src/binding/tree-session.ts';
@@ -75,8 +81,10 @@ function observe(size: number, runs?: number) {
     const sites = callers.get(key) ?? [];
     const limit = limits[key] ?? 0;
     if (sites.length >= 2 && !(previous <= limit && total > limit)) return;
-    const source = new Error().stack?.match(/packages\/core\/src\/[\w./-]+\.ts:\d+/)?.[0];
-    sites.push(source ?? key);
+    const source = sourceLocations([new Error().stack ?? ''])
+      .slice(0, 3)
+      .join(' via ');
+    sites.push(source || key);
     callers.set(key, sites);
   }
 
@@ -234,9 +242,26 @@ function observe(size: number, runs?: number) {
       active = undefined;
     }
   }
-  function action(label: string, budget: Limits, run: () => unknown) {
+  function action(label: string, budget: Limits, run: () => unknown, emit = recordProblem) {
     const work = measure(run, budget);
     const problems: string[] = [];
+    const recorder = captureProblems(emit);
+    for (const group of groups) {
+      if (group.builds > 1)
+        recorder.add({
+          kind: 'duplicate',
+          action: label,
+          size,
+          unit: 'paragraphs',
+          runs: runs ?? 1,
+          read: group.read,
+          owner: group.owner,
+          counter: 'builds',
+          observed: group.builds,
+          limit: 1,
+          callers: Object.keys(group.callers),
+        });
+    }
     for (const warning of duplicates(groups)) {
       const labels = advisories.get(warning) ?? [];
       labels.push(label);
@@ -246,9 +271,25 @@ function observe(size: number, runs?: number) {
       const value = work[counter];
       const limit = budget[counter] ?? 0;
       if (Number.isSafeInteger(value) && value >= 0 && value <= limit) continue;
-      const sites = [...new Set(callers.get(counter))].join(', ') || label;
+      // Keep the call that exceeded the limit when the earlier stacks fill the sample.
+      const sources = [...new Set(callers.get(counter))].reverse();
+      recorder.add({
+        kind: 'limit',
+        action: label,
+        size,
+        unit: 'paragraphs',
+        runs: runs ?? 1,
+        read: id,
+        owner,
+        counter,
+        observed: value,
+        limit,
+        callers: sources,
+      });
+      const sites = sources.join(', ') || label;
       problems.push(`${id}.${counter} = ${value} (limit ${limit}) from ${sites}. See ${owner}.`);
     }
+    recorder.finish(problems);
     if (problems.length) {
       throw new Error(
         [
@@ -282,6 +323,9 @@ function observe(size: number, runs?: number) {
   return {
     mount,
     action,
+    // These deliberate violations verify the detector itself.
+    negative: (label: string, budget: Limits, run: () => unknown) =>
+      action(label, budget, run, () => {}),
     measure,
     watchScans,
     report,
@@ -306,7 +350,8 @@ function observe(size: number, runs?: number) {
 
 for (const size of [8, 1024]) {
   test(`selection and bookmark read limits with ${size} paragraphs`, () => {
-    const { mount, action, watchLists, measure, watchScans, report, groups } = observe(size);
+    const { mount, action, negative, watchLists, measure, watchScans, report, groups } =
+      observe(size);
     const container = document.body.appendChild(document.createElement('div'));
     const editor = mount(container);
     const stop = watchScans();
@@ -419,8 +464,17 @@ for (const size of [8, 1024]) {
       expect(control.indexVisits).toBeGreaterThan(0);
       expect(() => measure(() => Promise.resolve())).toThrow('deferred work');
       expect(() =>
-        action('unrequested list', {}, () => editor.query({ type: 'bookmarks' }))
+        negative('unrequested list', {}, () => editor.query({ type: 'bookmarks' }))
       ).toThrow('editor.bookmarks.lists = 1 (limit 0)');
+      // A malformed generated label must not replace the real work failure.
+      expect(() =>
+        action(
+          'unrequested list (probe)',
+          {},
+          () => editor.query({ type: 'bookmarks' }),
+          checkedProblem
+        )
+      ).toThrow(/editor\.bookmarks\.lists = 1 \(limit 0\)[\s\S]*Could not record/);
     } finally {
       stop();
       editor.destroy();
@@ -437,7 +491,7 @@ for (const [size, runs] of [
   [8, 32],
 ] as const) {
   test(`Find read limits (paragraphs = ${size}, runs per plain paragraph = ${runs})`, () => {
-    const { mount, action, watchScans, groups } = observe(size, runs);
+    const { mount, action, negative, watchScans, groups } = observe(size, runs);
     const container = document.body.appendChild(document.createElement('div'));
     const editor = mount(container);
     const stop = watchScans();
@@ -500,7 +554,7 @@ for (const [size, runs] of [
         read('Find after ' + command.type, command.type !== 'undo');
       }
       expect(() =>
-        action('unrequested story walk', {}, () =>
+        negative('unrequested story walk', {}, () =>
           blocks.storyParagraphs(blocks.bodyStoryRoot(surface.session.part())!)
         )
       ).toThrow('store.paragraphs.walkedParagraphs');
@@ -511,11 +565,11 @@ for (const [size, runs] of [
         expect(read('Find after eviction', true).searchBuilds).toBe(1);
       }
       checked('find-' + size + '-' + runs, ['read:findMatches']);
-      expect(() => action('hidden Find', {}, () => editor.findMatches('hidden'))).toThrow(
+      expect(() => negative('hidden Find', {}, () => editor.findMatches('hidden'))).toThrow(
         'binding.search.searchVisits'
       );
       expect(() =>
-        action(
+        negative(
           'one extra visit',
           { ...scan, searchCalls: 1, searchVisits: cold.searchVisits - 1 },
           () => editor.findMatches('extra')

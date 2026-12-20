@@ -11,6 +11,11 @@ type Report = Omit<Generated, 'rows'> & { rows: Row[] };
 
 export declare function validMeasurement(row: unknown): boolean;
 export declare function readWork(path: string): Report;
+export declare function parseWork(text: string): Report;
+export declare function unmatchedMeasurements(
+  report: Report,
+  other: Report
+): Pick<Row, 'action' | 'size' | 'runs' | 'phase' | 'read' | 'counter'>[];
 export declare function workChanges(
   head: Report,
   base?: Report

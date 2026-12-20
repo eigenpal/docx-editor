@@ -34,7 +34,10 @@ export function validMeasurement(row) {
   return (
     exactKeys(row, columns) &&
     [row.action, row.phase, row.read, row.counter, row.owner].every(
-      (value) => typeof value === 'string' && /^[a-zA-Z0-9 ._/#-]{1,120}$/.test(value)
+      (value) =>
+        typeof value === 'string' &&
+        /^[a-zA-Z0-9 ._/#-]{1,120}$/.test(value) &&
+        !/(?:^|\s)\/|(?:^|\/)\.{1,2}\//.test(value)
     ) &&
     [row.peak, row.limit, row.size, row.runs].every((n) => Number.isSafeInteger(n) && n >= 0) &&
     Array.isArray(row.callers) &&
@@ -51,7 +54,11 @@ export function validMeasurement(row) {
 }
 
 export function readWork(path) {
-  const report = JSON.parse(readFileSync(path, 'utf8'));
+  return parseWork(readFileSync(path, 'utf8'));
+}
+
+export function parseWork(text) {
+  const report = JSON.parse(text);
   if (
     !exactKeys(report, ['schema', 'runtime', 'fixture', 'rows']) ||
     report.schema !== 1 ||
@@ -80,6 +87,21 @@ function comparable(head, base) {
   );
 }
 
+// Only the measurement identity is needed to reproduce a missing case.
+export function unmatchedMeasurements(report, other) {
+  const present = new Set(other.rows.map(key));
+  return report.rows
+    .filter((row) => !present.has(key(row)))
+    .map(({ action, size, runs, phase, read, counter }) => ({
+      action,
+      size,
+      runs,
+      phase,
+      read,
+      counter,
+    }));
+}
+
 export function workChanges(head, base) {
   const previous = new Map(comparable(head, base) ? base.rows.map((row) => [key(row), row]) : []);
   const changes = [];
@@ -102,8 +124,7 @@ export function renderWork(head, base) {
   const lines = ['### Editor reads', ''];
   if (unavailable)
     lines.push(`Baseline unavailable for ${unavailable} of ${head.rows.length} measurements.`, '');
-  const current = new Set(head.rows.map(key));
-  const missing = comparable(head, base) ? base.rows.filter((row) => !current.has(key(row))) : [];
+  const missing = comparable(head, base) ? unmatchedMeasurements(base, head) : [];
   const removed = missing.length;
   if (removed) {
     lines.push(
