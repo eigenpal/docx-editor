@@ -189,7 +189,7 @@ import { pageBreakBeforeRules } from './page-break-before.ts';
 import { pageTopLine } from './suppress-top-spacing.ts';
 import { geometryOnPage } from './page-geometry.ts';
 import { geometryForLayout } from './page-margin-settings.ts';
-import { previousBodyLayout } from './previous-body-pages.ts';
+import { markBodyOnlyPages, previousBodyLayout } from './previous-body-pages.ts';
 import { columnBoxAt, columnSeparatorBoxes, resolveSectionColumns } from './section-columns.ts';
 import {
   inheritNotesLayoutInput,
@@ -348,8 +348,8 @@ function* layoutInModeSteps(
     const opts = recount && sections.length === 1 ? firstFurniturePass(raw) : raw;
     const [roundBlocks, roundSections] = noteRoundBlocks(part, blocks, sections, opts);
     if (sections.length > 1) {
-      // Reports document pages as each section completes them, labelled as a single section's.
-      return yield* withRelabeledProgress(
+      // Each section already marks its pages. Keep that guarantee on the combined body list.
+      const body = yield* withRelabeledProgress(
         layoutMultiSectionDocumentSteps(
           roundBlocks,
           roundSections,
@@ -360,6 +360,8 @@ function* layoutInModeSteps(
         optionsWithLists.listItems,
         options.measurer
       );
+      markBodyOnlyPages(body.pages);
+      return body;
     }
 
     const section = roundSections[0];
@@ -402,7 +404,7 @@ function* layoutInModeSteps(
       projected = relabelListMarkers(projected, optionsWithLists.listItems, options.measurer);
     }
     const pass = publishLayoutPass(projected, part, controlToken, allBlocks, sections, blocks);
-    carryLayoutReadCaches(layout, pass.published);
+    carryLayoutReadCaches(layout, pass.published, pass.retained);
     if (options.session) options.session.previous = pass.retained;
     return pass.published;
   };
@@ -2838,6 +2840,7 @@ function* layoutBlocksPass(
   // re-placed: a resumed pass never visits the prefix, and evicting its entries would make
   // the next full pass measure the whole document again.
   publishRetainedKeys();
+  markBodyOnlyPages(pages);
   const layout: SemanticLayout = {
     revision,
     pages,

@@ -34,6 +34,14 @@ export const reads = {
     work: 'Blocks visited and paragraph IDs returned',
     test: 'store/__tests__/toc-remove.test.ts',
   },
+  'layout.bodyPages': {
+    question: 'Which pages can the next body layout reuse without note-only sheets?',
+    owner: 'layout/previous-body-pages.ts#previousBodyLayout',
+    inputs: 'Page list and note-only sheets inserted after body layout',
+    lifetime: 'Per immutable page list. A body pass marks its list before the notes pass.',
+    work: 'Page entries inspected before a body pass resumes',
+    test: 'layout/__tests__/previous-body-pages-mark.test.ts',
+  },
   'layout.order': {
     question: 'Which body paragraph comes next in logical display order?',
     owner: 'layout/document-order.ts#documentOrder',
