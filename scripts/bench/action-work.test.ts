@@ -266,4 +266,15 @@ for (const size of [40, 1024]) {
   test('bookmarked picture replacement read limits with ' + size + ' paragraphs', () =>
     checkPictureRange(size, true)
   );
+  test('formatted picture replacement read limits with ' + size + ' paragraphs', () =>
+    checkPictureRange(size, false, true)
+  );
+  test('formatted bookmarked picture replacement read limits with ' + size + ' paragraphs', () =>
+    checkPictureRange(size, true, true)
+  );
 }
+
+// Run the large case with the suite. Keep the edit watcher on the two smaller sizes.
+test('picture replacement after opening 4250 formatted and bookmarked paragraphs', () => {
+  checkPictureRange(4250, true, true);
+}, 60_000);

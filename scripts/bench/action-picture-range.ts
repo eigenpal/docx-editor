@@ -1,6 +1,10 @@
 import { expect, spyOn } from 'bun:test';
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
+import {
+  completeProgressiveOpen,
+  progressiveOpenPending,
+} from '../../packages/core/src/editor/surface-progressive-open.ts';
 import { toolbarCommandState } from '../../packages/core/src/editor/toolbar-commands.ts';
 import * as bookmarks from '../../packages/core/src/store/package/bookmark-list.ts';
 import * as preview from '../../packages/core/src/store/store/range-deletion-preview.ts';
@@ -14,15 +18,29 @@ import { reads } from './read-registry.ts';
 
 // A caption contains a w:fldSimple (CT_SimpleField, ECMA-376 Part 1 §17.16.19).
 // A partial selection beside the field can refuse an image after the join.
-export function checkPictureRange(size: number, marked = false) {
-  const run = (text: string) => '<w:r><w:t>' + text + '</w:t></w:r>';
+// Formatted lines use w:pStyle (§17.3.1.27), w:numPr (CT_NumPr, §17.3.1.19)
+// and a w:b (§17.3.2.1) run in w:rPr (CT_RPr, §17.3.2.28). The first line
+// stays literal. A formatted last line takes the two-paragraph join preview.
+export function checkPictureRange(size: number, marked = false, formatted = false) {
+  const run = (text: string, bold = formatted) =>
+    bold
+      ? '<w:r><w:rPr><w:b/></w:rPr><w:t>' + text + '</w:t></w:r>'
+      : '<w:r><w:t>' + text + '</w:t></w:r>';
+  const props = (i: number) =>
+    !formatted || !i
+      ? ''
+      : i % 2
+        ? '<w:pPr><w:pStyle w:val="Heading2"/></w:pPr>'
+        : '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>';
   // w:bookmarkStart (CT_Bookmark, §17.13.6.2) and w:bookmarkEnd
   // (CT_MarkupRange, §17.13.6.1) either go together or span an endpoint.
   const lines = Array.from({ length: size }, (_, i) => {
-    const content = run('Line ' + i);
-    if (!marked || !i) return '<w:p>' + content + '</w:p>';
+    const content = run('Line ' + i, formatted && i > 0);
+    if (!marked || !i) return '<w:p>' + props(i) + content + '</w:p>';
     return (
-      '<w:p><w:bookmarkStart w:id="' +
+      '<w:p>' +
+      props(i) +
+      '<w:bookmarkStart w:id="' +
       i +
       '" w:name="Line' +
       i +
@@ -50,7 +68,14 @@ export function checkPictureRange(size: number, marked = false) {
   const pairs = spyOn(bookmarks, 'listBookmarkPairs');
   let restore = () => {};
   try {
+    // A large document can defer the initial mount until the first command.
+    if (!editor.surface)
+      expect(editor.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
     const surface = editor.surface!;
+    // Check a real, complete selection. An endpoint without layout can take
+    // a different edit path during a progressive open.
+    completeProgressiveOpen(surface);
+    expect(progressiveOpenPending(surface)).toBe(false);
     const ids = surface.session.paragraphIds();
     expect(ids).toHaveLength(size + 2);
     const session = surface.session;
@@ -121,8 +146,8 @@ export function checkPictureRange(size: number, marked = false) {
     };
     let covered = -1;
     const point = (index: number, offset: number) => ({ paragraphId: ids[index]!, offset });
-    const check = (end: number, offset: number, enabled: boolean, reverse = false) => {
-      const first = point(0, 1),
+    const check = (end: number, offset: number, enabled: boolean, reverse = false, start = 0) => {
+      const first = point(start, 1),
         last = point(end, offset);
       probe.mockClear();
       surface.setSelection(reverse ? { anchor: last, head: first } : { anchor: first, head: last });
@@ -144,7 +169,8 @@ export function checkPictureRange(size: number, marked = false) {
             ' paragraphs at ' +
             reads['editor.image'].owner
         );
-      if (end !== size && !(marked && end < size)) expect(probe.mock.calls).toHaveLength(0);
+      if (end !== size && !((marked || formatted) && end < size))
+        expect(probe.mock.calls).toHaveLength(0);
       else {
         expect(probe.mock.calls).toHaveLength(1);
         const [part, ops] = probe.mock.calls[0]!;
@@ -162,6 +188,7 @@ export function checkPictureRange(size: number, marked = false) {
       check(size - 2, 2, true);
       check(size - 2, ('Line ' + (size - 2)).length, true);
     }
+    if (formatted && marked) check(size - 1, 1, true, false, 1);
     check(size, 3, true);
     check(size, 4, false);
     check(size, 5, true, true);

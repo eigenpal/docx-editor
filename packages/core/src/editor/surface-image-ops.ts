@@ -325,7 +325,14 @@ export function createImageOps(deps: {
           // can amortize the one-time check of the immutable body.
           if (a >= 0 && b >= 0 && Math.abs(a - b) >= 32) {
             const [from, to] = a < b ? [range.anchor, range.head] : [range.head, range.anchor];
-            const scoped = pictureRangeRefusal(part, from, to, Math.min(a, b), Math.max(a, b));
+            const scoped = pictureRangeRefusal(
+              part,
+              from,
+              to,
+              Math.min(a, b),
+              Math.max(a, b),
+              deps.session.stylesRoot()
+            );
             if (scoped !== undefined) return scoped;
             if (plainRangeAcceptsPicture(part, from, to)) return null;
           }

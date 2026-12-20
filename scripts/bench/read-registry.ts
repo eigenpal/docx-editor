@@ -137,9 +137,9 @@ export const reads = {
     question: 'Would the store refuse image insertion at the target?',
     owner: 'editor/docx-editor-images.ts#insertImageDryRunRefusal',
     inputs:
-      'Surface, story part, range, editing mode, collaboration, field mode, explicit target and image command',
+      'Surface, story part, styles root, range, editing mode, collaboration, field mode, explicit target and image command',
     lifetime:
-      'One interval and result per immutable body part. Index resolved bookmark pairs on demand for up to eight roots. Always run gateImageCommand.',
+      'One interval and result per immutable body part and styles root. Keep at most eight recent indexes each for hiding styles and bookmark pairs. Always run gateImageCommand.',
     work: 'Body children, bookmark list requests, and edit operations for each picture replacement preview',
     test: 'editor/__tests__/insert-image-range-selection.test.ts',
   },
