@@ -9,6 +9,7 @@ import type { DocxEditorInstance } from '../../packages/core/src/editor/docx-edi
 import type { OoxmlNode } from '../../packages/core/src/store/package/ooxml-tree.ts';
 import { callerSite, checked, recordCaller } from './action-evidence.ts';
 import {
+  properTailCalls,
   traceSelectors,
   UNATTRIBUTED,
   type SelectorHost,
@@ -30,16 +31,6 @@ export const LIST_TABLE_HELPERS = [
   'useFieldAtSelection',
   'useSectionBreakAtSelection',
 ] as const;
-
-// JavaScriptCore runs a strict `return f()` as a proper tail call and drops
-// the caller frame. Then a helper's own line never appears in a stack.
-function tailFrame() {
-  return new Error().stack ?? '';
-}
-function tailProbe() {
-  return tailFrame();
-}
-export const properTailCalls = !tailProbe().includes('tailProbe');
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';

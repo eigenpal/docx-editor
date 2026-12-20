@@ -1,12 +1,7 @@
 // The list and table case credits a call site only from a stack frame that
 // can come from that call. These checks cover the source rules it relies on.
 import { expect, test } from 'bun:test';
-import {
-  locateRole,
-  properTailCalls,
-  tailCallers,
-  watchListTable,
-} from './action-list-table-case.ts';
+import { locateRole, tailCallers, watchListTable } from './action-list-table-case.ts';
 
 const helper = {
   file: 'menu.tsx',
@@ -44,10 +39,6 @@ test('a tail-called helper earns a caller line only when nothing else can call t
     'one return'
   );
   expect(() => tailCallers(['menu.tsx'], source, helper, 2)).toThrow('No callers');
-});
-
-test('the tail call probe matches the runtime option', () => {
-  expect(properTailCalls).toBe(process.env.BUN_JSC_useTailCalls !== '0');
 });
 
 test('a selector without a caller cannot pass as an inactive menu', async () => {

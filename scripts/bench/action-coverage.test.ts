@@ -1,9 +1,27 @@
 import { expect, test } from 'bun:test';
 import { callerSite } from './action-evidence.ts';
 import handlers from './action-handlers.json';
-import { compare, lostRegistrations, pendingInputs, validateArgs } from './action-coverage.ts';
+import {
+  compare,
+  lostRegistrations,
+  pendingInputs,
+  scenarioEnvironment,
+  validateArgs,
+} from './action-coverage.ts';
 import { inventory, publicReads, shortcuts, toolbarRoutes } from './action-routes.ts';
 import { changedSites, exercised, unverifiedConsumers } from './action-sites.ts';
+
+test('collect direct read callers without changing timing or parent options', () => {
+  const prior = process.env.BUN_JSC_useTailCalls;
+  expect(scenarioEnvironment('reads', 'evidence')).toMatchObject({
+    BUN_JSC_useTailCalls: '0',
+    ACTION_EVIDENCE_DIR: 'evidence',
+  });
+  for (const runner of ['format', 'selection', 'typing']) {
+    expect(scenarioEnvironment(runner, 'evidence').BUN_JSC_useTailCalls).toBe(prior);
+  }
+  expect(process.env.BUN_JSC_useTailCalls).toBe(prior);
+});
 
 const route = 'query:bookmarks';
 const scenario = {

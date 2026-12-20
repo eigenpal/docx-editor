@@ -25,7 +25,7 @@ test('selection read limits for mounted and unmounted vue controls', async () =>
   let recorder: ReturnType<typeof watchSelectors> | undefined;
   let editor: DocxEditorInstance | undefined;
   let latest: unknown;
-  // The note hooks end in a tail call, so these two lines are their sites.
+  // Keep each note call on its own line for runtimes that omit tail calls.
   const Controls = defineComponent({
     setup: function SelectorControls() {
       const note = useNoteScopeState();

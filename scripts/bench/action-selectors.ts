@@ -6,6 +6,16 @@ import { spyOn } from 'bun:test';
 import { recordCaller } from './action-evidence.ts';
 import type { EditorSnapshot } from '../../packages/core/src/contracts/editor.ts';
 
+// JavaScriptCore runs a strict `return f()` as a proper tail call and drops
+// the caller frame. Then a helper's own line never appears in a stack.
+function tailFrame() {
+  return new Error().stack ?? '';
+}
+function tailProbe() {
+  return tailFrame();
+}
+export const properTailCalls = !tailProbe().includes('tailProbe');
+
 export type Selector = (snapshot: EditorSnapshot) => unknown;
 export type SelectorHost = { useEditorState: (selector: Selector, ...rest: never[]) => unknown };
 export type Adapter = 'react' | 'vue';
