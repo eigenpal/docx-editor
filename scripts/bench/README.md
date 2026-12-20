@@ -24,6 +24,17 @@ The [action check](./action-work.test.ts) moves a selection, reads each toolbar 
 
 See the [design](../../openspec/changes/editor-action-work-budgets/design.md) for the selection example and coverage checks.
 
+The [adapter selector check](./action-selector-case.ts) mounts two real control components in React and Vue. It moves the caret into and out of a bookmark, and it switches to viewing mode and back. Then it removes the controls, moves the caret, mounts the controls again, and moves the caret again.
+
+- The [recorder](./action-selectors.ts) wraps `useEditorState` in the test only. It identifies each hook instance with React `useRef` or the Vue setup call. A stable selector keeps a stable wrapper.
+- The recorder attributes every selector to its first adapter frame, in source or in the adapter test. A run with no adapter frame fails as unattributed.
+- Each action compares every site with its exact count of hook instances. A missing site, an extra site, a changed count, a second run of one instance, and a changed selector identity fail. Two instances that share one selector are not a duplicate.
+- The limits table lists the host chrome and one control component. The check scales the controls by the number of mounted copies. After the controls unmount, any run at a control site fails as a leak.
+- A hook that ends in a tail call to `useEditorState` has no stack frame. The line that calls the hook reports its site. The note scope hooks are checked this way, but they record no caller evidence.
+- A measured defect in one mode gets an exact run count in `runs`. The React image insert provider passes an inline `isEqual`, so it runs twice when the editing mode changes. A fix or a regression fails the check.
+- Only a check that passes every action records caller evidence for `bench:actions --consumers`.
+- To cover other controls, add a limits table and a case module. Reuse `watchSelectors`. The [fault tests](./action-selectors.test.ts) check the recorder itself.
+
 ### Check duplicate reads and scans
 
 Run `bun run check:reads`. The [action recorder](./action-attribution.ts) groups requests by owner, input identity, and mode. Two requests can share one result. Multiple builds for the same live inputs produce one warning per group. The report shows the callers and the work. The larger fixture supplies the advisory examples. Both sizes enforce the limits.
