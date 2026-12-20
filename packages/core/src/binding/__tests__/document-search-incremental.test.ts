@@ -11,10 +11,11 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { openTreeSession, type TreeDocxSession } from '../index.ts';
 import { collectTextMatches, SEARCH_MATCH_LIMIT } from '../document-search.ts';
-import type { DocumentSearchOptions } from '../document-search.ts';
+import type { DocumentSearchOptions, DocumentSearchResult } from '../document-search.ts';
 import * as incremental from '../incremental-search.ts';
 import * as search from '../document-search.ts';
 import * as frames from '../document-search-frames.ts';
+import { findTextWithoutWalk, UNCHANGED } from '../session-text-search.ts';
 import { bodyStoryRoot, storyParagraphs } from '../../store/package/story-blocks.ts';
 import {
   withFieldResultsMode,
@@ -45,6 +46,37 @@ function docx(body: string): Uint8Array {
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
     ),
+  });
+}
+
+const RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+/** A body with one default w:hdr part (CT_HdrFtr, §17.10.4). */
+function withHeader(body: string): Uint8Array {
+  const type = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT_NS}">` +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        `<Override PartName="/word/document.xml" ContentType="${type}.document.main+xml"/>` +
+        `<Override PartName="/word/header1.xml" ContentType="${type}.header+xml"/>` +
+        '</Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL_NS}">` +
+        `<Relationship Id="rId1" Type="${OFFICE_DOC}" Target="word/document.xml"/>` +
+        '</Relationships>'
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL_NS}">` +
+        `<Relationship Id="rH" Type="${RELS}/header" Target="header1.xml"/>` +
+        '</Relationships>'
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}" xmlns:r="${RELS}"><w:body>${body}` +
+        '<w:sectPr><w:headerReference w:type="default" r:id="rH"/></w:sectPr></w:body></w:document>'
+    ),
+    'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}"><w:p>${plain('aa')}</w:p></w:hdr>`),
   });
 }
 
@@ -97,11 +129,20 @@ const text = (rng: Random) => {
 const plain = (value: string) => `<w:r><w:t xml:space="preserve">${value}</w:t></w:r>`;
 const attribution = 'w:author="Tester" w:date="2026-01-01T00:00:00Z"';
 
-function runs(rng: Random, id: { next: number }): string {
+// A complex field (w:fldChar, CT_FldChar, §17.16.18) whose saved result is text only in the
+// `editable` mode: MERGEFIELD (§17.16.5.35) shows its saved result.
+const complexField = (value: string) =>
+  '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+  '<w:r><w:instrText xml:space="preserve"> MERGEFIELD Name </w:instrText></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+  plain(value) +
+  '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+
+function runs(rng: Random, id: { next: number }, fields = false): string {
   let out = '';
   for (let index = 1 + rng.int(3); index > 0; index--) {
     const value = text(rng);
-    const kind = rng.int(7);
+    const kind = rng.int(fields ? 8 : 7);
     if (kind === 0)
       out += `<w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`;
     else if (kind === 1) out += `<w:ins w:id="${id.next++}" ${attribution}>${plain(value)}</w:ins>`;
@@ -111,15 +152,16 @@ function runs(rng: Random, id: { next: number }): string {
         `<w:r><w:delText xml:space="preserve">${value}</w:delText></w:r></w:del>`;
     // w:fldSimple (CT_SimpleField, §17.16.19) shows its result in both field modes.
     else if (kind === 3) out += `<w:fldSimple w:instr=" DATE ">${plain(value)}</w:fldSimple>`;
+    else if (kind === 7) out += complexField(value);
     else out += plain(value);
   }
   return out;
 }
 
 /** A body of direct paragraphs with an optional table or block control at a random place. */
-function body(rng: Random): string {
+function body(rng: Random, fields = false): string {
   const id = { next: 1 };
-  const paragraph = () => `<w:p>${runs(rng, id)}</w:p>`;
+  const paragraph = () => `<w:p>${runs(rng, id, fields)}</w:p>`;
   const blocks: string[] = [];
   for (let index = 4 + rng.int(6); index > 0; index--) blocks.push(paragraph());
   const container = rng.int(3);
@@ -272,6 +314,234 @@ describe('incremental Find against a complete recomputation', () => {
     }
     // The fixtures must exercise the adjacent-edit path, not only the complete one.
     expect(reused).toBeGreaterThan(100);
+  });
+
+  // The early Find refresh asks for an answer only when no story walk is necessary. Each
+  // answer it takes must equal the complete one, and a refusal must leave the session as
+  // the complete search expects it.
+  // Every third seed searches in the `editable` field-results mode, where the saved result
+  // of a complex field is text with its own offsets. The edits use the default mode.
+  test('answers without a walk only when the answer is complete', () => {
+    const walks = spyOn(frames, 'searchStoryParagraphs');
+    const counts = { answered: 0, unchanged: 0, refused: 0, editable: 0 };
+    const shape = (result: DocumentSearchResult) => [
+      result.truncated,
+      result.matches.map((match) => match.blockId),
+    ];
+    try {
+      for (let seed = 1; seed <= Number(process.env.FIND_SEEDS ?? 60); seed++) {
+        const rng = random(seed);
+        const mode: FieldResultsMode = seed % 3 === 0 ? 'editable' : 'atomic';
+        const inMode = <T>(run: () => T) => withFieldResultsMode(mode, run);
+        const session = open(docx(body(rng, true)));
+        let query = rng.pick(QUERIES);
+        let options = rng.pick(OPTIONS);
+        check(session, query, options, seed, mode);
+        let previous = inMode(() => session.findText(query, options));
+        for (let step = 0; step < 30; step++) {
+          if (rng.chance(0.1)) {
+            query = rng.pick(QUERIES);
+            options = rng.pick(OPTIONS);
+            previous = inMode(() => session.findText(query, options));
+          }
+          // Several edits can fold into one refresh, with early answers between them.
+          for (let edits = 1 + rng.int(3); edits > 0; edits--) {
+            edit(session, rng);
+            if (!rng.chance(0.6)) continue;
+            const label = `seed ${seed}, step ${step}, query ${JSON.stringify(query)}`;
+            walks.mockClear();
+            const early = inMode(() => findTextWithoutWalk(session.findText, query, options));
+            expect(walks, label).toHaveBeenCalledTimes(0);
+            const complete = inMode(() => collectTextMatches(session.part(), query, options));
+            if (early === UNCHANGED) {
+              counts.unchanged += 1;
+              // Every match of the last answer stays in its paragraph.
+              expect(shape(complete), label).toEqual(shape(previous));
+            } else if (early) {
+              counts.answered += 1;
+              if (mode === 'editable') counts.editable += 1;
+              expect(early, label).toEqual(complete);
+              // The complete search at the same revision gives the same answer object.
+              expect(
+                inMode(() => session.findText(query, options)),
+                label
+              ).toBe(early);
+              previous = early;
+            } else counts.refused += 1;
+          }
+          // Sometimes check the other mode too: the modes keep separate answers.
+          const other = mode === 'editable' ? 'atomic' : 'editable';
+          check(session, query, options, seed, rng.chance(0.2) ? other : mode);
+          previous = inMode(() => session.findText(query, options));
+        }
+      }
+    } finally {
+      walks.mockRestore();
+    }
+    expect(counts.editable).toBeGreaterThan(10);
+    expect(counts.answered).toBeGreaterThan(50);
+    expect(counts.unchanged).toBeGreaterThan(50);
+    expect(counts.refused).toBeGreaterThan(20);
+  });
+
+  test('refuses a header story, a query without an answer and another findText', () => {
+    const session = open(docx(`<w:p>${plain('aa')}</w:p><w:sectPr/>`));
+    session.findText('aa');
+    expect(findTextWithoutWalk(session.findText, 'aa')).toBe(session.findText('aa'));
+    const custom = ((query: string) => session.findText(query)) as typeof session.findText;
+    expect(findTextWithoutWalk(custom, 'aa')).toBeUndefined();
+    expect(findTextWithoutWalk(session.findText, 'bb')).toBeUndefined();
+    // A w:headerReference (CT_HdrFtrRef, §17.10.5) adds a story that only a walk reads.
+    const header = open(withHeader(`<w:p>${plain('aa')}</w:p>`));
+    const [first] = paragraphs(header);
+    header.findText('aa');
+    header.applyTreeOps([{ op: 'insertText', paragraphId: first!.id, offset: 0, text: 'aa ' }]);
+    const walks = spyOn(frames, 'searchStoryParagraphs');
+    try {
+      expect(findTextWithoutWalk(header.findText, 'aa')).toBeUndefined();
+      expect(walks).toHaveBeenCalledTimes(0);
+      expect(findTextWithoutWalk(header.findText, 'aa', { stories: 'body' })).toBeUndefined();
+      expect(header.findText('aa').matches).toHaveLength(3);
+    } finally {
+      walks.mockRestore();
+    }
+  });
+
+  // Undo and Redo find the w:body roots (CT_Body, §17.2.2) of shown answers. In the editor
+  // an early answer cancels the debounced refresh, so no complete search takes it. The
+  // early answer joins the roots itself, so Undo and Redo scan nothing in both flows.
+  for (const taken of [false, true]) {
+    test(`Find read limits for Undo after an early answer (taken=${taken})`, () => {
+      const body = Array.from(
+        { length: 16 },
+        (_, i) => `<w:p>${plain(i % 4 ? 'other' : 'key')}</w:p>`
+      );
+      const session = open(docx(body.join('')));
+      const ids = session.paragraphIds();
+      const original = session.findText('key');
+      session.applyTreeOps([{ op: 'insertText', paragraphId: ids[5]!, offset: 0, text: 'key ' }]);
+      const answer = findTextWithoutWalk(session.findText, 'key');
+      if (!answer || answer === UNCHANGED) throw new Error('expected an early answer');
+      const early = answer;
+      expect(early.matches).toHaveLength(5);
+      if (taken) expect(session.findText('key')).toBe(early);
+      const scans = spyOn(search, 'scanSearchParagraph');
+      const walks = spyOn(frames, 'searchStoryParagraphs');
+      try {
+        session.undo();
+        expect(session.findText('key')).toEqual(original);
+        expect(scans, 'binding.search: Undo restores the original answer').not.toBeCalled();
+        session.redo();
+        expect(session.findText('key')).toEqual(early);
+        expect(walks, 'binding.search: Redo walks no story').not.toBeCalled();
+        expect(scans, 'binding.search: Redo restores the early answer').not.toBeCalled();
+      } finally {
+        scans.mockRestore();
+        walks.mockRestore();
+      }
+    });
+  }
+
+  // An edit that keeps the match count of its w:p (CT_P, §17.3.1.22) costs the early
+  // refresh one count of that paragraph. The complete refresh then does its usual work.
+  for (const capped of [false, true]) {
+    test(`Find read limits for an early answer that keeps the count (capped=${capped})`, () => {
+      const body = Array.from(
+        { length: 512 },
+        (_, i) => `<w:p>${plain(i % 8 ? 'other' : 'key')}</w:p>`
+      );
+      const session = open(docx(body.join('')));
+      const ids = session.paragraphIds();
+      const options = capped ? { limit: 8 } : {};
+      session.findText('key', options);
+      const scans = spyOn(search, 'scanSearchParagraph');
+      const counts = spyOn(search, 'paragraphOccurrences');
+      const walks = spyOn(frames, 'searchStoryParagraphs');
+      try {
+        for (const offset of [0, 1, 2]) {
+          session.applyTreeOps([{ op: 'insertText', paragraphId: ids[16]!, offset, text: 'x' }]);
+          expect(findTextWithoutWalk(session.findText, 'key', options)).toBe(UNCHANGED);
+        }
+        // Two matches come before paragraph 16. The read takes the budget that they leave.
+        const budget = (capped ? 8 : SEARCH_MATCH_LIMIT) - 2;
+        expect(counts.mock.calls.map((call) => call[2])).toEqual([budget, budget, budget]);
+        expect(scans, 'binding.search: an early check builds no match').not.toBeCalled();
+        // The complete refresh ends the run. Past the last match of a capped answer, a
+        // hidden match can change the result.
+        session.findText('key', options);
+        session.applyTreeOps([{ op: 'insertText', paragraphId: ids[100]!, offset: 0, text: 'x' }]);
+        const late = findTextWithoutWalk(session.findText, 'key', options);
+        expect(late === UNCHANGED).toBe(!capped);
+        expect(walks).not.toBeCalled();
+      } finally {
+        scans.mockRestore();
+        counts.mockRestore();
+        walks.mockRestore();
+      }
+      check(session, 'key', options, 0);
+    });
+  }
+
+  // An edit that changes the match count of its w:p (CT_P, §17.3.1.22) reads the paragraph
+  // text once: the count read gives its occurrences to the update. A paste of many matches
+  // and a capped answer take the same single read.
+  for (const [label, text, options] of [
+    ['one match', 'key ', {}],
+    ['a paste of many matches', 'key '.repeat(40), {}],
+    ['a capped answer', 'key '.repeat(40), { limit: 8 }],
+  ] as const) {
+    test(`Find read limits for an early answer that changes the count (${label})`, () => {
+      const body = Array.from(
+        { length: 64 },
+        (_, i) => `<w:p>${plain(i % 8 ? 'other' : 'key')}</w:p>`
+      );
+      const session = open(docx(body.join('')));
+      const ids = session.paragraphIds();
+      session.findText('key', options);
+      session.applyTreeOps([{ op: 'insertText', paragraphId: ids[9]!, offset: 0, text }]);
+      const edited = paragraphs(session)[9]!;
+      // Build the projection first, so that only occurrence reads are counted.
+      search.paragraphOccurrences(edited, 'key', 1, {});
+      const projected = search.searchableTextEntry(edited)!;
+      const reads = spyOn(projected, 'findOccurrences');
+      const walks = spyOn(frames, 'searchStoryParagraphs');
+      try {
+        const early = findTextWithoutWalk(session.findText, 'key', options);
+        if (!early || early === UNCHANGED) throw new Error('expected an early answer');
+        expect(reads, 'binding.search: one read of the edited paragraph').toHaveBeenCalledTimes(1);
+        expect(walks).not.toBeCalled();
+        expect(early).toEqual(collectTextMatches(session.part(), 'key', options));
+      } finally {
+        reads.mockRestore();
+        walks.mockRestore();
+      }
+    });
+  }
+
+  // The early refresh gives a budget. A longer new answer is refused before any match is
+  // built, and the session keeps its state for the complete search.
+  test('Find read limits for an early answer over its budget', () => {
+    const body = Array.from(
+      { length: 64 },
+      (_, i) => `<w:p>${plain(i % 8 ? 'other' : 'key')}</w:p>`
+    );
+    const session = open(docx(body.join('')));
+    const ids = session.paragraphIds();
+    session.findText('key');
+    session.applyTreeOps([
+      { op: 'insertText', paragraphId: ids[9]!, offset: 0, text: 'key '.repeat(40) },
+    ]);
+    const scans = spyOn(search, 'scanSearchParagraph');
+    try {
+      expect(findTextWithoutWalk(session.findText, 'key', {}, 47)).toBeUndefined();
+      expect(scans, 'binding.search: a refused answer builds no match').not.toBeCalled();
+      const early = findTextWithoutWalk(session.findText, 'key', {}, 48);
+      if (!early || early === UNCHANGED) throw new Error('expected an early answer');
+      expect(early.matches).toHaveLength(48);
+    } finally {
+      scans.mockRestore();
+    }
+    check(session, 'key', {}, 0);
   });
 
   test('refills a capped answer from table cells and block controls after the boundary', () => {
