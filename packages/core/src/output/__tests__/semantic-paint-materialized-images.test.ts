@@ -16,7 +16,7 @@ import {
   type ImageResourceState,
 } from '../../store/package/image-resources.ts';
 import { reindexAndRestackPages } from '../../layout/page-restacking.ts';
-import { movedSheets } from '../semantic-paint-moved-sheets.ts';
+import { pageMoves } from '../semantic-paint-moved-sheets.ts';
 import { paintSemanticLayout } from '../semantic-paint.ts';
 import {
   collectUsedDrawingElementKeys,
@@ -159,7 +159,9 @@ describe('materialized drawing resource lifecycle', () => {
       const next = { ...f.layout, pages: reindexAndRestackPages(f.layout.pages.slice(1)) };
       expect(next.pages[0]!.fragments === record.fragments).toBe(true);
       expect(f.image(1)).not.toBeNull();
-      expect(movedSheets(previous, next, {})).toBeUndefined();
+      expect(
+        pageMoves(previous, next, { materialize: new Set([0]) }, false).sheets
+      ).toBeUndefined();
       paintSemanticLayout(f.host, next, { scale: 1, imageUrlPort: f.port });
       expect(f.image(0)?.getAttribute('src')).toBeTruthy();
       expect(collectUsedDrawingElementKeys(next).has(f.key(1))).toBe(false);

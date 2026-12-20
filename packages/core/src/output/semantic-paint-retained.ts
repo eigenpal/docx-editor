@@ -1,3 +1,4 @@
+import type { MovedSheets } from './semantic-paint-moved-sheets.ts';
 import {
   paragraphFragmentsOfBlocks,
   type BlockFragmentRecord,
@@ -59,9 +60,10 @@ export function hasPicture(block: BlockFragmentRecord): boolean {
     : paragraphFragmentsOfBlocks([block], true).some(paragraphHasPicture);
 }
 
-function uniqueTargets(pages: readonly PageRecord[]) {
+function uniqueTargets(pages: readonly PageRecord[], visit?: (page: PageRecord) => void) {
   const targets = new Map<string, { page: PageRecord; block: BlockFragmentRecord } | null>();
   for (const page of pages) {
+    visit?.(page);
     for (const block of page.fragments) {
       targets.set(block.id, targets.has(block.id) ? null : { page, block });
     }
@@ -85,29 +87,34 @@ export function movedPageBodies(
   previous: readonly RetainedPage[],
   next: readonly PageRecord[],
   materialize?: ReadonlySet<number>,
-  /** Sheets that moved whole to another index. They keep their blocks. */
-  claimed?: ReadonlySet<RetainedPage>
+  /** Sheets that move whole keep their blocks. */
+  sheets?: MovedSheets
 ): {
   incoming: ReadonlyMap<number, BlockElements>;
   remaining: ReadonlyMap<number, BlockElements>;
 } {
-  // The viewport can move entirely by whole sheets. Only index every block
-  // if an unclaimed body has blocks that can move separately.
+  // In a viewport the visible sheets already have their matches. Skip the block
+  // index if they all move whole. A full paint shares the block index walk:
+  // visit every target before the first block moves, including note-only pages.
   let targets: ReturnType<typeof uniqueTargets> | undefined;
   const incoming = new Map<number, Map<BlockFragmentRecord, HTMLElement>>();
   const remaining = new Map<number, Map<BlockFragmentRecord, HTMLElement>>();
   for (const entry of previous) {
     const { record, blocks, content, element } = entry;
     if (
-      claimed?.has(entry) ||
+      sheets?.claimed.has(entry) ||
       !blocks ||
       blocks.size !== record.fragments.length ||
       content?.parentElement !== element ||
       next[record.index]?.fragments === record.fragments
     )
       continue;
+    if (!targets && (blocks.size || sheets?.visit)) {
+      targets = uniqueTargets(next, sheets?.visit);
+      if (sheets?.claimed.has(entry)) continue;
+    }
+    if (!targets) continue;
     for (const [source, node] of blocks) {
-      targets ??= uniqueTargets(next);
       const match = targets.get(source.id);
       if (!match) continue;
       const { page, block } = match;

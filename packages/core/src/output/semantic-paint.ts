@@ -1,10 +1,5 @@
 import { measureMinimumFont, paragraphPaintFactor } from './browser-font-size.ts';
-import {
-  movedPageBodies,
-  retainPageTargets,
-  retainedPaints,
-  type RetainedPage,
-} from './semantic-paint-retained.ts';
+import { retainPageTargets, retainedPaints, type RetainedPage } from './semantic-paint-retained.ts';
 import { applyRunFaceStyle, textRunBox } from './semantic-paint-run-face.ts';
 import {
   applySyntheticBoldSpacing,
@@ -118,7 +113,7 @@ import {
   type ChangeBarsMode,
 } from './semantic-paint-change-bars.ts';
 import { applyHeaderFooterPaintChrome } from './semantic-paint-hf-chrome.ts';
-import { movedSheets, sheetContext } from './semantic-paint-moved-sheets.ts';
+import { pageMoves, sheetContext } from './semantic-paint-moved-sheets.ts';
 import { characterFillLayer } from './semantic-paint-character-fill.ts';
 import {
   paintHeaderFooterLayer,
@@ -2068,17 +2063,12 @@ export function paintSemanticLayoutWithAuthorSlots(
       ? createMovedTableRows(previous.pages, layout.pages)
       : undefined;
   // A sheet that only moved keeps its element. No other page takes it or its blocks.
-  const sheets =
-    parametersUnchanged && !chromeChanged ? movedSheets(previous, layout, options) : undefined;
-  const bodies =
+  const moves =
     parametersUnchanged && previous.records.length !== layout.pages.length
-      ? movedPageBodies(
-          previous.visible ?? previous.pages,
-          layout.pages,
-          options.materialize,
-          sheets?.claimed
-        )
+      ? pageMoves(previous, layout, options, chromeChanged)
       : undefined;
+  const sheets = moves?.sheets;
+  const bodies = moves?.bodies;
   const pages: RetainedPage[] = layout.pages.map((page, index) => {
     const materialized = options.materialize?.has(page.index) ?? true;
     let prior = previous?.pages[index];

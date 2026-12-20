@@ -27,7 +27,9 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 #### Scenario: A viewport moves with its pages
 
 - **WHEN** an edit adds or removes a page and all visible sheets can move intact
-- **THEN** paint checks only materialized sheets for reuse and skips the document block index
+- **THEN** a viewport paint checks only materialized sheets for reuse and skips the document block index
+- **AND** a full paint finds moved sheets in the same pass that finds moved blocks
+- **AND** two targets with the same block list cannot take the same sheet in either visit order
 - **AND** each moved sheet has the same content, page index, and geometry as a fresh paint
 - **AND** a sheet with a picture, body page field, or content control does not move intact
 

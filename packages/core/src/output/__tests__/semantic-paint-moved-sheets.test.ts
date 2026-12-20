@@ -14,7 +14,7 @@ import { strToU8, zipSync } from 'fflate';
 import { mountPaginatedSurface } from '../../editor/paginated-surface.ts';
 import { reindexAndRestackPages } from '../../layout/page-restacking.ts';
 import type { PageRecord, SemanticLayout } from '../../layout/semantic-records.ts';
-import { movedSheets } from '../semantic-paint-moved-sheets.ts';
+import { pageMoves } from '../semantic-paint-moved-sheets.ts';
 import { movedPageBodies, retainedPaints } from '../semantic-paint-retained.ts';
 import { paintSemanticLayout, type PaintOptions } from '../semantic-paint.ts';
 
@@ -178,6 +178,26 @@ test('a new sheet moves each later sheet and keeps its notes', () => {
   expect(sheets(container)).toEqual(before);
 });
 
+test('a full paint finds moved sheets in the existing block search', () => {
+  const container = globalThis.document.createElement('div');
+  paintSemanticLayout(container, opened, { scale: 1 });
+  const retained = retainedPaints.get(container)!;
+  const next = inserted(opened, 1);
+  const visits = next.pages.map(() => 0);
+  const pages = new Proxy(next.pages, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) visits[Number(key)]!++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const { sheets: moved, bodies } = pageMoves(retained, { pages }, {}, false);
+  expect(moved?.claimed.size).toBe(opened.pages.length - 1);
+  expect(bodies.incoming.size).toBe(0);
+  // One lookup at the old index and one visit to each page for the block search.
+  expect(Math.max(...visits)).toBeLessThanOrEqual(2);
+  expect(visits.at(-1)).toBe(1);
+});
+
 test('facing pages keep a moved sheet only on the same side', () => {
   const options = { scale: 1, facingPages: true };
   const container = globalThis.document.createElement('div');
@@ -269,7 +289,10 @@ test('a move reads only visible candidates and refuses changed sheet properties'
         return Reflect.get(target, key, receiver);
       },
     });
-    return movedSheets(old, { pages }, { materialize: new Set([3]) })?.claimed.has(source) ?? false;
+    return (
+      pageMoves(old, { pages }, { materialize: new Set([3]) }, false).sheets?.claimed.has(source) ??
+      false
+    );
   };
   expect(check(moved)).toBe(true);
   // The change is smaller than a millionth of a point. It is not a restack.
@@ -285,6 +308,26 @@ test('a move reads only visible candidates and refuses changed sheet properties'
   );
 });
 
+test('a changed duplicate cannot give its old sheet to a different target visited first or last', () => {
+  const container = globalThis.document.createElement('div');
+  paintSemanticLayout(container, opened, { scale: 1, materialize: new Set([2]) });
+  const retained = retainedPaints.get(container)!;
+  const next = inserted(opened, 1);
+  const target = next.pages[3]!;
+  // Both pages share the old blocks. Only the first keeps the original column rules.
+  const pages = next.pages.slice();
+  pages[4] = { ...target, index: 4, columnSeparators: [{ x: 40, y: 0, width: 1, height: 70 }] };
+  for (const order of [
+    [4, 3],
+    [3, 4],
+  ]) {
+    expect(
+      pageMoves(retained, { pages }, { materialize: new Set(order) }, false).sheets?.claimed.size ??
+        0
+    ).toBe(0);
+  }
+});
+
 test('a viewport that moves only whole sheets skips the document block index', () => {
   const container = globalThis.document.createElement('div');
   const indices = [1, 2, 3];
@@ -292,7 +335,7 @@ test('a viewport that moves only whole sheets skips the document block index', (
   const retained = retainedPaints.get(container)!;
   const next = inserted(opened, 1);
   const materialize = new Set(indices.map((index) => index + 1));
-  const moved = movedSheets(retained, next, { materialize });
+  const moved = pageMoves(retained, next, { materialize }, false).sheets;
   expect(moved?.claimed.size).toBe(indices.length);
   const seen: number[] = [];
   const pages = next.pages.map(
@@ -304,7 +347,7 @@ test('a viewport that moves only whole sheets skips the document block index', (
         },
       })
   );
-  const result = movedPageBodies(retained.visible!, pages, materialize, moved!.claimed);
+  const result = movedPageBodies(retained.visible!, pages, materialize, moved);
   expect(result.incoming.size).toBe(0);
   expect(result.remaining.size).toBe(0);
   expect(seen).toEqual([]);

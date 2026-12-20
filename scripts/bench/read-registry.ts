@@ -135,10 +135,10 @@ export const reads = {
   },
   'output.movedSheets': {
     question: 'Which painted sheets can move after a page count change?',
-    owner: 'output/semantic-paint-moved-sheets.ts#movedSheets',
+    owner: 'output/semantic-paint-moved-sheets.ts#pageMoves',
     inputs: 'Previous painted pages, new layout pages, visible page indexes, and facing pages',
     lifetime: 'One paint pass with unchanged parameters. Each retained page can move once.',
-    work: 'Visible page comparisons and block index reads for bodies that move separately',
+    work: 'Visible sheet comparisons in a viewport. One shared block search in a full paint.',
     test: 'output/__tests__/semantic-paint-moved-sheets.test.ts',
   },
   'editor.image': {

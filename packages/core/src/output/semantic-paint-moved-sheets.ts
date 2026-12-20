@@ -17,7 +17,12 @@ import { reconcilePageChangeBars, type ChangeBarsMode } from './semantic-paint-c
 import { replaceHeaderFooterLayer } from './semantic-paint-hf-adopt.ts';
 import type { HeaderFooterLayerPainter } from './semantic-paint-hf-layer.ts';
 import { sameDataWithin } from './semantic-paint-record-equality.ts';
-import { hasPicture, retainPageTargets, type RetainedPage } from './semantic-paint-retained.ts';
+import {
+  hasPicture,
+  movedPageBodies,
+  retainPageTargets,
+  type RetainedPage,
+} from './semantic-paint-retained.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 import type { RevisionStyleContext } from './revision-presentation.ts';
 
@@ -143,7 +148,9 @@ interface MoveContext {
 /** Retained sheets that pages of a new layout take over at another index. */
 export interface MovedSheets {
   /** Claimed sheets. No other page may adopt one or take its blocks. */
-  readonly claimed: ReadonlySet<RetainedPage>;
+  readonly claimed: ReadonlyMap<RetainedPage, PageRecord>;
+  /** A full paint collects sheet matches while it indexes the blocks that can move. */
+  readonly visit?: (page: PageRecord) => void;
   /**
    * The retained sheet of `page`, moved into place, or undefined to paint it. `painter` gives
    * the header and footer painter of a sheet context.
@@ -155,18 +162,41 @@ export interface MovedSheets {
   ): RetainedPage | undefined;
 }
 
+interface PreviousPaint {
+  readonly pages: readonly RetainedPage[];
+  readonly visible: readonly RetainedPage[] | undefined;
+}
+
+interface MoveOptions {
+  readonly materialize?: ReadonlySet<number>;
+  readonly facingPages?: boolean;
+}
+
 /**
- * The retained sheets that pages of `next` take over at another index. Each retained sheet
- * goes to one page at most. Only materialized sheets are read, on both sides, so a
- * virtualized viewport compares the few sheets it shows and never the whole document.
+ * Reserve both kinds of move before painting a page. A viewport checks its
+ * visible sheets first and may skip the block search. A full paint checks
+ * sheets during that search. Only the completed plan exposes the matches.
  */
-export function movedSheets(
-  previous: {
-    readonly pages: readonly RetainedPage[];
-    readonly visible: readonly RetainedPage[] | undefined;
-  },
+export function pageMoves(
+  previous: PreviousPaint,
   next: { readonly pages: readonly PageRecord[] },
-  options: { readonly materialize?: ReadonlySet<number>; readonly facingPages?: boolean }
+  options: MoveOptions,
+  chromeChanged: boolean
+) {
+  const sheets = chromeChanged ? undefined : movedSheets(previous, next, options);
+  const bodies = movedPageBodies(
+    previous.visible ?? previous.pages,
+    next.pages,
+    options.materialize,
+    sheets
+  );
+  return { sheets: sheets?.claimed.size ? sheets : undefined, bodies };
+}
+
+function movedSheets(
+  previous: PreviousPaint,
+  next: { readonly pages: readonly PageRecord[] },
+  options: MoveOptions
 ): MovedSheets | undefined {
   // The common case keeps every sheet at its index.
   if (previous.pages.length === next.pages.length) return undefined;
@@ -179,29 +209,39 @@ export function movedSheets(
     sources.set(fragments, sources.has(fragments) ? null : entry);
   }
   if (!sources.size) return undefined;
-  let targets: readonly PageRecord[] = next.pages;
-  if (options.materialize) {
-    const visible: PageRecord[] = [];
-    for (const index of options.materialize) {
-      const page = next.pages[index];
-      if (page?.index === index) visible.push(page);
-    }
-    targets = visible;
-  }
-  // A sheet that keeps its index keeps its element.
-  for (const page of targets)
-    if (sources.get(page.fragments)?.record.index === page.index) sources.set(page.fragments, null);
+  const claimed = new Map<RetainedPage, PageRecord>();
   const found = new Map<PageRecord, RetainedPage>();
-  for (const page of targets) {
+  function visit(page: PageRecord): void {
     const source = sources.get(page.fragments);
-    if (!source) continue;
-    if (!movedSheet(source.record, page, options.facingPages === true)) continue;
-    sources.set(page.fragments, null);
+    if (!source) return;
+    // Keep an unchanged sheet at its index. If two targets share its blocks,
+    // do not move the sheet to either one, regardless of visit order.
+    const other = claimed.get(source);
+    if (other || source.record.index === page.index) {
+      if (other) {
+        found.delete(other);
+        claimed.delete(source);
+      }
+      sources.delete(page.fragments);
+      return;
+    }
+    if (!movedSheet(source.record, page, options.facingPages === true)) {
+      sources.delete(page.fragments);
+      return;
+    }
+    claimed.set(source, page);
     found.set(page, source);
   }
-  if (!found.size) return undefined;
+  if (options.materialize) {
+    for (const index of options.materialize) {
+      const page = next.pages[index];
+      if (page?.index === index) visit(page);
+    }
+    if (!found.size) return undefined;
+  }
   return {
-    claimed: new Set(found.values()),
+    claimed,
+    ...(!options.materialize && { visit }),
     take(page, options, painter) {
       const source = found.get(page);
       if (!source) return undefined;
