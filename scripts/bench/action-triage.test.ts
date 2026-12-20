@@ -1,3 +1,4 @@
+import { bookmarkShortcut, checkDialogReads } from './action-bookmark-dialog.ts';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from 'bun:test';
@@ -7,6 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   captureProblems,
+  checkedProblem,
   compareWork,
   failedTriage,
   problemsIn,
@@ -112,6 +114,114 @@ test('read only bounded source locations and complete observations', () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+const route = 'key:edit:Ctrl+Shift+F5:onRequestBookmark';
+const limit = { ...duplicate, kind: 'limit' as const };
+
+test('direct bookmark failures give distinct source lines and one test command', () => {
+  const callers = new Set([
+    '/private/path/packages/react/src/editor/useBookmarks.ts:67:9',
+    'packages/react/src/editor/Panel.tsx:9',
+    'packages/react/src/editor/useBookmarks.ts:67:9',
+  ]);
+  let message = '';
+  try {
+    checkDialogReads('react', 3, 1, callers, () => {});
+  } catch (error) {
+    message = String(error);
+  }
+  expect(message).toContain('packages/core/src/editor/surface-bookmarks.ts#createSurfaceBookmarks');
+  expect(message).toContain(
+    'Called from packages/react/src/editor/useBookmarks.ts:67, packages/react/src/editor/Panel.tsx:9'
+  );
+  expect(message).toContain(
+    "bun test ./packages/react/test/bookmark-dialog.test.tsx -t 'bookmark read limits'"
+  );
+  expect(message).not.toContain('private');
+});
+
+test('excess bookmark requests report the adapter, state, and caller', () => {
+  for (const adapter of ['react', 'vue'] as const) {
+    for (const allowed of [0, 1] as const) {
+      const caller = 'packages/' + adapter + '/src/editor/useBookmarks.ts:2';
+      const rows: unknown[] = [];
+      const emit = (row: Parameters<typeof checkedProblem>[0]) => {
+        rows.push(checkedProblem(row));
+      };
+      checkDialogReads(adapter, allowed, allowed, new Set([caller]), emit);
+      expect(rows).toHaveLength(0);
+      expect(() =>
+        checkDialogReads(adapter, allowed + 1, allowed, new Set([caller]), emit)
+      ).toThrow('bun test ./packages/' + adapter + '/test/bookmark-dialog.test.');
+      expect(rows).toEqual([
+        expect.objectContaining({
+          action: allowed ? bookmarkShortcut : 'selection with bookmark dialog closed',
+          read: 'query:bookmarks',
+          counter: adapter + (allowed ? ' open requests' : ' closed requests'),
+          observed: allowed + 1,
+          limit: allowed,
+          callers: [caller],
+        }),
+      ]);
+    }
+  }
+});
+
+test('a recording error preserves the measured bookmark limit', () => {
+  expect(() =>
+    checkDialogReads('react', 2, 1, new Set(), () => {
+      throw new Error('private data');
+    })
+  ).toThrow(/react bookmark requests with dialog open = 2 \(limit 1\).*\n.*\nCould not record/);
+});
+
+test('observations reject unregistered labels, coerced values, and injected data', () => {
+  const rejected: unknown[] = [
+    null,
+    [limit],
+    'limit',
+    { ...limit, action: 'key:edit:Shift+ArrowLeft:navigate["<img src=x>",true]' },
+    { ...limit, action: route + ' selection selection' },
+    { ...limit, action: route + ' other' },
+    { ...limit, action: [route] },
+    { ...limit, action: 'query:notRegistered' },
+    { ...limit, action: route + ' selected text extra' },
+    { ...limit, action: 'unrequested list (probe)' },
+    { ...limit, action: 'x'.repeat(121) },
+    { ...limit, counter: ['page[1]'] },
+    { ...limit, counter: 'page[-1]' },
+    { ...limit, counter: 'page[01]' },
+    { ...limit, counter: 'page[1](https://example.com)' },
+    { ...limit, counter: 'page[1234567]' },
+    { ...limit, action: 'query:bookmarks' },
+    { ...limit, read: route },
+    { ...limit, read: 'editor.notAKey' },
+    { ...limit, read: 'query:../private' },
+    { ...limit, read: 'query:noSuchProperty' },
+    { ...limit, read: 'selector:use editor' },
+    { ...limit, read: 'script:alert' },
+    { ...limit, read: ['query:bookmarks'] },
+    { ...limit, owner: '/private/user/packages/core/src/editor/file.ts' },
+    { ...limit, owner: 'packages/core/../../private' },
+    { ...limit, callers: 'packages/core/src/editor/panel.ts:2', chains: [[limit.callers[0]]] },
+    { ...limit, callers: [['packages/core/src/editor/panel.ts:2']] },
+    { ...limit, chains: [[['packages/core/src/editor/panel.ts:2']]] },
+    { ...limit, chains: [] as string[][] },
+    { ...limit, chains: [[]] },
+    { ...limit, runs: null },
+    { ...limit, runs: '1' },
+    { ...limit, observed: [9] },
+    { ...limit, size: -1 },
+    { ...limit, unit: ['pages'] },
+    { ...limit, kind: ['limit'] },
+    JSON.parse(JSON.stringify(limit).replace('{', '{"__proto__":{"polluted":true},')),
+  ];
+  for (const entry of rejected)
+    expect(() => checkedProblem(entry as typeof limit), JSON.stringify(entry)).toThrow(
+      'Invalid editor action observation'
+    );
+  expect(({} as Record<string, unknown>).polluted).toBeUndefined();
 });
 
 test('failing to record a duplicate keeps the original measured failure', () => {

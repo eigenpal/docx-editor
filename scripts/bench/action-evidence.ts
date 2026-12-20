@@ -11,7 +11,7 @@ export function checked(action: string, routes: string[]) {
 
 export function observeCaller(kind: string) {
   const directory = process.env.ACTION_EVIDENCE_DIR;
-  if (!directory) return;
   const site = new Error().stack?.match(/packages\/(?:react|vue)\/src\/[\w./-]+\.tsx?:\d+/)?.[0];
-  if (site) appendFileSync(join(directory, 'callers'), site + ':' + kind + '\n');
+  if (site && directory) appendFileSync(join(directory, 'callers'), site + ':' + kind + '\n');
+  return site;
 }
