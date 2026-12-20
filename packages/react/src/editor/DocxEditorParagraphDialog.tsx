@@ -522,7 +522,7 @@ function ParagraphDialogRoot({
                     </label>
                     <select
                       id={`${fieldId}-alignment`}
-                      className="docx-dialog__input"
+                      className="docx-dialog__select"
                       // Empty when the selection disagrees, so picking the value on screen is a
                       // real change rather than a no-op the user cannot tell from a broken button.
                       value={mixed.alignment ? '' : alignment}
@@ -551,7 +551,7 @@ function ParagraphDialogRoot({
                     </label>
                     <select
                       id={`${fieldId}-direction`}
-                      className="docx-dialog__input"
+                      className="docx-dialog__select"
                       // Empty when the selection mixes directions, like Alignment.
                       value={mixed.direction ? '' : direction}
                       onChange={(event) => {
@@ -583,7 +583,7 @@ function ParagraphDialogRoot({
                     </label>
                     <select
                       id={`${fieldId}-special`}
-                      className="docx-dialog__input"
+                      className="docx-dialog__select"
                       value={mixed.special ? '' : special}
                       onChange={(event) => {
                         resolve('special');
@@ -694,7 +694,7 @@ function ParagraphDialogRoot({
                       </label>
                       <select
                         id={`${fieldId}-tabAlignment`}
-                        className="docx-dialog__input"
+                        className="docx-dialog__select"
                         value={newTabAlignment}
                         onChange={(event) => setNewTabAlignment(event.target.value as TabAlignment)}
                         aria-label={t('dialogs.paragraph.tabAlignment')}
@@ -715,7 +715,7 @@ function ParagraphDialogRoot({
                       </label>
                       <select
                         id={`${fieldId}-tabLeader`}
-                        className="docx-dialog__input"
+                        className="docx-dialog__select"
                         value={newTabLeader}
                         onChange={(event) => setNewTabLeader(event.target.value as TabLeaderName)}
                         aria-label={t('dialogs.paragraph.tabLeader')}
@@ -764,7 +764,7 @@ function ParagraphDialogRoot({
                     </label>
                     <select
                       id={`${fieldId}-lineSpacing`}
-                      className="docx-dialog__input"
+                      className="docx-dialog__select"
                       value={mixed.lineSpacing ? '' : lineRule}
                       onChange={(event) => {
                         const next = event.target.value as 'multiple' | 'exact' | 'atLeast';

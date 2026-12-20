@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import type { OoxmlNode, OoxmlPart, TreeDocOp } from '../../store/index.ts';
 import { applyTreeOp } from '../../store/store/tree-ops.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { createParagraphLayoutCache } from '../layout-cache.ts';
@@ -17,21 +18,39 @@ const tableXml = (count: number) => {
   return `<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${rows.join('')}</w:tbl>`;
 };
 
-const body = (part: any) => part.root.children.find((n: any) => n.kind === 'body')!;
-function apply(part: any, op: any) {
+function body(part: OoxmlPart) {
+  const node = part.root.children.find((child) => child.kind === 'body');
+  if (node?.kind !== 'body') throw new Error('Expected a document body');
+  return node;
+}
+function firstHeadParagraphId(part: OoxmlPart): string {
+  function visit(node: OoxmlNode): string | undefined {
+    if (node.kind === 'paragraph') return node.id;
+    if (node.kind === 'textValue') return;
+    for (const child of node.children) {
+      const id = visit(child);
+      if (id !== undefined) return id;
+    }
+  }
+  const table = body(part).children.find((node) => node.kind === 'table')!;
+  const id = visit(table);
+  if (id === undefined) throw new Error('Expected a paragraph in the table');
+  return id;
+}
+function apply(part: OoxmlPart, op: TreeDocOp) {
   const r = applyTreeOp(part, op);
   if (!r.ok) throw Error(r.reason);
   return r.part;
 }
-const text = (layout: any) =>
-  layout.pages.map((page: any) =>
-    page.fragments.flatMap((f: any) =>
+const text = (layout: ReturnType<typeof lay>) =>
+  layout.pages.map((page) =>
+    page.fragments.flatMap((f) =>
       f.kind === 'table'
-        ? f.rows.flatMap((r: any) =>
-            r.cells.flatMap((c: any) =>
-              c.blocks.map((b: any) =>
+        ? f.rows.flatMap((r) =>
+            r.cells.flatMap((c) =>
+              c.blocks.map((b) =>
                 b.kind === 'paragraph'
-                  ? `${b.lines.map((l: any) => l.spans.map((s: any) => s.text).join('')).join('/')}${b.clipToBox ? '#clip' : ''}@${Math.round(b.box.y)}`
+                  ? `${b.lines.map((l) => l.spans.map((s) => s.text).join('')).join('/')}${b.clipToBox ? '#clip' : ''}@${Math.round(b.box.y)}`
                   : b.kind
               )
             )
@@ -54,7 +73,7 @@ for (const rows of [3, 4]) {
       expect(JSON.stringify(inc.pages)).toBe(JSON.stringify(fresh.pages));
       return inc;
     };
-    const pre = () => body(part).children.find((n: any) => n.kind === 'paragraph')!.id;
+    const pre = () => body(part).children.find((n) => n.kind === 'paragraph')!.id;
     // Push the table down one line at a time so the span crosses the page break.
     for (let i = 0; i < 6; i++) {
       part = apply(part, { op: 'insertText', paragraphId: pre(), offset: 0, text: 'Q' });
@@ -62,28 +81,16 @@ for (const rows of [3, 4]) {
       check(`push ${i}`);
     }
     // Edit inside the head: delete head paragraphs until it fits, then type it back.
-    const tbl = () => body(part).children.find((n: any) => n.kind === 'table')!;
-    const headCell = () =>
-      tbl()
-        .children.filter((n: any) => n.kind === 'row' || n.kind === 'tableRow')[0]
-        ?.children.find((n: any) => n.kind === 'cell' || n.kind === 'tableCell');
-    const firstHeadPara = () => {
-      const walk = (n: any): any => {
-        if (n.kind === 'paragraph') return n;
-        for (const c of n.children ?? []) {
-          const f = walk(c);
-          if (f) return f;
-        }
-        return undefined;
-      };
-      return walk(tbl());
-    };
     for (let i = 0; i < 5; i++) {
-      part = apply(part, { op: 'deleteBlock', blockId: firstHeadPara().id });
+      part = apply(part, { op: 'deleteBlock', blockId: firstHeadParagraphId(part) });
       check(`shrink ${i}`);
     }
     for (let i = 0; i < 5; i++) {
-      part = apply(part, { op: 'splitParagraph', paragraphId: firstHeadPara().id, offset: 0 });
+      part = apply(part, {
+        op: 'splitParagraph',
+        paragraphId: firstHeadParagraphId(part),
+        offset: 0,
+      });
       check(`grow ${i}`);
     }
     // Pull the table back up.
@@ -91,7 +98,6 @@ for (const rows of [3, 4]) {
       part = apply(part, { op: 'deleteBlock', blockId: pre() });
       check(`pull ${i}`);
     }
-    void headCell;
   });
 }
 
@@ -119,23 +125,16 @@ test('incremental relayout of a clipped exact span in repeated header rows match
       pages: JSON.stringify(fresh.pages),
     });
   };
-  const firstHeadPara = () => {
-    const walk = (n: any): any => {
-      if (n.kind === 'paragraph') return n;
-      for (const c of n.children ?? []) {
-        const f = walk(c);
-        if (f) return f;
-      }
-      return undefined;
-    };
-    return walk(body(part).children.find((n: any) => n.kind === 'table'));
-  };
   for (let i = 0; i < 6; i++) {
-    part = apply(part, { op: 'deleteBlock', blockId: firstHeadPara().id });
+    part = apply(part, { op: 'deleteBlock', blockId: firstHeadParagraphId(part) });
     check(`shrink ${i}`);
   }
   for (let i = 0; i < 6; i++) {
-    part = apply(part, { op: 'splitParagraph', paragraphId: firstHeadPara().id, offset: 0 });
+    part = apply(part, {
+      op: 'splitParagraph',
+      paragraphId: firstHeadParagraphId(part),
+      offset: 0,
+    });
     check(`grow ${i}`);
   }
 });

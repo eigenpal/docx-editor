@@ -3,7 +3,7 @@ name: CI
 # Source checks, browser checks, package verification, and unit test shards run
 # concurrently. The stable `test` gate requires every verification lane to pass.
 #
-# Pull requests skip the seeded collaboration scenarios and replays in
+# Except for Bun updates, pull requests skip the seeded scenarios and replays in
 # benchmarks/collaboration-server. They are about half of the unit test time
 # and rarely fail on a change that the rest of the suite passes. Every push to
 # main runs the complete suite, and the Release workflow runs it again before
@@ -70,17 +70,17 @@ jobs:
       npm_config_prefer_offline: 'true'
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # `typecheck` and `packages` compare with the base branch to decide whether to run the
           # Vue type checks.
           fetch-depth: "${{ (matrix.check == 'lint' || matrix.check == 'typecheck' || matrix.check == 'packages') && '0' || '1' }}"
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
           # Downloading the binary takes seconds; caching it only fills the cache.
@@ -88,7 +88,7 @@ jobs:
       - name: Restore npm cache
         id: npm-cache
         if: "matrix.check == 'consumers' || matrix.check == 'packages'"
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: npm-${{ matrix.check }}-${{ hashFiles('bun.lock') }}
@@ -112,19 +112,15 @@ jobs:
       - name: tsconfig lib floor check
         run: bun run check:tsconfig-lib-floor
         if: "matrix.check == 'lint'"
-      # The multi-threaded CLI checks the tree about 3x faster from a cold start. The
-      # pre-commit gate keeps the classic CLI, whose content cache this CLI does not support.
       - name: Format check
         run: bun run format:check
         if: "matrix.check == 'lint'"
-        env:
-          PRETTIER_EXPERIMENTAL_CLI: '1'
       # Also a prepublish check. Running it here finds a missing header before the release PR.
       - name: License header check
         run: bun run check:license-headers
         if: "matrix.check == 'lint'"
       - name: Require a changeset when docs/api changed
-        run: 'node scripts/check-api-changeset.mjs --base "origin/${{ github.base_ref }}"'
+        run: 'bun scripts/check-api-changeset.mjs --base "origin/${{ github.base_ref }}"'
         if:
           "matrix.check == 'lint' && github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && !(startsWith(github.head_ref, 'changeset-release/') &&\n  github.event.pull_request.head.repo.full_name == github.repository)"
       - name: Shipped dependency advisories
@@ -134,7 +130,7 @@ jobs:
       - name: Save advisory report
         if: "${{ !cancelled() && matrix.check == 'lint' && (steps.advisories.outcome == 'success' || steps.advisories.outcome == 'failure') }}"
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shipped-advisories-sarif
           path: shipped-advisories.sarif
@@ -147,7 +143,7 @@ jobs:
       # pushes to main always run it, so a core change that breaks a `.vue` file is still caught.
       - name: Vue type check
         if: "matrix.check == 'typecheck'"
-        run: node scripts/typecheck-vue.mjs --project vue ${{ github.event_name == 'push' && '--all' || format('--base origin/{0}', github.base_ref) }}
+        run: bun scripts/typecheck-vue.mjs --project vue ${{ github.event_name == 'push' && '--all' || format('--base origin/{0}', github.base_ref) }}
       - name: i18n locale + typed-exports sync check
         if: "matrix.check == 'typecheck'"
         run: bun run i18n:validate
@@ -175,7 +171,7 @@ jobs:
         run: echo 'Office.js compatibility report unavailable. See job logs; no percentage was calculated.' >> "$GITHUB_STEP_SUMMARY"
       - name: Upload full Office.js compatibility report
         if: "matrix.check == 'typecheck' && steps.office-js.outcome == 'success'"
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: office-js-compatibility
           path: packages/editor-api/compat/reports/
@@ -213,11 +209,12 @@ jobs:
       - name: Check comment editing and review card layout in React and Vue
         if: "matrix.check == 'review-tables'"
         run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/comment-edit.interaction.spec.ts e2e/review-card-layout.interaction.spec.ts
-      - name: Check proofing selections in Chromium, Firefox, and WebKit
+      - name: Check proofing selections and browser minimum font sizes
         if: "matrix.check == 'review-tables'"
         run: |
           bunx playwright install --with-deps firefox webkit
           bunx playwright test --config e2e/browser-spellcheck.config.ts e2e/browser-spellcheck.interaction.spec.ts
+          bunx playwright test --config e2e/editor-smoke.config.ts --browser firefox e2e/minimum-font-size.interaction.spec.ts
       - name: Check Markdown page layout and review controls
         if: "matrix.check == 'browser'"
         run: "bun run --filter './examples/docx-to-markdown' check:preview"
@@ -233,7 +230,7 @@ jobs:
         run: bun run test:e2e:acceptance --shard "$ACCEPTANCE_SHARD"
       - name: Save editor browser failure evidence
         if: "failure() && (matrix.check == 'browser' || matrix.check == 'review-tables' || matrix.check == 'acceptance')"
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: editor-${{ matrix.check }}-${{ strategy.job-index }}-failures
           path: test-results/
@@ -278,7 +275,7 @@ jobs:
       # The script builds it only when the check runs.
       - name: Nuxt example type check
         if: "matrix.check == 'packages'"
-        run: node scripts/typecheck-vue.mjs --project nuxt --build-nuxt ${{ github.event_name == 'push' && '--all' || format('--base origin/{0}', github.base_ref) }}
+        run: bun scripts/typecheck-vue.mjs --project nuxt --build-nuxt ${{ github.event_name == 'push' && '--all' || format('--base origin/{0}', github.base_ref) }}
       - name: Example regression tests
         if: "matrix.check == 'packages'"
         run: bun test ./examples/shared/example-text.test.ts ./examples/vite/src/CollaborationDemo.test.tsx
@@ -321,7 +318,7 @@ jobs:
       # Saved once per bun.lock; cache-maintenance removes the entries it replaces.
       - name: Save npm cache
         if: "github.event_name == 'push' && (matrix.check == 'consumers' || matrix.check == 'packages')"
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: npm-${{ matrix.check }}-${{ hashFiles('bun.lock') }}
@@ -336,22 +333,22 @@ jobs:
       npm_config_prefer_offline: 'true'
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
           # Downloading the binary takes seconds; caching it only fills the cache.
           no-cache: true
       - name: Restore npm cache
         id: npm-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: npm-build-${{ hashFiles('bun.lock') }}
@@ -388,7 +385,7 @@ jobs:
       - name: Pack collaboration candidate
         run: node scripts/collaboration/cli.mjs pack
       - name: Upload collaboration candidate and build
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: collaboration-build
           include-hidden-files: true
@@ -402,14 +399,14 @@ jobs:
       - name: Package size report
         run: bun run check:package-size --out package-sizes.json
       - name: Upload package size report
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-sizes
           path: package-sizes.json
           overwrite: true
       - name: Save npm cache
         if: github.event_name == 'push'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: npm-build-${{ hashFiles('bun.lock') }}
@@ -427,14 +424,14 @@ jobs:
     steps:
       - name: Restore test durations
         id: restore
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: test-durations.json
           key: test-durations-${{ github.run_id }}
           restore-keys: test-durations-
       - name: Hand the durations to the shards
         if: steps.restore.outputs.cache-matched-key != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-durations-plan
           path: test-durations.json
@@ -450,18 +447,17 @@ jobs:
         shard: ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']
     name: unit (${{ matrix.shard }})
     runs-on: ubuntu-24.04
-    # Pushes also run the collaboration scenarios and replays, 150 to 550 seconds per file, so
-    # their shards get more time than pull request shards.
-    timeout-minutes: ${{ github.event_name == 'push' && 30 || 20 }}
+    # Main and Bun updates run the full suite, including the long collaboration scenarios.
+    timeout-minutes: ${{ (github.event_name == 'push' || startsWith(github.head_ref, 'chore/bun-')) && 30 || 20 }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
           # Downloading the binary takes seconds; caching it only fills the cache.
@@ -471,7 +467,7 @@ jobs:
       # Required when planned: a shard that lost the file would split differently.
       - name: Download test durations
         if: needs.unit-plan.outputs.planned == 'true'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: test-durations-plan
           path: node_modules/.cache/docx-editor
@@ -482,11 +478,11 @@ jobs:
       - name: Run unit test shard
         env:
           TEST_SHARD: '${{ matrix.shard }}'
-          EVENT_NAME: '${{ github.event_name }}'
+          FULL_SUITE: ${{ github.event_name == 'push' || startsWith(github.head_ref, 'chore/bun-') }}
         run: |
           set -- --shard "$TEST_SHARD" --fail-fast --retry-failed --balance \
             --durations-out shard-durations.json
-          if [ "$EVENT_NAME" = pull_request ]; then
+          if [ "$FULL_SUITE" != true ]; then
             set -- "$@" \
               --exclude benchmarks/collaboration-server/collaboration-scenarios- \
               --exclude benchmarks/collaboration-server/collaboration-replays-
@@ -494,7 +490,7 @@ jobs:
           bun run test "$@"
       - name: Upload shard durations
         if: github.event_name == 'push'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-durations-shard-${{ strategy.job-index }}
           path: shard-durations.json
@@ -513,14 +509,14 @@ jobs:
       actions: write # delete replaced cache entries
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: '24'
+          bun-version-file: .bun-version
       - name: Download the plan and shard durations
         if: needs.unit.result == 'success'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: test-durations-*
           path: durations
@@ -533,10 +529,10 @@ jobs:
           for shard in durations/test-durations-shard-*/shard-durations.json; do
             [ -f "$shard" ] && set -- "$@" "$shard"
           done
-          node scripts/test/merge-durations.mjs --out test-durations.json "$@"
+          bun scripts/test/merge-durations.mjs --out test-durations.json "$@"
       - name: Save test durations
         if: needs.unit.result == 'success'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: test-durations.json
           key: test-durations-${{ github.run_id }}
@@ -574,11 +570,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: collaboration-build
           path: .
@@ -588,7 +584,7 @@ jobs:
         run: node scripts/collaboration/test.mjs --all --shard "$SHARD" --candidate .cache/collaboration/publish
       - name: Save compatibility evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: collaboration-evidence-${{ strategy.job-index }}
           include-hidden-files: true
@@ -623,15 +619,15 @@ jobs:
       pull-requests: write # sticky size comment
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: '24'
+          bun-version-file: .bun-version
 
       - name: Download current size report
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package-sizes
 
@@ -641,7 +637,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/package-size-baseline.mjs
+        run: bun scripts/package-size-baseline.mjs
 
       # The allow-label is read LIVE from the API, not from
       # `github.event.pull_request.labels`: a re-run reuses the frozen event
@@ -658,7 +654,7 @@ jobs:
             | grep -qx 'size-increase-expected'; then
             allow=1
           fi
-          PACKAGE_SIZE_ALLOW_GROWTH="$allow" node scripts/check-package-size.mjs \
+          PACKAGE_SIZE_ALLOW_GROWTH="$allow" bun scripts/check-package-size.mjs \
             --compare package-sizes.json \
             --baseline baseline/package-sizes.json --comment size-comment.md
 
@@ -696,13 +692,13 @@ jobs:
       security-events: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download advisory report
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: shipped-advisories-sarif
       - name: Upload SARIF
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: shipped-advisories.sarif
           category: shipped-advisories

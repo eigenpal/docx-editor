@@ -2,7 +2,7 @@
 # Compromised packages (stolen maintainer tokens) are almost always yanked
 # within hours, well before this window elapses.
 #
-# Two package streams, one grouped PR each per week:
+# Two package streams:
 #
 #   library  — the root workspace minus examples/. It uses the `bun` ecosystem
 #              because the root lockfile is `bun.lock`; the `npm` ecosystem
@@ -29,6 +29,8 @@
 #
 # Dependabot v2 rejects YAML aliases (dependabot-core#1582), so the cooldown
 # and group blocks are spelled out per entry.
+#
+# update-bun.yml updates the runtime and types together. Ignore only routine version updates.
 version: 2
 updates:
   - package-ecosystem: 'bun'
@@ -47,6 +49,10 @@ updates:
         patterns: ['*']
         update-types: ['minor', 'patch']
     ignore:
+      - dependency-name: '@types/bun'
+        update-types: ['version-update:semver-patch', 'version-update:semver-minor', 'version-update:semver-major']
+      - dependency-name: 'bun-types'
+        update-types: ['version-update:semver-patch', 'version-update:semver-minor', 'version-update:semver-major']
       # Emit Vue declarations against 3.3. Keep the workspace runtime in sync
       # with the exact Vue version in the root overrides and resolutions.
       - dependency-name: 'vue-declaration-runtime'
@@ -71,6 +77,10 @@ updates:
         patterns: ['*']
         update-types: ['minor', 'patch']
     ignore:
+      - dependency-name: '@types/bun'
+        update-types: ['version-update:semver-patch', 'version-update:semver-minor', 'version-update:semver-major']
+      - dependency-name: 'bun-types'
+        update-types: ['version-update:semver-patch', 'version-update:semver-minor', 'version-update:semver-major']
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
       - dependency-name: 'tailwindcss'
