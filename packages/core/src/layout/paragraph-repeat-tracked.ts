@@ -199,15 +199,21 @@ function sameAttribution(a: RevisionAttribution, b: RevisionAttribution): boolea
 /**
  * Copy the measured lines of `prior` for `content`, which
  * {@link sameTrackedParagraph} matched. Every record on a span or a line
- * becomes the matching record of `content`, and every range names
- * `paragraphId`. Returns undefined when a line carries anything else that
- * names a source node, so the caller breaks the paragraph itself.
+ * becomes the matching record of `content`. Returns undefined when a line
+ * carries anything else that names a source node, so the caller breaks the
+ * paragraph itself.
+ *
+ * A span without a record is the frozen span of the source break. Every
+ * range still names the source paragraph: each placement gives each span
+ * its own copy with the range of the placed paragraph, as for a plain copy
+ * in paragraph-repeat.ts. Only a span with a w:ins or w:del record
+ * (CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.18 and §17.13.5.14) is
+ * copied, to carry the records of `content`.
  */
 export function projectTrackedLines(
   source: readonly PendingLine[],
   prior: OoxmlElement,
-  content: OoxmlElement,
-  paragraphId: string
+  content: OoxmlElement
 ): readonly PendingLine[] | undefined {
   const expected = new Map<string, RevisionAttribution>();
   const fresh = new Map<string, RevisionAttribution>();
@@ -250,9 +256,9 @@ export function projectTrackedLines(
   };
   const span = (old: StyleSpanRecord): StyleSpanRecord => {
     if (old.link || old.fieldAtom || old.unsupported || old.noteNav || old.equation) failed = true;
+    if (!old.revisions?.length && !old.changeSites?.length) return old;
     return Object.freeze({
       ...old,
-      range: { ...old.range, paragraphId },
       ...(old.revisions ? { revisions: list(old.revisions) } : {}),
       ...(old.changeSites ? { changeSites: list(old.changeSites) } : {}),
     });
