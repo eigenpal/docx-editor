@@ -579,7 +579,7 @@ If untouched content is lost or changed, report a [round-trip issue](https://git
 | Macros | VBA payloads are preserved and never run. |
 | OLE | OLE payloads are preserved and never run. Supported inline objects show their cached preview. |
 | Calculated fields | Supported fields update display text only. Macros, DDE, and external includes stay inert. |
-| Hyperlinks | Allowlisted targets open only after a user gesture. |
+| Hyperlinks | Allowlisted targets open only after a user gesture. The editor rejects links with vertical tabs or form feeds. |
 | Server editing | Your host controls where DOCX data runs. |
 | External models | `@docx-editor.dev/editor-api` includes no model integration or transport. |
 

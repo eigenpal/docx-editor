@@ -1,5 +1,5 @@
 # API Extractor snapshots — owned by `bun run api:extract`, never hand-edit.
-# Prettier would reformat union types onto multiple lines and the next
+# The formatter would reformat union types onto multiple lines and the next
 # run of api:check would flag the result as drift.
 docs/api/**/*.api.md
 
@@ -10,7 +10,7 @@ docs/api/**/*.api.md
 packages/editor-api/compat/generated/**
 packages/editor-api/compat/reference/word.full-inventory.json
 
-# License texts are legal documents, reproduced verbatim. Prettier reflows the
+# License texts are legal documents, reproduced verbatim. The formatter reflows the
 # indentation of their numbered clauses, which edits the licence a consumer
 # receives in the tarball.
 packages/*/LICENSE.md

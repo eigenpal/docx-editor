@@ -1077,7 +1077,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Typing over link text keeps it linked; text typed at a caret placed after a link stays unlinked. Unlinking keeps other styles and formatting, and field-based links stay read-only in the link panel. Links open only after user action and permit http, https, mailto, tel, and ftp targets.',
+      'Typing over link text keeps it linked; text typed at a caret placed after a link stays unlinked. Unlinking keeps other styles and formatting, and field-based links stay read-only in the link panel. Links open only after user action and permit http, https, mailto, tel, and ftp targets. The editor rejects vertical tabs and form feeds.',
   },
   {
     id: 'fields.bookmarks',
@@ -1429,7 +1429,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Automatic zoom fits the page width between 50% and 100%. Hosts can choose fixed zoom, uncapped width fitting, or smaller pages beside the review pane. Navigation and review panels adjust the available page width; the navigation pane covers a page that cannot fit beside it.',
+      'Automatic zoom fits pages between 50% and 100%, preserving document font sizes at each zoom despite browser minimums. Hosts can choose fixed zoom, uncapped width fitting, or smaller pages beside the review pane. Navigation and review panels adjust the available width, and the navigation pane covers pages that cannot fit beside it.',
   },
   {
     id: 'collab.document-refresh',

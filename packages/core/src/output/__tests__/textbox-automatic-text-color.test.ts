@@ -13,7 +13,7 @@ import {
   indexInlineDrawingProjectionsInPart,
   projectDrawing,
 } from '../../store/package/drawing-projection.ts';
-import { paintSemanticLayout } from '../semantic-paint.ts';
+import { paintSemanticLayout, paintSemanticLayoutWithAuthorSlots } from '../semantic-paint.ts';
 
 const NS =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
@@ -44,7 +44,7 @@ function paintedRuns(fill: string, story: string): HTMLElement[] {
   return paintedTextboxRuns(textboxXml(fill, story));
 }
 
-function paintedTextboxRuns(documentXml: string): HTMLElement[] {
+function paintedTextboxRuns(documentXml: string, minimumFontPx = 0): HTMLElement[] {
   const loaded = readOoxmlPart(documentXml, {
     name: '/word/document.xml',
     contentType: 'app/xml',
@@ -73,7 +73,9 @@ function paintedTextboxRuns(documentXml: string): HTMLElement[] {
   });
   const container = document.createElement('div');
   document.body.append(container);
-  paintSemanticLayout(container, layout, { scale: 1 });
+  if (minimumFontPx)
+    paintSemanticLayoutWithAuthorSlots(container, layout, { scale: 1, minimumFontPx });
+  else paintSemanticLayout(container, layout, { scale: 1 });
   const content = container.querySelector<HTMLElement>('.docx-drawing-textbox-content');
   expect(content).not.toBeNull();
   const runs = [...content!.querySelectorAll<HTMLElement>('span')].filter(
@@ -210,6 +212,30 @@ function groupXml(memberFill: string, inDarkCell: boolean): string {
   const ns = `${NS} xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"`;
   return `<w:document ${ns}><w:body>${body}</w:body></w:document>`;
 }
+
+test('a group member paints its own text at page scale inside a scaled line', () => {
+  const xml = groupXml('<a:noFill/>', false)
+    .replace(
+      '<w:r><w:drawing>',
+      '<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>x</w:t></w:r><w:r><w:drawing>'
+    )
+    .replace('<w:t>Answer', '<w:rPr><w:sz w:val="12"/></w:rPr><w:t>Answer');
+  const normal = paintedTextboxRuns(xml)[0]!;
+  const scaled = paintedTextboxRuns(xml, 16)[0]!;
+  const group = (run: HTMLElement) => run.closest<HTMLElement>('.docx-drawing-group-text')!;
+  const host = group(scaled).firstElementChild as HTMLElement;
+  expect(host.style.width).toBe(group(normal).style.width);
+  expect(host.style.transform).toBe('scale(2)');
+  expect(parseFloat(group(scaled).style.width)).toBeCloseTo(
+    2 * parseFloat(group(normal).style.width)
+  );
+  expect(parseFloat(group(scaled).style.left)).toBeCloseTo(
+    2 * parseFloat(group(normal).style.left)
+  );
+  expect(scaled.closest<HTMLElement>('.docx-paragraph-fragment')!.dataset.docxScaled).toBe('3');
+  expect(parseFloat(scaled.style.fontSize)).toBe(3 * parseFloat(normal.style.fontSize));
+  expect(colorOf(scaled)).toBe(colorOf(normal));
+});
 
 test('automatic text in a group member with a dark fill paints white', () => {
   const [run] = paintedTextboxRuns(

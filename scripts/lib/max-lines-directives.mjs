@@ -8,7 +8,7 @@
 const BLOCK_DIRECTIVE = /\/\*\s*(?:eslint|oxlint)-disable(?![-\w])([\s\S]*?)\*\//g;
 const LINE_DIRECTIVE = /\/\/\s*(?:eslint|oxlint)-disable(?![-\w])([^\n]*)/g;
 
-/** `max-lines`, with or without the `eslint/` plugin prefix oxlint also accepts. */
+/** `max-lines`, with or without the `eslint/` plugin prefix Bun also accepts. */
 export function isMaxLinesRule(name) {
   return name === 'max-lines' || name === 'eslint/max-lines';
 }
