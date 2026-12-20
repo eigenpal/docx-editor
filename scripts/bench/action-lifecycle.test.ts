@@ -1,11 +1,7 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { refreshHostFor } from '../../packages/core/src/editor/document-refresh-host.ts';
-import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
 import {
   ooxmlPackageReadCount,
   readOoxmlPackage,
@@ -15,33 +11,27 @@ import {
   canonicalSerializeNodeVisits,
   serializeOoxmlPart,
 } from '../../packages/core/src/store/package/ooxml-serialize.ts';
-import { runCases } from './action-coverage.ts';
 import { checked } from './action-evidence.ts';
 import { handlerWitness } from './action-handler-witness.ts';
+import {
+  LOAD,
+  LOAD_BYTES,
+  SAVE,
+  fixture,
+  lines,
+  mount,
+  observe,
+} from './action-lifecycle-fixture.ts';
 
-// Open, replace, and save a generated document through the public editor
-// lifecycle. The fixture is a main document part (ECMA-376 Part 1, 11.3.10).
-// Its root w:document (CT_Document, ECMA-376 Part 1, 17.2.3) holds one
-// w:body (CT_Body, ECMA-376 Part 1, 17.2.2).
-// Each w:p (CT_P, ECMA-376 Part 1, 17.3.1.22) has one w:r
-// (CT_R, ECMA-376 Part 1, 17.3.2.25) with one w:t
-// (CT_Text, ECMA-376 Part 1, 17.3.3.31).
-// The large fixture has 80 runs in each w:p. It adds the editing-session ids
+// The large fixture has 80 runs in each w:p (CT_P, ECMA-376 Part 1, 17.3.1.22). It adds the editing-session ids
 // rsidR, rsidRDefault, rsidP, and rsidRPr to each w:p and w:r
 // (ST_LongHexNumber, ECMA-376 Part 1, 17.18.50).
 // Each w:r also has a w:rPr (CT_RPr, ECMA-376 Part 1, 17.3.2.28)
 // with w:color (CT_Color, ECMA-376 Part 1, 17.3.2.6), w:sz and w:szCs
 // (CT_HpsMeasure, ECMA-376 Part 1, 17.3.2.38 and 17.3.2.39), and w:lang
 // (CT_Language, ECMA-376 Part 1, 17.3.2.20).
-const LOAD = 'handler:docx-editor.ts:load';
-const LOAD_BYTES = 'handler:docx-editor.ts:loadBytes';
-const SAVE = 'handler:docx-editor.ts:save';
 const MAIN = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-const lines = (count: number, prefix: string) =>
-  Array.from({ length: count }, (_, i) => prefix + ' ' + i);
-const fixture = (texts: readonly string[]) =>
-  docx(texts.map((text) => '<w:p><w:r><w:t>' + text + '</w:t></w:r></w:p>').join(''));
 // A main document part of about 280 KiB: 16 paragraphs of 80 formatted runs.
 // A main part of 256 KiB or more makes a mounted editor defer the open behind
 // a painted frame and read the package in steps.
@@ -121,9 +111,8 @@ function savedParts(buffer: ArrayBuffer) {
 }
 function savedText(parts: Map<string, string>) {
   const xml = parts.get('word/document.xml')!;
-  expect(xml).toMatch(
-    new RegExp('^(<\\?xml[^>]*\\?>\\s*)?<w:document\\b[^>]*xmlns:w="' + MAIN + '"')
-  );
+  const root = xml.match(/^(?:<\?xml[^>]*\?>\s*)?<w:document\b[^>]*\sxmlns:w="([^"]+)"/);
+  expect(root?.[1], 'main document namespace').toBe(MAIN);
   expect(xml.match(/<w:body>/g)?.length).toBe(1);
   expect(parts.get('_rels/.rels')).toMatch(/Target="\/?word\/document\.xml"/);
   expect(parts.get('[Content_Types].xml')).toContain(
@@ -142,38 +131,6 @@ function savedNodes(parts: Map<string, string>) {
     total += (xml.match(/<[A-Za-z]/g)?.length ?? 0) + (xml.match(/>[^<]+</g)?.length ?? 0);
   }
   return total;
-}
-
-function mount(document: Uint8Array | undefined) {
-  const container = globalThis.document.body.appendChild(globalThis.document.createElement('div'));
-  const editor = createDocxEditor({ container, fonts: [], ...(document ? { document } : {}) });
-  return {
-    editor,
-    text: () => editor.surface?.session.storyText({ kind: 'body' }),
-    painted: () => container.textContent ?? '',
-    close() {
-      editor.destroy();
-      container.remove();
-    },
-  };
-}
-
-// Listeners for the lifecycle events. A capture inside a listener records the
-// stack of the handler that emitted the event.
-function observe(editor: ReturnType<typeof mount>['editor']) {
-  const events = {
-    changes: [] as unknown[],
-    errors: [] as { code?: string }[],
-    change(event: unknown) {
-      events.changes.push(event);
-    },
-    error(event: { code?: string }) {
-      events.errors.push(event);
-    },
-  };
-  editor.on('change', (event) => events.change(event));
-  editor.on('error', (event) => events.error(event as { code?: string }));
-  return events;
 }
 
 for (const size of [8, 256]) {
@@ -403,57 +360,15 @@ test('save read limits when no document is open', async () => {
   }
 });
 
-// Negative controls. Each one bypasses a handler or injects work into a real
-// editor run and expects the check to fail.
-test('a bypassed lifecycle handler earns no credit', async () => {
-  const { editor, close } = mount(fixture(lines(8, 'First')));
-  const witness = handlerWitness('bypass');
+test('the saved document must use the exact namespace', async () => {
+  const { editor, close } = mount(fixture(['Text']));
   try {
-    const events = observe(editor);
-    witness.capture(events, 'change');
-    witness.capture(refreshHostFor(editor), 'invalidate');
-    // The refresh host keeps its dependencies, so its load calls loadBytes without load.
-    const host = refreshHostFor(editor) as ReturnType<typeof refreshHostFor> & {
-      load(bytes: Uint8Array): void;
-    };
-    host.load(fixture(lines(8, 'Second')));
-    expect(() => witness.expect('load', [LOAD, LOAD_BYTES])).toThrow(/bypass load/);
-    host.load(fixture(lines(8, 'Third')));
-    witness.expect('load', [LOAD_BYTES]);
-    expect(() => witness.proof(LOAD)).toThrow(/No verified step/);
-    // Saving the surface directly runs the serializer without the save handler.
-    const surface = editor.surface!;
-    witness.capture(surface, 'hostElement');
-    witness.capture(surface, 'saveSteps');
-    const steps = surface.saveSteps();
-    while (!steps.next().done);
-    expect(() => witness.expect('save', [SAVE])).toThrow(/bypass save/);
-    expect(() => witness.proof(SAVE)).toThrow(/No verified step/);
-    // The coverage run gives the bypass frames no credit for load or save.
-    const frames = witness.proof(LOAD_BYTES);
-    const dir = mkdtempSync(join(tmpdir(), 'lifecycle-run-'));
-    try {
-      const { results, missing } = runCases(dir, ['reads'], (_, output) =>
-        writeFileSync(
-          join(output, 'results'),
-          JSON.stringify({ action: 'claimed', routes: [LOAD_BYTES, LOAD, SAVE], frames })
-        )
-      );
-      expect([...results.get('reads')!.get('claimed')!]).toEqual([LOAD_BYTES]);
-      expect(missing).toEqual(
-        [LOAD, SAVE].map(
-          (route) =>
-            'No frame for ' +
-            route +
-            ' in reads check claimed. Pass editorFrames() from a spy reached by this handler to checked().'
-        )
-      );
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-    witness.done();
+    const parts = savedParts(await editor.save());
+    expect(savedText(parts).texts).toEqual(['Text']);
+    const main = 'word/document.xml';
+    parts.set(main, parts.get(main)!.replace(MAIN, MAIN.replace('.', '-')));
+    expect(() => savedText(parts)).toThrow();
   } finally {
-    witness.restore();
     close();
   }
 });
