@@ -11,8 +11,10 @@
 // and the caller settles the layout as before.
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 import { indexPositions } from '../layout/document-order.ts';
+import type { RevisionAuthorFilter, RevisionDisplayMode } from '../layout/revision-projection.ts';
 
 /**
  * w:pPr (CT_PPr, §17.3.1.26) children that change neither the text nor its display order.
@@ -57,34 +59,50 @@ const PLAIN_RUN_PROPERTIES = new Set([
   'shd',
 ]);
 
-/** Styles can hide text or add list markers to every paragraph that uses them. */
-function stylesNeedLayout(node: OoxmlNode): boolean {
-  if (node.kind === 'textValue') return false;
-  switch (node.localName) {
-    case 'vanish':
-    case 'specVanish':
-    case 'webHidden':
-    case 'caps':
-    case 'smallCaps':
-    case 'numPr':
-    case 'del':
-    case 'ins':
-    case 'moveFrom':
-    case 'moveTo':
-      return true;
-    default:
-      return node.children.some(stylesNeedLayout);
-  }
-}
-const stylesChecked = new WeakMap<object, boolean>();
-function plainStyles(styles: OoxmlPart | undefined): boolean {
+/**
+ * w:rPr children that keep each character and its offset as written, for a collapsed caret.
+ * w:caps (§17.3.2.5) and w:smallCaps (§17.3.2.33) change the display only, not the characters.
+ * A range over them still lays out the rest of the body, as `pendingRangeTexts` requires.
+ */
+const CARET_RUN_PROPERTIES = new Set([...PLAIN_RUN_PROPERTIES, 'caps', 'smallCaps']);
+
+type TextUse = 'range' | 'caret';
+const runProperties = { range: PLAIN_RUN_PROPERTIES, caret: CARET_RUN_PROPERTIES };
+
+// A w:styles part (CT_Styles, ECMA-376 Part 1 §17.7.4.18) can hide text or add list
+// markers. Read it once for both uses. Capitals can change range text alone.
+const stylesChecked = new WeakMap<object, Record<TextUse, boolean>>();
+function plainStyles(styles: OoxmlPart | undefined, use: TextUse): boolean {
   if (!styles) return true;
-  let known = stylesChecked.get(styles.root);
-  if (known === undefined) {
-    known = !stylesNeedLayout(styles.root);
-    stylesChecked.set(styles.root, known);
+  const known = stylesChecked.get(styles.root);
+  if (known) return known[use];
+  const plain = { range: true, caret: true };
+  function inspect(node: OoxmlNode): void {
+    if (node.kind === 'textValue') return;
+    switch (node.localName) {
+      case 'caps':
+      case 'smallCaps':
+        plain.range = false;
+        break;
+      case 'vanish':
+      case 'specVanish':
+      case 'webHidden':
+      case 'numPr':
+      case 'del':
+      case 'ins':
+      case 'moveFrom':
+      case 'moveTo':
+        plain.caret = plain.range = false;
+        return;
+    }
+    for (const child of node.children) {
+      inspect(child);
+      if (!plain.caret) return;
+    }
   }
-  return known;
+  inspect(styles.root);
+  stylesChecked.set(styles.root, plain);
+  return plain[use];
 }
 
 function plainProperties(node: OoxmlNode, allowed: ReadonlySet<string>): boolean {
@@ -97,22 +115,30 @@ function plainProperties(node: OoxmlNode, allowed: ReadonlySet<string>): boolean
  * w:t (CT_Text, §17.3.3.31) and w:tab (§17.3.3.32), with w:bookmarkStart (§17.13.6.2),
  * w:bookmarkEnd (§17.13.6.1) and w:proofErr (CT_ProofErr, §17.13.8.1) between them.
  */
-function plainParagraph(node: OoxmlNode): boolean {
+function plainParagraph(node: OoxmlNode, use: TextUse, deletions?: OoxmlNode[]): boolean {
   if (node.kind !== 'paragraph') return false;
   for (const child of node.children) {
     switch (child.kind) {
       case 'paragraphProperties':
         for (const property of child.children) {
           if (property.kind === 'runProperties') {
-            if (!plainProperties(property, PLAIN_RUN_PROPERTIES)) return false;
+            if (!plainProperties(property, runProperties[use])) return false;
           } else if (!PLAIN_PARAGRAPH_PROPERTIES.has(property.localName)) return false;
         }
         break;
       case 'run':
-        for (const item of child.children) {
-          if (item.kind === 'runProperties') {
-            if (!plainProperties(item, PLAIN_RUN_PROPERTIES)) return false;
-          } else if (item.kind !== 'text' && item.kind !== 'tab') return false;
+        if (!plainRun(child, use, 'text')) return false;
+        break;
+      // w:ins (CT_RunTrackChange, §17.13.5.18) holds w:r with w:t; w:del (§17.13.5.14) holds
+      // w:r with w:delText (CT_Text, §17.3.3.7). Only a caller whose view shows every
+      // revision supplies a list for deletions at their model offsets.
+      case 'revisionInsert':
+      case 'revisionDelete':
+        if (!deletions) return false;
+        if (child.kind === 'revisionDelete') deletions.push(child);
+        for (const run of child.children) {
+          const text = child.kind === 'revisionInsert' ? 'text' : 'deletedText';
+          if (run.kind !== 'run' || !plainRun(run, use, text)) return false;
         }
         break;
       case 'bookmarkStart':
@@ -123,6 +149,38 @@ function plainParagraph(node: OoxmlNode): boolean {
     }
   }
   return true;
+}
+
+function plainRun(run: OoxmlNode, use: TextUse, text: string): boolean {
+  if (run.kind === 'textValue') return false;
+  for (const item of run.children) {
+    if (item.kind === 'runProperties') {
+      if (!plainProperties(item, runProperties[use])) return false;
+    } else if (item.kind === 'hardBreak' && use === 'caret') {
+      // A w:br (CT_Br, ECMA-376 Part 1 §17.3.3.1) takes one caret offset, including a
+      // leading column or page break. A range still needs its placement in the layout.
+      continue;
+    } else if (item.kind !== text && item.kind !== 'tab') return false;
+  }
+  return true;
+}
+
+/**
+ * The view paints every w:ins (§17.13.5.18) and w:del (§17.13.5.14) character at its model
+ * offset. Only All Markup does, and only when no reviewer filter resolves a revision and no
+ * deletion mark hides its text or paints a "^" or "#" in its place.
+ */
+export function revisionTextKept(
+  mode: RevisionDisplayMode,
+  filter: RevisionAuthorFilter | undefined
+): boolean {
+  if (mode !== 'all-markup') return false;
+  if (!filter) return true;
+  if (filter.hiddenAuthors.size > 0 || filter.includes || filter.includesNode) return false;
+  if (filter.excludedNodeMode || filter.resolvedMarkup || (filter.unlisted?.sites.size ?? 0) > 0)
+    return false;
+  const mark = filter.revisionMarkup?.deletions.mark;
+  return mark !== 'hidden' && mark !== 'caret' && mark !== 'pound';
 }
 
 export interface PendingRangeInput {
@@ -143,7 +201,7 @@ export interface PendingRangeInput {
  */
 export function pendingRangeTexts(input: PendingRangeInput): ReadonlyMap<string, string> | null {
   const { part, storeOrder, layoutOrder } = input;
-  if (!plainStyles(input.styles) || layoutOrder.length > storeOrder.length) return null;
+  if (!plainStyles(input.styles, 'range') || layoutOrder.length > storeOrder.length) return null;
   // The prefix must be the store's own order, or store positions say nothing about layout ones.
   for (let index = 0; index < layoutOrder.length; index += 1) {
     if (layoutOrder[index] !== storeOrder[index]) return null;
@@ -159,7 +217,11 @@ export function pendingRangeTexts(input: PendingRangeInput): ReadonlyMap<string,
   for (let index = Math.max(Math.min(a, b), held, 0); index <= last; index += 1) {
     const id = storeOrder[index]!;
     const paragraph = findNode(part, id);
-    if (!paragraph || !plainParagraph(paragraph) || parentNodeOf(part, id)?.kind !== 'body') {
+    if (
+      !paragraph ||
+      !plainParagraph(paragraph, 'range') ||
+      parentNodeOf(part, id)?.kind !== 'body'
+    ) {
       return null;
     }
     if (paragraph.kind !== 'paragraph') return null;
@@ -167,3 +229,58 @@ export function pendingRangeTexts(input: PendingRangeInput): ReadonlyMap<string,
   }
   return texts;
 }
+
+/**
+ * The model text of one body w:p for a collapsed caret, or null when it needs the layout.
+ *
+ * A caret that automation puts past the opening prefix has no layout text. Backspace, Delete
+ * and typing at it address model offsets, so plain text with w:caps or w:smallCaps is enough.
+ * Undefined means that the body part does not hold the paragraph: another story owns it.
+ *
+ * `allMarkup` says that the view shows every revision with no author filter. Then w:ins
+ * (§17.13.5.18) and w:del (§17.13.5.14) of plain runs keep their model text, as Suggesting
+ * mode writes them at the first keystroke. Any other view hides some text, so it needs layout.
+ */
+export function pendingCaretText(
+  part: OoxmlPart,
+  styles: OoxmlPart | undefined,
+  paragraphId: string,
+  allMarkup = false
+): PendingCaretText | null | undefined {
+  const paragraph = findNode(part, paragraphId);
+  if (!paragraph) return undefined;
+  if (paragraph.kind !== 'paragraph' || !plainStyles(styles, 'caret')) return null;
+  if (parentNodeOf(part, paragraphId)?.kind !== 'body') return null;
+  const deletions: OoxmlNode[] | undefined = allMarkup ? [] : undefined;
+  if (!plainParagraph(paragraph, 'caret', deletions)) return null;
+  if (!deletions?.length) return { text: paragraphModelTextOf(paragraph), deleted: NO_RANGES };
+
+  // Read the same offsets as the edit plan. The index supplies both the w:del
+  // (CT_RunTrackChange, §17.13.5.14) spans and the segments for paragraphModelTextOf.
+  const index = paragraphOffsetIndex(paragraph);
+  const deleted: { start: number; end: number }[] = [];
+  for (const node of deletions) {
+    const span = index.spanOf(node);
+    if (!span) return null;
+    if (span.start === span.end) continue;
+    const previous = deleted.at(-1);
+    if (previous && span.start === previous.end) previous.end = span.end;
+    else deleted.push({ start: span.start, end: span.end });
+  }
+  const text = paragraphModelTextOf(paragraph);
+  return index.length === text.length ? { text, deleted } : null;
+}
+
+/** A plain w:p's model text, and the model ranges of its w:del (§17.13.5.14) text. */
+export interface PendingCaretText {
+  readonly text: string;
+  /** Sorted, with touching ranges merged, as the layout reports them. */
+  readonly deleted: readonly { readonly start: number; readonly end: number }[];
+}
+
+/** Whether `offset` lies strictly inside deleted text, where an insert moves past it. */
+export function insideDeletion(caret: PendingCaretText, offset: number): boolean {
+  return caret.deleted.some((range) => offset > range.start && offset < range.end);
+}
+
+const NO_RANGES: PendingCaretText['deleted'] = Object.freeze([]);

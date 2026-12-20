@@ -172,6 +172,14 @@ export const reads = {
     work: 'Order entries read after indexing, selected paragraph texts, and reuse within the command',
     test: 'editor/__tests__/progressive-range-reads.test.ts',
   },
+  'editor.openingCaret': {
+    question: 'Which character can the editor delete before the caret page appears?',
+    owner: 'editor/surface-pending-range.ts#pendingCaretText',
+    inputs: 'Body root, package revision, paragraph ID, and revision visibility',
+    lifetime: 'Up to 64 paragraphs per body selection while the inputs stay unchanged',
+    work: 'Run checks with indexed offsets, shared style checks, and repeated paragraph reads',
+    test: 'editor/__tests__/progressive-caret-reads.test.ts',
+  },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',
     owner: 'editor/docx-editor-images.ts#insertImageDryRunRefusal',

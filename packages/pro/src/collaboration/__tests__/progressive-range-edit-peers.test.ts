@@ -13,6 +13,7 @@ import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { documentOrder } from '../../../../core/src/layout/document-order.ts';
 import { progressiveOpenPending } from '../../../../core/src/editor/surface-progressive-open.ts';
 import { collaborationModule } from '../collaboration-module.ts';
+import { reviewModule } from '../../review/review-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 
@@ -66,7 +67,8 @@ async function until(check: () => boolean, timeoutMs = 60_000): Promise<void> {
   }
 }
 
-async function openPair() {
+/** With `review`, the editors keep the All Markup view, which shows every revision. */
+async function openPair(review = false) {
   const started = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
   const peers = await harness.pair(
@@ -80,7 +82,11 @@ async function openPair() {
     const editor: Editor = createDocxEditor({
       container: document.createElement('div'),
       document: peer.room.document,
-      modules: [collaborationModule({ session: peer.room.session })],
+      author: hold ? 'Alice' : 'Bob',
+      modules: [
+        ...(review ? [reviewModule()] : []),
+        collaborationModule({ session: peer.room.session }),
+      ],
       ...(hold
         ? {
             fonts: async (request: { readonly families: readonly string[] }) => {
@@ -177,3 +183,93 @@ for (const edit of ['type', 'backspace'] as const) {
     converged();
   }, 60_000);
 }
+
+// A collapsed caret in a plain w:p past Alice's prefix edits its model text without laying out
+// the rest of the body, while Bob types at the start of the same w:p.
+const CARET_EDITS = {
+  type: `ParXagraph ${FROM}`,
+  backspace: `Paagraph ${FROM}`,
+  delete: `Pargraph ${FROM}`,
+} as const;
+for (const [edit, expected] of Object.entries(CARET_EDITS)) {
+  test(`a caret ${edit} past the opening prefix converges with a peer edit in its paragraph`, async () => {
+    const { alice, bob, converged, release, peers } = await openPair();
+    try {
+      const surface = alice.surface!;
+      const id = surface.session.paragraphIds()[FROM]!;
+      expect(new Set(documentOrder(surface.layout())).has(id)).toBe(false);
+      peers.pause();
+      surface.setSelection({
+        anchor: { paragraphId: id, offset: 3 },
+        head: { paragraphId: id, offset: 3 },
+      });
+      if (edit === 'type') surface.type('X');
+      else if (edit === 'backspace') surface.deleteBackward();
+      else surface.deleteForward();
+      expect(progressiveOpenPending(surface)).toBe(true);
+      expect(surface.session.bodyText().split('\n')[FROM]).toBe(`${expected}${SENTENCES}`);
+      bob.surface!.setSelection({
+        anchor: { paragraphId: id, offset: 0 },
+        head: { paragraphId: id, offset: 0 },
+      });
+      bob.surface!.type('Bob ');
+      peers.resume();
+      converged();
+      expect(surface.session.bodyText().split('\n')[FROM]).toBe(`Bob ${expected}${SENTENCES}`);
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      converged();
+      expect(surface.session.bodyText().split('\n')[FROM]).toBe(
+        `Bob Paragraph ${FROM}${SENTENCES}`
+      );
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      converged();
+    } finally {
+      release();
+    }
+  }, 60_000);
+}
+
+// Suggesting keystrokes at a caret past Alice's prefix: the first one writes w:ins or w:del
+// (§17.13.5.18, §17.13.5.14), and the later ones read that tracked text from the model without
+// laying out the rest of the body, while Bob types at the start of the same w:p.
+test('repeated Suggesting keystrokes past the opening prefix converge with a peer edit', async () => {
+  const { alice, bob, converged, release, peers } = await openPair(true);
+  try {
+    const surface = alice.surface!;
+    surface.setEditingMode('suggest');
+    const id = surface.session.paragraphIds()[FROM]!;
+    expect(new Set(documentOrder(surface.layout())).has(id)).toBe(false);
+    peers.pause();
+    const caret = { paragraphId: id, offset: 9 };
+    surface.setSelection({ anchor: caret, head: caret });
+    surface.type('X');
+    surface.type('Y');
+    surface.deleteBackward();
+    surface.deleteBackward();
+    surface.deleteBackward();
+    surface.deleteForward();
+    surface.type('Z');
+    surface.flushPendingInput();
+    expect(progressiveOpenPending(surface)).toBe(true);
+    const row = () => surface.session.bodyText().split('\n')[FROM]!;
+    // X and Y were Alice's own insertions, so Backspace removes them. The struck "ph" and " "
+    // stay in the model text, and Z goes past the deletion.
+    expect(row()).toBe(`ParagraphZ ${FROM}${SENTENCES}`);
+    bob.surface!.setSelection({
+      anchor: { paragraphId: id, offset: 0 },
+      head: { paragraphId: id, offset: 0 },
+    });
+    bob.surface!.type('Bob ');
+    peers.resume();
+    converged();
+    expect(row()).toBe(`Bob ParagraphZ ${FROM}${SENTENCES}`);
+    for (let step = 0; step < 6; step += 1) alice.exec({ type: 'undo' });
+    converged();
+    expect(row()).toBe(`Bob Paragraph ${FROM}${SENTENCES}`);
+    for (let step = 0; step < 6; step += 1) alice.exec({ type: 'redo' });
+    converged();
+    expect(row()).toBe(`Bob ParagraphZ ${FROM}${SENTENCES}`);
+  } finally {
+    release();
+  }
+}, 60_000);
