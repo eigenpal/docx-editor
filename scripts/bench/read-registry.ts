@@ -67,6 +67,14 @@ export const reads = {
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
   },
+  'layout.fieldInstructions': {
+    question: 'Which paragraphs fall inside complex field instructions?',
+    owner: 'layout/field-instruction-paragraphs.ts#scanFieldInstructionParagraphs',
+    inputs: 'Story blocks and their field markers and text',
+    lifetime: 'One scan. Each immutable paragraph keeps its marker sequence.',
+    work: 'Two block visits per paragraph and one insertion per result and paragraph',
+    test: 'layout/__tests__/field-instruction-scan-cost.test.ts',
+  },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
