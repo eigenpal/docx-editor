@@ -25,6 +25,7 @@ import {
   rememberPaintedTable,
   previousTableElement,
   type MovedTableRows,
+  type PageMovedRows,
   type TableRepaint,
 } from './semantic-paint-table-retention.ts';
 import type { TableRowFragmentRecord } from '../layout/semantic-records.ts';
@@ -1565,10 +1566,9 @@ function paintTableFragment(
   fragment: TableFragmentRecord,
   ctx: DrawingPaintHostContext,
   previous?: HTMLElement,
-  movedRows?: MovedTableRows,
+  moved?: PageMovedRows,
   origin?: { readonly x: number; readonly y: number }
 ): HTMLElement {
-  const moved = movedRows?.page(ctx.tabLeaderOriginXPt ?? 0);
   // Rows, cells and cell paragraphs whose paint inputs are unchanged, or moved only, are kept.
   // Gap bands are cut around every cell of the fragment; a band that paints the same is kept.
   const repaint: TableRepaint = {
@@ -1662,18 +1662,14 @@ function paintPage(
 ): HTMLElement {
   const element = pageFrame(document, page, baseOptions, materialize);
   if (!materialize) return element;
-  // Every drawing painted below carries this page's instance key, so a repaint of the
-  // page reuses its own already-decoded <img> elements (no per-keystroke flash) without
-  // ever stealing a repeated header image from a sibling page.
+  // The page key lets a repaint reuse decoded images without moving a repeated header image.
   const options = {
     ...baseOptions,
     paintInstance: `p${page.index}`,
     tabLeaderOriginXPt: page.contentBox.x - page.box.x,
   };
-  // Body anchored records are per-page CONTENT-relative (a page-frame drawing at offset 0
-  // publishes paintBounds x/y = -margin). The layer lives on the page element, so the
-  // origin is the negated content inset — never page.box, which is absolute and would
-  // both drop the margins and displace every page after the first.
+  // Anchor bounds start at the page content. The layer starts at the page itself.
+  // Use only the inset here, since page.box includes the page's document position.
   const bodyAnchorOrigin = Object.freeze({
     x: -(page.contentBox.x - page.box.x),
     y: -(page.contentBox.y - page.box.y),
@@ -1726,7 +1722,13 @@ function paintPage(
     const block =
       incoming?.get(fragment) ??
       (fragment.kind === 'table'
-        ? paintTableFragment(document, fragment, options, undefined, movedRows)
+        ? paintTableFragment(
+            document,
+            fragment,
+            options,
+            undefined,
+            movedRows?.page(options.tabLeaderOriginXPt)
+          )
         : paintFragment(document, fragment, options));
     blocks?.set(fragment, block);
     content.append(block);
@@ -1875,7 +1877,7 @@ function adoptPageBlocks(
             fragment,
             blockOptions,
             previousTableElement(previousBlocks, fragment),
-            moved
+            moved?.page(blockOptions.tabLeaderOriginXPt)
           )
         : paintFragment(document, fragment, blockOptions));
     blocks.set(fragment, element);
