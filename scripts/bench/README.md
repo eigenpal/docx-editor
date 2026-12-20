@@ -65,6 +65,10 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 4. For each changed input handler, update [action-handlers.json](./action-handlers.json) and its case in [action-cases.json](./action-cases.json). For unchanged routes, add the reported file key and reason to `reviews`.
 5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name.
 
+The [keyboard checks](./action-keyboard-input.test.ts) send Left, Shift+Right, text input, and both Ctrl+Shift direction shortcuts to the painted pages. They check the selection, text, paragraph direction, Undo, and Redo. Viewing must preserve the document. Each handler needs a separate capture, including the key listener and the callback that it calls.
+
+Run `bun test ./scripts/bench/action-keyboard-input.test.ts` to check two and eight pages. A failure shows the action, the page or paragraph limit, and the lines that read it. Check the Ctrl+Shift advisory for repeated searches through the paragraph IDs.
+
 The [pointer checks](./action-pointer.test.ts) press, drag, cancel, and extend a selection in editing and viewing modes. They verify that pointer release and cancellation end capture. The [composition checks](./action-composition.test.ts) cover queued typing, input method text, cancellation, paragraph joins, and viewing mode. They also check that Ctrl+Enter waits for the composition to finish before inserting a page break.
 
 The [lifecycle checks](./action-lifecycle.test.ts) replace an edited document and check the new text on the page. A load reads the package once. The counter includes `readOoxmlPackage` and the start of each stepped package read. It excludes other ZIP and XML operations. A main document part of at least 256 KiB defers opening until after a painted frame. The checks cover a save during that delay and a save after opening. Run `bun test ./scripts/bench/action-lifecycle-witness.test.ts` to check that bypassed handlers get no credit.

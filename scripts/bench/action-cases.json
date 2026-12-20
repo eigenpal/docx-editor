@@ -159,6 +159,46 @@
       ],
       "checks": ["toc-ctrlKey", "toc-metaKey"]
     },
+    "keyboardKeydown": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
+      "expected": "The key listener receives Left and Shift+Right on the last page.",
+      "limits": "Left reads the target at most 19 times. Shift+Right reads each other page at most once.",
+      "routes": ["handler:paginated-surface.ts:onKeyDown"],
+      "checks": ["keyboard-keydown-2", "keyboard-keydown-8", "keyboard-keydown-view"]
+    },
+    "keyboardDispatch": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
+      "expected": "Left moves the caret only in Editing. Shift+Right selects one character in both modes.",
+      "limits": "Skip both paragraph orders. Never read a different page on Left.",
+      "routes": ["handler:paginated-surface.ts:dispatchKeyDown"],
+      "checks": ["keyboard-dispatch-2", "keyboard-dispatch-8", "keyboard-dispatch-view"]
+    },
+    "keyboardArrow": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
+      "expected": "The arrow keys preserve the document. Viewing leaves Left to the browser.",
+      "limits": "Read the target at most 19 times per key. Read each other page at most once.",
+      "routes": ["handler:surface-input.ts:createKeyDownHandler"],
+      "checks": ["keyboard-arrow-2", "keyboard-arrow-8", "keyboard-arrow-view"]
+    },
+    "keyboardBeforeinput": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
+      "expected": "Typing replaces the selected character in Editing. Viewing preserves the text and selection.",
+      "limits": "Read at most one displayed paragraph ID. Read the target page at most 24 times and each other page at most 13 times.",
+      "routes": ["handler:paginated-surface.ts:onBeforeInput"],
+      "checks": ["keyboard-beforeinput-2", "keyboard-beforeinput-8", "keyboard-beforeinput-view"]
+    },
+    "keyboardDirection": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
+      "expected": "Ctrl with right and left Shift changes paragraph direction only in Editing. Undo and Redo restore text and direction.",
+      "limits": "Read the target at most 24 times and each other page at most 14 times. Bound the total page and paragraph reads.",
+      "routes": ["handler:surface-direction-chord.ts:createDirectionChordHandler"],
+      "checks": ["keyboard-direction-2", "keyboard-direction-8", "keyboard-direction-view"]
+    },
     "pointerDown": {
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
