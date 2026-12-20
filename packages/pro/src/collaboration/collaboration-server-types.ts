@@ -289,8 +289,10 @@ export interface CollaborationServerOptions {
    * `invalid-saved-room`.
    *
    * While Yjs waits for missing updates, the server checks the applied package and
-   * keeps the previous export. This can last indefinitely. The first store after
-   * recovery checks and exports the complete room even inside the interval.
+   * keeps the previous export. This can last indefinitely. During the interval,
+   * a paragraph split or a header edit can require a full read on the next store.
+   * The first store after recovery checks and exports the complete room even
+   * inside the interval.
    */
   readonly exportIntervalMs?: number;
   /**
