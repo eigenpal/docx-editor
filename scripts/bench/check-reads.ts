@@ -88,9 +88,16 @@ function residentMemory(pid: number) {
   }
 }
 
-export function defaultJobs(files: number) {
-  const memory = Math.max(1, Math.floor((availableMemory() - RESERVE_BYTES) / PROCESS_BYTES));
-  return Math.max(1, Math.min(files, Math.floor(availableParallelism() / 2), memory, 6));
+export function defaultJobs(
+  files: number,
+  grouped = false,
+  cpus = availableParallelism(),
+  budget = availableMemory() - RESERVE_BYTES
+) {
+  // The script checks can run alongside both adapters on four CPUs.
+  // Leave one CPU free, and still gate each launch on available memory.
+  const workers = grouped && (cpus === 3 || cpus === 4) ? cpus - 1 : Math.floor(cpus / 2);
+  return Math.max(1, Math.min(files, workers, Math.floor(budget / PROCESS_BYTES), 6));
 }
 
 /**
@@ -429,7 +436,7 @@ async function main() {
     root,
     files,
     batches,
-    jobs: jobs || defaultJobs(files.length),
+    jobs: jobs || defaultJobs(files.length, batches.size > 0),
     launch: launcher(passthrough, scratch, live, batches),
     narrowed,
     canStart: memoryGate(live),
