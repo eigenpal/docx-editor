@@ -227,8 +227,9 @@ export function selectedTextIn(
     );
   }
   const effectiveOrder = order ?? documentOrder(layout);
-  const firstIndex = effectiveOrder.indexOf(from.paragraphId);
-  const lastIndex = effectiveOrder.indexOf(to.paragraphId);
+  // Copy shares the w:p positions (CT_P, ECMA-376 Part 1 §17.3.1.22) with the rich fragment.
+  const firstIndex = paragraphIndexIn(effectiveOrder, from.paragraphId);
+  const lastIndex = paragraphIndexIn(effectiveOrder, to.paragraphId);
   if (firstIndex === -1 || lastIndex === -1) return '';
   const ids = effectiveOrder.slice(firstIndex, lastIndex + 1);
   let text = spell(
@@ -331,8 +332,8 @@ export function fragmentCoverageOf(
   const across = from.paragraphId !== to.paragraphId;
   if (from.paragraphId === to.paragraphId && from.offset === to.offset) return null;
   const effectiveOrder = order ?? documentOrder(layout);
-  const firstIndex = effectiveOrder.indexOf(from.paragraphId);
-  const lastIndex = effectiveOrder.indexOf(to.paragraphId);
+  const firstIndex = paragraphIndexIn(effectiveOrder, from.paragraphId);
+  const lastIndex = paragraphIndexIn(effectiveOrder, to.paragraphId);
   if (firstIndex === -1 || lastIndex === -1 || firstIndex > lastIndex) return null;
 
   const paragraphIds = effectiveOrder.slice(firstIndex, lastIndex + 1);
