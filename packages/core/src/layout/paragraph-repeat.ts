@@ -1,5 +1,4 @@
 import { contentsLink } from './paragraph-repeat-link.ts';
-import { fnv1a32 } from '../store/package/para-id.ts';
 import { sameOrderedChildren } from '../store/package/same-ordered-children.ts';
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import type { ParagraphKeyMemoEntry, ParagraphLayoutCache } from './layout-cache.ts';
@@ -17,7 +16,16 @@ type Variant = (node: OoxmlNode, key: string) => ParagraphKeyMemoEntry | undefin
 type Candidate = { paragraph: WeakRef<OoxmlElement>; key: string };
 const indexes = new WeakMap<object, { variant: Variant; candidates: Map<string, Candidate> }>();
 const MAX_CANDIDATES = 2048;
-const MAX_TEXT = 512;
+// Text bounds that only limit the hash scan before an exact comparison.
+// No string is built or kept, so a longer bound adds no retained memory.
+// Table AutoFit reuse keeps its own short bound.
+const MAX_PLAIN_TEXT = 512;
+// A body clause often has 1,000 to 2,000 characters. A miss hashes at most
+// this many UTF-16 units, much less work than one line break of the same text.
+const MAX_BREAK_TEXT = 4096;
+const FNV_OFFSET = 0x811c9dc5;
+// Outside UTF-16, so a boundary never hashes like a character.
+const RUN_BOUNDARY = 0x10000;
 
 export function enableRepeatedParagraphs(cache: object, variant: Variant): void {
   indexes.set(cache, { variant, candidates: new Map() });
@@ -47,32 +55,47 @@ function isBookmark(node: OoxmlNode): boolean {
   );
 }
 
-// Empty w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) or short plain runs
+// Empty w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) or up to 16 plain runs
 // (w:r, CT_R, §17.3.2.25) with one w:t each (CT_Text, §17.3.3.31).
-// The text finds a candidate only. sameOrderedChildren also compares
+// The text hash finds a candidate only. sameOrderedChildren also compares
 // every run boundary and property before we copy a break.
-function simpleText(paragraph: OoxmlElement, allowPageBreak = false): string | undefined {
+// For one run the hash equals fnv1a32 of its text. Each later run also mixes
+// in a boundary, so the same text with other run boundaries gets its own
+// candidate and cannot replace a reusable one.
+type PlainLabel = { hash: number; pageBreak: boolean };
+function plainLabel(
+  paragraph: OoxmlElement,
+  maxText: number,
+  allowPageBreak = false
+): PlainLabel | undefined {
   const children = paragraph.children;
   const start = children[0]?.kind === 'paragraphProperties' ? 1 : 0;
   if (children.length - start > 16) return;
-  let label = '';
+  let hash = FNV_OFFSET;
+  let length = 0;
+  let pageBreak = false;
   for (let i = start; i < children.length; i++) {
     const run = children[i]!;
     if (run.kind !== 'run') return;
     const index = run.children[0]?.kind === 'runProperties' ? 1 : 0;
     const text = run.children[index];
     if (run.children.length !== index + 1 || !text) return;
+    if (i > start) hash = Math.imul(hash ^ RUN_BOUNDARY, 0x01000193);
     if (allowPageBreak && isPageBreakNode(text)) {
-      if (label.length >= MAX_TEXT) return;
-      label += PAGE_BREAK_CHAR;
+      if (length >= maxText) return;
+      length += 1;
+      pageBreak = true;
+      hash = Math.imul(hash ^ PAGE_BREAK_CHAR.charCodeAt(0), 0x01000193);
       continue;
     }
     if (text.kind !== 'text' || text.children.length !== 1) return;
     const value = text.children[0]!.value;
-    if (value.length + label.length > MAX_TEXT) return;
-    label += value;
+    // Check the bound before the scan, so a long w:t costs nothing.
+    if (value.length + length > maxText) return;
+    length += value.length;
+    for (let c = 0; c < value.length; c++) hash = Math.imul(hash ^ value.charCodeAt(c), 0x01000193);
   }
-  return label;
+  return { hash: hash >>> 0, pageBreak };
 }
 
 // A short w:t (CT_Text, §17.3.3.31) after a split can be a slice
@@ -93,11 +116,11 @@ export function matchingPlainParagraph(
   )
     return;
   const content = breakContent(paragraph);
-  const text = simpleText(content);
-  if (text === undefined || !ordinaryTableParagraph(content)) return;
+  const label = plainLabel(content, MAX_PLAIN_TEXT);
+  if (label === undefined || !ordinaryTableParagraph(content)) return;
   let candidates = plainParagraphs.get(owner);
   if (!candidates) plainParagraphs.set(owner, (candidates = new Map()));
-  const hash = fnv1a32(text);
+  const hash = label.hash;
   const other = candidates.get(hash)?.deref();
   if (other && sameOrderedChildren(breakContent(other), content)) return other;
   if (candidates.size >= MAX_CANDIDATES) candidates.clear();
@@ -133,8 +156,8 @@ export function repeatedParagraphLines(
   const toc =
     content.children[1]?.kind === 'hyperlink' ? contentsLink(content, request) : undefined;
   if (!toc && flow.tocLinkStyleRanges?.length) return;
-  const text = toc ? toc.tag : simpleText(content, true);
-  if (text === undefined || (!toc && !ordinaryBreakParagraph(content))) return;
+  const plain = toc ? undefined : plainLabel(content, MAX_BREAK_TEXT, true);
+  if (!toc && (plain === undefined || !ordinaryBreakParagraph(content))) return;
   const v = index.variant(paragraph, key);
   if (!v) return;
   // Include exact dimensions in addition to the cache's rounded width. Only an
@@ -152,12 +175,12 @@ export function repeatedParagraphLines(
       : '';
   // A page w:br (CT_Br, §17.3.3.1) can behave differently in a cell,
   // or keep the paragraph mark on the following page.
-  const pageBreak = text.includes(PAGE_BREAK_CHAR)
+  const pageBreak = plain?.pageBreak
     ? `${flow.pageBreakMarkOnNextPage}:${flow.pageBreaksIgnored}:${flow.cellAnchorScope?.inTableCell}`
     : '';
   // Keep the contents entry's placement inputs exact. For plain text
   // a hash collision only costs a failed sameOrderedChildren comparison.
-  const label = toc?.tag ?? fnv1a32(text);
+  const label = toc?.tag ?? plain!.hash;
   const tag = `${v.producerIdentity}:${v.drawingIdentity}:${projection}:${v.exclusionIdentity}:${v.propertiesToken}:${request.available}:${request.indentLeft}:${flow.firstLineOffset ?? 0}:${marker}:${pageBreak}:${label}`;
   const previous = index.candidates.get(tag);
   const other = previous?.paragraph.deref();

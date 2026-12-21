@@ -10,9 +10,10 @@ import {
   findNode,
   nodeIndexTestRecorder,
 } from '../../packages/core/src/store/package/ooxml-edit.ts';
-import { checkPictureRange } from './action-picture-range.ts';
 import { reads } from './read-registry.ts';
+import { checkSelectionFields } from './action-selection-fields.ts';
 import { fixture as freshPart } from './read-scenarios.ts';
+import { checkPictureRange } from './action-picture-range.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
 // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
@@ -278,3 +279,9 @@ for (const size of [40, 1024]) {
 test('picture replacement after opening 4250 formatted and bookmarked paragraphs', () => {
   checkPictureRange(4250, true, true);
 }, 60_000);
+
+for (const size of [8, 1024]) {
+  test('field selection read limits with ' + size + ' paragraphs', () =>
+    checkSelectionFields(size)
+  );
+}

@@ -21,6 +21,8 @@ export const selectDocumentAbsent = (snapshot: EditorSnapshot) =>
   snapshot.isLoading || snapshot.parseError !== null || snapshot.pageSetup == null;
 /** The `opening` review pane setting. */
 export const selectPaneOpening = (snapshot: EditorSnapshot) => snapshot.reviewPane.opening;
+/** Whether a large open waits for its mount. Later pages lay out after the mount. */
+export const selectOpening = (snapshot: EditorSnapshot) => snapshot.isOpening ?? false;
 /** The `revisionsIn` review pane setting. */
 export const selectRevisionsIn = (snapshot: EditorSnapshot) => snapshot.reviewPane.revisionsIn;
 /** The `commentMarkers` review pane setting. */

@@ -8,6 +8,7 @@ import {
   type TableBorderSide,
   type ResolvedTableBorderEdge,
   type ResolvedCellBorders,
+  type BorderGridCell,
 } from './table-borders.ts';
 import { borderContentInset, ownTopBandWidthPt } from './table-cell-geometry.ts';
 import type { SemanticTableRow, SemanticTableCell } from './semantic-table.ts';
@@ -158,11 +159,15 @@ export function withTableContentBorders(
 ): readonly SemanticTableRow[] {
   if (!collapsed) return separatedContentBorders(rows, table, columns);
   const merged = resolveVMergeSpans(rows);
+  // The border grid reads only these fields. A copy of every cell would cost a long table more.
   const grid = rows.map((row) =>
-    row.cells.map((cell) => ({
-      ...cell,
-      mergeRowSpan: merged.get(cell.id) ?? 1,
-    }))
+    row.cells.map((cell): BorderGridCell => {
+      const mergeRowSpan = merged.get(cell.id) ?? 1;
+      const { gridColumn, gridSpan, vMergeContinue, borders, rowTableBorders } = cell;
+      return rowTableBorders
+        ? { gridColumn, gridSpan, vMergeContinue, borders, mergeRowSpan, rowTableBorders }
+        : { gridColumn, gridSpan, vMergeContinue, borders, mergeRowSpan };
+    })
   );
   const ownership = buildColumnOwnershipIndexes(grid, columns);
   const resolved = resolveTableCellBorderGrid(grid, table, columns);
@@ -186,10 +191,10 @@ export function withTableContentBorders(
     }
   }
   const boxes = new Map<string, CellBorderBox>();
+  const empty = (edge: TableBorderSide): TableBorderSide =>
+    edge.state === 'none' ? edge : { state: 'omitted' };
   for (const row of rows)
     for (const cell of row.cells) {
-      const empty = (edge: TableBorderSide): TableBorderSide =>
-        edge.state === 'none' ? edge : { state: 'omitted' };
       boxes.set(cell.id, {
         top: empty(cell.borders.top),
         bottom: empty(cell.borders.bottom),
