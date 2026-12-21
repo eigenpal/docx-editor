@@ -12,7 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // A SYMBOL field (§17.16.5.61) in w:fldSimple (CT_SimpleField, §17.16.19) names a font.
 // The test holds that font request, so the opening stays pending at a known block.
 //
-// Limits: Yjs updates and awareness go through the in-process relay of the peer harness.
+// The in-process relay carries shared edits and participant updates.
 // A paused relay and the session transport status model a disconnect and a reconnect.
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -854,4 +854,86 @@ test('a remote removal of a short or empty paragraph during opening is not taken
   const saved = await reopened(alice.editor);
   expect(saved).toBe(text(alice.editor));
   expect(await reopened(bob.editor)).toBe(saved);
+}, 60_000);
+
+// A w:tab (CT_Empty, ECMA-376 Part 1 §17.3.3.32) has no shared text character
+// to carry the caret. Test both sides of the visible opening prefix.
+for (const [first, edit, expected] of [
+  [5, 1, 'AXlpha\t'],
+  [62, 6, 'Alpha\tX'],
+  [TARGET_AT + 5, 1, 'AXlpha\t'],
+  [TARGET_AT + 6, 6, 'Alpha\tX'],
+] as const) {
+  test(`a reconnect keeps the caret before the joined tab at paragraph ${first}`, async () => {
+    const body = BODY.replace(
+      para('Body ' + first) + para('Body ' + (first + 1)),
+      '<w:p><w:r><w:t>Alpha</w:t><w:tab/></w:r></w:p><w:p><w:r><w:tab/></w:r></w:p>'
+    );
+    const ctx = await openPair('navigation-reconnect-tabs-' + first, packageOf(body));
+    const { alice, bob, pair } = ctx;
+    try {
+      expect(laidOut(alice.editor, first + 1)).toBe(first < HELD_AT);
+      caretAt(alice.editor, first + 1, 0);
+      expect(place(alice.editor)).toEqual({ index: first + 1, offset: 0 });
+      pair.pause();
+      caretAt(bob.editor, first, edit);
+      expect(bob.editor.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+      const paragraphs = ids(bob.editor);
+      bob.editor.surface!.setSelection({
+        anchor: { paragraphId: paragraphs[first]!, offset: expected.length },
+        head: { paragraphId: paragraphs[first + 1]!, offset: 0 },
+      });
+      expect(bob.editor.surface!.deleteSelection()).toBe(true);
+      ctx.flush();
+      pair.resume();
+      ctx.converged();
+      expect(text(alice.editor)).toContain('\n' + expected + '\t\nBody ' + (first + 2) + '\n');
+      expect(place(alice.editor)).toEqual({ index: first, offset: 7 });
+      expect(alice.editor.exec({ type: 'insertText', text: 'K' }).ok).toBe(true);
+      ctx.converged();
+      expect(text(bob.editor)).toContain('\n' + expected + 'K\t\nBody ' + (first + 2) + '\n');
+      expect(ctx.aliceSeenByBob()).toEqual({ index: first, offset: 8 });
+    } finally {
+      await ctx.finishOpening();
+    }
+    expect(await reopened(alice.editor)).toBe(text(bob.editor));
+  }, 60_000);
+}
+
+test('a deleted word does not move the caret back to a matching word', async () => {
+  const body = BODY.replace(para('Body 5') + para('Body 6'), para('AlphaTail') + para('Tail'));
+  const ctx = await openPair('navigation-delete-matching-end', packageOf(body));
+  const { alice, bob } = ctx;
+  try {
+    caretAt(alice.editor, 6, 4);
+    bobDeletes(ctx, 6, 7);
+    expect(place(alice.editor)).toEqual({ index: 6, offset: 0 });
+    expect(alice.editor.exec({ type: 'insertText', text: 'K' }).ok).toBe(true);
+    ctx.converged();
+    expect(text(bob.editor)).toContain('\nAlphaTail\nKBody 7\n');
+  } finally {
+    await ctx.finishOpening();
+  }
+  expect(await reopened(alice.editor)).toBe(text(bob.editor));
+}, 60_000);
+
+test('a deletion at the end of the first layout keeps typing in the next paragraph', async () => {
+  const ctx = await openPair('navigation-delete-opening-boundary');
+  const { alice, bob } = ctx;
+  try {
+    expect(laidOut(alice.editor, 63)).toBe(true);
+    expect(laidOut(alice.editor, 64)).toBe(false);
+    caretAt(alice.editor, 63, 0);
+    bobDeletes(ctx, 63, 64);
+    expect(place(alice.editor)).toEqual({ index: 63, offset: 0 });
+    expect(alice.editor.exec({ type: 'insertText', text: 'K' }).ok).toBe(true);
+    ctx.converged();
+    expect(text(bob.editor)).toContain('\nBody 62\nKBody 64\n');
+    expect(ctx.aliceSeenByBob()).toEqual({ index: 63, offset: 1 });
+    expect(progressiveOpenPending(alice.editor.surface!)).toBe(true);
+  } finally {
+    await ctx.finishOpening();
+  }
+  expect(place(alice.editor)).toEqual({ index: 63, offset: 1 });
+  expect(await reopened(alice.editor)).toBe(text(bob.editor));
 }, 60_000);

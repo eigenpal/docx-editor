@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The XML reader copied element records and froze each tree after the read.",
+  "after": "It shares immutable attribute records and freezes each element when it closes.",
+  "reason": "The bounded and stepped reads preserve node identities, XML semantics, limits, and repair rules. Room data and operations do not change.",
+  "tests": [
+    "packages/core/src/store/__tests__/generated-part-read.test.ts",
+    "packages/pro/src/collaboration/__tests__/package-open-names-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/package-open-recovery-peers.test.ts"
+  ],
+  "changeset": "faster-large-part-read",
+  "migration": null
+}

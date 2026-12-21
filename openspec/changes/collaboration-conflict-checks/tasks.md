@@ -23,7 +23,7 @@
 - [ ] 2.2 Verify local command results, deliberate deletion, insertion counts, paragraph order, selection, and remote cursors.
 - [ ] 2.3 Compare live editors, a fresh room reader, canonical fingerprints, saved content, and reopened digests.
 - [ ] 2.4 Exercise actor undo and redo, identical joins, changed metadata, lost neighbors, and a delayed third participant.
-- [ ] 2.5 Prove the checks detect shared loss, duplication, reversal, and a stale editor. Keep the failing examples reproducible.
+- [x] 2.5 Prove the checks detect shared loss, duplication, reversal, and a stale editor. Run the [reader tests](../../../scripts/collaboration/experiments/paragraph-breaks/readings.test.ts).
 
 ## 3. Make discovery repeatable
 
@@ -32,7 +32,7 @@
 - [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
 - [ ] 3.5 Connect the checks to released reader tests and format decisions. Keep release approval separate.
-- [ ] 3.6 Review the first changed checkpoint and its PB reference before the empty-paragraph repair enters the format batch.
+- [ ] 3.6 Review each changed checkpoint against its PB requirement before promoting the staged repair to `main`.
 
 ## Production work
 

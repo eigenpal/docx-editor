@@ -14,6 +14,7 @@
 // about paragraphs × controls times for each toolbar slot: about 2.3 million reads on this
 // 6-section document, against a limit of about 300.
 
+import { checked } from './action-evidence.ts';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
@@ -53,7 +54,14 @@ test('whole-document format commands read each content control a bounded number 
   // Select All lays out the whole document first; keep that out of the measured steps.
   expect(editor.exec({ type: 'selectAll' })).toMatchObject({ ok: true });
   const controls = contentControlsIn(surface.session.part().root).length;
-  const paragraphs = surface.session.paragraphIds().length;
+  const ids = surface.session.paragraphIds();
+  const paragraphs = ids.length;
+  const last = ids[paragraphs - 1]!;
+  const whole: ReturnType<typeof editor.getSelectionRange> = {
+    anchor: { blockId: ids[0]!, offset: 0 },
+    head: { blockId: last, offset: editor.getParagraphText(last)!.text.length },
+    scope: { kind: 'body' },
+  };
   // One control per section, the table of contents, and ten insured-name controls and two
   // table-note controls per section.
   expect(controls).toBe(1 + SECTIONS * 13);
@@ -67,6 +75,8 @@ test('whole-document format commands read each content control a bounded number 
 
   expect(reads(() => editor.exec({ type: 'selectAll' }))).toBeLessThanOrEqual(toolbarLimit);
   expect(reads(() => toolbarCommandStates(editor, slots))).toBeLessThanOrEqual(toolbarLimit);
+  expect(editor.getSelectionRange()).toEqual(whole);
+  expect(editor.getSelectionFormatting()?.bold).toBe(false);
   let bold: ReturnType<typeof editor.exec> | undefined;
   expect(
     reads(() => {
@@ -74,6 +84,8 @@ test('whole-document format commands read each content control a bounded number 
     })
   ).toBeLessThanOrEqual(formatLimit);
   expect(bold).toEqual({ ok: true, changed: true });
+  expect(editor.getSelectionRange()).toEqual(whole);
+  expect(editor.getSelectionFormatting()?.bold).toBe(true);
   expect(reads(() => toolbarCommandStates(editor, slots))).toBeLessThanOrEqual(toolbarLimit);
   let undo: ReturnType<typeof editor.exec> | undefined;
   expect(
@@ -82,5 +94,8 @@ test('whole-document format commands read each content control a bounded number 
     })
   ).toBeLessThanOrEqual(formatLimit);
   expect(undo).toMatchObject({ ok: true, changed: true });
+  expect(editor.getSelectionRange()).toEqual(whole);
+  expect(editor.getSelectionFormatting()?.bold).toBe(false);
+  checked('format', ['command:selectAll', 'command:toggleMark', 'command:undo']);
   editor.destroy();
 }, 120_000);

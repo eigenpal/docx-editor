@@ -104,6 +104,7 @@ import {
 import {
   PROGRESSIVE_OPEN_FIRST_BLOCKS,
   completeProgressiveOpen,
+  createOpeningFirstPass,
   openingReveals,
   openingInputWait,
   startOpeningSlices,
@@ -258,6 +259,7 @@ import {
   discardRetainedPaintOf,
   paintSemanticLayoutWithAuthorSlots,
 } from '../output/semantic-paint.ts';
+import { paintReviewOverlay } from '../output/semantic-selection-overlay.ts';
 import { createInputMethodLane } from './surface-ime-deletion.ts';
 // By module path: the roster walk is an engine internal, not part of the output barrel's
 // public surface. See the note there.
@@ -339,6 +341,7 @@ import {
   viewportCentreAnchor,
   surfaceExtent,
   surfaceScroller,
+  surfaceTopInScroller,
   visiblePageSet,
   viewportPage,
   type SurfaceExtent,
@@ -752,7 +755,7 @@ export function mountPaginatedSurface(
     revealStoryCaret: () => revealStoryCaret(),
     scroller: () => surfaceScroller(container),
     scale: () => scale,
-    offsetTop: () => container.offsetTop,
+    surfaceTop: (scroller) => surfaceTopInScroller(container, scroller),
     pagesLayer: () => pagesLayer,
     scrollToContentY: (top, height, scrollOptions) => scrollToContentY(top, height, scrollOptions),
   });
@@ -1130,16 +1133,8 @@ export function mountPaginatedSurface(
     readonly live?: boolean; // Lays out as the live session does, not for a save.
   }
 
-  /**
-   * The session as every lane sees it: the mode rules applied to `applyTreeOps`.
-   *
-   * Gating one function inside this file was not enough. Breaks, lists, indent, section
-   * properties, formatting, hyperlinks and the IME readback are their own lanes over the
-   * SAME session, and each called `applyTreeOps` on it directly — so a "read-only" document
-   * still took Ctrl-B, a page-orientation change and a bullet toggle, and suggesting mode
-   * wrote an untracked tab or line break while the user believed they were proposing.
-   * Wrapping the session is the only place that covers a lane nobody has written yet.
-   */
+  // Formatting, breaks, lists and IME can call applyTreeOps directly. Enforce
+  // read-only and suggestion rules on the shared session so each uses the same gate.
   const gatedSession: TreeDocxSessionView = {
     ...session,
     // The SCOPE has to travel. `applyOps` defaults it to the open story, so dropping the
@@ -1159,8 +1154,9 @@ export function mountPaginatedSurface(
       ),
   };
 
+  const openingFirst = createOpeningFirstPass(layoutSession);
   /** Release a paused opening before another layout uses its session. */
-  let finishOpeningPass = (_intent?: 'replace'): void => undefined;
+  let finishOpeningPass = openingFirst.finish;
   let stopOpening = (): void => undefined;
   // The pages after the screen finish after the commit; see `surface-deferred-layout.ts`.
   const stablePositions = createStablePositions(session);
@@ -1673,11 +1669,8 @@ export function mountPaginatedSurface(
 
   function layoutOnce(): SemanticLayout {
     const began = now();
-    const layout = layoutDocument(
-      session.packageRevision(),
-      undefined,
-      undefined,
-      openingBlockLimit ?? undefined
+    const layout = openingFirst.layout(openingBlockLimit, (limit) =>
+      layoutDocumentSteps(session.packageRevision(), undefined, undefined, limit)
     );
     lastLayoutMs = now() - began;
     return layout;
@@ -3121,19 +3114,12 @@ export function mountPaginatedSurface(
   /** The main story. Named once so the automation entry cannot drift from the session default. */
   const BODY_STORY: StoryScope = Object.freeze({ kind: 'body' as const });
 
-  /**
-   * Commit ops, attributing them when the surface is suggesting.
-   *
-   * ONE interception point rather than an argument threaded through a dozen emit sites: the
-   * ops are built all over this file, and a site that forgot to pass the attribution would
-   * silently write an untracked edit in suggesting mode — the failure nobody notices until
-   * the document has already lost the proposal.
-   */
   const dateLocale = createSurfaceDateLocale(options.locale, typeBuffer.flush);
   let translate = options.translate;
   let textFormInteraction: ReturnType<typeof createTextFormFieldInteraction> | null = null;
   let legacyDropdownInteraction: ReturnType<typeof createLegacyDropdownInteraction> | null = null;
   let legacyCheckboxInteraction: ReturnType<typeof createLegacyCheckboxInteraction> | null = null;
+  // Attribute all suggested edits here. Individual input handlers must never write untracked changes.
   function applyOps(
     ops: readonly TreeDocOp[],
     selectionBefore?: Parameters<TreeDocxSessionView['applyTreeOps']>[1],
@@ -3621,9 +3607,9 @@ export function mountPaginatedSurface(
     flushLayout: () => flushLayout(),
     flushToPaint: () => flushToPaint(),
     repaintCaretAround: (writeSelection) =>
-      caret.updateAround(() => {
+      caret.updateAround((caret) => {
         syncActiveFieldShading(pagesLayer, collapsedCaretPosition());
-        writeSelection();
+        writeSelection(caret);
       }),
     textOf: (paragraphId) => textOf(paragraphId),
     pendingFormatOps: (paragraphId, offset, length, replacing, planned) =>
@@ -4013,7 +3999,7 @@ export function mountPaginatedSurface(
     const rects = commentRects();
     const byKey = bandItems(visibleReviewItems(), rects);
     const bands = reviewBands(rects, activeKeys, byKey, roster.resolved);
-    paintSelectionOverlay(commentLayer, currentLayout, bands, {
+    paintReviewOverlay(commentLayer, currentLayout, bands, {
       scale,
       ...(materializedExtent ? { pageOffsetX: materializedExtent.pageOffsetX } : {}),
     });
@@ -6264,8 +6250,20 @@ export function mountPaginatedSurface(
         limit: () => openingBlockLimit,
         setLimit: (limit) => (openingBlockLimit = limit),
         bodyBlockCount: () => bodyBlockCountOf(layoutSession),
+        openingCaret: () => {
+          // A notes pass records its reserves even when this prefix contains no reference.
+          // Keep the normal cuts for w:footnoteReference (CT_FtnEdnRef, ECMA-376 Part 1
+          // §17.11.14) and w:endnoteReference (CT_FtnEdnRef, §17.11.7).
+          if (layoutSession.notePageBottomReserves !== null || layoutSession.notes !== null) return;
+          if (storyScope().kind === 'body' && !textboxEditing?.active())
+            return collapsedCaretPosition()?.paragraphId;
+        },
         bodyBlock: (index) => bodyBlocksOf(layoutSession)?.[index],
-        publish: (layout) => publishLayout(layout as SemanticLayout),
+        publish: (layout) => {
+          const result = layout as SemanticLayout;
+          if (result.revision === session.packageRevision()) publishLayout(result);
+        },
+        shown: () => ({ pages: currentLayout.pages.length, after: bodySelection.pageAfterView() }),
         inputPending: () => hasPendingBrowserInput(false),
         fontsAhead: runtimeOptions.openingFonts?.ahead,
         fontsWaiting: runtimeOptions.openingFonts?.waiting,
@@ -6287,7 +6285,8 @@ export function mountPaginatedSurface(
           scheduler.flush();
         }),
       },
-      PROGRESSIVE_OPEN_FIRST_BLOCKS
+      PROGRESSIVE_OPEN_FIRST_BLOCKS,
+      openingFirst.take()
     ));
   }
   beginOpening();

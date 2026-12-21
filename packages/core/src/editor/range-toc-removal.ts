@@ -8,7 +8,12 @@
 // The rest of the range is then planned against the part without the TOC, and it deletes the
 // text that shared a paragraph with the field.
 
-import { applyTreeOp, paragraphOffsetIndex, paragraphTextOf } from '@docx-editor.dev/core/store';
+import { applyTreeOp, paragraphOffsetIndex } from '@docx-editor.dev/core/store';
+import type { SemanticPosition } from '@docx-editor.dev/core/layout';
+import { indexPositions } from '../layout/document-order.ts';
+import { FieldResultsModeMemo } from '../store/package/field-result-mode.ts';
+import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
+import { createRecentRootCache } from '../store/store/recent-root-cache.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import {
   validateOoxmlPartDelta,
@@ -33,8 +38,41 @@ export interface CoveredTocRemoval {
   readonly kept: ReadonlyMap<string, string>;
 }
 
-/** The removals made from each part, by TOC id. An entry goes with its part. */
-const removals = new WeakMap<OoxmlPart, Map<string, OoxmlPart | null>>();
+// A store edit can move the node index off an immutable root. On Undo,
+// each temporary part after a w:sdt removal (CT_SdtBlock, ECMA-376 Part 1
+// §17.5.2.29) would rebuild a complete index just to find a few w:p nodes
+// (CT_P, §17.3.1.22) or prove their absence. Keep the exact answers for
+// two editors and their adjacent history steps. A miss always uses findNode.
+interface TocReads {
+  readonly nodes: WeakMap<OoxmlPart, Map<string, OoxmlNode | null>>;
+  remaining: number;
+}
+const recentReads = createRecentRootCache<TocReads>(4);
+
+function nodeReader(source: OoxmlPart) {
+  let reads = recentReads.get(source);
+  if (!reads) {
+    reads = { nodes: new WeakMap(), remaining: 512 };
+    recentReads.set(source, reads);
+  }
+  const state = reads;
+  return (part: OoxmlPart, id: string) => {
+    let byId = state.nodes.get(part);
+    const known = byId?.get(id);
+    if (known !== undefined) return known;
+    const node = findNode(part, id);
+    if (state.remaining > 0) {
+      if (!byId) state.nodes.set(part, (byId = new Map()));
+      byId.set(id, node);
+      state.remaining--;
+    }
+    return node;
+  };
+}
+
+// A validated removal belongs to its exact input part and field view.
+// Always check coverage, surviving text, and reading order for this range.
+const removals = new FieldResultsModeMemo<OoxmlPart, Map<string, OoxmlPart | null>>();
 
 /**
  * The part after `removeToc`, or null when the store refuses the removal. One answer per part
@@ -74,36 +112,38 @@ function paragraphIdsUnder(node: OoxmlNode, out: string[] = []): string[] {
  */
 export function coveredTocRemoval(
   part: OoxmlPart,
-  covered: ReadonlySet<string>,
-  order: readonly string[]
+  covered: Pick<ReadonlySet<string>, 'has'>,
+  order: readonly string[],
+  excluded?: ReadonlySet<string>
 ): CoveredTocRemoval | null {
   const tocs = detectBodyTocs(part);
   if (tocs.length === 0) return null;
-  const known = new Set(order);
+  const positions = indexPositions(order);
+  const known = (id: string) => positions.has(id) && !excluded?.has(id);
+  const nodeAt = nodeReader(part);
   const ops: TreeDocOp[] = [];
   const touched = new Set<string>();
   let current = part;
   for (const toc of tocs) {
-    const control = toc.contentControlId ? findNode(current, toc.contentControlId) : null;
+    const control = toc.contentControlId ? nodeAt(current, toc.contentControlId) : null;
     const ids = new Set([
       toc.beginParagraphId,
       ...toc.resultParagraphIds,
       toc.endParagraphId,
       ...(control ? paragraphIdsUnder(control) : []),
     ]);
-    const selectable = [...ids].filter((id) => known.has(id));
+    const selectable = [...ids].filter(known);
     if (selectable.length === 0 || !selectable.every((id) => covered.has(id))) continue;
     const op: TreeDocOp = { op: 'removeToc', tocId: toc.id };
     const removed = partWithoutToc(current, toc.id);
     if (!removed) continue;
     // A TOC paragraph that stays holds the text around the field, which the range covers. The
     // rest of the plan can delete it only in a paragraph of the reading order.
-    const kept = [...ids].map((id) => findNode(removed, id)).filter((node) => !!node);
+    const kept = [...ids].map((id) => nodeAt(removed, id)).filter((node) => !!node);
     if (
       kept.some(
         (node) =>
-          node.kind !== 'paragraph' ||
-          (paragraphOffsetIndex(node).length > 0 && !known.has(node.id))
+          node.kind !== 'paragraph' || (paragraphOffsetIndex(node).length > 0 && !known(node.id))
       )
     )
       continue;
@@ -115,8 +155,59 @@ export function coveredTocRemoval(
   const deleted = new Set<string>();
   const kept = new Map<string, string>();
   for (const id of touched) {
-    if (findNode(current, id)) kept.set(id, paragraphTextOf(current, id) ?? '');
+    const node = nodeAt(current, id);
+    if (node) kept.set(id, node.kind === 'paragraph' ? paragraphModelTextOf(node) : '');
     else deleted.add(id);
   }
   return { ops, part: current, deleted, kept };
+}
+
+/**
+ * The range left after covered TOCs go: each end moves off a removed paragraph to the nearest
+ * paragraph that stays inside the range. A range that held only the TOCs collapses beside
+ * them. Null when no paragraph stays in the document to hold the caret.
+ */
+export function rangeAfterTocRemoval(
+  order: readonly string[],
+  firstIndex: number,
+  lastIndex: number,
+  from: SemanticPosition,
+  to: SemanticPosition,
+  tocs: CoveredTocRemoval,
+  textOf: (paragraphId: string) => string,
+  excluded?: ReadonlySet<string>
+): { from: SemanticPosition; to: SemanticPosition; collapsed: boolean } | null {
+  const stays = (index: number) => {
+    const id = order[index]!;
+    return !tocs.deleted.has(id) && !excluded?.has(id);
+  };
+  const textAfter = (id: string) => (tocs.kept.get(id) ?? textOf(id)).length;
+  let first = firstIndex;
+  while (first <= lastIndex && !stays(first)) first += 1;
+  let last = lastIndex;
+  while (last >= first && !stays(last)) last -= 1;
+  if (first > last) {
+    // Only TOC paragraphs were in the range: the caret goes to the next paragraph, else the
+    // one before.
+    let next = lastIndex + 1;
+    while (next < order.length && !stays(next)) next += 1;
+    if (next < order.length) {
+      const at = { paragraphId: order[next]!, offset: 0 };
+      return { from: at, to: at, collapsed: true };
+    }
+    let previous = firstIndex - 1;
+    while (previous >= 0 && !stays(previous)) previous -= 1;
+    if (previous < 0) return null;
+    const id = order[previous]!;
+    const at = { paragraphId: id, offset: textAfter(id) };
+    return { from: at, to: at, collapsed: true };
+  }
+  const start = first === firstIndex ? from : { paragraphId: order[first]!, offset: 0 };
+  const lastId = order[last]!;
+  const end =
+    last === lastIndex && !tocs.kept.has(lastId)
+      ? to
+      : { paragraphId: lastId, offset: textAfter(lastId) };
+  const collapsed = start.paragraphId === end.paragraphId && start.offset === end.offset;
+  return { from: start, to: end, collapsed };
 }

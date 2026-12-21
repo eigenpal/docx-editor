@@ -11,7 +11,8 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
-import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import type { DocxEditorInstance } from '../docx-editor.ts';
+import { fieldEditorFixture } from './field-editor-fixture.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -51,12 +52,10 @@ interface Mounted {
   readonly container: HTMLElement;
 }
 
+const fixture = fieldEditorFixture();
 function mount(body: string): Mounted {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const editor = createDocxEditor({ container, document: docx(body) });
-  if (!editor.surface) throw new Error('surface failed to mount');
-  return { editor, container };
+  const editor = fixture.mount(docx(body));
+  return { editor, container: fixture.containerOf(editor) };
 }
 
 function caret(mounted: Mounted, index: number, offset: number): void {

@@ -24,6 +24,7 @@ if (values.list) {
       const counters = [];
       if ('counters' in read) counters.push(`bench:reads  ${read.counters.join(', ')}`);
       if ('actionCounters' in read) counters.push(`check:reads  ${read.actionCounters.join(', ')}`);
+      if ('pageCounters' in read) counters.push(`check:reads  ${read.pageCounters.join(', ')}`);
       process.stdout.write(`${id}  ${read.question}
   packages/core/src/${read.owner}
   Inputs    ${read.inputs}
@@ -62,6 +63,7 @@ if (values.list) {
             step,
             pages,
             toc,
+            ownership,
             front,
             chain,
             repeat,
@@ -74,6 +76,8 @@ if (values.list) {
               variant,
               step,
               pages,
+              ownedFragments: ownership.fragments,
+              lineReads: ownership.lineReads,
               plans: toc.plans,
               builds: toc.indexBuilds,
               visits: toc.indexVisits,

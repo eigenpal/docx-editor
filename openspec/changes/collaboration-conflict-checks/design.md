@@ -16,6 +16,19 @@ For example, a join moves characters from one paragraph into another. Concurrent
 
 A second failure has a different cause. An open editor can miss a change to placement metadata. A late participant reads the same room from scratch and sees different text. A test needs both a fresh reader and an independent expected result.
 
+## Trace the action that caused the change
+
+Use these performance checks as examples. Each link identifies the revision that informed the design. The pilot runs independently.
+
+| Performance check | Required collaboration evidence |
+| --- | --- |
+| [Indirect callers](https://github.com/eigenpal/docx-editor/pull/2971/commits/6b2cf9eded375393b18fd843597575df53b3e09d) and [actual execution](https://github.com/eigenpal/docx-editor/pull/2974/commits/52c8e8e0e865580ce8a98bd980022518477b4751) | Identify the initiating command and actor. Verify the store operation and the shared write separately. |
+| [Missing measurements](https://github.com/eigenpal/docx-editor/pull/2963/commits/1521c7b5c876216a1dbb5d386be90d5da885198d) | Fix the reader list and checkpoints before execution. Distinguish an incomplete observation from a successful read of an empty paragraph. |
+| [The next input](https://github.com/eigenpal/docx-editor/pull/2938/commits/06bc76037c731b39a2b7d2be9e75f7eb0f05c1f0) | After undo and redo, type on both sides. A matching screenshot cannot prove the next edit reaches the correct paragraph. |
+| [Grouped results](https://github.com/eigenpal/docx-editor/pull/2996/commits/4e80403a4739a4d7fcd9bc05b6f44cc876b24fcc) | Report the first difference by requirement, actor order, delivery, reader, and checkpoint. Keep the underlying result and a replay command. |
+
+The pilot maps each fixed command sequence to its primary PB requirement. Use `affected.mjs --json` to find the cases under `rule.coverage`. A case can also check another rule. For example, PB-23 uses the PB-01 cases for compatibility. Keep the issue reference on a recorded failure separate from the rule that defines the expected result.
+
 ## Find the affected rules
 
 Add a typed development catalog under `scripts/collaboration/`. Reference the existing manifest and tests by stable keys. A row identifies the rule, operation kinds, entry points, applicable stories, owner, shared inputs, and affected readers. It also names expected outcomes, schedules, regression tests, and compatibility evidence. Reference existing decision records where they apply. Keep the release decision in one place.
@@ -38,6 +51,26 @@ The [scenario map](../../../scripts/collaboration/experiments/paragraph-breaks/c
 2. Use `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline` for the same editor checks as `baseline.test.ts`. Check the reported matches and known failures separately.
 3. Use the separate `diagnostics` to isolate a failure. Add `--json` to inspect every difference. Strict verification rejects even known failures.
 4. Stop on a changed failure, missing case, or incomplete run. Add a focused regression before changing placement. The selector and diagnostic comparisons have no separate release hook.
+
+### Find the first different paragraph
+
+Run `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline --json`. Keep the full report. Each row under `observations` gives the primary requirement, actor IDs, delivery, verified read count, and status. A match covers one schedule. PB-29 still needs the cases in [task 4.11](../collaboration-paragraph-boundaries/tasks.md). For a shared placement error, `first` gives the first reader in check order and the expected and actual paragraphs.
+
+For an incomplete run, check `error` and `reads`. If a required view remains unchecked, `nextRead` identifies the first one. A DOCX counts only after its content and fingerprint pass. A disagreement names both views. For example, `undone/Alice/live` and `undone/Bob/DOCX` can disagree. Either view can be stale. Compare both with the independent expectation before assigning the error.
+
+An invalid plan stops before the first read. A missing expectation can fail the run after every required read passes. In both cases, the report omits `nextRead` and verification fails. A failed prerequisite cancels dependent edits and their reads.
+
+The reader tests also check the plan for edits after a failed join. A plan alone cannot verify these edits. Replay the history on the repaired editor and check each later view.
+
+Copy one exact `id` to run a single schedule. Quote it as one argument.
+
+```sh
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --replay 'offline/observed deletion, A=1, B=2' --json
+```
+
+Check `verified` for every live reader and each reopened DOCX. After one-way delivery, check the recipient and a fresh copy of the recipient’s room. Reopen both exports before the next edit. The sender can still have a different state. Shared checkpoints check all participants who received the updates and a separate fresh participant. Each fresh participant and each reopened package must have a new identity.
+
+A strict replay fails on any status except `matched`, including a known or resolved failure. Review resolved failures before editing the baseline.
 
 ### Proposed general interface
 
@@ -123,7 +156,7 @@ Run `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --basel
 4. For a failure already present on the unchanged engine, require its reproduction and a reviewed issue or PB reference. Never exempt a regression in a passing case, reader disagreement, a refused command, or an incomplete run.
 5. Reject stale entries and all unreviewed changes. Keep the format decision separate. A test exception cannot authorize a different interpretation of an existing room.
 
-For the [staged repair](../collaboration-paragraph-boundaries/design.md#before-the-next-format-batch), 173 failures resolved and 60 cases reached a different failure. The other 22 failures stayed the same. The changed cases cover PB-07, PB-08, and PB-10 through PB-12. The proposed undo rule and the staged rule differ. Resolve those cases before batching the repair. Keep the candidate's existing compatibility decision and its migration tests under review.
+For the [staged repair](../collaboration-paragraph-boundaries/design.md#before-promotion), 173 failures resolved and 60 cases reached a different failure. The other 22 failures stayed the same. The changed cases cover PB-07, PB-08, and PB-10 through PB-12. The proposed undo rule and the staged rule differ. Resolve those cases before promoting the batch to `main`. Keep the candidate's existing compatibility decision and its migration tests under review.
 
 ## Delivery and release
 

@@ -903,7 +903,6 @@ export interface DocumentStyleDependencies {
     readonly compatibilityMode?: () => number | undefined;
     // (undocumented)
     readonly defaultTabStopPt: () => number;
-    // (undocumented)
     readonly numberingIndex: () => NumberingIndex;
     // (undocumented)
     readonly styleCascade: () => StyleCascadeTable | undefined;
