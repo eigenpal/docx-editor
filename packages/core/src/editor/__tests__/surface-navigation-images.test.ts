@@ -21,7 +21,8 @@ function mountNavigation(options: {
   const nav = createSurfaceNavigation({
     pagesLayer,
     container,
-    scale: 1,
+    scale: () => 1,
+    textStart: (at) => at,
     layout: () => ({ revision: 0, pages: [] }),
     bookmarks: () => new Map(),
     linkById: () => null,

@@ -20,6 +20,14 @@
         "packages/vue/src/editor/useBookmarks.ts:query:bookmarks"
       ]
     },
+    "find": {
+      "runner": "reads",
+      "fixture": "Vary paragraph count and runs per paragraph independently.",
+      "expected": "Check empty results and exact match addresses after insertion, Undo, and Redo.",
+      "limits": "Allow one story walk and two visits per paragraph on a cold search. Allow no warm visits.",
+      "routes": ["read:findMatches"],
+      "checks": ["find-8-1", "find-1024-1", "find-8-32"]
+    },
     "format": {
       "runner": "format",
       "fixture": "Six proposal sections with controls",

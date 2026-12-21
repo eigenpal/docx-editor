@@ -1089,7 +1089,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/bookmarks',
     notes:
-      'Add, find, navigate to, and delete bookmarks through the interface or document API. Internal links move the caret to their bookmark. Protected bookmarks and bookmarks inside data-bound controls refuse changes.',
+      'Add, find, navigate to, and delete bookmarks through the interface or document API. Internal links place the caret after leading page or column breaks, even while the document opens. Protected bookmarks and bookmarks inside data-bound controls refuse changes.',
   },
   {
     id: 'fields.page-numbers',

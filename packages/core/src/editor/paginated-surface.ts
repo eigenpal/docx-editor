@@ -228,7 +228,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { attachListResolveChangeEvidence, sessionListItems } from '../layout/list-resolve.ts';
 import { spacedCutRemoval } from './clipboard-cut-link.ts';
-import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
+import { navigationTextStart } from './navigation-text-start.ts';
 import { offsetPastDeletion, positionPastDeletion } from '../layout/paragraph-lines.ts';
 import { refreshSurfaceRefFieldResults } from './surface-ref-field-refresh.ts';
 import { createFieldUpdates } from './surface-field-update.ts';
@@ -1130,16 +1130,8 @@ export function mountPaginatedSurface(
     readonly live?: boolean; // Lays out as the live session does, not for a save.
   }
 
-  /**
-   * The session as every lane sees it: the mode rules applied to `applyTreeOps`.
-   *
-   * Gating one function inside this file was not enough. Breaks, lists, indent, section
-   * properties, formatting, hyperlinks and the IME readback are their own lanes over the
-   * SAME session, and each called `applyTreeOps` on it directly — so a "read-only" document
-   * still took Ctrl-B, a page-orientation change and a bullet toggle, and suggesting mode
-   * wrote an untracked tab or line break while the user believed they were proposing.
-   * Wrapping the session is the only place that covers a lane nobody has written yet.
-   */
+  // Formatting, breaks, lists and IME can call applyTreeOps directly. Enforce
+  // read-only and suggestion rules on the shared session so each uses the same gate.
   const gatedSession: TreeDocxSessionView = {
     ...session,
     // The SCOPE has to travel. `applyOps` defaults it to the open story, so dropping the
@@ -1207,7 +1199,7 @@ export function mountPaginatedSurface(
     commit: (run, selectionAfter) => commit(run, selectionAfter),
     // Show the text after a leading page break; `goTo` still selects the whole bookmark.
     goToPosition: (position, options) =>
-      navigation.goToPosition(pastLeadingBreaks(editingLayout().pages, position), options),
+      navigation.goToPosition(navigationTextStart(surface, editingLayout(), position), options),
     setSelection: (next) => setSelection(next),
     beforeChange: flushPendingInputAndLayout,
     repaint: () => render(false),
@@ -1545,6 +1537,12 @@ export function mountPaginatedSurface(
     return noteOps?.enterNote(scopeId) ?? false;
   };
 
+  function currentBookmarks() {
+    // Buffered input can shift w:bookmarkStart (CT_Bookmark, §17.13.6.2).
+    // Resolve its address only after committing the preceding keystrokes.
+    flushPendingInputAndLayout();
+    return session.bookmarks();
+  }
   const navigation = createSurfaceNavigation({
     pagesLayer,
     get container() {
@@ -1552,12 +1550,13 @@ export function mountPaginatedSurface(
     },
     scale: () => scale,
     layout: editingLayout,
-    bookmarks: () => session.bookmarks(),
+    bookmarks: currentBookmarks,
     // Field-derived ids first: they are a closed `field-hyperlink:` namespace, and the typed
     // lane's tree walk could never answer for them.
     linkById: (linkId) => fieldLinks.linkById(linkId) ?? hyperlinks.linkById(linkId),
     drawingLinkById: (drawingNodeId) => drawingLinkByIdFromLayout(currentLayout, drawingNodeId),
     setSelection: (position) => setSelection(collapsedAt(position)),
+    textStart: (position) => navigationTextStart(surface, editingLayout(), position),
     whenLaidOut: (position, retry) => laterOnOpening(position, retry),
     beginJump: () => beginReveal(),
     enterStoryFor: (paragraphId) => enterStoryHolding(paragraphId),
@@ -2590,7 +2589,9 @@ export function mountPaginatedSurface(
     const headingParagraphId = headings[toc.resultParagraphIds.indexOf(paragraphId)];
     if (!headingParagraphId) return;
     event.preventDefault();
-    navigation.goToPosition({ paragraphId: headingParagraphId, offset: 0 });
+    navigation.goToPosition(
+      navigationTextStart(surface, editingLayout(), { paragraphId: headingParagraphId, offset: 0 })
+    );
   }
 
   const contentControlMenuHost: ContentControlMenuHost = {
@@ -3112,19 +3113,12 @@ export function mountPaginatedSurface(
   /** The main story. Named once so the automation entry cannot drift from the session default. */
   const BODY_STORY: StoryScope = Object.freeze({ kind: 'body' as const });
 
-  /**
-   * Commit ops, attributing them when the surface is suggesting.
-   *
-   * ONE interception point rather than an argument threaded through a dozen emit sites: the
-   * ops are built all over this file, and a site that forgot to pass the attribution would
-   * silently write an untracked edit in suggesting mode — the failure nobody notices until
-   * the document has already lost the proposal.
-   */
   const dateLocale = createSurfaceDateLocale(options.locale, typeBuffer.flush);
   let translate = options.translate;
   let textFormInteraction: ReturnType<typeof createTextFormFieldInteraction> | null = null;
   let legacyDropdownInteraction: ReturnType<typeof createLegacyDropdownInteraction> | null = null;
   let legacyCheckboxInteraction: ReturnType<typeof createLegacyCheckboxInteraction> | null = null;
+  // Attribute all suggested edits here. Individual input handlers must never write untracked changes.
   function applyOps(
     ops: readonly TreeDocOp[],
     selectionBefore?: Parameters<TreeDocxSessionView['applyTreeOps']>[1],
@@ -4883,7 +4877,7 @@ export function mountPaginatedSurface(
       beginReveal();
       // The paragraph's own line, not the top of its page, and its text, not a leading page
       // break at the bottom of the page before: the heading is what the caller asked to see.
-      const start = pastLeadingBreaks(editingLayout().pages, { paragraphId, offset: 0 });
+      const start = navigationTextStart(surface, editingLayout(), { paragraphId, offset: 0 });
       const caret = caretAt(editingLayout(), start);
       if (!caret && laterOnOpening(start, () => surface.revealParagraph(paragraphId, options)))
         return true;
@@ -5352,7 +5346,7 @@ export function mountPaginatedSurface(
     navigation,
     bookmarkEditing: bookmarks,
 
-    bookmarks: () => session.bookmarks(),
+    bookmarks: currentBookmarks,
 
     selectedText() {
       // Preserve the grid for rectangles and the painted result for fields.

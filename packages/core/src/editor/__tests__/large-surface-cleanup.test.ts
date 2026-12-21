@@ -25,6 +25,27 @@ test('a failed setup releases an attached host and any owner it acquired', () =>
   }
 });
 
+test('a failed fixture copy releases the owner and host', () => {
+  const host = document.createElement('div');
+  let destroyed = 0;
+  expect(() =>
+    mountTestSurface(host, (own) => {
+      own({
+        destroy: () => {
+          destroyed++;
+        },
+      });
+      return {
+        get value() {
+          throw new Error('incomplete result');
+        },
+      };
+    })
+  ).toThrow('incomplete result');
+  expect(host.isConnected).toBe(false);
+  expect(destroyed).toBe(1);
+});
+
 test('closing a comparison preserves the active selection and releases each owner once', () => {
   const active = document.createElement('div');
   const cold = document.createElement('div');
