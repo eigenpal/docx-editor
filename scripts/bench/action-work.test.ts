@@ -6,6 +6,9 @@ import * as incremental from '../../packages/core/src/binding/incremental-search
 import * as search from '../../packages/core/src/binding/document-search.ts';
 import * as frames from '../../packages/core/src/binding/document-search-frames.ts';
 import { currentFieldResultsMode } from '../../packages/core/src/store/package/field-result-mode.ts';
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { workRows } from './action-report.ts';
 import { checked } from './action-evidence.ts';
 import { expect, spyOn, test } from 'bun:test';
 import * as tree from '../../packages/core/src/binding/tree-session.ts';
@@ -282,6 +285,11 @@ function observe(size: number, runs?: number) {
           'Reproduce with bun run check:reads. See bun run bench:reads --list.',
         ].join('\n')
       );
+    }
+    const directory = process.env.ACTION_EVIDENCE_DIR;
+    if (directory && process.env.ACTION_WORK === '1') {
+      const rows = workRows(label, size, runs, groups);
+      if (rows.length) appendFileSync(join(directory, 'work'), JSON.stringify(rows) + '\n');
     }
     return work;
   }
