@@ -28,6 +28,13 @@
 // never keeps a line record alive that no layout holds, and a record that is gone is placed
 // again.
 //
+// Repeated paragraphs (paragraph-repeat.ts) share one frozen span list between their broken
+// lines. Alignment reads only the spans, the measure, the line's own fields and whether the
+// paragraph is distributed. It never reads the paragraph id, the line index or the top. So a
+// placement of a line that shares its span list with a kept placement, and that equals it in
+// every value alignment reads, copies the kept aligned spans: one copy per span, with the
+// range of its own paragraph and its own top, and no alignment.
+//
 // A line with inline pictures is placed every time: a picture is also clipped to its column
 // and to the page's body band, which no line owns. A line the break cache does not hold is not
 // frozen, and is placed every time too.
@@ -38,12 +45,15 @@ import { shiftInlineDrawingRecord, type InlineDrawingRecord } from './drawing-la
 import { alignLineWithPictures } from './line-picture-alignment.ts';
 import {
   alignBodyLineSpans,
+  isDistributedAlignment,
   lineAlignmentMeasure,
   lineAlignOffset,
   type Alignment,
 } from './paragraph-alignment.ts';
 import { lineBreakAfterFields, lineContentX, type PendingLine } from './pending-line.ts';
-import type { LineRecord, TextMeasurer } from './semantic-records.ts';
+import { lineHangingPunctuationAdvance } from './line-hanging-punctuation.ts';
+import { sharedSpanListSource } from './shared-span-lists.ts';
+import type { LineRecord, StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import { lineEffectRoom } from './run-text-effect-extent.ts';
 import { lineMarkerDrop } from './run-vertical-alignment.ts';
@@ -84,35 +94,53 @@ export interface PlacedBodyLine {
  *
  * - `line`: the frozen broken line, the key the placement is kept under.
  * - `top`: the line's top, kept with each record.
+ * - `name`: compared with the kept value for the same line. A copy of another line's kept
+ *   alignment gives the record its own value; alignment never reads it.
+ * - `paragraph`: the paragraph properties, compared by identity for the same line. A copy
+ *   compares the one thing alignment reads from them: whether the paragraph is distributed.
  * - `compared`: compared with the kept value. One that differs places the line in full.
  * - `pictures`: read only for a line with inline pictures, which is never kept.
  */
 const PLACEMENT_INPUT_ROLES = {
   pendingLine: 'line',
   y: 'top',
-  paragraphId: 'compared',
-  lineIndex: 'compared',
+  paragraphId: 'name',
+  lineIndex: 'name',
+  props: 'paragraph',
   isLastLine: 'compared',
   columnX: 'compared',
   indentLeft: 'compared',
   available: 'compared',
   rtl: 'compared',
   alignment: 'compared',
-  props: 'compared',
   styleCascade: 'compared',
   measurer: 'compared',
   clipDrawing: 'pictures',
-} as const satisfies Record<keyof BodyLinePlacement, 'line' | 'top' | 'compared' | 'pictures'>;
+} as const satisfies Record<
+  keyof BodyLinePlacement,
+  'line' | 'top' | 'name' | 'paragraph' | 'compared' | 'pictures'
+>;
 
-type ComparedInput = {
-  [
-    Key in keyof typeof PLACEMENT_INPUT_ROLES
-  ]: (typeof PLACEMENT_INPUT_ROLES)[Key] extends 'compared' ? Key : never;
+type InputWithRole<Role extends string> = {
+  [Key in keyof typeof PLACEMENT_INPUT_ROLES]: (typeof PLACEMENT_INPUT_ROLES)[Key] extends Role
+    ? Key
+    : never;
 }[keyof typeof PLACEMENT_INPUT_ROLES];
 
-const COMPARED_INPUTS = (Object.keys(PLACEMENT_INPUT_ROLES) as (keyof BodyLinePlacement)[]).filter(
-  (key): key is ComparedInput => PLACEMENT_INPUT_ROLES[key] === 'compared'
-);
+/** The inputs a placement of the same line compares. */
+type ComparedInput = InputWithRole<'name' | 'paragraph' | 'compared'>;
+/** The inputs a copy of another line's alignment compares as they are. */
+type AlignedInput = InputWithRole<'compared'>;
+
+const inputsWithRole = <Key extends keyof BodyLinePlacement>(
+  roles: readonly string[]
+): readonly Key[] =>
+  (Object.keys(PLACEMENT_INPUT_ROLES) as (keyof BodyLinePlacement)[]).filter((key) =>
+    roles.includes(PLACEMENT_INPUT_ROLES[key])
+  ) as Key[];
+
+const COMPARED_INPUTS = inputsWithRole<ComparedInput>(['name', 'paragraph', 'compared']);
+const ALIGNED_INPUTS = inputsWithRole<AlignedInput>(['compared']);
 
 /** One top a line was placed at, and the record of that placement while a layout holds it. */
 interface KeptRecord {
@@ -141,10 +169,32 @@ const MAX_KEPT_TOPS = 4;
 /** The last placements of each frozen broken line. An entry lives as long as its line does. */
 const keptPlacements = new WeakMap<PendingLine, KeptPlacement>();
 
+/** The last full placement of a line with a given span list, which other lines can copy. */
+interface KeptAlignment {
+  /** The line that was aligned. A copy equals it in every own field and in its hanging mark. */
+  readonly line: PendingLine;
+  readonly hangingAdvance: number;
+  readonly distributed: boolean;
+  readonly inputs: Pick<BodyLinePlacement, AlignedInput>;
+  readonly alignOffset: number;
+  /** The record of that placement while a layout holds it. */
+  readonly record: WeakRef<LineRecord>;
+}
+
+/**
+ * The last full placement of each shared span list. Repeated paragraphs share one frozen span
+ * list between their lines (shared-span-lists.ts), so this is how one line finds the alignment
+ * of another. A span list that no repeat shares has no entry. An entry lives as long as its
+ * span list does. It holds the aligned line, its measurer and its style cascade, as a kept
+ * placement does, and never keeps a record alive.
+ */
+const keptAlignments = new WeakMap<readonly StyleSpanRecord[], KeptAlignment>();
+
 interface PlacementObserver {
   placed: number;
   moved: number;
   reused: number;
+  copied: number;
   readonly disabled: boolean;
   readonly previous: PlacementObserver | null;
 }
@@ -154,8 +204,9 @@ let observer: PlacementObserver | null = null;
 /**
  * @internal Counts body lines by how they were placed, for tests that must see the reuse:
  * `placed` in full, `moved` from a kept placement at another top without aligning again, and
- * `reused` as the record of a kept placement. `disabled` places every line in full, exactly as
- * without the reuse. A recorder made while another is active counts until it is disposed, then
+ * `reused` as the record of a kept placement, and `copied` from the kept alignment of another
+ * line with the same span list. `disabled` places every line in full, exactly as without the
+ * reuse. A recorder made while another is active counts until it is disposed, then
  * the other counts again.
  *
  * The recorder is one module variable, as the other layout test recorders are. With none
@@ -165,12 +216,14 @@ export function bodyLinePlacementTestRecorder(disabled = false): {
   readonly placed: number;
   readonly moved: number;
   readonly reused: number;
+  readonly copied: number;
   dispose(): void;
 } {
   const counts: PlacementObserver = {
     placed: 0,
     moved: 0,
     reused: 0,
+    copied: 0,
     disabled,
     previous: observer,
   };
@@ -184,6 +237,9 @@ export function bodyLinePlacementTestRecorder(disabled = false): {
     },
     get reused() {
       return counts.reused;
+    },
+    get copied() {
+      return counts.copied;
     },
     dispose() {
       if (observer === counts) observer = counts.previous;
@@ -199,6 +255,7 @@ function sameAlignment(kept: KeptPlacement, placement: BodyLinePlacement): boole
 
 /** The compared inputs of `placement`. The type names each one, so none can be left out. */
 function comparedInputs(placement: BodyLinePlacement): Pick<BodyLinePlacement, ComparedInput> {
+  // One literal, not a spread of the aligned inputs, so that each kept entry is one object.
   return {
     paragraphId: placement.paragraphId,
     lineIndex: placement.lineIndex,
@@ -209,6 +266,20 @@ function comparedInputs(placement: BodyLinePlacement): Pick<BodyLinePlacement, C
     rtl: placement.rtl,
     alignment: placement.alignment,
     props: placement.props,
+    styleCascade: placement.styleCascade,
+    measurer: placement.measurer,
+  };
+}
+
+/** The inputs a copy compares as they are. The type names each one, so none can be left out. */
+function alignedInputs(placement: BodyLinePlacement): Pick<BodyLinePlacement, AlignedInput> {
+  return {
+    isLastLine: placement.isLastLine,
+    columnX: placement.columnX,
+    indentLeft: placement.indentLeft,
+    available: placement.available,
+    rtl: placement.rtl,
+    alignment: placement.alignment,
     styleCascade: placement.styleCascade,
     measurer: placement.measurer,
   };
@@ -254,13 +325,36 @@ function atTop(record: LineRecord, y: number): LineRecord {
   };
 }
 
-function place(placement: BodyLinePlacement): PlacedBodyLine {
-  const { pendingLine, paragraphId, y, columnX, rtl, alignment } = placement;
+/** Whether two broken lines hold the same value in every own field. */
+function sameLineFields(line: PendingLine, other: PendingLine): boolean {
+  let fields = 0;
+  for (const key in line) {
+    fields += 1;
+    if (line[key as keyof PendingLine] !== other[key as keyof PendingLine]) return false;
+  }
+  for (const _key in other) fields -= 1;
+  return fields === 0;
+}
+
+/** Where a placement's line starts, and the width it aligns in. */
+function lineGeometry(placement: BodyLinePlacement): {
+  readonly lineIndent: number;
+  readonly lineAvailableWidth: number;
+  readonly penX: number;
+} {
+  const { pendingLine, columnX, rtl } = placement;
   const firstLineOffset = pendingLine.firstLineOffset ?? 0;
-  const lineIndent = columnX + placement.indentLeft + (rtl ? 0 : firstLineOffset);
-  const lineAvailableWidth = Math.max(1, placement.available - firstLineOffset);
-  // Spans and inline drawings come from one pen, so they share one origin.
-  const penX = columnX - (rtl ? firstLineOffset : 0);
+  return {
+    lineIndent: columnX + placement.indentLeft + (rtl ? 0 : firstLineOffset),
+    lineAvailableWidth: Math.max(1, placement.available - firstLineOffset),
+    // Spans and inline drawings come from one pen, so they share one origin.
+    penX: columnX - (rtl ? firstLineOffset : 0),
+  };
+}
+
+function place(placement: BodyLinePlacement): PlacedBodyLine {
+  const { pendingLine, paragraphId, y, rtl, alignment } = placement;
+  const { lineIndent, lineAvailableWidth, penX } = lineGeometry(placement);
   const placedSpans = pendingLine.spans.map((span) => ({
     ...span,
     // The broken range already names this paragraph unless a shared break was reused.
@@ -294,7 +388,24 @@ function place(placement: BodyLinePlacement): PlacedBodyLine {
   // Clip where alignment put each picture: paper or mid-gap sideways, the body band vertically.
   const alignedDrawings =
     content.drawings.length > 0 ? content.drawings.map(placement.clipDrawing) : content.drawings;
-  const record: LineRecord = {
+  return {
+    record: lineRecord(placement, alignedSpans, alignedDrawings, lineIndent + alignOffset),
+    alignOffset,
+  };
+}
+
+/**
+ * The record of `placement` with its aligned content. `alignedStart` is where the aligned
+ * content starts when the line has none.
+ */
+function lineRecord(
+  placement: BodyLinePlacement,
+  alignedSpans: readonly StyleSpanRecord[],
+  alignedDrawings: readonly InlineDrawingRecord[],
+  alignedStart: number
+): LineRecord {
+  const { pendingLine, paragraphId, y, columnX } = placement;
+  return {
     id: bodyLineId(paragraphId, pendingLine.start, placement.lineIndex),
     range: { paragraphId, start: pendingLine.start, end: pendingLine.end },
     spans: alignedSpans,
@@ -304,7 +415,7 @@ function place(placement: BodyLinePlacement): PlacedBodyLine {
       width: placement.available,
       height: pendingLine.height,
     },
-    contentX: lineContentX(alignedSpans, alignedDrawings, lineIndent + alignOffset),
+    contentX: lineContentX(alignedSpans, alignedDrawings, alignedStart),
     baseline: pendingLine.baseline,
     leading: pendingLine.leading,
     trailingSpacing: pendingLine.trailingSpacing,
@@ -320,7 +431,87 @@ function place(placement: BodyLinePlacement): PlacedBodyLine {
     ...(pendingLine.anchorRevisions ? { anchorRevisions: pendingLine.anchorRevisions } : {}),
     ...(pendingLine.changeSites ? { changeSites: pendingLine.changeSites } : {}),
   };
-  return { record, alignOffset };
+}
+
+/**
+ * `placement` placed from the kept alignment of another line with the same span list, when
+ * alignment would read the same values for it. Undefined when the placement must align in full.
+ */
+function copyKeptAlignment(placement: BodyLinePlacement): PlacedBodyLine | undefined {
+  const { pendingLine } = placement;
+  const kept = keptAlignments.get(pendingLine.spans);
+  if (!kept) return undefined;
+  if (kept.hangingAdvance !== lineHangingPunctuationAdvance(pendingLine)) return undefined;
+  if (kept.line !== pendingLine && !sameLineFields(kept.line, pendingLine)) return undefined;
+  return copyAlignment(placement, kept.inputs, kept.distributed, kept.alignOffset, kept.record);
+}
+
+/**
+ * `placement` placed from the kept placement of `source`, the line a repeated break copied the
+ * span list from. The source was placed before any copy shared its span list, so it has no
+ * kept alignment for other lines. Undefined when the placement must align in full.
+ */
+function copySourcePlacement(
+  source: PendingLine,
+  placement: BodyLinePlacement
+): PlacedBodyLine | undefined {
+  const { pendingLine } = placement;
+  if (source === pendingLine) return undefined;
+  const kept = keptPlacements.get(source);
+  if (!kept) return undefined;
+  if (lineHangingPunctuationAdvance(source) !== lineHangingPunctuationAdvance(pendingLine))
+    return undefined;
+  if (!sameLineFields(source, pendingLine)) return undefined;
+  return copyOwnPlacement(kept, placement);
+}
+
+/**
+ * `placement` placed from a kept placement of its own line under another paragraph, line index
+ * or paragraph properties, when alignment would read the same values for it. Undefined when the
+ * placement must align in full.
+ */
+function copyOwnPlacement(
+  kept: KeptPlacement,
+  placement: BodyLinePlacement
+): PlacedBodyLine | undefined {
+  // The newest top can belong to a discarded trial page. Keep looking
+  // while an older page can still supply the same alignment.
+  while (kept.tops.length > 1 && !kept.tops[0]!.record.deref()) kept.tops.shift();
+  const top = kept.tops[0];
+  if (!top) return undefined;
+  const distributed = isDistributedAlignment(kept.inputs.props);
+  return copyAlignment(placement, kept.inputs, distributed, kept.alignOffset, top.record);
+}
+
+/**
+ * `placement` placed from an aligned record of a line that equals its line, when alignment
+ * read the same `inputs` and `distributed` there. Each aligned span is copied once, with the
+ * range of this paragraph and this top. Undefined when the placement must align in full.
+ */
+function copyAlignment(
+  placement: BodyLinePlacement,
+  inputs: Pick<BodyLinePlacement, AlignedInput>,
+  distributed: boolean,
+  alignOffset: number,
+  record: WeakRef<LineRecord>
+): PlacedBodyLine | undefined {
+  const { paragraphId, y } = placement;
+  for (const key of ALIGNED_INPUTS) if (inputs[key] !== placement[key]) return undefined;
+  // w:jc (CT_Jc, ECMA-376 Part 1, 17.3.1.13) with ST_Jc (17.18.44) `distribute` is the only
+  // paragraph property alignment reads.
+  if (distributed !== isDistributedAlignment(placement.props)) return undefined;
+  const source = record.deref();
+  if (!source) return undefined;
+  const spans = source.spans.map((span) => ({
+    ...span,
+    range: span.range.paragraphId === paragraphId ? span.range : { ...span.range, paragraphId },
+    box: { ...span.box, y },
+  }));
+  const { lineIndent } = lineGeometry(placement);
+  return {
+    record: lineRecord(placement, spans, [], lineIndent + alignOffset),
+    alignOffset,
+  };
 }
 
 /**
@@ -364,12 +555,41 @@ export function placeBodyLine(placement: BodyLinePlacement): PlacedBodyLine {
       return { record, alignOffset: kept.alignOffset };
     }
   }
+  // Only a span list that a repeated break shares can give another line the same alignment.
+  // A line of its own stores and looks up no alignment for other lines: it copies only its own
+  // kept placement. A shared line copies the last alignment of its span list, or else the kept
+  // placement of the line its break was copied from.
+  const source = sharedSpanListSource(pendingLine.spans);
+  const copied =
+    (kept && copyOwnPlacement(kept, placement)) ||
+    (source && (copyKeptAlignment(placement) ?? copySourcePlacement(source, placement)));
+  if (copied) {
+    if (counts) counts.copied += 1;
+    keep(placement, copied);
+    return copied;
+  }
   if (counts) counts.placed += 1;
   const placed = place(placement);
-  keptPlacements.set(pendingLine, {
-    inputs: comparedInputs(placement),
+  const record = keep(placement, placed);
+  if (!source) return placed;
+  keptAlignments.set(pendingLine.spans, {
+    line: pendingLine,
+    hangingAdvance: lineHangingPunctuationAdvance(pendingLine),
+    distributed: isDistributedAlignment(placement.props),
+    inputs: alignedInputs(placement),
     alignOffset: placed.alignOffset,
-    tops: [{ y, record: new WeakRef(shared(placed.record)), reused: false }],
+    record,
   });
   return placed;
+}
+
+/** Keep `placed` as the only placement of its line, and share its record. */
+function keep(placement: BodyLinePlacement, placed: PlacedBodyLine): WeakRef<LineRecord> {
+  const record = new WeakRef(shared(placed.record));
+  keptPlacements.set(placement.pendingLine, {
+    inputs: comparedInputs(placement),
+    alignOffset: placed.alignOffset,
+    tops: [{ y: placement.y, record, reused: false }],
+  });
+  return record;
 }

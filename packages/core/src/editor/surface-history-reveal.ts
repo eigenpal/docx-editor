@@ -5,6 +5,7 @@
 // "in sight" is the body block that holds the restored selection: a paragraph, or a whole
 // table (`w:tbl`, CT_Tbl, ECMA-376 Part 1, 17.4.37), which can run across several pages.
 
+import { paragraphIndexIn } from '../layout/document-order.ts';
 import { fragmentParagraphs } from '../layout/line-segments.ts';
 import { caretAt, type SemanticSelection } from '../layout/semantic-interaction.ts';
 import type {
@@ -136,13 +137,21 @@ export function createHistoryTableCaret(deps: {
   };
 }
 
-/** The endpoint of a selection that comes first in the story's paragraph order. */
+/**
+ * The endpoint of a selection that comes first in the story's paragraph order. A selection in
+ * one paragraph needs no lookup. Both ends name the same paragraph. Other selections
+ * use the same position index (`paragraphIndexIn`) as the other readers of this order.
+ * Paragraphs are w:p (CT_P, ECMA-376 Part 1, 17.3.1.22).
+ */
 export function selectionStart(
   order: readonly string[],
   selection: SemanticSelection
 ): SemanticSelection['head'] {
   const { anchor, head } = selection;
-  return order.indexOf(anchor.paragraphId) <= order.indexOf(head.paragraphId) ? anchor : head;
+  if (anchor.paragraphId === head.paragraphId) return anchor;
+  return paragraphIndexIn(order, anchor.paragraphId) <= paragraphIndexIn(order, head.paragraphId)
+    ? anchor
+    : head;
 }
 
 /** Whether any band shows in the scroller, at `scale` pixels per point below `offsetTop`. */
@@ -188,10 +197,15 @@ export function historySelectionIn(
         };
   // Commands without selection metadata still need a caret within the restored tree.
   if (!restored) return { selection: clampedToDocument(layout, order, current), inStory: true };
-  const ends = [restored.anchor.paragraphId, restored.head.paragraphId];
-  if (!ends.some((id) => order.includes(id)))
+  // The same paragraph can hold both ends of a selection.
+  const anchorIn = paragraphIndexIn(order, restored.anchor.paragraphId) >= 0;
+  const headIn =
+    restored.head.paragraphId === restored.anchor.paragraphId
+      ? anchorIn
+      : paragraphIndexIn(order, restored.head.paragraphId) >= 0;
+  if (!anchorIn && !headIn)
     return { selection: clampedToDocument(layout, order, current), inStory: false };
-  const local = !shared && ends.every((id) => order.includes(id));
+  const local = !shared && anchorIn && headIn;
   return {
     selection: local ? restored : clampedToDocument(layout, order, restored),
     inStory: true,

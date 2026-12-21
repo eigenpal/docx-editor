@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Layout checked text boundaries and measured complete words several times.",
+  "after": "Layout uses the same break rules and reuses measurements for a whole word.",
+  "reason": "The change only affects local layout. It preserves text, positions, tree operations and shared data.",
+  "tests": [
+    "packages/core/src/layout/__tests__/line-break-hot-path.test.ts",
+    "packages/pro/src/collaboration/__tests__/large-open-font-scan-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-selections.test.ts"
+  ],
+  "changeset": "faster-paragraph-line-breaking",
+  "migration": null
+}

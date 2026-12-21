@@ -1,9 +1,5 @@
-import {
-  movedPageBodies,
-  retainPageTargets,
-  retainedPaints,
-  type RetainedPage,
-} from './semantic-paint-retained.ts';
+import { measureMinimumFont, paragraphPaintFactor } from './browser-font-size.ts';
+import { retainPageTargets, retainedPaints, type RetainedPage } from './semantic-paint-retained.ts';
 import { applyRunFaceStyle, textRunBox } from './semantic-paint-run-face.ts';
 import {
   applySyntheticBoldSpacing,
@@ -117,6 +113,7 @@ import {
   type ChangeBarsMode,
 } from './semantic-paint-change-bars.ts';
 import { applyHeaderFooterPaintChrome } from './semantic-paint-hf-chrome.ts';
+import { pageMoves, sheetContext } from './semantic-paint-moved-sheets.ts';
 import { characterFillLayer } from './semantic-paint-character-fill.ts';
 import {
   paintHeaderFooterLayer,
@@ -413,6 +410,9 @@ type DrawingPaintHostContext = PaintContext &
     readonly urlRegistry?: DrawingUrlRegistry | null;
     readonly changeBars?: ChangeBarsMode;
     readonly changeBarsToggle?: boolean;
+    readonly minimumFontPx?: number;
+    /** Local paint pixels per CSS pixel inside the paragraph. */
+    readonly screenPixel?: number;
     readonly furnitureTextAsAttribute?: boolean; // See `paintSemanticLayoutWithAuthorSlots`.
     /** Per-page discriminator for drawing element reuse (see DrawingPaintContext). */
     readonly paintInstance?: string;
@@ -437,9 +437,17 @@ function asResolvedPaintContext(ctx: DrawingPaintHostContext): ResolvedPaintCont
 
 function resolvedDrawingPaint(ctx: ResolvedPaintContext): DrawingPaintContext {
   // Textbox stories are furniture wherever they paint: links inert, no editable bindings.
-  const storyCtx: ResolvedPaintContext = { ...ctx, inertLinks: true, tabLeaderOriginXPt: 0 };
+  // The text box frame restores page pixels for txbxContent (CT_TxbxContent, §20.4.2.38).
+  const storyCtx: ResolvedPaintContext = {
+    ...ctx,
+    scale: ctx.scale / (ctx.screenPixel ?? 1),
+    screenPixel: 1,
+    inertLinks: true,
+    tabLeaderOriginXPt: 0,
+  };
   return Object.freeze({
     scale: ctx.scale,
+    screenPixel: ctx.screenPixel,
     includePartial: ctx.includePartial,
     ...(ctx.unsupportedSource ? { unsupportedSource: ctx.unsupportedSource } : {}),
     strings: ctx.drawingStrings,
@@ -1076,7 +1084,7 @@ function paintLine(
   );
 
   fills?.mount(element);
-  paintRunBorders(document, element, line, scale);
+  paintRunBorders(document, element, line, scale, ctx.screenPixel);
   if (ctx.showParagraphMarks && line.manualBreakAfter)
     paintManualLineBreak(document, line, element, scale, ctx.revisionStyles, paragraphRtl, {
       textAsAttribute: ctx.furnitureTextAsAttribute,
@@ -1139,11 +1147,27 @@ const EMPTY_TOC_HINT_MAX_PT = 8.25;
 function paintFragment(
   document: Document,
   fragment: ParagraphFragmentRecord,
-  ctx: DrawingPaintHostContext,
+  parent: DrawingPaintHostContext,
   origin?: { readonly x: number; readonly y: number }
 ): HTMLElement {
-  const scale = ctx.scale;
-  const element = positioned(document, 'div', fragment.box, scale, origin);
+  // Keep the hint for an empty TOC field (ECMA-376 Part 1 §17.16.5.68,
+  // w:fldChar, CT_FldChar, §17.16.18) inside its reserved line.
+  const hintSize = parent.emptyTocPlaceholderIds?.has(fragment.paragraphId)
+    ? Math.min(fragment.box.height * 0.6, EMPTY_TOC_HINT_MAX_PT)
+    : undefined;
+  const screenPixel = paragraphPaintFactor(fragment, parent, hintSize);
+  const scale = parent.scale * screenPixel;
+  const ctx = screenPixel === 1 ? parent : { ...parent, scale, screenPixel };
+  const element = positioned(document, 'div', fragment.box, parent.scale, origin);
+  if (screenPixel !== 1) {
+    element.style.width = `${fragment.box.width * scale}px`;
+    element.style.height = `${fragment.box.height * scale}px`;
+    element.dataset.docxScaled = String(screenPixel);
+    element.style.setProperty('--docx-paint-factor', String(screenPixel));
+    element.style.setProperty('--docx-screen-pixel', `${screenPixel}px`);
+    element.style.transformOrigin = '0 0';
+    element.style.transform = `scale(${1 / screenPixel})`;
+  }
   element.className = 'docx-paragraph-fragment layout-paragraph';
   if (fragment.clipToBox) element.style.overflow = 'hidden';
   if (!ctx.unbound) element.setAttribute('data-paragraph-id', fragment.paragraphId);
@@ -1156,7 +1180,7 @@ function paintFragment(
     element.classList.add('docx-generated-region');
     element.dataset.docxReadOnly = '';
   }
-  if (ctx.emptyTocPlaceholderIds?.has(fragment.paragraphId)) {
+  if (hintSize !== undefined) {
     // The placeholder's text is paint only, not document text, so no caret goes into it.
     element.classList.add('docx-toc-empty-placeholder');
     element.dataset.docxTocEmpty = '';
@@ -1164,10 +1188,7 @@ function paintFragment(
     // The hint in the box is a stylesheet `::before` string, so it is never document text: it
     // is not selected, copied, saved, or measured. It fits the one line that layout keeps
     // for the empty field, so its size follows that line and the zoom.
-    element.style.setProperty(
-      '--docx-toc-empty-size',
-      `${Math.min(fragment.box.height * 0.6, EMPTY_TOC_HINT_MAX_PT) * scale}px`
-    );
+    element.style.setProperty('--docx-toc-empty-size', `${hintSize * scale}px`);
   }
   // Fragment box remains the flow/hit region (includes before/after spacing). Paragraph
   // shading paints from the published line-area box — never the outer fragment background.
@@ -1214,7 +1235,7 @@ function paintFragment(
   // fragment box would put the frame through the words.
   if (fragment.borders) {
     for (const stroke of fragment.borders) {
-      element.append(paintParagraphBorder(document, fragment, stroke, scale));
+      element.append(paintParagraphBorder(document, fragment, stroke, scale, screenPixel));
     }
   } else if (fragment.bottomBorder) {
     // Table-cell paragraphs still publish the bottom rule alone.
@@ -1223,7 +1244,8 @@ function paintFragment(
         document,
         fragment,
         { side: 'bottom', edge: fragment.bottomBorder.edge, box: fragment.bottomBorder.box },
-        scale
+        scale,
+        screenPixel
       )
     );
   }
@@ -1401,7 +1423,7 @@ function paintParagraphShading(
 }
 
 /**
- * Paint one `w:pBdr` rule from layout geometry.
+ * Paint one w:pBdr rule (CT_PBdr, ECMA-376 Part 1 §17.3.1.24, ST_Border, §17.18.2).
  *
  * Size, colour and position come from the record — never from computed style or
  * getBoundingClientRect. Colour is re-validated at the sink like every other file-derived
@@ -1415,7 +1437,8 @@ function paintParagraphBorder(
   document: Document,
   fragment: ParagraphFragmentRecord,
   stroke: ParagraphBorderStrokeRecord,
-  scale: number
+  scale: number,
+  screenPixel: number
 ): HTMLElement {
   const rule = positioned(document, 'div', stroke.box, scale);
   rule.className = `docx-paragraph-border docx-paragraph-border-${stroke.side}`;
@@ -1427,8 +1450,7 @@ function paintParagraphBorder(
   // Compound styles already inflate in layout, so they keep the published thickness.
   const vertical = stroke.side === 'left' || stroke.side === 'right' || stroke.side === 'bar';
   const publishedThickness = (vertical ? stroke.box.width : stroke.box.height) * scale;
-  const compound = isCompoundParagraphBorder(stroke.edge.val);
-  const paintedThickness = compound ? publishedThickness : Math.max(1, publishedThickness);
+  const paintedThickness = paintedBorderThickness(stroke.edge.val, publishedThickness, screenPixel);
   rule.style.left = `${
     stroke.side === 'right'
       ? publishedLeft - (paintedThickness - publishedThickness)
@@ -1447,11 +1469,19 @@ function paintParagraphBorder(
   // A side rule is a tall thin box, so its dash/double pattern runs down it rather than across.
   // `val` selects a CSS approximation; unknown / art styles fall back to a solid rule so a
   // recognised thickness is never silently dropped.
-  applyParagraphBorderStyle(rule, stroke.edge.val, color, vertical, paintedThickness, scale);
+  applyParagraphBorderStyle(
+    rule,
+    stroke.edge.val,
+    color,
+    vertical,
+    paintedThickness,
+    scale,
+    screenPixel
+  );
   return rule;
 }
 
-import { applyParagraphBorderStyle, isCompoundParagraphBorder } from './border-stroke-paint.ts';
+import { applyParagraphBorderStyle, paintedBorderThickness } from './border-stroke-paint.ts';
 import { paintPageBorderFrame } from './page-border-paint.ts';
 import { applyCellBorders } from './semantic-paint-table-borders.ts';
 import { markTrackedRow } from './table-row-revision-paint.ts';
@@ -1628,18 +1658,10 @@ function paintPage(
 ): HTMLElement {
   const element = pageFrame(document, page, baseOptions, materialize);
   if (!materialize) return element;
-  // Every drawing painted below carries this page's instance key, so a repaint of the
-  // page reuses its own already-decoded <img> elements (no per-keystroke flash) without
-  // ever stealing a repeated header image from a sibling page.
-  const options = {
-    ...baseOptions,
-    paintInstance: `p${page.index}`,
-    tabLeaderOriginXPt: page.contentBox.x - page.box.x,
-  };
-  // Body anchored records are per-page CONTENT-relative (a page-frame drawing at offset 0
-  // publishes paintBounds x/y = -margin). The layer lives on the page element, so the
-  // origin is the negated content inset — never page.box, which is absolute and would
-  // both drop the margins and displace every page after the first.
+  // The page key lets a repaint reuse decoded images without moving a repeated header image.
+  const options = sheetContext(baseOptions, page);
+  // Anchor bounds start at the page content. The layer starts at the page itself.
+  // Use only the inset here, since page.box includes the page's document position.
   const bodyAnchorOrigin = Object.freeze({
     x: -(page.contentBox.x - page.box.x),
     y: -(page.contentBox.y - page.box.y),
@@ -1688,12 +1710,17 @@ function paintPage(
     content.append(rule);
   }
   const blocks = painted ? new Map<BlockFragmentRecord, HTMLElement>() : null;
-  const moved = movedRows?.page(options.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const block =
       incoming?.get(fragment) ??
       (fragment.kind === 'table'
-        ? paintTableFragment(document, fragment, options, undefined, moved)
+        ? paintTableFragment(
+            document,
+            fragment,
+            options,
+            undefined,
+            movedRows?.page(options.tabLeaderOriginXPt)
+          )
         : paintFragment(document, fragment, options));
     blocks?.set(fragment, block);
     content.append(block);
@@ -1824,14 +1851,9 @@ function adoptPageBlocks(
 ): RetainedPage | null {
   const content = retained.content;
   if (!content || !previousBlocks || content.parentElement !== retained.element) return null;
-  const blockOptions = {
-    ...options,
-    paintInstance: `p${page.index}`,
-    tabLeaderOriginXPt: page.contentBox.x - page.box.x,
-  };
+  const blockOptions = sheetContext(options, page);
   const blocks = new Map<BlockFragmentRecord, HTMLElement>();
   const elements: HTMLElement[] = [];
-  const pageMoved = moved?.page(blockOptions.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const element =
       incoming?.get(fragment) ??
@@ -1843,7 +1865,7 @@ function adoptPageBlocks(
             fragment,
             blockOptions,
             previousTableElement(previousBlocks, fragment),
-            pageMoved
+            moved?.page(blockOptions.tabLeaderOriginXPt)
           )
         : paintFragment(document, fragment, blockOptions));
     blocks.set(fragment, element);
@@ -1892,6 +1914,11 @@ function adoptPageBlocks(
 /**
  * Paint a whole layout into a container, reusing the pages that did not change.
  *
+ * Page text keeps its document size at the requested scale even when the browser
+ * sets a minimum font size. Once per document per frame, standalone paint adds
+ * and removes a hidden probe in `document.body`. This can force layout. Repaint after
+ * a preference change. Only the mounted editor observes changes automatically.
+ *
  * The DOM is built with `createElement` and `textContent` only — no file-derived string is
  * ever parsed as markup — and stray children (nothing this module painted) are removed, so
  * the container's content is always exactly the painted pages.
@@ -1901,7 +1928,14 @@ export function paintSemanticLayout(
   layout: SemanticLayout,
   options: PaintOptions = {}
 ): void {
-  paintSemanticLayoutWithAuthorSlots(container, layout, options, undefined, 'text');
+  const minimumFontPx = measureMinimumFont(container.ownerDocument);
+  paintSemanticLayoutWithAuthorSlots(
+    container,
+    layout,
+    { ...options, minimumFontPx },
+    undefined,
+    'text'
+  );
 }
 
 /**
@@ -1919,7 +1953,7 @@ export function paintSemanticLayout(
 export function paintSemanticLayoutWithAuthorSlots(
   container: HTMLElement,
   layout: SemanticLayout,
-  options: PaintOptions,
+  options: PaintOptions & { readonly minimumFontPx?: number },
   authorSlots?: ReadonlyMap<string, number>,
   furnitureText: 'text' | 'attribute' = 'attribute'
 ): void {
@@ -1952,6 +1986,7 @@ export function paintSemanticLayoutWithAuthorSlots(
       ? (revisionStyles ?? revisionStyleContextOf('author', layout, authorSlots))
       : null;
   const resolved = {
+    minimumFontPx: options.minimumFontPx ?? 0,
     scale: options.scale ?? 96 / 72,
     ariaHidden: options.ariaHidden ?? true,
     drawingStrings,
@@ -2001,7 +2036,7 @@ export function paintSemanticLayoutWithAuthorSlots(
   // Content controls reconcile independently of the text layer, including
   // when a caret entering a control changes only its visibility.
   const parameters =
-    `${resolved.scale}|${resolved.ariaHidden}|${options.includePartial ?? false}|` +
+    `${resolved.scale}|${resolved.minimumFontPx}|${resolved.ariaHidden}|${options.includePartial ?? false}|` +
     `${resolved.fontAlias ? aliasIdentity(resolved.fontAlias) : ''}|` +
     `${resolved.serifHangulFace ? aliasIdentity(resolved.serifHangulFace) : ''}|` +
     `${resolved.defaultFontFamily ?? ''}|` +
@@ -2025,12 +2060,15 @@ export function paintSemanticLayoutWithAuthorSlots(
   let byIndex: Map<number, RetainedPage> | undefined;
   const movedRows =
     parametersUnchanged && previous.records !== layout.pages
-      ? createMovedTableRows(previous.pages, layout.pages)
+      ? createMovedTableRows(previous.visible ?? previous.pages, layout.pages)
       : undefined;
-  const bodies =
+  // A sheet that only moved keeps its element. No other page takes it or its blocks.
+  const moves =
     parametersUnchanged && previous.records.length !== layout.pages.length
-      ? movedPageBodies(previous.pages, layout.pages, options.materialize)
+      ? pageMoves(previous, layout, options, chromeChanged)
       : undefined;
+  const sheets = moves?.sheets;
+  const bodies = moves?.bodies;
   const pages: RetainedPage[] = layout.pages.map((page, index) => {
     const materialized = options.materialize?.has(page.index) ?? true;
     let prior = previous?.pages[index];
@@ -2038,6 +2076,9 @@ export function paintSemanticLayoutWithAuthorSlots(
       byIndex ??= new Map(previous.pages.map((entry) => [entry.record.index, entry]));
       prior = byIndex.get(page.index);
     }
+    const taken = sheets?.take(page, resolved, (at) => furniturePainter(document, at));
+    if (taken) return taken;
+    if (prior && sheets?.claimed.has(prior)) prior = undefined;
     if (parametersUnchanged && prior?.record === page && prior.materialized === materialized) {
       if (materialized && chromeChanged) {
         paintContentControlChrome(document, prior.element, page, resolved, true);
@@ -2059,11 +2100,7 @@ export function paintSemanticLayoutWithAuthorSlots(
         : null;
     if (moved && prior) {
       // The same context `paintPage` hands the layer.
-      const furniture = {
-        ...resolved,
-        paintInstance: `p${page.index}`,
-        tabLeaderOriginXPt: page.contentBox.x - page.box.x,
-      };
+      const furniture = sheetContext(resolved, page);
       const countChanged = previous?.records.length !== layout.pages.length;
       const retainedLayer =
         !moved.furniture ||
@@ -2136,8 +2173,9 @@ export function paintSemanticLayoutWithAuthorSlots(
   container.dataset.revision = String(layout.revision);
 
   markDenseTablePages(visible, resolved.scale);
-  if (urlRegistry) {
-    // Keep decoded images and URLs only for painted pages, including selection pins.
+  if (urlRegistry && !urlRegistry.empty) {
+    // Reconcile w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) resources
+    // after paint can add the first image. Include pages pinned by selection.
     const paintedLayout = { ...layout, pages: visible.map((entry) => entry.record) };
     urlRegistry.reconcile(
       collectUsedDrawingResourceKeys(paintedLayout),

@@ -41,6 +41,16 @@ Passing `zoom` without `zoomMode` selects fixed mode. Fit modes update when the 
 
 Under a fit mode, the navigation pane moves the page aside. If the widest page does not fit beside the pane at the mode's `minZoom`, the pane covers the page instead.
 
+## Read small text with a browser minimum font size
+
+Your browser’s minimum font size still applies to editor controls. On the page, the editor preserves document font sizes at the selected zoom. This keeps line breaks, table cells, and the caret aligned.
+
+To enlarge the whole page, increase the editor zoom. For example, 150% zoom displays 8 pt text at 16 CSS pixels. Zoom leaves the saved document unchanged.
+
+The mounted editor detects changes to the browser minimum automatically. If you call `paintSemanticLayout` directly, repaint after a preference change. The first standalone paint in each frame measures the browser minimum once per document. It adds a hidden element to `document.body` and removes it immediately. This measurement can force synchronous layout and trigger a `MutationObserver` on the body.
+
+The editor can scale a paragraph internally to preserve its document size. For custom decorations inside paragraphs, use `var(--docx-screen-pixel, 1px)` for one visible CSS pixel. For example, use `outline-width: calc(2 * var(--docx-screen-pixel, 1px))` for a two-pixel focus ring. Controls in custom component slots already use normal CSS pixels.
+
 ## Build a zoom control
 
 Call `useZoom` inside `DocxEditor.Root`.
