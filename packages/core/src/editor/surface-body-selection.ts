@@ -744,7 +744,7 @@ export function createBodySelection(host: BodySelectionHost) {
     const text = caret ? caret.text : caret;
     return at === undefined ? text : (text ?? undefined);
   }
-  // Word deletion stops at each edge of a laid-out span of w:del text (`deletedTextBoundaries`).
+  // Deleting a word stops at each boundary of a laid-out w:del span (`deletedTextBoundaries`).
   // Shaping can split one deletion into several spans, so the model cannot name those stops:
   // a word deletion in an unplaced w:p that holds deleted text lays out the rest first.
   function settleDeletedWords(paragraphId: string): void {

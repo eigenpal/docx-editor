@@ -1,3 +1,4 @@
+import { checked } from '../scripts/bench/action-evidence.ts';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { bodyCompositionFixture } from './empty-line-composition-fixture.ts';
 import { dispatchClipboard } from './edit-browser-burst.ts';
@@ -79,10 +80,25 @@ async function measureKeys(page: Page, times: Record<string, number>) {
   };
 }
 
-test('edit a long document with tables and bookmarks', async ({ page }, testInfo) => {
+async function openSelectionDocument(page: Page) {
   const body = selectionDocument();
   await page.route('**/selection-bench.docx', (route) => route.fulfill({ body }));
   await loadHarness(page, async () => {}, false, 'selection-bench.docx');
+}
+
+// Coverage runs only the gesture and its deterministic checks. Keep the
+// complete standalone benchmark and all its timing checks separate.
+if (process.env.ACTION_EVIDENCE_DIR) {
+  test('check generated drag coverage', async ({ page }) => {
+    await openSelectionDocument(page);
+    await exerciseDrag(page, {});
+    expect(await page.pageErrors()).toEqual([]);
+    checked('drag', ['handler:surface-pointer.ts:onPointerMove']);
+  });
+}
+
+test('edit a long document with tables and bookmarks', async ({ page }, testInfo) => {
+  await openSelectionDocument(page);
   await measureActions(page, testInfo, exerciseDocument);
 });
 
@@ -136,15 +152,7 @@ async function measureActions(
   for (const [action, ms] of Object.entries(times)) expect.soft(ms, action).toBeLessThan(200);
 }
 
-async function exerciseDocument(page: Page, times: Record<string, number>) {
-  const press = await measureKeys(page, times);
-  // Opening assigns paragraph ids. Compare with the loaded document and keep
-  // both large fingerprints in the browser, outside the measured input.
-  const restored = await page.evaluateHandle(() => {
-    const editor = window.__DOCX_EDITOR_E2E__!;
-    const original = editor.fingerprint();
-    return () => original !== null && editor.fingerprint() === original;
-  });
+async function exerciseDrag(page: Page, times: Record<string, number>) {
   const pages = page.locator('.docx-page');
   const pageCount = await pages.count();
   expect(pageCount).toBeGreaterThan(100);
@@ -198,6 +206,19 @@ async function exerciseDocument(page: Page, times: Record<string, number>) {
   expect(await length()).toBeGreaterThan(selected);
   await twoFrames(page);
   expect(await scrollTop()).toBe(stopped);
+  return { pages, pageCount, scrollTop, length };
+}
+
+async function exerciseDocument(page: Page, times: Record<string, number>) {
+  const press = await measureKeys(page, times);
+  // Opening assigns paragraph ids. Compare with the loaded document and keep
+  // both large fingerprints in the browser, outside the measured input.
+  const restored = await page.evaluateHandle(() => {
+    const editor = window.__DOCX_EDITOR_E2E__!;
+    const original = editor.fingerprint();
+    return () => original !== null && editor.fingerprint() === original;
+  });
+  const { pages, pageCount, scrollTop, length } = await exerciseDrag(page, times);
 
   const all = modifier + '+a';
   const undo = modifier + '+z';

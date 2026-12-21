@@ -36,6 +36,7 @@ import {
   tableOccurrencesOnPage,
   type TableInteractionOccurrence,
 } from '../layout/semantic-table-interaction.ts';
+import { paragraphMaybeInTableCell } from './caret-table-candidate.ts';
 import type { HostTimers } from './host-realm.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { createDragAutoScroll } from './surface-drag-autoscroll.ts';
@@ -680,6 +681,8 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   }
 
   function caretTarget(layout: SemanticLayout, selection: SemanticSelection): Target | null {
+    // The part's node index answers for body text without the layout's table index.
+    if (!paragraphMaybeInTableCell(host.session().part(), selection.head.paragraphId)) return null;
     const context = tableContextAt(layout, selection.head.paragraphId);
     const pageIndex = caretAt(layout, selection.head)?.pageIndex;
     if (!context || pageIndex === undefined) return null;

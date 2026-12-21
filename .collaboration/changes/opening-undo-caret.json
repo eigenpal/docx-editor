@@ -2,7 +2,7 @@
   "impact": "no-impact",
   "fields": [],
   "before": "History and remote deletion could leave an offscreen caret at the start of the document or in a removed paragraph.",
-  "after": "The editor can place the caret in the remaining body text during opening. A removed short or empty caret paragraph sends the caret to the next paragraph, not into the paragraph before it.",
+  "after": "The editor can place the caret in the remaining body text during opening. The caret follows joined text or moves to the next paragraph after a deletion. If no paragraph follows, it moves to the end of the preceding paragraph.",
   "reason": "Only the local caret recovery reads change. The collaboration format, shared operations, and stored selections stay the same.",
   "tests": [
     "packages/core/src/editor/__tests__/caret-outside-opening-prefix.test.ts",

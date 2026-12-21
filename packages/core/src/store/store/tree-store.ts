@@ -1,4 +1,3 @@
-import { preparedBodyFormat } from './prepared-body-format.ts';
 import { stylesPartOf } from '../package/ooxml-indexes.ts';
 import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
 import { boundWriteBack, noteBoundStoreWrite } from './bound-value-write-back.ts';
@@ -55,8 +54,7 @@ import {
   TRACKED_WRAPPER_OPS,
 } from './tree-store-revision-counter.ts';
 import { applyTreeOp } from './tree-ops.ts';
-import { bodyBatchHandler } from './prepared-body-ops.ts';
-import { preparedBodyRemoval } from './whole-body-removal.ts';
+import { bodyBatchHandler, preparedBatch } from './prepared-body-ops.ts';
 import { contentLockPolicyOf } from './content-lock-policy.ts';
 import type { ImpactClass, TreeDocOp, TreeOpRejection } from './tree-op-types.ts';
 
@@ -573,10 +571,7 @@ export class TreeDocumentStore {
         return false;
       }
       const settings = this.settingsPartOverride?.() ?? settingsPartOf(working);
-      const prepared =
-        batch &&
-        (preparedBodyFormat(target, settings, batch) ??
-          preparedBodyRemoval(target, settings, batch));
+      const prepared = batch && preparedBatch(target, settings, batch, this.contentLockPolicy);
       if (batch && !prepared) return false;
       op = retainFormControl(target, settings, op);
       // Forms protection needs the package settings, unavailable to the per-part applier.
