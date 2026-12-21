@@ -606,8 +606,21 @@ for (const receiver of ['Alice', 'Bob']) {
 for (const [receiver, scenario, expected] of [
   ['Bob', populated.find((entry) => entry.name === 'populated/received')!, ['A0', 'X', 'D']],
   ['Alice', partial.find((entry) => entry.name === 'restore the joined break')!, ['AB']],
+  [
+    'Alice',
+    {
+      name: 'only the recipient has both edits',
+      seed: ['A', 'B'],
+      alice: [['type', 0, 1, 'X']],
+      bob: [['type', 1, 1, 'Y']],
+      delivery: { to: 'alice', aliceSteps: 1, bobSteps: 1, received: ['AX', 'BY'] },
+      joined: ['AX', 'BY'],
+      undone: ['AX', 'B'],
+    },
+    ['AX', 'BY'],
+  ],
 ] satisfies [string, Scenario, string[]][]) {
-  test('one-way delivery checks the paragraphs before ' + receiver + ' edits', async () => {
+  test('one-way delivery to ' + receiver + ' for ' + scenario.name, async () => {
     const observed: [string, string, string[]][] = [];
     const result = await editorReplay(scenario, { alice: 1, bob: 2 }, (read) => {
       if (read.checkpoint !== 'received') return;
