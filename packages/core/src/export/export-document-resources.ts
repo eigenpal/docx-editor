@@ -1,7 +1,7 @@
 // Exporter-neutral document metadata and internal destination geometry.
 
 import { caretAt } from '../layout/semantic-interaction.ts';
-import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
+import { leadingBreakBatch } from '../layout/paragraph-start-page.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import { pageContentOrigin, storyContentOffset } from '../layout/selection-rects.ts';
 import {
@@ -91,10 +91,11 @@ export function buildExportBookmarkIndex(view: HeadlessDocumentView): BookmarkIn
 
 function resolveExportDestinationGeometry(
   layout: SemanticLayout,
-  anchor: ExportDestinationAnchor
+  anchor: ExportDestinationAnchor,
+  resolve: ReturnType<typeof leadingBreakBatch>
 ): ExportDestinationGeometry | null {
   // A heading bookmark written before a leading page break points at the heading text.
-  const caret = caretAt(layout, pastLeadingBreaks(layout.pages, anchor));
+  const caret = caretAt(layout, resolve(anchor));
   if (!caret) return null;
   const page = layout.pages[caret.pageIndex];
   if (!page) return null;
@@ -119,9 +120,13 @@ function collectExportDestinationGeometries(
   layout: SemanticLayout,
   bookmarks: BookmarkIndex
 ): readonly ExportDestinationGeometry[] {
+  if (!bookmarks.size) return EMPTY_EXPORT_DESTINATIONS;
+  // ECMA-376 Part 1 w:bookmarkStart (CT_Bookmark, §17.13.6.2) before
+  // a w:br (CT_Br, §17.3.3.1) resolves through the same walk for every anchor.
+  const resolve = leadingBreakBatch(layout.pages);
   const resolved: ExportDestinationGeometry[] = [];
   for (const anchor of bookmarks.values()) {
-    const geometry = resolveExportDestinationGeometry(layout, anchor);
+    const geometry = resolveExportDestinationGeometry(layout, anchor, resolve);
     if (geometry) resolved.push(geometry);
   }
   return resolved.length === 0 ? EMPTY_EXPORT_DESTINATIONS : Object.freeze(resolved);

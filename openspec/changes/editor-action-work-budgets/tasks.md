@@ -16,15 +16,15 @@ Start after the read catalog and warning tools. Use a short stack for sections 1
 
 ## 2. Profiling PR
 
-- [ ] 2.1 Correlate input and deferred phases. Test overlapping actions, cancellation, stale publications, and disposal.
-- [ ] 2.2 Verify the expected frame and next input. Inject delays before and after paint. Test both sides of 200 ms and equality.
-- [ ] 2.3 Measure disabled and enabled overhead, bundle size, and retained memory. Check report redaction.
+- [x] 2.1 Correlate input and deferred phases. Test overlapping actions, cancellation, stale publications, and disposal.
+- [x] 2.2 Verify the expected frame and next input. Inject delays before and after paint. Test both sides of 200 ms and equality.
+- [x] 2.3 Measure disabled and enabled overhead, bundle size, and retained memory. Check report redaction.
 
 ## 3. Work checks PR
 
 - [x] 3.1 Inject duplicate builds, cheap hits, hidden work, and eviction. Check owner and caller attribution.
-- [ ] 3.2 Vary one factor per generated pair. Start with pages, runs, table rows, nesting, scripts, fields, stories, and review ranges.
-- [ ] 3.3 Test exact limits and limit breaches. Verify CI failures and PR warning comparisons against a base with missing measurements.
+- [x] 3.2 Vary one factor per generated pair. Start with pages, runs, table rows, nesting, scripts, fields, stories, and review ranges.
+- [x] 3.3 Test exact limits and limit breaches. Verify CI failures and PR warning comparisons against a base with missing measurements.
 - [x] 3.4 Document the commands and how to add a scenario. Link measured opportunities to the [engine plan](../incremental-document-reads/roadmap.md).
 
 ## 4. Coverage by feature

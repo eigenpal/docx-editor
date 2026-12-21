@@ -59,6 +59,8 @@ bun run preview
 
 Open `/react/`, `/vue/`, `/igloo/`, or `/docx-to-markdown/` at the local URL. The preview does not apply hostname rewrites from `vercel.json`.
 
+For a separate Vercel deployment, select the Astro, Igloo, Next.js, Nuxt, or Remix example directory. Enable **Include source files outside of the Root Directory**. Each example uses the repository's `.bun-version` and frozen `bun.lock` to install and build the workspace.
+
 Fill a DOCX template without a browser:
 
 ```bash

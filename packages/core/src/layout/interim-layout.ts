@@ -3,6 +3,9 @@
 // page-field sources and their projection, and list labels on reused records. It writes no
 // session state, so the pass that reported the pages can still finish or be dropped.
 
+import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import type { BlockLayoutOptions } from './semantic-layout-options.ts';
+import { LARGE_TABLE_CHILDREN } from './semantic-table.ts';
 import { finalizePageFieldProjection, withPageFieldSources } from './field-projection.ts';
 import { relabelListMarkers } from './list-marker-reuse.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
@@ -22,16 +25,32 @@ export interface InterimLayoutInput {
 // stay with the paginator.
 export function* withTablePageProgress<T>(
   steps: LayoutSteps<T>,
-  pages: readonly PageRecord[] | undefined
+  pages: readonly PageRecord[] | undefined,
+  table: OoxmlElement,
+  options: BlockLayoutOptions
 ): LayoutSteps<T> {
   if (!pages) return yield* steps;
+  // A later pass can move text around floats or rebalance columns. Notes can
+  // reserve more room at the foot of a page (w:footnoteReference, CT_FtnEdnRef,
+  // ECMA-376 Part 1 §17.11.14). Wait for the settled pages in those cases.
+  const large =
+    table.children.length >= LARGE_TABLE_CHILDREN &&
+    options.drawingExclusionPass === undefined &&
+    !options.drawingExclusionConverged &&
+    !options.columnBalanceTrial &&
+    !options.notes &&
+    !options.noteMarks &&
+    !options.pageBottomReserves &&
+    options.noteRoundBlockLimit === undefined;
   let completed = pages.length;
   for (;;) {
     const next = steps.next();
     if (next.done) return next.value;
     if (pages.length > completed) {
       completed = pages.length;
-      yield { pages };
+      // Editing already uses row boundaries on every table. During opening,
+      // keep exact page totals for shorter tables that finish in the first pass.
+      yield large ? { pages, inTable: true } : { pages };
     } else yield next.value;
   }
 }
@@ -58,7 +77,10 @@ export function* withInterimLayout<T>(
   for (;;) {
     const next = steps.next();
     if (next.done) return next.value;
-    yield next.value ? { pages: next.value.pages, finalize } : undefined;
+    const progress = next.value;
+    yield progress
+      ? { pages: progress.pages, finalize, ...(progress.inTable ? { inTable: true } : {}) }
+      : undefined;
   }
 }
 

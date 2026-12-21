@@ -1,11 +1,10 @@
 // The inputs of each check file, for `check:reads` reruns.
 //
-// Bun's own resolver and import scanner follow every module a check file loads, with the
-// workspace and tsconfig path mappings that `bun test` uses. Type-only imports do not run,
-// so they are not inputs. The selection errs toward running more: a configuration change or
-// a module that can read files at runtime reruns the check on any change, unless the module
-// is on the reviewed list. An import that does not resolve is kept, so the importer reruns
-// when the missing module appears. A new or deleted file can also change the module that a
+// The resolver and import scanner use the same workspace and tsconfig mappings as `bun test`.
+// They follow each module that a check loads. Type-only imports do not run.
+// A configuration change reruns every check. A check with an unreviewed file reader
+// runs on every change. The graph keeps unresolved imports. The watcher reruns the importer
+// when the missing module appears. A file change can affect which module a
 // resolved import names, such as `helper.ts` next to `helper.js`. See `shadowed`.
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, posix, relative, resolve, sep } from 'node:path';
@@ -15,8 +14,8 @@ export const PRELOADS = ['scripts/test/preload-dom.ts', 'packages/vue/test/bun-p
 
 /** Changes that the import graph cannot see. Any of these reruns every check file. */
 export const RUN_EVERYTHING = [
-  // Any package file. Its `main` or `exports` can change what a directory or a name loads,
-  // and Bun keeps the parsed file.
+  // The resolver caches each package file. Its `main` or `exports` can change
+  // which module a directory or package name loads.
   /(^|\/)package\.json$/,
   /^bun\.lock$/,
   /^bunfig\.toml$/,
@@ -25,15 +24,15 @@ export const RUN_EVERYTHING = [
 ];
 
 /**
- * Modules in a check closure that import a file or process module, or use a Bun API that can
- * read files. Each entry names the files that it reads. Any other such module makes its check
- * depend on every change.
+ * These modules can read files through imports or runtime APIs.
+ * Each entry lists the files that the module reads. Any other potential file reader
+ * makes its check run on every change.
  */
 export const KNOWN_READERS: Record<string, string> = {
-  // Reads the module that Bun loads. That module is in the graph already.
+  // The plugin reads a module that the import graph already tracks.
   'packages/vue/test/bun-plugin-jsx.ts': 'loaded modules',
-  // Reads Vue editor sources that the check executes. They are in the graph already.
-  'packages/vue/test/helpers/action-location.ts': 'executed Vue sources',
+  // The helper reads adapter sources that the import graph already tracks.
+  'packages/vue/test/helpers/action-location.ts': 'executed adapter sources',
   // Reads the report that the same check process writes.
   'scripts/bench/action-triage.ts': 'its own output',
   // The recorder test reads only the callers it writes in its temporary directory.
@@ -58,7 +57,7 @@ const MENU_SOURCES = [
 
 /** Built-in modules that can read files or run a program that reads them, such as `git show`. */
 const FILE_MODULES = /^(node:)?(fs|fs\/promises|child_process)$/;
-/** Bun globals with the same reach. Some Bun APIs need no import. */
+/** These global APIs can read files or run programs without an import. */
 const BUN_READS = /\bBun\s*\.\s*(file|Glob|spawn|spawnSync|\$|build|mmap)(?![\w$])|\bnew Glob\s*\(/;
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
@@ -89,8 +88,8 @@ export function repoPath(root: string, path: string) {
   return relative(root, path).split(sep).join('/');
 }
 
-// A directory can appear after a missing relative import. Bun 1.4 can
-// retain the miss for './lib' until it checks a file inside that directory.
+// A directory can appear after a failed relative import. Runtime version 1.4 can cache
+// the failure for './lib' until the resolver checks a file in that directory.
 // Use the same resolver for the initial graph and the check at process exit.
 function resolveImport(specifier: string, from: string) {
   try {
@@ -113,14 +112,14 @@ function resolveImport(specifier: string, from: string) {
   }
 }
 
-/** A name that no module uses. Bun reads a directory again after a lookup in it misses. */
+/** This missing module forces the resolver to read the directory again. */
 const MISS = './.check-reads-no-such-module';
 
 /**
- * Bun 1.4 keeps each directory listing that the resolver reads. A file added to or deleted
- * from that directory does not change the cached result for an import that resolved, so
- * `./helper` keeps `helper.js` after `helper.ts` appears. A missed lookup reads the listing
- * again. `check-reads.test.ts` compares the result with a new process.
+ * Runtime version 1.4 caches directory entries. Adding or deleting a file can
+ * leave an old result in the cache. For example, `./helper` can still load `helper.js`
+ * after `helper.ts` appears. A failed lookup refreshes the directory entries.
+ * `check-reads.test.ts` compares the result with a new process.
  */
 function refreshDirectory(dir: string) {
   try {
@@ -302,8 +301,8 @@ export class ImportGraph {
     for (const path of files) {
       const node = this.nodes.get(path);
       if (!node?.unresolved.length) continue;
-      // Bun keeps the listing of a directory that a failed lookup read. A path alias can
-      // name that directory, and `resolveImport` cannot refresh it from the specifier.
+      // The resolver caches directory entries after a failed lookup. A path alias can
+      // hide the directory from `resolveImport`, so refresh the changed directories here.
       if (!refreshed) {
         refreshed = true;
         const dirs = new Set(changed.flatMap((change) => [change, dirname(change)]));
@@ -398,7 +397,7 @@ export class ImportGraph {
    * The specifier is unknown, so only the target decides.
    */
   mayReplace(path: string, loaded: Iterable<string>, inputs: ReadonlySet<string>) {
-    // Bun adds only module extensions to a request. A moved directory can hold any module.
+    // The resolver adds only module extensions. A moved directory can hold any module.
     if (!CODE.test(path) && !path.endsWith('.json') && /\.[^/]*$/.test(basename(path)))
       return false;
     const change = prepare(path);

@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The caret used the position of its immediate parent.",
+  "after": "The editor measures the document position inside its scroll container.",
+  "reason": "The editor changes only local scrolling. It leaves document operations, peer coordinates, and saved content unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/reveal-scrolling.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-typing-caret.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comment-undo-replies.test.ts"
+  ],
+  "changeset": "caret-stacked-comments",
+  "migration": null
+}
