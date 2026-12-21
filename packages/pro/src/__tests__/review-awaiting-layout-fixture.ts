@@ -3,10 +3,10 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A commented cover page, a page break, then a long table with a tracked insertion in each
-// row. The main part is large enough that the editor lays out the pages over several tasks,
-// so the cover has layout before any row does. Shared by
-// review-awaiting-layout.test.tsx and its Vue twin.
+// The cover page contains a comment. A page break separates the cover from a long table.
+// Each table row contains a tracked insertion.
+// Both adapters use this document to test layout across several tasks.
+// The editor lays out the cover before the first row.
 
 import { expect } from 'bun:test';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
