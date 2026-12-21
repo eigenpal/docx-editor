@@ -172,6 +172,15 @@ export const reads = {
     actionCounters: ['storyParts'],
     test: 'editor/__tests__/bookmark-goto.test.ts',
   },
+  'binding.commentEnds': {
+    question: 'Where do the comments in the edited paragraph start and end?',
+    owner: 'binding/review-patch.ts#patchLocalReviewItems',
+    inputs: 'Edited paragraph, its range markers, and the previous review queue',
+    lifetime:
+      'One update of the local review queue. Missing or repeated markers require a fresh read.',
+    work: 'Visits to each marker in the edited paragraph',
+    test: 'binding/__tests__/review-patch-comment-ends.test.ts',
+  },
   'binding.search': {
     question: 'Which visible text matches the query?',
     owner: 'binding/document-search.ts#collectTextMatches',

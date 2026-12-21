@@ -482,6 +482,15 @@ function computeRevisionItemsOf(
 }
 
 /**
+ * A nonempty span can imply a reply. Two empty comments can sit together by chance.
+ * Use the same rule for a fresh read and a local update (w:comment, CT_Comment, §17.13.4.2).
+ */
+export function commentSpanKey({ start, end }: ReviewRange): string | null {
+  if (start.paragraphId === end.paragraphId && start.offset === end.offset) return null;
+  return `${start.paragraphId}:${start.offset}|${end.paragraphId}:${end.offset}`;
+}
+
+/**
  * Comment cards, threaded however the file says so and flat when nothing says so.
  *
  * ECMA-376 §17.13.4.2 gives `CT_Comment` no parent pointer, so threading is never something
@@ -535,20 +544,8 @@ export function commentItemsOf(
   for (let index = 0; index < comments.length; index += 1) {
     const anchor = anchorAt[index];
     if (!anchor || anchor.orphaned) continue;
-    // A ZERO-WIDTH range is evidence of nothing. Two comments that both cover no characters
-    // sit at the same offset for any number of reasons — adjacent markers, a range
-    // written empty — and reading that as a thread put two unrelated authors in one
-    // card. Only a range with characters in it can say "these two remarks are about the same
-    // words".
-    if (
-      anchor.start.paragraphId === anchor.end.paragraphId &&
-      anchor.start.offset === anchor.end.offset
-    ) {
-      continue;
-    }
-    const span =
-      `${anchor.start.paragraphId}:${anchor.start.offset}` +
-      `|${anchor.end.paragraphId}:${anchor.end.offset}`;
+    const span = commentSpanKey(anchor);
+    if (span === null) continue;
     const id = comments[index]!.id;
     const first = firstOnSpan.get(span);
     if (first === undefined) firstOnSpan.set(span, id);
