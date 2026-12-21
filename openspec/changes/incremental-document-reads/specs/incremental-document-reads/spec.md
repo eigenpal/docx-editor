@@ -24,19 +24,25 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **WHEN** two layouts share paragraph IDs but have different page breaks
 - **THEN** each lookup returns the position for its own layout
 
+#### Scenario: A selection crosses a field boundary
+
+- **WHEN** the editor checks an unchanged interval of body paragraphs with no field candidates
+- **THEN** the next check inside that interval reads no body order positions
+- **AND** extending the interval onto a field checks its actual offsets and lock state
+- **AND** a partial read never skips fields in an unexamined suffix
+
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget
 - **THEN** the reader releases the cursor, counts the fallback, and preserves the reference result
 - **AND** the fallback does not retain unbounded maps through the live page list
 
-#### Scenario: An edit reaches a later page during opening
+#### Scenario: An agent checks the colors of chart slices
 
-- **WHEN** the next opening step can stop at the body caret without changing note pagination
-- **THEN** the editor finds the caret during the existing pass over body blocks
-- **AND** the editor can show the caret page before it lays out the remaining steps
-- **AND** moving the caret cancels priority for the old paragraph
-- **AND** a following edit, Undo, and Redo produce the same result as a complete layout
+- **WHEN** a format read resolves pie or doughnut chart colors
+- **THEN** it reads each point a bounded number of times regardless of category count
+- **AND** it preserves the first exact index match and the automatic color for unmatched categories
+- **AND** it releases the point lookup after the read
 
 ### Requirement: Incremental leading-break navigation
 
@@ -54,3 +60,41 @@ Within budget, point reads SHALL stop once the destination is certain. Full read
 - **WHEN** a caller requests all text starts before or after a point lookup within the same cursor budget
 - **THEN** the reader processes each page at most once to derive leading-break facts
 - **AND** repeated full reads return the same complete map
+
+### Requirement: Read table row sources only when needed
+
+Paint SHALL defer reading the previous table rows until it needs to paint a body table fragment.
+
+#### Scenario: An edit changes only text above an unchanged table
+
+- **WHEN** a local edit leaves later pages unchanged
+- **THEN** the row lookup reads no block maps from the unchanged pages
+- **AND** the painted result matches a complete repaint
+
+#### Scenario: An inserted row moves later rows across pages
+
+- **WHEN** paint needs a body table fragment
+- **THEN** it captures the previous rows before the first table repaint can replace them
+- **AND** eligible rows keep their elements across page breaks
+
+### Requirement: Check image resources only when paint holds an image or URL
+
+The painter SHALL skip drawing key collection when it holds neither image elements nor URLs after painting.
+
+#### Scenario: An image enters and leaves the painted pages
+
+- **WHEN** paint adds the first image or removes the last one
+- **THEN** it retains only the image elements and URLs that the painted pages need
+- **AND** the next paint without images adds no story reads for image cleanup
+
+### Requirement: Locate the body caret during opening
+
+When note pagination permits, the editor SHALL locate the body caret in the existing opening pass.
+
+#### Scenario: An edit reaches a later page during opening
+
+- **WHEN** the next opening step can stop at the body caret without changing note pagination
+- **THEN** the editor finds the caret during the existing pass over body blocks
+- **AND** the editor can show the caret page before it lays out the remaining steps
+- **AND** moving the caret cancels priority for the old paragraph
+- **AND** a following edit, Undo, and Redo produce the same result as a complete layout

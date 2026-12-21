@@ -169,3 +169,122 @@ test('tracked width edits reuse unchanged body anchors without reading table row
   const fresh = lay(store.part, 15);
   for (const [index, page] of split.pages.entries()) compare(page, fresh.pages[index]!);
 });
+
+// The compact shape that the generic projection gives. The body pass must give
+// exactly this shape, without the intermediate full-line map.
+function genericCompact(page: PageRecord) {
+  const result = new Map<string, unknown>();
+  for (const [id, anchor] of reviewAnchorIndex({ pages: [page] }, paragraphFragmentsOf))
+    result.set(id, {
+      pageIndex: anchor.pageIndex,
+      contentY: anchor.contentY,
+      fragmentY: anchor.fragmentY,
+      lines: anchor.lines!.map((line) =>
+        line.spans?.some((span) => span.range.paragraphId !== id)
+          ? {
+              range: { end: line.range.end },
+              box: { y: line.box.y },
+              spans: line.spans.map((span) => ({
+                range: { paragraphId: span.range.paragraphId, end: span.range.end },
+              })),
+            }
+          : { range: { end: line.range.end }, box: { y: line.box.y } }
+      ),
+    });
+  return result;
+}
+
+const words = 'alpha beta gamma delta epsilon zeta eta theta '.repeat(2);
+const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const ins = (id: number, text: string) =>
+  `<w:ins w:id="${id}" w:author="A" w:date="2024-01-01T00:00:00Z">${run(text)}</w:ins>`;
+const generated: Record<string, (i: number) => string> = {
+  // ins (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18)
+  tracked: (i) => `<w:p>${run(words)}${ins(i, words)}${run(words)}</w:p>`,
+  // bookmarkStart (CT_Bookmark, 17.13.6.2)
+  bookmarks: (i) =>
+    `<w:p><w:bookmarkStart w:id="${i}" w:name="b${i}"/>${run(words)}<w:bookmarkEnd w:id="${i}"/></w:p>`,
+  // commentRangeStart (CT_MarkupRange, 17.13.4.4)
+  sparse: (i) =>
+    i % 9
+      ? `<w:p>${run(words)}</w:p>`
+      : `<w:p><w:commentRangeStart w:id="${i}"/>${run(words)}${ins(i, 'x')}<w:commentRangeEnd w:id="${i}"/></w:p>`,
+  dense: (i) =>
+    `<w:p><w:commentRangeStart w:id="${i}"/>${ins(i * 2, words)}` +
+    `<w:del w:id="${i * 2 + 1}" w:author="A"><w:r><w:delText>${words}</w:delText></w:r></w:del>` +
+    `${run(words)}<w:commentRangeEnd w:id="${i}"/></w:p>`,
+  // A column break (br, CT_Br, 17.3.3.1) in two columns (cols, CT_Columns, 17.6.4).
+  columns: () => `<w:p>${run(words)}<w:r><w:br w:type="column"/></w:r>${run(words)}</w:p>`,
+};
+
+test('generated review documents keep the exact compact anchors on every page', () => {
+  for (const [kind, paragraph] of Object.entries(generated)) {
+    let body = '';
+    for (let i = 0; i < 30; i++) body += paragraph(i);
+    if (kind === 'columns')
+      body += '<w:p><w:pPr><w:sectPr><w:cols w:num="2"/></w:sectPr></w:pPr></w:p>';
+    const layout = lay(load(body));
+    expect(layout.pages.length).toBeGreaterThan(2);
+    if (kind === 'columns') {
+      expect(
+        layout.pages.some((page) => {
+          const ids = paragraphFragmentsOf(page).map((fragment) => fragment.paragraphId);
+          return new Set(ids).size < ids.length;
+        })
+      ).toBe(true);
+    }
+    for (const page of layout.pages) {
+      const fresh = { ...page, fragments: [...page.fragments] };
+      expect(bodyReviewAnchors(fresh)).toEqual(genericCompact(page));
+      compare(fresh, page);
+    }
+  }
+});
+
+test('a merged fragment keeps each member paragraph with its own span extents', () => {
+  const page = lay(load(`<w:p>${run('AB')}</w:p>`)).pages[0]!;
+  const paragraph = paragraphFragmentsOf(page)[0]!;
+  const line = paragraph.lines[0]!;
+  const span = line.spans[0]!;
+  const member = (id: string, end: number) => ({
+    ...span,
+    range: { ...span.range, paragraphId: id, end },
+  });
+  const merged = {
+    ...paragraph,
+    lines: [
+      { ...line, spans: [member(paragraph.paragraphId, 1), member('absorbed', 4)] },
+      { ...line, spans: [member('absorbed', 7)] },
+      { ...line, spans: [] },
+    ],
+  };
+  const changed = { ...page, fragments: [merged, { ...merged, box: { ...merged.box, y: 90 } }] };
+  expect(bodyReviewAnchors(changed)).toEqual(genericCompact(changed));
+});
+
+test('an ordinary body page reads each span once', () => {
+  const page = lay(load(generated.tracked!(1) + generated.sparse!(0))).pages[0]!;
+  let reads = 0;
+  let spans = 0;
+  const counted = (fragment: ReturnType<typeof paragraphFragmentsOf>[number]) => ({
+    ...fragment,
+    lines: fragment.lines.map((line) => {
+      spans += line.spans.length;
+      return {
+        ...line,
+        spans: new Proxy(line.spans, {
+          get(target, key, receiver) {
+            if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+            return Reflect.get(target, key, receiver);
+          },
+        }),
+      };
+    }),
+  });
+  const fragments = page.fragments.map((block) =>
+    block.kind === 'paragraph' ? counted(block) : block
+  );
+  bodyReviewAnchors({ ...page, fragments });
+  expect(spans).toBeGreaterThan(0);
+  expect(reads).toBe(spans);
+});

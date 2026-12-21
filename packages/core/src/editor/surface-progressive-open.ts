@@ -261,10 +261,10 @@ export function startOpeningSlices(
   firstGrowth: number
 ): { finishPaused(intent?: 'replace'): void; stop(): void } {
   let growth = firstGrowth;
+  let priority: string | undefined;
   let publishedAt = host.now();
   let pass: LayoutSteps<unknown> | null = null;
   let nextLimit: number | null = null;
-  let priority: string | undefined;
   let rollback: (() => void) | null = null;
   const finishPaused = (intent?: 'replace'): void => {
     const paused = pass;

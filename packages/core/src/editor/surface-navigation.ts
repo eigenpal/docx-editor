@@ -20,6 +20,7 @@
 // `window.open` is called from ONE place in the whole engine — `openExternal` below — and
 // only ever with the sanitized projection, never with an authored target.
 
+import { surfaceTopInScroller } from './surface-pages.ts';
 import { isUnsupportedComponentTarget } from '../output/unsupported-elements.ts';
 import { bookmarkNameLookup } from '../store/package/bookmark-names.ts';
 import { caretAt, type SemanticLayout } from '@docx-editor.dev/core/layout';
@@ -119,9 +120,14 @@ export interface SurfaceNavigation {
 }
 
 /** The index of the first page whose bottom is below the scroll container's top. */
-function pageInView(layout: SemanticLayout, element: HTMLElement | null, scale: number): number {
+function pageInView(
+  layout: SemanticLayout,
+  element: HTMLElement | null,
+  scale: number,
+  container: HTMLElement
+): number {
   if (!element) return 0;
-  const top = element.scrollTop;
+  const top = element.scrollTop - surfaceTopInScroller(container, element);
   const page = layout.pages.find((entry) => (entry.box.y + entry.box.height) * scale > top);
   return page?.index ?? 0;
 }
@@ -187,7 +193,9 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     const caret = caretAt(
       layout,
       position,
-      entered ? undefined : { preferredPageIndex: pageInView(layout, element, deps.scale()) }
+      entered
+        ? undefined
+        : { preferredPageIndex: pageInView(layout, element, deps.scale(), deps.container) }
     );
     if (!caret) {
       // A body target past the pages laid out so far: the caret moves now, the view follows.
@@ -203,7 +211,11 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     // header, footer or note box otherwise. The scroll container measures the whole sheet stack.
     const sheetY = storyContentBox(page, position.paragraphId).y + caret.y;
     if (element) {
-      element.scrollTop = jumpScrollTop(element, sheetY * deps.scale(), options?.center === true);
+      element.scrollTop = jumpScrollTop(
+        element,
+        sheetY * deps.scale() + surfaceTopInScroller(deps.container, element),
+        options?.center === true
+      );
       deps.onScrolled?.();
     }
     if (!entered) return 'shown';

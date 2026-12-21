@@ -5,12 +5,13 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { runChromeExport, type ChromeExportView } from '../chrome-export.ts';
 import { runChromePrint } from '../chrome-print.ts';
-import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import type { DocxEditorInstance } from '../docx-editor.ts';
+import { fieldEditorFixture } from './field-editor-fixture.ts';
 import type { DocxEditorConfig } from '../docx-editor-types.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -55,18 +56,9 @@ function letter(): Uint8Array {
   });
 }
 
-const editors: DocxEditorInstance[] = [];
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
-
+const fixture = fieldEditorFixture();
 function mount(config: Partial<DocxEditorConfig> = {}): DocxEditorInstance {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const editor = createDocxEditor({ container, document: letter(), ...config });
-  editors.push(editor);
-  if (!editor.surface) throw new Error('surface failed to mount');
-  return editor;
+  return fixture.mount(letter(), config);
 }
 
 type Fragments = readonly { kind: string }[];
