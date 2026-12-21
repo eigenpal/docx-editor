@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor measured repeated paragraphs with different tracked insertions and deletions separately.",
+  "after": "The editor reuses the line breaks and keeps the review records of each paragraph.",
+  "reason": "Only a local layout pass changes. Document operations, collaboration sessions, and saved room data are unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/paragraph-repeat-tracked.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-repeated-tracked-layout.test.ts"
+  ],
+  "changeset": "repeated-tracked-paragraph-breaks",
+  "migration": null
+}

@@ -1,6 +1,4 @@
-// Repository lint rules that oxlint has no built-in for. ESLint expressed them as
-// `no-restricted-syntax` selectors; oxlint has no such rule, so each concern is its own rule
-// here, with the same selectors and messages.
+// Bun loads these rules through jsPlugins in .oxlintrc.json.
 //
 // One rule per concern also removes a trap the ESLint config had to work around. There, every
 // block that set `no-restricted-syntax` REPLACED the earlier value, so a block that added one
@@ -9,7 +7,7 @@
 // test exemption: `.oxlintrc.json` turns the sink rules off for tests, and the adapter blocks
 // after it turn them back on for their own tests. A new adapter block must do the same.
 //
-// oxlint runs JavaScript plugins in alpha, outside semver. `scripts/__tests__/oxlint-rules.test.ts`
+// `scripts/__tests__/oxlint-rules.test.ts`
 // lints a fixture of every banned shape, so a version that stops running these rules fails CI.
 import { dirname, resolve } from 'node:path';
 
@@ -129,8 +127,11 @@ const listQueries = new Set([
 
 function selectionListener(ref) {
   const call = ref.parent;
+  if (call.type !== 'CallExpression') return false;
+  // Both adapters subscribe their selectors to selectionChange. Their second
+  // argument compares results and does not request the initial value.
+  if (call.callee.name === 'useEditorState') return call.arguments[0] === ref;
   return (
-    call.type === 'CallExpression' &&
     call.arguments[1] === ref &&
     call.arguments[0]?.value === 'selectionChange' &&
     (memberName(call.callee) === 'on' || call.callee.name === 'useEditorEvent')
@@ -139,7 +140,18 @@ function selectionListener(ref) {
 
 const reviewSelectionRead = {
   create(context) {
-    function subscribed(fn) {
+    function stableCallback(fn) {
+      // A selector can use `useCallback` to keep its identity across renders.
+      const wrapper = fn.parent;
+      return (
+        wrapper.type === 'CallExpression' &&
+        wrapper.arguments[0] === fn &&
+        (wrapper.callee.name === 'useCallback' ||
+          (wrapper.callee.object?.name === 'React' && memberName(wrapper.callee) === 'useCallback'))
+      );
+    }
+    function subscribed(fn, followHelper = true, followWrapper = true) {
+      if (stableCallback(fn)) fn = fn.parent;
       if (selectionListener(fn)) return true;
       // Follow one local callback binding, including a hoisted declaration.
       const decl = fn.type === 'FunctionDeclaration' ? fn : fn.parent;
@@ -149,10 +161,35 @@ const reviewSelectionRead = {
       const binding = context.sourceCode
         .getDeclaredVariables(decl)
         .find((variable) => variable.identifiers.includes(decl.id));
-      return binding?.references.some((ref) => selectionListener(ref.identifier));
+      return binding?.references.some(({ identifier }) => {
+        if (selectionListener(identifier)) return true;
+        // A named function can supply a stored or inline useCallback.
+        if (followWrapper && stableCallback(identifier))
+          return subscribed(identifier, followHelper, false);
+        // A direct helper call belongs to the enclosing function. Stop at
+        // nested callbacks and after one hop, even for recursive functions.
+        const call = identifier.parent;
+        if (!followHelper || call.type !== 'CallExpression' || call.callee !== identifier)
+          return false;
+        const parent = enclosingFunction(call);
+        return parent && subscribed(parent, false);
+      });
     }
 
-    const methods = '/^(query|paragraphIds|paragraphIdsIn|storyParts|list)$/';
+    function enclosingFunction(node) {
+      return context.sourceCode
+        .getAncestors(node)
+        .findLast((ancestor) =>
+          ['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(
+            ancestor.type
+          )
+        );
+    }
+
+    // Only whole-document reads. Point reads and lists of host configuration
+    // (available fonts or custom node definitions) have different costs.
+    const methods =
+      '/^(query|paragraphIds|paragraphIdsIn|storyParts|list|findMatches|getParagraphs|getComments|getDocumentFonts|getOutline|getPageGeometry|getReviewItems|getTrackedChanges)$/';
     return {
       [`CallExpression:matches([callee.property.name=${methods}], [callee.property.value=${methods}])`](
         node
@@ -170,13 +207,7 @@ const reviewSelectionRead = {
           read = 'bookmarks';
         }
         // A nested callback can run later, outside the selection handler.
-        const fn = context.sourceCode
-          .getAncestors(node)
-          .findLast((ancestor) =>
-            ['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(
-              ancestor.type
-            )
-          );
+        const fn = enclosingFunction(node);
         if (fn && subscribed(fn))
           context.report({
             node: node.callee.property,

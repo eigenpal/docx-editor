@@ -91,8 +91,8 @@ test('a nested table stretches its grid to its width past the cell', () => {
     '<w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc><w:tcPr>' +
     `<w:tcW w:w="6000" w:type="dxa"/></w:tcPr>${inner}${p('')}</w:tc></w:tr></w:tbl>`;
   const layout = lay(outer);
-  const cell = (layout.pages[0]!.fragments.find((f) => f.kind === 'table') as any).rows[0].cells[0];
-  const nested = cell.blocks.find((block: { kind: string }) => block.kind === 'table');
+  const cell = layout.pages[0]!.fragments.find((f) => f.kind === 'table')!.rows[0].cells[0];
+  const nested = cell.blocks.find((block) => block.kind === 'table')!;
   expect(nested.box.width).toBeCloseTo(500, 0);
 });
 

@@ -1,10 +1,5 @@
-// The lint gates that AGENTS.md relies on — the HTML-sink ban, global `@keyframes` names,
-// varargs spreads in the engine lanes, raw compatibility-mode comparisons, and framework
-// isolation — must keep firing. The
-// repository has no violations, so a clean lint run cannot tell a working rule from one that
-// silently stopped running. oxlint's JavaScript plugins are alpha and outside semver, so this
-// test lints a fixture of every banned shape with the real `.oxlintrc.json`, at the paths its
-// overrides name, and checks the exact reports.
+// A clean lint run cannot detect a missing rule. Run Bun on a fixture for each
+// banned pattern and check the exact findings against the repository configuration.
 
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
@@ -149,6 +144,34 @@ const SELECTION_READS = [
   "editor.on('selectionChange', () => editor.query({[type]: 'bookmarks'}));",
   "editor.on('selectionChange', () => session.paragraphIds());",
   "editor['on']('selectionChange', () => session['storyParts']());",
+  "useEditorState(() => editorRef.value?.query({type:'bookmarks'}));",
+  'const select = useCallback(() => editor?.getParagraphs(), [editor]);',
+  'useEditorState(select, equal);',
+  'useEditorState(React.useCallback(() => editor.findMatches(query), [query]));',
+  'function rows() { return editor.getReviewItems(); }',
+  "editor.on('selectionChange', () => rows());",
+  'useEditorState(s => s.page, () => editor.getComments());',
+  'const handleClick = useCallback(() => editor.getOutline(), [editor]);',
+  'onClick(handleClick);',
+  'useEditorState(() => editor.getParagraphText(id));',
+  'useEditorState(() => editor.getAvailableFonts());',
+  'function delayed() { return editor.getTrackedChanges(); }',
+  'useEditorState(() => onClick(() => delayed()));',
+  'function recurse() { return recurse() || editor.getComments(); }',
+  'function panel() { const rows = () => editor.getDocumentFonts(); return rows(); }',
+  'useEditorState(() => editor.getPageGeometry());',
+  "editor.on('selectionChange', () => editor['getComments']());",
+  'function inspectRows() { return editor.getParagraphs(); }',
+  'const selectRows = useCallback(inspectRows, [editor]);',
+  'useEditorState(selectRows);',
+  'const inspectPages = () => editor.getPageGeometry();',
+  'const update = React.useCallback(inspectPages, [editor]);',
+  "useEditorEvent('selectionChange', update);",
+  'function inspectOutline() { return editor.getOutline(); }',
+  'useEditorState(useCallback(inspectOutline, [editor]));',
+  'function unused() { return editor.getReviewItems(); }',
+  'const button = useCallback(unused, [editor]); onClick(button);',
+  'const cycle = useCallback(cycle, [editor]);',
 ].join('\n');
 
 const FILES: Record<string, string> = {
@@ -267,14 +290,15 @@ const CHECKED =
 /** `file:line rule` for every finding of a checked rule, sorted. */
 function reports(): string[] {
   const result = spawnSync(
-    join(root, 'node_modules', '.bin', 'oxlint'),
-    ['-f', 'json', '-c', join(workspace, '.oxlintrc.json'), 'packages'],
+    process.execPath,
+    ['lint', '--no-script', '-f', 'json', '-c', join(workspace, '.oxlintrc.json'), 'packages'],
     { cwd: workspace, encoding: 'utf8' }
   );
   if (result.error) throw result.error;
   // Exit 1 is expected: the fixture has errors. Anything on stderr (a plugin that failed to
   // load, an invalid config) is the real failure, so report it rather than a diff.
-  if (result.stderr.trim()) throw new Error(`oxlint failed:\n${result.stderr}`);
+  if (result.stderr.trim()) throw new Error(`bun lint failed:\n${result.stderr}`);
+  expect(result.status).toBe(1);
   const { diagnostics } = JSON.parse(result.stdout) as {
     diagnostics: {
       code: string;
@@ -289,7 +313,7 @@ function reports(): string[] {
     )
       expect(diagnostic.severity).toBe('warning');
   }
-  // oxlint reports a restricted import again where the binding is re-exported; compare
+  // Bun reports a restricted import again where the binding is re-exported; compare
   // unique findings.
   const found = diagnostics
     .filter((d) => CHECKED.test(d.code ?? ''))
@@ -299,7 +323,7 @@ function reports(): string[] {
 
 beforeAll(() => {
   // Real path: override globs match paths relative to the config, and on macOS the temporary
-  // directory is a symlink that oxlint resolves, which would put every file outside them.
+  // directory is a symlink that Bun resolves, which would put every file outside them.
   workspace = realpathSync(mkdtempSync(join(tmpdir(), 'docx-oxlint-rules-')));
   // The real config, with its plugin path made absolute so it loads from the workspace.
   const parsed = ts.parseConfigFileTextToJson(
@@ -311,10 +335,8 @@ beforeAll(() => {
   }
   const config = parsed.config as {
     jsPlugins: string[];
-    $schema?: string;
   };
   config.jsPlugins = config.jsPlugins.map((path) => join(root, path));
-  delete config.$schema;
   writeFileSync(join(workspace, '.oxlintrc.json'), JSON.stringify(config));
   for (const [path, text] of Object.entries(FILES)) {
     mkdirSync(join(workspace, dirname(path)), { recursive: true });
@@ -358,7 +380,9 @@ test('every banned shape is reported where the configuration applies it, and now
       ),
       ...['core/src/editor/consumer.ts', 'react/src/consumer.tsx', 'vue/src/consumer.ts'].flatMap(
         (file) =>
-          [1, 2, 3, 6, 16, 17].map((line) => `packages/${file}:${line} docx(review-selection-read)`)
+          [1, 2, 3, 6, 16, 17, 18, 19, 21, 22, 33, 34, 35, 38, 41].map(
+            (line) => `packages/${file}:${line} docx(review-selection-read)`
+          )
       ),
       ...[4, 5, 6, 13, 18, 19, 21, 22].map(
         (line) => `packages/core/src/editor/order.ts:${line} docx(prefer-document-order-index)`

@@ -38,7 +38,14 @@ import type {
 } from '../contracts/editor-bookmarks.ts';
 import type { BookmarkMarkInfo, BookmarkMarkOptions } from './docx-editor-types.ts';
 import type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
-import { storyScopeOfPartName, type StoryScopeLookup } from './surface-scope.ts';
+import { paragraphIndexIn } from '../layout/document-order.ts';
+import { createNestedFieldResultsScope, type FieldResultsScope } from './field-results-scope.ts';
+import { currentFieldResultsMode } from '../store/package/field-result-mode.ts';
+import {
+  storyParagraphOrder,
+  storyScopeOfPartName,
+  type StoryScopeLookup,
+} from './surface-scope.ts';
 import { noteOnPage, storyContentBox } from './surface-story-geometry.ts';
 
 export { storyContentBox };
@@ -78,7 +85,10 @@ export interface SurfaceBookmarkDeps {
   readonly beforeChange: () => void;
   readonly repaint: () => void;
   /** `showBookmarks`: whether the marks start shown; `bookmarkMarks`: the host's mark options. */
-  readonly options: Pick<PaginatedSurfaceOptions, 'showBookmarks' | 'bookmarkMarks'>;
+  readonly options: Pick<
+    PaginatedSurfaceOptions,
+    'showBookmarks' | 'bookmarkMarks' | 'fieldResults'
+  >;
 }
 
 /** One painted mark: which bookmark, which edge, and where. */
@@ -130,15 +140,80 @@ export function bookmarkNameRefusal(name: string): string | null {
   return name.startsWith('_') ? 'a bookmark name starts with a letter' : null;
 }
 
-const listCache = new WeakMap<OoxmlPart, readonly BookmarkRecord[]>();
+interface Located {
+  readonly record: BookmarkRecord;
+  readonly storyKey: string;
+  readonly scope: StoryScope;
+  readonly partName: string;
+  readonly place: BookmarkPlace;
+}
 
-function recordsOf(part: OoxmlPart): readonly BookmarkRecord[] {
-  let records = listCache.get(part);
-  if (!records) {
-    records = listBookmarks(part);
-    listCache.set(part, records);
+interface Directory {
+  readonly mode: ReturnType<typeof currentFieldResultsMode>;
+  readonly entries: readonly Located[];
+  readonly names: ReadonlyMap<string, { first: Located; copies: number }>;
+}
+
+// The session publishes one frozen list for the live package. The write gate
+// and read facade share it. No directory follows a part into the undo stack.
+const directories = new WeakMap<readonly OoxmlPart[], Directory>();
+
+// Keep one generation of records for each live session. A package
+// can have more headers and notes than fit in the shared pair reader. Replace
+// the weak keys at each directory build, including after a field view change.
+type StoryRecords = WeakMap<OoxmlPart, readonly BookmarkRecord[]>;
+// The surface copies the session to gate writes. Both readers keep the
+// same storyParts closure, which belongs to exactly one live session.
+const lastStories = new WeakMap<
+  StoryScopeLookup['storyParts'],
+  { mode: Directory['mode']; records: StoryRecords }
+>();
+
+// Match w:bookmarkStart (CT_Bookmark, ECMA-376 Part 1 §17.13.6.2) with
+// w:bookmarkEnd (CT_MarkupRange, §17.13.6.1). Preserve the first record in
+// story order and count copies in the same part and across other parts.
+function directory(session: StoryScopeLookup): Directory {
+  const parts = session.storyParts();
+  const mode = currentFieldResultsMode();
+  const cached = directories.get(parts);
+  if (cached?.mode === mode) return cached;
+  const entries: Located[] = [];
+  const names = new Map<string, { first: Located; copies: number }>();
+  const previous = lastStories.get(session.storyParts);
+  const records: StoryRecords | undefined = parts.length > 1 ? new WeakMap() : undefined;
+  for (const part of parts) {
+    const known = previous?.mode === mode ? previous.records.get(part) : undefined;
+    const bookmarks = known ?? listBookmarks(part);
+    records?.set(part, bookmarks);
+    if (!bookmarks.length) continue;
+    const scope = storyScopeOfPartName(session, part.name, { kind: 'body' });
+    const place = placeOf(scope, part);
+    const storyKey = JSON.stringify(scope);
+    for (const record of bookmarks) {
+      const entry = { record, scope, storyKey, partName: part.name, place };
+      entries.push(entry);
+      const key = bookmarkNameKey(record.name);
+      const prior = names.get(key);
+      if (prior) prior.copies += record.copies;
+      else names.set(key, { first: entry, copies: record.copies });
+    }
   }
-  return records;
+  if (records) lastStories.set(session.storyParts, { mode, records });
+  else if (previous) lastStories.delete(session.storyParts);
+  const result = { mode, entries, names };
+  directories.set(parts, result);
+  return result;
+}
+
+// A saved w:fldSimple (CT_SimpleField, ECMA-376 Part 1 §17.16.19) can
+// precede a bookmark. Use the same offset mode for the facade's command
+// checks and the surface, even inside another editor's selection event.
+const fieldScopes = new WeakMap<StoryScopeLookup['storyParts'], FieldResultsScope>();
+
+export function bookmarkCount(session: StoryScopeLookup, name: string): number {
+  const scope = fieldScopes.get(session.storyParts);
+  const read = () => directory(session).names.get(bookmarkNameKey(name))?.copies ?? 0;
+  return scope ? scope.run(read) : read();
 }
 
 /** A header or footer part's root says which; notes say their kind in the scope. */
@@ -154,6 +229,8 @@ function storyOf(scope: StoryScope): BookmarkStory {
 }
 
 export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookmarks {
+  const fields = createNestedFieldResultsScope(deps.options.fieldResults ?? 'atomic');
+  fieldScopes.set(deps.session.storyParts, fields);
   let visible = deps.options.showBookmarks === true;
   // The sheet of the last paint. A destroyed or parked surface has taken it out of the page,
   // and repaints itself in full when it comes back, so new options repaint only a live one.
@@ -162,41 +239,8 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
     if (visible && sheet?.isConnected) deps.repaint();
   });
 
-  type Located = {
-    readonly record: BookmarkRecord;
-    readonly scope: StoryScope;
-    readonly partName: string;
-    readonly place: BookmarkPlace;
-  };
-  // Read once per set of story parts: the dialog and the marks ask on every render. Keyed by
-  // the parts themselves, not a revision number, so a collaborator's edit that replaces a part
-  // is seen at once.
-  let cache: { readonly parts: readonly OoxmlPart[]; readonly entries: readonly Located[] } | null =
-    null;
-  const located = (): readonly Located[] => {
-    const parts = deps.session.storyParts();
-    if (
-      cache?.parts.length === parts.length &&
-      cache.parts.every((part, index) => part === parts[index])
-    )
-      return cache.entries;
-    const entries: Located[] = [];
-    for (const part of parts) {
-      // From the part, not the node id: a collaborator's marker ids name no part.
-      const scope = storyScopeOfPartName(deps.session, part.name, { kind: 'body' });
-      const place = placeOf(scope, part);
-      for (const record of recordsOf(part)) {
-        entries.push({ record, scope, partName: part.name, place });
-      }
-    }
-    cache = { parts, entries };
-    return entries;
-  };
-
-  const find = (name: string) => {
-    const key = bookmarkNameKey(name);
-    return located().find((entry) => bookmarkNameKey(entry.record.name) === key) ?? null;
-  };
+  const located = () => directory(deps.session).entries;
+  const find = (name: string) => directory(deps.session).names.get(bookmarkNameKey(name))?.first;
 
   const write = (
     op: TreeDocOp,
@@ -216,45 +260,71 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
   const insertRefusal = (name: string): string | null =>
     bookmarkNameRefusal(name) ?? deps.writeRefusal();
 
-  /** Whether the selection's start is inside a bookmark of the story the selection is in. */
-  const holdsSelection = (): ((record: BookmarkRecord, scope: StoryScope) => boolean) => {
-    const at = deps.orderedRange().from;
-    const story = JSON.stringify(deps.storyScope());
-    let order: Map<string, number> | undefined;
-    const indexOf = (paragraphId: string) =>
-      (order ??= new Map(
-        deps.session.paragraphIdsIn(deps.storyScope()).map((id, index) => [id, index])
-      )).get(paragraphId) ?? -1;
-    const point = (paragraphId: string, offset: number) =>
-      paragraphId === at.paragraphId
-        ? [0, offset - at.offset]
-        : [indexOf(paragraphId) - indexOf(at.paragraphId), 0];
-    return (record, scope) => {
-      if (JSON.stringify(scope) !== story) return false;
-      const [startParagraph, startOffset] = point(record.start.paragraphId, record.start.offset);
-      const [endParagraph, endOffset] = point(record.end.paragraphId, record.end.offset);
-      const startsBefore = startParagraph! < 0 || (startParagraph === 0 && startOffset! <= 0);
-      const endsAfter = endParagraph! > 0 || (endParagraph === 0 && endOffset! >= 0);
-      return startsBefore && endsAfter;
-    };
-  };
-
-  return {
-    list() {
-      const holds = holdsSelection();
-      // One row per name: the first in document order answers, and counts the copies that
-      // concurrent edits left in any story.
-      const copies = new Map<string, number>();
-      for (const { record } of located()) {
-        const key = bookmarkNameKey(record.name);
-        copies.set(key, (copies.get(key) ?? 0) + record.copies);
+  type Point = ReturnType<SurfaceBookmarkDeps['orderedRange']>['from'];
+  let latest:
+    | {
+        directory: Directory;
+        paragraphId: string;
+        story: string;
+        lower: number;
+        upper: number;
+        rows: readonly BookmarkSummary[];
       }
-      const seen = new Set<string>();
+    | undefined;
+
+  // A move within one w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) changes
+  // membership only at a start or just after an inclusive end. Record
+  // the closest transitions while producing the requested rows.
+  function selectionInterval(at: Point, story: string, active: StoryScope) {
+    let order: readonly string[] | undefined;
+    const indexOf = (paragraphId: string) =>
+      paragraphIndexIn((order ??= storyParagraphOrder(deps.session, active)), paragraphId);
+    let atIndex: number | undefined;
+    const interval = {
+      lower: -Infinity,
+      upper: Infinity,
+      holds({ record, storyKey }: Located) {
+        if (storyKey !== story) return false;
+        const { start, end } = record;
+        if (start.paragraphId === at.paragraphId) transition(start.offset);
+        if (end.paragraphId === at.paragraphId) transition(end.offset + 1);
+        const startsBefore =
+          start.paragraphId === at.paragraphId
+            ? start.offset <= at.offset
+            : indexOf(start.paragraphId) <= (atIndex ??= indexOf(at.paragraphId));
+        const endsAfter =
+          end.paragraphId === at.paragraphId
+            ? end.offset >= at.offset
+            : indexOf(end.paragraphId) >= (atIndex ??= indexOf(at.paragraphId));
+        return startsBefore && endsAfter;
+      },
+    };
+    function transition(offset: number) {
+      if (offset <= at.offset) interval.lower = Math.max(interval.lower, offset);
+      else interval.upper = Math.min(interval.upper, offset);
+    }
+    return interval;
+  }
+
+  return fields.methods<SurfaceBookmarks>({
+    list() {
+      const at = deps.orderedRange().from;
+      const active = deps.storyScope();
+      const story = JSON.stringify(active);
+      const current = directory(deps.session);
+      if (
+        latest?.directory === current &&
+        latest.story === story &&
+        latest.paragraphId === at.paragraphId &&
+        latest.lower <= at.offset &&
+        at.offset < latest.upper &&
+        Number.isInteger(at.offset)
+      )
+        return latest.rows;
+      const interval = selectionInterval(at, story, active);
       const rows: BookmarkSummary[] = [];
-      for (const { record, scope, place } of located()) {
-        const key = bookmarkNameKey(record.name);
-        if (seen.has(key)) continue;
-        seen.add(key);
+      for (const { first, copies } of current.names.values()) {
+        const { record, scope, place } = first;
         rows.push(
           Object.freeze({
             name: record.name,
@@ -265,12 +335,20 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
             empty:
               record.start.paragraphId === record.end.paragraphId &&
               record.start.offset === record.end.offset,
-            atSelection: holds(record, scope),
-            duplicates: (copies.get(key) ?? 1) - 1,
+            atSelection: interval.holds(first),
+            duplicates: copies - 1,
           })
         );
       }
-      return rows;
+      latest = {
+        directory: current,
+        paragraphId: at.paragraphId,
+        story,
+        lower: interval.lower,
+        upper: Number.isInteger(at.offset) ? interval.upper : -Infinity,
+        rows: Object.freeze(rows),
+      };
+      return latest.rows;
     },
     insertRefusal,
     insert(name) {
@@ -350,6 +428,8 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
     },
     writeRefusal: (named) => deps.writeRefusal(named),
     goTo(name) {
+      // Settle buffered typing before reading the bookmark offsets.
+      deps.beforeChange();
       const entry = find(name);
       if (!entry) return false;
       const { start, end } = entry.record;
@@ -400,7 +480,7 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
       }
       paintBookmarkMarks(frame, marks, options.decorate, deps.options.bookmarkMarks?.reportError);
     },
-  };
+  });
 }
 
 /** Caret geometry per layout: one layout object per revision, released with it. */

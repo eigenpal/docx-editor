@@ -109,9 +109,12 @@ export function resolveVMergeSpans(
 
   const budgetExhausted = (): boolean => budget !== undefined && budget.cellsRemaining <= 0;
 
+  // Deleting the entry a Map iteration is on leaves the order of the rest unchanged.
   const flushActives = (): void => {
-    for (const col of [...activeByColumn.keys()]) closeColumn(col);
+    for (const col of activeByColumn.keys()) closeColumn(col);
   };
+  // One set for every row: a long table must not allocate per row.
+  const touched = new Set<number>();
 
   for (const row of rows) {
     if (budgetExhausted()) {
@@ -127,7 +130,7 @@ export function resolveVMergeSpans(
       claimedColumns?.clear();
     }
 
-    const touched = new Set<number>();
+    touched.clear();
     let rowAborted = false;
     for (const cell of row.cells) {
       if (budget) {
@@ -169,7 +172,7 @@ export function resolveVMergeSpans(
     }
 
     // Omitted columns end merges (same as a `.find()` miss in the old per-restart scan).
-    for (const col of [...activeByColumn.keys()]) {
+    for (const col of activeByColumn.keys()) {
       if (!touched.has(col)) closeColumn(col);
     }
   }

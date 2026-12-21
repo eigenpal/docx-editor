@@ -1,3 +1,5 @@
+// A w:tab (CT_Empty, ECMA-376 Part 1 §17.3.3.32) advances the line according
+// to its tab stop. Stop the forward scan when the following content settles the answer.
 // The measured piece a broken line is assembled from, and the three pure readings taken over
 // a piece run: where content still follows a tab, how wide the segment after one is, and
 // where a `w:ptab` lands. Extracted from paragraph-flow so that module stays inside its line
@@ -106,11 +108,60 @@ export function placeableContentSuffixes(
 ): (pieceIndex: number, boundary: number) => boolean {
   // w:tab (CT_Empty, ECMA-376 Part 1 §17.3.3.32) needs the following
   // content. Many paragraphs never ask, so build the suffix table on first use.
+  //
+  // Most questions are answered a few characters after the boundary: the space between two
+  // words is followed by the next word. A bounded forward scan answers those without the
+  // table, which holds one entry per character of the paragraph. A long run of spaces or tabs
+  // exhausts the budget, and the table answers from then on, so no question costs more than
+  // the budget plus one table lookup.
   let table: readonly Uint8Array[] | undefined;
   return (pieceIndex, boundary) => {
-    table ??= buildSuffixes(pieces, pageBreaksIgnored);
+    if (table === undefined) {
+      const scanned = scanForPlaceableContent(pieces, pieceIndex, boundary, pageBreaksIgnored);
+      if (scanned !== undefined) return scanned;
+      table = buildSuffixes(pieces, pageBreaksIgnored);
+    }
     return table[pieceIndex]![boundary] === 1;
   };
+}
+
+/** Characters and pieces one forward scan may visit before the suffix table is built. */
+const CONTENT_SCAN_BUDGET = 64;
+
+/**
+ * The answer {@link buildSuffixes} records at `boundary` of `pieces[pieceIndex]`, found by a
+ * forward scan: the first character or piece that decides it, with the same rules. Undefined
+ * when the budget runs out first.
+ */
+function scanForPlaceableContent(
+  pieces: readonly Piece[],
+  pieceIndex: number,
+  boundary: number,
+  pageBreaksIgnored: boolean
+): boolean | undefined {
+  // Match a lookup outside the suffix array even before the table exists.
+  if (!Number.isInteger(boundary) || boundary < 0 || boundary > pieces[pieceIndex]!.text.length)
+    return false;
+  let budget = CONTENT_SCAN_BUDGET;
+  let cursor = boundary;
+  for (let index = pieceIndex; index < pieces.length; index += 1) {
+    const piece = pieces[index]!;
+    if (piece.inlineDrawing || piece.equation || piece.unsupported || isFormFieldPlaceholder(piece))
+      return true;
+    if (!isAnchorPlaceholder(piece)) {
+      const text = piece.text;
+      for (; cursor < text.length; cursor += 1) {
+        if ((budget -= 1) < 0) return undefined;
+        const ch = text[cursor]!;
+        if (ch === PAGE_BREAK_CHAR && pageBreaksIgnored) continue;
+        if (ch === '\n' || ch === PAGE_BREAK_CHAR) return false;
+        if (ch !== '\t' && !lineEndSpaces.isCollapsibleLineEndWhitespace(ch)) return true;
+      }
+    }
+    if ((budget -= 1) < 0) return undefined;
+    cursor = 0;
+  }
+  return false;
 }
 
 function buildSuffixes(

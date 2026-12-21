@@ -259,6 +259,13 @@ export function DocxEditorImagePropertiesDialog({
   const positionUnavailable = target?.kind === 'inline';
   const positionLocked = target?.kind === 'anchored' && target.canMove === false;
 
+  // Capture the latest properties when the dialog opens or the picture changes size.
+  // An unrelated image update must not overwrite edits in the open draft.
+  const latestImage = useRef(image);
+  useEffect(() => {
+    latestImage.current = image;
+  }, [image]);
+
   useEffect(() => {
     if (!open) {
       targetRef.current = null;
@@ -266,6 +273,7 @@ export function DocxEditorImagePropertiesDialog({
       packageRevisionRef.current = null;
       return;
     }
+    const image = latestImage.current;
     if (!image) return;
     targetRef.current = image;
     if (editor?.surface) {
@@ -387,7 +395,7 @@ export function DocxEditorImagePropertiesDialog({
           }
         : current
     );
-  }, [image]);
+  }, []);
 
   const apply = useCallback(() => {
     const basis = targetRef.current;
