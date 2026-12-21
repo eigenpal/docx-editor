@@ -6,6 +6,7 @@ Yjs can apply a deletion before the insertion that explains it. The document can
 
 - Save out-of-order updates in their original generation, even when they trigger no change event.
 - Keep the last complete export until the server can check and save the complete room.
+- Check every live save, including saves between exports. Keep edits available for repair after a failure, even before the first write.
 - Order stores and unloads for a live room. Recheck updates received during the final save, including updates without a change event.
 - Refuse a generation change while an update waits. Continue to accept complete rooms.
 - Check performance, recovery, storage errors, and the first store after recovery.

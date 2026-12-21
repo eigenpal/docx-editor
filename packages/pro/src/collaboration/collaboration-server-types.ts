@@ -227,7 +227,9 @@ export type CollaborationServerEvent =
   | {
       /**
        * The server could not export the document. This attempt left the stored
-       * state and export unchanged.
+       * state and export unchanged. A failed live save of a seeded document
+       * blocks unload until a retry succeeds, even before its first write.
+       * A background export can also fail without a live document.
        */
       readonly type: 'room-export-failed';
       readonly roomName: string;
@@ -282,14 +284,14 @@ export interface CollaborationServerOptions {
   readonly compactOnLoad?: boolean | CompactCollaborationStateOptions;
   /**
    * The interval in milliseconds between routine exports while people are connected.
-   * Default 0 checks each store. The server always checks the last store on unload.
-   * An export runs on the server's thread: on a laptop, 0.2 seconds for a 75 KB document
-   * and 2 seconds for a 521-page document. Raise this for large documents.
+   * Default 0 publishes each complete save. All stores check whether the applied
+   * state can export. The server always checks the last store on unload.
    *
-   * Inside the interval an ordinary store saves unchecked state. The stored export can
-   * lag until the next export, unload or same-format load. A later format refuses a
-   * stale export. If the unchecked state cannot export, later loads refuse it with
-   * `invalid-saved-room`.
+   * Inside the interval the server saves valid state and keeps the previous export.
+   * Unload or a same-format load refreshes a stale export of a complete room.
+   * A later format refuses a stale export. Validation runs on the server thread.
+   * Unchanged records can be reused for typing in the main document. Reader
+   * eviction and large rooms can require a full check even inside the interval.
    *
    * While Yjs waits for missing updates, the server checks the applied package and
    * keeps the previous export. This can last indefinitely. Each new pending
@@ -451,7 +453,7 @@ export interface CollaborationServerExtension {
     readonly documentName: string;
     readonly payload: string;
   }): Promise<void>;
-  /** Stops the hold renewal. */
+  /** Stops hold renewal and closes validation readers. Queued saves can still finish. */
   onDestroy(): Promise<void>;
   /**
    * Ask connected clients to stop editing and send pending edits. Wait for compatible

@@ -246,7 +246,7 @@ export function onEvent(event: CollaborationServerEvent): void {
 | `room-export-backfilled` | The server created a missing or outdated export. | [Check for missing updates](#detect-a-waiting-room) before using the export. |
 | `room-upgrade-refused` | The server did not upgrade a room of an earlier format. | See the next table. |
 | `room-load-refused` | The stored room is of a later format, or it forms no document. | Serve it with the release that wrote it, or restore it. |
-| `room-export-failed` | The server could not export the document. This attempt left storage unchanged. | Check `code`. A room that still fails validation while waiting for updates stays in memory. See [Keep a room that stays loaded](#keep-a-room-that-stays-loaded). |
+| `room-export-failed` | The server could not export the document. This attempt left storage unchanged. | Check `code` and the source of the event. For a live save, see [Keep a room that stays loaded](#keep-a-room-that-stays-loaded). A background export can fail without a live room. |
 | `room-compaction-failed` | A compaction on load failed. The room loaded as stored. | Check `code`. |
 
 A refused upgrade leaves the room unchanged in storage. `reason` says why:
@@ -338,6 +338,12 @@ Only the participant that made the edit, or a replica that received it, holds th
 
 A failed unload keeps the live room and can keep its storage lock. Hocuspocus might never retry unload. A process failure can lose edits since the last successful save.
 
+If a live save reports `room-export-failed`, the next store rechecks the room even inside `exportIntervalMs`. This also applies when a participant creates the document before its first save. The server refuses unload with `invalid-saved-room` if the check still fails. An empty room without a previous save, failed write, or pending update can close.
+
+The server can also report this event while preparing an export for an unopened room. Check the stored state and its backups in that case. The event alone does not establish that a live copy exists.
+
+Preserve the live room during repair. Another participant can type after the failed export. Replacing the live document from the previous DOCX would discard that typing. Remove only the invalid change. Retry the save and verify the saved state and DOCX before you close the room.
+
 - Keep the process running. Route reconnecting participants to it. Verify the next successful save and unload before you move the room.
 - Before a restart, store `Y.encodeStateAsUpdate(document)` under a separate backup key. It keeps the waiting updates. Never write it over the room key.
 
@@ -375,7 +381,7 @@ The [example app](https://github.com/eigenpal/docx-editor/tree/main/examples/col
 - **Route each room to one server process.** Two processes that load one earlier-format room each create a room.
 - **Validate `documentName`** in `onAuthenticate`. It is client input, and it reaches your storage.
 - **Implement `backUp`**, and keep the earlier state until you accept an upgrade.
-- **Plan for blocking work.** An export and an upgrade run on the server's thread: 0.2 and 0.5 seconds for a 75 KB document, 2 and 7 seconds for a 521-page document. For long documents, set `exportIntervalMs`. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
+- **Plan for blocking work.** Every store checks the applied document on the server thread. A positive `exportIntervalMs` reduces published exports. A full check can still block other rooms. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
 - **Compress stored state.** A room state is about five times its uncompressed XML, and gzip reduces it about eight times.
 - **Plan for many joins at once.** Each join encodes the whole room on the server's thread: about 30 ms for a 75 KB document. When 100 participants join within seconds, edits wait up to 0.6 seconds, and memory peaks near 1 GB. The process keeps that peak after the joins end, so size memory for it. Leave WebSocket compression off: it compresses each update again for each participant and multiplies server CPU. To measure your own documents, run the [load benchmark](https://github.com/eigenpal/docx-editor/tree/main/benchmarks/collaboration-server).
 - **Alert on `room-upgrade-refused` and `room-export-failed`.** Also alert on stored rooms that [wait for updates](#detect-a-waiting-room).

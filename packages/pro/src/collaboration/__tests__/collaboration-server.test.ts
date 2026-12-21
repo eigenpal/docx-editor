@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // The extension that `collaborationServerExtension` returns, driven hook by hook with
 // the payloads Hocuspocus passes. `collaboration-server-rooms.test.ts` runs it in a server.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import * as Y from 'yjs';
 import {
@@ -18,6 +18,14 @@ import {
 import { DOCUMENT_COLLABORATION_VERSIONS } from '../document-compatibility.ts';
 import { COLLABORATION_FORMAT_VERSION } from '../document-format.ts';
 import { readCollaborationDocument } from '../document-read.ts';
+import { INLINE_FIELD } from '../document/paragraph-text.ts';
+import { materializedNodeReads, materializedPassCounts } from '../document/materialize-freeze.ts';
+import {
+  FIELD_SEP,
+  PACKAGE_ATTRIBUTES_KEY,
+  PACKAGE_NODES_KEY,
+  PACKAGE_RELS_KEY,
+} from '../document/schema.ts';
 import { COLLABORATION_FORMAT_PARAMETER } from '../format-parameter.ts';
 import { collaborationMigrationNeed } from '../room-migration.ts';
 import { readCollaborationRoomGeneration } from '../room-generation.ts';
@@ -39,6 +47,7 @@ const extensionOf = (options: CollaborationServerOptions = {}) =>
     beforeUnloadDocument(payload: unknown): Promise<void>;
     afterUnloadDocument(payload: unknown): Promise<void>;
     onStoreDocument?(payload: unknown): Promise<void>;
+    onDestroy(): Promise<void>;
   };
 
 const docx = (text = SECRET) => zipDocument(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p><w:sectPr/>`);
@@ -158,6 +167,14 @@ describe('admission', () => {
     ).toBe('collaboration-format-mismatch');
   });
 });
+
+function roomText(document: Y.Doc) {
+  for (const record of document.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY).values()) {
+    const text = record.get(INLINE_FIELD);
+    if (text instanceof Y.Text && text.length > 0) return text;
+  }
+  throw new Error('missing paragraph text');
+}
 
 describe('a room in storage', () => {
   test('a new room is created, stored before anyone syncs, and loaded', async () => {
@@ -289,6 +306,337 @@ describe('a room in storage', () => {
     expect(events).toEqual([
       { type: 'room-export-failed', roomName: ROOM, code: 'not-initialized' },
     ]);
+  });
+
+  // ECMA-376 Part 1 w:p (CT_P, §17.3.1.22), w:r (CT_R, §17.3.2.25),
+  // w:t (CT_Text, §17.3.3.31), and final w:sectPr (CT_SectPr, §17.6.17).
+  for (const [interval, clients, invalid] of [
+    [undefined, 0, '\u0000'],
+    [60_000, 0, '\u0000'],
+    [60_000, 1, '\u0000'],
+    // Encoding a lone surrogate can change it to a replacement character.
+    // Check the live value before the encoded state replaces the last save.
+    [60_000, 1, '\ud800'],
+  ] as const) {
+    test(`preserve typing after invalid U+${invalid.charCodeAt(0).toString(16)} with ${clients} clients and interval ${interval}`, async () => {
+      const memory = memoryStorage();
+      const events: CollaborationServerEvent[] = [];
+      const extension = extensionOf({
+        storage: memory.storage,
+        ...(interval === undefined ? {} : { exportIntervalMs: interval }),
+        onEvent: (event) => events.push(event),
+      });
+      const document = new Y.Doc();
+      const writer = new Y.Doc();
+      const payload = { documentName: ROOM, document, clientsCount: 0 };
+      const save = (clientsCount: number) =>
+        extension.onStoreDocument!({ ...payload, clientsCount });
+      const unload = () => extension.beforeUnloadDocument(payload);
+      try {
+        const seed = await roomState('AB');
+        Y.applyUpdate(document, seed);
+        Y.applyUpdate(writer, seed);
+        await save(1);
+        const good = memory.stored();
+        const broken = roomText(document);
+        broken.insert(0, invalid);
+        // Cover a forced export and the first state-only save between exports.
+        await save(clients);
+        expect(memory.stored()).toBe(good);
+        expect(events.at(-1)?.type).toBe('room-export-failed');
+        roomText(writer).insert(2, 'C');
+        Y.applyUpdate(document, Y.encodeStateAsUpdate(writer, Y.encodeStateVector(document)));
+        expect(broken.toString()).toBe(invalid + 'ABC');
+        await save(1);
+        expect(memory.stored()).toBe(good);
+        expect(await reasonOf(unload)).toBe('invalid-saved-room');
+        expect(memory.stored()).toBe(good);
+
+        // Repair only the invalid character. Unload must save the other peer's C.
+        broken.delete(0, 1);
+        await unload();
+        expect(memory.saves).toHaveLength(2);
+        const saved = memory.stored()!;
+        const fresh = new Y.Doc();
+        try {
+          Y.applyUpdate(fresh, saved.state);
+          expect(saved.export!.docx).toEqual(readCollaborationDocument(fresh));
+          expect(saved.export!.stateDigest).toBe(await sha256Hex(saved.state));
+          const xml = strFromU8(unzipSync(saved.export!.docx)['word/document.xml']!);
+          expect(xml).toContain('>ABC<');
+        } finally {
+          fresh.destroy();
+        }
+      } finally {
+        await extension.afterUnloadDocument(payload);
+        document.destroy();
+        writer.destroy();
+      }
+    });
+  }
+
+  // ECMA-376 Part 2 §6.5.3.4, Relationship (CT_Relationship). A projection
+  // of the usual Id, Type and Target fields can hide an invalid extra attribute.
+  for (const defect of ['repeated Id', 'invalid attribute'] as const) {
+    test(`a ${defect} in a relationship cannot replace an earlier state-only save`, async () => {
+      const memory = memoryStorage();
+      const extension = extensionOf({ storage: memory.storage, exportIntervalMs: 60_000 });
+      const document = new Y.Doc();
+      const peer = new Y.Doc();
+      const payload = { documentName: ROOM, document, clientsCount: 2 };
+      const save = () => extension.onStoreDocument!(payload);
+      const sync = () =>
+        Y.applyUpdate(document, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(document)));
+      try {
+        Y.applyUpdate(peer, await roomState('A'));
+        sync();
+        await save();
+        roomText(peer).insert(1, 'B');
+        sync();
+        await save();
+        expect(memory.saves.map((r) => !!r.export)).toEqual([true, false]);
+        const last = memory.stored();
+
+        const attributes = peer.getMap(PACKAGE_ATTRIBUTES_KEY);
+        const relationships = peer.getMap<Y.Map<Y.Map<unknown>>>(PACKAGE_RELS_KEY);
+        const id = '/_rels/.rels#0.0';
+        const original = [...attributes.keys()].find((key) => key.startsWith(id + FIELD_SEP))!;
+        const key = [id, original.split(FIELD_SEP)[1], 'Extra'].join(FIELD_SEP);
+        const added = '/' + FIELD_SEP + 'rId2';
+        if (defect === 'repeated Id') {
+          const fields = new Y.Map<unknown>();
+          fields.set('ownerPart', '/');
+          fields.set('id', 'rId1');
+          fields.set(
+            'type',
+            'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument'
+          );
+          fields.set('rawTarget', 'word/document.xml');
+          fields.set('targetMode', 'Internal');
+          fields.set('order', 1);
+          const holder = new Y.Map<Y.Map<unknown>>();
+          holder.set('rId2', fields);
+          relationships.set(added, holder);
+        } else attributes.set(key, FIELD_SEP + '\u0001');
+        sync();
+        expect(() => readCollaborationDocument(document)).toThrow();
+        await save();
+        expect(memory.stored()).toBe(last);
+        roomText(document).insert(2, 'C');
+        await save();
+        expect(memory.stored()).toBe(last);
+        const unload = () => extension.beforeUnloadDocument({ ...payload, clientsCount: 0 });
+        expect(await reasonOf(unload)).toBe('invalid-saved-room');
+        expect(memory.stored()).toBe(last);
+        if (defect === 'repeated Id') relationships.delete(added);
+        else attributes.delete(key);
+        sync();
+        await unload();
+        expect(memory.saves).toHaveLength(3);
+        const saved = memory.stored()!;
+        expect(saved.export!.stateDigest).toBe(await sha256Hex(saved.state));
+        const fresh = new Y.Doc();
+        try {
+          Y.applyUpdate(fresh, saved.state);
+          expect(roomText(fresh).toString()).toBe('ABC');
+          expect(readCollaborationDocument(fresh)).toEqual(saved.export!.docx);
+        } finally {
+          fresh.destroy();
+        }
+      } finally {
+        await extension.afterUnloadDocument(payload);
+        document.destroy();
+        peer.destroy();
+      }
+    });
+  }
+
+  for (const end of [
+    'unload',
+    'conflict',
+    'invalid',
+    'owner',
+    'shutdown',
+    'queued shutdown',
+  ] as const) {
+    test('reuses unchanged records during typing and releases the reader on ' + end, async () => {
+      let conflict = false;
+      const memory = memoryStorage();
+      const extension = extensionOf({
+        storage: {
+          ...memory.storage,
+          save: (...args) => (conflict ? false : memory.storage.save(...args)),
+        },
+        exportIntervalMs: 60_000,
+      });
+      const document = new Y.Doc();
+      const replacement = new Y.Doc();
+      const payload = { documentName: ROOM, document, clientsCount: 2 };
+      const body = '<w:p><w:r><w:t>abc</w:t></w:r></w:p>'.repeat(40) + '<w:sectPr/>';
+      Y.applyUpdate(
+        document,
+        await createCollaborationState(zipDocument(body), { documentId: ROOM })
+      );
+      const text = roomText(document);
+      const on = spyOn(document, 'on');
+      const off = spyOn(document, 'off');
+      const active = () =>
+        on.mock.calls.filter(
+          ([name, handler]) =>
+            name === 'afterTransaction' &&
+            !off.mock.calls.some(([removed, h]) => removed === name && handler === h)
+        );
+      try {
+        const store = () => extension.onStoreDocument!(payload);
+        await store();
+        text.insert(1, '1');
+        await store();
+        const initial = active();
+        expect(initial.length).toBeGreaterThan(0);
+        for (const value of ['2', '3', '4']) {
+          text.insert(1, value);
+          const reads = materializedNodeReads();
+          const passes = materializedPassCounts().full;
+          await store();
+          expect(materializedPassCounts().full).toBe(passes);
+          expect(materializedNodeReads() - reads).toBeLessThan(12);
+          expect(active()).toEqual(initial);
+          expect(memory.saves.at(-1)!.export).toBeNull();
+          expect(memory.saves.at(-1)!.state).toEqual(Y.encodeStateAsUpdate(document));
+        }
+        const last = memory.stored();
+        if (end === 'unload') {
+          await extension.beforeUnloadDocument({ ...payload, clientsCount: 0 });
+          await extension.afterUnloadDocument(payload);
+          expect(memory.stored()!.export!.docx).toEqual(readCollaborationDocument(document));
+        } else if (end === 'invalid') {
+          text.insert(0, '\u0000');
+          await store();
+          expect(memory.stored()).toBe(last);
+        } else if (end === 'conflict') {
+          conflict = true;
+          text.insert(0, '!');
+          await store();
+          expect(memory.stored()).toBe(last);
+        } else if (end === 'owner') {
+          Y.applyUpdate(replacement, await roomState('X'));
+          roomText(replacement).insert(1, '\u0000');
+          await extension.onStoreDocument!({ ...payload, document: replacement });
+          expect(memory.stored()).toBe(last);
+        } else if (end === 'queued shutdown') {
+          text.insert(0, '!');
+          const queued = store();
+          await extension.onDestroy();
+          await queued;
+          expect(memory.saves.at(-1)!.state).toEqual(Y.encodeStateAsUpdate(document));
+        } else {
+          await extension.onDestroy();
+        }
+        expect(active()).toHaveLength(0);
+      } finally {
+        on.mockRestore();
+        off.mockRestore();
+        await extension.afterUnloadDocument(payload);
+        document.destroy();
+        replacement.destroy();
+      }
+    });
+  }
+
+  for (const interval of [0, 60_000]) {
+    test(`a participant seeds a room whose first export fails, interval ${interval}`, async () => {
+      const memory = memoryStorage();
+      const extension = extensionOf({ storage: memory.storage, exportIntervalMs: interval });
+      const payload = loadPayload();
+      const { document } = payload;
+      const first = new Y.Doc();
+      const second = new Y.Doc();
+      const send = (peer: Y.Doc) =>
+        Y.applyUpdate(document, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(document)));
+      const save = () => extension.onStoreDocument!({ ...payload, clientsCount: 2 });
+      const unload = () => extension.beforeUnloadDocument({ ...payload, clientsCount: 0 });
+      try {
+        await extension.onLoadDocument(payload);
+        const seed = await roomState('AB');
+        Y.applyUpdate(first, seed);
+        Y.applyUpdate(second, seed);
+        send(first);
+        // The first store runs after the seed and the unreadable update.
+        roomText(first).insert(0, '\u0000');
+        send(first);
+        await save();
+        roomText(second).insert(2, 'C');
+        send(second);
+        await save();
+        expect(roomText(document).toString()).toBe('\u0000ABC');
+        expect(await reasonOf(unload)).toBe('invalid-saved-room');
+        expect(memory.saves).toHaveLength(0);
+
+        roomText(first).delete(0, 1);
+        send(first);
+        await unload();
+        expect(memory.saves).toHaveLength(1);
+        const saved = memory.stored()!;
+        Y.applyUpdate(second, saved.state);
+        expect(roomText(second).toString()).toBe('ABC');
+        expect(saved.export!.stateDigest).toBe(await sha256Hex(saved.state));
+        expect(saved.export!.docx).toEqual(readCollaborationDocument(second));
+        expect(strFromU8(unzipSync(saved.export!.docx)['word/document.xml']!)).toContain('>ABC<');
+      } finally {
+        await extension.afterUnloadDocument(payload);
+        first.destroy();
+        second.destroy();
+        document.destroy();
+      }
+    });
+  }
+
+  test('a failed first write retains the live room if the next export fails', async () => {
+    const memory = memoryStorage();
+    let offline = true;
+    const extension = extensionOf({
+      storage: {
+        ...memory.storage,
+        save(name, room) {
+          if (offline) throw new Error('offline');
+          return memory.storage.save(name, room);
+        },
+      },
+    });
+    const payload = loadPayload();
+    try {
+      Y.applyUpdate(payload.document, await roomState('AB'));
+      const store = () => extension.onStoreDocument!({ ...payload, clientsCount: 1 });
+      const unload = () => extension.beforeUnloadDocument({ ...payload, clientsCount: 0 });
+      await expect(store()).rejects.toThrow('offline');
+      offline = false;
+      const meta = payload.document.getMap(META);
+      const version = meta.get('sharedSchemaVersion');
+      meta.set('sharedSchemaVersion', -1);
+      expect(await reasonOf(unload)).toBe('invalid-saved-room');
+      expect(memory.saves).toHaveLength(0);
+      meta.set('sharedSchemaVersion', version);
+      await unload();
+      expect(memory.saves).toHaveLength(1);
+      expect(memory.stored()!.export!.docx).toEqual(readCollaborationDocument(payload.document));
+    } finally {
+      await extension.afterUnloadDocument(payload);
+      payload.document.destroy();
+    }
+  });
+
+  test('an empty room can unload without its first export', async () => {
+    const memory = memoryStorage();
+    const extension = extensionOf({ storage: memory.storage });
+    const payload = { documentName: ROOM, document: new Y.Doc(), clientsCount: 0 };
+    try {
+      await extension.onStoreDocument!(payload);
+      await extension.beforeUnloadDocument(payload);
+      expect(memory.saves).toHaveLength(0);
+    } finally {
+      await extension.afterUnloadDocument(payload);
+      payload.document.destroy();
+    }
   });
 
   test('the connection count comes from the room document at store time', async () => {

@@ -18,7 +18,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * room again from that export when it loads the room, and checks the result against it.
  */
 import * as Y from 'yjs';
-import { pendingRoomCheck, readCollaborationDocument } from './document-read.ts';
+import { readCollaborationDocument } from './document-read.ts';
+import { seedRecordCount } from './document-bootstrap.ts';
+import { RoomValidation } from './room-validation.ts';
 import {
   assertCollaborationFormatCompatibility,
   readCollaborationFormatVersion,
@@ -182,13 +184,9 @@ export function collaborationServerExtension(
     options.compactOnLoad === true ? {} : options.compactOnLoad || null;
   /** Last full export check, including a check whose incomplete DOCX we discarded. */
   const checkedAt = new Map<string, number>();
-  // Keep the obligation to check the first complete state even if the missing
-  // update arrives during an export interval. Only an interval needs a reader.
-  const waiting = new Map<string, ReturnType<typeof pendingRoomCheck> | null>();
-  const forgetReader = (name: string) => {
-    waiting.get(name)?.destroy();
-    waiting.delete(name);
-  };
+  // Evicting a reader must never cancel the first complete export after recovery.
+  const waiting = new Set<string>();
+  const checks = new RoomValidation();
   /** Open rooms whose last store wrote no export. */
   const staleExports = new Set<string>();
   /** Rooms with a failed save or an unreadable update. Retry the save before unload. */
@@ -244,7 +242,8 @@ export function collaborationServerExtension(
     store: CollaborationRoomStorage,
     roomName: string,
     room: StoredCollaborationRoom,
-    replaces: string | null
+    replaces: string | null,
+    digest?: string
   ): Promise<boolean> => {
     if (
       (await store.save(roomName, room, {
@@ -253,14 +252,15 @@ export function collaborationServerExtension(
       })) === false
     )
       return false;
-    lastDigest.set(roomName, await sha256Hex(room.state));
+    lastDigest.set(roomName, digest ?? (await sha256Hex(room.state)));
     return true;
   };
 
   const conflict = (roomName: string): void => {
     if (superseded.has(roomName)) return;
     superseded.add(roomName);
-    forgetReader(roomName);
+    checks.forget(roomName);
+    waiting.delete(roomName);
     unsaved.delete(roomName);
     staleExports.delete(roomName);
     emit({ type: 'room-store-conflict', roomName });
@@ -333,7 +333,8 @@ export function collaborationServerExtension(
   };
 
   const discardRoom = (name: string): Promise<void> => {
-    forgetReader(name);
+    checks.forget(name);
+    waiting.delete(name);
     checkedAt.delete(name);
     staleExports.delete(name);
     unsaved.delete(name);
@@ -502,7 +503,7 @@ export function collaborationServerExtension(
       const created = (await createRoom?.({ roomName, context: payload.context })) ?? null;
       if (!created) return;
       const checked = checkStoredRoom(roomName, created);
-      if (checked.awaiting) waiting.set(roomName, null);
+      if (checked.awaiting) waiting.add(roomName);
       // Hocuspocus does not store state applied during a load, so a restart before the
       // first edit would create the room a second time. The export goes with it: a room
       // that nobody edits is never stored again, and must still upgrade. A state that waits
@@ -550,7 +551,7 @@ export function collaborationServerExtension(
       throw refusal('room-upgrade-pending');
     }
     const { docx, awaiting } = checkStoredRoom(roomName, stored.state);
-    if (awaiting) waiting.set(roomName, null);
+    if (awaiting) waiting.add(roomName);
     // The room loads as it was stored when a compaction fails: the check above passed. A
     // state that waits for updates loads as it was stored, so that they can still arrive.
     const compacted =
@@ -619,33 +620,20 @@ export function collaborationServerExtension(
       recovering ||
       last === undefined ||
       Date.now() - last >= exportIntervalMs;
-    // A pending update can remove part of the applied document immediately.
-    // Check that the state can reopen even during the interval between exports.
-    if (!due && !awaiting) {
-      unsaved.add(roomName);
-      if (!(await saveRoom(store, roomName, { state, export: null }, replaces)))
-        return conflict(roomName);
-      unsaved.delete(roomName);
-      staleExports.add(roomName);
-      return;
-    }
+    // A state-only save replaces the recovery copy too. Even a complete room
+    // can contain text or relationships that the DOCX writer cannot encode.
+    if (awaiting) waiting.add(roomName);
     let docx: Uint8Array | null = null;
     try {
-      if (due) {
-        forgetReader(roomName);
-        if (awaiting || recovering) waiting.set(roomName, null);
+      if (!due) {
+        checks.check(roomName, payload.document, state.byteLength);
+      } else if (exportIntervalMs > 0 && !force && !unloading && !awaiting && !recovering) {
+        // Start with a fresh read. Keep it for later checks between exports.
+        docx = checks.start(roomName, payload.document, state.byteLength);
+      } else {
+        checks.forget(roomName);
         docx = readCollaborationDocument(payload.document);
         if (awaiting) checkedAt.set(roomName, Date.now());
-      } else {
-        // A state-only store must retain both the pending update and unrelated
-        // typing. Reuse unchanged records, then check that the package can export.
-        let reader = waiting.get(roomName);
-        if (!reader?.appliesTo(payload.document)) {
-          forgetReader(roomName);
-          reader = pendingRoomCheck(payload.document);
-          waiting.set(roomName, reader);
-        }
-        reader.validate();
       }
     } catch (error) {
       // A room that is still empty, or that two creators seeded, refuses to export.
@@ -655,11 +643,16 @@ export function collaborationServerExtension(
         roomName,
         code: error instanceof CollaborationSchemaError ? error.code : 'error',
       });
-      if (awaiting || recovering) {
-        // Keep the last readable state in storage. Block unload until the
-        // missing update or a validated repair makes this room readable.
-        forgetReader(roomName);
-        waiting.set(roomName, null);
+      checks.forget(roomName);
+      // A participant can seed the room and type before its first store.
+      // Preserve that work too. A never-seeded room with no outstanding
+      // save can close, as can a rejected attempt to create the room twice.
+      const noDocument =
+        error instanceof CollaborationSchemaError &&
+        (error.code === 'concurrent-seed' ||
+          (error.code === 'not-initialized' && seedRecordCount(payload.document) === 0));
+      if (!noDocument || replaces !== null || awaiting || recovering || unsaved.has(roomName)) {
+        checkedAt.delete(roomName);
         unsaved.add(roomName);
         if (force) throw refusal('invalid-saved-room', error);
       }
@@ -681,15 +674,16 @@ export function collaborationServerExtension(
       store,
       roomName,
       { state, export: awaiting || !docx ? null : { docx, stateDigest } },
-      replaces
+      replaces,
+      stateDigest
     );
     if (!stored) return conflict(roomName);
     unsaved.delete(roomName);
-    if (awaiting) {
+    if (awaiting || !due) {
       staleExports.add(roomName);
       return;
     }
-    forgetReader(roomName);
+    waiting.delete(roomName);
     checkedAt.set(roomName, Date.now());
     staleExports.delete(roomName);
   };
@@ -702,11 +696,7 @@ export function collaborationServerExtension(
           await storeToStorage(storage, room, final);
         } catch (error) {
           // Release the failed reader. The first complete store must still export.
-          const name = room.documentName;
-          if (waiting.get(name)) {
-            forgetReader(name);
-            waiting.set(name, null);
-          }
+          checks.forget(room.documentName);
           throw error;
         }
       },
@@ -949,6 +939,7 @@ export function collaborationServerExtension(
       }
     },
     async onDestroy(): Promise<void> {
+      checks.close();
       stopHolds();
     },
     drain,

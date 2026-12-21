@@ -111,3 +111,46 @@ The server SHALL order stores and unloads for each live room. A successful unloa
 
 - **WHEN** storage delays a save for one live room
 - **THEN** another room can save and unload before the delayed save finishes
+
+### Requirement: Retain live edits after an export fails
+
+A failed live export SHALL block unload for a seeded document, a previously saved room, or a failed write. The server SHALL keep the live edits available until a save succeeds. The server SHALL check the next store even within the export interval. A background export failure SHALL NOT imply that the server holds a live document.
+
+#### Scenario: Invalid applied text followed by valid typing
+
+- **GIVEN** a stored room contains AB and both pending queues are empty
+- **WHEN** a peer supplies text that XML cannot represent and the export fails
+- **AND** another peer types C after B
+- **THEN** the next store leaves the previous state and export intact
+- **AND** an unload attempt fails with `invalid-saved-room` while the document remains unreadable
+- **AND** removing only the invalid text lets a fresh reader and the saved DOCX show ABC after unload
+
+#### Scenario: No persisted state
+
+- **WHEN** storage rejects a room's first valid write with a transient error and the next export fails
+- **THEN** the server keeps the room available for repair and retry
+- **AND** an empty room with no saved state, failed write, or pending work can still unload
+
+#### Scenario: A participant creates a document before the first store
+
+- **GIVEN** a participant creates AB in a room with no stored state
+- **WHEN** the first export fails and another participant adds C
+- **THEN** the server refuses unload and performs no write
+- **AND** removing only the invalid character lets the first successful save store ABC
+
+### Requirement: Check state before replacing the last readable save
+
+Each state-only store SHALL check that the applied document can export. A failed check SHALL leave the previous state and export intact. Reader eviction SHALL NOT remove any pending recovery obligation or prevent a valid save.
+
+#### Scenario: Invalid state between scheduled exports
+
+- **GIVEN** storage holds a readable state and the export interval has not elapsed
+- **WHEN** a peer adds invalid XML text, a duplicate relationship identifier, or an invalid attribute on a projected relationship
+- **THEN** the server reports the failed check and refuses to replace the previous state
+- **AND** a repair preserves intervening edits and lets a new reader reopen the saved state
+
+#### Scenario: A reader leaves the cache
+
+- **WHEN** the next save exceeds the reader count or encoded input limit
+- **THEN** the server releases cached readers as necessary and checks the document before writing
+- **AND** the first complete save after missing updates arrive still publishes a matching export

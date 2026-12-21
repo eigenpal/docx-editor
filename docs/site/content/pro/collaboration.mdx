@@ -448,18 +448,18 @@ Pass these options to `collaborationServerExtension`:
 | `upgradeOnLoad` | `true` | `false` refuses a stored room of an earlier format. |
 | `maxUpgradeStateBytes` | 64 MiB | The largest stored state that the server upgrades on load. A larger room is refused. Upgrade it in a job. |
 | `compactOnLoad` | `false` | Compacts complete rooms on load. Skips rooms that wait for updates. See [Compact rooms on a server](#compact-rooms-on-a-server) for options. |
-| `exportIntervalMs` | 0 | Milliseconds between routine exports while participants stay connected. 0 checks each store. |
+| `exportIntervalMs` | 0 | Milliseconds between routine exports while participants stay connected. The server checks every save. At 0, it publishes every complete save. |
 | `readClientFormat` | Query parameter | Reads the client's format from another place, such as your token. |
 | `onEvent` | None | Receives room events. See [Log room events](#log-room-events). |
 
 - `documentName` is untrusted client input. Check room access in `onAuthenticate`, and validate the name before it reaches a file path or a query.
 - Do not load or store rooms in your own hooks when you pass `storage`.
 - Clients of a release that does not send the `collaborationFormat` parameter are refused. Update the clients first, or see [Admit earlier clients during a rollout](#admit-earlier-clients-during-a-rollout).
-- If an export check fails, the server sends `room-export-failed` to `onEvent`. That attempt leaves the stored state and export unchanged.
+- If a check fails, the server reports `room-export-failed` and preserves the last saved state and export. A seeded live room stays open for repair, even before its first write. See [Keep a room that stays loaded](/docs/2.x/pro/collaboration-server#keep-a-room-that-stays-loaded).
 - If `save` throws, Hocuspocus logs the error and does not try that store again. The extension stores the room again before the room unloads, and an error then keeps the room in memory.
 - Store each export with the digest that arrives with it. The digest is the only link between an export and a state, and the server never uses an export of another state.
 - An export and an upgrade run on the server's thread, and every room on the process waits. See [Plan for the cost of exports and upgrades](#plan-for-the-cost-of-exports-and-upgrades).
-- With `exportIntervalMs` above 0, routine stores inside the interval save unchecked state and keep the previous export. Unload or a same-format load refreshes the export of a complete room. A later format refuses a stale export. If the unchecked state cannot export, later loads refuse it with `invalid-saved-room`.
+- With `exportIntervalMs` above 0, the server checks each state before saving it. Between exports, it stores the state and keeps the previous DOCX. Unload or a same-format load refreshes the export of a complete room. A later format refuses a stale export.
 - While Yjs waits for updates, the server checks the applied package and saves the state without publishing an export. A new pending insertion, structural edit, or header edit can require another full read inside the interval. The first store after recovery checks and exports the complete room, even inside the interval. See [Rooms that wait for updates](/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates).
 - One server process must hold a room at a time. If two servers load one earlier-format room at the same time, each creates its own room, and the later store replaces the other.
 - A custom provider has no extension. Run the same checks in its admission flow, as [Integrate a custom Yjs provider](#integrate-a-custom-yjs-provider) describes.
@@ -573,7 +573,7 @@ Use this only between releases of one collaboration format. A client of another 
 
 ### Plan for the cost of exports and upgrades
 
-The extension checks each load and, by default, each store. An upgrade creates the room again. This work runs on the server's thread, so every room on that process waits. A room state is much larger than its DOCX file. These values are from one laptop. The times were measured with the larger rooms of format 1.5.5.1, so they are an upper limit:
+The extension checks each load and each store. An upgrade creates the room again. This work runs on the server thread, so every room on that process waits. Room state can be much larger than its DOCX file. The table shows example measurements from one laptop with format 1.5.5.1.
 
 | Document | DOCX size | Room state | Load check | Export on a store | Upgrade on load |
 | --- | --- | --- | --- | --- | --- |
@@ -582,13 +582,13 @@ The extension checks each load and, by default, each store. An upgrade creates t
 | Document with many tracked changes | 86 KB | 10.8 MiB | 2.1 s | 1.9 s | 7.9 s |
 | Document of 521 pages | 416 KB | 38 MiB | 3.1 s | 2.0 s | 7.2 s |
 
-A store with no export took 0.02 seconds for the sample document and 0.17 seconds for the 521-page document.
+Measure stores between exports separately. The server still encodes the state and checks the package with the DOCX writer. It discards the check output between scheduled exports.
 
-- **Stores.** Hocuspocus stores a room that people type in about every 10 seconds. For long documents, set `exportIntervalMs`, for example to 60,000. Routine stores inside the interval skip the export check.
+- **Stores.** Use `exportIntervalMs` to limit how often you publish a DOCX. For example, set it to `60000` for one minute. Typing in the main document can reuse unchanged records. Changes to structure, relationships, or other parts can require a full read.
 - **Waiting rooms.** The server checks the applied package on each store. Typing can reuse unchanged records while the same insertion waits. Each additional pending insertion can force a full read. The last store and unload can each read the full room, even if only one writes. Measure both operations with your largest rooms.
 - **Upgrades.** One upgrade runs for each room, when its first participant opens it after a format change. To keep long upgrades off the server, lower `maxUpgradeStateBytes` and upgrade larger rooms in a [migration job](/docs/2.x/pro/collaboration-versions#migrate-rooms-on-a-server).
 - **Processes.** One Node.js process runs this work on one core. Put rooms with long documents on their own processes, and route each room to one process.
-- **Memory.** A load holds the room twice while it checks the stored state.
+- **Memory.** A load holds the room twice while it checks the stored state. Each extension retains up to 16 readers between exports. Their last encoded states can total up to 32 MiB. This limits reuse. It does not limit room size or total memory. A larger room or an evicted reader requires a full check.
 - **Storage.** A room state holds each XML element and attribute as its own record, so it is about five times the size of the uncompressed XML. It compresses well: gzip reduced the 3.5 MiB state to 0.43 MiB, and the 38 MiB state to 4.7 MiB. Compress the state in `save`, and decompress it in `load`.
 
 ## Prepare the room document on a server

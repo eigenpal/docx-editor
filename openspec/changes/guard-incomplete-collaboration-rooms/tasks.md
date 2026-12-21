@@ -32,3 +32,15 @@ Run `bun test ./packages/pro/src/collaboration/__tests__/room-pending-updates.te
 - [x] 3.8 Register a delayed hook in the host's `onConfigure` callback. Test a changed hook order and a successful retry.
 
 Run `bun test ./packages/pro/src/collaboration/__tests__/room-save-order.test.ts`. Check the number of writes during a burst, listener cleanup, and the [deployed storage adapter](../../../docs/site/content/pro/collaboration-server.mdx#protect-waiting-rooms-during-rollout-and-rollback).
+
+## 4. Keep unsaved edits after an export error
+
+- [x] 4.1 Reproduce an export error with both pending queues empty. Check the last good snapshot and another participant's edit.
+- [x] 4.2 Refuse unload until a repair passes the full check. Reopen the state and DOCX using fresh readers.
+- [x] 4.3 Recheck the next connected store after a failed final export, even within the export interval.
+- [x] 4.4 Distinguish an empty room from a seeded document, even before the first write. Retain the document through repair.
+- [ ] 4.5 Bound work for large rooms and repeated reader eviction. Full reads still run on the server thread.
+- [x] 4.6 Check the first state-only save. Preserve the previous state on invalid text, duplicate relationships, and invalid projected attributes.
+- [x] 4.7 Bound reader count and encoded input. Verify eviction, replacement, recovery, and cleanup.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/{collaboration-server,room-validation,room-save-order,room-pending-updates}.test.ts`. Check the stored state and the DOCX separately. Repeat after a second participant reconnects.

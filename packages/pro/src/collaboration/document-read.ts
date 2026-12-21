@@ -15,9 +15,11 @@ import {
 } from '@docx-editor.dev/core/store';
 import { DocumentRegistry, PackageMaterializer } from './document/index.ts';
 import { admitSharedState, refuseChangedRoom } from './document-bootstrap.ts';
-import { fieldOf, pendingUpdate } from './document/yjs-items.ts';
+import { awaitingUpdates, fieldOf, pendingUpdate } from './document/yjs-items.ts';
 import { asLogicalId, type LogicalId } from './document/identity.ts';
 import { INLINE_FIELD } from './document/paragraph-text.ts';
+import { TEXT_MARKS_KEY } from './document/paragraph-text-marks.ts';
+import { TEXT_DELETIONS_KEY } from './document/paragraph-text-deletions.ts';
 import { SHARED_BLOBS_KEY, SharedBlobStore } from './shared-blob-store.ts';
 import { CollaborationSchemaError } from './errors.ts';
 import { droppedContentDetail } from './document/schema.ts';
@@ -136,12 +138,14 @@ function reachesMainRoot(registry: DocumentRegistry, id: LogicalId): boolean {
  * other participants can keep typing. Reuse the same incremental reader as a live editor.
  * Only main story text can reuse it. A change to blobs, metadata or placement requires a cold
  * read. A new pending update can affect which records are visible without a Yjs event.
- * Never use this reader to publish a DOCX or to replace a room generation.
+ * Only the first check on a fresh reader can supply a scheduled export.
+ * A subsequent check must discard its output.
  * @internal
  */
-export function pendingRoomCheck(ydoc: Y.Doc) {
+export function intervalRoomCheck(ydoc: Y.Doc) {
   const registry = new DocumentRegistry(ydoc);
   const pending = pendingUpdate(ydoc);
+  const awaiting = awaitingUpdates(ydoc);
   let blobs: SharedBlobStore;
   let materializer: PackageMaterializer;
   try {
@@ -157,6 +161,14 @@ export function pendingRoomCheck(ydoc: Y.Doc) {
   const changed = (transaction: Y.Transaction) => {
     if (!reusable) return;
     for (const type of transaction.changed.keys()) {
+      // Typing after a split and text undo can also change text identities.
+      // The registry tracks every affected paragraph, even indirect readers.
+      // Check their locations again below. Keep the stricter pending path.
+      if (
+        !awaiting &&
+        (type === ydoc.share.get(TEXT_MARKS_KEY) || type === ydoc.share.get(TEXT_DELETIONS_KEY))
+      )
+        continue;
       if (!(type instanceof Y.Text) || !storyText(registry, type)) {
         reusable = false;
         break;
@@ -166,7 +178,10 @@ export function pendingRoomCheck(ydoc: Y.Doc) {
   ydoc.on('afterTransaction', changed);
   return {
     appliesTo: (document: Y.Doc) =>
-      reusable && document === ydoc && pendingUpdate(document) === pending,
+      reusable &&
+      document === ydoc &&
+      pendingUpdate(document) === pending &&
+      awaitingUpdates(document) === awaiting,
     validate() {
       requireInitialized(registry);
       refuseChangedRoom(registry, blobs, ydoc);
@@ -179,10 +194,9 @@ export function pendingRoomCheck(ydoc: Y.Doc) {
       for (const id of materializer.dirtyLogicalIds()) {
         if (reachesMainRoot(registry, id)) continue;
         reusable = false;
-        readCollaborationDocument(ydoc);
-        return;
+        return readCollaborationDocument(ydoc);
       }
-      writeOoxmlPackage(pkg);
+      return writeOoxmlPackage(pkg);
     },
     destroy() {
       ydoc.off('afterTransaction', changed);
