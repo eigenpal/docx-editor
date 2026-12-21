@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 34
+    "activeOpenSpecChanges": 35
   },
   "storyScopes": [
     {
@@ -1980,6 +1980,11 @@
       "name": "editor-action-work-budgets",
       "role": "independent",
       "notes": "Action profiling and read limits add no mutation kind."
+    },
+    {
+      "name": "painted-caret-reads",
+      "role": "independent",
+      "notes": "Native selection lookup adds no mutation kind."
     },
     {
       "name": "document-navigation-pane",

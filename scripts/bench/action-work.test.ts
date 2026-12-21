@@ -10,6 +10,7 @@ import {
   findNode,
   nodeIndexTestRecorder,
 } from '../../packages/core/src/store/package/ooxml-edit.ts';
+import { checkCaretReads } from './action-caret.ts';
 import { reads } from './read-registry.ts';
 import { checkSelectionFields } from './action-selection-fields.ts';
 import { fixture as freshPart } from './read-scenarios.ts';
@@ -21,6 +22,10 @@ function fixture(size: number) {
   const plain = `<w:p>${text}</w:p>`;
   const marked = `<w:p><w:bookmarkStart w:id="1" w:name="Mark"/>${text}<w:bookmarkEnd w:id="1"/></w:p>`;
   return docx(plain + marked + plain.repeat(size - 2));
+}
+
+for (const words of [51, 2000]) {
+  test('native caret read limits after pasting ' + words + ' words', () => checkCaretReads(words));
 }
 
 const slots = CHROME_GROUPS.flatMap((group) =>
