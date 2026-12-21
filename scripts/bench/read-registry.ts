@@ -156,7 +156,8 @@ export const reads = {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
     inputs: 'Ordered body page list and position',
-    lifetime: 'Two lazy maps per immutable page list',
+    lifetime:
+      'One cursor per immutable page list. Keep four recent lists with up to 10,000 entries each.',
     work: 'Page passes and number of fragments on the pages read',
     counters: [
       'retentionFallbacks',
@@ -171,7 +172,7 @@ export const reads = {
       'repeat.fragments',
       'tail.fragments',
     ],
-    test: 'layout/__tests__/paragraph-start-page.test.ts',
+    test: 'layout/__tests__/leading-break-reads.test.ts',
   },
   'binding.searchOrder': {
     question: 'Which body paragraphs keep their position in Find?',
