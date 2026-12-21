@@ -12,6 +12,7 @@ import { carryNumericWidthProof } from './numeric-width-proof-cache.ts';
 import type { ParagraphBreakRequest } from './paragraph-break-request.ts';
 import { readOnlyBreakCache } from './paragraph-cache-peek.ts';
 import type { PendingLine } from './pending-line.ts';
+import { shareSpanList } from './shared-span-lists.ts';
 import { paragraphMergeGroupOf } from './story-roots.ts';
 import { styleSeparatorMembersOf } from './style-separator-group.ts';
 import { isPageBreakNode, PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
@@ -52,6 +53,12 @@ function breakContent(paragraph: OoxmlElement): OoxmlElement {
   )
     return paragraph;
   return { ...paragraph, children: paragraph.children.filter((child) => !isBookmark(child)) };
+}
+
+/** A copy of `line` that shares its span list, recorded so that placement can copy alignment. */
+function shareLine(line: PendingLine): PendingLine {
+  shareSpanList(line);
+  return { ...line };
 }
 
 function isBookmark(node: OoxmlNode): boolean {
@@ -253,7 +260,7 @@ export function repeatedParagraphLines(
                     })
                   ),
                 }
-              : { ...line }
+              : shareLine(line)
           )
         )
       );
