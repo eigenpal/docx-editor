@@ -20,6 +20,8 @@ export type WordDeletionCommand = 'deleteWordBackward' | 'deleteWordForward';
 export interface SurfaceWordDeletionDeps {
   pending?(command: WordDeletionCommand, replay: () => void): boolean;
   selection(): SemanticSelection;
+  /** Lays out the rest of the body when the word stops of this w:p need it. */
+  settle?(paragraphId: string): void;
   layout(): SemanticLayout;
   textOf(paragraphId: string): string;
   /** A form field's own word boundary, when the caret is in one. */
@@ -65,6 +67,7 @@ export function createSurfaceWordDeletion(deps: SurfaceWordDeletionDeps): {
       return;
     if (deps.promptIsSelected() || deps.deleteSelection()) return;
     const head = deps.selection().head;
+    deps.settle?.(head.paragraphId);
     // Keep the boundary of struck text, as in every other word walk.
     const target = wordDeletionTarget(
       deps.layout(),

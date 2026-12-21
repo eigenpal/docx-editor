@@ -190,6 +190,36 @@ export const reads = {
     work: 'Paragraphs whose children the scan reads on first use, repeat, edit, and restoration',
     test: 'layout/__tests__/field-instruction-reuse.test.ts',
   },
+  'layout.fieldCodes': {
+    question: 'Can complex field codes cross this block boundary during a jump?',
+    owner: 'layout/field-code-reach.ts#fieldCodesCanReach',
+    inputs:
+      'Flow blocks, position, projected part, styles, numbering, field mode, revisions and authors',
+    lifetime:
+      'Up to eight views per immutable flow. Reuse boundaries and cell positions across jumps.',
+    work: 'Blocks read through the target and field end.',
+    test: 'layout/__tests__/field-code-reach.test.ts',
+  },
+  'layout.fieldCodeHidden': {
+    question: 'Does layout leave this jump target out because it lies inside field codes?',
+    owner: 'layout/field-code-hidden-target.ts#insideFieldCodesProven',
+    inputs:
+      'Body or cell flow list, projected part, styles, numbering, field mode, revisions and authors',
+    lifetime:
+      'One id set per immutable flow list. Read only after field codes can reach the target.',
+    work: 'One field-code scan of the flow list with removed paragraphs put back.',
+    test: 'layout/__tests__/field-code-hidden-target.test.ts',
+  },
+  'layout.containerFlow': {
+    question:
+      'Which paragraphs in this container remain visible after a change to paragraph marks?',
+    owner: 'layout/container-flow.ts#containerFlow',
+    inputs: 'Child list, field mode, revision view, author filter and omitted revisions',
+    lifetime: 'At most eight views per immutable child list.',
+    work: 'Field navigation and caret placement share one block list for each view.',
+    actionCounters: ['containerFlowBuilds'],
+    test: 'layout/__tests__/field-code-reach.test.ts',
+  },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
@@ -383,6 +413,30 @@ export const reads = {
     lifetime: 'One selection write. Ambiguous positions use the complete search.',
     work: 'Text spans inspected after a paste and after the next key',
     test: 'editor/__tests__/painted-caret-reads.test.ts',
+  },
+  'editor.openingRange': {
+    question: 'Which selected paragraphs can supply their text before their pages appear?',
+    owner: 'editor/surface-pending-range.ts#pendingRangeTexts',
+    inputs: 'Body and styles roots, body order, visible prefix, and selection endpoints',
+    lifetime: 'One replacement command for the same body root and selection',
+    work: 'Order entries read after indexing, selected paragraph texts, and reuse within the command',
+    test: 'editor/__tests__/progressive-range-reads.test.ts',
+  },
+  'editor.openingCaret': {
+    question: 'Which character can the editor delete before the caret page appears?',
+    owner: 'editor/surface-pending-range.ts#pendingCaretText',
+    inputs: 'Body root, package revision, paragraph ID, and revision visibility',
+    lifetime: 'Up to 64 paragraphs per body selection while the inputs stay unchanged',
+    work: 'Run checks with indexed offsets, shared style checks, and repeated paragraph reads',
+    test: 'editor/__tests__/progressive-caret-reads.test.ts',
+  },
+  'editor.openingMotion': {
+    question: 'Can an arrow collapse this selection before the caret page appears?',
+    owner: 'editor/surface-pending-range.ts#pendingLeftToRight',
+    inputs: 'Body and styles roots, paragraph ID, and displayed text direction',
+    lifetime: 'One motion, with the style check shared by range and caret reads',
+    work: 'Style checks shared with earlier commands for the same styles root',
+    test: 'editor/__tests__/progressive-caret-reads.test.ts',
   },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',
