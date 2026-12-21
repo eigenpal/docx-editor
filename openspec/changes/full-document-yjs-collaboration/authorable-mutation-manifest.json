@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 34
+    "activeOpenSpecChanges": 35
   },
   "storyScopes": [
     {
@@ -2005,6 +2005,11 @@
       "name": "collaboration-room-compaction",
       "role": "collaboration-packaging",
       "notes": "Compacts a live room's stored history. Adds no TreeDocOp kind, so the freeze holds."
+    },
+    {
+      "name": "guard-incomplete-collaboration-rooms",
+      "role": "collaboration-packaging",
+      "notes": "Preserves pending updates across room saves and upgrades. Adds no TreeDocOp kind."
     }
   ],
   "remainingAmbiguity": [
