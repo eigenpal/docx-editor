@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Paragraph ID assignment scanned the full part for validation after each normalization.",
+  "after": "Normalization checks the changed paths of intact reader trees and reuses their result.",
+  "reason": "Both readers assign the same IDs and bindings. Other roots keep the full validation. The room format and operations stay the same.",
+  "tests": [
+    "packages/core/src/store/__tests__/para-id-normalize-namespaces.test.ts",
+    "packages/core/src/store/__tests__/para-id-normalize-differential.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-new-notes-part-para-ids.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-new-header-footer-para-ids.test.ts"
+  ],
+  "changeset": "faster-paragraph-identity-open",
+  "migration": null
+}

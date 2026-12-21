@@ -1,4 +1,5 @@
 import { answersComment } from '../package/comment-lifecycle-thread.ts';
+import { breakParentCycles } from './comment-parent-cycles.ts';
 import { tableHistoryDecisions } from './revision-table-unbound-history.ts';
 import { ordinaryMoveRanges, ordinaryMoveInsertionSites } from './revision-move-ranges.ts';
 import { mergeAdjacentSameKindEdits } from './review-inline-groups.ts';
@@ -507,20 +508,33 @@ export function commentItemsOf(
   }[],
   threadState: ReadonlyMap<string, CommentThreadState>
 ): ReviewCommentItem[] {
-  const anchorById = new Map(anchors.map((anchor) => [anchor.commentId, anchor]));
+  // A later anchor for the same id replaces an earlier one, as the map constructor did.
+  const anchorById = new Map<string, (typeof anchors)[number]>();
+  for (const anchor of anchors) anchorById.set(anchor.commentId, anchor);
   const byParaId = new Map<string, CommentRecord>();
   const byId = new Map<string, CommentRecord>();
+  // Each comment's anchor and `w15:commentEx` record, by its index in `comments`. A
+  // reply-rich thread otherwise upper-cased each paraId and looked up each record three times.
+  const anchorAt: ((typeof anchors)[number] | undefined)[] = [];
+  const stateAt: (CommentThreadState | undefined)[] = [];
   for (const comment of comments) {
-    if (comment.paraId) byParaId.set(comment.paraId.toUpperCase(), comment);
+    let state: CommentThreadState | undefined;
+    if (comment.paraId) {
+      const key = comment.paraId.toUpperCase();
+      byParaId.set(key, comment);
+      state = threadState.get(key);
+    }
+    stateAt.push(state);
     byId.set(comment.id, comment);
+    anchorAt.push(anchorById.get(comment.id));
   }
 
   // First comment authored on each exact span, in `comments.xml` order — a later comment on
   // that same span replies to it. Orphans are excluded: an unusable range is not a match.
   const firstOnSpan = new Map<string, string>();
   const coincidentParent = new Map<string, string>();
-  for (const comment of comments) {
-    const anchor = anchorById.get(comment.id);
+  for (let index = 0; index < comments.length; index += 1) {
+    const anchor = anchorAt[index];
     if (!anchor || anchor.orphaned) continue;
     // A ZERO-WIDTH range is evidence of nothing. Two comments that both cover no characters
     // sit at the same offset for any number of reasons — adjacent markers, a range
@@ -536,14 +550,17 @@ export function commentItemsOf(
     const span =
       `${anchor.start.paragraphId}:${anchor.start.offset}` +
       `|${anchor.end.paragraphId}:${anchor.end.offset}`;
-    if (!firstOnSpan.has(span)) firstOnSpan.set(span, comment.id);
-    else coincidentParent.set(comment.id, firstOnSpan.get(span)!);
+    const id = comments[index]!.id;
+    const first = firstOnSpan.get(span);
+    if (first === undefined) firstOnSpan.set(span, id);
+    else coincidentParent.set(id, first);
   }
 
   const parentOf = new Map<string, string>();
   const inferredParent = new Map<string, string>();
-  for (const comment of comments) {
-    const state = comment.paraId ? threadState.get(comment.paraId.toUpperCase()) : undefined;
+  for (let index = 0; index < comments.length; index += 1) {
+    const comment = comments[index]!;
+    const state = stateAt[index];
     const stated = state?.parentParaId ? byParaId.get(state.parentParaId) : undefined;
     // A parent id pointing at a comment the file never defined is dropped, not carried: it
     // would produce a reply nested under a card that will never be rendered.
@@ -564,44 +581,49 @@ export function commentItemsOf(
   }
   // A file can still describe a cycle (A replies to B, B replies to A). Breaking it here keeps
   // the rail's "top-level cards only" filter from hiding every card in the loop.
-  for (const child of [...parentOf.keys()]) {
-    const seen = new Set<string>([child]);
-    let walk = parentOf.get(child);
-    while (walk !== undefined) {
-      if (seen.has(walk)) {
-        parentOf.delete(child);
-        break;
-      }
-      seen.add(walk);
-      walk = parentOf.get(walk);
-    }
-  }
+  breakParentCycles(parentOf);
   // Replies in `comments.xml` order, whichever rule linked them, so an inferred reply keeps
   // its place before a later stated one.
   const repliesOf = new Map<string, string[]>();
+  // Each comment's final parent, by index, so the cards below do not read `parentOf` again.
+  const parentAt: (string | undefined)[] = [];
   for (const { id: child } of comments) {
     const parent = parentOf.get(child);
+    parentAt.push(parent);
     if (parent === undefined) continue;
     const bucket = repliesOf.get(parent);
     if (bucket) bucket.push(child);
     else repliesOf.set(parent, [child]);
   }
 
-  return comments.map((comment) => {
-    const anchor = anchorById.get(comment.id);
-    const state = comment.paraId ? threadState.get(comment.paraId.toUpperCase()) : undefined;
-    const parentId = parentOf.get(comment.id);
-    return {
-      kind: 'comment' as const,
-      id: comment.id,
-      comment,
-      range: anchor ? { partName: anchor.partName, start: anchor.start, end: anchor.end } : null,
-      resolved: state?.done ?? false,
-      ...(parentId === undefined ? {} : { parentId }),
-      replyIds: repliesOf.get(comment.id) ?? [],
-      orphaned: anchor === undefined || anchor.orphaned,
-    };
-  });
+  // Built in one literal per shape, in the same key order, without a temporary object.
+  const items: ReviewCommentItem[] = [];
+  for (let index = 0; index < comments.length; index += 1) {
+    const comment = comments[index]!;
+    const anchor = anchorAt[index];
+    const range = anchor
+      ? { partName: anchor.partName, start: anchor.start, end: anchor.end }
+      : null;
+    const resolved = stateAt[index]?.done ?? false;
+    const parentId = parentAt[index];
+    const replyIds = repliesOf.get(comment.id) ?? [];
+    const orphaned = anchor === undefined || anchor.orphaned;
+    items.push(
+      parentId === undefined
+        ? { kind: 'comment', id: comment.id, comment, range, resolved, replyIds, orphaned }
+        : {
+            kind: 'comment',
+            id: comment.id,
+            comment,
+            range,
+            resolved,
+            parentId,
+            replyIds,
+            orphaned,
+          }
+    );
+  }
+  return items;
 }
 
 /**
@@ -707,9 +729,18 @@ function normalizeRetainedCommentLinks<T extends LinkableReviewItem>(
 ): T {
   if (item.kind !== 'comment') return item;
   const replyIds = item.replyIds ?? [];
-  const retainedReplyIds = replyIds.filter((id) => retainedCommentIds.has(id));
+  // Nearly every answer is retained, so check before a filtered copy is made for each card.
+  let allRetained = true;
+  for (const id of replyIds) {
+    if (retainedCommentIds.has(id)) continue;
+    allRetained = false;
+    break;
+  }
   const parentWasRemoved = item.parentId !== undefined && !retainedCommentIds.has(item.parentId);
-  if (!parentWasRemoved && retainedReplyIds.length === replyIds.length) return item;
+  if (!parentWasRemoved && allRetained) return item;
+  const retainedReplyIds = allRetained
+    ? replyIds
+    : replyIds.filter((id) => retainedCommentIds.has(id));
   if (parentWasRemoved) {
     // Promote an answer whose thread head was filtered; rebuild its revision link below.
     const { parentId: _parentId, parentRevisionId: _parentRevisionId, ...rest } = item;
@@ -788,24 +819,36 @@ export function linkRevisionReplies<T extends LinkableReviewItem>(items: readonl
   }
 
   // Comment threads as the derivation stated them, so a claimed head brings its answers.
-  const commentRepliesOf = new Map<string, readonly string[]>();
-  for (const item of retainedItems) {
-    if (item.kind === 'comment' && item.replyIds && item.replyIds.length > 0) {
-      commentRepliesOf.set(item.id, item.replyIds);
+  // Built at the first claim: most queues have no comment on a tracked change's exact span.
+  let commentRepliesOf: Map<string, readonly string[]> | undefined;
+  const repliesOfComment = (id: string): readonly string[] | undefined => {
+    if (commentRepliesOf === undefined) {
+      commentRepliesOf = new Map();
+      for (const item of retainedItems) {
+        if (item.kind === 'comment' && item.replyIds && item.replyIds.length > 0) {
+          commentRepliesOf.set(item.id, item.replyIds);
+        }
+      }
     }
-  }
-  const descendantsOf = (rootId: string): string[] => {
-    const out: string[] = [];
-    const seen = new Set<string>([rootId]);
-    const queue = [...(commentRepliesOf.get(rootId) ?? [])];
-    while (queue.length > 0) {
-      const next = queue.shift()!;
-      if (seen.has(next)) continue;
-      seen.add(next);
-      out.push(next);
-      queue.push(...(commentRepliesOf.get(next) ?? []));
+    return commentRepliesOf.get(id);
+  };
+  // The result is also the breadth-first queue. Mark each answer when
+  // appending it so cycles and duplicate links cannot grow the queue.
+  // Never spread a thread into function arguments. A single conversation
+  // can exceed the browser's argument limit.
+  const threadOf = (rootId: string): string[] => {
+    const thread = [rootId];
+    const seen = new Set(thread);
+    for (let read = 0; read < thread.length; read += 1) {
+      const replies = repliesOfComment(thread[read]!);
+      if (!replies) continue;
+      for (const id of replies) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        thread.push(id);
+      }
     }
-    return out;
+    return thread;
   };
 
   const repliesOf = new Map<string, string[]>();
@@ -815,10 +858,10 @@ export function linkRevisionReplies<T extends LinkableReviewItem>(items: readonl
     if (item.orphaned || !item.range) continue;
     const revisionId = revisionBySpan.get(rangeKey(item.range))?.id;
     if (revisionId === undefined) continue;
-    const thread = [item.id, ...descendantsOf(item.id)];
+    const thread = threadOf(item.id);
     for (const id of thread) parentOf.set(id, revisionId);
     const bucket = repliesOf.get(revisionId);
-    if (bucket) bucket.push(...thread);
+    if (bucket) for (const id of thread) bucket.push(id);
     else repliesOf.set(revisionId, thread);
   }
 

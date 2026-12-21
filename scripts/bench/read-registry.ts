@@ -1,7 +1,7 @@
 // Development only. Call the typed owner directly. Never import this directory from packages/.
 interface Read {
   question: string;
-  owner: `${'store' | 'binding' | 'layout' | 'editor'}/${string}.ts#${string}`;
+  owner: `${'store' | 'binding' | 'layout' | 'output' | 'editor'}/${string}.ts#${string}`;
   /** A change to any input requires a new answer unless the owner proves equality. */
   inputs: string;
   lifetime: string;
@@ -26,13 +26,13 @@ export const reads = {
     actionCounters: ['indexBuilds', 'indexVisits'],
     test: 'store/__tests__/ooxml-edit-index.test.ts',
   },
-  'store.order': {
-    question: 'Which paragraphs belong to the main story of this part in model order?',
-    owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',
-    inputs: 'Story blocks, including tables and block controls',
-    lifetime: 'Full enumeration on each call',
-    work: 'Blocks visited and paragraph IDs returned',
-    test: 'store/__tests__/toc-remove.test.ts',
+  'store.chartPointColors': {
+    question: 'Which colors apply to the slices of this pie or doughnut chart?',
+    owner: 'store/package/chart-edit/format.ts#readChartFormat',
+    inputs: 'The categories and the point overrides of the first series',
+    lifetime: 'One format read. Keep at most one entry per explicit point index.',
+    work: 'Child reads per point, including unsorted entries and duplicate indices',
+    test: 'store/package/chart-edit/__tests__/chart-point-colors.test.ts',
   },
   'store.bookmarkPairs': {
     question: 'Which bookmark marker pairs does one part hold, including duplicate names?',
@@ -42,6 +42,14 @@ export const reads = {
       'Eight recent roots per field mode. A root that only lost pairs of a w:id whose markers alternate and all pair derives its list from the earlier scan.',
     work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
     test: 'store/__tests__/bookmark-pair-removal.test.ts',
+  },
+  'store.order': {
+    question: 'Which paragraphs belong to the main story of this part in model order?',
+    owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',
+    inputs: 'Story blocks, including tables and block controls',
+    lifetime: 'Full enumeration on each call',
+    work: 'Blocks visited and paragraph IDs returned',
+    test: 'store/__tests__/toc-remove.test.ts',
   },
   'layout.order': {
     question: 'Which body paragraph comes next in logical display order?',
@@ -75,6 +83,14 @@ export const reads = {
     lifetime: 'Per page and layout. Each new layout combines page lists.',
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
+  },
+  'layout.autofitSpacing': {
+    question: 'Does this text need automatic gaps when the table fits its columns?',
+    owner: 'layout/autofit-unwrapped-text.ts#automaticAutofitSpacing',
+    inputs: 'Current and preceding text, run style, and East Asian spacing settings',
+    lifetime: 'One text piece during a table width measurement',
+    work: 'Automatic spacing checks inside and between words',
+    test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
   },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
@@ -114,6 +130,22 @@ export const reads = {
     work: 'Paragraphs consulted, projections built and matches returned',
     test: 'binding/__tests__/document-search.test.ts',
   },
+  'output.tableRows': {
+    question: 'Which painted rows can move to another page?',
+    owner: 'output/semantic-paint-table-retention.ts#createMovedTableRows',
+    inputs: 'Previous painted pages, new layout pages, and tab leader origin',
+    lifetime: 'One paint pass. Capture the old rows before repainting the first body table.',
+    work: 'Retained block maps read and moved row elements reused',
+    test: 'output/__tests__/paint-input-reads.test.ts',
+  },
+  'output.drawingKeys': {
+    question: 'Which image URLs and elements must survive repainting?',
+    owner: 'output/semantic-paint-drawings.ts#collectUsedDrawingResourceKeys',
+    inputs: 'Materialized pages and all stories on each page',
+    lifetime: 'Share keys per immutable page. Skip reconciliation when both caches are empty.',
+    work: 'Story reads while collecting drawing keys',
+    test: 'output/__tests__/paint-input-reads.test.ts',
+  },
   'editor.order': {
     question:
       'Where is a paragraph in editable story order, including paragraphs absent from layout?',
@@ -132,6 +164,15 @@ export const reads = {
     work: 'Summary list requests including selection membership',
     actionCounters: ['lists'],
     test: 'editor/__tests__/bookmark-commands.test.ts',
+  },
+  'editor.selectionFields': {
+    question: 'Does the selection include a field the editor can update?',
+    owner: 'editor/surface-field-update.ts#createFieldUpdates',
+    inputs: 'Story, immutable part, paragraph order, selection offsets, field codes and locks',
+    lifetime:
+      'One interval without candidates per body part. A changed part starts with no interval.',
+    work: 'Body order positions read and table of contents checks during selection field queries',
+    test: 'editor/__tests__/field-update-selection.test.ts',
   },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',
