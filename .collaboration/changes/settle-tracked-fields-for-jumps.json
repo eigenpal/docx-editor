@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A jump could enter field codes while the document opened. An edit could split codes in a custom XML block.",
+  "after": "The editor resolves field boundaries before the next key. The editor and server reject a split inside field codes.",
+  "reason": "These checks act before a write. No operation, identifier, shared data, or session protocol changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/navigation-during-opening-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-instruction-paragraphs.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-code-range-delete.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-bookmark-editors.test.ts"
+  ],
+  "changeset": "settle-tracked-fields-for-jumps",
+  "migration": null
+}
