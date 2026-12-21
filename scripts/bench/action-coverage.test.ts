@@ -340,6 +340,20 @@ test('reject flags that silently skip requested coverage', () => {
     ['--consumers', '--browser'],
   ])
     expect(() => validateArgs(args)).toThrow();
+  validateArgs(['--triage']);
+  validateArgs(['--triage', '--compare-work', 'base.json', '--strict']);
+  validateArgs(['--strict', '--triage', '--base', 'HEAD']);
+  for (const bad of [
+    ['--strict'],
+    ['--triage', '--compare-work'],
+    ['--triage', '--compare-work', '--base'],
+    ['--coverage', '--compare-work', 'base.json'],
+    ['--triage', '--list'],
+    ['--triage', '--browser'],
+    ['--strict', '--work'],
+    ['--triage', '--strict', '--strict'],
+  ])
+    expect(() => validateArgs(bad)).toThrow();
   validateArgs(['--consumers', '--base', 'HEAD']);
   validateArgs(['--consumers', '--list']);
   expect(() => validateArgs(['--consumers', '--list', '--base', 'HEAD'])).toThrow();

@@ -61,7 +61,7 @@ export function callerSite(stack: string | undefined, source?: string) {
 
 export function observeCaller(kind: string, source?: string) {
   const directory = process.env.ACTION_EVIDENCE_DIR;
-  if (!directory) return;
   const site = callerSite(new Error().stack, source);
-  if (site) appendFileSync(join(directory, 'callers'), site + ':' + kind + '\n');
+  if (site && directory) appendFileSync(join(directory, 'callers'), site + ':' + kind + '\n');
+  return site;
 }
