@@ -73,8 +73,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # `typecheck` and `packages` compare with the base branch to decide whether to run the
-          # Vue type checks.
-          fetch-depth: "${{ (matrix.check == 'lint' || matrix.check == 'typecheck' || matrix.check == 'packages') && '0' || '1' }}"
+          # type checks for single-file components. The browser job also compares action coverage with the base.
+          fetch-depth: "${{ (matrix.check == 'lint' || matrix.check == 'browser' || matrix.check == 'typecheck' || matrix.check == 'packages') && '0' || '1' }}"
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -189,6 +189,11 @@ jobs:
       - name: Install Chromium for browser checks
         if: "matrix.check == 'browser' || matrix.check == 'review-tables' || matrix.check == 'acceptance'"
         run: bash scripts/install-ci-chromium.sh
+      - name: Check action coverage and changed consumers
+        if: "matrix.check == 'browser'"
+        env:
+          ACTION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: bun run bench:actions --coverage --browser --base "$ACTION_BASE"
       - name: Build the PDF server package for export checks
         if: "matrix.check == 'browser'"
         run: bun run build:pdf

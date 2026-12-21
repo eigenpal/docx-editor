@@ -37,7 +37,7 @@ export const compoundFile = (fill: number) => {
 export const OLD_DATA = compoundFile(1);
 export const NEW_DATA = compoundFile(2);
 
-export const decodePort: ImageDecodePort = Object.freeze({
+export const decodePort = Object.freeze<ImageDecodePort>({
   async decode(bytes, mime) {
     const header = validateRasterHeader(bytes, mime);
     if (!header) throw new Error('invalid image');

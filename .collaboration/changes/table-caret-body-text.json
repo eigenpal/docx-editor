@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The table handles look up body paragraphs in the layout.",
+  "after": "The table handles skip that lookup for paragraphs outside table cells.",
+  "reason": "The check reads the existing part index. The editor keeps the same document, shared operations, and stored data.",
+  "tests": [
+    "packages/core/src/editor/__tests__/caret-table-candidate.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-tab.test.ts"
+  ],
+  "changeset": "table-caret-body-text",
+  "migration": null
+}

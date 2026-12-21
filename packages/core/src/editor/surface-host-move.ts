@@ -7,7 +7,12 @@
 
 import { hostTimers, isDomNode, isElementNode, isHTMLElementNode } from './host-realm.ts';
 import type { SurfaceHostListenerRegistry } from './surface-host-listeners.ts';
-import { inlineScrollOffset, setInlineScrollOffset, surfaceScroller } from './surface-pages.ts';
+import {
+  inlineScrollOffset,
+  setInlineScrollOffset,
+  surfaceScroller,
+  surfaceTopInScroller,
+} from './surface-pages.ts';
 import type { SurfaceViewportBinding } from './surface-viewport-binding.ts';
 
 /** Host-element classes the surface toggles. */
@@ -141,7 +146,7 @@ export function createSurfaceHosting(deps: SurfaceHostingDeps): SurfaceHosting {
     reading = scroller
       ? {
           x: (inlineScrollOffset(scroller) - from.offsetLeft) / scale,
-          y: (scroller.scrollTop - from.offsetTop) / scale,
+          y: (scroller.scrollTop - surfaceTopInScroller(from, scroller)) / scale,
         }
       : null;
     const active = deps.pagesLayer.ownerDocument.activeElement;
@@ -159,7 +164,7 @@ export function createSurfaceHosting(deps: SurfaceHostingDeps): SurfaceHosting {
       const scroller = surfaceScroller(into);
       if (!scroller) return false;
       const scale = deps.scale();
-      scroller.scrollTop = Math.max(0, at.y * scale + into.offsetTop);
+      scroller.scrollTop = Math.max(0, at.y * scale + surfaceTopInScroller(into, scroller));
       setInlineScrollOffset(scroller, at.x * scale + into.offsetLeft);
       return true;
     };
