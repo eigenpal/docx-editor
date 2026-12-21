@@ -13,9 +13,19 @@ import { scanDocument, scanShapes, scanSize } from './action-shapes.ts';
 import type { TextMatch } from '../../packages/core/src/contracts/editor.ts';
 import { searchResultTruncated } from '../../packages/core/src/editor/document-search-result.ts';
 import { checkAttribution, workRows } from './action-report.ts';
+import {
+  captureProblems,
+  checkedProblem,
+  recordProblem,
+  sourceLocations,
+} from './action-triage.ts';
 import { checked } from './action-evidence.ts';
 import { expect, spyOn, test } from 'bun:test';
 import * as tree from '../../packages/core/src/binding/tree-session.ts';
+import * as stories from '../../packages/core/src/layout/story-roots.ts';
+import { mountPaginatedSurface } from '../../packages/core/src/editor/paginated-surface.ts';
+import type { PaginatedSurfaceRuntimeOptions } from '../../packages/core/src/editor/surface-runtime-options.ts';
+import { progressiveOpenPending } from '../../packages/core/src/editor/surface-progressive-open.ts';
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { CHROME_GROUPS, chromeSlotId } from '../../packages/core/src/editor/chrome-controls.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
@@ -87,8 +97,10 @@ function observe(size: number, runs?: number) {
     const sites = callers.get(key) ?? [];
     const limit = limits[key] ?? 0;
     if (sites.length >= 2 && !(previous <= limit && total > limit)) return;
-    const source = new Error().stack?.match(/packages\/core\/src\/[\w./-]+\.ts:\d+/)?.[0];
-    sites.push(source ?? key);
+    const source = sourceLocations([new Error().stack ?? ''])
+      .slice(0, 3)
+      .join(' via ');
+    sites.push(source || key);
     callers.set(key, sites);
   }
 
@@ -253,6 +265,7 @@ function observe(size: number, runs?: number) {
     callers.clear();
     const { completeVisits, completeBuilds } = index;
     limits = budget;
+    const build = spyOn(stories, 'mergedFlowBlocks');
     active = {};
     listBuilds = storyBuilds = 0;
     trace = actionAttribution();
@@ -273,6 +286,7 @@ function observe(size: number, runs?: number) {
         paragraphIdsIn: active.paragraphIdsIn ?? 0,
         storyParts: active.storyParts ?? 0,
         lists: active.lists ?? 0,
+        containerFlowBuilds: build.mock.calls.length,
         indexBuilds: index.completeBuilds - completeBuilds,
         indexVisits: index.completeVisits - completeVisits,
       } satisfies Record<Counter, number>;
@@ -280,11 +294,29 @@ function observe(size: number, runs?: number) {
       trace.cancel();
       trace = undefined;
       active = undefined;
+      build.mockRestore();
     }
   }
-  function action(label: string, budget: Limits, run: () => unknown) {
+  function action(label: string, budget: Limits, run: () => unknown, emit = recordProblem) {
     const work = measure(run, budget);
     const problems: string[] = [];
+    const recorder = captureProblems(emit);
+    for (const group of groups) {
+      if (group.builds > 1)
+        recorder.add({
+          kind: 'duplicate',
+          action: label,
+          size,
+          unit: 'paragraphs',
+          runs: runs ?? 1,
+          read: group.read,
+          owner: group.owner,
+          counter: 'builds',
+          observed: group.builds,
+          limit: 1,
+          callers: Object.keys(group.callers),
+        });
+    }
     for (const warning of duplicates(groups)) {
       const labels = advisories.get(warning) ?? [];
       labels.push(label);
@@ -294,9 +326,25 @@ function observe(size: number, runs?: number) {
       const value = work[counter];
       const limit = budget[counter] ?? 0;
       if (Number.isSafeInteger(value) && value >= 0 && value <= limit) continue;
-      const sites = [...new Set(callers.get(counter))].join(', ') || label;
+      // Keep the call that exceeded the limit when the earlier stacks fill the sample.
+      const sources = [...new Set(callers.get(counter))].reverse();
+      recorder.add({
+        kind: 'limit',
+        action: label,
+        size,
+        unit: 'paragraphs',
+        runs: runs ?? 1,
+        read: id,
+        owner,
+        counter,
+        observed: value,
+        limit,
+        callers: sources,
+      });
+      const sites = sources.join(', ') || label;
       problems.push(`${id}.${counter} = ${value} (limit ${limit}) from ${sites}. See ${owner}.`);
     }
+    recorder.finish(problems);
     if (problems.length) {
       throw new Error(
         [
@@ -330,6 +378,9 @@ function observe(size: number, runs?: number) {
   return {
     mount,
     action,
+    // These deliberate violations verify the detector itself.
+    negative: (label: string, budget: Limits, run: () => unknown) =>
+      action(label, budget, run, () => {}),
     measure,
     count,
     watchScans,
@@ -359,7 +410,8 @@ for (const pages of [2, 128]) {
 
 for (const size of [8, 1024]) {
   test(`selection and bookmark read limits with ${size} paragraphs`, () => {
-    const { mount, action, count, watchLists, measure, watchScans, report, groups } = observe(size);
+    const { mount, action, negative, count, watchLists, measure, watchScans, report, groups } =
+      observe(size);
     const container = document.body.appendChild(document.createElement('div'));
     const editor = mount(container);
     const stop = watchScans();
@@ -444,6 +496,7 @@ for (const size of [8, 1024]) {
       const part = freshPart(0, 0);
       const control = measure(() => {
         edit.findNode(part, part.root.id);
+        stories.mergedFlowBlocks(part.root.children, 'original');
         session.paragraphIds();
         session.paragraphIdsIn();
         session.storyParts();
@@ -454,6 +507,7 @@ for (const size of [8, 1024]) {
         paragraphIdsIn: size,
         storyParts: 1,
         indexBuilds: 1,
+        containerFlowBuilds: 1,
       });
       expect(groups().find((group) => group.read === 'store.node')).toMatchObject({
         builds: 1,
@@ -463,8 +517,17 @@ for (const size of [8, 1024]) {
       expect(control.indexVisits).toBeGreaterThan(0);
       expect(() => measure(() => Promise.resolve())).toThrow('deferred work');
       expect(() =>
-        action('unrequested list', {}, () => editor.query({ type: 'bookmarks' }))
+        negative('unrequested list', {}, () => editor.query({ type: 'bookmarks' }))
       ).toThrow('editor.bookmarks.lists = 1 (limit 0)');
+      // A malformed generated label must not replace the real work failure.
+      expect(() =>
+        action(
+          'unrequested list (probe)',
+          {},
+          () => editor.query({ type: 'bookmarks' }),
+          checkedProblem
+        )
+      ).toThrow(/editor\.bookmarks\.lists = 1 \(limit 0\)[\s\S]*Could not record/);
     } finally {
       stop();
       editor.destroy();
@@ -481,7 +544,7 @@ for (const [size, runs] of [
   [8, 32],
 ] as const) {
   test(`Find read limits (paragraphs = ${size}, runs per plain paragraph = ${runs})`, () => {
-    const { mount, action, watchScans, groups } = observe(size, runs);
+    const { mount, action, negative, watchScans, groups } = observe(size, runs);
     const container = document.body.appendChild(document.createElement('div'));
     const editor = mount(container);
     const stop = watchScans();
@@ -554,7 +617,7 @@ for (const [size, runs] of [
         expect(after.searchBuilds).toBe(command.type === 'insertText' ? 1 : 0);
       }
       expect(() =>
-        action('unrequested story walk', {}, () =>
+        negative('unrequested story walk', {}, () =>
           blocks.storyParagraphs(blocks.bodyStoryRoot(surface.session.part())!)
         )
       ).toThrow('store.paragraphs.walkedParagraphs');
@@ -565,11 +628,11 @@ for (const [size, runs] of [
         expect(read('Find after eviction', true).searchBuilds).toBe(1);
       }
       checked('find-' + size + '-' + runs, ['read:findMatches']);
-      expect(() => action('hidden Find', {}, () => editor.findMatches('hidden'))).toThrow(
+      expect(() => negative('hidden Find', {}, () => editor.findMatches('hidden'))).toThrow(
         'binding.search.searchVisits'
       );
       expect(() =>
-        action(
+        negative(
           'one extra visit',
           { ...scan, searchCalls: 1, searchVisits: cold.searchVisits - 1 },
           () => editor.findMatches('extra')
@@ -775,3 +838,67 @@ test('Find read limits at and around the result limit', () => {
   }
   checked('find-cap', ['read:findMatches']);
 });
+
+// Each w:ins on a paragraph mark (CT_TrackChange, §17.13.5.20) can change
+// the flow in a w:tc (CT_Tc, §17.4.65). Only one pass may resolve the
+// w:fldChar boundaries (CT_FldChar, §17.16.18) for this cell and view.
+for (const pairs of [8, 64]) {
+  test(`bookmark read limits in a cell with ${pairs} tracked fields`, () => {
+    const fld = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+    let id = 2;
+    const insert = () => `<w:ins w:id="${id++}" w:author="Writer" w:date="2026-01-01T00:00:00Z"`;
+    const entry = (xml: string) =>
+      '<w:p><w:pPr><w:rPr>' +
+      insert() +
+      '/></w:rPr></w:pPr>' +
+      insert() +
+      '>' +
+      xml +
+      '</w:ins><w:r><w:t>item</w:t></w:r></w:p>';
+    const rows = Array.from(
+      { length: pairs },
+      () =>
+        entry(fld('begin') + '<w:r><w:instrText> SEQ Item </w:instrText></w:r>') +
+        entry(fld('separate') + '<w:r><w:t>1</w:t></w:r>' + fld('end'))
+    ).join('');
+    const plain = '<w:p><w:r><w:t>Body</w:t></w:r></w:p>';
+    const bytes = docx(
+      plain.repeat(200) +
+        '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+        rows +
+        '<w:p><w:bookmarkStart w:id="1" w:name="End"/><w:r><w:t>Cell</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>' +
+        '</w:tc></w:tr></w:tbl>' +
+        plain.repeat(50)
+    );
+    const host = document.createElement('div');
+    host.className = 'docx-editor__scroll-container';
+    const options: PaginatedSurfaceRuntimeOptions = {
+      progressiveOpen: true,
+      revisionDisplayMode: 'original',
+    };
+    const mounted = mountPaginatedSurface(
+      host.appendChild(document.createElement('div')),
+      bytes,
+      options
+    );
+    if (!mounted.ok) throw Error(mounted.reason);
+    const surface = mounted.surface;
+    const { action } = observe(pairs * 2);
+    try {
+      expect(progressiveOpenPending(surface)).toBe(true);
+      for (const limit of [1, 0]) {
+        const work = action(
+          'bookmark in a cell with tracked fields',
+          { containerFlowBuilds: limit },
+          () => {
+            expect(surface.navigation.goToBookmark('End')).toBe(true);
+            expect(progressiveOpenPending(surface)).toBe(true);
+          }
+        );
+        expect(work.containerFlowBuilds).toBe(limit);
+      }
+    } finally {
+      surface.destroy();
+    }
+  });
+}

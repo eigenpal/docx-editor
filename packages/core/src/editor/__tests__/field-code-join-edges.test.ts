@@ -266,3 +266,47 @@ describe('a field whose first paragraph ends a section', () => {
     expect(surface.state().lastRejection).toBe(FIELD_CODE_PASTE_NOTICE);
   });
 });
+
+// A block-level w:customXml (CT_CustomXmlBlock, ECMA-376 Part 1, 17.5.1.6) is transparent to
+// the flow, like a block w:sdt (CT_SdtBlock, 17.5.2.29). A paragraph in field codes inside it
+// is in the field codes of the flow around it, so Enter there is refused.
+describe('field codes that run through block-level custom XML', () => {
+  const customXml = (xml: string) => `<w:customXml w:element="x">${xml}</w:customXml>`;
+  const sdt = (xml: string) => `<w:sdt><w:sdtPr/><w:sdtContent>${xml}</w:sdtContent></w:sdt>`;
+  const cell = (xml: string) =>
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>' +
+    xml +
+    '</w:tc></w:tr></w:tbl><w:p/>';
+  const inside = '<w:p><w:r><w:instrText>Inside</w:instrText></w:r></w:p>';
+  const wrapped = (wrap: (xml: string) => string) =>
+    field(run('Alpha'), run('Yes')).replace(inside, wrap(inside));
+  const shapes: [string, string][] = [
+    ['in the body', wrapped(customXml)],
+    ['in a table cell', cell(wrapped(customXml))],
+    ['in a content control in a table cell', cell(wrapped((xml) => sdt(customXml(xml))))],
+    ['around a content control in a table cell', cell(wrapped((xml) => customXml(sdt(xml))))],
+  ];
+  const insideId = (surface: PaginatedSurface): string => {
+    const find = (node: import('@docx-editor.dev/core/store').OoxmlNode): string | undefined => {
+      if (node.kind === 'textValue') return undefined;
+      if (node.kind === 'paragraph' && JSON.stringify(node).includes('"Inside"')) return node.id;
+      for (const child of node.children) {
+        const found = find(child);
+        if (found) return found;
+      }
+      return undefined;
+    };
+    return find(surface.session.part().root)!;
+  };
+  for (const [label, body] of shapes) {
+    test(`Enter in a field-code paragraph ${label} is refused`, async () => {
+      const { surface, ids } = mount(body);
+      const before = await fieldCodes(surface);
+      caret(surface, insideId(surface), 0);
+      surface.splitParagraph();
+      expect(surface.session.paragraphIds()).toEqual(ids);
+      expect(await fieldCodes(surface)).toBe(before);
+      expect(surface.state().lastRejection).toStartWith('field-code-mark');
+    });
+  }
+});
