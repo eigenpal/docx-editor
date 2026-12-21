@@ -221,6 +221,35 @@
       "limits": "A save reads no package. It visits at most one serializer node per element and text node in the saved XML parts, plus one per paragraph. A save after one edit or its Undo visits at most two nodes per paragraph, plus eight. A repeated save without an edit visits no nodes. A save during a deferred open reads the package once in total.",
       "routes": ["handler:docx-editor.ts:save"],
       "checks": ["lifecycle-save-8", "lifecycle-save-256"]
+    },
+    "clipboard": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in editing mode. Each page has eight single-line paragraphs.",
+      "expected": "Copy, cut, and paste events on the last page write the selected text as plain text and HTML, delete the cut text, and insert the pasted text at the caret. A collapsed copy and an empty paste change nothing. Undo, Redo, and the next edit act on the result. The commands copy and cut both formats through ClipboardItem. Both paste routes prefer the cut HTML to different plain text. A command paste at the cut mark adds a paragraph. Each step checks the handlers that it calls.",
+      "limits": "A copy reads each page once. A collapsed copy reads each page at most three times. A cut reads the target page at most 16 times and each other page at most 6 times. A paste at a placed caret reads them at most 17 and 7 times. A paste at the caret of the previous edit reads them at most 15 and 5 times. A short copy or cut reads at most four paragraph IDs. A paste with a fragment can read the model order once. An empty paste reads nothing.",
+      "routes": [
+        "handler:surface-input.ts:createClipboardHandlers",
+        "command:copy",
+        "command:cut",
+        "command:paste"
+      ],
+      "checks": ["clipboard-2", "clipboard-8"]
+    },
+    "clipboardLarge": {
+      "runner": "reads",
+      "fixture": "Select 400 paragraphs on 50 pages. The browser accepts the deferred HTML write.",
+      "expected": "The event writes plain text. A later write supplies both formats and the editor fragment. The model and selection stay unchanged.",
+      "limits": "During the event, read each page at most twice and at most 1,602 paragraph IDs. The check awaits the deferred formats without counting their page reads.",
+      "routes": ["handler:surface-input.ts:createClipboardHandlers"],
+      "checks": ["clipboard-large"]
+    },
+    "clipboardView": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in viewing mode.",
+      "expected": "A copy event and the copy command write the selected text. Viewing mode refuses cut and paste events and commands, Undo, and the next edit. A refused paste and the refused commands publish the viewing reason. The model text does not change.",
+      "limits": "A copy reads each page once. A refused cut reads nothing. A refused paste reads the target page at most five times and the other page at most three times. It reads at most one paragraph ID.",
+      "routes": ["handler:surface-input.ts:createClipboardHandlers", "command:copy"],
+      "checks": ["clipboard-view"]
     }
   },
   "exclusions": {},

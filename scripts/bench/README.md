@@ -131,6 +131,10 @@ A failure shows each source line over the limit and the calling handler when ava
 
 `bun run check:reads` checks a press, drag, release, and selection change on two and eight pages. The pointer report shows actual reads outside the target page and the total limit, such as `3/4`. The eight-page fixture catches extra reads spread across pages even when no page exceeds its own limit. On page eight, the table check measures entry, movement between tables, movement back to text, and the hide timer. During composition, the total also covers the page that Ctrl+Enter adds. Run `bun test ./scripts/bench/action-pointer.test.ts ./scripts/bench/action-composition.test.ts` to include 128 pages. Run `bun test ./scripts/bench/action-gesture-witness.test.ts` to test the monitor with injected faults.
 
+The [clipboard checks](./action-clipboard.test.ts) send copy, cut, and paste events to documents with two and eight pages. They exercise the same commands and verify the clipboard formats, selection, text, Undo, Redo, and the next edit. Both paste routes must use the HTML from a cut when the plain text differs. The read limits distinguish a caret that you place from the caret after an edit.
+
+A copy of 400 paragraphs writes plain text immediately. The check counts reads during that event and waits for both clipboard formats. Other checks cover empty selections, empty pastes, viewing mode, a text-only clipboard, and write failures. Run `bun test ./scripts/bench/action-clipboard-witness.test.ts` to check the diagnostics with injected faults.
+
 Only the browser drag and typing checks use visible results in place of source frames. Their exceptions name both the check and the route. A different handler needs a mounted test. The coverage check ignores changes to spacing in case descriptions.
 
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.

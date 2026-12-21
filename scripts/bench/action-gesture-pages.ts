@@ -97,7 +97,7 @@ function readsByLine(paths: ReadonlyMap<string, number>) {
 // After the step, it fails if the current layout or a cached order is not
 // watched. Reads before the first lookup of a new layout do not count.
 export function monitorPages(
-  test: 'pointer' | 'composition' | 'gesture-witness',
+  test: 'pointer' | 'composition' | 'gesture-witness' | 'clipboard' | 'clipboard-witness',
   pages: readonly unknown[],
   display: readonly string[],
   model: readonly string[],
