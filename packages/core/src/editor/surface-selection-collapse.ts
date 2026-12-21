@@ -2,6 +2,7 @@ import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts
 import { caretAt, type SemanticPosition } from '../layout/semantic-interaction.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { bidiDirectionOfStop } from '../layout/visual-caret-navigation.ts';
+import { paragraphIndexIn } from '../layout/document-order.ts';
 
 /** Collapse onto the outermost canonical endpoint or run boundary within the selection. */
 export function collapseHorizontalSelection(
@@ -22,12 +23,14 @@ export function collapseHorizontalSelection(
     ({ line }) => line.id === from.lineId
   )?.line;
   if (!line?.spans.some((span) => span.style.shaping)) return fallback;
-  const startIndex = order.indexOf(range.from.paragraphId),
-    endIndex = order.indexOf(range.to.paragraphId);
+  // For shaped text such as w:rtl (CT_OnOff, ECMA-376 Part 1 §17.3.2.30),
+  // use the paragraph index for every span. A late line needs no body scan.
+  const startIndex = paragraphIndexIn(order, range.from.paragraphId),
+    endIndex = paragraphIndexIn(order, range.to.paragraphId);
   let selected: { readonly position: SemanticPosition; readonly x: number } | undefined;
   for (const span of line.spans) {
     const paragraphId = span.range.paragraphId;
-    const index = order.indexOf(paragraphId);
+    const index = paragraphIndexIn(order, paragraphId);
     if (index < startIndex || index > endIndex) continue;
     const start = Math.max(
       span.range.start,

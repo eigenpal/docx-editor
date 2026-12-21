@@ -231,19 +231,13 @@ export function TableChromeProvider({ children }: TableChromeProviderProps) {
 
   useEditorEvent('selectionChange', syncAdmission);
 
-  const visible = admission.tableKey !== '';
-
-  const states = useMemo(
-    () => (editor ? deriveTableChromeSlotStates(editor, draft) : ({} as TableChromeSlotStates)),
-    [
-      editor,
-      draft,
-      admission.tableKey,
-      admission.selectionKey,
-      admission.cellSelectionKey,
-      admission.editable,
-      admission.editingMode,
-    ]
+  // useMirroredState keeps the same admission until a selection or editing input changes.
+  const { visible, states } = useMemo(
+    () => ({
+      visible: admission.tableKey !== '',
+      states: editor ? deriveTableChromeSlotStates(editor, draft) : ({} as TableChromeSlotStates),
+    }),
+    [editor, draft, admission]
   );
 
   const apply = useCallback(

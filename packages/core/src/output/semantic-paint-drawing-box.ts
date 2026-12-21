@@ -35,3 +35,33 @@ export function positionedBox(
   element.style.overflow = 'hidden';
   element.style.pointerEvents = 'auto';
 }
+
+/**
+ * Keep wp:inline (CT_Inline, ECMA-376 Part 1 §20.4.2.8) in its line's coordinates.
+ * The composition preview reads its offsetWidth beside the inline advance.
+ * Start the text box (txbx, CT_TextboxInfo, §20.4.2.37) inside it at page scale.
+ * This preserves native pixel rounding for the frame, w:tblBorders (CT_TblBorders,
+ * §17.4.38) and w:tcBorders (CT_TcBorders, §17.4.66). Each paragraph in the
+ * box handles its own minimum font size.
+ */
+export function positionStoryBox(
+  outer: HTMLElement,
+  box: LayoutBox,
+  ctx: { readonly scale: number; readonly screenPixel?: number },
+  origin?: LayoutBox
+): { host: HTMLElement; scale: number } {
+  positionedBox(outer, box, ctx.scale, origin);
+  const factor = ctx.screenPixel ?? 1;
+  if (factor === 1) return { host: outer, scale: ctx.scale };
+  const scale = ctx.scale / factor;
+  const host = outer.ownerDocument.createElement('div');
+  positionedBox(host, box, scale, box);
+  host.style.overflow = 'visible';
+  host.style.pointerEvents = 'inherit';
+  host.style.transformOrigin = '0 0';
+  host.style.transform = `scale(${factor})`;
+  host.style.setProperty('--docx-screen-pixel', 'initial');
+  host.style.setProperty('--docx-paint-factor', '1');
+  outer.append(host);
+  return { host, scale };
+}

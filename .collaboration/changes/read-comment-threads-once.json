@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Reading comments checked the same attributes several times. Linking long reply lists could exceed the browser argument limit.",
+  "after": "The editor reads each attribute list once and visits replies in order without passing a thread as arguments.",
+  "reason": "Reading review cards preserves comment IDs, links, ranges, and order. The change does not affect mutations or stored rooms.",
+  "tests": [
+    "packages/core/src/store/__tests__/comment-thread-cold-reads.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comments.test.ts"
+  ],
+  "changeset": "read-comment-threads-once",
+  "migration": null
+}

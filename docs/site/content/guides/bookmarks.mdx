@@ -40,7 +40,9 @@ editor.exec({ type: 'goToBookmark', name: 'intro' });
 editor.exec({ type: 'openGoTo' });
 ```
 
-A jump selects the bookmark and opens the header, footer, or note that holds it. In a read-only editor, a jump into a header, footer, or note scrolls it into view without opening the story or moving the caret.
+A jump selects the bookmark and opens the header, footer, or note that holds it. A read-only editor scrolls to the bookmark without opening that story or moving the caret.
+
+You can follow an internal link while the document opens. The caret moves past leading page or column breaks at the destination. If you select a bookmark with **Go To**, scrolling to its page preserves the selected text.
 
 In a document script, use the Office.js-shaped document API:
 

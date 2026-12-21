@@ -1,23 +1,32 @@
 import { warmRenderedFontSubtrees } from '../store/package/rendered-fonts.ts';
 import { composeFontSubtrees } from '../store/package/subtree-memo-policy.ts';
 import { numberingFontInputs } from './numbering-font-inputs.ts';
-import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
+import { isPageBreakNode, PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
 import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import {
   blockStoryContainerChildren,
   MAX_STORY_SDT_NESTING,
 } from '../store/package/story-blocks.ts';
+import { createRunProofingReader } from '../layout/run-proofing.ts';
 import type { ThemeFonts } from '../layout/run-style.ts';
 import { createEastAsianLanguageFontScanner } from '../layout/east-asian-font-families.ts';
+import { styleBuildScopeOf } from '../layout/style-build-scope.ts';
+import type { DocumentThemeFonts } from '../binding/document-theme.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
-import { collectDocumentFonts } from '../binding/document-catalog.ts';
+import { collectDocumentFonts, collectSymbolFontFamilies } from '../binding/document-catalog.ts';
 import { PROGRESSIVE_OPEN_FIRST_BLOCKS } from './surface-progressive-open.ts';
 import {
+  continueStoryMarkerFaces,
+  numberingFaceSteps,
   numberingFontSteps,
+  sortedMarkerFaces,
   symbolFieldFontFamilies,
   usedNumberingFontFamilies,
+  type StoryMarkerFaces,
 } from '../layout/synthesized-font-families.ts';
+import { drainLayoutSteps } from '../layout/layout-steps.ts';
+import { collectFlowBlocks } from '../store/package/content-control-walk.ts';
 
 interface NumberingFonts {
   numberingInputs: readonly string[];
@@ -45,7 +54,12 @@ const scanners = new WeakMap<
 
 function scannerOf(session: TreeDocxSessionView) {
   let scanner = scanners.get(session);
-  if (!scanner) scanners.set(session, (scanner = createEastAsianLanguageFontScanner()));
+  // The scanner and list marker faces share the session's style table (style-build-scope.ts).
+  if (!scanner)
+    scanners.set(
+      session,
+      (scanner = createEastAsianLanguageFontScanner(styleBuildScopeOf(session)))
+    );
   return scanner;
 }
 
@@ -144,6 +158,7 @@ const RANGE_MARKERS = new Set([
 interface FlatBody {
   readonly blocks: readonly OoxmlElement[];
   firstLimit?: number;
+  firstStylesRoot?: OoxmlElement | null;
   ids?: Map<string, number>;
 }
 const flatBodies = new WeakMap<object, FlatBody>();
@@ -192,22 +207,58 @@ export function bodyBlocksOf(session: Pick<TreeDocxSessionView, 'part'>): readon
  * ST_BrType, §17.18.4) or several thousand characters can fill the screen well
  * before 64 blocks. These are scheduling hints only. Layout decides page breaks.
  */
-export function firstOpeningLimit(session: Pick<TreeDocxSessionView, 'part'>): number {
+export function firstOpeningLimit(session: TreeDocxSessionView): number {
   const body = flatBodyOf(session);
-  if (body.firstLimit !== undefined) return body.firstLimit;
+  const styles = session.stylesRoot();
+  if (body.firstLimit !== undefined && body.firstStylesRoot === styles) return body.firstLimit;
+  body.firstStylesRoot = styles;
   const end = Math.min(body.blocks.length, PROGRESSIVE_OPEN_FIRST_BLOCKS);
   let characters = 0;
+  let hasText = false;
   for (let i = 0; i < end; i++) {
     const block = body.blocks[i]!;
     if (block.kind !== 'paragraph') continue;
     const text = paragraphModelTextOf(block);
     characters += text.length;
-    if (characters >= 4096 || text.includes(PAGE_BREAK_CHAR)) {
-      // Include a few blocks after a short cover page for the first scroll.
-      return (body.firstLimit = Math.max(16, i + 1));
+    const pageBreak = text.indexOf(PAGE_BREAK_CHAR);
+    if (characters >= 4096 || pageBreak !== -1) {
+      // Preserve the usual scroll margin unless a visible page break separates
+      // the cover text from a long w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37).
+      // Its w:tr rows (CT_Row, §17.4.78) can then use the next layout slices.
+      const limit = Math.max(16, i + 1);
+      if (pageBreak !== -1 && (hasText || /\S/.test(text.slice(0, pageBreak)))) {
+        for (let j = i + 1; j < Math.min(end, limit); j++) {
+          const next = body.blocks[j]!;
+          // Count direct children, including table properties, without a row walk.
+          if (next.kind === 'table' && next.children.length >= 64) {
+            if (visiblePageBreak(session, styles, block)) return (body.firstLimit = j);
+            break;
+          }
+        }
+      }
+      return (body.firstLimit = limit);
     }
+    hasText ||= /\S/.test(text);
   }
   return (body.firstLimit = PROGRESSIVE_OPEN_FIRST_BLOCKS);
+}
+
+// A break in hidden text (w:vanish, CT_OnOff, ECMA-376 Part 1 §17.3.2.41)
+// does not turn a page. For direct w:r (CT_R, §17.3.2.25), use the same style
+// hierarchy (§17.7.2) as layout, including w:docDefaults (CT_DocDefaults,
+// §17.7.5.1), w:style (CT_Style, §17.7.4.17), and w:rPr (CT_RPr, §17.3.2.28).
+// Leave breaks inside revision or field wrappers to the normal layout.
+function visiblePageBreak(
+  session: TreeDocxSessionView,
+  styles: OoxmlElement | null,
+  block: OoxmlElement
+): boolean {
+  const cascade = scannerOf(session).styleCascade(styles, session.documentThemeFonts());
+  const proofing = createRunProofingReader(cascade);
+  return block.children.some(
+    (run) =>
+      run.kind === 'run' && run.children.some(isPageBreakNode) && !proofing(block, run).hidden
+  );
 }
 
 /**
@@ -233,23 +284,21 @@ export function bodyBlockIndexOf(
 }
 
 /**
- * The story roots with the main document cut to body blocks `[from, to)`. With `from` 0 the
- * other stories (headers, footers, notes) stay whole: they are short, and the first pages show
- * them. With a later `from` they are left out, because an earlier call read them.
+ * Use the supplied body blocks. Include the other stories (headers, footers, notes)
+ * only on the first step, because the first page can already show them.
  */
 function bodySliceRoots(
   session: TreeDocxSessionView,
-  from: number,
-  to: number
+  blocks: readonly OoxmlElement[],
+  includeStories: boolean
 ): readonly OoxmlElement[] {
   const main = session.part().root;
   const roots: OoxmlElement[] = [];
   for (const { root } of session.storyParts()) {
     if (root !== main) {
-      if (from === 0) roots.push(root);
+      if (includeStories) roots.push(root);
       continue;
     }
-    const blocks = bodyBlocksOf(session).slice(from, to);
     roots.push({
       ...root,
       children: root.children.map((child) =>
@@ -283,15 +332,16 @@ export function declaredFontFamilies(
   }
   // A body id of its own: the catalog keeps one composition per container id, and the whole
   // body's composition must survive for the read after the opening.
-  const roots = bodySliceRoots(session, 0, bodyLimit).map((root) =>
-    root.children.some((child) => child.kind === 'body')
-      ? ({
-          ...root,
-          children: root.children.map((child) =>
-            child.kind === 'body' ? { ...child, id: `${child.id}\u0001opening-prefix` } : child
-          ),
-        } as OoxmlElement)
-      : root
+  const roots = bodySliceRoots(session, bodyBlocksOf(session).slice(0, bodyLimit), true).map(
+    (root) =>
+      root.children.some((child) => child.kind === 'body')
+        ? ({
+            ...root,
+            children: root.children.map((child) =>
+              child.kind === 'body' ? { ...child, id: `${child.id}\u0001opening-prefix` } : child
+            ),
+          } as OoxmlElement)
+        : root
   );
   const styles = session.stylesRoot();
   if (styles) roots.splice(1, 0, styles);
@@ -316,7 +366,9 @@ export function* prepareNumberingFonts(
   const stylesRoot = session.stylesRoot();
   const theme = session.documentThemeFonts();
   const numberingInputs = numberingFontInputs(roots);
-  const numberingFamilies = yield* numberingFontSteps(roots, numberingRoot, stylesRoot, theme);
+  const numberingFamilies = yield* numberingFontSteps(roots, numberingRoot, stylesRoot, theme, {
+    scope: styleBuildScopeOf(session),
+  });
   preparedNumbering.set(session, {
     numberingInputs,
     numberingRoot,
@@ -326,16 +378,164 @@ export function* prepareNumberingFonts(
   });
 }
 
+/**
+ * The list marker faces of a large open's reads: the stories before and after `w:body`
+ * (`CT_Body`, ECMA-376 Part 1 §17.2.2), each read once per revision, and the body blocks read
+ * so far, whose list walk the next read continues.
+ */
+interface OpeningMarkerFaces {
+  readonly before: readonly ReadonlyMap<string, string>[];
+  readonly body: StoryMarkerFaces;
+  readonly after: readonly ReadonlyMap<string, string>[];
+}
+
+/** The marker faces of every story but the main one, in story order, around its place. */
+function storyMarkerFaces(
+  session: TreeDocxSessionView,
+  numberingRoot: OoxmlElement | null,
+  stylesRoot: OoxmlElement | null,
+  theme: DocumentThemeFonts
+): Omit<OpeningMarkerFaces, 'body'> {
+  const main = session.part().root;
+  const before: ReadonlyMap<string, string>[] = [];
+  const after: ReadonlyMap<string, string>[] = [];
+  let seenMain = false;
+  for (const { root } of session.storyParts()) {
+    if (root === main) {
+      seenMain = true;
+      continue;
+    }
+    (seenMain ? after : before).push(
+      drainLayoutSteps(
+        numberingFaceSteps([root], numberingRoot, stylesRoot, theme, {
+          scope: styleBuildScopeOf(session),
+        })
+      )
+    );
+  }
+  return { before, after };
+}
+
+/**
+ * The list marker faces of the whole document, from the reads of a large open of this revision:
+ * the walk over `w:body` continues after the last block read, with the counters it left.
+ * Each `w:lvl` (`CT_Lvl`, ECMA-376 Part 1 §17.9.6) names its marker's faces in `w:rFonts`
+ * (`CT_Fonts`, §17.3.2.26), and the marker text, which chooses the East Asian face, depends on
+ * every `w:numPr` (`CT_NumPr`, §17.3.1.19) before it. So the answer is the one walk of the whole
+ * document gives. Fall back to the full walk after an edit or a change of prefix.
+ */
+function openingMarkerFaces(
+  session: TreeDocxSessionView,
+  revision: number,
+  numberingRoot: OoxmlElement | null,
+  stylesRoot: OoxmlElement | null,
+  theme: DocumentThemeFonts
+): readonly string[] | null {
+  const prefix = prefixCache.get(session);
+  if (prefix?.revision !== revision) return null;
+  const { before, body, after } = prefix.markers;
+  if (
+    body.numberingRoot !== numberingRoot ||
+    body.stylesRoot !== stylesRoot ||
+    body.theme !== theme
+  )
+    return null;
+  const main = session.part().root.children.find((child) => child.kind === 'body');
+  const blocks = main?.kind === 'body' ? collectFlowBlocks(main.children) : [];
+  if (blocks.length < body.length) return null;
+  for (let index = 0; index < body.length; index += 1)
+    if (blocks[index] !== body.blocks[index]) return null;
+  const whole = drainLayoutSteps(
+    continueStoryMarkerFaces(
+      blocks.slice(body.length),
+      numberingRoot,
+      stylesRoot,
+      theme,
+      body,
+      styleBuildScopeOf(session)
+    )
+  );
+  return sortedMarkerFaces([...before, whole.items, whole.textboxes, ...after]);
+}
+
 const prefixCache = new WeakMap<
   TreeDocxSessionView,
   {
     revision: number;
     limit: number;
     families: readonly string[];
-    /** Marker faces of the blocks read so far, by case-folded name. */
-    numbering: ReadonlyMap<string, string>;
+    /** List marker faces of the stories before `w:body`, the blocks read so far, and after. */
+    markers: OpeningMarkerFaces;
+    /** `w:sym` faces of the blocks read so far, by case-folded name. */
+    symbols: ReadonlyMap<string, string>;
+    /** Styles and other stories follow the body in the font catalog. */
+    otherSymbols: readonly string[];
+    /** East Asian faces of the blocks read so far, last block first, as the scanner lists them. */
+    eastAsian: readonly string[];
+    /** SYMBOL field faces of the blocks read so far, by case-folded name. */
+    fields: ReadonlyMap<string, string>;
+    /** The faces of everything outside `w:body`, read once per revision. */
+    outside: OutsideBodyFaces;
   }
 >();
+
+/**
+ * The faces of the stories and main-part children around `w:body`, in the order the full
+ * scans meet them: East Asian faces before and after the body's in the scanner's reverse
+ * order, and SYMBOL field faces before and after the body's in document order.
+ */
+interface OutsideBodyFaces {
+  readonly eastAsianBefore: readonly string[];
+  readonly eastAsianAfter: readonly string[];
+  readonly fieldsBefore: readonly string[];
+  readonly fieldsAfter: readonly string[];
+}
+
+function outsideBodyFaces(
+  session: TreeDocxSessionView,
+  stylesRoot: OoxmlElement | null,
+  theme: ThemeFonts
+): OutsideBodyFaces {
+  const main = session.part().root;
+  const before: OoxmlElement[] = [];
+  const after: OoxmlElement[] = [];
+  let seenMain = false;
+  for (const { root } of session.storyParts()) {
+    if (root !== main) {
+      (seenMain ? after : before).push(root);
+      continue;
+    }
+    seenMain = true;
+    let seenBody = false;
+    for (const child of root.children) {
+      if (child.kind === 'textValue') continue;
+      if (child.kind === 'body') seenBody = true;
+      else (seenBody ? after : before).push(child);
+    }
+  }
+  const scanner = scannerOf(session);
+  return {
+    // The scanner reads its roots last first.
+    eastAsianBefore: scanner(after, stylesRoot, theme),
+    eastAsianAfter: scanner(before, stylesRoot, theme),
+    fieldsBefore: symbolFieldFontFamilies(before),
+    fieldsAfter: symbolFieldFontFamilies(after),
+  };
+}
+
+/** `lists` joined, each family once, in the place it first appears. */
+function firstOf(lists: readonly (readonly string[])[], fold: boolean): string[] {
+  const seen = new Set<string>();
+  const families: string[] = [];
+  for (const list of lists)
+    for (const family of list) {
+      const key = fold ? family.toLowerCase() : family;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      families.push(family);
+    }
+  return families;
+}
 
 /**
  * Rendered faces absent from declarations use the resolver's reserved share: East Asian faces
@@ -357,7 +557,10 @@ export function resolverGlyphFontFamilies(
   }
   const revision = session.packageRevision();
   const cached = cache.get(session);
-  if (cached?.revision === revision) return cached.families;
+  if (cached?.revision === revision) {
+    prefixCache.delete(session);
+    return cached.families;
+  }
   const eastAsianFonts = cached?.eastAsianFonts ?? scannerOf(session);
   const roots = session.storyParts().map((part) => part.root);
   const stylesRoot = session.stylesRoot();
@@ -386,7 +589,11 @@ export function resolverGlyphFontFamilies(
     stylesRoot,
     numberingRoot,
     theme,
-    numberingFamilies: usedNumberingFontFamilies(roots, numberingRoot, stylesRoot, theme),
+    numberingFamilies:
+      openingMarkerFaces(session, revision, numberingRoot, stylesRoot, theme) ??
+      usedNumberingFontFamilies(roots, numberingRoot, stylesRoot, theme, {
+        scope: styleBuildScopeOf(session),
+      }),
   };
   const families = [
     ...session.symbolFontFamilies(),
@@ -394,6 +601,8 @@ export function resolverGlyphFontFamilies(
     ...symbolFieldFontFamilies(roots),
     ...numbering.numberingFamilies,
   ];
+  // The full read supersedes the block references kept while opening.
+  prefixCache.delete(session);
   cache.set(session, {
     eastAsianFonts,
     revision,
@@ -415,32 +624,91 @@ export function resolverGlyphFontFamilies(
  * their faces join those found before. Each step reading the whole prefix again made the
  * opening quadratic in the number of list paragraphs. A marker's face comes from its level's
  * definition, not its counter. Only the choice of the East Asian face reads the marker text,
- * whose number can differ when a step starts a list mid-way. The full read at the end of the
- * opening resolves every list from the start, and asks for any face a step missed.
+ * so each step continues the counters of `w:numPr` (`CT_NumPr`, §17.3.1.19) where the step
+ * before it stopped. The full read at the end of the opening then reads only the blocks after
+ * the last step (`openingMarkerFaces`). An unnamed LISTNUM field (§17.16.5.33)
+ * continues the preceding list even if that item appeared in an earlier step.
+ *
+ * East Asian faces picked by `w:lang` (`CT_Language`, ECMA-376 Part 1 §17.3.2.20) and SYMBOL
+ * field faces (§17.16.5.61, in `w:fldSimple`, `CT_SimpleField`, §17.16.19, or `w:instrText`, `CT_Text`,
+ * §17.16.23) come from block-local scans. As in the full scan, a complex field must fit in
+ * one paragraph. Keep the faces found in earlier blocks and outside `w:body` (`CT_Body`,
+ * §17.2.2). The answer keeps the order and spelling of a scan of the whole prefix.
  */
 function prefixGlyphFontFamilies(session: TreeDocxSessionView, limit: number): readonly string[] {
   const revision = session.packageRevision();
   const cached = prefixCache.get(session);
   if (cached?.revision === revision && cached.limit === limit) return cached.families;
-  const roots = bodySliceRoots(session, 0, limit);
   const stylesRoot = session.stylesRoot();
   const theme = session.documentThemeFonts();
   const grows = cached !== undefined && cached.revision === revision && cached.limit < limit;
-  const numbering = new Map(grows ? cached.numbering : []);
-  const markerRoots = grows ? bodySliceRoots(session, cached.limit, limit) : roots;
-  for (const family of usedNumberingFontFamilies(
-    markerRoots,
-    session.numberingRoot(),
-    stylesRoot,
-    theme
-  ))
-    if (!numbering.has(family.toLowerCase())) numbering.set(family.toLowerCase(), family);
+  const from = grows ? cached.limit : 0;
+  const added = bodyBlocksOf(session).slice(from, limit);
+  const markerRoots = bodySliceRoots(session, added, !grows);
+  const numberingRoot = session.numberingRoot();
+  const markers = {
+    ...(grows ? cached.markers : storyMarkerFaces(session, numberingRoot, stylesRoot, theme)),
+    // The body's lists continue from the blocks read before, as in one walk of the prefix.
+    body: drainLayoutSteps(
+      continueStoryMarkerFaces(
+        collectFlowBlocks(added),
+        numberingRoot,
+        stylesRoot,
+        theme,
+        grows ? cached.markers.body : undefined,
+        styleBuildScopeOf(session)
+      )
+    ),
+  };
+  // A w:sym (CT_Sym, ECMA-376 Part 1 §17.3.3.30) draws from its own w:font, so the resolver
+  // hears of that face apart from w:rFonts. Read it in the same prefix of w:body (CT_Body,
+  // §17.2.2) and the other stories, plus the styles part as `symbolFontFamilies` does, and
+  // as the prefix grows only in the new blocks. The whole-document answer walked every later
+  // page before the first font request. The full read at the end of the opening asks for
+  // every face.
+  const symbols = new Map(grows ? cached.symbols : []);
+  // Keep the first spelling in catalog order. A later body block can
+  // override the spelling in a header (w:hdr, CT_HdrFtr, §17.10.4).
+  for (const family of collectSymbolFontFamilies(markerRoots.slice(0, 1)))
+    if (!symbols.has(family.toLowerCase())) symbols.set(family.toLowerCase(), family);
+  const otherSymbols = grows
+    ? cached.otherSymbols
+    : collectSymbolFontFamilies(
+        stylesRoot ? [stylesRoot, ...markerRoots.slice(1)] : markerRoots.slice(1)
+      );
+  const faces = [...symbols.values()];
+  for (const family of otherSymbols) if (!symbols.has(family.toLowerCase())) faces.push(family);
+  const outside = grows ? cached.outside : outsideBodyFaces(session, stylesRoot, theme);
+  // The scanner reads the body's blocks last first, so the new blocks' faces lead.
+  const eastAsian = firstOf(
+    [scannerOf(session)(added, stylesRoot, theme), grows ? cached.eastAsian : []],
+    false
+  );
+  const fields = new Map(grows ? cached.fields : []);
+  for (const family of symbolFieldFontFamilies(added))
+    if (!fields.has(family.toLowerCase())) fields.set(family.toLowerCase(), family);
   const families = [
-    ...session.symbolFontFamilies(),
-    ...scannerOf(session)(roots, stylesRoot, theme),
-    ...symbolFieldFontFamilies(roots),
-    ...numbering.values(),
+    // Sorted, as `symbolFontFamilies` lists them.
+    ...faces.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ...firstOf([outside.eastAsianBefore, eastAsian, outside.eastAsianAfter], false),
+    ...firstOf([outside.fieldsBefore, [...fields.values()], outside.fieldsAfter], true),
+    ...sortedMarkerFaces([
+      ...markers.before,
+      markers.body.items,
+      markers.body.textboxes,
+      ...markers.after,
+    ]),
   ];
-  prefixCache.set(session, { revision, limit, families, numbering });
+  prefixCache.set(session, {
+    revision,
+    limit,
+    families,
+    markers,
+    symbols,
+    otherSymbols,
+    eastAsian,
+    fields,
+    outside,
+  });
   return families;
 }
