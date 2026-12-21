@@ -12,7 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // A SYMBOL field (§17.16.5.61) in w:fldSimple (CT_SimpleField, §17.16.19) names a font.
 // The test holds that font request, so the opening stays pending at a known block.
 //
-// Limits: Yjs updates and awareness go through the in-process relay of the peer harness.
+// The in-process relay carries shared edits and participant updates.
 // A paused relay and the session transport status model a disconnect and a reconnect.
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
