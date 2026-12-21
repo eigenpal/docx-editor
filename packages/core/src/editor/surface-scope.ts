@@ -93,7 +93,7 @@ export type StoryScopeLookup = Pick<
 const storyOrders = createRecentRootCache<readonly string[]>(8);
 
 export function storyParagraphOrder(
-  session: TreeDocxSessionView,
+  session: Pick<TreeDocxSessionView, 'part' | 'paragraphIdsIn'>,
   scope: StoryScope
 ): readonly string[] {
   if (scope.kind !== 'body') return session.paragraphIdsIn(scope);
@@ -192,6 +192,26 @@ export function storyScopeOfNodeId(
   return storyScopeOfPartName(session, partName, fallback);
 }
 
+// The session reuses the resolved w:hdr / w:ftr slots (CT_HdrFtr,
+// ECMA-376 Part 1 §§17.10.4, 17.10.3) across ordinary body edits.
+// Preserve the first slot in section order for repeated references.
+type Sections = ReturnType<StoryScopeLookup['headerFooterResolutionBySection']>;
+const headerFooterIds = new WeakMap<Sections, ReadonlyMap<string, string>>();
+function headerFooterId(sections: Sections, name: string): string | undefined {
+  const known = headerFooterIds.get(sections);
+  if (known) return known.get(name);
+  const ids = new Map<string, string>();
+  for (const section of sections) {
+    for (const slots of [section.headers, section.footers]) {
+      for (const slot of slots.values()) {
+        if (!ids.has(slot.partName)) ids.set(slot.partName, slot.rId);
+      }
+    }
+  }
+  headerFooterIds.set(sections, ids);
+  return ids.get(name);
+}
+
 /** The story a part holds: the body, a header or footer, or a notes part. */
 export function storyScopeOfPartName(
   session: StoryScopeLookup,
@@ -199,13 +219,8 @@ export function storyScopeOfPartName(
   fallback: StoryScope
 ): StoryScope {
   if (partName.length === 0 || partName === session.part().name) return { kind: 'body' };
-  for (const section of session.headerFooterResolutionBySection()) {
-    for (const slots of [section.headers, section.footers]) {
-      for (const slot of slots.values()) {
-        if (slot.partName === partName) return { kind: 'headerFooter', rId: slot.rId };
-      }
-    }
-  }
+  const rId = headerFooterId(session.headerFooterResolutionBySection(), partName);
+  if (rId !== undefined) return { kind: 'headerFooter', rId };
   for (const noteKind of ['footnote', 'endnote'] as const) {
     if (session.partFor({ kind: 'notesPart', noteKind })?.name === partName) {
       return { kind: 'notesPart', noteKind };

@@ -13,7 +13,7 @@ Run `bun lint --no-script <file>` for a new selection listener. The `docx/review
 The [action check](./action-work.test.ts) moves a selection, reads each toolbar slot twice, and exercises bookmark queries and commands. The [React](../../packages/react/test/bookmark-dialog.test.tsx) and [Vue](../../packages/vue/test/bookmark-dialog.test.ts) tests check a closed and an open dialog. This covers those paths only. It does not measure browser latency.
 
 - A failure names the action and exceeded limit. Follow the caller to the requesting feature. Find the owner with `bun run bench:reads --list`.
-- An advisory shows existing work above the target. For example, a warm bookmark query copies paragraph IDs even when the nodes are cached. Lower the limit in the same change that removes the work.
+- An advisory shows existing work above the target. Lower the limit in the same change that removes the work.
 - To cover another consumer, add an `action` case under `read limits`. Verify its result. Unspecified counters have a zero limit. Test the consumer off, on, and off again. Vary unrelated content while holding the requested output fixed.
 
 See the [design](../../openspec/changes/editor-action-work-budgets/design.md) for the selection example and planned coverage checks.
