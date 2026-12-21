@@ -53,11 +53,40 @@ function sameProbeDeps(a: TableFlowDeps, b: TableFlowDeps): boolean {
 export function inlineCellParagraph(block: OoxmlNode): boolean {
   if (block.kind !== 'paragraph' || paragraphMergeGroupOf(block) || styleSeparatorMembersOf(block))
     return false;
-  for (const child of block.children) {
+  return inlineCellContent(block.children, 'plain');
+}
+
+/**
+ * `inlineCellParagraph`, and also tracked run content: w:ins (CT_RunTrackChange,
+ * §17.13.5.18) and w:del (CT_RunTrackChange, §17.13.5.14) that hold only text runs,
+ * with w:delText (CT_Text, §17.3.3.7) inside w:del. Each wrapper only marks its runs,
+ * so the row places as it measures. Its probe is position-exact and keeps no anchors.
+ */
+function inlineTrackedCellParagraph(block: OoxmlNode): boolean {
+  if (block.kind !== 'paragraph' || paragraphMergeGroupOf(block) || styleSeparatorMembersOf(block))
+    return false;
+  return inlineCellContent(block.children, 'paragraph');
+}
+
+/** `plain`: no wrappers. `paragraph`: wrappers allowed. `inserted`/`deleted`: inside one. */
+type InlineScope = 'plain' | 'paragraph' | 'inserted' | 'deleted';
+
+function inlineCellContent(children: readonly OoxmlNode[], scope: InlineScope): boolean {
+  const tracked = scope === 'inserted' || scope === 'deleted';
+  for (const child of children) {
+    if (scope === 'paragraph' && child.kind === 'revisionInsert') {
+      if (!inlineCellContent(child.children, 'inserted')) return false;
+      continue;
+    }
+    if (scope === 'paragraph' && child.kind === 'revisionDelete') {
+      if (!inlineCellContent(child.children, 'deleted')) return false;
+      continue;
+    }
     if (
-      child.kind === 'paragraphProperties' ||
-      child.kind === 'bookmarkStart' ||
-      child.kind === 'bookmarkEnd' ||
+      (!tracked &&
+        (child.kind === 'paragraphProperties' ||
+          child.kind === 'bookmarkStart' ||
+          child.kind === 'bookmarkEnd')) ||
       // w:proofErr (CT_ProofErr, §17.13.8.1) marks a boundary without a drawing.
       (child.kind === 'generic' &&
         child.namespaceUri === WML_NAMESPACE_URI &&
@@ -69,14 +98,22 @@ export function inlineCellParagraph(block: OoxmlNode): boolean {
     for (const node of child.children) {
       switch (node.kind) {
         case 'runProperties':
-        case 'text':
         case 'tab':
         case 'hardBreak':
+          continue;
+        case 'text':
+          if (scope === 'deleted') return false;
+          continue;
+        case 'deletedText':
+          if (scope !== 'deleted') return false;
+          continue;
         case 'fldChar':
+          if (tracked) return false;
           continue;
         case 'instrText': {
           const text = node.children[0]?.value;
           if (
+            tracked ||
             node.children.length !== 1 ||
             !text ||
             text.length > 64 ||
@@ -116,7 +153,7 @@ function singlePassRow(row: SemanticTableRow): boolean {
       (cell) =>
         !cell.vMergeContinue &&
         cell.textDirection === 'horizontal' &&
-        cell.blocks.every(inlineCellParagraph)
+        cell.blocks.every(inlineTrackedCellParagraph)
     );
   singlePass.set(facts, eligible);
   return eligible;

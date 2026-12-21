@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Font selection builds paragraph styles and numbering definitions for each pass.",
+  "after": "Font selection can reuse definitions from the same layout session.",
+  "reason": "The editor reads the same style and numbering parts. It does not change operations, stored data, or the collaboration format.",
+  "tests": [
+    "packages/core/src/layout/__tests__/shared-style-numbering-builds.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-style-numbered-list-level.test.ts"
+  ],
+  "changeset": "shared-style-numbering-builds",
+  "migration": null
+}

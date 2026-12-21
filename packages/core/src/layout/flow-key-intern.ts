@@ -6,8 +6,27 @@ import { sha256FontBytes } from '../store/package/sha256.ts';
 // time" scan compared every such key character by character. Answering the same key, tag and
 // value with last pass's string lets that scan stop at the reference.
 
+/**
+ * One base key's extensions under one tag. Nearly every key takes one value per pass, so that
+ * case is an immutable record: the next pass shares it when it asks for the same value, which
+ * keeps a typing pass from allocating one map per list paragraph. A second value in one pass
+ * upgrades the slot to a map, so identical base keys with many values stay constant-time.
+ */
+class FlowKeyRecord {
+  constructor(
+    readonly value: string,
+    readonly extended: string
+  ) {}
+}
+type FlowKeySlot = FlowKeyRecord | Map<string, string>;
+
 /** Extended keys by tag, then base key, then value. */
-export type FlowKeyIntern = Map<string, Map<string, Map<string, string>>>;
+export type FlowKeyIntern = Map<string, Map<string, FlowKeySlot>>;
+
+function slotValue(slot: FlowKeySlot | undefined, value: string): string | undefined {
+  if (slot instanceof FlowKeyRecord) return slot.value === value ? slot.extended : undefined;
+  return slot?.get(value);
+}
 
 let active: {
   readonly previous: FlowKeyIntern | undefined;
@@ -42,12 +61,27 @@ export function extendedFlowKey(key: string, tag: string, value: string): string
   if (!state) return key + tag + value;
   let byKey = state.current.get(tag);
   if (!byKey) state.current.set(tag, (byKey = new Map()));
-  let byValue = byKey.get(key);
-  const hit = byValue?.get(value);
+  const slot = byKey.get(key);
+  const hit = slotValue(slot, value);
   if (hit !== undefined) return hit;
-  const extended = state.previous?.get(tag)?.get(key)?.get(value) ?? key + tag + value;
-  if (!byValue) byKey.set(key, (byValue = new Map()));
-  byValue.set(value, extended);
+  const previous = state.previous?.get(tag)?.get(key);
+  const extended = slotValue(previous, value) ?? key + tag + value;
+  if (slot === undefined) {
+    // Share last pass's record when it holds exactly this answer: this pass keeps only what it used.
+    const shared = previous instanceof FlowKeyRecord && previous.value === value;
+    byKey.set(key, shared ? previous : new FlowKeyRecord(value, extended));
+  } else if (slot instanceof FlowKeyRecord) {
+    // Never mutate a record: the previous pass may still hold it.
+    byKey.set(
+      key,
+      new Map([
+        [slot.value, slot.extended],
+        [value, extended],
+      ])
+    );
+  } else {
+    slot.set(value, extended);
+  }
   return extended;
 }
 

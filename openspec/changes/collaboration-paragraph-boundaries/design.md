@@ -6,6 +6,23 @@ Separate the order of text from the visibility of paragraph breaks. A join hides
 
 Keep the [tree store](../../../packages/core/src/store/store/tree-store.ts) authoritative for each document revision. Yjs carries the changes. The collaboration reader constructs ordinary paragraphs in the tree. The editor, automation, and DOCX serializer continue to use that tree.
 
+## Account for each edit
+
+Within a room generation, identify an insertion by its creation operation and original UTF-16 interval. Each break keeps its identity, even when both sides are empty. A physical copy can change during undo. The original owner and order must remain recoverable.
+
+| Stage | What the implementation must prove |
+| --- | --- |
+| Store transaction | Capture the command, affected container, ordered cuts, and actual deletion targets before a destructive edit. Refuse an unsupported compound operation before writing any part of it. |
+| Journal and writer | Account for every accepted insertion. Each identity has one visible position or an operation that explains its absence. A join or a change of formatting cannot explain a deletion. |
+| Placement | Resolve both sides and the order within each side. Only insertions at the same logical gap can use an actor tie. Use one result for the tree, selection, presence, and export. |
+| History | Undo withdraws one contribution. If two authors delete the same character, the first undo must leave the other deletion active. |
+| Invalidation | Recheck both the former and current owners after a move, including metadata-only changes. Compare the incremental result with a fresh read of saved state. |
+| Storage | Check for pending insertions and deletions before retiring a generation. Keep the last complete export while missing updates can still arrive. |
+
+Distinguish a local character from one that has moved, one deliberately deleted, and one awaiting a missing update. Stop after a positive local match. A failed search for a different owner cannot prove that the character was deleted. On conflicting evidence or exhausted limits, retain the last valid revision and report the unresolved edit.
+
+For example, both copies of X in `[LX][XR]` have the same spelling. Losing one and duplicating the other preserves the displayed text. Delete each original X in separate runs. Require the other original X to survive. Check identities in the room and check the content and structure after reopening each DOCX.
+
 ## First decision about storage
 
 Run the same commands in separate, disposable rooms. Never let two experimental writers update a production room.
@@ -58,7 +75,7 @@ At the exact gap between the sides, respect the side of a caret placed before th
 
 Alice inserts ! between X and Y. Carol's Z remains offline. Bob's undo restores `[A][X!YZ]` or `[A][ZX!Y]` in the original concurrent order. Alice can undo and redo ! without changing its side. See the [three-participant histories](../collaboration-conflict-checks/paragraph-boundaries.md#test-logical-identity-across-restoration).
 
-We also tested keeping received text on the left after any edit or only after an edit inside that text. Both approaches give different results for the same visible edit depending on delivery. They also need a record of what each edit observed. The proposed rule avoids that dependency. The [staged repair](../collaboration-conflict-checks/paragraph-boundaries.md#which-edits-affect-ownership) uses different undo behavior. Resolve the [format decision](#before-the-next-format-batch) before adopting either behavior.
+We also tested keeping received text on the left after any edit or only after an edit inside that text. Both approaches give different results for the same visible edit depending on delivery. They also need a record of what each edit observed. The proposed rule avoids that dependency. The [staged repair](../collaboration-conflict-checks/paragraph-boundaries.md#which-edits-affect-ownership) uses different undo behavior. Check the [promotion conditions](#before-promotion) before shipping that behavior.
 
 ### Restoring a break
 
@@ -116,9 +133,9 @@ Retain identities while offline updates or undo can still reference them. Retire
 
 Follow the [compatibility policy](../../../docs/architecture/collaboration-compatibility.md). A released writer's existing error alone does not require migration. Different meanings for the same shared state require a format decision and coordinated upgrade. Batch incompatible changes on `collaboration-format-next` under the normal 30-day policy. Keep one writer format per room generation. Retire obsolete placement rules only after all supported paths pass. Keep the earlier reader available for recovery. A prior export cannot restore text it omitted.
 
-## Before the next format batch
+## Before promotion
 
-[PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) proposes repair version 7 in format `1.6.7.2`. Its undo rule can keep the entire edited paragraph on the left. PB-07, PB-08, and PB-10 through PB-12 return edits with the original right span. Decide this behavior before the repair enters `collaboration-format-next`.
+[PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) merged into `collaboration-format-next` at `a475d20744`. It stages repair version 7 in format `1.6.7.2`. Its undo rule can keep the entire edited paragraph on the left. PB-07, PB-08, and PB-10 through PB-12 return edits with the original right span. Keep the batch out of `main` until the undo and compatibility checks pass.
 
 Prefer implementing the agreed undo behavior in the same unpublished format batch. Update the decision record, tests, and migration guide together. If the batch keeps the staged behavior, record each remaining difference under the [exception procedure](../collaboration-conflict-checks/design.md#review-a-changed-failure). Include the intended outcome and reviewer approval in that PR. An exception permits a documented gap in the pilot. It never grants compatibility or release approval.
 

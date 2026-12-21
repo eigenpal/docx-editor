@@ -40,6 +40,12 @@ export interface LayoutProgress {
    * drops it for a newer edit without putting anything back, and shows `pages` as they are.
    */
   readonly settled?: boolean;
+  /**
+   * The pass reports these pages from inside a long body w:tbl (CT_Tbl, ECMA-376 Part 1
+   * §17.4.37), between w:tr rows (CT_Row, §17.4.78). An opening shows such pages before the
+   * pass ends, so it need not place every later row first.
+   */
+  readonly inTable?: boolean;
 }
 
 /** Steps that end with a `T`, reporting progress at some pause points. */

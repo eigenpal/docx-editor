@@ -377,11 +377,25 @@ const DRAWING = '[data-drawing-node-id],[data-drawing-paragraph-id],img';
  * fragment can want an offered element, whether it takes it here or keeps it as its own old
  * row, and no element is placed twice.
  *
- * The old fragments are read when the pool is made, because a fragment repainted earlier in
- * the pass replaces its retained rows. The index is built on first use, so a pass that moves
- * no row pays only for that read.
+ * Capture the w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) sources before the first
+ * top-level w:tbl (CT_Tbl, §17.4.37) repaint. Waiting until a row moves is too late.
+ * A table repainted earlier in the pass can replace its retained rows. A pass that
+ * paints only paragraphs never needs the sources.
  */
 export function createMovedTableRows(
+  previous: readonly PreviousPage[],
+  next: readonly PageRecord[]
+): MovedTableRows {
+  let pool: MovedTableRows | undefined;
+  return {
+    page(origin) {
+      pool ??= collectTableRows(previous, next);
+      return pool.page(origin);
+    },
+  };
+}
+
+function collectTableRows(
   previous: readonly PreviousPage[],
   next: readonly PageRecord[]
 ): MovedTableRows {

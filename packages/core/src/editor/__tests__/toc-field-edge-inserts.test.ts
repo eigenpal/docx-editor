@@ -184,8 +184,11 @@ const DIVIDES_INSERTIONS = new Set([
 ]);
 
 const editors: DocxEditorInstance[] = [];
-afterEach(() => {
+afterEach(async () => {
   for (const editor of editors.splice(0)) editor.destroy();
+  // Let callbacks queued before destroy release the detached editors.
+  // Running every case in the same event-loop turn keeps hundreds alive.
+  await new Promise<void>((resolve) => setImmediate(resolve));
 });
 
 /** Suggesting mode needs a review module that tracks changes; editing mode needs comments. */
