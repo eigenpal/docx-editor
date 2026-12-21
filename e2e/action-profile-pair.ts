@@ -19,7 +19,7 @@ export async function pair(page: Page, scenario: Pair) {
   const keys = split ? ['Enter', scenario.split] : [...scenario.keys];
   // Each listener and its scheduled callbacks belong to one pair. Keep the
   // document and positions here. Only return timings and work counts.
-  const paint = await page.evaluateHandle(paintProbe);
+  const paint = await page.evaluateHandle(paintProbe, false);
   const probe = await page
     .evaluateHandle(
       ({ id, offset, keys, scenario, paint }) => {
