@@ -185,9 +185,10 @@ export function clampedToDocument(
   ids: readonly string[],
   next: SemanticSelection
 ): SemanticSelection {
+  // Look up each w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) in the same immutable story order.
   const fallback = ids[0];
   const clampPosition = (position: SemanticPosition): SemanticPosition => {
-    const known = ids.includes(position.paragraphId);
+    const known = paragraphIndexIn(ids, position.paragraphId) >= 0;
     const paragraphId = known ? position.paragraphId : (fallback ?? position.paragraphId);
     // A SUBSTITUTED paragraph does not keep the old one's OFFSET. The offset was counted in a
     // paragraph this one has nothing to do with — a header's, on an undo taken from the body —
@@ -228,8 +229,9 @@ export function selectedTextIn(
     );
   }
   const effectiveOrder = order ?? documentOrder(layout);
-  const firstIndex = effectiveOrder.indexOf(from.paragraphId);
-  const lastIndex = effectiveOrder.indexOf(to.paragraphId);
+  // Copy shares the w:p positions (CT_P, ECMA-376 Part 1 §17.3.1.22) with the rich fragment.
+  const firstIndex = paragraphIndexIn(effectiveOrder, from.paragraphId);
+  const lastIndex = paragraphIndexIn(effectiveOrder, to.paragraphId);
   if (firstIndex === -1 || lastIndex === -1) return '';
   const ids = effectiveOrder.slice(firstIndex, lastIndex + 1);
   let text = spell(
@@ -313,11 +315,9 @@ type RemoveContentControlOp = {
 type PlannedOp = TreeOp | RemoveContentControlOp;
 
 /**
- * The coverage description a clipboard copy hands the store-lane extractor.
- *
- * ONLY DATA crosses the lane boundary: paragraph ids in document order, the edge offsets,
- * the covered set, and the fully-covered block set — the store never imports the layout
- * this reads. Returns null for a collapsed or unresolvable range.
+ * Give the clipboard extractor paragraph IDs, edge offsets, and covered blocks in document order.
+ * The store takes only data so it can work without layout.
+ * Return null for a collapsed range or a range with unknown positions.
  */
 export function fragmentCoverageOf(
   layout: SemanticLayout,
@@ -332,8 +332,8 @@ export function fragmentCoverageOf(
   const across = from.paragraphId !== to.paragraphId;
   if (from.paragraphId === to.paragraphId && from.offset === to.offset) return null;
   const effectiveOrder = order ?? documentOrder(layout);
-  const firstIndex = effectiveOrder.indexOf(from.paragraphId);
-  const lastIndex = effectiveOrder.indexOf(to.paragraphId);
+  const firstIndex = paragraphIndexIn(effectiveOrder, from.paragraphId);
+  const lastIndex = paragraphIndexIn(effectiveOrder, to.paragraphId);
   if (firstIndex === -1 || lastIndex === -1 || firstIndex > lastIndex) return null;
 
   const paragraphIds = effectiveOrder.slice(firstIndex, lastIndex + 1);

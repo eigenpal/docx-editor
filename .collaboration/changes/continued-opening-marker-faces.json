@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each opening step counted lists from the start when it selected fonts.",
+  "after": "Opening continues the count and verifies the prefix before it reuses earlier list marker fonts.",
+  "reason": "Only the local choice of marker fonts changes. Shared operations, data, and saved documents keep the same format.",
+  "tests": [
+    "packages/core/src/editor/__tests__/opening-marker-faces.test.ts",
+    "packages/pro/src/collaboration/__tests__/large-open-font-scan-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-list-restart-continue.test.ts"
+  ],
+  "changeset": "continued-opening-marker-faces",
+  "migration": null
+}
