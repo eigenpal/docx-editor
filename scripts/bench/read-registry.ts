@@ -134,6 +134,14 @@ export const reads = {
     work: 'Automatic spacing checks inside and between words',
     test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
   },
+  'layout.fieldInstructions': {
+    question: 'Which paragraphs fall inside complex field instructions?',
+    owner: 'layout/field-instruction-paragraphs.ts#scanFieldInstructionParagraphs',
+    inputs: 'Story blocks and their field markers and text',
+    lifetime: 'One scan. Each immutable paragraph keeps its marker sequence.',
+    work: 'Paragraphs whose children the scan reads on first use, repeat, edit, and restoration',
+    test: 'layout/__tests__/field-instruction-reuse.test.ts',
+  },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
