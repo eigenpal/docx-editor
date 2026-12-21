@@ -37,7 +37,7 @@ import {
   storedRoomNeed,
 } from './room-migration.ts';
 import { awaitingUpdates } from './document/yjs-items.ts';
-import { orderedRoomStores } from './room-store-order.ts';
+import { lastRoomStore, orderedRoomStores } from './room-store-order.ts';
 import { prepareCollaborationServerDocument } from './server-document.ts';
 import { COLLABORATION_FORMAT_VERSION } from './document-format.ts';
 import {
@@ -115,7 +115,7 @@ const FORMAT_MISMATCHES = new Set([
 /**
  * The collaboration room checks, as one Hocuspocus extension.
  *
- * The extension runs before your other extensions and your own hooks:
+ * The admission and load checks run before your other extensions and your own hooks:
  *
  * - `onAuthenticate` refuses incompatible clients before synchronization. With the upgrade
  *   protocol, use `collaborationUpgradeActionOf` to distinguish an outdated client from
@@ -133,6 +133,8 @@ const FORMAT_MISMATCHES = new Set([
  *   against that export, and stored. The room keeps its ID. A replica that still holds the
  *   earlier room is refused with `room-generation-changed`, and rejoins.
  * - A save with no export must preserve the previous DOCX and its digest.
+ * - The final save runs after the other configured `beforeUnloadDocument` hooks.
+ *   Do not wait for that save inside those hooks.
  * - On load, this server can rebuild missing or stale exports for rooms of its own format.
  *   An older format needs a matching export before upgrade. A failed backup stops the
  *   upgrade and emits `room-upgrade-refused` with code `backup-failed`.
@@ -696,13 +698,27 @@ export function collaborationServerExtension(
   const storeRoom =
     storage &&
     orderedRoomStores(
-      (room, final) => storeToStorage(storage, room, final),
+      async (room, final) => {
+        try {
+          await storeToStorage(storage, room, final);
+        } catch (error) {
+          // Release the failed reader. The first complete store must still export.
+          const name = room.documentName;
+          if (waiting.get(name)) {
+            forgetReader(name);
+            waiting.set(name, null);
+          }
+          throw error;
+        }
+      },
       ({ documentName, document }) =>
         staleExports.has(documentName) ||
         unsaved.has(documentName) ||
         waiting.has(documentName) ||
         awaitingUpdates(document)
     );
+
+  const finalStore = storeRoom && lastRoomStore(storeRoom);
 
   const backfillExports = async (): Promise<CollaborationBackfillResult> => {
     const result = { exported: 0, current: 0, skipped: 0, failed: 0 };
@@ -884,13 +900,14 @@ export function collaborationServerExtension(
       // failed in storage, the room's edits would be lost. An error here keeps the room in
       // memory: Hocuspocus stops the unload. An update that waits for missing predecessors
       // changes no content, so it starts no store: without this store, the unload drops it.
-      await storeRoom?.(payload, true);
+      await finalStore?.unload(payload);
     },
     async afterUnloadDocument(payload: { readonly documentName: string }): Promise<void> {
       await discardRoom(payload.documentName);
     },
     async onConfigure(payload: { readonly instance: CollaborationServerInstance }): Promise<void> {
       instance = payload.instance;
+      finalStore?.configure(instance);
       if (storage?.list && options.backfillExports !== false) {
         const timer = setTimeout(() => {
           void backfillExports().catch(() => {

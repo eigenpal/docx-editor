@@ -154,7 +154,9 @@ bun test ./packages/pro/src/collaboration/__tests__/room-save-order.test.ts
 
 The tests control delivery. They send a join or undo before the insertion of X. They unload the room and open the saved bytes with a fresh server extension. The last complete export must stay unchanged. After X arrives, the recovered DOCX must contain one paragraph with `AXD` for the join. Undo must leave two paragraphs with `A` and `D`. The suite also checks startup backfill and a real client disconnect. Treat the build as unverified if these tests are absent, skipped, or failing.
 
-The reconnect tests delay storage while another participant joins and leaves. When that participant supplies X, the saved room and DOCX must both contain `AXY`. When the participant supplies only a pending deletion, the saved room must retain it. After the missing insertion arrives, the deleted text must stay absent.
+The reconnect tests delay storage or another unload hook while a participant joins and leaves. When that participant supplies X, the saved room and DOCX must both contain `AXY`. When the participant supplies only a pending deletion, the saved room must retain it. After the missing insertion arrives, the deleted text must stay absent.
+
+Configure all hooks before the server starts. Admission and load checks run first. With `storage`, the extension runs its final save after the other `beforeUnloadDocument` hooks. Those hooks must finish before the final save can start. Do not wait for that save inside a hook.
 
 **Check storage separately.** The server tests use memory storage. [Test your storage implementation](#check-your-storage-implementation) with disposable data. Verify that a save with `export: null` preserves both the previous DOCX and its digest after restart. Resolve the save promise only after the write finishes. Use one owner per room and conditional writes across servers.
 

@@ -17,6 +17,8 @@ Reject migration before constructing a replacement. Preserve existing refusal re
 
 ## Reconnect during a save
 
+The last snapshot must follow the host's unload hooks. A participant can send a deletion while another hook waits, then leave before it returns. Hocuspocus can finish the original unload without starting another one. Register the final save after those hooks when the server configures its extensions. Keep the admission and load checks first. A host that calls the hooks directly must run the final save last.
+
 Start with `[A][D]`. One replica sends Y before X. The last participant leaves. The server saves the waiting room. Storage commits the bytes but delays its reply. Another replica connects with X. The live document shows `[AXY][D]`.
 
 Two independent saves can both compare against the original state. A conditional adapter rejects the second save as a conflicting writer. An adapter that ignores the condition can commit an older snapshot last. The saved DOCX can still show the correct text while the room waits for X.

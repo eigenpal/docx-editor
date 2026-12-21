@@ -705,7 +705,7 @@ async function onLoadDocument({ documentName: room, document }) {
 }
 ```
 
-Keep the `afterLoadDocument` and `beforeHandleMessage` hooks from the previous section, and store state in `onStoreDocument`. For a complete file-based server, see [`server/server.ts` in the Hocuspocus example](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus).
+Keep the `afterLoadDocument` and `beforeHandleMessage` hooks from the previous section. An `onStoreDocument` hook alone can miss a pending deletion. [Protect the last save](#keep-updates-that-wait) before using custom storage hooks. For a complete file-based server, see [`server/server.ts` in the Hocuspocus example](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus).
 
 - Seed only a room your application knows is new. A second seed replaces the room with the original file, and every later edit is lost.
 - Refuse a known room without state with `saved-room-unavailable`. Participants keep their copies while you restore it.
@@ -756,34 +756,19 @@ async onLoadDocument({ documentName, document }) {
 
 ### Keep updates that wait
 
-If you write your own storage hooks, check for both pending insertions and pending deletions. The example uses fields from the pinned Yjs version. Test those fields when you change Yjs.
+Use [the storage adapter](/docs/2.x/recipes/collaboration-storage) with `collaborationServerExtension`. Let the extension own loading, saving, and unloading. Do not add custom storage hooks to this configuration.
 
-```ts
-import * as Y from 'yjs';
-import { readCollaborationDocument } from '@docx-editor.dev/pro/collaboration';
+An update can arrive during the last save or while another unload hook waits. A pending deletion can trigger neither a content event nor a second save. A single snapshot in `beforeUnloadDocument` can miss that deletion, even if you serialize writes.
 
-type Room = { documentName: string; document: Y.Doc };
-declare function saveRoom(name: string, state: Uint8Array, docx: Uint8Array | null): Promise<void>;
+If you implement storage yourself, use these safeguards.
 
-const waits = (doc: Y.Doc) => doc.store.pendingStructs !== null || doc.store.pendingDs !== null;
+- Keep one writer per room. Check the previous state and current owner before each write.
+- Stop accepting updates before the final snapshot. Keep updates blocked until the server discards the document. If updates must continue, use the extension.
+- Capture the room state and check both pending queues together. Check `doc.store.pendingStructs` and `doc.store.pendingDs` with your pinned Yjs version. Repeat the tests when you change Yjs.
+- Validate the applied document before saving. Save a complete state with its DOCX and state digest. For a waiting room, save the state and preserve the previous DOCX and digest.
+- If validation or storage fails, prevent unload and keep the unsaved room available for recovery.
 
-async function onStoreDocument({ documentName, document }: Room) {
-  // Read the state and check the applied content before any asynchronous work.
-  const state = Y.encodeStateAsUpdate(document);
-  const applied = readCollaborationDocument(document);
-  await saveRoom(documentName, state, waits(document) ? null : applied);
-}
-
-async function beforeUnloadDocument(payload: Room) {
-  // A queued deletion can arrive without a change event. Retry failed saves here too.
-  await onStoreDocument(payload);
-}
-```
-
-- Serialize writes per room. Have `saveRoom` check the previous state and current owner before writing. See the [storage recipe](/docs/2.x/recipes/collaboration-storage).
-- For a complete room, save the state, DOCX, and state digest together. When `docx` is `null`, save the state and preserve the previous DOCX and digest.
-- An unseeded room throws `not-initialized`. Concurrent seeds, invalid blobs, missing content, and resource limits can also stop the read. Keep storage unchanged when the read fails. Propagate unload failures so the server keeps unsaved edits in memory.
-- See [Rooms that wait for updates](/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates) for detection and recovery.
+See [Rooms that wait for updates](/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates) for detection and recovery.
 
 ## Integrate a custom Yjs provider
 

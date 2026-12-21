@@ -86,10 +86,18 @@ The server SHALL order stores and unloads for each live room. A successful unloa
 - **AND** the last complete DOCX stays unchanged
 - **AND** after reload and delivery of the missing insertions, the deleted text remains absent
 
+#### Scenario: The server accepts an update while another unload hook waits
+
+- **GIVEN** the last participant leaves a clean room and another server hook delays unload
+- **WHEN** a second participant delivers only a pending deletion and disconnects before that hook returns
+- **THEN** the final save includes the deletion even if no other store runs
+- **AND** supplying only the missing insertion after restart cannot restore the deleted text
+
 #### Scenario: A save fails or another writer takes ownership
 
 - **WHEN** storage reports a write error
 - **THEN** the caller receives the error and a later save can still check the latest live state
+- **AND** the server releases any cached reader but still checks and exports the first complete state
 - **AND** if storage rejects the replacement condition, the server stops writing that room and reports the conflict
 
 #### Scenario: A slow save affects one room

@@ -27,5 +27,7 @@ Run `bun test ./packages/pro/src/collaboration/__tests__/room-pending-updates.te
 - [x] 3.3 Preserve updates received during an unload even when no further store runs. Check pending insertions and deletions separately.
 - [x] 3.4 Exercise a failed save, a subsequent save, and a real ownership conflict. Check the persisted state and the last complete export.
 - [x] 3.5 Check resource use during repeated reconnects. Record the compatibility decision and the operator checks.
+- [x] 3.6 Delay a separate host hook on a clean room. Reconnect with a deletion alone, disconnect, and verify recovery after unload.
+- [x] 3.7 Release cached readers on a failed interval save. Export the complete room when the missing update arrives.
 
 Run `bun test ./packages/pro/src/collaboration/__tests__/room-save-order.test.ts`. Check the number of writes during a burst, listener cleanup, and the [deployed storage adapter](../../../docs/site/content/pro/collaboration-server.mdx#protect-waiting-rooms-during-rollout-and-rollback).

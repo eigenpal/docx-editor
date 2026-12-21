@@ -326,38 +326,118 @@ test('a competing writer stops every queued save for the previous room', async (
   expect(current().state).toBe(seed);
 });
 
-test('a second client can deliver only an undo and leave during a real unload', async () => {
-  const { seed, x, y, z, undo } = await edits();
-  const { store, started, resume, current, original } = delayed(seed);
-  const server = startServer(store, name);
-  function connect(update: Uint8Array) {
-    const document = copy(seed, update);
-    const provider = new HocuspocusProvider({
-      url: withCollaborationFormatParameter(server.url),
-      name,
-      document,
-    });
-    provider.on('open', () => provider.sendStateless(roomGenerationMessage(document)));
-    return provider;
-  }
-  const first = connect(y);
-  let second: HocuspocusProvider | undefined;
+test('a direct unload still saves when a configured server supplies the payload', async () => {
+  const { seed, undo, z } = await edits();
+  const { extension, open, resume, current, writes } = delayed(seed);
+  const application = Object.freeze([extension]);
+  const instance = {
+    documents: new Map(),
+    unloadingDocuments: new Map(),
+    configuration: { extensions: application },
+  };
+  await extension.onConfigure({ instance });
+  await extension.onConfigure({ instance });
+  expect(application).toHaveLength(1);
+  expect(instance.configuration.extensions).toHaveLength(2);
+  const room = await open();
+  Y.applyUpdate(room.document, undo);
+  resume();
+  const payload = { ...room, instance };
+  await extension.beforeUnloadDocument(payload);
+  expect(writes).toHaveLength(1);
+  expect(text(copy(current().state, z))).toEqual(['A', 'D']);
+});
+
+test('a failed interval save releases the reader but still requires a full export on recovery', async () => {
+  const { seed, x, y } = await edits();
+  const { extension, open, store, resume, current } = delayed(seed);
+  resume();
+  const room = await open();
+  await extension.onStoreDocument!(room);
+  const before = current();
+  const write = store.save;
+  const on = spyOn(room.document, 'on');
+  const off = spyOn(room.document, 'off');
   try {
-    await until(() => !!server.room()?.store.pendingStructs, 'the pending Y');
-    first.destroy();
-    await started;
-    second = connect(undo);
-    await until(() => !!server.room()?.store.pendingDs, 'the pending deletion');
-    second.destroy();
-    await until(() => server.room()?.getConnectionsCount() === 0, 'both disconnects');
-    resume();
-    await until(() => !server.room(), 'the final unload');
-    expect(current().export).toBe(original);
-    expect(text(copy(current().state, x, z))).toEqual(['AXY', 'D']);
+    Y.applyUpdate(room.document, y);
+    store.save = async () => {
+      throw new Error('write failed');
+    };
+    await expect(extension.onStoreDocument!(room)).rejects.toThrow('write failed');
+    expect(current()).toBe(before);
+    const listeners = on.mock.calls.filter(([event]) => event === 'afterTransaction');
+    expect(listeners.length).toBeGreaterThan(0);
+    for (const [event, listener] of listeners) expect(off).toHaveBeenCalledWith(event, listener);
   } finally {
-    resume();
-    first.destroy();
-    second?.destroy();
-    await server.stop();
+    store.save = write;
+    off.mockRestore();
+    on.mockRestore();
   }
-}, 20000);
+  Y.applyUpdate(room.document, x);
+  await extension.onStoreDocument!(room);
+  expect(paragraphs(current().export!.docx)).toEqual(['AXY', 'D']);
+  expect(current().export?.stateDigest).toBe(digest(current().state));
+});
+
+for (const wait of ['storage', 'host hook'] as const) {
+  test(
+    'a second client can deliver only an undo and leave while waiting for ' + wait,
+    async () => {
+      const { seed, x, y, z, undo } = await edits();
+      const { store, started, resume, current, original, writes } = delayed(seed);
+      const entered = Promise.withResolvers<void>();
+      const leave = Promise.withResolvers<void>();
+      let hooks = 0;
+      const host = async () => {
+        hooks++;
+        entered.resolve();
+        await leave.promise;
+      };
+      const storage = wait === 'storage';
+      if (!storage) resume();
+      const server = startServer(store, name, storage ? undefined : host);
+      function connect(...updates: Uint8Array[]) {
+        const document = copy(seed, ...updates);
+        const provider = new HocuspocusProvider({
+          url: withCollaborationFormatParameter(server.url),
+          name,
+          document,
+        });
+        provider.on('open', () => provider.sendStateless(roomGenerationMessage(document)));
+        return provider;
+      }
+      const first = storage ? connect(y) : connect();
+      let second: HocuspocusProvider | undefined;
+      try {
+        if (storage) await until(() => !!server.room()?.store.pendingStructs, 'the pending Y');
+        else await until(() => !!server.room() && first.synced, 'initial sync');
+        const document = server.room();
+        first.destroy();
+        await (storage ? started : entered.promise);
+        second = connect(undo);
+        await until(() => !!server.room()?.store.pendingDs, 'the pending deletion');
+        expect(server.room()).toBe(document);
+        second.destroy();
+        await until(() => server.room()?.getConnectionsCount() === 0, 'both disconnects');
+        expect(writes).toHaveLength(storage ? 1 : 0);
+        resume();
+        leave.resolve();
+        await until(() => !server.room(), 'the final unload');
+        expect(hooks).toBe(storage ? 0 : 1);
+        expect(current().export).toBe(original);
+        const reloaded = copy(current().state);
+        expect(reloaded.store.pendingDs).not.toBeNull();
+        Y.applyUpdate(reloaded, z);
+        if (storage) Y.applyUpdate(reloaded, x);
+        expect(text(reloaded)).toEqual([storage ? 'AXY' : 'A', 'D']);
+      } finally {
+        resume();
+        leave.resolve();
+        first.destroy();
+        second?.destroy();
+        await server.stop();
+      }
+    },
+    20000
+  );
+}

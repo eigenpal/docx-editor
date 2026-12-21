@@ -4,9 +4,50 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import type * as Y from 'yjs';
-import type { CollaborationServerStore } from './collaboration-server-types.ts';
+import type {
+  CollaborationServerInstance,
+  CollaborationServerStore,
+} from './collaboration-server-types.ts';
 
 type Save = (room: CollaborationServerStore, final: boolean) => Promise<void>;
+
+/** The part of a configured Hocuspocus server that orders its hooks. */
+type Host = CollaborationServerInstance & {
+  configuration?: { extensions: unknown[] };
+  unloadingDocuments?: ReadonlyMap<string, Promise<void>>;
+};
+
+/**
+ * The format and generation checks must run first. Unload must save last.
+ * A participant can connect, send a pending deletion, and leave while a host
+ * hook waits. Hocuspocus can then finish the original unload without any store.
+ */
+export function lastRoomStore(save: Save) {
+  const last = {
+    extensionName: 'docx-editor-collaboration-save',
+    priority: Number.MIN_SAFE_INTEGER,
+    beforeUnloadDocument: (room: CollaborationServerStore) => save(room, true),
+  };
+  return {
+    configure(host: Host) {
+      // Hocuspocus has assembled the extensions and the host's own hooks here.
+      // Leave the application's array intact when it reuses a configuration.
+      const config = host.configuration;
+      if (!Array.isArray(config?.extensions)) return;
+      config.extensions = [...config.extensions.filter((extension) => extension !== last), last];
+    },
+    async unload(room: CollaborationServerStore & { instance?: Host }) {
+      // A host can also call the hook directly, without a Hocuspocus chain.
+      const host = room.instance;
+      if (
+        host?.unloadingDocuments?.has(room.documentName) &&
+        host.configuration?.extensions.includes(last)
+      )
+        return;
+      await save(room, true);
+    },
+  };
+}
 
 interface Request {
   room: CollaborationServerStore;

@@ -18,9 +18,14 @@ export async function until(condition: () => boolean, what: string): Promise<voi
 }
 
 /** A Hocuspocus room server over Bun, as `collaboration-server-rooms.test.ts` runs one. */
-export function startServer(storage: CollaborationRoomStorage, roomName: string) {
+export function startServer(
+  storage: CollaborationRoomStorage,
+  roomName: string,
+  beforeUnloadDocument?: () => Promise<void>
+) {
   const hocuspocus = new Hocuspocus({
     extensions: [collaborationServerExtension({ storage, backfillExports: false })],
+    ...(beforeUnloadDocument && { beforeUnloadDocument }),
     quiet: true,
     debounce: 50,
     maxDebounce: 200,
