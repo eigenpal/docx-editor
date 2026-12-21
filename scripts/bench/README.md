@@ -49,7 +49,7 @@ Compare the same generated input on both revisions. Check the production build w
 
 Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
 
-A single run checks every file in one process. Use `--jobs N` to run files in separate processes with up to N workers. Watch mode uses a pool by default. The pool checks available memory before it starts another process. On machines with up to four CPUs, the watcher groups the adapter tests and the script tests separately. Each group shares setup and reruns together. Set `--jobs N` or supply an extra `-t` filter to run each watched file separately.
+A single run checks every file in one process. Use `--jobs N` to run files in separate processes with up to N workers. Watch mode uses a pool by default. The pool checks available memory before it starts another process. On machines with up to four CPUs, the watcher groups script tests to share setup. On three or four CPUs, it groups adapter tests by package and leaves one CPU free. With one or two CPUs, all adapters share one group. Each group reruns together. Set `--jobs N` or supply an extra `-t` filter to run each watched file separately.
 
 In watch mode, a save reruns the checks that depend on the changed file. A file can change the result of an import. For example, adding `helper.ts` next to `helper.js` can change which module loads. Adding, deleting, or moving a file reruns affected checks.
 
