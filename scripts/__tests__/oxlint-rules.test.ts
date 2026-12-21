@@ -144,6 +144,34 @@ const SELECTION_READS = [
   "editor.on('selectionChange', () => editor.query({[type]: 'bookmarks'}));",
   "editor.on('selectionChange', () => session.paragraphIds());",
   "editor['on']('selectionChange', () => session['storyParts']());",
+  "useEditorState(() => editorRef.value?.query({type:'bookmarks'}));",
+  'const select = useCallback(() => editor?.getParagraphs(), [editor]);',
+  'useEditorState(select, equal);',
+  'useEditorState(React.useCallback(() => editor.findMatches(query), [query]));',
+  'function rows() { return editor.getReviewItems(); }',
+  "editor.on('selectionChange', () => rows());",
+  'useEditorState(s => s.page, () => editor.getComments());',
+  'const handleClick = useCallback(() => editor.getOutline(), [editor]);',
+  'onClick(handleClick);',
+  'useEditorState(() => editor.getParagraphText(id));',
+  'useEditorState(() => editor.getAvailableFonts());',
+  'function delayed() { return editor.getTrackedChanges(); }',
+  'useEditorState(() => onClick(() => delayed()));',
+  'function recurse() { return recurse() || editor.getComments(); }',
+  'function panel() { const rows = () => editor.getDocumentFonts(); return rows(); }',
+  'useEditorState(() => editor.getPageGeometry());',
+  "editor.on('selectionChange', () => editor['getComments']());",
+  'function inspectRows() { return editor.getParagraphs(); }',
+  'const selectRows = useCallback(inspectRows, [editor]);',
+  'useEditorState(selectRows);',
+  'const inspectPages = () => editor.getPageGeometry();',
+  'const update = React.useCallback(inspectPages, [editor]);',
+  "useEditorEvent('selectionChange', update);",
+  'function inspectOutline() { return editor.getOutline(); }',
+  'useEditorState(useCallback(inspectOutline, [editor]));',
+  'function unused() { return editor.getReviewItems(); }',
+  'const button = useCallback(unused, [editor]); onClick(button);',
+  'const cycle = useCallback(cycle, [editor]);',
 ].join('\n');
 
 const FILES: Record<string, string> = {
@@ -352,7 +380,9 @@ test('every banned shape is reported where the configuration applies it, and now
       ),
       ...['core/src/editor/consumer.ts', 'react/src/consumer.tsx', 'vue/src/consumer.ts'].flatMap(
         (file) =>
-          [1, 2, 3, 6, 16, 17].map((line) => `packages/${file}:${line} docx(review-selection-read)`)
+          [1, 2, 3, 6, 16, 17, 18, 19, 21, 22, 33, 34, 35, 38, 41].map(
+            (line) => `packages/${file}:${line} docx(review-selection-read)`
+          )
       ),
       ...[4, 5, 6, 13, 18, 19, 21, 22].map(
         (line) => `packages/core/src/editor/order.ts:${line} docx(prefer-document-order-index)`

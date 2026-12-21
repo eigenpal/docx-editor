@@ -12,6 +12,7 @@ import {
   LINK,
   NESTED_PARAGRAPH,
   paragraphContentFlags,
+  SYMBOL,
 } from '../package/paragraph-content-flags.ts';
 
 const ALL_SCANS =
@@ -24,7 +25,8 @@ const ALL_SCANS =
   MOVE_START |
   MOVE_NODE |
   CONTROL |
-  BREAK;
+  BREAK |
+  SYMBOL;
 
 function paragraph(inner: string): OoxmlElement {
   const result = readOoxmlPart(
@@ -103,4 +105,23 @@ test('the control scan covers typed wrappers, hidden controls and generic local 
     '<x:sdt/>',
   ])
     expect(paragraphContentFlags(paragraph(body)) & CONTROL).toBe(CONTROL);
+});
+
+// w:sym (CT_Sym, ECMA-376 Part 1 §17.3.3.30) names a face apart from w:rFonts, so the font
+// catalog walks only the paragraphs that hold one.
+test('a symbol character anywhere in the paragraph sets the symbol flag', () => {
+  expect(paragraphContentFlags(paragraph('<w:r><w:t>plain</w:t></w:r>')) & SYMBOL).toBe(0);
+  for (const body of [
+    '<w:r><w:sym w:font="Wingdings" w:char="F04A"/></w:r>',
+    '<w:r><w:rPr><w:vanish/></w:rPr><w:sym w:font="Wingdings" w:char="F04A"/></w:r>',
+    '<w:del w:id="1" w:author="A"><w:r><w:sym w:font="Wingdings" w:char="F04A"/></w:r></w:del>',
+    '<x:wrap><x:sym/></x:wrap>',
+  ])
+    expect(paragraphContentFlags(paragraph(body)) & SYMBOL).toBe(SYMBOL);
+});
+
+// w:txbxContent (CT_TxbxContent, §20.4.2.38) is a nested story even before it holds a w:p.
+test('a text box content with no paragraph still counts as a nested story', () => {
+  const empty = paragraph('<w:r><x:wrap><w:txbxContent/></x:wrap><w:t>odd</w:t></w:r>');
+  expect(paragraphContentFlags(empty) & NESTED_PARAGRAPH).toBe(NESTED_PARAGRAPH);
 });
