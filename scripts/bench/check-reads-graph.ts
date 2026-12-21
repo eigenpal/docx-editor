@@ -32,8 +32,8 @@ export const RUN_EVERYTHING = [
 export const KNOWN_READERS: Record<string, string> = {
   // Reads the module that Bun loads. That module is in the graph already.
   'packages/vue/test/bun-plugin-jsx.ts': 'loaded modules',
-  // Reads Vue editor sources that the check executes. They are in the graph already.
-  'packages/vue/test/helpers/action-location.ts': 'executed Vue sources',
+  // The helper reads adapter sources that the import graph already tracks.
+  'packages/vue/test/helpers/action-location.ts': 'executed adapter sources',
   // Reads the report that the same check process writes.
   'scripts/bench/action-triage.ts': 'its own output',
   // The recorder test reads only the callers it writes in its temporary directory.
