@@ -7,7 +7,11 @@ import { fragmentPageRoute, rememberFragmentPageRoute } from './fragment-page-ro
 import type { InlineDrawingRecord } from './drawing-layout.ts';
 import { documentOrderIndex } from './document-order.ts';
 import { paragraphFragmentsOf } from './semantic-records.ts';
-import { pageMayNameParagraph, paragraphFragmentsOnPage } from './story-fragments.ts';
+import {
+  hasSingleOwner,
+  pageMayNameParagraph,
+  paragraphFragmentsOnPage,
+} from './story-fragments.ts';
 import type {
   LineRecord,
   ListMarkerRecord,
@@ -311,6 +315,7 @@ export function fragmentParagraphs(fragment: ParagraphFragmentRecord): readonly 
   if (cached) return cached;
   // Ordinary paragraphs need membership only, not allocated segment geometry.
   if (
+    hasSingleOwner(fragment) ||
     (fragment.lines ?? []).every(
       (line) =>
         line.range.paragraphId === fragment.paragraphId &&

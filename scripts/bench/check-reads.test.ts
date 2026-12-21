@@ -219,7 +219,7 @@ test('rerun an importer when a missing module appears, as a file or a moved dire
   expect(checks.inputs('b.test.ts').has('lib/index.ts')).toBe(true);
 });
 
-/** The file that a new Bun process loads for `specifier`, relative to `dir`. */
+/** A new process resolves `specifier` and returns the path relative to `dir`. */
 function freshResolve(dir: string, from: string, specifier: string) {
   const code = 'console.log(Bun.resolveSync(process.argv[1], process.argv[2]))';
   const run = spawnSync(process.execPath, ['-e', code, specifier, join(dir, from)], {
@@ -249,8 +249,8 @@ test('a new, deleted or moved file that replaces a resolved module reruns its im
     change();
     return checks.affected([path]);
   };
-  // An import without an extension now loads the TypeScript file. An import that names
-  // `helper.js` keeps it, because the exact file comes first.
+  // An import without an extension loads `helper.ts` first. An import that names
+  // `helper.js` still loads that file because an exact match takes priority.
   expect(step('src/helper.ts', () => write('src/helper.ts', 'export {};'))).toEqual(['a.test.ts']);
   expect(checks.inputs('a.test.ts').has('src/helper.ts')).toBe(true);
   expect(checks.inputs('b.test.ts').has('src/helper.ts')).toBe(false);
@@ -259,7 +259,7 @@ test('a new, deleted or moved file that replaces a resolved module reruns its im
   // A later edit of the new module reruns its check.
   write('src/helper.ts', 'export const changed = 1;');
   expect(checks.affected(['src/helper.ts'])).toEqual(['a.test.ts']);
-  // Deleting it restores the JavaScript file, and the graph follows it.
+  // Deleting `helper.ts` restores the dependency on `helper.js`.
   expect(step('src/helper.ts', () => rmSync(join(dir, 'src/helper.ts')))).toEqual(['a.test.ts']);
   expect(checks.inputs('a.test.ts').has('src/helper.js')).toBe(true);
   // The resolver sees each new change in the same directory.
@@ -352,8 +352,8 @@ function random(seed: number) {
 }
 
 /**
- * The modules that a new Bun process loads for each check file. One process resolves every
- * import of every module that it reaches, so no resolver cache in this process takes part.
+ * A new process follows every import from each check file.
+ * It resolves the modules without using the cache in this process.
  */
 function freshClosures(dir: string, files: string[]) {
   const code = `
@@ -382,7 +382,7 @@ function freshClosures(dir: string, files: string[]) {
   return JSON.parse(run.stdout) as Record<string, string[]>;
 }
 
-test('generated moves give the closure that a new Bun process loads', async () => {
+test('the graph matches a new process after generated moves', async () => {
   const names = ['helper', 'lib', 'util'];
   const dirs = ['src', 'src/lib', 'lib'];
   const extensions = ['.ts', '.js', '.tsx'];
@@ -738,7 +738,7 @@ test('report failures and inputs that never settle', async () => {
   expect(summary.text).toContain('1 of 2 files current');
 });
 
-test('read Bun counts and keep test name arguments for every process', () => {
+test('read test counts and keep test name arguments for every process', () => {
   expect(counts(PASS)).toEqual({ pass: 2, fail: 0, expects: 5 });
   const parsed = parseArguments([
     './packages/react/test/a.test.tsx',
@@ -911,7 +911,7 @@ test('on a small machine, batch editor setups and keep all input dependencies', 
   const rerun = checks.affected(['packages/vue/src/b.ts']);
   expect(rerun).toEqual(['packages/react/test/a.test.ts']);
   checks.schedule(rerun);
-  runs[2]!.write('packages/vue/test/b.test.ts:\n(fail) read limits for Vue\n');
+  runs[2]!.write('packages/vue/test/b.test.ts:\n(fail) read limits for the second adapter\n');
   expect(streams.stderr).toContain('packages/vue/test/b.test.ts has a failure.');
   expect(streams.stderr).not.toContain('packages/react/test/a.test.ts has a failure.');
   await runs[2]!.finish(1, ' 0 pass\n 1 fail\n');

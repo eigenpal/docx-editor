@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor rebuilt moved review highlights when the user edited text.",
+  "after": "The editor can move matching review highlights in the local view.",
+  "reason": "The paint step reads the same review ranges and changes no document operation, shared data, or session protocol.",
+  "tests": [
+    "packages/core/src/output/__tests__/selection-overlay-author.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-review-placement-background-peers.test.ts"
+  ],
+  "changeset": "keep-review-highlights",
+  "migration": null
+}

@@ -330,3 +330,33 @@ describe('a range delete over a whole field whose field codes hold paragraph mar
     expect(await refusal(remove, true)).toBe('NotSupported');
   });
 });
+
+// A block-level w:customXml (CT_CustomXmlBlock, 17.5.1.6) is transparent to the flow, so a
+// paragraph inside it can be in the field codes of the paragraphs around it.
+describe('field codes that run through block-level custom XML', () => {
+  const inside = '<w:p><w:r><w:instrText>Inside</w:instrText></w:r></w:p>';
+  const wrapped = FIELD.replace(inside, `<w:customXml w:element="x">${inside}</w:customXml>`);
+  const inCell = wrapped
+    .replace(
+      '<w:p><w:r><w:t>Alpha',
+      '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr/><w:p><w:r><w:t>Alpha'
+    )
+    .replace(p('Bottom'), '</w:tc></w:tr></w:tbl>' + p('Bottom'));
+  for (const [label, body] of [
+    ['in the body', wrapped],
+    ['in a table cell', inCell],
+  ] as const) {
+    const item = (c: RequestContext, index: number) => c.document.body.paragraphs.items[index]!;
+    const writes: [string, (c: RequestContext) => void][] = [
+      ['insertParagraph after', (c) => item(c, 2).insertParagraph('x', 'After')],
+      ['insertParagraph before', (c) => item(c, 3).insertParagraph('', 'Before')],
+      ['insertText with a line break', (c) => item(c, 3).insertText('\nQ', 'Start')],
+      ['Paragraph.delete', (c) => item(c, 2).delete()],
+    ];
+    for (const [action, write] of writes) {
+      test(`${action} in field codes ${label} is refused`, async () => {
+        expect(await refusal(write, false, body)).toBe('NotSupported');
+      });
+    }
+  }
+});

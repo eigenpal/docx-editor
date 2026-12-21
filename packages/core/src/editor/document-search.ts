@@ -11,6 +11,7 @@
 import type { Editor, TextMatch } from '../contracts/editor.ts';
 import type { ExecResult } from '../contracts/types.ts';
 import { searchResultTruncated } from './document-search-result.ts';
+import { searchWithoutWalk } from './document-search-refresh.ts';
 import { hostElementOfEditor, hostTimers } from './host-realm.ts';
 import { focusedElement } from './surface-selection-owner.ts';
 
@@ -174,6 +175,25 @@ function countFrom(
   return count;
 }
 
+/** Whether a result is truncated, with the count rule for arrays without scan metadata. */
+function truncatedResult(matches: readonly TextMatch[]): boolean {
+  return searchResultTruncated(matches) ?? matches.length >= SEARCH_MATCH_LIMIT;
+}
+
+/**
+ * Whether `next` adds or removes a match, or changes truncation, compared with `previous`.
+ * A result that only moves matches within their paragraphs keeps its membership.
+ */
+function changesMembership(previous: readonly TextMatch[], next: readonly TextMatch[]): boolean {
+  if (previous === next) return false;
+  if (previous.length !== next.length) return true;
+  if (truncatedResult(previous) !== truncatedResult(next)) return true;
+  for (let index = 0; index < next.length; index++) {
+    if (previous[index]!.blockId !== next[index]!.blockId) return true;
+  }
+  return false;
+}
+
 /** A selection read as a comparable key. A selected drawing has no text range: `null`. */
 function selectionKey(editor: Editor): string {
   const range = editor.getSelectionRange();
@@ -253,8 +273,7 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
     if (merged.matches !== state.matches && next.activeIndex === undefined) {
       merged.activeIndex = carriedActiveIndex(state, merged.matches);
     }
-    merged.truncated =
-      searchResultTruncated(merged.matches) ?? merged.matches.length >= SEARCH_MATCH_LIMIT;
+    merged.truncated = truncatedResult(merged.matches);
     merged.activeMatch = merged.matches[merged.activeIndex] ?? null;
     const changed = (Object.keys(merged) as (keyof DocumentSearchState)[]).some(
       (key) => merged[key] !== state[key]
@@ -289,14 +308,49 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
   // between, because the engine maps them through each edit. A load refreshes at once.
   let refreshTimer: number | undefined;
   let refreshFirstAt = 0;
+  // When the results last followed the document, on the monotonic clock: a wall clock that
+  // steps back would stop early updates. A new `find` keeps it, so the first edit after a
+  // new search can update a full list at once. The debounced refresh paces the next one.
+  let refreshedAt = -Infinity;
   const refreshNow = () => {
     timers.clearTimeout(refreshTimer);
     refreshTimer = undefined;
     refreshFirstAt = 0;
+    refreshedAt = performance.now();
     if (searched.length > 0) commit({ matches: derive() });
   };
   const flushRefresh = () => {
     if (refreshTimer !== undefined) refreshNow();
+  };
+  // An edit that adds or removes a match shows before the typing pause, when the editor can
+  // update the results without a story walk. The check runs in its own task after the edit,
+  // never in the input handler. An edit that only moves matches waits for the refresh: the
+  // highlights already follow it. Pace updates by the larger list so that adding
+  // or removing many matches costs the same. A full list uses the entire interval.
+  const early = searchWithoutWalk(editor);
+  let earlyTimer: number | undefined;
+  const refreshEarly = () => {
+    earlyTimer = undefined;
+    if (refreshTimer === undefined || searched.length === 0 || !early) return;
+    const now = performance.now();
+    const budget = ((now - refreshedAt) * SEARCH_MATCH_LIMIT) / SEARCH_REFRESH_MAX_WAIT_MS;
+    if (state.matches.length > budget) return;
+    // The session refuses a longer new list before it builds it.
+    const matches = early(searched, state, Math.floor(budget));
+    // An unchanged set of matches can still have different offsets.
+    // Leave the scheduled refresh in place until we publish a complete update.
+    if (
+      !matches ||
+      matches === 'unchanged' ||
+      matches.length > budget ||
+      !changesMembership(state.matches, matches)
+    )
+      return;
+    refreshedAt = now;
+    timers.clearTimeout(refreshTimer);
+    refreshTimer = undefined;
+    refreshFirstAt = 0;
+    commit({ matches });
   };
   editor.on('change', (change) => {
     if (searched.length === 0) return;
@@ -306,6 +360,7 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
     timers.clearTimeout(refreshTimer);
     const wait = Math.min(SEARCH_DEBOUNCE_MS, SEARCH_REFRESH_MAX_WAIT_MS - (now - refreshFirstAt));
     refreshTimer = timers.setTimeout(refreshNow, Math.max(0, wait));
+    if (early && earlyTimer === undefined) earlyTimer = timers.setTimeout(refreshEarly, 0);
   });
   // The editing mode narrows which stories search can reach.
   let editingMode = editor.snapshot().editingMode;

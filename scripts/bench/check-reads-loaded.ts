@@ -1,6 +1,6 @@
-// Loaded after the bunfig.toml preloads in each check process. Bun loads a file even
-// when -t selects none of its tests. In a beforeEach hook Bun.main names the running
-// test file, so a match in another file cannot stand in for that file.
+// This module loads after the `bunfig.toml` preloads. The runner loads each test file
+// even when `-t` selects none of its tests. In `beforeEach`, `Bun.main` names the active
+// test file. Record each file separately so one match cannot hide a file with no matching tests.
 import { afterAll, beforeEach } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 

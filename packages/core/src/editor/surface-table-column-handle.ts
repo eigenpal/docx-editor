@@ -38,6 +38,7 @@ import {
   tableOccurrencesOnPage,
   type TableInteractionOccurrence,
 } from '../layout/semantic-table-interaction.ts';
+import { paragraphMaybeInTableCell } from './caret-table-candidate.ts';
 import type { HostTimers } from './host-realm.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
@@ -724,6 +725,8 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
   /** The caret's column, so the keyboard can reach a transparent pill without a pointer. */
   function caretTarget(layout: SemanticLayout, selection: SemanticSelection): Target | null {
     const id = selection.head.paragraphId;
+    // The part's node index answers for body text without the layout's table index.
+    if (!paragraphMaybeInTableCell(host.session().part(), id)) return null;
     if (!tableContextAt(layout, id)) return null;
     for (let i = 0; i < layout.pages.length; i++) {
       const rows = tableOccurrencesOnPage(layout, i);

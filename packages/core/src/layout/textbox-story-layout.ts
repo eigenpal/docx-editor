@@ -42,6 +42,11 @@ import type { BlockFragmentRecord, TextMeasurer } from './semantic-records.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import { drawingTextCascade } from './drawing-text-cascade.ts';
 import { textboxStoryBlocks } from './story-roots.ts';
+import {
+  NESTED_PARAGRAPH,
+  PARAGRAPH_FLAG_NODE_LIMIT,
+  paragraphContentFlags,
+} from '../store/package/paragraph-content-flags.ts';
 import { fitTextboxFrame, textboxContentFrame } from './textbox-frame-layout.ts';
 import { stackLinesFromBottom } from './textbox-line-stack.ts';
 import type { TextboxOutlineProjection } from '../store/package/legacy-vml-textbox-geometry.ts';
@@ -341,6 +346,15 @@ function scanHostedTextboxContents(block: OoxmlNode): HostedContentsScan {
 export function hostedTextboxContents(block: OoxmlNode): HostedContentsScan {
   const cached = hostedTextboxContentsByBlock.get(block);
   if (cached) return cached;
+  // A w:p (CT_P, §17.3.1.22) with no w:txbxContent (CT_TxbxContent, §20.4.2.38)
+  // needs no second scan. Count the paragraph itself here as well as the
+  // descendants checked by the flags so we never skip a truncation report.
+  if (
+    block.kind === 'paragraph' &&
+    PARAGRAPH_FLAG_NODE_LIMIT + 1 <= MAX_HOSTED_STORY_SCAN_NODES &&
+    !(paragraphContentFlags(block) & NESTED_PARAGRAPH)
+  )
+    return NO_HOSTED_CONTENTS;
   // Only a table-level scan is followed by cold scans of many descendant cell paragraphs.
   // Preserve the raw-node stack for direct paragraph calls instead of paying a frame object
   // per visited node where there are no descendant paragraph results to seed.

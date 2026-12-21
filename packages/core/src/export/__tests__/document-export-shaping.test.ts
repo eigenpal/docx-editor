@@ -991,6 +991,7 @@ test('a PAGEREF without a result in the first entry of an open TOC requests its 
   });
   const opened = await openFontBackedDocumentForExport(bytes, { fonts: resolver });
   expect(opened.ok).toBe(true);
+  if (opened.ok) opened.session.dispose();
   expect(request?.families).toContain('Row Two Face');
   expect(request?.families).toContain('Row One Face');
 });

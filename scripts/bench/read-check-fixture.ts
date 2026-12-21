@@ -33,7 +33,7 @@ export function runner(
         written += chunk;
         onStderr(chunk);
       },
-      // Bun writes test results to stderr.
+      // The test runner writes results to stderr.
       async finish(code = 0, output = PASS, loaded = []) {
         onStderr(output);
         end({ code, stdout: '', stderr: written + output, loaded });
