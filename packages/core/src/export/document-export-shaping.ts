@@ -37,6 +37,7 @@ import {
   usedNumberingFontFamilies,
 } from '../layout/synthesized-font-families.ts';
 import { eastAsianLanguageFontFamilies } from '../layout/east-asian-font-families.ts';
+import { styleBuildScopeOf } from '../layout/style-build-scope.ts';
 import { EQUATION_FONT_FAMILY } from '../layout/equation-layout.ts';
 import {
   createFieldParseState,
@@ -616,30 +617,27 @@ function documentFontFamilies(view: HeadlessDocumentView) {
     majorEastAsia: headlessTheme.majorEastAsia ?? null,
     minorEastAsia: headlessTheme.minorEastAsia ?? null,
   };
+  // Every tier reads the same w:styles (CT_Styles, ECMA-376 Part 1 §17.7.4.18) and w:numbering
+  // (CT_Numbering, §17.9.16) as the export layout of this view (style-build-scope.ts).
+  const scope = styleBuildScopeOf(view);
+  const styles = view.stylesRoot();
+  const numbering = view.numberingRoot();
   const byFold = new Map<string, string>();
   const appendStoryTier = (
     roots: readonly OoxmlElement[],
     context: 'body' | 'furniture' | 'note' | 'detached'
   ): void => {
     const fields = synthesizedFieldGlyphIds(roots, context);
-    const rendered = collectRenderedFontFamilyCandidates(
-      roots,
-      view.stylesRoot(),
-      theme,
-      fields.ids
-    );
-    const markerFamilies = usedNumberingFontFamilies(
-      roots,
-      view.numberingRoot(),
-      view.stylesRoot(),
-      theme,
-      noteText
-    );
+    const rendered = collectRenderedFontFamilyCandidates(roots, styles, theme, fields.ids);
+    const markerFamilies = usedNumberingFontFamilies(roots, numbering, styles, theme, {
+      noteText,
+      scope,
+    });
     for (const family of [
       ...rendered.direct,
       ...layoutSynthesizedFontFamilies(roots, fields.paragraphs, noteText),
       ...markerFamilies,
-      ...eastAsianLanguageFontFamilies(roots, view.stylesRoot(), theme),
+      ...eastAsianLanguageFontFamilies(roots, styles, theme, scope),
       ...rendered.inherited,
     ]) {
       const fold = family.toLowerCase();

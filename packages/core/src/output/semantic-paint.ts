@@ -1,10 +1,5 @@
 import { measureMinimumFont, paragraphPaintFactor } from './browser-font-size.ts';
-import {
-  movedPageBodies,
-  retainPageTargets,
-  retainedPaints,
-  type RetainedPage,
-} from './semantic-paint-retained.ts';
+import { retainPageTargets, retainedPaints, type RetainedPage } from './semantic-paint-retained.ts';
 import { applyRunFaceStyle, textRunBox } from './semantic-paint-run-face.ts';
 import {
   applySyntheticBoldSpacing,
@@ -118,6 +113,7 @@ import {
   type ChangeBarsMode,
 } from './semantic-paint-change-bars.ts';
 import { applyHeaderFooterPaintChrome } from './semantic-paint-hf-chrome.ts';
+import { pageMoves, sheetContext } from './semantic-paint-moved-sheets.ts';
 import { characterFillLayer } from './semantic-paint-character-fill.ts';
 import {
   paintHeaderFooterLayer,
@@ -1662,18 +1658,10 @@ function paintPage(
 ): HTMLElement {
   const element = pageFrame(document, page, baseOptions, materialize);
   if (!materialize) return element;
-  // Every drawing painted below carries this page's instance key, so a repaint of the
-  // page reuses its own already-decoded <img> elements (no per-keystroke flash) without
-  // ever stealing a repeated header image from a sibling page.
-  const options = {
-    ...baseOptions,
-    paintInstance: `p${page.index}`,
-    tabLeaderOriginXPt: page.contentBox.x - page.box.x,
-  };
-  // Body anchored records are per-page CONTENT-relative (a page-frame drawing at offset 0
-  // publishes paintBounds x/y = -margin). The layer lives on the page element, so the
-  // origin is the negated content inset — never page.box, which is absolute and would
-  // both drop the margins and displace every page after the first.
+  // The page key lets a repaint reuse decoded images without moving a repeated header image.
+  const options = sheetContext(baseOptions, page);
+  // Anchor bounds start at the page content. The layer starts at the page itself.
+  // Use only the inset here, since page.box includes the page's document position.
   const bodyAnchorOrigin = Object.freeze({
     x: -(page.contentBox.x - page.box.x),
     y: -(page.contentBox.y - page.box.y),
@@ -1722,12 +1710,17 @@ function paintPage(
     content.append(rule);
   }
   const blocks = painted ? new Map<BlockFragmentRecord, HTMLElement>() : null;
-  const moved = movedRows?.page(options.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const block =
       incoming?.get(fragment) ??
       (fragment.kind === 'table'
-        ? paintTableFragment(document, fragment, options, undefined, moved)
+        ? paintTableFragment(
+            document,
+            fragment,
+            options,
+            undefined,
+            movedRows?.page(options.tabLeaderOriginXPt)
+          )
         : paintFragment(document, fragment, options));
     blocks?.set(fragment, block);
     content.append(block);
@@ -1858,14 +1851,9 @@ function adoptPageBlocks(
 ): RetainedPage | null {
   const content = retained.content;
   if (!content || !previousBlocks || content.parentElement !== retained.element) return null;
-  const blockOptions = {
-    ...options,
-    paintInstance: `p${page.index}`,
-    tabLeaderOriginXPt: page.contentBox.x - page.box.x,
-  };
+  const blockOptions = sheetContext(options, page);
   const blocks = new Map<BlockFragmentRecord, HTMLElement>();
   const elements: HTMLElement[] = [];
-  const pageMoved = moved?.page(blockOptions.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const element =
       incoming?.get(fragment) ??
@@ -1877,7 +1865,7 @@ function adoptPageBlocks(
             fragment,
             blockOptions,
             previousTableElement(previousBlocks, fragment),
-            pageMoved
+            moved?.page(blockOptions.tabLeaderOriginXPt)
           )
         : paintFragment(document, fragment, blockOptions));
     blocks.set(fragment, element);
@@ -2072,12 +2060,15 @@ export function paintSemanticLayoutWithAuthorSlots(
   let byIndex: Map<number, RetainedPage> | undefined;
   const movedRows =
     parametersUnchanged && previous.records !== layout.pages
-      ? createMovedTableRows(previous.pages, layout.pages)
+      ? createMovedTableRows(previous.visible ?? previous.pages, layout.pages)
       : undefined;
-  const bodies =
+  // A sheet that only moved keeps its element. No other page takes it or its blocks.
+  const moves =
     parametersUnchanged && previous.records.length !== layout.pages.length
-      ? movedPageBodies(previous.pages, layout.pages, options.materialize)
+      ? pageMoves(previous, layout, options, chromeChanged)
       : undefined;
+  const sheets = moves?.sheets;
+  const bodies = moves?.bodies;
   const pages: RetainedPage[] = layout.pages.map((page, index) => {
     const materialized = options.materialize?.has(page.index) ?? true;
     let prior = previous?.pages[index];
@@ -2085,6 +2076,9 @@ export function paintSemanticLayoutWithAuthorSlots(
       byIndex ??= new Map(previous.pages.map((entry) => [entry.record.index, entry]));
       prior = byIndex.get(page.index);
     }
+    const taken = sheets?.take(page, resolved, (at) => furniturePainter(document, at));
+    if (taken) return taken;
+    if (prior && sheets?.claimed.has(prior)) prior = undefined;
     if (parametersUnchanged && prior?.record === page && prior.materialized === materialized) {
       if (materialized && chromeChanged) {
         paintContentControlChrome(document, prior.element, page, resolved, true);
@@ -2106,11 +2100,7 @@ export function paintSemanticLayoutWithAuthorSlots(
         : null;
     if (moved && prior) {
       // The same context `paintPage` hands the layer.
-      const furniture = {
-        ...resolved,
-        paintInstance: `p${page.index}`,
-        tabLeaderOriginXPt: page.contentBox.x - page.box.x,
-      };
+      const furniture = sheetContext(resolved, page);
       const countChanged = previous?.records.length !== layout.pages.length;
       const retainedLayer =
         !moved.furniture ||
@@ -2183,8 +2173,9 @@ export function paintSemanticLayoutWithAuthorSlots(
   container.dataset.revision = String(layout.revision);
 
   markDenseTablePages(visible, resolved.scale);
-  if (urlRegistry) {
-    // Keep decoded images and URLs only for painted pages, including selection pins.
+  if (urlRegistry && !urlRegistry.empty) {
+    // Reconcile w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) resources
+    // after paint can add the first image. Include pages pinned by selection.
     const paintedLayout = { ...layout, pages: visible.map((entry) => entry.record) };
     urlRegistry.reconcile(
       collectUsedDrawingResourceKeys(paintedLayout),

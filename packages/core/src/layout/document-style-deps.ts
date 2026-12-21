@@ -1,18 +1,20 @@
 // Shared style/numbering assembly for browser layout and headless exporters.
 
 import type { HeadlessDocumentView, OoxmlElement } from '@docx-editor.dev/core/store';
-import { buildNumberingIndex, type NumberingIndex } from './numbering-index.ts';
+import type { NumberingIndex } from './numbering-index.ts';
 import { pictureBulletPixelHeights } from './picture-bullet-pixels.ts';
 import { automaticTabIntervalFromSettings } from './paragraph-tabs.ts';
 import { compatibilityModeFromSettings } from './compatibility/compatibility-profile.ts';
 import { buildStyleCascadeTable, type StyleCascadeTable } from './style-cascade.ts';
 import { languageTag } from './run-proofing.ts';
+import { styleBuildScopeOf } from './style-build-scope.ts';
 
 /** Memoized style inputs shared by every story in one document view. @public */
 export interface DocumentStyleDependencies {
   readonly styleCascade: () => StyleCascadeTable | undefined;
   readonly defaultTabStopPt: () => number;
   readonly compatibilityMode?: () => number | undefined;
+  /** The index shares read-only definitions with the list marker font reader. */
   readonly numberingIndex: () => NumberingIndex;
 }
 
@@ -101,7 +103,8 @@ export function createDocumentStyleDependencies(
       const current = view.numberingRoot();
       if (numbering === undefined || current !== numberingRoot) {
         numberingRoot = current;
-        numbering = buildNumberingIndex(
+        // List marker faces of the same view parse this w:numbering too (style-build-scope.ts).
+        numbering = styleBuildScopeOf(view).numberingIndex(
           current,
           pictureBulletPixelHeights(view.currentPackage(), current)
         );
