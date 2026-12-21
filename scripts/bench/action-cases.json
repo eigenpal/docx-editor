@@ -55,6 +55,24 @@
       "routes": ["read:findMatches"],
       "checks": ["find-8-1", "find-1024-1", "find-8-32"]
     },
+    "find-shapes": {
+      "runner": "reads",
+      "fixture": "One result across 16 paragraphs. Vary pages, rows, nesting, scripts, fields, stories, and revisions separately.",
+      "expected": "Find the last paragraph in the correct story. Check the first result and repeated results.",
+      "limits": "Allow one traversal per story and two visits per paragraph. Allow no warm scans.",
+      "routes": ["read:findMatches"],
+      "checks": [
+        "find-shape-plain",
+        "find-shape-pages",
+        "find-shape-rows",
+        "find-shape-nesting",
+        "find-shape-scripts",
+        "find-shape-fields",
+        "find-shape-stories",
+        "find-shape-revisions",
+        "find-cap"
+      ]
+    },
     "format": {
       "runner": "format",
       "fixture": "Six proposal sections with controls",
