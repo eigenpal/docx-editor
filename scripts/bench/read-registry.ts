@@ -1,7 +1,7 @@
 // Development only. Call the typed owner directly. Never import this directory from packages/.
 interface Read {
   question: string;
-  owner: `${'store' | 'binding' | 'layout' | 'editor'}/${string}.ts#${string}`;
+  owner: `${'store' | 'binding' | 'layout' | 'output' | 'editor'}/${string}.ts#${string}`;
   /** A change to any input requires a new answer unless the owner proves equality. */
   inputs: string;
   lifetime: string;
@@ -104,6 +104,22 @@ export const reads = {
     lifetime: 'Per paragraph and field mode for text. Each search walks the requested stories.',
     work: 'Paragraphs consulted, projections built and matches returned',
     test: 'binding/__tests__/document-search.test.ts',
+  },
+  'output.tableRows': {
+    question: 'Which painted rows can move to another page?',
+    owner: 'output/semantic-paint-table-retention.ts#createMovedTableRows',
+    inputs: 'Previous painted pages, new layout pages, and tab leader origin',
+    lifetime: 'One paint pass. Capture the old rows before repainting the first body table.',
+    work: 'Retained block maps read and moved row elements reused',
+    test: 'output/__tests__/paint-input-reads.test.ts',
+  },
+  'output.drawingKeys': {
+    question: 'Which image URLs and elements must survive repainting?',
+    owner: 'output/semantic-paint-drawings.ts#collectUsedDrawingResourceKeys',
+    inputs: 'Materialized pages and all stories on each page',
+    lifetime: 'Share keys per immutable page. Skip reconciliation when both caches are empty.',
+    work: 'Story reads while collecting drawing keys',
+    test: 'output/__tests__/paint-input-reads.test.ts',
   },
   'editor.order': {
     question:
