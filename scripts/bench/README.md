@@ -77,6 +77,10 @@ The [probe](../../e2e/action-profile.bench.spec.ts) types five pairs after one w
 
 The probe sends the next input without waiting for layout to finish. Check `overlappingInputs` before drawing conclusions about deferred work. Pair completion includes driver time and a final layout check. The heap change includes edit history. This case does not replace the [typing acceptance tests](../../openspec/changes/sub-frame-large-document-typing/specs/large-document-typing-acceptance/spec.md).
 
+### Test opening and a large paste
+
+Run `bun run bench:actions --profile --large` to build the production example and generate a numbered document in memory. Read `opening.visibleMs` from fixture delivery to the first visible list number and its paragraph. Compare it with `opening.readyMs` for full layout. This second time includes waiting for the shaped font measurer and the next test driver poll. The [browser test](../../e2e/large-input.bench.spec.ts) dispatches three 50,000-character clipboard events. Each paste gets a real key and two Undo commands. It checks the model, text at the selected offset, caret position, final layout, and both Undo results, including the visible caret and selection. `throughNextMs` measures each paste through the next visible key. It includes the time to send the key from the test driver. Use `issues` to find every response at or above 200 ms. Add `--controlled` on a dedicated machine to enforce the limit. The clipboard events bypass system clipboard access. Browser measurements use a rendering opportunity and the next task.
+
 ### Trace overlapping edits
 
 Run `bun run bench:actions --profile --controlled --self-test` to compare two production builds of the example. Both builds run the same typing pairs. The first build excludes the recorder and tests the injected delays. The second build adds the [layout recorder](./action-deferred.ts) through a [test configuration](../../e2e/action-profile.vite.ts). Without `--controlled`, the self-test reports timing breaches without failing on them.

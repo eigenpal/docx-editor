@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { scanDocument, scanShapes, scanSize } from './action-shapes.ts';
 import type { TextMatch } from '../../packages/core/src/contracts/editor.ts';
 import { searchResultTruncated } from '../../packages/core/src/editor/document-search-result.ts';
-import { workRows } from './action-report.ts';
+import { checkAttribution, workRows } from './action-report.ts';
 import { checked } from './action-evidence.ts';
 import { expect, spyOn, test } from 'bun:test';
 import * as tree from '../../packages/core/src/binding/tree-session.ts';
@@ -61,6 +61,8 @@ type Limits = Partial<Record<Counter, number>>;
 function observe(size: number, runs?: number) {
   const index = edit.nodeIndexTestRecorder();
   let active: Limits | undefined;
+  let listBuilds = 0;
+  let storyBuilds = 0;
   let trace: ReturnType<typeof actionAttribution> | undefined;
   let groups: WorkGroup[] = [];
   const advisories = new Map<string, string[]>();
@@ -230,6 +232,7 @@ function observe(size: number, runs?: number) {
         count('storyParts');
         const parts = storyParts();
         const built = produced(parts);
+        if (active && built) storyBuilds++;
         trace?.record('binding.stories', [session, session.packageRevision()], {
           built,
           copied: built ? parts.length : 0,
@@ -251,6 +254,7 @@ function observe(size: number, runs?: number) {
     const { completeVisits, completeBuilds } = index;
     limits = budget;
     active = {};
+    listBuilds = storyBuilds = 0;
     trace = actionAttribution();
     try {
       const result = run();
@@ -302,6 +306,7 @@ function observe(size: number, runs?: number) {
         ].join('\n')
       );
     }
+    checkAttribution(label, groups, { ...work, listBuilds, storyBuilds });
     const directory = process.env.ACTION_EVIDENCE_DIR;
     if (directory && process.env.ACTION_WORK === '1') {
       const rows = workRows(label, size, runs, groups);
@@ -336,6 +341,7 @@ function observe(size: number, runs?: number) {
         count('lists');
         const rows = list();
         const built = produced(rows);
+        if (active && built) listBuilds++;
         trace?.record(
           'editor.bookmarks',
           [surface.session.packageRevision(), surface.state().selection, currentFieldResultsMode()],

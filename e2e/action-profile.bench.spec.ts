@@ -110,7 +110,7 @@ test('the paint check rejects a stale suffix and a hidden caret', async ({ page 
   await page.setContent(
     '<div class="docx-editor__scroll-container"><span data-paragraph-id="p" data-start="0">abc stale</span><span data-docx-caret>|</span></div>'
   );
-  const paint = await page.evaluateHandle(paintProbe);
+  const paint = await page.evaluateHandle(paintProbe, false);
   try {
     expect(await paint.evaluate((p) => p.text('p', 'abc', false))).toBe(true);
     expect(await paint.evaluate((p) => p.text('p', 'abc correct', true))).toBe(false);
@@ -133,7 +133,7 @@ test('the caret must touch the correct glyph and line after a split', async ({ p
     <span data-paragraph-id="p" data-start="0">abc</span><i
       data-docx-caret style="display:inline-block;width:2px;height:12px"></i>
   </div>`);
-  const paint = await page.evaluateHandle(paintProbe);
+  const paint = await page.evaluateHandle(paintProbe, false);
   try {
     expect(
       await paint.evaluate((probe) => {
