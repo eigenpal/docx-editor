@@ -57,7 +57,7 @@ test('list and table read limits after setup', async () => {
       { editor: editor!, container: root, update },
       recorder
     );
-    expect(credited).toHaveLength(14);
+    expect(credited).toHaveLength(13);
   } finally {
     app.unmount();
     root.remove();

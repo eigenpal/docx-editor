@@ -110,11 +110,13 @@ const OpenNumberingValueDialog = defineComponent({
     const currentGeneration = useDialogGeneration(() => props.open, props.onClose);
     // Asked again on every editor change: a peer's edit can move the item or the earlier list.
     const snapshot = useEditorState((state) => state);
-    const opened = editor.value?.query({ type: 'listNumberingValue' }) ?? null;
     const live = computed(() => {
       void snapshot.value;
       return editor.value?.query({ type: 'listNumberingValue' }) ?? null;
     });
+    // Keep the opening w:numPr (CT_NumPr, ECMA-376 Part 1 §17.3.1.19)
+    // from the same read as the first preview.
+    const opened = live.value;
     // A peer's edit that takes the caret off the item closes the dialog: OK must not set the
     // number of another item.
     const moved = computed(() => opened !== null && live.value?.paragraphId !== opened.paragraphId);
