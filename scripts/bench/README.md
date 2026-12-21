@@ -26,6 +26,7 @@ Add `--strict` to fail on all review items, including existing findings. A clean
 
 - `changedConsumers` lists unverified calls by source location. Test each listener while inactive, active, and after removal.
 - `observations` shows duplicate builds and violations of enforced limits. Check the owner and caller chain. A limit violation fails in either mode. One duplicate build can also exceed a work target. The two counts can overlap.
+- For bookmark dialogs, check the adapter, dialog state, and request count. The closed dialog allows zero requests on selection. After Ctrl+Shift+F5, the open dialog allows one request on the next selection. To repeat one check, run `bun test ./packages/react/test/bookmark-dialog.test.tsx -t 'bookmark read limits'` or `bun test ./packages/vue/test/bookmark-dialog.test.ts -t 'bookmark read limits'`.
 - `work.overBudget` lists measurements above advisory targets. Compare `peak` with `limit`. Unavailable sections are `null`.
 - `routes` includes existing gaps. An unverified route can have other tests. Use `bun run bench:actions --coverage --browser --list` to inspect routes.
 
@@ -118,13 +119,17 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 
 The [pointer checks](./action-pointer.test.ts) press, drag, cancel, and extend a selection in editing and viewing modes. They verify that pointer release and cancellation end capture. The [composition checks](./action-composition.test.ts) cover queued typing, input method text, cancellation, paragraph joins, and viewing mode. They also check that Ctrl+Enter waits for the composition to finish before inserting a page break.
 
+The [lifecycle checks](./action-lifecycle.test.ts) replace an edited document and check the new text on the page. A load reads the package once. The counter includes `readOoxmlPackage` and the start of each stepped package read. It excludes other ZIP and XML operations. A main document part of at least 256 KiB defers opening until after a painted frame. The checks cover a save during that delay and a save after opening. Run `bun test ./scripts/bench/action-lifecycle-witness.test.ts` to check that bypassed handlers get no credit.
+
+The checks edit the replacement document, save twice, edit again, and reopen the saved bytes in a fresh editor. They verify the saved XML independently. A save reads no package and visits each saved element and text node once, plus one visit per paragraph. After one edit, the limit is two visits per paragraph plus eight. A repeated save without an edit visits no nodes. Negative controls bypass handlers and inject an extra parse or serialization.
+
 Each step uses the [handler witness](./action-handler-witness.ts) to check which handlers ran. A capture identifies only the innermost handler. An outer handler needs a separate capture from its own code. Each check uses one capture from a step that verified its handler.
 
 The [page monitor](./action-gesture-pages.ts) counts reads of the target page, each other page, and the paragraph order. Composition steps also monitor layouts and orders that the step publishes. Counting starts at the first cache lookup for a layout and the cache insertion for an order. It excludes earlier reads inside layout. The monitor keeps the target page number across layouts. If a break moves text onto another page, the monitor counts those reads against that page's limit.
 
 A failure shows each source line over the limit and the calling handler when available. The composition test also calls `flushPendingInput()` directly. Reads from this call have no event handler.
 
-`bun run check:reads` reports measured reads outside the target page on the two-page fixture. Run `bun test ./scripts/bench/action-pointer.test.ts ./scripts/bench/action-composition.test.ts` to include 128 pages. Run `bun test ./scripts/bench/action-gesture-witness.test.ts` to test the monitor with injected faults.
+`bun run check:reads` checks a press, drag, release, and selection change on two and eight pages. The pointer report shows actual reads outside the target page and the total limit, such as `3/4`. The eight-page fixture catches extra reads spread across pages even when no page exceeds its own limit. On page eight, the table check measures entry, movement between tables, movement back to text, and the hide timer. During composition, the total also covers the page that Ctrl+Enter adds. Run `bun test ./scripts/bench/action-pointer.test.ts ./scripts/bench/action-composition.test.ts` to include 128 pages. Run `bun test ./scripts/bench/action-gesture-witness.test.ts` to test the monitor with injected faults.
 
 Only the browser drag and typing checks use visible results in place of source frames. Their exceptions name both the check and the route. A different handler needs a mounted test. The coverage check ignores changes to spacing in case descriptions.
 

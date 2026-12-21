@@ -3,6 +3,7 @@ import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts'
 import { semanticSelectionFromDom } from '../../packages/core/src/editor/dom-selection.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
+import { paragraph } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { checked } from './action-evidence.ts';
 import {
   monitorPages,
@@ -21,6 +22,8 @@ const LAYER = { left: 100, top: 50 };
 const POINTER = 'handler:surface-pointer.ts:';
 const DOWN = POINTER + 'onPointerDown';
 const MOVE = POINTER + 'onPointerMove';
+const TABLE_MOVE = 'handler:surface-table-select-handle.ts:onPointerMove';
+const HANDLE = '.docx-table-select-handle';
 const UP = POINTER + 'onPointerUp';
 const SELECTION = 'handler:surface-selection-sync.ts:onSelectionChange';
 
@@ -49,6 +52,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
   witness.capture(document, 'getSelection');
   // The selection owner check. A rejected selection change returns after it.
   witness.capture(root, 'contains');
+  witness.capture(root, 'getBoundingClientRect');
   const layout = surface.layout();
   const order = documentOrder(layout);
   const model = storyParagraphOrder(surface.session, { kind: 'body' });
@@ -88,16 +92,31 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     targetReads,
     perOtherPage,
   });
+  // A press or a move can reach four full walks and four binary searches
+  // of page tops. Extra visits can stay below the per-page maximum.
+  // Viewing mode checks two pages and permits fewer reads outside the target.
+  const maxOtherReads =
+    mode === 'view'
+      ? LIMITS.view.move[1] * (pageCount - 1)
+      : 4 * (pageCount - 1 + Math.ceil(Math.log2(pageCount)));
   const press: PageBudget = {
     ...limit(LIMITS[mode].press),
+    maxOtherReads,
     // In editing mode, a press ranks the selection endpoints and the pressed
     // position in the paragraph order (editor/surface-text-drag.ts). Each rank
     // scans the order up to the paragraph. On the last page, nine ranks can
     // read up to nine times the order. The limit pins the observed seven.
     ...(mode === 'edit' ? { displayIds: 7 * size } : {}),
   };
-  const move = limit(LIMITS[mode].move);
-  const release = limit(LIMITS[mode].release);
+  const move: PageBudget = { ...limit(LIMITS[mode].move), maxOtherReads };
+  // The totals for release, selected text, and selection change sum the per-page
+  // limits. Only an editing press or move on 8 or 128 pages has a tighter total
+  // on the text fixture. On two pages only one page lies outside the target.
+  const everyPage = (pair: readonly [number, number]): PageBudget => ({
+    ...limit(pair),
+    maxOtherReads: (pageCount - 1) * pair[1],
+  });
+  const release = everyPage(LIMITS[mode].release);
   const kinds = new Map<PageBudget, string>([
     [press, 'press'],
     [move, 'move'],
@@ -111,7 +130,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     expect(documentOrder(layout)).toBe(order);
     expect(storyParagraphOrder(surface.session, { kind: 'body' })).toBe(model);
     witness.expect(label, handlers);
-    advisory.add(kinds.get(budget) ?? label, otherReads);
+    advisory.add(kinds.get(budget) ?? label, otherReads, budget.maxOtherReads);
     return result;
   }
   // The test DOM tracks pointer capture. A press captures pointer 1,
@@ -149,15 +168,19 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     // A drag from the start of row 2 to past the end of row 4 selects three whole lines.
     down('drag press', START, 2);
     expect(
-      act('drag move', move, () => document.dispatchEvent(pointer('pointermove', END, 4)), [MOVE])
+      act('drag move', move, () => document.dispatchEvent(pointer('pointermove', END, 4)), [
+        MOVE,
+        TABLE_MOVE,
+      ])
     ).toBe(false);
+    expect(container.querySelector(HANDLE)).toBeNull();
     // Rejected: another pointer cannot move this gesture.
     expect(
       act(
         'other pointer',
         move,
         () => document.dispatchEvent(pointer('pointermove', START, 1, { pointerId: 2 })),
-        []
+        [TABLE_MOVE]
       )
     ).toBe(true);
     up('drag release', END, 4);
@@ -167,31 +190,27 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     // The text of a range finds both endpoints in the paragraph order
     // (editor/surface-selection-ops.ts). Each search scans the order.
     const read: PageBudget = {
-      targetPage: target,
-      targetReads: 5,
-      perOtherPage: 5,
+      ...everyPage([5, 5]),
       displayIds: 2 * size,
     };
     const { result: text, otherReads } = watch.measure(mode + ' selected text', read, () =>
       editor.query({ type: 'selectedText' })
     );
     expect(text).toBe([TEXT, TEXT, TEXT].join('\n'));
-    advisory.add('selected text', otherReads);
+    advisory.add('selected text', otherReads, read.maxOtherReads);
 
     // Cancelled: pointercancel ends the gesture. A later move changes nothing.
     down('cancel press', END, 5);
     expect(selection()).toEqual({ anchor: at(5, 8), head: at(5, 8) });
     up('cancel', END, 6, 'pointercancel');
     expect(
-      act(
-        'move after cancel',
-        move,
-        () => document.dispatchEvent(pointer('pointermove', END, 7)),
-        []
-      )
+      act('move after cancel', move, () => document.dispatchEvent(pointer('pointermove', END, 7)), [
+        TABLE_MOVE,
+      ])
     ).toBe(true);
     expect(selection()).toEqual({ anchor: at(5, 8), head: at(5, 8) });
 
+    expect(container.querySelector(HANDLE)).toBeNull();
     // Shift extends from the existing anchor. A second press within the multi-click
     // interval selects the word, which is the whole w:t.
     down('shift press', START, 3, { shiftKey: true });
@@ -216,12 +235,12 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     witness.expect('read word selection', []);
 
     // Rejected: a secondary press inside the selection keeps the selection.
-    // This press calls no captured method. The kept selection is the result check.
+    // The handler reads the rectangle but never takes pointer capture.
     act(
       'secondary press',
       press,
       () => root.dispatchEvent(pointer('pointerdown', START + 20, 1, { button: 2 })),
-      []
+      [DOWN]
     );
     expect(selection()).toEqual({ anchor: at(1, 0), head: at(1, 8) });
     expect(root.hasPointerCapture(1)).toBe(false);
@@ -236,7 +255,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     await Promise.resolve();
     act(
       'selection change',
-      limit(LIMITS[mode].change),
+      everyPage(LIMITS[mode].change),
       () => {
         root.dispatchEvent(new Event('selectstart', { bubbles: true }));
         document.getSelection()!.setBaseAndExtent(textNode, 2, textNode, 5);
@@ -304,6 +323,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
       witness.proof(DOWN)
     );
     checked('pointer-move-' + suffix, [MOVE, 'query:selectedText'], witness.proof(MOVE));
+    checked('table-hover-text-' + suffix, [TABLE_MOVE], witness.proof(TABLE_MOVE));
     checked('pointer-up-' + suffix, [UP], witness.proof(UP));
     checked('selection-change-' + suffix, [SELECTION], witness.proof(SELECTION));
   } finally {
@@ -314,12 +334,149 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
   }
 }
 
+test('table hover read limits keep the caret in the preceding paragraph', () => {
+  // Each w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) has a single w:tr (CT_Row,
+  // §17.4.78) with one w:tc (CT_Tc, §17.4.65). Only the pointer enters a table.
+  const table = (text: string) =>
+    '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc>' +
+    paragraph(text) +
+    '</w:tc></w:tr></w:tbl>';
+  // Put the caret in the only paragraph before both tables on the last page.
+  const targetPage = 7;
+  const bytes = pageFixture(targetPage * 8 + 1, table('A') + paragraph('gap') + table('B'));
+  const container = document.body.appendChild(document.createElement('div'));
+  const editor = createDocxEditor({ container, document: bytes, mode: 'edit', fonts: [] });
+  const witness = handlerWitness('table hover');
+  const advisory = otherPageAdvisory('table hover', targetPage + 1);
+  let destroyed = false;
+  let close: (() => void) | undefined;
+  try {
+    const surface = editor.surface!;
+    const root = container.querySelector<HTMLElement>('.docx-pages')!;
+    const first = { paragraphId: surface.session.paragraphIds()[targetPage * 8]!, offset: 2 };
+    const selection = { anchor: first, head: first };
+    surface.setSelection(selection);
+    expect(container.querySelector(HANDLE)).toBeNull();
+    const layout = surface.layout();
+    const pages = layout.pages;
+    expect(pages).toHaveLength(targetPage + 1);
+    const page = pages[targetPage]!;
+    const text = page.fragments[0]!;
+    expect(text.kind === 'paragraph' && text.paragraphId).toBe(first.paragraphId);
+    const tables = page.fragments.filter((f) => f.kind === 'table');
+    expect(tables).toHaveLength(2);
+    const order = documentOrder(layout);
+    const model = storyParagraphOrder(surface.session, { kind: 'body' });
+    const watch = monitorPages('pointer', pages, order, model);
+    close = watch.close;
+    witness.capture(root, 'getBoundingClientRect');
+    const measure = (label: string, budget: PageBudget, run: () => void) => {
+      const { otherReads } = watch.measure('table hover ' + label, budget, run);
+      expect(surface.layout()).toBe(layout);
+      expect(layout.pages).toBe(pages);
+      expect(documentOrder(layout)).toBe(order);
+      expect(storyParagraphOrder(surface.session, { kind: 'body' })).toBe(model);
+      expect(surface.state().selection).toEqual(selection);
+      advisory.add(label, otherReads, budget.maxOtherReads);
+    };
+    // The first hit builds the table index. Later moves do three page searches.
+    const limits = {
+      enter: { targetPage, targetReads: 10, perOtherPage: 4, maxOtherReads: 16 },
+      switch: { targetPage, targetReads: 9, perOtherPage: 3, maxOtherReads: 9 },
+      leave: { targetPage, targetReads: 8, perOtherPage: 3, maxOtherReads: 9 },
+    };
+    const move = (label: keyof typeof limits, fragment: typeof text) => {
+      // In the test DOM, the unstyled rectangle starts at (0, 0).
+      measure(label, limits[label], () =>
+        document.dispatchEvent(
+          new PointerEvent('pointermove', {
+            bubbles: true,
+            pointerId: 1,
+            pointerType: 'mouse',
+            clientX: (page.contentBox.x + fragment.box.x + 10) * PX_PER_PT,
+            clientY: (page.contentBox.y + fragment.box.y + 5) * PX_PER_PT,
+          })
+        )
+      );
+      witness.expect(label, [TABLE_MOVE]);
+    };
+    for (const [i, fragment] of tables.entries()) {
+      move(i === 0 ? 'enter' : 'switch', fragment);
+      const handles = container.querySelectorAll<HTMLElement>(HANDLE);
+      expect(handles).toHaveLength(1);
+      expect(handles[0]!.dataset.tableId).toBe(fragment.tableId);
+    }
+    // Run the real hide callback without waiting for wall time.
+    const host = root.ownerDocument.defaultView!;
+    const now = spyOn(Date, 'now').mockReturnValue(Date.now());
+    const timer = spyOn(host, 'setTimeout');
+    const clear = spyOn(host, 'clearTimeout');
+    const leave = () => {
+      const i = timer.mock.calls.length;
+      move('leave', text);
+      expect(container.querySelector<HTMLElement>(HANDLE)?.dataset.tableId).toBe(
+        tables[1]!.tableId
+      );
+      expect(
+        timer.mock.calls,
+        'leaving the table must schedule one handle hide timer'
+      ).toHaveLength(i + 1);
+      const [hide, delay] = timer.mock.calls[i]!;
+      expect(delay).toBe(120);
+      if (typeof hide !== 'function') throw new Error('Expected the table handle hide timer');
+      return { handle: timer.mock.results[i]!.value, hide };
+    };
+    try {
+      // Re-entry cancels the queued hide. The next exit starts a fresh delay.
+      const cancelled = leave();
+      move('switch', tables[1]!);
+      expect(
+        clear.mock.calls.some(([id]) => id === cancelled.handle),
+        're-entry clears the hide timer'
+      ).toBe(true);
+      const active = leave();
+      host.clearTimeout(active.handle);
+      measure('hide', {}, () => active.hide());
+      expect(container.querySelector(HANDLE)).toBeNull();
+
+      // Disposal also clears a pending hide.
+      move('switch', tables[1]!);
+      const pending = leave();
+      witness.done();
+      close();
+      witness.restore();
+      editor.destroy();
+      destroyed = true;
+      expect(
+        clear.mock.calls.some(([id]) => id === pending.handle),
+        'destroy clears the hide timer'
+      ).toBe(true);
+    } finally {
+      clear.mockRestore();
+      timer.mockRestore();
+      now.mockRestore();
+    }
+    advisory.report();
+    checked('table-hover-cells', [TABLE_MOVE], witness.proof(TABLE_MOVE));
+  } finally {
+    if (!destroyed) {
+      close?.();
+      witness.restore();
+      editor.destroy();
+    }
+    container.remove();
+  }
+});
+
 test('pointer selection read limits on 2 pages', () => verifyPointer(2, 'edit'));
+
+// Separate a full sweep from the smaller set of binary search probes.
+test('pointer selection read limits on 8 pages', () => verifyPointer(8, 'edit'));
 
 // Viewing mode keeps pointer selection and refuses edits. The page and
 // order limits are the same as in editing mode or lower.
 test('pointer selection read limits in viewing mode', () => verifyPointer(2, 'view'));
 
-// The page scans grow with the page count. This case is too slow for every
+// The large fixture checks the same limits. It is too slow for every
 // check:reads run, so its name does not match the 'read limits' filter.
 test('pointer selection page scans on 128 pages', () => verifyPointer(128, 'edit'));

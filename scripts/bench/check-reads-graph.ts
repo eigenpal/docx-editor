@@ -31,8 +31,12 @@ export const RUN_EVERYTHING = [
 export const KNOWN_READERS: Record<string, string> = {
   // The plugin reads a module that the import graph already tracks.
   'packages/vue/test/bun-plugin-jsx.ts': 'loaded modules',
+  // The helper reads adapter sources that the import graph already tracks.
+  'packages/vue/test/helpers/action-location.ts': 'executed adapter sources',
   // Reads the report that the same check process writes.
   'scripts/bench/action-triage.ts': 'its own output',
+  // The recorder test reads only the callers it writes in its temporary directory.
+  'scripts/bench/action-selectors.test.ts': 'its own evidence',
   // `readWork` reads a report for the CI comment. The checks call only `validMeasurement`.
   'scripts/bench/action-report-comment.mjs': 'a work report that the CI comment names',
   // The runner preloads it into each check process. It writes the list of loaded modules.
