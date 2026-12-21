@@ -244,7 +244,8 @@ export async function migrateCollaborationRoom(
   if (earlier.awaiting) {
     throw new CollaborationSchemaError(
       'remote-apply-failed',
-      'The room is missing earlier updates. Reconnect with the previous client and server builds. ' +
+      'The room is missing earlier updates. Stop all writers. Back up the room and its last complete export. ' +
+        'Recover the missing updates on an isolated copy with a compatible server that preserves pending edits. ' +
         'Export the complete room again before retrying migration.'
     );
   }

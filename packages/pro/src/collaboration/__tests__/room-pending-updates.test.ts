@@ -11,10 +11,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // w:t (CT_Text, §17.3.3.31), final w:sectPr (CT_SectPr, §17.6.17).
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import * as Y from 'yjs';
-import { Hocuspocus } from '@hocuspocus/server';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import {
   collaborationServerExtension,
+  type CollaborationBackfillResult,
   type CollaborationRoomStorage,
   type CollaborationServerEvent,
   type CollaborationServerOptions,
@@ -43,6 +43,7 @@ import {
 } from '../room-generation.ts';
 import { migrateCollaborationRoom } from '../room-migration.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+import { startServer, until } from './room-pending-transport.ts';
 import { readOoxmlPackage, type OoxmlNode } from '@docx-editor.dev/core/store';
 
 const ROOM = 'pending-updates-room';
@@ -226,12 +227,7 @@ const extensionOf = (options: CollaborationServerOptions) =>
     beforeUnloadDocument(payload: unknown): Promise<void>;
     afterUnloadDocument(payload: unknown): Promise<void>;
     onStoreDocument(payload: unknown): Promise<void>;
-    backfillExports(): Promise<{
-      exported: number;
-      current: number;
-      skipped: number;
-      failed: number;
-    }>;
+    backfillExports(): Promise<CollaborationBackfillResult>;
   };
 
 const loadPayload = (document: Y.Doc) => ({ documentName: ROOM, document, context: {} });
@@ -308,6 +304,8 @@ describe('migration', () => {
       }).catch((error: unknown) => error);
       expect(refusal).toBeInstanceOf(CollaborationSchemaError);
       expect((refusal as CollaborationSchemaError).code).toBe('remote-apply-failed');
+      expect((refusal as CollaborationSchemaError).message).toContain('isolated copy');
+      expect((refusal as CollaborationSchemaError).message).toContain('last complete export');
 
       const complete = await earlierFormatOf(room.complete);
       const migrated = await migrateCollaborationRoom({
@@ -859,6 +857,25 @@ describe('the server', () => {
       // Nothing changed since, so a second unload stores nothing.
       await extension.beforeUnloadDocument({ documentName: ROOM, document, clientsCount: 0 });
       expect(memory.saves).toHaveLength(1);
+      await extension.afterUnloadDocument({ documentName: ROOM, document });
+
+      // Start a separate server from the saved bytes. Only the missing update crosses over.
+      const restarted = extensionOf({ storage: memory.storage });
+      const reloaded = serverDocument();
+      await restarted.onLoadDocument(loadPayload(reloaded));
+      expect(awaitingUpdates(reloaded)).toBe(true);
+      expect(memory.stored()!.export).toBe(complete);
+      Y.applyUpdate(reloaded, room.first);
+      expect(awaitingUpdates(reloaded)).toBe(false);
+      await restarted.beforeUnloadDocument({
+        documentName: ROOM,
+        document: reloaded,
+        clientsCount: 0,
+      });
+      const recovered = memory.stored()!;
+      expect(textsOf(recovered.state)).toEqual(COMPLETE_TEXTS[edits]);
+      expect(textsOfDocx(recovered.export!.docx)).toEqual(COMPLETE_TEXTS[edits]);
+      expect(recovered.export!.stateDigest).toBe(await sha256Hex(recovered.state));
     });
   }
 
@@ -872,6 +889,22 @@ describe('the server', () => {
     expect(memory.saves).toEqual([{ state: room.stored, export: null }]);
     Y.applyUpdate(document, room.first);
     expect(textsOfDocx(readCollaborationDocument(document))).toEqual(['AXD']);
+  });
+
+  test('startup keeps the last complete export without a client connection', async () => {
+    const room = await pendingRoom('type-and-join');
+    const complete = { docx: exportOf(room.seed), stateDigest: await sha256Hex(room.seed) };
+    const memory = memoryStorage({ state: room.stored, export: complete });
+    let finished = false;
+    memory.storage.list = function* () {
+      yield ROOM;
+      finished = true;
+    };
+    const extension = collaborationServerExtension({ storage: memory.storage });
+    await extension.onConfigure({ instance: { documents: new Map() } });
+    await until(() => finished, 'startup backfill');
+    expect(memory.saves).toHaveLength(0);
+    expect(memory.stored()!.export).toBe(complete);
   });
 
   test('the export backfill skips a state that waits, though its export digest matches', async () => {
@@ -892,61 +925,11 @@ describe('the server', () => {
   });
 });
 
-async function until(condition: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  while (!condition()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}
-
-/** A Hocuspocus room server over Bun, as `collaboration-server-rooms.test.ts` runs one. */
-function startServer(storage: CollaborationRoomStorage) {
-  const hocuspocus = new Hocuspocus({
-    extensions: [collaborationServerExtension({ storage, backfillExports: false })],
-    quiet: true,
-    debounce: 50,
-    maxDebounce: 200,
-  });
-  type Socket = { request: Request; connection?: ReturnType<Hocuspocus['handleConnection']> };
-  const server = Bun.serve<Socket>({
-    port: 0,
-    hostname: '127.0.0.1',
-    fetch(request, bun) {
-      return bun.upgrade(request, { data: { request } }) ? undefined : new Response('ok');
-    },
-    websocket: {
-      open(socket) {
-        socket.data.connection = hocuspocus.handleConnection(
-          socket as never,
-          socket.data.request as never
-        );
-      },
-      message(socket, message) {
-        socket.data.connection?.handleMessage(
-          typeof message === 'string' ? new TextEncoder().encode(message) : new Uint8Array(message)
-        );
-      },
-      close(socket, code, reason) {
-        socket.data.connection?.handleClose({ code, reason });
-      },
-    },
-  });
-  return {
-    url: `ws://127.0.0.1:${server.port}`,
-    room: () => hocuspocus.documents.get(ROOM),
-    async stop() {
-      hocuspocus.closeConnections();
-      await server.stop(true);
-    },
-  };
-}
-
 test('a real server stores a deletion that waits when its last client leaves', async () => {
   const room = await pendingRoom('undo-typing');
   const complete = { docx: exportOf(room.seed), stateDigest: await sha256Hex(room.seed) };
   const memory = memoryStorage({ state: room.seed, export: complete });
-  const server = startServer(memory.storage);
+  const server = startServer(memory.storage, ROOM);
   // A replica that holds the deletion, but not the text it deletes, sends it in its sync.
   const replica = new Y.Doc();
   Y.applyUpdate(replica, room.seed);

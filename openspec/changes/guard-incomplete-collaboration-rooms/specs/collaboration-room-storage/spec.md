@@ -66,3 +66,48 @@ An export digest SHALL identify the input bytes. A matching digest SHALL NOT be 
 - **THEN** backfill can supply its missing export
 - **AND** a room that meets the size threshold can compact
 - **AND** a complete room of a supported earlier format can migrate after its normal checks
+
+### Requirement: Preserve received updates across overlapping saves
+
+The server SHALL order stores and unloads for each live room. A successful unload SHALL preserve every update the server accepted for that room, including a pending deletion. The server SHALL keep storage operations for other rooms independent.
+
+#### Scenario: Another participant supplies the missing insertion
+
+- **GIVEN** a participant typed X and then Y after A, and the server received only Y
+- **WHEN** another participant supplies X during the last save and both participants leave
+- **THEN** a fresh reader and the saved DOCX both show AXY without either participant sending X again
+- **AND** the next save uses the state from the preceding successful save as its replacement condition
+
+#### Scenario: The reconnect supplies only another waiting update
+
+- **GIVEN** an unload is saving a pending insertion
+- **WHEN** another participant delivers a pending deletion and leaves before storage replies
+- **THEN** the saved room retains both updates even if neither update triggered a content event
+- **AND** the last complete DOCX stays unchanged
+- **AND** after reload and delivery of the missing insertions, the deleted text remains absent
+
+#### Scenario: The server accepts an update while another unload hook waits
+
+- **GIVEN** the last participant leaves a clean room and another server hook delays unload
+- **WHEN** a second participant delivers only a pending deletion and disconnects before that hook returns
+- **THEN** the final save includes the deletion even if no other store runs
+- **AND** supplying only the missing insertion after restart cannot restore the deleted text
+
+#### Scenario: The host extends the unload sequence during configuration
+
+- **GIVEN** the host registers an unload hook in `onConfigure` after the storage extension configures its save
+- **WHEN** the host accepts connections and later unloads a room
+- **THEN** the final save follows that hook, including edits received while the hook waits
+- **AND** if the server detects an unsafe order after selecting the hooks, it retains the room for retry
+
+#### Scenario: A save fails or another writer takes ownership
+
+- **WHEN** storage reports a write error
+- **THEN** the caller receives the error and a later save can still check the latest live state
+- **AND** the server releases any cached reader but still checks and exports the first complete state
+- **AND** if storage rejects the replacement condition, the server stops writing that room and reports the conflict
+
+#### Scenario: A slow save affects one room
+
+- **WHEN** storage delays a save for one live room
+- **THEN** another room can save and unload before the delayed save finishes

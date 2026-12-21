@@ -78,7 +78,9 @@ for (const name of names.sort()) {
     // content. A deletion alone can wait without any pending insertion.
     if (document.store.pendingStructs !== null || document.store.pendingDs !== null) {
       throw new Error(
-        'The room has missing updates. Reconnect participants with the previous client and server builds. Run --check again.'
+        'The room has missing updates. Stop all writers. Back up the room and its last complete export. ' +
+          'Recover the missing updates on an isolated copy with a compatible server that preserves pending edits. ' +
+          'Run --check again.'
       );
     }
     const docx = collaboration.readCollaborationDocument(document);
