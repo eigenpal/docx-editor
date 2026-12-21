@@ -447,6 +447,14 @@ export const reads = {
     work: 'Style checks shared with earlier commands for the same styles root',
     test: 'editor/__tests__/progressive-caret-reads.test.ts',
   },
+  'editor.openingArrow': {
+    question: 'How far must the editor lay out the document before Left or Right can move?',
+    owner: 'editor/surface-progressive-open.ts#nextPrefixLimit',
+    inputs: 'Published body limit, layout blocks, and the caret paragraph ID',
+    lifetime: 'One arrow key while the document opens',
+    work: 'Read through the caret block once, then include its successor in layout',
+    test: 'editor/__tests__/opening-motion-limit.test.ts',
+  },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',
     owner: 'editor/docx-editor-images.ts#insertImageDryRunRefusal',

@@ -769,7 +769,7 @@ export function createBodySelection(host: BodySelectionHost) {
   // Keyboard motion reads caret stops, lines and bidi order from the layout. A selection end in a
   // w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) past the opening prefix has no stops, and the last w:p
   // of the prefix can be cut short. Model text cannot stand in: soft line wraps, shaped clusters
-  // and bidi order decide where a step lands. True means that motion lays out the rest first.
+  // and bidi order decide where a step lands. True means that motion needs more layout.
   // Left or Right that collapses a selection inside one such w:p needs only its direction: a w:p
   // that `pendingLeftToRight` proves left to right collapses to the logical end without layout.
   function unplacedEndpoint(collapsing = false): boolean {
