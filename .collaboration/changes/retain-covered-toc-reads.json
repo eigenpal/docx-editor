@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Selection checks can rebuild complete node indexes when history restores a part.",
+  "after": "The guard checks paragraph boundaries and reuses node answers from the same immutable parts.",
+  "reason": "Each write still uses the validated removal operations. Shared state and peer messages stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/toc-write-lock-cost.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-toc-remove.test.ts",
+    "packages/pro/src/collaboration/__tests__/range-delete-covered-content-editors.test.ts"
+  ],
+  "changeset": "covered-toc-reads",
+  "migration": null
+}

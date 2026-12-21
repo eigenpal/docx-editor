@@ -51,7 +51,7 @@ import { trackedReplacementLanding } from './surface-tracked-ops.ts';
 import { retractsOwnParagraphMark } from '../store/store/tree-op-tracked-marks.ts';
 import { contentControlPropertiesOf } from '../store/package/content-control-nodes.ts';
 import { findContentControl } from '../store/store/tree-op-nodes.ts';
-import { indexPositions } from '../layout/document-order.ts';
+import { indexPositions, paragraphIndexIn } from '../layout/document-order.ts';
 import { enclosedBookmarkDeletionsByIndex } from '../store/store/tree-op-bookmarks.ts';
 import { fieldCodeInsertLanding, type RevisionView } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
@@ -471,12 +471,9 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     const tracked = author !== undefined || deps.trackedAuthorOrNone() !== undefined;
     const texts = tracked || rangeOverride || planCells() ? null : deps.storeRangeTexts?.();
     if (!texts) deps.settleSelectionLayout?.(true);
-    // Every replacing lane reads `replaceAt` from the plan it already holds, so the landing
-    // rule cannot be skipped by a lane that never heard of it — that is how tabs, breaks and
-    // the PAGE field each kept landing in FRONT of the words a suggestion strikes.
-    // `trackedAuthor` is the automation lane's: its deletion is tracked whatever the editing
-    // mode is, and under an author who may not be the configured one. Normalized here so
-    // every reader below sees either a non-empty author or undefined, never a blank.
+    // Each replacement uses `replaceAt` to insert after a tracked deletion.
+    // Automation can supply a different author and track a deletion in any mode.
+    // Treat a blank author as absent.
     const planned = withEnclosedBookmarks(
       rangeDeletionPlan(tracked, removal, texts ?? undefined),
       !author && deps.editingMode() !== 'suggest'
@@ -918,9 +915,11 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     const joinedSecondIds = new Set(
       plan.ops.flatMap((op) => (op.op === 'joinParagraphs' ? [op.secondId] : []))
     );
+    // The body order carries its index (`paragraphIndexIn`), so a tracked replacement near the
+    // end of a long document finds both w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) without a scan.
     const order = deps.paragraphOrder();
-    const fromIndex = order.indexOf(from.paragraphId);
-    const toIndex = order.indexOf(to.paragraphId);
+    const fromIndex = paragraphIndexIn(order, from.paragraphId);
+    const toIndex = paragraphIndexIn(order, to.paragraphId);
     if (fromIndex === -1 || toIndex === -1) return start;
     const markRetracts = (paragraphId: string): boolean => {
       const node = findNode(part, paragraphId);

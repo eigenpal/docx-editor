@@ -331,8 +331,8 @@ export function reviewBands(
   activeKeys: ReadonlySet<string>,
   byKey: ReadonlyMap<string, ReviewItem>,
   authors: ReadonlyMap<string, ReviewAuthorInfo>
-): OverlayRect[] {
-  const bands: OverlayRect[] = [];
+): KeyedBandRect[] {
+  const bands: KeyedBandRect[] = [];
   for (const rect of rects) {
     const decision = decisionOf(rect.key);
     const className = bandClassFor(rect.key, activeKeys, byKey, decision);

@@ -110,6 +110,7 @@ export function expandSelectableTextboxStories(
       index = indexFramesByHost(story.part, work, textboxStoriesOf);
       indexes.set(story.part, index);
     }
+    if (!index.size) continue;
     for (const frame of framesInStory(story, index, work)) {
       const owner = story.scope;
       expanded.push({
