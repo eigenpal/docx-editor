@@ -60,6 +60,17 @@ for (const last of ['status', 'sync', 'acknowledgement']) {
 test('a ready participant with unconfirmed edits times out and fails the check', async () => {
   const room = participant();
   room.provider.hasUnsyncedChanges = true;
+  const pending = confirmEdits(room, 0);
+  // An event about an earlier edit can arrive while later edits still wait.
+  room.provider.emit('unsyncedChanges', { number: 0 });
+  room.provider.emit('synced', { state: true });
+  expect(await pending).toBe(false);
+  checkCleanup(room);
+});
+
+test('an absent pending count does not prove that the server confirmed every edit', async () => {
+  const room = participant();
+  Reflect.deleteProperty(room.provider, 'hasUnsyncedChanges');
   expect(await confirmEdits(room, 0)).toBe(false);
   checkCleanup(room);
 });

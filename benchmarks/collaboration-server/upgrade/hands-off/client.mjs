@@ -2,7 +2,7 @@
 // directory where one build of the packages is installed.
 //
 //   node client.mjs --url <ws-url> --room <id> --name <name> --mode create|join|read
-//     [--fixture <docx>] [--prefix <letter>] [--interval <ms>] [--timeout <ms>]
+//     [--fixture <docx>] [--prefix <letter>] [--interval <ms>] [--timeout <ms>] [--confirm-edits]
 //
 // `create` and `join` type one token at a time at the start of the first paragraph, such as
 // `a17;`. The participant asks the session first, as an editor does, so a token that the
