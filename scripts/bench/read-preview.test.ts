@@ -69,7 +69,7 @@ test('keep untrusted text and query arguments out of the preview', () => {
   ).toContain('changed input handlers');
 });
 
-test('preview TypeScript sources in the same lanes as the action inventory', () => {
+test('preview .ts and .tsx files in the source directories that the action inventory checks', () => {
   for (const name of [path, 'packages/vue/src/editor/view.ts', 'packages/core/src/editor/slot.tsx'])
     expect(sourcePath(name)).toBe(true);
   for (const name of [

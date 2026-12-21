@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The layout resolved the same inherited settings for every paragraph.",
+  "after": "Paragraphs of the same style reuse their inherited settings within one style table.",
+  "reason": "Only the layout of an immutable revision uses the resolved properties. Shared data and operation encoding stay the same.",
+  "tests": [
+    "packages/core/src/layout/__tests__/paragraph-style-base.test.ts",
+    "packages/pro/src/collaboration/__tests__/default-normal-paragraph-style.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-format-merge.test.ts"
+  ],
+  "changeset": "shared-paragraph-style-levels",
+  "migration": null
+}

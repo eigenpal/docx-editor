@@ -16,6 +16,7 @@ import {
   type FieldResultsMode,
 } from '../store/package/field-result-mode.ts';
 import { copyValidFieldDate } from '../layout/field-date.ts';
+import { scopeTextSearch, type SessionTextSearch } from '../binding/session-text-search.ts';
 
 /** The entry-point wrappers of one editor's field-result mode. @internal */
 export interface FieldResultsScope {
@@ -62,7 +63,12 @@ export const COLLABORATION_FIELD_RESULTS_REFUSAL =
   'fieldResults "editable" is not supported in a collaboration session: shared paragraph text keeps each field one unit';
 
 export function createFieldResultsScope(mode: FieldResultsMode): FieldResultsScope {
-  if (mode === 'atomic') return ATOMIC_SCOPE;
+  return mode === 'atomic' ? ATOMIC_SCOPE : createNestedFieldResultsScope(mode);
+}
+
+// A service callable from another editor's event must also enter atomic
+// mode explicitly. It cannot inherit that editor's editable field offsets.
+export function createNestedFieldResultsScope(mode: FieldResultsMode): FieldResultsScope {
   const run = <T>(fn: () => T): T => withFieldResultsMode(mode, fn);
   const wrap = <A extends unknown[], R>(fn: (...args: A) => R): ((...args: A) => R) =>
     function (this: unknown, ...args: A): R {
@@ -161,7 +167,15 @@ export function scopeSession<T extends object>(session: T, scope: FieldResultsSc
   // Every write path: a selected whole field is removed with its markers, not emptied.
   members.applyTreeOps = scope.edits(applyTreeOps);
   members.applyTreeOpsAtomic = scope.edits(applyTreeOpsAtomic);
-  return scope.methods(session);
+  const findText = (session as { findText?: unknown }).findText;
+  scope.methods(session);
+  // The early Find refresh looks up its search by the session's `findText`, and runs from a
+  // timer. Give the wrapper that lookup, inside the same mode, so that the early answer and
+  // the complete search read one cache key.
+  const scoped = (session as { findText?: unknown }).findText;
+  if (typeof findText === 'function' && typeof scoped === 'function')
+    scopeTextSearch(findText as SessionTextSearch, scoped as SessionTextSearch, scope.wrap);
+  return session;
 }
 
 /**

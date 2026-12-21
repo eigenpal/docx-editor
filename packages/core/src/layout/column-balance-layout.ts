@@ -19,6 +19,10 @@ import { raisedFloatAnchors } from './balanced-float-anchors.ts';
 export interface BlockLayoutResult {
   readonly layout: SemanticLayout;
   readonly pages: readonly PageRecord[];
+  /** Section-local pages completed before the first block with changed flow inputs. */
+  readonly unchangedPageCount?: number;
+  /** First whole page returned at the same position from the previous layout. */
+  readonly reusedTailStart?: number;
   readonly lineCounter: number;
   /** Used height of the LAST page's content column, for a section that continues onto it. */
   readonly endCursorY: number;

@@ -109,14 +109,14 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.commit.outputs.sha || github.sha }}
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: '24'
+          bun-version-file: .bun-version
 
       - name: Detect pending changesets and unpublished versions
         id: mode
@@ -124,7 +124,7 @@ jobs:
           CANARY_COMMIT: ${{ steps.commit.outputs.sha }}
           # Canary only: reads main's changesets and the active Release runs.
           GH_TOKEN: ${{ env.RELEASE_CHANNEL == 'canary' && github.token || '' }}
-        run: node scripts/release-mode.mjs
+        run: bun scripts/release-mode.mjs
 
       # Every stable job requires main. A manual run on another branch, such as the
       # unmerged release PR branch, stops here: no release PR update, no publish.
@@ -151,14 +151,14 @@ jobs:
     steps:
       - name: Restore test durations
         id: restore
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: test-durations.json
           key: test-durations-${{ github.run_id }}
           restore-keys: test-durations-
       - name: Hand the durations to the shards
         if: steps.restore.outputs.cache-matched-key != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-durations-plan
           path: test-durations.json
@@ -211,17 +211,17 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
           # Downloading the binary takes seconds; caching it only fills the cache.
           no-cache: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
@@ -231,7 +231,7 @@ jobs:
       # Required when planned: a shard that lost the file would split differently.
       - name: Download test durations
         if: ${{ startsWith(matrix.label, 'tests') && needs.test-plan.outputs.planned == 'true' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: test-durations-plan
           path: node_modules/.cache/docx-editor
@@ -251,19 +251,19 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
           # Downloading the binary takes seconds; caching it only fills the cache.
           no-cache: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
@@ -307,7 +307,7 @@ jobs:
         run: node scripts/collaboration/cli.mjs pack
 
       - name: Upload collaboration release candidate
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: collaboration-candidate
           include-hidden-files: true
@@ -319,7 +319,7 @@ jobs:
       # patterns share `packages/` as their common ancestor, so the artifact
       # keeps the `<pkg>/dist/...` layout and unpacks back into `packages/`.
       - name: Upload publish artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: publish-dist
           path: |
@@ -341,15 +341,15 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: publish-dist
           path: packages
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: collaboration-candidate
           path: .cache/collaboration/publish
@@ -357,7 +357,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: node scripts/collaboration/test.mjs --all --allow-current --shard "$SHARD" --candidate .cache/collaboration/publish
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: release-collaboration-evidence-${{ strategy.job-index }}
@@ -391,13 +391,13 @@ jobs:
       actions: write # dispatch the Python wheels workflow after npm publishes
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
           # Downloading the binary takes seconds; caching it only fills the cache.
@@ -405,7 +405,7 @@ jobs:
 
       # Node 24 ships with npm 11.x; Trusted Publishing requires >=11.5.1.
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
@@ -424,7 +424,7 @@ jobs:
         run: bash scripts/ci/install-dependencies.sh
 
       # `bun install` runs `prepare` (husky), pointing core.hooksPath at the
-      # repo's pre-commit hook (typecheck + parity + api:check + lint-staged).
+      # repo's pre-commit hook (typecheck + parity + api:check + staged checks).
       # That hook is for local dev — it must NOT gate the bot's automated
       # `chore: release` commit, where it both fails (api:check needs a build
       # this job doesn't run, and breaks on any pre-existing snapshot drift on
@@ -435,14 +435,14 @@ jobs:
 
       - name: Download publish artifacts
         if: ${{ needs.mode.outputs.mode == 'publish' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: publish-dist
           path: packages
 
       - name: Download tested collaboration candidate
         if: ${{ needs.mode.outputs.mode == 'publish' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: collaboration-candidate
           path: .cache/collaboration/publish
@@ -462,7 +462,7 @@ jobs:
       #   runs `publish` and creates per-package git tags.
       - name: Release PR or Publish
         id: changesets
-        uses: changesets/action@v2.1.2
+        uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           version-script: bun run version-packages
@@ -557,7 +557,7 @@ jobs:
       id-token: write # OIDC for npm Trusted Publishing
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.mode.outputs.commit }}
           # `changeset version` reads the commit that added each changeset, as the
@@ -565,7 +565,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
           # Downloading the binary takes seconds; caching it only fills the cache.
@@ -573,7 +573,7 @@ jobs:
 
       # Node 24 ships with npm 11.x; Trusted Publishing requires >=11.5.1.
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
@@ -588,7 +588,7 @@ jobs:
 
       - name: Check the canary version
         run: |
-          version=$(node -p "require('./packages/core/package.json').version")
+          version=$(bun -p "(await Bun.file('packages/core/package.json').json()).version")
           echo "Canary version: $version"
           case "$version" in
             *-canary.*.sha-*) ;;
@@ -620,7 +620,7 @@ jobs:
         env:
           RELEASE_CHANNEL: canary-gate
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/release-mode.mjs
+        run: bun scripts/release-mode.mjs
 
       # --tag canary keeps `latest` where it is. Canaries create no git tags. Canaries
       # post nothing to Slack; a failed canary shows only as a failed run in Actions.

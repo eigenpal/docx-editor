@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Picture previews repeat the full bookmark check after each enclosed pair.",
+  "after": "The local preview checks resolved pairs once for each immutable body part.",
+  "reason": "Editors in a collaboration session still validate the full plan. The picture command and shared edits use the same operations.",
+  "tests": [
+    "packages/core/src/store/__tests__/picture-range-scope.test.ts",
+    "packages/core/src/editor/__tests__/image-insert-dry-run.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-image-range-replace-editors.test.ts"
+  ],
+  "changeset": "preview-bookmarked-pictures",
+  "migration": null
+}

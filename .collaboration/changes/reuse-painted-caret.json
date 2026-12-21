@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Native selection can search every painted span after a long paste.",
+  "after": "Native selection reuses a verified body line and keeps the full search for ambiguous positions.",
+  "reason": "Only the local DOM lookup changes. The model position, shared operations, and remote selections stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/painted-caret-reads.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-caret.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-caret.test.ts"
+  ],
+  "changeset": "painted-caret-reads",
+  "migration": null
+}

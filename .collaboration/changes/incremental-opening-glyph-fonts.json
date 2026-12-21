@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each opening step read East Asian and SYMBOL field faces in every block of the body prefix.",
+  "after": "Each opening step reads those faces only in its new blocks, and keeps the faces found before in the same revision.",
+  "reason": "Only local font discovery during the opening changes. Shared content, operation encoding, and positions stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/prefix-glyph-font-reads.test.ts",
+    "packages/core/src/editor/__tests__/opening-font-scan.test.ts",
+    "packages/pro/src/collaboration/__tests__/large-open-font-scan-editors.test.ts"
+  ],
+  "changeset": "incremental-opening-glyph-fonts",
+  "migration": null
+}

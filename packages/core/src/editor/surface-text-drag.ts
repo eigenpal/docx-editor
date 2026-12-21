@@ -14,7 +14,12 @@
 
 import { isApplePlatform } from '@docx-editor.dev/i18n';
 import type { SemanticHit } from '../layout/semantic-hit-test.ts';
-import { caretAt, type SemanticPosition } from '../layout/semantic-interaction.ts';
+import { paragraphIndexIn } from '../layout/document-order.ts';
+import {
+  caretAt,
+  type SemanticPosition,
+  type SemanticSelection,
+} from '../layout/semantic-interaction.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import type { CopyFlavours } from './clipboard-copy-payload.ts';
 import { placeholderAtHit } from './surface-point.ts';
@@ -57,6 +62,36 @@ export function isCopyDrag(
   return event.altKey || (!apple && event.ctrlKey);
 }
 
+/**
+ * True when `position` is strictly between the ends of `selection`, in either direction.
+ * An end or a position whose w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) is not in `order` is
+ * outside. A collapsed selection cannot start a drag. A press on a selection in one
+ * paragraph checks its membership only if the offsets put it inside.
+ */
+export function strictlyInsideSelection(
+  order: () => readonly string[],
+  selection: Pick<SemanticSelection, 'anchor' | 'head'>,
+  position: SemanticPosition
+): boolean {
+  const { anchor, head } = selection;
+  if (anchor.paragraphId === head.paragraphId) {
+    if (anchor.offset === head.offset || position.paragraphId !== anchor.paragraphId) return false;
+    return (
+      position.offset > Math.min(anchor.offset, head.offset) &&
+      position.offset < Math.max(anchor.offset, head.offset) &&
+      paragraphIndexIn(order(), anchor.paragraphId) >= 0
+    );
+  }
+  const ids = order();
+  const start = paragraphIndexIn(ids, anchor.paragraphId);
+  const end = paragraphIndexIn(ids, head.paragraphId);
+  const at = paragraphIndexIn(ids, position.paragraphId);
+  if (start < 0 || end < 0 || at < 0) return false;
+  const fromAnchor = at - start || position.offset - anchor.offset;
+  const fromHead = at - end || position.offset - head.offset;
+  return start < end ? fromAnchor > 0 && fromHead < 0 : fromHead > 0 && fromAnchor < 0;
+}
+
 export function createTextDrag(host: TextDragHost) {
   const { surface, pagesLayer } = host;
   let cleanup: (() => void) | null = null;
@@ -73,16 +108,7 @@ export function createTextDrag(host: TextDragHost) {
     const state = surface.state();
     if (state.cellSelection || surface.drawingSelectionIntent().kind === 'pointer') return false;
     if (surface.activeScope().kind !== 'body' || surface.storyScope().kind !== 'body') return false;
-    const order = host.paragraphOrder();
-    const rank = (p: SemanticPosition) => order.indexOf(p.paragraphId);
-    const compare = (a: SemanticPosition, b: SemanticPosition) =>
-      rank(a) - rank(b) || a.offset - b.offset;
-    const { anchor, head } = state.selection;
-    if (rank(anchor) < 0 || rank(head) < 0 || rank(position) < 0) return false;
-    const forward = compare(anchor, head) <= 0;
-    const from = forward ? anchor : head;
-    const to = forward ? head : anchor;
-    return compare(from, position) < 0 && compare(position, to) < 0;
+    return strictlyInsideSelection(host.paragraphOrder, state.selection, position);
   }
 
   /**

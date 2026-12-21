@@ -6,6 +6,7 @@
 // before one block, with the pages completed so far and one page open. The reserves of those
 // pages are the only ones it has read, so it stays valid while they are unchanged.
 
+import { resumeLimitBeforePage } from './flow-checkpoint.ts';
 import type { FlowCheckpoint, LayoutSession } from './layout-session.ts';
 import { notesReserveContextKey } from './note-reserves.ts';
 
@@ -81,19 +82,6 @@ export function firstMovedReservePage(
     if (slot < bound && next.get(slot) !== height) first = Math.min(first, slot);
   }
   return first;
-}
-
-/**
- * The last block a pass may resume before: its checkpoint has completed fewer pages than
- * `page`, so the page it holds open, and every page before it, kept its reserve.
- */
-export function resumeLimitBeforePage(
-  checkpoints: readonly FlowCheckpoint[],
-  page: number
-): number {
-  let index = 0;
-  while (index + 1 < checkpoints.length && checkpoints[index + 1]!.pageCount < page) index += 1;
-  return checkpoints[0] && checkpoints[0].pageCount < page ? index : 0;
 }
 
 /**
