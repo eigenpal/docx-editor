@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { SemanticSelection } from '@docx-editor.dev/core/layout';
+import { indexPositions } from '../../layout/document-order.ts';
 import { createRemoteCaret, mapSelectionAcrossText } from '../surface-remote-caret.ts';
 
 const caret = (paragraphId: string, offset: number): SemanticSelection => ({
@@ -187,6 +188,55 @@ describe('createRemoteCaret', () => {
     view.caretOf.note(caret('b', 2), [], true);
     view.show({ a: 'XTailTail', c: 'Later' });
     expect(view.caretOf.map(caret('b', 2)).head).toEqual({ paragraphId: 'a', offset: 7 });
+  });
+
+  test('a reconnect distinguishes one more matching suffix from a deletion', () => {
+    for (const copies of [1, 2, 3]) {
+      const before = 'Alpha' + 'Tail'.repeat(copies);
+      const edited = 'AXlpha' + 'Tail'.repeat(copies);
+      const joined = screen({ a: before, b: 'Tail', c: 'Next' });
+      joined.caretOf.note(caret('b', 2), [], true);
+      joined.show({ a: edited + 'Tail', c: 'Next' });
+      expect(joined.caretOf.map(caret('b', 2))).toEqual(caret('a', edited.length + 2));
+
+      for (const previous of [before, edited]) {
+        const removed = screen({ a: before, b: 'Tail', c: 'Next' });
+        removed.caretOf.note(caret('b', 4), [], true);
+        removed.show({ a: previous, c: 'Next' });
+        expect(removed.caretOf.map(caret('b', 4))).toEqual(caret('c', 0));
+      }
+    }
+  });
+
+  test('a remote edit and undo reuse the position index of an unchanged story', () => {
+    let visits = 0;
+    const order = new Proxy(
+      Array.from({ length: 4096 }, (_, i) => 'p' + i),
+      {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) visits++;
+          return Reflect.get(target, key, receiver);
+        },
+      }
+    );
+    indexPositions(order);
+    visits = 0;
+    let text = 'Tail';
+    const remote = createRemoteCaret({
+      order: () => order,
+      textOf: (id) => (id === 'p4095' ? text : 'Body'),
+    });
+    const end = caret('p4095', 4);
+    remote.note(end, ['p4095'], true);
+    text = 'XTail';
+    const moved = remote.map(end);
+    expect(moved).toEqual(caret('p4095', 5));
+    remote.expectHistory(true);
+    remote.note(moved, ['p4095'], true);
+    text = 'Tail';
+    expect(remote.map(moved)).toEqual(caret('p4095', 0));
+    // Only the predecessor of the endpoint is read before each change.
+    expect(visits).toBe(2);
   });
 
   test('a collapsed caret reads each paragraph once before a remote update', () => {

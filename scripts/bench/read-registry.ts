@@ -43,6 +43,15 @@ export const reads = {
     work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
     test: 'store/__tests__/bookmark-pair-removal.test.ts',
   },
+  'store.paragraphs': {
+    question: 'Which paragraph nodes belong to this story root?',
+    owner: 'store/package/story-blocks.ts#storyParagraphs',
+    inputs: 'The immutable story root',
+    lifetime: 'Each call walks the story. Find retains recent lists by root.',
+    work: 'Story walks and paragraphs returned, separate from visits to the cached list',
+    actionCounters: ['storyWalks', 'walkedParagraphs'],
+    test: 'binding/__tests__/document-search.test.ts',
+  },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
     owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',
@@ -97,7 +106,8 @@ export const reads = {
     question: 'Which lines contain this paragraph?',
     owner: 'layout/paragraph-lines.ts#paragraphLinesFor',
     inputs: 'Layout and paragraph ID',
-    lifetime: 'Per layout. Only page numbers can survive a geometry change.',
+    lifetime:
+      'Per layout. A fragment keeps its paragraph owner by identity. Geometry stays with its placement.',
     work: 'Page traversals and lines returned',
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
@@ -109,6 +119,15 @@ export const reads = {
     lifetime: 'Weak keys for the fragment arrays. The shared identity retains no layout.',
     work: 'Compare the page frames and identities before inspecting individual lines',
     test: 'layout/__tests__/footnote-warm-equals-fresh.test.ts',
+  },
+  'layout.pageParagraphs': {
+    question: 'Which paragraphs supply the lines, text, and drawings on this page?',
+    owner: 'layout/story-fragments.ts#pageNamedParagraphs',
+    inputs: 'Page, story fragments, and the paragraph IDs on their lines',
+    lifetime: 'Per page. Only the exact fragment keeps the proof of a single owner.',
+    work: 'Paragraph fragments on the last page and reads of their line lists',
+    counters: ['ownership.fragments', 'ownership.lineReads'],
+    test: 'layout/__tests__/paragraph-lines.test.ts',
   },
   'layout.placement': {
     question: 'Which paragraphs have a line in any story, including text boxes?',
@@ -165,12 +184,12 @@ export const reads = {
     test: 'layout/__tests__/leading-break-reads.test.ts',
   },
   'binding.searchOrder': {
-    question: 'Which leading body paragraphs keep the same position in Find?',
+    question: 'Which body paragraphs keep their position in Find?',
     owner: 'binding/body-search-order.ts#captureBodyOrder',
     inputs: 'Story order, direct body children, nested paragraphs, revision and change details',
     lifetime:
       'At most 16,384 leading positions for the active body search. Recheck each adjacent edit.',
-    work: 'Story walks and paragraph visits before a table, a control or a bookmark',
+    work: 'Story walks and paragraph reads before, inside, and after tables and controls',
     test: 'binding/__tests__/document-search-body-prefix.test.ts',
   },
   'binding.stories': {
@@ -198,6 +217,7 @@ export const reads = {
     lifetime:
       '32 answers per revision. One active body query across a run of text edits in one paragraph and two recent roots.',
     work: 'Paragraphs read during an edit, refill, Undo and Redo. An early Find refresh and its update share the edited paragraph.',
+    actionCounters: ['searchCalls', 'searchBuilds', 'searchVisits'],
     test: 'binding/__tests__/document-search-incremental.test.ts',
   },
   'output.tableRows': {
@@ -241,7 +261,7 @@ export const reads = {
     inputs: 'Session and story scope. Use indexPositions on the returned order for positions.',
     lifetime: 'Recent body roots share order. Other stories enumerate on each call.',
     work: 'IDs copied by the session and indexed reads of the warm body order',
-    actionCounters: ['warmOrderReads', 'paragraphIds', 'paragraphIdsIn'],
+    actionCounters: ['warmOrderReads', 'paragraphIds', 'paragraphIdsIn', 'orderBuilds'],
     test: 'editor/__tests__/paginated-surface.test.ts',
   },
   'editor.bookmarks': {

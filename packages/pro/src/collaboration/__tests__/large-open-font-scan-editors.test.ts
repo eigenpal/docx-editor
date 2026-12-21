@@ -7,6 +7,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // editors edit while one of them still lays out its opening: the edits converge, undo, and
 // survive save and reopen, and the face of a late block is asked for before the opening ends.
 // A deletion of the block a waiting slice cuts at, and of a late face's block, converges too.
+import {
+  expectWindowedPaint,
+  testViewportHost,
+} from '../../../../core/src/editor/__tests__/large-surface-cleanup.ts';
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -121,10 +125,15 @@ async function openPair(
     })
   );
   const asked: Asked[] = [];
+  const containers: HTMLElement[] = [];
   const open = (peer: typeof peers.alice, index: number) => {
     peer.detach();
+    // The font scan must still reach a w:fldSimple (CT_SimpleField,
+    // §17.16.19) even when its page lies outside the paint window.
+    const { container } = testViewportHost();
+    containers.push(container);
     const editor: Editor = createDocxEditor({
-      container: document.createElement('div'),
+      container,
       document: peer.room.document,
       modules: [collaborationModule({ session: peer.room.session })],
       ...(index === 0
@@ -161,7 +170,7 @@ async function openPair(
     expect(packageFingerprint(right)).toBe(packageFingerprint(left));
     expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
   };
-  return { alice, bob, asked, converged };
+  return { alice, bob, asked, converged, containers };
 }
 
 function bodyText(editor: Editor): string {
@@ -173,7 +182,7 @@ function bodyText(editor: Editor): string {
 test('edits during an opening font scan converge, undo, and survive reopen', async () => {
   // Bob opens first: a surface still opening refuses a deletion past the blocks it laid out.
   const scan = holdFontScan();
-  const { alice, bob, asked, converged } = await openPair(BODY, {
+  const { alice, bob, asked, converged, containers } = await openPair(BODY, {
     bobFirst: true,
     hold: scan.hold,
   });
@@ -206,6 +215,7 @@ test('edits during an opening font scan converge, undo, and survive reopen', asy
   // The opening ends. The slice before the late face's block asked for it, while later pages
   // were still to lay out: not only the read of the whole body at the end of the opening.
   await until(() => opened(alice) && opened(bob));
+  for (const container of containers) expectWindowedPaint(container);
   const lateId = `"${alice.surface!.session.paragraphIds()[LATE_AT]!}"`;
   const latePage = alice
     .surface!.layout()
@@ -238,7 +248,7 @@ test('deleting the cut of a waiting slice and a late face block converges and su
     range(LATE_AT, PARAGRAPHS) +
     '<w:sectPr/>';
   const scan = holdFontScan();
-  const { alice, bob, asked, converged } = await openPair(body, {
+  const { alice, bob, asked, converged, containers } = await openPair(body, {
     bobFirst: true,
     hold: scan.hold,
   });
@@ -268,6 +278,7 @@ test('deleting the cut of a waiting slice and a late face block converges and su
     // The slice goes on over the shorter body, and the opening ends.
     scan.release();
     await until(() => opened(alice) && opened(bob));
+    for (const container of containers) expectWindowedPaint(container);
     converged();
     for (const editor of [alice, bob]) {
       expect(bodyText(editor)).not.toContain('Late Face');

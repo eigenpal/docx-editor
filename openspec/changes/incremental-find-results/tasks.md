@@ -13,3 +13,4 @@
 - [x] 1.11 Show early answers with editable field results, read the edited paragraph once, and keep early answers for Undo and Redo.
 - [x] 1.12 Show early answers in documents with headers, footers, and notes. Compare generated edits with a new search, and count reads on small and big documents.
 - [x] 1.13 Keep the headers, footers, and notes after text edits in tables, controls, and after text boxes. Compare generated edits with a new search, and check two peers.
+- [x] 1.14 Update Find in and after tables and controls. Bound stored positions and check capped results, history, and two peers.

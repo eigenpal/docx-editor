@@ -1,3 +1,4 @@
+import { checked } from '../scripts/bench/action-evidence.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ import {
   TRACKED_EXPECTED_LAYOUT_WORK,
 } from './edit-browser-bench-gates.js';
 import {
+  type BrowserSample,
   EDIT_BROWSER_FIXTURE,
   EDIT_BROWSER_HUGE_FIXTURE,
   EDIT_BROWSER_PINNED_HUGE_FIXTURE,
@@ -116,7 +118,7 @@ test('browser editing latency is measurable and structurally stable', async ({
     text: string;
   }): Promise<ScenarioReport> {
     const samples = [];
-    const selfTestBaselineSamples = [];
+    const selfTestBaselineSamples: BrowserSample[] = [];
     for (let round = 0; round < WARMUP + RUNS; round += 1) {
       if (INJECTED_DELAY_MS > 0) {
         await page.evaluate(() => {
@@ -499,6 +501,32 @@ test('copy and paste latency is measurable and text stays exact', async ({ page,
   assertNoUnexpectedRuntimeErrors(runtimeErrors);
 });
 
+function checkBurstResult(report: BurstReport) {
+  expect(report.processedEvents).toBe(report.requestedEvents);
+  expect(report.materializedPages).toBeLessThanOrEqual(8);
+  expect(report.completionLatency.maxMs).toBeGreaterThan(0);
+  if (isNavigationBurst(report.name)) {
+    expect(report.finalSelection?.head).not.toEqual(report.initialSelection);
+  }
+  assertBurstDocumentState(report);
+}
+
+// CI needs fresh evidence from the generated case even on a shared runner.
+// The standalone benchmark below also enforces its latency limits.
+if (process.env.ACTION_EVIDENCE_DIR) {
+  test('check generated ordered typing coverage', async ({ page }) => {
+    const scenario = DEFAULT_BURST_SCENARIOS.find((item) => item.name === BURST_SCENARIO);
+    if (scenario?.name !== 'editing-ordered-type') throw new Error('Missing ordered input case');
+    const errors = collectRuntimeErrors(page);
+    const report = await runBurst(page, scenario);
+    checkBurstResult(report);
+    expect(report.name).toBe('editing-ordered-type');
+    expect(report.processedEvents).toBeGreaterThan(0);
+    assertNoUnexpectedRuntimeErrors(errors);
+    checked('typing', ['handler:surface-input.ts:createBeforeInputHandler']);
+  });
+}
+
 test('rapid input backlog and retained heap are measurable', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'CDP input scheduling and precise heap use Chromium');
   test.setTimeout(360_000);
@@ -542,13 +570,7 @@ test('rapid input backlog and retained heap are measurable', async ({ page, brow
   }
 
   for (const report of reports) {
-    expect(report.processedEvents).toBe(report.requestedEvents);
-    expect(report.materializedPages).toBeLessThanOrEqual(8);
-    expect(report.completionLatency.maxMs).toBeGreaterThan(0);
-    if (isNavigationBurst(report.name)) {
-      expect(report.finalSelection?.head).not.toEqual(report.initialSelection);
-    }
-    assertBurstDocumentState(report);
+    checkBurstResult(report);
     if (INJECTED_DELAY_MS === 0) assertBurstLatencyGates(report);
   }
   if (selfTest) {
