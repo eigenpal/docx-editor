@@ -1,0 +1,35 @@
+// Give the renderer a visible page range in the test DOM.
+export function testViewport() {
+  const scroller = document.createElement('div');
+  scroller.className = 'docx-editor__scroll-container';
+  Object.defineProperty(scroller, 'clientHeight', { value: 900 });
+  return scroller;
+}
+
+// Register each release when the fixture acquires its resource. A failed
+// mount or initial selection never reaches the test's own using statement.
+export function mountTestSurface<T extends object>(
+  host: HTMLElement,
+  setup: (own: (owner: { destroy(): void }) => void) => T
+) {
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => host.remove());
+  host.ownerDocument.body.append(host);
+  const fixture = setup((owner) => {
+    cleanup.defer(() => owner.destroy());
+    cleanup.defer(() => {
+      const selection = host.ownerDocument.getSelection();
+      if (selection && (host.contains(selection.anchorNode) || host.contains(selection.focusNode)))
+        selection.removeAllRanges();
+    });
+  });
+  const lifetime = cleanup.move();
+  return { ...fixture, [Symbol.dispose]: () => lifetime.dispose() };
+}
+
+// These tests run many large editors in the same process. Finish queued
+// callbacks after destruction before the next fixture allocates its layout.
+export async function collectDisposedSurfaces() {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  Bun.gc(true);
+}

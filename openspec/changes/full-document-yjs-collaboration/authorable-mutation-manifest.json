@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 37
+    "activeOpenSpecChanges": 39
   },
   "storyScopes": [
     {
@@ -1995,6 +1995,16 @@
       "name": "bookmark-point-reads",
       "role": "independent",
       "notes": "Single bookmark lookup adds no mutation kind."
+    },
+    {
+      "name": "covered-toc-reads",
+      "role": "independent",
+      "notes": "Table of contents lookup adds no mutation kind."
+    },
+    {
+      "name": "reuse-body-line-ownership",
+      "role": "independent",
+      "notes": "Body line lookup adds no mutation kind."
     },
     {
       "name": "document-navigation-pane",
