@@ -255,12 +255,22 @@ test('Find on two peers with a note reference in a table cell', async () => {
   const cell = ids()[3]!;
   expect(reference()?.paragraphId).not.toBe(cell);
   // Alice types after the table and in the cell next to the cited cell.
-  typeBody(alice, 40, 0, 'clause ');
-  await both('typing after the table');
-  expect(shown(alice)).toHaveLength(12);
-  typeBody(alice, ids().indexOf(cell), 0, 'clause ');
-  await both('typing in a cell');
-  expect(shown(alice)).toHaveLength(13);
+  const earlyMatch = async (position: number, expected: number, label: string) => {
+    const walks = spyOn(frames, 'searchStoryParagraphs');
+    try {
+      typeBody(alice, position, 0, 'clause ');
+      await wait(EARLY_MS);
+      expect(walks, label).not.toBeCalled();
+      expect(shown(alice), label).toHaveLength(expected);
+      expect(shown(alice), label).toEqual(fresh(alice));
+    } finally {
+      walks.mockRestore();
+    }
+    await both(label);
+    expect(shown(alice), label).toHaveLength(expected);
+  };
+  await earlyMatch(40, 12, 'typing after the table');
+  await earlyMatch(ids().indexOf(cell), 13, 'typing in a cell');
 
   // Bob deletes the reference in the cell while Alice types after the table.
   peers.pause();

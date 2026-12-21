@@ -274,7 +274,51 @@ describe('capped answers and edits after their evidence', () => {
     expect(second.matches).toBe(first.matches);
   });
 
-  test('stops the positions at a coincidental match after a container', () => {
+  test('a capped search refills in story order when its last match is in or after a container', () => {
+    for (const container of [table, control]) {
+      for (const limit of [2, 4]) {
+        const session = open(
+          para('key') +
+            container('key', 'key') +
+            marker +
+            para('key') +
+            para('key key') +
+            '<w:sectPr/>'
+        );
+        const options = { limit };
+        const before = check(session, 'key', options);
+        expect(before.truncated).toBe(true);
+        // The two paragraphs and one marker give the next paragraph the same
+        // ordinal as its child index. This cannot make earlier positions direct.
+        remove(session, paragraphs(session)[1]!);
+        const after = check(session, 'key', options);
+        expect(after.matches.at(-1)?.paragraphIndex).toBe(limit);
+        session.undo();
+        expect(check(session, 'key', options)).toEqual(before);
+        session.redo();
+        expect(check(session, 'key', options)).toEqual(after);
+      }
+    }
+  });
+
+  test('limits stored positions even when a table starts the story', () => {
+    const session = open(table('key') + para('plain') + '<w:sectPr/>');
+    const body = bodyStoryRoot(session.part());
+    if (!body || body.kind === 'textValue') throw new Error('body missing');
+    const capture = order.captureBodyOrder(body);
+    const cell = paragraphs(session)[0]!;
+    for (let index = 0; index <= 16_384; index++) {
+      capture.visit({ ...cell, id: String(index) }, index);
+    }
+    const result = capture.finish(0, true)!;
+    expect(result.direct).toBe(0);
+    expect(result.slots.size).toBe(16_384);
+    expect(result.slots.get('16383')).toBe(16_383);
+    expect(result.slots.has('16384')).toBe(false);
+    expect(result.partial).toBe(false);
+  });
+
+  test('stops the direct prefix at a coincidental match after a container', () => {
     // Two cell paragraphs and one bookmark make the fourth ordinal equal its
     // child index. The edit in a cell precedes that paragraph.
     const session = open(
