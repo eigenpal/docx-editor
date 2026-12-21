@@ -59,7 +59,11 @@ import {
   listNumSignatureOf,
   storyHasListNumFields,
 } from './field-listnum-scan.ts';
-import { copyListItemsWithListNum, createListNumWalker } from './list-resolve-listnum.ts';
+import {
+  copyListItemsWithListNum,
+  createListNumWalker,
+  type ListNumContinuation,
+} from './list-resolve-listnum.ts';
 
 export { readNumPr };
 
@@ -285,14 +289,16 @@ interface ListSequenceResolve {
  * The list walk over `paragraphs` in story order. With `resume`, the walk starts from the last
  * saved state at or before paragraph `from`, and takes the items before it from the previous
  * walk: a number depends only on the paragraphs before it, and those are the same.
+ * @internal
  */
-function* resolveListSequenceSteps(
+export function* resolveListSequenceSteps(
   paragraphs: readonly OoxmlElement[],
   index: NumberingIndex,
   styleCascade: StyleCascadeTable | undefined,
   isFontAvailable: ((family: string) => boolean) | undefined,
   resume?: { readonly from: number; readonly previous: ListSequenceResolve },
-  seed?: ListCounterSnapshot
+  seed?: ListCounterSnapshot,
+  continuation?: ListNumContinuation
 ): Generator<void, ListSequenceResolve> {
   const map = new Map<string, ResolvedListItem>();
   // A definition that delegates through `w:numStyleLink` has no levels of its own; resolving
@@ -301,7 +307,7 @@ function* resolveListSequenceSteps(
   const counters = createListCounterState(linked);
   // A header or footer story continues the count the stories before it left.
   if (seed) loadListCounters(counters, seed);
-  const listNum = createListNumWalker(linked, counters);
+  const listNum = createListNumWalker(linked, counters, continuation);
   const states: ListCounterSnapshot[] = [];
   // A LISTNUM field reads the paragraphs before it (the last numbered one, the last heading),
   // which a saved counter state does not hold: such a walk starts from the top.
@@ -342,7 +348,7 @@ function* resolveListSequenceSteps(
     const numPr = prelude.numPr;
     const advanced = numPr ? counters.advance(numPr.numId, numPr.ilvl) : null;
     // The paragraph's own number counts before the fields inside it.
-    if (usesListNum) listNum.visit(paragraph, advanced, prelude.outlineLevel);
+    if (usesListNum || continuation) listNum.visit(paragraph, advanced, prelude.outlineLevel);
     if (!advanced) continue;
 
     let levelDerived = prelude.perLevel.get(advanced.level);

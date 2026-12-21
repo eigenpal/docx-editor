@@ -16,7 +16,7 @@ function useHookInstance() {
   return useRef({}).current;
 }
 
-test('drawing selection read limits for mounted and removed react controls', async () => {
+test('drawing selection read limits from hooks before and after unmounting', async () => {
   const recorder = watchDrawingSelectors('react', state, useHookInstance);
   let editor: DocxEditorInstance | undefined;
   const host = (visible: boolean) => (

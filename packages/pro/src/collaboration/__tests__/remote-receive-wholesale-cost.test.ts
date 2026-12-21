@@ -138,7 +138,7 @@ describe('cost of the wholesale remote path', () => {
       }
       const [first, ...steady] = samples;
 
-      console.log(
+      process.stdout.write(
         JSON.stringify({
           fixture: 'synthetic-long-edit.docx',
           documentNodes,
@@ -155,7 +155,7 @@ describe('cost of the wholesale remote path', () => {
             fingerprintedNodes: sample.fingerprintedNodes,
             elapsedMs: Number(sample.elapsedMs.toFixed(3)),
           })),
-        })
+        }) + '\n'
       );
 
       // A media part plus its relationship cannot be narrowed, so the classification is
@@ -206,7 +206,7 @@ describe('cost of the wholesale remote path', () => {
       }
       const passes = materializedPassCounts().passes - before;
 
-      console.log(JSON.stringify({ burst, passes }));
+      process.stdout.write(JSON.stringify({ burst, passes }) + '\n');
 
       // Pinned as fact, not aspiration: received updates do NOT coalesce — each transaction
       // pays one incremental pass. A future batching change should move this number DOWN;

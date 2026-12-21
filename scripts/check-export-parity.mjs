@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Fail if React and Vue adapters drift on either:
  *   1. `package.json` `exports` subpaths (STRICT)

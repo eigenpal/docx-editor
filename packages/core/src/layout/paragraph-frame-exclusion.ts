@@ -1,5 +1,6 @@
 // Text frames share bounded scanline reflow with drawings and floating tables.
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 import type { ExclusionColumnLayout, ExclusionZone } from './drawing-exclusion.ts';
 import type { ParagraphFrameWrap } from './paragraph-frame.ts';
 import type { LayoutBox, PageRecord, ParagraphFragmentRecord } from './semantic-records.ts';
@@ -25,7 +26,14 @@ export function hasStyleFrames(styles: StyleCascadeTable): boolean {
   return hasStyleFrame;
 }
 
-/** Cheap admission check; unsupported frames produce no zones during collection. */
+/**
+ * Cheap admission check; unsupported frames produce no zones during collection.
+ *
+ * A paragraph is part of a text frame when its `w:pPr` holds `w:framePr` (CT_FramePr, ECMA-376
+ * Part 1 §17.3.1.11). Each layout pass builds a new block list: an edit replaces one block, and a
+ * large open lays out a growing prefix. The blocks are immutable, so a list that shares its head
+ * and tail with a recently checked list reads only the blocks between them.
+ */
 export function hasParagraphFrames(
   blocks: readonly OoxmlElement[],
   styles: StyleCascadeTable | undefined
@@ -33,22 +41,93 @@ export function hasParagraphFrames(
   if (styles && hasStyleFrames(styles)) return true;
   let framed = framedBlockLists.get(blocks);
   if (framed === undefined) {
-    framed = blocks.some(
-      (block) =>
-        block.kind === 'paragraph' &&
-        block.children.some(
-          (child) =>
-            child.kind === 'paragraphProperties' &&
-            child.children.some((property) => property.localName === 'framePr')
-        )
-    );
+    const framedAt = firstFramedBlock(blocks);
+    framed = framedAt >= 0;
     framedBlockLists.set(blocks, framed);
+    rememberCheckedList(blocks, framedAt);
   }
   return framed;
 }
 
 /** Whether a block list holds a framed paragraph, by list; the blocks never change. */
 const framedBlockLists = new WeakMap<readonly OoxmlElement[], boolean>();
+
+/**
+ * A checked block list, and the index of its first framed paragraph, or -1. The list is held
+ * weakly: the ring never keeps a closed document's blocks.
+ */
+interface CheckedBlockList {
+  readonly blocks: WeakRefOf<readonly OoxmlElement[]>;
+  readonly framedAt: number;
+}
+
+/**
+ * The block lists checked last, newest first. A few cover the body and the header and footer
+ * stories of the sections that one pass lays out.
+ */
+const RECENT_CHECKED_LISTS = 4;
+const recentCheckedLists: CheckedBlockList[] = [];
+
+function rememberCheckedList(blocks: readonly OoxmlElement[], framedAt: number): void {
+  recentCheckedLists.unshift({ blocks: weakRefOf(blocks), framedAt });
+  if (recentCheckedLists.length > RECENT_CHECKED_LISTS) recentCheckedLists.pop();
+}
+
+/** Run `read` with no recent block lists, so each check reads its whole list. @internal */
+export function withoutRecentBlockListsForTest<T>(read: () => T): T {
+  const saved = recentCheckedLists.splice(0);
+  try {
+    return read();
+  } finally {
+    recentCheckedLists.splice(0, recentCheckedLists.length, ...saved);
+  }
+}
+
+/**
+ * The index of the first framed paragraph in `blocks`, or -1. Blocks that a recent list shares at
+ * the same distance from the head or the tail keep the answer that list had, so only the blocks
+ * between the shared head and tail are read. When the recent list had a frame outside its shared
+ * head, it gives no answer.
+ */
+function firstFramedBlock(blocks: readonly OoxmlElement[]): number {
+  let start = 0;
+  let end = blocks.length;
+  for (const recent of recentCheckedLists) {
+    const previous = recent.blocks.deref();
+    if (!previous) continue;
+    const limit = Math.min(previous.length, blocks.length);
+    let head = 0;
+    while (head < limit && previous[head] === blocks[head]) head += 1;
+    // The shared head holds the first frame of both lists.
+    if (recent.framedAt >= 0 && recent.framedAt < head) return recent.framedAt;
+    if (recent.framedAt >= 0) continue;
+    let tail = 0;
+    while (
+      tail < limit - head &&
+      previous[previous.length - 1 - tail] === blocks[blocks.length - 1 - tail]
+    )
+      tail += 1;
+    // The shared head and tail hold no frame. Read the fewest blocks.
+    if (blocks.length - tail - head < end - start) {
+      start = head;
+      end = blocks.length - tail;
+      if (start === end) return -1;
+    }
+  }
+  for (let index = start; index < end; index += 1) if (isFramedBlock(blocks[index]!)) return index;
+  return -1;
+}
+
+function isFramedBlock(block: OoxmlElement): boolean {
+  return (
+    block.kind === 'paragraph' &&
+    block.children.some(
+      (child) =>
+        child.kind === 'paragraphProperties' &&
+        child.children.some((property) => property.localName === 'framePr')
+    )
+  );
+}
 
 /** Each shared frame contributes one exclusion, regardless of its paragraph count. */
 export function addParagraphFrameExclusions(

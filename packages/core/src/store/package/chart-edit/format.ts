@@ -141,11 +141,21 @@ function colorsOf(model: ChartModel): { by: 'series' | 'point'; colors: ChartCol
   const plot = model.plot;
   if (plotColorsPoints(plot)) {
     const first = model.series[0]?.el;
+    // Each c:dPt (CT_DPt, ECMA-376 Part 1 §21.2.2.52) identifies a point by
+    // c:idx (CT_UnsignedInt, §21.2.2.84). Keep the first exact val for each
+    // index. The entry count depends only on the number of point elements.
     const points = cChildren(first, 'dPt');
+    const byIndex = points.length ? new Map<string, Element>() : null;
+    if (byIndex) {
+      for (const point of points) {
+        const index = cVal(point, 'idx');
+        if (index !== undefined && !byIndex.has(index)) byIndex.set(index, point);
+      }
+    }
     return {
       by: 'point',
       colors: model.categories.map((name, i) => {
-        const dPt = points.find((p) => cVal(p, 'idx') === String(i));
+        const dPt = byIndex?.get(String(i));
         return { name, color: dPt ? seriesColor(dPt, false) : null, automatic: automatic(i) };
       }),
     };

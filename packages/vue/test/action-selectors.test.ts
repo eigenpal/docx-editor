@@ -21,7 +21,7 @@ import { DocxEditorContent } from '../src/editor/DocxEditorContent.ts';
 import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 
-test('selection read limits for mounted and unmounted vue controls', async () => {
+test('selection read limits for components that subscribe in setup', async () => {
   let recorder: ReturnType<typeof watchSelectors> | undefined;
   let editor: DocxEditorInstance | undefined;
   let latest: unknown;

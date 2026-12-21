@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { workReport } from './action-report.ts';
 import { handlerAttribution } from './action-handler-frames.ts';
 import { inventory } from './action-routes.ts';
 import { changedSites, sites, unverifiedConsumers } from './action-sites.ts';
@@ -195,25 +196,26 @@ function baseline(base: string, dir: string) {
   };
 }
 
-export function scenarioEnvironment(name: string, output: string) {
+export function scenarioEnvironment(name: string, output: string, collectWork = false) {
   return {
     ...process.env,
     // Keep direct caller locations for hook wrappers. Limit this option
     // to the read tests that collect evidence. Timing runs stay unchanged.
     ...(name === 'reads' ? { BUN_JSC_useTailCalls: '0' } : {}),
     ACTION_EVIDENCE_DIR: output,
+    ACTION_WORK: collectWork ? '1' : '0',
     EDIT_BROWSER_BENCH_BURST_SCENARIO: 'editing-ordered-type',
   };
 }
 
-function runScenario(name: string, output: string) {
+function runScenario(name: string, output: string, collectWork = false) {
   execFileSync(process.execPath, runners[name]!, {
-    stdio: ['ignore', name === 'typing' ? 'pipe' : 'inherit', 'inherit'],
-    env: scenarioEnvironment(name, output),
+    stdio: ['ignore', collectWork || name === 'typing' ? 'pipe' : 'inherit', 'inherit'],
+    env: scenarioEnvironment(name, output, collectWork),
   });
 }
 
-export function runCases(dir: string, names: string[], run = runScenario) {
+export function runCases(dir: string, names: string[], run = runScenario, collectWork = false) {
   const missing: string[] = [];
   const { witnessedRoutes } = handlerAttribution(handlers, (name) => file(editor + name));
   const results = new Map<string, Results>();
@@ -221,7 +223,7 @@ export function runCases(dir: string, names: string[], run = runScenario) {
   for (const name of names) {
     const output = join(dir, name);
     mkdirSync(output);
-    run(name, output);
+    run(name, output, collectWork);
     const data: Results = new Map();
     const lines = (name: string) =>
       existsSync(join(output, name)) ? file(join(output, name)).trim().split('\n') : [];
@@ -314,7 +316,7 @@ function inspect(
 ) {
   const roots = ['packages/core/src', 'packages/react/src', 'packages/vue/src'];
   // The hook reads only changed and untracked files. A separate inventory
-  // command includes existing consumers without spawning Git for each file.
+  // command includes existing consumers without starting a process for each file.
   const paths = new Set([
     ...(base
       ? git('diff', '--no-renames', '--name-only', '-z', base, '--', ...roots).split('\0')
@@ -370,6 +372,7 @@ function inspect(
 }
 
 export function validateArgs(args: string[]) {
+  if (args.length === 1 && args[0] === '--work') return;
   const coverage = args.includes('--coverage');
   const valid = new Set(
     coverage ? ['--coverage', '--list', '--browser', '--base'] : ['--consumers', '--base', '--list']
@@ -381,18 +384,34 @@ export function validateArgs(args: string[]) {
       throw new Error('Invalid or repeated action flag: ' + flag);
     seen.add(flag);
     if (flag === '--base' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
-      throw new Error('--base requires a Git revision');
+      throw new Error('--base requires a revision');
   }
   if (!coverage && seen.has('--list') && seen.has('--base'))
     throw new Error('Use --consumers --list for all sites or --consumers --base for changed sites');
   if (!coverage && !seen.has('--consumers'))
-    throw new Error('Use bun run bench:actions --coverage or --consumers');
+    throw new Error('Use bun run bench:actions --coverage, --work, or --consumers');
 }
 
 function main(args: string[]) {
   validateArgs(args);
   const dir = mkdtempSync(join(tmpdir(), 'editor-actions-'));
   try {
+    if (args.includes('--work')) {
+      const { results } = runCases(dir, ['reads'], undefined, true);
+      const executed = results.get('reads')!;
+      for (const [id, scenario] of Object.entries<Scenario>(cases.cases)) {
+        if (scenario.runner !== 'reads') continue;
+        for (const check of scenario.checks ?? [id])
+          if (!scenario.routes.every((route) => executed.get(check)?.has(route)))
+            throw new Error('Missing action check: ' + check);
+      }
+      const rows = file(join(dir, 'reads', 'work'))
+        .trim()
+        .split('\n')
+        .flatMap((line) => JSON.parse(line));
+      process.stdout.write(JSON.stringify(workReport(rows)) + '\n');
+      return;
+    }
     const index = args.indexOf('--base');
     const quick = args.includes('--consumers');
     const allConsumers = quick && args.includes('--list');
@@ -438,4 +457,42 @@ function main(args: string[]) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-if (import.meta.main) main(process.argv.slice(2));
+
+export function profileOptions(args: string[]) {
+  const options = new Set(args);
+  const large = options.has('--large');
+  const selfTest = options.has('--self-test');
+  if (
+    !options.has('--profile') ||
+    options.size !== args.length ||
+    (large && selfTest) ||
+    args.some((arg) => !['--profile', '--controlled', '--large', '--self-test'].includes(arg))
+  )
+    throw new Error('Use bun run bench:actions --profile [--controlled] [--self-test | --large]');
+  return { large, selfTest };
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.includes('--profile')) {
+    const { large, selfTest } = profileOptions(args);
+    // Keep the controlled baseline free of test hooks. Only the second build
+    // wraps layout. Both builds use the same generated input and browser.
+    for (const trace of selfTest ? ['0', '1'] : ['0']) {
+      execFileSync(
+        process.execPath,
+        ['x', 'playwright', 'test', '--config', 'e2e/action-profile.config.ts'],
+        {
+          stdio: 'inherit',
+          env: {
+            ...process.env,
+            ACTION_CONTROLLED: args.includes('--controlled') ? '1' : '0',
+            ACTION_SELF_TEST: selfTest ? '1' : '0',
+            ACTION_TRACE: trace,
+            ACTION_LARGE: large ? '1' : '0',
+          },
+        }
+      );
+    }
+  } else main(args);
+}

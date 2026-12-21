@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { classicJsx } from './bun-plugin-jsx.ts';
 import { vueLines, sourceMapper } from './helpers/action-location.ts';
 
-test('compiled Vue call locations identify the actual selector, listener, and query', () => {
+test('compiled TSX call locations identify the actual selector, listener, and query', () => {
   const text = [
     "import {useEditorState} from './useEditorState';",
     'type Theme = {id:string};',

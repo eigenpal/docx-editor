@@ -5,58 +5,59 @@ import { afterEach, expect, test } from 'bun:test';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { createDocxEditor } from '../docx-editor.ts';
 import { docx, paragraph } from './paginated-surface-fixtures.ts';
+import {
+  collectDisposedSurfaces,
+  mountTestSurface,
+  testViewportHost,
+} from './large-surface-cleanup.ts';
 
+// Select All and Bold must still span every w:p (CT_P, ECMA-376
+// Part 1 §17.3.1.22), including w:b (CT_OnOff, §17.3.2.1) outside the viewport.
 const source = docx(
   Array.from({ length: 4096 }, (_, index) => paragraph('Line' + index)).join('') + '<w:sectPr/>'
 );
-let editor: ReturnType<typeof createDocxEditor>;
-let scroller: HTMLElement;
+
+afterEach(collectDisposedSurfaces);
 
 function open() {
-  scroller = document.createElement('div');
-  scroller.className = 'docx-editor__scroll-container';
-  Object.defineProperty(scroller, 'clientHeight', { value: 900 });
-  const container = document.createElement('div');
-  scroller.append(container);
-  document.body.append(scroller);
-  editor = createDocxEditor({ container, document: source, fonts: [] });
-  editor.exec({ type: 'setEditingMode', mode: 'edit' });
-  const surface = editor.surface!;
-  surface.flushPendingInput();
-  const key = (key: string) => {
-    const event = new KeyboardEvent('keydown', {
-      key,
-      ctrlKey: key.length === 1,
-      bubbles: true,
-      cancelable: true,
-    });
-    container.querySelector('.docx-pages')!.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(true);
-  };
-  const type = (data: string) => {
-    const event = new InputEvent('beforeinput', {
-      data,
-      inputType: 'insertText',
-      bubbles: true,
-      cancelable: true,
-    });
-    container.querySelector('.docx-pages')!.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(true);
-  };
-  key('a');
-  key('b');
-  expect(surface.session.packageRevision()).toBe(0);
-  return { surface, session: surface.session, key, type };
+  const { scroller, container } = testViewportHost();
+  return mountTestSurface(scroller, (own) => {
+    const editor = createDocxEditor({ container, document: source, fonts: [] });
+    own(editor);
+    expect(editor.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
+    const surface = editor.surface!;
+    surface.flushPendingInput();
+    const key = (key: string) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        ctrlKey: key.length === 1,
+        bubbles: true,
+        cancelable: true,
+      });
+      container.querySelector('.docx-pages')!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    };
+    const type = (data: string) => {
+      const event = new InputEvent('beforeinput', {
+        data,
+        inputType: 'insertText',
+        bubbles: true,
+        cancelable: true,
+      });
+      container.querySelector('.docx-pages')!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    };
+    key('a');
+    key('b');
+    expect(surface.session.packageRevision()).toBe(0);
+    return { editor, scroller, surface, session: surface.session, key, type };
+  });
 }
-
-afterEach(() => {
-  editor.destroy();
-  scroller.remove();
-});
 
 for (const settle of [false, true]) {
   test('Redo of Backspace ignores Select All after Undo, prior input published ' + settle, () => {
-    const { surface, session, key, type } = open();
+    using fixture = open();
+    const { surface, session, key, type } = fixture;
     type('ABC');
     key('Backspace');
     key('z');
@@ -72,7 +73,8 @@ for (const settle of [false, true]) {
   });
 
   test('two Redos retain the original split after a move, prior input published ' + settle, () => {
-    const { surface, session, key, type } = open();
+    using fixture = open();
+    const { surface, session, key, type } = fixture;
     type('ABC');
     key('Enter');
     type('DEF');
@@ -87,7 +89,8 @@ for (const settle of [false, true]) {
   });
 
   test('Redo restores the caret at the split, later navigation published ' + settle, () => {
-    const { surface, session, key, type } = open();
+    using fixture = open();
+    const { surface, session, key, type } = fixture;
     type('ABC');
     key('Enter');
     type('DEF');
@@ -102,7 +105,8 @@ for (const settle of [false, true]) {
   });
 
   test('Redo preserves the move before a later edit, split published ' + settle, () => {
-    const { surface, session, key, type } = open();
+    using fixture = open();
+    const { surface, session, key, type } = fixture;
     type('ABC');
     key('Enter');
     key('ArrowLeft');
@@ -120,7 +124,8 @@ for (const settle of [false, true]) {
 }
 
 test('the next word toggle reads the caret after the queued replacement and move', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { surface, session, key, type } = fixture;
   type('ABC');
   key('ArrowLeft');
   key('b');
@@ -133,7 +138,8 @@ test('the next word toggle reads the caret after the queued replacement and move
 });
 
 test('a toggle at the end of replacement text styles the next keys without waiting for pagination', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { surface, session, key, type } = fixture;
   type('ABC');
   key('i');
   expect(session.packageRevision()).toBe(0);
@@ -149,7 +155,8 @@ test('a toggle at the end of replacement text styles the next keys without waiti
 });
 
 test('a second toggle at the replacement caret disarms the first one', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { surface, session, key, type } = fixture;
   type('ABC');
   key('i');
   key('i');
@@ -163,7 +170,8 @@ test('a second toggle at the replacement caret disarms the first one', () => {
 
 for (const settle of [false, true]) {
   test('Undo of styled typing does not rearm the style, published ' + settle, () => {
-    const { surface, session, key, type } = open();
+    using fixture = open();
+    const { surface, session, key, type } = fixture;
     type('ABC');
     key('i');
     expect(surface.formatting().italic).toBe(true);
@@ -178,7 +186,8 @@ for (const settle of [false, true]) {
   });
 
   test('Redo of styled typing keeps its original style, published ' + settle, () => {
-    const { surface, session, key, type } = open();
+    using fixture = open();
+    const { surface, session, key, type } = fixture;
     type('ABC');
     key('i');
     type('D');
@@ -192,7 +201,8 @@ for (const settle of [false, true]) {
 }
 
 test('a repeated alignment press keeps the earlier command pending and adds no undo step', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { surface, session, key, type } = fixture;
   type('ABC');
   key('e');
   key('e');
@@ -205,7 +215,8 @@ test('a repeated alignment press keeps the earlier command pending and adds no u
 
 for (const save of [false, true]) {
   test(`Undo restores the range after moving away from a pending format (save ${save})`, async () => {
-    const { surface, session, key, type } = open();
+    using fixture = open();
+    const { editor, surface, session, key, type } = fixture;
     const range = surface.state().selection;
     surface.navigate('documentStart');
     surface.navigate('right');
@@ -224,7 +235,8 @@ for (const save of [false, true]) {
 }
 
 test('Save and Undo after a caret toggle keep the preceding replacement intact', async () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { editor, surface, session, key, type } = fixture;
   type('ABC');
   key('i');
   const saved = editor.save();
@@ -240,7 +252,8 @@ test('Save and Undo after a caret toggle keep the preceding replacement intact',
 });
 
 test('a partial formatting selection in the replacement survives Undo and Redo', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { surface, session, key, type } = fixture;
   type('ABC');
   surface.navigate('left', true);
   key('i');
@@ -258,7 +271,8 @@ for (const revision of [1, 2]) {
   test(
     'a change listener at revision ' + revision + ' cannot redirect earlier typing',
     async () => {
-      const { surface, session, key, type } = open();
+      using fixture = open();
+      const { editor, scroller, surface, session, key, type } = fixture;
       let called = false;
       editor.on('change', () => {
         if (called || session.packageRevision() !== revision) return;
@@ -277,7 +291,7 @@ for (const revision of [1, 2]) {
       scroller.append(target);
       try {
         reopened.attach(target);
-        reopened.exec({ type: 'setEditingMode', mode: 'edit' });
+        expect(reopened.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
         const result = reopened.surface!.session;
         expect(result.paragraphIds()).toHaveLength(4097);
         expect(result.bodyText().startsWith('Z\nmoreLine0\nLine1')).toBe(true);
@@ -293,7 +307,8 @@ for (const command of ['insertText', 'undo'] as const) {
   test(
     'an editor change listener can ' + command + ' only after earlier typing and Save',
     async () => {
-      const { surface, session, key, type } = open();
+      using fixture = open();
+      const { editor, scroller, surface, session, key, type } = fixture;
       let called = false;
       editor.on('change', () => {
         if (called) return;
@@ -315,7 +330,7 @@ for (const command of ['insertText', 'undo'] as const) {
       scroller.append(target);
       const reopened = createDocxEditor({ container: target, document: await saved, fonts: [] });
       try {
-        reopened.exec({ type: 'setEditingMode', mode: 'edit' });
+        expect(reopened.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
         expect(reopened.surface!.session.bodyText()).toBe('ABC\nDEF');
       } finally {
         reopened.destroy();
@@ -325,7 +340,8 @@ for (const command of ['insertText', 'undo'] as const) {
 }
 
 test('Redo keeps moves made before a split and drops only the moves after Undo', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { surface, session, key, type } = fixture;
   type('ABCD');
   key('ArrowLeft');
   key('Enter');
@@ -338,7 +354,8 @@ test('Redo keeps moves made before a split and drops only the moves after Undo',
 });
 
 test('typing after Undo uses the new selection and cancels the queued Redo', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { surface, session, key, type } = fixture;
   type('ABC');
   key('Backspace');
   key('z');
@@ -350,7 +367,8 @@ test('typing after Undo uses the new selection and cancels the queued Redo', () 
 });
 
 test('Find can select a word in a provisional split and type over the live match', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { editor, surface, session, key, type } = fixture;
   type('ABC');
   key('Enter');
   type('red red');
@@ -371,7 +389,8 @@ test('Find can select a word in a provisional split and type over the live match
 });
 
 test('Find rejects a stale match before selecting text in a queued replacement', () => {
-  const { surface, session, type } = open();
+  using fixture = open();
+  const { editor, surface, session, type } = fixture;
   const old = editor.findMatches('Line4095')[0]!;
   type('updated');
   expect(editor.selectMatch(old).ok).toBe(false);
@@ -383,7 +402,8 @@ test('Find rejects a stale match before selecting text in a queued replacement',
 });
 
 test('Find keeps the address of a match when more typing joins the same undo step', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { editor, surface, session, key, type } = fixture;
   type('ABC');
   key('Enter');
   type('fox');
@@ -402,7 +422,8 @@ test('Find keeps the address of a match when more typing joins the same undo ste
 });
 
 test('Find results in a new paragraph still address that paragraph after publication', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { editor, surface, session, key, type } = fixture;
   type('ABC');
   key('Enter');
   type('fox');
@@ -418,7 +439,8 @@ test('Find results in a new paragraph still address that paragraph after publica
 });
 
 test('a serialized Find result survives a split, more typing and publication', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { editor, surface, session, key, type } = fixture;
   type('fox');
   key('Enter');
   type('fox');
@@ -437,7 +459,8 @@ test('a serialized Find result survives a split, more typing and publication', (
 });
 
 test('a Find result cannot target an identical split after undoing the replacement', () => {
-  const { surface, session, key, type } = open();
+  using fixture = open();
+  const { editor, surface, session, key, type } = fixture;
   function split() {
     type('ABC');
     key('Enter');

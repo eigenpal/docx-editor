@@ -116,12 +116,13 @@ test.each(['wrong-commit', 'expired-artifact'])(
 );
 
 test('workflow pins baseline lookup to the triggering PR base', () => {
+  type Step = { run?: string; env?: Record<string, string> };
   const workflow = Bun.YAML.parse(
     readFileSync(join(import.meta.dir, '../.github/workflows/ci.yml'), 'utf8')
-  ) as any;
+  ) as { jobs: { 'package-size': { steps: Step[] } } };
   const step = workflow.jobs['package-size'].steps.find(
-    (step: any) => step.run === 'node scripts/package-size-baseline.mjs'
+    (step) => step.run === 'bun scripts/package-size-baseline.mjs'
   );
-  expect(step.env.BASE_SHA).toBe('${{ github.event.pull_request.base.sha }}');
-  expect(step.env.BASE_BRANCH).toBe('${{ github.event.pull_request.base.ref }}');
+  expect(step?.env?.BASE_SHA).toBe('${{ github.event.pull_request.base.sha }}');
+  expect(step?.env?.BASE_BRANCH).toBe('${{ github.event.pull_request.base.ref }}');
 });

@@ -6,7 +6,6 @@ import { readDistributedSpacing } from './distributed-spacing.ts';
 import { themeCacheMaterial } from './theme-cache-material.ts';
 import { applyLigatureCompatibility } from './run-ligatures.ts';
 import { numberingParagraphProperties } from './numbering-paragraph-properties.ts';
-import { numberingTier } from './numbering-level-tier.ts';
 import { withLineGrid } from './line-grid.ts';
 import { compatibilityProfileFromSettings } from './compatibility/compatibility-profile.ts';
 import { cascadeCompatibility } from './compatibility/cascade-compatibility.ts';
@@ -59,20 +58,17 @@ import {
 import { paragraphShading } from './ooxml-shading.ts';
 import { cascadedTabStops, tabStopsFingerprint, type ResolvedTabStops } from './paragraph-tabs.ts';
 import { withNumberingTabRule } from './numbering-tab-rule.ts';
+import {
+  bodyBorders,
+  bodyTabStops,
+  cascadeBodyParagraph,
+  cascadeParagraphTiers,
+} from './paragraph-style-base.ts';
 import { NO_THEME_FONTS, type ThemeFonts } from './run-style.ts';
 import { combineStyleToggles } from './style-toggles.ts';
-import {
-  characterStyleRunProperties,
-  paragraphStyleChain,
-  styleChain,
-  styleIdFromProps,
-} from './style-chain.ts';
+import { characterStyleRunProperties, styleChain, styleIdFromProps } from './style-chain.ts';
 import { resolveParagraphOutlineLevel } from './paragraph-outline-level.ts';
-import { paragraphMarkRunProperties } from './paragraph-mark-run.ts';
-import {
-  legacyTableDefaultProperties,
-  tableStyleStatesTypography,
-} from './table-style-compatibility.ts';
+import { tableStyleStatesTypography } from './table-style-compatibility.ts';
 import { autoHyphenationFromSettings, type AutoHyphenationSettings } from './auto-hyphenation.ts';
 import {
   findParagraphProperties,
@@ -640,82 +636,9 @@ export function cascadeParagraphWithNumbering(
   tableCellStyle?: TableCellStyleFormatting,
   numberingPPr?: OoxmlElement
 ): CascadedParagraphFormatting {
-  const directProps = propertiesOf(directPPr);
-  const styleId = styleIdFromProps(directProps, 'pStyle') ?? table.defaultParagraphStyleId;
-  const chain = paragraphStyleChain(table, styleId);
-  // The level's `w:pPr` sits directly below the nearest `w:pPr` stating a `w:numPr`: above
-  // the whole chain when that is the paragraph's own. List indents use the same rank
-  // (`numberingLevelTiers`). A `w:numId w:val="0"` resets the indents below its `w:pPr`.
-  const level = numberingTier(chain, directPPr, numberingPPr);
-  const levelRank = level.rank;
-  const styleProperties = (style: StyleDefinition, properties: readonly OoxmlProperty[]) =>
-    tableCellStyle &&
-    !table.strictTableStyleHierarchy &&
-    style.styleId === table.defaultParagraphStyleId
-      ? legacyTableDefaultProperties(
-          properties,
-          tableCellStyle.runProperties,
-          tableCellStyle.statesTypography
-        )
-      : properties;
-
-  const chainProperties = chain.map((style) => styleProperties(style, style.paragraphProperties));
-  const inheritedParagraphProperties: OoxmlProperty[] = [
-    ...table.docDefaultsParagraph,
-    ...(tableCellStyle?.paragraphProperties ?? []),
-    ...chainProperties.slice(0, levelRank).flat(),
-    ...level.properties,
-    ...chainProperties.slice(levelRank).flat(),
-  ];
-  const paragraphProperties: OoxmlProperty[] = [...inheritedParagraphProperties, ...directProps];
-
-  const paragraphPropertyNodes: OoxmlNode[] = [];
-  if (table.docDefaultsParagraphNode) paragraphPropertyNodes.push(table.docDefaultsParagraphNode);
-  if (tableCellStyle) paragraphPropertyNodes.push(...tableCellStyle.paragraphPropertyNodes);
-  chain.forEach((style, index) => {
-    if (index === levelRank && numberingPPr) paragraphPropertyNodes.push(numberingPPr);
-    if (style.paragraphPropertiesNode) paragraphPropertyNodes.push(style.paragraphPropertiesNode);
-  });
-  if (levelRank === chain.length && numberingPPr) paragraphPropertyNodes.push(numberingPPr);
-  if (directPPr) paragraphPropertyNodes.push(directPPr);
-
-  const directMarkRun = findRunProperties(
-    directPPr && isElement(directPPr) ? directPPr : undefined
-  );
-  const markProps = propertiesOf(directMarkRun);
-
-  // Content runs: defaults → table → paragraph style. Mark `w:pPr/w:rPr` is NOT content.
-  //
-  // THREE LEVELS, not one flat list. §17.7.3 combines a toggle property as
-  // `val_table XOR val_paragraph XOR val_character` over the document defaults, and a whole
-  // `basedOn` chain is ONE of those values. The character level joins in
-  // `cascadeRunProperties`; what comes out here is the table and paragraph levels resolved
-  // against the defaults, which is also the answer for a run that names no character style.
-  const runProperties = combineStyleToggles([
-    { properties: table.docDefaultsRun, role: 'defaults', emit: true },
-    { properties: tableCellStyle?.runProperties ?? [], role: 'xor', emit: true },
-    {
-      properties: chain.flatMap((style) => styleProperties(style, style.runProperties)),
-      role: 'xor',
-      emit: true,
-    },
-  ]);
-  // The paragraph MARK is the same cascade with the mark's own `w:pPr/w:rPr` on top: its
-  // `w:rStyle` chain at the character level, then its direct properties, which are absolute.
-  const markRunProperties = paragraphMarkRunProperties(table, runProperties, markProps, (props) =>
-    applyLigatureCompatibility(props, table.disableOptionalLigatures)
-  );
-
-  return {
-    paragraphProperties,
-    inheritedParagraphProperties,
-    paragraphPropertyNodes,
-    runProperties: applyLigatureCompatibility(runProperties, table.disableOptionalLigatures),
-    markRunProperties,
-    // The style that applies: the default paragraph style when `w:pStyle` names no paragraph
-    // style, so contextual spacing compares that paragraph as a default-style neighbour.
-    styleId: chain.at(-1)?.styleId ?? styleId ?? null,
-  };
+  const body = cascadeBodyParagraph(table, directPPr, tableCellStyle, numberingPPr);
+  if (body) return body.cascaded;
+  return cascadeParagraphTiers(table, directPPr, tableCellStyle, numberingPPr);
 }
 
 /**
@@ -882,8 +805,9 @@ export function resolveParagraphLayoutInputs(
 ): ParagraphLayoutInputs {
   const pPr = findParagraphProperties(paragraph);
   const numberingPPr = numberingParagraphProperties(listItem);
+  const body = cascadeBodyParagraph(styleCascade, pPr, tableCellStyle, numberingPPr);
   const cascaded = styleCascade
-    ? cascadeParagraphWithNumbering(styleCascade, pPr, tableCellStyle, numberingPPr)
+    ? (body?.cascaded ?? cascadeParagraphTiers(styleCascade, pPr, tableCellStyle, numberingPPr))
     : null;
   const nodes =
     cascaded?.paragraphPropertyNodes ??
@@ -950,10 +874,11 @@ export function resolveParagraphLayoutInputs(
         lineUnitPt
       )
     : undefined;
-  const tabStops = withNumberingTabRule(cascadedTabStops(nodes), styleCascade);
+  const tabs = bodyTabStops(body, pPr);
+  const tabStops = tabs?.stops ?? withNumberingTabRule(cascadedTabStops(nodes), styleCascade);
   const styleId = cascaded ? cascaded.styleId : (styleIdFromProps(props, 'pStyle') ?? null);
   const outlineLevel = resolveParagraphOutlineLevel(props, styleCascade, styleId);
-  const borders = cascadedParagraphBorders(nodes);
+  const borders = bodyBorders(body, pPr) ?? cascadedParagraphBorders(nodes);
   return {
     props,
     indent,
@@ -987,7 +912,7 @@ export function resolveParagraphLayoutInputs(
     inheritedRunProperties,
     markRunProperties: lastInputs?.markRunProperties ?? markRunProperties,
     tabStops,
-    tabStopsCacheToken: tabStopsFingerprint(tabStops),
+    tabStopsCacheToken: tabs?.token ?? tabStopsFingerprint(tabStops),
     ...(listItem ? { listItem } : {}),
   };
 }

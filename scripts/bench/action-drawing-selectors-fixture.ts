@@ -1,5 +1,5 @@
-// One generated document with a chart, a picture, and a shape, each inline in
-// its own paragraph after one plain paragraph. React and Vue share it.
+// Both adapters use the same document. One plain paragraph precedes a
+// chart, a picture, and a shape. Each drawing sits inline in its own paragraph.
 import { strToU8, zipSync } from 'fflate';
 import {
   CATEGORY_VALUE_AXES,
