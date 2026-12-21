@@ -318,6 +318,38 @@
         "packages/vue/src/editor/contextmenu/parts.tsx:selector:useEditorState",
         "packages/vue/src/editor/contextmenu/section-break-rows.tsx:selector:useEditorState"
       ]
+    },
+    "chartControls": {
+      "runner": "reads",
+      "fixture": "An inserted column chart with sample values and two more categories",
+      "expected": "Check each control against fresh queries after editing, Undo, and Redo. Disable axis controls on a pie chart.",
+      "limits": "The toolbar uses the selected snapshot. Each edit reads only its data or its format.",
+      "routes": [
+        "command:insertChart",
+        "command:setChartFormat",
+        "command:setChartData",
+        "command:setChartType",
+        "command:setChartColor",
+        "toolbar:insert.chart:control",
+        "toolbar:chart.title:control",
+        "toolbar:chart.type:control",
+        "toolbar:chart.categoryAxisTitle:control",
+        "toolbar:chart.valueAxisTitle:control",
+        "toolbar:chart.dataLabels:control",
+        "toolbar:chart.legend:control",
+        "toolbar:chart.gridlines:control",
+        "toolbar:chart.axes:control",
+        "toolbar:chart.seriesColor:control",
+        "toolbar:chart.data:control",
+        "query:chartData",
+        "query:chartFormat"
+      ],
+      "callers": [
+        "packages/core/src/editor/selected-chart.ts:query:chartData",
+        "packages/core/src/editor/selected-chart.ts:query:chartFormat",
+        "packages/core/src/editor/object-chrome-slots.ts:query:chartData",
+        "packages/core/src/editor/object-chrome-slots.ts:query:chartFormat"
+      ]
     }
   },
   "exclusions": {},

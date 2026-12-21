@@ -17,12 +17,12 @@ import { resolveSelectedDrawingRecord } from './docx-editor-images.ts';
 import { chartContentRefusal, chartTargetIn } from '../store/store/tree-package-charts.ts';
 import {
   chartDataEdit,
-  chartEditable,
   readChartData,
   readChartFormatOf,
   type ChartTarget,
 } from '../store/package/chart-edit/data.ts';
 import {
+  readChartControls,
   withChartColor,
   withChartFormat,
   withChartType,
@@ -30,6 +30,7 @@ import {
 import { sampleChartData } from '../store/package/chart-edit/insert.ts';
 import { isChartType } from '../store/package/chart-edit/type.ts';
 import { paragraphLength } from '../store/store/tree-op-segments.ts';
+import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 
 /** The chart command types. */
@@ -72,21 +73,27 @@ function selectedChart(
  * The selected chart, while exactly one chart drawing is selected, else null. Reference-stable
  * while nothing about it changes, as the snapshot contract asks.
  */
-export function createChartStateCache(): (
-  surface: PaginatedSurface | null
-) => SelectedChartState | null {
+export function createChartStateCache() {
   let last: SelectedChartState | null = null;
-  let lastSpace: object | null = null;
+  let lastSpace: WeakRefOf<object> | undefined;
+  let controls: ReturnType<typeof readChartControls> | undefined;
   let version = 0;
-  return (surface) => {
+  const stateOf = (surface: PaginatedSurface | null): SelectedChartState | null => {
     const chart = selectedChart(surface);
-    if (!chart) return (last = null);
-    if (chart.target.chartSpace !== lastSpace) {
-      lastSpace = chart.target.chartSpace;
+    if (!chart) {
+      controls = undefined;
+      return (last = null);
+    }
+    const space = chart.target.chartSpace;
+    if (space !== lastSpace?.deref()) {
+      // Preserve the version on reselection without retaining a closed chart.
+      lastSpace = weakRefOf(space);
+      controls = undefined;
       version += 1;
     }
-    const data = chartEditable(chart.target);
-    const format = readChartFormatOf(chart.target);
+    // Only the chart part determines its format. The containing story
+    // can acquire a lock without changing the chart, so check it again.
+    const { data, format } = (controls ??= readChartControls(space));
     const blocked = chartContentRefusal(
       surface!.session.currentPackage(),
       chart.target.ownerPart,
@@ -112,6 +119,12 @@ export function createChartStateCache(): (
     )
       return last;
     return (last = next);
+  };
+  return {
+    stateOf,
+    controlsFor(selection: SelectedChartState) {
+      return selection === last ? controls : undefined;
+    },
   };
 }
 

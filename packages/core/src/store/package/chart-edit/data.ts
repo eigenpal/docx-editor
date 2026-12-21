@@ -134,15 +134,6 @@ export function readChartData(pkg: OoxmlPackage, target: ChartTarget): ChartData
 export const readChartFormatOf = (target: ChartTarget): ChartFormatRead =>
   readChartFormat(target.chartSpace);
 
-/** Whether the chart's data can be edited, and why not. Reads no workbook. */
-export function chartEditable(target: ChartTarget): {
-  readonly editable: boolean;
-  readonly reason?: string;
-} {
-  const read = readChartModel(target.chartSpace);
-  return read.ok ? { editable: true } : { editable: false, reason: read.reason };
-}
-
 /** `c:externalData` with its automatic update turned off (`c:autoUpdate val="0"`). */
 function withoutAutoUpdate(chartSpace: Element): Element {
   const ext = child(chartSpace, 'c:externalData');

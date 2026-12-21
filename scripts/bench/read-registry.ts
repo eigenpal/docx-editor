@@ -313,6 +313,15 @@ export const reads = {
     work: 'Check the edited paragraph and its ancestors without searching body siblings or collecting note references again.',
     test: 'binding/__tests__/document-search-secondary-nested.test.ts',
   },
+  'editor.chartControls': {
+    question: 'Which values and permissions should chart controls show?',
+    owner: 'editor/selected-chart.ts#chartControlState',
+    inputs: 'Editor, selected chart, current content protection, and editing mode',
+    lifetime:
+      'The current selection owns one chart format. Data edits and public queries read fresh data.',
+    work: 'Data and format queries for all controls, data edits, and formatting edits',
+    test: 'editor/__tests__/chart-commands.test.ts',
+  },
   'editor.order': {
     question:
       'Where is a paragraph in editable story order, including paragraphs absent from layout?',

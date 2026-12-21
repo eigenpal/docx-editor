@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 42
+    "activeOpenSpecChanges": 43
   },
   "storyScopes": [
     {
@@ -2010,6 +2010,11 @@
       "name": "editor-action-triage",
       "role": "independent",
       "notes": "Development feedback adds no mutation kind."
+    },
+    {
+      "name": "selected-chart-reads",
+      "role": "independent",
+      "notes": "Chart selection lookup adds no mutation kind."
     },
     {
       "name": "navigation-during-opening",

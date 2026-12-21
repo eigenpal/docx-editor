@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each chart toolbar control requests its own chart data and formatting.",
+  "after": "The native toolbar uses the selected chart state for the current snapshot.",
+  "reason": "The toolbar shares local reads only. Chart edits and all shared fields keep their format.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/chart-editing.test.ts",
+    "packages/core/src/editor/__tests__/chart-commands.test.ts"
+  ],
+  "changeset": "selected-chart-reads",
+  "migration": null
+}

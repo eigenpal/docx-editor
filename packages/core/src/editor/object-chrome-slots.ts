@@ -28,7 +28,7 @@ import {
   chartTitleCommand,
   type ChartPaneChange,
 } from './chart-pane.ts';
-import { readSelectedChart } from './selected-chart.ts';
+import { chartControlState } from './selected-chart.ts';
 import { readSelectedShape, SHAPE_NONE_REASON, type SelectedShapeView } from './selected-shape.ts';
 import {
   SHAPE_OUTLINE_DASHES,
@@ -373,7 +373,7 @@ function axisRefusal(id: ChartChromeSlotId, format: ChartFormat): string | null 
 /** The state of a chart slot. */
 function chartState(editor: Editor, id: ChartChromeSlotId): ToolbarCommandState {
   const snapshot = editor.snapshot();
-  const view = readSelectedChart(editor, snapshot.chart, snapshot);
+  const view = chartControlState(editor, snapshot);
   if (id === 'chart.data')
     return {
       id,
@@ -484,8 +484,6 @@ function runChart(
   const chart = editor.snapshot().chart;
   if (!chart) return refuse('notFound', 'chart.errors.noChart');
   const drawingNodeId = chart.drawingNodeId;
-  const formatRead = editor.query({ type: 'chartFormat', drawingNodeId });
-  const format = formatRead.ok ? formatRead.format : null;
   if (id === 'chart.data') {
     if (isFullData(value))
       return send(editor, { type: 'setChartData', drawingNodeId, data: value }, options);
@@ -496,6 +494,8 @@ function runChart(
     if (!planned.ok) return refuse('invalidArgs', planned.error);
     return send(editor, planned.command, options);
   }
+  const formatRead = editor.query({ type: 'chartFormat', drawingNodeId });
+  const format = formatRead.ok ? formatRead.format : null;
   if (!format)
     return refuse('unsupported', formatRead.ok ? 'chart.errors.noChart' : formatRead.reason);
   let next = value;
