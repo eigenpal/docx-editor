@@ -20,6 +20,11 @@ import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import { breaksAtCharacters, spreadsCharacterGaps } from './cjk-typography.ts';
 
 export interface PendingLine {
+  /**
+   * A repeated w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) can share frozen
+   * spans with the paragraph that supplied its break. Use the destination
+   * paragraph ID at placement. The span range can still name the source.
+   */
   readonly spans: StyleSpanRecord[];
   readonly drawings: InlineDrawingRecord[];
   readonly start: number;
@@ -244,7 +249,9 @@ export function emptyPendingLine(
   typography: Parameters<typeof spreadsCharacterGaps>[0],
   spacing?: SpaceShrinkRule
 ): PendingLine {
-  return {
+  // Every closed line opens the next, so the flags are set in place, in the order a spread
+  // of each would add them, rather than through three spread objects.
+  const line: { -readonly [K in keyof PendingLine]: PendingLine[K] } = {
     spans: [],
     drawings: [],
     start,
@@ -254,10 +261,11 @@ export function emptyPendingLine(
     baseline: 0,
     leading: 0,
     trailingSpacing: 0,
-    ...(spacing?.proportionalStretch ? { proportionalStretch: true } : {}),
-    ...(breaksAtCharacters(typography) ? { spacesAreContent: true as const } : {}),
-    ...(spreadsCharacterGaps(typography) ? { spreadsCharacterGaps: true as const } : {}),
   };
+  if (spacing?.proportionalStretch) line.proportionalStretch = true;
+  if (breaksAtCharacters(typography)) line.spacesAreContent = true;
+  if (spreadsCharacterGaps(typography)) line.spreadsCharacterGaps = true;
+  return line;
 }
 
 /**
@@ -467,8 +475,16 @@ function seamIsMergeable(previous: StyleSpanRecord, current: StyleSpanRecord): b
  */
 export function coalesceIdeographicSpans(line: PendingLine): void {
   if (line.spans.length < 2) return;
-  const merged: StyleSpanRecord[] = [];
-  for (let index = 0; index < line.spans.length;) {
+  // A Latin line has no mergeable seam: answer it with one pass and no copy.
+  let firstSeam = 0;
+  while (
+    firstSeam + 1 < line.spans.length &&
+    !seamIsMergeable(line.spans[firstSeam]!, line.spans[firstSeam + 1]!)
+  )
+    firstSeam += 1;
+  if (firstSeam + 1 >= line.spans.length) return;
+  const merged: StyleSpanRecord[] = line.spans.slice(0, firstSeam);
+  for (let index = firstSeam; index < line.spans.length;) {
     // Scan the whole mergeable group first, then build ONE span from it — merging into a
     // growing accumulator re-copied every seam, an O(m²) cost per group. Adjacent-pair
     // seams test the same conditions the accumulator did: the decoration and height

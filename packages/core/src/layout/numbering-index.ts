@@ -480,12 +480,31 @@ export function buildNumberingIndex(
   root: OoxmlElement | null | undefined,
   pictureBulletPixelHeight?: (relationshipId: string) => number | undefined
 ): NumberingIndex {
+  if (!root) return { abstractNums: new Map(), nums: new Map() };
+  return numberingIndexOf(root, parseNumberingDefinitions(root), pictureBulletPixelHeight);
+}
+
+/** The `w:abstractNum` and `w:num` definitions of one `w:numbering`, before picture bullets. */
+export type NumberingDefinitions = Pick<NumberingIndex, 'abstractNums' | 'nums'>;
+
+/**
+ * A new index over `definitions`, parsed from `root`, with the picture bullet heights of this
+ * call. Only scoped opening builds (`style-build-scope.ts`) share `definitions`.
+ */
+export function numberingIndexOf(
+  root: OoxmlElement,
+  definitions: NumberingDefinitions,
+  pictureBulletPixelHeight?: (relationshipId: string) => number | undefined
+): NumberingIndex {
+  const { abstractNums, nums } = definitions;
+  const pictureBullets = readNumberingPictureBullets(root, pictureBulletPixelHeight);
+  return pictureBullets.size > 0 ? { abstractNums, nums, pictureBullets } : { abstractNums, nums };
+}
+
+/** Parse the definitions of one `w:numbering` (`CT_Numbering`, ECMA-376 Part 1 §17.9.16). */
+export function parseNumberingDefinitions(root: OoxmlElement): NumberingDefinitions {
   const abstractNums = new Map<string, AbstractNumDefinition>();
   const nums = new Map<string, NumDefinition>();
-  if (!root) {
-    return { abstractNums, nums };
-  }
-
   // Prefixes in scope, so an `mc:Choice` in a level resolves the namespaces it requires.
   const scope = namespaceScopeForNode(emptyNamespaceScope(), root);
   let abstractCount = 0;
@@ -507,9 +526,7 @@ export function buildNumberingIndex(
       if (def && !nums.has(def.numId)) nums.set(def.numId, def);
     }
   }
-
-  const pictureBullets = readNumberingPictureBullets(root, pictureBulletPixelHeight);
-  return pictureBullets.size > 0 ? { abstractNums, nums, pictureBullets } : { abstractNums, nums };
+  return { abstractNums, nums };
 }
 
 /**

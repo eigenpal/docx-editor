@@ -53,8 +53,13 @@ export interface SectionPageFurnitureInputs {
   readonly contentWidth: number;
   /** This section's per-page content insets, by section-local index. */
   readonly insetsFor: (localIndex: number) => PageContentInsets;
-  /** Pages the pass has completed so far, read when a story projects NUMPAGES. */
-  readonly pageCount: () => number;
+  /**
+   * NUMPAGES (ECMA-376 Part 1 §17.16.5.42) in w:hdr or w:ftr (CT_HdrFtr,
+   * §§17.10.4, 17.10.3) needs the current count as the section grows.
+   * Keep the list itself. A callback created inside the layout pass can
+   * keep its working data alive through the note overflow resolver.
+   */
+  readonly completedPages: readonly PageRecord[];
   /** The section's `w:pgBorders`, for the frame a minted sheet draws. */
   readonly pageBorders?: SectionPageBorders;
 }
@@ -234,7 +239,7 @@ export function createSectionPageFurniture(
     const pageNumber = firstPageNumber + pageNumberShift + index;
     const pageContext: FieldPageContext = {
       pageNumber,
-      pageCount: Math.max(pageNumber, inputs.pageCount() + 1),
+      pageCount: Math.max(pageNumber, inputs.completedPages.length + 1),
       sectionPageCount: index + 1,
       sheetNumber: pageIndexStart + index + 1,
     };

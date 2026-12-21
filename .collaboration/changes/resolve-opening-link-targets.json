@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An internal link could leave the caret before a leading break while the target pages opened.",
+  "after": "Internal links retain keyboard focus and the selected bookmark range as the target pages open.",
+  "reason": "Only the local navigation position changes. Sessions exchange the same edits and selections.",
+  "tests": [
+    "packages/core/src/editor/__tests__/navigation-during-opening.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-bookmark-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-selections.test.ts"
+  ],
+  "changeset": "resolve-opening-link-targets",
+  "migration": null
+}

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // The pre-commit gates, run side by side.
 //
 // Every gate here reads the working tree and none writes it, so they need no order. Run one after
@@ -6,8 +6,7 @@
 // slowest one, the whole-repository type check. Each gate's output is held back and printed only
 // when it fails, so a failure is not buried in the others' progress lines.
 //
-// `lint-staged` stays in the hook before this script: it rewrites staged files, and every gate
-// must see the result.
+// The hook formats and lints staged files first. Each gate must see those fixes.
 //
 // The API snapshot gate compares the committed reports with the declarations in each package's
 // `dist/`. A `dist/` older than its sources describes an API that no longer exists, so the gate
@@ -129,7 +128,7 @@ async function main() {
   gates.push(run('TypeScript type check', 'bun', ['run', 'typecheck']));
   // bun check skips `.vue` files. vue-tsc runs only when the change touches Vue code, and keeps
   // an incremental cache. The Nuxt example is skipped while packages/nuxt/dist is not current.
-  gates.push(run('Vue type check', 'node', ['scripts/typecheck-vue.mjs']));
+  gates.push(run('Vue type check', 'bun', ['scripts/typecheck-vue.mjs']));
   gates.push(run('parity gates', 'bun', ['run', 'check:parity']));
   gates.push(run('license header checks', 'bun', ['run', 'check:license-headers']));
 
@@ -145,14 +144,14 @@ async function main() {
   // check already runs one process per workspace beside it. With every build current, one run
   // covers all packages, including the shared forgotten-export baseline.
   if (stale.length === 0) {
-    gates.push(run('API snapshot check', 'node', ['scripts/api-extractor.mjs']));
+    gates.push(run('API snapshot check', 'bun', ['scripts/api-extractor.mjs']));
   } else if (fresh.length > 0) {
     gates.push(
       (async () => {
         const started = Date.now();
         let output = '';
         for (const pkg of fresh) {
-          const result = await run(pkg.name, 'node', [
+          const result = await run(pkg.name, 'bun', [
             'scripts/api-extractor.mjs',
             '--package',
             pkg.name,
@@ -172,20 +171,7 @@ async function main() {
     );
   }
 
-  // Content hashes survive branch switches and catch edits even when mtimes match.
-  gates.push(
-    run('formatting check', 'bun', [
-      'run',
-      'format:check',
-      '--cache',
-      '--cache-strategy',
-      'content',
-      '--cache-location',
-      'node_modules/.cache/precommit/prettier',
-    ])
-  );
-  // The lint script also runs the whole-file max-lines guard; oxlint lints the whole tree in
-  // about a second, so it needs no cache.
+  gates.push(run('formatting check', 'bun', ['run', 'format:check']));
   gates.push(run('lint', 'bun', ['run', 'lint']));
 
   const started = Date.now();

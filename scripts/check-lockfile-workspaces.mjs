@@ -10,7 +10,7 @@
 // entries only mirror package.json, and workspace packages resolve locally, so this changes
 // no resolution. A dependency that is missing or extra is left for Bun and still fails.
 //
-//   node scripts/check-lockfile-workspaces.mjs [--lockfile PATH] [--fix]
+//   bun scripts/check-lockfile-workspaces.mjs [--lockfile PATH] [--fix]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 

@@ -151,6 +151,7 @@ const Impl = defineComponent({
               <label>
                 <span class="docx-revision-markup-field-label">{t(key)}</span>
                 <select
+                  class="docx-dialog__select"
                   value={v[key].mark}
                   disabled={disabled}
                   onChange={(event) =>

@@ -530,10 +530,10 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     // Ahead of the ownership guard: the caret is this engine's own, painted whether or not
     // the browser's selection lives here. It is repainted BEFORE the write and settles its
     // native counterpart after it.
-    deps.repaintCaretAround(() => writeSelectionToDom(claim));
+    deps.repaintCaretAround((caret) => writeSelectionToDom(claim, caret));
   }
 
-  function writeSelectionToDom(claim: boolean): void {
+  function writeSelectionToDom(claim: boolean, paintedCaret?: CaretGeometry): void {
     // A host can repeat the model selection while the browser still owns its input target.
     if (drawingComposition) return;
     // Only when this surface owns the selection. A render runs on mount and on every commit
@@ -551,6 +551,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     const preferredPageIndex = preferredSelectionPage(native);
     const preferredLineId = selectionLineId();
     const wrote = applySelectionToDom(pagesLayer, next, native, {
+      ...(paintedCaret ? { paintedCaret } : {}),
       ...(preferredPageIndex !== undefined ? { preferredPageIndex } : {}),
       ...(preferredLineId !== undefined ? { preferredLineId } : {}),
     });
