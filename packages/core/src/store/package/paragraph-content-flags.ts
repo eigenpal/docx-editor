@@ -11,6 +11,8 @@ export const MOVE_START = 64;
 export const MOVE_NODE = 128;
 export const CONTROL = 256;
 export const BREAK = 512;
+export const SYMBOL = 1024;
+/** Every flag: the answer for a node that is not a paragraph, or a scan that gave up. */
 const ALL =
   FIELD |
   BOOKMARK |
@@ -21,7 +23,9 @@ const ALL =
   MOVE_START |
   MOVE_NODE |
   CONTROL |
-  BREAK;
+  BREAK |
+  SYMBOL;
+export const PARAGRAPH_FLAG_NODE_LIMIT = 4096;
 
 // w:moveFrom, w:moveTo (CT_RunTrackChange, §§17.13.5.22, 17.13.5.25),
 // w:moveFromRangeEnd, w:moveToRangeEnd (CT_MarkupRange, §§17.13.5.23,
@@ -49,7 +53,7 @@ export function paragraphContentFlags(paragraph: OoxmlNode): number {
   const known = flags.get(paragraph);
   if (known !== undefined) return known;
   let found = 0;
-  let left = 4096;
+  let left = PARAGRAPH_FLAG_NODE_LIMIT;
   let hasProperties = false;
   function visit(node: OoxmlNode, depth: number): void {
     if (--left < 0 || depth > MAX_XML_DEPTH) {
@@ -76,6 +80,11 @@ export function paragraphContentFlags(paragraph: OoxmlNode): number {
     else if (node.localName === 'hyperlink')
       found |= LINK; // w:hyperlink, CT_Hyperlink, §17.16.22
     else if (node.localName === 'p' || node.kind === 'table') found |= NESTED_PARAGRAPH;
+    // A w:txbxContent (CT_TxbxContent, §20.4.2.38) is a nested story even with no
+    // w:p yet, so the text box scan can trust a negative answer.
+    else if (node.localName === 'txbxContent') found |= NESTED_PARAGRAPH;
+    // A w:sym (CT_Sym, §17.3.3.30) names a face apart from w:rFonts.
+    else if (node.localName === 'sym') found |= SYMBOL;
     // Include generic w:sdt wrappers (CT_SdtRun, §17.5.2.31 and
     // CT_SdtBlock, §17.5.2.29) in the negative test for controls.
     if (node.kind === 'contentControl' || node.localName === 'sdt') found |= CONTROL;

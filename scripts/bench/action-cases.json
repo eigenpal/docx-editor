@@ -1,0 +1,96 @@
+{
+  "cases": {
+    "pages": {
+      "runner": "reads",
+      "fixture": "Two and 128 pages with eight paragraphs per page",
+      "expected": "Check the public reads, both selection endpoints, and each listener result on the last page.",
+      "limits": "Check each page and both paragraph orders. Allow one pass for all page boxes and none for the page count.",
+      "routes": [
+        "read:getSelectionRange",
+        "read:getCaretRect",
+        "read:getParagraphText",
+        "read:getTotalPages",
+        "read:getCurrentPage",
+        "read:getPageGeometry",
+        "key:edit:ArrowLeft:navigate[\"left\",false]",
+        "key:edit:Shift+ArrowLeft:navigate[\"left\",true]",
+        "key:edit:ArrowRight:navigate[\"right\",false]",
+        "key:edit:Shift+ArrowRight:navigate[\"right\",true]",
+        "key:edit:ArrowUp:navigate[\"up\",false]",
+        "key:edit:Shift+ArrowUp:navigate[\"up\",true]",
+        "key:edit:ArrowDown:navigate[\"down\",false]",
+        "key:edit:Shift+ArrowDown:navigate[\"down\",true]",
+        "key:edit:Home:navigate[\"lineStart\",false]",
+        "key:edit:Shift+Home:navigate[\"lineStart\",true]",
+        "key:edit:End:navigate[\"lineEnd\",false]",
+        "key:edit:Shift+End:navigate[\"lineEnd\",true]"
+      ],
+      "checks": ["pages-2", "pages-128"]
+    },
+    "bookmarks": {
+      "runner": "reads",
+      "fixture": "One bookmark in 8 and 1024 paragraphs",
+      "expected": "Check selection membership, refusal, and destination.",
+      "limits": "action-work.test.ts checks list requests, ID copies, story reads, and index visits.",
+      "routes": ["query:bookmarks", "command:goToBookmark", "read:snapshot"],
+      "checks": ["bookmarks-8", "bookmarks-1024"]
+    },
+    "dialog": {
+      "runner": "reads",
+      "fixture": "Bookmark dialogs in both adapters",
+      "expected": "Show Zeta after Ctrl+Shift+F5.",
+      "limits": "Allow zero list requests when closed and one on the next move when open.",
+      "routes": ["key:edit:Ctrl+Shift+F5:onRequestBookmark"],
+      "checks": ["dialog-react", "dialog-vue"],
+      "callers": [
+        "packages/react/src/editor/useBookmarks.ts:query:bookmarks",
+        "packages/vue/src/editor/useBookmarks.ts:query:bookmarks"
+      ]
+    },
+    "find": {
+      "runner": "reads",
+      "fixture": "Vary paragraph count and runs per paragraph independently.",
+      "expected": "Check empty results and exact match addresses after insertion, Undo, and Redo.",
+      "limits": "Allow one story walk and two visits per paragraph on a cold search. Allow no warm visits.",
+      "routes": ["read:findMatches"],
+      "checks": ["find-8-1", "find-1024-1", "find-8-32"]
+    },
+    "format": {
+      "runner": "format",
+      "fixture": "Six proposal sections with controls",
+      "expected": "Select all, apply bold, and undo the change.",
+      "limits": "Allow four property reads per control or 16 per paragraph for writes.",
+      "routes": ["command:selectAll", "command:toggleMark", "command:undo"]
+    },
+    "drag": {
+      "runner": "selection",
+      "fixture": "1024 paragraphs and 6000 table rows",
+      "expected": "Extend the selection during auto-scroll and stop on release.",
+      "limits": "Allow zero further scroll movement after release.",
+      "routes": ["handler:surface-pointer.ts:onPointerMove"]
+    },
+    "goto": {
+      "runner": "reads",
+      "fixture": "Three visible bookmarks and one hidden bookmark in each adapter",
+      "expected": "Open Go To and show the visible names in natural order.",
+      "limits": "Read once on opening and once on a selection move. Skip reads while closed.",
+      "routes": ["command:openGoTo", "key:edit:Ctrl+g:onRequestGoTo"],
+      "checks": ["goto-react", "goto-vue"],
+      "callers": [
+        "packages/react/src/editor/navigation/useGoToBookmark.ts:query:bookmarks",
+        "packages/vue/src/editor/navigation/useGoToBookmark.ts:query:bookmarks"
+      ]
+    },
+    "typing": {
+      "runner": "typing",
+      "fixture": "Generated editing-ordered-type burst",
+      "expected": "Preserve the exact text order.",
+      "limits": "Process every event and materialize at most eight pages.",
+      "routes": ["handler:surface-input.ts:createBeforeInputHandler"]
+    }
+  },
+  "exclusions": {},
+  "reviews": {
+    "packages/core/src/editor/paginated-surface.ts@0f4d4cb1b79e305f254a1c4cdc150def0bfa772b": "onTocRowClick still handles Ctrl-click and Meta-click on unlinked rows. The editor now rejects targets in hidden field instructions."
+  }
+}

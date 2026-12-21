@@ -1,10 +1,11 @@
-// Direct w:body positions that one Find query can reuse across adjacent edits.
+// Paragraph positions that one Find query can reuse across adjacent edits.
 //
 // ECMA-376 Part 1: w:body (CT_Body, §17.2.2) holds block-level content.
 // The story walk flattens w:tbl (CT_Tbl, §17.4.37) and w:sdt (CT_SdtBlock,
 // §17.5.2.29) and skips range markup such as w:bookmarkStart (CT_Bookmark,
 // §17.13.6.2). After the first such child, a walk ordinal is no longer a
-// w:body child index. The positions before it stay exact, so keep that prefix.
+// w:body child index. Record the ordinal during the existing search and keep
+// the length of the direct prefix for operations that need a child index.
 import type { OoxmlNode, OoxmlParagraphNode, TreeModelChange } from '@docx-editor.dev/core/store';
 import {
   NESTED_PARAGRAPH,
@@ -14,55 +15,55 @@ import { DEPENDENCY_KEY_IDS } from '../store/registry/frozen-ids.ts';
 
 type Body = Exclude<OoxmlNode, { kind: 'textValue' }>;
 
-/**
- * The walk ordinal of each paragraph in `body.children[0, slots.size)`. Every
- * child in that range is a w:p (CT_P, §17.3.1.22) at the same index. The
- * first `plain` children contain no nested paragraph.
- */
+/** The first paragraph positions visited during a body search. */
 export interface BodyOrder {
   readonly revision: number;
   readonly slots: ReadonlyMap<string, number>;
+  /** Before this ordinal, each w:p (CT_P, §17.3.1.22) is the corresponding body child. */
+  readonly direct: number;
+  /** The leading direct paragraphs that contain no nested paragraph. */
   readonly plain: number;
   readonly childCount: number;
+  /** A query limit stopped the walk before it could record the whole order. */
+  readonly partial: boolean;
 }
 
-// Bound retained IDs independently of history and query count. Direct body
-// children need no tree walk to recover the current paragraph by its ordinal.
+// One map for the body, even when the first paragraph is in a table.
 const MAX_SLOTS = 16384;
-
-/** Only a query cap can leave more direct paragraphs to record. */
-export function canExtendBodyOrder(order: BodyOrder, body: Body): boolean {
-  const next = order.slots.size;
-  return next < MAX_SLOTS && body.children[next]?.kind === 'paragraph';
-}
 
 export function captureBodyOrder(body: Body, prefix?: BodyOrder) {
   const start = prefix?.slots.size ?? 0;
   let slots: Map<string, number> | undefined;
   let recording = true;
-  let plain = prefix && prefix.plain < start ? prefix.plain : -1;
+  let direct = prefix?.direct ?? 0;
+  let plain = prefix?.plain ?? 0;
   return {
     visit(paragraph: OoxmlParagraphNode, index: number) {
       if (!recording || index < start) return;
-      // Copy the known prefix only when the query reaches a new position.
-      // Undo can still use the original map.
-      slots ??= new Map(prefix?.slots);
-      if (index >= MAX_SLOTS || body.children[index] !== paragraph || slots.has(paragraph.id)) {
+      if (index >= MAX_SLOTS || (slots ?? prefix?.slots)?.has(paragraph.id)) {
         recording = false;
         return;
       }
-      // A txbxContent (CT_TxbxContent, §20.4.2.38) paragraph has its own ID
-      // inside this one. Mark where an unknown ID can no longer be later.
-      if (plain < 0 && paragraphContentFlags(paragraph) & NESTED_PARAGRAPH) plain = index;
+      // A coincidental match after a container cannot extend the direct prefix.
+      if (index === direct && body.children[index] === paragraph) {
+        direct++;
+        // A text box (w:txbxContent, CT_TxbxContent, §20.4.2.38) can contain
+        // another paragraph with its own ID before the next body child.
+        if (plain === index && !(paragraphContentFlags(paragraph) & NESTED_PARAGRAPH)) plain++;
+      }
+      // Undo can still use the old map. Copy it only when the walk reaches a new slot.
+      slots ??= new Map(prefix?.slots);
       slots.set(paragraph.id, index);
     },
-    finish: (revision: number): BodyOrder | undefined =>
-      slots?.size
+    finish: (revision: number, truncated = false): BodyOrder | undefined =>
+      slots
         ? {
             revision,
             slots,
-            plain: plain < 0 ? slots.size : plain,
+            direct,
+            plain,
             childCount: body.children.length,
+            partial: truncated && recording && slots.size < MAX_SLOTS,
           }
         : prefix,
   };
@@ -111,20 +112,20 @@ export function carryBodyOrder(
   body: Body
 ): BodyOrder | undefined {
   if (!keepsBodyOrder(before, change, revision, body)) return;
-  const { slots, childCount } = before;
+  const { slots, childCount, direct, partial } = before;
   const id = change.dirty[0]!;
   const at = slots.get(id);
-  if (at === undefined) return { revision, slots, plain: before.plain, childCount };
+  if (at === undefined || at >= direct)
+    return { revision, slots, direct, partial, plain: before.plain, childCount };
   const node = body.children[at];
   if (node?.kind !== 'paragraph' || node.id !== id) return;
   const nested = at < before.plain && paragraphContentFlags(node) & NESTED_PARAGRAPH;
-  return { revision, slots, plain: nested ? at : before.plain, childCount };
+  return { revision, slots, direct, partial, plain: nested ? at : before.plain, childCount };
 }
 
 /**
- * How many leading w:body children the edited paragraph cannot be in or
- * inside. An ID outside the prefix belongs to a later child when no
- * paragraph before it nests others.
+ * How many leading search paragraphs must precede the edit. An unknown ID
+ * can belong to a nested paragraph, so count only the plain prefix then.
  */
 export function unchangedPrefix(order: BodyOrder, id: string): number {
   return order.slots.get(id) ?? order.plain;

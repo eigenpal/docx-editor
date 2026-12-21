@@ -8,7 +8,7 @@ Measures each stage of the one pipeline — bytes → parse → identity → sto
 
 Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
 
-Run `bun lint --no-script <file>` for a new selection listener. The `docx/review-selection-read` warning flags direct list reads before tests mount the view. The commit hook also shows staged lint warnings. Check indirect reads and selectors in a mounted test.
+Run `bun lint --no-script <file>` for a new selection listener. The `docx/review-selection-read` warning flags document lists in selection listeners and `useEditorState` selectors. It follows one local helper call and `useCallback` wrappers. Check that a mounted consumer needs each read. A warning does not prove a regression. The Go To tests check selection moves before opening, while open, and after closing in both adapters.
 
 The [action check](./action-work.test.ts) moves a selection, reads each toolbar slot twice, and exercises bookmark queries and commands. The [React](../../packages/react/test/bookmark-dialog.test.tsx) and [Vue](../../packages/vue/test/bookmark-dialog.test.ts) tests check a closed and an open dialog. This covers those paths only. It does not measure browser latency.
 
@@ -16,7 +16,64 @@ The [action check](./action-work.test.ts) moves a selection, reads each toolbar 
 - An advisory shows existing work above the target. Lower the limit in the same change that removes the work.
 - To cover another consumer, add an `action` case under `read limits`. Verify its result. Unspecified counters have a zero limit. Test the consumer off, on, and off again. Vary unrelated content while holding the requested output fixed.
 
-See the [design](../../openspec/changes/editor-action-work-budgets/design.md) for the selection example and planned coverage checks.
+See the [design](../../openspec/changes/editor-action-work-budgets/design.md) for the selection example and coverage checks.
+
+### Check duplicate reads and scans
+
+Run `bun run check:reads`. The [action recorder](./action-attribution.ts) groups requests by owner, input identity, and mode. Two requests can share one result. Multiple builds for the same live inputs produce one warning per group. The report shows the callers and the work. The larger fixture supplies the advisory examples. Both sizes enforce the limits.
+
+The [Find cases](./action-work.test.ts) count story walks separately from visits to the cached paragraph list. Frame discovery and matching each visit the list. A warm query must skip both visits. The tests vary paragraph count and run count independently. They check addresses after insertion, Undo, and Redo. The [engine plan](../../openspec/changes/incremental-document-reads/roadmap.md) lists the Find and bookmark work that these checks measure.
+
+When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
+
+### Check page visits during selection
+
+The [page checks](./action-pages.ts) keep the caret on the last page of two generated documents. They count visits to each page and to both paragraph orders. The checks include six public reads, twelve keyboard bindings, and selection changes with zero, one, and two listeners.
+
+Run `bun run check:reads`. Check the first vertical move, range extension, and drawing lookup during selection notifications. The tests limit each earlier page separately. A page count needs no page visits. Page geometry can visit each page once. The report counts visits to earlier pages as `otherPageVisits`. Its target is zero for a local selection.
+
+### Compare action work
+
+Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
+
+Keep the advisory target separate from the enforced test limit. For example, Find can visit each paragraph twice. The target is one visit per paragraph. Register each reported action in [action-report.ts](./action-report.ts). Change the fixture version when you change its content or interpretation. Reports contain relative caller paths and counters. They exclude document text, queries, and object identities.
+
+### Check action coverage
+
+Run `bun run bench:actions --consumers` to check changed queries and selection subscriptions with the read tests. The check follows local selector alternatives, event constants, query arguments, and aliased hooks. It checks destructured parameters, bracket access, and bound methods. Mutable aliases and wrappers in other files can escape this check. The commit hook compares your files with `HEAD`. Other runs use the merge base with `origin/main`. Use `--base <ref>` to change the comparison.
+
+Run `bun run bench:actions --coverage --list` to see uncovered routes. This runs the read and formatting tests. CI adds `--browser` to verify dragging and typing in order. Coverage checks the result and work limits. The standalone benchmarks also check timing. Each run starts with empty evidence. Skipped browser cases remain unverified.
+
+Use `bun run bench:actions --consumers --list` for all matching sites in the engine and both adapters. It includes untracked files. It reports sites without a matching action check, including dynamic calls. Other tests may still cover these sites. The commit hook checks only changed sites.
+
+The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It tests both platform shortcut sets in editable and read-only body text. Table and form contexts need separate cases. A toolbar state check cannot verify a toolbar click.
+
+1. Add your scenario to [action-cases.json](./action-cases.json). Specify the runner, generated fixture, expected result, limits, and exact routes.
+2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
+3. Call `observeCaller(kind)` from the adapter test spy. Use `observeCaller(kind, source)` for a specific core source path. List the source path and query or subscription in `callers`.
+4. Update [action-handlers.json](./action-handlers.json) for input changes. For unchanged routes, add the reported file key and reason to `reviews`.
+
+New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
+
+### Check visible typing and the next input
+
+Run `bun run bench:actions --profile` to measure typing in the browser. Use `--controlled` on a dedicated machine to build the production example and enforce the 200 ms ceiling. The default development run reports every breach. Add `--self-test` to inject a delay on each side of the first frame in separate trials.
+
+The [probe](../../e2e/action-profile.bench.spec.ts) types five pairs after one warmup on the generated long document. It checks the model, painted caret, and visible prefix at a rendering opportunity and in the following task. It verifies all painted text in the target paragraph after layout finishes. This estimates presentation time from a trusted keydown. It cannot measure display hardware latency.
+
+The probe sends the next input without waiting for layout to finish. Check `overlappingInputs` before drawing conclusions about deferred work. Pair completion includes driver time and a final layout check. The heap change includes edit history. This case does not replace the [typing acceptance tests](../../openspec/changes/sub-frame-large-document-typing/specs/large-document-typing-acceptance/spec.md).
+
+### Trace overlapping edits
+
+Run `bun run bench:actions --profile --controlled --self-test` to compare two production builds of the example. Both builds run the same typing pairs. The first build excludes the recorder and tests the injected delays. The second build adds the [layout recorder](./action-deferred.ts) through a [test configuration](../../e2e/action-profile.vite.ts). Without `--controlled`, the self-test reports timing breaches without failing on them.
+
+Compare `scriptBytes`, `heapChangeBytes`, and the first and next input timings. The script size includes lazy chunks. The heap measurement follows garbage collection and includes edit history. Repeat the run before attributing a small difference to recording.
+
+The [overlap cases](../../e2e/action-profile-deferred.bench.spec.ts) split the first of 4,097 generated paragraphs. They hold the layout continuation until the browser delivers the next key. Typing supersedes the first pass. A caret move lets that pass finish. Both cases check the model, painted text, and caret.
+
+- `beginMs`, `returnMs`, and `endMs` start at the initiating keydown. They mark layout entry, preview or synchronous return, and publication or termination.
+- `foregroundSteps` and `deferredSteps` count generator advances. The time to publication includes waiting. Use the separate visible result for input latency.
+- The recorder rejects missing results, unfinished passes, and more than 16 passes per run. It exports no paragraph text or identifiers.
 
 ### Inspect an individual read
 

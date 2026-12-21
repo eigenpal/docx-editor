@@ -42,6 +42,25 @@ export function paragraphFragmentsOnPage(page: PageRecord): ParagraphFragmentRec
   return found;
 }
 
+// Body line placement assigns the same w:p (CT_P, ECMA-376 Part 1
+// §17.3.1.22) to the line, its spans and its inline drawings. A merged
+// paragraph can remap them. Keep this fact only for the exact fragment
+// that placement published, never for a copy with different lines.
+const ordinary = new WeakSet<ParagraphFragmentRecord>();
+
+/**
+ * @internal Only body line placement can prove that every line, span, and inline
+ * drawing names the enclosing paragraph. Never carry the proof to a copy.
+ */
+export function rememberSingleOwner(fragment: ParagraphFragmentRecord): void {
+  ordinary.add(fragment);
+}
+
+/** True only for an original body fragment with proven paragraph ownership. */
+export function hasSingleOwner(fragment: ParagraphFragmentRecord): boolean {
+  return ordinary.has(fragment);
+}
+
 /**
  * Every w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) named by a fragment, line, span or drawing.
  *
@@ -63,6 +82,7 @@ export function pageNamedParagraphs(page: PageRecord): ReadonlySet<string> {
   const named = new Set<string>();
   for (const fragment of paragraphFragmentsOnPage(page)) {
     named.add(fragment.paragraphId);
+    if (hasSingleOwner(fragment)) continue;
     for (const line of fragment.lines ?? []) {
       named.add(line.range.paragraphId);
       for (const span of line.spans) named.add(span.range.paragraphId);

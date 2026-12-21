@@ -8,6 +8,7 @@ import {
   layoutSemanticDocument,
   paragraphFragmentsOf,
 } from '../../packages/core/src/layout/index.ts';
+import { pageNamedParagraphs } from '../../packages/core/src/layout/story-fragments.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
 import {
   leadingBreakFallbacks,
@@ -35,6 +36,37 @@ export function fixture(controls: number, paragraphs: number) {
   );
   if (!part.ok) throw new Error(part.reason);
   return part.part;
+}
+
+// This fixture has no mixed fragments or furniture. Check a fresh page with the
+// actual placed fragments. Preserve the fragment identities that placement proved.
+// Count outside the timed reads and restore the descriptors even if a check fails.
+function measureOwnership(page: ReturnType<typeof layoutSemanticDocument>['pages'][number]) {
+  const fragments = paragraphFragmentsOf(page);
+  const expected = new Set(fragments.map((fragment) => fragment.paragraphId));
+  const restore: (() => void)[] = [];
+  let lineReads = 0;
+  try {
+    for (const fragment of fragments) {
+      const field = Object.getOwnPropertyDescriptor(fragment, 'lines');
+      if (!field || !('value' in field)) throw new Error('Cannot observe paragraph lines');
+      Object.defineProperty(fragment, 'lines', {
+        configurable: true,
+        enumerable: field.enumerable,
+        get() {
+          lineReads++;
+          return field.value;
+        },
+      });
+      restore.push(() => Object.defineProperty(fragment, 'lines', field));
+    }
+    const ids = pageNamedParagraphs({ ...page });
+    if (!isDeepStrictEqual(ids, expected))
+      throw new Error('Wrong paragraph owners on the last page');
+    return { fragments: fragments.length, lineReads };
+  } finally {
+    for (const undo of restore) undo();
+  }
 }
 
 const steps = ['cold', 'edit', 'undo', 'redo'] as const;
@@ -127,6 +159,7 @@ function trial(variant: 'current' | 'spike', large: boolean, now?: Clock) {
       maxReadsPerPage,
       totalPageReads: front.pageReads + chain.pageReads + repeat.pageReads + last.pageReads,
       toc,
+      ownership: measureOwnership(layout.pages.at(-1)!),
       front,
       chain,
       repeat,
