@@ -481,7 +481,7 @@ describe('local keystroke path with a replica attached', () => {
     // three-paragraph fixture can resolve them without becoming the flake rule 5 removed.
     const ATTACHED_FIXED_COST_MAX_MS = 4;
     // Log before the gates: a gate that fails without its measurement is not diagnosable.
-    console.log(
+    process.stdout.write(
       JSON.stringify({
         soloInsert: solo,
         attachedInsert: insertAttached,
@@ -489,7 +489,7 @@ describe('local keystroke path with a replica attached', () => {
         blockRatioMin: Math.min(...blockRatios),
         fixedCostBackstopMs: ATTACHED_FIXED_COST_MAX_MS,
         rows,
-      })
+      }) + '\n'
     );
     // No gesture may leave a journal waiting, and every gesture must reach Yjs on its commit.
     expect(stranded).toEqual([]);
@@ -520,7 +520,7 @@ describe('local keystroke path with a replica attached', () => {
     await Promise.resolve();
     alice.port.flushPendingJournals();
     const nodeDelta = nodes() - startNodes;
-    console.log(
+    process.stdout.write(
       JSON.stringify({
         leak: {
           edits: LEAK_EDITS,
@@ -531,7 +531,7 @@ describe('local keystroke path with a replica attached', () => {
           awarenessStart: startAwareness,
           awarenessEnd: alice.awareness.getStates().size,
         },
-      })
+      }) + '\n'
     );
     expect(pendingCanonicalJournalCount(alice.store)).toBe(0);
     expect(alice.awareness.getStates().size).toBe(startAwareness);
@@ -636,7 +636,7 @@ describe('local keystroke path with a replica attached', () => {
       // Only the fastest round gets a backstop, for the same reason the ratio uses it. The p95
       // backstop was an absolute wall-clock wall over a statistic that measures GC pauses.
       const TRANSACTION_MIN_MAX_MS = 18.612418000000616;
-      console.log(
+      process.stdout.write(
         JSON.stringify({
           fixture: 'synthetic-long-edit.docx',
           solo,
@@ -646,7 +646,7 @@ describe('local keystroke path with a replica attached', () => {
           blockRatios,
           ratioPass: ratioPass(blockRatios),
           minBackstopMs: TRANSACTION_MIN_MAX_MS,
-        })
+        }) + '\n'
       );
       expect(yUpdatesDuringTransact).toBeGreaterThan(0);
       expect(ratioPass(blockRatios)).toBe(true);
