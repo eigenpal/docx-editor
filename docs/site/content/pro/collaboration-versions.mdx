@@ -164,7 +164,7 @@ export function loadRoom(live: Y.Doc, snapshot: Uint8Array): void {
 
 ## Rooms upgrade when the server loads them
 
-A room server with `collaborationServerExtension` and room storage keeps a DOCX export beside each room state. Every release reads a DOCX. When a server of a later format loads the room, it creates the room again from that export, checks the new room against the export, and stores it. You install no earlier release and run no migration job.
+With room storage, `collaborationServerExtension` keeps the last complete DOCX export, if one exists. An automatic upgrade requires a complete room and a matching export. The server creates the room from that export, checks the result, and stores it. You can upgrade eligible rooms without installing an earlier release or running a migration job.
 
 ```ts
 import { Server } from '@hocuspocus/server';
@@ -209,7 +209,7 @@ Verify an independent backup before switching. From format `1.6.6.2`, `room-upgr
 
 Check storage errors separately. For format `1.6.6.2`, a failed `backUp` emits `room-upgrade-refused` with reason `error` and code `backup-failed`. Earlier builds can throw a storage exception without this event. Verify the backup before you retry. If a conditional save returns `false`, the server reports `room-store-conflict` and sends `room-upgrade-pending` to the client. Load the latest state before you retry. Never force a stale write.
 
-- **Adopt before the format changes.** A room gets its export when the server first loads or stores it with the extension. A room that nobody opens before the next format change has no export. To give every room an export, run [Export existing rooms once](#export-existing-rooms-once).
+- **Adopt before the format changes.** The extension exports a complete room on its first load or store. For closed rooms, run [Export existing rooms once](#export-existing-rooms-once). [Recover missing updates](/docs/2.x/pro/collaboration-server#get-the-missing-update) before you export or migrate a waiting room.
 - **Implement `backUp`.** The extension passes it the earlier state before it stores the upgraded room. Keep that state until you accept the upgrade. To roll back, follow [Roll back a migration](#roll-back-a-migration).
 - **Stop the earlier servers first unless storage enforces exclusive ownership and conditional writes.** An earlier server can otherwise overwrite an upgraded room. In Kubernetes, use the `Recreate` strategy for the room server, or scale it to zero before the rollout.
 - **Keep one server process for each room.** Two servers that load one earlier-format room at the same time each create a room, and the later store replaces the other.
@@ -219,7 +219,7 @@ Check storage errors separately. For format `1.6.6.2`, a failed `backUp` emits `
 
 ### Export existing rooms once
 
-Rooms that you stored before you added the extension have no export. Give each one an export with the release that serves it, while the room servers are stopped or the room is closed:
+Rooms stored before you added the extension can lack an export. Use the release that serves each room. Stop the room servers or close the room first. The job skips rooms that wait for updates.
 
 ```ts
 import { createHash } from 'node:crypto';

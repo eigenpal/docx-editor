@@ -107,7 +107,7 @@ For the full component, see [Connect to a Hocuspocus server](/docs/2.x/pro/colla
 | `createCollaborationState` for a room that storage does not hold | Move to the `createRoom` option. |
 | `compactCollaborationState` on load | Replace with `compactOnLoad: true`. |
 
-Stored rooms need no conversion. A room gets its export when the server first loads or stores it. For rooms that nobody opens, run [Export existing rooms once](/docs/2.x/pro/collaboration-versions#export-existing-rooms-once).
+Stored rooms in the same format need no conversion. The server exports a complete room on its first load or store. A room that [waits for updates](#rooms-that-wait-for-updates) keeps its previous export, if any. For closed rooms, run [Export existing rooms once](/docs/2.x/pro/collaboration-versions#export-existing-rooms-once).
 
 ## Prepare for a room upgrade
 
@@ -115,7 +115,7 @@ Deploy the upgrade protocol to clients and servers while they still use the same
 
 - Implement `hold(roomName, holder, owner)` as an atomic operation. Include rooms without stored state. When `owner` is null, acquire only an unowned or expired room. For renewal or release, match the live owner. A null holder releases the room. Return `false` on conflict. Give each process a unique `serverId`.
 - Return the holder from `load`. In `save`, compare `condition.replaces` with the stored state digest. Check `condition.serverId` against the live owner when present. Check both conditions and write in one transaction. Return `false` without writing if either check fails.
-- Implement `list` to backfill exports on startup. Check the failure count and [check each room for missing updates](#detect-a-waiting-room) before changing formats. A successful export alone cannot establish that the room is complete.
+- Implement `list` to backfill exports on startup. The server counts rooms waiting for updates in `skipped`. Review both `skipped` and `failed` in the result of `backfillExports()`. [Check each room for missing updates](#detect-a-waiting-room) before changing formats.
 - Stop routing new connections before shutdown. Hocuspocus `Server.destroy()` requests a drain. For a custom server, await `drain()`, close connections, and flush pending stores. Compare `answered` with `asked` in `rooms-drained`. Only clients with the upgrade protocol can answer.
 
 A drain waits up to 2,000 ms by default. Automatic shutdown continues after a timeout. To control the deadline, set `drainOnStop: false` and call `await extension.drain({ timeoutMs: 10000 })` before shutdown. Stop new connections first. Keep the previous format if a participant cannot confirm the drain. Check the final save before you switch.
@@ -246,7 +246,7 @@ export function onEvent(event: CollaborationServerEvent): void {
 | `room-export-backfilled` | The server created a missing or outdated export. | [Check for missing updates](#detect-a-waiting-room) before using the export. |
 | `room-upgrade-refused` | The server did not upgrade a room of an earlier format. | See the next table. |
 | `room-load-refused` | The stored room is of a later format, or it forms no document. | Serve it with the release that wrote it, or restore it. |
-| `room-export-failed` | The room does not export, so the server did not store it. | Check `code`. Storage keeps the last room that exported. If the room waits for updates, the server does not unload it. See [Keep a room that stays loaded](#keep-a-room-that-stays-loaded). |
+| `room-export-failed` | The server could not export the document. This attempt left storage unchanged. | Check `code`. A room that still fails validation while waiting for updates stays in memory. See [Keep a room that stays loaded](#keep-a-room-that-stays-loaded). |
 | `room-compaction-failed` | A compaction on load failed. The room loaded as stored. | Check `code`. |
 
 A refused upgrade leaves the room unchanged in storage. `reason` says why:

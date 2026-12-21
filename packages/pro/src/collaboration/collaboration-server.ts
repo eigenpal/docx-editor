@@ -127,15 +127,15 @@ const FORMAT_MISMATCHES = new Set([
  *
  * With `storage`, the extension also loads and stores the room:
  *
- * - A stored room is checked before it becomes the live room: it must be in this build's
- *   format and must export as a complete document.
+ * - The server checks the applied document before opening a stored room in this format.
+ *   A room waiting for updates can open, but gets no new export until it recovers.
  * - A stored room of an earlier format is created again from its stored export, checked
  *   against that export, and stored. The room keeps its ID. A replica that still holds the
  *   earlier room is refused with `room-generation-changed`, and rejoins.
  * - A save with no export must preserve the previous DOCX and its digest.
  * - The final save runs after the other configured `beforeUnloadDocument` hooks.
  *   Do not wait for that save inside those hooks.
- * - On load, this server can rebuild missing or stale exports for rooms of its own format.
+ * - On load, the server can rebuild missing or stale exports of complete rooms in its format.
  *   An older format needs a matching export before upgrade. A failed backup stops the
  *   upgrade and emits `room-upgrade-refused` with code `backup-failed`.
  *
@@ -648,9 +648,8 @@ export function collaborationServerExtension(
         reader.validate();
       }
     } catch (error) {
-      // A room that is still empty, or that two creators seeded, refuses to export. A load
-      // refuses such a state too, so storing it would replace a room that loads with one
-      // that never does. Storage keeps the last room that exported.
+      // A room that is still empty, or that two creators seeded, refuses to export.
+      // This check leaves the stored state and its last export unchanged.
       emit({
         type: 'room-export-failed',
         roomName,
@@ -724,7 +723,7 @@ export function collaborationServerExtension(
     const result = { exported: 0, current: 0, skipped: 0, failed: 0 };
     if (!storage?.list) return result;
     for await (const roomName of storage.list()) {
-      // An open room exports itself with each store.
+      // The live room handles its own exports, including recovery after pending updates.
       if (instance?.documents.has(roomName)) {
         result.skipped += 1;
         continue;
@@ -756,7 +755,7 @@ export function collaborationServerExtension(
         emit({ type: 'room-export-failed', roomName, code: 'invalid-saved-room' });
         continue;
       }
-      // A participant can open the room during the check. That load gives it its export.
+      // A participant can open the room during the check. Leave it to that server.
       if (instance?.documents.has(roomName)) {
         result.skipped += 1;
         continue;
@@ -913,7 +912,7 @@ export function collaborationServerExtension(
       if (storage?.list && options.backfillExports !== false) {
         const timer = setTimeout(() => {
           void backfillExports().catch(() => {
-            // The pass is an optimization. A room without an export gets one when it loads.
+            // A later same-format load can refresh the export of a complete room.
           });
         }, 0);
         (timer as { unref?: () => void }).unref?.();
