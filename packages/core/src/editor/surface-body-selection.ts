@@ -46,7 +46,14 @@ import { captureAfterFormat } from './format-capture.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import type { HistoryMark } from './surface-history-reveal.ts';
 import { storyParagraphOrder } from './surface-scope.ts';
-import { pendingRangeTexts } from './surface-pending-range.ts';
+import {
+  insideDeletion,
+  pendingCaretText,
+  pendingRangeTexts,
+  revisionTextKept,
+  type PendingCaretText,
+} from './surface-pending-range.ts';
+import type { RevisionView } from './hidden-mark-joins.ts';
 import {
   orderedRangeOf,
   rangePlainText,
@@ -60,6 +67,8 @@ interface BodySelectionHost {
   shared: boolean;
   owner: Node;
   directBody(): boolean;
+  /** The body story is active in any editing mode, outside a text box. */
+  bodyStory(): boolean;
   layout(): SemanticLayout;
   selection(): SemanticSelection;
   order(): readonly string[];
@@ -71,6 +80,8 @@ interface BodySelectionHost {
   resume(limit: number | null): void;
   visible(pin: boolean): ReadonlySet<number> | undefined;
   preview?(part: OoxmlPart): SemanticLayout;
+  /** The revision view of the layout: All Markup keeps every tracked character in place. */
+  revisionView?(): RevisionView;
 }
 
 interface BodyCheckpoint {
@@ -127,6 +138,9 @@ export function createBodySelection(host: BodySelectionHost) {
     selection: SemanticSelection = host.selection()
   ): ReadonlyMap<string, string> | null {
     if (storeEdits === 0 || host.limit() === null || !host.directBody()) return null;
+    // A caret has no range to order. The caret check below reads its text once.
+    const { anchor, head } = selection;
+    if (anchor.paragraphId === head.paragraphId && anchor.offset === head.offset) return null;
     if (!selectionsEqual(selection, host.selection()) || pending(selection)) return null;
     const root = session.part().root;
     if (storeRange?.root === root && selectionsEqual(storeRange.selection, selection)) {
@@ -667,13 +681,93 @@ export function createBodySelection(host: BodySelectionHost) {
   // A range plan reads layout text and order. A selection that automation set while the
   // opening runs can end in a w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) past the laid-out
   // prefix. Lay out the rest first, or the range reverses and the edit keeps the text.
+  // A collapsed caret in a w:p that `caretText` proves plain needs no layout: the plan is empty.
   function settleSelectionLayout(force = false) {
-    if (pending() || (pastPrefix() && (force || storeRangeTexts() === null))) host.complete();
+    if (pending()) host.complete();
+    else if (pastPrefix() && !caretFromStore() && (force || storeRangeTexts() === null)) {
+      host.complete();
+    }
+  }
+  function caretFromStore(): boolean {
+    const { anchor, head } = host.selection();
+    if (anchor.paragraphId !== head.paragraphId || anchor.offset !== head.offset) return false;
+    return typeof caretText(head.paragraphId) === 'string';
+  }
+
+  // Automation can put a caret in a w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) past the opening
+  // prefix. The layout holds no text for it, and an empty text made Backspace take the text
+  // before the caret and Delete do nothing. Its model text is the answer when
+  // `pendingCaretText` proves it plain; null means that it needs the layout. The last w:p of
+  // the prefix reads its model text when plain, as the prefix can end inside it, and its
+  // layout text otherwise. Undefined: the layout holds the w:p, or another story owns it.
+  // A Suggesting edit wraps the text in w:ins or w:del (§17.13.5.18, §17.13.5.14). The view
+  // decides whether the layout shows that text, so it is part of the cache key.
+  // A caret strictly inside w:del text needs the layout: the insert moves past the deletion
+  // (`positionPastDeletion`), and only the layout reports where it ends.
+  let caretTexts:
+    | {
+        root: object;
+        revision: number;
+        allMarkup: boolean;
+        texts: Map<string, PendingCaretText | null | undefined>;
+      }
+    | undefined;
+  function caretText(paragraphId: string): string | null | undefined {
+    if (host.limit() === null || !host.bodyStory()) return undefined;
+    const order = host.order();
+    const at = indexPositions(order).get(paragraphId);
+    if (at !== undefined && at < order.length - 1) return undefined;
+    const part = session.part();
+    const view = host.revisionView?.();
+    const allMarkup = !!view && revisionTextKept(view.displayMode, view.authorFilter);
+    // A style edit can change the displayed text without replacing the body root.
+    const revision = session.packageRevision();
+    if (
+      caretTexts?.root !== part.root ||
+      caretTexts.revision !== revision ||
+      caretTexts.allMarkup !== allMarkup
+    ) {
+      caretTexts = { root: part.root, revision, allMarkup, texts: new Map() };
+    }
+    if (!caretTexts.texts.has(paragraphId)) {
+      // Limit retained model text when automation moves the caret through a long document.
+      if (caretTexts.texts.size >= 64) caretTexts.texts.clear();
+      const styles = stylesPartOf(session.currentPackage());
+      caretTexts.texts.set(paragraphId, pendingCaretText(part, styles, paragraphId, allMarkup));
+    }
+    let caret = caretTexts.texts.get(paragraphId);
+    const { head } = host.selection();
+    if (caret && head.paragraphId === paragraphId && insideDeletion(caret, head.offset)) {
+      caret = null;
+    }
+    const text = caret ? caret.text : caret;
+    return at === undefined ? text : (text ?? undefined);
+  }
+  // Deleting a word stops at each boundary of a laid-out w:del span (`deletedTextBoundaries`).
+  // Shaping can split one deletion into several spans, so the model cannot name those stops:
+  // a word deletion in an unplaced w:p that holds deleted text lays out the rest first.
+  function settleDeletedWords(paragraphId: string): void {
+    if (typeof caretText(paragraphId) !== 'string') return;
+    if (caretTexts?.texts.get(paragraphId)?.deleted.length) host.complete();
+  }
+  // Backspace at the start or Delete at the end of a w:p joins it to its neighbour. The join
+  // reads the layout order and both w:p, so a w:p at or past the prefix end lays out the rest.
+  function settleCaretEdge(paragraphId: string): void {
+    if (host.limit() === null) return;
+    const order = host.order();
+    const at = indexPositions(order).get(paragraphId);
+    if (at === undefined || at === order.length - 1) host.complete();
+  }
+  // Readers such as remote carets never lay out the body. Backspace and Delete `settle` a w:p
+  // past the prefix that needs the layout, so they take the right character.
+  function unplacedText(paragraphId: string, settle = false): string | null {
+    const text = caretText(paragraphId);
+    if (text === null && settle) host.complete();
+    return text ?? null;
   }
   function pastPrefix(): boolean {
     if (host.limit() === null) return false;
     const { anchor, head } = host.selection();
-    if (anchor.paragraphId === head.paragraphId && anchor.offset === head.offset) return false;
     const index = indexPositions(host.order());
     return !index.has(anchor.paragraphId) || !index.has(head.paragraphId);
   }
@@ -748,5 +842,8 @@ export function createBodySelection(host: BodySelectionHost) {
     settleSelectionLayout,
     storeOrderedEdit,
     storeRangeTexts: () => storeRangeTexts(),
+    unplacedText,
+    settleCaretEdge,
+    settleDeletedWords,
   };
 }

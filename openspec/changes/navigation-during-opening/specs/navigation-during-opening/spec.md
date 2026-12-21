@@ -84,3 +84,11 @@ An edit that reaches beyond the visible pages SHALL give the same document and c
 
 - **WHEN** the editor cannot prove that the selected text matches the model text
 - **THEN** it uses the completed layout before it plans the replacement
+
+#### Scenario: Delete at a caret past the opening pages
+
+- **WHEN** a user presses Backspace or Delete before the caret page appears
+- **THEN** the editor removes the same text as it would after opening
+- **AND** repeated edits in Suggesting mode respect the displayed revisions
+- **AND** repeated reads reuse the same paragraph text only while the document and revision visibility permit it
+- **AND** the editor resolves the layout before using uncertain character or word boundaries

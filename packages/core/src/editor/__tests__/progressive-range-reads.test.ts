@@ -55,6 +55,7 @@ for (const count of [128, 1024]) {
       shared: false,
       owner: document.body,
       directBody: () => true,
+      bodyStory: () => true,
       layout: () => surface.layout(),
       selection: () => ({ anchor, head }),
       order: () => prefix,
