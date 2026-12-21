@@ -73,7 +73,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           # `typecheck` and `packages` compare with the base branch to decide whether to run the
-          # Vue type checks. The browser also compares action coverage with the base.
+          # type checks for single-file components. The browser job also compares action coverage with the base.
           fetch-depth: "${{ (matrix.check == 'lint' || matrix.check == 'browser' || matrix.check == 'typecheck' || matrix.check == 'packages') && '0' || '1' }}"
       - name: Setup Node.js
         uses: actions/setup-node@v6
