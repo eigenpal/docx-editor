@@ -178,7 +178,7 @@ import { hostSheetGeometry } from './continued-sheet-geometry.ts';
 import { TextTableCarry } from './table-text-carry.ts';
 import { documentOpeningCellParagraph } from './table-cell-terminator.ts';
 import { layoutPassContextKey } from './layout-pass-context-key.ts';
-import { contentControlContextToken } from './content-control-boundary-layout.ts';
+import { controlsForPass } from './content-control-quiet-pass.ts';
 import {
   DEFAULT_SECTION_PROPERTIES,
   enumerateDocumentSectionsFromBlocks,
@@ -308,10 +308,6 @@ function* layoutInModeSteps(
   if (options.bodyBlockLimit !== undefined && blocks.length === allBlocks.length)
     options = { ...options, bodyBlockLimit: undefined };
   const sections = enumerateDocumentSectionsFromBlocks(part, blocks).sections;
-  // Publish w:sdtPr (CT_SdtPr, ECMA-376 Part 1 §17.5.2.38) over the finished pages.
-  // Clearing w:showingPlcHdr (CT_OnOff, §17.5.2.39) updates that boundary. Only
-  // the changed content needs new line breaks. TOC visibility has its own flow keys.
-  const controlToken = contentControlContextToken(part);
   if (blocks.length >= 512) yield;
   const projection = documentProjectionOptions(part, options, displayMode);
   // Full-body list resolve so counters continue across sections and table cells.
@@ -401,7 +397,7 @@ function* layoutInModeSteps(
       forgetOpeningPageRefs(options.session);
       projected = relabelListMarkers(projected, optionsWithLists.listItems, options.measurer);
     }
-    const pass = publishLayoutPass(projected, part, controlToken, allBlocks, sections, blocks);
+    const pass = publishLayoutPass(projected, part, controls, allBlocks, sections, blocks);
     carryLayoutReadCaches(layout, pass.published);
     if (options.session) options.session.previous = pass.retained;
     return pass.published;
@@ -419,12 +415,13 @@ function* layoutInModeSteps(
   const notesInput =
     options.notes &&
     inheritNotesLayoutInput(options.notes, refFields ? { ...options, refFields } : options);
+  const controls = controlsForPass(part, options);
   const steps = layoutWithCharacterHeadersSteps(part, optionsForBody, (opts) =>
     notesInput
       ? layoutSemanticDocumentWithNotesSteps(part, sections, opts, notesInput, runBodySteps, blocks)
       : runBodySteps(opts)
   );
-  const aligner = interimSectionAligner(part, controlToken, sections, blocks);
+  const aligner = interimSectionAligner(part, controls.token, sections, blocks);
   return finish(yield* withAlignedProgress(steps, aligner));
 }
 
@@ -1749,8 +1746,7 @@ function* layoutBlocksPass(
       compatibilityMode: options.compatibilityMode,
       shiftAnchor: (paragraphId, dy) =>
         shiftAnchoredDrawingRecords(pendingAnchoredDrawings, paragraphId, dy),
-      // A sink, not the array: completing a page replaces `pageFragments`, and a reference
-      // taken when the table started would collect its later fragments into a dead array.
+      // Each page gets a new fragment array. Always append to the current one.
       publishFragment: (fragment, wraps) =>
         carry.published(
           pageFragments.push(

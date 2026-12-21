@@ -1,7 +1,7 @@
 // Development only. Call the typed owner directly. Never import this directory from packages/.
 interface Read {
   question: string;
-  owner: `${'store' | 'binding' | 'layout' | 'editor'}/${string}.ts#${string}`;
+  owner: `${'store' | 'binding' | 'layout' | 'output' | 'editor'}/${string}.ts#${string}`;
   /** A change to any input requires a new answer unless the owner proves equality. */
   inputs: string;
   lifetime: string;
@@ -25,6 +25,14 @@ export const reads = {
     counters: ['toc.indexBuilds', 'toc.indexVisits'],
     actionCounters: ['indexBuilds', 'indexVisits'],
     test: 'store/__tests__/ooxml-edit-index.test.ts',
+  },
+  'store.chartPointColors': {
+    question: 'Which colors apply to the slices of this pie or doughnut chart?',
+    owner: 'store/package/chart-edit/format.ts#readChartFormat',
+    inputs: 'The categories and the point overrides of the first series',
+    lifetime: 'One format read. Keep at most one entry per explicit point index.',
+    work: 'Child reads per point, including unsorted entries and duplicate indices',
+    test: 'store/package/chart-edit/__tests__/chart-point-colors.test.ts',
   },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
@@ -67,6 +75,14 @@ export const reads = {
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
   },
+  'layout.autofitSpacing': {
+    question: 'Does this text need automatic gaps when the table fits its columns?',
+    owner: 'layout/autofit-unwrapped-text.ts#automaticAutofitSpacing',
+    inputs: 'Current and preceding text, run style, and East Asian spacing settings',
+    lifetime: 'One text piece during a table width measurement',
+    work: 'Automatic spacing checks inside and between words',
+    test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
+  },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
@@ -104,6 +120,22 @@ export const reads = {
     lifetime: 'Per paragraph and field mode for text. Each search walks the requested stories.',
     work: 'Paragraphs consulted, projections built and matches returned',
     test: 'binding/__tests__/document-search.test.ts',
+  },
+  'output.tableRows': {
+    question: 'Which painted rows can move to another page?',
+    owner: 'output/semantic-paint-table-retention.ts#createMovedTableRows',
+    inputs: 'Previous painted pages, new layout pages, and tab leader origin',
+    lifetime: 'One paint pass. Capture the old rows before repainting the first body table.',
+    work: 'Retained block maps read and moved row elements reused',
+    test: 'output/__tests__/paint-input-reads.test.ts',
+  },
+  'output.drawingKeys': {
+    question: 'Which image URLs and elements must survive repainting?',
+    owner: 'output/semantic-paint-drawings.ts#collectUsedDrawingResourceKeys',
+    inputs: 'Materialized pages and all stories on each page',
+    lifetime: 'Share keys per immutable page. Skip reconciliation when both caches are empty.',
+    work: 'Story reads while collecting drawing keys',
+    test: 'output/__tests__/paint-input-reads.test.ts',
   },
   'editor.order': {
     question:
