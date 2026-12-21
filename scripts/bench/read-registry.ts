@@ -43,6 +43,15 @@ export const reads = {
     work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
     test: 'store/__tests__/bookmark-pair-removal.test.ts',
   },
+  'store.paragraphs': {
+    question: 'Which paragraph nodes belong to this story root?',
+    owner: 'store/package/story-blocks.ts#storyParagraphs',
+    inputs: 'The immutable story root',
+    lifetime: 'Each call walks the story. Find retains recent lists by root.',
+    work: 'Story walks and paragraphs returned, separate from visits to the cached list',
+    actionCounters: ['storyWalks', 'walkedParagraphs'],
+    test: 'binding/__tests__/document-search.test.ts',
+  },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
     owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',
@@ -208,6 +217,7 @@ export const reads = {
     lifetime:
       '32 answers per revision. One active body query across a run of text edits in one paragraph and two recent roots.',
     work: 'Paragraphs read during an edit, refill, Undo and Redo. An early Find refresh and its update share the edited paragraph.',
+    actionCounters: ['searchCalls', 'searchBuilds', 'searchVisits'],
     test: 'binding/__tests__/document-search-incremental.test.ts',
   },
   'output.tableRows': {
@@ -251,7 +261,7 @@ export const reads = {
     inputs: 'Session and story scope. Use indexPositions on the returned order for positions.',
     lifetime: 'Recent body roots share order. Other stories enumerate on each call.',
     work: 'IDs copied by the session and indexed reads of the warm body order',
-    actionCounters: ['warmOrderReads', 'paragraphIds', 'paragraphIdsIn'],
+    actionCounters: ['warmOrderReads', 'paragraphIds', 'paragraphIdsIn', 'orderBuilds'],
     test: 'editor/__tests__/paginated-surface.test.ts',
   },
   'editor.bookmarks': {
