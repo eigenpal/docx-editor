@@ -34,7 +34,7 @@ Run `bun run bench:actions --coverage --list` to see uncovered routes. This runs
 
 Use `bun run bench:actions --consumers --list` for all matching sites in core, React, and Vue. It includes untracked files. It reports sites without a matching action check, including dynamic calls. Other tests may still cover these sites. The commit hook checks only changed sites.
 
-The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It dispatches generated keys for macOS and Linux in editable and read-only body contexts. Table and form contexts need separate cases. A toolbar state check cannot verify a toolbar click.
+The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It tests both platform shortcut sets in editable and read-only body text. Table and form contexts need separate cases. A toolbar state check cannot verify a toolbar click.
 
 1. Add your scenario to [action-cases.json](./action-cases.json). Specify the runner, generated fixture, expected result, limits, and exact routes.
 2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
