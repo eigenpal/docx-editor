@@ -435,27 +435,40 @@ export function expectedResult(s: Scenario, ids: { alice: number; bob: number })
   return choices[ids.bob < ids.alice && s.bobFirst ? 1 : 0]!;
 }
 
-/** Use one command schedule for the model and both editors. */
+type Apply = (edit: Edit) => void;
+
+/** The model reads its recipient synchronously. */
 export function play(
   s: Scenario,
-  alice: (edit: Edit) => void,
-  bob: (edit: Edit) => void,
+  alice: Apply,
+  bob: Apply,
   deliver: (to: 'alice' | 'bob') => string[]
 ): { ready: boolean; result: Result } {
+  const { to, resume } = playUntilDelivery(s, alice, bob);
+  return resume(to && deliver(to));
+}
+
+/** Keep one command schedule. Let the editor reopen the recipient before either side edits again. */
+export function playUntilDelivery(s: Scenario, alice: Apply, bob: Apply) {
   const d = s.delivery;
-  const result: Result = {};
   if (d) {
     for (const edit of s.alice.slice(0, d.aliceSteps)) alice(edit);
     for (const edit of s.bob.slice(0, d.bobSteps)) bob(edit);
-    result.received = deliver(d.to ?? 'bob');
-    // Stop before the next edit if the paragraph already differs.
-    if (
-      result.received.length !== d.received.length ||
-      result.received.some((text, i) => text !== d.received[i])
-    )
-      return { ready: false, result };
   }
-  for (const action of s.alice.slice(d?.aliceSteps ?? 0)) alice(action);
-  for (const action of s.bob.slice(d?.bobSteps ?? 0)) bob(action);
-  return { ready: true, result };
+  function resume(received: string[] | undefined) {
+    const result: Result = {};
+    if (d) {
+      if (!received) throw new Error('Missing delivery result');
+      result.received = received;
+      if (
+        received.length !== d.received.length ||
+        received.some((text, i) => text !== d.received[i])
+      )
+        return { ready: false, result };
+    }
+    for (const action of s.alice.slice(d?.aliceSteps ?? 0)) alice(action);
+    for (const action of s.bob.slice(d?.bobSteps ?? 0)) bob(action);
+    return { ready: true, result };
+  }
+  return { to: d && (d.to ?? 'bob'), resume };
 }

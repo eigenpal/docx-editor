@@ -1,5 +1,6 @@
 // Shared editor adapter for the two synthetic experiments.
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import * as Y from 'yjs';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { canonicalOoxmlFingerprint, type OoxmlPackage } from '@docx-editor.dev/core/store';
@@ -16,10 +17,11 @@ import {
   nodeText,
   WML,
 } from '@docx-editor.dev/pro/collaboration/__tests__/document-support.ts';
-import { play, type Scenario, type Edit } from './cases.ts';
+import { playUntilDelivery, type Scenario, type Edit } from './cases.ts';
 import { replayHistory, type HistoryCase, type HistoryObservation } from './history.ts';
+import type { ObserveRead } from './readings.ts';
 
-function mount(peer: Peer, author: string) {
+export function mount(peer: Peer, author: string) {
   peer.detach();
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -32,6 +34,8 @@ function mount(peer: Peer, author: string) {
   });
   return {
     editor,
+    author,
+    room: peer.ydoc,
     close() {
       editor.destroy();
       container.remove();
@@ -104,19 +108,79 @@ function boldText(pkg: OoxmlPackage) {
     .join('');
 }
 
-const saved = async (editor: DocxEditorInstance, expected: string[], bold?: string) => {
-  const pkg = loadPackage(new Uint8Array(await editor.save()));
-  assert.deepEqual(collectKind(pkg, 'paragraph').map(nodeText), expected, 'Reopen differs');
-  if (bold !== undefined) {
-    assert.equal(
-      boldText(editor.surface!.session.currentPackage()),
-      bold,
-      'Live bold text differs'
-    );
-    assert.equal(boldText(pkg), bold, 'Saved bold text differs');
+// A comparison checks agreement. Only the independent schedule supplies expectations.
+type Value = string | string[];
+function compare(field: string, a: string, left: Value, b: string, right: Value) {
+  if (isDeepStrictEqual(left, right)) return;
+  const values = JSON.stringify({ [a]: left, [b]: right });
+  throw new Error(field + ' differs between ' + a + ' and ' + b + '. ' + values);
+}
+
+const saved = async (
+  editor: DocxEditorInstance,
+  label: string,
+  reference: string,
+  paragraphs: string[],
+  bold?: string
+) => {
+  let pkg: OoxmlPackage;
+  try {
+    pkg = loadPackage(new Uint8Array(await editor.save()));
+  } catch (error) {
+    throw new Error('Cannot save or reopen at ' + label + '. ' + String(error), { cause: error });
   }
-  return canonicalOoxmlFingerprint(pkg.parts.get(pkg.mainDocumentPart)!);
+  compare('text', reference, paragraphs, label, collectKind(pkg, 'paragraph').map(nodeText));
+  if (bold !== undefined) compare('bold text', reference, bold, label, boldText(pkg));
+  const fingerprint = canonicalOoxmlFingerprint(pkg.parts.get(pkg.mainDocumentPart)!);
+  return { fingerprint, pkg };
 };
+
+type Mounted = ReturnType<typeof mount>;
+
+export async function compareReaders(
+  checkpoint: string,
+  live: Mounted[],
+  fresh: Mounted,
+  observe?: ObserveRead,
+  checkBold = false
+) {
+  const reference = checkpoint + '/' + live[0]!.author;
+  const first = live[0]!.editor;
+  const paragraphs = lines(first);
+  const bold = checkBold ? boldText(first.surface!.session.currentPackage()) : '';
+  let fingerprint: string | undefined;
+  for (const mounted of [...live, fresh]) {
+    const { editor, room } = mounted;
+    const reader = mounted === fresh ? 'fresh' : mounted.author;
+    const label = checkpoint + '/' + reader;
+    if (editor !== first) {
+      compare('live text', reference, paragraphs, label, lines(editor));
+      if (checkBold)
+        compare(
+          'live bold text',
+          reference,
+          bold,
+          label,
+          boldText(editor.surface!.session.currentPackage())
+        );
+    }
+    observe?.({ checkpoint, reader, editor, room, view: 'live' });
+    const reopened = await saved(
+      editor,
+      label + '/DOCX',
+      reference + '/live',
+      paragraphs,
+      checkBold ? bold : undefined
+    );
+    fingerprint ??= reopened.fingerprint;
+    assert(
+      reopened.fingerprint === fingerprint,
+      'DOCX differs between ' + reference + ' and ' + label
+    );
+    observe?.({ checkpoint, reader, editor, room, view: 'DOCX', reopened: reopened.pkg });
+  }
+  return { paragraphs, bold };
+}
 
 function documentBody(paragraphs: readonly string[]) {
   // w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), w:r (CT_R, §17.3.2.25),
@@ -143,7 +207,9 @@ export async function editorJoinBytes(paragraphs: [string, string]) {
     pair.resume();
     const expected = [paragraphs.join('')];
     for (const { editor } of [alice, bob]) assert.deepEqual(lines(editor), expected);
-    assert.equal(await saved(alice.editor, expected), await saved(bob.editor, expected));
+    const left = await saved(alice.editor, 'join/Alice/DOCX', 'join/plan', expected);
+    const right = await saved(bob.editor, 'join/Bob/DOCX', 'join/plan', expected);
+    assert.equal(left.fingerprint, right.fingerprint);
     return update.byteLength;
   } finally {
     alice.close();
@@ -200,7 +266,11 @@ export async function checkSplitAlignment(ids: { alice: number; bob: number }) {
   }
 }
 
-export async function editorReplay(scenario: Scenario, ids: { alice: number; bob: number }) {
+export async function editorReplay(
+  scenario: Scenario,
+  ids: { alice: number; bob: number },
+  observe?: ObserveRead
+) {
   const xml = documentBody(scenario.seed);
   const harness = createPeerHarness('paragraph-breaks', { offlineEditing: true }, ids);
   const pair = await harness.pair(zipDocument(xml));
@@ -210,24 +280,19 @@ export async function editorReplay(scenario: Scenario, ids: { alice: number; bob
     pair.alice.room.session.flushPendingJournals();
     pair.bob.room.session.flushPendingJournals();
   };
-  const checkpoint = async (label: string) => {
+  const checkpoint = async (label: string, recipient?: 'alice' | 'bob') => {
     flush();
-    const expected = lines(a.editor);
-    const fresh = mount(await harness.joinDetached(pair.alice, label), label);
+    const live = recipient ? [recipient === 'alice' ? a : b] : [a, b];
+    const fresh = mount(await harness.joinDetached(pair[recipient ?? 'alice'], label), label);
     try {
-      assert.deepEqual(lines(b.editor), expected, label + ' live readers differ');
-      assert.deepEqual(lines(fresh.editor), expected, label + ' fresh reader differs');
-      const fingerprint = await saved(a.editor, expected);
-      assert.equal(await saved(b.editor, expected), fingerprint, label + ' Bob DOCX differs');
-      assert.equal(await saved(fresh.editor, expected), fingerprint, label + ' fresh DOCX differs');
-      return expected;
+      return (await compareReaders(label, live, fresh, observe)).paragraphs;
     } finally {
       fresh.close();
     }
   };
   try {
     pair.pause();
-    const { ready, result } = play(
+    const { to, resume } = playUntilDelivery(
       scenario,
       (edit) => {
         apply(a.editor, edit);
@@ -236,14 +301,13 @@ export async function editorReplay(scenario: Scenario, ids: { alice: number; bob
       (edit) => {
         apply(b.editor, edit);
         flush();
-      },
-      (to) => {
-        const from = to === 'alice' ? 'bob' : 'alice';
-        Y.applyUpdate(pair[to].ydoc, Y.encodeStateAsUpdate(pair[from].ydoc), 'relay');
-        flush();
-        return lines(to === 'alice' ? a.editor : b.editor);
       }
     );
+    if (to) {
+      const from = to === 'alice' ? 'bob' : 'alice';
+      Y.applyUpdate(pair[to].ydoc, Y.encodeStateAsUpdate(pair[from].ydoc), 'relay');
+    }
+    const { ready, result } = resume(to && (await checkpoint('received', to)));
     if (!ready) return result;
     pair.resume();
     const joined = await checkpoint('joined');
@@ -259,7 +323,11 @@ export async function editorReplay(scenario: Scenario, ids: { alice: number; bob
   }
 }
 
-export async function checkEditorHistory(scenario: HistoryCase, observation?: HistoryObservation) {
+export async function checkEditorHistory(
+  scenario: HistoryCase,
+  observation?: HistoryObservation,
+  observe?: ObserveRead
+) {
   const { alice, bob, carol } = scenario;
   const harness = createPeerHarness(
     'paragraph-history',
@@ -324,22 +392,11 @@ export async function checkEditorHistory(scenario: HistoryCase, observation?: Hi
         Y.applyUpdate(to.peer.ydoc, Y.encodeStateAsUpdate(from.peer.ydoc), 'relay');
         to.peer.room.session.flushPendingJournals();
       },
-      async (readers) => {
+      async (readers, checkpoint) => {
         const first = readers[0]!;
         const fresh = mount(await harness.joinDetached(first.peer, 'fresh'), 'Fresh');
         try {
-          const paragraphs = lines(first.editor);
-          const bold = boldText(first.editor.surface!.session.currentPackage());
-          const fingerprint = await saved(first.editor, paragraphs, bold);
-          for (const reader of [...readers.slice(1), fresh]) {
-            assert.deepEqual(lines(reader.editor), paragraphs, 'Readers differ');
-            assert.equal(
-              await saved(reader.editor, paragraphs, bold),
-              fingerprint,
-              'Saved content differs'
-            );
-          }
-          return { paragraphs, bold };
+          return await compareReaders(checkpoint, readers, fresh, observe, true);
         } finally {
           fresh.close();
         }
