@@ -6,8 +6,8 @@ import { spyOn } from 'bun:test';
 import { recordCaller } from './action-evidence.ts';
 import type { EditorSnapshot } from '../../packages/core/src/contracts/editor.ts';
 
-// JavaScriptCore runs a strict `return f()` as a proper tail call and drops
-// the caller frame. Then a helper's own line never appears in a stack.
+// A strict `return f()` can remove the caller's stack frame.
+// The stack then omits the helper's source line.
 function tailFrame() {
   return new Error().stack ?? '';
 }
