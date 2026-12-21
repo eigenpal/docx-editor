@@ -229,7 +229,7 @@ function inspect(
 ) {
   const roots = ['packages/core/src', 'packages/react/src', 'packages/vue/src'];
   // The hook reads only changed and untracked files. A separate inventory
-  // command includes existing consumers without spawning Git for each file.
+  // command includes existing consumers without starting a process for each file.
   const paths = new Set([
     ...(base
       ? git('diff', '--no-renames', '--name-only', '-z', base, '--', ...roots).split('\0')

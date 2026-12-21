@@ -143,7 +143,7 @@ function selectionListener(ref) {
 const reviewSelectionRead = {
   create(context) {
     function stableCallback(fn) {
-      // React often gives a selector a stable identity before subscribing it.
+      // A selector can use `useCallback` to keep its identity across renders.
       const wrapper = fn.parent;
       return (
         wrapper.type === 'CallExpression' &&

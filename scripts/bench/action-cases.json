@@ -44,7 +44,7 @@
     },
     "goto": {
       "runner": "reads",
-      "fixture": "Three visible bookmarks and one hidden bookmark in React and Vue",
+      "fixture": "Three visible bookmarks and one hidden bookmark in each adapter",
       "expected": "Open Go To and show the visible names in natural order.",
       "limits": "Read once on opening and once on a selection move. Skip reads while closed.",
       "routes": ["command:openGoTo", "key:edit:Ctrl+g:onRequestGoTo"],
