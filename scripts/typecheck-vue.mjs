@@ -1,7 +1,7 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Type-check the Vue single-file components (`.vue`) with vue-tsc.
 //
-//   node scripts/typecheck-vue.mjs [--all] [--base REF] [--project vue|nuxt] [--build-nuxt]
+//   bun scripts/typecheck-vue.mjs [--all] [--base REF] [--project vue|nuxt] [--build-nuxt]
 //
 // `bun run typecheck` uses `bun check`, which reads only TypeScript files and skips `.vue`
 // files. This script checks the two projects that contain them:

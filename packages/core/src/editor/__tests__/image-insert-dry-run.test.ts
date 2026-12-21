@@ -166,6 +166,53 @@ describe('the dry run is cached', () => {
     }
   });
 
+  test('a picture between two partial bookmarks keeps both after history and reopen', async () => {
+    // w:bookmarkStart (CT_Bookmark, §17.13.6.2) and w:bookmarkEnd
+    // (CT_MarkupRange, §17.13.6.1) enclose each word.
+    const paragraphs = Array.from(
+      { length: 40 },
+      (_, i) =>
+        '<w:p><w:bookmarkStart w:id="' +
+        i +
+        '" w:name="Item' +
+        i +
+        '"/><w:r><w:t>Wind</w:t></w:r><w:bookmarkEnd w:id="' +
+        i +
+        '"/></w:p>'
+    ).join('');
+    const editor = open(docx([], { paragraphs }));
+    const surface = editor.surface!;
+    const names = (instance: DocxEditorInstance) =>
+      listBookmarks(instance.surface!.session.part()).map((record) => record.name);
+    try {
+      const session = surface.session,
+        ids = session.paragraphIds();
+      const before = serializeOoxmlPart(session.part());
+      const head = { paragraphId: ids[1]!, offset: 1 },
+        anchor = { paragraphId: ids[40]!, offset: 3 };
+      surface.setSelection({ head, anchor });
+      expect(editor.canExecuteImageCommand(insert)).toEqual({ ok: true });
+      expect(serializeOoxmlPart(session.part())).toBe(before);
+      expect(await editor.executeImageCommand(insert)).toEqual({ ok: true, changed: true });
+      const retained = ['Item0', 'Item39'];
+      expect(names(editor)).toEqual(retained);
+      expect(session.bodyText()).toBe('Before  after\nW\ufffcd');
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      expect(serializeOoxmlPart(session.part())).toBe(before);
+      expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+      expect(names(editor)).toEqual(retained);
+      const reopened = open(new Uint8Array(await editor.save()));
+      try {
+        expect(names(reopened)).toEqual(retained);
+        expect(reopened.surface!.session.bodyText()).toBe(session.bodyText());
+      } finally {
+        reopened.destroy();
+      }
+    } finally {
+      editor.destroy();
+    }
+  });
+
   test('repeated state reads on an unchanged document run one dry run', () => {
     const editor = open(docx([]));
     try {
@@ -269,6 +316,7 @@ describe('the dry run and the write use the same field-result mode', () => {
         caretAt(editor, 10);
         const can = editor.canExecuteImageCommand(insert);
         expect(can).toMatchObject({ ok: false, reason: INSERT_FIELD_RESULT_REASON });
+        if (can.ok) throw new Error('expected a field refusal');
         expect(await editor.executeImageCommand(insert)).toEqual(can);
       } finally {
         editor.destroy();

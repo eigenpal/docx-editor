@@ -47,6 +47,7 @@ import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.
 import {
   projectVisibleParagraphText,
   type ProjectedParagraphText,
+  type ProjectedTextOccurrences,
 } from '../store/store/text-projection.ts';
 import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
@@ -213,26 +214,29 @@ function noteStories(
   return stories;
 }
 
+/**
+ * The stories after the body, in navigation order, before text-box expansion: each painted
+ * w:hdr and w:ftr (CT_HdrFtr, ECMA-376 Part 1 §17.10.4, §17.10.3), then each referenced
+ * w:footnote and w:endnote (CT_FtnEdn, §17.11.10, §17.11.2). Each is block-level content in
+ * its own part, so an edit of the main document part leaves its paragraphs unchanged. @internal
+ */
+export function secondarySearchStories(sources: DocumentSearchSources): SearchStory[] {
+  const seen = new Set<OoxmlPart>();
+  const stories = furnitureStories(sources.headerFooterBySection, seen);
+  for (const story of noteStories(
+    sources.footnotes,
+    'footnote',
+    sources.referencedNoteIds.footnote
+  ))
+    stories.push(story);
+  for (const story of noteStories(sources.endnotes, 'endnote', sources.referencedNoteIds.endnote))
+    stories.push(story);
+  return stories;
+}
+
 function searchStories(part: OoxmlPart, sources?: DocumentSearchSources): SearchStory[] {
   const stories = bodyStories(part);
-  if (sources) {
-    const seen = new Set<OoxmlPart>();
-    for (const story of furnitureStories(sources.headerFooterBySection, seen)) stories.push(story);
-    for (const story of noteStories(
-      sources.footnotes,
-      'footnote',
-      sources.referencedNoteIds.footnote
-    )) {
-      stories.push(story);
-    }
-    for (const story of noteStories(
-      sources.endnotes,
-      'endnote',
-      sources.referencedNoteIds.endnote
-    )) {
-      stories.push(story);
-    }
-  }
+  if (sources) for (const story of secondarySearchStories(sources)) stories.push(story);
   return expandSelectableTextboxStories(stories);
 }
 
@@ -379,16 +383,9 @@ export function collectTextMatchesForQueries(
   part: OoxmlPart,
   queries: readonly string[],
   options: DocumentSearchOptions = {},
-  sources?: DocumentSearchSources
+  sources?: DocumentSearchSources,
+  capture?: (paragraph: OoxmlParagraphNode, index: number) => void
 ): DocumentSearchResult[] {
-  const limit =
-    options.limit !== undefined && Number.isInteger(options.limit) && options.limit > 0
-      ? Math.min(options.limit, SEARCH_MATCH_LIMIT)
-      : SEARCH_MATCH_LIMIT;
-  const scan = {
-    ...(options.matchCase === undefined ? {} : { matchCase: options.matchCase }),
-    ...(options.wholeWord === undefined ? {} : { wholeWord: options.wholeWord }),
-  };
   const bounded_ = queries.slice(0, SEARCH_QUERY_COUNT_MAX);
   const results = bounded_.map(() => ({ matches: [] as DocumentSearchMatch[], truncated: false }));
   // Queries still scanning. An empty or over-long query finds nothing.
@@ -398,72 +395,184 @@ export function collectTextMatchesForQueries(
 
   const searchableSources = options.stories === 'body' ? undefined : sources;
   beginStoryParagraphSearch();
-  for (const story of searchStories(part, searchableSources)) {
+  const stories = searchStories(part, searchableSources);
+  return scanStories(stories, bounded_, open, results, options, capture);
+}
+
+/**
+ * One query over the stories after the body, with its own full match budget. A body
+ * answer that is not truncated followed by this answer, cut to the budget, is the answer
+ * of one walk over all stories. Text boxes of each story follow it, as in that walk. @internal
+ */
+export function collectSecondaryTextMatches(
+  stories: readonly SearchStory[],
+  query: string,
+  options: DocumentSearchOptions
+): DocumentSearchResult {
+  const result = { matches: [] as DocumentSearchMatch[], truncated: false };
+  if (!isSearchableQuery(query) || stories.length === 0) return result;
+  return scanStories(expandSelectableTextboxStories(stories), [query], [0], [result], options)[0]!;
+}
+
+function scanStories(
+  stories: readonly SearchStory[],
+  queries: readonly string[],
+  initiallyOpen: readonly number[],
+  results: { matches: DocumentSearchMatch[]; truncated: boolean }[],
+  options: DocumentSearchOptions,
+  capture?: (paragraph: OoxmlParagraphNode, index: number) => void
+): DocumentSearchResult[] {
+  const limit = searchLimit(options);
+  const scan = searchScanOptions(options);
+  let open = initiallyOpen;
+  for (const story of stories) {
     let paragraphIndex = 0;
     for (const paragraph of searchStoryParagraphs(story.root)) {
       if (paragraph.kind !== 'paragraph') continue;
       const index = paragraphIndex;
       paragraphIndex += 1;
-      const projected = searchableTextOf(paragraph);
-      if (projected.text.length === 0) continue;
-      // Run starts are derived once per paragraph that has a hit, not per occurrence.
-      let starts: RunStart[] | null = null;
-      let closed = false;
-      for (const queryIndex of open) {
-        const result = results[queryIndex]!;
-        // One budget per query, not per paragraph or story.
-        const remaining = limit - result.matches.length;
-        // Once full, scan for one more occurrence to tell an exact total from truncation.
-        const found = projected.findOccurrences(
-          bounded_[queryIndex]!,
-          Math.max(remaining, 1),
-          scan
-        );
-        if (remaining === 0 && found.matches.length > 0) {
-          result.truncated = true;
-          closed = true;
-          continue;
-        }
-        for (const occurrence of found.matches) {
-          const projectedEnd = occurrence.start + occurrence.length;
-          starts ??= runStarts(paragraph);
-          // Simple-field expansions retain their visible result-run boundaries. Complex-field
-          // results remain one editable atom, so their address names the field's begin run.
-          const resultRun = projected.resultRunAddressAt(occurrence.start);
-          const address = resultRun
-            ? (resultRunAddressAt(starts, resultRun.runId, resultRun.offset) ??
-              runAddressAt(starts, occurrence.rawStart))
-            : runAddressAt(starts, occurrence.rawStart);
-          result.matches.push({
-            blockId: paragraph.id,
-            start: occurrence.rawStart,
-            length: occurrence.rawEnd - occurrence.rawStart,
-            paragraphIndex: index,
-            runIndex: address.index,
-            runOffset: address.offset,
-            ...(story.scope ? { scope: story.scope } : {}),
-            text: bounded(projected.displaySlice(occurrence.start, projectedEnd), SEARCH_QUERY_MAX),
-            contextBefore: bounded(
-              projected.displaySlice(
-                Math.max(0, occurrence.start - CONTEXT_RADIUS),
-                occurrence.start
-              ),
-              CONTEXT_RADIUS
-            ),
-            contextAfter: bounded(
-              projected.displaySlice(projectedEnd, projectedEnd + CONTEXT_RADIUS),
-              CONTEXT_RADIUS
-            ),
-          });
-        }
-        if (found.truncated) {
-          result.truncated = true;
-          closed = true;
-        }
-      }
+      if (capture && stories.length === 1 && !story.scope) capture(paragraph, index);
+      const closed = scanSearchParagraph(
+        paragraph,
+        index,
+        story.scope,
+        queries,
+        open,
+        results,
+        scan,
+        limit
+      );
       if (closed) open = open.filter((queryIndex) => !results[queryIndex]!.truncated);
       if (open.length === 0) return results;
     }
   }
   return results;
+}
+
+// Keep paragraph projection bounds private, even if a caller passes an
+// object with extra keys. Both scans must depend on exactly the same flags.
+export function searchScanOptions(options: DocumentSearchOptions) {
+  return {
+    ...(options.matchCase === undefined ? {} : { matchCase: options.matchCase }),
+    ...(options.wholeWord === undefined ? {} : { wholeWord: options.wholeWord }),
+  };
+}
+
+export function searchLimit(options: DocumentSearchOptions): number {
+  return options.limit !== undefined && Number.isInteger(options.limit) && options.limit > 0
+    ? Math.min(options.limit, SEARCH_MATCH_LIMIT)
+    : SEARCH_MATCH_LIMIT;
+}
+
+// Whether one paragraph holds more than `count` occurrences under the same
+// projection and flags as a search. A read only: it builds no match.
+export function paragraphHasMoreMatches(
+  paragraph: OoxmlParagraphNode,
+  query: string,
+  count: number,
+  scan: ReturnType<typeof searchScanOptions>
+): boolean {
+  return searchableTextOf(paragraph).findOccurrences(query, count + 1, scan).matches.length > count;
+}
+
+/**
+ * The occurrences of `query` in one paragraph, read up to `max`, under the same projection
+ * and flags as a search. A read only: it builds no match. Give the answer to
+ * {@link scanSearchParagraph} as `known`, so that the scan does not read the paragraph again.
+ */
+export function paragraphOccurrences(
+  paragraph: OoxmlParagraphNode,
+  query: string,
+  max: number,
+  scan: ReturnType<typeof searchScanOptions>
+): ProjectedTextOccurrences {
+  return searchableTextOf(paragraph).findOccurrences(query, max, scan);
+}
+
+/**
+ * The answer of `findOccurrences(query, limit)` derived from an earlier read of the same
+ * paragraph, query and flags, or undefined when that read cannot prove it.
+ */
+function knownOccurrences(
+  known: ProjectedTextOccurrences,
+  limit: number
+): ProjectedTextOccurrences | undefined {
+  const { matches } = known;
+  // Fewer matches than the limit prove the total only when the read saw the paragraph end.
+  if (matches.length < limit) return known.truncated ? undefined : known;
+  return {
+    matches: matches.length === limit ? matches : matches.slice(0, limit),
+    truncated: matches.length > limit || known.truncated,
+  };
+}
+
+// Navigation and incremental refill must use identical projection, run
+// addresses, context windows and match budgets. Return true when at least
+// one query is known to have another match past its limit.
+export function scanSearchParagraph(
+  paragraph: OoxmlParagraphNode,
+  index: number,
+  scope: ViewScope | undefined,
+  queries: readonly string[],
+  open: readonly number[],
+  results: { matches: DocumentSearchMatch[]; truncated: boolean }[],
+  scan: ReturnType<typeof searchScanOptions>,
+  limit: number,
+  // An earlier `paragraphOccurrences` read of this paragraph for the single query in `open`.
+  known?: ProjectedTextOccurrences
+): boolean {
+  const projected = searchableTextOf(paragraph);
+  if (projected.text.length === 0) return false;
+  // Run starts are derived once per paragraph that has a hit, not per occurrence.
+  let starts: RunStart[] | null = null;
+  let closed = false;
+  for (const queryIndex of open) {
+    const result = results[queryIndex]!;
+    // One budget per query, not per paragraph or story.
+    const remaining = limit - result.matches.length;
+    // Once full, scan for one more occurrence to tell an exact total from truncation.
+    const budget = Math.max(remaining, 1);
+    const found =
+      (known && open.length === 1 && knownOccurrences(known, budget)) ||
+      projected.findOccurrences(queries[queryIndex]!, budget, scan);
+    if (remaining === 0 && found.matches.length > 0) {
+      result.truncated = true;
+      closed = true;
+      continue;
+    }
+    for (const occurrence of found.matches) {
+      const projectedEnd = occurrence.start + occurrence.length;
+      starts ??= runStarts(paragraph);
+      // Simple-field expansions retain their visible result-run boundaries. Complex-field
+      // results remain one editable atom, so their address names the field's begin run.
+      const resultRun = projected.resultRunAddressAt(occurrence.start);
+      const address = resultRun
+        ? (resultRunAddressAt(starts, resultRun.runId, resultRun.offset) ??
+          runAddressAt(starts, occurrence.rawStart))
+        : runAddressAt(starts, occurrence.rawStart);
+      result.matches.push({
+        blockId: paragraph.id,
+        start: occurrence.rawStart,
+        length: occurrence.rawEnd - occurrence.rawStart,
+        paragraphIndex: index,
+        runIndex: address.index,
+        runOffset: address.offset,
+        ...(scope ? { scope: scope } : {}),
+        text: bounded(projected.displaySlice(occurrence.start, projectedEnd), SEARCH_QUERY_MAX),
+        contextBefore: bounded(
+          projected.displaySlice(Math.max(0, occurrence.start - CONTEXT_RADIUS), occurrence.start),
+          CONTEXT_RADIUS
+        ),
+        contextAfter: bounded(
+          projected.displaySlice(projectedEnd, projectedEnd + CONTEXT_RADIUS),
+          CONTEXT_RADIUS
+        ),
+      });
+    }
+    if (found.truncated) {
+      result.truncated = true;
+      closed = true;
+    }
+  }
+  return closed;
 }

@@ -96,10 +96,10 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "build": "tsup && node ../../scripts/inject-package-doc.mjs --package @docx-editor.dev/i18n",
+    "build": "tsup && bun ../../scripts/inject-package-doc.mjs --package @docx-editor.dev/i18n",
     "typecheck": "bun check",
-    "api:extract": "node ../../scripts/api-extractor.mjs --package @docx-editor.dev/i18n --local",
-    "api:check": "node ../../scripts/api-extractor.mjs --package @docx-editor.dev/i18n"
+    "api:extract": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/i18n --local",
+    "api:check": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/i18n"
   },
   "devDependencies": {
     "tsup": "^9.0.0",

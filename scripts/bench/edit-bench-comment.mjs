@@ -12,7 +12,7 @@
 // deterministic gates live elsewhere: edit-bench-gates.test.ts pins the engine
 // work counters, and the browser spec's own structural gates fail its head runs.
 //
-// Usage: node scripts/bench/edit-bench-comment.mjs --head head-1.json [--head head-2.json]
+// Usage: bun scripts/bench/edit-bench-comment.mjs --head head-1.json [--head head-2.json]
 //          [--base base-1.json ...] [--head-ux browser-1.json ...] [--base-ux ...]
 //          --out comment.md
 
@@ -260,7 +260,9 @@ function renderUxSection(headUx, baseUx) {
     const headNames = new Set(headUx.scenarios.map((scenario) => scenario.name));
     for (const scenario of baseUx.scenarios) {
       if (headNames.has(scenario.name)) continue;
-      lines.push(`| ${scenario.name} | ${formatMs(frameOf(scenario).medianMs)} | — | n/a | — | — |`);
+      lines.push(
+        `| ${scenario.name} | ${formatMs(frameOf(scenario).medianMs)} | — | n/a | — | — |`
+      );
     }
     lines.push('');
   } else {

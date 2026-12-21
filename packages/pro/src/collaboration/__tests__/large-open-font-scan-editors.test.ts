@@ -10,6 +10,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { documentOrder } from '../../../../core/src/layout/document-order.ts';
 import { bodyBlocksOf } from '../../../../core/src/editor/resolver-glyph-font-families.ts';
 import {
   nextPrefixLimit,
@@ -75,14 +76,14 @@ async function until(check: () => boolean, timeoutMs = 60_000): Promise<void> {
 }
 
 /** Pause the opening at a known block so concurrent edits do not depend on host timing. */
-function holdFontScan() {
+function holdFontScan(face = 'Held Face') {
   const started = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
   return {
     started: started.promise,
     release: resume.resolve,
     hold: async (families: readonly string[]) => {
-      if (families.includes('Held Face')) {
+      if (families.includes(face)) {
         started.resolve();
         await resume.promise;
       }
@@ -284,4 +285,47 @@ test('deleting the cut of a waiting slice and a late face block converges and su
   } finally {
     scan.release();
   }
+}, 60_000);
+
+// A later w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) becomes editable before the
+// opening asks for the face beyond it. The two waits fix the order of the edits.
+test('a peer edits the paragraph on the new caret page before the next font arrives', async () => {
+  const first = holdFontScan();
+  const next = holdFontScan('Late Face');
+  const { alice, bob, converged } = await openPair(BODY, {
+    bobFirst: true,
+    hold: async (families) => {
+      await first.hold(families);
+      await next.hold(families);
+    },
+  });
+  const index = 145;
+  try {
+    await first.started;
+    const surface = alice.surface!;
+    const id = surface.session.paragraphIds()[index]!;
+    expect(documentOrder(surface.layout())).not.toContain(id);
+    select(alice, index, 0);
+    expect(alice.exec({ type: 'insertText', text: 'Alice ' }).ok).toBe(true);
+    first.release();
+    await next.started;
+    expect(progressiveOpenPending(surface)).toBe(true);
+    const order = documentOrder(surface.layout());
+    expect(order.at(-1)).toBe(id);
+    select(bob, index, 6);
+    expect(bob.exec({ type: 'insertText', text: 'Bob ' }).ok).toBe(true);
+    expect(progressiveOpenPending(surface)).toBe(true);
+    converged();
+    expect(bodyText(alice)).toContain('Alice Bob Paragraph');
+    expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+    converged();
+    expect(bob.exec({ type: 'redo' }).ok).toBe(true);
+    converged();
+  } finally {
+    first.release();
+    next.release();
+  }
+  await until(() => opened(alice) && opened(bob));
+  converged();
+  expect(bodyText(bob)).toContain('Alice Bob Paragraph');
 }, 60_000);
