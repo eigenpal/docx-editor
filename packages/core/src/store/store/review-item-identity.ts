@@ -1,6 +1,10 @@
 // A re-derived review queue hands back the previous object for every card that did not change.
 
-import { revisionSiteNodeIdsOf, type ReviewRevisionItem } from './review-items.ts';
+import {
+  sameReplacementEdges,
+  revisionSiteNodeIdsOf,
+  type ReviewRevisionItem,
+} from './review-items.ts';
 import { setLatestPerPart } from './latest-per-part.ts';
 
 /**
@@ -56,6 +60,7 @@ export function sameCard(previous: ReviewRevisionItem, next: ReviewRevisionItem)
   budget.left = COMPARISON_BUDGET;
   return (
     samePlainData(previous, next, budget) &&
+    sameReplacementEdges(previous, next) &&
     samePlainData(revisionSiteNodeIdsOf(previous), revisionSiteNodeIdsOf(next), budget)
   );
 }

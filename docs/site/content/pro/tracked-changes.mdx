@@ -297,7 +297,7 @@ for (const entry of editor.getReviewItems()) {
 }
 ```
 
-Two revisions pair when they are adjacent in the queue, in either order, share author, nesting level, and `readOnly`, and touch at the same paragraph offset. Accept, reject, activation, replies, and `getReviewItemRects` act on both halves. A reply anchors its comment over the inserted text. The pair key stays stable while both halves are pending.
+Two revisions pair when they are adjacent in the queue, in either order, share author, nesting level, and `readOnly`, and touch at the same paragraph offset. When a change includes a table, both halves must also share the same container and field segment. Accept, reject, activation, replies, and `getReviewItemRects` act on both halves. A reply anchors its comment over the inserted text. The pair key stays stable while both halves are pending.
 
 The packaged `DocxEditorReview` rail reads with `pairReplacements: false`, so the pane lists the halves as separate cards.
 

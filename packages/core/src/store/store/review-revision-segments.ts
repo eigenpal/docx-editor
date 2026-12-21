@@ -7,7 +7,7 @@
 
 import { directFormattingReader } from './review-direct-formatting.ts';
 import { parentNodeOf } from '../package/ooxml-edit.ts';
-import { FIELD, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
+import { CONTROL, FIELD, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import {
   WML_NAMESPACE_URI,
   type OoxmlElement,
@@ -156,6 +156,9 @@ export function revisionSegments(
   ) => string;
   /** The segment of a paragraph mark site: its container, or the end of a block control. */
   readonly markSegmentOf: (nodeId: string, parent?: OoxmlElement | null) => string;
+  readonly mayContainControl: (nodeId: string) => boolean;
+  /** Unlike its position in w:pPr (CT_PPr, §17.3.1.26), the mark follows the final field character. */
+  readonly markPairSegment: (nodeId: string, container: string) => string;
   /** The container alone, for joins across paragraph marks. */
   readonly containerOf: (nodeId: string) => string;
   /** Does an unchanged field character separate the site from this paragraph edge? */
@@ -195,6 +198,15 @@ export function revisionSegments(
     paragraphAt(parentOf(id, parent));
   return {
     containerOf,
+    mayContainControl: (id) => {
+      const paragraph = paragraphOf(id);
+      return !paragraph || (paragraphContentFlags(paragraph) & CONTROL) !== 0;
+    },
+    markPairSegment: (id, container) => {
+      const paragraph = paragraphOf(id);
+      const edge = paragraph && fieldPositions(paragraph)?.get(paragraph.id);
+      return container + '\u0000' + (edge ?? '');
+    },
     fieldBetween: (id, edge, mark) => {
       const paragraph = paragraphOf(id);
       if (!paragraph) return false;

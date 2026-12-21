@@ -6,9 +6,15 @@ import { reviewCardText, textUnder } from './review-text.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import { collectRevisionSites } from './tree-op-revisions.ts';
 import { isInertMarker } from './revision-marker-content.ts';
-import { joinedMembersOf, joinedText, registerJoinedMembers } from './review-table-boundaries.ts';
+import {
+  joinedMembersOf,
+  joinedText,
+  registerJoinedMembers,
+  isCommentReferenceRun,
+} from './review-table-boundaries.ts';
 import {
   carryReviewEndpoints,
+  copyReplacementSegment,
   holdsStructuralChange,
   indexReviewEndpoints,
   registerRevisionSiteNodeIds,
@@ -76,14 +82,6 @@ function plainSpan(a: OoxmlElement, b: OoxmlElement, part: OoxmlPart): boolean {
   return insertion(a) && insertion(b);
 }
 
-// The w:r that holds a comment's w:commentReference (CT_Markup, §17.13.4.5), beside its range.
-const referenceRun = (node: OoxmlNode) =>
-  node.kind === 'run' &&
-  node.children.some((child) => child.kind === 'commentReference') &&
-  node.children.every(
-    (child) => child.kind === 'runProperties' || child.kind === 'commentReference'
-  );
-
 /** The one w:r an edit replaced in place, also under a new id; every other child the same. */
 function changedRun(a: OoxmlElement, b: OoxmlElement): [OoxmlElement, OoxmlElement] | null {
   if (a.children.length !== b.children.length) return null;
@@ -112,7 +110,7 @@ function changedText(span: [OoxmlElement, OoxmlElement], part: OoxmlPart) {
       (child) =>
         child.kind === 'revisionDelete' ||
         inertRun(child) ||
-        referenceRun(child) ||
+        isCommentReferenceRun(child) ||
         isInertMarker(child)
     )
   )
@@ -285,7 +283,7 @@ export function repositionTextReviews(
       if (!start || !end) return null;
       if (start !== range.start || end !== range.end) {
         ranges ??= item.ranges.slice();
-        ranges[j] = { ...range, start, end };
+        ranges[j] = copyReplacementSegment(range, { ...range, start, end });
       }
     }
     if (!ranges) return item;

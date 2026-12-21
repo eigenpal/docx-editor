@@ -21,6 +21,15 @@ import { groupCellColumns } from './review-cell-column-groups.ts';
 import { keepsSubtreeMemo } from '../package/subtree-memo-policy.ts';
 import { ancestorIdsOf } from './node-ancestors.ts';
 
+// Only the row grouping knows whether the card covers the row contents.
+// A nested w:tr (CT_Row, §17.4.78) can have just a row-end w:ins or w:del
+// (CT_TrackChange, §§17.13.5.17, 17.13.5.12). An empty preview can mean
+// either that marker or a complete row with an empty w:tc (CT_Tc, §17.4.65).
+const completeRows = new WeakSet<ReviewRevisionItem>();
+export function coversCompleteRows(item: ReviewRevisionItem): boolean {
+  return completeRows.has(item);
+}
+
 type Direction = 'ins' | 'del';
 interface RowGroup {
   markerIds: Set<string>;
@@ -381,6 +390,7 @@ function groupRowRevisions(
       },
       ordered.flatMap(revisionSiteNodeIdsOf)
     );
+    if (!group.rowEndOnly) completeRows.add(grouped);
     replacements.set(primary, grouped);
     for (const item of entries) if (item !== primary) consumed.add(item);
   }

@@ -39,10 +39,9 @@ import { ancestorIdsOf } from './node-ancestors.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import { tableChildren } from './revision-table-children.ts';
 import { retainsNestedTable } from './revision-table-preserve-nested.ts';
-import { rowLevelChildren } from './review-table-groups.ts';
+import { coversCompleteRows, rowLevelChildren } from './review-table-groups.ts';
 import { breakInTableOrder } from './review-paragraph-breaks.ts';
 import { sameCard } from './review-item-identity.ts';
-import { textUnder } from './review-text.ts';
 
 type Direction = 'ins' | 'del';
 
@@ -72,6 +71,15 @@ function paragraphMarkMarker(paragraph: OoxmlNode): OoxmlNode | undefined {
   return trackedMarker(properties.children.find((child) => isW(child, 'rPr')));
 }
 
+// A w:r (CT_R, §17.3.2.25) that holds only w:commentReference marks
+// (CT_Markup, §17.13.4.5) anchors comments without separating the edit.
+export const isCommentReferenceRun = (node: OoxmlNode) =>
+  node.kind === 'run' &&
+  node.children.some((child) => child.kind === 'commentReference') &&
+  node.children.every(
+    (child) => child.kind === 'runProperties' || child.kind === 'commentReference'
+  );
+
 /**
  * The tracked change a paragraph starts with, which can join a table before it: its first
  * content after w:pPr and range markers when that is a w:ins or w:del (CT_RunTrackChange,
@@ -83,7 +91,13 @@ function paragraphMarkMarker(paragraph: OoxmlNode): OoxmlNode | undefined {
 export function leadingRevision(paragraph: OoxmlNode): OoxmlNode | undefined {
   if (paragraph.kind === 'textValue') return undefined;
   for (const child of paragraph.children) {
-    if (child.kind === 'textValue' || isW(child, 'pPr') || isInertMarker(child)) continue;
+    if (
+      child.kind === 'textValue' ||
+      isW(child, 'pPr') ||
+      isInertMarker(child) ||
+      isCommentReferenceRun(child)
+    )
+      continue;
     return isW(child, 'ins') || isW(child, 'del') ? child : undefined;
   }
   return paragraphMarkMarker(paragraph);
@@ -112,7 +126,7 @@ function wholeTableChange(table: OoxmlNode): TableChange | undefined {
 // outside text. A control on a cell, block, or run (CT_SdtCell, CT_SdtBlock,
 // CT_SdtRun, §§17.5.2.32, 17.5.2.29, 17.5.2.31) can also prevent removal through
 // w:lock (CT_Lock, §17.5.2.23) or w:dataBinding (CT_DataBinding, §17.5.2.6).
-function separatesDecision(node: OoxmlNode): boolean {
+export function separatesDecision(node: OoxmlNode): boolean {
   for (const { node: control } of contentControlsIn(node)) {
     const properties = controlAccessProperties(control);
     if (
@@ -258,26 +272,6 @@ export function mergeTableBoundaryEdits(
       else startsAt.set(range.start.paragraphId, [index]);
     }
   });
-  /**
-   * Whether the decision's preview is its rows' text: each paragraph of the rows on one line,
-   * as a tracked row's card shows it (`review-table-groups.ts`), so a nested table's
-   * paragraphs belong to that table's own rows. A row-end marker alone (w:trPr/w:ins,
-   * §17.13.5.17) makes a card that shows none of the row's text; joined with other text, its
-   * rejection would remove text the card never showed.
-   */
-  const showsEveryParagraph = (item: ReviewRevisionItem, table: OoxmlNode): boolean => {
-    const lines: string[] = [];
-    const walk = (node: OoxmlNode, depth: number): void => {
-      if (node.kind === 'textValue' || depth > 64 || node.kind === 'table') return;
-      if (node.kind === 'paragraph') {
-        lines.push(textUnder(node));
-        return;
-      }
-      for (const child of node.children) walk(child, depth + 1);
-    };
-    if (table.kind !== 'textValue') for (const child of table.children) walk(child, 1);
-    return lines.join('\n') === item.text;
-  };
   interface WholeTable {
     readonly id: string;
     readonly item: number;
@@ -311,7 +305,7 @@ export function mergeTableBoundaryEdits(
         (id) => ownerOfSite.get(id) === owner && siteContainerOf(id) === container
       ) &&
       revisionSiteNodeIdsOf(item).every((id) => isInside(part, id, table.id)) &&
-      showsEveryParagraph(item, table)
+      coversCompleteRows(item)
     ) {
       found = {
         id: table.id,
@@ -630,7 +624,7 @@ function joinedDecision(
       addresses,
       ranges,
       text,
-      nesting: Math.min(...ordered.map((item) => item.nesting)),
+      nesting: first.nesting,
     },
     ordered.flatMap((item) => revisionSiteNodeIdsOf(item))
   );

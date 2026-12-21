@@ -321,6 +321,38 @@ export function reviewItemKey(item: ReviewItem): string {
 /** Store revision ids start with their kind and a dash, so this prefix cannot collide. */
 export const REPLACEMENT_PAIR_ID_PREFIX = 'replace:';
 
+// The table can be part of a replacement. Equal offsets can sit on opposite
+// sides of w:fldChar (CT_FldChar, ECMA-376 Part 1 §17.16.18), w:hyperlink
+// (CT_Hyperlink, §17.16.22), w:fldSimple (CT_SimpleField, §17.16.19) or
+// w:sdt (CT_SdtRun, §17.5.2.31). Retain the segment on each immutable range.
+// A table row alone has no inline segment. A protected change cannot pair.
+const replacementSegments = new WeakMap<ReviewRange, string>();
+
+export function registerReplacementSegment(range: ReviewRange, segment: string): void {
+  replacementSegments.set(range, segment);
+}
+
+/** A protected site can share a range with another site, or sit between two plain sites. */
+export function excludeTableReplacement(item: ReviewRevisionItem): void {
+  for (const range of item.ranges) replacementSegments.delete(range);
+}
+
+export function copyReplacementSegment(from: ReviewRange, to: ReviewRange): ReviewRange {
+  const segment = replacementSegments.get(from);
+  if (segment !== undefined) replacementSegments.set(to, segment);
+  return to;
+}
+
+/** A change to either endpoint can change the answer to a paired review query. */
+export function sameReplacementEdges(a: ReviewRevisionItem, b: ReviewRevisionItem): boolean {
+  if (!a.ranges.length || !b.ranges.length) return a.ranges.length === b.ranges.length;
+  return (
+    replacementSegments.get(a.ranges[0]!) === replacementSegments.get(b.ranges[0]!) &&
+    replacementSegments.get(a.ranges[a.ranges.length - 1]!) ===
+      replacementSegments.get(b.ranges[b.ranges.length - 1]!)
+  );
+}
+
 /** The id a paired replacement item carries for its deletion and insertion halves. */
 export function replacementPairId(deletionId: string, insertionId: string): string {
   return `${REPLACEMENT_PAIR_ID_PREFIX}${deletionId}+${insertionId}`;
@@ -355,7 +387,10 @@ function touches(before: ReviewRevisionItem, after: ReviewRevisionItem): boolean
     start !== undefined &&
     end.partName === start.partName &&
     end.end.paragraphId === start.start.paragraphId &&
-    end.end.offset === start.start.offset
+    end.end.offset === start.start.offset &&
+    ((!holdsStructuralChange(before) && !holdsStructuralChange(after)) ||
+      (replacementSegments.has(end) &&
+        replacementSegments.get(end) === replacementSegments.get(start)))
   );
 }
 
