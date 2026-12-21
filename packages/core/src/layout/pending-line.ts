@@ -20,6 +20,11 @@ import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import { breaksAtCharacters, spreadsCharacterGaps } from './cjk-typography.ts';
 
 export interface PendingLine {
+  /**
+   * A repeated w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) can share frozen
+   * spans with the paragraph that supplied its break. Use the destination
+   * paragraph ID at placement. The span range can still name the source.
+   */
   readonly spans: StyleSpanRecord[];
   readonly drawings: InlineDrawingRecord[];
   readonly start: number;

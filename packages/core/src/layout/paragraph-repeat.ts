@@ -136,7 +136,8 @@ export function matchingPlainParagraph(
 /**
  * Index only the surface's frozen snapshots. A weak reference and a cache key
  * never keep a removed paragraph or an evicted line alive. Reuse only the
- * break, with fresh source ranges. The caller still places every paragraph.
+ * break. Its spans can keep the ranges of the source paragraph. The caller
+ * still places every paragraph, and placement names the placed paragraph.
  */
 export function repeatedParagraphLines(
   cache: ParagraphLayoutCache<readonly PendingLine[]>,
@@ -203,7 +204,7 @@ export function repeatedParagraphLines(
       previous && prior && sameTrackedParagraph(prior, content)
         ? readOnlyBreakCache(cache)?.get(previous.key)
         : undefined;
-    const result = source && projectTrackedLines(source, prior!, content, paragraphId);
+    const result = source && projectTrackedLines(source, prior!, content);
     if (result) {
       carryNumericWidthProof(source, result);
       return result;
@@ -232,19 +233,28 @@ export function repeatedParagraphLines(
           ))
       )
         return;
+      // A plain copy shares the frozen spans of the source break. Their ranges still name
+      // the source paragraph. Every placement gives each span its own copy with the range of
+      // the placed paragraph (body-line-placement.ts, cell-line-alignment.ts and
+      // ordinary-cell-line.ts), so the published records are the same as for a fresh break.
+      // A contents link changes each span's link, so its copy keeps its own spans.
       const result = source.map((line) =>
         copyLineHangingPunctuation(
           line,
-          Object.freeze({
-            ...line,
-            spans: line.spans.map((span) =>
-              Object.freeze({
-                ...span,
-                ...(link && span.link ? { link } : {}),
-                range: { ...span.range, paragraphId },
-              })
-            ),
-          })
+          Object.freeze(
+            link
+              ? {
+                  ...line,
+                  spans: line.spans.map((span) =>
+                    Object.freeze({
+                      ...span,
+                      ...(span.link ? { link } : {}),
+                      range: { ...span.range, paragraphId },
+                    })
+                  ),
+                }
+              : { ...line }
+          )
         )
       );
       carryNumericWidthProof(source, result);

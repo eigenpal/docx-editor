@@ -53,6 +53,16 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **THEN** it skips the extra projection that would look for property fields
 - **AND** it uses the full field reader for nested fields, hosted stories, or uncertain instructions
 
+#### Scenario: A picture selection crosses whole bookmarked paragraphs
+
+- **WHEN** a local picture check encounters a single bookmark around a paragraph of literal text
+- **THEN** the check uses the resolved marker pair for that part
+- **AND** moving a boundary inside the checked interval reads only the two boundary paragraphs
+- **AND** the boundary preview keeps both markers of a partially selected bookmark
+- **AND** moving a boundary across whole bookmarks does not request another bookmark list
+- **AND** the preview retains full bookmark indexes for at most eight recent roots
+- **AND** an unresolved, empty, or ambiguous pair uses the complete plan
+
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget
@@ -104,6 +114,22 @@ Within budget, point reads SHALL stop once the destination is certain. Full read
 - **THEN** the reader processes each page at most once to derive leading-break facts
 - **AND** repeated full reads return the same complete map
 
+### Requirement: Bound opening work after the first page
+
+Progressive opening SHALL use the same body prefix for the first font request and layout. It SHALL preserve the final layout and accept edits to the visible text while opening continues.
+
+#### Scenario: A long table follows a cover page
+
+- **WHEN** a document opens with text, a visible manual page break, and a long table
+- **THEN** the editor shows the cover before it measures the table rows
+- **AND** later steps load the table fonts and place all cells
+- **AND** edits, Undo, and Redo on the cover produce the same pages as a complete layout
+
+#### Scenario: A table starts on the first page
+
+- **WHEN** a long table starts the document or follows compact text or a break hidden by formatting or styles on the first page
+- **THEN** the first layout includes the table
+
 ### Requirement: Read table row sources only when needed
 
 Paint SHALL defer reading the previous table rows until it needs to paint a body table fragment.
@@ -119,6 +145,19 @@ Paint SHALL defer reading the previous table rows until it needs to paint a body
 - **WHEN** paint needs a body table fragment
 - **THEN** it captures the previous rows before the first table repaint can replace them
 - **AND** eligible rows keep their elements across page breaks
+
+### Requirement: Preserve moved sheets during paint
+
+Paint SHALL preserve the content and geometry of every sheet it reuses after pagination.
+
+#### Scenario: A viewport moves with its pages
+
+- **WHEN** an edit adds or removes a page and all visible sheets can move intact
+- **THEN** a viewport paint checks only materialized sheets for reuse and skips the document block index
+- **AND** a full paint finds moved sheets in the same pass that finds moved blocks
+- **AND** two targets with the same block list cannot take the same sheet in either visit order
+- **AND** each moved sheet has the same content, page index, and geometry as a fresh paint
+- **AND** a sheet with a picture, body page field, or content control does not move intact
 
 ### Requirement: Check image resources only when paint holds an image or URL
 

@@ -207,6 +207,14 @@ export const reads = {
     work: 'Retained block maps read and moved row elements reused',
     test: 'output/__tests__/paint-input-reads.test.ts',
   },
+  'output.movedSheets': {
+    question: 'Which painted sheets can move after a page count change?',
+    owner: 'output/semantic-paint-moved-sheets.ts#pageMoves',
+    inputs: 'Previous painted pages, new layout pages, visible page indexes, and facing pages',
+    lifetime: 'One paint pass with unchanged parameters. Each retained page can move once.',
+    work: 'Visible sheet comparisons in a viewport. One shared block search in a full paint.',
+    test: 'output/__tests__/semantic-paint-moved-sheets.test.ts',
+  },
   'output.drawingKeys': {
     question: 'Which image URLs and elements must survive repainting?',
     owner: 'output/semantic-paint-drawings.ts#collectUsedDrawingResourceKeys',
@@ -284,8 +292,8 @@ export const reads = {
     inputs:
       'Surface, story part, range, editing mode, collaboration, field mode, explicit target and image command',
     lifetime:
-      'One checked interval and one answer per immutable body part for plain ranges. Always run gateImageCommand.',
-    work: 'Speculative edit operations and paragraphs in each picture replacement preview',
+      'One interval and result per immutable body part. Index resolved bookmark pairs on demand for up to eight roots. Always run gateImageCommand.',
+    work: 'Body children, bookmark list requests, and edit operations for each picture replacement preview',
     test: 'editor/__tests__/insert-image-range-selection.test.ts',
   },
 } as const satisfies Record<string, Read>;
