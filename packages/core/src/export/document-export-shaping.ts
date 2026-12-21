@@ -37,6 +37,7 @@ import {
   usedNumberingFontFamilies,
 } from '../layout/synthesized-font-families.ts';
 import { eastAsianLanguageFontFamilies } from '../layout/east-asian-font-families.ts';
+import { styleBuildScopeOf } from '../layout/style-build-scope.ts';
 import { EQUATION_FONT_FAMILY } from '../layout/equation-layout.ts';
 import {
   createFieldParseState,
@@ -430,10 +431,11 @@ export async function acquireDocumentExportShaping(
 
   try {
     throwIfAborted(controller.signal);
-    const work = (async (): Promise<DocumentExportShaping | undefined> => {
-      const fontByteLease = createDocumentFontByteLease(options.onActiveFontBytesChange);
-      let leaseTransferred = false;
-      try {
+    // The race owns the lease until it returns a session. An origin can outlive cancellation.
+    const fontByteLease = createDocumentFontByteLease(options.onActiveFontBytesChange);
+    let result: DocumentExportShaping | undefined;
+    try {
+      const work = (async (): Promise<DocumentExportShaping | undefined> => {
         // Family names are file-supplied, so the cap truncates rather than refuses the document.
         // documentFontFamilies orders body before furniture before notes, which makes the cut
         // safe: a hostile header cannot crowd the body's faces out. The editor caps the same way.
@@ -535,16 +537,13 @@ export async function acquireDocumentExportShaping(
         );
         publishFontResolutionReport(report, options);
         enforceStrictFontPolicy(report, options, options.glyphFallbacks);
-        leaseTransferred = true;
-        return Object.freeze({
-          ...shaping,
-          dispose: fontByteLease.release,
-        });
-      } finally {
-        if (!leaseTransferred) fontByteLease.release();
-      }
-    })();
-    return await Promise.race([work, abortFailure(controller.signal)]);
+        return Object.freeze({ ...shaping, dispose: fontByteLease.release });
+      })();
+      result = await Promise.race([work, abortFailure(controller.signal)]);
+      return result;
+    } finally {
+      if (!result) fontByteLease.release();
+    }
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', abortFromHost);
@@ -618,30 +617,27 @@ function documentFontFamilies(view: HeadlessDocumentView) {
     majorEastAsia: headlessTheme.majorEastAsia ?? null,
     minorEastAsia: headlessTheme.minorEastAsia ?? null,
   };
+  // Every tier reads the same w:styles (CT_Styles, ECMA-376 Part 1 §17.7.4.18) and w:numbering
+  // (CT_Numbering, §17.9.16) as the export layout of this view (style-build-scope.ts).
+  const scope = styleBuildScopeOf(view);
+  const styles = view.stylesRoot();
+  const numbering = view.numberingRoot();
   const byFold = new Map<string, string>();
   const appendStoryTier = (
     roots: readonly OoxmlElement[],
     context: 'body' | 'furniture' | 'note' | 'detached'
   ): void => {
     const fields = synthesizedFieldGlyphIds(roots, context);
-    const rendered = collectRenderedFontFamilyCandidates(
-      roots,
-      view.stylesRoot(),
-      theme,
-      fields.ids
-    );
-    const markerFamilies = usedNumberingFontFamilies(
-      roots,
-      view.numberingRoot(),
-      view.stylesRoot(),
-      theme,
-      noteText
-    );
+    const rendered = collectRenderedFontFamilyCandidates(roots, styles, theme, fields.ids);
+    const markerFamilies = usedNumberingFontFamilies(roots, numbering, styles, theme, {
+      noteText,
+      scope,
+    });
     for (const family of [
       ...rendered.direct,
       ...layoutSynthesizedFontFamilies(roots, fields.paragraphs, noteText),
       ...markerFamilies,
-      ...eastAsianLanguageFontFamilies(roots, view.stylesRoot(), theme),
+      ...eastAsianLanguageFontFamilies(roots, styles, theme, scope),
       ...rendered.inherited,
     ]) {
       const fold = family.toLowerCase();

@@ -63,10 +63,11 @@ export function workRows(
     ];
   }
   if (find.includes(label)) {
-    const warm = label === 'warm Find';
+    const warm = ['warm Find', 'Find after undo', 'Find after redo'].includes(label);
+    const visits = label === 'Find after insertText' ? 1 : size;
     return [
       row('binding.search', 'builds', warm ? 0 : 1),
-      row('binding.search', 'visits', warm ? 0 : size),
+      row('binding.search', 'visits', warm ? 0 : visits),
     ];
   }
   return [];

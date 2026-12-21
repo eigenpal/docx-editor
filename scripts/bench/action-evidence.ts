@@ -9,9 +9,18 @@ export function checked(action: string, routes: string[]) {
     appendFileSync(join(directory, 'results'), JSON.stringify({ action, routes }) + '\n');
 }
 
-export function observeCaller(kind: string) {
+// Record a relative source location only. For an engine consumer, name
+// its source explicitly to skip the public facade and shared helpers.
+export function callerSite(stack: string | undefined, source?: string) {
+  const frames = stack?.match(/packages\/(?:core|react|vue)\/src\/[\w./-]+\.tsx?:\d+/g);
+  return frames?.find((frame) =>
+    source ? frame.startsWith(source + ':') : !frame.startsWith('packages/core/')
+  );
+}
+
+export function observeCaller(kind: string, source?: string) {
   const directory = process.env.ACTION_EVIDENCE_DIR;
   if (!directory) return;
-  const site = new Error().stack?.match(/packages\/(?:react|vue)\/src\/[\w./-]+\.tsx?:\d+/)?.[0];
+  const site = callerSite(new Error().stack, source);
   if (site) appendFileSync(join(directory, 'callers'), site + ':' + kind + '\n');
 }

@@ -130,6 +130,7 @@ export interface CustomNodeInput<
   // `CustomNodeDefinition` defaults to `any`: without it the obvious wrapper annotation,
   // `function add(input: CustomNodeInput) { insertCustomNode(editor, Citation, input) }`, fails
   // with an error naming the DEFINITION rather than the annotation that caused it.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Match the public CustomNodeDefinition default.
   Schema extends StandardSchemaV1 | undefined = any,
 > {
   /**

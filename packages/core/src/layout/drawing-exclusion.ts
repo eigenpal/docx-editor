@@ -784,9 +784,36 @@ function wrapInputToken(input: WrapExclusionInput): string {
   ].join(':');
 }
 
+/** Side wraps whose origin follows the paragraph top (wp:positionV, CT_PosV, §20.4.2.11). */
+export function paragraphSideWrap(zone: ExclusionZone): boolean {
+  return (
+    !zone.sourceKind &&
+    zone.paragraphTop !== undefined &&
+    zone.input.mode !== 'topAndBottom' &&
+    !zone.cellPlaced &&
+    !zone.cellSpan &&
+    !zone.storyPlaced
+  );
+}
+
+/**
+ * Which lines a zone reaches. A page-framed band (`pageFramedBand`) and a table that
+ * reaches earlier lines (`reachesEarlierLines`) also move the lines before their anchor.
+ * A paragraph- or line-relative band moves only the lines after it. `wp:positionV/@relativeFrom`
+ * (CT_PosV, ECMA-376 Part 1 §20.4.2.11; ST_RelFromV, §20.4.3.5) selects the frame, so an
+ * edit that changes only that attribute can leave the band at the same place.
+ */
+function zoneReachToken(zone: ExclusionZone): string {
+  return (zone.pageFramedBand ? '+page' : '') + (zone.reachesEarlierLines ? '+earlier-lines' : '');
+}
+
 /**
  * A token for the zones a break sees. `regionBottomY`, when given, joins it: an opening line
  * that would clear its own float past the region bottom keeps to the passages beside it.
+ *
+ * It includes the reach of each zone (`zoneReachToken`). Two maps with the same bands but a
+ * different reach wrap different lines. A seeded exclusion reflow that compared them as equal
+ * kept the lines that an earlier page-framed band had moved.
  */
 export function exclusionLayoutToken(
   zones: readonly ExclusionZone[],
@@ -805,7 +832,16 @@ export function exclusionLayoutToken(
       );
       return [
         exclusionZoneIdentity(zone),
-        `${zone.sourceKind ?? ''}${zone.earlierSection ? '+earlier' : ''}${zone.footnoteTableId ? '+note' : ''}${zone.anchorOnlyTail ? '+anchor' : ''}`,
+        // The anchor decides which paragraphs a band reaches
+        // (`filterExclusionZonesForParagraphOrder`). A w:p split (CT_P, ECMA-376
+        // Part 1 §17.3.1.22) can move the w:drawing (CT_Drawing, §17.3.3.9) to a
+        // new paragraph and keep the same band.
+        zone.anchorParagraphId,
+        // A paragraph-relative side wrap already reaches every line in its
+        // paragraph. Only offset zero can also wrap the preceding paragraph.
+        // Other frames can depend on the exact line that holds the drawing.
+        paragraphSideWrap(zone) && zone.anchorModelStart > 0 ? 1 : zone.anchorModelStart,
+        `${zone.sourceKind ?? ''}${zone.earlierSection ? '+earlier' : ''}${zone.footnoteTableId ? '+note' : ''}${zone.anchorOnlyTail ? '+anchor' : ''}${zoneReachToken(zone)}`,
         String(zone.sourceOrder),
         String(zone.columnIndex),
         zone.y.toFixed(3),

@@ -2,6 +2,7 @@
 // synchronous editor action. Browser scheduling and adapter renders are separate.
 import { actionAttribution, duplicates, type WorkGroup } from './action-attribution.ts';
 import * as blocks from '../../packages/core/src/store/package/story-blocks.ts';
+import * as incremental from '../../packages/core/src/binding/incremental-search.ts';
 import * as search from '../../packages/core/src/binding/document-search.ts';
 import * as frames from '../../packages/core/src/binding/document-search-frames.ts';
 import { currentFieldResultsMode } from '../../packages/core/src/store/package/field-result-mode.ts';
@@ -25,8 +26,13 @@ import {
   findNode,
   nodeIndexTestRecorder,
 } from '../../packages/core/src/store/package/ooxml-edit.ts';
+import { checkCaretReads } from './action-caret.ts';
 import { reads } from './read-registry.ts';
+import { checkSelectionFields } from './action-selection-fields.ts';
+import { observeStoryOrder } from './action-story-order.ts';
+import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { fixture as freshPart } from './read-scenarios.ts';
+import { checkPictureRange } from './action-picture-range.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
 // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
@@ -38,6 +44,10 @@ function fixture(size: number, runs?: number) {
   const plain = `<w:p>${content}</w:p>`;
   const marked = `<w:p><w:bookmarkStart w:id="1" w:name="Mark"/>${text}<w:bookmarkEnd w:id="1"/></w:p>`;
   return docx(plain + marked + plain.repeat(size - 2));
+}
+
+for (const words of [51, 2000]) {
+  test('native caret read limits after pasting ' + words + ' words', () => checkCaretReads(words));
 }
 
 const slots = CHROME_GROUPS.flatMap((group) =>
@@ -102,6 +112,25 @@ function observe(size: number, runs?: number) {
       return nodes;
     });
     const build = search.collectTextMatchesForQueries;
+    const update = incremental.updateBodySearch;
+    const scan = search.scanSearchParagraph;
+    // The local path reads the changed paragraph directly. Count it and
+    // each refill step, including work that precedes a conservative fallback.
+    let updating = false;
+    const local = spyOn(incremental, 'updateBodySearch').mockImplementation((...args) => {
+      updating = true;
+      try {
+        const result = update(...args);
+        if (result) count('searchBuilds');
+        return result;
+      } finally {
+        updating = false;
+      }
+    });
+    const direct = spyOn(search, 'scanSearchParagraph').mockImplementation((...args) => {
+      if (updating) count('searchVisits');
+      return scan(...args);
+    });
     const paragraphs = frames.searchStoryParagraphs;
     const builds = spyOn(search, 'collectTextMatchesForQueries').mockImplementation((...args) => {
       count('searchBuilds');
@@ -119,6 +148,8 @@ function observe(size: number, runs?: number) {
     });
     return () => {
       visits.mockRestore();
+      local.mockRestore();
+      direct.mockRestore();
       builds.mockRestore();
       walks.mockRestore();
     };
@@ -223,6 +254,7 @@ function observe(size: number, runs?: number) {
         throw new Error('The synchronous read check cannot measure deferred work');
       groups = trace.finish();
       return {
+        warmOrderReads: active.warmOrderReads ?? 0,
         storyWalks: active.storyWalks ?? 0,
         walkedParagraphs: active.walkedParagraphs ?? 0,
         searchCalls: active.searchCalls ?? 0,
@@ -327,6 +359,7 @@ function observe(size: number, runs?: number) {
     negative: (label: string, budget: Limits, run: () => unknown) =>
       action(label, budget, run, () => {}),
     measure,
+    count,
     watchScans,
     report,
     groups: () => groups,
@@ -350,7 +383,7 @@ function observe(size: number, runs?: number) {
 
 for (const size of [8, 1024]) {
   test(`selection and bookmark read limits with ${size} paragraphs`, () => {
-    const { mount, action, negative, watchLists, measure, watchScans, report, groups } =
+    const { mount, action, negative, count, watchLists, measure, watchScans, report, groups } =
       observe(size);
     const container = document.body.appendChild(document.createElement('div'));
     const editor = mount(container);
@@ -394,55 +427,42 @@ for (const size of [8, 1024]) {
           results.push(rows[0]!.atSelection);
         });
       const off = subscribe();
-      const summary = { lists: 1, storyParts: 2 };
-      // Existing debt. A bookmark in another paragraph makes holdsSelection
-      // copy the entire model order. The target after migration is zero copies.
-      const outside = { ...summary, paragraphIdsIn: size, orderBuilds: 1 };
-      // The first cross-paragraph query also asks for the selection's model order.
-      action('forward range', { ...summary, paragraphIdsIn: 2 * size, orderBuilds: 2 }, () =>
+      const summary = { lists: 1, storyParts: 1 };
+      // At most one cold body order for the selection and all bookmark consumers.
+      action('forward range', { ...summary, paragraphIdsIn: size, orderBuilds: 1 }, () =>
         move(0, 2)
       );
-
-      const repeated = action('reverse range', outside, () => move(2, 0));
-      action('selection inside bookmark', summary, () => move(1));
-      const offSecond = subscribe();
-      const both = action(
-        'selection with two subscribers',
-        { lists: 2, storyParts: 4, paragraphIdsIn: 2 * size, orderBuilds: 2 },
-        () => move(3)
-      );
-      offSecond();
-      off();
-      expect(results).toEqual([false, false, true, false, false]);
-      action('selection after unsubscribe', {}, () => move(0));
-      const missing = action('can go to missing bookmark', outside, () => {
-        expect(editor.can({ type: 'goToBookmark', name: 'Absent' })).toMatchObject({
-          ok: false,
-          code: 'notFound',
-        });
-      });
-      const jump = action(
-        'go to bookmark',
-        { lists: 2, storyParts: 5, paragraphIdsIn: 2 * size, orderBuilds: 2 },
+      const order = storyParagraphOrder(session, { kind: 'body' });
+      expect(order).toHaveLength(size);
+      observeStoryOrder(
+        order,
+        () => count('warmOrderReads'),
         () => {
-          expect(editor.exec({ type: 'goToBookmark', name: 'Mark' }).ok).toBe(true);
-          expect(surface.state().selection).toMatchObject({
-            anchor: { paragraphId: ids[1], offset: 0 },
-            head: { paragraphId: ids[1], offset: 3 },
+          expect(measure(() => order.slice()).warmOrderReads).toBe(size);
+          action('reverse range', { ...summary, warmOrderReads: 0 }, () => move(2, 0));
+          action('selection inside bookmark', summary, () => move(1));
+          const offSecond = subscribe();
+          action('selection with two subscribers', { lists: 2, storyParts: 2 }, () => move(3));
+          expect(duplicates(groups())).toEqual([]);
+          offSecond();
+          off();
+          expect(results).toEqual([false, false, true, false, false]);
+          action('selection after unsubscribe', {}, () => move(0));
+          action('can go to missing bookmark', { storyParts: 1 }, () => {
+            expect(editor.can({ type: 'goToBookmark', name: 'Absent' })).toMatchObject({
+              ok: false,
+              code: 'notFound',
+            });
+          });
+          action('go to bookmark', { storyParts: 3 }, () => {
+            expect(editor.exec({ type: 'goToBookmark', name: 'mArK' }).ok).toBe(true);
+            expect(surface.state().selection).toMatchObject({
+              anchor: { paragraphId: ids[1], offset: 0 },
+              head: { paragraphId: ids[1], offset: 3 },
+            });
           });
         }
       );
-      if (size === 1024 && process.env.npm_lifecycle_event === 'check:reads') {
-        const warm = [repeated, both, missing, jump].map((step) => step.paragraphIdsIn);
-        if (warm.some(Boolean))
-          console.warn(
-            `[advisory] editor.order · ${size} paragraphs · warm copies (reverse, two subscribers, missing name, Go To) = ${warm.join(', ')}. Target 0. See ${reads['editor.order'].owner}.`
-          );
-        if (missing.lists || jump.lists)
-          console.warn(
-            `[advisory] editor.bookmarks · lists for one name (missing, Go To) = ${missing.lists}, ${jump.lists}. Target 0. See ${reads['editor.bookmarks'].owner}.`
-          );
-      }
       report();
       checked('bookmarks-' + size, ['query:bookmarks', 'command:goToBookmark', 'read:snapshot']);
       // A detached recorder looks like a perfect result. Exercise each method directly.
@@ -551,7 +571,9 @@ for (const [size, runs] of [
         { type: 'redo' },
       ] as const) {
         expect(editor.exec(command)).toMatchObject({ ok: true, changed: true });
-        read('Find after ' + command.type, command.type !== 'undo');
+        const after = read('Find after ' + command.type, command.type !== 'undo');
+        expect(after.searchVisits).toBe(command.type === 'insertText' ? 1 : 0);
+        expect(after.searchBuilds).toBe(command.type === 'insertText' ? 1 : 0);
       }
       expect(() =>
         negative('unrequested story walk', {}, () =>
@@ -581,4 +603,30 @@ for (const [size, runs] of [
       container.remove();
     }
   });
+}
+
+for (const size of [40, 1024]) {
+  test('picture replacement read limits with ' + size + ' paragraphs', () =>
+    checkPictureRange(size)
+  );
+  test('bookmarked picture replacement read limits with ' + size + ' paragraphs', () =>
+    checkPictureRange(size, true)
+  );
+  test('formatted picture replacement read limits with ' + size + ' paragraphs', () =>
+    checkPictureRange(size, false, true)
+  );
+  test('formatted bookmarked picture replacement read limits with ' + size + ' paragraphs', () =>
+    checkPictureRange(size, true, true)
+  );
+}
+
+// Run the large case with the suite. Keep the edit watcher on the two smaller sizes.
+test('picture replacement after opening 4250 formatted and bookmarked paragraphs', () => {
+  checkPictureRange(4250, true, true);
+}, 60_000);
+
+for (const size of [8, 1024]) {
+  test('field selection read limits with ' + size + ' paragraphs', () =>
+    checkSelectionFields(size)
+  );
 }
