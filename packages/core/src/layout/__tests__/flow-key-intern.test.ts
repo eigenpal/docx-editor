@@ -72,3 +72,32 @@ test('keep digests charge only misses and forget unused inputs', () => {
   expect(hash()).toBe(second.result);
   expect(calls).toBe(3);
 });
+
+test('a pass shares the previous answer for a key with one value', () => {
+  const extend = () => [extendedFlowKey('a', '~mk~', '1.'), extendedFlowKey('b', '~ls~', '0,0')];
+  const first = withFlowKeyIntern(undefined, extend);
+  const second = withFlowKeyIntern(first.intern, extend);
+  expect(second.result).toEqual(['a~mk~1.', 'b~ls~0,0']);
+  // The same slot object: a typing pass allocates nothing for an unchanged list paragraph.
+  expect(second.intern.get('~mk~')!.get('a')).toBe(first.intern.get('~mk~')!.get('a'));
+  expect(second.intern.get('~ls~')!.get('b')).toBe(first.intern.get('~ls~')!.get('b'));
+});
+
+test('a second value in a pass leaves the previous memo unchanged', () => {
+  const first = withFlowKeyIntern(undefined, () => extendedFlowKey('a', '~mk~', '1.'));
+  const slot = first.intern.get('~mk~')!.get('a');
+  const second = withFlowKeyIntern(first.intern, () => [
+    extendedFlowKey('a', '~mk~', '1.'),
+    extendedFlowKey('a', '~mk~', '2.'),
+    extendedFlowKey('a', '~mk~', '1.'),
+  ]);
+  expect(second.result).toEqual(['a~mk~1.', 'a~mk~2.', 'a~mk~1.']);
+  expect(first.intern.get('~mk~')!.get('a')).toBe(slot);
+  expect(second.intern.get('~mk~')!.get('a')).not.toBe(slot);
+  // Many values for one base key, such as identical empty list items, stay exact.
+  const markers = Array.from({ length: 500 }, (_, index) => `${index + 1}.`);
+  const many = () => markers.map((marker) => extendedFlowKey('empty', '~mk~', marker));
+  const third = withFlowKeyIntern(second.intern, many);
+  expect(third.result).toEqual(markers.map((marker) => 'empty~mk~' + marker));
+  expect(withFlowKeyIntern(third.intern, many).result).toEqual(third.result);
+});

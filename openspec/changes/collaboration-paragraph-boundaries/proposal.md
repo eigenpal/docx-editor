@@ -4,7 +4,7 @@
 
 Removing a paragraph break can change a number, even when every editor and every saved file agree. Start with `[A0][X]`. Alice appends `9` and `!` to the respective paragraphs while Bob joins them. One client order gives `[A0X!9]`. The required result is `[A09X!]`.
 
-[PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) addresses joins involving an empty paragraph. Both populated examples still fail with Bob's lower client ID on main and the reviewed repair. The [experiment](../collaboration-conflict-checks/paragraph-boundaries.md#test-populated-paragraphs-separately) reproduces the error with original and recently received text.
+[PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) merged into `collaboration-format-next` for joins involving an empty paragraph. Both populated examples still fail with Bob's lower client ID on main and the staged repair. The [experiment](../collaboration-conflict-checks/paragraph-boundaries.md#test-populated-paragraphs-separately) reproduces the error with original and recently received text.
 
 Today a join can copy text into another shared paragraph. Later operations must reconstruct which copy owns each character and where delayed typing belongs. The editor needs one durable answer, even after the neighboring characters disappear.
 
@@ -31,4 +31,4 @@ None in this planning change. The [one-text-per-paragraph contract](../paragraph
 
 **Proposed work only.** This plan changes no room, release, editor API, or DOCX file. Keep Yjs, the canonical tree, and the existing public APIs. The [conflict checks](../collaboration-conflict-checks/proposal.md) provide the tests and change discovery. This proposal owns the production rules and the decision about storage.
 
-Start with the [populated paragraph failure](tasks.md#1-reproduce-the-remaining-failure). Use the [design](design.md) to compare implementations. Resolve the [undo decision](design.md#before-the-next-format-batch) before the empty-paragraph repair enters the next format batch. A further room migration requires evidence that compatible writes cannot meet the contract.
+Start with the [populated paragraph failure](tasks.md#1-reproduce-the-remaining-failure). Use the [design](design.md) to compare implementations. Resolve the [undo decision](design.md#before-promotion) before promoting the staged batch to `main`. A further room migration requires evidence that compatible writes cannot meet the contract.

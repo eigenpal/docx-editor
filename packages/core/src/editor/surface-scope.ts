@@ -309,11 +309,12 @@ export function isBodyContentPoint(
   sheet: { readonly x: number; readonly y: number },
   pageOffsetX: (pageIndex: number) => number
 ): boolean {
-  const pageIndex = pageAtY(layout, sheet.y);
-  const page = layout.pages[pageIndex];
-  if (!page) return false;
-  const x = sheet.x - pageOffsetX(pageIndex);
-  const y = sheet.y;
+  return pointInBody(pagePointAt(layout, sheet, pageOffsetX));
+}
+
+export function pointInBody(point: PagePoint | null): boolean {
+  if (!point) return false;
+  const { page, x, y } = point;
   const box = page.contentBox;
   return x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height;
 }
@@ -345,16 +346,15 @@ export function hitTestStoryAtLocalPoint(
  * a logo, or a turned inline shape that reaches into the body is still the open story's. Any
  * page that shows the open story answers, as its band does; the hit names that page.
  */
-export function activeStoryDrawingAtSheetPoint(
+export function activeStoryDrawingAtPagePoint(
   layout: SemanticLayout,
   active: HeaderFooterScopeBinding,
-  sheet: { readonly x: number; readonly y: number },
-  pageOffsetX: (pageIndex: number) => number
+  point: PagePoint | null
 ): SemanticHit | null {
-  const page = layout.pages[pageAtY(layout, sheet.y)];
-  const story = page ? storyOnPage(page, active) : undefined;
-  if (!page || !story) return null;
-  const point = { x: sheet.x - pageOffsetX(page.index), y: sheet.y };
+  if (!point) return null;
+  const { page } = point;
+  const story = storyOnPage(page, active);
+  if (!story) return null;
   const local = { x: point.x - story.box.x, y: point.y - story.box.y };
   return (
     hitStoryDrawingAtPoint(story.anchoredDrawings, story.box, page.box, point, page.index, 'any') ??
@@ -649,11 +649,40 @@ export function navigateInActiveScope(
   };
 }
 
-export function findNoteAtSheetPoint(
+export interface PagePoint {
+  readonly page: PageRecord;
+  readonly offsetX: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * The painted .docx-page clips its stories to one sheet. A note or header
+ * that overflows must not take a press on a different sheet or the gutter.
+ * Read the page tops once for all story checks on a press. Keep y in sheet
+ * coordinates and undo the horizontal centering of this page only.
+ *
+ * ECMA-376 Part 1, w:pgSz (CT_PageSz, §17.6.13), w:pgMar (CT_PageMar,
+ * §17.6.11), w:hdr and w:ftr (CT_HdrFtr, §§17.10.4 and 17.10.3), and
+ * w:footnote and w:endnote (CT_FtnEdn, §§17.11.10 and 17.11.2).
+ */
+export function pagePointAt(
   layout: SemanticLayout,
   sheet: { readonly x: number; readonly y: number },
   pageOffsetX: (pageIndex: number) => number
-): {
+): PagePoint | null {
+  const page = layout.pages[pageAtY(layout, sheet.y)];
+  if (!page) return null;
+  const { box } = page;
+  const offsetX = pageOffsetX(page.index);
+  const x = sheet.x - offsetX;
+  const y = sheet.y;
+  return x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height
+    ? { page, offsetX, x, y }
+    : null;
+}
+
+export function findNoteAtPagePoint(point: PagePoint | null): {
   pageIndex: number;
   scopeId: string;
   noteKind: 'footnote' | 'endnote';
@@ -661,29 +690,23 @@ export function findNoteAtSheetPoint(
   local: { x: number; y: number };
   fragments: readonly BlockFragmentRecord[];
 } | null {
-  for (const page of layout.pages) {
-    const ox = pageOffsetX(page.index);
-    for (const area of [page.footnotes, page.endnotes]) {
-      if (!area) continue;
-      for (const note of area.notes) {
-        const box = note.box;
-        const left = box.x + ox;
-        const top = box.y;
-        if (
-          sheet.x >= left &&
-          sheet.x < left + box.width &&
-          sheet.y >= top &&
-          sheet.y < top + box.height
-        ) {
-          return {
-            pageIndex: page.index,
-            scopeId: note.scopeId,
-            noteKind: note.noteKind,
-            noteId: note.noteId,
-            local: { x: sheet.x - left, y: sheet.y - top },
-            fragments: note.fragments,
-          };
-        }
+  if (!point) return null;
+  const { page, x, y } = point;
+  for (const area of [page.footnotes, page.endnotes]) {
+    if (!area) continue;
+    for (const note of area.notes) {
+      const box = note.box;
+      const left = box.x;
+      const top = box.y;
+      if (x >= left && x < left + box.width && y >= top && y < top + box.height) {
+        return {
+          pageIndex: page.index,
+          scopeId: note.scopeId,
+          noteKind: note.noteKind,
+          noteId: note.noteId,
+          local: { x: x - left, y: y - top },
+          fragments: note.fragments,
+        };
       }
     }
   }
@@ -731,80 +754,65 @@ export function furnitureActivationBox(
 /**
  * The header/footer margin band of a page that has NO story of that kind, or null.
  *
- * The counterpart of {@link findStoryAtSheetPoint} for blank furniture: a reader can
+ * The counterpart of {@link findStoryAtPagePoint} for blank furniture: a reader can
  * double-click the empty top margin to create and open a header, and the hit test has to
  * answer from geometry because there is nothing painted to hit.
  */
-export function findEmptyFurnitureBandAtSheetPoint(
-  layout: SemanticLayout,
-  sheet: { readonly x: number; readonly y: number },
-  pageOffsetX: (pageIndex: number) => number
+export function findEmptyFurnitureBandAtPagePoint(
+  point: PagePoint | null
 ): { pageIndex: number; kind: 'header' | 'footer' } | null {
-  for (const page of layout.pages) {
-    // A blank parity sheet belongs to no section, so it has no header or footer to create.
-    if (page.parityBlank) continue;
-    const ox = pageOffsetX(page.index);
-    for (const kind of ['header', 'footer'] as const) {
-      if (page[kind]) continue;
-      const band = furnitureActivationBox(page, kind);
-      if (!band) continue;
-      const left = band.x + ox;
-      if (
-        sheet.x >= left &&
-        sheet.x < left + band.width &&
-        sheet.y >= band.y &&
-        sheet.y < band.y + band.height
-      ) {
-        return { pageIndex: page.index, kind };
-      }
+  if (!point) return null;
+  const { page, x, y } = point;
+  // A blank parity sheet belongs to no section, so it has no header or footer to create.
+  if (page.parityBlank) return null;
+  for (const kind of ['header', 'footer'] as const) {
+    if (page[kind]) continue;
+    const band = furnitureActivationBox(page, kind);
+    if (!band) continue;
+    const left = band.x;
+    if (x >= left && x < left + band.width && y >= band.y && y < band.y + band.height) {
+      return { pageIndex: page.index, kind };
     }
   }
   return null;
 }
 
-export function findStoryAtSheetPoint(
-  layout: SemanticLayout,
-  sheet: { readonly x: number; readonly y: number },
-  pageOffsetX: (pageIndex: number) => number
-): {
+export function findStoryAtPagePoint(point: PagePoint | null): {
   pageIndex: number;
   kind: 'header' | 'footer';
   story: HeaderFooterStoryRecord;
   local: { x: number; y: number };
 } | null {
-  for (const page of layout.pages) {
-    const ox = pageOffsetX(page.index);
-    for (const kind of ['header', 'footer'] as const) {
-      const story = page[kind];
-      if (!story) continue;
-      // Prefer the tight story box when the point is inside it (correct local coords for
-      // caret placement); otherwise accept the wider margin activation band.
-      const tight = story.box;
-      const band = furnitureActivationBox(page, kind) ?? tight;
-      const left = band.x + ox;
-      const top = band.y;
-      if (
-        sheet.x >= left &&
-        sheet.x < left + band.width &&
-        sheet.y >= top &&
-        sheet.y < top + band.height
-      ) {
-        // Local coords stay relative to the story box origin so hit-testing / caret stops
-        // remain story-relative even when the press landed in margin whitespace.
-        return {
-          pageIndex: page.index,
-          kind,
-          story,
-          local: { x: sheet.x - (tight.x + ox), y: sheet.y - tight.y },
-        };
-      }
+  if (!point) return null;
+  const { page, x, y } = point;
+  for (const kind of ['header', 'footer'] as const) {
+    const story = page[kind];
+    if (!story) continue;
+    const tight = story.box;
+    const band = furnitureActivationBox(page, kind) ?? tight;
+    const left = band.x;
+    const top = band.y;
+    if (x >= left && x < left + band.width && y >= top && y < top + band.height) {
+      // Local coords stay relative to the story box origin so hit-testing / caret stops
+      // remain story-relative even when the press landed in margin whitespace.
+      return {
+        pageIndex: page.index,
+        kind,
+        story,
+        local: { x: x - tight.x, y: y - tight.y },
+      };
     }
   }
   return null;
 }
 
+/** Resolve both stories at the same location, once, before testing their overlap. */
+export function pageStoryHits(point: PagePoint | null) {
+  return { point, bandHit: findStoryAtPagePoint(point), noteHit: findNoteAtPagePoint(point) };
+}
+
 /**
- * Whether a {@link findStoryAtSheetPoint} hit inside the page's content box belongs to the body.
+ * Whether a {@link findStoryAtPagePoint} hit inside the page's content box belongs to the body.
  *
  * A negative `w:top` or `w:bottom` measures the body from the page edge, so a tall header or
  * footer paints over body lines. The activation band stays the margin region above or below
@@ -817,17 +825,16 @@ export function findStoryAtSheetPoint(
  */
 export function storyHitYieldsToBody(
   layout: SemanticLayout,
-  storyHit: NonNullable<ReturnType<typeof findStoryAtSheetPoint>>,
-  sheet: { readonly x: number; readonly y: number },
-  pageOffsetX: (pageIndex: number) => number,
+  hits: ReturnType<typeof pageStoryHits>,
   storyIsActive: boolean,
   measurer?: TextMeasurer
 ): boolean {
-  const page = layout.pages[storyHit.pageIndex];
-  if (!page) return false;
+  const { point, bandHit: storyHit, noteHit: note } = hits;
+  if (!point || !storyHit) return false;
+  const { page } = point;
   const box = page.contentBox;
-  const x = sheet.x - pageOffsetX(page.index) - box.x;
-  const y = sheet.y - box.y;
+  const x = point.x - box.x;
+  const y = point.y - box.y;
   if (x < 0 || x >= box.width || y < 0 || y >= box.height) return false;
   const options = measurer ? { measurer } : {};
   const { story, local } = storyHit;
@@ -844,7 +851,6 @@ export function storyHitYieldsToBody(
   if (storyIsActive && onStory) return false;
   // The page walk answers a text-free page from a neighbour's geometry; that is not on glyphs here.
   const bodyHit = hitTestPage(layout, page.index, { x, y }, options);
-  const note = findNoteAtSheetPoint(layout, sheet, pageOffsetX);
   const onBody =
     (bodyHit?.onGlyphs === true && bodyHit.pageIndex === page.index) ||
     (note?.pageIndex === page.index &&
