@@ -5,6 +5,7 @@
 // not a boolean. Geometry comes from layout rather than the DOM: the destination page may
 // still be virtualized, so it has no element to measure.
 
+import { surfaceTopInScroller } from './surface-pages.ts';
 import type { TextMeasurer } from '@docx-editor.dev/core/layout';
 import { caretAt, type SemanticLayout, type SemanticSelection } from '@docx-editor.dev/core/layout';
 
@@ -119,7 +120,9 @@ export function createCaretViewFollower(deps: {
 
       const scale = deps.scale();
       const contentTop = page.contentBox.y - page.box.y;
-      const top = (page.box.y + contentTop + geometry.y) * scale + deps.container.offsetTop;
+      const top =
+        (page.box.y + contentTop + geometry.y) * scale +
+        surfaceTopInScroller(deps.container, scroller);
       const bottom = top + geometry.height * scale;
       const viewportTop = scroller.scrollTop;
       const viewportBottom = viewportTop + scroller.clientHeight;

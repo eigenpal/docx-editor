@@ -1,5 +1,4 @@
-// Development warnings print in development only. A browser bundle without a `process`
-// global, or with NODE_ENV replaced by "production", is production.
+// Toolbar warnings follow the build flag, then NODE_ENV when the flag is absent.
 
 import { afterEach, expect, mock, test } from 'bun:test';
 import { developmentFrom, isDevelopment } from '../src/lib/is-development';
@@ -7,6 +6,8 @@ import { toolbarDevWarning } from '../src/editor/toolbar/toolbar-warnings';
 
 const savedProcess = globalThis.process;
 const savedEnv = process.env.NODE_ENV;
+// Bun 1.5 supplies import.meta.env.DEV in tests. An empty DEV sets it to false.
+const savedDev = process.env.DEV;
 const savedWarn = console.warn;
 
 function restoreProcess(): void {
@@ -20,6 +21,8 @@ function restoreProcess(): void {
 afterEach(() => {
   restoreProcess();
   process.env.NODE_ENV = savedEnv;
+  if (savedDev === undefined) delete process.env.DEV;
+  else process.env.DEV = savedDev;
   console.warn = savedWarn;
 });
 
@@ -32,7 +35,8 @@ function withoutProcess<T>(run: () => T): T {
   }
 }
 
-test('a page without a process global counts as production and prints nothing', () => {
+test('a production page without a process global prints nothing', () => {
+  process.env.DEV = '';
   const warn = mock(() => {});
   console.warn = warn;
   expect(withoutProcess(() => isDevelopment())).toBe(false);
@@ -43,10 +47,12 @@ test('a page without a process global counts as production and prints nothing', 
 test('a production build prints nothing and a development build prints once', () => {
   const warn = mock(() => {});
   console.warn = warn;
+  process.env.DEV = '';
   process.env.NODE_ENV = 'production';
   expect(isDevelopment()).toBe(false);
   toolbarDevWarning('production build');
   expect(warn).not.toHaveBeenCalled();
+  process.env.DEV = '1';
   process.env.NODE_ENV = 'development';
   expect(isDevelopment()).toBe(true);
   toolbarDevWarning('development build');

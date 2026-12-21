@@ -62,7 +62,7 @@ export interface SurfaceHistoryStepDeps {
   revealStoryCaret(): boolean;
   scroller(): HTMLElement | null;
   scale(): number;
-  offsetTop(): number;
+  surfaceTop(scroller: HTMLElement): number;
   pagesLayer(): HTMLElement;
   scrollToContentY(top: number, height: number, options?: ContentScrollOptions): boolean;
 }
@@ -160,7 +160,7 @@ export function createSurfaceHistoryStep(deps: SurfaceHistoryStepDeps) {
       deps.followCaretIntoView(true);
       return;
     }
-    const onScreen = bandsOnScreen(bands, scroller, deps.scale(), deps.offsetTop());
+    const onScreen = bandsOnScreen(bands, scroller, deps.scale(), deps.surfaceTop(scroller));
     if (onScreen) return;
     if (collapsed) {
       deps.followCaretIntoView(true);

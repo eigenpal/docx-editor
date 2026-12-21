@@ -299,3 +299,151 @@ describe('bookmark chrome', () => {
     });
   });
 });
+
+// ECMA-376 Part 1: w:bookmarkStart (CT_Bookmark, §17.13.6.2) and
+// w:bookmarkEnd (CT_MarkupRange, §17.13.6.1) match by ID, even for equal names.
+test('a point read keeps the first copy and follows undo, redo and hidden names', () => {
+  const { editor, surface } = mount(
+    SAMPLE +
+      '<w:p><w:bookmarkStart w:id="4" w:name="ZETA"/>' +
+      run('other') +
+      '<w:bookmarkEnd w:id="4"/></w:p>'
+  );
+  const list = () => editor.query({ type: 'bookmarks' });
+  const before = list();
+  expect(Object.isFrozen(before)).toBe(true);
+  expect(list()).toBe(before);
+  expect(before[0]).toMatchObject({ name: 'Zeta', duplicates: 1 });
+  expect(editor.exec({ type: 'goToBookmark', name: 'zEtA' }).ok).toBe(true);
+  expect(surface.state().selection.anchor).toMatchObject({
+    paragraphId: surface.session.paragraphIds()[0],
+    offset: 6,
+  });
+  expect(list()[0]?.atSelection).toBe(true);
+  expect(before[0]?.atSelection).toBe(false);
+  const keep = { type: 'keepFirstBookmark', name: 'Zeta' } as const;
+  expect(editor.exec(keep)).toMatchObject({ ok: true, changed: true });
+  expect(editor.can(keep)).toMatchObject({ ok: false, code: 'unsupported' });
+  expect(list()[0]?.duplicates).toBe(0);
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(editor.can(keep)).toEqual({ ok: true });
+  expect(list()[0]?.duplicates).toBe(1);
+  expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+  expect(editor.can(keep)).toMatchObject({ ok: false, code: 'unsupported' });
+  expect(editor.exec({ type: 'goToBookmark', name: '_TOC1' }).ok).toBe(true);
+  expect(list().find((row) => row.hidden)?.atSelection).toBe(true);
+});
+
+test('caret movement shares the list between inclusive bookmark boundaries', () => {
+  const { editor } = mount(SAMPLE);
+  const rows = (index: number, from: number, to = from) => {
+    select(editor, index, from, to);
+    return editor.query({ type: 'bookmarks' });
+  };
+  const namesAt = (list: ReturnType<typeof rows>) =>
+    list.filter((row) => row.atSelection).map((row) => row.name);
+  const before = rows(0, 0);
+  expect(namesAt(before)).toEqual([]);
+  expect(rows(0, 5)).toBe(before);
+  const inside = rows(0, 6);
+  expect(namesAt(inside)).toEqual(['Zeta']);
+  expect(rows(0, 10)).toBe(inside);
+  expect(rows(0, 12, 8)).toBe(inside);
+  const after = rows(0, 11);
+  expect(namesAt(after)).toEqual([]);
+  expect(rows(0, 15)).toBe(after);
+  expect(namesAt(rows(0, 10))).toEqual(['Zeta']);
+  const hidden = rows(1, 4);
+  expect(namesAt(hidden)).toEqual(['_Toc1']);
+  expect(rows(1, 0)).toBe(hidden);
+  expect(namesAt(rows(1, 5))).toEqual(['_Toc1', 'alpha']);
+  expect(namesAt(rows(1, 4))).toEqual(['_Toc1']);
+  expect(namesAt(before)).toEqual([]);
+});
+
+test('a range across paragraphs keeps each edge inclusive', () => {
+  const { editor } = mount(
+    '<w:p>' +
+      run('abc') +
+      '<w:bookmarkStart w:id="7" w:name="Cross"/>' +
+      run('def') +
+      '</w:p><w:p>' +
+      run('middle') +
+      '</w:p><w:p>' +
+      run('ghi') +
+      '<w:bookmarkEnd w:id="7"/>' +
+      run('jkl') +
+      '</w:p>'
+  );
+  for (const index of [0, 1, 2, 1, 0]) {
+    for (const offset of [2, 3, 5, 6, 4, 3, 0]) {
+      select(editor, index, offset);
+      expect(editor.query({ type: 'bookmarks' })[0]?.atSelection).toBe(
+        index === 1 || (index === 0 ? offset >= 3 : offset <= 3)
+      );
+    }
+  }
+});
+
+// A saved MERGEFIELD (ECMA-376 Part 1 §17.16.5.35) in w:fldSimple
+// (CT_SimpleField, §17.16.19) precedes this bookmark. Each editor owns
+// the offset of its first character, including during another editor's event.
+test('a nested Go To keeps the field mode of the editor that owns the bookmark', () => {
+  const result = 'Generated';
+  const source = docx(
+    '<w:p><w:fldSimple w:instr=" MERGEFIELD Name ">' +
+      run(result) +
+      '</w:fldSimple><w:bookmarkStart w:id="1" w:name="Target"/>' +
+      run('xyz') +
+      '<w:bookmarkEnd w:id="1"/>' +
+      run('abcdefghijklmnop') +
+      '</w:p>'
+  );
+  const open = (fieldResults: 'atomic' | 'editable') => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: source,
+      fieldResults,
+    });
+    editors.push(editor);
+    return editor;
+  };
+  const editable = open('editable');
+  const atomic = open('atomic');
+  const jump = (editor: DocxEditorInstance) => {
+    expect(editor.exec({ type: 'goToBookmark', name: 'Target' }).ok).toBe(true);
+    return editor.surface!.state().selection.anchor.offset;
+  };
+  expect(jump(editable)).toBe(result.length);
+  expect(jump(atomic)).toBe(1);
+  select(atomic, 0, 2);
+  expect(atomic.query({ type: 'bookmarks' })[0]?.atSelection).toBe(true);
+  const observations: unknown[] = [];
+  const off = editable.on('selectionChange', () => {
+    observations.push(atomic.query({ type: 'bookmarks' })[0]?.atSelection, jump(atomic));
+  });
+  select(editable, 0, 1);
+  off();
+  expect(observations).toEqual([true, 1]);
+  expect(jump(editable)).toBe(result.length);
+  expect(editable.surface!.bookmarkEditing.list()[0]?.atSelection).toBe(true);
+  expect(jump(atomic)).toBe(1);
+});
+
+for (const caller of ['surface', 'command']) {
+  test('Go To includes buffered typing before the bookmark via ' + caller, () => {
+    const { editor, surface } = mount(SAMPLE);
+    expect(names(editor)).toContain('Zeta');
+    select(editor, 0, 1);
+    surface.enqueueType('XX');
+    const ok =
+      caller === 'surface'
+        ? surface.bookmarkEditing.goTo('Zeta')
+        : editor.exec({ type: 'goToBookmark', name: 'Zeta' }).ok;
+    expect(ok).toBe(true);
+    const { anchor, head } = surface.state().selection;
+    expect(surface.session.bodyText()).toStartWith('AXXlpha beta');
+    expect([anchor.offset, head.offset]).toEqual([8, 12]);
+    expect(editor.query({ type: 'bookmarks' })[0]?.atSelection).toBe(true);
+  });
+}

@@ -1972,8 +1972,10 @@ export function closeElement(opened: OpenedElement, converted: readonly OoxmlNod
   // changes only kinds. Its children keep their positions and ids.
   if (children !== converted) opened.metadata.pathsIntact = false;
   const content = finalChildren.length ? finalChildren : EMPTY_NODE_CHILDREN;
-  return (
-    prefix === undefined
+  // Freeze bottom-up as each element closes: its children froze first, so this visits only them
+  // and repair copies, and the read's final `deepFreezeNode` over the root returns at once.
+  return deepFreezeNode(
+    (prefix === undefined
       ? { id, kind, namespaceUri, localName, namespaceBindings, attributes, children: content }
       : {
           id,
@@ -1984,7 +1986,7 @@ export function closeElement(opened: OpenedElement, converted: readonly OoxmlNod
           namespaceBindings,
           attributes,
           children: content,
-        }
+        }) as OoxmlElement
   ) as OoxmlElement;
 }
 

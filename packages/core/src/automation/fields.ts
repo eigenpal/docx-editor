@@ -63,9 +63,17 @@ export function updateFieldsInParagraph(
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph' || !(paragraphContentFlags(paragraph) & FIELD))
     return NO_FIELDS;
+  return updateFieldsOfParagraph(part, paragraph);
+}
+
+/** @internal The selection reader already located this candidate in the same part. */
+export function updateFieldsOfParagraph(
+  part: OoxmlPart,
+  paragraph: OoxmlParagraphNode
+): readonly AutomationFieldRead[] {
   const cached = updatesByParagraph.get(paragraph);
   if (cached) return cached;
-  const reads = computeFieldsInParagraph(part, paragraph, paragraphId, true);
+  const reads = computeFieldsInParagraph(part, paragraph, paragraph.id, true);
   updatesByParagraph.set(paragraph, reads);
   return reads;
 }
