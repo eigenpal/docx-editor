@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor could use incomplete text for a caret beyond the opening pages.",
+  "after": "The editor resolves the text at that caret before deletion.",
+  "reason": "This change only determines the local deletion range. Editors exchange the same document operations.",
+  "tests": [
+    "packages/core/src/editor/__tests__/progressive-caret-edit.test.ts",
+    "packages/pro/src/collaboration/__tests__/progressive-range-edit-peers.test.ts"
+  ],
+  "changeset": "caret-edit-during-opening",
+  "migration": null
+}

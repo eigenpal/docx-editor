@@ -110,6 +110,9 @@ test('the report includes approved actions, counters and relative caller paths o
       { peak: null },
       { callers: ['/private/file.ts'] },
       { action: '<injection>' },
+      { action: '/private/file' },
+      { owner: '../private/file' },
+      { read: 'read /private/file' },
     ]) {
       writeFileSync(path, JSON.stringify({ ...report, rows: [{ ...row, ...bad }] }));
       expect(() => readWork(path)).toThrow('Invalid');
