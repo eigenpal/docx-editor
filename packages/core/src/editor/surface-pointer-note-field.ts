@@ -25,7 +25,7 @@ import type {
   TextMeasurer,
 } from '../layout/semantic-records.ts';
 import { NOTE_FIELD_PRESS_ATTRIBUTE } from './note-context-menu.ts';
-import { findNoteAtSheetPoint } from './surface-scope.ts';
+import { findNoteAtPagePoint, pagePointAt } from './surface-scope.ts';
 
 /** What the press reads from the pointer controller. */
 export interface NoteFieldPressHost {
@@ -108,7 +108,7 @@ function noteFieldAt(
   // The page layout, with its notes, also while a text box is being edited.
   const layout = host.pageLayout?.() ?? host.layout();
   const sheet = geometry.sheetPoint(event.clientX, event.clientY);
-  const note = findNoteAtSheetPoint(layout, sheet, host.pageOffsetX);
+  const note = findNoteAtPagePoint(pagePointAt(layout, sheet, host.pageOffsetX));
   if (!note) return null;
   const measurer = host.measurer();
   const hit = hitTestFragments(layout, note.pageIndex, note.fragments, note.local, {

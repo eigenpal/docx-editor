@@ -17,7 +17,8 @@ import type { SemanticPosition, SemanticSelection } from '../layout/semantic-int
 import { placeholderAtHit } from './surface-point.ts';
 import { placeholderSelectionRange } from './surface-atomic-controls.ts';
 import {
-  findStoryAtSheetPoint,
+  findStoryAtPagePoint,
+  pagePointAt,
   hitTestStoryAtLocalPoint,
   isBodyContentPoint,
   storyMatchesBinding,
@@ -100,7 +101,7 @@ function placeStoryCaret(
   if ((event.target as Element | null)?.closest?.(STORY_PRESS_KEEPS_SELECTION)) return;
   const layout = host.layout();
   const sheet = geometry.sheetPoint(event.clientX, event.clientY);
-  const storyHit = findStoryAtSheetPoint(layout, sheet, host.pageOffsetX);
+  const storyHit = findStoryAtPagePoint(pagePointAt(layout, sheet, host.pageOffsetX));
   if (!storyHit || !storyMatchesBinding(storyHit.story, geometry.scopeBinding(active))) return;
   const measurer = host.measurer();
   const hit = hitTestStoryAtLocalPoint(

@@ -2,7 +2,7 @@
 // the commands come from core (`selected-shape.ts`), so the Vue composable returns the same
 // thing (`packages/vue/src/editor/shapes/useSelectedShape.ts`).
 
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   editSelectedShape,
   execSelectedShape,
@@ -71,10 +71,13 @@ function localized(
  */
 export function useSelectedShape(): UseSelectedShapeReturn {
   const editor = useDocxEditor();
-  const view = useEditorState(
+  // Keep the selector for w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9)
+  // stable so a render can reuse the shape read. A new editor needs a new selector.
+  const selectShape = useCallback(
     (snapshot: EditorSnapshot) => readSelectedShape(editor, snapshot.image),
-    sameSelectedShape
+    [editor]
   );
+  const view = useEditorState(selectShape, sameSelectedShape);
   const image = useEditorState(selectImage);
   const { t } = useTranslation();
   return useMemo(

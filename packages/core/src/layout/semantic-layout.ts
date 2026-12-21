@@ -179,7 +179,7 @@ import { hostSheetGeometry } from './continued-sheet-geometry.ts';
 import { TextTableCarry } from './table-text-carry.ts';
 import { documentOpeningCellParagraph } from './table-cell-terminator.ts';
 import { layoutPassContextKey } from './layout-pass-context-key.ts';
-import { contentControlContextToken } from './content-control-boundary-layout.ts';
+import { controlsForPass } from './content-control-quiet-pass.ts';
 import {
   DEFAULT_SECTION_PROPERTIES,
   enumerateDocumentSectionsFromBlocks,
@@ -190,7 +190,7 @@ import { pageBreakBeforeRules } from './page-break-before.ts';
 import { pageTopLine } from './suppress-top-spacing.ts';
 import { geometryOnPage } from './page-geometry.ts';
 import { geometryForLayout } from './page-margin-settings.ts';
-import { previousBodyLayout } from './previous-body-pages.ts';
+import { markBodyOnlyPages, previousBodyLayout } from './previous-body-pages.ts';
 import { columnBoxAt, columnSeparatorBoxes, resolveSectionColumns } from './section-columns.ts';
 import {
   inheritNotesLayoutInput,
@@ -278,9 +278,7 @@ export function layoutSemanticDocument(
 }
 
 /**
- * {@link layoutSemanticDocument}, pausing inside long tables of a single-section body without
- * notes; see `layout-steps.ts`. Other documents lay out as one step.
- *
+ * Runs {@link layoutSemanticDocument} in steps so the host can yield to input.
  * @internal
  */
 export function layoutSemanticDocumentSteps(
@@ -309,10 +307,6 @@ function* layoutInModeSteps(
   if (options.bodyBlockLimit !== undefined && blocks.length === allBlocks.length)
     options = { ...options, bodyBlockLimit: undefined };
   const sections = enumerateDocumentSectionsFromBlocks(part, blocks).sections;
-  // Publish w:sdtPr (CT_SdtPr, ECMA-376 Part 1 §17.5.2.38) over the finished pages.
-  // Clearing w:showingPlcHdr (CT_OnOff, §17.5.2.39) updates that boundary. Only
-  // the changed content needs new line breaks. TOC visibility has its own flow keys.
-  const controlToken = contentControlContextToken(part);
   if (blocks.length >= 512) yield;
   const projection = documentProjectionOptions(part, options, displayMode);
   // Full-body list resolve so counters continue across sections and table cells.
@@ -326,14 +320,9 @@ function* layoutInModeSteps(
     { part, displayMode, authorFilter, blocks: allBlocks, session: options.session }
   );
 
-  // REF cross-references resolve against the document's bookmarks and resolved numbering,
-  // so the context is built here — the one place that sees both — and rides the options
-  // spreads into every section pass. Note stories join the context (their REF fields cite
-  // body targets), so paint agrees across stories. Null for the common REF-free document.
-  // NOTEREF fields number against THIS walk's section bounds paired with the notes input's
-  // per-section properties — the pairing `attachNotesToLayout` numbers the note areas with,
-  // so field and area agree by construction.
-  // Over the whole body, so a field before an opening's cut keeps its later target's value.
+  // Resolve REF targets across the whole body, including targets beyond the opening cut.
+  // Share the bookmark and numbering context with sections and notes. It is null without REF.
+  // NOTEREF uses the same section bounds and note properties as attachNotesToLayout.
   if (blocks.length >= 512) yield;
   const refFields = resolveBodyRefFields(
     part,
@@ -349,8 +338,8 @@ function* layoutInModeSteps(
     const opts = recount && sections.length === 1 ? firstFurniturePass(raw) : raw;
     const [roundBlocks, roundSections] = noteRoundBlocks(part, blocks, sections, opts);
     if (sections.length > 1) {
-      // Reports document pages as each section completes them, labelled as a single section's.
-      return yield* withRelabeledProgress(
+      // Each section already marks its pages. Keep that guarantee on the combined body list.
+      const body = yield* withRelabeledProgress(
         layoutMultiSectionDocumentSteps(
           roundBlocks,
           roundSections,
@@ -361,6 +350,8 @@ function* layoutInModeSteps(
         optionsWithLists.listItems,
         options.measurer
       );
+      markBodyOnlyPages(body.pages);
+      return body;
     }
 
     const section = roundSections[0];
@@ -402,8 +393,8 @@ function* layoutInModeSteps(
       forgetOpeningPageRefs(options.session);
       projected = relabelListMarkers(projected, optionsWithLists.listItems, options.measurer);
     }
-    const pass = publishLayoutPass(projected, part, controlToken, allBlocks, sections, blocks);
-    carryLayoutReadCaches(layout, pass.published);
+    const pass = publishLayoutPass(projected, part, controls, allBlocks, sections, blocks);
+    carryLayoutReadCaches(layout, pass.published, pass.retained);
     if (options.session) options.session.previous = pass.retained;
     return pass.published;
   };
@@ -420,12 +411,13 @@ function* layoutInModeSteps(
   const notesInput =
     options.notes &&
     inheritNotesLayoutInput(options.notes, refFields ? { ...options, refFields } : options);
+  const controls = controlsForPass(part, options);
   const steps = layoutWithCharacterHeadersSteps(part, optionsForBody, (opts) =>
     notesInput
       ? layoutSemanticDocumentWithNotesSteps(part, sections, opts, notesInput, runBodySteps, blocks)
       : runBodySteps(opts)
   );
-  const aligner = interimSectionAligner(part, controlToken, sections, blocks);
+  const aligner = interimSectionAligner(part, controls.token, sections, blocks);
   return finish(yield* withAlignedProgress(steps, aligner));
 }
 
@@ -618,7 +610,7 @@ function* layoutBlocksPass(
     ...(options.titlePageIndex ? { titlePageIndex: options.titlePageIndex } : {}),
     contentWidth: contentWidthForReflow,
     insetsFor,
-    pageCount: () => pages.length,
+    completedPages: pages,
     ...(options.sectionPageBorders ? { pageBorders: options.sectionPageBorders } : {}),
   });
   const { pageBox, overflowShellAt, furnitureZonesFor, pageShell } = sectionFurniture;
@@ -976,7 +968,8 @@ function* layoutBlocksPass(
           : undefined
       ),
       options.paragraphLineUnitPt,
-      styleCascade
+      styleCascade,
+      unframed
     );
     if (prepared.length >= 512) yield;
     const keys = prepared.map((entry) => entry.key);
@@ -1749,8 +1742,7 @@ function* layoutBlocksPass(
       compatibilityMode: options.compatibilityMode,
       shiftAnchor: (paragraphId, dy) =>
         shiftAnchoredDrawingRecords(pendingAnchoredDrawings, paragraphId, dy),
-      // A sink, not the array: completing a page replaces `pageFragments`, and a reference
-      // taken when the table started would collect its later fragments into a dead array.
+      // Each page gets a new fragment array. Always append to the current one.
       publishFragment: (fragment, wraps) =>
         carry.published(
           pageFragments.push(
@@ -1768,7 +1760,8 @@ function* layoutBlocksPass(
           : { lineCounter, breakKeys: keyBase + collectingCellBreakKeys.keys().length },
     };
     const steps = paginateTableInFlowSteps(table, flow);
-    const result = yield* withTablePageProgress(steps, session && !positioned ? pages : undefined);
+    const live = session && !positioned ? pages : undefined;
+    const result = yield* withTablePageProgress(steps, live, table, options);
     cursorY = result.outOfFlow ? savedCursorY : (carry.close() ?? flow.cursorY);
     return result;
   }
@@ -1877,6 +1870,7 @@ function* layoutBlocksPass(
   );
   let converged = false;
   let convergedAt = prepared.length;
+  let reusedTailStart: number | undefined;
   let replacedOpening = false;
   /** Whole pages the convergence tail moved by; reused checkpoints shift with it. */
   let convergedPageDelta = 0;
@@ -1945,6 +1939,7 @@ function* layoutBlocksPass(
             tail[0] = opening;
             replacedOpening = true;
           }
+          if (!delta) reusedTailStart = pages.length + Number(!!opening);
           pages.push(...tail);
           reusedPages += tail.length - (opening ? 1 : 0);
           converged = true;
@@ -2840,6 +2835,7 @@ function* layoutBlocksPass(
   // re-placed: a resumed pass never visits the prefix, and evicting its entries would make
   // the next full pass measure the whole document again.
   publishRetainedKeys();
+  markBodyOnlyPages(pages);
   const layout: SemanticLayout = {
     revision,
     pages,
@@ -2880,6 +2876,8 @@ function* layoutBlocksPass(
   return {
     layout,
     pages,
+    unchangedPageCount: checkpoints[firstChanged]?.pageCount ?? 0,
+    reusedTailStart,
     lineCounter,
     endCursorY,
     endSpaceAfter,
