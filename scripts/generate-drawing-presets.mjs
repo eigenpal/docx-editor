@@ -1,8 +1,8 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Generate packages/core/src/store/package/drawing-preset-table.ts from the ECMA-376 Part 1
 // electronic annex file presetShapeDefinitions.xml.
 //
-//   node scripts/generate-drawing-presets.mjs path/to/presetShapeDefinitions.xml
+//   bun scripts/generate-drawing-presets.mjs path/to/presetShapeDefinitions.xml
 //
 // The annex file is regular: one element per preset under the root, each holding optional
 // avLst/gdLst guide lists, an optional text rect and a pathLst. Adjust handles (ahLst) and
@@ -14,7 +14,7 @@ import { ecmaLegalComment } from './ecma-legal-comment.mjs';
 
 const input = process.argv[2];
 if (!input) {
-  console.error('usage: node scripts/generate-drawing-presets.mjs presetShapeDefinitions.xml');
+  console.error('usage: bun scripts/generate-drawing-presets.mjs presetShapeDefinitions.xml');
   process.exit(1);
 }
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -133,7 +133,7 @@ const PREAMBLE =
   '@docx-editor.dev/core.';
 
 const header = `// GENERATED FILE. Do not edit. Regenerate with:
-//   node scripts/generate-drawing-presets.mjs presetShapeDefinitions.xml
+//   bun scripts/generate-drawing-presets.mjs presetShapeDefinitions.xml
 //
 // Preset shape geometry from presetShapeDefinitions.xml in the electronic annex of
 // ECMA-376 Part 1 (Office Open XML File Formats, Fundamentals and Markup Language Reference).

@@ -246,7 +246,7 @@ const PageSetupDialogImpl = defineComponent({
               'pageSize',
               t('dialogs.pageSetup.sizeLabel'),
               <select
-                class="docx-dialog__input"
+                class="docx-dialog__select"
                 value={sizeIndex}
                 onChange={(e) =>
                   handlePageSizeChange(Number((e.target as HTMLSelectElement).value))
@@ -269,7 +269,7 @@ const PageSetupDialogImpl = defineComponent({
               'orientation',
               t('dialogs.pageSetup.orientation'),
               <select
-                class="docx-dialog__input"
+                class="docx-dialog__select"
                 value={orientation.value}
                 onChange={(e) =>
                   handleOrientationChange(
@@ -307,7 +307,7 @@ const PageSetupDialogImpl = defineComponent({
               'scope',
               t('dialogs.pageSetup.applyTo'),
               <select
-                class="docx-dialog__input"
+                class="docx-dialog__select"
                 value={scope.value}
                 onChange={(e) => {
                   scope.value = (e.target as HTMLSelectElement).value as 'document' | 'section';

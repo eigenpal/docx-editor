@@ -201,15 +201,31 @@ function reflowBlocks(
     const prior = found < 0 || used.has(found) ? undefined : before.blocks[found];
     const element = prior ? painted.blocks[found] : undefined;
     if (prior) used.add(found);
+    // A changed w:gridCol (CT_TblGridCol, ECMA-376 Part 1 §17.4.16) in
+    // w:tblGrid (CT_TblGrid, §17.4.48) can move every w:tr (CT_Row, §17.4.78).
+    // Place a retained paragraph in cell pixels. Its size, lines, shading and
+    // marker still use the local factor that paintFragment set on it.
+    const blockScale =
+      prior !== block && prior?.kind === 'paragraph'
+        ? scale * (Number(element?.dataset.docxScaled) || 1)
+        : scale;
     if (
       prior &&
       element &&
       (prior === block ||
         (prior.kind === 'paragraph' &&
           block.kind === 'paragraph' &&
-          reflowParagraph(element, prior, block, repaint)))
+          reflowParagraph(element, prior, block, repaint, blockScale)))
     ) {
-      moveRelativeBox(element.style, prior.box, before.box, block.box, after.box, scale);
+      moveRelativeBox(
+        element.style,
+        prior.box,
+        before.box,
+        block.box,
+        after.box,
+        scale,
+        blockScale
+      );
       blocks.push(element);
       continue;
     }
@@ -361,11 +377,25 @@ const DRAWING = '[data-drawing-node-id],[data-drawing-paragraph-id],img';
  * fragment can want an offered element, whether it takes it here or keeps it as its own old
  * row, and no element is placed twice.
  *
- * The old fragments are read when the pool is made, because a fragment repainted earlier in
- * the pass replaces its retained rows. The index is built on first use, so a pass that moves
- * no row pays only for that read.
+ * Capture the w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) sources before the first
+ * top-level w:tbl (CT_Tbl, §17.4.37) repaint. Waiting until a row moves is too late.
+ * A table repainted earlier in the pass can replace its retained rows. A pass that
+ * paints only paragraphs never needs the sources.
  */
 export function createMovedTableRows(
+  previous: readonly PreviousPage[],
+  next: readonly PageRecord[]
+): MovedTableRows {
+  let pool: MovedTableRows | undefined;
+  return {
+    page(origin) {
+      pool ??= collectTableRows(previous, next);
+      return pool.page(origin);
+    },
+  };
+}
+
+function collectTableRows(
   previous: readonly PreviousPage[],
   next: readonly PageRecord[]
 ): MovedTableRows {

@@ -1027,7 +1027,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'The EigenPal Pro License supports comments, replies, and resolutions in body text, headers, footers, and supported text boxes. Edit your own supported body comments and replies as plain text through the interface or API. Cards follow text, can switch sides for the caret, and respect bottom scroll padding for focused drafts and replies.',
+      'The EigenPal Pro License supports comments, replies, and resolutions in body text, headers, footers, and supported text boxes. Edit your own supported body comments and replies as plain text through the interface or API. Cards appear beside their text as pages load and can switch sides to keep the caret visible.',
     docsLink: '/docs/2.x/pro/comments',
   },
   {
@@ -1077,7 +1077,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Typing over link text keeps it linked; text typed at a caret placed after a link stays unlinked. Unlinking keeps other styles and formatting, and field-based links stay read-only in the link panel. Links open only after user action and permit http, https, mailto, tel, and ftp targets.',
+      'Typing over link text keeps it linked; text typed at a caret placed after a link stays unlinked. Unlinking keeps other styles and formatting, and field-based links stay read-only in the link panel. Links open only after user action and permit http, https, mailto, tel, and ftp targets. The editor rejects vertical tabs and form feeds.',
   },
   {
     id: 'fields.bookmarks',
@@ -1089,7 +1089,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/bookmarks',
     notes:
-      'Add, find, navigate to, and delete bookmarks through the interface or document API. Internal links move the caret to their bookmark. Protected bookmarks and bookmarks inside data-bound controls refuse changes.',
+      'Add, find, navigate to, and delete bookmarks through the interface or document API. Internal links place the caret after leading page or column breaks, even while the document opens. Protected bookmarks and bookmarks inside data-bound controls refuse changes.',
   },
   {
     id: 'fields.page-numbers',
@@ -1337,7 +1337,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs synchronizes supported edits, cursors, and selections with separate undo history. Hocuspocus pauses editing during planned upgrades, and a shared session disables the default file picker. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
+      'Shared sessions use Yjs for supported edits, cursors, selections, and separate undo history, and disable the default file picker. Hocuspocus refuses upgrades of incomplete rooms and pauses editing during planned upgrades. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
   },
   {
     id: 'collab.find-replace',
@@ -1429,7 +1429,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Automatic zoom fits the page width between 50% and 100%. Hosts can choose fixed zoom, uncapped width fitting, or smaller pages beside the review pane. Navigation and review panels adjust the available page width; the navigation pane covers a page that cannot fit beside it.',
+      'Automatic zoom fits pages between 50% and 100%, preserving document font sizes at each zoom despite browser minimums. Hosts can choose fixed zoom, uncapped width fitting, or smaller pages beside the review pane. Navigation and review panels adjust the available width, and the navigation pane covers pages that cannot fit beside it.',
   },
   {
     id: 'collab.document-refresh',
