@@ -68,6 +68,16 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 4. For each changed input handler, update [action-handlers.json](./action-handlers.json) and its case in [action-cases.json](./action-cases.json). For unchanged routes, add the reported file key and reason to `reviews`.
 5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name.
 
+The [pointer checks](./action-pointer.test.ts) press, drag, cancel, and extend a selection in editing and viewing modes. They verify that pointer release and cancellation end capture. The [composition checks](./action-composition.test.ts) cover queued typing, input method text, cancellation, paragraph joins, and viewing mode. They also check that Ctrl+Enter waits for the composition to finish before inserting a page break.
+
+Each step uses the [handler witness](./action-handler-witness.ts) to check which handlers ran. A capture identifies only the innermost handler. An outer handler needs a separate capture from its own code. Each check uses one capture from a step that verified its handler.
+
+The [page monitor](./action-gesture-pages.ts) counts reads of the target page, each other page, and the paragraph order. Composition steps also monitor layouts and orders that the step publishes. Counting starts at the first cache lookup for a layout and the cache insertion for an order. It excludes earlier reads inside layout. The monitor keeps the target page number across layouts. If a break moves text onto another page, the monitor counts those reads against that page's limit.
+
+A failure shows each source line over the limit and the calling handler when available. The composition test also calls `flushPendingInput()` directly. Reads from this call have no event handler.
+
+`bun run check:reads` reports measured reads outside the target page on the two-page fixture. Run `bun test ./scripts/bench/action-pointer.test.ts ./scripts/bench/action-composition.test.ts` to include 128 pages. Run `bun test ./scripts/bench/action-gesture-witness.test.ts` to test the monitor with injected faults.
+
 Only the browser drag and typing checks use visible results in place of source frames. Their exceptions name both the check and the route. A different handler needs a mounted test. The coverage check ignores changes to spacing in case descriptions.
 
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
