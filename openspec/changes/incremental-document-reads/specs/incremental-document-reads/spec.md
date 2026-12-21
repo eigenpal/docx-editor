@@ -32,6 +32,13 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **AND** a repeated check reuses the result only for the same part, endpoints, and field mode
 - **AND** uncertain ranges, collaboration, and actual insertions use the existing complete checks
 
+#### Scenario: A selection crosses a field boundary
+
+- **WHEN** the editor checks an unchanged interval of body paragraphs with no field candidates
+- **THEN** the next check inside that interval reads no body order positions
+- **AND** extending the interval onto a field checks its actual offsets and lock state
+- **AND** a partial read never skips fields in an unexamined suffix
+
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget

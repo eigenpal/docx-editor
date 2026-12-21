@@ -740,7 +740,7 @@ async onLoadDocument({ documentName, document }) {
 
 `roomFile` and `readSavedRoom` come from [Prepare the room document on a server](#prepare-the-room-document-on-a-server). Keep the `afterLoadDocument` and `beforeHandleMessage` hooks.
 
-- `compactCollaborationState` returns `null` when the stored state is less than twice a fresh build of the content.
+- `compactCollaborationState` returns `null` when the stored state is less than twice a fresh build of the content. It also returns `null` while Yjs waits for earlier updates. Keep the original state so it can receive them.
 - It throws `CollaborationSchemaError` for an invalid room, and other errors for invalid Yjs bytes. Stop the load, keep the stored state, and investigate before admitting clients.
 - It caches up to 1,024 states that need no compaction per process. Other states get a full check.
 - Every Hocuspocus server that holds rooms must call `checkCollaborationRoomGeneration` in `beforeHandleMessage`, to refuse earlier-generation replicas before they merge.

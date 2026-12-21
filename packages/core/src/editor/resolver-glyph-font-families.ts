@@ -11,7 +11,7 @@ import {
 import type { ThemeFonts } from '../layout/run-style.ts';
 import { createEastAsianLanguageFontScanner } from '../layout/east-asian-font-families.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
-import { collectDocumentFonts } from '../binding/document-catalog.ts';
+import { collectDocumentFonts, collectSymbolFontFamilies } from '../binding/document-catalog.ts';
 import { PROGRESSIVE_OPEN_FIRST_BLOCKS } from './surface-progressive-open.ts';
 import {
   numberingFontSteps,
@@ -334,6 +334,10 @@ const prefixCache = new WeakMap<
     families: readonly string[];
     /** Marker faces of the blocks read so far, by case-folded name. */
     numbering: ReadonlyMap<string, string>;
+    /** `w:sym` faces of the blocks read so far, by case-folded name. */
+    symbols: ReadonlyMap<string, string>;
+    /** Styles and other stories follow the body in the font catalog. */
+    otherSymbols: readonly string[];
   }
 >();
 
@@ -435,12 +439,29 @@ function prefixGlyphFontFamilies(session: TreeDocxSessionView, limit: number): r
     theme
   ))
     if (!numbering.has(family.toLowerCase())) numbering.set(family.toLowerCase(), family);
+  // A w:sym (CT_Sym, ECMA-376 Part 1 §17.3.3.30) draws from its own w:font, so the resolver
+  // hears of that face apart from w:rFonts. Read it in the same prefix of w:body (CT_Body,
+  // §17.2.2) and the other stories, plus the styles part as `symbolFontFamilies` does, and
+  // as the prefix grows only in the new blocks. The whole-document answer walked every later
+  // page before the first font request. The full read at the end of the opening asks for
+  // every face.
+  const symbols = new Map(grows ? cached.symbols : []);
+  // Keep the first spelling in catalog order. A later body block can
+  // override the spelling in a header (w:hdr, CT_HdrFtr, §17.10.4).
+  for (const family of collectSymbolFontFamilies(markerRoots.slice(0, 1)))
+    if (!symbols.has(family.toLowerCase())) symbols.set(family.toLowerCase(), family);
+  const otherSymbols = grows
+    ? cached.otherSymbols
+    : collectSymbolFontFamilies(stylesRoot ? [stylesRoot, ...roots.slice(1)] : roots.slice(1));
+  const faces = [...symbols.values()];
+  for (const family of otherSymbols) if (!symbols.has(family.toLowerCase())) faces.push(family);
   const families = [
-    ...session.symbolFontFamilies(),
+    // Sorted, as `symbolFontFamilies` lists them.
+    ...faces.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     ...scannerOf(session)(roots, stylesRoot, theme),
     ...symbolFieldFontFamilies(roots),
     ...numbering.values(),
   ];
-  prefixCache.set(session, { revision, limit, families, numbering });
+  prefixCache.set(session, { revision, limit, families, numbering, symbols, otherSymbols });
   return families;
 }

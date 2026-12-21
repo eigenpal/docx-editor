@@ -298,13 +298,23 @@ bun scripts/bench/pipeline-bench.ts --json     # machine-readable
 bun --cpu-prof scripts/bench/pipeline-bench.ts # writes CPU.*.cpuprofile
 
 # Review-path benchmark: the same document carrying ~1,080 comments and ~800
-# tracked-change sites (gitignored fixture). It also measures cold/cached
-# tracked-change predicate projection and filtered cold/warm layout.
+# tracked-change sites (gitignored fixture). It also measures the tracked-change
+# predicate projection (cold, cached, and after keystrokes) and filtered layout.
 node scripts/create-review-20x-fixture.mjs
 bun scripts/bench/review-bench.ts
+bun scripts/bench/review-bench.ts --json path/to/review.docx
 ```
 
-The fixture is the demo `sample.docx` with its body repeated 20 times (bookmark ids, hyperlink anchors and drawing ids uniquified per copy): ~12,700 paragraphs, 300 tables, ~1,800 bookmarks, 100 sections — 521 pages. The bench uses the fixed measurer so numbers are font-independent; browser-side costs (canvas measurement, paint, React) are profiled separately in Chrome.
+Each review-bench time is one sample with no warm-up, so use the times to profile, not to gate. In `--json` output, a measured stage has `ms`. A stage that cannot run on the document has `skipped` with a reason and no `ms`. The `fixture` and `environment` entries have `info: true`. The `values` field holds deterministic counts:
+
+- the queue size, and the full and one-paragraph review derivations of each read or keystroke round;
+- the predicate calls of each projection read, and whether the read reused the previous queue, layout filter, and visible queue (`sameQueue`, `sameFilter`, `sameVisible`).
+
+The bench counts full and one-paragraph derivations through the review model hooks. These counts exclude other tree walks. The [review benchmark test](../__tests__/review-bench.test.ts) checks the counts against the generated XML. It also checks that typing reuses the paragraph order. The editor runs without these probes.
+
+The layout filter uses `surfaceRevisionFilter` in the default display mode. The bench mounts no surface, so it excludes paint and the review rail. If the revision edit cannot run, the bench skips the predicate stages that depend on it.
+
+The generator repeats the body of `sample.docx` 20 times and assigns distinct bookmark, hyperlink, and drawing IDs. The fixture has about 12,700 paragraphs, 300 tables, 1,800 bookmarks, and 100 sections. Page counts depend on the layout and the measurer. The bench uses a fixed measurer. Profile browser work separately.
 
 ## 2026-08-06 optimization pass — results
 

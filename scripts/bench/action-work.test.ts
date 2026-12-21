@@ -12,6 +12,7 @@ import {
 } from '../../packages/core/src/store/package/ooxml-edit.ts';
 import { checkPictureRange } from './action-picture-range.ts';
 import { reads } from './read-registry.ts';
+import { checkSelectionFields } from './action-selection-fields.ts';
 import { fixture as freshPart } from './read-scenarios.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
@@ -262,5 +263,11 @@ for (const size of [8, 1024]) {
 for (const size of [40, 1024]) {
   test('picture replacement read limits with ' + size + ' paragraphs', () =>
     checkPictureRange(size)
+  );
+}
+
+for (const size of [8, 1024]) {
+  test('field selection read limits with ' + size + ' paragraphs', () =>
+    checkSelectionFields(size)
   );
 }
