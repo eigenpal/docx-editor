@@ -4,7 +4,7 @@ import { createDocxEditor } from '../docx-editor.ts';
 import { copyFlavoursForClipboard } from '../clipboard-deferred-write.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { docx } from './paginated-surface-fixtures.ts';
-import { mountTestSurface, testViewport } from './large-surface-cleanup.ts';
+import { mountTestSurface, testViewportHost } from './large-surface-cleanup.ts';
 
 // Cross the deferred formatting threshold. Keep w:b and w:i (CT_OnOff,
 // ECMA-376 Part 1 §§17.3.2.1, 17.3.2.16) inside w:rPr (CT_RPr, §17.3.2.28).
@@ -15,15 +15,8 @@ export const body =
   ).join('') + '<w:sectPr/>';
 export const bytes = docx(body);
 
-function mountContainer() {
-  const scroller = testViewport();
-  const container = document.createElement('div');
-  scroller.append(container);
-  return { scroller, container };
-}
-
 export function open(source = bytes, onEdit?: () => void, onChange?: () => void) {
-  const host = mountContainer();
+  const host = testViewportHost();
   return mountTestSurface(host.scroller, (own) => {
     const mounted = mountPaginatedSurface(host.container, source, { onEdit, onChange });
     if (!mounted.ok) throw new Error(mounted.reason);
@@ -34,7 +27,7 @@ export function open(source = bytes, onEdit?: () => void, onChange?: () => void)
 }
 
 export function openEditor() {
-  const host = mountContainer();
+  const host = testViewportHost();
   return mountTestSurface(host.scroller, (own) => {
     const editor = createDocxEditor({ container: host.container, document: bytes, fonts: [] });
     own(editor);
@@ -47,7 +40,7 @@ export function openEditor() {
 }
 
 function fixture(
-  { scroller, container }: ReturnType<typeof mountContainer>,
+  { scroller, container }: ReturnType<typeof testViewportHost>,
   surface: PaginatedSurface
 ) {
   function key(key: string) {
