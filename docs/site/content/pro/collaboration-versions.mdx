@@ -654,7 +654,7 @@ kubectl scale deployment/collaboration --replicas=3
 2. If people edited the migrated room, export it with the new build. Those edits do not transfer back.
 3. Restore the room's backup.
 4. Use a fresh browser persistence key. Do not replay updates from the migrated generation.
-5. Start the servers with the earlier build.
+5. [Protect waiting rooms before startup](/docs/2.x/pro/collaboration-server#protect-waiting-rooms-during-rollout-and-rollback). Verify both safeguards on every build. A startup job can replace exports without client connections. Isolate those rooms from the earlier server and all export jobs.
 
 The [Hocuspocus example migration scripts](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#migrate-saved-rooms) run this procedure with a dry run and keep each backup as `<room>.ydoc.previous`.
 

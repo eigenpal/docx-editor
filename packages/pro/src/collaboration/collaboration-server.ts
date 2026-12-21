@@ -37,6 +37,7 @@ import {
   storedRoomNeed,
 } from './room-migration.ts';
 import { awaitingUpdates } from './document/yjs-items.ts';
+import { orderedRoomStores } from './room-store-order.ts';
 import { prepareCollaborationServerDocument } from './server-document.ts';
 import { COLLABORATION_FORMAT_VERSION } from './document-format.ts';
 import {
@@ -665,8 +666,12 @@ export function collaborationServerExtension(
     }
     unsaved.add(roomName);
     const stateDigest = await sha256Hex(state);
-    // Storage holds this state already, as after the load of a room that waits for updates.
-    if (awaiting && stateDigest === replaces) {
+    // A duplicate delivery can start a transaction during the final save without
+    // changing the bytes. Still publish a deferred export or the first recovered one.
+    if (
+      stateDigest === replaces &&
+      (awaiting || (force && !recovering && !staleExports.has(roomName)))
+    ) {
       unsaved.delete(roomName);
       return;
     }
@@ -687,6 +692,17 @@ export function collaborationServerExtension(
     checkedAt.set(roomName, Date.now());
     staleExports.delete(roomName);
   };
+
+  const storeRoom =
+    storage &&
+    orderedRoomStores(
+      (room, final) => storeToStorage(storage, room, final),
+      ({ documentName, document }) =>
+        staleExports.has(documentName) ||
+        unsaved.has(documentName) ||
+        waiting.has(documentName) ||
+        awaitingUpdates(document)
+    );
 
   const backfillExports = async (): Promise<CollaborationBackfillResult> => {
     const result = { exported: 0, current: 0, skipped: 0, failed: 0 };
@@ -868,16 +884,7 @@ export function collaborationServerExtension(
       // failed in storage, the room's edits would be lost. An error here keeps the room in
       // memory: Hocuspocus stops the unload. An update that waits for missing predecessors
       // changes no content, so it starts no store: without this store, the unload drops it.
-      const roomName = payload.documentName;
-      if (
-        storage &&
-        (staleExports.has(roomName) ||
-          unsaved.has(roomName) ||
-          waiting.has(roomName) ||
-          awaitingUpdates(payload.document))
-      ) {
-        await storeToStorage(storage, payload, true);
-      }
+      await storeRoom?.(payload, true);
     },
     async afterUnloadDocument(payload: { readonly documentName: string }): Promise<void> {
       await discardRoom(payload.documentName);
@@ -926,10 +933,10 @@ export function collaborationServerExtension(
     },
     drain,
     backfillExports,
-    ...(storage
+    ...(storeRoom
       ? {
           async onStoreDocument(payload: CollaborationServerStore): Promise<void> {
-            await storeToStorage(storage, payload);
+            await storeRoom(payload);
           },
         }
       : {}),

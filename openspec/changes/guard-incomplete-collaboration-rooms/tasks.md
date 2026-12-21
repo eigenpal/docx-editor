@@ -19,3 +19,13 @@
 - [x] 2.7 Follow a split from the main document to a relationship. Reopen the last readable state after a failed save.
 
 Run `bun test ./packages/pro/src/collaboration/__tests__/room-pending-updates.test.ts`. Before release, also run the [published compatibility checks](../../../docs/architecture/collaboration-compatibility.md) and [saved-room check](../../../docs/architecture/collaboration-storage-plan.md#test-a-saved-room-across-two-builds).
+
+## 3. Reconnect during an unload
+
+- [x] 3.1 Reproduce an overlapping store and a second update that triggers no store. Check both cases with real connections.
+- [x] 3.2 Order saves for each live document through completion. Keep other rooms independent.
+- [x] 3.3 Preserve updates received during an unload even when no further store runs. Check pending insertions and deletions separately.
+- [x] 3.4 Exercise a failed save, a subsequent save, and a real ownership conflict. Check the persisted state and the last complete export.
+- [x] 3.5 Check resource use during repeated reconnects. Record the compatibility decision and the operator checks.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/room-save-order.test.ts`. Check the number of writes during a burst, listener cleanup, and the [deployed storage adapter](../../../docs/site/content/pro/collaboration-server.mdx#protect-waiting-rooms-during-rollout-and-rollback).
