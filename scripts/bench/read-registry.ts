@@ -106,7 +106,8 @@ export const reads = {
     question: 'Which lines contain this paragraph?',
     owner: 'layout/paragraph-lines.ts#paragraphLinesFor',
     inputs: 'Layout and paragraph ID',
-    lifetime: 'Per layout. Only page numbers can survive a geometry change.',
+    lifetime:
+      'Per layout. A fragment keeps its paragraph owner by identity. Geometry stays with its placement.',
     work: 'Page traversals and lines returned',
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
@@ -118,6 +119,15 @@ export const reads = {
     lifetime: 'Weak keys for the fragment arrays. The shared identity retains no layout.',
     work: 'Compare the page frames and identities before inspecting individual lines',
     test: 'layout/__tests__/footnote-warm-equals-fresh.test.ts',
+  },
+  'layout.pageParagraphs': {
+    question: 'Which paragraphs supply the lines, text, and drawings on this page?',
+    owner: 'layout/story-fragments.ts#pageNamedParagraphs',
+    inputs: 'Page, story fragments, and the paragraph IDs on their lines',
+    lifetime: 'Per page. Only the exact fragment keeps the proof of a single owner.',
+    work: 'Paragraph fragments on the last page and reads of their line lists',
+    counters: ['ownership.fragments', 'ownership.lineReads'],
+    test: 'layout/__tests__/paragraph-lines.test.ts',
   },
   'layout.placement': {
     question: 'Which paragraphs have a line in any story, including text boxes?',
@@ -155,7 +165,8 @@ export const reads = {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
     inputs: 'Ordered body page list and position',
-    lifetime: 'Two lazy maps per immutable page list',
+    lifetime:
+      'One cursor per immutable page list. Keep four recent lists with up to 10,000 entries each.',
     work: 'Page passes and number of fragments on the pages read',
     counters: [
       'retentionFallbacks',
@@ -170,15 +181,15 @@ export const reads = {
       'repeat.fragments',
       'tail.fragments',
     ],
-    test: 'layout/__tests__/paragraph-start-page.test.ts',
+    test: 'layout/__tests__/leading-break-reads.test.ts',
   },
   'binding.searchOrder': {
-    question: 'Which leading body paragraphs keep the same position in Find?',
+    question: 'Which body paragraphs keep their position in Find?',
     owner: 'binding/body-search-order.ts#captureBodyOrder',
     inputs: 'Story order, direct body children, nested paragraphs, revision and change details',
     lifetime:
       'At most 16,384 leading positions for the active body search. Recheck each adjacent edit.',
-    work: 'Story walks and paragraph visits before a table, a control or a bookmark',
+    work: 'Story walks and paragraph reads before, inside, and after tables and controls',
     test: 'binding/__tests__/document-search-body-prefix.test.ts',
   },
   'binding.stories': {
@@ -204,8 +215,8 @@ export const reads = {
     owner: 'binding/document-search.ts#scanSearchParagraph',
     inputs: 'Stories, paragraph nodes, field mode, query and search options',
     lifetime:
-      '32 answers per revision. One active body query across a run of text edits in one paragraph and two recent roots. One answer for the headers, footers and notes of that query while their story list stays the same. Other cases walk the requested stories.',
-    work: 'Paragraphs consulted and matched during an edit, refill, Undo and Redo. An early Find refresh reads the edited paragraph once per check, and its update reuses that read.',
+      '32 answers per revision. One active body query across a run of text edits in one paragraph and two recent roots.',
+    work: 'Paragraphs read during an edit, refill, Undo and Redo. An early Find refresh and its update share the edited paragraph.',
     actionCounters: ['searchCalls', 'searchBuilds', 'searchVisits'],
     test: 'binding/__tests__/document-search-incremental.test.ts',
   },
@@ -232,6 +243,16 @@ export const reads = {
     lifetime: 'Share keys per immutable page. Skip reconciliation when both caches are empty.',
     work: 'Story reads while collecting drawing keys',
     test: 'output/__tests__/paint-input-reads.test.ts',
+  },
+  'binding.secondarySearch': {
+    question: 'Can Find keep the matches in headers, footers, and notes after a body edit?',
+    owner: 'binding/secondary-search-reuse.ts#reusableSecondary',
+    inputs:
+      'Query, story order, edited paragraph, body change, note references, and part identities',
+    lifetime:
+      'One active result while the same stories remain in the same order. Fall back when evidence is incomplete.',
+    work: 'Check the edited paragraph and its ancestors without searching body siblings or collecting note references again.',
+    test: 'binding/__tests__/document-search-secondary-nested.test.ts',
   },
   'editor.order': {
     question:
@@ -274,7 +295,8 @@ export const reads = {
     question: 'Which covered tables of contents can the first deletion step remove?',
     owner: 'editor/range-toc-removal.ts#coveredTocRemoval',
     inputs: 'Part, covered paragraphs, selectable order and field mode',
-    lifetime: 'Intermediate parts per input part and table of contents',
+    lifetime:
+      'Validated removals per part, field view and table of contents. Up to 512 node answers per input for four recent inputs.',
     work: 'Removal plans and removal IDs returned',
     counters: ['toc.plans', 'toc.removed'],
     test: 'editor/__tests__/toc-write-lock-cost.test.ts',

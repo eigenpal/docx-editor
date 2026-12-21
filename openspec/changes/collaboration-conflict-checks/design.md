@@ -52,6 +52,26 @@ The [scenario map](../../../scripts/collaboration/experiments/paragraph-breaks/c
 3. Use the separate `diagnostics` to isolate a failure. Add `--json` to inspect every difference. Strict verification rejects even known failures.
 4. Stop on a changed failure, missing case, or incomplete run. Add a focused regression before changing placement. The selector and diagnostic comparisons have no separate release hook.
 
+### Find the first different paragraph
+
+Run `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline --json`. Keep the full report. Each row under `observations` gives the primary requirement, actor IDs, delivery, verified read count, and status. A match covers one schedule. PB-29 still needs the cases in [task 4.11](../collaboration-paragraph-boundaries/tasks.md). For a shared placement error, `first` gives the first reader in check order and the expected and actual paragraphs.
+
+For an incomplete run, check `error` and `reads`. If a required view remains unchecked, `nextRead` identifies the first one. A DOCX counts only after its content and fingerprint pass. A disagreement names both views. For example, `undone/Alice/live` and `undone/Bob/DOCX` can disagree. Either view can be stale. Compare both with the independent expectation before assigning the error.
+
+An invalid plan stops before the first read. A missing expectation can fail the run after every required read passes. In both cases, the report omits `nextRead` and verification fails. A failed prerequisite cancels dependent edits and their reads.
+
+The reader tests also check the plan for edits after a failed join. A plan alone cannot verify these edits. Replay the history on the repaired editor and check each later view.
+
+Copy one exact `id` to run a single schedule. Quote it as one argument.
+
+```sh
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --replay 'offline/observed deletion, A=1, B=2' --json
+```
+
+Check `verified` for every live reader and each reopened DOCX. After one-way delivery, check the recipient and a fresh copy of the recipient’s room. Reopen both exports before the next edit. The sender can still have a different state. Shared checkpoints check all participants who received the updates and a separate fresh participant. Each fresh participant and each reopened package must have a new identity.
+
+A strict replay fails on any status except `matched`, including a known or resolved failure. Review resolved failures before editing the baseline.
+
 ### Proposed general interface
 
 The following commands describe the planned interface. The [experiment commands](paragraph-boundaries.md#repeat-the-experiment) run today.
