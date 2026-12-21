@@ -81,6 +81,7 @@ export interface SelectionOverlayOptions {
 
 /** What a painted rect shows, so an identical rect in the next pass keeps its element. */
 interface PaintedBand {
+  readonly reviewKey: string | undefined;
   readonly className: string;
   readonly left: number;
   readonly top: number;
@@ -95,6 +96,9 @@ interface PaintedBand {
 const paintedBands = new WeakMap<Node, PaintedBand>();
 
 function bandSignature(band: PaintedBand): string {
+  // Multiple lines of one range share a key. Match them in paint order, then
+  // check their decoration before reusing them at new coordinates.
+  if (band.reviewKey !== undefined) return band.reviewKey;
   return [
     band.className,
     band.left,
@@ -106,6 +110,65 @@ function bandSignature(band: PaintedBand): string {
     band.color,
     band.background,
   ].join('\u0001');
+}
+
+function sameDecoration(
+  prior: PaintedBand,
+  key: string | undefined,
+  className: string,
+  rect: OverlayRect
+): boolean {
+  const author = rect.reviewAuthor;
+  return (
+    prior.reviewKey === key &&
+    prior.className === className &&
+    prior.author === author?.author &&
+    prior.slot === author?.slot &&
+    prior.color === author?.color &&
+    prior.background === rect.activeBackground
+  );
+}
+
+function validBox(left: number, top: number, width: number, height: number): boolean {
+  return (
+    Number.isFinite(left) &&
+    Number.isFinite(top) &&
+    Number.isFinite(width) &&
+    width >= 0 &&
+    Number.isFinite(height) &&
+    height >= 0
+  );
+}
+
+/**
+ * Many w:comment ranges (CT_Comment, ECMA-376 Part 1 §17.13.4.2) can cover
+ * the same words. Move their existing elements with the line. An invalid CSS
+ * value would leave a previous value in place, so rebuild in that case.
+ */
+function placeBand(
+  node: ChildNode,
+  prior: PaintedBand,
+  left: number,
+  top: number,
+  width: number,
+  height: number
+): boolean {
+  if (prior.left === left && prior.top === top && prior.width === width && prior.height === height)
+    return true;
+  if (
+    prior.reviewKey === undefined ||
+    !validBox(left, top, width, height) ||
+    !validBox(prior.left, prior.top, prior.width, prior.height)
+  )
+    return false;
+  // Only div elements created below have a painted band.
+  const style = (node as HTMLElement).style;
+  if (prior.left !== left) style.left = `${left}px`;
+  if (prior.top !== top) style.top = `${top}px`;
+  if (prior.width !== width) style.width = `${width}px`;
+  if (prior.height !== height) style.height = `${height}px`;
+  paintedBands.set(node, { ...prior, left, top, width, height });
+  return true;
 }
 
 /**
@@ -120,6 +183,26 @@ export function paintSelectionOverlay(
   layout: SemanticLayout,
   rects: readonly OverlayRect[],
   options: SelectionOverlayOptions
+): void {
+  paintBands(layer, layout, rects, options, false);
+}
+
+/** @internal Keep the position of each review range independent of its changing geometry. */
+export function paintReviewOverlay(
+  layer: HTMLElement,
+  layout: SemanticLayout,
+  rects: readonly (OverlayRect & { readonly key: string })[],
+  options: SelectionOverlayOptions
+): void {
+  paintBands(layer, layout, rects, options, true);
+}
+
+function paintBands(
+  layer: HTMLElement,
+  layout: SemanticLayout,
+  rects: readonly (OverlayRect & { readonly key?: string })[],
+  options: SelectionOverlayOptions,
+  review: boolean
 ): void {
   const document = layer.ownerDocument;
   const scale = options.scale;
@@ -141,19 +224,13 @@ export function paintSelectionOverlay(
     const width = rect.width * scale;
     const height = rect.height * scale;
     const author = rect.reviewAuthor;
+    const reviewKey = review ? rect.key : undefined;
     if (!available && cursor) {
       const prior = paintedBands.get(cursor);
       if (
         prior &&
-        prior.left === left &&
-        prior.top === top &&
-        prior.width === width &&
-        prior.height === height &&
-        prior.className === className &&
-        prior.author === author?.author &&
-        prior.slot === author?.slot &&
-        prior.color === author?.color &&
-        prior.background === rect.activeBackground
+        sameDecoration(prior, reviewKey, className, rect) &&
+        placeBand(cursor, prior, left, top, width, height)
       ) {
         cursor = cursor.nextSibling;
         continue;
@@ -172,6 +249,7 @@ export function paintSelectionOverlay(
       }
     }
     const band = {
+      reviewKey,
       className,
       left,
       top,
@@ -182,10 +260,18 @@ export function paintSelectionOverlay(
       color: author?.color,
       background: rect.activeBackground,
     };
+    // All lines of a review range have the same decoration. If it changed,
+    // a later line of the same range cannot use this element either.
     const reused = available?.get(bandSignature(band))?.pop();
     if (reused) {
-      painted.push(reused);
-      continue;
+      const prior = paintedBands.get(reused)!;
+      if (
+        sameDecoration(prior, reviewKey, className, rect) &&
+        placeBand(reused, prior, left, top, width, height)
+      ) {
+        painted.push(reused);
+        continue;
+      }
     }
     const element = document.createElement('div');
     element.className = className;

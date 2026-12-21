@@ -3,10 +3,9 @@
 // The work happens in the surface's bookmark lane (`surface-bookmarks.ts`). This module turns
 // its answers into the facade's `can` refusals and `exec` results.
 
-import { bookmarkNameKey } from '@docx-editor.dev/core/store';
 import type { CanResult, EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
-import { bookmarkNameRefusal } from './surface-bookmarks.ts';
+import { bookmarkCount, bookmarkNameRefusal } from './surface-bookmarks.ts';
 
 type BookmarkCommand = Extract<
   EditorCommand,
@@ -22,11 +21,6 @@ function isBookmarkCommand(command: EditorCommand): command is BookmarkCommand {
   );
 }
 
-function hasBookmark(surface: PaginatedSurface, name: string): boolean {
-  const key = bookmarkNameKey(name);
-  return surface.bookmarkEditing.list().some((bookmark) => bookmarkNameKey(bookmark.name) === key);
-}
-
 /** Why a bookmark command cannot run now, or null for any other command or an allowed one. */
 export function bookmarkCommandRefusal(
   surface: PaginatedSurface,
@@ -39,17 +33,12 @@ export function bookmarkCommandRefusal(
     const refusal = surface.bookmarkEditing.insertRefusal(command.name);
     return refusal ? { ok: false, code: 'locked', reason: refusal } : null;
   }
-  if (!hasBookmark(surface, command.name)) {
+  const count = bookmarkCount(surface.session, command.name);
+  if (!count) {
     return { ok: false, code: 'notFound', reason: 'the document has no bookmark with that name' };
   }
-  if (command.type === 'keepFirstBookmark') {
-    const key = bookmarkNameKey(command.name);
-    const entry = surface.bookmarkEditing
-      .list()
-      .find((bookmark) => bookmarkNameKey(bookmark.name) === key);
-    if (!entry?.duplicates)
-      return { ok: false, code: 'unsupported', reason: 'the bookmark has no copies' };
-  }
+  if (command.type === 'keepFirstBookmark' && count < 2)
+    return { ok: false, code: 'unsupported', reason: 'the bookmark has no copies' };
   if (command.type !== 'goToBookmark') {
     const refusal = surface.bookmarkEditing.writeRefusal(command.name);
     if (refusal) return { ok: false, code: 'locked', reason: refusal };

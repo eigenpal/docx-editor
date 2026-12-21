@@ -24,7 +24,7 @@ const SYNC_END = 'handler:surface-selection-sync.ts:onCompositionEnd';
 // and end handlers each need a capture from their own code.
 const SURFACE_END = 'handler:paginated-surface.ts:onCompositionEndThenBreak';
 
-// happy-dom drops `data` from the CompositionEvent init dictionary.
+// The test DOM ignores `data` in the CompositionEvent init dictionary.
 function compositionEnd(data: string) {
   const event = new CompositionEvent('compositionend', { bubbles: true });
   Object.defineProperty(event, 'data', { value: data, configurable: true });

@@ -28,7 +28,7 @@ function useHookInstance() {
   return useRef({}).current;
 }
 
-test('selection read limits for mounted and unmounted react controls', async () => {
+test('selection read limits for hooks on mount, unmount, and remount', async () => {
   const global = globalThis as ActGlobal;
   const hadAct = 'IS_REACT_ACT_ENVIRONMENT' in global;
   const previousAct = global.IS_REACT_ACT_ENVIRONMENT;

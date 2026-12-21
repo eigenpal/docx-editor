@@ -1,7 +1,6 @@
 #!/bin/sh
 
-# Keep every whole-repository gate. Local caches avoid rechecking unchanged files;
-# the package scripts and CI still run without these cache flags.
+# Run the same repository checks as CI.
 run_check() {
   check_label="$1"
   shift
@@ -16,8 +15,9 @@ run_check() {
   fi
 }
 
-# Show warnings for staged files even when every rule passes.
-run_check 'staged formatting and lint' npx lint-staged --verbose
+run_check 'Bun version' bun scripts/check-bun.mjs
+run_check 'staged formatting' bun fmt --staged '**/*.{ts,tsx,vue,js,mjs,jsx,json,md,css}'
+run_check 'staged lint' bun lint --no-script --staged --fix --no-error-on-unmatched-pattern --report-unused-disable-directives-severity=warn '**/*.{ts,tsx,vue}'
 
 # Keep known costs in the interactive report. Print failures before the slower gates.
 check_editor_reads() {
@@ -34,4 +34,4 @@ if ! git diff --cached --quiet -- packages/core/src packages/react/src packages/
 fi
 
 # The remaining gates only read the tree, so they run side by side; see the script header.
-node scripts/precommit/gates.mjs
+bun scripts/precommit/gates.mjs

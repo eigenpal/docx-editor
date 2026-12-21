@@ -6,6 +6,7 @@
 // geometry memoizes per page object — a typing pass that reuses 675 of 677 pages walks the
 // spans of the two pages it rebuilt, not the whole document.
 
+import { withoutContentControls } from './content-control-quiet-pass.ts';
 import { FieldResultsModeMemo } from '../store/package/field-result-mode.ts';
 import type {
   OoxmlElement,
@@ -808,26 +809,13 @@ export function attachContentControlBoundaries(
     const pagesHaveControls = layout.pages.some(
       (page) => page.contentControls !== undefined && page.contentControls.length > 0
     );
-    if (
-      !pagesHaveControls &&
-      layout.controlContextToken === token &&
-      sameBoundaryList(layout.contentControls, [])
-    ) {
-      return layout;
-    }
-    const pages = pagesHaveControls
-      ? layout.pages.map((page) =>
-          page.contentControls !== undefined && page.contentControls.length > 0
-            ? { ...page, contentControls: [] }
-            : page
-        )
-      : layout.pages;
-    return {
-      ...layout,
-      pages,
-      contentControls: [],
-      controlContextToken: token,
-    };
+    if (!pagesHaveControls) return withoutContentControls(layout);
+    const pages = layout.pages.map((page) =>
+      page.contentControls !== undefined && page.contentControls.length > 0
+        ? { ...page, contentControls: [] }
+        : page
+    );
+    return { ...layout, pages, contentControls: [], controlContextToken: token };
   }
 
   const index = collectedControlIndexOverParts(parts);

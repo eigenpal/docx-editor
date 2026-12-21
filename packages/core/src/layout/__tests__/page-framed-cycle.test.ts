@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, WML_NAMESPACE_URI } from '../../store/package/ooxml-tree.ts';
+import { TreeDocumentStore } from '../../store/store/tree-store.ts';
 import { cycleZones } from '../drawing-exclusion-passes.ts';
 import { observeExclusionLayoutPassesForTest } from '../exclusion-pass-observer.ts';
 import { createLayoutSession, type LayoutSession } from '../layout-session.ts';
@@ -446,4 +447,219 @@ test('a leading picture does not wrap continuation columns', () => {
   const span = continuation.lines[0]!.spans.find((span) => span.text.length > 0)!;
   expect(span.box.x).toBe(252);
   expect(span.box.y).toBe(0);
+});
+
+// A wp:anchor (CT_Anchor, §20.4.2.3) can follow a character horizontally and the
+// page vertically (wp:positionH, CT_PosH, §20.4.2.10 and wp:positionV, CT_PosV,
+// §20.4.2.11). wp:wrapSquare (CT_WrapSquare, §20.4.2.17) changes which line
+// contains the character. The last column can then admit two different layouts.
+describe('a picture that follows a character across unequal columns', () => {
+  function documentWithPicture(
+    tail: number,
+    {
+      columns = 2,
+      wrap = 'largest',
+      paragraphFrame = false,
+      verticalFrame,
+    }: {
+      columns?: 1 | 2;
+      wrap?: 'largest' | 'bothSides' | 'aboveAndBelow';
+      paragraphFrame?: boolean;
+      verticalFrame?: 'margin' | 'page' | 'line' | 'paragraph';
+    } = {}
+  ) {
+    // w:pgSz (CT_PageSz, §17.6.13) and w:pgMar (CT_PageMar, §17.6.11) set the
+    // space for w:cols (CT_Columns, §17.6.4) and w:col (CT_Column, §17.6.3).
+    const section =
+      '<w:sectPr><w:pgSz w:w="8000" w:h="7000"/>' +
+      '<w:pgMar w:top="500" w:right="500" w:bottom="500" w:left="500" w:header="300" w:footer="300"/>' +
+      (columns === 2
+        ? '<w:cols w:num="2" w:equalWidth="0" w:space="300">' +
+          '<w:col w:w="2200" w:space="300"/><w:col w:w="4500"/></w:cols>'
+        : '') +
+      '</w:sectPr>';
+    const paragraphs = [22, 8, 14, 27, 4, 17].map((n, i) =>
+      p(`Item ${i + 24} ${'word '.repeat(n).trim()}.`)
+    );
+    // Put w:drawing (CT_Drawing, §17.3.3.9) after the last word of the sixth paragraph.
+    const xml = squareAnchorAtLeft({ text: '' })
+      .replace('<w:body><w:p>', '<w:body>' + paragraphs.join('').slice(0, -'</w:p>'.length))
+      .replace(
+        'relativeFrom="column"><wp:posOffset>0',
+        paragraphFrame || verticalFrame
+          ? 'relativeFrom="column"><wp:posOffset>127000'
+          : 'relativeFrom="character"><wp:posOffset>259080'
+      )
+      .replace(
+        'relativeFrom="paragraph"><wp:posOffset>0',
+        verticalFrame
+          ? `relativeFrom="${verticalFrame}"><wp:posOffset>127000`
+          : paragraphFrame
+            ? 'relativeFrom="paragraph"><wp:posOffset>381000'
+            : 'relativeFrom="page"><wp:posOffset>424180'
+      )
+      .replaceAll('1828800', '274320')
+      .replaceAll('914400', '483870')
+      .replace('distL="0" distR="0"', 'distL="57150" distR="57150"')
+      // ST_WrapText (§20.4.3.7) chooses the sides that text can use.
+      .replace(
+        /<wp:wrapSquare[^>]+>/,
+        wrap === 'aboveAndBelow' ? '<wp:wrapTopAndBottom/>' : `<wp:wrapSquare wrapText="${wrap}"/>`
+      )
+      .replace('<w:r><w:t></w:t></w:r>', '')
+      .replace('</w:body>', p('After').repeat(tail) + section + '</w:body>');
+    const store = new TreeDocumentStore(load(xml));
+    const measurer = createFixedMeasurer(6, 14);
+    const session = createLayoutSession();
+    function lay(revision: number, fresh = false) {
+      const part = fresh ? structuredClone(store.part) : store.part;
+      return layoutSemanticDocument(part, revision, {
+        compatibilityMode: 15,
+        measurer,
+        inlineDrawingLayout: layoutContext(part),
+        ...(fresh ? {} : { session, producer: 'fixed' }),
+      });
+    }
+    function insert(index: number, offset: number) {
+      const paragraphId = '/word/document.xml#0.0.' + index;
+      expect(
+        store.transact((tx) => tx.apply({ op: 'insertText', paragraphId, offset, text: 'x' })).ok
+      ).toBe(true);
+    }
+    return { store, session, lay, insert };
+  }
+
+  /** `placed` with the horizontal position of every picture. */
+  const placedWithX = (layout: SemanticLayout): string[] => [
+    ...placed(layout),
+    ...layout.pages.flatMap((page, index) =>
+      (page.anchoredDrawings ?? []).map((drawing) => `${index}:x=${drawing.x.toFixed(1)}`)
+    ),
+  ];
+
+  test('an edit before the picture, undo and redo select the same line as a fresh layout', () => {
+    const { store, lay, insert } = documentWithPicture(0);
+    const x = (layout: SemanticLayout) => layout.pages[0]!.anchoredDrawings![0]!.x;
+    const initial = lay(1);
+    insert(0, 104);
+    const fresh = lay(2, true);
+    expect(x(fresh)).not.toBe(x(initial));
+    const edited = lay(2);
+    expect(x(edited)).toBe(x(fresh));
+    expect(placed(edited)).toEqual(placed(fresh));
+    expect(store.undo()).not.toBeNull();
+    const undone = lay(3);
+    expect(x(undone)).toBe(x(initial));
+    expect(placed(undone)).toEqual(placed(initial));
+    expect(store.redo()).not.toBeNull();
+    const redone = lay(4);
+    expect(x(redone)).toBe(x(fresh));
+    expect(placed(redone)).toEqual(placed(fresh));
+  });
+
+  test('a change three pages later still needs only one wrap pass', () => {
+    const { lay, insert } = documentWithPicture(120);
+    const initial = lay(1);
+    expect(initial.pages.length).toBeGreaterThanOrEqual(4);
+    expect(initial.pages[0]!.anchoredDrawings).toHaveLength(1);
+    insert(125, 3);
+    const { result, passes } = countingPasses(() => lay(2));
+    expect(passes).toBe(1);
+    expect(placed(result)).toEqual(placed(lay(2, true)));
+  });
+
+  test('a split before the picture, undo and redo match a fresh layout', () => {
+    // The split moves w:drawing to a new w:p (CT_P, §17.3.1.22). The band keeps its
+    // place, so only its anchor paragraph tells the two wraps apart.
+    for (const columns of [1, 2] as const) {
+      const { store, lay } = documentWithPicture(40, { columns, wrap: 'bothSides' });
+      lay(1);
+      const paragraphId = '/word/document.xml#0.0.5';
+      expect(
+        store.transact((tx) => tx.apply({ op: 'splitParagraph', paragraphId, offset: 0 })).ok
+      ).toBe(true);
+      expect(placedWithX(lay(2))).toEqual(placedWithX(lay(2, true)));
+      expect(store.undo()).not.toBeNull();
+      expect(placedWithX(lay(3))).toEqual(placedWithX(lay(3, true)));
+      expect(store.redo()).not.toBeNull();
+      expect(placedWithX(lay(4))).toEqual(placedWithX(lay(4, true)));
+    }
+  });
+
+  // The text before the picture changes its offset. The picture keeps its
+  // position relative to the paragraph (wp:positionV, CT_PosV, §20.4.2.11).
+  test('typing before a paragraph-relative picture keeps the single incremental pass', () => {
+    const { lay, session, insert } = documentWithPicture(400, {
+      columns: 1,
+      wrap: 'bothSides',
+      paragraphFrame: true,
+    });
+    const initial = lay(1);
+    expect(initial.pages.some((page) => page.anchoredDrawings?.length)).toBe(true);
+    for (const revision of [2, 3]) {
+      insert(5, 3);
+      const { result, passes } = countingPasses(() => lay(revision));
+      expect(passes).toBe(1);
+      // The first two pages close after 14 blocks. The other pages stay unchanged.
+      expect(session.stats.placed).toBeLessThan(20);
+      expect(result.pages.at(-1)).toBe(initial.pages.at(-1));
+      expect(placedWithX(result)).toEqual(placedWithX(lay(revision, true)));
+    }
+  });
+
+  // The text before the picture changes its offset. The band keeps its place.
+  // wp:wrapTopAndBottom (CT_WrapTopBottom, ECMA-376 Part 1 §20.4.2.20)
+  // and wp:wrapSquare (CT_WrapSquare, §20.4.2.17) both use that offset.
+  for (const [verticalFrame, wrap] of [
+    ['page', 'bothSides'],
+    ['line', 'bothSides'],
+    ['paragraph', 'aboveAndBelow'],
+    ['margin', 'aboveAndBelow'],
+  ] as const) {
+    test(`typing before a ${verticalFrame} picture with ${wrap} wrap keeps the tail`, () => {
+      const { lay, session, insert } = documentWithPicture(400, {
+        columns: 1,
+        verticalFrame,
+        wrap,
+      });
+      const initial = lay(1);
+      expect(initial.pages.some((page) => page.anchoredDrawings?.length)).toBe(true);
+      for (const revision of [2, 3]) {
+        insert(5, 3);
+        const { result, passes } = countingPasses(() => lay(revision));
+        expect(placedWithX(result)).toEqual(placedWithX(lay(revision, true)));
+        expect(passes).toBeLessThanOrEqual(2);
+        expect(session.stats.placed).toBeLessThan(30);
+        expect(result.pages.at(-1)).toBe(initial.pages.at(-1));
+      }
+    });
+  }
+
+  test('typing on the picture page of a long section keeps the later pages', () => {
+    const { session, lay, insert } = documentWithPicture(400, { columns: 1 });
+    const initial = lay(1);
+    expect(initial.pages.length).toBeGreaterThanOrEqual(15);
+    insert(2, 3);
+    const { result, passes } = countingPasses(() => lay(2));
+    // The seeded pass and short passes over the picture pages only.
+    expect(passes).toBeLessThanOrEqual(3);
+    expect(session.stats.placed).toBeLessThan(20);
+    expect(result.pages.at(-1)).toBe(initial.pages.at(-1));
+    expect(placedWithX(result)).toEqual(placedWithX(lay(2, true)));
+  });
+
+  // A section with more than one column cannot resume, so each full pass lays out every page.
+  test('typing on the picture page of two columns adds at most one full pass', () => {
+    const { lay, insert } = documentWithPicture(400);
+    const initial = lay(1);
+    expect(initial.pages.length).toBeGreaterThanOrEqual(8);
+    // Each keystroke keeps the picture where the seeded pass placed it.
+    for (const revision of [2, 3]) {
+      insert(2, 3);
+      const { result, passes } = countingPasses(() => lay(revision));
+      // The seeded pass and three short passes: unwrapped, wrapped, and the check.
+      expect(passes).toBeLessThanOrEqual(4);
+      expect(placedWithX(result)).toEqual(placedWithX(lay(revision, true)));
+    }
+  });
 });

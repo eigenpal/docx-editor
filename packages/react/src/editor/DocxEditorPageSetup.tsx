@@ -299,7 +299,7 @@ function PageSetupDialogRoot({
               <div data-docx-part="field" data-docx-field="pageSize" className="docx-dialog__row">
                 <label className="docx-dialog__label">{t('dialogs.pageSetup.sizeLabel')}</label>
                 <select
-                  className="docx-dialog__input"
+                  className="docx-dialog__select"
                   value={sizeIndex}
                   onChange={(event) => handlePageSizeChange(Number(event.target.value))}
                   aria-label={t('dialogs.pageSetup.sizeLabel')}
@@ -325,7 +325,7 @@ function PageSetupDialogRoot({
               >
                 <label className="docx-dialog__label">{t('dialogs.pageSetup.orientation')}</label>
                 <select
-                  className="docx-dialog__input"
+                  className="docx-dialog__select"
                   value={orientation}
                   onChange={(event) =>
                     handleOrientationChange(event.target.value as 'portrait' | 'landscape')
@@ -348,7 +348,7 @@ function PageSetupDialogRoot({
               <div data-docx-part="field" data-docx-field="scope" className="docx-dialog__row">
                 <label className="docx-dialog__label">{t('dialogs.pageSetup.applyTo')}</label>
                 <select
-                  className="docx-dialog__input"
+                  className="docx-dialog__select"
                   value={scope}
                   onChange={(event) => setScope(event.target.value as 'document' | 'section')}
                   aria-label={t('dialogs.pageSetup.applyTo')}

@@ -67,6 +67,7 @@ export type CommandGate =
     };
 import { tableContextAt } from '@docx-editor.dev/core/layout';
 import { tableAnchorAt } from '../layout/semantic-cell-selection.ts';
+import { paragraphMaybeInTableCell } from './caret-table-candidate.ts';
 import { splitCellLimits } from '../store/store/tree-op-table-split.ts';
 import {
   ownProposedTableIn,
@@ -759,30 +760,8 @@ export function gateCommand(
   return { ok: true };
 }
 
-/**
- * Whether the caret's paragraph can possibly sit in a table — answered from the tree's
- * O(1) node index, so the snapshot derive does not build the layout's whole table index
- * (a walk over every placed cell of every page) just to learn the caret is in plain body
- * text. Answers TRUE on any doubt — an unknown part, an unknown node, a demoted generic
- * cell — so the full `tableContextAt` path keeps the final word.
- */
 function caretMaybeInTableCell(surface: PaginatedSurface, paragraphId: string): boolean {
-  const part = surface.session.part();
-  // Only the body story's ids resolve against the body part; a header, footer or note
-  // paragraph falls through to the full path.
-  if (!paragraphId.startsWith(`${part.name}#`)) return true;
-  if (!findNode(part, paragraphId)) return true;
-  let current = parentNodeOf(part, paragraphId);
-  let hops = 0;
-  while (current) {
-    if (current.kind === 'tableCell') return true;
-    // A demoted table's cell is a generic `w:tc`; the layout will not index it as a
-    // table, but stay conservative and let the full path answer.
-    if (current.kind === 'generic' && current.localName === 'tc') return true;
-    if ((hops += 1) > 64) return true;
-    current = parentNodeOf(part, current.id);
-  }
-  return false;
+  return paragraphMaybeInTableCell(surface.session.part(), paragraphId);
 }
 
 export function selectedTableOf(surface: PaginatedSurface | null): {

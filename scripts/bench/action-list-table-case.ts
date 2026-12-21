@@ -436,7 +436,7 @@ export async function runListTableCase(
     });
   const step = recorder.step;
   const react = adapter === 'react';
-  // On confirmation React receives the new revision before the dialog closes.
+  // On confirmation, only the hook adapter receives the new revision before the dialog closes.
   const pick = (both: [Limits, Limits]) => both[react ? 0 : 1];
 
   expect(markers()).toEqual(['1.', '2.', '3.', null]);

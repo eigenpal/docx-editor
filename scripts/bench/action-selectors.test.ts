@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 // A hook host whose useEditorState returns the selector it subscribed.
-// `owner` names the hook instance, as React useRef or a Vue setup call does.
+// `owner` identifies one hook instance across all its renders.
 function setup(identify: boolean = true) {
   const host = { useEditorState: (select: Selector) => select as unknown };
   const recorder = watchSelectors('react', host, () => hook, identify ? () => site : undefined);

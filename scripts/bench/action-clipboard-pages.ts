@@ -13,9 +13,8 @@ import { monitorPages, pageFixture, type PageBudget } from './action-gesture-pag
 // this fixture and the pasted strings.
 export const CLIPBOARD = 'handler:surface-input.ts:createClipboardHandlers';
 
-// The limits pin the observed reads on the generated fixture. The target is
-// the last page, so a search of the paragraph order up to the selection reads
-// the whole order. Unspecified counters have a zero limit, and the total for
+// The target is the last page. A short copy or cut reads at most four
+// paragraph IDs. Unspecified counters have a zero limit, and the total for
 // other pages is the per-page limit times their number. A copy and a refusal
 // publish no layout. A cut and a paste publish one layout each. The monitor
 // counts a published layout from its first cache lookup and an order from its
@@ -23,22 +22,22 @@ export const CLIPBOARD = 'handler:surface-input.ts:createClipboardHandlers';
 export function clipboardLimits(size: number) {
   // A copy builds its text from the layout once per page and finds both
   // ends of the selection in the paragraph order (editor/surface-selection-ops.ts).
-  const copy = { targetReads: 1, perOtherPage: 1, displayIds: 4 * size };
+  const copy = { targetReads: 1, perOtherPage: 1, displayIds: 3 };
   // A cut also repaints and publishes the layout after the delete.
-  const cut = { targetReads: 25, perOtherPage: 14, displayIds: 4 * size };
+  const cut = { targetReads: 16, perOtherPage: 6, displayIds: 4 };
   // A plain paste repaints and publishes, and searches no paragraph order.
   // The cost depends on the caret, so each route has its own limit. A paste at a
   // caret that the user placed resolves that caret first. A paste at the caret
   // that the previous edit left (a cut, a typed character, a replaced range)
   // reads each page two fewer times.
-  const pasteAtPlacedCaret = { targetReads: 26, perOtherPage: 15 };
-  const pasteAfterEdit = { targetReads: 24, perOtherPage: 13 };
+  const pasteAtPlacedCaret = { targetReads: 17, perOtherPage: 7 };
+  const pasteAfterEdit = { targetReads: 15, perOtherPage: 5 };
   return {
     // A whole-document copy also reads the field text and finds the covered blocks.
-    largeCopy: { targetReads: 2, perOtherPage: 2, displayIds: 7 * size + 4 },
+    largeCopy: { targetReads: 2, perOtherPage: 2, displayIds: 4 * size + 2 },
     copy,
-    // A collapsed copy still reads each page three times and searches the order once.
-    collapsedCopy: { targetReads: 3, perOtherPage: 3, displayIds: 2 * size },
+    // A collapsed copy reads each page three times and one paragraph ID.
+    collapsedCopy: { targetReads: 3, perOtherPage: 3, displayIds: 1 },
     // A paste with no text and no HTML reads nothing.
     emptyPaste: {},
     cut,
@@ -47,14 +46,14 @@ export function clipboardLimits(size: number) {
     // The rich paste reads the model order once to place the fragment.
     fragmentEvent: { ...pasteAtPlacedCaret, modelIds: size },
     fragmentCommand: { ...pasteAfterEdit, modelIds: size },
-    copyCommand: copy,
-    cutCommand: cut,
+    copyCommand: { ...copy, displayIds: 4 },
+    cutCommand: { ...cut, displayIds: 3 },
     // The paste command in the check runs after the cut command.
     pasteCommand: pasteAfterEdit,
     // Viewing mode refuses a cut before it reads anything.
     refusedCut: {},
     // A refused paste reads the target page and publishes the refusal.
-    refusedPaste: { targetReads: 6, perOtherPage: 4, displayIds: 1 },
+    refusedPaste: { targetReads: 5, perOtherPage: 3, displayIds: 1 },
   } satisfies Record<string, PageBudget>;
 }
 
