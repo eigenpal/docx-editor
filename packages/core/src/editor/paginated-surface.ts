@@ -362,6 +362,7 @@ import { applyPagesEditableChrome } from './surface-view-mode.ts';
 import { createSurfaceCaret } from './surface-caret.ts';
 import { createSurfaceBookmarks, storyContentBox } from './surface-bookmarks.ts';
 import { historySelectionIn, storyCaretBand, type HistoryMark } from './surface-history-reveal.ts';
+import { createUnplacedParagraphs } from './surface-unplaced-paragraph.ts';
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
 import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
 import { focusPagesLayerInPlace, focusSurfaceInPlace, popupFocus } from './surface-focus.ts';
@@ -928,6 +929,7 @@ export function mountPaginatedSurface(
     resume: (limit) => {
       const restart = openingBlockLimit === null;
       openingBlockLimit = limit;
+      if (restart) far.rememberBody(limit !== null);
       if (limit === null) {
         stopOpening();
         runtimeOptions.openingFonts?.done();
@@ -954,10 +956,13 @@ export function mountPaginatedSurface(
     const order = paragraphOrder();
     return order.indexOf(a.paragraphId) - order.indexOf(b.paragraphId);
   }
+  const bodyOpening = () => openingBlockLimit !== null && storyScope().kind === 'body';
+  const far = createUnplacedParagraphs(session, bodyOpening, paragraphOrder, editingLayout);
   const remotePositions = {
     textOf: (id: string) => textOf(id),
     order: paragraphOrder,
     carried: () => carriedSelectionOf(collaborationSession),
+    unplaced: far.remote,
   };
   const selectionPins = createSelectionPins(
     comparePositions,
@@ -1951,7 +1956,7 @@ export function mountPaginatedSurface(
     stablePositions.noteLayout(layout, !deferredLayout.pending() && openingBlockLimit === null);
     // A peer's edit can delete selected cells: the rectangle keeps the cells left, or ends.
     cellSelection = remapCellSelection(layout, cellSelection);
-    const mapped = remoteCaret.map(selection);
+    const mapped = far.placed(remoteCaret.map(selection));
     selectionPins.publish();
     const carried = cellSelection?.text ?? mapped;
     // Peers see this caret move too, or they keep painting it at the old offset. It is a model
@@ -2035,6 +2040,7 @@ export function mountPaginatedSurface(
     }
     scheduler.notify(modelChange);
     noteOps?.documentChanged();
+    far.rememberBody(openingBlockLimit !== null);
   });
   const collaborationPort = collaborationSession
     ? session.collaborationPort(collaborationSession.documentId)
@@ -5728,14 +5734,13 @@ export function mountPaginatedSurface(
     pendingFormats = null;
     const formSelection = textFormInteraction?.restoreAfterHistory();
     if (!mark && formSelection) selection = formSelection;
-    // The tree about to be published is not the one the DOM selection was made against, so
-    // the flush below must not read it back: offsets in the reverted tree do not correspond
-    // to offsets in the one that replaced it.
+    // The DOM selection still describes the replaced tree. Keep the flush
+    // from copying its offsets into the restored tree.
     selectionSync.noteModelMoved();
     flushLayout();
     const shared = !!collaborationSession;
     const order = bodySelection.order(mark);
-    const next = historySelectionIn(editingLayout(), order, mark, selection, shared);
+    const next = historySelectionIn(editingLayout(), order, mark, selection, shared, far.length);
     setSelection(next.selection);
     return next.inStory;
   }
