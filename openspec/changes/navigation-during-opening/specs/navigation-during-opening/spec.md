@@ -38,3 +38,33 @@ A body link SHALL land at the text after leading page and column breaks, includi
 
 - **WHEN** a user activates a focused link and its page leaves the viewport before the destination appears
 - **THEN** the editor receives the next key and independent controls keep focus on programmatic jumps
+
+#### Scenario: Check a bookmark in field codes
+
+- **WHEN** a bookmark is in a paragraph that starts or ends inside the field codes of a complex field
+- **THEN** the jump and the next key match their results after complete layout and preserve field codes
+
+#### Scenario: Refuse a hidden field-code target during opening
+
+- **WHEN** a bookmark is in a paragraph wholly inside the field codes of a closed field, in the body or a table cell
+- **THEN** the jump is refused from the layout block list of the active review view, and opening stays pending
+
+#### Scenario: Keep opening pending after a tracked field
+
+- **WHEN** a complete field in a tracked insertion or deletion precedes an ordinary bookmark target
+- **THEN** the jump moves the caret without complete layout, in each review view
+
+#### Scenario: Keep opening pending after a tracked table of contents
+
+- **WHEN** a table of contents with tracked paragraph marks or tracked runs precedes an ordinary bookmark target
+- **THEN** the jump uses the active review view and moves the caret without waiting for complete layout
+
+#### Scenario: Keep opening pending after an unclosed field
+
+- **WHEN** a field has no end and precedes an ordinary bookmark target
+- **THEN** the jump and the next key match the results after complete layout while opening stays pending
+
+#### Scenario: Preserve field codes across custom XML
+
+- **WHEN** a paragraph in block-level custom XML contains field codes from the enclosing flow
+- **THEN** a write cannot insert or remove a paragraph mark in those codes

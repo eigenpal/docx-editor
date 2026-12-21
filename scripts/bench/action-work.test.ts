@@ -16,6 +16,10 @@ import { checkAttribution, workRows } from './action-report.ts';
 import { checked } from './action-evidence.ts';
 import { expect, spyOn, test } from 'bun:test';
 import * as tree from '../../packages/core/src/binding/tree-session.ts';
+import * as stories from '../../packages/core/src/layout/story-roots.ts';
+import { mountPaginatedSurface } from '../../packages/core/src/editor/paginated-surface.ts';
+import type { PaginatedSurfaceRuntimeOptions } from '../../packages/core/src/editor/surface-runtime-options.ts';
+import { progressiveOpenPending } from '../../packages/core/src/editor/surface-progressive-open.ts';
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { CHROME_GROUPS, chromeSlotId } from '../../packages/core/src/editor/chrome-controls.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
@@ -253,6 +257,7 @@ function observe(size: number, runs?: number) {
     callers.clear();
     const { completeVisits, completeBuilds } = index;
     limits = budget;
+    const build = spyOn(stories, 'mergedFlowBlocks');
     active = {};
     listBuilds = storyBuilds = 0;
     trace = actionAttribution();
@@ -273,6 +278,7 @@ function observe(size: number, runs?: number) {
         paragraphIdsIn: active.paragraphIdsIn ?? 0,
         storyParts: active.storyParts ?? 0,
         lists: active.lists ?? 0,
+        containerFlowBuilds: build.mock.calls.length,
         indexBuilds: index.completeBuilds - completeBuilds,
         indexVisits: index.completeVisits - completeVisits,
       } satisfies Record<Counter, number>;
@@ -280,6 +286,7 @@ function observe(size: number, runs?: number) {
       trace.cancel();
       trace = undefined;
       active = undefined;
+      build.mockRestore();
     }
   }
   function action(label: string, budget: Limits, run: () => unknown) {
@@ -444,6 +451,7 @@ for (const size of [8, 1024]) {
       const part = freshPart(0, 0);
       const control = measure(() => {
         edit.findNode(part, part.root.id);
+        stories.mergedFlowBlocks(part.root.children, 'original');
         session.paragraphIds();
         session.paragraphIdsIn();
         session.storyParts();
@@ -454,6 +462,7 @@ for (const size of [8, 1024]) {
         paragraphIdsIn: size,
         storyParts: 1,
         indexBuilds: 1,
+        containerFlowBuilds: 1,
       });
       expect(groups().find((group) => group.read === 'store.node')).toMatchObject({
         builds: 1,
@@ -775,3 +784,67 @@ test('Find read limits at and around the result limit', () => {
   }
   checked('find-cap', ['read:findMatches']);
 });
+
+// Each w:ins on a paragraph mark (CT_TrackChange, §17.13.5.20) can change
+// the flow in a w:tc (CT_Tc, §17.4.65). Only one pass may resolve the
+// w:fldChar boundaries (CT_FldChar, §17.16.18) for this cell and view.
+for (const pairs of [8, 64]) {
+  test(`bookmark read limits in a cell with ${pairs} tracked fields`, () => {
+    const fld = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+    let id = 2;
+    const insert = () => `<w:ins w:id="${id++}" w:author="Writer" w:date="2026-01-01T00:00:00Z"`;
+    const entry = (xml: string) =>
+      '<w:p><w:pPr><w:rPr>' +
+      insert() +
+      '/></w:rPr></w:pPr>' +
+      insert() +
+      '>' +
+      xml +
+      '</w:ins><w:r><w:t>item</w:t></w:r></w:p>';
+    const rows = Array.from(
+      { length: pairs },
+      () =>
+        entry(fld('begin') + '<w:r><w:instrText> SEQ Item </w:instrText></w:r>') +
+        entry(fld('separate') + '<w:r><w:t>1</w:t></w:r>' + fld('end'))
+    ).join('');
+    const plain = '<w:p><w:r><w:t>Body</w:t></w:r></w:p>';
+    const bytes = docx(
+      plain.repeat(200) +
+        '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+        rows +
+        '<w:p><w:bookmarkStart w:id="1" w:name="End"/><w:r><w:t>Cell</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>' +
+        '</w:tc></w:tr></w:tbl>' +
+        plain.repeat(50)
+    );
+    const host = document.createElement('div');
+    host.className = 'docx-editor__scroll-container';
+    const options: PaginatedSurfaceRuntimeOptions = {
+      progressiveOpen: true,
+      revisionDisplayMode: 'original',
+    };
+    const mounted = mountPaginatedSurface(
+      host.appendChild(document.createElement('div')),
+      bytes,
+      options
+    );
+    if (!mounted.ok) throw Error(mounted.reason);
+    const surface = mounted.surface;
+    const { action } = observe(pairs * 2);
+    try {
+      expect(progressiveOpenPending(surface)).toBe(true);
+      for (const limit of [1, 0]) {
+        const work = action(
+          'bookmark in a cell with tracked fields',
+          { containerFlowBuilds: limit },
+          () => {
+            expect(surface.navigation.goToBookmark('End')).toBe(true);
+            expect(progressiveOpenPending(surface)).toBe(true);
+          }
+        );
+        expect(work.containerFlowBuilds).toBe(limit);
+      }
+    } finally {
+      surface.destroy();
+    }
+  });
+}
