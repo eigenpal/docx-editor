@@ -122,7 +122,7 @@
     }
   },
   "dependencies": {
-    "emf-converter": "5.0.14",
+    "emf-converter": "5.0.16",
     "y-protocols": "^1.0.7"
   },
   "devDependencies": {
@@ -136,7 +136,7 @@
     "@hocuspocus/provider": "^4.10.0",
     "@hocuspocus/server": "^4.10.0",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "fflate": "^0.8.4",
     "license-check-and-add": "^4.0.5",
     "react": "^19.3.1",
