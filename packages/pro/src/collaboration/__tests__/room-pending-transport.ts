@@ -21,11 +21,19 @@ export async function until(condition: () => boolean, what: string): Promise<voi
 export function startServer(
   storage: CollaborationRoomStorage,
   roomName: string,
-  beforeUnloadDocument?: () => Promise<void>
+  beforeUnloadDocument?: () => Promise<void>,
+  register: 'host' | 'onConfigure' = 'host'
 ) {
+  const configured = Promise.withResolvers<void>();
   const hocuspocus = new Hocuspocus({
     extensions: [collaborationServerExtension({ storage, backfillExports: false })],
-    ...(beforeUnloadDocument && { beforeUnloadDocument }),
+    ...(register === 'host' && beforeUnloadDocument && { beforeUnloadDocument }),
+    async onConfigure({ configuration }) {
+      if (register === 'onConfigure' && beforeUnloadDocument) {
+        configuration.extensions.push({ extensionName: 'host-audit', beforeUnloadDocument });
+      }
+      configured.resolve();
+    },
     quiet: true,
     debounce: 50,
     maxDebounce: 200,
@@ -55,6 +63,7 @@ export function startServer(
     },
   });
   return {
+    configured: configured.promise,
     url: `ws://127.0.0.1:${server.port}`,
     room: () => hocuspocus.documents.get(roomName),
     async stop() {

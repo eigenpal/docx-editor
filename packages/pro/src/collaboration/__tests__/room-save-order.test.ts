@@ -348,6 +348,37 @@ test('a direct unload still saves when a configured server supplies the payload'
   expect(text(copy(current().state, z))).toEqual(['A', 'D']);
 });
 
+test('a change to the unload chain stops the unsafe attempt and repairs the next one', async () => {
+  const { seed, undo, z } = await edits();
+  const { extension, open, resume, current, writes } = delayed(seed);
+  const instance = {
+    documents: new Map(),
+    unloadingDocuments: new Map(),
+    configuration: {
+      extensions: [extension] as { beforeUnloadDocument: typeof extension.beforeUnloadDocument }[],
+    },
+  };
+  await extension.onConfigure({ instance });
+  const room = await open();
+  const payload = { ...room, instance };
+  instance.unloadingDocuments.set(name, Promise.resolve());
+  const final = instance.configuration.extensions.at(-1);
+  if (!final || final === extension) throw new Error('The final save hook was not registered.');
+  const audit = {
+    async beforeUnloadDocument() {
+      Y.applyUpdate(room.document, undo);
+    },
+  };
+  instance.configuration.extensions.push(audit);
+  resume();
+  await expect(extension.beforeUnloadDocument(payload)).rejects.toThrow('unload hooks');
+  expect(writes).toHaveLength(0);
+  expect(instance.configuration.extensions).toEqual([extension, audit, final]);
+  for (const hook of instance.configuration.extensions) await hook.beforeUnloadDocument(payload);
+  expect(writes).toHaveLength(1);
+  expect(text(copy(current().state, z))).toEqual(['A', 'D']);
+});
+
 test('a failed interval save releases the reader but still requires a full export on recovery', async () => {
   const { seed, x, y } = await edits();
   const { extension, open, store, resume, current } = delayed(seed);
@@ -379,7 +410,7 @@ test('a failed interval save releases the reader but still requires a full expor
   expect(current().export?.stateDigest).toBe(digest(current().state));
 });
 
-for (const wait of ['storage', 'host hook'] as const) {
+for (const wait of ['storage', 'host hook', 'a hook added in onConfigure'] as const) {
   test(
     'a second client can deliver only an undo and leave while waiting for ' + wait,
     async () => {
@@ -395,7 +426,13 @@ for (const wait of ['storage', 'host hook'] as const) {
       };
       const storage = wait === 'storage';
       if (!storage) resume();
-      const server = startServer(store, name, storage ? undefined : host);
+      const server = startServer(
+        store,
+        name,
+        storage ? undefined : host,
+        wait === 'a hook added in onConfigure' ? 'onConfigure' : 'host'
+      );
+      await server.configured;
       function connect(...updates: Uint8Array[]) {
         const document = copy(seed, ...updates);
         const provider = new HocuspocusProvider({

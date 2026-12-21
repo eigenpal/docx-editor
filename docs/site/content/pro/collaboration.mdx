@@ -430,7 +430,7 @@ const server = new Server({
 });
 ```
 
-The extension runs before your other extensions and your own hooks. It does the following:
+The extension runs admission and load checks before your other hooks. With `storage`, it [saves the room last](/docs/2.x/pro/collaboration-server#protect-waiting-rooms-during-rollout-and-rollback) during unload. It does the following:
 
 - **Checks the client's format.** The server refuses incompatible clients before synchronization. The provider hooks and `createHocuspocusCollaboration` send the format in the `collaborationFormat` query parameter. With the upgrade protocol, check for `collaboration-client-outdated` or `collaboration-server-outdated`. A generic `collaboration-format-mismatch` gives no upgrade direction. See [Tell participants what to do](/docs/2.x/recipes/collaboration-storage#tell-participants-what-to-do).
 - **Prepares the room document** before any update reaches it, and flushes the loaded room so that the first participant receives it once.

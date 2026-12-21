@@ -862,6 +862,8 @@ export function collaborationServerExtension(
       // First, before any update reaches it, so the server never writes a change of its own.
       prepareCollaborationServerDocument(payload.document);
       if (!storage) return;
+      // Another extension or the host can register hooks later in onConfigure.
+      finalStore?.configure(instance);
       // Claim before reading. Otherwise a competing load can upgrade the same snapshot.
       const name = payload.documentName;
       await takeHold(storage, name);
@@ -936,6 +938,8 @@ export function collaborationServerExtension(
       socketsByRoom.set(payload.documentName, sockets);
     },
     async onDisconnect(payload: CollaborationServerSocket): Promise<void> {
+      // Check before the host selects its unload hooks for this disconnect.
+      finalStore?.configure(instance);
       const sockets = socketsByRoom.get(payload.documentName);
       sockets?.delete(payload.socketId);
       if (sockets?.size === 0) socketsByRoom.delete(payload.documentName);

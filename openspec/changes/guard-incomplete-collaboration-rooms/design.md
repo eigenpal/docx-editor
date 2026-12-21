@@ -17,7 +17,9 @@ Reject migration before constructing a replacement. Preserve existing refusal re
 
 ## Reconnect during a save
 
-The last snapshot must follow the host's unload hooks. A participant can send a deletion while another hook waits, then leave before it returns. Hocuspocus can finish the original unload without starting another one. Register the final save after those hooks when the server configures its extensions. Keep the admission and load checks first. A host that calls the hooks directly must run the final save last.
+The last snapshot must follow the host's unload hooks. A participant can send a deletion while another hook waits, then leave before it returns. Hocuspocus can finish the original unload without starting another one. Keep the admission and load checks first. A host that calls the hooks directly must run the final save last.
+
+The host can register more hooks in `onConfigure` after the storage extension configures its save. Verify the final position on room load and disconnect. Checking the last entry takes constant time. Only rebuild the list when the order changes. Once Hocuspocus selects the hooks for an unload, a repair only protects the next attempt. Stop an unsafe unload and retain the live room for retry.
 
 Start with `[A][D]`. One replica sends Y before X. The last participant leaves. The server saves the waiting room. Storage commits the bytes but delays its reply. Another replica connects with X. The live document shows `[AXY][D]`.
 

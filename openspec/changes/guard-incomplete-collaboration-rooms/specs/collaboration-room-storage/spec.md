@@ -93,6 +93,13 @@ The server SHALL order stores and unloads for each live room. A successful unloa
 - **THEN** the final save includes the deletion even if no other store runs
 - **AND** supplying only the missing insertion after restart cannot restore the deleted text
 
+#### Scenario: The host extends the unload sequence during configuration
+
+- **GIVEN** the host registers an unload hook in `onConfigure` after the storage extension configures its save
+- **WHEN** the host accepts connections and later unloads a room
+- **THEN** the final save follows that hook, including edits received while the hook waits
+- **AND** if the server detects an unsafe order after selecting the hooks, it retains the room for retry
+
 #### Scenario: A save fails or another writer takes ownership
 
 - **WHEN** storage reports a write error

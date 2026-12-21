@@ -28,22 +28,24 @@ export function lastRoomStore(save: Save) {
     priority: Number.MIN_SAFE_INTEGER,
     beforeUnloadDocument: (room: CollaborationServerStore) => save(room, true),
   };
+  function configure(host: Host | null) {
+    const config = host?.configuration;
+    if (!Array.isArray(config?.extensions) || config.extensions.at(-1) === last) return;
+    // Leave the application's array intact when it reuses a configuration.
+    config.extensions = [...config.extensions.filter((extension) => extension !== last), last];
+  }
   return {
-    configure(host: Host) {
-      // Hocuspocus has assembled the extensions and the host's own hooks here.
-      // Leave the application's array intact when it reuses a configuration.
-      const config = host.configuration;
-      if (!Array.isArray(config?.extensions)) return;
-      config.extensions = [...config.extensions.filter((extension) => extension !== last), last];
-    },
+    configure,
     async unload(room: CollaborationServerStore & { instance?: Host }) {
       // A host can also call the hook directly, without a Hocuspocus chain.
       const host = room.instance;
-      if (
-        host?.unloadingDocuments?.has(room.documentName) &&
-        host.configuration?.extensions.includes(last)
-      )
-        return;
+      if (host?.unloadingDocuments?.has(room.documentName) && host.configuration) {
+        if (host.configuration.extensions.at(-1) === last) return;
+        // Hocuspocus already selected this unload's hooks. Reordering them now
+        // protects the next attempt only. Reject this one to keep the room live.
+        configure(host);
+        throw new Error('Room unload hooks changed. Retry the unload before stopping the server.');
+      }
       await save(room, true);
     },
   };

@@ -156,7 +156,9 @@ The tests control delivery. They send a join or undo before the insertion of X. 
 
 The reconnect tests delay storage or another unload hook while a participant joins and leaves. When that participant supplies X, the saved room and DOCX must both contain `AXY`. When the participant supplies only a pending deletion, the saved room must retain it. After the missing insertion arrives, the deleted text must stay absent.
 
-Configure all hooks before the server starts. Admission and load checks run first. With `storage`, the extension runs its final save after the other `beforeUnloadDocument` hooks. Those hooks must finish before the final save can start. Do not wait for that save inside a hook.
+Register all hooks before you accept connections. You can add hooks in `onConfigure`. Admission and load checks run first. With `storage`, the extension saves last, after the other `beforeUnloadDocument` hooks finish. Do not wait for that save inside a hook.
+
+Keep the hook order stable while rooms are active. If the server detects a change during unload, it stops that attempt and restores the save hook to last place. Keep the server running. Retry the unload and verify the stored room before you stop the server.
 
 **Check storage separately.** The server tests use memory storage. [Test your storage implementation](#check-your-storage-implementation) with disposable data. Verify that a save with `export: null` preserves both the previous DOCX and its digest after restart. Resolve the save promise only after the write finishes. Use one owner per room and conditional writes across servers.
 
