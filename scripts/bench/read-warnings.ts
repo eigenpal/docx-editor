@@ -19,6 +19,7 @@ function validate(row: Row) {
       throw new Error(`${label}: missing or invalid counter ${path}`);
   }
   const { pages, front, chain, repeat, tail, totalPageReads, maxReadsPerPage, toc } = row;
+  if (!row.ownership.fragments) throw new Error(`${label}: no paragraph owners checked`);
   const canReuse = row.variant === 'spike' && (row.step === 'undo' || row.step === 'redo');
   if (!toc.removed || (!canReuse && !toc.plans)) throw new Error(`${label}: missing removal plan`);
   // Every complete index visits at least its root. The generated pages each
@@ -96,6 +97,7 @@ export function readWarnings(rows: readonly Row[]): Warning[] {
       if (!warning.steps.includes(step)) warning.steps.push(step);
     }
 
+    check('layout.pageParagraphs', 'ownership.lineReads', row.ownership.lineReads, 0);
     // Eviction can require an exact pass. Report the cause once.
     if (row.retentionFallbacks)
       check('layout.breaks', 'retentionFallbacks', row.retentionFallbacks, 0);
@@ -106,17 +108,12 @@ export function readWarnings(rows: readonly Row[]): Warning[] {
       // A repeated page can hide behind a skipped one in the total.
       check('layout.breaks', 'maxReadsPerPage', row.maxReadsPerPage, 1);
     }
-    // Layout leaves the cold and edited roots indexed. Only restored inputs
-    // currently rebuild indexes. The experiment retains both history entries.
+    // The engine checks coverage on every call. Repeating the generated
+    // history steps must not rebuild any temporary part's complete index.
     const history = step === 'undo' || step === 'redo';
     check('editor.toc', 'toc.plans', toc.plans, history && variant === 'spike' ? 0 : 1);
-    check(
-      'store.node',
-      'toc.indexBuilds',
-      toc.indexBuilds,
-      history && variant === 'current' ? toc.removed : 0
-    );
-    check('store.node', 'toc.indexVisits', toc.indexVisits, 0, history ? Infinity : 0);
+    check('store.node', 'toc.indexBuilds', toc.indexBuilds, 0);
+    check('store.node', 'toc.indexVisits', toc.indexVisits, 0);
   }
   return [...warnings.values()];
 }

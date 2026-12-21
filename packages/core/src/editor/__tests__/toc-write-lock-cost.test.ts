@@ -77,10 +77,10 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
 });
 
-function open() {
+function open(body = BODY) {
   const container = document.createElement('div');
   document.body.append(container);
-  const editor = createDocxEditor({ container, document: docx(BODY) });
+  const editor = createDocxEditor({ container, document: docx(body) });
   editors.push({
     destroy: () => {
       editor.destroy();
@@ -176,4 +176,112 @@ test('a TOC removal checked against the part before it gives the same part as a 
   expect(serializeOoxmlPart(covered.part)).toBe(serializeOoxmlPart(reference));
   // The shared TOC keeps the text around its field in the one paragraph that stays.
   expect([...covered.kept.values()]).toEqual(['Intro  Tail']);
+});
+
+test('warm TOC reads check different ranges, orders and field modes independently', async () => {
+  const { withFieldResultsMode } = await import('../../store/package/field-result-mode.ts');
+  const surface = open().surface!;
+  const part = surface.session.part();
+  const order = documentOrder(surface.layout());
+  const tocs = detectBodyTocs(part);
+  const covered = new Set(order);
+  const read = () => coveredTocRemoval(part, covered, order);
+  const expected = tocs.slice(0, 3).map((toc) => ({ op: 'removeToc', tocId: toc.id }));
+  const first = read()!;
+  expect(first.ops).toEqual(expected);
+  const missing = tocs[1]!.resultParagraphIds[0]!;
+  covered.delete(missing);
+  expect(read()?.ops).toEqual([expected[0], expected[2]]);
+  // Excluding a paragraph from the whole selectable order changes coverage.
+  expect(
+    coveredTocRemoval(
+      part,
+      covered,
+      order.filter((id) => id !== missing)
+    )?.ops
+  ).toEqual(expected);
+  covered.add(missing);
+  const editable = withFieldResultsMode('editable', read)!;
+  expect(editable.ops).toEqual(expected);
+  expect(editable.part).not.toBe(first.part);
+  expect(serializeOoxmlPart(editable.part)).toEqual(serializeOoxmlPart(first.part));
+  expect([...editable.kept.values()]).toEqual(['Intro  Tail']);
+  expect(read()?.part).toBe(first.part);
+  covered.clear();
+  expect(read()).toBeNull();
+});
+
+for (const [kind, suffix] of [
+  ['single', ''],
+  ['another outside the range', controlToc('Later')],
+  ['locked at the end', lockedToc],
+] as const) {
+  test('the write guard reads only the needed order positions on a long range: ' + kind, () => {
+    const middle = 1024;
+    const surface = open(
+      para('Cover') + controlToc('Row') + filler('Text', middle) + suffix
+    ).surface!;
+    const part = surface.session.part();
+    const layout = surface.layout();
+    const original = documentOrder(layout);
+    let visits = 0;
+    const order = new Proxy(original, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) visits++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const from = { paragraphId: original[0]!, offset: 0 };
+    const last = 4 + middle;
+    const read = (index: number) =>
+      tocsRemovedByRangeDeletion(
+        layout,
+        part,
+        from,
+        { paragraphId: original[index]!, offset: 0 },
+        order
+      );
+    const id = detectBodyTocs(part)[0]!.id;
+    expect(read(last)).toEqual([id]);
+    expect(visits).toBeGreaterThanOrEqual(original.length);
+    visits = 0;
+    expect(read(last - 1)).toEqual([id]);
+    expect(visits).toBeLessThanOrEqual(8);
+    expect(read(2)).toEqual([]);
+    expect(visits).toBeLessThanOrEqual(12);
+  });
+}
+
+// A w:sdtContent (CT_SdtContentBlock, ECMA-376 Part 1 §17.5.2.34)
+// holds two TOC fields (§17.16.5.68). The remaining field can become
+// the only field in its control after the first removal.
+test('a second removal uses the remaining paragraph positions in a shared control', () => {
+  const block = controlToc('first').replace(
+    '</w:sdtContent>',
+    fieldToc('second') + '</w:sdtContent>'
+  );
+  const surface = open(para('Cover') + block + para('Tail')).surface!;
+  const part = surface.session.part();
+  const layout = surface.layout();
+  const order = documentOrder(layout);
+  const from = { paragraphId: order[0]!, offset: 0 };
+  const to = { paragraphId: order.at(-1)!, offset: 0 };
+  const body = part.root.children.find((node) => node.kind === 'body');
+  if (body?.kind !== 'body') throw new Error('Missing fixture body');
+  const first = detectBodyTocs(part)[0]!;
+  const ids = [first.beginNodeId, body.children[1]!.id];
+  expect(coveredTocRemoval(part, new Set(order), order)?.ops).toEqual([
+    { op: 'removeToc', tocId: ids[0] },
+  ]);
+  expect(tocsRemovedByRangeDeletion(layout, part, from, to, order)).toEqual(ids);
+  expect([...tocsRemovedBy(planRangeDeletion(layout, part, from, to, order).ops)]).toEqual(ids);
+  let current = part;
+  for (const id of ids) {
+    const next = applyTreeOp(current, { op: 'removeToc', tocId: id });
+    if (!next.ok) throw new Error('Refused a covered field');
+    current = next.part;
+  }
+  expect(detectBodyTocs(current)).toHaveLength(0);
+  expect(paragraphTextOf(current, from.paragraphId)).toBe('Cover');
+  expect(paragraphTextOf(current, to.paragraphId)).toBe('Tail');
 });

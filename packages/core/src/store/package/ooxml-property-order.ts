@@ -384,6 +384,8 @@ export function withoutRepeatedProperties(
  * repair's to count.
  */
 function lastOfEachName(children: readonly OoxmlNode[]): readonly OoxmlNode[] {
+  // A repeat needs two children.
+  if (children.length < 2) return children;
   const seen = new Set<string>();
   const dropped = new Set<OoxmlNode>();
   for (let index = children.length - 1; index >= 0; index -= 1) {
@@ -413,9 +415,14 @@ const isWmlNamed = (node: OoxmlNode, localName: string): node is OoxmlElement =>
  * refuse it.
  */
 function mergedContainers(children: readonly OoxmlNode[], localName: string): readonly OoxmlNode[] {
+  // Most rows and cells state each container once: find a second copy before allocating.
+  let found = 0;
+  for (const child of children) {
+    if (isWmlNamed(child, localName) && ++found === 2) break;
+  }
+  if (found < 2) return children;
   const copies = children.filter((child) => isWmlNamed(child, localName));
-  const first = copies[0];
-  if (!first || copies.length < 2) return children;
+  const first = copies[0]!;
   const at = new Map<string, number>();
   const merged: OoxmlNode[] = [];
   for (const copy of copies) {

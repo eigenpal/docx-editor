@@ -14,6 +14,7 @@ import {
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { walkStoryParagraphs } from './story-paragraph-walk.ts';
+import { FIELD, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { openListFieldMarkerTest } from '../store/package/field-nodes.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
@@ -59,6 +60,10 @@ function isDeletion(node: OoxmlElement): boolean {
 export function listNumFieldsOf(paragraph: OoxmlElement): readonly ScannedListNumField[] {
   const memo = scans.get(paragraph);
   if (memo) return memo;
+  // A LISTNUM field (§17.16.5.33) needs a w:fldChar (CT_FldChar, §17.16.18) or a
+  // w:fldSimple (CT_SimpleField, §17.16.19). The cached content flags already
+  // answer that, so a paragraph without either skips the walk.
+  if (!(paragraphContentFlags(paragraph) & FIELD)) return NO_FIELDS;
   let fields: ScannedListNumField[] | null = null;
   const budget = createScanBudget();
   const field = createFieldParseState();

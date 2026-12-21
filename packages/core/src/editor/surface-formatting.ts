@@ -430,8 +430,9 @@ export function paragraphsInRange(
   order: readonly string[],
   range: { from: SemanticPosition; to: SemanticPosition }
 ): readonly string[] {
-  const firstIndex = order.indexOf(range.from.paragraphId);
-  const lastIndex = order.indexOf(range.to.paragraphId);
+  // Use the first position for each w:p (CT_P, ECMA-376 Part 1 §17.3.1.22).
+  const firstIndex = paragraphIndexIn(order, range.from.paragraphId);
+  const lastIndex = paragraphIndexIn(order, range.to.paragraphId);
   if (firstIndex === -1 || lastIndex === -1) return [];
   const last = lastIndex > firstIndex && range.to.offset === 0 ? lastIndex - 1 : lastIndex;
   return order.slice(firstIndex, last + 1);

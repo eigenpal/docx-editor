@@ -121,10 +121,11 @@ export function createUnplacedParagraphs(
 ) {
   // The body as the last commit left it: a remote commit reads its caret's neighbours there.
   let priorBody: OoxmlPart | null = session.part();
-  const remote: UnplacedParagraphs = {
+  // A pending carry can outlive the next commit. Keep its old body for lazy
+  // neighbour reads, while textOf always reads the current revision.
+  const remote = (prior: OoxmlPart | null): UnplacedParagraphs => ({
     textOf: (id) => bodyParagraphText(session.part(), id),
     before: (id) => {
-      const prior = priorBody;
       if (!prior) return null;
       const text = bodyParagraphText(prior, id);
       if (text === null) return null;
@@ -135,14 +136,14 @@ export function createUnplacedParagraphs(
         ...walkFrom(prior, id),
       };
     },
-  };
+  });
   const length: UnplacedParagraphLength = (id) =>
     active() ? (bodyParagraphText(session.part(), id)?.length ?? null) : null;
   return {
     /** The text length of such a paragraph, for history restore and the story clamp. */
     length,
     /** The reads of the remote caret carry. */
-    remote: (): UnplacedParagraphs | null => (active() ? remote : null),
+    remote: (): UnplacedParagraphs | null => (active() ? remote(priorBody) : null),
     /** Keep the previous body only while the opening needs it. */
     rememberBody(opening: boolean): void {
       priorBody = opening ? session.part() : null;
@@ -156,7 +157,11 @@ export function createUnplacedParagraphs(
       if (!active()) return next;
       const laidOut = order();
       const known = (id: string) => paragraphIndexIn(laidOut, id) >= 0 || length(id) !== null;
-      if (laidOut.length === 0 || (known(next.anchor.paragraphId) && known(next.head.paragraphId)))
+      if (
+        laidOut.length === 0 ||
+        (known(next.anchor.paragraphId) &&
+          (next.head.paragraphId === next.anchor.paragraphId || known(next.head.paragraphId)))
+      )
         return next;
       return clampedToDocument(layout(), laidOut, next, length);
     },

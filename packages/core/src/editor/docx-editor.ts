@@ -134,7 +134,7 @@ import type { PendingTextFormInput } from './surface-text-form-fields.ts';
 import { registerFinalLayout, saveEditorDocument } from './docx-editor-save.ts';
 import {
   enterStoryPosition,
-  findDocumentMatches,
+  documentMatchReads,
   selectDocumentSearchMatch,
 } from './docx-editor-story-navigation.ts';
 import {
@@ -733,6 +733,11 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     flushOpen: () => openScheduler.flush(),
     translate: () => hostConfig.translate() ?? null,
   });
+  const matchReads = documentMatchReads(
+    () => surface,
+    () => editingMode,
+    highlights.noteMatches
+  );
   const selectionRead = createSelectionRangeRead(() => surface);
   const paragraphReads = createParagraphTextReads({
     surface: () => surface,
@@ -2174,14 +2179,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     getSelectionFormatting: () =>
       selectionFormattingHalfPoints(surface ? snapshotNow().formatting : null),
 
-    findMatches: ((query, options) =>
-      findDocumentMatches(
-        surface,
-        editingMode,
-        highlights.noteMatches,
-        query,
-        options
-      )) as DocxEditorInstance['findMatches'],
+    findMatches: matchReads.find as DocxEditorInstance['findMatches'],
 
     // Selection uses the match's model address and then reveals its paragraph.
     selectMatch(match: TextTarget): ExecResult {
@@ -2583,6 +2581,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   const instance = fieldScope.methods(events.holdReads(editor, HELD_EDITOR_READS));
   tocTab.bind(instance);
   registerEditorHost(instance, () => container);
+  matchReads.register(instance, fieldScope.wrap);
   registerEditorAutomation(instance, historyGroups, modules.review?.compareDocuments);
   bindPopupChromeRequests(instance, views.popupChrome);
   endPreview = () => endEditorPreview(instance);
