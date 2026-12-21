@@ -43,6 +43,7 @@ interface MotionHost {
   editingLayout(): SemanticLayout;
   selection(): SemanticSelection;
   completeOpening(): void;
+  measureOpeningCaret(): void;
   flushPendingInputAndLayout(): void;
   paragraphOrder(): readonly string[];
   modelRange(): ReturnType<typeof orderedRangeOf>;
@@ -131,14 +132,20 @@ export function createCaretNavigation(host: MotionHost): PaginatedSurface['navig
         }
       }
     }
-    // The opening selection collapses to its start without layout. Any other selection end that
-    // the opening prefix does not hold lays out the rest first, or the motion has no caret stops.
-    if (
-      command === 'documentEnd' ||
-      (command !== 'documentStart' &&
-        (bodySelection.pending() ? !collapse : bodySelection.unplacedEndpoint(collapse)))
-    )
-      host.completeOpening();
+    // A selection of the whole opening document can collapse to its start without layout.
+    // Other moves beyond the prefix need caret stops. Left and Right at a single caret
+    // can stop after its paragraph and its successor.
+    if (command === 'documentEnd') host.completeOpening();
+    else if (command !== 'documentStart') {
+      if (bodySelection.pending()) {
+        if (!collapse) host.completeOpening();
+      } else if (bodySelection.unplacedEndpoint(collapse)) {
+        if (command === 'left' || command === 'right') {
+          host.measureOpeningCaret();
+          if (bodySelection.unplacedEndpoint()) host.completeOpening();
+        } else host.completeOpening();
+      }
+    }
     // Arrow keys move from the caret AFTER the typed text, over the layout
     // that includes it.
     const moving = formatBatch.canMove();
