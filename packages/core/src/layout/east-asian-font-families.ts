@@ -19,6 +19,7 @@ import { visitRowCellStyles, withTableRowReuseFor } from './table-structure-rows
 import { mergedFlowBlocks } from './story-roots.ts';
 import type { ThemeFonts } from './run-style.ts';
 import { createFontFamilyTreeCache } from './font-family-tree-cache.ts';
+import type { StyleBuildScope } from './style-build-scope.ts';
 
 interface ScanContext {
   readonly key: string;
@@ -169,8 +170,14 @@ export type EastAsianLanguageFontScanner = ((
   ): number;
 };
 
-function scanContext(stylesRoot: OoxmlElement | null, theme: ThemeFonts): ScanContext {
-  const styles = buildStyleCascadeTable(stylesRoot, theme);
+function scanContext(
+  stylesRoot: OoxmlElement | null,
+  theme: ThemeFonts,
+  scope: StyleBuildScope | undefined
+): ScanContext {
+  const styles = scope
+    ? scope.styleCascade(stylesRoot, theme)
+    : buildStyleCascadeTable(stylesRoot, theme);
   return {
     key: `${styles.cacheToken}|0|undefined`,
     baseKey: styles.cacheToken,
@@ -185,15 +192,20 @@ function scanContext(stylesRoot: OoxmlElement | null, theme: ThemeFonts): ScanCo
   };
 }
 
-/** Reusable discovery belongs to the live editor session that needs incremental updates. */
-export function createEastAsianLanguageFontScanner(): EastAsianLanguageFontScanner {
+/**
+ * Reusable discovery belongs to the live editor session that needs incremental updates. With
+ * `scope`, the scanner shares the session's style table with list marker faces.
+ */
+export function createEastAsianLanguageFontScanner(
+  scope?: StyleBuildScope
+): EastAsianLanguageFontScanner {
   const scan = createFontFamilyTreeCache(inspectFontNode, true);
   let previousContext: ScanContext | undefined;
   let previousStylesRoot: OoxmlElement | null | undefined;
   const contextFor = (stylesRoot: OoxmlElement | null, theme: ThemeFonts): ScanContext => {
     if (!previousContext || previousStylesRoot !== stylesRoot || previousContext.theme !== theme) {
       previousStylesRoot = stylesRoot;
-      previousContext = scanContext(stylesRoot, theme);
+      previousContext = scanContext(stylesRoot, theme, scope);
     }
     return previousContext;
   };
@@ -234,11 +246,12 @@ export function createEastAsianLanguageFontScanner(): EastAsianLanguageFontScann
 export function eastAsianLanguageFontFamilies(
   roots: readonly OoxmlElement[],
   stylesRoot: OoxmlElement | null,
-  theme: ThemeFonts
+  theme: ThemeFonts,
+  scope?: StyleBuildScope
 ): readonly string[] {
   if (!roots.length) return [];
   const families = new Set<string>();
-  const root = scanContext(stylesRoot, theme);
+  const root = scanContext(stylesRoot, theme, scope);
   const stack = roots.map((node) => ({ node, context: root }));
   while (stack.length) {
     const { node, context } = stack.pop()!;
