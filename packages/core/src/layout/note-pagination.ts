@@ -2284,9 +2284,9 @@ export function attachNotesToLayout(
     noteMarks = buildMarkContext(footnoteSites, endnoteSites, input);
     if (memo && !partial) memo.finalMarks = { sitesFingerprint, marks: noteMarks };
   }
-  // Keyed on the FINAL mark context, whose identity the memo keeps while the sites
-  // fingerprint stands, so unchanged notes reuse their story layouts across passes.
-  const noteLayoutCache = noteStoryCacheFor(noteMarks);
+  // The sites of an opening prefix change as more pages appear. A note
+  // with the same mark can keep the layout used to reserve space for it.
+  const noteLayoutCache = noteStoryCacheFor(noteMarks, memo?.provisionalMarks);
 
   let carry: NoteCarryMap = new Map();
   const endnotesBySection = new Map<number, PageRefHit[]>();
