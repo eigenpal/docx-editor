@@ -370,4 +370,22 @@ function main(args: string[]) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-if (import.meta.main) main(process.argv.slice(2));
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.includes('--profile')) {
+    if (args.some((arg) => !['--profile', '--controlled', '--self-test'].includes(arg)))
+      throw new Error('Use bun run bench:actions --profile [--controlled] [--self-test]');
+    execFileSync(
+      process.execPath,
+      ['x', 'playwright', 'test', '--config', 'e2e/action-profile.config.ts'],
+      {
+        stdio: 'inherit',
+        env: {
+          ...process.env,
+          ACTION_CONTROLLED: args.includes('--controlled') ? '1' : '0',
+          ACTION_SELF_TEST: args.includes('--self-test') ? '1' : '0',
+        },
+      }
+    );
+  } else main(args);
+}
