@@ -204,7 +204,13 @@ test('the page monitor fails on reads of another page, repeated reads, and order
   const release = () => document.dispatchEvent(pointer('pointerup', row));
   // The pinned page limits of a press in editing mode on two pages. A press on
   // another row can rank the order up to nine times (editor/surface-text-drag.ts).
-  const budget = { targetPage: 1, targetReads: 23, perOtherPage: 8, displayIds: 9 * 16 };
+  const budget = {
+    targetPage: 1,
+    targetReads: 23,
+    perOtherPage: 8,
+    maxOtherReads: 8,
+    displayIds: 9 * 16,
+  };
   const measure = (label: string) => {
     try {
       return watch.measure(label, budget, press);
@@ -238,6 +244,74 @@ test('the page monitor fails on reads of another page, repeated reads, and order
   } finally {
     watch.close();
     root.setPointerCapture = capture;
+    close();
+  }
+});
+
+test('a page budget must bound the total when it permits reads on other pages', () => {
+  const pages = Array.from({ length: 8 }, (_, i) => i);
+  const watch = monitorPages('gesture-witness', pages, [], []);
+  try {
+    const budget = { targetPage: 7, targetReads: 2, perOtherPage: 8 };
+    for (const maxOtherReads of [undefined, NaN, Infinity, -1, 0.5]) {
+      expect(() => watch.measure('move', { ...budget, maxOtherReads }, () => pages[0])).toThrow(
+        'move needs a total limit for reads outside the target page'
+      );
+    }
+    // A zero per-page limit already rules out all reads on other pages.
+    expect(watch.measure('release', { ...budget, perOtherPage: 0 }, () => pages[7]).result).toBe(7);
+  } finally {
+    watch.close();
+  }
+});
+
+test('a press fails on extra reads spread across pages below every page limit', () => {
+  const { editor, root, layout, pointer, close } = mount(8);
+  const pages = layout.pages;
+  const watch = monitorPages('gesture-witness', pages, documentOrder(layout), []);
+  const capture = root.setPointerCapture;
+  let extra = false;
+  root.setPointerCapture = function (this: HTMLElement, id: number) {
+    // The binary search visits pages 3, 5, and 6 on its way to page 7.
+    if (extra) for (const index of [0, 1, 2, 4]) void pages[index];
+    return capture.call(this, id);
+  };
+  let row = 0;
+  const measure = (maxOtherReads = 7 * 8) => {
+    row++;
+    try {
+      return watch.measure(
+        'sparse press',
+        {
+          targetPage: 7,
+          targetReads: 23,
+          perOtherPage: 8,
+          displayIds: 9 * 64,
+          maxOtherReads,
+        },
+        () => root.dispatchEvent(pointer('pointerdown', row))
+      );
+    } finally {
+      document.dispatchEvent(pointer('pointerup', row));
+    }
+  };
+  try {
+    editor.focus();
+    const before = measure();
+    extra = true;
+    const after = measure();
+    expect(after.otherReads).toBe(before.otherReads + 4);
+    const fault = () => measure(before.otherReads);
+    expect(fault).toThrow(
+      'otherReads = ' + after.otherReads + ' (limit ' + before.otherReads + ')'
+    );
+    expect(fault).toThrow(/4 × packages\/core\/src\/editor\/surface-pointer\.ts:\d+/);
+    expect(fault).toThrow('bun test ./scripts/bench/action-gesture-witness.test.ts');
+    extra = false;
+    measure(before.otherReads);
+  } finally {
+    root.setPointerCapture = capture;
+    watch.close();
     close();
   }
 });
@@ -281,19 +355,23 @@ test('the page monitor counts reads of a layout that the step publishes', () => 
       head: { paragraphId: id, offset: 0 },
     });
     try {
-      return watch.measure(label, { targetPage: 1, targetReads: 1000, perOtherPage: 30 }, () => {
-        start = layout;
-        scans = injected;
-        root.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
-        const span = [...root.querySelectorAll<HTMLElement>('[data-paragraph-id]')].find(
-          (element) => element.dataset.paragraphId === id
-        )!;
-        span.textContent = 'x' + span.textContent;
-        const end = new CompositionEvent('compositionend', { bubbles: true });
-        Object.defineProperty(end, 'data', { value: 'x' });
-        root.dispatchEvent(end);
-        surface.flushPendingInput();
-      });
+      return watch.measure(
+        label,
+        { targetPage: 1, targetReads: 1000, perOtherPage: 30, maxOtherReads: 30 },
+        () => {
+          start = layout;
+          scans = injected;
+          root.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+          const span = [...root.querySelectorAll<HTMLElement>('[data-paragraph-id]')].find(
+            (element) => element.dataset.paragraphId === id
+          )!;
+          span.textContent = 'x' + span.textContent;
+          const end = new CompositionEvent('compositionend', { bubbles: true });
+          Object.defineProperty(end, 'data', { value: 'x' });
+          root.dispatchEvent(end);
+          surface.flushPendingInput();
+        }
+      );
     } finally {
       scans = 0;
       watch.close();
@@ -328,7 +406,7 @@ test('the advisory reports counted reads outside the target, even on sparse page
   const watch = monitorPages('gesture-witness', pages, [], []);
   const advisory = otherPageAdvisory('pointer', pages.length);
   try {
-    const budget = { targetPage: 127, targetReads: 2, perOtherPage: 8 };
+    const budget = { targetPage: 127, targetReads: 2, perOtherPage: 8, maxOtherReads: 4 };
     expect(advisory.summary()).toBeUndefined();
     const { otherReads } = watch.measure('move', budget, () => [
       pages[6],
@@ -338,9 +416,9 @@ test('the advisory reports counted reads outside the target, even on sparse page
       pages[6],
     ]);
     expect(otherReads).toBe(3);
-    advisory.add('move', otherReads);
+    advisory.add('move', otherReads, 4);
     advisory.add('move', 2);
-    expect(advisory.summary()).toContain('128 pages · reads outside the target page · move 3 ·');
+    expect(advisory.summary()).toContain('128 pages · reads outside the target page · move 3/4 ·');
   } finally {
     watch.close();
   }
