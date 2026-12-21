@@ -208,9 +208,9 @@
     },
     "selectors": {
       "runner": "reads",
-      "fixture": "Two generated paragraphs with different formatting and one bookmark, in React and Vue, with two mounted control components.",
+      "fixture": "Each adapter mounts two controls for a document with two differently formatted paragraphs and one bookmark.",
       "expected": "Move the caret into and out of the bookmark, switch to viewing mode and back, remove the controls, and mount them again. Check formatting, commands, bookmark membership, and editing mode in both adapters.",
-      "limits": "Each action runs each mounted hook instance once, at exactly the listed sites. The React image insert provider runs twice when the editing mode changes. Removed controls run nothing.",
+      "limits": "Each action runs each mounted hook instance once, at exactly the listed sites. In the hook adapter, the image insert selector runs twice when the editing mode changes. Removed controls run nothing.",
       "routes": ["command:setSelection", "command:setEditingMode", "read:getSelectionRange"],
       "checks": ["selectors-react", "selectors-vue"],
       "callers": [

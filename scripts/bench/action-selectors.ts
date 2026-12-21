@@ -14,7 +14,7 @@ export type Adapter = 'react' | 'vue';
  * source order, keyed by path under `packages/<adapter>/`.
  */
 export type SelectorLimits = Readonly<Record<string, readonly number[]>>;
-/** Return one stable object per hook instance: React `useRef`, a Vue setup call. */
+/** Keep one object per hook instance with `useRef` or create it once during setup. */
 export type HookInstance = () => object;
 type Identify = (stack: string | undefined) => string;
 
