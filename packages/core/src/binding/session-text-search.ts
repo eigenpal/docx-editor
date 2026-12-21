@@ -21,12 +21,7 @@ import {
   type DocumentSearchResult,
   type DocumentSearchSources,
 } from './document-search.ts';
-import {
-  canExtendBodyOrder,
-  captureBodyOrder,
-  carryBodyOrder,
-  type BodyOrder,
-} from './body-search-order.ts';
+import { captureBodyOrder, carryBodyOrder, type BodyOrder } from './body-search-order.ts';
 import { countEditedParagraph, updateBodySearch, type BodySearch } from './incremental-search.ts';
 import { extendSearchEditRun, type SearchEditRun } from './search-edit-run.ts';
 import type { SearchStory } from './document-search-frames.ts';
@@ -194,33 +189,33 @@ export function createSessionTextSearch(deps: {
     // matches keep their paragraphs, and it refuses a long answer before it builds it.
     const counted =
       !walk && change && latest
-        ? countEditedParagraph(latest, change, revision, body, query, options)
+        ? countEditedParagraph(latest, change, revision, body, query, options, part.root)
         : undefined;
     if (counted?.unchanged) return UNCHANGED;
     if (counted && Math.min(searchLimit(options), counted.size + extra) > most) return;
     const updated =
       change && latest
-        ? updateBodySearch(latest, change, revision, body, query, options, counted?.found)
+        ? updateBodySearch(latest, change, revision, body, query, options, part.root, counted)
         : undefined;
     // An early refresh can only use an answer that needs no story walk.
     if (!updated && !walk) return;
-    // A short query can reach its cap early. Extend its direct-child positions
+    // A short query can reach its cap early. Extend the recorded positions
     // during the next longer search, without another walk or a shorter prefix.
     const carried = change && latest ? carryBodyOrder(latest, change, revision, body) : undefined;
     const reuse: BodyOrder | undefined = updated ? carried : (restored ?? carried);
     const capture =
-      !updated && (!reuse || canExtendBodyOrder(reuse, body))
-        ? captureBodyOrder(body, reuse)
-        : undefined;
+      !updated && (!reuse || reuse.partial) ? captureBodyOrder(body, reuse) : undefined;
     const result =
       updated ??
       collectTextMatchesForQueries(part, [query], options, undefined, capture?.visit)[0]!;
-    const order = capture?.finish(revision) ?? reuse;
+    const order = capture?.finish(revision, result.truncated) ?? reuse;
     if (order) {
       latest = {
         key,
         revision,
         slots: order.slots,
+        direct: order.direct,
+        partial: order.partial,
         plain: order.plain,
         childCount: body.children.length,
         result,

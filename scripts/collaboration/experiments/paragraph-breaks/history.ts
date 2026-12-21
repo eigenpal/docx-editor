@@ -81,13 +81,13 @@ export async function replayHistory<T extends Author>(
   b: T,
   c: T,
   send: (from: T, to: T) => void,
-  read: (readers: T[]) => Promise<{ paragraphs: string[]; bold: string }>,
+  read: (readers: T[], checkpoint: string) => Promise<{ paragraphs: string[]; bold: string }>,
   order: 'client' | 'either',
   observation: HistoryObservation = {}
 ) {
   const check = async (checkpoint: string, readers: T[], expected: string[], bold = '') => {
     observation.expectation?.(checkpoint, expected, bold);
-    const { paragraphs: actual, bold: actualBold } = await read(readers);
+    const { paragraphs: actual, bold: actualBold } = await read(readers, checkpoint);
     if (bold === actualBold && isDeepStrictEqual(actual, expected)) return null;
     return {
       checkpoint,

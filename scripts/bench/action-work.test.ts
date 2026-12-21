@@ -1,5 +1,19 @@
 // Fast feedback for an agent changing an input or its consumers. Measure a real
 // synchronous editor action. Browser scheduling and adapter renders are separate.
+import { actionAttribution, duplicates, type WorkGroup } from './action-attribution.ts';
+import * as edit from '../../packages/core/src/store/package/ooxml-edit.ts';
+import * as blocks from '../../packages/core/src/store/package/story-blocks.ts';
+import * as incremental from '../../packages/core/src/binding/incremental-search.ts';
+import * as search from '../../packages/core/src/binding/document-search.ts';
+import * as frames from '../../packages/core/src/binding/document-search-frames.ts';
+import { currentFieldResultsMode } from '../../packages/core/src/store/package/field-result-mode.ts';
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { scanDocument, scanShapes, scanSize } from './action-shapes.ts';
+import type { TextMatch } from '../../packages/core/src/contracts/editor.ts';
+import { searchResultTruncated } from '../../packages/core/src/editor/document-search-result.ts';
+import { checkAttribution, workRows } from './action-report.ts';
+import { checked } from './action-evidence.ts';
 import { expect, spyOn, test } from 'bun:test';
 import * as tree from '../../packages/core/src/binding/tree-session.ts';
 import * as stories from '../../packages/core/src/layout/story-roots.ts';
@@ -10,10 +24,7 @@ import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface
 import { CHROME_GROUPS, chromeSlotId } from '../../packages/core/src/editor/chrome-controls.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
 import { toolbarCommandState } from '../../packages/core/src/editor/toolbar-commands.ts';
-import {
-  findNode,
-  nodeIndexTestRecorder,
-} from '../../packages/core/src/store/package/ooxml-edit.ts';
+import type { OoxmlNode } from '../../packages/core/src/store/package/ooxml-tree.ts';
 import { checkCaretReads } from './action-caret.ts';
 import { reads } from './read-registry.ts';
 import { checkSelectionFields } from './action-selection-fields.ts';
@@ -21,12 +32,16 @@ import { observeStoryOrder } from './action-story-order.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { fixture as freshPart } from './read-scenarios.ts';
 import { checkPictureRange } from './action-picture-range.ts';
+import { verifyPageReads } from './action-pages.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
 // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
-function fixture(size: number) {
+function fixture(size: number, runs?: number) {
+  // Keep the text constant when varying the number of w:r (CT_R,
+  // §17.3.2.25) and w:t (CT_Text, §17.3.3.31) elements.
   const text = '<w:r><w:t>abc</w:t></w:r>';
-  const plain = `<w:p>${text}</w:p>`;
+  const content = runs ? `<w:r><w:t>${'x'.repeat(32 / runs)}</w:t></w:r>`.repeat(runs) : text;
+  const plain = `<w:p>${content}</w:p>`;
   const marked = `<w:p><w:bookmarkStart w:id="1" w:name="Mark"/>${text}<w:bookmarkEnd w:id="1"/></w:p>`;
   return docx(plain + marked + plain.repeat(size - 2));
 }
@@ -47,9 +62,22 @@ const owners = Object.entries(reads).flatMap(([id, read]) =>
 type Counter = (typeof owners)[number]['counter'];
 type Limits = Partial<Record<Counter, number>>;
 
-function observe(size: number) {
-  const index = nodeIndexTestRecorder();
+function observe(size: number, runs?: number) {
+  const index = edit.nodeIndexTestRecorder();
   let active: Limits | undefined;
+  let listBuilds = 0;
+  let storyBuilds = 0;
+  let trace: ReturnType<typeof actionAttribution> | undefined;
+  let groups: WorkGroup[] = [];
+  const advisories = new Map<string, string[]>();
+  // These owners return immutable lists or fresh copies. Only a new
+  // result identity counts as a materialization. Weak keys cannot pin history.
+  const outputs = new WeakSet<object>();
+  function produced(array: readonly unknown[]) {
+    if (outputs.has(array)) return false;
+    outputs.add(array);
+    return true;
+  }
   let limits: Limits = {};
   const callers = new Map<Counter, string[]>();
   function count(key: Counter, units = 1) {
@@ -68,33 +96,157 @@ function observe(size: number) {
     callers.set(key, sites);
   }
 
+  // Count each array element the engine actually consumes. Both frame
+  // discovery and matching walk the same cached paragraph array.
+  function watchScans() {
+    const find = edit.findNode;
+    const lookup = spyOn(edit, 'findNode').mockImplementation((part, id) => {
+      const before = index.completeBuilds;
+      const previous = index.completeVisits;
+      const result = find(part, id);
+      if (trace && before !== index.completeBuilds) {
+        const visits = index.completeVisits - previous;
+        count('indexBuilds');
+        count('indexVisits', visits);
+        trace.record('store.node', [part.root], { built: true, visits });
+      }
+      return result;
+    });
+    const enumerate = blocks.storyParagraphs;
+    const walks = spyOn(blocks, 'storyParagraphs').mockImplementation((root) => {
+      const nodes = enumerate(root);
+      if (trace) {
+        count('storyWalks');
+        count('walkedParagraphs', nodes.length);
+        trace.record('store.paragraphs', [root], { built: true, visits: nodes.length });
+      }
+      return nodes;
+    });
+    const build = search.collectTextMatchesForQueries;
+    const update = incremental.updateBodySearch;
+    const scan = search.scanSearchParagraph;
+    // The local path reads the changed paragraph directly. Count it and
+    // each refill step, including work that precedes a conservative fallback.
+    let updating = false;
+    const local = spyOn(incremental, 'updateBodySearch').mockImplementation((...args) => {
+      updating = true;
+      try {
+        const result = update(...args);
+        if (result) count('searchBuilds');
+        return result;
+      } finally {
+        updating = false;
+      }
+    });
+    const direct = spyOn(search, 'scanSearchParagraph').mockImplementation((...args) => {
+      if (updating) count('searchVisits');
+      return scan(...args);
+    });
+    const paragraphs = frames.searchStoryParagraphs;
+    const builds = spyOn(search, 'collectTextMatchesForQueries').mockImplementation((...args) => {
+      count('searchBuilds');
+      return build(...args);
+    });
+    const visits = spyOn(frames, 'searchStoryParagraphs').mockImplementation((root) => {
+      const nodes = paragraphs(root);
+      if (!active) return nodes;
+      return new Proxy(nodes, {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) count('searchVisits');
+          return Reflect.get(target, key, receiver);
+        },
+      });
+    });
+    return () => {
+      lookup.mockRestore();
+      visits.mockRestore();
+      local.mockRestore();
+      direct.mockRestore();
+      builds.mockRestore();
+      walks.mockRestore();
+    };
+  }
+
   // The surface copies session methods into its write gate at mount. Spying
   // on surface.session afterwards misses reads through that copy.
-  function mount(container: HTMLElement) {
+  function mount(container: HTMLElement, bytes = fixture(size, runs)) {
     const open = tree.openTreeSessionView;
     const intercept = spyOn(tree, 'openTreeSessionView').mockImplementation((...args) => {
       const result = open(...args);
       if (!result.ok) return result;
       const session = result.session;
-      const { paragraphIds, paragraphIdsIn, storyParts } = session;
+      const { paragraphIds, paragraphIdsIn, storyParts, findText } = session;
+      session.findText = ((
+        query: string | readonly string[],
+        options?: search.DocumentSearchOptions
+      ) => {
+        count('searchCalls');
+        const before = active?.searchBuilds ?? 0;
+        const visits = active?.searchVisits ?? 0;
+        // Narrow before calling the single and batch overloads.
+        const result =
+          typeof query === 'string' ? findText(query, options) : findText(query, options);
+        if (trace) {
+          const many = typeof query !== 'string';
+          trace.record(
+            'binding.search',
+            [
+              session,
+              session.packageRevision(),
+              currentFieldResultsMode(),
+              options?.stories ?? 'all',
+              options?.limit,
+              !!options?.matchCase,
+              !!options?.wholeWord,
+              many,
+              ...(many ? query : [query]),
+            ],
+            {
+              built: (active?.searchBuilds ?? 0) > before,
+              visits: (active?.searchVisits ?? 0) - visits,
+            }
+          );
+        }
+        return result;
+      }) as typeof findText;
       session.paragraphIds = () => {
         const ids = paragraphIds();
-        count('paragraphIds', ids.length);
+        const built = produced(ids);
+        count('paragraphIds', built ? ids.length : 0);
+        if (built) count('orderBuilds');
+        trace?.record('editor.order', [session.part().root], {
+          built,
+          copied: built ? ids.length : 0,
+        });
         return ids;
       };
       session.paragraphIdsIn = (scope) => {
         const ids = paragraphIdsIn(scope);
-        count('paragraphIdsIn', ids.length);
+        const built = produced(ids);
+        count('paragraphIdsIn', built ? ids.length : 0);
+        if (built) count('orderBuilds');
+        if (trace) {
+          const part = !scope || scope.kind === 'body' ? session.part() : session.partFor(scope);
+          if (part)
+            trace.record('editor.order', [part.root], { built, copied: built ? ids.length : 0 });
+        }
         return ids;
       };
       session.storyParts = () => {
         count('storyParts');
-        return storyParts();
+        const parts = storyParts();
+        const built = produced(parts);
+        if (active && built) storyBuilds++;
+        trace?.record('binding.stories', [session, session.packageRevision()], {
+          built,
+          copied: built ? parts.length : 0,
+        });
+        return parts;
       };
       return result;
     });
     try {
-      return createDocxEditor({ container, document: fixture(size) });
+      return createDocxEditor({ container, document: bytes });
     } finally {
       intercept.mockRestore();
     }
@@ -107,12 +259,21 @@ function observe(size: number) {
     limits = budget;
     const build = spyOn(stories, 'mergedFlowBlocks');
     active = {};
+    listBuilds = storyBuilds = 0;
+    trace = actionAttribution();
     try {
       const result = run();
       if (result && typeof result === 'object' && 'then' in result)
         throw new Error('The synchronous read check cannot measure deferred work');
+      groups = trace.finish();
       return {
         warmOrderReads: active.warmOrderReads ?? 0,
+        storyWalks: active.storyWalks ?? 0,
+        walkedParagraphs: active.walkedParagraphs ?? 0,
+        searchCalls: active.searchCalls ?? 0,
+        searchBuilds: active.searchBuilds ?? 0,
+        searchVisits: active.searchVisits ?? 0,
+        orderBuilds: active.orderBuilds ?? 0,
         paragraphIds: active.paragraphIds ?? 0,
         paragraphIdsIn: active.paragraphIdsIn ?? 0,
         storyParts: active.storyParts ?? 0,
@@ -122,6 +283,8 @@ function observe(size: number) {
         indexVisits: index.completeVisits - completeVisits,
       } satisfies Record<Counter, number>;
     } finally {
+      trace.cancel();
+      trace = undefined;
       active = undefined;
       build.mockRestore();
     }
@@ -129,6 +292,11 @@ function observe(size: number) {
   function action(label: string, budget: Limits, run: () => unknown) {
     const work = measure(run, budget);
     const problems: string[] = [];
+    for (const warning of duplicates(groups)) {
+      const labels = advisories.get(warning) ?? [];
+      labels.push(label);
+      advisories.set(warning, labels);
+    }
     for (const { id, counter, owner } of owners) {
       const value = work[counter];
       const limit = budget[counter] ?? 0;
@@ -145,25 +313,68 @@ function observe(size: number) {
         ].join('\n')
       );
     }
+    checkAttribution(label, groups, { ...work, listBuilds, storyBuilds });
+    const directory = process.env.ACTION_EVIDENCE_DIR;
+    if (directory && process.env.ACTION_WORK === '1') {
+      const rows = workRows(label, size, runs, groups);
+      if (rows.length) appendFileSync(join(directory, 'work'), JSON.stringify(rows) + '\n');
+    }
     return work;
   }
-  return { mount, action, measure, count };
+  function report() {
+    if (process.env.npm_lifecycle_event !== 'check:reads' || size !== 1024) return;
+    for (const [warning, labels] of advisories)
+      console.warn(
+        '[advisory] ' +
+          labels.join(', ') +
+          ' · ' +
+          size +
+          ' paragraphs · ' +
+          warning +
+          ' · bun run check:reads'
+      );
+  }
+  return {
+    mount,
+    action,
+    measure,
+    count,
+    watchScans,
+    report,
+    groups: () => groups,
+    watchLists(surface: NonNullable<ReturnType<typeof createDocxEditor>['surface']>) {
+      const list = surface.bookmarkEditing.list;
+      surface.bookmarkEditing.list = () => {
+        count('lists');
+        const rows = list();
+        const built = produced(rows);
+        if (active && built) listBuilds++;
+        trace?.record(
+          'editor.bookmarks',
+          [surface.session.packageRevision(), surface.state().selection, currentFieldResultsMode()],
+          { built, copied: built ? rows.length : 0 }
+        );
+        return rows;
+      };
+    },
+  };
+}
+
+for (const pages of [2, 128]) {
+  test('selection and keyboard read limits with ' + pages + ' pages', () => verifyPageReads(pages));
 }
 
 for (const size of [8, 1024]) {
   test(`selection and bookmark read limits with ${size} paragraphs`, () => {
-    const { mount, action, count, measure } = observe(size);
+    const { mount, action, count, watchLists, measure, watchScans, report, groups } = observe(size);
     const container = document.body.appendChild(document.createElement('div'));
     const editor = mount(container);
+    const stop = watchScans();
     try {
       const surface = editor.surface!;
-      const { session, bookmarkEditing } = surface;
+      const { session } = surface;
       const ids = session.paragraphIds();
-      const list = bookmarkEditing.list;
-      bookmarkEditing.list = () => {
-        count('lists');
-        return list();
-      };
+      watchLists(surface);
       expect(ids).toHaveLength(size);
       const move = (from: number, to = from) => {
         const anchor = { paragraphId: ids[from]!, offset: 1 };
@@ -200,7 +411,9 @@ for (const size of [8, 1024]) {
       const off = subscribe();
       const summary = { lists: 1, storyParts: 1 };
       // At most one cold body order for the selection and all bookmark consumers.
-      action('forward range', { ...summary, paragraphIdsIn: size }, () => move(0, 2));
+      action('forward range', { ...summary, paragraphIdsIn: size, orderBuilds: 1 }, () =>
+        move(0, 2)
+      );
       const order = storyParagraphOrder(session, { kind: 'body' });
       expect(order).toHaveLength(size);
       observeStoryOrder(
@@ -212,6 +425,7 @@ for (const size of [8, 1024]) {
           action('selection inside bookmark', summary, () => move(1));
           const offSecond = subscribe();
           action('selection with two subscribers', { lists: 2, storyParts: 2 }, () => move(3));
+          expect(duplicates(groups())).toEqual([]);
           offSecond();
           off();
           expect(results).toEqual([false, false, true, false, false]);
@@ -231,28 +445,147 @@ for (const size of [8, 1024]) {
           });
         }
       );
+      report();
+      checked('bookmarks-' + size, ['query:bookmarks', 'command:goToBookmark', 'read:snapshot']);
       // A detached recorder looks like a perfect result. Exercise each method directly.
       const part = freshPart(0, 0);
       const control = measure(() => {
-        findNode(part, part.root.id);
+        edit.findNode(part, part.root.id);
         stories.mergedFlowBlocks(part.root.children, 'original');
         session.paragraphIds();
         session.paragraphIdsIn();
         session.storyParts();
       });
       expect(control).toMatchObject({
+        orderBuilds: 2,
         paragraphIds: size,
         paragraphIdsIn: size,
         storyParts: 1,
         indexBuilds: 1,
         containerFlowBuilds: 1,
       });
+      expect(groups().find((group) => group.read === 'store.node')).toMatchObject({
+        builds: 1,
+        visits: control.indexVisits,
+      });
+      expect(duplicates(groups()).join(' ')).toContain('editor.order');
       expect(control.indexVisits).toBeGreaterThan(0);
       expect(() => measure(() => Promise.resolve())).toThrow('deferred work');
       expect(() =>
         action('unrequested list', {}, () => editor.query({ type: 'bookmarks' }))
       ).toThrow('editor.bookmarks.lists = 1 (limit 0)');
     } finally {
+      stop();
+      editor.destroy();
+      container.remove();
+    }
+  });
+}
+
+// ECMA-376 Part 1 w:p (CT_P, §17.3.1.22), w:r (CT_R, §17.3.2.25),
+// and w:t (CT_Text, §17.3.3.31). Keep the number of matches fixed.
+for (const [size, runs] of [
+  [8, 1],
+  [1024, 1],
+  [8, 32],
+] as const) {
+  test(`Find read limits (paragraphs = ${size}, runs per plain paragraph = ${runs})`, () => {
+    const { mount, action, watchScans, groups } = observe(size, runs);
+    const container = document.body.appendChild(document.createElement('div'));
+    const editor = mount(container);
+    const stop = watchScans();
+    try {
+      const surface = editor.surface!;
+      const paragraphId = surface.session.paragraphIds()[0]!;
+      const caret = { paragraphId, offset: 0 };
+      surface.setSelection({ anchor: caret, head: caret });
+      const scan = {
+        searchCalls: 2,
+        searchBuilds: 1,
+        searchVisits: 2 * size,
+        storyWalks: 1,
+        walkedParagraphs: size,
+      };
+      const read = (label: string, present: boolean) => {
+        const measured = action(label, scan, () => {
+          for (let consumer = 0; consumer < 2; ++consumer) {
+            const matches = editor.findMatches('needle');
+            expect(matches).toHaveLength(present ? 1 : 0);
+            if (present)
+              expect(matches[0]).toMatchObject({
+                blockId: paragraphId,
+                start: 0,
+                length: 6,
+                text: 'needle',
+              });
+          }
+        });
+        expect(groups().filter((g) => g.read === 'binding.search')).toMatchObject([
+          {
+            read: 'binding.search',
+            calls: 2,
+            builds: measured.searchBuilds,
+            visits: measured.searchVisits,
+          },
+        ]);
+        expect(duplicates(groups())).toEqual([]);
+        return measured;
+      };
+      const cold = read('cold Find', false);
+      // A detached probe must fail even if the empty answer is right.
+      expect(cold.searchBuilds).toBe(1);
+      expect(cold.storyWalks).toBe(1);
+      expect(cold.walkedParagraphs).toBe(size);
+      expect(cold.searchVisits).toBeGreaterThanOrEqual(size);
+      if (
+        size === 1024 &&
+        cold.searchVisits > size &&
+        process.env.npm_lifecycle_event === 'check:reads'
+      )
+        console.warn(
+          `[advisory] cold Find · binding.search · ${cold.searchVisits} paragraph visits (target ${size}). Check frame discovery and matching in ${reads['binding.search'].owner}. Run bun run check:reads.`
+        );
+      action('warm Find', { searchCalls: 1 }, () =>
+        expect(editor.findMatches('needle')).toEqual([])
+      );
+      action('batch Find', { ...scan, searchCalls: 1, storyWalks: 0, walkedParagraphs: 0 }, () => {
+        expect(editor.findMatches(['missing', 'other'])).toEqual([[], []]);
+      });
+      // The write completes before each measured read. No history state is shared by the tests.
+      for (const command of [
+        { type: 'insertText', text: 'needle' },
+        { type: 'undo' },
+        { type: 'redo' },
+      ] as const) {
+        expect(editor.exec(command)).toMatchObject({ ok: true, changed: true });
+        const after = read('Find after ' + command.type, command.type !== 'undo');
+        expect(after.searchVisits).toBe(command.type === 'insertText' ? 1 : 0);
+        expect(after.searchBuilds).toBe(command.type === 'insertText' ? 1 : 0);
+      }
+      expect(() =>
+        action('unrequested story walk', {}, () =>
+          blocks.storyParagraphs(blocks.bodyStoryRoot(surface.session.part())!)
+        )
+      ).toThrow('store.paragraphs.walkedParagraphs');
+      if (size === 8 && runs === 1) {
+        // Fill the 32-entry session cache with other generated queries.
+        // Each read is a separate action. The original answer must be rebuilt once.
+        for (let i = 0; i < 32; ++i) expect(editor.findMatches('evict-' + i)).toEqual([]);
+        expect(read('Find after eviction', true).searchBuilds).toBe(1);
+      }
+      checked('find-' + size + '-' + runs, ['read:findMatches']);
+      expect(() => action('hidden Find', {}, () => editor.findMatches('hidden'))).toThrow(
+        'binding.search.searchVisits'
+      );
+      expect(() =>
+        action(
+          'one extra visit',
+          { ...scan, searchCalls: 1, searchVisits: cold.searchVisits - 1 },
+          () => editor.findMatches('extra')
+        )
+      ).toThrow('binding.search.searchVisits');
+    } finally {
+      stop();
       editor.destroy();
       container.remove();
     }
@@ -284,6 +617,173 @@ for (const size of [8, 1024]) {
     checkSelectionFields(size)
   );
 }
+
+// A scan can visit each paragraph once for frame discovery and once for matching.
+// Vary only the unrelated structure. A second consumer must reuse the answer.
+for (const shape of scanShapes) {
+  test('Find read limits with generated ' + shape, () => {
+    const { mount, action, watchScans, groups } = observe(scanSize);
+    const container = document.body.appendChild(document.createElement('div'));
+    const editor = mount(container, scanDocument(shape));
+    const stop = watchScans();
+    try {
+      const surface = editor.surface!;
+      // Verify that the parser kept each generated feature before we count the reads.
+      const elements = new Map<string, number>();
+      function visit(node: OoxmlNode) {
+        if (node.kind === 'textValue') return;
+        if (node.localName === 'tbl') expect(node.kind).toBe('table');
+        if (node.localName === 'tr') expect(node.kind).toBe('tableRow');
+        if (node.localName === 'tc') expect(node.kind).toBe('tableCell');
+        elements.set(node.localName, (elements.get(node.localName) ?? 0) + 1);
+        for (const child of node.children) visit(child);
+      }
+      visit(surface.session.part().root);
+      for (const [tag, variant] of [
+        ['tr', 'rows'],
+        ['fldSimple', 'fields'],
+        ['ins', 'revisions'],
+        ['pageBreakBefore', 'pages'],
+      ] as const)
+        expect(elements.get(tag) ?? 0).toBe(variant === shape ? scanSize - 2 : 0);
+      expect(elements.get('tbl') ?? 0).toBe(shape === 'rows' ? 1 : 0);
+      expect(elements.get('tc') ?? 0).toBe(shape === 'rows' ? scanSize - 2 : 0);
+      expect(elements.get('sdt') ?? 0).toBe(shape === 'nesting' ? 6 : 0);
+      const body = surface.session.paragraphIds();
+      const header = shape === 'stories';
+      expect(body.length).toBe(scanSize - Number(header));
+      if (shape === 'pages') expect(surface.layout().pages.length).toBeGreaterThan(10);
+      const paragraphId = header
+        ? surface.session.paragraphIdsIn({ kind: 'headerFooter', rId: 'header' })[0]!
+        : body.at(-1)!;
+      const read = () => {
+        const matches = editor.findMatches('needle');
+        expect(matches).toHaveLength(1);
+        expect(searchResultTruncated(matches)).toBe(false);
+        expect(matches[0]).toMatchObject({
+          blockId: paragraphId,
+          start: 0,
+          length: 6,
+          runOffset: 0,
+          runIndex: 0,
+          paragraphIndex: header ? 0 : scanSize - 1,
+          text: 'needle',
+        });
+        expect(matches[0]!.scope).toEqual(
+          header ? { kind: 'headerFooter', rId: 'header' } : undefined
+        );
+      };
+      action('inactive Find in ' + shape, {}, () => {
+        const point = { paragraphId: body[0]!, offset: 1 };
+        surface.setSelection({ anchor: point, head: point });
+        expect(surface.state().selection.head).toEqual(point);
+      });
+      const roots = header ? 2 : 1;
+      const cold = action(
+        'cold Find ' + shape,
+        {
+          searchCalls: 2,
+          searchBuilds: 1,
+          storyWalks: roots,
+          walkedParagraphs: scanSize,
+          searchVisits: 2 * scanSize,
+          // The highlight owner looks up the matched header paragraph. Its
+          // previously unindexed part has hdr, p, r, t, and one text value.
+          indexBuilds: header ? 1 : 0,
+          indexVisits: header ? 5 : 0,
+        },
+        () => {
+          read();
+          read();
+        }
+      );
+      if (cold.indexBuilds) {
+        const group = groups().find((group) => group.read === 'store.node')!;
+        expect(Object.keys(group.callers).join(' ')).toContain('editor/text-highlights.ts');
+        expect(group.visits).toBe(cold.indexVisits);
+        if (process.env.npm_lifecycle_event === 'check:reads')
+          console.warn(
+            `[advisory] cold Find in header · store.node · ${group.visits} index visits (target 0) from ${Object.keys(group.callers).join(', ')}. See ${group.owner}. Run bun run check:reads.`
+          );
+      }
+      expect(cold.storyWalks).toBe(roots);
+      expect(cold.walkedParagraphs).toBe(scanSize);
+      expect(cold.searchVisits).toBeGreaterThanOrEqual(scanSize);
+      expect(cold.searchBuilds).toBe(1);
+      expect(duplicates(groups())).toEqual([]);
+      action('warm Find ' + shape, { searchCalls: 1 }, read);
+      // Each filler must still contribute the same searchable text.
+      expect(editor.findMatches(shape === 'scripts' ? '漢字سЯ' : 'abcd')).toHaveLength(
+        scanSize - 2
+      );
+      checked('find-shape-' + shape, ['read:findMatches']);
+    } finally {
+      stop();
+      editor.destroy();
+      container.remove();
+    }
+  });
+}
+
+// A full result needs one more match to prove truncation. Do not visit
+// unrelated paragraphs after that proof. A second query may still need them.
+test('Find read limits at and around the result limit', () => {
+  const size = 16;
+  const limit = search.SEARCH_MATCH_LIMIT;
+  for (const delta of [-1, 0, 1]) {
+    const p = (s: string) => '<w:p><w:r><w:t>' + s + '</w:t></w:r></w:p>';
+    const bytes = docx(
+      p('z'.repeat(limit + Math.min(0, delta))) +
+        p(delta > 0 ? 'z' : 'x') +
+        p('x').repeat(size - 3) +
+        p('needle')
+    );
+    const { mount, action, watchScans } = observe(size);
+    const container = document.body.appendChild(document.createElement('div'));
+    const editor = mount(container, bytes);
+    const stop = watchScans();
+    try {
+      const body = editor.surface!.session.paragraphIds();
+      const check = (matches: readonly TextMatch[]) => {
+        expect(matches).toHaveLength(Math.min(limit, limit + delta));
+        expect(matches.at(-1)).toMatchObject({
+          blockId: body[0],
+          start: matches.length - 1,
+          length: 1,
+          text: 'z',
+        });
+        expect(searchResultTruncated(matches)).toBe(delta > 0);
+      };
+      action(
+        'truncation ' + delta,
+        {
+          searchCalls: 1,
+          searchBuilds: 1,
+          storyWalks: 1,
+          walkedParagraphs: size,
+          searchVisits: size + (delta > 0 ? 2 : size),
+        },
+        () => check(editor.findMatches('z'))
+      );
+      action(
+        'late batched match ' + delta,
+        { searchCalls: 1, searchBuilds: 1, searchVisits: 2 * size },
+        () => {
+          const [first, second] = editor.findMatches(['z', 'needle']);
+          check(first!);
+          expect(second).toHaveLength(1);
+          expect(second![0]).toMatchObject({ blockId: body.at(-1), start: 0, length: 6 });
+          expect(searchResultTruncated(second!)).toBe(false);
+        }
+      );
+    } finally {
+      stop();
+      editor.destroy();
+      container.remove();
+    }
+  }
+  checked('find-cap', ['read:findMatches']);
+});
 
 // Each w:ins on a paragraph mark (CT_TrackChange, §17.13.5.20) can change
 // the flow in a w:tc (CT_Tc, §17.4.65). Only one pass may resolve the

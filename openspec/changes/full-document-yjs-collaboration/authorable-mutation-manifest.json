@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 39
+    "activeOpenSpecChanges": 41
   },
   "storyScopes": [
     {
@@ -2002,9 +2002,19 @@
       "notes": "Table of contents lookup adds no mutation kind."
     },
     {
+      "name": "reuse-body-line-ownership",
+      "role": "independent",
+      "notes": "Body line lookup adds no mutation kind."
+    },
+    {
       "name": "navigation-during-opening",
       "role": "independent",
       "notes": "Early navigation adds no mutation kind."
+    },
+    {
+      "name": "large-input-feedback",
+      "role": "independent",
+      "notes": "Browser timing adds no mutation kind."
     },
     {
       "name": "document-navigation-pane",

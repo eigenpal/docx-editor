@@ -164,6 +164,24 @@ describe('remote carry of a caret after the laid-out prefix', () => {
     next: (keep) => next.find(keep) ?? null,
   });
 
+  test('a collapsed caret reads the current offscreen paragraph once', () => {
+    const reads: string[] = [];
+    const carry = createRemoteCaret({
+      textOf: () => null,
+      order: () => ['a', 'b'],
+      unplaced: () => ({
+        before: () => around('Target'),
+        textOf(id) {
+          reads.push(id);
+          return 'New Target';
+        },
+      }),
+    });
+    carry.note(caret('far', 2), ['far'], true);
+    expect(carry.map(caret('far', 2))).toEqual(caret('far', 6));
+    expect(reads).toEqual(['far']);
+  });
+
   test('text a peer inserted before the caret moves it', () => {
     const { carry, change } = opening({ far: '\nTarget' }, around('\nTarget'));
     carry.note(caret('far', 1), ['far'], true);
@@ -241,6 +259,9 @@ describe('join or removal of the caret paragraph', () => {
   test('a join leaves the earlier text followed by the removed text', () => {
     expect(joinedOnto('Head', 'HeadTail', 'Tail')).toBe(true);
     expect(joinedOnto('Tail', 'TailTail', 'Tail')).toBe(true);
+    expect(joinedOnto('Alpha\t', 'Alpha\tX\t', '\t')).toBe(true);
+    expect(joinedOnto('Alpha\t', 'AlphaX\t', '\t')).toBe(false);
+    expect(joinedOnto('aaa', 'aaaa', 'aa')).toBe(false);
     expect(joinedOnto('Head', 'New HeadTail', 'Tail')).toBe(true);
   });
 
