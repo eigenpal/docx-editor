@@ -39,7 +39,7 @@ The [adapter selector check](./action-selector-case.ts) mounts two real control 
 
 The [list and table checks](./action-list-table-case.ts) use the context menus and dialogs in React and Vue. They count each selector and query by its source line. Only the visibility selectors run while all menus and dialogs are closed. The checks track calls and hook instances separately. This identifies repeated reads in one mounted component. Run them with `bun test ./packages/react/test/action-list-table.test.tsx ./packages/vue/test/action-list-table.test.ts`.
 
-JavaScriptCore can omit a function that ends in `return useEditorState(...)` from the call stack. The checks use its caller only when the function contains that return alone and the line calls no other hook. Set `BUN_JSC_useTailCalls=0` to keep these frames during investigation.
+The runtime can omit a function that ends in `return useEditorState(...)` from the call stack. The checks use its caller only when the function contains that return alone and the line calls no other hook. Set `BUN_JSC_useTailCalls=0` to keep these frames during investigation.
 
 Run `bun run check:reads`. The [action recorder](./action-attribution.ts) groups requests by owner, input identity, and mode. Two requests can share one result. Multiple builds for the same live inputs produce one warning per group. The report shows the callers and the work. The larger fixture supplies the advisory examples. Both sizes enforce the limits.
 

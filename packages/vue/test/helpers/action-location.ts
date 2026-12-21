@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { classicJsx } from '../bun-plugin-jsx.ts';
 
-// The Vue test loader compiles TSX before Bun records stack locations.
+// The test loader compiles TSX before the runtime records stack locations.
 // Tag a second copy, never executable code. Accept its map only if removing
 // the tags gives the exact output from the ordinary test loader. `calls` adds
 // hook names whose own frame a proper tail call can remove.
