@@ -60,10 +60,4 @@ writeFileSync(NOTICES_PATH, noticesMarkdown(sources, datas));
 console.log('LICENSE.md: written');
 
 // Format the JSON files as the repository's `bun run format` would.
-execFileSync(
-  path.resolve(import.meta.dirname, '../../node_modules/.bin/prettier'),
-  ['--write', PATTERNS_DIR],
-  {
-    stdio: 'inherit',
-  }
-);
+execFileSync(process.execPath, ['fmt', PATTERNS_DIR], { stdio: 'inherit' });

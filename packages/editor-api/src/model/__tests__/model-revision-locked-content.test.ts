@@ -6,6 +6,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Inside a content-locked control, a decision that keeps the content applies and one that would
 // change it fails with the lock's own code, whether it names one revision or all of them.
 import { expect, test } from 'bun:test';
+import { isDocxEditorError } from '../../runtime/errors.ts';
+import type { RevisionCollection } from '../review.ts';
 import { createServer } from '../../runtime/server.ts';
 import { docx } from './support/documents.ts';
 
@@ -16,7 +18,7 @@ const body =
   `<w:ins ${ann(2)}><w:r><w:t xml:space="preserve">NEW </w:t></w:r></w:ins><w:r><w:t>end</w:t></w:r></w:sdtContent></w:sdt></w:p>`;
 
 async function attempt(
-  decide: (revisions: any) => void,
+  decide: (revisions: RevisionCollection) => void,
   xml = body
 ): Promise<{ readonly error: string | null; readonly left: number }> {
   const runtime = await createServer(docx(xml), { author: 'Reviewer' });
@@ -30,7 +32,10 @@ async function attempt(
         await context.sync();
         return null;
       })
-      .catch((e: any) => `${e?.code}/${e?.debugInfo?.innerError?.code}`);
+      .catch((error: unknown) => {
+        if (!isDocxEditorError(error)) throw error;
+        return `${error.code}/${error.debugInfo.innerError?.code}`;
+      });
     const left = await runtime.run(async (context) => {
       const revisions = context.document.revisions;
       revisions.load('items');
@@ -45,11 +50,11 @@ async function attempt(
 
 test('accepting the insertion applies; accepting the deletion fails as locked content', async () => {
   const insertion = await attempt((revisions) =>
-    revisions.items.find((item: any) => item.type === 'Insert').accept()
+    revisions.items.find((item) => item.type === 'Insert')!.accept()
   );
   expect(insertion).toEqual({ error: null, left: 1 });
   const deletion = await attempt((revisions) =>
-    revisions.items.find((item: any) => item.type === 'Delete').accept()
+    revisions.items.find((item) => item.type === 'Delete')!.accept()
   );
   expect(deletion).toEqual({ error: 'GeneralException/review.locked-content', left: 2 });
 });
@@ -86,7 +91,7 @@ test('a decision inside a data-bound control fails as bound content', async () =
     '<w:dataBinding w:storeItemID="{1}" w:xpath="/a"/>'
   );
   const insertion = await attempt(
-    (revisions) => revisions.items.find((item: any) => item.type === 'Insert').accept(),
+    (revisions) => revisions.items.find((item) => item.type === 'Insert')!.accept(),
     bound
   );
   expect(insertion).toEqual({ error: 'GeneralException/review.bound-content', left: 2 });

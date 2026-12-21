@@ -1,13 +1,13 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Single entry for `api:extract` / `api:check` across every published
 // package. Reads `scripts/lib/packages.mjs` for the package table.
 //
 // Usage:
-//   node scripts/api-extractor.mjs                          # all packages, CI mode
-//   node scripts/api-extractor.mjs --local                  # all packages, write snapshots
-//   node scripts/api-extractor.mjs --package <name>         # one package, CI mode
-//   node scripts/api-extractor.mjs --package <name> --local # one package, write
-//   node scripts/api-extractor.mjs --local --record-forgotten-exports
+//   bun scripts/api-extractor.mjs                          # all packages, CI mode
+//   bun scripts/api-extractor.mjs --local                  # all packages, write snapshots
+//   bun scripts/api-extractor.mjs --package <name>         # one package, CI mode
+//   bun scripts/api-extractor.mjs --package <name> --local # one package, write
+//   bun scripts/api-extractor.mjs --local --record-forgotten-exports
 //       # rewrite the forgotten-export baseline for every package (review the diff first)
 //
 // Forgotten exports: every package reports them. A warning not in the package's reviewed

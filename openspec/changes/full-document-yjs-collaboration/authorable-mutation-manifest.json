@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 31
+    "activeOpenSpecChanges": 40
   },
   "storyScopes": [
     {
@@ -1967,9 +1967,49 @@
       "notes": "Read reuse and navigation add no mutation kind."
     },
     {
+      "name": "collaboration-conflict-checks",
+      "role": "independent",
+      "notes": "Conflict checks exercise existing operations. They add no mutation kind."
+    },
+    {
+      "name": "collaboration-paragraph-boundaries",
+      "role": "collaboration-packaging",
+      "notes": "Plans how collaboration preserves text across existing joins and splits. Adds no mutation kind."
+    },
+    {
       "name": "editor-action-work-budgets",
       "role": "independent",
       "notes": "Action profiling and read limits add no mutation kind."
+    },
+    {
+      "name": "painted-caret-reads",
+      "role": "independent",
+      "notes": "Native selection lookup adds no mutation kind."
+    },
+    {
+      "name": "incremental-find-results",
+      "role": "independent",
+      "notes": "Incremental search adds no mutation kind."
+    },
+    {
+      "name": "bookmark-point-reads",
+      "role": "independent",
+      "notes": "Single bookmark lookup adds no mutation kind."
+    },
+    {
+      "name": "covered-toc-reads",
+      "role": "independent",
+      "notes": "Table of contents lookup adds no mutation kind."
+    },
+    {
+      "name": "reuse-body-line-ownership",
+      "role": "independent",
+      "notes": "Body line lookup adds no mutation kind."
+    },
+    {
+      "name": "navigation-during-opening",
+      "role": "independent",
+      "notes": "Early navigation adds no mutation kind."
     },
     {
       "name": "document-navigation-pane",
@@ -1990,6 +2030,11 @@
       "name": "collaboration-room-compaction",
       "role": "collaboration-packaging",
       "notes": "Compacts a live room's stored history. Adds no TreeDocOp kind, so the freeze holds."
+    },
+    {
+      "name": "guard-incomplete-collaboration-rooms",
+      "role": "collaboration-packaging",
+      "notes": "Preserves pending updates across room saves and upgrades. Adds no TreeDocOp kind."
     }
   ],
   "remainingAmbiguity": [

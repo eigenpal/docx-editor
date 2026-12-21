@@ -10,7 +10,7 @@
     },
     "dialog": {
       "runner": "reads",
-      "fixture": "React and Vue bookmark dialogs",
+      "fixture": "Bookmark dialogs in both adapters",
       "expected": "Show Zeta after Ctrl+Shift+F5.",
       "limits": "Allow zero list requests when closed and one on the next move when open.",
       "routes": ["key:edit:Ctrl+Shift+F5:onRequestBookmark"],
@@ -44,7 +44,7 @@
     },
     "goto": {
       "runner": "reads",
-      "fixture": "Three visible bookmarks and one hidden bookmark in React and Vue",
+      "fixture": "Three visible bookmarks and one hidden bookmark in each adapter",
       "expected": "Open Go To and show the visible names in natural order.",
       "limits": "Read once on opening and once on a selection move. Skip reads while closed.",
       "routes": ["command:openGoTo", "key:edit:Ctrl+g:onRequestGoTo"],
