@@ -32,7 +32,10 @@ interface MotionHost {
   measurer(): TextMeasurer;
   readonly atomicNavigation: boolean;
   readonly column: { x: number | null };
-  readonly bodySelection: Pick<ReturnType<typeof createBodySelection>, 'pending' | 'order'>;
+  readonly bodySelection: Pick<
+    ReturnType<typeof createBodySelection>,
+    'pending' | 'order' | 'unplacedEndpoint'
+  >;
   readonly formatBatch: Pick<
     ReturnType<typeof createFormatBatch>,
     'canMove' | 'preview' | 'moveInput' | 'editingInput'
@@ -128,9 +131,12 @@ export function createCaretNavigation(host: MotionHost): PaginatedSurface['navig
         }
       }
     }
+    // The opening selection collapses to its start without layout. Any other selection end that
+    // the opening prefix does not hold lays out the rest first, or the motion has no caret stops.
     if (
       command === 'documentEnd' ||
-      (bodySelection.pending() && !collapse && command !== 'documentStart')
+      (command !== 'documentStart' &&
+        (bodySelection.pending() ? !collapse : bodySelection.unplacedEndpoint(collapse)))
     )
       host.completeOpening();
     // Arrow keys move from the caret AFTER the typed text, over the layout
