@@ -21,11 +21,12 @@ run_check 'staged lint' bun lint --no-script --staged --fix --no-error-on-unmatc
 
 # Keep known costs in the interactive report. Print failures before the slower gates.
 check_editor_reads() {
-  read_report=$(bun run check:reads 2>&1) || {
+  read_report=$(bun run bench:actions --consumers --base HEAD 2>&1) || {
     read_status=$?
     printf '%s\n' "$read_report" >&2
     return "$read_status"
   }
+  printf '%s\n' "$read_report" | sed -n '/\[advisory\] Unverified/p'
 }
 
 if ! git diff --cached --quiet -- packages/core/src packages/react/src packages/vue/src scripts/bench; then
