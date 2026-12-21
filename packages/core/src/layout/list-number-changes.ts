@@ -13,8 +13,9 @@
 // underlined: `c.a.`. The All Markup walk counts every paragraph it shows, so its own number is in neither
 // view. This module counts the body's lists in both views and gives each All Markup item the
 // `w:lvlText` (CT_LevelText, §17.9.11) text of those numbers. Header, footer, and note stories
-// keep their own walk. The walk reads table cells in their stored form in every view (see
-// `walkStoryParagraphs`), so a change inside a cell, or a tracked row, moves no number yet.
+// keep their own walk. Every view reads a cell's paragraph marks, and tracked rows, as stored
+// (see `walkStoryParagraphs`), so they move no number yet. A cell paragraph's tracked
+// properties do.
 
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
@@ -84,38 +85,27 @@ function paragraphChangesItsPlace(paragraph: OoxmlElement): boolean {
   );
 }
 
-const movingContainers = new WeakMap<OoxmlElement, boolean>();
+/** Per paragraph and container: whether it holds a change that can move a list number. */
+const movingNodes = new WeakMap<OoxmlElement, boolean>();
 
 /**
  * Whether `node` holds a change that can move a list number. Text changes cannot. A table can:
  * the views read a cell's paragraph marks as stored, but they apply a cell paragraph's tracked
  * properties (`w:pPrChange`), which can number it or take its number away.
+ *
+ * A tracked paragraph mark and a `w:pPrChange` are both revision containers, so a node that
+ * holds none is skipped. Nodes are immutable, so each is read once: after an edit, the check
+ * reads the nodes the edit replaced and looks up the rest.
  */
 function movesListNumbers(node: OoxmlNode): boolean {
-  if (node.kind === 'textValue') return false;
-  if (node.kind === 'paragraph') return paragraphChangesItsPlace(node);
-  if (node.kind === 'table') return tableMovesListNumbers(node);
-  if (!holdsRevisionContainer(node)) return false;
-  let known = movingContainers.get(node);
+  if (node.kind === 'textValue' || !holdsRevisionContainer(node)) return false;
+  let known = movingNodes.get(node);
   if (known === undefined) {
-    known = node.children.some(movesListNumbers);
-    movingContainers.set(node, known);
-  }
-  return known;
-}
-
-/** Whether a paragraph anywhere in `node`, a table or a part of one, changes its place. */
-function tableMovesListNumbers(node: OoxmlElement): boolean {
-  let known = movingContainers.get(node);
-  if (known === undefined) {
-    known = node.children.some((child) =>
-      child.kind === 'textValue'
-        ? false
-        : child.kind === 'paragraph'
-          ? paragraphChangesItsPlace(child)
-          : tableMovesListNumbers(child)
-    );
-    movingContainers.set(node, known);
+    known =
+      node.kind === 'paragraph'
+        ? paragraphChangesItsPlace(node)
+        : node.children.some(movesListNumbers);
+    movingNodes.set(node, known);
   }
   return known;
 }
