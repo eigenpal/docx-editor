@@ -260,8 +260,8 @@ test('a new, deleted or moved file that replaces a resolved module reruns its im
     change();
     return checks.affected([path]);
   };
-  // An import without an extension now loads the TypeScript file. An import that names
-  // `helper.js` keeps it, because the exact file comes first.
+  // An import without an extension loads `helper.ts` first. An import that names
+  // `helper.js` still loads that file because an exact match takes priority.
   expect(step('src/helper.ts', () => write('src/helper.ts', 'export {};'))).toEqual(['a.test.ts']);
   expect(checks.inputs('a.test.ts').has('src/helper.ts')).toBe(true);
   expect(checks.inputs('b.test.ts').has('src/helper.ts')).toBe(false);
@@ -270,7 +270,7 @@ test('a new, deleted or moved file that replaces a resolved module reruns its im
   // A later edit of the new module reruns its check.
   write('src/helper.ts', 'export const changed = 1;');
   expect(checks.affected(['src/helper.ts'])).toEqual(['a.test.ts']);
-  // Deleting it restores the JavaScript file, and the graph follows it.
+  // Deleting `helper.ts` restores the dependency on `helper.js`.
   expect(step('src/helper.ts', () => rmSync(join(dir, 'src/helper.ts')))).toEqual(['a.test.ts']);
   expect(checks.inputs('a.test.ts').has('src/helper.js')).toBe(true);
   // The resolver sees each new change in the same directory.

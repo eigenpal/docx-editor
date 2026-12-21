@@ -253,7 +253,7 @@ test('a script that does not start the runner binds nothing', () => {
 });
 
 test('an edit to the entry module stops the watcher', async () => {
-  // Bun 1.4 leaves the entry module out of require.cache.
+  // In version 1.4, the runtime omits the entry module from `require.cache`.
   const { dir } = project();
   const run = start(dir, ['run', 'check:reads', '--watch']);
   try {

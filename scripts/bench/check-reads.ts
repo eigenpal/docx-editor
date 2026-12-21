@@ -1,7 +1,7 @@
 // `bun run check:reads [--watch] [--jobs N] <check files> [bun test arguments]`
 //
-// A single run uses one Bun process unless the caller requests a pool with --jobs.
-// In a pool, pass Bun test arguments, including -t, to each process.
+// A single run uses one process unless the caller requests a pool with --jobs.
+// In a pool, pass the test arguments, including -t, to each process.
 //
 // In watch mode, a saved file reruns only the check files that load it or read it. The other
 // files keep their result only while all of their inputs are unchanged. The summary line
@@ -57,7 +57,7 @@ export function parseArguments(argv: string[]) {
       files.push(repoPath(root, resolve(value)));
     else {
       passthrough.push(value);
-      // Keep the value of a Bun option that takes one, such as `-t 'read limits'`.
+      // Keep the value of a test option that takes one, such as `-t 'read limits'`.
       if (/^(-t|--test-name-pattern|--timeout|--preload|-r|--rerun-each)$/.test(value))
         passthrough.push(argv[++index]!);
     }
@@ -70,7 +70,7 @@ export function parseArguments(argv: string[]) {
   return { files, passthrough, watching, jobs };
 }
 
-/** Memory that the machine can still give, as the Linux kernel counts it. */
+/** The kernel reports how much memory remains available. */
 function availableMemory() {
   try {
     const match = /^MemAvailable:\s+(\d+) kB/m.exec(readFileSync('/proc/meminfo', 'utf8'));
@@ -140,8 +140,8 @@ export function contractFailure(change: ContractChange, contract: LaunchContract
 }
 
 /**
- * The modules that this process loaded. Bun 1.4 leaves the entry module out of
- * `require.cache`, so this module adds itself and `Bun.main`.
+ * In runtime version 1.4, `require.cache` omits the entry module.
+ * Include this module and `Bun.main` when tracking the modules that this process loaded.
  */
 function runnerModules() {
   return new Set([import.meta.path, Bun.main, ...Object.keys(require.cache)]);
