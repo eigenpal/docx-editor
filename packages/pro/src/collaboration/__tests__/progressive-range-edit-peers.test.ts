@@ -274,7 +274,7 @@ test('repeated Suggesting keystrokes past the opening prefix converge with a pee
   }
 }, 60_000);
 
-// Motion can need the rest of the layout even while a later font is pending.
+// Left needs the destination paragraph even while a later font is pending.
 test('a concurrent edit preserves the character selected after two Left keys during opening', async () => {
   const { alice, bob, converged, release, peers } = await openPair();
   try {
@@ -289,6 +289,8 @@ test('a concurrent edit preserves the character selected after two Left keys dur
     peers.pause();
     surface.navigate('left');
     surface.navigate('left');
+    expect(progressiveOpenPending(surface)).toBe(true);
+    expect(documentOrder(surface.layout())).toContain(id);
     expect(surface.state().selection.head).toEqual({ paragraphId: id, offset: 4 });
     surface.deleteBackward();
     expect(row()).toBe(`Pargraph ${FROM}${SENTENCES}`);
