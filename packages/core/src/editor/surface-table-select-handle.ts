@@ -25,10 +25,12 @@ import type {
 import {
   findTableInteractionAt,
   tableInteractionIndex,
+  tableOccurrencesOnPage,
 } from '../layout/semantic-table-interaction.ts';
 import type { ExecResult } from '../contracts/editor.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
+import { paragraphMaybeInTableCell } from './caret-table-candidate.ts';
 import { historyShortcutOf } from './history-shortcut.ts';
 import { hostTimers } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
@@ -242,6 +244,8 @@ export function createSurfaceTableSelectHandle(
   }
 
   function caretTarget(layout: SemanticLayout, selection: SemanticSelection): Target | null {
+    // The part's node index answers for body text without the layout's table index.
+    if (!paragraphMaybeInTableCell(host.session().part(), selection.head.paragraphId)) return null;
     const tableId = tableContextAt(layout, selection.head.paragraphId)?.tableId;
     const pageIndex =
       tableId === undefined ? undefined : caretAt(layout, selection.head)?.pageIndex;
@@ -331,8 +335,11 @@ export function createSurfaceTableSelectHandle(
     const x = (event.clientX - rect.left) / scale;
     const y = (event.clientY - rect.top) / scale;
     const pageIndex = pageAtY(layout, y);
+    // Only a w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) on the hovered page can be hit: in its
+    // body, or in its w:hdr or w:ftr (CT_HdrFtr, §17.10.4, §17.10.3). A page without one
+    // skips the document-wide index, so a text drag over such pages reads no other page.
     const hit =
-      pageIndex >= 0
+      pageIndex >= 0 && tableOccurrencesOnPage(layout, pageIndex).length > 0
         ? findTableInteractionAt(
             tableInteractionIndex(layout),
             x,

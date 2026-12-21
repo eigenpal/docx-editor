@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Patterned borders must PAINT with gaps, in a real browser.
 //
 // `dashed`, `dotted` and their aliases are drawn as a repeating gradient whose transparent
@@ -8,7 +8,7 @@
 // it lays out and paints a real document (paragraph rules AND a page frame) with the engine's
 // own paint path, screenshots each rule in Chromium, and counts ink and paper along it.
 //
-// Usage: node scripts/check-border-pattern-rendering.mjs   (needs `bunx playwright install chromium`)
+// Usage: bun scripts/check-border-pattern-rendering.mjs   (needs `bunx playwright install chromium`)
 
 import assert from 'node:assert/strict';
 import path from 'node:path';

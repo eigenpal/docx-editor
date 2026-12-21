@@ -65,6 +65,7 @@ import {
   plainTextFromHtml,
 } from './clipboard-plain-text.ts';
 import { refreshedCellSelection } from '../layout/semantic-cell-selection.ts';
+import { paragraphIndexIn } from '../layout/document-order.ts';
 import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { FragmentPasteEnd } from '../store/store/tree-package-fragment.ts';
@@ -481,9 +482,14 @@ export function createSurfaceClipboardOps(
     if (drawingCopy) return drawingCopy;
     const range = deps.orderedRange();
     const order = deps.paragraphOrder();
+    // The body order carries its index. A range across paragraphs indexes another story's
+    // order in `selectedTextIn` below, so these bounds share that one index.
     const selected = rectangle
       ? paragraphsInCells(deps.layout(), rectangle.cellIds)
-      : order.slice(order.indexOf(range.from.paragraphId), order.indexOf(range.to.paragraphId) + 1);
+      : order.slice(
+          paragraphIndexIn(order, range.from.paragraphId),
+          paragraphIndexIn(order, range.to.paragraphId) + 1
+        );
     const copyScope = deps.storyScope();
     // Clipboard preflight reads the selected part without retaining a story-store slot.
     const copyPart =

@@ -133,13 +133,13 @@ describe('materializer bookkeeping per received character', () => {
       receiveOneCharacter(alice, target, 4),
     ];
 
-    console.log(
+    process.stdout.write(
       JSON.stringify({
         documentNodes,
         placementClaimsPerCharacter: steady.map((sample) => sample.placementClaims),
         passesPerCharacter: steady.map((sample) => sample.passes),
         fullPlacementPassesPerCharacter: steady.map((sample) => sample.fullPasses),
-      })
+      }) + '\n'
     );
 
     for (const sample of steady) {
@@ -164,11 +164,11 @@ describe('materializer bookkeeping per received character', () => {
     receiveOneCharacter(alice, target, 1);
     const steady = [receiveOneCharacter(alice, target, 2), receiveOneCharacter(alice, target, 3)];
 
-    console.log(
+    process.stdout.write(
       JSON.stringify({
         mediaBytesInDocument: MEDIA_BYTES,
         blobBytesReadPerCharacter: steady.map((sample) => sample.blobBytes),
-      })
+      }) + '\n'
     );
 
     for (const sample of steady) {
@@ -195,10 +195,10 @@ describe('materializer bookkeeping per received character', () => {
     receiveOneCharacter(alice, target, 1);
     const steady = [receiveOneCharacter(alice, target, 2), receiveOneCharacter(alice, target, 3)];
 
-    console.log(
+    process.stdout.write(
       JSON.stringify({
         relationshipDecodesPerCharacter: steady.map((sample) => sample.relationshipDecodes),
-      })
+      }) + '\n'
     );
 
     for (const sample of steady) {

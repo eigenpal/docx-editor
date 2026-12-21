@@ -42,7 +42,7 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "bun scripts/build.mjs",
     "generate": "bun ../../scripts/hyphenation/generate-patterns.mjs"
   },
   "keywords": [

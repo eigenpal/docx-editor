@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A pie or doughnut chart matched each category by searching the series for its first point override.",
+  "after": "Each chart format read indexes the same overrides once and uses the first exact index match.",
+  "reason": "The lookup ends with the read. It changes no edit, stored data, or session messages.",
+  "tests": [
+    "packages/core/src/store/package/chart-edit/__tests__/chart-point-colors.test.ts",
+    "packages/pro/src/collaboration/__tests__/chart-editing.test.ts"
+  ],
+  "changeset": "read-chart-point-colors",
+  "migration": null
+}

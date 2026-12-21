@@ -2,4 +2,4 @@
 '@docx-editor.dev/react': patch
 ---
 
-The React context menu avoids repeated selection checks. The Vue numbering dialog reads its opening value once.
+Context menu hooks reuse selection results across renders. The numbering dialog reads its initial value once during component setup.

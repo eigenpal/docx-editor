@@ -6,7 +6,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { openTreeSessionView } from '../../binding/tree-session.ts';
 import type { EditorFontError } from '../../contracts/editor.ts';
@@ -26,6 +26,7 @@ import {
   progressiveOpenPending,
   progressiveOpenStepCount,
 } from '../surface-progressive-open.ts';
+import { documentBytes } from './shape-selection-fixture.ts';
 import { readFileSync } from 'node:fs';
 import { sha256FontBytes } from '../../layout/index.ts';
 
@@ -46,6 +47,9 @@ const plain = (index: number) =>
 /** A run whose `w:rFonts` (`CT_Fonts`, ECMA-376 Part 1 §17.3.2.26) names `face`. */
 const declaredRun = (face: string) =>
   `<w:p><w:r><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/></w:rPr><w:t>late</w:t></w:r></w:p>`;
+/** A symbol character (`w:sym`, `CT_Sym`, ECMA-376 Part 1 §17.3.3.30) drawn from `face`. */
+const symbolCharacter = (face: string) =>
+  `<w:p><w:r><w:sym w:font="${face}" w:char="F021"/></w:r></w:p>`;
 const listItem =
   '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>item</w:t></w:r></w:p>';
 
@@ -106,6 +110,59 @@ describe('glyph families of a body prefix', () => {
     expect(resolverGlyphFontFamilies(opened, 201)).toContain('Marker Face');
     // A limit at or past the end is the whole body.
     expect(resolverGlyphFontFamilies(opened, 10_000)).toEqual(resolverGlyphFontFamilies(opened));
+  });
+});
+
+describe('symbol character faces of a body prefix', () => {
+  test('a body symbol overrides the spelling in a header when its block enters the prefix', () => {
+    // A header (w:hdr, CT_HdrFtr, ECMA-376 Part 1 §17.10.4) can use the
+    // same w:sym face as a later block, with different capitalization.
+    const opened = session(
+      documentBytes(
+        plain(1) + symbolCharacter('Body Face') + plain(2),
+        symbolCharacter('BODY FACE') + symbolCharacter('Header Face')
+      )
+    );
+    const early = resolverGlyphFontFamilies(opened, 1);
+    expect(early).toContain('BODY FACE');
+    expect(early).toContain('Header Face');
+    const later = resolverGlyphFontFamilies(opened, 2);
+    expect(later).toContain('Body Face');
+    expect(later).not.toContain('BODY FACE');
+    expect(later).toContain('Header Face');
+    expect(later).toEqual(resolverGlyphFontFamilies(opened));
+    expect(resolverGlyphFontFamilies(opened, 1)).toEqual(early);
+  });
+
+  test('a prefix reads w:sym faces in its own blocks only, and grows to later ones', () => {
+    const opened = session(
+      bytes(
+        0,
+        symbolCharacter('Early Face') +
+          plain(1).repeat(199) +
+          symbolCharacter('Late Face') +
+          plain(2).repeat(20)
+      )
+    );
+    // The whole-document answer walks every later page: the prefix must not ask for it.
+    const whole = spyOn(opened, 'symbolFontFamilies');
+    try {
+      expect(resolverGlyphFontFamilies(opened, 64)).toContain('Early Face');
+      expect(resolverGlyphFontFamilies(opened, 64)).not.toContain('Late Face');
+      expect(resolverGlyphFontFamilies(opened, 150)).not.toContain('Late Face');
+      // The step to 201 reads only blocks 150 to 200, and keeps the face found before.
+      expect(resolverGlyphFontFamilies(opened, 201)).toEqual(
+        expect.arrayContaining(['Early Face', 'Late Face'])
+      );
+      expect(whole).not.toHaveBeenCalled();
+    } finally {
+      whole.mockRestore();
+    }
+    // The whole body has both, as the session lists them.
+    expect(resolverGlyphFontFamilies(opened)).toEqual(
+      expect.arrayContaining(['Early Face', 'Late Face'])
+    );
+    expect(opened.symbolFontFamilies()).toEqual(['Early Face', 'Late Face']);
   });
 });
 
@@ -565,6 +622,8 @@ describe('a large open', () => {
           FILLER
         ),
     ],
+    // A symbol character names its face apart from w:rFonts (ECMA-376 Part 1 §17.3.3.30).
+    ['late symbol character', () => bytes(400, symbolCharacter('Late Face'), FILLER)],
   ])(
     'the first page asks only for early faces; a late face is asked before its page lays out (%s)',
     async (_name, docxOf) => {
