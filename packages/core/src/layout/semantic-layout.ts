@@ -53,6 +53,7 @@ import {
   withDrawingContext,
 } from './layout-cache.ts';
 import { pendingLineFlowExtentAtPlacement, type PendingLine } from './paragraph-flow.ts';
+import { rememberSingleOwner } from './story-fragments.ts';
 import { placeBodyLine } from './body-line-placement.ts';
 import {
   DEFAULT_REVISION_DISPLAY_MODE,
@@ -319,14 +320,9 @@ function* layoutInModeSteps(
     { part, displayMode, authorFilter, blocks: allBlocks, session: options.session }
   );
 
-  // REF cross-references resolve against the document's bookmarks and resolved numbering,
-  // so the context is built here — the one place that sees both — and rides the options
-  // spreads into every section pass. Note stories join the context (their REF fields cite
-  // body targets), so paint agrees across stories. Null for the common REF-free document.
-  // NOTEREF fields number against THIS walk's section bounds paired with the notes input's
-  // per-section properties — the pairing `attachNotesToLayout` numbers the note areas with,
-  // so field and area agree by construction.
-  // Over the whole body, so a field before an opening's cut keeps its later target's value.
+  // Resolve REF targets across the whole body, including targets beyond the opening cut.
+  // Share the bookmark and numbering context with sections and notes. It is null without REF.
+  // NOTEREF uses the same section bounds and note properties as attachNotesToLayout.
   if (blocks.length >= 512) yield;
   const refFields = resolveBodyRefFields(
     part,
@@ -2498,6 +2494,7 @@ function* layoutBlocksPass(
         ...emptyParagraphStyleFields(pending, markRunProperties, styleCascade?.themeFonts, isLast),
         box: { x: columnX + indent.left, y: top, width: available, height },
       };
+      if (options.session && !mergedLines) rememberSingleOwner(publishedFragment);
       if (frame) paragraphFrames.add(frame, publishedFragment, frameStart?.groupId, index);
       else pageFragments.push(publishedFragment);
       const anchorRange = {
