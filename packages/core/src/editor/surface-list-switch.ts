@@ -11,6 +11,7 @@ import type {
 } from '@docx-editor.dev/core/store';
 import type { ListMarkerRecord, ParagraphIndent } from '@docx-editor.dev/core/layout';
 import type { IndentSides } from './list-level-geometry.ts';
+import { paragraphIndexIn } from '../layout/document-order.ts';
 
 export type ListKind = 'bullet' | 'ordered';
 
@@ -80,7 +81,7 @@ export function adjacentListMarker(
   kind: ListKind
 ): ListMarkerRecord | null {
   const order = deps.order();
-  const first = order.indexOf(touched[0] ?? '');
+  const first = paragraphIndexIn(order, touched[0] ?? '');
   const previous = first > 0 ? order[first - 1] : undefined;
   const marker = previous ? deps.markerOf(previous) : null;
   return marker && kindOf(marker) === kind ? marker : null;
@@ -115,7 +116,7 @@ export function nearbyListMarker(
     return null;
   }
   const order = deps.order();
-  const last = order.indexOf(touched[touched.length - 1]!);
+  const last = paragraphIndexIn(order, touched[touched.length - 1]!);
   const next = last >= 0 ? order[last + 1] : undefined;
   const below = next ? deps.markerOf(next) : null;
   if (below && kindOf(below) === kind && !deps.headingLevel(below.numId, below.level)) {
@@ -123,7 +124,7 @@ export function nearbyListMarker(
   }
   const stock = deps.stockListAbstractOf(kind);
   if (stock === null) return null;
-  for (let index = order.indexOf(touched[0]!) - 1; index >= 0; index -= 1) {
+  for (let index = paragraphIndexIn(order, touched[0]!) - 1; index >= 0; index -= 1) {
     const marker = deps.markerOf(order[index]!);
     if (!marker || kindOf(marker) !== kind) continue;
     if (deps.listAbstractOf(marker.numId) !== stock) continue;

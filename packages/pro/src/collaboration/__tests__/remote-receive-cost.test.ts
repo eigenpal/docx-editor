@@ -102,7 +102,7 @@ describe('cost of receiving one remote character', () => {
         nextRoot
       );
 
-      console.log(
+      process.stdout.write(
         JSON.stringify({
           fixture: 'synthetic-long-edit.docx',
           documentNodes,
@@ -118,7 +118,7 @@ describe('cost of receiving one remote character', () => {
             elapsedMs: Number(sample.elapsedMs.toFixed(3)),
           })),
           identicalPackageWalk: difference.visited,
-        })
+        }) + '\n'
       );
 
       for (const sample of steady) {

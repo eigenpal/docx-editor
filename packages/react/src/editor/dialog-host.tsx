@@ -97,8 +97,9 @@ export function DialogProvider({
       { fallback: true }
     );
   }, [editor]);
+  const revisionMarkupDisabled = popups?.revisionMarkup === false;
   useEffect(() => {
-    if (!editor || (!container && popups?.revisionMarkup !== false)) return;
+    if (!editor || (!container && !revisionMarkupDisabled)) return;
     const unregister = editor.setRevisionMarkupChrome(
       {
         onRequest(request) {
@@ -123,9 +124,10 @@ export function DialogProvider({
       markupSessionRef.current?.cancel();
       unregister();
     };
-  }, [editor, container, popups?.revisionMarkup === false]);
+  }, [editor, container, revisionMarkupDisabled]);
+  const compareDocumentsDisabled = popups?.compareDocuments === false;
   useEffect(() => {
-    if (!editor || (!container && popups?.compareDocuments !== false)) return;
+    if (!editor || (!container && !compareDocumentsDisabled)) return;
     const unregister = editor.setCompareDocumentsChrome(
       {
         onRequest(request) {
@@ -150,7 +152,7 @@ export function DialogProvider({
       compareSessionRef.current?.cancel();
       unregister();
     };
-  }, [editor, container, popups?.compareDocuments === false]);
+  }, [editor, container, compareDocumentsDisabled]);
   // Backspace over selected cells. A `false` popup registers nothing, so Backspace clears
   // the cells; the dialog renders in the mount when one exists.
   const deleteCellsDisabled = popups?.deleteCells === false;

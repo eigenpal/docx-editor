@@ -6,7 +6,7 @@
     "dev": "vite --port 5174",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck:vue": "node ../../scripts/typecheck-vue.mjs --all --project vue",
+    "typecheck:vue": "bun ../../scripts/typecheck-vue.mjs --all --project vue",
     "test": "bun test ./src/composed-demo.test.ts"
   },
   "dependencies": {

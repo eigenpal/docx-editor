@@ -106,11 +106,11 @@ export function useEditorState<T>(
 
   // The memoized selection function: keyed on the inputs that change its meaning, it
   // holds the last snapshot/slice pair across store events for the equality bail-out.
-  const getSelection = useMemo(() => {
+  const { getSnapshot, getServerSnapshot } = useMemo(() => {
     let hasMemo = false;
     let memoSnapshot: EditorSnapshot;
     let memoSlice: T;
-    return (snapshot: EditorSnapshot): T => {
+    const getSelection = (snapshot: EditorSnapshot): T => {
       if (hasMemo && snapshot === memoSnapshot) return memoSlice;
       const next = selector(snapshot);
       if (hasMemo && isEqual(memoSlice, next)) {
@@ -122,13 +122,11 @@ export function useEditorState<T>(
       memoSlice = next;
       return next;
     };
+    return {
+      getSnapshot: () => getSelection(editor ? editor.snapshot() : LOADING_SNAPSHOT),
+      getServerSnapshot: () => getSelection(LOADING_SNAPSHOT),
+    };
   }, [editor, selector, isEqual]);
-
-  const getSnapshot = useCallback(
-    () => getSelection(editor ? editor.snapshot() : LOADING_SNAPSHOT),
-    [editor, getSelection]
-  );
-  const getServerSnapshot = useCallback(() => getSelection(LOADING_SNAPSHOT), [getSelection]);
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

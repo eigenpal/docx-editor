@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { readOoxmlPart, WML_NAMESPACE_URI, type OoxmlElement } from '../package/ooxml-tree.ts';
 import {
   BOOKMARK,
+  BREAK,
   CONTROL,
   DRAWING,
   DESCENDANT_ID,
@@ -11,7 +12,21 @@ import {
   LINK,
   NESTED_PARAGRAPH,
   paragraphContentFlags,
+  SYMBOL,
 } from '../package/paragraph-content-flags.ts';
+
+const ALL_SCANS =
+  FIELD |
+  BOOKMARK |
+  LINK |
+  DRAWING |
+  NESTED_PARAGRAPH |
+  DESCENDANT_ID |
+  MOVE_START |
+  MOVE_NODE |
+  CONTROL |
+  BREAK |
+  SYMBOL;
 
 function paragraph(inner: string): OoxmlElement {
   const result = readOoxmlPart(
@@ -28,17 +43,7 @@ function paragraph(inner: string): OoxmlElement {
 test('only a paragraph with no relevant descendants can skip all scans', () => {
   const plain = paragraph('<w:pPr/><w:r><w:t>plain text</w:t></w:r>');
   expect(paragraphContentFlags(plain)).toBe(0);
-  expect(paragraphContentFlags(plain.children[1]!)).toBe(
-    FIELD |
-      BOOKMARK |
-      LINK |
-      DRAWING |
-      NESTED_PARAGRAPH |
-      DESCENDANT_ID |
-      MOVE_START |
-      MOVE_NODE |
-      CONTROL
-  );
+  expect(paragraphContentFlags(plain.children[1]!)).toBe(ALL_SCANS);
   expect(paragraphContentFlags(paragraph('<w:hyperlink w:anchor="here"/>')) & LINK).toBe(LINK);
   expect(paragraphContentFlags(paragraph('<w:bookmarkStart w:name="here" w:id="1"/>'))).toBe(
     BOOKMARK | DESCENDANT_ID
@@ -46,6 +51,15 @@ test('only a paragraph with no relevant descendants can skip all scans', () => {
   expect(paragraphContentFlags(paragraph('<w:r><w:fldChar w:fldCharType="end"/></w:r>'))).toBe(
     FIELD
   );
+});
+
+// A w:br (CT_Br, §17.3.3.1) can also occur in the result of a
+// w:fldSimple (CT_SimpleField, §17.16.19).
+test('the break scan includes breaks inside field results', () => {
+  const pageBreak = '<w:r><w:br w:type="page"/></w:r>';
+  expect(paragraphContentFlags(paragraph(pageBreak))).toBe(BREAK);
+  const field = paragraph('<w:fldSimple w:instr="PAGE">' + pageBreak + '</w:fldSimple>');
+  expect(paragraphContentFlags(field)).toBe(FIELD | BREAK);
 });
 
 test('nested stories, alternate content, and unknown wrappers leave the full scans enabled', () => {
@@ -62,17 +76,7 @@ test('nested stories, alternate content, and unknown wrappers leave the full sca
 
 test('the scan budget cannot turn a late marker into a negative result', () => {
   const long = paragraph('<w:r/>'.repeat(4096) + '<w:fldSimple w:instr="PAGE"/>');
-  expect(paragraphContentFlags(long)).toBe(
-    FIELD |
-      BOOKMARK |
-      LINK |
-      DRAWING |
-      NESTED_PARAGRAPH |
-      DESCENDANT_ID |
-      MOVE_START |
-      MOVE_NODE |
-      CONTROL
-  );
+  expect(paragraphContentFlags(long)).toBe(ALL_SCANS);
 });
 
 test('a nested revision or move keeps the corresponding review scan', () => {
@@ -101,4 +105,23 @@ test('the control scan covers typed wrappers, hidden controls and generic local 
     '<x:sdt/>',
   ])
     expect(paragraphContentFlags(paragraph(body)) & CONTROL).toBe(CONTROL);
+});
+
+// w:sym (CT_Sym, ECMA-376 Part 1 §17.3.3.30) names a face apart from w:rFonts, so the font
+// catalog walks only the paragraphs that hold one.
+test('a symbol character anywhere in the paragraph sets the symbol flag', () => {
+  expect(paragraphContentFlags(paragraph('<w:r><w:t>plain</w:t></w:r>')) & SYMBOL).toBe(0);
+  for (const body of [
+    '<w:r><w:sym w:font="Wingdings" w:char="F04A"/></w:r>',
+    '<w:r><w:rPr><w:vanish/></w:rPr><w:sym w:font="Wingdings" w:char="F04A"/></w:r>',
+    '<w:del w:id="1" w:author="A"><w:r><w:sym w:font="Wingdings" w:char="F04A"/></w:r></w:del>',
+    '<x:wrap><x:sym/></x:wrap>',
+  ])
+    expect(paragraphContentFlags(paragraph(body)) & SYMBOL).toBe(SYMBOL);
+});
+
+// w:txbxContent (CT_TxbxContent, §20.4.2.38) is a nested story even before it holds a w:p.
+test('a text box content with no paragraph still counts as a nested story', () => {
+  const empty = paragraph('<w:r><x:wrap><w:txbxContent/></x:wrap><w:t>odd</w:t></w:r>');
+  expect(paragraphContentFlags(empty) & NESTED_PARAGRAPH).toBe(NESTED_PARAGRAPH);
 });

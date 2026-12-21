@@ -596,6 +596,10 @@ function readTableStructureUncached(
   );
 }
 
+// Use the same threshold for preparing a large table and showing its first pages.
+// Count direct children, including table properties, without visiting every row.
+export const LARGE_TABLE_CHILDREN = 256;
+
 // The anchor prepass reads w:tbl (CT_Tbl, §17.4.37) before pagination. Let input run
 // between groups of w:tr (CT_Row, §17.4.78) even when one table spans hundreds of pages.
 export function* prepareLargeTableStructures(
@@ -608,7 +612,11 @@ export function* prepareLargeTableStructures(
 ): LayoutSteps<void> {
   for (const table of bodies) {
     // Many medium-sized tables can cost as much as one large table.
-    if (table.kind !== 'table' || (bodies.length < 256 && table.children.length < 256)) continue;
+    if (
+      table.kind !== 'table' ||
+      (bodies.length < 256 && table.children.length < LARGE_TABLE_CHILDREN)
+    )
+      continue;
     const context = {
       contentWidthPt,
       depth: 0,

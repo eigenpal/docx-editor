@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Tree-walk the React adapter's src and the Vue adapter's src; emit a
 // component-by-component report so we can spot React behaviours
 // (commands, dialogs, sidebar kinds, plugin hooks, agent bridges) that
@@ -18,7 +18,7 @@
 // --update-baseline and commit the rewritten baseline alongside the
 // adapter change that caused it.
 //
-// Run: node scripts/check-feature-parity.mjs [--update-baseline]
+// Run: bun scripts/check-feature-parity.mjs [--update-baseline]
 // Output: structured Markdown report on stdout, JSON to
 //   openspec/changes/typed-ooxml-paragraph-editor/notes/feature-parity-report.json
 
@@ -124,9 +124,7 @@ function extractFromFile(absPath, adapterRoot) {
   const isCoreReexport =
     !isVue &&
     /\bfrom\s+['"]@docx-editor\.dev\/core/.test(body) &&
-    !/\b(function|class|const\s+\w+\s*=\s*[^/])\b/.test(
-      body.replace(/from\s+['"][^'"]+['"]/g, '')
-    );
+    !/\b(function|class|const\s+\w+\s*=\s*[^/])\b/.test(body.replace(/from\s+['"][^'"]+['"]/g, ''));
 
   // Props: best-effort regex over `XxxProps` interface bodies and
   // `defineProps<{...}>()` literals.
@@ -227,11 +225,7 @@ function buildReport() {
 
   const components = [];
   for (const row of byName.values()) {
-    const status = !row.react
-      ? 'vue-only'
-      : !row.vue
-        ? 'react-only'
-        : 'present-in-both';
+    const status = !row.react ? 'vue-only' : !row.vue ? 'react-only' : 'present-in-both';
     if (status === 'present-in-both') {
       const reactEmits = new Set(row.react.emits.map(normaliseEmitName));
       const vueEmits = new Set(row.vue.emits.map(normaliseEmitName));
@@ -334,10 +328,8 @@ function formatMarkdown(report) {
       bits.push(`+react props: ${d.propsAddedInReact.map((p) => p.name).join(', ')}`);
     if (d.propsAddedInVue.length)
       bits.push(`+vue props: ${d.propsAddedInVue.map((p) => p.name).join(', ')}`);
-    if (d.emitsAddedInReact.length)
-      bits.push(`+react emits: ${d.emitsAddedInReact.join(', ')}`);
-    if (d.emitsAddedInVue.length)
-      bits.push(`+vue emits: ${d.emitsAddedInVue.join(', ')}`);
+    if (d.emitsAddedInReact.length) bits.push(`+react emits: ${d.emitsAddedInReact.join(', ')}`);
+    if (d.emitsAddedInVue.length) bits.push(`+vue emits: ${d.emitsAddedInVue.join(', ')}`);
     out.push(`- **${row.name}** — ${bits.join('; ')}`);
   }
   out.push('');
@@ -348,8 +340,7 @@ function formatMarkdown(report) {
     out.push('');
     if (d.reactOnly.length)
       out.push(`- React-only: ${d.reactOnly.map((s) => `\`${s}\``).join(', ')}`);
-    if (d.vueOnly.length)
-      out.push(`- Vue-only: ${d.vueOnly.map((s) => `\`${s}\``).join(', ')}`);
+    if (d.vueOnly.length) out.push(`- Vue-only: ${d.vueOnly.map((s) => `\`${s}\``).join(', ')}`);
     out.push('');
   }
   return out.join('\n');
@@ -419,7 +410,10 @@ function compareToBaseline(baseline, current) {
     improvements
   );
   const baseDiv = baseline.signatureDivergence ?? {};
-  const allDivergent = new Set([...Object.keys(baseDiv), ...Object.keys(current.signatureDivergence)]);
+  const allDivergent = new Set([
+    ...Object.keys(baseDiv),
+    ...Object.keys(current.signatureDivergence),
+  ]);
   for (const name of [...allDivergent].sort()) {
     const b = baseDiv[name];
     const c = current.signatureDivergence[name];
@@ -431,7 +425,12 @@ function compareToBaseline(baseline, current) {
       improvements.push(`signature divergence: ${name}`);
       continue;
     }
-    for (const key of ['propsAddedInReact', 'propsAddedInVue', 'emitsAddedInReact', 'emitsAddedInVue']) {
+    for (const key of [
+      'propsAddedInReact',
+      'propsAddedInVue',
+      'emitsAddedInReact',
+      'emitsAddedInVue',
+    ]) {
       diffList(`${name}.${key}`, b[key] ?? [], c[key], regressions, improvements);
     }
   }
@@ -463,7 +462,7 @@ if (process.argv.includes('--update-baseline')) {
 if (!fs.existsSync(BASELINE_PATH)) {
   process.stderr.write(
     `\nFeature parity gate FAILED: ${baselineRel} is missing.\n` +
-      `Generate it with: node scripts/check-feature-parity.mjs --update-baseline\n`
+      `Generate it with: bun scripts/check-feature-parity.mjs --update-baseline\n`
   );
   process.exit(1);
 }
@@ -476,7 +475,7 @@ if (regressions.length) {
     `\nFeature parity gate FAILED: new React/Vue adapter drift not in ${baselineRel}:\n` +
       regressions.map((r) => `  + ${r}`).join('\n') +
       '\n\nClose the gap in the other adapter. If the drift is intentional,\n' +
-      'accept it with: node scripts/check-feature-parity.mjs --update-baseline\n' +
+      'accept it with: bun scripts/check-feature-parity.mjs --update-baseline\n' +
       'and commit the rewritten baseline with an explanation.\n'
   );
 }
@@ -485,7 +484,7 @@ if (improvements.length) {
     `\nFeature parity gate FAILED: drift pinned in ${baselineRel} no longer exists:\n` +
       improvements.map((r) => `  - ${r}`).join('\n') +
       '\n\nThe parity gap narrowed — tighten the baseline so it cannot reopen:\n' +
-      'node scripts/check-feature-parity.mjs --update-baseline\n' +
+      'bun scripts/check-feature-parity.mjs --update-baseline\n' +
       'and commit the rewritten baseline.\n'
   );
 }

@@ -6,7 +6,7 @@
     "dev": "nuxt dev --port 3002",
     "build": "nuxt build",
     "preview": "nuxt preview",
-    "typecheck:vue": "node ../../scripts/typecheck-vue.mjs --all --project nuxt"
+    "typecheck:vue": "bun ../../scripts/typecheck-vue.mjs --all --project nuxt"
   },
   "dependencies": {
     "@docx-editor.dev/core": "workspace:*",

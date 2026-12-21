@@ -38,12 +38,24 @@ interface TreeIndex {
   readonly paragraphs: OoxmlNode[];
 }
 
-const indexes = new WeakMap<OoxmlNode, TreeIndex>();
+// A store keeps many roots for Undo. Each complete index lists every node,
+// including the subtrees that all the roots share. Keep two recent groups
+// so the active replicas still find their indexes across a group change.
+// Weak keys let the collector reclaim roots between group changes.
+const GROUP_SIZE = 125_000;
+let recent = new WeakMap<OoxmlNode, TreeIndex>();
+let previous = new WeakMap<OoxmlNode, TreeIndex>();
+let indexedNodes = 0;
 
 /** The index of `root`, in document order: the first node with an ID and its first lister. */
 function indexOf(root: OoxmlNode): TreeIndex {
-  let index = indexes.get(root);
-  if (index) return index;
+  const cached = recent.get(root) ?? previous.get(root);
+  if (cached) return cached;
+  if (indexedNodes >= GROUP_SIZE) {
+    previous = recent;
+    recent = new WeakMap();
+    indexedNodes = 0;
+  }
   const built: TreeIndex = {
     byId: new Map(),
     parentById: new Map(),
@@ -63,8 +75,9 @@ function indexOf(root: OoxmlNode): TreeIndex {
     for (const child of node.children) visit(child);
   };
   visit(root);
-  indexes.set(root, (index = built));
-  return index;
+  recent.set(root, built);
+  indexedNodes += built.byId.size;
+  return built;
 }
 
 /** Every element named `localName` under `root`, `root` included, in document order. */
