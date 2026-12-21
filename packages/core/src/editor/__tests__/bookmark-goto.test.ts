@@ -2,7 +2,10 @@
 // bookmark reports, the `openGoTo` command, and `goToBookmark` into every kind of story.
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { withFieldResultsMode } from '../../store/package/field-result-mode.ts';
+import { bookmarkCount } from '../surface-bookmarks.ts';
+import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import type { BookmarkSummary } from '../../contracts/editor-bookmarks.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import {
@@ -270,4 +273,106 @@ describe('Go To in the editor', () => {
     off();
     expect(editor.exec({ type: 'openGoTo' }).ok).toBe(false);
   });
+});
+
+// A w:hdr (CT_HdrFtr, ECMA-376 Part 1 §17.10.4) can remain unchanged
+// across every body edit. Exceed the shared pair reader's eight slots.
+test('Go To read limits keep unchanged headers across body edits', () => {
+  const files = unzipSync(stories());
+  const insert = (name: string, at: string, xml: string) => {
+    files[name] = strToU8(strFromU8(files[name]!).replace(at, xml + at));
+  };
+  for (let i = 2; i <= 10; i++) {
+    insert(
+      '[Content_Types].xml',
+      '</Types>',
+      `<Override PartName="/word/header${i}.xml" ContentType="${TYPE}.header+xml"/>`
+    );
+    insert(
+      'word/_rels/document.xml.rels',
+      '</Relationships>',
+      `<Relationship Id="rIdH${i}" Type="${R}/header" Target="header${i}.xml"/>`
+    );
+    insert(
+      'word/document.xml',
+      '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/>',
+      `<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rIdH${i}"/></w:sectPr></w:pPr></w:p>`
+    );
+    files[`word/header${i}.xml`] = strToU8(
+      `<w:hdr xmlns:w="${W}">${mark(i, 'Header' + i, 'unchanged')}</w:hdr>`
+    );
+  }
+  const container = document.body.appendChild(document.createElement('div'));
+  const editor = createDocxEditor({ container, document: zipSync(files) });
+  editors.push(editor);
+  const session = editor.surface!.session;
+  let walks = 0;
+  let bodyWalks = 0;
+  const wrapped = new WeakMap<OoxmlPart, OoxmlPart>();
+  const instrument = (part: OoxmlPart) => {
+    const body = part === session.part();
+    if (!body && part.root.localName !== 'hdr') return part;
+    const known = wrapped.get(part);
+    if (known) return known;
+    const counted: OoxmlPart = {
+      ...part,
+      root: {
+        ...part.root,
+        get children() {
+          if (body) bodyWalks++;
+          else walks++;
+          return part.root.children;
+        },
+      },
+    };
+    wrapped.set(part, counted);
+    return counted;
+  };
+  let parts = session.storyParts().map(instrument);
+  let sectionWalks = 0;
+  const sections = new Proxy(session.headerFooterResolutionBySection(), {
+    get(target, key, receiver) {
+      if (key === Symbol.iterator) sectionWalks++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const view = {
+    ...session,
+    storyParts: () => parts,
+    headerFooterResolutionBySection: () => sections,
+  };
+  // The surface gates writes through a shallow session copy. Alternate
+  // that reader with the facade after each edit, as a panel and Go To do.
+  const gated = { ...view };
+  expect(bookmarkCount(gated, 'Header10')).toBe(1);
+  expect(walks).toBeGreaterThanOrEqual(10);
+  expect(bodyWalks).toBeGreaterThan(0);
+  const original = parts;
+  bodyWalks = 0;
+  parts = parts.map((part) =>
+    part.name.endsWith('/header10.xml') ? { ...part, root: { ...part.root, children: [] } } : part
+  );
+  expect(bookmarkCount(view, 'Header10')).toBe(0);
+  expect(bookmarkCount(view, 'InBody')).toBe(1);
+  expect(bodyWalks).toBe(0);
+  parts = [...original];
+  expect(bookmarkCount(view, 'Header10')).toBe(1);
+  for (let i = 0; i < 3; i++) {
+    expect(editor.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+    parts = session.storyParts().map(instrument);
+    walks = 0;
+    expect(bookmarkCount(i % 2 ? gated : view, 'Header10')).toBe(1);
+    expect(bookmarkCount(i % 2 ? view : gated, 'InBody')).toBe(1);
+    expect(walks).toBe(0);
+    expect(sectionWalks).toBe(1);
+  }
+  const changed = parts.find((part) => part.name.endsWith('/header10.xml'))!;
+  parts = parts.map((part) =>
+    part === changed ? { ...part, root: { ...part.root, children: [] } } : part
+  );
+  expect(bookmarkCount(view, 'Header10')).toBe(0);
+  expect(bookmarkCount(view, 'Header9')).toBe(1);
+  walks = 0;
+  withFieldResultsMode('editable', () => expect(bookmarkCount(view, 'Header9')).toBe(1));
+  expect(walks).toBeGreaterThanOrEqual(9);
 });

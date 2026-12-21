@@ -1,6 +1,7 @@
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
 import { carryFragmentPageRoutes } from './fragment-page-routes.ts';
 import { carryParagraphPageRoutes } from './paragraph-lines.ts';
+import { carryBodyOnlyPages } from './previous-body-pages.ts';
 import { carryPageParagraphNames } from './story-fragments.ts';
 import { carryPageOrder } from './document-order.ts';
 import type { LayoutSession } from './layout-session.ts';
@@ -182,6 +183,8 @@ export function tryUpdateTableSession(input: {
   );
   // updateTableText proves ordinary text edits and preserves all table occurrences.
   carryTableCaretContexts(oldLayout, session.previous);
+  // It replaces only the sheets that hold the table, and it adds no note sheet.
+  carryBodyOnlyPages(oldLayout.pages, update.pages);
   if (update.paragraphPagesUnchanged) {
     carryParagraphPageRoutes(oldLayout, session.previous);
     carryFragmentPageRoutes(oldLayout, session.previous);

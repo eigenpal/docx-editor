@@ -8,7 +8,11 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
-import { paintSelectionOverlay, type OverlayRect } from '../semantic-selection-overlay.ts';
+import {
+  paintSelectionOverlay,
+  paintReviewOverlay,
+  type OverlayRect,
+} from '../semantic-selection-overlay.ts';
 import { REVIEW_AUTHOR_SLOTS } from '../revision-presentation.ts';
 import type { SemanticLayout } from '../../layout/semantic-records.ts';
 
@@ -193,4 +197,128 @@ test('a reused prefix excludes stray nodes and consumes overlapping bands in ord
   expect(layer.firstChild).toBe(first!);
   expect(layer.lastChild).toBe(second!);
   expect(third!.parentNode).toBeNull();
+});
+
+describe('moving comment highlights', () => {
+  const author = { author: 'Reviewer', slot: 2, color: 'blue' };
+  const comment = (key: string, y: number) => ({
+    ...RECT,
+    key,
+    y,
+    className: 'docx-comment-band',
+    reviewAuthor: author,
+  });
+  const render = (
+    rects: (OverlayRect & { key: string })[],
+    scale = 1,
+    layer = document.createElement('div')
+  ) => {
+    paintReviewOverlay(layer, LAYOUT, rects, { scale, pageOffsetX: new Map([[0, 5]]) });
+    return layer;
+  };
+  test('typing in coincident ranges moves the bands without touching the child list', () => {
+    // w:commentRangeStart and w:commentRangeEnd (CT_MarkupRange, ECMA-376 Part 1 §§17.13.4.4 and 17.13.4.3).
+    const rects = Array.from({ length: 80 }, (_, i) =>
+      comment('note' + Math.floor(i / 2), (i % 2) * 12)
+    );
+    const layer = render(rects);
+    const nodes = [...layer.children];
+    const observer = new MutationObserver(() => {});
+    observer.observe(layer, { childList: true });
+    const edited = rects.map((r, i) =>
+      i % 2 ? { ...r, width: 101 } : { ...r, x: 4, y: 3, height: 15 }
+    );
+    render(edited, 1, layer);
+    expect(observer.takeRecords()).toHaveLength(0);
+    expect(layer.isEqualNode(render(edited))).toBe(true);
+    render(edited, 1.25, layer);
+    expect(observer.takeRecords()).toHaveLength(0);
+    expect(layer.isEqualNode(render(edited, 1.25))).toBe(true);
+    for (let i = 0; i < nodes.length; i++) expect(layer.children[i]).toBe(nodes[i]!);
+    observer.disconnect();
+  });
+  test('overlapping keys retain paint order and author styles after a reflow', () => {
+    const a = comment('a', 0);
+    const b = {
+      ...comment('b', 12),
+      reviewAuthor: { ...author, author: 'Other', slot: 1, color: 'red' },
+    };
+    const c = comment('c', 12);
+    const layer = render([a, b, c]);
+    const [first, second, third] = [...layer.children];
+    render([{ ...a, width: 130 }, c, b], 1, layer);
+    expect(layer.firstChild).toBe(first!);
+    expect(layer.children[1]).toBe(third!);
+    expect(layer.children[2]).toBe(second!);
+    const active = { ...c, className: 'docx-comment-band docx-comment-band--active' };
+    const next = [{ ...a, width: 135 }, active, { ...b, y: 24 }];
+    render(next, 1, layer);
+    expect(layer.isEqualNode(render(next))).toBe(true);
+    expect(layer.children[1]).not.toBe(third!);
+    expect(render([b], 1, layer).isEqualNode(render([b]))).toBe(true);
+    expect(render([], 1, layer).children).toHaveLength(0);
+  });
+  test('opening the first comment leaves subsequent moving ranges attached', () => {
+    const first = comment('lead', 0);
+    const rest = Array.from({ length: 80 }, (_, i) =>
+      comment('other' + Math.floor(i / 2), 8 + (i % 2) * 12)
+    );
+    const layer = render([first, ...rest]);
+    const old = layer.firstChild;
+    const nodes = [...layer.children].slice(1);
+    const observer = new MutationObserver(() => {});
+    observer.observe(layer, { childList: true });
+    const moved = [
+      { ...first, className: 'docx-comment-band docx-comment-band--active' },
+      ...rest.map((r, i) => ({ ...r, y: r.y + 3, width: 120 + i })),
+    ];
+    render(moved, 1, layer);
+    const removed = observer.takeRecords().flatMap((record) => Array.from(record.removedNodes));
+    observer.disconnect();
+    expect(removed).toHaveLength(1);
+    expect(removed[0]).toBe(old!);
+    expect(layer.isEqualNode(render(moved))).toBe(true);
+    for (let i = 0; i < nodes.length; i++) expect(layer.children[i + 1]).toBe(nodes[i]!);
+  });
+  test('a changed author or active style cannot use the old band after a reorder', () => {
+    const a = comment('a', 0),
+      b = comment('b', 8);
+    const layer = render([a, b]);
+    const [first, second] = [...layer.children];
+    const changed = [
+      { ...b, reviewAuthor: { ...author, author: 'Changed', color: 'red' } },
+      { ...a, activeBackground: 'green' },
+    ];
+    render(changed, 1, layer);
+    expect(layer.isEqualNode(render(changed))).toBe(true);
+    expect(first!.parentNode).toBeNull();
+    expect(second!.parentNode).toBeNull();
+  });
+  test('repairing an invalid dimension matches a clean paint', () => {
+    const good = comment('a', 8);
+    for (const bad of [
+      { ...good, y: NaN },
+      { ...good, width: -1 },
+      { ...good, x: Infinity },
+    ]) {
+      const layer = render([bad]);
+      const old = layer.firstChild;
+      render([good], 1, layer);
+      expect(layer.firstChild).not.toBe(old);
+      expect(layer.isEqualNode(render([good]))).toBe(true);
+    }
+  });
+  test('a removed first range does not take the element of an unchanged second range', () => {
+    const a = comment('a', 0),
+      b = comment('b', 12);
+    const layer = render([a, b]);
+    const second = layer.lastElementChild;
+    render([b], 1, layer);
+    expect(layer.firstElementChild).toBe(second);
+    // Generic selection overlays keep the existing replacement behavior even with extra properties.
+    const generic = paint([a]);
+    const before = generic.firstElementChild;
+    paintSelectionOverlay(generic, LAYOUT, [{ ...a, y: 10 }], { scale: 1 });
+    expect(generic.firstElementChild).not.toBe(before);
+  });
 });

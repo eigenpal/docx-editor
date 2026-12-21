@@ -62,14 +62,12 @@ export interface StandardSchemaIssue {
  * `unknown` for a definition with no schema, which is the honest description of an unchecked
  * payload — not `never`, which would make the field unusable rather than merely unguaranteed.
  */
-export type InferSchemaOutput<Schema> =
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see the note below
-  0 extends 1 & Schema
-    ? // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see the note below
-      any
-    : Schema extends StandardSchemaV1<unknown, infer Output>
-      ? Output
-      : unknown;
+export type InferSchemaOutput<Schema> = 0 extends 1 & Schema
+  ? // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see the note below
+    any
+  : Schema extends StandardSchemaV1<unknown, infer Output>
+    ? Output
+    : unknown;
 
 /**
  * The type a schema ACCEPTS, which is what a write has to satisfy.

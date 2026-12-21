@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Opening could measure an entire table before showing the cover.",
+  "after": "A progressive open can show the opening text before it scans fonts and places a long table.",
+  "reason": "Only the initial layout and font request change. Peers use the same tree operations, document representation, and room state.",
+  "tests": [
+    "packages/core/src/editor/__tests__/opening-cover-table.test.ts",
+    "packages/pro/src/collaboration/__tests__/large-open-font-scan-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/cover-table-open-editors.test.ts"
+  ],
+  "changeset": "open-cover-before-schedule",
+  "migration": null
+}

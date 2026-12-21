@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Package size report + gate for the packages we publish.
 //
 // Measure mode (default): runs `npm pack --dry-run --json` in every
@@ -7,7 +7,7 @@
 // package's `files` array. Run after `bun run build:packages`; a missing
 // `dist/` fails loudly instead of reporting a near-empty tarball.
 //
-//   node scripts/check-package-size.mjs [--out package-sizes.json]
+//   bun scripts/check-package-size.mjs [--out package-sizes.json]
 //
 // Compare mode: diffs a current report against a baseline report (the same
 // JSON produced on main) and writes a Markdown table for a PR comment. Exits
@@ -15,7 +15,7 @@
 // accidental multi-hundred-KB regression (a bundled dependency, an asset, a
 // broken tree-shake) blocks the PR instead of shipping.
 //
-//   node scripts/check-package-size.mjs --compare current.json \
+//   bun scripts/check-package-size.mjs --compare current.json \
 //     --baseline baseline.json [--comment comment.md]
 //
 // A deliberate size increase passes with PACKAGE_SIZE_ALLOW_GROWTH=1, which
@@ -98,7 +98,9 @@ function measure() {
 
 function printTable(results) {
   const nameWidth = Math.max(...results.map((r) => r.name.length), 7);
-  console.log(`${'package'.padEnd(nameWidth)}  ${'tarball'.padStart(10)}  ${'unpacked'.padStart(10)}  files`);
+  console.log(
+    `${'package'.padEnd(nameWidth)}  ${'tarball'.padStart(10)}  ${'unpacked'.padStart(10)}  files`
+  );
   for (const r of results) {
     console.log(
       `${r.name.padEnd(nameWidth)}  ${formatBytes(r.tarballBytes).padStart(10)}  ${formatBytes(r.unpackedBytes).padStart(10)}  ${r.entryCount}`
@@ -148,8 +150,7 @@ function compare(currentPath, baselinePath, commentPath) {
     const warn =
       Math.abs(tarballDelta) > WARN_BYTES &&
       Math.abs(tarballDelta) / base.tarballBytes > WARN_PCT / 100;
-    const fail =
-      tarballDelta > FAIL_BYTES && tarballDelta / base.tarballBytes > FAIL_PCT / 100;
+    const fail = tarballDelta > FAIL_BYTES && tarballDelta / base.tarballBytes > FAIL_PCT / 100;
     if (fail) failures.push({ name: r.name, tarballDelta, base: base.tarballBytes });
     const mark = fail ? ' 🚨' : warn ? ' ⚠️' : '';
     lines.push(

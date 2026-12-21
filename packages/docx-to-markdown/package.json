@@ -39,10 +39,10 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "build": "node ../../scripts/check-built-siblings.mjs && tsup",
+    "build": "bun ../../scripts/check-built-siblings.mjs && tsup",
     "typecheck": "bun check",
-    "api:extract": "node ../../scripts/api-extractor.mjs --package @docx-editor.dev/docx-to-markdown --local",
-    "api:check": "node ../../scripts/api-extractor.mjs --package @docx-editor.dev/docx-to-markdown",
+    "api:extract": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/docx-to-markdown --local",
+    "api:check": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/docx-to-markdown",
     "check:consumer": "node ../../scripts/check-markdown-media-consumer.mjs"
   },
   "peerDependencies": {

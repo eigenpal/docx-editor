@@ -232,7 +232,7 @@ test('follow type-asserted callbacks, click handlers and dynamic input registrat
   expect(changedSites('keys.ts', '', input).inputs).toEqual(['registration:dynamic']);
 });
 
-test('a React callback wrapper cannot hide a change to the named selector or event handler', () => {
+test('detect changes to a named selector or event handler wrapped in useCallback', () => {
   const panel = [
     "import {useCallback as stable} from 'react';",
     'function refresh(){ return selected(1); }',

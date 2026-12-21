@@ -11,7 +11,8 @@ import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { hiddenMarkRemovedIds, type RevisionView } from './hidden-mark-joins.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
 import { leadingControlRefusesWholeStrike } from './tracked-leading-control.ts';
-import { coveredTocRemoval, type CoveredTocRemoval } from './range-toc-removal.ts';
+import { detectBodyTocs } from '../store/package/toc-detect.ts';
+import { coveredTocRemoval, rangeAfterTocRemoval } from './range-toc-removal.ts';
 import { indexPositions, paragraphIndexIn } from '../layout/document-order.ts';
 import {
   lockedBlockControlsHeldWhole,
@@ -38,6 +39,7 @@ import {
   controlsHoldingRange,
   coveredBlockPaths,
   coveredParagraphIdsIn,
+  coveredParagraphBounds,
   fullyCoveredBlocksIn,
   isContentControlContent,
   paragraphIdsUnder,
@@ -183,9 +185,10 @@ export function clampedToDocument(
   ids: readonly string[],
   next: SemanticSelection
 ): SemanticSelection {
+  // Look up each w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) in the same immutable story order.
   const fallback = ids[0];
   const clampPosition = (position: SemanticPosition): SemanticPosition => {
-    const known = ids.includes(position.paragraphId);
+    const known = paragraphIndexIn(ids, position.paragraphId) >= 0;
     const paragraphId = known ? position.paragraphId : (fallback ?? position.paragraphId);
     // A SUBSTITUTED paragraph does not keep the old one's OFFSET. The offset was counted in a
     // paragraph this one has nothing to do with — a header's, on an undo taken from the body —
@@ -226,8 +229,9 @@ export function selectedTextIn(
     );
   }
   const effectiveOrder = order ?? documentOrder(layout);
-  const firstIndex = effectiveOrder.indexOf(from.paragraphId);
-  const lastIndex = effectiveOrder.indexOf(to.paragraphId);
+  // Copy shares the w:p positions (CT_P, ECMA-376 Part 1 §17.3.1.22) with the rich fragment.
+  const firstIndex = paragraphIndexIn(effectiveOrder, from.paragraphId);
+  const lastIndex = paragraphIndexIn(effectiveOrder, to.paragraphId);
   if (firstIndex === -1 || lastIndex === -1) return '';
   const ids = effectiveOrder.slice(firstIndex, lastIndex + 1);
   let text = spell(
@@ -311,11 +315,9 @@ type RemoveContentControlOp = {
 type PlannedOp = TreeOp | RemoveContentControlOp;
 
 /**
- * The coverage description a clipboard copy hands the store-lane extractor.
- *
- * ONLY DATA crosses the lane boundary: paragraph ids in document order, the edge offsets,
- * the covered set, and the fully-covered block set — the store never imports the layout
- * this reads. Returns null for a collapsed or unresolvable range.
+ * Give the clipboard extractor paragraph IDs, edge offsets, and covered blocks in document order.
+ * The store takes only data so it can work without layout.
+ * Return null for a collapsed range or a range with unknown positions.
  */
 export function fragmentCoverageOf(
   layout: SemanticLayout,
@@ -330,8 +332,8 @@ export function fragmentCoverageOf(
   const across = from.paragraphId !== to.paragraphId;
   if (from.paragraphId === to.paragraphId && from.offset === to.offset) return null;
   const effectiveOrder = order ?? documentOrder(layout);
-  const firstIndex = effectiveOrder.indexOf(from.paragraphId);
-  const lastIndex = effectiveOrder.indexOf(to.paragraphId);
+  const firstIndex = paragraphIndexIn(effectiveOrder, from.paragraphId);
+  const lastIndex = paragraphIndexIn(effectiveOrder, to.paragraphId);
   if (firstIndex === -1 || lastIndex === -1 || firstIndex > lastIndex) return null;
 
   const paragraphIds = effectiveOrder.slice(firstIndex, lastIndex + 1);
@@ -914,71 +916,49 @@ export function tocsRemovedByRangeDeletion(
   order: readonly string[],
   rewritten: ReadonlyMap<string, string> = NO_REWRITES
 ): readonly string[] {
-  // Inside one paragraph the plan is a text deletion.
-  if (from.paragraphId === to.paragraphId) return [];
-  const firstIndex = order.indexOf(from.paragraphId);
-  const lastIndex = order.indexOf(to.paragraphId);
-  if (firstIndex === -1 || lastIndex === -1) return [];
-  const textOf = (paragraphId: string): string =>
-    rewritten.get(paragraphId) ?? paragraphTextFromLayout(layout, paragraphId);
-  const covered = coveredParagraphIdsIn(textOf, order, firstIndex, lastIndex, from, to);
-  const tocs = coveredTocRemoval(part, covered, order);
-  if (!tocs) return [];
-  const rest = rangeAfterTocRemoval(order, firstIndex, lastIndex, from, to, tocs, textOf);
-  if (!rest) return [];
-  const removed = tocs.ops.flatMap((op) => (op.op === 'removeToc' ? [op.tocId] : []));
-  if (rest.collapsed) return removed;
-  const restOrder = order.filter((id) => !tocs.deleted.has(id));
-  return [
-    ...removed,
-    ...tocsRemovedByRangeDeletion(layout, tocs.part, rest.from, rest.to, restOrder, tocs.kept),
-  ];
-}
-
-/**
- * The range left after covered TOCs go: each end moves off a removed paragraph to the nearest
- * paragraph that stays inside the range. A range that held only the TOCs collapses beside
- * them. Null when no paragraph stays in the document to hold the caret.
- */
-function rangeAfterTocRemoval(
-  order: readonly string[],
-  firstIndex: number,
-  lastIndex: number,
-  from: SemanticPosition,
-  to: SemanticPosition,
-  tocs: CoveredTocRemoval,
-  textOf: (paragraphId: string) => string
-): { from: SemanticPosition; to: SemanticPosition; collapsed: boolean } | null {
-  const stays = (index: number) => !tocs.deleted.has(order[index]!);
-  const textAfter = (id: string) => (tocs.kept.get(id) ?? textOf(id)).length;
-  let first = firstIndex;
-  while (first <= lastIndex && !stays(first)) first += 1;
-  let last = lastIndex;
-  while (last >= first && !stays(last)) last -= 1;
-  if (first > last) {
-    // Only TOC paragraphs were in the range: the caret goes to the next paragraph, else the
-    // one before.
-    let next = lastIndex + 1;
-    while (next < order.length && !stays(next)) next += 1;
-    if (next < order.length) {
-      const at = { paragraphId: order[next]!, offset: 0 };
-      return { from: at, to: at, collapsed: true };
-    }
-    let previous = firstIndex - 1;
-    while (previous >= 0 && !stays(previous)) previous -= 1;
-    if (previous < 0) return null;
-    const id = order[previous]!;
-    const at = { paragraphId: id, offset: textAfter(id) };
-    return { from: at, to: at, collapsed: true };
+  // Keep the original order and skip only the paragraphs already removed.
+  // Filtering the entire order for every surviving TOC copies unrelated text
+  // on every range extension, including when a later control is locked.
+  const removed: string[] = [];
+  let excluded: Set<string> | undefined;
+  while (from.paragraphId !== to.paragraphId) {
+    const positions = indexPositions(order);
+    const firstIndex = positions.get(from.paragraphId);
+    const lastIndex = positions.get(to.paragraphId);
+    if (firstIndex === undefined || lastIndex === undefined) break;
+    const textOf = (paragraphId: string): string =>
+      rewritten.get(paragraphId) ?? paragraphTextFromLayout(layout, paragraphId);
+    const { first, last } = coveredParagraphBounds(textOf, order, firstIndex, lastIndex, from, to);
+    const covered = {
+      has(id: string) {
+        const index = positions.get(id);
+        return index !== undefined && first <= index && index <= last;
+      },
+    };
+    const tocs = coveredTocRemoval(part, covered, order, excluded);
+    if (!tocs) break;
+    const rest = rangeAfterTocRemoval(
+      order,
+      firstIndex,
+      lastIndex,
+      from,
+      to,
+      tocs,
+      textOf,
+      excluded
+    );
+    if (!rest) break;
+    for (const op of tocs.ops) if (op.op === 'removeToc') removed.push(op.tocId);
+    if (rest.from.paragraphId === rest.to.paragraphId || detectBodyTocs(tocs.part).length === 0)
+      break;
+    excluded ??= new Set();
+    for (const id of tocs.deleted) excluded.add(id);
+    part = tocs.part;
+    from = rest.from;
+    to = rest.to;
+    rewritten = tocs.kept;
   }
-  const start = first === firstIndex ? from : { paragraphId: order[first]!, offset: 0 };
-  const lastId = order[last]!;
-  const end =
-    last === lastIndex && !tocs.kept.has(lastId)
-      ? to
-      : { paragraphId: lastId, offset: textAfter(lastId) };
-  const collapsed = start.paragraphId === end.paragraphId && start.offset === end.offset;
-  return { from: start, to: end, collapsed };
+  return removed;
 }
 
 /** A collapsed caret has no selected marks and needs no document-order index. */

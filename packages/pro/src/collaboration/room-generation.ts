@@ -22,7 +22,7 @@ import { DocumentRegistry, seedPackage } from './document/index.ts';
 import { openBaselinePackage, recordFreshSize, recordSeed } from './document-bootstrap.ts';
 import { readCollaborationDocumentKeepingRevisionIds } from './document-read.ts';
 import { PACKAGE_META_KEY } from './document/schema.ts';
-import { keepFormattingMarkers } from './document/yjs-items.ts';
+import { awaitingUpdates, keepFormattingMarkers } from './document/yjs-items.ts';
 import { CollaborationSchemaError } from './errors.ts';
 import { SHARED_BLOBS_KEY, SharedBlobStore } from './shared-blob-store.ts';
 
@@ -87,12 +87,17 @@ export interface CompactCollaborationStateOptions {
 
 /**
  * Build a new generation of a room from its stored state, or return null when compaction
- * would gain less than `minimumGain`.
+ * would gain less than `minimumGain`, or when the state waits for updates that it does not
+ * hold.
  *
  * The new generation holds the room's current content, read as a `.docx` package, under the
  * same document ID and a new generation ID. Deleted text and records, formatting history, and
  * unreferenced media are gone. Call it when the server loads a room, before any participant
  * syncs, and store the result in place of the old state.
+ *
+ * Yjs keeps an update whose predecessors are missing in the state, unapplied, until they
+ * arrive. Such a state is not compacted: its document is incomplete, and a new generation
+ * would discard the waiting update. Compaction is possible again when the state is complete.
  *
  * A check reads the whole room and builds it again. The answer for a state found not worth
  * compacting is remembered in this process, so the same bytes are checked once. A state that
@@ -116,16 +121,17 @@ export async function compactCollaborationState(
     const meta = stored.getMap(PACKAGE_META_KEY);
     const documentId = meta.get('documentId');
     if (typeof documentId !== 'string') throw new CollaborationSchemaError('not-initialized');
+    // Validate the applied part even when updates are pending. Reseeding
+    // from that part alone would discard updates that Yjs still holds.
+    const docx = readCollaborationDocumentKeepingRevisionIds(stored);
+    if (awaitingUpdates(stored)) {
+      rememberNotWorthIt(key);
+      return null;
+    }
     // Measured against a fresh build of the content the room holds now. The size the room had
     // when it was seeded is no bound: deleting most of a document makes the fresh build far
     // smaller than the seed while the stored state hardly grows.
-    const compacted = await seedGeneration(
-      readCollaborationDocumentKeepingRevisionIds(stored),
-      documentId,
-      {
-        keepBound: true,
-      }
-    );
+    const compacted = await seedGeneration(docx, documentId, { keepBound: true });
     if (state.byteLength / Math.max(1, compacted.byteLength) >= minimumGain) return compacted;
     rememberNotWorthIt(key);
     return null;

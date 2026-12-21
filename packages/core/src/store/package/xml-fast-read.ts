@@ -21,7 +21,7 @@
 // decides a refusal itself.
 
 import type { XmlNode } from './xml-reader.ts';
-import { decodeXmlEntities, ownString } from './xml-text.ts';
+import { decodeXmlEntities, ownString, validateXmlText } from './xml-text.ts';
 
 type XmlElement = Extract<XmlNode, { type: 'element' }>;
 
@@ -87,7 +87,8 @@ function characterData(xml: string, start: number, end: number, attribute = fals
   const ampersand = raw.indexOf('&');
   if (ampersand >= 0 && !referencesSupported(raw, ampersand)) throw new Unsupported();
   if (raw.indexOf('\r') >= 0) raw = raw.replace(/\r\n?/g, '\n');
-  return decodeXmlEntities(raw);
+  // Without a reference, decoding is only the validity check and the copy: skip its scan.
+  return ampersand < 0 ? ownString(validateXmlText(raw)) : decodeXmlEntities(raw);
 }
 
 /**
@@ -120,12 +121,22 @@ function tagEnd(xml: string, from: number): number {
 
 interface TagAttributes {
   readonly attributes: Record<string, string>;
-  /** Just after the tag's `>`. */
-  readonly end: number;
   readonly selfClosing: boolean;
 }
 
+/** The two shared reads of a start tag with no attributes. */
+const BARE_OPEN: TagAttributes = Object.freeze({
+  attributes: EMPTY_ATTRIBUTES,
+  selfClosing: false,
+});
+const BARE_EMPTY: TagAttributes = Object.freeze({
+  attributes: EMPTY_ATTRIBUTES,
+  selfClosing: true,
+});
+
+/** An element still open: its children grow until its end tag, and it is the node it reads to. */
 interface OpenFrame {
+  readonly type: 'element';
   readonly name: string;
   readonly attributes: Record<string, string>;
   readonly children: XmlNode[];
@@ -145,6 +156,11 @@ export class FastXmlRead {
   private readonly records = new Map<string, TagAttributes>();
   /** Names repeat on every element; one copy each, detached from the part's text. */
   private readonly names = new Map<string, string>();
+  /**
+   * Just after the `>` of the tag the last {@link attributes} call read. A field, so a shared
+   * record is returned as it is, without a copy per tag to carry the position.
+   */
+  private afterTag = 0;
 
   constructor(
     private readonly xml: string,
@@ -247,9 +263,9 @@ export class FastXmlRead {
       if (this.count > this.maxElements || stack.length >= MAX_FAST_DEPTH) throw new Unsupported();
       const nameEnd = this.name(i + 1);
       const name = this.intern(i + 1, nameEnd);
-      const { attributes, end, selfClosing } = this.attributes(nameEnd);
-      i = end;
-      const frame: OpenFrame = { name, attributes, children: [] };
+      const { attributes, selfClosing } = this.attributes(nameEnd);
+      i = this.afterTag;
+      const frame: OpenFrame = { type: 'element', name, attributes, children: [] };
       if (!selfClosing) {
         stack.push(frame);
         continue;
@@ -263,9 +279,10 @@ export class FastXmlRead {
   }
 
   /**
-   * The attributes of the start tag whose name ends at `nameEnd`, where the tag ends, and
-   * whether it is an empty-element tag. Equal attribute text reads to ONE frozen record, so a
-   * part's thousands of identical property elements share it and their reads below skip it.
+   * The attributes of the start tag whose name ends at `nameEnd`, and whether it is an
+   * empty-element tag. Sets {@link afterTag} to just after the tag. Equal attribute text reads
+   * to ONE frozen record, so a part's thousands of identical property elements share it and
+   * their reads below skip it.
    */
   private attributes(nameEnd: number): TagAttributes {
     const { xml } = this;
@@ -273,24 +290,30 @@ export class FastXmlRead {
     // shares a frozen empty record. Only skip the attribute parser when the
     // complete tag terminator follows the name immediately.
     const next = xml.charCodeAt(nameEnd);
-    if (next === 62 /* > */ || (next === 47 /* / */ && xml.charCodeAt(nameEnd + 1) === 62)) {
-      const selfClosing = next === 47;
-      return { attributes: EMPTY_ATTRIBUTES, end: nameEnd + (selfClosing ? 2 : 1), selfClosing };
+    if (next === 62 /* > */) {
+      this.afterTag = nameEnd + 1;
+      return BARE_OPEN;
+    }
+    if (next === 47 /* / */ && xml.charCodeAt(nameEnd + 1) === 62) {
+      this.afterTag = nameEnd + 2;
+      return BARE_EMPTY;
     }
     const gt = tagEnd(xml, nameEnd);
     if (gt < 0) throw new Unsupported();
-    const key = xml.slice(nameEnd, gt + 1);
+    const after = gt + 1;
+    this.afterTag = after;
+    const key = xml.slice(nameEnd, after);
     const shared = this.records.get(key);
-    if (shared !== undefined) return { ...shared, end: gt + 1 };
-    const read = this.parseAttributes(nameEnd);
-    if (read.end !== gt + 1) throw new Unsupported();
+    if (shared !== undefined) return shared;
+    const read = this.parseAttributes(nameEnd, after);
     Object.freeze(read.attributes);
     if (this.records.size >= MAX_SHARED_RECORDS) this.records.clear();
     this.records.set(key, read);
     return read;
   }
 
-  private parseAttributes(nameEnd: number): TagAttributes {
+  /** Read the attributes of a tag that must end just before `after`. */
+  private parseAttributes(nameEnd: number, after: number): TagAttributes {
     const { xml } = this;
     const length = xml.length;
     const attributes = Object.create(null) as Record<string, string>;
@@ -299,10 +322,13 @@ export class FastXmlRead {
       const spaceStart = at;
       while (at < length && isSpace(xml.charCodeAt(at))) at += 1;
       const code = xml.charCodeAt(at);
-      if (code === 62 /* > */) return { attributes, end: at + 1, selfClosing: false };
+      if (code === 62 /* > */) {
+        if (at + 1 !== after) throw new Unsupported();
+        return { attributes, selfClosing: false };
+      }
       if (code === 47 /* / */) {
-        if (xml.charCodeAt(at + 1) !== 62) throw new Unsupported();
-        return { attributes, end: at + 2, selfClosing: true };
+        if (xml.charCodeAt(at + 1) !== 62 || at + 2 !== after) throw new Unsupported();
+        return { attributes, selfClosing: true };
       }
       if (at === spaceStart || !isNameStart(code)) throw new Unsupported();
       const attributeEnd = this.name(at);
@@ -322,14 +348,8 @@ export class FastXmlRead {
     }
   }
 
-  /** Attach `frame` to its parent; true when it was the root. */
-  private close(frame: OpenFrame): boolean {
-    const element: XmlElement = {
-      type: 'element',
-      name: frame.name,
-      attributes: frame.attributes,
-      children: frame.children,
-    };
+  /** Attach `element` to its parent; true when it was the root. */
+  private close(element: OpenFrame): boolean {
     const parent = this.stack[this.stack.length - 1];
     if (parent === undefined) {
       this.root = element;
