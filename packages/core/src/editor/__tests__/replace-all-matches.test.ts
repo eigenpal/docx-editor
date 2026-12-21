@@ -328,3 +328,36 @@ describe('replaceAllMatches in suggesting mode', () => {
     }
   });
 });
+
+test('a later table cannot hide a Replace All overflow after a query switch and a body edit', () => {
+  const count = 2000;
+  const p = (text: string) => '<w:p><w:r><w:t>' + text + '</w:t></w:r></w:p>';
+  const { editor, dispose } = mount(
+    p('z'.repeat(count + 1) + ' key') +
+      '<w:tbl><w:tr><w:tc>' +
+      p('first key') +
+      '</w:tc><w:tc>' +
+      p('key '.repeat(count)) +
+      '</w:tc></w:tr></w:tbl>' +
+      p('last key')
+  );
+  try {
+    expect(editor.findMatches('z')).toHaveLength(count);
+    expect(editor.findMatches('key')).toHaveLength(count);
+    const surface = editor.surface!;
+    const point = { paragraphId: surface.session.paragraphIds()[0]!, offset: 0 };
+    surface.setSelection({ anchor: point, head: point });
+    expect(editor.exec({ type: 'insertText', text: 'X' })).toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    expect(editor.findMatches('key')).toHaveLength(count);
+    const before = surface.session.bodyText();
+    const command = { type: 'replaceAllMatches', query: 'key', text: 'noun' } as const;
+    expect(editor.can(command)).toMatchObject({ ok: false, code: 'unsupported' });
+    expect(editor.exec(command)).toMatchObject({ ok: false, code: 'unsupported' });
+    expect(surface.session.bodyText()).toBe(before);
+  } finally {
+    dispose();
+  }
+});

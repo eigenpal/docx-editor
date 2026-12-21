@@ -1,7 +1,7 @@
 // Development only. Call the typed owner directly. Never import this directory from packages/.
 interface Read {
   question: string;
-  owner: `${'store' | 'binding' | 'layout' | 'editor'}/${string}.ts#${string}`;
+  owner: `${'store' | 'binding' | 'layout' | 'output' | 'editor'}/${string}.ts#${string}`;
   /** A change to any input requires a new answer unless the owner proves equality. */
   inputs: string;
   lifetime: string;
@@ -26,6 +26,23 @@ export const reads = {
     actionCounters: ['indexBuilds', 'indexVisits'],
     test: 'store/__tests__/ooxml-edit-index.test.ts',
   },
+  'store.chartPointColors': {
+    question: 'Which colors apply to the slices of this pie or doughnut chart?',
+    owner: 'store/package/chart-edit/format.ts#readChartFormat',
+    inputs: 'The categories and the point overrides of the first series',
+    lifetime: 'One format read. Keep at most one entry per explicit point index.',
+    work: 'Child reads per point, including unsorted entries and duplicate indices',
+    test: 'store/package/chart-edit/__tests__/chart-point-colors.test.ts',
+  },
+  'store.bookmarkPairs': {
+    question: 'Which bookmark marker pairs does one part hold, including duplicate names?',
+    owner: 'store/package/bookmark-list.ts#listBookmarkPairs',
+    inputs: 'Part root and field mode',
+    lifetime:
+      'Eight recent roots per field mode. A root that only lost pairs of a w:id whose markers alternate and all pair derives its list from the earlier scan.',
+    work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
+    test: 'store/__tests__/bookmark-pair-removal.test.ts',
+  },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
     owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',
@@ -34,6 +51,14 @@ export const reads = {
     work: 'Blocks visited and paragraph IDs returned',
     test: 'store/__tests__/toc-remove.test.ts',
   },
+  'store.inferredReplies': {
+    question: 'Which comments on the same text can share a thread without creating a cycle?',
+    owner: 'store/store/comment-parent-cycles.ts#linkInferredParents',
+    inputs: 'Stated parent links and inferred links in comment order',
+    lifetime: 'One review queue read. Conflicting links for duplicate IDs use the original walk.',
+    work: 'Parent lookups across nested replies and chains of inferred links',
+    test: 'store/__tests__/comment-parent-cycles.test.ts',
+  },
   'layout.order': {
     question: 'Which body paragraph comes next in logical display order?',
     owner: 'layout/document-order.ts#documentOrder',
@@ -41,6 +66,14 @@ export const reads = {
     lifetime: 'Per layout. Reuse page order when the paragraph sequence stays equal.',
     work: 'Pages checked and paragraph IDs combined',
     test: 'editor/__tests__/document-order-reuse.test.ts',
+  },
+  'layout.bodyPages': {
+    question: 'Which pages can the next body layout reuse without note-only sheets?',
+    owner: 'layout/previous-body-pages.ts#previousBodyLayout',
+    inputs: 'Page list and note-only sheets inserted after body layout',
+    lifetime: 'Per immutable page list. A body pass marks its list before the notes pass.',
+    work: 'Page entries inspected before a body pass resumes',
+    test: 'layout/__tests__/previous-body-pages-mark.test.ts',
   },
   'layout.position': {
     question: 'Where is this paragraph in an immutable order?',
@@ -51,6 +84,15 @@ export const reads = {
     work: 'Index builds and point lookups',
     test: 'editor/__tests__/document-order-reuse.test.ts',
   },
+  'layout.propertyFields': {
+    question: 'Does a change to document properties affect this paragraph?',
+    owner: 'layout/text-projection-epoch.ts#createStoryProjectionDependencies',
+    inputs: 'Paragraph, field instructions, link targets, and document properties',
+    lifetime:
+      'Reuse the descriptor for the same paragraph node. Read property values at each package revision.',
+    work: 'Paragraphs projected to find fields that show a document property',
+    test: 'layout/__tests__/text-projection-field-scan.test.ts',
+  },
   'layout.lines': {
     question: 'Which lines contain this paragraph?',
     owner: 'layout/paragraph-lines.ts#paragraphLinesFor',
@@ -59,6 +101,15 @@ export const reads = {
     work: 'Page traversals and lines returned',
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
+  'layout.noteMarkProjection': {
+    question:
+      'Does the page still have the same body after it displays the final footnote numbers?',
+    owner: 'layout/note-reserve-search.ts#recordNoteMarkProjection',
+    inputs: 'The immutable body fragments before and after the display text changes',
+    lifetime: 'Weak keys for the fragment arrays. The shared identity retains no layout.',
+    work: 'Compare the page frames and identities before inspecting individual lines',
+    test: 'layout/__tests__/footnote-warm-equals-fresh.test.ts',
+  },
   'layout.placement': {
     question: 'Which paragraphs have a line in any story, including text boxes?',
     owner: 'layout/paragraph-range-rects.ts#placedParagraphIds',
@@ -66,6 +117,30 @@ export const reads = {
     lifetime: 'Per page and layout. Each new layout combines page lists.',
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
+  },
+  'layout.characterWrap': {
+    question: 'Can an earlier wrap change the position of its own anchor character?',
+    owner: 'layout/character-wrap-seed.ts#characterWrapMayMove',
+    inputs: 'Previous wrap pages, current pages and the first changed flow input',
+    lifetime: 'One layout pass. Pages completed before the edit keep their wrap.',
+    work: 'Short passes over the picture pages. Full passes only when the picture moves',
+    test: 'layout/__tests__/page-framed-cycle.test.ts',
+  },
+  'layout.autofitSpacing': {
+    question: 'Does this text need automatic gaps when the table fits its columns?',
+    owner: 'layout/autofit-unwrapped-text.ts#automaticAutofitSpacing',
+    inputs: 'Current and preceding text, run style, and East Asian spacing settings',
+    lifetime: 'One text piece during a table width measurement',
+    work: 'Automatic spacing checks inside and between words',
+    test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
+  },
+  'layout.fieldInstructions': {
+    question: 'Which paragraphs fall inside complex field instructions?',
+    owner: 'layout/field-instruction-paragraphs.ts#scanFieldInstructionParagraphs',
+    inputs: 'Story blocks and their field markers and text',
+    lifetime: 'One scan. Each immutable paragraph keeps its marker sequence.',
+    work: 'Paragraphs whose children the scan reads on first use, repeat, edit, and restoration',
+    test: 'layout/__tests__/field-instruction-reuse.test.ts',
   },
   'layout.fieldCodes': {
     question: 'Can complex field codes cross this block boundary during a jump?',
@@ -119,22 +194,75 @@ export const reads = {
     ],
     test: 'layout/__tests__/leading-break-reads.test.ts',
   },
+  'binding.searchOrder': {
+    question: 'Which leading body paragraphs keep the same position in Find?',
+    owner: 'binding/body-search-order.ts#captureBodyOrder',
+    inputs: 'Story order, direct body children, nested paragraphs, revision and change details',
+    lifetime:
+      'At most 16,384 leading positions for the active body search. Recheck each adjacent edit.',
+    work: 'Story walks and paragraph visits before a table, a control or a bookmark',
+    test: 'binding/__tests__/document-search-body-prefix.test.ts',
+  },
   'binding.stories': {
     question: 'Which parts contain the body, headers, footers, and notes?',
     owner: 'binding/tree-session.ts#openTreeSessionView',
     inputs: 'Call session.storyParts() on the current package and resolved sections.',
-    lifetime: 'Each call collects the parts without opening editable story stores.',
+    lifetime: 'One frozen list per current package. A package change replaces the list.',
     work: 'Story part enumerations',
     actionCounters: ['storyParts'],
     test: 'editor/__tests__/bookmark-goto.test.ts',
   },
+  'binding.commentEnds': {
+    question: 'Where do the comments in the edited paragraph start and end?',
+    owner: 'binding/review-patch.ts#patchLocalReviewItems',
+    inputs: 'Edited paragraph, its range markers, and the previous review queue',
+    lifetime:
+      'One update of the local review queue. Missing or repeated markers require a fresh read.',
+    work: 'Visits to each marker in the edited paragraph',
+    test: 'binding/__tests__/review-patch-comment-ends.test.ts',
+  },
   'binding.search': {
     question: 'Which visible text matches the query?',
-    owner: 'binding/document-search.ts#collectTextMatches',
+    owner: 'binding/document-search.ts#scanSearchParagraph',
     inputs: 'Stories, paragraph nodes, field mode, query and search options',
-    lifetime: 'Per paragraph and field mode for text. Each search walks the requested stories.',
-    work: 'Paragraphs consulted, projections built and matches returned',
-    test: 'binding/__tests__/document-search.test.ts',
+    lifetime:
+      '32 answers per revision. One active body query across a run of text edits in one paragraph and two recent roots.',
+    work: 'Paragraphs read during an edit, refill, Undo and Redo. An early Find refresh and its update share the edited paragraph.',
+    test: 'binding/__tests__/document-search-incremental.test.ts',
+  },
+  'output.tableRows': {
+    question: 'Which painted rows can move to another page?',
+    owner: 'output/semantic-paint-table-retention.ts#createMovedTableRows',
+    inputs: 'Previous painted pages, new layout pages, and tab leader origin',
+    lifetime: 'One paint pass. Capture the old rows before repainting the first body table.',
+    work: 'Retained block maps read and moved row elements reused',
+    test: 'output/__tests__/paint-input-reads.test.ts',
+  },
+  'output.movedSheets': {
+    question: 'Which painted sheets can move after a page count change?',
+    owner: 'output/semantic-paint-moved-sheets.ts#pageMoves',
+    inputs: 'Previous painted pages, new layout pages, visible page indexes, and facing pages',
+    lifetime: 'One paint pass with unchanged parameters. Each retained page can move once.',
+    work: 'Visible sheet comparisons in a viewport. One shared block search in a full paint.',
+    test: 'output/__tests__/semantic-paint-moved-sheets.test.ts',
+  },
+  'output.drawingKeys': {
+    question: 'Which image URLs and elements must survive repainting?',
+    owner: 'output/semantic-paint-drawings.ts#collectUsedDrawingResourceKeys',
+    inputs: 'Materialized pages and all stories on each page',
+    lifetime: 'Share keys per immutable page. Skip reconciliation when both caches are empty.',
+    work: 'Story reads while collecting drawing keys',
+    test: 'output/__tests__/paint-input-reads.test.ts',
+  },
+  'binding.secondarySearch': {
+    question: 'Can Find keep the matches in headers, footers, and notes after a body edit?',
+    owner: 'binding/secondary-search-reuse.ts#reusableSecondary',
+    inputs:
+      'Query, story order, edited paragraph, body change, note references, and part identities',
+    lifetime:
+      'One active result while the same stories remain in the same order. Fall back when evidence is incomplete.',
+    work: 'Check the edited paragraph and its ancestors without searching body siblings or collecting note references again.',
+    test: 'binding/__tests__/document-search-secondary-nested.test.ts',
   },
   'editor.order': {
     question:
@@ -142,34 +270,63 @@ export const reads = {
     owner: 'editor/surface-scope.ts#storyParagraphOrder',
     inputs: 'Session and story scope. Use indexPositions on the returned order for positions.',
     lifetime: 'Recent body roots share order. Other stories enumerate on each call.',
-    work: 'Paragraph IDs copied by the session, even when paragraph nodes are cached',
-    actionCounters: ['paragraphIds', 'paragraphIdsIn'],
+    work: 'IDs copied by the session and indexed reads of the warm body order',
+    actionCounters: ['warmOrderReads', 'paragraphIds', 'paragraphIdsIn'],
     test: 'editor/__tests__/paginated-surface.test.ts',
   },
   'editor.bookmarks': {
     question: 'Which bookmarks exist, and which contain the selection start?',
     owner: 'editor/surface-bookmarks.ts#createSurfaceBookmarks',
     inputs: 'Story parts, active story, and ordered selection start',
-    lifetime: 'Records per part. The list computes selection state on demand.',
+    lifetime:
+      'A directory per live story list and field mode. The latest selection shares one summary.',
     work: 'Summary list requests including selection membership',
     actionCounters: ['lists'],
     test: 'editor/__tests__/bookmark-commands.test.ts',
+  },
+  'editor.selectionFields': {
+    question: 'Does the selection include a field the editor can update?',
+    owner: 'editor/surface-field-update.ts#createFieldUpdates',
+    inputs: 'Story, immutable part, paragraph order, selection offsets, field codes and locks',
+    lifetime:
+      'One interval without candidates per body part. A changed part starts with no interval.',
+    work: 'Body order positions read and table of contents checks during selection field queries',
+    test: 'editor/__tests__/field-update-selection.test.ts',
+  },
+  'editor.openingPrefix': {
+    question: 'How much of the next opening step does the caret need?',
+    owner: 'editor/surface-progressive-open.ts#openingPrefix',
+    inputs: 'Previous block limit, projected body blocks, and body caret paragraph',
+    lifetime: 'One opening step, with a second check of the target before display',
+    work: 'Body blocks read to choose the next limit, including the caret lookup',
+    test: 'editor/__tests__/opening-caret-page.test.ts',
   },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',
     owner: 'editor/range-toc-removal.ts#coveredTocRemoval',
     inputs: 'Part, covered paragraphs, selectable order and field mode',
-    lifetime: 'Intermediate parts per input part and table of contents',
+    lifetime:
+      'Validated removals per part, field view and table of contents. Up to 512 node answers per input for four recent inputs.',
     work: 'Removal plans and removal IDs returned',
     counters: ['toc.plans', 'toc.removed'],
     test: 'editor/__tests__/toc-write-lock-cost.test.ts',
   },
+  'editor.nativeCaret': {
+    question: 'Where does the browser place the caret after an edit?',
+    owner: 'editor/dom-selection.ts#applySelectionToDom',
+    inputs: 'Current painted pages, collapsed selection, and caret geometry from the same write',
+    lifetime: 'One selection write. Ambiguous positions use the complete search.',
+    work: 'Text spans inspected after a paste and after the next key',
+    test: 'editor/__tests__/painted-caret-reads.test.ts',
+  },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',
     owner: 'editor/docx-editor-images.ts#insertImageDryRunRefusal',
-    inputs: 'Surface, selection or explicit target, and image command',
-    lifetime: 'One dry run. Use gateImageCommand for full eligibility.',
-    work: 'Speculative edit operations and affected paragraphs',
+    inputs:
+      'Surface, story part, styles root, range, editing mode, collaboration, field mode, explicit target and image command',
+    lifetime:
+      'One interval and result per immutable body part and styles root. Keep at most eight recent indexes each for hiding styles and bookmark pairs. Always run gateImageCommand.',
+    work: 'Body children, bookmark list requests, and edit operations for each picture replacement preview',
     test: 'editor/__tests__/insert-image-range-selection.test.ts',
   },
 } as const satisfies Record<string, Read>;

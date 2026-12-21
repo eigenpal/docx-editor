@@ -137,13 +137,21 @@ export function createHistoryTableCaret(deps: {
   };
 }
 
-/** The endpoint of a selection that comes first in the story's paragraph order. */
+/**
+ * The endpoint of a selection that comes first in the story's paragraph order. A selection in
+ * one paragraph needs no lookup. Both ends name the same paragraph. Other selections
+ * use the same position index (`paragraphIndexIn`) as the other readers of this order.
+ * Paragraphs are w:p (CT_P, ECMA-376 Part 1, 17.3.1.22).
+ */
 export function selectionStart(
   order: readonly string[],
   selection: SemanticSelection
 ): SemanticSelection['head'] {
   const { anchor, head } = selection;
-  return order.indexOf(anchor.paragraphId) <= order.indexOf(head.paragraphId) ? anchor : head;
+  if (anchor.paragraphId === head.paragraphId) return anchor;
+  return paragraphIndexIn(order, anchor.paragraphId) <= paragraphIndexIn(order, head.paragraphId)
+    ? anchor
+    : head;
 }
 
 /** Whether any band shows in the scroller, at `scale` pixels per point below `offsetTop`. */

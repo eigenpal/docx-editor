@@ -32,7 +32,7 @@
 - [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
 - [ ] 3.5 Connect the checks to released reader tests and format decisions. Keep release approval separate.
-- [ ] 3.6 Review the first changed checkpoint and its PB reference before the empty-paragraph repair enters the format batch.
+- [ ] 3.6 Review each changed checkpoint against its PB requirement before promoting the staged repair to `main`.
 
 ## Production work
 

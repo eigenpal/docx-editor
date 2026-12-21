@@ -108,6 +108,33 @@ test('a row insert keeps every later row element, including rows that move to th
   expect(crossed).toBeGreaterThan(2);
 });
 
+for (const header of [false, true]) {
+  test(`a paragraph split preserves rows that leave the first table fragment (header=${header})`, () => {
+    // Capture the source before repainting the same w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37).
+    // The first w:tr (CT_Row, §17.4.78) in this fixture can set w:tblHeader (CT_OnOff, §17.4.49).
+    const rows = Array.from({ length: 40 }, (_, i) =>
+      row(`Row${i}`, { header: header && i === 0 })
+    );
+    const run = rowEditSession(
+      '<w:p><w:r><w:t>Before</w:t></w:r></w:p>' +
+        table(rows) +
+        '<w:p><w:r><w:t>After</w:t></w:r></w:p>'
+    );
+    const before = rowElements(run.container);
+    const pages = rowPages(run.container);
+    const body = run.part.root.children.find((n) => n.kind === 'body')! as OoxmlElement;
+    const preamble = body.children.find((n) => n.kind === 'paragraph')!;
+    run.apply({ op: 'splitParagraph', paragraphId: preamble.id, offset: 3 });
+    const after = rowElements(run.container);
+    const destinations = rowPages(run.container);
+    expect(before.size).toBe(rows.length);
+    expect([...before.keys()].some((id) => pages.get(id) === 0 && destinations.get(id) === 1)).toBe(
+      true
+    );
+    for (const [id, element] of before) expect(after.get(id)).toBe(element);
+  });
+}
+
 test('a page break above a table moves its rows to the next page with their elements', () => {
   const run = rowEditSession(
     '<w:p><w:r><w:t>Before</w:t></w:r></w:p>' +
