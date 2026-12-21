@@ -344,7 +344,7 @@ test('a script names the runner with either path separator', () => {
   const dir = mkdtempSync(join(tmpdir(), 'check-reads-contract-'));
   temporary.push(dir);
   const scripts = {
-    windows: 'bun scripts\\bench\\check-reads.ts a.test.ts',
+    backslashes: 'bun scripts\\bench\\check-reads.ts a.test.ts',
     compound: 'true && bun scripts/bench/check-reads.ts a.test.ts',
     posix: 'bun scripts/bench/check-reads.ts a.test.ts',
     quoted: "bun scripts/bench/check-'reads'.ts a.test.ts",
@@ -359,7 +359,7 @@ test('a script names the runner with either path separator', () => {
     });
     expect([...contract.paths]).toEqual(['package.json']);
     expect(contract.check()).toBeUndefined();
-    // A Windows path gives its arguments back. Shell syntax does not.
+    // Paths with backslashes preserve the arguments. Compound commands require manual entry.
     expect(contract.restart).toBe(
       event === 'compound' ? 'bun run compound' : `bun run ${event} --watch`
     );
@@ -382,7 +382,7 @@ test('a script names the runner without its extension', () => {
   expect(addedArguments(script, ['./c1.test.ts', '-t', 'read limits', '--watch'])).toEqual([
     '--watch',
   ]);
-  // Escaped Windows separators also give the arguments back.
+  // Escaped backslashes also preserve the arguments.
   expect(addedArguments('bun scripts\\\\bench\\\\check-reads a.test.ts', ['a.test.ts'])).toEqual(
     []
   );

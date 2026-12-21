@@ -74,7 +74,7 @@ export function quote(word: string) {
 const RUNNER = /(^|[\\/])check-reads(\.[cm]?[jt]s)?$/;
 /**
  * Script text that names the runner anywhere, also in shell syntax that `splitWords` refuses,
- * such as `true && bun scripts/bench/check-reads.ts`, or with Windows path separators.
+ * such as `true && bun scripts/bench/check-reads.ts`, or with backslashes as path separators.
  */
 const NAMES_RUNNER = /(^|[^\w.-])check-reads(\.[cm]?[jt]s)?(?![\w.-])/;
 
@@ -89,8 +89,8 @@ function ownWords(script: string, argv: readonly string[]) {
 
 /** The words that the user added after the package script, or undefined if unknown. */
 export function addedArguments(script: string, argv: readonly string[]) {
-  // A POSIX shell reads `scripts\bench\check-reads.ts` as one word without separators. A
-  // Windows script means separators, so try them as such. The words must still start `argv`.
+  // A POSIX shell treats backslashes as escapes. Retry with backslashes as path separators.
+  // The words must still start `argv`.
   const own =
     ownWords(script, argv) ??
     (script.includes('\\') ? ownWords(script.replaceAll('\\', '/'), argv) : undefined);
