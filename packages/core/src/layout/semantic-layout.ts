@@ -617,7 +617,7 @@ function* layoutBlocksPass(
     ...(options.titlePageIndex ? { titlePageIndex: options.titlePageIndex } : {}),
     contentWidth: contentWidthForReflow,
     insetsFor,
-    pageCount: () => pages.length,
+    completedPages: pages,
     ...(options.sectionPageBorders ? { pageBorders: options.sectionPageBorders } : {}),
   });
   const { pageBox, overflowShellAt, furnitureZonesFor, pageShell } = sectionFurniture;
