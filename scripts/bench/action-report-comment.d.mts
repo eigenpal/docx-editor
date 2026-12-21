@@ -9,6 +9,7 @@ type Row = Omit<Generated['rows'][number], 'read' | 'owner' | 'counter'> & {
 };
 type Report = Omit<Generated, 'rows'> & { rows: Row[] };
 
+export declare function validMeasurement(row: unknown): boolean;
 export declare function readWork(path: string): Report;
 export declare function workChanges(
   head: Report,
