@@ -1,0 +1,39 @@
+## 0. Test the representation with plain text
+
+- [x] 0.1 Compare the current editor, break deletion, and retained breaks on identical commands in both client orders.
+- [x] 0.2 Test delivery variants, equal characters, a third writer, undo, redo, and encoded update size in the model.
+- [x] 0.3 Record the undo mismatch after editing received text. Document the limits of the [experiment](paragraph-boundaries.md).
+- [x] 0.4 Compare one return position with observed character identities. Include edits that the actor did not see.
+- [x] 0.5 Check author undo and redo. Test later typing on both sides in the editor and model.
+- [x] 0.6 Vary the first delivery before a split or another join. Stop on a wrong prerequisite.
+- [ ] 0.7 Compare indexed reads, reviewer actions, formatting, selection, and long histories before proposing a production representation.
+
+## 1. Discover the affected work
+
+- [x] 1.1 Add a development catalog for paragraph joins. Link the mutation manifest, owners, readers, tests, and decisions.
+- [x] 1.2 List affected owners, replay commands, and all pilot cases for unknown dependencies.
+- [x] 1.3 Test renamed and deleted paths, untracked sources, missing tests, broken owners, and unrelated changes.
+- [x] 1.4 Link the [pilot](design.md#try-the-local-pilot) from AGENTS.md. Separate regression tests from diagnostic comparisons.
+- [ ] 1.5 Promote the pilot to the general command. Update AGENTS.md and the collaboration guide.
+
+## 2. Establish independent expectations
+
+- [x] 2.0 Run real editor controls for simultaneous joins, deliberate deletion, and typing after a move. Check reopened documents from all readers.
+- [ ] 2.1 Run the design examples with two real editors and both client ID orders. Include Backspace and tracked rejection.
+- [ ] 2.2 Verify local command results, deliberate deletion, insertion counts, paragraph order, selection, and remote cursors.
+- [ ] 2.3 Compare live editors, a fresh room reader, canonical fingerprints, saved content, and reopened digests.
+- [ ] 2.4 Exercise actor undo and redo, identical joins, changed metadata, lost neighbors, and a delayed third participant.
+- [x] 2.5 Prove the checks detect shared loss, duplication, reversal, and a stale editor. Run the [reader tests](../../../scripts/collaboration/experiments/paragraph-breaks/readings.test.ts).
+
+## 3. Make discovery repeatable
+
+- [ ] 3.1 Add bounded seeded schedules. Vary actor identifiers independently of message order, duplication, and reconnect.
+- [ ] 3.2 Reduce failures while preserving valid commands and dependencies. Test replay of the first differing checkpoint.
+- [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
+- [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
+- [ ] 3.5 Connect the checks to released reader tests and format decisions. Keep release approval separate.
+- [ ] 3.6 Review each changed checkpoint against its PB requirement before promoting the staged repair to `main`.
+
+## Production work
+
+Track representation, integration, and migration in the [paragraph boundary plan](../collaboration-paragraph-boundaries/tasks.md). Those tasks do not block the development checks.

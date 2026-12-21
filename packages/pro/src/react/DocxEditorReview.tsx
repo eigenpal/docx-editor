@@ -62,7 +62,7 @@ import {
 } from '@docx-editor.dev/react';
 import { cloneReviewCard, listCardTemplate, partitionReviewChildren } from './review-composition';
 import { COMPACT_CARD_WIDTH, RAIL_OVERSCAN, useRailMetrics } from './use-rail-geometry';
-import { useBeforePaintEffect, useRailWindow } from './use-rail-window';
+import { useBeforePaintEffect, useOpeningLayout, useRailWindow } from './use-rail-window';
 import { useCardSizer } from './use-review-card-heights.ts';
 import { useReview, type ReviewItemView } from './useReview';
 import { useReviewAuthorInfo } from './review-author-styles';
@@ -71,6 +71,7 @@ import { hasFormattingBalloon } from './review-balloon-anchor.ts';
 import { listenForCommentClicks } from '../review/comment-click-opens-pane.ts';
 import type { ReviewProps } from './review-types.ts';
 import { compactCardTop, stackReviewColumn } from '../review/rail-stack.ts';
+import { cardsAwaitingLayout, withoutAwaitingLayout } from '../review/rail-awaiting-layout.ts';
 import {
   ReviewCardRailContext,
   ReviewContext,
@@ -97,6 +98,7 @@ import {
   selectCommentMarkers,
   selectDocumentAbsent,
   selectDocumentReadOnly,
+  selectOpening,
   selectPaneOpening,
   selectRevisionsIn,
 } from './review-shared.ts';
@@ -325,6 +327,17 @@ function ReviewRoot({
   // parent's card, and letting it into the run advanced the cursor once per reply, spacing
   // every card below a commented conversation by gaps nothing on screen accounted for.
   const roots = reviewRootsOf(items);
+  // A progressive open has no anchors yet for the cards on its unpublished pages. Leave them
+  // out of the column until their pages are laid out, or they pile up on the first page.
+  // `isOpening` covers the open before its mount, the surface's mark the pages after it.
+  const openingSnapshot = useEditorState(selectOpening);
+  const openingLayout = useOpeningLayout(editor, railRef, !documentAbsent && !hidden);
+  const opening = openingSnapshot || openingLayout;
+  const awaitingLayout = useMemo(() => cardsAwaitingLayout(roots, opening), [roots, opening]);
+  const columnRoots = useMemo(
+    () => withoutAwaitingLayout(roots, awaitingLayout),
+    [roots, awaitingLayout]
+  );
   // The stepped band, except where the compact card stands on the band's own edge.
   const exactBand = railWindowFollowsScroll(compact, roots, review.activeKey);
   const window_ = useRailWindow(editor, railRef, !documentAbsent && !hidden, exactBand);
@@ -400,8 +413,15 @@ function ReviewRoot({
     overflow,
     bottom,
   } = useMemo(
-    () => stackReviewColumn(roots, { expanded, draftAnchorY, heights, gap, scale: metrics.scale }),
-    [roots, expanded, draftAnchorY, heights, gap, metrics.scale]
+    () =>
+      stackReviewColumn(columnRoots, {
+        expanded,
+        draftAnchorY,
+        heights,
+        gap,
+        scale: metrics.scale,
+      }),
+    [columnRoots, expanded, draftAnchorY, heights, gap, metrics.scale]
   );
   const [space] = useState(createRailOverflow);
   useBeforePaintEffect(() => {
@@ -473,6 +493,7 @@ function ReviewRoot({
       allItems: allReview.items,
       unfilteredActivatedKey: allReview.activatedKey,
       byId,
+      awaitingLayout,
       slotRef,
       drafting: draftAnchorY !== null,
       composeTop,
@@ -485,6 +506,7 @@ function ReviewRoot({
       allReview.activatedKey,
       items,
       byId,
+      awaitingLayout,
       slotRef,
       draft,
       draftAnchorY,

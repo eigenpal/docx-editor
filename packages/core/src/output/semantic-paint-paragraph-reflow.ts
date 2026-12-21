@@ -44,14 +44,15 @@ export function moveRelativeBox(
   beforeOrigin: { readonly x: number; readonly y: number },
   after: LayoutBox,
   afterOrigin: { readonly x: number; readonly y: number },
-  scale: number
+  scale: number,
+  sizeScale = scale
 ): void {
   const left = (after.x - afterOrigin.x) * scale;
   if (left !== (before.x - beforeOrigin.x) * scale) style.left = `${left}px`;
   const top = (after.y - afterOrigin.y) * scale;
   if (top !== (before.y - beforeOrigin.y) * scale) style.top = `${top}px`;
-  if (after.width !== before.width) style.width = `${after.width * scale}px`;
-  if (after.height !== before.height) style.height = `${after.height * scale}px`;
+  if (after.width !== before.width) style.width = `${after.width * sizeScale}px`;
+  if (after.height !== before.height) style.height = `${after.height * sizeScale}px`;
 }
 
 function terminatorOffset(line: LineRecord, rtl: boolean): number {
@@ -132,7 +133,8 @@ export function reflowParagraph(
   element: HTMLElement,
   before: ParagraphFragmentRecord,
   after: ParagraphFragmentRecord,
-  paint: ParagraphReflowPaint
+  paint: ParagraphReflowPaint,
+  scale = paint.scale
 ): boolean {
   // A shifted w:tr can change the outer height of a w:p by a rounding
   // residual (CT_Row and CT_P, ECMA-376 Part 1 §§17.4.78 and 17.3.1.22).
@@ -140,7 +142,6 @@ export function reflowParagraph(
   if (before.box.height !== after.box.height && element.hasAttribute('data-docx-toc-empty'))
     return false;
   if (!sameParagraphPaint(before, after, paint)) return false;
-  const scale = paint.scale;
   // The painted children, in paint order: shading band, list marker, then one per line. The
   // refused features above are the only other children a paragraph paints.
   const shaded = Boolean(after.shading && HEX.test(after.shading) && after.shadingBox);

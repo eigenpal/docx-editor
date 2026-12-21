@@ -10,6 +10,7 @@ export const DESCENDANT_ID = 32;
 export const MOVE_START = 64;
 export const MOVE_NODE = 128;
 export const CONTROL = 256;
+export const BREAK = 512;
 const ALL =
   FIELD |
   BOOKMARK |
@@ -19,7 +20,8 @@ const ALL =
   DESCENDANT_ID |
   MOVE_START |
   MOVE_NODE |
-  CONTROL;
+  CONTROL |
+  BREAK;
 
 // w:moveFrom, w:moveTo (CT_RunTrackChange, §§17.13.5.22, 17.13.5.25),
 // w:moveFromRangeEnd, w:moveToRangeEnd (CT_MarkupRange, §§17.13.5.23,
@@ -57,6 +59,9 @@ export function paragraphContentFlags(paragraph: OoxmlNode): number {
     if (node.kind === 'textValue') return;
     // w:fldChar (CT_FldChar, §17.16.18), w:fldSimple (CT_SimpleField, §17.16.19)
     if (node.localName === 'fldChar' || node.localName === 'fldSimple') found |= FIELD;
+    // A w:br (CT_Br, §17.3.3.1) can move the text after a bookmark.
+    // Include breaks inside saved field results, even in an atomic field.
+    else if (node.localName === 'br') found |= BREAK;
     else if (node.localName === 'bookmarkStart')
       found |= BOOKMARK; // CT_Bookmark, §17.13.6.2
     // w:drawing (CT_Drawing, §17.3.3.9), w:object (CT_Object, §17.3.3.19),

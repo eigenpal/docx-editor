@@ -1,7 +1,7 @@
 // Go to a heading from an outline or navigation pane. One engine path for every adapter.
 
 import type { Editor } from '../contracts/editor.ts';
-import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
+import { navigationTextStart } from './navigation-text-start.ts';
 import type { DocxEditorInstance } from './docx-editor-types.ts';
 
 /**
@@ -19,7 +19,7 @@ export function goToHeading(editor: Editor, blockId: string): boolean {
   editor.focus();
   const surface = (editor as DocxEditorInstance).surface;
   const start = { paragraphId: blockId, offset: 0 };
-  const position = surface ? pastLeadingBreaks(surface.layout().pages, start) : start;
+  const position = surface ? navigationTextStart(surface, surface.layout(), start) : start;
   // Anchor and head equal is a caret: the heading is not selected.
   editor.exec({ type: 'setSelection', range: { anchor: position, head: position } });
   // Moving the caret does not move the viewport. The engine knows the heading's page.

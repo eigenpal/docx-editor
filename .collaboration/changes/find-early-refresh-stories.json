@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Find delayed the first updated matches after a body edit when another story could contain a match.",
+  "after": "The editor can reuse header, footer, and note matches when the same stories and note references remain in order.",
+  "reason": "The editor reuses search results only. It preserves tree operations, saved data, and session messages.",
+  "tests": [
+    "packages/core/src/binding/__tests__/document-search-early-secondary.test.ts",
+    "packages/core/src/binding/__tests__/document-search-incremental.test.ts",
+    "packages/core/src/binding/__tests__/document-search-secondary-nested.test.ts",
+    "packages/core/src/editor/__tests__/document-search-early-secondary.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-search-early-secondary-peers.test.ts"
+  ],
+  "changeset": "find-early-refresh-stories",
+  "migration": null
+}

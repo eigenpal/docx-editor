@@ -36,7 +36,10 @@ import { paragraphIndexIn } from '../layout/document-order.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
 import type { SelectionMark, StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
-import { updateFieldsInParagraph as fieldsInParagraph } from '../automation/fields.ts';
+import {
+  updateFieldsInParagraph as fieldsInParagraph,
+  updateFieldsOfParagraph,
+} from '../automation/fields.ts';
 import { STYLE_INSTRUCTION } from '../layout/field-style-update.ts';
 import { EXPRESSION_INSTRUCTION } from '../layout/field-expressions.ts';
 import {
@@ -56,6 +59,7 @@ import { storyParagraphs, storyRootsOf } from '../store/package/story-blocks.ts'
 import { textboxStoriesInPart } from '../store/package/textbox-stories.ts';
 import { readStoryPart, storyParagraphOrder } from './surface-scope.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
+import { FIELD, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { readOnOffChild } from '../store/package/ooxml-shared.ts';
@@ -193,6 +197,28 @@ function tocFieldFlag(part: OoxmlPart, toc: DetectedToc, attribute: 'dirty' | 'f
   return !!begin && fieldOnOffAttribute(begin, attribute) === true;
 }
 
+// A body w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) without a w:fldChar
+// (CT_FldChar, §17.16.18) or w:fldSimple (CT_SimpleField, §17.16.19)
+// cannot supply an update. A generated TOC (§17.16.5.68) is excluded too.
+// Remember one continuous interval of such paragraphs per immutable part.
+// Only canonical body order uses these indices. Keep no ids or field values.
+interface FieldGap {
+  first: number;
+  last: number;
+}
+const bodyGaps = new WeakMap<OoxmlPart, FieldGap>();
+
+function includeGap(gap: FieldGap | undefined, first: number, last: number) {
+  if (first > last) return gap;
+  if (!gap) return { first, last };
+  if (first > gap.last + 1 || last < gap.first - 1) {
+    return { first, last };
+  }
+  gap.first = Math.min(gap.first, first);
+  gap.last = Math.max(gap.last, last);
+  return gap;
+}
+
 /** The reference and sequence fields of the paragraphs a selection covers. */
 function fieldsInRange(deps: FieldUpdateDeps, firstOnly = false): FieldsInRange {
   const scope = deps.storyScope();
@@ -201,25 +227,42 @@ function fieldsInRange(deps: FieldUpdateDeps, firstOnly = false): FieldsInRange 
   // Only the body and the notes have a computed value; another story's fields are refused.
   const computable = scope.kind === 'body' || scope.kind === 'notesPart';
   const { start, end } = deps.range();
-  const ids =
-    start.paragraphId === end.paragraphId
-      ? [start.paragraphId]
-      : (textboxStoryParagraphIds(part, start.paragraphId) ??
-        (scope.kind === 'body'
-          ? storyParagraphOrder(deps.session, scope)
-          : storyRootsOf(part).flatMap(({ root }) => storyParagraphs(root).map(({ id }) => id))));
+  const single = start.paragraphId === end.paragraphId;
+  const box = single ? null : textboxStoryParagraphIds(part, start.paragraphId);
+  const bodyRange = !single && !box && scope.kind === 'body';
+  const ids = single
+    ? [start.paragraphId]
+    : (box ??
+      (scope.kind === 'body'
+        ? storyParagraphOrder(deps.session, scope)
+        : storyRootsOf(part).flatMap(({ root }) => storyParagraphs(root).map(({ id }) => id))));
   const from = paragraphIndexIn(ids, start.paragraphId);
   const to = paragraphIndexIn(ids, end.paragraphId);
   if (from < 0 || to < from) return NO_FIELDS;
+  let gap = bodyRange ? bodyGaps.get(part) : undefined;
+  if (gap && from >= gap.first && to <= gap.last) return NO_FIELDS;
+  let gapStart = from;
   const found = new Map<string, Set<string>>();
   let body: boolean | undefined;
   let locked = 0;
   let unsupported = 0;
   let live = 0;
   for (let i = from; i <= to; i++) {
+    if (gap && i >= gap.first && i <= gap.last) {
+      i = gap.last;
+      continue;
+    }
     const paragraphId = ids[i]!;
+    const paragraph = findNode(part, paragraphId);
+    if (paragraph?.kind !== 'paragraph' || !(paragraphContentFlags(paragraph) & FIELD)) continue;
     if (scope.kind === 'body' && inBodyToc(part, paragraphId)) continue;
-    for (const field of fieldsInParagraph(part, paragraphId)) {
+    if (bodyRange) {
+      // A field outside the selected offsets can enter the next selection.
+      // End the gap before inspecting offsets, lock state or instructions.
+      gap = includeGap(gap, gapStart, i - 1);
+      gapStart = i + 1;
+    }
+    for (const field of updateFieldsOfParagraph(part, paragraph)) {
       // A caret inside a field or at one of its edges names it; a range names what it overlaps.
       if (paragraphId === start.paragraphId && field.end < start.offset) continue;
       if (paragraphId === end.paragraphId && field.start > end.offset) continue;
@@ -248,7 +291,14 @@ function fieldsInRange(deps: FieldUpdateDeps, firstOnly = false): FieldsInRange 
     }
     // The toolbar only needs to know whether a field occurs in the selection
     // (w:fldChar, CT_FldChar, ECMA-376 §17.16.18). An update still reads all fields.
-    if (firstOnly && (found.size || locked || unsupported || live)) break;
+    if (firstOnly && (found.size || locked || unsupported || live)) {
+      gapStart = to + 1; // The suffix has not been inspected.
+      break;
+    }
+  }
+  if (bodyRange) {
+    gap = includeGap(gap, gapStart, to);
+    if (gap) bodyGaps.set(part, gap);
   }
   return { fields: found, locked, unsupported, live };
 }

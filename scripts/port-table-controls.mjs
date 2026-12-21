@@ -1,7 +1,7 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Ports TableControls.tsx from React to Vue TSX (one-off helper).
- * Run from repo root: node scripts/port-table-controls.mjs
+ * Run from repo root: bun scripts/port-table-controls.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,10 @@ s = s.replace(/ReactNode/g, 'VNode');
 s = s.replace(/React\.ReactElement/g, 'VNode');
 
 // Fix destructuring `class` prop back to className (react used className, perl may have broken)
-s = s.replace(/\{ hidden, asChild, class, children \}/g, '{ hidden, asChild, className, children }');
+s = s.replace(
+  /\{ hidden, asChild, class, children \}/g,
+  '{ hidden, asChild, className, children }'
+);
 s = s.replace(/\{ asChild, class, children \}/g, '{ asChild, className, children }');
 s = s.replace(/class \? ` \$\{class\}`/g, 'className ? ` ${className}`');
 s = s.replace(/`\$\{classBase\}\$\{class \?/g, '`${classBase}${className ?');
@@ -64,18 +67,42 @@ s = s.replace(
   `const chrome = useTableChromeSlot(slot);`
 );
 
-s = s.replace(/if \(hidden \|\| !visible\) return null;/g, 'if (props.hidden || !chrome.visible.value) return null;');
-s = s.replace(/if \(hidden \|\| !visible\) return null/g, 'if (props.hidden || !chrome.visible.value) return null');
+s = s.replace(
+  /if \(hidden \|\| !visible\) return null;/g,
+  'if (props.hidden || !chrome.visible.value) return null;'
+);
+s = s.replace(
+  /if \(hidden \|\| !visible\) return null/g,
+  'if (props.hidden || !chrome.visible.value) return null'
+);
 
 // useState -> ref (simple cases)
-s = s.replace(/const \[open, setOpen\] = useState\(false\);/g, 'const open = ref(false);\n    const setOpen = (v: boolean) => { open.value = v; };');
-s = s.replace(/const \[lastHex, setLastHex\] = useState\(defaultHex\);/g, 'const lastHex = ref(defaultHex);\n    const setLastHex = (v: string) => { lastHex.value = v; };');
+s = s.replace(
+  /const \[open, setOpen\] = useState\(false\);/g,
+  'const open = ref(false);\n    const setOpen = (v: boolean) => { open.value = v; };'
+);
+s = s.replace(
+  /const \[lastHex, setLastHex\] = useState\(defaultHex\);/g,
+  'const lastHex = ref(defaultHex);\n    const setLastHex = (v: string) => { lastHex.value = v; };'
+);
 
 // useRef -> ref
-s = s.replace(/const rootRef = useRef<HTMLDivElement \| null>\(null\);/g, 'const rootRef = ref<HTMLDivElement | null>(null);');
-s = s.replace(/const triggerRef = useRef<HTMLButtonElement \| null>\(null\);/g, 'const triggerRef = ref<HTMLButtonElement | null>(null);');
-s = s.replace(/const panelRef = useRef<HTMLDivElement \| null>\(null\);/g, 'const panelRef = ref<HTMLDivElement | null>(null);');
-s = s.replace(/const dialogRef = useRef<HTMLDivElement \| null>\(null\);/g, 'const dialogRef = ref<HTMLDivElement | null>(null);');
+s = s.replace(
+  /const rootRef = useRef<HTMLDivElement \| null>\(null\);/g,
+  'const rootRef = ref<HTMLDivElement | null>(null);'
+);
+s = s.replace(
+  /const triggerRef = useRef<HTMLButtonElement \| null>\(null\);/g,
+  'const triggerRef = ref<HTMLButtonElement | null>(null);'
+);
+s = s.replace(
+  /const panelRef = useRef<HTMLDivElement \| null>\(null\);/g,
+  'const panelRef = ref<HTMLDivElement | null>(null);'
+);
+s = s.replace(
+  /const dialogRef = useRef<HTMLDivElement \| null>\(null\);/g,
+  'const dialogRef = ref<HTMLDivElement | null>(null);'
+);
 
 // useDropdownClose(open, setOpen, rootRef) -> useDropdownClose(open, setOpen, rootRef) works with Ref
 
@@ -146,13 +173,22 @@ s = s.replace(
 // enabled in triggerKeyboardToggle and props - from slot context getters (plain boolean)
 
 // useTableMenuKeyboard(open && enabled, ...) -> open.value && slotCtx.enabled
-s = s.replace(/useTableMenuKeyboard\(open && enabled,/g, 'useTableMenuKeyboard(open.value && slotCtx.enabled,');
-s = s.replace(/useTableDialogKeyboard\(open && enabled,/g, 'useTableDialogKeyboard(open.value && slotCtx.enabled,');
+s = s.replace(
+  /useTableMenuKeyboard\(open && enabled,/g,
+  'useTableMenuKeyboard(open.value && slotCtx.enabled,'
+);
+s = s.replace(
+  /useTableDialogKeyboard\(open && enabled,/g,
+  'useTableDialogKeyboard(open.value && slotCtx.enabled,'
+);
 
 // Fix aria-expanded={open} -> open.value in JSX - global for open ref
 s = s.replace(/'aria-expanded': open,/g, "'aria-expanded': open.value,");
 s = s.replace(/aria-expanded=\{open\}/g, 'aria-expanded={open.value}');
-s = s.replace(/if \(!open \|\| !enabled\) return null;/g, 'if (!open.value || !slotCtx.enabled) return null;');
+s = s.replace(
+  /if \(!open \|\| !enabled\) return null;/g,
+  'if (!open.value || !slotCtx.enabled) return null;'
+);
 
 // draft.spec access - draft is ComputedRef
 s = s.replace(/draft\.spec\./g, 'draft.value.spec.');
