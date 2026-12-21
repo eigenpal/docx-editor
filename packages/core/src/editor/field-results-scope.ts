@@ -16,6 +16,7 @@ import {
   type FieldResultsMode,
 } from '../store/package/field-result-mode.ts';
 import { copyValidFieldDate } from '../layout/field-date.ts';
+import { scopeTextSearch, type SessionTextSearch } from '../binding/session-text-search.ts';
 
 /** The entry-point wrappers of one editor's field-result mode. @internal */
 export interface FieldResultsScope {
@@ -161,7 +162,15 @@ export function scopeSession<T extends object>(session: T, scope: FieldResultsSc
   // Every write path: a selected whole field is removed with its markers, not emptied.
   members.applyTreeOps = scope.edits(applyTreeOps);
   members.applyTreeOpsAtomic = scope.edits(applyTreeOpsAtomic);
-  return scope.methods(session);
+  const findText = (session as { findText?: unknown }).findText;
+  scope.methods(session);
+  // The early Find refresh looks up its search by the session's `findText`, and runs from a
+  // timer. Give the wrapper that lookup, inside the same mode, so that the early answer and
+  // the complete search read one cache key.
+  const scoped = (session as { findText?: unknown }).findText;
+  if (typeof findText === 'function' && typeof scoped === 'function')
+    scopeTextSearch(findText as SessionTextSearch, scoped as SessionTextSearch, scope.wrap);
+  return session;
 }
 
 /**

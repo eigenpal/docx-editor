@@ -49,3 +49,15 @@ Find SHALL preserve visible text, context, order, run addresses and the exact tr
 - **THEN** Find reuses the matches of those stories and updates only the body
 - **AND** Find applies the shared match cap and truncation flag as one complete search does
 - **AND** Find scans the other stories again if a story, a part, or a note reference changes
+
+#### Scenario: Show an added or removed match early
+
+- **WHEN** a local text edit of one body paragraph adds or removes a match of the active search
+- **THEN** Find shows the new results in a task after the edit, before the typing pause, without a story walk
+- **AND** an edit that only moves matches, an edit of another paragraph, or an edit that needs a walk waits for the debounced refresh
+- **AND** the larger of the old and new result counts determines the minimum interval between early updates
+- **AND** a full list uses the maximum wait, and a short list uses the corresponding fraction of that wait
+- **AND** the early check reads the text of the edited paragraph once, and the update uses that read
+- **AND** a new list that exceeds the interval budget is refused before Find builds it
+- **AND** an editor with editable field results reads in its own field-results mode, so early and complete answers agree
+- **AND** an early answer joins the recent roots for Undo and Redo, in place of the cancelled debounced refresh

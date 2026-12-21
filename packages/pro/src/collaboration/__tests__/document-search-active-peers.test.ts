@@ -330,3 +330,52 @@ for (const { seed, withHeader } of CASES) {
     check(reopened, model, 'save and reopen');
   });
 }
+
+// A local edit that adds or removes a match shows in the open search before the typing pause.
+// The peer's search follows the remote change, and concurrent edits still converge.
+for (const seed of [11, 29]) {
+  test(`open Find shows a local match early beside peer edits (body only, seed ${seed})`, async () => {
+    const generated = generate(seed, false);
+    const model = generated.model;
+    const peers = await harness.pair(generated.bytes);
+    peers.alice.detach();
+    peers.bob.detach();
+    const alice = mount(peers.alice.room.document, peers.alice);
+    const bob = mount(peers.bob.room.document, peers.bob);
+    const flush = () => {
+      peers.alice.room.session.flushPendingJournals();
+      peers.bob.room.session.flushPendingJournals();
+    };
+    const early = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
+
+    insert(alice, model, 2, 0, 'Clause ');
+    await early();
+    check(alice, model, 'early local insert (alice)');
+    flush();
+    await early();
+    check(bob, model, 'early remote insert (bob)');
+
+    // Concurrent edits of one paragraph: Bob's early result shows his own text first. The
+    // remote insert used Bob's early turn, so wait one maximum refresh wait (1000 ms).
+    await new Promise((resolve) => setTimeout(resolve, 1_050));
+    const target = model.body.findIndex((text) => text.toLowerCase().includes(QUERY));
+    const at = model.body[target]!.toLowerCase().indexOf(QUERY);
+    const bobView = clone(model);
+    peers.pause();
+    insert(alice, model, target, model.body[target]!.length, ' clause');
+    remove(bob, bobView, target, at, at + QUERY.length);
+    await early();
+    check(bob, bobView, 'early local delete (bob)');
+    peers.resume();
+    model.body[target] =
+      model.body[target]!.slice(0, at) + model.body[target]!.slice(at + QUERY.length);
+    flush();
+    await settle();
+    check(alice, model, 'converged (alice)');
+    check(bob, model, 'converged (bob)');
+    expect(packageFingerprint(bob.editor.surface!.session.currentPackage())).toBe(
+      packageFingerprint(alice.editor.surface!.session.currentPackage())
+    );
+  });
+}
