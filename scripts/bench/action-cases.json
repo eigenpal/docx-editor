@@ -1,5 +1,32 @@
 {
   "cases": {
+    "pages": {
+      "runner": "reads",
+      "fixture": "Two and 128 pages with eight paragraphs per page",
+      "expected": "Check the public reads, both selection endpoints, and each listener result on the last page.",
+      "limits": "Check each page and both paragraph orders. Allow one pass for all page boxes and none for the page count.",
+      "routes": [
+        "read:getSelectionRange",
+        "read:getCaretRect",
+        "read:getParagraphText",
+        "read:getTotalPages",
+        "read:getCurrentPage",
+        "read:getPageGeometry",
+        "key:edit:ArrowLeft:navigate[\"left\",false]",
+        "key:edit:Shift+ArrowLeft:navigate[\"left\",true]",
+        "key:edit:ArrowRight:navigate[\"right\",false]",
+        "key:edit:Shift+ArrowRight:navigate[\"right\",true]",
+        "key:edit:ArrowUp:navigate[\"up\",false]",
+        "key:edit:Shift+ArrowUp:navigate[\"up\",true]",
+        "key:edit:ArrowDown:navigate[\"down\",false]",
+        "key:edit:Shift+ArrowDown:navigate[\"down\",true]",
+        "key:edit:Home:navigate[\"lineStart\",false]",
+        "key:edit:Shift+Home:navigate[\"lineStart\",true]",
+        "key:edit:End:navigate[\"lineEnd\",false]",
+        "key:edit:Shift+End:navigate[\"lineEnd\",true]"
+      ],
+      "checks": ["pages-2", "pages-128"]
+    },
     "bookmarks": {
       "runner": "reads",
       "fixture": "One bookmark in 8 and 1024 paragraphs",

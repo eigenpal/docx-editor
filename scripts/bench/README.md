@@ -26,6 +26,12 @@ The [Find cases](./action-work.test.ts) count story walks separately from visits
 
 When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
 
+### Check page visits during selection
+
+The [page checks](./action-pages.ts) keep the caret on the last page of two generated documents. They count visits to each page and to both paragraph orders. The checks include six public reads, twelve keyboard bindings, and selection changes with zero, one, and two listeners.
+
+Run `bun run check:reads`. Check the first vertical move, range extension, and drawing lookup during selection notifications. The tests limit each earlier page separately. A page count needs no page visits. Page geometry can visit each page once. The report counts visits to earlier pages as `otherPageVisits`. Its target is zero for a local selection.
+
 ### Compare action work
 
 Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
