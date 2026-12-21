@@ -1,8 +1,7 @@
-// The launch contract of `check:reads`. Bun expands a package script once, when it starts the
-// runner, and the runner keeps the modules that it loaded at that time. A later edit to the
-// script or to those modules cannot change the running process. Its result would then answer
-// a different question than the current checkout asks, so the runner fails and prints the
-// exact command that starts it again. It never runs the updated script text itself.
+// The runtime expands the `check:reads` package script once at startup.
+// The runner keeps the modules it loads at startup. Later edits to the script
+// or those modules cannot update the running checks. The runner rejects stale
+// results and prints a restart command. It never runs the edited script itself.
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { repoPath } from './check-reads-graph.ts';
@@ -68,8 +67,8 @@ export function quote(word: string) {
 }
 
 /**
- * A word that names the runner, with either path separator. Bun also resolves the name
- * without its extension, as in `bun scripts/bench/check-reads`.
+ * The runner name can use either path separator.
+ * The runtime also accepts a name without an extension, as in `bun scripts/bench/check-reads`.
  */
 const RUNNER = /(^|[\\/])check-reads(\.[cm]?[jt]s)?$/;
 /**
@@ -89,8 +88,8 @@ function ownWords(script: string, argv: readonly string[]) {
 
 /** The words that the user added after the package script, or undefined if unknown. */
 export function addedArguments(script: string, argv: readonly string[]) {
-  // A POSIX shell treats backslashes in `scripts\bench\check-reads.ts` as escapes.
-  // Retry with backslashes as path separators. The words must still start `argv`.
+  // A POSIX shell treats backslashes as escapes. Retry with backslashes as path separators.
+  // The words must still start `argv`.
   const own =
     ownWords(script, argv) ??
     (script.includes('\\') ? ownWords(script.replaceAll('\\', '/'), argv) : undefined);
@@ -108,12 +107,12 @@ function hash(path: string) {
 
 export interface ContractOptions {
   root: string;
-  /** The runner's own arguments, without the Bun executable and the script path. */
+  /** The runner arguments exclude the runtime executable and the script path. */
   argv: readonly string[];
   env: Readonly<Record<string, string | undefined>>;
   /**
-   * Absolute paths of the modules that the runner loaded, its entry module included. Bun 1.4
-   * leaves the entry module out of `require.cache`. Paths outside `root` are ignored.
+   * Include absolute paths for all loaded modules, including the entry module.
+   * In runtime version 1.4, `require.cache` omits it. The runner ignores paths outside `root`.
    */
   modules: Iterable<string>;
 }

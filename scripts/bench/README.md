@@ -8,7 +8,7 @@ Measures each stage of the one pipeline — bytes → parse → identity → sto
 
 Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
 
-A single run checks every file in one Bun process. Use `--jobs N` to run files in separate processes with up to N workers. Watch mode uses a pool by default. The pool checks available memory before it starts another process. On machines with up to four CPUs, the watcher groups the adapter tests and the script tests separately. Each group shares setup and reruns together. Set `--jobs N` or supply an extra `-t` filter to run each watched file separately.
+A single run checks every file in one process. Use `--jobs N` to run files in separate processes with up to N workers. Watch mode uses a pool by default. The pool checks available memory before it starts another process. On machines with up to four CPUs, the watcher groups the adapter tests and the script tests separately. Each group shares setup and reruns together. Set `--jobs N` or supply an extra `-t` filter to run each watched file separately.
 
 In watch mode, a save reruns the checks that depend on the changed file. A file can change the result of an import. For example, adding `helper.ts` next to `helper.js` can change which module loads. Adding, deleting, or moving a file reruns affected checks.
 
@@ -18,7 +18,7 @@ The runner stops outdated checks and verifies the inputs again before accepting 
 
 The first failure appears on stderr while tests run. The summary counts both new and unchanged results. Each file must run a matching test by default. With an extra `-t` filter, at least one test must match across the selected files.
 
-Bun reads the `check:reads` script at startup. When that script or a runner module changes, the runner stops and prints a restart command. Review the change before you restart. If the script uses shell syntax, add your original arguments to the printed command. Restart the watcher after you install dependencies.
+The runtime reads the `check:reads` script at startup. When that script or a runner module changes, the runner stops and prints a restart command. Review the change before you restart. If the script uses shell syntax, add your original arguments to the printed command. Restart the watcher after you install dependencies.
 
 Other `package.json` fields and configuration changes rerun all checks. If a save temporarily breaks the JSON or removes a runner module, the watcher withholds the summary. It reports the result when it can read the original script and modules again. A direct `bun scripts/bench/check-reads.ts` call keeps its own file list.
 
