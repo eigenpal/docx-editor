@@ -46,6 +46,7 @@ import { captureAfterFormat } from './format-capture.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import type { HistoryMark } from './surface-history-reveal.ts';
 import { storyParagraphOrder } from './surface-scope.ts';
+import { pendingRangeTexts } from './surface-pending-range.ts';
 import {
   orderedRangeOf,
   rangePlainText,
@@ -99,9 +100,50 @@ export function createBodySelection(host: BodySelectionHost) {
   }
 
   function order(mark: HistoryMark | null = host.selection()) {
-    return mark && 'anchor' in mark && pending(mark)
+    if (!mark || !('anchor' in mark)) return host.order();
+    return pending(mark) || (storeEdits > 0 && storeRangeTexts(mark) !== null)
       ? storyParagraphOrder(session, { kind: 'body' })
       : host.order();
+  }
+
+  // A Delete, typing or picture replacement over a range that ends past the opening prefix.
+  // Inside this scope the plan may read the canonical store order and the model text of plain
+  // w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) past the prefix (`surface-pending-range.ts`), instead
+  // of laying out the rest of the body. Every other reader settles the layout as before.
+  let storeEdits = 0;
+  let storeRange:
+    | { root: object; selection: SemanticSelection; texts: ReadonlyMap<string, string> | null }
+    | undefined;
+  function storeOrderedEdit<T>(run: () => T): T {
+    storeEdits += 1;
+    try {
+      return run();
+    } finally {
+      storeEdits -= 1;
+      if (storeEdits === 0) storeRange = undefined;
+    }
+  }
+  function storeRangeTexts(
+    selection: SemanticSelection = host.selection()
+  ): ReadonlyMap<string, string> | null {
+    if (storeEdits === 0 || host.limit() === null || !host.directBody()) return null;
+    if (!selectionsEqual(selection, host.selection()) || pending(selection)) return null;
+    const root = session.part().root;
+    if (storeRange?.root === root && selectionsEqual(storeRange.selection, selection)) {
+      return storeRange.texts;
+    }
+    const texts = pastPrefix()
+      ? pendingRangeTexts({
+          part: session.part(),
+          styles: stylesPartOf(session.currentPackage()),
+          storeOrder: storyParagraphOrder(session, { kind: 'body' }),
+          layoutOrder: host.order(),
+          anchorId: selection.anchor.paragraphId,
+          headId: selection.head.paragraphId,
+        })
+      : null;
+    storeRange = { root, selection, texts };
+    return texts;
   }
 
   // Keep the true endpoint for editing and history. Mirror only through
@@ -622,8 +664,18 @@ export function createBodySelection(host: BodySelectionHost) {
     );
   }
 
-  function settleSelectionLayout() {
-    if (pending()) host.complete();
+  // A range plan reads layout text and order. A selection that automation set while the
+  // opening runs can end in a w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) past the laid-out
+  // prefix. Lay out the rest first, or the range reverses and the edit keeps the text.
+  function settleSelectionLayout(force = false) {
+    if (pending() || (pastPrefix() && (force || storeRangeTexts() === null))) host.complete();
+  }
+  function pastPrefix(): boolean {
+    if (host.limit() === null) return false;
+    const { anchor, head } = host.selection();
+    if (anchor.paragraphId === head.paragraphId && anchor.offset === head.offset) return false;
+    const index = indexPositions(host.order());
+    return !index.has(anchor.paragraphId) || !index.has(head.paragraphId);
   }
   // The old viewport can be hundreds of pages past the caret after
   // deleting a long forward selection. Lay out its landing page first.
@@ -694,5 +746,7 @@ export function createBodySelection(host: BodySelectionHost) {
     pagesBuilt,
     overlay,
     settleSelectionLayout,
+    storeOrderedEdit,
+    storeRangeTexts: () => storeRangeTexts(),
   };
 }

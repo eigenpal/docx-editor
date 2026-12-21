@@ -34,7 +34,10 @@ export function validMeasurement(row) {
   return (
     exactKeys(row, columns) &&
     [row.action, row.phase, row.read, row.counter, row.owner].every(
-      (value) => typeof value === 'string' && /^[a-zA-Z0-9 ._/#-]{1,120}$/.test(value)
+      (value) =>
+        typeof value === 'string' &&
+        /^[a-zA-Z0-9 ._/#-]{1,120}$/.test(value) &&
+        !/(?:^|\s)\/|(?:^|\/)\.{1,2}\//.test(value)
     ) &&
     [row.peak, row.limit, row.size, row.runs].every((n) => Number.isSafeInteger(n) && n >= 0) &&
     Array.isArray(row.callers) &&
@@ -51,7 +54,11 @@ export function validMeasurement(row) {
 }
 
 export function readWork(path) {
-  const report = JSON.parse(readFileSync(path, 'utf8'));
+  return parseWork(readFileSync(path, 'utf8'));
+}
+
+export function parseWork(text) {
+  const report = JSON.parse(text);
   if (
     !exactKeys(report, ['schema', 'runtime', 'fixture', 'rows']) ||
     report.schema !== 1 ||
@@ -80,30 +87,47 @@ function comparable(head, base) {
   );
 }
 
-export function workChanges(head, base) {
+// Only the measurement identity is needed to reproduce a missing case.
+function identify({ action, size, runs, phase, read, counter }) {
+  return { action, size, runs, phase, read, counter };
+}
+
+export function compareMeasurements(head, base) {
   const previous = new Map(comparable(head, base) ? base.rows.map((row) => [key(row), row]) : []);
   const changes = [];
-  let unavailable = 0;
+  const targets = [];
+  const unavailable = [];
   for (const row of head.rows) {
-    const before = previous.get(key(row));
+    const id = key(row);
+    const before = previous.get(id);
     if (!before) {
-      unavailable++;
+      unavailable.push(identify(row));
       continue;
     }
+    previous.delete(id);
+    // Raising a target must not hide a change in the measured work.
+    if (before.limit !== row.limit)
+      targets.push({ row, previousLimit: before.limit, previousPeak: before.peak });
     if (row.peak > row.limit && (before.peak <= before.limit || row.peak > before.peak))
       changes.push({ row, previous: before.peak });
   }
-  return { changes, unavailable };
+  return { changes, targets, unavailable, removed: [...previous.values()].map(identify) };
+}
+
+export function workChanges(head, base) {
+  const { changes, unavailable } = compareMeasurements(head, base);
+  return { changes, unavailable: unavailable.length };
 }
 
 export function renderWork(head, base) {
   if (!head) return [];
-  const { changes, unavailable } = workChanges(head, base);
+  const { changes, unavailable, removed: missing } = compareMeasurements(head, base);
   const lines = ['### Editor reads', ''];
-  if (unavailable)
-    lines.push(`Baseline unavailable for ${unavailable} of ${head.rows.length} measurements.`, '');
-  const current = new Set(head.rows.map(key));
-  const missing = comparable(head, base) ? base.rows.filter((row) => !current.has(key(row))) : [];
+  if (unavailable.length)
+    lines.push(
+      `Baseline unavailable for ${unavailable.length} of ${head.rows.length} measurements.`,
+      ''
+    );
   const removed = missing.length;
   if (removed) {
     lines.push(
@@ -117,7 +141,7 @@ export function renderWork(head, base) {
     if (removed > 5) lines.push(`Check the baseline for ${removed - 5} more missing measurements.`);
     lines.push('');
   }
-  if (!removed && changes.length === 0 && unavailable < head.rows.length)
+  if (!removed && changes.length === 0 && unavailable.length < head.rows.length)
     lines.push('No new or increased warnings in comparable cases.', '');
   for (const { row, previous } of changes.slice(0, 5)) {
     const runs = row.runs === 1 ? '1 run' : `${row.runs} runs`;
@@ -132,7 +156,7 @@ export function renderWork(head, base) {
   if (changes.length > 5)
     lines.push(`See the benchmark artifact for ${changes.length - 5} more warnings.`);
   if (changes.length) lines.push('');
-  if (changes.length || unavailable || removed)
+  if (changes.length || unavailable.length || removed)
     lines.push('Reproduce with `bun run bench:actions --work`.', '');
   return lines;
 }
