@@ -641,3 +641,36 @@ for (const kind of ['page', 'column'] as const) {
     }
   });
 }
+
+// Undo and redo restore the selection of the step. A destination after the laid-out prefix
+// is still a body w:p (CT_P, §17.3.1.22), so the caret stays there: past the leading w:br
+// (CT_Br, §17.3.3.1), not at the start of the document.
+test('undo and redo during opening keep the caret at a far destination', () => {
+  const surface = open('column', 120);
+  try {
+    const paragraphId = surface.session.paragraphIds()[121]!;
+    const at = (offset: number) => ({
+      anchor: { paragraphId, offset },
+      head: { paragraphId, offset },
+    });
+    expect(surface.navigation.goToBookmark('Far')).toBe(true);
+    surface.type('Z');
+    surface.undo();
+    expect(progressiveOpenPending(surface)).toBe(true);
+    expect(surface.state().selection).toEqual(at(1));
+    surface.redo();
+    expect(surface.state().selection).toEqual(at(2));
+    surface.undo();
+    // The next key lands at the restored caret.
+    surface.type('K');
+    expect(progressiveOpenPending(surface)).toBe(true);
+    expect(surface.state().selection).toEqual(at(2));
+    completeProgressiveOpen(surface);
+    const text = surface.session.storyText({ kind: 'body' })!;
+    expect(text).toContain('\nKTarget');
+    expect(text).not.toContain('Z');
+    expect(text.startsWith('before')).toBe(true);
+  } finally {
+    surface.destroy();
+  }
+});
