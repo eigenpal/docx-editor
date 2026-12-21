@@ -6,6 +6,16 @@ import { spyOn } from 'bun:test';
 import { recordCaller } from './action-evidence.ts';
 import type { EditorSnapshot } from '../../packages/core/src/contracts/editor.ts';
 
+// A strict `return f()` can remove the caller's stack frame.
+// The stack then omits the helper's source line.
+function tailFrame() {
+  return new Error().stack ?? '';
+}
+function tailProbe() {
+  return tailFrame();
+}
+export const properTailCalls = !tailProbe().includes('tailProbe');
+
 export type Selector = (snapshot: EditorSnapshot) => unknown;
 export type SelectorHost = { useEditorState: (selector: Selector, ...rest: never[]) => unknown };
 export type Adapter = 'react' | 'vue';

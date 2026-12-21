@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { EditorSnapshot } from '../../packages/core/src/contracts/editor.ts';
 import {
+  properTailCalls,
   UNATTRIBUTED,
   selectorLimits,
   selectorSite,
@@ -170,6 +171,10 @@ test('selector read limits check exact runs for a measured defect', () => {
   recorder.reset();
   expect(() => recorder.verify('mode', {}, twice)).toThrow(/runs for unlisted .*useA\.ts/);
   recorder.restore();
+});
+
+test('selector read limits use the active tail call setting', () => {
+  expect(properTailCalls).toBe(process.env.BUN_JSC_useTailCalls !== '0');
 });
 
 test('selector read limits attribute every selector site by default', () => {

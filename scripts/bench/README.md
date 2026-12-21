@@ -85,7 +85,7 @@ The [adapter selector check](./action-selector-case.ts) mounts two control compo
 - The recorder attributes every selector to its first adapter frame, in source or in the adapter test. A run with no adapter frame fails as unattributed.
 - Each action compares every site with its exact count of hook instances. A missing site, an extra site, a changed count, a second run of one instance, and a changed selector identity fail. Two instances that share one selector are not a duplicate.
 - The limits table lists the host chrome and one control component. The check scales the controls by the number of mounted copies. After the controls unmount, any run at a control site fails as a leak.
-- A hook that ends in a tail call to `useEditorState` has no stack frame. The line that calls the hook reports its site. The note scope hooks are checked this way, but they record no caller evidence.
+- A proper tail call to `useEditorState` can remove the hook from the stack. The note checks then count the two test callers. The coverage runner keeps full stacks for read checks. It requires the two hook locations before it credits the note selectors.
 - A measured defect in one mode gets an exact run count in `runs`. In the hook adapter, `ImageInsertProvider` creates a new `isEqual` function on each render. Its selector runs twice when the mode changes. A fix or a regression fails the check.
 - Only a check that passes every action records caller evidence for `bench:actions --consumers`.
 - To cover other controls, add a limits table and a case module. Reuse `watchSelectors`. The [fault tests](./action-selectors.test.ts) check the recorder itself.

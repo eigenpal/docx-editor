@@ -2,6 +2,7 @@ import { expect } from 'bun:test';
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import type { DocxEditorInstance } from '../../packages/core/src/editor/docx-editor.ts';
 import {
+  properTailCalls,
   selectorLimits,
   type Adapter,
   type SelectorLimits,
@@ -22,8 +23,9 @@ type Limits = {
 // one test component with one instance of each hook, measured on both
 // adapters. useParagraphFormat and useParagraphIndent each add one
 // useEditorCommand probe, so that site runs three instances per component.
-// useNoteScopeState and useNotePropertiesState end in a tail call to
-// useEditorState, so the test lines that call them report their sites.
+// Both note hooks return useEditorState directly. A proper tail call
+// leaves the two test callers in the stack. With full stacks, require
+// both source sites. The runtime probe is independent of observed reads.
 // A caret move, the switch to viewing mode, and the switch back each run
 // every mounted instance once.
 const controls = (test: string): SelectorLimits => ({
@@ -34,7 +36,7 @@ const controls = (test: string): SelectorLimits => ({
   'src/editor/useParagraphIndent.ts': [1, 1],
   'src/editor/useWatermark.ts': [1, 1],
   'src/editor/useZoom.ts': [1],
-  [test]: [1, 1],
+  [properTailCalls ? test : 'src/editor/useNoteScopeState.ts']: [1, 1],
 });
 export const selectionControlLimits: Record<Adapter, Limits> = {
   react: {

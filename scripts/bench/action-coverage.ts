@@ -204,15 +204,22 @@ function baseline(base: string, dir: string) {
   };
 }
 
+export function scenarioEnvironment(name: string, output: string, collectWork = false) {
+  return {
+    ...process.env,
+    // Keep direct caller locations for hook wrappers. Limit this option
+    // to the read tests that collect evidence. Timing runs stay unchanged.
+    ...(name === 'reads' ? { BUN_JSC_useTailCalls: '0' } : {}),
+    ACTION_EVIDENCE_DIR: output,
+    ACTION_WORK: collectWork ? '1' : '0',
+    EDIT_BROWSER_BENCH_BURST_SCENARIO: 'editing-ordered-type',
+  };
+}
+
 function runScenario(name: string, output: string, collectWork = false) {
   execFileSync(process.execPath, runners[name]!, {
     stdio: ['ignore', collectWork || name === 'typing' ? 'pipe' : 'inherit', 'inherit'],
-    env: {
-      ...process.env,
-      ACTION_EVIDENCE_DIR: output,
-      ACTION_WORK: collectWork ? '1' : '0',
-      EDIT_BROWSER_BENCH_BURST_SCENARIO: 'editing-ordered-type',
-    },
+    env: scenarioEnvironment(name, output, collectWork),
   });
 }
 

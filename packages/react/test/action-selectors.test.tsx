@@ -36,7 +36,7 @@ test('selection read limits for hooks on mount, unmount, and remount', async () 
   let recorder: ReturnType<typeof watchSelectors> | undefined;
   let editor: DocxEditorInstance | undefined;
   let latest: unknown;
-  // The note hooks end in a tail call, so these two lines are their sites.
+  // Keep each note call on its own line for runtimes that omit tail calls.
   function Controls() {
     const note = useNoteScopeState();
     const properties = useNotePropertiesState();
