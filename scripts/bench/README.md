@@ -126,6 +126,14 @@ Run `bun run bench:actions --coverage --list` to see uncovered routes. This runs
 
 Use `bun run bench:actions --consumers --list` for all matching sites in the engine and both adapters. It includes untracked files. It reports sites without a matching action check, including dynamic calls. Other tests may still cover these sites. The commit hook checks only changed sites.
 
+The consumer report lists editor input listeners from `addEventListener`, `onWindow`, and `onDocument`. The watch preview reports a changed listener with its event, file, and line.
+
+- For an unregistered callback, add the handler to `action-handlers.json` and test the event in a mounted editor.
+- For an unresolved event or callback, check the binding. Inline functions, object methods, and ambiguous aliases can need manual inspection.
+- For a registered callback without evidence, check the runner and each required case in `action-cases.json`.
+
+A captured callback can serve several events. Check each event separately. A callback capture alone cannot verify which event fired.
+
 The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It tests both platform shortcut sets in editable and read-only body text. Table and form contexts need separate cases. A toolbar state check cannot verify a toolbar click.
 
 1. Add your scenario to [action-cases.json](./action-cases.json). Specify the runner, generated fixture, expected result, limits, and exact routes.

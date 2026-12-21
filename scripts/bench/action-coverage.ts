@@ -21,6 +21,7 @@ import {
 } from './action-triage.ts';
 import { workReport } from './action-report.ts';
 import { handlerAttribution } from './action-handler-frames.ts';
+import { listenerReport, inspectListeners, describeListeners } from './action-listeners.ts';
 import { inventory } from './action-routes.ts';
 import { changedSites, sites, unverifiedConsumers } from './action-sites.ts';
 import cases from './action-cases.json';
@@ -61,6 +62,21 @@ const editor = 'packages/core/src/editor/';
 const file = (path: string) => readFileSync(path, 'utf8');
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
 
+function witnessed(run: Results | undefined, checks: string[], route: string) {
+  return !!run && checks.length > 0 && checks.every((check) => run.get(check)?.has(route));
+}
+export function verifiedHandlers(cases: Manifest['cases'], results: Map<string, Results>) {
+  const verified = new Set<string>();
+  for (const [id, scenario] of Object.entries(cases)) {
+    const run = results.get(scenario.runner);
+    for (const route of scenario.routes) {
+      if (route.startsWith('handler:') && witnessed(run, scenario.checks ?? [id], route))
+        verified.add(route);
+    }
+  }
+  return verified;
+}
+
 export function compare(
   base: string[],
   head: string[],
@@ -88,7 +104,7 @@ export function compare(
       declared.add(route);
       if (!available.has(route)) errors.push('Stale scenario: ' + id + ' ' + route);
       const run = results.get(runner);
-      if (run && checks.every((check) => run.get(check)?.has(route))) verified.add(route);
+      if (witnessed(run, checks, route)) verified.add(route);
       else if (run || !old.has(route)) errors.push('Missing result check: ' + id + ' ' + route);
     }
   }
@@ -339,6 +355,8 @@ function inspect(
       ...roots
     ).split('\0'),
   ]);
+  const listeners = listenerReport();
+  const verified = verifiedHandlers(manifest.cases, results);
   let total = 0;
   const errors: string[] = [];
   const unverified: { kind: string; path: string; line: number }[] = [];
@@ -358,6 +376,14 @@ function inspect(
       ...(handlers[name as keyof typeof handlers] ?? []),
     ]);
     const changes = changedSites(path, before, after, [...inputs]);
+    if (path.startsWith(editor))
+      inspectListeners(
+        listeners,
+        name,
+        changes.listeners,
+        handlers[name as keyof typeof handlers] ?? [],
+        verified
+      );
     total += changes.consumers.length;
     for (const site of unverifiedConsumers(path, changes.consumers, expected, callers)) {
       unverified.push({ kind: site.kind, path, line: site.line });
@@ -374,7 +400,7 @@ function inspect(
           review
       );
   }
-  return { errors, unverified, total };
+  return { errors, unverified, total, listeners };
 }
 
 export function validateArgs(args: string[]) {
@@ -451,7 +477,12 @@ function main(args: string[]) {
     stage = 'Could not run the generated action checks.';
     const { results, callers, missing: unwitnessed } = runCases(dir, names, undefined, triage);
     stage = 'Could not inspect changed consumers.';
-    const { unverified, errors: missing, total } = inspect(base, prior, cases, callers, results);
+    const {
+      unverified,
+      errors: missing,
+      total,
+      listeners,
+    } = inspect(base, prior, cases, callers, results);
     errors.push(...unwitnessed, ...missing);
     evidence.consumers = { total, unverified };
     if (!triage) {
@@ -461,6 +492,11 @@ function main(args: string[]) {
         );
       for (const { kind, path, line } of unverified) {
         const warning = `Unverified ${kind} at ${path}:${line}. Test active and inactive consumers.`;
+        if (allConsumers) process.stdout.write(warning + '\n');
+        else console.warn('[advisory] ' + warning);
+      }
+      if (allConsumers) process.stdout.write(describeListeners(listeners) + '\n');
+      for (const warning of listeners.warnings) {
         if (allConsumers) process.stdout.write(warning + '\n');
         else console.warn('[advisory] ' + warning);
       }

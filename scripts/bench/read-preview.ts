@@ -41,7 +41,13 @@ export function previewReads(
 ) {
   if (before === after) return [];
   const name = path.replace(/^packages\/core\/src\/editor\//, '');
-  const { consumers, inputs } = changedSites(path, before, after, handlers[name], collections);
+  const { consumers, inputs, listeners } = changedSites(
+    path,
+    before,
+    after,
+    handlers[name],
+    collections
+  );
   const lines = new Set<string>();
   for (const site of consumers) {
     // A computed query and an unresolved event need a test regardless of
@@ -71,7 +77,17 @@ export function previewReads(
     const hint = kind === 'query:bookmarks' ? ' See ' + reads['editor.bookmarks'].owner + '.' : '';
     lines.add(prefix + action + hint);
   }
-  if (name !== path && inputs.length)
+  if (name !== path) {
+    for (const { line, event, callback } of listeners) {
+      const label = callback ? ' (' + callback + ')' : '';
+      const advice =
+        callback && handlers[name]?.includes(callback)
+          ? 'Check the handler and the event binding in action-cases.json.'
+          : 'Identify the callback in action-handlers.json and test it.';
+      lines.add(path + ':' + line + ' changed ' + event + ' listener' + label + '. ' + advice);
+    }
+  }
+  if (name !== path && inputs.length && !listeners.length)
     lines.add(path + ' changed input handlers. Check action-handlers.json and the affected cases.');
   return [...lines];
 }
