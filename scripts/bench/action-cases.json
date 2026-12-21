@@ -371,5 +371,7 @@
     }
   },
   "exclusions": {},
-  "reviews": {}
+  "reviews": {
+    "packages/core/src/editor/paginated-surface.ts@0f4d4cb1b79e305f254a1c4cdc150def0bfa772b": "onTocRowClick still handles Ctrl-click and Meta-click on unlinked rows. The editor now rejects targets in hidden field instructions."
+  }
 }

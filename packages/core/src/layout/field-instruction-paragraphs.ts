@@ -22,17 +22,21 @@ import { fldCharType, MAX_FIELD_NESTING, type FldCharType } from '../store/packa
 
 const OWN_STORIES = new Set(['drawing', 'pict', 'object', 'AlternateContent', 'txbxContent']);
 
-type Marker = FldCharType | 'text';
+/** A field character, or plain `w:t` text, in document order. */
+export type FieldMarker = FldCharType | 'text';
 
 // Only the marker sequence belongs to the immutable paragraph. The field
 // depth and the validity of its instructions still depend on earlier blocks.
-const markersByBlock = new WeakMap<OoxmlNode, readonly Marker[]>();
+const markersByBlock = new WeakMap<OoxmlNode, readonly FieldMarker[]>();
 
-/** The block's field characters and plain text in document order, text boxes left out. */
-function markersOf(block: OoxmlNode): readonly Marker[] {
+/**
+ * The block's field characters and plain text in document order, text boxes left out. A field
+ * character inside a revision wrapper counts too: the scan reads the tree, not a review view.
+ */
+export function fieldMarkersOf(block: OoxmlNode): readonly FieldMarker[] {
   const cached = markersByBlock.get(block);
   if (cached) return cached;
-  const markers: Marker[] = [];
+  const markers: FieldMarker[] = [];
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
     const type = fldCharType(node);
@@ -109,7 +113,7 @@ export function scanFieldInstructionParagraphs(blocks: readonly OoxmlElement[]):
     if (block.kind !== 'paragraph') continue;
     // Plain text matters only while an earlier field instruction is open.
     if (!open.length && !(paragraphContentFlags(block) & FIELD)) continue;
-    for (const type of markersOf(block)) {
+    for (const type of fieldMarkersOf(block)) {
       if (ignored > 0) {
         if (type === 'begin') ignored += 1;
         else if (type === 'end') ignored -= 1;
