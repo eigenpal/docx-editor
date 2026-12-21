@@ -1,13 +1,14 @@
 import { warmRenderedFontSubtrees } from '../store/package/rendered-fonts.ts';
 import { composeFontSubtrees } from '../store/package/subtree-memo-policy.ts';
 import { numberingFontInputs } from './numbering-font-inputs.ts';
-import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
+import { isPageBreakNode, PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
 import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import {
   blockStoryContainerChildren,
   MAX_STORY_SDT_NESTING,
 } from '../store/package/story-blocks.ts';
+import { createRunProofingReader } from '../layout/run-proofing.ts';
 import type { ThemeFonts } from '../layout/run-style.ts';
 import { createEastAsianLanguageFontScanner } from '../layout/east-asian-font-families.ts';
 import type { DocumentThemeFonts } from '../binding/document-theme.ts';
@@ -151,6 +152,7 @@ const RANGE_MARKERS = new Set([
 interface FlatBody {
   readonly blocks: readonly OoxmlElement[];
   firstLimit?: number;
+  firstStylesRoot?: OoxmlElement | null;
   ids?: Map<string, number>;
 }
 const flatBodies = new WeakMap<object, FlatBody>();
@@ -199,22 +201,58 @@ export function bodyBlocksOf(session: Pick<TreeDocxSessionView, 'part'>): readon
  * ST_BrType, §17.18.4) or several thousand characters can fill the screen well
  * before 64 blocks. These are scheduling hints only. Layout decides page breaks.
  */
-export function firstOpeningLimit(session: Pick<TreeDocxSessionView, 'part'>): number {
+export function firstOpeningLimit(session: TreeDocxSessionView): number {
   const body = flatBodyOf(session);
-  if (body.firstLimit !== undefined) return body.firstLimit;
+  const styles = session.stylesRoot();
+  if (body.firstLimit !== undefined && body.firstStylesRoot === styles) return body.firstLimit;
+  body.firstStylesRoot = styles;
   const end = Math.min(body.blocks.length, PROGRESSIVE_OPEN_FIRST_BLOCKS);
   let characters = 0;
+  let hasText = false;
   for (let i = 0; i < end; i++) {
     const block = body.blocks[i]!;
     if (block.kind !== 'paragraph') continue;
     const text = paragraphModelTextOf(block);
     characters += text.length;
-    if (characters >= 4096 || text.includes(PAGE_BREAK_CHAR)) {
-      // Include a few blocks after a short cover page for the first scroll.
-      return (body.firstLimit = Math.max(16, i + 1));
+    const pageBreak = text.indexOf(PAGE_BREAK_CHAR);
+    if (characters >= 4096 || pageBreak !== -1) {
+      // Preserve the usual scroll margin unless a visible page break separates
+      // the cover text from a long w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37).
+      // Its w:tr rows (CT_Row, §17.4.78) can then use the next layout slices.
+      const limit = Math.max(16, i + 1);
+      if (pageBreak !== -1 && (hasText || /\S/.test(text.slice(0, pageBreak)))) {
+        for (let j = i + 1; j < Math.min(end, limit); j++) {
+          const next = body.blocks[j]!;
+          // Count direct children, including table properties, without a row walk.
+          if (next.kind === 'table' && next.children.length >= 64) {
+            if (visiblePageBreak(session, styles, block)) return (body.firstLimit = j);
+            break;
+          }
+        }
+      }
+      return (body.firstLimit = limit);
     }
+    hasText ||= /\S/.test(text);
   }
   return (body.firstLimit = PROGRESSIVE_OPEN_FIRST_BLOCKS);
+}
+
+// A break in hidden text (w:vanish, CT_OnOff, ECMA-376 Part 1 §17.3.2.41)
+// does not turn a page. For direct w:r (CT_R, §17.3.2.25), use the same style
+// hierarchy (§17.7.2) as layout, including w:docDefaults (CT_DocDefaults,
+// §17.7.5.1), w:style (CT_Style, §17.7.4.17), and w:rPr (CT_RPr, §17.3.2.28).
+// Leave breaks inside revision or field wrappers to the normal layout.
+function visiblePageBreak(
+  session: TreeDocxSessionView,
+  styles: OoxmlElement | null,
+  block: OoxmlElement
+): boolean {
+  const cascade = scannerOf(session).styleCascade(styles, session.documentThemeFonts());
+  const proofing = createRunProofingReader(cascade);
+  return block.children.some(
+    (run) =>
+      run.kind === 'run' && run.children.some(isPageBreakNode) && !proofing(block, run).hidden
+  );
 }
 
 /**
