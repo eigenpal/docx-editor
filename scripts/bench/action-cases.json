@@ -2,7 +2,7 @@
   "cases": {
     "drawingSelectors": {
       "runner": "reads",
-      "fixture": "One generated paragraph and one inline chart, picture, and shape in React and Vue.",
+      "fixture": "Both adapters use one plain paragraph followed by an inline chart, picture, and shape in separate paragraphs.",
       "expected": "Move the caret to each drawing. Check chart controls, shape fill, picture properties, and a moving dialog. Remove the controls. Open the chart pane and a host pane.",
       "limits": "Check each hook and its reads on each move. Record coverage only for hooks that run once. Require zero chart queries for formatting controls and one data query for the complete pane.",
       "routes": ["command:setSelection", "read:getSelectionRange", "query:chartData"],

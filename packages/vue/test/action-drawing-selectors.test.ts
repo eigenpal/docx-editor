@@ -18,7 +18,7 @@ import { useSelectedChart } from '../src/editor/charts/useSelectedChart';
 import { ImagePropertiesTrigger } from '../src/editor/images/index.ts';
 import { createApp, h, nextTick, ref } from 'vue';
 
-test('drawing selection read limits for mounted and removed vue controls', async () => {
+test('drawing selection read limits for controls that subscribe in setup', async () => {
   const recorder = watchDrawingSelectors('vue', state, () => ({}), sourceMapper());
   let editor: DocxEditorInstance | undefined;
   const visible = ref(true);
