@@ -17,7 +17,8 @@
     "onKeyDown",
     "onBeforeInput",
     "onCompositionStart",
-    "onCompositionEndThenBreak"
+    "onCompositionEndThenBreak",
+    "onTocRowClick"
   ],
   "surface-direction-chord.ts": ["createDirectionChordHandler"],
   "surface-selection-sync.ts": ["onCompositionStart", "onCompositionEnd", "onSelectionChange"],

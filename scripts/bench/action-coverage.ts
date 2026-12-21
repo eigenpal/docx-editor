@@ -20,6 +20,7 @@ import {
   type Evidence,
 } from './action-triage.ts';
 import { workReport } from './action-report.ts';
+import { handlerAttribution } from './action-handler-frames.ts';
 import { inventory } from './action-routes.ts';
 import { changedSites, sites, unverifiedConsumers } from './action-sites.ts';
 import cases from './action-cases.json';
@@ -203,39 +204,116 @@ function baseline(base: string, dir: string) {
   };
 }
 
-function runCases(dir: string, names: string[], collectWork = false) {
+function runScenario(name: string, output: string, collectWork = false) {
+  execFileSync(process.execPath, runners[name]!, {
+    stdio: ['ignore', collectWork || name === 'typing' ? 'pipe' : 'inherit', 'inherit'],
+    env: {
+      ...process.env,
+      ACTION_EVIDENCE_DIR: output,
+      ACTION_WORK: collectWork ? '1' : '0',
+      EDIT_BROWSER_BENCH_BURST_SCENARIO: 'editing-ordered-type',
+    },
+  });
+}
+
+export function runCases(dir: string, names: string[], run = runScenario, collectWork = false) {
+  const missing: string[] = [];
+  const { witnessedRoutes } = handlerAttribution(handlers, (name) => file(editor + name));
   const results = new Map<string, Results>();
   const callers = new Set<string>();
   for (const name of names) {
     const output = join(dir, name);
     mkdirSync(output);
-    execFileSync(process.execPath, runners[name]!, {
-      stdio: ['ignore', collectWork || name === 'typing' ? 'pipe' : 'inherit', 'inherit'],
-      env: {
-        ...process.env,
-        ACTION_EVIDENCE_DIR: output,
-        ACTION_WORK: collectWork ? '1' : '0',
-        EDIT_BROWSER_BENCH_BURST_SCENARIO: 'editing-ordered-type',
-      },
-    });
+    run(name, output, collectWork);
     const data: Results = new Map();
     const lines = (name: string) =>
       existsSync(join(output, name)) ? file(join(output, name)).trim().split('\n') : [];
     for (const line of lines('results')) {
-      const { action, routes } = JSON.parse(line);
-      data.set(action, new Set(routes));
+      const { action, routes, frames = [] } = JSON.parse(line);
+      // The browser runners observe visible outcomes across a process boundary.
+      // Other handlers must execute in the test that claims their routes.
+      const visibleRoute =
+        name === 'selection' && action === 'drag'
+          ? 'handler:surface-pointer.ts:onPointerMove'
+          : name === 'typing' && action === 'typing'
+            ? 'handler:surface-input.ts:createBeforeInputHandler'
+            : undefined;
+      const kept = witnessedRoutes(routes, frames);
+      if (visibleRoute && routes.includes(visibleRoute) && !kept.includes(visibleRoute))
+        kept.push(visibleRoute);
+      if (data.has(action))
+        missing.push(
+          'Duplicate result for ' + name + ' check ' + action + '. Use a distinct check name.'
+        );
+      for (const route of routes) {
+        if (!kept.includes(route))
+          missing.push(
+            'No frame for ' +
+              route +
+              ' in ' +
+              name +
+              ' check ' +
+              action +
+              '. Pass editorFrames() from a spy reached by this handler to checked().'
+          );
+      }
+      data.set(action, new Set(kept));
     }
     for (const line of lines('callers')) callers.add(line);
     results.set(name, data);
   }
-  return { results, callers };
+  return { results, callers, missing };
+}
+
+type InputBaseline = { handlers: Handlers; manifest: Manifest };
+
+// Formatting changes to a fixture description cannot stand in for a new check.
+const sameCase = (left: Scenario | undefined, right: Scenario) => {
+  const normalized = (item: Scenario | undefined) =>
+    item &&
+    JSON.stringify([
+      item.runner,
+      item.fixture.trim().replace(/\s+/g, ' '),
+      item.expected.trim().replace(/\s+/g, ' '),
+      item.limits.trim().replace(/\s+/g, ' '),
+      [...item.routes].sort(),
+      [...(item.checks ?? [])].sort(),
+      [...(item.callers ?? [])].sort(),
+    ]);
+  return normalized(left) === normalized(right);
+};
+
+// A file can contain many independent handlers. An inventory change for
+// one handler must not excuse changes to the others or to a registration.
+// Existing scenarios need a reviewed update when the handler changes.
+export function pendingInputs(
+  name: string,
+  changes: readonly string[],
+  prior: InputBaseline,
+  current: InputBaseline,
+  results: Map<string, Results>
+) {
+  return changes.filter((input) => {
+    const symbol = input.replace(/^callback:/, '');
+    if (!current.handlers[name]?.includes(symbol)) return true;
+    const route = 'handler:' + name + ':' + symbol;
+    return !Object.entries(current.manifest.cases).some(([id, scenario]) => {
+      if (!scenario.routes.includes(route)) return false;
+      const previous = prior.manifest.cases[id];
+      if (prior.handlers[name]?.includes(symbol) && sameCase(previous, scenario)) return false;
+      const run = results.get(scenario.runner);
+      const checks = scenario.checks ?? [id];
+      return checks.length > 0 && checks.every((check) => run?.get(check)?.has(route));
+    });
+  });
 }
 
 function inspect(
   base: string | undefined,
-  prior: Handlers | undefined,
+  prior: InputBaseline | null,
   manifest: Manifest,
-  callers: Set<string>
+  callers: Set<string>,
+  results: Map<string, Results>
 ) {
   const roots = ['packages/core/src', 'packages/react/src', 'packages/vue/src'];
   // The hook reads only changed and untracked files. A separate inventory
@@ -268,23 +346,24 @@ function inspect(
       base && git('ls-tree', '--name-only', base, path) ? git('show', base + ':' + path) : '';
     const after = existsSync(path) ? file(path) : '';
     const name = path.startsWith(editor) ? path.slice(editor.length) : path;
-    const current: Handlers = handlers;
-    const changes = changedSites(path, before, after, prior?.[name]);
+    const inputs = new Set([
+      ...(prior?.handlers[name] ?? []),
+      ...(handlers[name as keyof typeof handlers] ?? []),
+    ]);
+    const changes = changedSites(path, before, after, [...inputs]);
     total += changes.consumers.length;
     for (const site of unverifiedConsumers(path, changes.consumers, expected, callers)) {
       unverified.push({ kind: site.kind, path, line: site.line });
     }
     if (!prior || !path.startsWith(editor) || !changes.inputs.length) continue;
+    const remaining = pendingInputs(name, changes.inputs, prior, { handlers, manifest }, results);
+    if (!remaining.length) continue;
     const review = path + '@' + (after ? git('hash-object', path) : 'deleted');
-    if (
-      JSON.stringify(prior[name]?.slice().sort()) ===
-        JSON.stringify(current[name]?.slice().sort()) &&
-      !manifest.reviews[review]?.trim()
-    )
+    if (!manifest.reviews[review]?.trim())
       errors.push(
         'Review input changes: ' +
-          changes.inputs.join(', ') +
-          '. Update action-handlers.json or explain unchanged routes in action-cases.json reviews under ' +
+          [...new Set(remaining.map((id) => id.replace(/^callback:/, '')))].join(', ') +
+          '. Test changed handlers and registrations. Explain removed or unchanged routes in action-cases.json reviews under ' +
           review
       );
   }
@@ -348,7 +427,7 @@ function main(args: string[]) {
     dir = mkdtempSync(join(tmpdir(), 'editor-actions-'));
     stage = 'Could not compare revisions.';
     if (args.includes('--work')) {
-      const { results } = runCases(dir, ['reads'], true);
+      const { results } = runCases(dir, ['reads'], undefined, true);
       process.stdout.write(JSON.stringify(measuredWork(dir, results)) + '\n');
       return;
     }
@@ -363,10 +442,10 @@ function main(args: string[]) {
       ? ['reads']
       : ['reads', 'format', ...(args.includes('--browser') ? ['selection', 'typing'] : [])];
     stage = 'Could not run the generated action checks.';
-    const { results, callers } = runCases(dir, names, triage);
+    const { results, callers, missing: unwitnessed } = runCases(dir, names, undefined, triage);
     stage = 'Could not inspect changed consumers.';
-    const { unverified, errors: missing, total } = inspect(base, prior?.handlers, cases, callers);
-    errors.push(...missing);
+    const { unverified, errors: missing, total } = inspect(base, prior, cases, callers, results);
+    errors.push(...unwitnessed, ...missing);
     evidence.consumers = { total, unverified };
     if (!triage) {
       if (allConsumers)
@@ -431,22 +510,42 @@ function main(args: string[]) {
     if (dir) rmSync(dir, { recursive: true, force: true });
   }
 }
+
+export function profileOptions(args: string[]) {
+  const options = new Set(args);
+  const large = options.has('--large');
+  const selfTest = options.has('--self-test');
+  if (
+    !options.has('--profile') ||
+    options.size !== args.length ||
+    (large && selfTest) ||
+    args.some((arg) => !['--profile', '--controlled', '--large', '--self-test'].includes(arg))
+  )
+    throw new Error('Use bun run bench:actions --profile [--controlled] [--self-test | --large]');
+  return { large, selfTest };
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.includes('--profile')) {
-    if (args.some((arg) => !['--profile', '--controlled', '--self-test'].includes(arg)))
-      throw new Error('Use bun run bench:actions --profile [--controlled] [--self-test]');
-    execFileSync(
-      process.execPath,
-      ['x', 'playwright', 'test', '--config', 'e2e/action-profile.config.ts'],
-      {
-        stdio: 'inherit',
-        env: {
-          ...process.env,
-          ACTION_CONTROLLED: args.includes('--controlled') ? '1' : '0',
-          ACTION_SELF_TEST: args.includes('--self-test') ? '1' : '0',
-        },
-      }
-    );
+    const { large, selfTest } = profileOptions(args);
+    // Keep the controlled baseline free of test hooks. Only the second build
+    // wraps layout. Both builds use the same generated input and browser.
+    for (const trace of selfTest ? ['0', '1'] : ['0']) {
+      execFileSync(
+        process.execPath,
+        ['x', 'playwright', 'test', '--config', 'e2e/action-profile.config.ts'],
+        {
+          stdio: 'inherit',
+          env: {
+            ...process.env,
+            ACTION_CONTROLLED: args.includes('--controlled') ? '1' : '0',
+            ACTION_SELF_TEST: selfTest ? '1' : '0',
+            ACTION_TRACE: trace,
+            ACTION_LARGE: large ? '1' : '0',
+          },
+        }
+      );
+    }
   } else main(args);
 }

@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 41
+    "activeOpenSpecChanges": 42
   },
   "storyScopes": [
     {
@@ -2015,6 +2015,11 @@
       "name": "navigation-during-opening",
       "role": "independent",
       "notes": "Early navigation adds no mutation kind."
+    },
+    {
+      "name": "large-input-feedback",
+      "role": "independent",
+      "notes": "Browser timing adds no mutation kind."
     },
     {
       "name": "document-navigation-pane",

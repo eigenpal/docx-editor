@@ -10,6 +10,8 @@ interface Read {
   counters?: readonly string[];
   /** Action-level observations, separate from the isolated read trial. */
   actionCounters?: readonly string[];
+  /** Visits to the published page and order arrays during one editor action. */
+  pageCounters?: readonly string[];
   test: `${string}/__tests__/${string}.test.ts`;
 }
 
@@ -82,6 +84,7 @@ export const reads = {
     inputs: 'Published layout and ordered body fragments',
     lifetime: 'Per layout. Reuse page order when the paragraph sequence stays equal.',
     work: 'Pages checked and paragraph IDs combined',
+    pageCounters: ['displayIds'],
     test: 'editor/__tests__/document-order-reuse.test.ts',
   },
   'layout.bodyPages': {
@@ -137,6 +140,24 @@ export const reads = {
     counters: ['ownership.fragments', 'ownership.lineReads'],
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
+  'layout.range': {
+    question: 'Which pages can contain part of this selection?',
+    owner: 'layout/selection-rects.ts#pagesHoldingRange',
+    inputs: 'Layout, ordered selection endpoints and paragraph order index',
+    lifetime: 'Each range read filters pages by their order spans.',
+    work: 'Page visits while extending a selection on the last page',
+    pageCounters: ['otherPageVisits'],
+    test: 'layout/__tests__/selection-rects-page-filter.test.ts',
+  },
+  'layout.vertical': {
+    question: 'Where does the caret land on the next line?',
+    owner: 'layout/semantic-caret-navigation.ts#moveVerticalCaret',
+    inputs: 'Layout, caret, direction and target horizontal position',
+    lifetime: 'A move can populate line and table indexes for this layout.',
+    work: 'Page visits on the first vertical move and on later moves',
+    pageCounters: ['otherPageVisits'],
+    test: 'layout/__tests__/caret-line-boundary-navigation.test.ts',
+  },
   'layout.placement': {
     question: 'Which paragraphs have a line in any story, including text boxes?',
     owner: 'layout/paragraph-range-rects.ts#placedParagraphIds',
@@ -168,6 +189,36 @@ export const reads = {
     lifetime: 'One scan. Each immutable paragraph keeps its marker sequence.',
     work: 'Paragraphs whose children the scan reads on first use, repeat, edit, and restoration',
     test: 'layout/__tests__/field-instruction-reuse.test.ts',
+  },
+  'layout.fieldCodes': {
+    question: 'Can complex field codes cross this block boundary during a jump?',
+    owner: 'layout/field-code-reach.ts#fieldCodesCanReach',
+    inputs:
+      'Flow blocks, position, projected part, styles, numbering, field mode, revisions and authors',
+    lifetime:
+      'Up to eight views per immutable flow. Reuse boundaries and cell positions across jumps.',
+    work: 'Blocks read through the target and field end.',
+    test: 'layout/__tests__/field-code-reach.test.ts',
+  },
+  'layout.fieldCodeHidden': {
+    question: 'Does layout leave this jump target out because it lies inside field codes?',
+    owner: 'layout/field-code-hidden-target.ts#insideFieldCodesProven',
+    inputs:
+      'Body or cell flow list, projected part, styles, numbering, field mode, revisions and authors',
+    lifetime:
+      'One id set per immutable flow list. Read only after field codes can reach the target.',
+    work: 'One field-code scan of the flow list with removed paragraphs put back.',
+    test: 'layout/__tests__/field-code-hidden-target.test.ts',
+  },
+  'layout.containerFlow': {
+    question:
+      'Which paragraphs in this container remain visible after a change to paragraph marks?',
+    owner: 'layout/container-flow.ts#containerFlow',
+    inputs: 'Child list, field mode, revision view, author filter and omitted revisions',
+    lifetime: 'At most eight views per immutable child list.',
+    work: 'Field navigation and caret placement share one block list for each view.',
+    actionCounters: ['containerFlowBuilds'],
+    test: 'layout/__tests__/field-code-reach.test.ts',
   },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
@@ -270,7 +321,53 @@ export const reads = {
     lifetime: 'Recent body roots share order. Other stories enumerate on each call.',
     work: 'IDs copied by the session and indexed reads of the warm body order',
     actionCounters: ['warmOrderReads', 'paragraphIds', 'paragraphIdsIn', 'orderBuilds'],
+    pageCounters: ['modelIds'],
     test: 'editor/__tests__/paginated-surface.test.ts',
+  },
+  'editor.text': {
+    question: 'What text does a paragraph contain?',
+    owner: 'editor/paragraph-text-read.ts#createParagraphTextReads',
+    inputs: 'Block ID, story, revision and requested text options',
+    lifetime: 'Text depends on the paragraph and the requested projection.',
+    work: 'Page visits during a text read by block ID',
+    pageCounters: ['otherPageVisits'],
+    test: 'editor/__tests__/paragraph-text.test.ts',
+  },
+  'editor.page': {
+    question: 'Which page contains the caret?',
+    owner: 'editor/docx-editor-derive.ts#currentPage',
+    inputs: 'Surface and page mode',
+    lifetime: 'The caret can move within one layout.',
+    work: 'Page visits for the caret mode',
+    pageCounters: ['otherPageVisits'],
+    test: 'editor/__tests__/page-geometry.test.ts',
+  },
+  'editor.count': {
+    question: 'How many pages does the layout contain?',
+    owner: 'editor/docx-editor-derive.ts#totalPages',
+    inputs: 'Surface and published layout',
+    lifetime: 'One count per page list',
+    work: 'Page visits for the page count',
+    pageCounters: ['otherPageVisits'],
+    test: 'editor/__tests__/published-reads.test.ts',
+  },
+  'editor.geometry': {
+    question: 'What are the page and content boxes at 100% zoom?',
+    owner: 'editor/docx-editor-zoom.ts#zoomFacadeMembers',
+    inputs: 'Mounted surface and page boxes in layout points',
+    lifetime: 'Each call converts all page boxes to content pixels.',
+    work: 'One visit per requested page',
+    pageCounters: ['visitsPerPage'],
+    test: 'editor/__tests__/page-geometry.test.ts',
+  },
+  'editor.selection': {
+    question: 'What text range does the host see at the current selection?',
+    owner: 'editor/selection-range-read.ts#createSelectionRangeRead',
+    inputs: 'Surface, selection, active scope and drawing selection intent',
+    lifetime: 'A reused range can still require a check for a selected drawing.',
+    work: 'Page visits during host reads and notifications to selection listeners',
+    pageCounters: ['otherPageVisits'],
+    test: 'editor/__tests__/selection-range-read.test.ts',
   },
   'editor.bookmarks': {
     question: 'Which bookmarks exist, and which contain the selection start?',
