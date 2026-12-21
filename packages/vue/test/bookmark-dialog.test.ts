@@ -4,7 +4,12 @@
 // names explain why.
 
 import './dom-setup.ts';
-import { checked, observeCaller } from '../../../scripts/bench/action-evidence.ts';
+import {
+  bookmarkShortcut,
+  observeBookmarkRequest,
+  checkDialogReads,
+} from '../../../scripts/bench/action-bookmark-dialog.ts';
+import { checked } from '../../../scripts/bench/action-evidence.ts';
 
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { h, nextTick } from 'vue';
@@ -173,10 +178,13 @@ describe('DocxEditor.BookmarkDialog (Vue)', () => {
     await flushSelection();
     const pages = view.container.querySelector<HTMLElement>('[contenteditable="true"]')!;
     const surface = view.editor().surface!;
-    const paragraphId = surface.session.paragraphIds()[0]!;
+    const paragraphs = surface.session.paragraphIds();
+    expect(paragraphs).toHaveLength(2);
+    const paragraphId = paragraphs[0]!;
     const list = surface.bookmarkEditing.list;
+    const callers = new Set<string>();
     const reads = spyOn(surface.bookmarkEditing, 'list').mockImplementation(() => {
-      observeCaller('query:bookmarks');
+      observeBookmarkRequest(callers);
       return list();
     });
     try {
@@ -185,6 +193,7 @@ describe('DocxEditor.BookmarkDialog (Vue)', () => {
         head: { paragraphId, offset: 7 },
       });
       await flushSelection();
+      checkDialogReads('vue', reads.mock.calls.length, 0, callers);
       expect(reads).not.toHaveBeenCalled();
       pages.dispatchEvent(
         new KeyboardEvent('keydown', {
@@ -200,11 +209,13 @@ describe('DocxEditor.BookmarkDialog (Vue)', () => {
       // Opened inside a bookmark, the dialog names it.
       expect(nameInput().value).toBe('Zeta');
       reads.mockClear();
+      callers.clear();
       const caret = { paragraphId, offset: 0 };
       surface.setSelection({ anchor: caret, head: caret });
       await flushSelection();
+      checkDialogReads('vue', reads.mock.calls.length, 1, callers);
       expect(reads).toHaveBeenCalledTimes(1);
-      checked('dialog-vue', ['key:edit:Ctrl+Shift+F5:onRequestBookmark']);
+      checked('dialog-vue', [bookmarkShortcut]);
     } finally {
       reads.mockRestore();
       view.unmount();
