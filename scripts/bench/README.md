@@ -28,7 +28,7 @@ When you add an owner, count builds at the owner and requests at its callers. Ad
 
 ### Compare action work
 
-Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and Bun version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
+Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
 
 Keep the advisory target separate from the enforced test limit. For example, Find can visit each paragraph twice. The target is one visit per paragraph. Register each reported action in [action-report.ts](./action-report.ts). Change the fixture version when you change its content or interpretation. Reports contain relative caller paths and counters. They exclude document text, queries, and object identities.
 
