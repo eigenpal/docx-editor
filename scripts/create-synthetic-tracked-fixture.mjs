@@ -171,7 +171,9 @@ async function build() {
 }
 
 const bytes = await build();
-if (process.argv.includes('--check')) {
+if (process.argv.includes('--stdout')) {
+  process.stdout.write(bytes);
+} else if (process.argv.includes('--check')) {
   const committed = readFileSync(out);
   if (Buffer.compare(committed, bytes) !== 0) {
     throw new Error('synthetic tracked-numbered fixture differs from deterministic regeneration');
