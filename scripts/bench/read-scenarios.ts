@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { createBreakRead, createCoverageRead, fullCoverageIds } from './read-spike.ts';
+import { createCoverageRead, fullCoverageIds } from './read-spike.ts';
 import { readOoxmlPart, TreeDocumentStore } from '../../packages/core/src/store/index.ts';
 import { nodeIndexTestRecorder } from '../../packages/core/src/store/package/ooxml-edit.ts';
 import {
@@ -10,7 +10,10 @@ import {
 } from '../../packages/core/src/layout/index.ts';
 import { pageNamedParagraphs } from '../../packages/core/src/layout/story-fragments.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
-import { pastLeadingBreaks } from '../../packages/core/src/layout/paragraph-start-page.ts';
+import {
+  leadingBreakFallbacks,
+  pastLeadingBreaks,
+} from '../../packages/core/src/layout/paragraph-start-page.ts';
 
 // Generated input only. ECMA-376 Part 1: w:body (CT_Body, §17.2.2), w:p (CT_P, §17.3.1.22),
 // w:sdt (CT_SdtBlock, §17.5.2.29), w:fldChar (CT_FldChar, §17.16.18), TOC (§17.16.5.68)
@@ -92,11 +95,6 @@ function trial(variant: 'current' | 'spike', large: boolean, now?: Clock) {
     return fullCoverageIds(part, order);
   };
   const readIds = variant === 'current' ? plan : createCoverageRead(plan);
-  let retentionFallbacks = 0;
-  const navigate =
-    variant === 'current'
-      ? pastLeadingBreaks
-      : createBreakRead({ onOverflow: () => retentionFallbacks++ });
   return steps.map((step, index) => {
     if (step === 'edit') {
       const edit = store.transact((ctx) =>
@@ -122,12 +120,12 @@ function trial(variant: 'current' | 'spike', large: boolean, now?: Clock) {
     if (!isDeepStrictEqual(ids.answer, expectedIds))
       throw new Error(`${variant} ${step}: incorrect removal IDs or order`);
 
-    // Isolate both reads from earlier layout consumers. Count page accesses at the
-    // flattening boundary. The flattened arrays themselves stay warm on both paths.
+    // Both TOC variants use the engine for navigation. Isolate it from earlier layout consumers.
+    // Count page accesses at the flattening boundary. Keep the flattened arrays warm.
     let pageReads = 0;
     let maxReadsPerPage = 0;
     let fragments = 0;
-    retentionFallbacks = 0;
+    const priorFallbacks = leadingBreakFallbacks();
     const pages = layout.pages.map((page) => {
       const count = paragraphFragmentsOf(page).length;
       let passes = 0;
@@ -144,7 +142,7 @@ function trial(variant: 'current' | 'spike', large: boolean, now?: Clock) {
     function jump(id: string, expectedId = id, offset = 0) {
       pageReads = fragments = 0;
       const at = { paragraphId: id, offset: 0 };
-      const { answer, timing } = measure(now, () => navigate(pages, at));
+      const { answer, timing } = measure(now, () => pastLeadingBreaks(pages, at));
       if (answer.paragraphId !== expectedId || answer.offset !== offset)
         throw new Error(`${variant} ${step}: wrong navigation destination`);
       return { pageReads, fragments, ...timing };
@@ -157,7 +155,7 @@ function trial(variant: 'current' | 'spike', large: boolean, now?: Clock) {
       variant,
       step,
       pages: pages.length,
-      retentionFallbacks,
+      retentionFallbacks: leadingBreakFallbacks() - priorFallbacks,
       maxReadsPerPage,
       totalPageReads: front.pageReads + chain.pageReads + repeat.pageReads + last.pageReads,
       toc,

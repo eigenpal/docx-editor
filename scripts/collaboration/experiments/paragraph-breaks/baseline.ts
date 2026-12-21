@@ -7,6 +7,13 @@ import { expectedResult, orders, partial, populated, scenarios, type Result } fr
 import { histories } from './history.ts';
 import { links } from './coverage.ts';
 import { checkEditorHistory, editorReplay } from './editor.ts';
+import {
+  checkReadings,
+  historySteps,
+  type ObserveRead,
+  type Reading,
+  type Schedule,
+} from './readings.ts';
 
 export function firstDifference(expected: Result, actual: Result) {
   return (['received', 'joined', 'undone', 'redone'] as const).find(
@@ -38,9 +45,15 @@ export type Evidence = {
   failure?: Failure & { issue: string };
 };
 type Expectation = (checkpoint: string, expected: Result | string[], bold?: string) => void;
-type Trial = { id: string; name: string; run: (observe: Expectation) => Promise<Failure | null> };
+type Trial = {
+  id: string;
+  name: string;
+  schedule?: Schedule;
+  run: (observe: Expectation, read: ObserveRead) => Promise<Failure | null>;
+};
+type EditorTrial = Trial & { schedule: Schedule };
 
-export function* editorTrials(): Generator<Trial> {
+export function* editorTrials(): Generator<EditorTrial> {
   for (const [group, fixtures] of Object.entries({ offline: scenarios, partial, populated })) {
     for (const scenario of fixtures) {
       for (const ids of orders) {
@@ -48,11 +61,23 @@ export function* editorTrials(): Generator<Trial> {
         yield {
           id,
           name: scenario.name,
-          async run(observe) {
+          schedule: {
+            requirement: scenario.requirement,
+            actors: { ...ids },
+            delivery: !scenario.delivery
+              ? 'offline'
+              : scenario.delivery.to === 'alice'
+                ? 'Bob to Alice'
+                : 'Alice to Bob',
+            ...(scenario.delivery
+              ? { receivedBy: scenario.delivery.to === 'alice' ? 'Alice' : 'Bob' }
+              : {}),
+          },
+          async run(observe, read) {
             const expected = expectedResult(scenario, ids);
             // Pair records cover the complete schedule, even at the first difference.
             for (const step of Object.keys(expected)) observe(step, expected);
-            const actual = await editorReplay(scenario, ids);
+            const actual = await editorReplay(scenario, ids, read);
             const checkpoint = firstDifference(expected, actual);
             if (!checkpoint) return null;
             const before = expected[checkpoint],
@@ -72,8 +97,15 @@ export function* editorTrials(): Generator<Trial> {
     yield {
       id: 'history/' + scenario.name,
       name: scenario.name,
-      async run(expectation) {
-        const diff = await checkEditorHistory(scenario, { expectation });
+      schedule: {
+        requirement: scenario.requirement,
+        actors: { alice: scenario.alice, bob: scenario.bob, carol: scenario.carol },
+        history: historySteps(scenario),
+        delivery:
+          scenario.kind === 'restoration' ? 'Z ' + scenario.timing + ' undo' : scenario.source,
+      },
+      async run(expectation, read) {
+        const diff = await checkEditorHistory(scenario, { expectation }, read);
         if (!diff) return null;
         return {
           ...diff,
@@ -115,7 +147,10 @@ export function checkInventory(trials: { id: string; name?: string }[], evidence
   const required = new Set(trials.map((t) => t.id));
   for (const id of byId.keys()) assert(required.has(id), 'Missing schedule ' + id);
   for (const id of required) assert(byId.has(id), 'Missing baseline entry ' + id);
-  for (const { id, name } of trials) {
+  for (const trial of trials) {
+    const { id, name } = trial;
+    if ('run' in trial)
+      assert('schedule' in trial && trial.schedule, 'Missing reader plan for ' + id);
     const failure = byId.get(id)?.failure;
     if (!failure) continue;
     // Reviewers assign the reference. Never infer an issue from actual output.
@@ -129,17 +164,35 @@ export function checkInventory(trials: { id: string; name?: string }[], evidence
   return byId;
 }
 
-export async function checkTrial(trial: Trial, record: Evidence) {
+type Trace = {
+  verified: Pick<Reading, 'checkpoint' | 'reader' | 'view'>[];
+  failure?: Failure;
+};
+
+export async function checkTrial(trial: Trial, record: Evidence, trace?: Trace) {
   const id = trial.id;
   assert.equal(record.id, id);
+  let nextRead: ReturnType<typeof checkReadings>['nextRead'] | undefined;
   try {
     const observed = new Map<string, { expected: Result | string[]; bold: string }>();
     const history: HistoryStep[] = [];
-    const failure = await trial.run((step, expected, bold = '') => {
-      assert(!observed.has(step), 'Duplicate checkpoint ' + step);
-      observed.set(step, { expected, bold });
-      if (Array.isArray(expected)) history.push(bold ? [step, expected, bold] : [step, expected]);
-    });
+    const readings = trial.schedule && checkReadings(trial.schedule, record);
+    nextRead = readings?.nextRead;
+    const failure = await trial.run(
+      (step, expected, bold = '') => {
+        assert(!observed.has(step), 'Duplicate checkpoint ' + step);
+        observed.set(step, { expected, bold });
+        if (Array.isArray(expected)) history.push(bold ? [step, expected, bold] : [step, expected]);
+      },
+      (reading) => {
+        assert(readings, 'Missing reader plan');
+        readings.observe(reading);
+        const { checkpoint, reader, view } = reading;
+        trace?.verified.push({ checkpoint, reader, view });
+      }
+    );
+    readings?.finish(failure, [...observed.keys()]);
+    if (trace && failure) trace.failure = failure;
     if (record.history) {
       // An earlier loss can prevent undo from running. On a correction, verify
       // every newly reached expectation before retiring the earlier failure.
@@ -164,7 +217,7 @@ export async function checkTrial(trial: Trial, record: Evidence) {
     if (isDeepStrictEqual(failure, previous)) return { id, status: 'known' };
     return { id, status: 'changed', failure, previous: { issue, ...previous } };
   } catch (error) {
-    return { id, status: 'incomplete', error: String(error) };
+    return { id, status: 'incomplete', error: String(error), nextRead: nextRead?.() };
   }
 }
 
@@ -188,6 +241,49 @@ export function removeResolved(raw: string, results: { id: string; status: strin
     .join('\n');
 }
 
+async function reportTrial(trial: EditorTrial, record: Evidence) {
+  const trace: Trace = { verified: [] };
+  const result = await checkTrial(trial, record, trace);
+  const { requirement, actors, delivery, receivedBy } = trial.schedule;
+  const failure = trace.failure;
+  const position = trace.verified.find((read) => read.checkpoint === failure?.checkpoint);
+  const at = (value: Result | string[]) =>
+    Array.isArray(value) ? value : value[failure!.checkpoint as keyof Result];
+  const first = failure &&
+    position && {
+      ...position,
+      kind: failure.kind,
+      expected: at(failure.expected),
+      actual: at(failure.actual),
+      format: failure.format,
+    };
+  return {
+    result,
+    detail: {
+      id: trial.id,
+      requirement,
+      actors,
+      delivery,
+      receivedBy,
+      status: result.status,
+      reads: trace.verified.length,
+      first,
+      nextRead: result.nextRead,
+      error: result.error,
+    },
+    verified: trace.verified,
+  };
+}
+
+export async function replayTrial(id: string) {
+  const trials = [...editorTrials()];
+  const records = checkInventory(trials, readEvidence());
+  const trial = trials.find((entry) => entry.id === id);
+  if (!trial) return undefined;
+  const { detail, verified } = await reportTrial(trial, records.get(id)!);
+  return { ...detail, verified };
+}
+
 export async function verifyBaseline(prune = false) {
   const trials = [...editorTrials()];
   const raw = readFileSync(file, 'utf8');
@@ -196,8 +292,10 @@ export async function verifyBaseline(prune = false) {
   const problems = [];
   let matched = 0;
   const results = [];
+  const observations = [];
   for (const trial of trials) {
-    const result = await checkTrial(trial, records.get(trial.id)!);
+    const { result, detail } = await reportTrial(trial, records.get(trial.id)!);
+    observations.push(detail);
     results.push(result);
     if (result.status === 'matched') matched++;
     else if (result.status === 'known') known.push(trial.id);
@@ -221,5 +319,5 @@ export async function verifyBaseline(prune = false) {
       removed = results.filter((r) => r.status === 'stale').length;
     }
   }
-  return { total, matched, known, problems, removed };
+  return { total, matched, known, problems, removed, observations };
 }

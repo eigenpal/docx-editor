@@ -35,6 +35,8 @@ function validate(row: Row) {
     !Number.isSafeInteger(pages) ||
     pages < 1 ||
     !front.pageReads ||
+    !chain.pageReads ||
+    totalPageReads < pages ||
     totalPageReads !== front.pageReads + chain.pageReads + repeat.pageReads + tail.pageReads ||
     maxReadsPerPage > totalPageReads ||
     totalPageReads > pages * maxReadsPerPage
@@ -100,11 +102,11 @@ export function readWarnings(rows: readonly Row[]): Warning[] {
     if (row.retentionFallbacks)
       check('layout.breaks', 'retentionFallbacks', row.retentionFallbacks, 0);
     else {
-      check('layout.breaks', 'front.pageReads', row.front.pageReads, 1, Infinity);
-      check('layout.breaks', 'chain.pageReads', row.chain.pageReads, 2, Infinity);
+      check('layout.breaks', 'front.pageReads', row.front.pageReads, 1);
+      check('layout.breaks', 'chain.pageReads', row.chain.pageReads, 2);
       check('layout.breaks', 'repeat.pageReads', row.repeat.pageReads, 0);
       // A repeated page can hide behind a skipped one in the total.
-      check('layout.breaks', 'maxReadsPerPage', row.maxReadsPerPage, 1, 2);
+      check('layout.breaks', 'maxReadsPerPage', row.maxReadsPerPage, 1);
     }
     // The engine checks coverage on every call. Repeating the generated
     // history steps must not rebuild any temporary part's complete index.

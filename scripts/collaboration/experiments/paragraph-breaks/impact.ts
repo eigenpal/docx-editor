@@ -95,6 +95,7 @@ const bodyJoin = {
       pro + 'document-read.ts',
       document + 'selection-anchors.ts',
       pilot + 'editor.ts',
+      pilot + 'readings.ts',
     ],
     compatibility: [
       pro + 'document-compatibility.ts',
@@ -130,6 +131,7 @@ const bodyJoin = {
     pro + '__tests__/document-cell-rectangle-typing.test.ts',
     pro + '__tests__/document-split-collaboration.test.ts',
     pilot + 'baseline.test.ts',
+    pilot + 'readings.test.ts',
     pilot + 'sequence.test.ts',
     pilot + 'ownership.test.ts',
     pilot + 'editor.test.ts',
