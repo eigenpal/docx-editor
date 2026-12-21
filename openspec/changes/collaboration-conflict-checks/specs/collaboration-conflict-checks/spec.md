@@ -29,7 +29,7 @@ The development check SHALL map changed paths to conflict rules, implementation 
 
 ### Requirement: Verify the effect of each accepted edit
 
-Each covered rule SHALL specify independent expected content, placement, order, and intentional removals. The check SHALL verify these outcomes separately from replica agreement.
+Each covered rule SHALL specify independent expected content, placement, order, and intentional removals. The check SHALL verify these outcomes separately from replica agreement. After a partial delivery, the check SHALL compare the expected paragraphs before the next edit that depends on their positions. If they differ, the check SHALL report that first difference and stop the schedule.
 
 #### Scenario: CC-05 Every participant loses the same character
 

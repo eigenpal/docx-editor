@@ -42,6 +42,15 @@ export function hasParsedPaths(root: OoxmlElement): boolean {
   return readFacts.get(root)?.pathsIntact === true;
 }
 
+/**
+ * Whether an XML reader built this root, with or without a repair, or paragraph-identity
+ * normalization rebuilt such a root. The readers freeze the whole tree (`deepFreezeNode`),
+ * and normalization freezes every node it rebuilds, so nothing under this root can change.
+ */
+export function isReaderTree(root: OoxmlElement): boolean {
+  return readFacts.has(root);
+}
+
 /** w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) identity normalization
  * replaces attributes and namespace bindings only. */
 export function carryReadFacts(before: OoxmlElement, after: OoxmlElement): void {

@@ -88,7 +88,11 @@ import { splitNoteFragments } from './note-splitting.ts';
 import { evictsReferenceLine } from './note-eviction-guard.ts';
 import { continuedRow } from './note-table-reference-band.ts';
 import { holdOutReserveNeed } from './note-reserve-holdout.ts';
-import { searchFootnoteReserves, type ReserveSearchState } from './note-reserve-search.ts';
+import {
+  recordNoteMarkProjection,
+  searchFootnoteReserves,
+  type ReserveSearchState,
+} from './note-reserve-search.ts';
 export { noteRoundBlocks } from './note-reserve-search.ts';
 import type { ReserveComputeRange, ReserveComputeResult } from './note-reserve-walk.ts';
 import { takeReadReserves, withReadReserves } from './note-reserve-resume.ts';
@@ -737,6 +741,7 @@ export function reprojectBodyNoteMarks(
     if (!blocksCarryNoteNav(page.fragments)) return page;
     const fragments = reprojectBodyBlocks(page.fragments, noteMarks);
     if (fragments === page.fragments) return page;
+    recordNoteMarkProjection(page.fragments, fragments);
     anyPageChanged = true;
     return { ...page, fragments };
   });
@@ -2279,9 +2284,9 @@ export function attachNotesToLayout(
     noteMarks = buildMarkContext(footnoteSites, endnoteSites, input);
     if (memo && !partial) memo.finalMarks = { sitesFingerprint, marks: noteMarks };
   }
-  // Keyed on the FINAL mark context, whose identity the memo keeps while the sites
-  // fingerprint stands, so unchanged notes reuse their story layouts across passes.
-  const noteLayoutCache = noteStoryCacheFor(noteMarks);
+  // The sites of an opening prefix change as more pages appear. A note
+  // with the same mark can keep the layout used to reserve space for it.
+  const noteLayoutCache = noteStoryCacheFor(noteMarks, memo?.provisionalMarks);
 
   let carry: NoteCarryMap = new Map();
   const endnotesBySection = new Map<number, PageRefHit[]>();

@@ -56,14 +56,17 @@ export function punctuationSeamClass(
 
 /** A colon cannot borrow an opening bearing across a line or exclusion passage. */
 export function colonLostOpeningBearing(lines: LineSpans): boolean {
-  return lines.some((line) =>
-    line.spans.some(
-      (span, index) =>
-        span.glyphOffsetPt === 0 &&
-        span.text.endsWith('：') &&
-        (!line.spans[index + 1] || (line.spans[index + 1]!.wrapAdvanceBefore ?? 0) > 0)
-    )
-  );
+  // Every line break of a paragraph asks this, so the scan is a plain loop.
+  for (const line of lines) {
+    const spans = line.spans;
+    for (let index = 0; index < spans.length; index += 1) {
+      const span = spans[index]!;
+      if (span.glyphOffsetPt !== 0 || !span.text.endsWith('：')) continue;
+      const next = spans[index + 1];
+      if (!next || (next.wrapAdvanceBefore ?? 0) > 0) return true;
+    }
+  }
+  return false;
 }
 
 type LineSpans = readonly { readonly spans: readonly StyleSpanRecord[] }[];
@@ -91,14 +94,18 @@ export function lineLocalBearingRetry(
   if (!advances.preserveColonAdvances && colonLostOpeningBearing(lines)) {
     return { ...advances, preserveColonAdvances: true };
   }
-  const keep = new Set(advances.keepRightBearings);
-  for (const line of lines.slice(0, -1)) {
-    const span = line.spans.at(-1);
+  // Most paragraphs have no line that ends in compressed punctuation: copy the kept set only
+  // when one does.
+  let keep: Set<number> | undefined;
+  for (let index = 0; index < lines.length - 1; index += 1) {
+    const spans = lines[index]!.spans;
+    const span = spans[spans.length - 1];
     if (span?.glyphOffsetPt !== 0 || span.text.endsWith('：')) continue;
     const last = segmentGraphemes(span.text).at(-1)!;
-    if (RIGHT_BEARING.test(last.text)) keep.add(span.range.end - last.text.length);
+    if (RIGHT_BEARING.test(last.text))
+      (keep ??= new Set(advances.keepRightBearings)).add(span.range.end - last.text.length);
   }
-  if (keep.size === (advances.keepRightBearings?.size ?? 0)) return null;
+  if (!keep || keep.size === (advances.keepRightBearings?.size ?? 0)) return null;
   return { ...advances, keepRightBearings: keep };
 }
 

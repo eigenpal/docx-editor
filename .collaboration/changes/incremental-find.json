@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each revision starts Find again at the first requested paragraph.",
+  "after": "An active single query can reuse unchanged matches across a local or remote edit to one body paragraph or a restored root. Header, footer, and note matches are reused while their stories stay the same.",
+  "reason": "Find reads existing paragraph and revision data. It changes no tree operation, saved document, or collaboration format.",
+  "tests": [
+    "packages/core/src/binding/__tests__/document-search-incremental.test.ts",
+    "packages/core/src/binding/__tests__/document-search-edit-run.test.ts",
+    "packages/core/src/binding/__tests__/document-search-secondary-stories.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-search-active-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-search-secondary-peers.test.ts"
+  ],
+  "changeset": "incremental-find",
+  "migration": null
+}

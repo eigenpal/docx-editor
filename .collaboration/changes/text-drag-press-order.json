@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A press searched the paragraph order repeatedly. The first pointer move checked for tables on every page.",
+  "after": "A press compares offsets or uses the paragraph position index. A page without tables skips the document table lookup.",
+  "reason": "The press and hover checks affect local controls. The editor sends the same selection and document operations.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-text-drag-order.test.ts",
+    "packages/core/src/editor/__tests__/surface-text-drag.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-select-handle.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-selections.test.ts"
+  ],
+  "changeset": "text-drag-press-order",
+  "migration": null
+}
