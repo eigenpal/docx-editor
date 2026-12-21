@@ -1,3 +1,5 @@
+// Evaluate w:kinsoku (CT_OnOff, ECMA-376 Part 1 §17.3.1.16) at each w:t boundary
+// (CT_Text, §17.3.3.31), including the boundaries between runs.
 // Line-break opportunities: Latin word boundaries and CJK ideographic breaking
 // (UAX #14, minimal ideographic form).
 //
@@ -144,9 +146,14 @@ export function isCombiningMark(cp: number | undefined): boolean {
  */
 export function marksContinue(before: number | undefined): boolean {
   if (before === undefined || before === 0x200b || before === 0x09) return false;
-  const char = String.fromCharCode(before);
-  return !ENDS_WITH_BREAKING_SPACE.test(char) && !BREAK_AFTER_DASH.has(char);
+  // The code unit `String.fromCharCode` keeps (ToUint16), as the character tests saw it.
+  const unit = before & 0xffff;
+  return !isBreakingSpaceUnit(unit) && !isBreakAfterDashUnit(unit);
 }
+
+/** {@link BREAK_AFTER_DASH} for one UTF-16 code unit. */
+const isBreakAfterDashUnit = (unit: number): boolean =>
+  unit === 0x2d || unit === 0x2010 || unit === 0x2013 || unit === 0x2014;
 
 /** U+200B ZERO WIDTH SPACE: an invisible break opportunity, common in Thai and Khmer text. */
 export const ZERO_WIDTH_SPACE = '\u200b';
@@ -156,6 +163,25 @@ export const ZERO_WIDTH_SPACE = '\u200b';
 /** A breaking space at a run's end or start: the break opportunities a run seam offers. */
 export const ENDS_WITH_BREAKING_SPACE = /[^\S\u00a0\u2007\u202f\ufeff]$/;
 export const STARTS_WITH_BREAKING_SPACE = /^[^\S\u00a0\u2007\u202f\ufeff]/;
+
+/**
+ * Whether one UTF-16 code unit is a breaking space: the class the two patterns above test at
+ * a run's end or start, JavaScript `\s` less U+00A0, U+2007, U+202F and U+FEFF. The line
+ * breaker asks it for every candidate, where a pattern match over the candidate costs more
+ * than the answer. Not a unit (NaN, from an empty string) is no space, as the patterns say.
+ */
+export function isBreakingSpaceUnit(unit: number): boolean {
+  if (unit <= 0x20) return unit === 0x20 || (unit >= 0x09 && unit <= 0x0d);
+  if (unit < 0x1680) return false;
+  return (
+    unit === 0x1680 ||
+    (unit >= 0x2000 && unit <= 0x200a && unit !== 0x2007) ||
+    unit === 0x2028 ||
+    unit === 0x2029 ||
+    unit === 0x205f ||
+    unit === 0x3000
+  );
+}
 
 /**
  * Marks that never open a line after a space, so a space before one is no break opportunity
@@ -188,7 +214,7 @@ export const spaceHoldsToMark = (candidate: string, text: string, at: number): b
   !opensLeader(text, at) &&
   !startsDecimal(text[at], text[at + 1]) &&
   !candidate.endsWith('\t') &&
-  ENDS_WITH_BREAKING_SPACE.test(candidate);
+  isBreakingSpaceUnit(candidate.charCodeAt(candidate.length - 1));
 
 /** Every kinsoku member and every ideographic range sits at or above this code unit. */
 const FIRST_IDEOGRAPHIC_UNIT = 0x2e80;
@@ -450,34 +476,40 @@ export function lineOpenDecisionAt(
   /** False under the rule `spaceBreaksBeforeClosingMark`: no space holds to a mark. */
   spaceHoldsMarks = true
 ): LineOpenDecision {
+  const lastUnit = lastEmitted.length === 0 ? 0 : lastEmitted.charCodeAt(lastEmitted.length - 1);
+  const firstUnit = candidate.charCodeAt(0);
+  // The seam tests read the two code units beside it, as the seam patterns read the
+  // characters there (`isBreakingSpaceUnit`).
   const opportunity =
     afterIntraPieceCut ||
     lastEmitted === '' ||
-    ENDS_WITH_BREAKING_SPACE.test(lastEmitted) ||
-    lastEmitted.endsWith(ZERO_WIDTH_SPACE) ||
-    STARTS_WITH_BREAKING_SPACE.test(candidate) ||
-    (BREAK_AFTER_DASH.has(lastEmitted[lastEmitted.length - 1]!) &&
-      !BREAK_AFTER_DASH.has(candidate[0]!));
-  // Both seam units below the first ideographic range: no CJK rule can observe the seam,
-  // so the pre-ideographic decision above is final. This is the hot path for pure-Latin
-  // text — no decode, no set lookups. (A surrogate unit is above the threshold.)
-  const lastUnit = lastEmitted.length === 0 ? 0 : lastEmitted.charCodeAt(lastEmitted.length - 1);
-  const firstUnit = candidate.charCodeAt(0);
+    isBreakingSpaceUnit(lastUnit) ||
+    lastUnit === 0x200b ||
+    isBreakingSpaceUnit(firstUnit) ||
+    (isBreakAfterDashUnit(lastUnit) && !isBreakAfterDashUnit(firstUnit));
+  // Both seam units below the first combining mark: neither a zero-width space, a stacking
+  // sign nor a combining mark stands at the seam, so only the mark and break rules decide.
+  if (lastUnit < FIRST_CLUSTER_EXTENDER_UNIT && firstUnit < FIRST_CLUSTER_EXTENDER_UNIT) {
+    if (spaceHoldsMarks && spaceHoldsToMark(lastEmitted, candidate, 0)) return 'continues';
+    return opportunity ? 'opens' : 'continues';
+  }
   // UAX #14 LB7: never break before a zero-width space, even after a space.
   if ((firstUnit === 0x200b && lastUnit !== 0) || stacksNext(lastUnit, candidate.codePointAt(0)))
     return 'forbidden';
   // A combining mark never opens a line, even where grapheme rules end a cluster before it.
-  if (marksContinue(lastUnit || undefined) && isCombiningMark(candidate.codePointAt(0)))
+  if (isCombiningMark(candidate.codePointAt(0)) && marksContinue(lastUnit || undefined))
     return 'forbidden';
   if (spaceHoldsMarks && spaceHoldsToMark(lastEmitted, candidate, 0)) return 'continues';
+  // Below the first ideographic range, only the cluster check remains.
+  // A surrogate unit is above this threshold.
   if (lastUnit < FIRST_IDEOGRAPHIC_UNIT && firstUnit < FIRST_IDEOGRAPHIC_UNIT) {
     // A run seam can split a combining mark, tone mark, or vowel sign from its base. Below
     // U+0300 no code point extends a cluster, so ASCII seams skip the check.
     // After a breaking space, a zero-width space, or a tab a mark starts a word, though
     // grapheme rules join it to the space.
     if (
-      marksContinue(lastUnit || undefined) &&
       firstUnit >= FIRST_CLUSTER_EXTENDER_UNIT &&
+      marksContinue(lastUnit || undefined) &&
       !clusterBreaksBetween(lastUnit, firstUnit)
     )
       return 'forbidden';

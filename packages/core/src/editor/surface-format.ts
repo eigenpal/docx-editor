@@ -1,4 +1,4 @@
-import { documentOrder } from '../layout/document-order.ts';
+import { documentOrder, paragraphIndexIn } from '../layout/document-order.ts';
 import type { RangeFormat } from './surface-format-batch.ts';
 import {
   createContextualRunFormatting,
@@ -326,8 +326,8 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     }
     const part = storyPart();
     const order = deps.paragraphOrder();
-    const firstIndex = order.indexOf(from.paragraphId);
-    const lastIndex = order.indexOf(to.paragraphId);
+    const firstIndex = paragraphIndexIn(order, from.paragraphId);
+    const lastIndex = paragraphIndexIn(order, to.paragraphId);
     // An endpoint the published order does not know is a layout that has not caught up;
     // writing a partial range would be worse than writing none.
     if (firstIndex === -1 || lastIndex === -1) return null;
@@ -601,8 +601,10 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       cells && cells.length > 0 ? [...paragraphsInCells(currentLayout.value, cells)] : null;
     const { from, to } = orderedRange();
     const order = rectangle ?? deps.paragraphOrder();
-    const firstIndex = rectangle ? 0 : order.indexOf(from.paragraphId);
-    const lastIndex = rectangle ? order.length - 1 : order.indexOf(to.paragraphId);
+    // The order's shared position index answers both ends without a scan. It keeps the
+    // first-occurrence result of indexOf, and an absent id still reads -1.
+    const firstIndex = rectangle ? 0 : paragraphIndexIn(order, from.paragraphId);
+    const lastIndex = rectangle ? order.length - 1 : paragraphIndexIn(order, to.paragraphId);
     if (firstIndex === -1 || lastIndex === -1) return;
     // EVERY paragraph the selection touches, not just the one the caret is in: selecting
     // three paragraphs and pressing centre must centre three paragraphs.

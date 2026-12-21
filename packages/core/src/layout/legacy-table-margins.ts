@@ -3,6 +3,7 @@ import {
   WML_NAMESPACE_URI,
   type OoxmlElement,
 } from '@docx-editor.dev/core/store';
+import { noteTableStructureWalk } from './table-structure-walks.ts';
 
 // The ordinary margin reader is deliberately permissive. Its fallback values alone are
 // insufficient evidence for a NEW negative table origin. Validate this lane's sources,
@@ -42,7 +43,25 @@ export function hasSupportedLegacyTableMargins(
   table: OoxmlElement,
   propertyNodes: readonly OoxmlElement[]
 ): boolean {
-  const pending = [table, ...propertyNodes];
+  let tableValid = validTableMargins.get(table);
+  if (tableValid === undefined) {
+    noteTableStructureWalk('margin-boxes');
+    tableValid = marginBoxesValid([table]);
+    validTableMargins.set(table, tableValid);
+  }
+  return tableValid && marginBoxesValid(propertyNodes);
+}
+
+// Nodes are immutable, and one structure read asks for the same table more than once.
+const validTableMargins = new WeakMap<OoxmlElement, boolean>();
+
+/**
+ * Whether every w:tblCellMar (CT_TblCellMar, ECMA-376 Part 1 §17.4.42, and in a row exception
+ * §17.4.41) and w:tcMar (CT_TcMar, §17.4.68) under `roots`, outside paragraphs and nested
+ * tables, is a margin box this lane reads.
+ */
+function marginBoxesValid(roots: readonly OoxmlElement[]): boolean {
+  const pending = [...roots];
   while (pending.length > 0) {
     const node = pending.pop()!;
     for (const item of node.children) {

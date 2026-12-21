@@ -8,6 +8,7 @@ import {
   readTableStructureSteps,
 } from '../semantic-table.ts';
 import { autofitContextOf } from '../table-autofit-widths.ts';
+import { hasFloatingTablesSteps } from '../table-float-discovery.ts';
 import { cachedTableStructure } from '../table-structure-cache.ts';
 import { load } from './table-row-keep-fixtures.ts';
 import type { OoxmlElement } from '../../store/package/ooxml-tree.ts';
@@ -91,6 +92,43 @@ function longTable() {
   const body = part.root.children.find((node) => node.kind === 'body') as OoxmlElement;
   return body.children.find((node) => node.kind === 'table') as OoxmlElement;
 }
+
+test('floating table discovery pauses on a long table and reuses the result', () => {
+  const table = longTable();
+  const blocks = [table];
+  const discover = () =>
+    hasFloatingTablesSteps(blocks, 300, undefined, 'all-markup', undefined, 15);
+  const partial = discover();
+  expect(partial.next().done).toBe(false);
+  expect(partial.next().done).toBe(false);
+  partial.return(false);
+  expect(cachedTableStructure(table, context)).toBeUndefined();
+  expect(drainLayoutSteps(discover())).toBe(false);
+  const structure = cachedTableStructure(table, context)!;
+  expect(structure.rows).toHaveLength(531);
+  expect(discover().next()).toEqual({ done: true, value: false });
+  expect(readTableStructure(table, 300, 0, undefined, 'all-markup', undefined, 15)).toBe(structure);
+});
+
+test('a floating table stops discovery before an unrelated long table', () => {
+  const floating = load(
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="page" w:vertAnchor="page" w:tblpX="40" w:tblpY="100"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="400"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>'
+  );
+  const body = floating.root.children.find((node) => node.kind === 'body') as OoxmlElement;
+  const first = body.children.find((node) => node.kind === 'table') as OoxmlElement;
+  const second = longTable();
+  const discovery = hasFloatingTablesSteps(
+    [first, second],
+    300,
+    undefined,
+    'all-markup',
+    undefined,
+    15
+  );
+  expect(discovery.next()).toEqual({ done: true, value: true });
+  expect(cachedTableStructure(second, context)).toBeUndefined();
+});
 
 test('cancelling table preparation between rows leaves no partial table for the next pass', () => {
   const table = longTable();

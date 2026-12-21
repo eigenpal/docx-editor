@@ -104,6 +104,7 @@ import {
 import {
   PROGRESSIVE_OPEN_FIRST_BLOCKS,
   completeProgressiveOpen,
+  createOpeningFirstPass,
   openingReveals,
   openingInputWait,
   startOpeningSlices,
@@ -259,6 +260,7 @@ import {
   discardRetainedPaintOf,
   paintSemanticLayoutWithAuthorSlots,
 } from '../output/semantic-paint.ts';
+import { paintReviewOverlay } from '../output/semantic-selection-overlay.ts';
 import { createInputMethodLane } from './surface-ime-deletion.ts';
 // By module path: the roster walk is an engine internal, not part of the output barrel's
 // public surface. See the note there.
@@ -340,6 +342,7 @@ import {
   viewportCentreAnchor,
   surfaceExtent,
   surfaceScroller,
+  surfaceTopInScroller,
   visiblePageSet,
   viewportPage,
   type SurfaceExtent,
@@ -752,7 +755,7 @@ export function mountPaginatedSurface(
     revealStoryCaret: () => revealStoryCaret(),
     scroller: () => surfaceScroller(container),
     scale: () => scale,
-    offsetTop: () => container.offsetTop,
+    surfaceTop: (scroller) => surfaceTopInScroller(container, scroller),
     pagesLayer: () => pagesLayer,
     scrollToContentY: (top, height, scrollOptions) => scrollToContentY(top, height, scrollOptions),
   });
@@ -1156,8 +1159,9 @@ export function mountPaginatedSurface(
       ),
   };
 
+  const openingFirst = createOpeningFirstPass(layoutSession);
   /** Release a paused opening before another layout uses its session. */
-  let finishOpeningPass = (_intent?: 'replace'): void => undefined;
+  let finishOpeningPass = openingFirst.finish;
   let stopOpening = (): void => undefined;
   // The pages after the screen finish after the commit; see `surface-deferred-layout.ts`.
   const stablePositions = createStablePositions(session);
@@ -1664,11 +1668,8 @@ export function mountPaginatedSurface(
 
   function layoutOnce(): SemanticLayout {
     const began = now();
-    const layout = layoutDocument(
-      session.packageRevision(),
-      undefined,
-      undefined,
-      openingBlockLimit ?? undefined
+    const layout = openingFirst.layout(openingBlockLimit, (limit) =>
+      layoutDocumentSteps(session.packageRevision(), undefined, undefined, limit)
     );
     lastLayoutMs = now() - began;
     return layout;
@@ -3625,9 +3626,9 @@ export function mountPaginatedSurface(
     flushLayout: () => flushLayout(),
     flushToPaint: () => flushToPaint(),
     repaintCaretAround: (writeSelection) =>
-      caret.updateAround(() => {
+      caret.updateAround((caret) => {
         syncActiveFieldShading(pagesLayer, collapsedCaretPosition());
-        writeSelection();
+        writeSelection(caret);
       }),
     textOf: (paragraphId) => textOf(paragraphId),
     pendingFormatOps: (paragraphId, offset, length, replacing, planned) =>
@@ -4017,7 +4018,7 @@ export function mountPaginatedSurface(
     const rects = commentRects();
     const byKey = bandItems(visibleReviewItems(), rects);
     const bands = reviewBands(rects, activeKeys, byKey, roster.resolved);
-    paintSelectionOverlay(commentLayer, currentLayout, bands, {
+    paintReviewOverlay(commentLayer, currentLayout, bands, {
       scale,
       ...(materializedExtent ? { pageOffsetX: materializedExtent.pageOffsetX } : {}),
     });
@@ -6254,8 +6255,20 @@ export function mountPaginatedSurface(
         limit: () => openingBlockLimit,
         setLimit: (limit) => (openingBlockLimit = limit),
         bodyBlockCount: () => bodyBlockCountOf(layoutSession),
+        openingCaret: () => {
+          // A notes pass records its reserves even when this prefix contains no reference.
+          // Keep the normal cuts for w:footnoteReference (CT_FtnEdnRef, ECMA-376 Part 1
+          // §17.11.14) and w:endnoteReference (CT_FtnEdnRef, §17.11.7).
+          if (layoutSession.notePageBottomReserves !== null || layoutSession.notes !== null) return;
+          if (storyScope().kind === 'body' && !textboxEditing?.active())
+            return collapsedCaretPosition()?.paragraphId;
+        },
         bodyBlock: (index) => bodyBlocksOf(layoutSession)?.[index],
-        publish: (layout) => publishLayout(layout as SemanticLayout),
+        publish: (layout) => {
+          const result = layout as SemanticLayout;
+          if (result.revision === session.packageRevision()) publishLayout(result);
+        },
+        shown: () => ({ pages: currentLayout.pages.length, after: bodySelection.pageAfterView() }),
         inputPending: () => hasPendingBrowserInput(false),
         fontsAhead: runtimeOptions.openingFonts?.ahead,
         fontsWaiting: runtimeOptions.openingFonts?.waiting,
@@ -6277,7 +6290,8 @@ export function mountPaginatedSurface(
           scheduler.flush();
         }),
       },
-      PROGRESSIVE_OPEN_FIRST_BLOCKS
+      PROGRESSIVE_OPEN_FIRST_BLOCKS,
+      openingFirst.take()
     ));
   }
   beginOpening();

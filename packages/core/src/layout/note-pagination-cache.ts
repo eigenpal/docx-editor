@@ -49,16 +49,26 @@ export function separatorLayoutOf(
 }
 
 /**
- * Note story layouts per mark-context identity. One reflow search shares one marks object
- * across all of its rounds, so each note lays out once per search; a new pass mints new
- * marks and the old cache is released with them.
+ * Each search reuses one mark context across its rounds. Final contexts
+ * have separate maps. One can read the search map while its memo is valid.
  */
 const noteStoryCachesByMarks = new WeakMap<NoteMarkContext, NoteStoryLayoutCache>();
 
-export function noteStoryCacheFor(marks: NoteMarkContext): NoteStoryLayoutCache {
+export function noteStoryCacheFor(
+  marks: NoteMarkContext,
+  provisional?: NoteMarkContext
+): NoteStoryLayoutCache {
   let cache = noteStoryCachesByMarks.get(marks);
   if (!cache) {
+    // Only the validated notes memo can supply a reserve from the same
+    // input. Keep final layouts separate. They may use different numbers.
+    const prior = provisional && noteStoryCachesByMarks.get(provisional);
     cache = new Map();
+    // Attachment follows reservation. An empty map has no stories for
+    // this pass. If a later pass fills it, this context still works alone.
+    if (provisional && prior?.size && marks.reservedMarkText === provisional.reservedMarkText) {
+      cache.reserve = { marks: provisional.marks, layouts: prior };
+    }
     noteStoryCachesByMarks.set(marks, cache);
   }
   return cache;
