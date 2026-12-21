@@ -12,6 +12,7 @@ import { hasSupportedLegacyTableMargins } from './legacy-table-margins.ts';
 import { readTableIndentPt } from './table-widths.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { rowAlignment, trailingPlacementInsetPt } from './legacy-row-placement.ts';
+import { noteTableStructureWalk } from './table-structure-walks.ts';
 
 const VERTICAL_SIDES: ReadonlySet<string> = new Set(['top', 'bottom']);
 
@@ -98,30 +99,13 @@ export function hasUnsupportedRowGeometry(
     sharedMarginPt?: number;
   } = {}
 ): boolean {
-  const tableProperties = table.children.find(
-    (child) =>
-      child.kind !== 'textValue' &&
-      child.namespaceUri === WML_NAMESPACE_URI &&
-      child.localName === 'tblPr'
-  );
-  const pending = [...table.children];
-  let visited = 0;
-  while (pending.length > 0) {
-    if (++visited > 100_000) return true;
-    const node = pending.pop()!;
-    if (node.kind === 'textValue' || node.kind === 'paragraph' || node.kind === 'table') continue;
-    // Row properties live outside cells. Do not spend the row scan budget
-    // on w:tcPr (CT_TcPr, ECMA-376 Part 1 §17.4.69) in a large table.
+  const { overBudget, tableProperties, exceptions, skips } = rowGeometryOf(table);
+  if (overBudget) return true;
+  // ECMA-376 Part 1 §17.4.41 w:tblCellMar (CT_TblCellMar) in w:tblPrEx
+  // (§17.4.60, CT_TblPrEx) sets margins for one row. A table with a
+  // shared origin applies those margins inside its grid.
+  for (const node of exceptions) {
     if (
-      node.namespaceUri === WML_NAMESPACE_URI &&
-      (node.localName === 'tcPr' || REVISION_RECORDS.has(node.localName))
-    )
-      continue;
-    // ECMA-376 Part 1 §17.4.41 w:tblCellMar (CT_TblCellMar) in w:tblPrEx
-    // (§17.4.60, CT_TblPrEx) sets margins for one row. A table with a
-    // shared origin applies those margins inside its grid.
-    if (
-      node.localName === 'tblPrEx' &&
       node.children.some(
         (child) =>
           child.kind !== 'textValue' &&
@@ -147,18 +131,74 @@ export function hasUnsupportedRowGeometry(
       )
     )
       return true;
-    if (node.localName === 'gridBefore' || node.localName === 'gridAfter') {
-      const value = node.attributes.find((attr) => attr.localName === 'val');
-      if (
-        node.namespaceUri !== WML_NAMESPACE_URI ||
-        value?.namespaceUri !== WML_NAMESPACE_URI ||
-        (value.value !== '0' && !(allowGridSkips && /^\d{1,4}$/.test(value.value)))
-      )
-        return true;
-    }
-    for (const child of node.children) pending.push(child);
+  }
+  for (const node of skips) {
+    const value = node.attributes.find((attr) => attr.localName === 'val');
+    if (
+      node.namespaceUri !== WML_NAMESPACE_URI ||
+      value?.namespaceUri !== WML_NAMESPACE_URI ||
+      (value.value !== '0' && !(allowGridSkips && /^\d{1,4}$/.test(value.value)))
+    )
+      return true;
   }
   return false;
+}
+
+/** The row exceptions and grid skips of a w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37). */
+interface RowGeometry {
+  /** The walk passed its node budget: the table counts as unsupported. */
+  readonly overBudget: boolean;
+  readonly tableProperties: OoxmlNode | undefined;
+  /** Every w:tblPrEx (CT_TblPrEx, §17.4.60) outside cells, paragraphs and nested tables. */
+  readonly exceptions: readonly OoxmlElement[];
+  /** Every w:gridBefore (§17.4.15) and w:gridAfter (§17.4.14), both CT_DecimalNumber. */
+  readonly skips: readonly OoxmlElement[];
+}
+
+// Several option sets share a read of one immutable table. An edit replaces
+// the table node, so a change in any row starts a fresh read.
+const rowGeometries = new WeakMap<OoxmlElement, RowGeometry>();
+
+/**
+ * One walk over the row properties of `table`. Each option set of
+ * {@link hasUnsupportedRowGeometry} then checks only the nodes this walk keeps.
+ */
+function rowGeometryOf(table: OoxmlElement): RowGeometry {
+  const known = rowGeometries.get(table);
+  if (known) return known;
+  noteTableStructureWalk('row-geometry');
+  const tableProperties = table.children.find(
+    (child) =>
+      child.kind !== 'textValue' &&
+      child.namespaceUri === WML_NAMESPACE_URI &&
+      child.localName === 'tblPr'
+  );
+  const exceptions: OoxmlElement[] = [];
+  const skips: OoxmlElement[] = [];
+  let overBudget = false;
+  const pending = [...table.children];
+  let visited = 0;
+  while (pending.length > 0) {
+    if (++visited > 100_000) {
+      overBudget = true;
+      break;
+    }
+    const node = pending.pop()!;
+    if (node.kind === 'textValue' || node.kind === 'paragraph' || node.kind === 'table') continue;
+    // Row properties live outside cells. Do not spend the row scan budget
+    // on w:tcPr (CT_TcPr, ECMA-376 Part 1 §17.4.69) in a large table.
+    if (
+      node.namespaceUri === WML_NAMESPACE_URI &&
+      (node.localName === 'tcPr' || REVISION_RECORDS.has(node.localName))
+    )
+      continue;
+    if (node.localName === 'tblPrEx') exceptions.push(node);
+    if (node.localName === 'gridBefore' || node.localName === 'gridAfter') skips.push(node);
+    for (const child of node.children) pending.push(child);
+  }
+  const geometry = { overBudget, tableProperties, exceptions, skips };
+  rowGeometries.set(table, geometry);
+  return geometry;
 }
 
 /**

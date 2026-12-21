@@ -10,10 +10,13 @@ import {
   findNode,
   nodeIndexTestRecorder,
 } from '../../packages/core/src/store/package/ooxml-edit.ts';
+import { checkCaretReads } from './action-caret.ts';
 import { reads } from './read-registry.ts';
+import { checkSelectionFields } from './action-selection-fields.ts';
 import { observeStoryOrder } from './action-story-order.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { fixture as freshPart } from './read-scenarios.ts';
+import { checkPictureRange } from './action-picture-range.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
 // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
@@ -22,6 +25,10 @@ function fixture(size: number) {
   const plain = `<w:p>${text}</w:p>`;
   const marked = `<w:p><w:bookmarkStart w:id="1" w:name="Mark"/>${text}<w:bookmarkEnd w:id="1"/></w:p>`;
   return docx(plain + marked + plain.repeat(size - 2));
+}
+
+for (const words of [51, 2000]) {
+  test('native caret read limits after pasting ' + words + ' words', () => checkCaretReads(words));
 }
 
 const slots = CHROME_GROUPS.flatMap((group) =>
@@ -194,8 +201,7 @@ for (const size of [8, 1024]) {
         () => count('warmOrderReads'),
         () => {
           expect(measure(() => order.slice()).warmOrderReads).toBe(size);
-          // The field reader inspects the three selected paragraphs.
-          action('reverse range', { ...summary, warmOrderReads: 3 }, () => move(2, 0));
+          action('reverse range', { ...summary, warmOrderReads: 0 }, () => move(2, 0));
           action('selection inside bookmark', summary, () => move(1));
           const offSecond = subscribe();
           action('selection with two subscribers', { lists: 2, storyParts: 2 }, () => move(3));
@@ -242,4 +248,16 @@ for (const size of [8, 1024]) {
       container.remove();
     }
   });
+}
+
+for (const size of [40, 1024]) {
+  test('picture replacement read limits with ' + size + ' paragraphs', () =>
+    checkPictureRange(size)
+  );
+}
+
+for (const size of [8, 1024]) {
+  test('field selection read limits with ' + size + ' paragraphs', () =>
+    checkSelectionFields(size)
+  );
 }

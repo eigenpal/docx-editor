@@ -10,6 +10,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
+import { createSurfaceNavigation } from '../surface-navigation.ts';
 import { caretAt } from '../../layout/semantic-interaction.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../../layout/semantic-layout.ts';
 import type { SemanticLayout } from '../../layout/semantic-records.ts';
@@ -168,6 +169,50 @@ describe('a repeating w:tblHeader row is written to the copy on the named page',
     ).toBe(true);
     expect(pageOf(selection.anchorNode, root)).toBe(String(preferredPageIndex));
     root.remove();
+  });
+
+  // w:tblHeader (CT_OnOff, ECMA-376 Part 1 §17.4.49) gives the same
+  // paragraph a position on each sheet. Use the copy the reader can see.
+  test('a read-only jump uses the visible copy below a positioned review stack', () => {
+    const { root, layout } = paintRepeatingHeader();
+    const paragraphId = headerParagraphId(root);
+    const layers = document.createElement('div');
+    layers.className = 'docx-editor__scroll-container';
+    const mount = document.createElement('div');
+    layers.append(mount);
+    mount.append(root);
+    document.body.append(layers);
+    Object.defineProperties(root, { offsetParent: { value: mount }, offsetTop: { value: 10 } });
+    Object.defineProperties(mount, {
+      offsetParent: { value: layers },
+      offsetTop: { value: 987 },
+      clientTop: { value: 3 },
+    });
+    const navigation = createSurfaceNavigation({
+      pagesLayer: root,
+      container: root,
+      scale: () => 1,
+      layout: () => layout,
+      bookmarks: () => new Map(),
+      linkById: () => null,
+      enterStoryFor: () => false,
+      setSelection: () => {
+        throw new Error('A read-only jump must leave the selection alone');
+      },
+      isCollapsedSelection: () => true,
+    });
+    try {
+      const second = layout.pages[1]!;
+      const position = { paragraphId, offset: 1 };
+      const caret = caretAt(layout, position, { preferredPageIndex: 1 })!;
+      expect(caret.pageIndex).toBe(1);
+      layers.scrollTop = 1000 + second.box.y + 12;
+      expect(navigation.goToPosition(position, { orShow: true })).toBe('shown');
+      expect(layers.scrollTop).toBeCloseTo(1000 + second.contentBox.y + caret.y - 24, 3);
+    } finally {
+      navigation.destroy();
+      layers.remove();
+    }
   });
 
   test('caretAt without a page hint names the authored sheet', () => {

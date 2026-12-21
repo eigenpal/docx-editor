@@ -918,6 +918,7 @@ export function openSession<Extension extends object>(
       },
 
       findText: createSessionTextSearch({
+        subscribe: (listener) => packageStore.subscribe(listener),
         revision: () => packageStore.packageRevision,
         bodyPart: () => bodyStore().part,
         currentPackage,
