@@ -22,9 +22,9 @@ type Identify = (stack: string | undefined) => string;
 // adapter, or a caller outside the adapter subscribed directly.
 export const UNATTRIBUTED = 'unattributed';
 
-// The first adapter frame, in source or in the adapter's tests. JavaScriptCore
-// drops the frame of a hook that ends in `return useEditorState(...)`, so the
-// site of such a hook is the line that calls it.
+// Find the first adapter frame in the source or its tests. A tail call to
+// useEditorState can omit the hook's frame. In that case, use the line
+// that calls the hook.
 export function selectorSite(adapter: Adapter, stack: string | undefined) {
   const frames = stack?.match(/packages\/(?:react|vue)\/(?:src|test)\/[\w./-]+\.tsx?:\d+/g);
   return frames?.find((frame) => frame.startsWith('packages/' + adapter + '/')) ?? UNATTRIBUTED;
