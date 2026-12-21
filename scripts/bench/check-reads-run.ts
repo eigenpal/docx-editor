@@ -1,15 +1,15 @@
-// Run each check file or batch in one Bun process. Use the first file of each batch as
-// its key. Its members share one result and all their inputs.
+// Run each check file or batch in one process. The first file identifies the batch.
+// All files in the batch share one result and the same inputs.
 //
 // A result is current only when every input still has the content that the process saw.
 // The runner records the inputs before it starts a process and compares them again when the
 // process exits. A changed input makes the result stale, and the file runs again. An edit
 // during a run stops that run. Watch events only start reruns sooner.
 //
-// Each process keeps its own streams: Bun writes test results and failures to stderr, so a
-// caller that pipes stdout still sees every failure. Bun writes a failure when the test
-// fails, so the first process that fails streams its stderr at once. The others wait for
-// their exit, so the output of two processes never mixes.
+// Each process writes test results and failures to stderr. A caller that redirects
+// stdout still sees every failure. The first process to report a failure streams
+// stderr immediately. Other processes wait until they exit to print their output.
+// This keeps the output from different processes separate.
 import { readFileSync, statSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { isAbsolute, posix, resolve } from 'node:path';
@@ -33,11 +33,11 @@ export type Stream = 'stdout' | 'stderr';
 /** `stderr` receives each chunk of the process's stderr as it arrives. */
 export type Launch = (file: string, stderr: (chunk: string) => void) => ChildRun;
 
-/** Bun's mark for a failed test, or for an error outside a test. */
+/** These prefixes mark failed tests and errors outside tests. */
 const FAILED = /^(\(fail\) |✗ |# Unhandled error)/m;
 
-/** Bun prints one header per file in a batch. Keep the whole batch as context for a
- * process error with no test name. Only the exit code and the preload decide success. */
+/** Each file has a header. Report the batch if no header identifies the failure.
+ * Only the exit code and the preload determine success. */
 export function failedBatch(files: string[], output: string): string {
   const failed = new Set<string>();
   let active: string | undefined;
@@ -414,7 +414,7 @@ export class CheckRunner {
     );
   }
 
-  /** Show a failure as soon as Bun writes it, while the rest of the file still runs. */
+  /** Show the first failure while the other tests in the file still run. */
   private stream(file: string, run: Running, chunk: string) {
     if (run.stopped) return;
     run.stderr += chunk;
@@ -443,7 +443,7 @@ export class CheckRunner {
     const extra = new Set(this.loaded.get(file));
     const loaded = new Set<string>();
     for (const path of exit.loaded) {
-      // Bun lists built-in modules by name. Only absolute repository paths are inputs.
+      // The runtime lists built-in modules by name. Track only absolute repository paths.
       if (!isAbsolute(path)) continue;
       const name = repoPath(this.options.root, path);
       if (name.startsWith('..') || name.split('/').includes('node_modules')) continue;
@@ -485,8 +485,8 @@ export class CheckRunner {
     this.completed += this.members(file).length;
     const output = exit.stdout + exit.stderr;
     const result = { file, code: exit.code, output, ms, ...counts(exit.stderr || exit.stdout) };
-    // Bun applies the last -t to the whole test set. Accept a file with
-    // no matches only when another file matches that user filter.
+    // The last -t filter applies to all files. Accept a file with no matches
+    // only when another file matches that filter.
     const unmatched =
       this.options.narrowed &&
       exit.code === 1 &&
