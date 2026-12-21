@@ -127,3 +127,27 @@ test('the paint check rejects a stale suffix and a hidden caret', async ({ page 
     await paint.dispose();
   }
 });
+
+test('the caret must touch the correct glyph and line after a split', async ({ page }) => {
+  await page.setContent(`<div class="docx-editor__scroll-container" style="height:500px">
+    <span data-paragraph-id="p" data-start="0">abc</span><i
+      data-docx-caret style="display:inline-block;width:2px;height:12px"></i>
+  </div>`);
+  const paint = await page.evaluateHandle(paintProbe);
+  try {
+    expect(
+      await paint.evaluate((probe) => {
+        const cursor = document.querySelector<HTMLElement>('[data-docx-caret]')!;
+        const text = document.querySelector('span')!;
+        const results = [probe.at('p', 3, 'c'), probe.at('p', 2, 'b'), probe.at('p', 0, 'a')];
+        cursor.style.transform = 'translateY(400px)';
+        results.push(!!probe.caret(), probe.at('p', 3, 'c'));
+        cursor.style.transform = 'translateX(-' + text.getBoundingClientRect().width + 'px)';
+        results.push(probe.at('p', 0, 'a'), probe.at('p', 0, 'z'));
+        return results;
+      })
+    ).toEqual([true, false, false, true, false, true, false]);
+  } finally {
+    await paint.dispose();
+  }
+});

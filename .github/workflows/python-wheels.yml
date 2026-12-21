@@ -18,6 +18,7 @@ on:
       - 'scripts/build-*.mjs'
       - 'scripts/tsup-*.mjs'
       - 'package.json'
+      - '.bun-version'
       - 'bun.lock'
       - '.github/workflows/python-wheels.yml'
   workflow_dispatch:
@@ -54,16 +55,16 @@ jobs:
             tag: windows-x64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
           # Downloading the binary takes seconds; caching it only fills the cache.
           no-cache: true
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: bun install --frozen-lockfile
       - name: Build the packages the runtime bundles
         # Only the converter's own dependency chain.
@@ -92,7 +93,7 @@ jobs:
       - name: Build wheel
         working-directory: python/docx-to-markdown
         run: uv build --wheel
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheel-${{ matrix.tag }}
           path: python/docx-to-markdown/dist/*.whl
@@ -111,7 +112,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: wheel-*
           path: dist
@@ -133,7 +134,7 @@ jobs:
           done
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "missing=${missing# }" >> "$GITHUB_OUTPUT"
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           skip-existing: true
       - name: Notify Slack

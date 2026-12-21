@@ -3,7 +3,7 @@
 // A hand-authored DOCX carrying one paragraph per ST_Underline variant plus a coloured
 // underline, so the browser checkpoint can show that an authored `w:u` projects with its
 // own variant instead of a flat single underline. Regenerate with:
-//   node scripts/make-underline-fixture.mjs
+//   bun scripts/make-underline-fixture.mjs
 
 import { writeFileSync } from 'node:fs';
 import { zipSync, strToU8 } from 'fflate';

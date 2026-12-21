@@ -68,6 +68,7 @@ export async function pair(page: Page, scenario: Pair) {
           const box = paint.caret();
           if (!box || !paint.text(paragraphId, final ? expected : prefix + right.charAt(0), final))
             return false;
+          if (!paint.at(paragraphId, caret, expected.charAt(Math.max(0, caret - 1)))) return false;
           if (split && !paint.text(id, left, true)) return false;
           if (!index) firstCaret = box.left;
           else if (firstCaret === undefined || box.left <= firstCaret) return false;

@@ -39,6 +39,7 @@
 
 import {
   caretAt,
+  type CaretGeometry,
   type SemanticLayout,
   type SemanticSelection,
   type TextMeasurer,
@@ -57,6 +58,7 @@ import type { HighlightRect } from '../contracts/editor-highlights.ts';
 
 /** Where the insertion point paints: its host and its offset there, in CSS pixels. */
 interface CaretPlacement {
+  readonly geometry: CaretGeometry;
   readonly host: HTMLElement;
   readonly left: number;
   readonly top: number;
@@ -114,7 +116,7 @@ export interface SurfaceCaret {
    * write, so that decision waits for it, and it is made even when `write` throws. `write`
    * runs once, after the repaint; a repaint that throws leaves it unrun.
    */
-  updateAround(write: () => void): void;
+  updateAround(write: (caret?: CaretGeometry) => void): void;
   /** The insertion point at the selection head in client pixels, or null when unplaced. */
   clientRect(): HighlightRect | null;
   destroy(): void;
@@ -365,6 +367,7 @@ export function createSurfaceCaret(
     const hostKind = host === scopedHost ? (scopedHostKind ?? 'scoped') : 'body';
     return {
       host,
+      geometry,
       left: (geometry.x - (scopedOrigin?.x ?? 0)) * currentScale,
       top: (geometry.y - (scopedOrigin?.y ?? 0)) * currentScale,
       height: geometry.height * currentScale,
@@ -377,16 +380,16 @@ export function createSurfaceCaret(
     repaint(false);
   }
 
-  function updateAround(write: () => void): void {
-    repaint(true);
+  function updateAround(write: (caret?: CaretGeometry) => void): void {
+    const caret = repaint(true);
     try {
-      write();
+      write(caret);
     } finally {
       settle();
     }
   }
 
-  function repaint(selectionWriteFollows: boolean): void {
+  function repaint(selectionWriteFollows: boolean): CaretGeometry | undefined {
     const input = read();
     if (composing || !hasFocus() || input.suppress) {
       hide();
@@ -433,6 +436,7 @@ export function createSurfaceCaret(
       placed = at.key;
       markMoving();
     }
+    if (!scopedHost && !input.scopedHostKind) return at.geometry;
   }
 
   /**

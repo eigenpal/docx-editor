@@ -6,9 +6,10 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import type { DocxEditorInstance } from '../docx-editor.ts';
+import { fieldEditorFixture } from './field-editor-fixture.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -74,16 +75,7 @@ const field = (instr: string, result: string, dirty = false) =>
   '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
 const p = (inner: string) => `<w:p>${inner}</w:p>`;
 
-const mounted: HTMLElement[] = [];
-function mount(bytes: Uint8Array): DocxEditorInstance {
-  const container = document.createElement('div');
-  document.body.appendChild(container);
-  mounted.push(container);
-  return createDocxEditor({ container, document: bytes });
-}
-afterEach(() => {
-  for (const container of mounted.splice(0)) container.remove();
-});
+const { mount, containerOf } = fieldEditorFixture();
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 
 async function xmlOf(editor: DocxEditorInstance): Promise<string> {
@@ -115,7 +107,6 @@ describe('updateFields', () => {
     );
     editor.exec({ type: 'undo' });
     expect(await xmlOf(editor)).toContain('Old title');
-    editor.destroy();
   });
 
   test('refuses with notFound away from a field', () => {
@@ -123,7 +114,6 @@ describe('updateFields', () => {
     caretIn(editor, 0, 0);
     expect(editor.snapshot().fieldUpdate?.atSelection).toBe(false);
     expect(editor.can({ type: 'updateFields' })).toMatchObject({ ok: false, code: 'notFound' });
-    editor.destroy();
   });
 
   test('updates every field of the document with scope document', async () => {
@@ -143,7 +133,6 @@ describe('updateFields', () => {
     const undone = await xmlOf(editor);
     expect(undone).toContain('Old title');
     expect(undone).toContain('Stale');
-    editor.destroy();
   });
 
   test('refuses a stale REF with a number switch that the engine cannot prove', async () => {
@@ -158,7 +147,6 @@ describe('updateFields', () => {
     expect(editor.can({ type: 'updateFields' })).toMatchObject(refusal);
     expect(editor.exec({ type: 'updateFields' })).toMatchObject(refusal);
     expect(await xmlOf(editor)).toContain('7(b)');
-    editor.destroy();
   });
 
   test('updates a stale PAGEREF to the page that the layout gives', async () => {
@@ -181,7 +169,6 @@ describe('updateFields', () => {
     expect(await xmlOf(editor)).toContain(
       '<w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>'
     );
-    editor.destroy();
   });
 
   // A field shows its stored text when that text changed since the latch was set, unless the
@@ -193,7 +180,7 @@ describe('updateFields', () => {
           `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>${bookmarked('Target', 'Target')}</w:p>`
       )
     );
-    const container = mounted[mounted.length - 1]!;
+    const container = containerOf(editor);
     const painted = (): string => {
       editor.surface!.layout();
       return /Page (\d+)/.exec(container.querySelector('.docx-pages')!.textContent ?? '')![1]!;
@@ -217,7 +204,6 @@ describe('updateFields', () => {
     editor.exec({ type: 'undo' });
     expect(painted()).toBe('99');
     await saved('99');
-    editor.destroy();
   });
 
   // A REF update and a PAGEREF update are two undo steps. Each undo paints the result it restores.
@@ -229,7 +215,7 @@ describe('updateFields', () => {
           `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>${bookmarked('Target', 'Harbor')}</w:p>`
       )
     );
-    const container = mounted[mounted.length - 1]!;
+    const container = containerOf(editor);
     const painted = (): string => {
       editor.surface!.layout();
       const text = container.querySelector('.docx-pages')!.textContent ?? '';
@@ -253,7 +239,6 @@ describe('updateFields', () => {
     expect(await xmlOf(editor)).toContain(
       '<w:t>2</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>'
     );
-    editor.destroy();
   });
 
   // A field whose stored result matched its page follows the target. An undo of its update puts
@@ -267,7 +252,7 @@ describe('updateFields', () => {
           p(bookmarked('Target', 'Target'))
       )
     );
-    const container = mounted[mounted.length - 1]!;
+    const container = containerOf(editor);
     const painted = (): string[] => {
       editor.surface!.layout();
       const text = container.querySelector('.docx-pages')!.textContent ?? '';
@@ -294,7 +279,6 @@ describe('updateFields', () => {
     caretIn(editor, 0, 2);
     expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
     expect(painted()).toEqual(['2', '2']);
-    editor.destroy();
   });
 
   test('two PAGEREF updates in a row keep the field live on the next page move', async () => {
@@ -305,7 +289,7 @@ describe('updateFields', () => {
           `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>${bookmarked('Target', 'Target')}</w:p>`
       )
     );
-    const container = mounted[mounted.length - 1]!;
+    const container = containerOf(editor);
     const painted = (): string => {
       editor.surface!.layout();
       return /Page (\d+)/.exec(container.querySelector('.docx-pages')!.textContent ?? '')![1]!;
@@ -331,7 +315,6 @@ describe('updateFields', () => {
     expect(await xmlOf(editor)).toContain(
       '<w:t>4</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>'
     );
-    editor.destroy();
   });
 
   test('refuses a field with w:fldLock and keeps its result', async () => {
@@ -344,7 +327,6 @@ describe('updateFields', () => {
     expect(editor.can({ type: 'updateFields' })).toMatchObject({ ok: false, code: 'locked' });
     expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({ ok: false });
     expect(await xmlOf(editor)).toContain('Old title');
-    editor.destroy();
   });
 
   test('leaves the PAGEREF rows of a table of contents to the table of contents refresh', async () => {
@@ -364,18 +346,19 @@ describe('updateFields', () => {
     caretIn(editor, 0, 0);
     editor.exec({ type: 'updateFields', scope: 'document' });
     expect(await xmlOf(editor)).toContain('<w:t>9</w:t>');
-    editor.destroy();
   });
 
   test('F9 updates the field at the caret', async () => {
+    const other = mount(docx(STALE_REF));
+    caretIn(other, 1, 5);
     const editor = mount(docx(STALE_REF));
     caretIn(editor, 1, 5);
-    const pages = document.querySelector<HTMLElement>('.docx-pages')!;
+    const pages = containerOf(editor).querySelector<HTMLElement>('.docx-pages')!;
     pages.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'F9', bubbles: true, cancelable: true })
     );
+    expect(await xmlOf(other)).toContain('Old title');
     expect(await xmlOf(editor)).not.toContain('Old title');
-    editor.destroy();
   });
 
   test('a document update also writes the stale REF fields of the notes', async () => {
@@ -394,7 +377,6 @@ describe('updateFields', () => {
     editor.exec({ type: 'undo' });
     const undone = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/footnotes.xml']!);
     expect(undone).toContain('Old title');
-    editor.destroy();
   });
 
   test('the body write lands and the note write is refused: success, with the reason', async () => {
@@ -428,7 +410,6 @@ describe('updateFields', () => {
     // The part that landed is one undo step.
     expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
     expect(strFromU8((await files())['word/document.xml']!)).toContain('Old title');
-    editor.destroy();
   });
 
   test('refuses a REF whose bookmark ends in a later paragraph', async () => {
@@ -447,7 +428,6 @@ describe('updateFields', () => {
     expect(editor.can({ type: 'updateFields' })).toMatchObject(refusal);
     expect(editor.exec({ type: 'updateFields' })).toMatchObject(refusal);
     expect(await xmlOf(editor)).toContain('Old title');
-    editor.destroy();
   });
 
   test('refuses a field in a locked content control in can and exec alike', async () => {
@@ -464,7 +444,6 @@ describe('updateFields', () => {
     expect(editor.can({ type: 'updateFields' })).toMatchObject(refusal);
     expect(editor.exec({ type: 'updateFields' })).toMatchObject(refusal);
     expect(await xmlOf(editor)).toContain('Old title');
-    editor.destroy();
   });
 
   test('a missing bookmark has its own update message and keeps the saved result', async () => {
@@ -485,7 +464,6 @@ describe('updateFields', () => {
       expect(editor.exec({ type: 'updateFields' })).toMatchObject(reason);
       expect(await xmlOf(editor)).toContain('Stored value');
       expect(editor.snapshot().canUndo).toBe(false);
-      editor.destroy();
     }
   });
 
@@ -499,7 +477,6 @@ describe('updateFields', () => {
     caretIn(editor, 1, 5);
     expect(editor.snapshot().fieldUpdate?.atSelection).toBe(true);
     expect(editor.can({ type: 'updateFields' })).toMatchObject({ ok: false, code: 'unsupported' });
-    editor.destroy();
   });
 
   test('refuses while suggesting', () => {
@@ -507,7 +484,6 @@ describe('updateFields', () => {
     editor.surface!.setEditingMode('suggest');
     caretIn(editor, 1, 5);
     expect(editor.can({ type: 'updateFields' })).toMatchObject({ ok: false, code: 'unsupported' });
-    editor.destroy();
   });
 
   test('rejects an unknown scope', () => {
@@ -515,7 +491,6 @@ describe('updateFields', () => {
     expect(
       editor.can({ type: 'updateFields', scope: 'all' as unknown as 'document' })
     ).toMatchObject({ ok: false, code: 'invalidArgs' });
-    editor.destroy();
   });
 });
 
@@ -527,7 +502,6 @@ describe('update requested on open', () => {
     editor.exec({ type: 'updateFields', scope: 'document' });
     expect(editor.snapshot().fieldUpdate?.requested).toBe(false);
     expect(await xmlOf(editor)).toContain('New title</w:t></w:r><w:r><w:fldChar');
-    editor.destroy();
   });
 
   test('only undo of the document update restores the notice and redo closes it', () => {
@@ -547,7 +521,6 @@ describe('update requested on open', () => {
     expect(requested()).toBe(true);
     expect(editor.exec({ type: 'redo' }).ok).toBe(true);
     expect(requested()).toBe(false);
-    editor.destroy();
   });
 
   test('w:dirty on a REF field reports the request', () => {
@@ -558,7 +531,6 @@ describe('update requested on open', () => {
       )
     );
     expect(editor.snapshot().fieldUpdate?.requested).toBe(true);
-    editor.destroy();
   });
 
   test('a document update that writes nothing keeps the request', () => {
@@ -571,7 +543,6 @@ describe('update requested on open', () => {
     );
     expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({ ok: false });
     expect(editor.snapshot().fieldUpdate?.requested).toBe(true);
-    editor.destroy();
   });
 
   test('w:dirty on a REF field in a footnote reports the request', () => {
@@ -583,13 +554,11 @@ describe('update requested on open', () => {
       )
     );
     expect(editor.snapshot().fieldUpdate?.requested).toBe(true);
-    editor.destroy();
   });
 
   test('a document without the request reports none', () => {
     const editor = mount(docx(STALE_REF));
     expect(editor.snapshot().fieldUpdate?.requested).toBe(false);
-    editor.destroy();
   });
 });
 
@@ -632,8 +601,6 @@ describe('cross-reference result formats', () => {
     expect(editor.exec({ type: 'redo' }).ok).toBe(true);
     const reopened = mount(new Uint8Array(await editor.save()));
     expect(await xmlOf(reopened)).not.toContain('>old<');
-    reopened.destroy();
-    editor.destroy();
   });
 
   test('each page reference follows the target with its own format through a page move', async () => {
@@ -658,7 +625,7 @@ describe('cross-reference result formats', () => {
           '</w:p>'
       )
     );
-    const container = mounted.at(-1)!;
+    const container = containerOf(editor);
     caretIn(editor, 0, 6);
     expect(editor.can({ type: 'updateFields' }).ok).toBe(true);
     expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
@@ -677,8 +644,6 @@ describe('cross-reference result formats', () => {
     await check(2);
     const reopened = mount(new Uint8Array(await editor.save()));
     expect(await xmlOf(reopened)).toContain('<w:t>003</w:t>');
-    reopened.destroy();
-    editor.destroy();
   });
 
   test('unsupported or conflicting switches cannot overwrite an authored result', async () => {
@@ -696,7 +661,6 @@ describe('cross-reference result formats', () => {
     );
     expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(false);
     expect((await xmlOf(editor)).match(/>keep</g)).toHaveLength(codes.length);
-    editor.destroy();
   });
 });
 
@@ -722,7 +686,6 @@ describe('caption updates', () => {
     const xml = await xmlOf(editor);
     for (const text of ['page label', 'table label', '32769'])
       expect(xml).toContain('>' + text + '<');
-    editor.destroy();
   });
 
   test('F9 reads preceding captions without rewriting them, then one command refreshes both series', async () => {
@@ -755,8 +718,6 @@ describe('caption updates', () => {
     expect(await xmlOf(editor)).toBe(selected);
     expect(editor.exec({ type: 'redo' }).ok).toBe(true);
     expect(await xmlOf(editor)).toBe(xml);
-    reopened.destroy();
-    editor.destroy();
   });
 
   test('a missing predecessor or unknown reset keeps the result until the next known reset', async () => {
@@ -781,7 +742,6 @@ describe('caption updates', () => {
     const xml = await xmlOf(editor);
     for (const result of ['never', 'heading', 'uncertain', '8', 'locked', '10'])
       expect(xml).toContain('>' + result + '<');
-    editor.destroy();
   });
 
   test('a note does not advance a body sequence and a save alone never updates it', async () => {
@@ -796,7 +756,6 @@ describe('caption updates', () => {
     const files = unzipSync(new Uint8Array(await editor.save()));
     expect(strFromU8(files['word/document.xml']!)).toContain('>2<');
     expect(strFromU8(files['word/footnotes.xml']!)).toContain('>note<');
-    editor.destroy();
   });
 });
 
@@ -825,8 +784,8 @@ describe('locked field results', () => {
         )
     );
     const editor = mount(bytes);
-    const check = () => {
-      const shown = mounted.at(-1)!.querySelector('.docx-pages')!.textContent!;
+    const check = (view: DocxEditorInstance) => {
+      const shown = containerOf(view).querySelector('.docx-pages')!.textContent!;
       for (const result of [
         'saved page',
         'saved total',
@@ -839,11 +798,9 @@ describe('locked field results', () => {
         expect(shown).toContain(result);
       expect(shown).not.toContain('wrong');
     };
-    check();
+    check(editor);
     const reopened = mount(new Uint8Array(await editor.save()));
-    check();
-    reopened.destroy();
-    editor.destroy();
+    check(reopened);
   });
 
   test('nested page numbers respect a lock on the outer result or an inner field', () => {
@@ -868,7 +825,7 @@ describe('locked field results', () => {
           )
       )
     );
-    const shown = mounted.at(-1)!.querySelector('.docx-pages')!.textContent!;
+    const shown = containerOf(editor).querySelector('.docx-pages')!.textContent!;
     for (const result of [
       'outerComplex',
       'outerSimple',
@@ -878,7 +835,6 @@ describe('locked field results', () => {
     ])
       expect(shown).toContain(result);
     expect(shown).not.toContain('9');
-    editor.destroy();
   });
 
   test('a locked reference alone never requests an update or loses its refusal reason', () => {
@@ -891,7 +847,6 @@ describe('locked field results', () => {
         ok: false,
         code: 'locked',
       });
-      editor.destroy();
     }
   });
 });
@@ -927,8 +882,6 @@ describe('position labels', () => {
     expect(editor.exec({ type: 'redo' }).ok).toBe(true);
     const reopened = mount(new Uint8Array(await editor.save()));
     expect(await xmlOf(reopened)).toContain('>on page 1<');
-    reopened.destroy();
-    editor.destroy();
   });
 
   test('a second update reads the new location and the section number format', async () => {
@@ -948,7 +901,6 @@ describe('position labels', () => {
     editor.surface!.insertPageBreak();
     expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
     expect(await xmlOf(editor)).toContain('>on page VIII<');
-    editor.destroy();
   });
 
   test('labels in one paragraph respect bookmark edges and preserve ambiguous results and unknown languages', async () => {
@@ -981,6 +933,5 @@ describe('position labels', () => {
       expect(xml).toContain('>' + text + '<');
     caretIn(editor, 2, 1);
     expect(editor.can({ type: 'updateFields' })).toMatchObject({ ok: false, code: 'unsupported' });
-    editor.destroy();
   });
 });

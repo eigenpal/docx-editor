@@ -7,6 +7,7 @@
 import { lineSegments } from './line-segments.ts';
 import {
   carryPageParagraphNames,
+  hasSingleOwner,
   pageNamedParagraphs,
   paragraphFragmentsOnPage,
 } from './story-fragments.ts';
@@ -191,6 +192,7 @@ function pageLinesFor(page: PageRecord, paragraphId: string): readonly PlacedLin
   if (requested && requested.size >= LAZY_PARAGRAPH_READS) return pageLines(page).get(paragraphId);
   let found: PlacedLine[] | undefined;
   for (const fragment of paragraphFragmentsOnPage(page)) {
+    if (fragment.paragraphId !== paragraphId && hasSingleOwner(fragment)) continue;
     for (const line of fragment.lines) {
       // Merged paragraphs can draw a member whose id differs from the fragment and line.
       // Inspect ownership without building segment arrays for unrelated ordinary lines.
