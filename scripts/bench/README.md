@@ -90,6 +90,8 @@ The [adapter selector check](./action-selector-case.ts) mounts two control compo
 - Only a check that passes every action records caller evidence for `bench:actions --consumers`.
 - To cover other controls, add a limits table and a case module. Reuse `watchSelectors`. The [fault tests](./action-selectors.test.ts) check the recorder itself.
 
+The [drawing check](./action-drawing-selectors.ts) moves the caret from text to a chart, a picture, and a shape. It checks each control and the picture dialog as the selection changes. It counts calls per hook, chart reads, and command checks in both adapters. A hook that repeats a read stays unverified. Removing the controls must stop the reads.
+
 ### Check duplicate reads and scans
 
 The [list and table checks](./action-list-table-case.ts) use the context menus and dialogs in both adapters. They count each selector and query by its source line. Only the visibility selectors run while all menus and dialogs are closed. The checks track calls and hook instances separately. This identifies repeated reads in one mounted component. Run them with `bun test ./packages/react/test/action-list-table.test.tsx ./packages/vue/test/action-list-table.test.ts`.

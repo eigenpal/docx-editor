@@ -350,6 +350,24 @@
         "packages/core/src/editor/object-chrome-slots.ts:query:chartData",
         "packages/core/src/editor/object-chrome-slots.ts:query:chartFormat"
       ]
+    },
+    "drawingSelectors": {
+      "runner": "reads",
+      "fixture": "Both adapters use one plain paragraph followed by an inline chart, picture, and shape in separate paragraphs.",
+      "expected": "Move the caret to each drawing. Check the chart type, shape fill, picture button, and the dialog width as it follows the caret. Remove the controls and repeat.",
+      "limits": "Check each hook and its reads on each move. Record coverage only for hooks that run once. Check for zero reads after removal.",
+      "routes": ["command:setSelection", "read:getSelectionRange"],
+      "checks": ["drawing-selectors-react", "drawing-selectors-vue"],
+      "callers": [
+        "packages/react/src/editor/charts/useSelectedChart.ts:selector:useEditorState",
+        "packages/react/src/editor/images/ImageProperties.tsx:selector:useEditorState",
+        "packages/react/src/editor/objects/object-controls.tsx:selector:useEditorState",
+        "packages/react/src/editor/shapes/useSelectedShape.ts:selector:useEditorState",
+        "packages/vue/src/editor/charts/useSelectedChart.ts:selector:useEditorState",
+        "packages/vue/src/editor/images/ImageProperties.tsx:selector:useEditorState",
+        "packages/vue/src/editor/objects/object-controls.tsx:selector:useEditorState",
+        "packages/vue/src/editor/shapes/useSelectedShape.ts:selector:useEditorState"
+      ]
     }
   },
   "exclusions": {},
