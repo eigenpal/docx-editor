@@ -1,3 +1,5 @@
+import { answersComment } from '../package/comment-lifecycle-thread.ts';
+
 // Break reply cycles in a comment parent map, in linear time for every link shape.
 //
 // A w:comment (CT_Comment, ECMA-376 Part 1, 17.13.4.2) has no parent pointer. Thread links come
@@ -85,4 +87,84 @@ export function breakParentCycles(parentOf: Map<string, string>): void {
     }
   }
   for (const id of removed) parentOf.delete(id);
+}
+
+/**
+ * Add each inferred link of `inferred` to `parentOf`, in key order, unless the parent already
+ * answers the child through the links in `parentOf`, earlier inferred links included. The
+ * result is the same as an ancestor walk (`answersComment`) for each inferred link.
+ *
+ * The same w:commentRangeStart and w:commentRangeEnd positions (CT_MarkupRange,
+ * ECMA-376 Part 1 §§17.13.4.4 and 17.13.4.3) can imply a reply. With unique IDs
+ * that child has no stated link. It is a root, so the parent answers
+ * it exactly when the parent's walk ends at the child. Each stated walk is settled once to its
+ * end: a root or a cycle member. A linked root then forwards to the end of its parent's walk,
+ * and later lookups shorten that path. A walk for each link cost
+ * O(links x depth) when many comments on one span answered the leaf of a deep thread.
+ */
+export function linkInferredParents(
+  parentOf: Map<string, string>,
+  inferred: ReadonlyMap<string, string>
+): void {
+  if (!inferred.size) return;
+  for (const child of inferred.keys()) {
+    if (!parentOf.has(child)) continue;
+    // A child with a stated link (duplicate comment ids) is not a root. Keep the full walk.
+    for (const [linked, parent] of inferred) {
+      if (!answersComment(parent, linked, parentOf)) parentOf.set(linked, parent);
+    }
+    return;
+  }
+  // The end of each settled stated walk: a root, or a member of the cycle that it enters.
+  const statedEnd = new Map<string, string>();
+  const path: string[] = [];
+  const onPath = new Set<string>();
+  const endOfStatedWalk = (start: string): string => {
+    path.length = 0;
+    onPath.clear();
+    let walk = start;
+    let end: string;
+    while (true) {
+      const settled = statedEnd.get(walk);
+      if (settled !== undefined) {
+        end = settled;
+        break;
+      }
+      const parent = onPath.has(walk) ? undefined : parentOf.get(walk);
+      if (parent === undefined) {
+        // `walk` is a root, or it closes a cycle and so is a cycle member.
+        end = walk;
+        statedEnd.set(walk, end);
+        break;
+      }
+      onPath.add(walk);
+      path.push(walk);
+      walk = parent;
+    }
+    for (const id of path) statedEnd.set(id, end);
+    return end;
+  };
+  // A linked root forwards to the end of its parent's walk at the time of the link. Only roots
+  // are linked, so a cycle member never forwards.
+  const forward = new Map<string, string>();
+  const currentEnd = (start: string): string => {
+    let end = start;
+    for (let next = forward.get(end); next !== undefined; next = forward.get(end)) end = next;
+    // Shorten the forwards that this lookup followed.
+    let walk = start;
+    while (walk !== end) {
+      const next = forward.get(walk)!;
+      forward.set(walk, end);
+      walk = next;
+    }
+    return end;
+  };
+  const accepted: [string, string][] = [];
+  for (const [child, parent] of inferred) {
+    const end = currentEnd(endOfStatedWalk(parent));
+    if (end === child) continue;
+    forward.set(child, end);
+    accepted.push([child, parent]);
+  }
+  for (const [child, parent] of accepted) parentOf.set(child, parent);
 }

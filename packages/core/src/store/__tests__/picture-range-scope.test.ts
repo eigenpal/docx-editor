@@ -1,0 +1,148 @@
+import { expect, test } from 'bun:test';
+import { withFieldResultsMode } from '../package/field-result-mode.ts';
+import { carryIndexToHistoryRoot, findNode } from '../package/ooxml-edit.ts';
+import {
+  readOoxmlPart,
+  WML_NAMESPACE_URI,
+  type OoxmlPart,
+  type OoxmlParagraphNode,
+} from '../package/ooxml-tree.ts';
+import { carriedFieldDepth } from '../store/cross-paragraph-field.ts';
+import { pictureRangeRefusal } from '../store/picture-range-scope.ts';
+import { previewRangeDeletion } from '../store/range-deletion-preview.ts';
+import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
+import type { TreeDocOp } from '../store/tree-op-types.ts';
+import { insertImageRefusal } from '../store/tree-package-images.ts';
+import { withBody } from '../store/whole-body-removal.ts';
+
+const run = (text: string) => '<w:r><w:t>' + text + '</w:t></w:r>';
+const p = (inner: string) => '<w:p>' + inner + '</w:p>';
+const text = p(run('text'));
+const seq = '<w:fldSimple w:instr=" SEQ Figure ">' + run('12') + '</w:fldSimple>';
+const caption = p(run('F') + seq + run(' end'));
+
+function source(xml: string) {
+  const read = readOoxmlPart(
+    '<w:document xmlns:w="' +
+      WML_NAMESPACE_URI +
+      '"><w:body>' +
+      xml +
+      '<w:sectPr/></w:body></w:document>',
+    { name: '/word/document.xml', contentType: 'application/xml' }
+  );
+  if (!read.ok) throw Error(read.reason);
+  const part = read.part;
+  const body = part.root.children[0]!;
+  if (body.kind !== 'body') throw Error('missing body');
+  const paragraphs = body.children.filter((child) => child.kind === 'paragraph');
+  return { part, body, paragraphs };
+}
+
+function point(p: OoxmlParagraphNode, offset: number) {
+  return { paragraphId: p.id, offset };
+}
+
+// Use the original untracked replacement on every selected w:p (CT_P, §17.3.1.22).
+// The drawing (CT_Drawing, §17.3.3.9) lands after the deletions and joins.
+function complete(part: OoxmlPart, ps: readonly OoxmlParagraphNode[], x: number, y: number) {
+  const ops: TreeDocOp[] = [];
+  for (const [i, p] of ps.entries()) {
+    const start = i === 0 ? x : 0;
+    const end = i === ps.length - 1 ? y : paragraphOffsetIndex(p).length;
+    if (start < end) ops.push({ op: 'deleteText', paragraphId: p.id, start, end });
+  }
+  for (const p of ps.slice(1))
+    ops.push({ op: 'joinParagraphs', firstId: ps[0]!.id, secondId: p.id });
+  const result = previewRangeDeletion(part, ops);
+  try {
+    return result.refusal ?? insertImageRefusal(result.part, point(ps[0]!, x));
+  } finally {
+    if (result.part.root !== part.root) carryIndexToHistoryRoot(result.part.root, part.root);
+  }
+}
+
+test('the two endpoint preview agrees with the entire plan on both sides of a SEQ field', () => {
+  let refusals = 0,
+    allowed = 0;
+  for (const last of [text, caption, p(seq + run(' tail')), '<w:p/>']) {
+    const { part, paragraphs: ps } = source(
+      p(run('a😀') + run('b')) + '<w:p/>' + caption + text + last
+    );
+    for (const x of [0, 1, 2, 3, 4]) {
+      for (let y = 0; y <= paragraphOffsetIndex(ps.at(-1)!).length; y++) {
+        const expected = complete(part, ps, x, y);
+        const actual = pictureRangeRefusal(
+          part,
+          point(ps[0]!, x),
+          point(ps.at(-1)!, y),
+          0,
+          ps.length - 1
+        );
+        expect({ x, y, actual }).toEqual({ x, y, actual: expected });
+        if (expected) refusals++;
+        else allowed++;
+      }
+    }
+  }
+  expect(allowed).toBeGreaterThan(0);
+  expect(refusals).toBeGreaterThan(0);
+});
+
+test('unsupported structures keep the full selection plan', () => {
+  const unsupported = [
+    p(seq),
+    p(seq.replace('SEQ Figure', 'TOC') + run(' x')),
+    p('<w:bookmarkStart w:id="1" w:name="Mark"/>' + run('x') + '<w:bookmarkEnd w:id="1"/>'),
+    p('<w:r><w:rPr><w:vanish/></w:rPr><w:t>hidden</w:t></w:r>'),
+    p('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'),
+    '<w:sdt><w:sdtContent>' + text + '</w:sdtContent></w:sdt>',
+    '<w:tbl><w:tr><w:tc>' + text + '</w:tc></w:tr></w:tbl>',
+  ];
+  for (const middle of unsupported) {
+    const { part, paragraphs: ps } = source(text + middle + text);
+    expect(pictureRangeRefusal(part, point(ps[0]!, 1), point(ps.at(-1)!, 1), 0, 2)).toBeUndefined();
+  }
+  const { part, paragraphs: ps } = source(
+    p('<w:r><w:fldChar w:fldCharType="begin"/></w:r>') + text + text
+  );
+  expect(pictureRangeRefusal(part, point(ps[1]!, 0), point(ps[2]!, 1), 1, 2)).toBeUndefined();
+});
+
+test('a repeated range reads only its endpoints and cannot cross an unchecked interval', () => {
+  const {
+    body,
+    part,
+    paragraphs: ps,
+  } = source(text.repeat(60) + p('<w:r><w:br/></w:r>') + text.repeat(100));
+  let visits = 0;
+  const observed = withBody(part, body, {
+    ...body,
+    children: new Proxy(body.children, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) visits++;
+        return Reflect.get(target, key, receiver);
+      },
+    }),
+  });
+  const probe = (a: number, b: number, x = 1) => {
+    visits = 0;
+    return pictureRangeRefusal(observed, point(ps[a]!, x), point(ps[b]!, 2), a, b);
+  };
+  findNode(observed, ps[0]!.id);
+  carriedFieldDepth(observed, ps[0]!.id);
+  expect(probe(61, 159)).toBeNull();
+  expect(visits).toBe(101);
+  expect(probe(61, 159)).toBeNull();
+  expect(visits).toBe(2);
+  expect(probe(63, 154, 2)).toBeNull();
+  expect(visits).toBe(2);
+  expect(probe(61, 160)).toBeNull();
+  expect(visits).toBe(3);
+  expect(probe(0, 59)).toBeNull();
+  expect(probe(0, 59)).toBeNull();
+  expect(visits).toBe(2);
+  expect(withFieldResultsMode('editable', () => probe(0, 59))).toBeUndefined();
+  expect(probe(0, 160)).toBeUndefined();
+  expect(probe(0, 159)).toBeUndefined();
+  expect(visits).toBe(0);
+});

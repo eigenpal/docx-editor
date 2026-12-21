@@ -13,6 +13,8 @@ import { collectFlowBlocks } from '../store/package/content-control-walk.ts';
 import { buildNumberingIndex } from './numbering-index.ts';
 import { buildStyleCascadeTable } from './style-cascade.ts';
 import { storyListItemSteps, type ResolvedListItem } from './list-resolve.ts';
+import { continuedStoryListItemSteps } from './list-resolve-continue.ts';
+import type { ListNumContinuation } from './list-resolve-listnum.ts';
 import { markerComplexStyle } from './list-marker-complex-face.ts';
 import { hostedTextboxContents, textboxStoryListItems } from './textbox-story-layout.ts';
 import { parseSymbolInstruction } from './field-symbol.ts';
@@ -158,7 +160,7 @@ export function usedNumberingFontFamilies(
   storyRoots: readonly OoxmlElement[],
   numberingRoot: OoxmlElement | null,
   stylesRoot: OoxmlElement | null,
-  theme: Parameters<typeof numberingFontSteps>[3],
+  theme: NumberingTheme,
   noteText?: (text: string) => void
 ): readonly string[] {
   return drainLayoutSteps(
@@ -166,71 +168,228 @@ export function usedNumberingFontFamilies(
   );
 }
 
+type NumberingTheme = {
+  readonly major: string | null;
+  readonly minor: string | null;
+  readonly majorEastAsia: string | null;
+  readonly minorEastAsia: string | null;
+};
+
+/** The marker inputs of one numbering part, styles part, and theme. */
+interface NumberingFontContext {
+  readonly stylesRoot: OoxmlElement | null;
+  readonly theme: NumberingTheme;
+  readonly numbering: ReturnType<typeof buildNumberingIndex>;
+  readonly styles: ReturnType<typeof buildStyleCascadeTable>;
+}
+
+// One context per numbering part, for the same styles part and theme. Each read of a large
+// open's next blocks then finds the paragraphs' list properties and the levels' marker styles
+// that the reads before it resolved; a new index or cascade resolved them all again.
+const numberingFontContexts = new WeakMap<OoxmlElement, NumberingFontContext>();
+
+function numberingFontContext(
+  numberingRoot: OoxmlElement,
+  stylesRoot: OoxmlElement | null,
+  theme: NumberingTheme
+): NumberingFontContext {
+  const known = numberingFontContexts.get(numberingRoot);
+  if (known && known.stylesRoot === stylesRoot && known.theme === theme) return known;
+  const context = {
+    stylesRoot,
+    theme,
+    numbering: buildNumberingIndex(numberingRoot),
+    styles: buildStyleCascadeTable(stylesRoot, theme),
+  };
+  numberingFontContexts.set(numberingRoot, context);
+  return context;
+}
+
+type MarkerItems =
+  | ReadonlyMap<
+      string,
+      {
+        readonly markerText?: string;
+        readonly markerStyle: {
+          readonly fontFamily?: string | null;
+          readonly fontFamilyEastAsia?: string | null;
+        };
+      }
+    >
+  | undefined;
+
+/** Add the marker faces of `items` to `byFold`, each case-folded family once, first spelling. */
+function noteMarkerFaces(
+  items: MarkerItems,
+  byFold: Map<string, string>,
+  noteText?: (text: string) => void
+): void {
+  if (!items) return;
+  for (const item of items.values()) {
+    // ECMA-376 Part 1 §17.9.11, w:lvlText (CT_LevelText). Only used levels
+    // can put a literal emoji in a marker without a matching text run.
+    if (item.markerText) noteText?.(item.markerText);
+    // The East Asian face draws only East Asian marker text; every run carries a default
+    // East Asian face, so asking for it on a Latin marker loads a face nothing uses.
+    const eastAsianMarker =
+      item.markerText === undefined || EAST_ASIAN_MARKER_TEXT.test(item.markerText);
+    for (const candidate of [
+      item.markerStyle.fontFamily,
+      eastAsianMarker ? item.markerStyle.fontFamilyEastAsia : null,
+      // The complex-script face of a right-to-left marker's period or parentheses.
+      markerComplexStyle(item as ResolvedListItem)?.fontFamily,
+    ]) {
+      const family = validFontFamily(candidate ?? undefined);
+      if (family === null) continue;
+      const fold = family.toLowerCase();
+      if (!byFold.has(fold)) byFold.set(fold, family);
+    }
+  }
+}
+
+/** The marker faces of one story container, in story order, by case-folded name. */
+function* containerMarkerFaces(
+  blocks: readonly OoxmlElement[],
+  context: NumberingFontContext,
+  byFold: Map<string, string>,
+  noteText?: (text: string) => void
+): Generator<void, void> {
+  const { numbering, styles } = context;
+  noteMarkerFaces(
+    yield* storyListItemSteps(blocks, numbering, styles, ASSUME_AVAILABLE),
+    byFold,
+    noteText
+  );
+  noteTextboxMarkerFaces(blocks, context, byFold, noteText);
+}
+
+function noteTextboxMarkerFaces(
+  blocks: readonly OoxmlElement[],
+  { numbering, styles }: NumberingFontContext,
+  byFold: Map<string, string>,
+  noteText?: (text: string) => void
+): void {
+  for (const block of blocks) {
+    const hosted = hostedTextboxContents(block);
+    for (const content of hosted.contents) {
+      noteMarkerFaces(textboxStoryListItems(content, numbering, styles), byFold, noteText);
+    }
+  }
+}
+
+/**
+ * The list marker faces of `storyRoots`, in the order the stories first name them, by
+ * case-folded name. {@link numberingFontSteps} sorts them.
+ */
+export function* numberingFaceSteps(
+  storyRoots: readonly OoxmlElement[],
+  numberingRoot: OoxmlElement | null,
+  stylesRoot: OoxmlElement | null,
+  theme: NumberingTheme,
+  noteText?: (text: string) => void
+): Generator<void, ReadonlyMap<string, string>> {
+  const byFold = new Map<string, string>();
+  if (!numberingRoot) return byFold;
+  const context = numberingFontContext(numberingRoot, stylesRoot, theme);
+  for (const root of storyRoots) {
+    for (const container of storyFlowContainers(root)) {
+      yield* containerMarkerFaces(collectFlowBlocks(container.children), context, byFold, noteText);
+    }
+  }
+  return byFold;
+}
+
 export function* numberingFontSteps(
   storyRoots: readonly OoxmlElement[],
   numberingRoot: OoxmlElement | null,
   stylesRoot: OoxmlElement | null,
-  theme: {
-    readonly major: string | null;
-    readonly minor: string | null;
-    readonly majorEastAsia: string | null;
-    readonly minorEastAsia: string | null;
-  },
+  theme: NumberingTheme,
   noteText?: (text: string) => void
 ): Generator<void, readonly string[]> {
-  if (!numberingRoot) return [];
-  const numbering = buildNumberingIndex(numberingRoot);
-  const styles = buildStyleCascadeTable(stylesRoot, theme);
+  return sortedMarkerFaces([
+    yield* numberingFaceSteps(storyRoots, numberingRoot, stylesRoot, theme, noteText),
+  ]);
+}
+
+/**
+ * `faces` joined in order, each case-folded family in the first spelling, sorted as
+ * {@link usedNumberingFontFamilies} lists them.
+ */
+export function sortedMarkerFaces(faces: readonly ReadonlyMap<string, string>[]): string[] {
   const byFold = new Map<string, string>();
-  for (const root of storyRoots) {
-    for (const container of storyFlowContainers(root)) {
-      const blocks = collectFlowBlocks(container.children);
-      const noteItems = (
-        items:
-          | ReadonlyMap<
-              string,
-              {
-                readonly markerText?: string;
-                readonly markerStyle: {
-                  readonly fontFamily?: string | null;
-                  readonly fontFamilyEastAsia?: string | null;
-                };
-              }
-            >
-          | undefined
-      ): void => {
-        if (!items) return;
-        for (const item of items.values()) {
-          // ECMA-376 Part 1 §17.9.11, w:lvlText (CT_LevelText). Only used levels
-          // can put a literal emoji in a marker without a matching text run.
-          if (item.markerText) noteText?.(item.markerText);
-          // The East Asian face draws only East Asian marker text; every run carries a default
-          // East Asian face, so asking for it on a Latin marker loads a face nothing uses.
-          const eastAsianMarker =
-            item.markerText === undefined || EAST_ASIAN_MARKER_TEXT.test(item.markerText);
-          for (const candidate of [
-            item.markerStyle.fontFamily,
-            eastAsianMarker ? item.markerStyle.fontFamilyEastAsia : null,
-            // The complex-script face of a right-to-left marker's period or parentheses.
-            markerComplexStyle(item as ResolvedListItem)?.fontFamily,
-          ]) {
-            const family = validFontFamily(candidate ?? undefined);
-            if (family === null) continue;
-            const fold = family.toLowerCase();
-            if (!byFold.has(fold)) byFold.set(fold, family);
-          }
-        }
-      };
-      noteItems(yield* storyListItemSteps(blocks, numbering, styles, ASSUME_AVAILABLE));
-      for (const block of blocks) {
-        const hosted = hostedTextboxContents(block);
-        for (const content of hosted.contents) {
-          noteItems(textboxStoryListItems(content, numbering, styles));
-        }
-      }
-    }
-  }
+  for (const map of faces)
+    for (const [fold, family] of map) if (!byFold.has(fold)) byFold.set(fold, family);
   return [...byFold.values()].sort((left, right) => left.localeCompare(right));
+}
+
+/**
+ * The marker faces of the flow blocks of one story read so far, in parts, as one walk over
+ * them reads them; see {@link continueStoryMarkerFaces}.
+ */
+export interface StoryMarkerFaces {
+  readonly numberingRoot: OoxmlElement | null;
+  readonly stylesRoot: OoxmlElement | null;
+  readonly theme: NumberingTheme;
+  /** The flow blocks read, in story order. Later parts append to it; read `length` of them. */
+  readonly blocks: OoxmlElement[];
+  readonly length: number;
+  /** Faces of the story's list items, then of the lists in its text boxes. */
+  readonly items: ReadonlyMap<string, string>;
+  readonly textboxes: ReadonlyMap<string, string>;
+  /** List counters and the context of a LISTNUM field in a later block. */
+  readonly continuation: Readonly<ListNumContinuation> | undefined;
+}
+
+/**
+ * Read the blocks following the previous part of the same story. A marker
+ * uses the same text and East Asian face as one walk of the whole story.
+ */
+export function* continueStoryMarkerFaces(
+  blocks: readonly OoxmlElement[],
+  numberingRoot: OoxmlElement | null,
+  stylesRoot: OoxmlElement | null,
+  theme: NumberingTheme,
+  previous?: StoryMarkerFaces
+): Generator<void, StoryMarkerFaces> {
+  const after =
+    previous !== undefined &&
+    previous.numberingRoot === numberingRoot &&
+    previous.stylesRoot === stylesRoot &&
+    previous.theme === theme
+      ? previous
+      : undefined;
+  const items = new Map(after?.items);
+  const textboxes = new Map(after?.textboxes);
+  let continuation = after?.continuation;
+  if (numberingRoot) {
+    const context = numberingFontContext(numberingRoot, stylesRoot, theme);
+    const read = yield* continuedStoryListItemSteps(
+      blocks,
+      context.numbering,
+      context.styles,
+      ASSUME_AVAILABLE,
+      continuation
+    );
+    noteMarkerFaces(read.items, items);
+    noteTextboxMarkerFaces(blocks, context, textboxes);
+    continuation = read.continuation;
+  }
+  const walked = !after
+    ? []
+    : after.blocks.length === after.length
+      ? after.blocks
+      : after.blocks.slice(0, after.length);
+  for (const block of blocks) walked.push(block);
+  return {
+    numberingRoot,
+    stylesRoot,
+    theme,
+    blocks: walked,
+    length: walked.length,
+    items,
+    textboxes,
+    continuation,
+  };
 }
 
 function storyFlowContainers(root: OoxmlElement): readonly OoxmlElement[] {

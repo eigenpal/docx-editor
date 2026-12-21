@@ -189,7 +189,7 @@ import { pageBreakBeforeRules } from './page-break-before.ts';
 import { pageTopLine } from './suppress-top-spacing.ts';
 import { geometryOnPage } from './page-geometry.ts';
 import { geometryForLayout } from './page-margin-settings.ts';
-import { previousBodyLayout } from './previous-body-pages.ts';
+import { markBodyOnlyPages, previousBodyLayout } from './previous-body-pages.ts';
 import { columnBoxAt, columnSeparatorBoxes, resolveSectionColumns } from './section-columns.ts';
 import {
   inheritNotesLayoutInput,
@@ -277,9 +277,7 @@ export function layoutSemanticDocument(
 }
 
 /**
- * {@link layoutSemanticDocument}, pausing inside long tables of a single-section body without
- * notes; see `layout-steps.ts`. Other documents lay out as one step.
- *
+ * Runs {@link layoutSemanticDocument} in steps so the host can yield to input.
  * @internal
  */
 export function layoutSemanticDocumentSteps(
@@ -344,8 +342,8 @@ function* layoutInModeSteps(
     const opts = recount && sections.length === 1 ? firstFurniturePass(raw) : raw;
     const [roundBlocks, roundSections] = noteRoundBlocks(part, blocks, sections, opts);
     if (sections.length > 1) {
-      // Reports document pages as each section completes them, labelled as a single section's.
-      return yield* withRelabeledProgress(
+      // Each section already marks its pages. Keep that guarantee on the combined body list.
+      const body = yield* withRelabeledProgress(
         layoutMultiSectionDocumentSteps(
           roundBlocks,
           roundSections,
@@ -356,6 +354,8 @@ function* layoutInModeSteps(
         optionsWithLists.listItems,
         options.measurer
       );
+      markBodyOnlyPages(body.pages);
+      return body;
     }
 
     const section = roundSections[0];
@@ -398,7 +398,7 @@ function* layoutInModeSteps(
       projected = relabelListMarkers(projected, optionsWithLists.listItems, options.measurer);
     }
     const pass = publishLayoutPass(projected, part, controls, allBlocks, sections, blocks);
-    carryLayoutReadCaches(layout, pass.published);
+    carryLayoutReadCaches(layout, pass.published, pass.retained);
     if (options.session) options.session.previous = pass.retained;
     return pass.published;
   };
@@ -1874,6 +1874,7 @@ function* layoutBlocksPass(
   );
   let converged = false;
   let convergedAt = prepared.length;
+  let reusedTailStart: number | undefined;
   let replacedOpening = false;
   /** Whole pages the convergence tail moved by; reused checkpoints shift with it. */
   let convergedPageDelta = 0;
@@ -1942,6 +1943,7 @@ function* layoutBlocksPass(
             tail[0] = opening;
             replacedOpening = true;
           }
+          if (!delta) reusedTailStart = pages.length + Number(!!opening);
           pages.push(...tail);
           reusedPages += tail.length - (opening ? 1 : 0);
           converged = true;
@@ -2836,6 +2838,7 @@ function* layoutBlocksPass(
   // re-placed: a resumed pass never visits the prefix, and evicting its entries would make
   // the next full pass measure the whole document again.
   publishRetainedKeys();
+  markBodyOnlyPages(pages);
   const layout: SemanticLayout = {
     revision,
     pages,
@@ -2876,6 +2879,8 @@ function* layoutBlocksPass(
   return {
     layout,
     pages,
+    unchangedPageCount: checkpoints[firstChanged]?.pageCount ?? 0,
+    reusedTailStart,
     lineCounter,
     endCursorY,
     endSpaceAfter,

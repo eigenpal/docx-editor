@@ -2,12 +2,16 @@ import { withOwnParagraphAnchorZones } from './empty-anchor-exclusion.ts';
 import type { BodyAnchorFrameBase } from './body-flow-helpers.ts';
 import type { RevisionDisplayMode, RevisionAuthorFilter } from './revision-projection.ts';
 import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
-import { anchoredDrawingAtomsInParagraph } from './drawing-atom-walk.ts';
+import {
+  anchoredDrawingAtomsInParagraph,
+  drawingModelOffsetsInParagraph,
+} from './drawing-atom-walk.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import {
   localizeExclusionZones,
   verticalBandOfExclusion,
   type ExclusionZone,
+  paragraphSideWrap,
 } from './drawing-exclusion.ts';
 import { leavesNoPassage } from './table-wrap-zone.ts';
 import type { PendingLine } from './pending-line.ts';
@@ -326,6 +330,16 @@ export function createParagraphDrawingWrap(options: {
           );
         })
         .map((candidate) => {
+          // A seeded band describes the previous page. Read the current offset of
+          // this paragraph's w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9).
+          // An edit before it can move the anchor without changing the wrap band.
+          if (candidate.anchorParagraphId === entry.paragraph.id && paragraphSideWrap(candidate)) {
+            const start = drawingModelOffsetsInParagraph(entry.paragraph).get(
+              candidate.drawingNodeId
+            );
+            if (start !== undefined && start !== candidate.anchorModelStart)
+              return { ...candidate, anchorModelStart: start };
+          }
           if (
             wrapsAdjacentColumns(candidate) &&
             !candidate.earlierSection &&

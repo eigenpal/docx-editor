@@ -19,6 +19,9 @@ import { builtInListNumLevels, type ListNumLevel } from './field-listnum.ts';
 import { listNumFieldsOf } from './field-listnum-scan.ts';
 import {
   advanceListNumField,
+  loadListCounters,
+  saveListCounters,
+  type ListCounterSnapshot,
   type ListCounterState,
   type ListNumLevelOf,
 } from './list-counters.ts';
@@ -64,6 +67,17 @@ export function listNumValuesOf(items: object | undefined): ListNumValues | unde
   return items ? valuesByItems.get(items) : undefined;
 }
 
+/**
+ * The next piece of a single story needs its counters and the context
+ * of an unnamed LISTNUM (ECMA-376 Part 1 §17.16.5.33). Its first field
+ * can take the previous piece's list or follow its last heading.
+ */
+export interface ListNumContinuation {
+  counters?: ListCounterSnapshot;
+  lastNumbered?: NumberedContext | null;
+  lastHeading?: number | null;
+}
+
 /** Counts the LISTNUM fields of a story walk; one per walk. */
 export interface ListNumWalker {
   /**
@@ -81,10 +95,12 @@ export interface ListNumWalker {
 
 export function createListNumWalker(
   index: NumberingIndex,
-  counters: ListCounterState
+  counters: ListCounterState,
+  continuation?: ListNumContinuation
 ): ListNumWalker {
-  let lastNumbered: NumberedContext | null = null;
-  let lastHeading: number | null = null;
+  if (continuation?.counters) loadListCounters(counters, continuation.counters);
+  let lastNumbered: NumberedContext | null = continuation?.lastNumbered ?? null;
+  let lastHeading: number | null = continuation?.lastHeading ?? null;
   const byAnchor = new Map<string, string>();
   const tokenByParagraph = new Map<string, string>();
   let byName: Map<string, string> | null = null;
@@ -153,6 +169,11 @@ export function createListNumWalker(
       if (shown.length > 0) tokenByParagraph.set(paragraph.id, JSON.stringify(shown));
     },
     finish(items) {
+      if (continuation) {
+        continuation.counters = saveListCounters(counters);
+        continuation.lastNumbered = lastNumbered;
+        continuation.lastHeading = lastHeading;
+      }
       if (byAnchor.size > 0) valuesByItems.set(items, { byAnchor, tokenByParagraph });
     },
   };

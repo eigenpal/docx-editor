@@ -145,3 +145,40 @@ test('a remote edit during the decode makes a range replacement stale and change
   expect(packageFingerprint(alice.surface!.session.currentPackage())).toBe(before);
   expect(alice.surface!.session.bodyText()).toBe('ZAlpha\nBravo');
 });
+
+test('a picture replacement across body paragraphs keeps the collaboration checks', async () => {
+  const block = '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p>';
+  const peers = await harness.pair(zipDocument(block.repeat(36) + '<w:sectPr/>'));
+  const alice = open(peers.alice);
+  const bob = open(peers.bob);
+  const surface = alice.surface!;
+  const ids = surface.session.paragraphIds();
+  surface.setSelection({
+    anchor: { paragraphId: ids[34]!, offset: 4 },
+    head: { paragraphId: ids[0]!, offset: 1 },
+  });
+  const before = packageFingerprint(surface.session.currentPackage());
+  expect(alice.canExecuteImageCommand(image)).toEqual({ ok: true });
+  expect(packageFingerprint(surface.session.currentPackage())).toBe(before);
+  peers.pause();
+  expect(await alice.executeImageCommand(image)).toEqual({ ok: true, changed: true });
+  select(bob, 35, 0);
+  expect(bob.exec({ type: 'insertText', text: 'Z' }).ok).toBe(true);
+  peers.resume();
+  const same = () => {
+    peers.alice.room.session.flushPendingJournals();
+    peers.bob.room.session.flushPendingJournals();
+    const left = surface.session.currentPackage();
+    const right = bob.surface!.session.currentPackage();
+    expect(packageFingerprint(left)).toBe(packageFingerprint(right));
+    expect(saveReopenDigest(left)).toEqual(saveReopenDigest(right));
+  };
+  same();
+  expect(surface.session.bodyText()).toBe('A\ufffca\nZAlpha');
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  same();
+  expect(surface.session.bodyText()).toBe('Alpha\n'.repeat(35) + 'ZAlpha');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  same();
+  expect(surface.session.bodyText()).toBe('A\ufffca\nZAlpha');
+});
