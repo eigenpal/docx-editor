@@ -375,17 +375,23 @@ if (import.meta.main) {
   if (args.includes('--profile')) {
     if (args.some((arg) => !['--profile', '--controlled', '--self-test'].includes(arg)))
       throw new Error('Use bun run bench:actions --profile [--controlled] [--self-test]');
-    execFileSync(
-      process.execPath,
-      ['x', 'playwright', 'test', '--config', 'e2e/action-profile.config.ts'],
-      {
-        stdio: 'inherit',
-        env: {
-          ...process.env,
-          ACTION_CONTROLLED: args.includes('--controlled') ? '1' : '0',
-          ACTION_SELF_TEST: args.includes('--self-test') ? '1' : '0',
-        },
-      }
-    );
+    const selfTest = args.includes('--self-test');
+    // Keep the controlled baseline free of test hooks. Only the second build
+    // wraps layout. Both builds use the same generated input and browser.
+    for (const trace of selfTest ? ['0', '1'] : ['0']) {
+      execFileSync(
+        process.execPath,
+        ['x', 'playwright', 'test', '--config', 'e2e/action-profile.config.ts'],
+        {
+          stdio: 'inherit',
+          env: {
+            ...process.env,
+            ACTION_CONTROLLED: args.includes('--controlled') ? '1' : '0',
+            ACTION_SELF_TEST: selfTest ? '1' : '0',
+            ACTION_TRACE: trace,
+          },
+        }
+      );
+    }
   } else main(args);
 }
