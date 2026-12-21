@@ -110,8 +110,9 @@ export function sectionBreakLabel(kind: SectionBreakType, strings: BreakMarkStri
   }
 }
 
-/** Label size in points; the label is a reading aid, not document text. */
-const LABEL_SIZE_PT = 8;
+// The labels for w:br (CT_Br, ECMA-376 Part 1 §17.3.3.1) and w:sectPr
+// (CT_SectPr, §17.6.18) must fit the same band at every browser minimum.
+export const BREAK_LABEL_SIZE_PT = 8;
 
 /**
  * Where break labels may run on a line, in page points: from the content end to the far edge
@@ -150,7 +151,7 @@ function paintRule(document: Document): HTMLElement {
   rule.style.flex = '1 1 0';
   rule.style.minWidth = '0';
   rule.style.height = '0';
-  rule.style.borderTop = '1px dotted currentColor';
+  rule.style.borderTop = 'var(--docx-screen-pixel, 1px) dotted currentColor';
   return rule;
 }
 
@@ -186,7 +187,7 @@ export function paintBreakMarks(
   if (labels.length === 0) return null;
   const { scale } = options;
   const extent = breakMarkExtent(line, options.paragraphRtl);
-  const sizePx = LABEL_SIZE_PT * scale;
+  const sizePx = BREAK_LABEL_SIZE_PT * scale;
   const container = document.createElement('span');
   container.className = 'docx-break-mark';
   container.dataset.docxMarker = '';

@@ -59,6 +59,19 @@ function stripTrailingSwitches(s: string): string {
   }
 }
 
+const PROPERTY_KEYWORDS = Object.freeze(Object.keys(KEYWORD_TO_PROPERTY));
+
+/**
+ * Whether upper-cased instruction text can hold a document-property field. Each form that
+ * {@link parseDocPropertyInstruction} recognizes contains one table keyword: the bare field
+ * (TITLE §17.16.5.66, AUTHOR §17.16.5.4, SUBJECT §17.16.5.60, KEYWORDS §17.16.5.30,
+ * LASTSAVEDBY §17.16.5.31, COMMENTS §17.16.5.9) or the DOCPROPERTY (§17.16.5.14) name.
+ * False proves that no field in the text reads a property.
+ */
+export function mayNameDocumentProperty(upperCased: string): boolean {
+  return PROPERTY_KEYWORDS.some((keyword) => upperCased.includes(keyword));
+}
+
 /** The first whitespace- or quote-delimited token of `s`, unquoted, or null when empty. */
 function firstToken(s: string): string | null {
   const trimmed = s.trimStart();

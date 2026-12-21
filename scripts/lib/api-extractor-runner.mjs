@@ -296,10 +296,10 @@ export function runApiExtractor(options) {
       // `api:extract` only reports stale entries and leaves the file alone: a local build's
       // declarations can differ from the next one's. `api:check` (CI mode) fails on them, and
       // the pre-commit hook runs `api:check`, so a stale entry also blocks a local commit until
-      // `node scripts/api-extractor.mjs --local --record-forgotten-exports` prunes it.
+      // `bun scripts/api-extractor.mjs --local --record-forgotten-exports` prunes it.
       console.log(
         `  forgotten-export baseline: ${policy.staleBaseline.length} entr${policy.staleBaseline.length === 1 ? 'y no longer warns' : 'ies no longer warn'}. ` +
-          'Run `node scripts/api-extractor.mjs --local --record-forgotten-exports` to prune.'
+          'Run `bun scripts/api-extractor.mjs --local --record-forgotten-exports` to prune.'
       );
       policy.staleBaseline = [];
     }
@@ -313,7 +313,7 @@ export function runApiExtractor(options) {
       console.error(`\nForgotten export policy failure in ${pkg.name}:`);
       if (policy.unallowlisted.length > 0) {
         console.error(
-          `  New forgotten exports (export these types from the entry point, or after review run \`node scripts/api-extractor.mjs --local --record-forgotten-exports\`):`
+          `  New forgotten exports (export these types from the entry point, or after review run \`bun scripts/api-extractor.mjs --local --record-forgotten-exports\`):`
         );
         for (const item of policy.unallowlisted) {
           console.error(`    - ${item.entry}: ${item.symbol}`);
@@ -321,7 +321,7 @@ export function runApiExtractor(options) {
       }
       if (policy.staleBaseline.length > 0) {
         console.error(
-          '  Baseline entries no longer reported (run `node scripts/api-extractor.mjs --local --record-forgotten-exports` to prune them):'
+          '  Baseline entries no longer reported (run `bun scripts/api-extractor.mjs --local --record-forgotten-exports` to prune them):'
         );
         for (const item of policy.staleBaseline) {
           console.error(`    - ${item.entry}: ${item.symbol}`);

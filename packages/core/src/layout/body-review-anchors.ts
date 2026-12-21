@@ -1,6 +1,6 @@
 import { paragraphFragmentsOf } from './semantic-records.ts';
 import type { PageRecord } from './semantic-records.ts';
-import { reviewAnchorIndex, type ReviewParagraphAnchor } from './review-support.ts';
+import type { ReviewParagraphAnchor } from './review-support.ts';
 
 // Keep only the compact geometry. Neither entry holds a page or its fragments.
 interface BodyAnchors {
@@ -44,34 +44,88 @@ export function carryBodyReviewAnchors(before: PageRecord, after: PageRecord): v
     remember(after, entryFor(before));
 }
 
-/** Body projection only: arbitrary reviewAnchorIndex projections keep their own caches. */
+type CompactLines = NonNullable<ReviewParagraphAnchor['lines']>;
+type PageRecordLines = ReturnType<typeof paragraphFragmentsOf>[number]['lines'];
+
+function compactLines(
+  lines: PageRecordLines,
+  paragraphId: string,
+  into: CompactLines[number][] = [],
+  ownedOnly = false
+): CompactLines[number][] {
+  for (const line of lines) {
+    const spans = line.spans;
+    const range = { end: line.range.end };
+    const box = { y: line.box.y };
+    // When every span belongs to this paragraph, anchorLineY uses range.end.
+    // Mixed paragraphs retain their individual extents, including empty arrays.
+    // Build each shape directly: a conditional object spread costs more than the walk.
+    into.push(
+      !ownedOnly && spans.some((span) => span.range.paragraphId !== paragraphId)
+        ? {
+            range,
+            box,
+            spans: spans.map((span) => ({
+              range: { paragraphId: span.range.paragraphId, end: span.range.end },
+            })),
+          }
+        : { range, box }
+    );
+  }
+  return into;
+}
+
+/**
+ * Body projection only: arbitrary reviewAnchorIndex projections keep their own caches.
+ *
+ * One pass over the page's paragraph fragments (p, CT_P, ECMA-376 Part 1, 17.3.1.22)
+ * writes the compact anchors directly. It gives the same anchors as
+ * reviewAnchorIndex over paragraphFragmentsOf, without an intermediate full-line map.
+ */
 export function bodyReviewAnchors(page: PageRecord): ReadonlyMap<string, ReviewParagraphAnchor> {
   const entry = entryFor(page);
   if (entry.anchors) return entry.anchors;
   const result = new Map<string, ReviewParagraphAnchor>();
-  for (const [id, anchor] of reviewAnchorIndex({ pages: [page] }, paragraphFragmentsOf)) {
-    result.set(id, {
-      pageIndex: anchor.pageIndex,
-      contentY: anchor.contentY,
-      fragmentY: anchor.fragmentY,
-      ...(anchor.lines
-        ? {
-            lines: anchor.lines.map((line) => ({
-              range: { end: line.range.end },
-              box: { y: line.box.y },
-              // When every span belongs to this paragraph, anchorLineY uses range.end.
-              // Mixed paragraphs retain their individual extents, including empty arrays.
-              ...(line.spans?.some((span) => span.range.paragraphId !== id)
-                ? {
-                    spans: line.spans.map((span) => ({
-                      range: { paragraphId: span.range.paragraphId, end: span.range.end },
-                    })),
-                  }
-                : {}),
-            })),
-          }
-        : {}),
-    });
+  const columns = new Map<string, CompactLines[number][]>();
+  const {
+    index: pageIndex,
+    contentBox: { y: contentY },
+  } = page;
+  for (const fragment of paragraphFragmentsOf(page)) {
+    // Every paragraph whose content this fragment holds. A resolved view lays a
+    // merged group out as one fragment named after the survivor. Without another
+    // paragraph, no line needs its span extents: read the spans only once.
+    const own = fragment.paragraphId;
+    let held: Set<string> | undefined;
+    for (const line of fragment.lines) {
+      const spans = line.spans;
+      for (let i = 0; i < spans.length; i++) {
+        const id = spans[i]!.range.paragraphId;
+        if (id !== own) (held ??= new Set([own])).add(id);
+      }
+    }
+    for (const paragraphId of held ?? [own]) {
+      const first = result.get(paragraphId);
+      if (first) {
+        // A column break (br, CT_Br, 17.3.3.1) can split a paragraph twice on one
+        // page. Both fragments use the page content box as their origin.
+        if (!fragment.lines.length) continue;
+        let lines = columns.get(paragraphId);
+        if (!lines) {
+          lines = [...(first.lines ?? [])];
+          columns.set(paragraphId, lines);
+          result.set(paragraphId, { ...first, lines });
+        }
+        compactLines(fragment.lines, paragraphId, lines, !held);
+        continue;
+      }
+      result.set(paragraphId, {
+        pageIndex,
+        contentY,
+        fragmentY: fragment.box.y,
+        lines: compactLines(fragment.lines, paragraphId, [], !held),
+      });
+    }
   }
   entry.anchors = result;
   return result;

@@ -1,12 +1,7 @@
 // `ST_Border` → painted CSS, shared by every border a document draws.
 //
-// One mapping, two callers today: the paragraph rules of `w:pBdr` and the page frame of
-// `w:pgBorders`. They are the same complex type in the schema (`CT_Border`) and the same ink on
-// the page, so a second copy of this switch would be a second place for `dotDotDash` to quietly
-// become a solid line on one surface only.
-//
-// THICKNESS IS NOT DECIDED HERE. Layout publishes the stroke box, already inflated for the
-// compound styles (`border-metrics.ts`), and these functions only choose how to fill it.
+// The page, paragraph and run each paint CT_Border (ST_Border, ECMA-376 Part 1 §17.18.2).
+// Layout publishes the stroke box. Apply the same visible minimum to simple rules everywhere.
 
 import { compoundBorderStrokesForExtentPt } from '../layout/border-metrics.ts';
 import { borderDashPatternPt, borderLineStrokesForExtentPt } from '../layout/border-line-styles.ts';
@@ -16,15 +11,15 @@ import {
   applyParallelBands,
 } from './border-pattern-css.ts';
 
-/** Compound `ST_Border` values that layout already inflated — do not hairline-snap. */
-export function isCompoundParagraphBorder(val: string): boolean {
-  return (
+/** Compound rules already include the gaps between strokes. Keep their published thickness. */
+export function paintedBorderThickness(val: string, published: number, screenPixel = 1): number {
+  const compound =
     val === 'double' ||
     val === 'triple' ||
     val === 'doubleWave' ||
     val.startsWith('thinThick') ||
-    val.startsWith('thickThin')
-  );
+    val.startsWith('thickThin');
+  return compound ? published : Math.max(screenPixel, published);
 }
 
 /**
@@ -39,7 +34,8 @@ export function applyParagraphBorderStyle(
   color: string,
   vertical: boolean,
   thicknessPx: number,
-  scale: number
+  scale: number,
+  screenPixel = 1
 ): void {
   switch (val) {
     case 'dotted':
@@ -55,7 +51,7 @@ export function applyParagraphBorderStyle(
       return;
     }
     case 'dashDotStroked':
-      applyHatchBackground(rule, color, scale);
+      applyHatchBackground(rule, color, scale, screenPixel);
       return;
     case 'triple': {
       // Three equal strokes with equal gaps fill the five-stroke band layout published.
@@ -121,34 +117,13 @@ export function applyParagraphBorderStyle(
         );
       return;
     }
-    case 'ridge': {
-      rule.style.backgroundColor = 'transparent';
-      const side = vertical ? 'borderLeft' : 'borderTop';
-      rule.style[side] = `${Math.max(1, thicknessPx)}px ridge #${color}`;
-      if (vertical) rule.style.width = '0px';
-      else rule.style.height = '0px';
-      return;
-    }
-    case 'groove': {
-      rule.style.backgroundColor = 'transparent';
-      const side = vertical ? 'borderLeft' : 'borderTop';
-      rule.style[side] = `${Math.max(1, thicknessPx)}px groove #${color}`;
-      if (vertical) rule.style.width = '0px';
-      else rule.style.height = '0px';
-      return;
-    }
-    case 'inset': {
-      rule.style.backgroundColor = 'transparent';
-      const side = vertical ? 'borderLeft' : 'borderTop';
-      rule.style[side] = `${Math.max(1, thicknessPx)}px inset #${color}`;
-      if (vertical) rule.style.width = '0px';
-      else rule.style.height = '0px';
-      return;
-    }
+    case 'ridge':
+    case 'groove':
+    case 'inset':
     case 'outset': {
       rule.style.backgroundColor = 'transparent';
       const side = vertical ? 'borderLeft' : 'borderTop';
-      rule.style[side] = `${Math.max(1, thicknessPx)}px outset #${color}`;
+      rule.style[side] = `${thicknessPx}px ${val} #${color}`;
       if (vertical) rule.style.width = '0px';
       else rule.style.height = '0px';
       return;

@@ -1,0 +1,132 @@
+// Dialog controls: the geometry only a real browser lays out.
+//
+// What it guards:
+//
+//   1. A drop-down list keeps room for its chevron at the inline end. The native arrow sat
+//      against the border, because the list had 4px of inline-end padding.
+//   2. Every drop-down list in a dialog carries `docx-dialog__select`, so one host rule styles
+//      them all. The Paragraph dialog used `docx-dialog__input` on its lists.
+//   3. The page numbers "Start at" field starts on the same column as the fields after a row
+//      label. It sat inside the radio row, left of that column. Its disabled field must not
+//      grey out the live "Start at" choice.
+//
+// Each test runs on the React demo and on the Vue demo.
+//
+//   bunx playwright test --config e2e/editor-smoke.config.ts e2e/dialog-controls.interaction.spec.ts
+//
+// To run it beside a dev server on the default ports, set `EDITOR_SMOKE_REACT_PORT` and
+// `EDITOR_SMOKE_VUE_PORT`.
+
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { PAINTED_PAGE } from './painted-page.ts';
+
+type Adapter = 'react' | 'vue';
+
+const demoUrl = (adapter: Adapter): string =>
+  `http://localhost:${test.info().config.metadata[`${adapter}Port`]}/`;
+
+async function openDemo(page: Page, adapter: Adapter): Promise<void> {
+  await page.goto(demoUrl(adapter), { waitUntil: 'domcontentloaded' });
+  await page.locator(PAINTED_PAGE).first().waitFor();
+}
+
+async function openFromMenu(page: Page, menu: string, item: RegExp): Promise<void> {
+  await page.locator(`[data-menu="${menu}"] .docx-menubar__trigger`).first().click();
+  await page.getByRole('menuitem', { name: item }).first().click();
+}
+
+interface SelectGeometry {
+  readonly className: string;
+  readonly appearance: string;
+  readonly paddingInlineEnd: number;
+  readonly backgroundImage: string;
+  readonly backgroundPosition: string;
+}
+
+async function selectGeometry(dialog: Locator): Promise<SelectGeometry[]> {
+  return dialog.locator('select').evaluateAll((selects) =>
+    selects.map((select) => {
+      const style = getComputedStyle(select);
+      return {
+        className: select.className,
+        appearance: style.appearance,
+        paddingInlineEnd: Number.parseFloat(style.paddingInlineEnd),
+        backgroundImage: style.backgroundImage,
+        backgroundPosition: style.backgroundPosition,
+      };
+    })
+  );
+}
+
+function expectChevronRoom(selects: readonly SelectGeometry[]): void {
+  expect(selects.length).toBeGreaterThan(0);
+  for (const select of selects) {
+    expect(select.className.split(/\s+/)).toContain('docx-dialog__select');
+    expect(select.appearance).toBe('none');
+    expect(select.backgroundImage).toContain('linear-gradient');
+    expect(select.paddingInlineEnd).toBeGreaterThanOrEqual(24);
+    // Both chevron halves sit in the padding, measured from the inline end.
+    const offsets = [...select.backgroundPosition.matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) =>
+      Number(m[1])
+    );
+    expect(select.backgroundPosition).toMatch(/100%|right/);
+    expect(offsets).toEqual([15, 10]);
+  }
+}
+
+for (const adapter of ['react', 'vue'] as const) {
+  test(`${adapter}: page numbers lists keep chevron room and "Start at" follows the field column`, async ({
+    page,
+  }) => {
+    await openDemo(page, adapter);
+    await openFromMenu(page, 'insert', /^Page numbers/);
+    const dialog = page.locator('[role="dialog"][aria-label="Page numbers"]');
+    await expect(dialog).toBeVisible();
+
+    expectChevronRoom(await selectGeometry(dialog));
+
+    // The radio and the field each have their own name: the field is not part of the label.
+    await expect(dialog.getByRole('radio', { name: 'Start at', exact: true })).toHaveCount(1);
+    const choice = dialog.getByRole('radio').nth(1);
+    const field = dialog.getByRole('spinbutton', { name: 'Start at', exact: true });
+    await expect(field).toBeDisabled();
+
+    const format = dialog.locator('select').first();
+    const columnOffset = async () =>
+      Math.abs((await field.boundingBox())!.x - (await format.boundingBox())!.x);
+    expect(await columnOffset()).toBeLessThanOrEqual(1);
+    // A longer translated choice wraps in the label column, so the field stays on it.
+    const choiceLabel = dialog.locator('.docx-dialog__checkbox-choice');
+    for (const text of ['Commencer la numérotation à', 'Seitennummerierungsbeginn']) {
+      await choiceLabel.evaluate((label, value) => (label.lastChild!.textContent = value), text);
+      expect(await columnOffset()).toBeLessThanOrEqual(1);
+      // Even one unbroken word stays inside the label column instead of running under the field.
+      expect(
+        await choiceLabel.evaluate((label) => label.scrollWidth - label.clientWidth)
+      ).toBeLessThanOrEqual(0);
+    }
+
+    // "Start at" is a live choice while its field waits disabled, so it keeps the text colour
+    // of the other choice.
+    const choiceColors = await dialog
+      .locator('.docx-dialog__checkbox-row')
+      .evaluateAll((rows) => rows.map((row) => getComputedStyle(row).color));
+    expect(choiceColors).toHaveLength(2);
+    expect(choiceColors[1]).toBe(choiceColors[0]);
+
+    // A click on the choice's text selects it and enables its field.
+    await dialog.locator('.docx-dialog__checkbox-choice').click();
+    await expect(choice).toBeChecked();
+    await expect(field).toBeEnabled();
+  });
+
+  test(`${adapter}: Paragraph dialog lists use the dialog select class`, async ({ page }) => {
+    await openDemo(page, adapter);
+    await page.locator(PAINTED_PAGE).first().click();
+    await openFromMenu(page, 'format', /^Paragraph/);
+    const dialog = page.locator('[role="dialog"][aria-label="Paragraph"]');
+    await expect(dialog).toBeVisible();
+
+    expectChevronRoom(await selectGeometry(dialog));
+  });
+}
