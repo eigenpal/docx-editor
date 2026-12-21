@@ -133,7 +133,12 @@ interface UrlRegistry {
   readonly revokeAll: () => void;
 }
 
-const urlRegistries = new WeakMap<object, UrlRegistry>();
+interface LiveUrlRegistry extends UrlRegistry {
+  /** Check both caches after paint. A picture bullet can use a URL without an image element. */
+  readonly empty: boolean;
+}
+
+const urlRegistries = new WeakMap<object, LiveUrlRegistry>();
 const readyImagePaintSignatures = new WeakMap<HTMLElement, string>();
 
 /** Cached-element ceiling per registry — beyond it paint falls back to fresh elements. */
@@ -142,7 +147,7 @@ const MAX_CACHED_DRAWING_IMAGES = 256;
 export function drawingUrlRegistryFor(
   container: HTMLElement,
   port: PaintImageUrlPort
-): UrlRegistry {
+): LiveUrlRegistry {
   let registry = urlRegistries.get(container);
   if (registry) return registry;
   const urlsByKey = new Map<string, string>();
@@ -155,6 +160,9 @@ export function drawingUrlRegistryFor(
     }
   >();
   registry = Object.freeze({
+    get empty() {
+      return urlsByKey.size === 0 && imagesByElementKey.size === 0;
+    },
     urlForReady(handle: ValidatedImageBytesHandle, mime: RenderableImageMime): string | null {
       const existing = urlsByKey.get(handle.resourceKey);
       if (existing) return existing;
@@ -867,8 +875,8 @@ interface PageDrawingKeys {
 /**
  * Drawing keys per immutable page record.
  *
- * Both collectors run on every paint, and each walked every fragment of every page — two
- * whole-document walks per keystroke for answers that cannot change on an untouched page.
+ * When paint has resources to reconcile, both collectors need the same drawing keys. Separate
+ * walks would repeat work for answers that cannot change on an untouched page.
  * Page records are reused by identity across incremental passes, and everything a key reads
  * (fragments, resource state, the page index the element key embeds) lives inside the record,
  * so the record's identity is the complete cache key.

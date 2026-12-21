@@ -137,7 +137,7 @@ export const ReviewList = markPart(
       let drawnReplies = new Map<string, readonly ReviewItemView[]>();
       return () => {
         if (props.hidden) return null;
-        const { review, byId } = rail.value;
+        const { review, byId, awaitingLayout } = rail.value;
 
         const template = templateOf();
         const roots = reviewRootsOf(review.items);
@@ -149,6 +149,7 @@ export const ReviewList = markPart(
 
         const replies = new Map<string, readonly ReviewItemView[]>();
         const cards = roots.map((entry) => {
+          if (awaitingLayout.has(entry.key)) return null;
           const anchor = props.stack
             ? (props.positions?.get(entry.key) ?? entry.anchorY)
             : entry.anchorY;

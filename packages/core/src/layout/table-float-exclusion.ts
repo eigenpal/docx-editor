@@ -71,54 +71,7 @@ function floatTableStructure(table: OoxmlElement, width: number, deps: TableFlow
   return base?.float ? read(autofitContextOf(deps)) : base;
 }
 
-export function hasFloatingTables(
-  blocks: readonly OoxmlElement[],
-  width: number,
-  styles: StyleCascadeTable | undefined,
-  mode: RevisionDisplayMode,
-  authors: RevisionAuthorFilter | undefined,
-  compatibilityMode?: number
-): boolean {
-  // By list and inputs: a pass asks again for the same list, and the blocks never change.
-  const previous = floatingTableLists.get(blocks);
-  if (
-    previous &&
-    previous.width === width &&
-    previous.styles === styles &&
-    previous.mode === mode &&
-    previous.authors === authors &&
-    previous.compatibilityMode === compatibilityMode
-  ) {
-    return previous.floating;
-  }
-  const floating = blocks.some((block) => {
-    if (block.kind !== 'table') return false;
-    const float = readTableStructure(
-      block,
-      width,
-      0,
-      styles,
-      mode,
-      authors,
-      compatibilityMode
-    )?.float;
-    return float !== undefined && float.ySpec !== 'inline';
-  });
-  floatingTableLists.set(blocks, { width, styles, mode, authors, compatibilityMode, floating });
-  return floating;
-}
-
-const floatingTableLists = new WeakMap<
-  readonly OoxmlElement[],
-  {
-    readonly width: number;
-    readonly styles: StyleCascadeTable | undefined;
-    readonly mode: RevisionDisplayMode;
-    readonly authors: RevisionAuthorFilter | undefined;
-    readonly compatibilityMode: number | undefined;
-    readonly floating: boolean;
-  }
->();
+export { hasFloatingTables, hasFloatingTablesSteps } from './table-float-discovery.ts';
 
 export function addFloatingTableExclusions(
   pages: readonly Pick<PageRecord, 'fragments'>[],
