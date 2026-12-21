@@ -12,6 +12,7 @@ import {
   observeRailWindow,
   type RailWindow,
 } from '../review/rail-window.ts';
+import { observeOpeningLayout, openingScroller } from '../review/rail-awaiting-layout.ts';
 
 export type { RailWindow };
 
@@ -79,4 +80,35 @@ export function useRailWindow(
   onMounted(renderAllIfMissing);
   onUnmounted(() => stop?.());
   return band;
+}
+
+/**
+ * Whether the editor beside the rail still lays out the pages of a progressive open, after
+ * its mount. False while the rail is not active. The twin of the React `useOpeningLayout`.
+ */
+export function useOpeningLayout(
+  editor: Readonly<Ref<unknown>>,
+  railRef: Readonly<Ref<HTMLElement | null>>,
+  active: () => boolean
+): Readonly<Ref<boolean>> {
+  const opening = shallowRef(false);
+  let stop: (() => void) | undefined;
+  watch(
+    [editor, active, railRef],
+    () => {
+      stop?.();
+      stop = undefined;
+      const scroller = active() ? openingScroller(railRef.value) : null;
+      if (!scroller) {
+        opening.value = false;
+        return;
+      }
+      stop = observeOpeningLayout(scroller, (next) => {
+        opening.value = next;
+      });
+    },
+    { flush: 'post' }
+  );
+  onUnmounted(() => stop?.());
+  return opening;
 }

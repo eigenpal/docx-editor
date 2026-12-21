@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Field checks revisit each paragraph of a selection and check its table of contents membership.",
+  "after": "A repeated check skips a range of body paragraphs with no field candidates.",
+  "reason": "Only selection reads change. An edit replaces the part. Peers still use the same field updates and history.",
+  "tests": [
+    "packages/core/src/editor/__tests__/field-update-selection.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-update.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-concurrency.test.ts"
+  ],
+  "changeset": "field-selection-reads",
+  "migration": null
+}

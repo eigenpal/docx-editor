@@ -1,3 +1,5 @@
+// The spacing rules for w:autoSpaceDE and w:autoSpaceDN (CT_OnOff, ECMA-376 Part 1
+// §17.3.1.2 and §17.3.1.3) depend on the characters at a text boundary.
 import { authoredCjkGapMetric } from './cjk-auto-spacing-metric-port.ts';
 import { knownFamilyReverseGap } from './authored-average-widths.ts';
 import type { TextMeasurer } from './text-measurer.ts';
@@ -9,7 +11,7 @@ import type { FieldAtomMarker, FieldAwarePiece } from './field-pieces.ts';
 import { fieldResultMayCut, followsInSource, isFieldResultText } from './field-result-text.ts';
 import type { StyleSpanRecord } from './semantic-records.ts';
 import { styleForFontSlot } from './script-itemization.ts';
-import { paragraphSpanMetadata } from './paragraph-span-metadata.ts';
+import { NO_SPAN_METADATA, paragraphSpanMetadata } from './paragraph-span-metadata.ts';
 import { balancedSpaceWidth, widenBalancedSpaces } from './balanced-space-widths.ts';
 
 interface TextBoundary {
@@ -403,6 +405,7 @@ export function automaticTextSpan(
   if (piece.fontSlot) span.fontSlot = piece.fontSlot;
   if (piece.glyphOffsetPt !== undefined) span.glyphOffsetPt = piece.glyphOffsetPt;
   if (lineEndWhitespace) span.lineEndWhitespace = true;
-  Object.assign(span, paragraphSpanMetadata(piece));
+  const metadata = paragraphSpanMetadata(piece);
+  if (metadata !== NO_SPAN_METADATA) Object.assign(span, metadata);
   return withAutomaticTextSpacing(span, gap);
 }
