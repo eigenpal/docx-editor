@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 35
+    "activeOpenSpecChanges": 36
   },
   "storyScopes": [
     {
@@ -1985,6 +1985,11 @@
       "name": "painted-caret-reads",
       "role": "independent",
       "notes": "Native selection lookup adds no mutation kind."
+    },
+    {
+      "name": "incremental-find-results",
+      "role": "independent",
+      "notes": "Incremental search adds no mutation kind."
     },
     {
       "name": "document-navigation-pane",

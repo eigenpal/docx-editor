@@ -163,6 +163,15 @@ export const reads = {
     ],
     test: 'layout/__tests__/paragraph-start-page.test.ts',
   },
+  'binding.searchOrder': {
+    question: 'Which leading body paragraphs keep the same position in Find?',
+    owner: 'binding/body-search-order.ts#captureBodyOrder',
+    inputs: 'Story order, direct body children, nested paragraphs, revision and change details',
+    lifetime:
+      'At most 16,384 leading positions for the active body search. Recheck each adjacent edit.',
+    work: 'Story walks and paragraph visits before a table, a control or a bookmark',
+    test: 'binding/__tests__/document-search-body-prefix.test.ts',
+  },
   'binding.stories': {
     question: 'Which parts contain the body, headers, footers, and notes?',
     owner: 'binding/tree-session.ts#openTreeSessionView',
@@ -183,11 +192,12 @@ export const reads = {
   },
   'binding.search': {
     question: 'Which visible text matches the query?',
-    owner: 'binding/document-search.ts#collectTextMatches',
+    owner: 'binding/document-search.ts#scanSearchParagraph',
     inputs: 'Stories, paragraph nodes, field mode, query and search options',
-    lifetime: 'Per paragraph and field mode for text. Each search walks the requested stories.',
-    work: 'Paragraphs consulted, projections built and matches returned',
-    test: 'binding/__tests__/document-search.test.ts',
+    lifetime:
+      '32 answers per revision. One active body query across a run of text edits in one paragraph and two recent roots. One answer for the headers, footers and notes of that query while their story list stays the same. Other cases walk the requested stories.',
+    work: 'Paragraphs consulted and matched during an edit, refill, Undo and Redo',
+    test: 'binding/__tests__/document-search-incremental.test.ts',
   },
   'output.tableRows': {
     question: 'Which painted rows can move to another page?',
