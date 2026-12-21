@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Moving a caret beyond the available pages can finish the whole layout.",
+  "after": "Left and Right can measure the caret paragraph and leave later pages to open in the background.",
+  "reason": "Only the local layout schedule changes. The editor uses the same caret positions, document operations, and shared data.",
+  "tests": [
+    "packages/core/src/editor/__tests__/opening-motion-limit.test.ts",
+    "packages/pro/src/collaboration/__tests__/progressive-range-edit-peers.test.ts"
+  ],
+  "changeset": "measure-opening-arrow-destination",
+  "migration": null
+}
