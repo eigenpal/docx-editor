@@ -43,7 +43,7 @@ New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with
 
 ### Check visible typing and the next input
 
-Run `bun run bench:actions --profile` in Chromium. Use `--controlled` on a dedicated machine to build the production example and enforce the 200 ms ceiling. The default development run reports every breach. Add `--self-test` to inject a delay on each side of the first frame in separate trials.
+Run `bun run bench:actions --profile` to measure typing in the browser. Use `--controlled` on a dedicated machine to build the production example and enforce the 200 ms ceiling. The default development run reports every breach. Add `--self-test` to inject a delay on each side of the first frame in separate trials.
 
 The [probe](../../e2e/action-profile.bench.spec.ts) types five pairs after one warmup on the generated long document. It checks the model, painted caret, and visible prefix at a rendering opportunity and in the following task. It verifies all painted text in the target paragraph after layout finishes. This estimates presentation time from a trusted keydown. It cannot measure display hardware latency.
 
