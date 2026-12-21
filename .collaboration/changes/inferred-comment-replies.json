@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The review queue checked every inferred reply by walking its parent links again.",
+  "after": "The review queue reuses the known ends of reply chains when several comments cover the same text.",
+  "reason": "The check preserves reply order, comment IDs, anchors, room data, and stored links. It changes no edit or transport operation.",
+  "tests": [
+    "packages/core/src/store/__tests__/comment-parent-cycles.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comment-undo-replies.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comments.test.ts"
+  ],
+  "changeset": "inferred-comment-replies",
+  "migration": null
+}

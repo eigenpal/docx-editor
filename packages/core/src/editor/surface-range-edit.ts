@@ -51,7 +51,7 @@ import { trackedReplacementLanding } from './surface-tracked-ops.ts';
 import { retractsOwnParagraphMark } from '../store/store/tree-op-tracked-marks.ts';
 import { contentControlPropertiesOf } from '../store/package/content-control-nodes.ts';
 import { findContentControl } from '../store/store/tree-op-nodes.ts';
-import { indexPositions } from '../layout/document-order.ts';
+import { indexPositions, paragraphIndexIn } from '../layout/document-order.ts';
 import { enclosedBookmarkDeletionsByIndex } from '../store/store/tree-op-bookmarks.ts';
 import { fieldCodeInsertLanding, type RevisionView } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
@@ -913,9 +913,11 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     const joinedSecondIds = new Set(
       plan.ops.flatMap((op) => (op.op === 'joinParagraphs' ? [op.secondId] : []))
     );
+    // The body order carries its index (`paragraphIndexIn`), so a tracked replacement near the
+    // end of a long document finds both w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) without a scan.
     const order = deps.paragraphOrder();
-    const fromIndex = order.indexOf(from.paragraphId);
-    const toIndex = order.indexOf(to.paragraphId);
+    const fromIndex = paragraphIndexIn(order, from.paragraphId);
+    const toIndex = paragraphIndexIn(order, to.paragraphId);
     if (fromIndex === -1 || toIndex === -1) return start;
     const markRetracts = (paragraphId: string): boolean => {
       const node = findNode(part, paragraphId);

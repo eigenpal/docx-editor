@@ -19,6 +19,13 @@ Each catalog entry SHALL identify the question, typed owner, inputs, lifetime, w
 
 Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound retained state and recompute exactly after eviction or uncertain invalidation.
 
+#### Scenario: Remove enclosed bookmarks
+
+- **WHEN** a local edit removes many unambiguous bookmark pairs in one range
+- **THEN** the preview and the edit each resolve the pairs once and rebuild shared ancestors once
+- **AND** the resulting tree and bookmark order match individual removals
+- **AND** an ambiguous match, protection, or a collaboration journal preserves the checks and effects of each removal
+
 #### Scenario: A layout changes
 
 - **WHEN** two layouts share paragraph IDs but have different page breaks
@@ -38,6 +45,13 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **THEN** the next check inside that interval reads no body order positions
 - **AND** extending the interval onto a field checks its actual offsets and lock state
 - **AND** a partial read never skips fields in an unexamined suffix
+
+#### Scenario: A paragraph contains cross-references
+
+- **GIVEN** a paragraph with field instructions that cannot read document properties
+- **WHEN** the editor checks whether property changes affect that paragraph
+- **THEN** it skips the extra projection that would look for property fields
+- **AND** it uses the full field reader for nested fields, hosted stories, or uncertain instructions
 
 #### Scenario: A picture selection crosses whole bookmarked paragraphs
 
@@ -65,12 +79,33 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **THEN** the reader releases the cursor, counts the fallback, and preserves the reference result
 - **AND** the fallback does not retain unbounded maps through the live page list
 
+#### Scenario: An edit can move a picture and its anchor character
+
+- **WHEN** a picture follows a character horizontally and the page vertically
+- **AND** an edit can change the line containing that character
+- **THEN** the horizontal position and line breaks match a fresh layout, including after undo and redo
+- **AND** an edit on a later page does not repeat the wrapping passes for the unchanged picture page
+- **AND** an edit on the picture page lays out only the picture pages again, unless the picture moves or its wrap cycles
+
+#### Scenario: An anchor moves without changing the picture rectangle
+
+- **WHEN** an edit changes the anchor paragraph, text offset, or positioning frame
+- **THEN** the layout checks which lines the picture can affect, even if its rectangle stays the same
+- **AND** line breaks match a fresh layout after a split, Undo, and Redo
+
 #### Scenario: An agent checks the colors of chart slices
 
 - **WHEN** a format read resolves pie or doughnut chart colors
 - **THEN** it reads each point a bounded number of times regardless of category count
 - **AND** it preserves the first exact index match and the automatic color for unmatched categories
 - **AND** it releases the point lookup after the read
+
+#### Scenario: An edit follows a page that restarts footnote numbering
+
+- **WHEN** the display text of a projected footnote mark differs from the number used to reserve space
+- **AND** the mark has the same target, range, and geometry
+- **THEN** the first edit on a later page does not repeat the reserve search from that mark
+- **AND** the displayed marks and layout match a fresh layout
 
 ### Requirement: Incremental leading-break navigation
 
@@ -88,6 +123,22 @@ Within budget, point reads SHALL stop once the destination is certain. Full read
 - **WHEN** a caller requests all text starts before or after a point lookup within the same cursor budget
 - **THEN** the reader processes each page at most once to derive leading-break facts
 - **AND** repeated full reads return the same complete map
+
+### Requirement: Bound opening work after the first page
+
+Progressive opening SHALL use the same body prefix for the first font request and layout. It SHALL preserve the final layout and accept edits to the visible text while opening continues.
+
+#### Scenario: A long table follows a cover page
+
+- **WHEN** a document opens with text, a visible manual page break, and a long table
+- **THEN** the editor shows the cover before it measures the table rows
+- **AND** later steps load the table fonts and place all cells
+- **AND** edits, Undo, and Redo on the cover produce the same pages as a complete layout
+
+#### Scenario: A table starts on the first page
+
+- **WHEN** a long table starts the document or follows compact text or a break hidden by formatting or styles on the first page
+- **THEN** the first layout includes the table
 
 ### Requirement: Read table row sources only when needed
 
@@ -114,3 +165,15 @@ The painter SHALL skip drawing key collection when it holds neither image elemen
 - **WHEN** paint adds the first image or removes the last one
 - **THEN** it retains only the image elements and URLs that the painted pages need
 - **AND** the next paint without images adds no story reads for image cleanup
+
+### Requirement: Locate the body caret during opening
+
+When note pagination permits, the editor SHALL locate the body caret in the existing opening pass.
+
+#### Scenario: An edit reaches a later page during opening
+
+- **WHEN** the next opening step can stop at the body caret without changing note pagination
+- **THEN** the editor finds the caret during the existing pass over body blocks
+- **AND** the editor can show the caret page before it lays out the remaining steps
+- **AND** moving the caret cancels priority for the old paragraph
+- **AND** a following edit, Undo, and Redo produce the same result as a complete layout

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Opening could wait for thousands of later paragraphs before showing the caret.",
+  "after": "The editor can show the caret page at the next opening step.",
+  "reason": "Only local layout and display timing change. Editors use the same operations and shared data.",
+  "tests": [
+    "packages/core/src/editor/__tests__/opening-caret-page.test.ts",
+    "packages/pro/src/collaboration/__tests__/large-open-font-scan-editors.test.ts"
+  ],
+  "changeset": "show-opening-caret-page",
+  "migration": null
+}

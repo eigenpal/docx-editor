@@ -427,9 +427,8 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * Every occurrence of `query` across editable stories, in navigation order. Each match uses
    * the same offset vocabulary as tree operations and surface selections.
    *
-   * Memoized one deep, keyed on the package revision AND the question asked: a find panel asks the
-   * same question on every tick, and a different query replaces the entry rather than
-   * growing a cache the session would have to bound.
+   * The session shares read-only results for recent queries in the same revision.
+   * A single body query can reuse matches in unchanged paragraphs across edits.
    */
   findText(query: string, options?: DocumentSearchOptions): DocumentSearchResult;
   /** Many queries in one walk of the document, one result per query in the same order. */
