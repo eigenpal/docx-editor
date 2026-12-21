@@ -259,6 +259,7 @@ import {
   discardRetainedPaintOf,
   paintSemanticLayoutWithAuthorSlots,
 } from '../output/semantic-paint.ts';
+import { paintReviewOverlay } from '../output/semantic-selection-overlay.ts';
 import { createInputMethodLane } from './surface-ime-deletion.ts';
 // By module path: the roster walk is an engine internal, not part of the output barrel's
 // public surface. See the note there.
@@ -4017,7 +4018,7 @@ export function mountPaginatedSurface(
     const rects = commentRects();
     const byKey = bandItems(visibleReviewItems(), rects);
     const bands = reviewBands(rects, activeKeys, byKey, roster.resolved);
-    paintSelectionOverlay(commentLayer, currentLayout, bands, {
+    paintReviewOverlay(commentLayer, currentLayout, bands, {
       scale,
       ...(materializedExtent ? { pageOffsetX: materializedExtent.pageOffsetX } : {}),
     });
