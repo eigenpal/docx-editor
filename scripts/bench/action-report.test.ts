@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateArgs } from './action-coverage.ts';
 import { actionAttribution } from './action-attribution.ts';
-import { workReport, workRows } from './action-report.ts';
+import { checkAttribution, pageRow, workReport, workRows } from './action-report.ts';
 import { readWork, renderWork, workChanges } from './action-report-comment.mjs';
 
 const row = workRows('forward range', 8, 1, [])[0]!;
@@ -74,6 +74,20 @@ test('missing case, changed fixture, runtime and absent baseline never become a 
   expect(() => workReport([row, row])).toThrow('Unexpected measurement');
 });
 
+test('page visits compare the same action and exclude incidental data', () => {
+  const site = 'packages/core/src/editor/selected-drawing-record.ts:78';
+  const page = pageRow('programmatic caret', 1024, 127, [site, 'private input'])!;
+  expect(page.callers).toEqual([site]);
+  expect(page.limit).toBe(0);
+  expect(page.owner).toContain('createSelectionRangeRead');
+  expect(pageRow('private input', 1024, 127, [site])).toBeUndefined();
+  const head = { ...report, rows: [page] };
+  const base = { ...report, rows: [{ ...page, peak: 0 }] };
+  expect(workChanges(head, base).changes).toHaveLength(1);
+  expect(workChanges(head, report).unavailable).toBe(1);
+  expect(workChanges(base, head).changes).toHaveLength(0);
+});
+
 test('the report includes approved actions, counters and relative caller paths only', () => {
   const trace = actionAttribution();
   trace.record('binding.stories', [{ content: 'private' }, 'private'], {
@@ -105,6 +119,24 @@ test('the report includes approved actions, counters and relative caller paths o
   }
 });
 
+test('generated documents stay separate when the result and paragraph count agree', () => {
+  const header = workRows('cold Find stories', 16, 1, []);
+  const rows = workRows('cold Find rows', 16, 1, []);
+  expect(header).toHaveLength(4);
+  expect(header.map((row) => [row.read, row.counter, row.limit])).toEqual([
+    ['binding.search', 'builds', 1],
+    ['binding.search', 'visits', 16],
+    ['store.node', 'builds', 0],
+    ['store.node', 'visits', 0],
+  ]);
+  expect(workRows('warm Find stories', 16, 1, []).every((row) => row.limit === 0)).toBe(true);
+  expect(workChanges({ ...report, rows: header }, { ...report, rows })).toEqual({
+    changes: [],
+    unavailable: 4,
+  });
+  expect(workRows('cold Find private input', 16, 1, [])).toEqual([]);
+});
+
 test('work mode cannot suppress requested coverage', () => {
   validateArgs(['--work']);
   expect(() => validateArgs(['--coverage', '--work'])).toThrow();
@@ -124,4 +156,101 @@ test('the caller limit cannot hide the group responsible for peak work', () => {
     peak: 2,
     callers: [source],
   });
+});
+
+test('reject incomplete measurements and fields outside the report format', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'action-report-'));
+  const path = join(dir, 'work.json');
+  try {
+    for (const change of [
+      { peak: undefined },
+      { limit: undefined },
+      { peak: null },
+      { peak: -1 },
+      { limit: 0.5 },
+      { peak: Number.MAX_SAFE_INTEGER + 1 },
+      { queryText: 'example' },
+      { callers: [['packages/core/src/editor/panel.ts:2']] },
+      { callers: ['packages/core/src/../panel.ts:2'] },
+      { callers: ['packages/core/src/editor/panel.ts:0'] },
+      { callers: ['/private/unrelated.ts:1'] },
+    ]) {
+      const bad = { ...row, ...change };
+      expect(() => workReport([bad as typeof row])).toThrow('Invalid action measurement');
+      writeFileSync(path, JSON.stringify({ ...report, rows: [bad] }));
+      expect(() => readWork(path)).toThrow('Invalid');
+    }
+    for (const bad of [
+      { queryText: 'example' },
+      { runtime: 'test\nfile' },
+      { fixture: 2 },
+      { rows: [null] },
+    ]) {
+      writeFileSync(path, JSON.stringify({ ...report, ...bad }));
+      expect(() => readWork(path)).toThrow(/action (work report|measurement)/);
+    }
+    for (const change of [{ owner: 'unknown' }, { limit: row.limit + 1 }])
+      expect(() => workReport([{ ...row, ...change } as typeof row])).toThrow(
+        'Invalid action measurement'
+      );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('missing baseline cases identify the measurement and give a reproduction command', () => {
+  const base = { ...report, rows: [row, { ...row, action: 'other', size: 1024, runs: 32 }] };
+  const text = renderWork({ ...report, rows: [row] }, base).join('\n');
+  expect(text).toContain('1 baseline measurement missing from this run');
+  for (const detail of [
+    'other',
+    '1024',
+    '32 runs',
+    row.read + '.' + row.counter,
+    'bun run bench:actions --work',
+  ])
+    expect(text).toContain(detail);
+  expect(text).not.toContain('No new or increased warnings');
+  expect(renderWork(report, { ...base, runtime: 'different' }).join('\n')).not.toContain(
+    'missing from this run'
+  );
+});
+
+test('reader groups must cover the observed calls and visits', () => {
+  const none = {
+    lists: 0,
+    listBuilds: 0,
+    storyBuilds: 0,
+    searchBuilds: 0,
+    storyParts: 0,
+    orderBuilds: 0,
+    paragraphIds: 0,
+    paragraphIdsIn: 0,
+    searchCalls: 0,
+    searchVisits: 0,
+    storyWalks: 0,
+    walkedParagraphs: 0,
+  };
+  expect(() => checkAttribution('selection', [], none)).not.toThrow();
+  for (const [name, metric] of [
+    ['lists', 'editor.bookmarks.calls'],
+    ['listBuilds', 'editor.bookmarks.builds'],
+    ['storyBuilds', 'binding.stories.builds'],
+    ['searchBuilds', 'binding.search.builds'],
+    ['storyParts', 'binding.stories.calls'],
+    ['orderBuilds', 'editor.order.builds'],
+    ['paragraphIdsIn', 'editor.order.copied'],
+    ['searchCalls', 'binding.search.calls'],
+    ['searchVisits', 'binding.search.visits'],
+    ['storyWalks', 'store.paragraphs.calls'],
+    ['walkedParagraphs', 'store.paragraphs.visits'],
+  ])
+    expect(() => checkAttribution('selection', [], { ...none, [name!]: 1 })).toThrow(metric);
+  const trace = actionAttribution();
+  trace.record('editor.bookmarks', [], { built: false });
+  const groups = trace.finish();
+  expect(() => checkAttribution('selection', groups, { ...none, lists: 1 })).not.toThrow();
+  expect(() => checkAttribution('selection', groups, { ...none, lists: 2 })).toThrow(
+    'recorded 1 of 2'
+  );
 });
