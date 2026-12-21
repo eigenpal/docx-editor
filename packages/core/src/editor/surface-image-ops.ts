@@ -14,6 +14,7 @@ import {
   plainRangeAcceptsPicture,
   scopedInsertImageRefusal,
 } from '../store/store/insert-image-scope.ts';
+import { pictureRangeRefusal } from '../store/store/picture-range-scope.ts';
 import { previewRangeDeletion } from '../store/store/range-deletion-preview.ts';
 import { wholeBodyRemoval } from '../store/store/whole-body-removal.ts';
 import {
@@ -311,7 +312,10 @@ export function createImageOps(deps: {
       ) {
         const range = deps.selection();
         const part = deps.session.part();
-        const whole = wholeBodyRemoval(part, range);
+        const whole =
+          range.anchor.offset === 0 || range.head.offset === 0
+            ? wholeBodyRemoval(part, range)
+            : null;
         if (whole) return scopedInsertImageRefusal(whole.remaining, whole.collapseTo);
         if (range.anchor.paragraphId !== range.head.paragraphId) {
           const order = storyParagraphOrder(deps.session, { kind: 'body' });
@@ -321,6 +325,15 @@ export function createImageOps(deps: {
           // can amortize the one-time check of the immutable body.
           if (a >= 0 && b >= 0 && Math.abs(a - b) >= 32) {
             const [from, to] = a < b ? [range.anchor, range.head] : [range.head, range.anchor];
+            const scoped = pictureRangeRefusal(
+              part,
+              from,
+              to,
+              Math.min(a, b),
+              Math.max(a, b),
+              deps.session.stylesRoot()
+            );
+            if (scoped !== undefined) return scoped;
             if (plainRangeAcceptsPicture(part, from, to)) return null;
           }
         }

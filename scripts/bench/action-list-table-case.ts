@@ -31,8 +31,8 @@ export const LIST_TABLE_HELPERS = [
   'useSectionBreakAtSelection',
 ] as const;
 
-// JavaScriptCore runs a strict `return f()` as a proper tail call and drops
-// the caller frame. Then a helper's own line never appears in a stack.
+// A strict `return f()` can remove the caller's stack frame.
+// The stack then omits the helper's source line.
 function tailFrame() {
   return new Error().stack ?? '';
 }
@@ -445,7 +445,7 @@ export async function runListTableCase(
     });
   const step = recorder.step;
   const react = adapter === 'react';
-  // On confirmation React receives the new revision before the dialog closes.
+  // On confirmation, only the hook adapter receives the new revision before the dialog closes.
   const pick = (both: [Limits, Limits]) => both[react ? 0 : 1];
 
   expect(markers()).toEqual(['1.', '2.', '3.', null]);

@@ -7,7 +7,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 
 describe('check-composable-parity self-test', () => {
   test('fixture self-test passes', () => {
-    execSync('node scripts/check-composable-parity.mjs --self-test', {
+    execSync('bun scripts/check-composable-parity.mjs --self-test', {
       cwd: repoRoot,
       stdio: 'pipe',
     });
