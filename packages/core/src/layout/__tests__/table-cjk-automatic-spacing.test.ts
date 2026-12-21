@@ -1,5 +1,6 @@
 import { withAuthoredCjkGapMetric } from '../cjk-auto-spacing-metric-port.ts';
-import { expect, test } from 'bun:test';
+import * as automaticSpacing from '../cjk-automatic-spacing.ts';
+import { expect, spyOn, test } from 'bun:test';
 import { readOoxmlPart, serializeOoxmlPart, type OoxmlElement } from '@docx-editor.dev/core/store';
 import {
   buildStyleCascadeTable,
@@ -226,4 +227,49 @@ test('an atomic field result takes the automatic gaps of literal text', () => {
   const literal = widths(run('甲A乙'));
   expect(result.min).toBeCloseTo(literal.min, 8);
   expect(result.max).toBeCloseTo(literal.max, 8);
+});
+
+test('cell widths skip plain runs and keep the preceding East Asian advance', () => {
+  // w:autoSpaceDE (§17.3.1.2) and w:autoSpaceDN (§17.3.1.3) read Unicode values only.
+  const disable = '<w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/>';
+  for (const text of ['Alpha beta 42', 'Ünïcode Привет', 'e\u0301 \u05d0\u05d1 x\tq'])
+    expect(widths(run(text))).toEqual(widths(run(text), disable));
+  // The bold run is its own piece, so its seam with the CJK run before it is priced.
+  const seam = widths(run('甲') + run('Abc def', 24, '<w:b/>'));
+  expect(seam.max).toBeCloseTo(natural(12, 8) + 3, 8);
+  expect(widths(run('甲') + run('Abc def', 24, '<w:b/>'), disable).max).toBeCloseTo(
+    natural(12, 8),
+    8
+  );
+});
+
+test('a combining mark preserves the previous Bopomofo base across a style change', () => {
+  // w:autoSpaceDE and w:autoSpaceDN (CT_OnOff, ECMA-376 Part 1 §§17.3.1.2 and 17.3.1.3).
+  const disable = '<w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/>';
+  for (const base of ['\u02ea', '\u02eb']) {
+    for (const after of ['A', '1']) {
+      const pair = run(base + '\u0301') + run(after, 24, '<w:b/>');
+      expect(widths(pair).max - widths(pair, disable).max).toBeCloseTo(3, 8);
+    }
+  }
+});
+
+test('autofit read limits skip word gap checks in plain text', () => {
+  const within = spyOn(automaticSpacing, 'automaticTextSpacingAdvance');
+  const between = spyOn(automaticSpacing, 'automaticTextGap');
+  try {
+    for (const count of [2, 64]) {
+      const row = widths(run('Alpha beta 42 '.repeat(count)));
+      expect(row.max).toBeGreaterThan(row.min);
+      expect(within).not.toHaveBeenCalled();
+      expect(between).not.toHaveBeenCalled();
+    }
+    // A real CJK seam must still exercise both pricing paths.
+    widths(run('甲A 乙') + run('Abc', 24, '<w:b/>'));
+    expect(within).toHaveBeenCalled();
+    expect(between).toHaveBeenCalled();
+  } finally {
+    between.mockRestore();
+    within.mockRestore();
+  }
 });

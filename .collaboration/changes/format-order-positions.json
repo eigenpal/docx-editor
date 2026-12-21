@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Formatting and history commands repeatedly searched the paragraph order for each selection end.",
+  "after": "These commands use the position index shared by readers of the same paragraph order.",
+  "reason": "Each command uses the same paragraph ids, first occurrence, and fallback for missing ids. No operation, shared state, or room format changes.",
+  "tests": [
+    "packages/core/src/editor/__tests__/history-reveal-order.test.ts",
+    "packages/core/src/editor/__tests__/format-order-positions.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-list-toggle-continues-nearby.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-whole-format-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-after-rejoin.test.ts"
+  ],
+  "changeset": "format-order-positions",
+  "migration": null
+}

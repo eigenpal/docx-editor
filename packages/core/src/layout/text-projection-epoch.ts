@@ -6,9 +6,15 @@ import type {
   OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { FIELD, LINK, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
-import { isFldChar, isFldSimple } from '../store/package/field-nodes.ts';
+import {
+  fldSimpleInstr,
+  fldCharType,
+  isDeletedInstrText,
+  isFldSimple,
+  isInstrText,
+} from '../store/package/field-nodes.ts';
 import { sha256FontBytes } from '../store/package/sha256.ts';
-import type { DocumentPropertyKey } from './field-doc-property.ts';
+import { mayNameDocumentProperty, type DocumentPropertyKey } from './field-doc-property.ts';
 import { piecesOfParagraph } from './field-projection.ts';
 import { framedTokenJoin } from './framed-token.ts';
 import {
@@ -82,6 +88,83 @@ export function projectionDescriptorTestRecorder(): {
   };
 }
 
+/** Longest instruction text the keyword test reads before it projects the paragraph instead. */
+const MAX_SCANNED_INSTRUCTION_CHARS = 1 << 16;
+
+/**
+ * The instruction text of one paragraph, read in document order to find property keywords.
+ *
+ * Without nesting, the instruction of a complex field is the concatenation of its w:instrText
+ * (CT_Text, ECMA-376 Part 1, §17.16.23) chunks, and its deleted instruction is the
+ * concatenation of its w:delInstrText (CT_Text, §17.16.13) chunks. Each one is a contiguous part of the
+ * matching buffer here, even when a keyword is split over runs. A w:fldSimple (CT_SimpleField,
+ * §17.16.19) carries its instruction in one attribute. A field nested in another field
+ * (w:fldChar, CT_FldChar, §17.16.18) can compose instruction text from its result, so any
+ * nesting projects the paragraph. The test upper-cases the text as instruction normalization does.
+ */
+interface InstructionScan {
+  live: string;
+  deleted: string;
+  simple: string;
+  complex: boolean;
+  simpleFloor: number;
+  uncertain: boolean;
+}
+
+/** Start at the first field. Plain paragraphs need no buffers. */
+function visitInstruction(
+  scan: InstructionScan | undefined,
+  node: Exclude<OoxmlNode, { kind: 'textValue' }>,
+  height: number
+): InstructionScan | undefined {
+  if (scan?.uncertain) return scan;
+  const simple = isFldSimple(node);
+  const marker = simple ? null : fldCharType(node);
+  if (!scan) {
+    if (!simple && marker !== 'begin') return undefined;
+    scan = { live: '', deleted: '', simple: '', complex: false, simpleFloor: -1, uncertain: false };
+  }
+
+  // After a pop, the stack holds at least this many siblings while we are in w:fldSimple.
+  if (height < scan.simpleFloor) scan.simpleFloor = -1;
+  if (simple || marker === 'begin') {
+    if (scan.complex || scan.simpleFloor >= 0) {
+      scan.uncertain = true;
+      return scan;
+    }
+    if (simple) {
+      scan.simple += ' ' + (fldSimpleInstr(node) ?? '');
+      scan.simpleFloor = height;
+    } else {
+      scan.complex = true;
+    }
+  } else if (marker === 'end') {
+    scan.complex = false;
+  } else if (isInstrText(node)) {
+    // CT_Text has simple content. Leave unexpected markup to the full field reader.
+    const child = node.children[0];
+    if (node.children.length > 1 || (child && child.kind !== 'textValue')) {
+      scan.uncertain = true;
+    } else if (child) {
+      if (isDeletedInstrText(node)) scan.deleted += child.value;
+      else scan.live += child.value;
+    }
+  }
+  if (scan.live.length + scan.deleted.length + scan.simple.length > MAX_SCANNED_INSTRUCTION_CHARS) {
+    scan.uncertain = true;
+  }
+  return scan;
+}
+
+function mayNameProperty(scan: InstructionScan): boolean {
+  return (
+    scan.uncertain ||
+    mayNameDocumentProperty(scan.live.toUpperCase()) ||
+    mayNameDocumentProperty(scan.deleted.toUpperCase()) ||
+    mayNameDocumentProperty(scan.simple.toUpperCase())
+  );
+}
+
 function descriptorOf(paragraph: OoxmlNode): ParagraphProjectionDescriptor {
   const cached = paragraphDescriptors.get(paragraph);
   if (cached) return cached;
@@ -92,13 +175,13 @@ function descriptorOf(paragraph: OoxmlNode): ParagraphProjectionDescriptor {
   // A property value paints only through a field: a `w:fldSimple`, or a complex field that
   // begins in the paragraph the projection reads. A subtree with neither has no dependency,
   // and that is most paragraphs of a document.
-  let holdsField = false;
+  let instructions: InstructionScan | undefined;
   while (stack.length > 0) {
     const node = stack.pop()!;
     if (node !== paragraph && node.kind === 'paragraph') paragraphs.push(node);
     if (node.kind === 'hyperlink') links.push(node);
     if (node.kind === 'textValue') continue;
-    if (!holdsField && (isFldSimple(node) || isFldChar(node, 'begin'))) holdsField = true;
+    instructions = visitInstruction(instructions, node, stack.length);
     for (let index = node.children.length - 1; index >= 0; index -= 1) {
       stack.push(node.children[index]!);
     }
@@ -108,7 +191,10 @@ function descriptorOf(paragraph: OoxmlNode): ParagraphProjectionDescriptor {
   // machine here. Sentinel values reveal exactly which live document-property fields can
   // project from out-of-tree metadata; cached-result fields correctly reveal no dependency.
   const propertyKeys = new Set<DocumentPropertyKey>();
-  for (const candidate of holdsField ? paragraphs : []) {
+  // Project only when an instruction can name a property. A REF, PAGE, or SEQ paragraph
+  // needs no projection, and that is most field paragraphs of a long document.
+  const probe = instructions && (paragraphs.length > 1 || mayNameProperty(instructions));
+  for (const candidate of probe ? paragraphs : []) {
     fieldProjections += 1;
     const sentinelPieces = piecesOfParagraph(
       candidate,

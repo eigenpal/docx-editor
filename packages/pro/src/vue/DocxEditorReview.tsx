@@ -72,10 +72,11 @@ import {
   selectCommentMarkers,
   selectDocumentAbsent,
   selectDocumentReadOnly,
+  selectOpening,
   selectPaneOpening,
   selectRevisionsIn,
 } from './review-shared.ts';
-import { useRailWindow } from './use-rail-window.ts';
+import { useOpeningLayout, useRailWindow } from './use-rail-window.ts';
 import { createRailOverflow } from '../review/rail-overflow.ts';
 import { revealFocusedReviewField } from '../review/review-field-focus.ts';
 import { cardWindowOf, railWindowFollowsScroll } from '../review/rail-window.ts';
@@ -92,6 +93,7 @@ import {
 import { reviewRootsOf, sameEntries, sameFields } from '../review/review-roots.ts';
 import type { ReviewActions } from './review-types.ts';
 import { compactCardTop, stackReviewColumn } from '../review/rail-stack.ts';
+import { cardsAwaitingLayout, withoutAwaitingLayout } from '../review/rail-awaiting-layout.ts';
 import { useCardSizer } from './use-review-card-heights.ts';
 import { resolveReviewAuthorInfo } from './review-author-styles.ts';
 import {
@@ -425,6 +427,19 @@ const ReviewRoot = defineComponent({
     // Only what the list renders competes for the column: a threaded reply lives inside its
     // parent's card.
     const roots = computed(() => reviewRootsOf(items.value));
+    // A progressive open has no anchors yet for the cards on its unpublished pages. Leave them
+    // out of the column until their pages are laid out, or they pile up on the first page.
+    // `isOpening` covers the open before its mount, the surface's mark the pages after it.
+    const openingSnapshot = useEditorState(selectOpening);
+    const openingLayout = useOpeningLayout(
+      editorRef,
+      railRef,
+      () => !documentAbsent.value && !props.hidden
+    );
+    const awaitingLayout = computed(() =>
+      cardsAwaitingLayout(roots.value, openingSnapshot.value || openingLayout.value)
+    );
+    const columnRoots = computed(() => withoutAwaitingLayout(roots.value, awaitingLayout.value));
     // The compact card of an active item without a placement sits at the top of the visible
     // band, so that one case follows each scroll frame. Every other rail takes the stepped band.
     const exactBand = computed(() =>
@@ -501,7 +516,7 @@ const ReviewRoot = defineComponent({
     const composeAnchorY = computed(() => draftAnchorY.value ?? reviewHook.selectionAnchorY.value);
 
     const stackedLayout = computed(() =>
-      stackReviewColumn(roots.value, {
+      stackReviewColumn(columnRoots.value, {
         expanded: expanded.value,
         draftAnchorY: draftAnchorY.value,
         heights: heights.value,
@@ -598,6 +613,7 @@ const ReviewRoot = defineComponent({
       allItems: allReview.items.value,
       unfilteredActivatedKey: allReview.activatedKey.value,
       byId: byId.value,
+      awaitingLayout: awaitingLayout.value,
       measure: observeSlot,
     });
     const railValue = shallowRef<ReviewRailValue>(currentRailValue());

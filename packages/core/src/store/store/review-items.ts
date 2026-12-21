@@ -773,24 +773,60 @@ export function reviewThreadRootOf(
   return threadRootOf(items, comment);
 }
 
+/**
+ * The caret asks for a thread root several times for each key. A top-level comment needs no
+ * read of the queue. The first lookup scans backward until it reaches the parent. The
+ * second lookup builds the index once, so a hostile reply chain stays linear.
+ *
+ * The LAST item with an id wins, as in a map built over the whole queue. A comment
+ * (`CT_Comment`, ECMA-376 Part 1 §17.13.4.2) id can repeat in a damaged file.
+ */
 function threadRootOf(items: readonly ReviewItem[], comment: ReviewCommentItem): ReviewItem {
-  const byId = new Map<string, ReviewCommentItem>();
-  const revisionById = new Map<string, ReviewRevisionItem>();
-  for (const item of items) {
-    if (item.kind === 'comment') byId.set(item.id, item);
-    else if (item.kind === 'revision') revisionById.set(item.id, item);
+  if (comment.parentId === undefined && comment.parentRevisionId === undefined) return comment;
+  let index: ThreadParentIndex | null = null;
+  let scanned = false;
+  function parentOf<K extends 'comment' | 'revision'>(
+    kind: K,
+    id: string
+  ): Extract<ReviewItem, { kind: K }> | undefined {
+    if (!index && !scanned) {
+      scanned = true;
+      for (let i = items.length - 1; i >= 0; i--) {
+        const item = items[i]!;
+        if (item.kind === kind && item.id === id) return item as Extract<ReviewItem, { kind: K }>;
+      }
+      return undefined;
+    }
+    index ??= indexThreadParents(items);
+    return (kind === 'comment' ? index.comments.get(id) : index.revisions.get(id)) as
+      Extract<ReviewItem, { kind: K }> | undefined;
   }
   const seen = new Set<string>([comment.id]);
   let current = comment;
   while (current.parentId !== undefined) {
-    const parent = byId.get(current.parentId);
+    const parent = parentOf('comment', current.parentId);
     if (!parent || seen.has(parent.id)) break;
     seen.add(parent.id);
     current = parent;
   }
   if (current.parentRevisionId !== undefined) {
-    const revision = revisionById.get(current.parentRevisionId);
+    const revision = parentOf('revision', current.parentRevisionId);
     if (revision) return revision;
   }
   return current;
+}
+
+interface ThreadParentIndex {
+  readonly comments: ReadonlyMap<string, ReviewCommentItem>;
+  readonly revisions: ReadonlyMap<string, ReviewRevisionItem>;
+}
+
+function indexThreadParents(items: readonly ReviewItem[]): ThreadParentIndex {
+  const comments = new Map<string, ReviewCommentItem>();
+  const revisions = new Map<string, ReviewRevisionItem>();
+  for (const item of items) {
+    if (item.kind === 'comment') comments.set(item.id, item);
+    else if (item.kind === 'revision') revisions.set(item.id, item);
+  }
+  return { comments, revisions };
 }

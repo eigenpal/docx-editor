@@ -259,6 +259,7 @@ import {
   discardRetainedPaintOf,
   paintSemanticLayoutWithAuthorSlots,
 } from '../output/semantic-paint.ts';
+import { paintReviewOverlay } from '../output/semantic-selection-overlay.ts';
 import { createInputMethodLane } from './surface-ime-deletion.ts';
 // By module path: the roster walk is an engine internal, not part of the output barrel's
 // public surface. See the note there.
@@ -340,6 +341,7 @@ import {
   viewportCentreAnchor,
   surfaceExtent,
   surfaceScroller,
+  surfaceTopInScroller,
   visiblePageSet,
   viewportPage,
   type SurfaceExtent,
@@ -752,7 +754,7 @@ export function mountPaginatedSurface(
     revealStoryCaret: () => revealStoryCaret(),
     scroller: () => surfaceScroller(container),
     scale: () => scale,
-    offsetTop: () => container.offsetTop,
+    surfaceTop: (scroller) => surfaceTopInScroller(container, scroller),
     pagesLayer: () => pagesLayer,
     scrollToContentY: (top, height, scrollOptions) => scrollToContentY(top, height, scrollOptions),
   });
@@ -3625,9 +3627,9 @@ export function mountPaginatedSurface(
     flushLayout: () => flushLayout(),
     flushToPaint: () => flushToPaint(),
     repaintCaretAround: (writeSelection) =>
-      caret.updateAround(() => {
+      caret.updateAround((caret) => {
         syncActiveFieldShading(pagesLayer, collapsedCaretPosition());
-        writeSelection();
+        writeSelection(caret);
       }),
     textOf: (paragraphId) => textOf(paragraphId),
     pendingFormatOps: (paragraphId, offset, length, replacing, planned) =>
@@ -4017,7 +4019,7 @@ export function mountPaginatedSurface(
     const rects = commentRects();
     const byKey = bandItems(visibleReviewItems(), rects);
     const bands = reviewBands(rects, activeKeys, byKey, roster.resolved);
-    paintSelectionOverlay(commentLayer, currentLayout, bands, {
+    paintReviewOverlay(commentLayer, currentLayout, bands, {
       scale,
       ...(materializedExtent ? { pageOffsetX: materializedExtent.pageOffsetX } : {}),
     });
@@ -6254,6 +6256,14 @@ export function mountPaginatedSurface(
         limit: () => openingBlockLimit,
         setLimit: (limit) => (openingBlockLimit = limit),
         bodyBlockCount: () => bodyBlockCountOf(layoutSession),
+        openingCaret: () => {
+          // A notes pass records its reserves even when this prefix contains no reference.
+          // Keep the normal cuts for w:footnoteReference (CT_FtnEdnRef, ECMA-376 Part 1
+          // §17.11.14) and w:endnoteReference (CT_FtnEdnRef, §17.11.7).
+          if (layoutSession.notePageBottomReserves !== null || layoutSession.notes !== null) return;
+          if (storyScope().kind === 'body' && !textboxEditing?.active())
+            return collapsedCaretPosition()?.paragraphId;
+        },
         bodyBlock: (index) => bodyBlocksOf(layoutSession)?.[index],
         publish: (layout) => publishLayout(layout as SemanticLayout),
         inputPending: () => hasPendingBrowserInput(false),

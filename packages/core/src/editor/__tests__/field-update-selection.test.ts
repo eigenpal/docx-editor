@@ -448,3 +448,80 @@ describe('a TOC that rebuilds to no rows, at the edges of the body', () => {
     }
   }
 });
+
+// A SEQ field (§17.16.5.56) can be a w:fldSimple (CT_SimpleField,
+// ECMA-376 Part 1 §17.16.19) or a sequence of w:fldChar (CT_FldChar,
+// §17.16.18) with w:instrText (CT_Text, §17.16.23).
+test('the first field does not hide a later field, including between disjoint selections', async () => {
+  const simple = p(
+    run('AB') + '<w:fldSimple w:instr=" SEQ Figure ">' + run('OLD-FIRST') + '</w:fldSimple>'
+  );
+  const complex = p(run('CD') + field('SEQ Figure', 'OLD-SECOND'));
+  const editor = mount(pack(FILLER + simple + FILLER + complex + FILLER));
+  try {
+    const surface = editor.surface!;
+    const ids = surface.session.paragraphIds();
+    const read = (a: number, b: number, offset = 1) => {
+      surface.setSelection({
+        anchor: { paragraphId: ids[a]!, offset: 0 },
+        head: { paragraphId: ids[b]!, offset },
+      });
+      return surface.fieldUpdateState().atSelection;
+    };
+    expect(read(0, 3)).toBe(false);
+    expect(read(5, 8)).toBe(false);
+    expect(read(10, 13)).toBe(false);
+    expect(read(0, 4, 1)).toBe(false);
+    expect(read(0, 4, 2)).toBe(true);
+    expect(read(0, 13)).toBe(true);
+    expect(read(5, 9, 1)).toBe(false);
+    expect(read(5, 9, 2)).toBe(true);
+    expect(read(13, 5)).toBe(true);
+    expect(read(0, 13)).toBe(true);
+    expect(editor.exec({ type: 'updateFields', scope: 'selection' }).ok).toBe(true);
+    const xml = await xmlOf(editor);
+    expect(xml).not.toContain('OLD-FIRST');
+    expect(xml).not.toContain('OLD-SECOND');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(await xmlOf(editor)).toContain('OLD-SECOND');
+    expect(read(5, 13)).toBe(true);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(read(0, 4, 2)).toBe(true);
+  } finally {
+    editor.destroy();
+  }
+});
+
+test('removing the only field cannot hide the field after Undo', () => {
+  const editor = mount(
+    pack(FILLER + p(run('AB') + field('SEQ Figure', 'Old') + run('CD')) + FILLER)
+  );
+  try {
+    const surface = editor.surface!;
+    const ids = surface.session.paragraphIds();
+    const read = () => {
+      surface.setSelection({
+        anchor: { paragraphId: ids[0]!, offset: 0 },
+        head: { paragraphId: ids[8]!, offset: 1 },
+      });
+      return surface.fieldUpdateState().atSelection;
+    };
+    expect(read()).toBe(true);
+    surface.setSelection({
+      anchor: { paragraphId: ids[4]!, offset: 2 },
+      head: { paragraphId: ids[4]!, offset: 3 },
+    });
+    expect(editor.exec({ type: 'insertText', text: 'plain' }).ok).toBe(true);
+    expect(read()).toBe(false);
+    expect(editor.can({ type: 'updateFields', scope: 'selection' })).toMatchObject({
+      ok: false,
+      code: 'notFound',
+    });
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(read()).toBe(true);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(read()).toBe(false);
+  } finally {
+    editor.destroy();
+  }
+});
