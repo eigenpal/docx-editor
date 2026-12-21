@@ -15,7 +15,7 @@ function useHookInstance() {
   return useRef({}).current;
 }
 
-test('list and table menu read limits in react', async () => {
+test('list and table menu read limits in hooks', async () => {
   const recorder = watchListTable('react', state, useHookInstance);
   let editor: DocxEditorInstance | undefined;
   const update = async (fn: () => void) => {

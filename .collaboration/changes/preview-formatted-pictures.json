@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Picture previews check every selected paragraph when one has styles, numbering, or direct formatting.",
+  "after": "The local preview checks only the two boundary paragraphs for common formatting.",
+  "reason": "Editors in a collaboration session still validate the full plan. The picture command and shared edits use the same operations.",
+  "tests": [
+    "packages/core/src/store/__tests__/picture-range-scope.test.ts",
+    "packages/core/src/editor/__tests__/picture-range-formatting.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-image-range-replace-editors.test.ts"
+  ],
+  "changeset": "preview-formatted-pictures",
+  "migration": null
+}

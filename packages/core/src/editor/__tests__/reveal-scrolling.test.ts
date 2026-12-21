@@ -12,6 +12,14 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import {
+  restoreViewportCentre,
+  surfaceTopInScroller,
+  viewportCentreAnchor,
+  viewportInLayout,
+  viewportPage,
+  visiblePageSet,
+} from '../surface-pages.ts';
 import { caretAt } from '../../layout/semantic-interaction.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -287,6 +295,185 @@ describe('a reveal frames its target rather than merely moving the viewport', ()
     // container sits at the top of the scroller in this harness.
     return (page.contentBox.y + caret.y) * (96 / 72);
   }
+
+  // The stack of w:comment cards (CT_Comment, ECMA-376 Part 1 §17.13.4.2)
+  // can add space above the document. The mount remains at offsetTop 0
+  // inside its positioned parent. Only the parent moves in the scroller.
+  function withSpacer(scale = 1, positioned = false) {
+    const { editor, scroller } = mount();
+    const surface = editor.surface!;
+    const host = surface.hostElement();
+    const rect = host.ownerDocument.defaultView!.DOMRect;
+    let gap = 987;
+    if (positioned) {
+      const parent = host.ownerDocument.createElement('div');
+      host.before(parent);
+      parent.append(host);
+      Object.defineProperties(parent, {
+        offsetParent: { value: scroller },
+        offsetTop: { get: () => gap },
+      });
+      Object.defineProperty(host, 'offsetParent', { value: parent });
+    }
+    Object.defineProperty(scroller, 'clientTop', { value: 3 });
+    Object.defineProperty(scroller, 'offsetHeight', { value: 606 });
+    scroller.getBoundingClientRect = () => new rect(10, 27, 800 * scale, 606 * scale);
+    host.getBoundingClientRect = () =>
+      new rect(10, 27 + (3 + gap - scroller.scrollTop) * scale, 800 * scale, 6400 * scale);
+    const id = surface.session.paragraphIds()[76]!;
+    return {
+      editor,
+      surface,
+      scroller,
+      point: { paragraphId: id, offset: 0 },
+      y: () => targetTop(editor, id) + gap - scroller.scrollTop,
+      resize: (size: number) => {
+        scroller.scrollTop += size - gap;
+        gap = size;
+      },
+    };
+  }
+
+  for (const scale of [0.8, 1.25]) {
+    test(`scrolling in a host scaled by ${scale} uses unscaled scroll coordinates`, () => {
+      const { editor, surface, scroller, point, y } = withSpacer(scale);
+      try {
+        const host = surface.hostElement();
+        scroller.scrollTop = 40_000;
+        expect(surfaceTopInScroller(host, scroller)).toBeCloseTo(987, 4);
+        expect(viewportInLayout(host, scroller, 2).top).toBeCloseTo((40_000 - 987) / 2, 4);
+        editor.focus();
+        expect(surface.navigation.goToPosition(point)).toBe(true);
+        expect(y()).toBeCloseTo(24, 3);
+        scroller.scrollTop += y() - 300;
+        surface.type('q');
+        expect(y()).toBeCloseTo(300, 3);
+      } finally {
+        editor.destroy();
+        scroller.remove();
+      }
+    });
+  }
+
+  test('Undo and Redo keep a visible range in place below the stack', () => {
+    const { editor, surface, scroller, point, y } = withSpacer();
+    try {
+      editor.focus();
+      surface.setSelection(
+        { anchor: point, head: { ...point, offset: 3 } },
+        { preventScroll: true }
+      );
+      scroller.scrollTop += y() - 300;
+      surface.type('x');
+      surface.undo();
+      expect(surface.state().selection).toMatchObject({
+        anchor: point,
+        head: { ...point, offset: 3 },
+      });
+      expect(y()).toBeCloseTo(300, 3);
+      surface.redo();
+      expect(y()).toBeCloseTo(300, 3);
+    } finally {
+      editor.destroy();
+      scroller.remove();
+    }
+  });
+
+  test('zoom keeps the same document point when review cards change height', () => {
+    const { editor, surface, scroller, resize } = withSpacer(0.8);
+    try {
+      const host = surface.hostElement();
+      scroller.scrollTop = 1987;
+      const anchor = viewportCentreAnchor(host, 1)!;
+      expect(anchor.y).toBeCloseTo(1300, 3);
+      resize(250);
+      restoreViewportCentre(host, anchor, 1.25);
+      expect(scroller.scrollTop).toBeCloseTo(1300 * 1.25 + 250 - 300, 3);
+      expect(viewportCentreAnchor(host, 1.25)!.y).toBeCloseTo(anchor.y, 3);
+    } finally {
+      editor.destroy();
+      scroller.remove();
+    }
+  });
+
+  test('a move from a host with a stack to one without it keeps the reading position', () => {
+    const { editor, scroller } = withSpacer(1.25);
+    const away = document.createElement('div');
+    away.className = scroller.className;
+    const slot = document.createElement('div');
+    away.append(slot);
+    document.body.append(away);
+    try {
+      scroller.scrollTop = 2987;
+      editor.detach();
+      editor.attach(slot);
+      expect(away.scrollTop).toBeCloseTo(2000, 3);
+    } finally {
+      editor.destroy();
+      scroller.remove();
+      away.remove();
+    }
+  });
+
+  test('the page number and visible pages ignore the stack height at any host scale', () => {
+    const { editor, surface, scroller, resize } = withSpacer(0.8);
+    try {
+      const host = surface.hostElement();
+      const layout = surface.layout();
+      const page = layout.pages[1]!;
+      const scale = 96 / 72;
+      scroller.scrollTop = 987 + (page.box.y + page.box.height / 2) * scale - 300;
+      expect(viewportPage(host, layout, scale)).toBe(2);
+      const pages = visiblePageSet(host, layout, null, scale);
+      expect(pages?.has(1)).toBe(true);
+      for (const size of [8000, 0]) {
+        resize(size);
+        expect(viewportPage(host, layout, scale)).toBe(2);
+        expect(visiblePageSet(host, layout, null, scale)).toEqual(pages);
+      }
+    } finally {
+      editor.destroy();
+      scroller.remove();
+    }
+  });
+  test('typing keeps the visible line still when review cards extend above the document', () => {
+    const { editor, surface, scroller, point, y, resize } = withSpacer(1, true);
+    try {
+      editor.focus();
+      surface.setSelection({ anchor: point, head: point }, { preventScroll: true });
+      scroller.scrollTop += y() - 300;
+      for (const size of [987, 1230, 0]) {
+        resize(size);
+        const before = scroller.scrollTop;
+        surface.type('q');
+        expect(scroller.scrollTop).toBeCloseTo(before, 3);
+        expect(y()).toBeCloseTo(300, 3);
+      }
+    } finally {
+      editor.destroy();
+      scroller.remove();
+    }
+  });
+  test('revealing a paragraph includes the review space and excludes the viewport border', () => {
+    const { editor, surface, scroller, point, y } = withSpacer();
+    try {
+      expect(surface.revealPosition(point, { block: 'center' })).toBe(true);
+      expect(Math.abs(y() - 300)).toBeLessThan(30);
+    } finally {
+      editor.destroy();
+      scroller.remove();
+    }
+  });
+  test('a navigation jump shows its destination below the review space', () => {
+    const { editor, surface, scroller, point, y } = withSpacer();
+    try {
+      expect(surface.navigation.goToPosition(point)).toBe(true);
+      expect(y()).toBeCloseTo(24, 3);
+    } finally {
+      editor.destroy();
+      scroller.remove();
+    }
+  });
 
   test('the revealed line lands inside the viewport, not one page margin below it', () => {
     const { editor, scroller } = mount();

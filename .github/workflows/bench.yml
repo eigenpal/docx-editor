@@ -38,6 +38,7 @@ on:
       - 'e2e/edit-browser*'
       - 'e2e/fixtures/**'
       - 'package.json'
+      - '.bun-version'
       - 'bun.lock'
       - 'bunfig.toml'
       - '.github/workflows/bench.yml'
@@ -70,7 +71,7 @@ jobs:
       base: ${{ steps.base.outputs.base }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -100,7 +101,7 @@ jobs:
       pull-requests: write # upsert the single sticky benchmark comment
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history so the baseline commit is reachable for the worktree.
           fetch-depth: 0
@@ -108,12 +109,12 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
           # Downloading the binary takes seconds; caching it only fills the cache.
@@ -274,9 +275,18 @@ jobs:
             engine_round head "$second"
           done
 
+      - name: Measure editor reads
+        run: |
+          bun run bench:actions --work > bench-out/head-work.json
+          if [ -f "$RUNNER_TEMP/base/scripts/bench/action-report.ts" ]; then
+            (cd "$RUNNER_TEMP/base" && bun run bench:actions --work) > bench-out/base-work.json \
+              || { rm -f bench-out/base-work.json; echo "Action baseline unavailable"; }
+          fi
+
       - name: Render comment
         run: |
-          ARGS=(--out bench-out/comment.md)
+          ARGS=(--out bench-out/comment.md --head-work bench-out/head-work.json)
+          if [ -f bench-out/base-work.json ]; then ARGS+=(--base-work bench-out/base-work.json); fi
           for f in bench-out/head-[0-9]*.json; do
             [ -f "$f" ] && ARGS+=(--head "$f")
           done
@@ -289,11 +299,11 @@ jobs:
           for f in bench-out/base-ux-1.json bench-out/base-ux-2.json; do
             [ -f "$f" ] && ARGS+=(--base-ux "$f")
           done
-          node scripts/bench/edit-bench-comment.mjs "${ARGS[@]}"
+          bun scripts/bench/edit-bench-comment.mjs "${ARGS[@]}"
 
       - name: Upload benchmark artifacts
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: edit-bench-report
           path: bench-out/
@@ -302,7 +312,7 @@ jobs:
       - name: Upsert PR comment
         # Fork PRs get a read-only token; their numbers live in the artifact.
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const fs = require('fs');

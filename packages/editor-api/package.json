@@ -54,19 +54,19 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "build": "node ../../scripts/check-built-siblings.mjs && tsup && node ../../scripts/inject-package-doc.mjs --package @docx-editor.dev/editor-api",
+    "build": "bun ../../scripts/check-built-siblings.mjs && tsup && bun ../../scripts/inject-package-doc.mjs --package @docx-editor.dev/editor-api",
     "typecheck": "bun check",
     "license:check": "license-check-and-add check -f license-check.json",
     "license:add": "license-check-and-add add -f license-check.json",
-    "api:extract": "node ../../scripts/api-extractor.mjs --package @docx-editor.dev/editor-api --local",
-    "api:check": "node ../../scripts/api-extractor.mjs --package @docx-editor.dev/editor-api",
+    "api:extract": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/editor-api --local",
+    "api:check": "bun ../../scripts/api-extractor.mjs --package @docx-editor.dev/editor-api",
     "pack:smoke": "node scripts/pack-smoke.mjs",
-    "compat:generate": "node scripts/generate-conformance.mjs",
-    "compat:report": "node scripts/compat-report.mjs",
-    "compat:fetch-inventory": "node scripts/fetch-signature-inventory.mjs",
-    "compat:fetch-reference": "node scripts/fetch-office-reference.mjs",
-    "compat:check-drift": "node scripts/fetch-office-reference.mjs --check",
-    "compat:adopt": "node scripts/fetch-office-reference.mjs --adopt"
+    "compat:generate": "bun scripts/generate-conformance.mjs",
+    "compat:report": "bun scripts/compat-report.mjs",
+    "compat:fetch-inventory": "bun scripts/fetch-signature-inventory.mjs",
+    "compat:fetch-reference": "bun scripts/fetch-office-reference.mjs",
+    "compat:check-drift": "bun scripts/fetch-office-reference.mjs --check",
+    "compat:adopt": "bun scripts/fetch-office-reference.mjs --adopt"
   },
   "keywords": [
     "docx",

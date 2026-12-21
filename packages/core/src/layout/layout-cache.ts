@@ -1,6 +1,6 @@
 import { resetPreparedKeyScope } from './prepared-block-memo.ts';
 import { unsupportedContentOf } from './unsupported-content.ts';
-import { enableRepeatedParagraphs, clearRepeatedParagraphs } from './paragraph-repeat.ts';
+import { enableParagraphReuse, clearParagraphReuse } from './paragraph-reuse-index.ts';
 import { registerWidthAlternativeReader } from './paragraph-cache-width-reuse.ts';
 import { ParagraphCacheLru } from './paragraph-cache-lru.ts';
 import { estimatedParagraphCacheEntryBytes } from './paragraph-cache-weight.ts';
@@ -923,7 +923,7 @@ export function createBudgetedParagraphLayoutCache<T>(
     clear() {
       clearedEntries += entries.size;
       entries.clear();
-      clearRepeatedParagraphs(cache);
+      clearParagraphReuse(cache);
       admittedBytes = 0;
       namedBytes = 0;
       // Reset both weak live-editor memos and strong one-shot memos. For byte exports this is
@@ -962,7 +962,7 @@ export function createBudgetedParagraphLayoutCache<T>(
     });
   if (byReference) resetPreparedKeyScope(cache);
   if (retainAcrossPasses && byReference)
-    enableRepeatedParagraphs(cache, (paragraph, key) =>
+    enableParagraphReuse(cache, (paragraph, key) =>
       keyMemoScope.paragraphKeys.get(paragraph)?.entries.find((entry) => entry.key === key)
     );
   registerParagraphCachePeek(cache, (key) => entries.get(key));

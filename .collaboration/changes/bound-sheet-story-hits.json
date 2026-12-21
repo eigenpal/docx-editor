@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor searched every page for notes, headers, and footers on a pointer press.",
+  "after": "The editor checks only the painted sheet under the pointer. The note and header checks share that sheet.",
+  "reason": "Pointer hit testing selects a local story. The edit operations, cursor payload, and room format stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/sheet-story-hits.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-footnote-layout-history.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-header-removed-while-open.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-selections.test.ts"
+  ],
+  "changeset": "bound-sheet-story-hits",
+  "migration": null
+}

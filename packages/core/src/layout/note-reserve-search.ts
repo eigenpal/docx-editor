@@ -377,13 +377,38 @@ function isPageFieldSpan(record: Record<string, unknown>): boolean {
 }
 
 /**
+ * A published w:footnoteReference (CT_FtnEdnRef, ECMA-376 Part 1 §17.11.14)
+ * can display a different number for w:numRestart (CT_NumRestart, §17.11.19)
+ * set to eachPage (ST_RestartNumber, §17.18.74). Only the display text
+ * changes. Link the two immutable fragment arrays to one identity so the
+ * next reserve walk need not inspect every line of every numbered page.
+ * The identity retains neither the original page nor any later projection.
+ */
+const markSources = new WeakMap<PageRecord['fragments'], object>();
+
+export function recordNoteMarkProjection(
+  before: PageRecord['fragments'],
+  after: PageRecord['fragments']
+): void {
+  let source = markSources.get(before);
+  if (!source) {
+    source = {};
+    markSources.set(before, source);
+  }
+  markSources.set(after, source);
+}
+
+/**
  * A page holds the same body content as a previous page. A reused page can carry new
  * fragment objects with the same values: a pass refreshes page-count field text on every
  * page that shows it.
  */
 function sameBody(page: PageRecord | undefined, previous: PageRecord): boolean {
   if (!page || !sameFrame(page, previous)) return false;
-  return page.fragments === previous.fragments || sameRecord(page.fragments, previous.fragments);
+  if (page.fragments === previous.fragments) return true;
+  const source = markSources.get(page.fragments);
+  if (source && source === markSources.get(previous.fragments)) return true;
+  return sameRecord(page.fragments, previous.fragments);
 }
 
 /**
