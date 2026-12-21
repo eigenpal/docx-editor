@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateArgs } from './action-coverage.ts';
 import { actionAttribution } from './action-attribution.ts';
-import { workReport, workRows } from './action-report.ts';
+import { pageRow, workReport, workRows } from './action-report.ts';
 import { readWork, renderWork, workChanges } from './action-report-comment.mjs';
 
 const row = workRows('forward range', 8, 1, [])[0]!;
@@ -74,6 +74,20 @@ test('missing case, changed fixture, runtime and absent baseline never become a 
   expect(() => workReport([row, row])).toThrow('Unexpected measurement');
 });
 
+test('page visits compare the same action and exclude incidental data', () => {
+  const site = 'packages/core/src/editor/selected-drawing-record.ts:78';
+  const page = pageRow('programmatic caret', 1024, 127, [site, 'private input'])!;
+  expect(page.callers).toEqual([site]);
+  expect(page.limit).toBe(0);
+  expect(page.owner).toContain('createSelectionRangeRead');
+  expect(pageRow('private input', 1024, 127, [site])).toBeUndefined();
+  const head = { ...report, rows: [page] };
+  const base = { ...report, rows: [{ ...page, peak: 0 }] };
+  expect(workChanges(head, base).changes).toHaveLength(1);
+  expect(workChanges(head, report).unavailable).toBe(1);
+  expect(workChanges(base, head).changes).toHaveLength(0);
+});
+
 test('the report includes approved actions, counters and relative caller paths only', () => {
   const trace = actionAttribution();
   trace.record('binding.stories', [{ content: 'private' }, 'private'], {
@@ -103,6 +117,24 @@ test('the report includes approved actions, counters and relative caller paths o
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('generated documents stay separate when the result and paragraph count agree', () => {
+  const header = workRows('cold Find stories', 16, 1, []);
+  const rows = workRows('cold Find rows', 16, 1, []);
+  expect(header).toHaveLength(4);
+  expect(header.map((row) => [row.read, row.counter, row.limit])).toEqual([
+    ['binding.search', 'builds', 1],
+    ['binding.search', 'visits', 16],
+    ['store.node', 'builds', 0],
+    ['store.node', 'visits', 0],
+  ]);
+  expect(workRows('warm Find stories', 16, 1, []).every((row) => row.limit === 0)).toBe(true);
+  expect(workChanges({ ...report, rows: header }, { ...report, rows })).toEqual({
+    changes: [],
+    unavailable: 4,
+  });
+  expect(workRows('cold Find private input', 16, 1, [])).toEqual([]);
 });
 
 test('work mode cannot suppress requested coverage', () => {

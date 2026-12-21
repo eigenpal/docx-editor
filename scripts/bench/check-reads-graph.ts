@@ -35,6 +35,7 @@ export const KNOWN_READERS: Record<string, string> = {
   'scripts/bench/check-reads-loaded.ts': 'nothing',
   // These append evidence for `bench:actions` with `appendFileSync`. They read nothing.
   'scripts/bench/action-evidence.ts': 'nothing',
+  'scripts/bench/action-pages.ts': 'nothing',
   'scripts/bench/action-work.test.ts': 'nothing',
 };
 
