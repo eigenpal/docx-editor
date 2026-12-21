@@ -1,17 +1,83 @@
 import { expect, test, type Page } from '@playwright/test';
+import { unzipSync, zipSync } from 'fflate';
 import { bodyCompositionFixture } from './empty-line-composition-fixture.ts';
-import { loadHarness, summarize, twoFrames } from './edit-browser-bench-harness.ts';
+import {
+  editBrowserBenchUrl,
+  loadHarness,
+  summarize,
+  twoFrames,
+} from './edit-browser-bench-harness.ts';
 
 // ECMA-376 Part 1: w:hyperlink (CT_Hyperlink, §17.16.22) names a w:bookmarkStart
 // (CT_Bookmark, §17.13.6.2) with a matching w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
 // Navigate from a break-only w:p (CT_P, §17.3.1.22) past another w:br (CT_Br, §17.3.3.1).
-const body = bodyCompositionFixture(
-  '<w:p><w:hyperlink w:anchor="destination"><w:r><w:t>Jump</w:t></w:r></w:hyperlink></w:p>' +
-    '<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(2048) +
-    '<w:p><w:bookmarkStart w:id="1" w:name="destination"/><w:r><w:br w:type="page"/></w:r></w:p>' +
-    '<w:p><w:r><w:br w:type="page"/><w:t>Destination</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>' +
-    '<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(2048)
-);
+function jumpDocument(kind: 'page' | 'column', count: number) {
+  const filler = '<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(count);
+  const br = '<w:br w:type="' + kind + '"/>';
+  return bodyCompositionFixture(
+    '<w:p><w:hyperlink w:anchor="destination"><w:r><w:t>Jump</w:t></w:r></w:hyperlink></w:p>' +
+      filler +
+      '<w:p><w:bookmarkStart w:id="1" w:name="destination"/><w:r>' +
+      br +
+      '</w:r></w:p>' +
+      '<w:p><w:r>' +
+      br +
+      '<w:t>Destination</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>' +
+      filler
+  );
+}
+
+for (const kind of ['page', 'column'] as const) {
+  test('keep input on the editor during a pending ' + kind + ' jump', async ({ page }) => {
+    // Store the parts without compression to exercise progressive opening.
+    const body = Buffer.from(zipSync(unzipSync(jumpDocument(kind, 4096)), { level: 0 }));
+    await page.route('**/pending-jump.docx', (route) => route.fulfill({ body }));
+    await page.goto(editBrowserBenchUrl('pending-jump.docx'), { waitUntil: 'domcontentloaded' });
+    // Activate a focused link before the next layout slice can remove it.
+    // Waiting for a stable click target here can miss the pending state.
+    const focus = await page.waitForFunction(
+      () => {
+        const link = document.querySelector<HTMLAnchorElement>(
+          'a.docx-hyperlink[href="#destination"]'
+        );
+        if (!link || !document.querySelector('[data-docx-layout-pending]')) return false;
+        const pages = link.closest('.docx-pages');
+        link.focus();
+        const focusedLink = document.activeElement === link;
+        link.click();
+        return { focusedLink, editorFocused: pages !== null && document.activeElement === pages };
+      },
+      null,
+      { timeout: 10000 }
+    );
+    expect(await focus.jsonValue()).toEqual({ focusedLink: true, editorFocused: true });
+    await focus.dispose();
+    await page.keyboard.press('x');
+    await page.waitForFunction(
+      () =>
+        window.__DOCX_EDITOR_E2E__?.ready() && !document.querySelector('[data-docx-layout-pending]')
+    );
+    expect(
+      await page.evaluate(() => {
+        const editor = window.__DOCX_EDITOR_E2E__!;
+        const selection = editor.benchmarkSelection()!;
+        return {
+          anchor: selection.anchor.offset,
+          head: selection.head.offset,
+          sameParagraph: selection.head.paragraphId === selection.anchor.paragraphId,
+          text: editor.benchmarkParagraphModelText(selection.head.paragraphId),
+        };
+      })
+    ).toEqual({
+      anchor: 2,
+      head: 2,
+      sameParagraph: true,
+      text: (kind === 'page' ? '\f' : '\n') + 'xDestination',
+    });
+    await expect(page.getByText('xDestination', { exact: true })).toBeInViewport();
+    expect(await page.pageErrors()).toEqual([]);
+  });
+}
 
 async function response(page: Page, action: 'jump' | 'type') {
   const probe = await page.evaluateHandle((action) => {
@@ -101,6 +167,7 @@ test('show the bookmarked text and accept the next input after leading breaks', 
   page,
   browser,
 }) => {
+  const body = jumpDocument('page', 2048);
   await page.route('**/jump.docx', (route) => route.fulfill({ body }));
   const open: number[] = [],
     jump: number[] = [],

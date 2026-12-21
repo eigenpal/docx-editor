@@ -49,9 +49,11 @@ type Starts = ReadonlyMap<string, LeadingBreakTextStart>;
 function cursor() {
   return {
     next: 0,
+    opening: false,
     starts: new Map<string, LeadingBreakTextStart>(),
     targets: new Map<string, { point: Point; final: boolean }>(),
-    pending: new Map<string, boolean>(),
+    pending: new Map<string, 'column' | 'page' | 'ended'>(),
+    columnTails: new Set<string>(),
     continuing: new Set<string>(),
     completed: new Set<string>(),
   };
@@ -63,6 +65,7 @@ function weight(state: Cursor) {
     state.starts.size +
     state.targets.size +
     state.pending.size +
+    state.columnTails.size +
     state.continuing.size +
     state.completed.size
   );
@@ -72,15 +75,18 @@ function weight(state: Cursor) {
 // A break-only paragraph has a tentative target until paragraphEnd. If its
 // own text appears later, its text start takes precedence over that target.
 function advance(state: Cursor, pages: Pages, limit: number, requested?: string) {
-  const { starts, targets, pending, continuing, completed } = state;
+  const { starts, targets, pending, columnTails, continuing, completed } = state;
   // Keep the certainty of known destinations when completed IDs expire.
   // A target in another cell can still be provisional.
   const resolved = (id: string) =>
-    starts.has(id) || targets.get(id)?.final || completed.has(id) || continuing.has(id);
+    (starts.has(id) && !columnTails.has(id)) ||
+    targets.get(id)?.final ||
+    completed.has(id) ||
+    continuing.has(id);
   if (requested !== undefined && resolved(requested)) return;
   while (state.next < pages.length) {
     const page = pages[state.next++]!;
-    const remember = requested !== undefined && state.next < pages.length;
+    const remember = state.opening || (requested !== undefined && state.next < pages.length);
     for (const fragment of paragraphFragmentsOf(page)) {
       const id = fragment.paragraphId;
       if (continuing.has(id)) {
@@ -91,7 +97,33 @@ function advance(state: Cursor, pages: Pages, limit: number, requested?: string)
         continue;
       }
       if (isBreakOnlyFragment(fragment)) {
-        pending.set(id, !!fragment.paragraphEnd);
+        pending.set(
+          id,
+          fragment.paragraphEnd
+            ? 'ended'
+            : fragment.lines.at(-1)!.breakAfter === 'column'
+              ? 'column'
+              : 'page'
+        );
+        continue;
+      }
+      // A mark after the last column break belongs to the new page. Keep
+      // its actual position for PAGEREF (§17.16.5.45) and an explicit caret.
+      // Only a jump from before the break can continue to the next text.
+      // A split page mark (w:splitPgBreakAndParaMark, CT_OnOff, ECMA-376
+      // Part 4 §14.8.3.38) takes a real line and always stops the jump.
+      if (
+        pending.get(id) === 'column' &&
+        fragment.paragraphEnd &&
+        fragment.fragmentIndex > 0 &&
+        fragment.range.start === fragment.range.end &&
+        fragment.lines.every(
+          (line) => !line.drawings?.length && line.spans.every((span) => !span.text)
+        )
+      ) {
+        starts.set(id, { fragmentIndex: fragment.fragmentIndex, offset: fragment.range.start });
+        columnTails.add(id);
+        pending.set(id, 'ended');
         continue;
       }
       if (!fragment.paragraphEnd) continuing.add(id);
@@ -101,10 +133,18 @@ function advance(state: Cursor, pages: Pages, limit: number, requested?: string)
         targets.delete(id);
       }
       if (pending.size) {
-        const point = { paragraphId: id, offset: fragment.range.start };
+        // A field instruction can span paragraphs. Layout keeps the
+        // paragraph that owns w:instrText (CT_Text, §17.16.23) as the
+        // fragment name. Its first visible line can belong to the result
+        // after w:fldChar (CT_FldChar, §17.16.18) in another paragraph.
+        const first = fragment.lines[0]?.range;
+        const point =
+          first && first.paragraphId !== id
+            ? { paragraphId: first.paragraphId, offset: first.start }
+            : { paragraphId: id, offset: fragment.range.start };
         for (const [waiting, ended] of pending) {
           if (waiting === id) continue;
-          targets.set(waiting, { point, final: ended });
+          targets.set(waiting, { point, final: ended === 'ended' });
         }
         pending.clear();
       }
@@ -115,7 +155,7 @@ function advance(state: Cursor, pages: Pages, limit: number, requested?: string)
     if (weight(state) > limit) completed.clear();
     if (found) break;
   }
-  if (state.next === pages.length) {
+  if (state.next === pages.length && !state.opening) {
     completed.clear();
     continuing.clear();
     pending.clear();
@@ -130,15 +170,28 @@ export function createLeadingBreakReader(maxEntries = 10_000) {
   const recent = createRecentRootCache<Cursor | null>(4);
   const published = new WeakMap<Pages, WeakRefOf<Starts>>();
   let fallbacks = 0;
-  function read(pages: Pages, requested?: string, held?: Cursor) {
+  function read(pages: Pages, requested?: string, held?: Cursor, opening = false) {
     const cached = recent.get(pages);
-    const state = held ?? cached ?? cursor();
+    let state = held ?? cached ?? cursor();
+    if (opening && !state.opening) {
+      // A previous complete read released ordinary placed IDs. Reacquire
+      // only the prefix we need, once, within the same retention budget.
+      if (state.next === pages.length) {
+        if (
+          requested !== undefined &&
+          (state.starts.has(requested) || state.targets.get(requested)?.final)
+        )
+          return state;
+        state = cursor();
+      }
+      state.opening = true;
+    }
     if (state.next < pages.length) advance(state, pages, maxEntries, requested);
     if (cached === null) return state;
     if (weight(state) > maxEntries) {
       recent.set(pages, null);
       fallbacks++;
-    } else if (!cached) recent.set(pages, state);
+    } else if (!cached || (opening && state !== cached)) recent.set(pages, state);
     return state;
   }
   function all(pages: Pages): Starts {
@@ -149,15 +202,31 @@ export function createLeadingBreakReader(maxEntries = 10_000) {
     published.set(pages, weakRefOf(starts));
     return starts;
   }
-  function resolve({ starts, targets }: Cursor, position: Point): Point {
+  function resolve({ starts, targets, columnTails }: Cursor, position: Point): Point {
     const { paragraphId, offset } = position;
     const start = starts.get(paragraphId);
-    if (start) return offset < start.offset ? { paragraphId, offset: start.offset } : position;
+    if (start && offset >= start.offset) return position;
+    if (start && !columnTails.has(paragraphId)) return { paragraphId, offset: start.offset };
     return targets.get(paragraphId)?.point ?? position;
   }
   return {
     point(pages: Pages, position: Point) {
       return resolve(read(pages, position.paragraphId), position);
+    },
+    // A placed paragraph can be its own destination. Only an unresolved
+    // break or an unplaced paragraph needs the opening model fallback.
+    openingPoint(pages: Pages, position: Point): Point | undefined {
+      const id = position.paragraphId;
+      const state = read(pages, id, undefined, true);
+      if (
+        (state.starts.has(id) &&
+          (!state.columnTails.has(id) || position.offset >= state.starts.get(id)!.offset)) ||
+        state.completed.has(id) ||
+        state.continuing.has(id) ||
+        state.targets.get(id)?.final
+      )
+        return resolve(state, position);
+      return undefined;
     },
     // An export may need thousands of destinations. Keep its walk alive for
     // that batch alone, even when it outgrows the shared retention budget.
@@ -179,6 +248,9 @@ const reader = createLeadingBreakReader();
 
 /** Resolve positions during a single synchronous export. @internal */
 export const leadingBreakBatch = reader.batch;
+
+/** A position with a known destination in a partial layout. @internal */
+export const openingBreakPosition = reader.openingPoint;
 
 /** Count only cursor overflows. Ordinary lookups perform no diagnostic writes. @internal */
 export function leadingBreakFallbacks(): number {
