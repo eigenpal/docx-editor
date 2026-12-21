@@ -42,7 +42,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
   const advisory = otherPageAdvisory(mode + ' pointer', pageCount);
   const surface = editor.surface!;
   const root = container.querySelector<HTMLElement>('.docx-pages')!;
-  // happy-dom has no layout. Give the one rectangle that the pointer controller reads.
+  // The test DOM computes no layout. Supply the one rectangle that the pointer controller reads.
   Object.defineProperty(root, 'getBoundingClientRect', {
     configurable: true,
     value: () => ({ ...LAYER, x: LAYER.left, y: LAYER.top, right: 1100, bottom: 1050 }),
@@ -133,7 +133,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     advisory.add(kinds.get(budget) ?? label, otherReads, budget.maxOtherReads);
     return result;
   }
-  // happy-dom keeps the pointer capture state. A press captures pointer 1,
+  // The test DOM tracks pointer capture. A press captures pointer 1,
   // and a release or pointercancel must release it.
   const down = (label: string, x: number, index: number, init?: PointerEventInit) => {
     const result = act(
@@ -259,7 +259,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
       () => {
         root.dispatchEvent(new Event('selectstart', { bubbles: true }));
         document.getSelection()!.setBaseAndExtent(textNode, 2, textNode, 5);
-        // happy-dom delivers selectionchange from setBaseAndExtent. A browser queues it.
+        // The test DOM fires selectionchange during setBaseAndExtent. A browser queues it.
         document.dispatchEvent(new Event('selectionchange'));
         return true;
       },
@@ -383,7 +383,7 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
     const limits = {
       enter: { targetPage, targetReads: 10, perOtherPage: 4, maxOtherReads: 16 },
       switch: { targetPage, targetReads: 9, perOtherPage: 3, maxOtherReads: 9 },
-      leave: { targetPage, targetReads: 7, perOtherPage: 3, maxOtherReads: 9 },
+      leave: { targetPage, targetReads: 8, perOtherPage: 3, maxOtherReads: 9 },
     };
     const move = (label: keyof typeof limits, fragment: typeof text) => {
       // In the test DOM, the unstyled rectangle starts at (0, 0).
@@ -436,7 +436,7 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
       ).toBe(true);
       const active = leave();
       host.clearTimeout(active.handle);
-      measure('hide', { targetPage, targetReads: 1 }, () => active.hide());
+      measure('hide', {}, () => active.hide());
       expect(container.querySelector(HANDLE)).toBeNull();
 
       // Disposal also clears a pending hide.

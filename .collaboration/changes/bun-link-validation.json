@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Link checks trimmed vertical tabs and form feeds at the ends of targets. The React callbacks omitted a room owner dependency.",
+  "after": "Local link checks reject these characters before trimming. React callbacks track the room owner. Custom node types keep their existing defaults.",
+  "reason": "Link checks affect local navigation and input validation. The editor preserves stored relationship targets. The hook and type changes preserve room ownership and update semantics. Released clients read the same fields, identifiers, and operations.",
+  "tests": [
+    "packages/core/src/store/__tests__/sinks.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-relationships.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-security.test.ts",
+    "packages/pro/src/__tests__/use-webrtc-collaboration.test.tsx",
+    "packages/pro/src/custom-nodes/__tests__/data-schema.test.ts"
+  ],
+  "changeset": "refuse-link-controls",
+  "migration": null
+}

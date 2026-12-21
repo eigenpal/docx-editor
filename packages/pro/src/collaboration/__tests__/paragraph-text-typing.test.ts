@@ -196,7 +196,9 @@ describe('typing written straight to shared text', () => {
         }
       }
       const shortcuts = typedInsertsWritten() - writtenBefore;
-      console.log(`seed ${seed}: ${shortcuts} of ${typed} typing edits took the shortcut`);
+      process.stdout.write(
+        `seed ${seed}: ${shortcuts} of ${typed} typing edits took the shortcut\n`
+      );
       // Most typing takes the shortcut; the rest goes to the general path by its rules.
       expect(shortcuts).toBeGreaterThan(typed / 3);
       for (const target of [shortcut, general, peer]) target.destroy();

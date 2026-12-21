@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Typing in text with many comments scanned the markers again for every comment. The local review order and reply links could differ from a fresh read.",
+  "after": "A local review update checks each marker once. It restores document order and checks when inferred reply links need a fresh read.",
+  "reason": "Only local review display changes. Shared operations, stored comments, and revision data stay the same.",
+  "tests": [
+    "packages/core/src/binding/__tests__/review-patch-comment-ends.test.ts",
+    "packages/pro/src/collaboration/__tests__/review-rail-remote-update.test.tsx"
+  ],
+  "changeset": "review-patch-comment-ends",
+  "migration": null
+}

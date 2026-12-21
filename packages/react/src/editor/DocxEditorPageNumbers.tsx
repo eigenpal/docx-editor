@@ -179,14 +179,16 @@ function OpenPageNumbersDialog({
                   />
                   {t('dialogs.pageNumbers.continue')}
                 </label>
-                <label className="docx-dialog__checkbox-row">
-                  <input
-                    type="radio"
-                    name={`${id}-numbering`}
-                    checked={draft.numbering === 'start'}
-                    onChange={() => setValue('numbering', 'start')}
-                  />
-                  {t('dialogs.pageNumbers.startAt')}
+                <div className="docx-dialog__checkbox-row docx-dialog__checkbox-row--field">
+                  <label className="docx-dialog__checkbox-choice">
+                    <input
+                      type="radio"
+                      name={`${id}-numbering`}
+                      checked={draft.numbering === 'start'}
+                      onChange={() => setValue('numbering', 'start')}
+                    />
+                    {t('dialogs.pageNumbers.startAt')}
+                  </label>
                   <input
                     type="number"
                     inputMode="numeric"
@@ -201,7 +203,7 @@ function OpenPageNumbersDialog({
                     aria-describedby={messageId}
                     onChange={(event) => setValue('start', event.target.value)}
                   />
-                </label>
+                </div>
               </fieldset>
               <div data-docx-part="field" data-docx-field="scope" className="docx-dialog__row">
                 <label className="docx-dialog__label" htmlFor={`${id}-scope`}>

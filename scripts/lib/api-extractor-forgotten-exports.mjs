@@ -7,7 +7,7 @@
 //   unexported here (owned by another package, or internal machinery), with a reason beside it;
 // - the BASELINE in `scripts/api-forgotten-exports.baseline.json`, for warnings that existed
 //   when the gate was introduced. A new warning fails until the type is exported. Only an
-//   explicit `node scripts/api-extractor.mjs --local --record-forgotten-exports` run rewrites
+//   explicit `bun scripts/api-extractor.mjs --local --record-forgotten-exports` run rewrites
 //   the file: it drops entries that no longer warn and, after review, records new ones.
 //
 // A third list, CROSS-ENTRY, excuses a type that one entry's declarations import by name from

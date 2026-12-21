@@ -48,6 +48,35 @@ export const partIndexes = new WeakMap<OoxmlElement, PartIndex>();
 // monotone across that lineage: collaboration retains identities for removed nodes too.
 export const mintStates = new WeakMap<OoxmlElement, { frontier: number }>();
 
+/** Rebuilt ancestors keep their ids. Their unchanged children keep each parent
+ * entry. The caller must patch replaced subtrees or drop removed subtrees
+ * before it uses the new root. */
+export function moveAncestorIndex(
+  oldRoot: OoxmlElement,
+  newRoot: OoxmlElement,
+  rebuiltAncestors: readonly OoxmlElement[]
+): PartIndex | undefined {
+  const mintState = mintStates.get(oldRoot);
+  if (mintState) mintStates.set(newRoot, mintState);
+  const index = partIndexes.get(oldRoot);
+  if (!index) return;
+  partIndexes.delete(oldRoot);
+  for (const ancestor of rebuiltAncestors) index.nodes.set(ancestor.id, ancestor);
+  partIndexes.set(newRoot, index);
+  mintStates.set(newRoot, index.mintState);
+  return index;
+}
+
+// A single removal on a unique-id spine cannot move any descendant.
+// Drop a whole w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) without
+// resolving each cell's parent. General diffs still check for moves.
+export function dropUniqueSubtree(index: PartIndex, node: OoxmlNode): void {
+  index.nodes.delete(node.id);
+  if (index.parents.size) index.parents.delete(node.id);
+  if (node.kind === 'textValue') return;
+  for (const child of node.children) dropUniqueSubtree(index, child);
+}
+
 // A retained table may contain newly emptied cells. Match the retained
 // edges to the same parent and ids. Do not copy any validity assumptions
 // across an insertion, duplicate, or move.

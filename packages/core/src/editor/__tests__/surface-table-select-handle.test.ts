@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { strToU8, zipSync } from 'fflate';
 import {
   mountPaginatedSurface,
   type PaginatedSurface,
@@ -11,6 +12,7 @@ import {
 } from '../paginated-surface.ts';
 import { docx, paragraph as p } from './paginated-surface-fixtures.ts';
 import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
+import { tableInteractionIndex } from '../../layout/semantic-table-interaction.ts';
 
 const tc = (content: string) => `<w:tc>${content}</w:tc>`;
 const tr = (cells: string) => `<w:tr>${cells}</w:tr>`;
@@ -29,11 +31,12 @@ afterEach(() => {
   for (const container of mountedContainers.splice(0)) container.remove();
 });
 
-function mount(body: string, options: PaginatedSurfaceOptions = {}, scale = 1) {
+function mount(body: string | Uint8Array, options: PaginatedSurfaceOptions = {}, scale = 1) {
   const container = document.createElement('div');
   document.body.append(container);
   mountedContainers.push(container);
-  const result = mountPaginatedSurface(container, docx(body), { scale, ...options });
+  const bytes = typeof body === 'string' ? docx(body) : body;
+  const result = mountPaginatedSurface(container, bytes, { scale, ...options });
   if (!result.ok) throw new Error(`${result.reason}: ${result.detail ?? ''}`);
   const surface = result.surface;
   const pages = container.querySelector<HTMLElement>('.docx-pages')!;
@@ -152,5 +155,186 @@ describe('table select handle', () => {
     expect(handle()?.getAttribute('aria-label')).toBe('t:table.selectTable');
     surface.setTableInteractionLabel((key) => `u:${key}`);
     expect(handle()?.getAttribute('aria-label')).toBe('u:table.selectTable');
+  });
+});
+
+// Each text page starts with w:pageBreakBefore (CT_OnOff, ECMA-376 Part 1 §17.3.1.23).
+const textPage = (label: string) =>
+  `<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>${label}</w:t></w:r></w:p>` +
+  [1, 2, 3].map((line) => p(`${label}.${line}`)).join('');
+
+/** Pages 1 to `count` hold only text. Page 0 holds `TABLE`. */
+const tableThenText = (count: number) =>
+  `${p('first')}${TABLE}` +
+  Array.from({ length: count }, (_, i) => textPage(`page${i + 1}`)).join('');
+
+/**
+ * Count reads of each page in `layout.pages` from the table interaction geometry.
+ * The getters keep the page identity, so the per-page caches still hit.
+ */
+function countTableReads(surface: PaginatedSurface) {
+  const pages = surface.layout().pages;
+  const reads = new Map<number, number>();
+  const descriptors = pages.map((_, i) => Object.getOwnPropertyDescriptor(pages, i)!);
+  descriptors.forEach((descriptor, i) =>
+    Object.defineProperty(pages, i, {
+      configurable: true,
+      enumerable: descriptor.enumerable,
+      get() {
+        if (new Error().stack?.includes('semantic-table-interaction.ts')) {
+          reads.set(i, (reads.get(i) ?? 0) + 1);
+        }
+        return descriptor.value;
+      },
+    })
+  );
+  return {
+    pagesRead: () => [...reads.keys()].sort((a, b) => a - b),
+    restore: () => descriptors.forEach((d, i) => Object.defineProperty(pages, i, d)),
+  };
+}
+
+function pointerAt(
+  surface: PaginatedSurface,
+  type: string,
+  pageIndex: number,
+  contentX: number,
+  contentY: number
+): PointerEvent {
+  const page = surface.layout().pages[pageIndex]!;
+  return new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    buttons: type === 'pointerup' ? 0 : 1,
+    pointerId: 1,
+    pointerType: 'mouse',
+    clientX: page.contentBox.x + contentX,
+    clientY: page.contentBox.y + contentY,
+  });
+}
+
+/** The vertical middle of the n-th body fragment on a page, in content points. */
+function lineMiddle(surface: PaginatedSurface, pageIndex: number, n: number): number {
+  const fragment = surface.layout().pages[pageIndex]!.fragments[n]!;
+  return fragment.box.y + fragment.box.height / 2;
+}
+
+describe('table select handle hover on pages without a table', () => {
+  test('a text drag over a page without a table reads no other page for table geometry', () => {
+    const { surface, pages, handle, caretAtText } = mount(tableThenText(6));
+    caretAtText('first');
+    const last = surface.layout().pages.length - 1;
+    expect(last).toBe(6);
+    const counter = countTableReads(surface);
+    try {
+      pages.dispatchEvent(pointerAt(surface, 'pointerdown', last, 1, lineMiddle(surface, last, 0)));
+      document.dispatchEvent(
+        pointerAt(surface, 'pointermove', last, 300, lineMiddle(surface, last, 2))
+      );
+      // Only the hovered page, never the table on page 0 or the pages between.
+      expect(counter.pagesRead()).toEqual([last]);
+      document.dispatchEvent(
+        pointerAt(surface, 'pointerup', last, 300, lineMiddle(surface, last, 2))
+      );
+    } finally {
+      counter.restore();
+    }
+    // The drag still selects text from the first line to the third.
+    const { anchor, head } = surface.state().selection;
+    expect(paragraphTextFromLayout(surface.layout(), anchor.paragraphId)).toBe('page6');
+    expect(anchor.offset).toBe(0);
+    expect(paragraphTextFromLayout(surface.layout(), head.paragraphId)).toBe('page6.2');
+    expect(handle()).toBeNull();
+  });
+
+  test('hover still finds the table on its page after a pass over pages without one', () => {
+    const { surface, handle, caretAtText } = mount(tableThenText(3));
+    caretAtText('first');
+    const table = outerTable(surface);
+    document.dispatchEvent(pointerAt(surface, 'pointermove', 2, 20, lineMiddle(surface, 2, 0)));
+    expect(handle()).toBeNull();
+    document.dispatchEvent(pointerAt(surface, 'pointermove', 0, table.box.x + 20, table.box.y + 5));
+    expect(handle()?.dataset.tableId).toBe(table.tableId);
+  });
+
+  test('a page whose only table is in its header still shows the grip on hover', () => {
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    // A w:hdr (CT_HdrFtr, ECMA-376 Part 1 §17.10.4) with a table, on body pages of text only.
+    const bytes = zipSync({
+      '[Content_Types].xml': strToU8(
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+          '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>'
+      ),
+      '_rels/.rels': strToU8(
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          `<Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+      ),
+      'word/_rels/document.xml.rels': strToU8(
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          `<Relationship Id="rId10" Type="${R}/header" Target="header1.xml"/></Relationships>`
+      ),
+      'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${TABLE}${p('')}</w:hdr>`),
+      'word/document.xml': strToU8(
+        `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${p('first')}${textPage('page1')}` +
+          '<w:sectPr><w:headerReference w:type="default" r:id="rId10"/></w:sectPr></w:body></w:document>'
+      ),
+    });
+    const { surface, handle } = mount(bytes);
+    const occ = tableInteractionIndex(surface.layout()).occurrences.find(
+      (candidate) => candidate.pageIndex === 1
+    )!;
+    expect(occ.table.tableId).toContain('header1');
+    // A hover names a table in the caret's story, so the caret goes into the header.
+    const cell = occ.row.cells[0]!.blocks[0]!;
+    if (cell.kind !== 'paragraph') throw new Error('no header cell paragraph');
+    const at = { paragraphId: cell.paragraphId, offset: 0 };
+    surface.setSelection({ anchor: at, head: at });
+    // The caret alone shows the grip at the header table of the caret's page.
+    const caretTop = parseFloat(handle()!.style.top);
+    const page = surface.layout().pages[1]!;
+    // The header story has its own origin, not the page content box.
+    document.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+        clientX: occ.pageContentBox.x + occ.table.box.x + 20,
+        clientY: occ.pageContentBox.y + occ.table.box.y + 5,
+      })
+    );
+    expect(page.fragments.some((fragment) => fragment.kind === 'table')).toBe(false);
+    expect(parseFloat(handle()!.style.top)).not.toBeCloseTo(caretTop);
+    expect(handle()?.dataset.tableId).toBe(occ.table.tableId);
+    // Placed at that page's header table, not at the caret's page.
+    expect(parseFloat(handle()!.style.top)).toBeCloseTo(
+      occ.pageContentBox.y + occ.table.box.y - 18
+    );
+  });
+
+  test('a pointer above a text page skips the table on the next page', () => {
+    const { surface, handle, caretAtText } = mount(p('first') + textPage('second') + TABLE);
+    caretAtText('first');
+    expect(surface.layout().pages).toHaveLength(2);
+    const counter = countTableReads(surface);
+    try {
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: 10,
+          clientY: -500,
+        })
+      );
+      // pageAtY clamps to the first sheet, which contains no table.
+      expect(counter.pagesRead()).toEqual([0]);
+      expect(handle()).toBeNull();
+    } finally {
+      counter.restore();
+    }
   });
 });

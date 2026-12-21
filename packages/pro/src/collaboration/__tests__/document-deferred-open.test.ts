@@ -5,6 +5,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A large document opens in two tasks: one opens the bytes, the next mounts them. Both
 // collaborating editors must still converge, undo, and survive save and reopen.
+import {
+  expectWindowedPaint,
+  testViewportHost,
+} from '../../../../core/src/editor/__tests__/large-surface-cleanup.ts';
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -129,7 +133,9 @@ test('editors that take input while their opening layout runs converge, undo, an
       modules: [collaborationModule({ session: peer.room.session })],
     });
     editors.push(editor);
-    const container = document.createElement('div');
+    // Keep every w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) in both
+    // layouts. Paint only the text near each viewport.
+    const { container } = testViewportHost();
     containers.push(container);
     editor.attach(container);
     mounted.push(editor);
@@ -173,6 +179,7 @@ test('editors that take input while their opening layout runs converge, undo, an
   const right = bob.surface!.session.currentPackage();
   expect(packageFingerprint(right)).toBe(packageFingerprint(left));
   expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
+  for (const container of containers) expectWindowedPaint(container);
   // Both finish with the pages of the converged document.
   expect(alice.surface!.layout().pages.length).toBe(bob.surface!.layout().pages.length);
 

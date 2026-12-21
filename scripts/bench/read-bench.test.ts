@@ -3,17 +3,12 @@ import { resolve } from 'node:path';
 import { reads } from './read-registry.ts';
 import { fixture, runPair } from './read-scenarios.ts';
 import { readWarnings } from './read-warnings.ts';
-import {
-  createCoverageRead,
-  createBreakRead,
-  fullCoverageIds,
-  MAX_RETAINED_TOC_IDS,
-} from './read-spike.ts';
+import { createCoverageRead, fullCoverageIds, MAX_RETAINED_TOC_IDS } from './read-spike.ts';
+import { nodeIndexTestRecorder } from '../../packages/core/src/store/package/ooxml-edit.ts';
 import { withFieldResultsMode } from '../../packages/core/src/store/package/field-result-mode.ts';
 import {
   createFixedMeasurer,
   layoutSemanticDocument,
-  paragraphFragmentsOf,
 } from '../../packages/core/src/layout/index.ts';
 import {
   documentOrder,
@@ -21,11 +16,6 @@ import {
   indexPositions,
   paragraphIndexIn,
 } from '../../packages/core/src/layout/document-order.ts';
-import {
-  leadingBreakTextStarts,
-  pastLeadingBreaks,
-} from '../../packages/core/src/layout/paragraph-start-page.ts';
-
 const layoutOf = (part: ReturnType<typeof fixture>) =>
   layoutSemanticDocument(part, 1, { measurer: createFixedMeasurer(6, 14) });
 
@@ -52,7 +42,7 @@ test('the lint suggestions reuse the existing body index and preserve misses', (
   }
 });
 
-test('the spike matches the engine through edits and history within its work bounds', () => {
+test('both TOC variants enforce one navigation pass through edits and history', () => {
   const trial = runPair(false);
   expect(trial.filter((r) => r.variant === 'current').map((r) => r.step)).toEqual([
     'cold',
@@ -64,13 +54,24 @@ test('the spike matches the engine through edits and history within its work bou
   expect(readWarnings(trial).filter((w) => w.severity === 'regression')).toEqual([]);
   expect(rows.map((row) => row.step)).toEqual(['cold', 'edit', 'undo', 'redo']);
   expect(rows.map((row) => row.toc.plans)).toEqual([1, 1, 0, 0]);
-  for (const { step, pages, toc, front, chain } of rows) {
+  for (const {
+    pages,
+    toc,
+    front,
+    chain,
+    repeat,
+    totalPageReads,
+    maxReadsPerPage,
+    retentionFallbacks,
+  } of trial) {
+    expect(retentionFallbacks).toBe(0);
+    expect(totalPageReads).toBe(pages);
+    expect(maxReadsPerPage).toBe(1);
+    expect(repeat.pageReads).toBe(0);
     expect(toc).not.toHaveProperty('ms');
     expect(toc.removed).toBeGreaterThan(0);
-    if (step === 'undo' || step === 'redo') {
-      expect(toc.indexBuilds).toBe(0);
-      expect(toc.indexVisits).toBe(0);
-    }
+    expect(toc.indexBuilds).toBe(0);
+    expect(toc.indexVisits).toBe(0);
     expect(pages).toBeGreaterThan(1);
     expect(front.pageReads).toBe(1);
     expect(chain.pageReads).toBe(2);
@@ -99,6 +100,34 @@ test('zero counters cannot conceal an index build or a page read', () => {
   expect(warn({ toc: { ...row.toc, indexBuilds: 2, indexVisits: 0 } })).toThrow('toc.indexVisits');
   expect(warn({ front: { ...row.front, fragments: 0 } })).toThrow('front.fragments');
   expect(warn({ repeat: { ...row.repeat, fragments: 1 } })).toThrow('repeat.fragments');
+  expect(
+    warn({
+      chain: { pageReads: 0, fragments: 0 },
+      totalPageReads: row.totalPageReads - row.chain.pageReads,
+    })
+  ).toThrow('inconsistent page counts');
+});
+
+test('checking line ownership reads no line lists on ordinary or restored pages', () => {
+  for (const row of runPair(false)) {
+    const { ownership } = row;
+    expect(ownership.fragments).toBeGreaterThan(0);
+    expect(ownership.lineReads).toBe(0);
+    const repeated = { ...row, ownership: { ...ownership, lineReads: 1 } };
+    expect(readWarnings([repeated])).toContainEqual({
+      severity: 'regression',
+      variant: row.variant,
+      read: 'layout.pageParagraphs',
+      counter: 'ownership.lineReads',
+      limit: 0,
+      max: 1,
+      steps: [row.step],
+      occurrences: 1,
+    });
+    expect(() => readWarnings([{ ...row, ownership: { ...ownership, fragments: 0 } }])).toThrow(
+      'no paragraph owners checked'
+    );
+  }
 });
 
 test('a repeated page cannot hide behind an untouched page or a fast clock', () => {
@@ -118,8 +147,7 @@ test('a repeated page cannot hide behind an untouched page or a fast clock', () 
   ]);
   const baseline = { ...repeated, variant: 'current' as const };
   expect(readWarnings([baseline, { ...baseline, maxReadsPerPage: 3 }])).toMatchObject([
-    { severity: 'advisory', counter: 'maxReadsPerPage', limit: 1 },
-    { severity: 'regression', counter: 'maxReadsPerPage', limit: 2 },
+    { severity: 'regression', counter: 'maxReadsPerPage', limit: 1, max: 3, occurrences: 2 },
   ]);
   for (const key of ['front', 'chain', 'repeat'] as const) {
     const work = { pageReads: row[key].pageReads + 1, fragments: row[key].fragments + 1, ms: 0 };
@@ -142,20 +170,17 @@ test('plans and index builds have independent limits at each step', () => {
   for (const row of rows) {
     const restored = row.step === 'undo' || row.step === 'redo';
     const plans = restored && row.variant === 'spike' ? 0 : 1;
-    const builds = restored && row.variant === 'current' ? row.toc.removed : 0;
     const toc = {
       ...row.toc,
       plans: plans + 1,
-      indexBuilds: builds + 1,
-      indexVisits: Math.max(builds, row.toc.indexVisits) + 1,
+      indexBuilds: 1,
+      indexVisits: 1,
     };
     const failures = readWarnings([{ ...row, toc }]).filter((w) => w.severity === 'regression');
     expect(failures).toMatchObject([
       { read: 'editor.toc', counter: 'toc.plans', limit: plans },
-      { read: 'store.node', counter: 'toc.indexBuilds', limit: builds },
-      ...(restored && row.variant === 'current'
-        ? []
-        : [{ read: 'store.node', counter: 'toc.indexVisits', limit: 0 }]),
+      { read: 'store.node', counter: 'toc.indexBuilds', limit: 0 },
+      { read: 'store.node', counter: 'toc.indexVisits', limit: 0 },
     ]);
   }
 });
@@ -233,96 +258,38 @@ test('history and oversized answers have bounded retention', () => {
   expect(large(a, order)).not.toBe(large(a, order));
 });
 
-test('a small budget forgets completed paragraphs without restarting the walk', () => {
-  const { pages } = layoutOf(fixture(0, 360));
-  let overflows = 0;
-  const read = createBreakRead({ maxEntries: 4, onOverflow: () => overflows++ });
-  let pageReads = 0;
-  const counted = pages.map((page) => ({
-    ...page,
-    get fragments() {
-      pageReads++;
-      return page.fragments;
-    },
-  }));
-  const points = pages.flatMap((page) => paragraphFragmentsOf(page).slice(0, 1));
-  for (const fragment of [...points, ...points.reverse()]) {
-    const at = { paragraphId: fragment.paragraphId, offset: 0 };
-    expect(read(counted, at)).toEqual(pastLeadingBreaks(pages, at));
-  }
-  expect(overflows).toBe(0);
-  expect(pageReads).toBe(pages.length);
+test('covered TOC node answers expire after four other source parts', () => {
+  const sources = Array.from({ length: 5 }, () => {
+    const part = fixture(6, 32);
+    const order = documentOrder(layoutOf(part));
+    return () => fullCoverageIds(part, order);
+  });
+  const first = sources[0]!;
+  const expected = first();
+  expect(expected).toHaveLength(6);
+  const counter = nodeIndexTestRecorder();
+  for (const read of sources.slice(1, 4)) expect(read()).toEqual(expected);
+  let visits = counter.completeVisits;
+  expect(first()).toEqual(expected);
+  expect(counter.completeVisits).toBe(visits);
+  // Refresh all the other parts, including the fifth. They have the same
+  // ids, but different immutable trees. An evicted answer is a normal miss.
+  for (const read of sources.slice(1)) expect(read()).toEqual(expected);
+  visits = counter.completeVisits;
+  expect(first()).toEqual(expected);
+  expect(counter.completeVisits).toBeGreaterThan(visits);
 });
 
-test('the cursor discards completed IDs before falling back without retaining full maps', () => {
-  const layout = layoutOf(fixture(0, 180));
-  const order = documentOrder(layout);
-  let overflows = 0;
-  let pageReads = 0;
-  const read = createBreakRead({ maxEntries: 1, onOverflow: () => overflows++ });
-  for (let i = 0; i < 2; i++) {
-    const pages = layout.pages.map((page) => ({
-      ...page,
-      get fragments() {
-        pageReads++;
-        return page.fragments;
-      },
-    }));
-    const jump = (paragraphId: string) => {
-      const position = { paragraphId, offset: 0 };
-      expect(read(pages, position)).toEqual(pastLeadingBreaks(layout.pages, position));
-    };
-    pageReads = 0;
-    jump(order[0]!);
-    // One pending break fits after dropping the completed first paragraph.
-    expect(pageReads).toBe(1);
-    expect(overflows).toBe(i);
-    jump(order[1]!);
-    // The break-only target and the following text start require two entries.
-    expect(pageReads).toBe(3);
-    expect(overflows).toBe(i + 1);
-    jump(order.at(-1)!);
-    expect(overflows).toBe(i + 1);
-    pageReads = 0;
-    leadingBreakTextStarts(pages);
-    expect(pageReads).toBe(pages.length);
-  }
-});
-
-test('a later continuation takes precedence over the next paragraph', () => {
-  const { pages } = layoutOf(fixture(0, 1));
-  const start = paragraphFragmentsOf(pages[1]!)[0]!;
-  const other = paragraphFragmentsOf(pages[0]!)[0]!;
-  const end = paragraphFragmentsOf(pages[2]!)[0]!;
-  expect(start.paragraphEnd).toBeUndefined();
-  expect(end.paragraphId).toBe(start.paragraphId);
-  // Two split cells can interleave the fragments of different paragraphs.
-  const list = [start, other, end].map((fragment, i) => ({ ...pages[i]!, fragments: [fragment] }));
-  const at = { paragraphId: start.paragraphId, offset: 0 };
-  const target = createBreakRead()(list, at);
-  expect(target).toEqual(pastLeadingBreaks(list, at));
-  expect(target).toEqual({ paragraphId: start.paragraphId, offset: 1 });
-});
-
-test('a resumed walk matches fragment boundaries, including split paragraphs and trailing breaks', () => {
-  const read = createBreakRead();
-  const { pages } = layoutOf(fixture(2, 180));
-  // Query both directions, a prefix ending with a break and a new page list.
-  for (const list of [pages, pages.slice(0, 1), pages.slice(0, 2), [...pages]]) {
-    const positions = list.flatMap((page) =>
-      paragraphFragmentsOf(page).flatMap((fragment) =>
-        [0, fragment.range.start, fragment.range.end].map((offset) => ({
-          paragraphId: fragment.paragraphId,
-          offset,
-        }))
-      )
-    );
-    for (const at of [
-      ...positions,
-      ...positions.reverse(),
-      { paragraphId: 'missing', offset: 0 },
-    ]) {
-      expect(read(list, at)).toEqual(pastLeadingBreaks(list, at));
-    }
-  }
+test('exceeding the node limit still resolves every covered TOC in document order', () => {
+  // Each control needs its own lookup and four post-removal paragraph reads.
+  const part = fixture(110, 2);
+  const order = documentOrder(layoutOf(part));
+  const body = part.root.children.find((child) => child.kind === 'body');
+  if (body?.kind !== 'body') throw new Error('Missing fixture body');
+  const expected = body.children.slice(3, 113).map((child) => child.id);
+  expect(fullCoverageIds(part, order)).toEqual(expected);
+  const counter = nodeIndexTestRecorder();
+  const visits = counter.completeVisits;
+  expect(fullCoverageIds(part, order)).toEqual(expected);
+  expect(counter.completeVisits).toBeGreaterThan(visits);
 });

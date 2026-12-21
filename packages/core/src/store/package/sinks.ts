@@ -30,10 +30,11 @@ export type HrefProjection =
  * authority schemes, and renders everything else inert. Never fetches.
  */
 export function sanitizeHref(raw: string): HrefProjection {
-  const cleaned = raw.replace(/[\t\n\r]/g, '').trim();
-  // TAB, LF, and CR are stripped above; any other C0 control or DEL is refused, because a
-  // browser drops a leading control and reads `\x01javascript:` as `javascript:`.
-  if (CONTROL_RE.test(cleaned)) return { ok: false, inert: true };
+  const stripped = raw.replace(/[\t\n\r]/g, '');
+  // Check before trim(), which also removes vertical tabs and form feeds.
+  // Keep the original w:hyperlink (CT_Hyperlink, ECMA-376 Part 1, 17.16.22) for save.
+  if (CONTROL_RE.test(stripped)) return { ok: false, inert: true };
+  const cleaned = stripped.trim();
   const m = SCHEME_RE.exec(cleaned);
   if (m && !HREF_SCHEMES.has(m[1].toLowerCase())) return { ok: false, inert: true };
   if (hasMalformedAuthority(cleaned)) return { ok: false, inert: true };

@@ -132,7 +132,7 @@ export function ReviewList({
   className,
   hidden,
 }: ReviewListProps) {
-  const { review, byId, slotRef, cardClassName } = useRail();
+  const { review, byId, awaitingLayout, slotRef, cardClassName } = useRail();
   const render = typeof children === 'function' ? children : null;
   const listChildren = useMemo(
     () => (typeof children === 'function' ? null : partitionReviewChildren(children, 'list')),
@@ -162,6 +162,7 @@ export function ReviewList({
   return (
     <div className={`docx-review__list${className ? ` ${className}` : ''}`}>
       {roots.map((entry) => {
+        if (awaitingLayout.has(entry.key)) return null;
         const anchor = stack ? (positions?.get(entry.key) ?? entry.anchorY) : entry.anchorY;
         const top = anchor === null || anchor === undefined ? null : offset + anchor * scale;
         // Zoom can move the window before the page catches up. Keep the active
