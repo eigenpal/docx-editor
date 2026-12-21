@@ -344,7 +344,7 @@ describe('tracked line projection', () => {
   const line = (spans: StyleSpanRecord[], extra: Partial<PendingLine> = {}) =>
     ({ spans, drawings: [], start: 0, end: 1, ...extra }) as unknown as PendingLine;
 
-  test('names the new paragraph and its own records, shared as in a fresh break', () => {
+  test('carries its own records, shared as in a fresh break, and shares plain spans', () => {
     const [prior, content] = paragraphsOf(load(tracked(1) + tracked(2)));
     const [oldDel, oldIns] = recordsOf(prior!);
     const [newDel, newIns] = recordsOf(content!);
@@ -353,13 +353,20 @@ describe('tracked line projection', () => {
       line([span(prior!.id, { revisions: shared }), span(prior!.id, { revisions: shared })], {
         changeSites: [oldDel!, oldIns!],
       }),
-      line([span(prior!.id, { revisions: [oldIns!], changeSites: [oldIns!] })]),
+      line([
+        span(prior!.id, { revisions: [oldIns!], changeSites: [oldIns!] }),
+        Object.freeze(span(prior!.id, {})),
+      ]),
     ];
-    const result = projectTrackedLines(source, prior!, content!, content!.id)!;
+    const result = projectTrackedLines(source, prior!, content!)!;
     expect(result).toHaveLength(2);
     const [first, second] = result;
+    // Ranges keep the source paragraph. Placement names the placed paragraph.
     for (const item of [...first!.spans, ...second!.spans])
-      expect(item.range.paragraphId).toBe(content!.id);
+      expect(item.range.paragraphId).toBe(prior!.id);
+    // A span without a record is the source span itself.
+    expect(second!.spans[1]).toBe(source[1]!.spans[1]!);
+    expect(first!.spans[0]).not.toBe(source[0]!.spans[0]!);
     expect(first!.spans[0]!.revisions).toEqual([newDel!]);
     // One list for one wrapper, one record object for one wrapper.
     expect(first!.spans[0]!.revisions).toBe(first!.spans[1]!.revisions);
@@ -376,8 +383,7 @@ describe('tracked line projection', () => {
     const [prior, content, other] = paragraphsOf(load(tracked(1) + tracked(2) + tracked(3)));
     const [foreign] = recordsOf(other!);
     const [oldDel] = recordsOf(prior!);
-    const project = (lines: PendingLine[]) =>
-      projectTrackedLines(lines, prior!, content!, content!.id);
+    const project = (lines: PendingLine[]) => projectTrackedLines(lines, prior!, content!);
     expect(project([line([span(prior!.id, { revisions: [foreign!] })])])).toBeUndefined();
     expect(
       project([line([span(prior!.id, { revisions: [{ ...oldDel!, author: 'Someone else' }] })])])
