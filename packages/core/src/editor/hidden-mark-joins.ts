@@ -40,7 +40,8 @@ import { paragraphTextOf } from '../store/store/tree-ops.ts';
 import { paragraphLinesFor, positionPastDeletion } from '../layout/paragraph-lines.ts';
 import { joinStartShared } from '../layout/field-code-join-stop.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from '../layout/revision-projection.ts';
-import { mergedFlowBlocks, paragraphMergeGroupOf } from '../layout/story-roots.ts';
+import { containerFlow } from '../layout/container-flow.ts';
+import { paragraphMergeGroupOf } from '../layout/story-roots.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import {
   blockAnchorOutsideFieldCodes,
@@ -99,7 +100,7 @@ export function hiddenMarkRemovedIds(
   children: readonly OoxmlNode[],
   view: RevisionView
 ): ReadonlySet<string> {
-  const flow = mergedFlowBlocks(children, view.displayMode, view.authorFilter);
+  const flow = containerFlow(children, view.displayMode, view.authorFilter);
   const all = numberingFlowBlocks(flow);
   if (all === flow) return NONE;
   const laidOut = laidOutIds(flow);
@@ -120,7 +121,7 @@ function joinTargetOf(
   paragraphId: string,
   view: RevisionView
 ): string | null {
-  const flow = mergedFlowBlocks(children, view.displayMode, view.authorFilter);
+  const flow = containerFlow(children, view.displayMode, view.authorFilter);
   const all = numberingFlowBlocks(flow);
   if (all === flow) return null;
   const laidOut = laidOutIds(flow);
@@ -172,7 +173,7 @@ export function onlyFieldCodeBetween(
   const parent = parentNodeOf(part, firstId);
   if (parent === null || parentNodeOf(part, secondId)?.id !== parent.id) return false;
   const all = numberingFlowBlocks(
-    mergedFlowBlocks(parent.children, view.displayMode, view.authorFilter)
+    containerFlow(parent.children, view.displayMode, view.authorFilter)
   );
   const first = all.findIndex((block) => block.id === firstId);
   const second = all.findIndex((block) => block.id === secondId);

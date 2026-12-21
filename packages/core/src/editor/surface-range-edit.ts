@@ -103,8 +103,10 @@ export interface SurfaceRangeEditDeps {
    * plan built from the pre-buffer selection edits beside text the user has already typed.
    */
   flushPendingInputAndLayout(): void;
-  /** A replacement needs every line of a selection made during opening. */
-  settleSelectionLayout?(): void;
+  /** Lays out a selection made during opening; `force` also inside a store-ordered edit. */
+  settleSelectionLayout?(force?: boolean): void;
+  /** For an untracked plan: plain w:p text past the opening prefix, or null to lay out. */
+  storeRangeTexts?(): ReadonlyMap<string, string> | null;
   wholeReplacement?(): RangeDeletionPlan | null;
   /** The author a tracked edit is attributed to, or undefined when the edit lands direct. */
   trackedAuthorOrNone(): string | undefined;
@@ -465,16 +467,15 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
       const whole = deps.wholeReplacement?.();
       if (whole) return { ops: whole.ops, collapseTo: whole.collapseTo };
     }
-    deps.settleSelectionLayout?.();
-    // Every replacing lane reads `replaceAt` from the plan it already holds, so the landing
-    // rule cannot be skipped by a lane that never heard of it — that is how tabs, breaks and
-    // the PAGE field each kept landing in FRONT of the words a suggestion strikes.
-    // `trackedAuthor` is the automation lane's: its deletion is tracked whatever the editing
-    // mode is, and under an author who may not be the configured one. Normalized here so
-    // every reader below sees either a non-empty author or undefined, never a blank.
     const author = trackedAuthor?.trim() || undefined;
+    const tracked = author !== undefined || deps.trackedAuthorOrNone() !== undefined;
+    const texts = tracked || rangeOverride || planCells() ? null : deps.storeRangeTexts?.();
+    if (!texts) deps.settleSelectionLayout?.(true);
+    // Each replacement uses `replaceAt` to insert after a tracked deletion.
+    // Automation can supply a different author and track a deletion in any mode.
+    // Treat a blank author as absent.
     const planned = withEnclosedBookmarks(
-      rangeDeletionPlan(author !== undefined || deps.trackedAuthorOrNone() !== undefined, removal),
+      rangeDeletionPlan(tracked, removal, texts ?? undefined),
       !author && deps.editingMode() !== 'suggest'
     );
     // A collapsed caret at the start of a field's result side inserts at the end of the first
@@ -616,7 +617,8 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
 
   function rangeDeletionPlan(
     tracked = deps.trackedAuthorOrNone() !== undefined,
-    removal = false
+    removal = false,
+    texts?: ReadonlyMap<string, string>
   ): RangeDeletionPlan {
     // Every edit op builds its plan from here first, so this is where queued
     // typing must land: a plan computed against the pre-buffer selection would
@@ -659,7 +661,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
       deps.paragraphOrder(),
       deps.revisionView(),
       tracked,
-      undefined,
+      texts,
       removal,
       replacingText && !removal
     );

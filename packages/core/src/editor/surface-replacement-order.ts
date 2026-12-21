@@ -19,6 +19,9 @@
 // §17.3.2.41) that the view does not paint also keeps the deletion first, so the new text
 // does not become hidden text.
 
+import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
+import { promptInsertionLanding } from './content-control-prompt-landing.ts';
+import { partOfNodeId } from './surface-scope.ts';
 import { interiorOpCount } from '../store/store/whole-body-removal.ts';
 import type { OoxmlParagraphNode, OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
 import { findNode } from '../store/package/ooxml-edit.ts';
@@ -272,4 +275,38 @@ export function replacementOps(
   if (ops.length < 2 || ops[0]?.op !== 'deleteText') return ops;
   if (author !== undefined && !inTextForm) return anchorReplacementInContainer(part, ops, author);
   return insertBeforeReplacedText(part, ops, inTextForm, painted);
+}
+
+/** Share the current story and review mode between typing and composition. */
+export function createReplacementOrder(host: {
+  session: TreeDocxSessionView;
+  editingLayout(): SemanticLayout;
+  trackedAuthorOrNone(): string | undefined;
+  inTextForm(): boolean;
+  storeRangeTexts(): ReadonlyMap<string, string> | null;
+}) {
+  const { session, trackedAuthorOrNone } = host;
+  /** A replacement's ops, ordered or anchored in its container (`surface-replacement-order.ts`). */
+  function orderReplacement(paragraphId: string, ops: readonly TreeDocOp[]): readonly TreeDocOp[] {
+    const part = partOfNodeId(session, paragraphId) ?? session.part();
+    const painted = (id: string, at: number) => {
+      // A replacement over an unplaced w:r (CT_R, ECMA-376 Part 1 §17.3.2.25)
+      // inherits its w:rPr (CT_RPr, §17.3.2.28). Only text that the range
+      // already proved visible can stand in for the missing spans.
+      const text = host.storeRangeTexts()?.get(id);
+      return text === undefined
+        ? paintsOffset(host.editingLayout(), id, at)
+        : at >= 0 && at < text.length;
+    };
+    return replacementOps(part, ops, trackedAuthorOrNone(), host.inTextForm(), painted);
+  }
+
+  /** Where typed or composed text leaves the caret; a tracked insertion keeps the prompt. */
+  function typedLanding(paragraphId: string, offset: number, length: number, inside?: string) {
+    const part = partOfNodeId(session, paragraphId) ?? session.part();
+    const tracked = !!trackedAuthorOrNone();
+    return promptInsertionLanding(part, paragraphId, offset, length, tracked, inside);
+  }
+
+  return { orderReplacement, typedLanding };
 }
