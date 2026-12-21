@@ -176,6 +176,54 @@ test('recognize aliased hooks, bracket access and type annotations without guess
   ]);
 });
 
+test('local method aliases retain their own caller, arguments and callback', () => {
+  const panel = [
+    'const { query: read, on } = editor;',
+    "const listen = editor.on.bind(editor, 'selectionChange');",
+    'const refresh = () => update(1);',
+    "read({type: 'bookmarks'});",
+    "on('selectionChange', refresh);",
+    'listen(refresh);',
+    "const {query} = editor; query({type: 'selection'});",
+    "const run = editor['query'].bind(editor);",
+    "run({type: 'selectedText'});",
+    "function render() { later({type: 'bookmarks'}); }",
+    'const later = read;',
+    'const pick = useEditorState; pick(s => s.selection);',
+  ].join('\n');
+  const sites = (before: string, after = panel) =>
+    changedSites('panels.tsx', before, after).consumers.map(({ kind, line }) => [kind, line]);
+  expect(sites('')).toEqual([
+    [route, 4],
+    ['subscribe:selectionChange', 5],
+    ['subscribe:selectionChange', 6],
+    ['query:selection', 7],
+    ['query:selectedText', 9],
+    [route, 10],
+    ['selector:useEditorState', 12],
+  ]);
+  expect(sites(panel, panel.replace('update(1)', 'update(2)'))).toEqual([
+    ['subscribe:selectionChange', 5],
+    ['subscribe:selectionChange', 6],
+  ]);
+  expect(sites(panel, panel.replace("editor['query']", "other['query']"))).toEqual([
+    ['query:selectedText', 9],
+  ]);
+});
+
+test('method aliases respect shadowing, unrelated permissions and cycles', () => {
+  const panel = [
+    'const read = editor.query.bind(editor);',
+    "function show(read) { read({type: 'selection'}); }",
+    "function node() { read({type: 'selection'}); const read = fetchText; }",
+    "const {query: permission} = navigator.permissions; permission({name: 'camera'});",
+    "const allow = navigator.permissions.query.bind(navigator.permissions); allow({name: 'camera'});",
+    "const a = b; const b = a; a({type: 'selection'});",
+    "read({type: 'bookmarks'});",
+  ].join('\n');
+  expect(changedSites('panels.tsx', '', panel).consumers).toMatchObject([{ kind: route, line: 7 }]);
+});
+
 test('follow type-asserted callbacks, click handlers and dynamic input registrations', () => {
   const old =
     "const press = () => move(0); host.addEventListener('click', press as EventListener);";
@@ -312,6 +360,153 @@ test('stored callback wrappers keep their local function as an input', () => {
     'subscribe:selectionChange',
   ]);
   expect(changes.inputs).toEqual(['callback:listen']);
+});
+
+test('follow named and computed methods from local parameters and object bindings', () => {
+  const panel = [
+    "function Panel({query: read}: Editor) { read({type: 'bookmarks'}); }",
+    "const Button = ({['on']: listen}: Editor) => listen('selectionChange', refresh);",
+    "const {['query']: read} = editor; read({type: 'selection'});",
+    "const {[unknown]: other} = editor; other({type: 'bookmarks'});",
+    'function ignored({query: read}: Editor) { return (read) => read(42) }',
+  ].join('\n');
+  expect(
+    changedSites('panels.tsx', '', panel).consumers.map(({ kind, line }) => [kind, line])
+  ).toEqual([
+    [route, 1],
+    ['subscribe:selectionChange', 2],
+    ['query:selection', 3],
+  ]);
+});
+
+test('a change to a local event name or query argument needs new evidence at the call', () => {
+  const panel = [
+    "const event = 'change', type = 'selection';",
+    'const query = { type, extra: 1 } as const;',
+    'const alias = query;',
+    'const run = editor.query.bind(editor, alias);',
+    'run();',
+    'editor.on(event, refresh);',
+    "function Other() { const type = 'other'; editor.query({type}); }",
+    'const cycle = next, next = cycle; editor.query(cycle);',
+  ].join('\n');
+  const changed = (after: string) =>
+    changedSites('panels.tsx', panel, after).consumers.map(({ kind, line }) => [kind, line]);
+  expect(changed(panel.replace('extra: 1', 'extra: 2'))).toEqual([['query:selection', 5]]);
+  expect(changed(panel.replace("'selection'", "'bookmarks'"))).toEqual([[route, 5]]);
+  expect(changed(panel.replace("'change'", "'selectionChange'"))).toEqual([
+    ['subscribe:selectionChange', 6],
+  ]);
+  expect(changedSites('panels.tsx', '', panel).consumers.map(({ kind }) => kind)).toEqual([
+    'query:selection',
+    'query:other',
+    'query:dynamic',
+  ]);
+});
+
+test('follow both local alternatives of a selector and a registered callback', () => {
+  const panel = [
+    'const read = s => s.editable;',
+    'const off = () => null;',
+    'const pick = active ? read : off;',
+    'useEditorState(useCallback(pick, [pick]));',
+    'useEditorState(active ? read : off);',
+    "host.addEventListener('change', active ? read : off);",
+  ].join('\n');
+  for (const before of ['s.editable', 'null']) {
+    const changed = changedSites('panel.ts', panel, panel.replace(before, 'true'));
+    expect(changed.consumers.map(({ line }) => line)).toEqual([4, 5]);
+    expect(changed.inputs).toEqual(['callback:' + (before === 'null' ? 'off' : 'read')]);
+  }
+});
+
+test('detect dropdown changes, selection gestures and changes to a local event constant', () => {
+  const before =
+    "const kind = 'change'; const choose = () => apply(1); host.onDocument(kind, choose);";
+  expect(changedSites('choice.ts', before, before.replace('1', '2')).inputs).toEqual([
+    'callback:choose',
+  ]);
+  expect(
+    changedSites('choice.ts', before, before.replace("'change'", "'selectstart'")).inputs
+  ).toEqual(['registration:change', 'registration:selectstart']);
+  const gesture = "host.onDocument('selectstart', select, true);";
+  expect(changedSites('choice.ts', gesture, gesture.replace('true', 'false')).inputs).toEqual([
+    'registration:selectstart',
+  ]);
+});
+
+test('case declarations cannot replace an outer event or query', () => {
+  const panel = [
+    "const event = 'selectionChange', read = editor.query.bind(editor);",
+    "switch (mode) { case 'a': const event = 'change', read = other; read(event); break; }",
+    'editor.on(event, refresh);',
+    "read({type: 'bookmarks'});",
+  ].join('\n');
+  expect(changedSites('panels.tsx', '', panel).consumers.map(({ kind }) => kind)).toEqual([
+    'subscribe:selectionChange',
+    route,
+  ]);
+});
+
+test('callback destructuring, bound registrations, and event loops follow the source value', () => {
+  const before = [
+    "const events = ['copy', 'cut', 'paste'] as const;",
+    'const {onCopy} = wrap(clipboard);',
+    'const add = target.addEventListener.bind(target);',
+    'for (const type of events) add(type, onCopy);',
+  ].join('\n');
+  expect(
+    changedSites('input.ts', before, before.replace('wrap(clipboard)', 'clipboard')).inputs
+  ).toEqual(['callback:onCopy']);
+  expect(changedSites('input.ts', before, before.replace("'cut',", '')).inputs).toEqual([
+    'registration:dynamic',
+  ]);
+  expect(
+    changedSites('input.ts', before, before.replace('bind(target)', 'bind(other)')).inputs
+  ).toEqual(['registration:dynamic']);
+});
+
+test('follow nested destructuring and direct method binding in the caller scope', () => {
+  const panel = [
+    "function Panel({editor:{query:read}}: Props) { return read({type:'bookmarks'}); }",
+    "const {editor:{query: read}} = props; read({type: 'selection'});",
+    "editor.query.bind(editor, {type: 'selectedText'})();",
+    'const {read: select} = {read: s => s.editable}; useEditorState(select);',
+  ].join('\n');
+  expect(changedSites('panel.ts', '', panel).consumers.map(({ kind }) => kind)).toEqual([
+    route,
+    'query:selection',
+    'query:selectedText',
+    'selector:useEditorState',
+  ]);
+  expect(
+    changedSites('panel.ts', panel, panel.replace('s.editable', 's.mode')).consumers
+  ).toMatchObject([{ kind: 'selector:useEditorState', line: 4 }]);
+});
+
+test('follow the chosen editor, query options, and selector switch without using a shadowed import', () => {
+  const panel = [
+    "import {useEditorState as select} from './hooks';",
+    'function run(select: (id: number) => void) { select(3); }',
+    'const active = true;',
+    'const read = active ? editor.query : alternative.query;',
+    'const paragraphId = 123;',
+    "read({type: 'contentControlAt', paragraphId});",
+    'select(active ? enabled : disabled);',
+  ].join('\n');
+  const changes = (before: string, after = panel) =>
+    changedSites('panels.tsx', before, after).consumers.map(({ line }) => line);
+  expect(changes('')).toEqual([6, 7]);
+  expect(changes(panel, panel.replace('123', '345'))).toEqual([6]);
+  expect(changes(panel, panel.replace('true', 'false'))).toEqual([6, 7]);
+});
+
+test('exclude permission requests through a local alias without hiding editor queries', () => {
+  const panel = [
+    "const perms = navigator.permissions; const ask = perms.query.bind(perms); ask({name:'clipboard-read'});",
+    "function run(perms: Editor) { const get = perms.query.bind(perms); get({type:'bookmarks'}); }",
+  ].join('\n');
+  expect(changedSites('panels.tsx', '', panel).consumers).toMatchObject([{ kind: route, line: 2 }]);
 });
 
 test('a large input profile cannot replace another requested check', () => {

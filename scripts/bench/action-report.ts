@@ -72,8 +72,51 @@ export function workRows(
   return [];
 }
 
+// A local selection on the last page should not need earlier pages.
+// Exclude getPageGeometry, whose contract requires a box for every page.
+const pageActions = {
+  'paragraph text': 'editor.text',
+  'current page': 'editor.page',
+  'total pages': 'editor.count',
+  'caret rectangle': 'editor.selection',
+  'programmatic caret': 'editor.selection',
+  'repeated caret read': 'editor.selection',
+  'one selection listener': 'editor.selection',
+  'two selection listeners': 'editor.selection',
+  'after removing listeners': 'editor.selection',
+  'Shift ArrowLeft': 'layout.range',
+  'Shift ArrowRight': 'layout.range',
+  'Shift ArrowDown': 'layout.range',
+  'Shift End': 'layout.range',
+  'Shift Home': 'layout.range',
+  ArrowDown: 'layout.vertical',
+  ArrowUp: 'layout.vertical',
+} as const;
+
+export function pageOwner(label: string) {
+  if (label === 'page geometry') return 'editor.geometry';
+  if (Object.hasOwn(pageActions, label)) return pageActions[label as keyof typeof pageActions];
+}
+
+export function pageRow(label: string, size: number, visits: number, sources: readonly string[]) {
+  const read = pageOwner(label);
+  if (!read || read === 'editor.geometry') return;
+  return {
+    action: label,
+    size,
+    runs: 1,
+    phase: 'input',
+    read,
+    owner: reads[read].owner,
+    counter: 'otherPageVisits' as const,
+    peak: visits,
+    limit: 0,
+    callers: sources.filter((s) => /^packages\/core\/src\/[\w./-]+\.ts:\d+$/.test(s)).slice(0, 4),
+  };
+}
+
 // A skipped action must not silently disappear from the head report.
-type Row = ReturnType<typeof workRows>[number];
+type Row = ReturnType<typeof workRows>[number] | NonNullable<ReturnType<typeof pageRow>>;
 export function workReport(rows: Row[]) {
   const expected = [
     ...[8, 1024].flatMap((size) =>
@@ -89,6 +132,9 @@ export function workReport(rows: Row[]) {
           ? []
           : workRows(label, size!, runs, [])
       )
+    ),
+    ...[16, 1024].flatMap((size) =>
+      Object.keys(pageActions).map((label) => pageRow(label, size, 0, [])!)
     ),
   ];
   const key = (row: Row) =>
