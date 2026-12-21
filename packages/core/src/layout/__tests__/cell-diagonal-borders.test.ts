@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readOoxmlPart } from '../../store/index.ts';
+import { readOoxmlPart, type OoxmlElement } from '../../store/index.ts';
 import {
   createFixedMeasurer,
   layoutSemanticDocument,
@@ -8,6 +8,8 @@ import {
 } from '../index.ts';
 import {
   readCellBorders,
+  type CellBorderBox,
+  type TableBorderStyle,
   resolveTableCellBorderGrid,
   EMPTY_CELL_BORDER_BOX,
   EMPTY_TABLE_BORDER_BOX,
@@ -16,17 +18,18 @@ import { mergeCellBorders } from '../table-border-cascade.ts';
 import { cellDiagonalRecords } from '../table-cell-diagonals.ts';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const omitted = { state: 'omitted' } as const;
-const edge = (style = 'single', color: string | null = null, widthPt = 0.5) =>
-  ({ state: 'edge', style, color, widthPt }) as any;
-const box = (extra: any = {}) => ({ ...EMPTY_CELL_BORDER_BOX, ...extra });
+const edge = (style: TableBorderStyle = 'single', color: string | null = null, widthPt = 0.5) =>
+  ({ state: 'edge', style, color, widthPt }) as const;
+const box = (extra: Partial<CellBorderBox> = {}) => ({ ...EMPTY_CELL_BORDER_BOX, ...extra });
 function part(xml: string, name = '/word/document.xml') {
   const r = readOoxmlPart(xml, { name, contentType: 'app/xml' });
   if (!r.ok) throw Error(r.reason);
   return r.part;
 }
-function find(root: any, name: string): any {
+function find(root: OoxmlElement, name: string): OoxmlElement | undefined {
   if (root.localName === name) return root;
-  for (const c of root.children ?? []) {
+  for (const c of root.children) {
+    if (c.kind === 'textValue') continue;
     const found = find(c, name);
     if (found) return found;
   }
@@ -41,10 +44,10 @@ const doc = (xml: string, sect = '') =>
   part(`<w:document xmlns:w="${W}"><w:body>${xml}${sect}</w:body></w:document>`);
 const lay = (xml: string, sect = '') =>
   layoutSemanticDocument(doc(xml, sect), 1, { measurer: createFixedMeasurer(6, 14) });
-function tables(layout: any) {
-  return layout.pages.flatMap((p: any) => p.fragments.filter((x: any) => x.kind === 'table'));
+function tables(layout: ReturnType<typeof lay>) {
+  return layout.pages.flatMap((p) => p.fragments.filter((x) => x.kind === 'table'));
 }
-function grid(b: any, w = 80, h = 30) {
+function grid(b: CellBorderBox, w = 80, h = 30) {
   return resolveTableCellBorderGrid(
     [[{ gridColumn: 0, gridSpan: 1, vMergeContinue: false, borders: b }]],
     EMPTY_TABLE_BORDER_BOX,
@@ -195,7 +198,7 @@ test('diagonal style basedOn whole-cell and conditional layers yield to direct n
     ).root,
     'tbl'
   );
-  const s = readTableStructure(t, 468, 0, buildStyleCascadeTable(styles.root))!;
+  const s = readTableStructure(t!, 468, 0, buildStyleCascadeTable(styles.root))!;
   expect(s.rows[0]!.cells[0]!.borders.tl2br?.state).toBe('edge');
   expect(s.rows[0]!.cells[0]!.borders.tr2bl?.state).toBe('edge');
   expect(s.rows[0]!.cells[1]!.borders.tl2br?.state).toBe('none');
@@ -216,10 +219,10 @@ test('diagonal real merged layout paints one whole restart rectangle', () => {
   const t = tables(l)[0]!;
   const first = t.rows[0].cells[0];
   expect(first.rowSpan).toBe(2);
-  expect(first.borders.diagonals).toHaveLength(1);
-  expect(first.borders.diagonals[0].y2).toBe(first.box.height);
+  expect(first.borders!.diagonals).toHaveLength(1);
+  expect(first.borders!.diagonals![0].y2).toBe(first.box.height);
   expect(first.box.height).toBeGreaterThan(t.rows[0].box.height);
-  expect(t.rows[1].cells[0].borders.diagonals).toBeUndefined();
+  expect(t.rows[1].cells[0].borders!.diagonals).toBeUndefined();
 });
 
 test('diagonal repeated headers publish local endpoints for each occurrence', () => {
@@ -245,9 +248,13 @@ test('diagonal repeated headers publish local endpoints for each occurrence', ()
       if (row.isHeaderRow) {
         if (row.isHeaderRepeat) repeat++;
         const c = row.cells[0];
-        expect(Number.isFinite(c.borders.diagonals[0].x1)).toBe(true);
-        expect(c.borders.diagonals[0].x1).toBeCloseTo(0, 12);
-        expect(c.borders.diagonals[0]).toMatchObject({ y1: 0, x2: c.box.width, y2: c.box.height });
+        expect(Number.isFinite(c.borders!.diagonals![0].x1)).toBe(true);
+        expect(c.borders!.diagonals![0].x1).toBeCloseTo(0, 12);
+        expect(c.borders!.diagonals![0]).toMatchObject({
+          y1: 0,
+          x2: c.box.width,
+          y2: c.box.height,
+        });
       }
   expect(repeat).toBeGreaterThan(0);
 });
@@ -259,7 +266,10 @@ test('diagonal layout dimensions and source text are unchanged by border presenc
   const cb = tables(b)[0].rows[0].cells[0];
   expect(ca.box).toEqual(cb.box);
   expect(a.pages.length).toBe(b.pages.length);
-  expect(ca.blocks[0].lines.map((x: any) => x.spans.map((s: any) => s.text).join(''))).toEqual(
-    cb.blocks[0].lines.map((x: any) => x.spans.map((s: any) => s.text).join(''))
-  );
+  const text = (cell: typeof ca) => {
+    const paragraph = cell.blocks[0];
+    if (paragraph.kind !== 'paragraph') throw new Error('Expected a paragraph in the first cell');
+    return paragraph.lines.map((line) => line.spans.map((span) => span.text).join(''));
+  };
+  expect(text(ca)).toEqual(text(cb));
 });

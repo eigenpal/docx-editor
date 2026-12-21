@@ -1,6 +1,6 @@
 import { runBorderStrokesForLine } from '../layout/run-border-strokes.ts';
 import type { LineRecord } from '../layout/semantic-records.ts';
-import { applyParagraphBorderStyle, isCompoundParagraphBorder } from './border-stroke-paint.ts';
+import { applyParagraphBorderStyle, paintedBorderThickness } from './border-stroke-paint.ts';
 
 /** Six hex digits, either case; anything else is not a colour this paints. */
 const HEX = /^[0-9A-Fa-f]{6}$/;
@@ -10,7 +10,8 @@ export function paintRunBorders(
   document: Document,
   host: HTMLElement,
   line: LineRecord,
-  scale: number
+  scale: number,
+  screenPixel = 1
 ): void {
   for (const { box, edge, side } of runBorderStrokesForLine(line)) {
     // Six hex digits or black, as the paragraph and page border painters do. The colour is
@@ -21,14 +22,14 @@ export function paintRunBorders(
     rule.dataset.docxMarker = '';
     rule.setAttribute('aria-hidden', 'true');
     rule.setAttribute('contenteditable', 'false');
-    // Keep layout geometry, but give a very thin single rule one CSS pixel, as the paragraph
+    // Give w:bdr (CT_Border, ECMA-376 Part 1 §17.3.2.4) one visible CSS pixel, as the paragraph
     // border painter does: a 1/2pt rule is 0.67px at 96dpi, and the browser's pixel snapping
     // drops it at some positions. The right and bottom rules grow inward, so the outline keeps
     // its outer edge and stays inside the clip of a text box. Compound styles keep the band
     // layout published.
     const vertical = side === 'left' || side === 'right';
     const published = (vertical ? box.width : box.height) * scale;
-    const painted = isCompoundParagraphBorder(edge.val) ? published : Math.max(1, published);
+    const painted = paintedBorderThickness(edge.val, published, screenPixel);
     const grown = painted - published;
     Object.assign(rule.style, {
       position: 'absolute',
@@ -39,7 +40,7 @@ export function paintRunBorders(
       height: `${vertical ? box.height * scale : painted}px`,
       backgroundColor: `#${color}`,
     });
-    applyParagraphBorderStyle(rule, edge.val, color, vertical, painted, scale);
+    applyParagraphBorderStyle(rule, edge.val, color, vertical, painted, scale, screenPixel);
     host.append(rule);
   }
 }

@@ -8,18 +8,18 @@ Measures each stage of the one pipeline — bytes → parse → identity → sto
 
 Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
 
-Watch mode also previews edits in the TypeScript sources for core, React, and Vue. It compares saved files with the commit at startup. Restart the watcher after you switch branches. The preview names changed consumers, possible duplicate calls, and collection reads while the generated tests run. Follow the file and line to the caller. Check the named owner before you copy a collection. Use `bun run bench:actions --consumers` to check the caller against the generated actions.
+Watch mode also previews edits to `.ts` and `.tsx` files in core and both adapters. It compares saved files with the commit at startup. Restart the watcher after you switch branches. The preview names changed consumers, possible duplicate calls, and collection reads while the generated tests run. Follow the file and line to the caller. Check the named owner before you copy a collection. Use `bun run bench:actions --consumers` to check the caller against the generated actions.
 
 The preview follows fixed local aliases, nested destructuring, and calls through `bind`, `call`, or `apply`. It skips queries on the browser Permissions API. An editor parameter can shadow a browser global.
 
 A preview is advisory. Calls in separate branches can look identical. The preview can miss mutable aliases, data passed across files, and later copies of a stored list. Only the generated checks measure executed work. If the preview cannot start, the tests still run.
 
-Run `bun x oxlint <file>` for a new selection listener. The `docx/review-selection-read` warning flags document lists in selection listeners and `useEditorState` selectors. It follows one local helper call and React `useCallback` wrappers. Check that a mounted consumer needs each read. A warning does not prove a regression. The Go To tests check selection moves before opening, while open, and after closing in both adapters.
+Run `bun lint --no-script <file>` for a new selection listener. The `docx/review-selection-read` warning flags document lists in selection listeners and `useEditorState` selectors. It follows one local helper call and `useCallback` wrappers. Check that a mounted consumer needs each read. A warning does not prove a regression. The Go To tests check selection moves before opening, while open, and after closing in both adapters.
 
 The [action check](./action-work.test.ts) moves a selection, reads each toolbar slot twice, and exercises bookmark queries and commands. The [React](../../packages/react/test/bookmark-dialog.test.tsx) and [Vue](../../packages/vue/test/bookmark-dialog.test.ts) tests check a closed and an open dialog. This covers those paths only. It does not measure browser latency.
 
 - A failure names the action and exceeded limit. Follow the caller to the requesting feature. Find the owner with `bun run bench:reads --list`.
-- An advisory shows existing work above the target. For example, a warm bookmark query copies paragraph IDs even when the nodes are cached. Lower the limit in the same change that removes the work.
+- An advisory shows existing work above the target. Lower the limit in the same change that removes the work.
 - To cover another consumer, add an `action` case under `read limits`. Verify its result. Unspecified counters have a zero limit. Test the consumer off, on, and off again. Vary unrelated content while holding the requested output fixed.
 
 See the [design](../../openspec/changes/editor-action-work-budgets/design.md) for the selection example and coverage checks.
@@ -32,15 +32,21 @@ The [Find cases](./action-work.test.ts) count story walks separately from visits
 
 When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
 
+### Compare action work
+
+Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
+
+Keep the advisory target separate from the enforced test limit. For example, Find can visit each paragraph twice. The target is one visit per paragraph. Register each reported action in [action-report.ts](./action-report.ts). Change the fixture version when you change its content or interpretation. Reports contain relative caller paths and counters. They exclude document text, queries, and object identities.
+
 ### Check action coverage
 
 Run `bun run bench:actions --consumers` to check changed queries and selection subscriptions with the read tests. The check follows local selector alternatives, event constants, query arguments, and aliased hooks. It checks destructured parameters, bracket access, and bound methods. Mutable aliases and wrappers in other files can escape this check. The commit hook compares your files with `HEAD`. Other runs use the merge base with `origin/main`. Use `--base <ref>` to change the comparison.
 
-Run `bun run bench:actions --coverage --list` to see uncovered routes. This runs the read and formatting tests. CI adds `--browser` to verify drag and ordered typing in Chromium. Coverage checks the result and work limits. The standalone benchmarks also check timing. Each run starts with empty evidence. Skipped browser cases remain unverified.
+Run `bun run bench:actions --coverage --list` to see uncovered routes. This runs the read and formatting tests. CI adds `--browser` to verify dragging and typing in order. Coverage checks the result and work limits. The standalone benchmarks also check timing. Each run starts with empty evidence. Skipped browser cases remain unverified.
 
-Use `bun run bench:actions --consumers --list` for all matching sites in core, React, and Vue. It includes untracked files. It reports sites without a matching action check, including dynamic calls. Other tests may still cover these sites. The commit hook checks only changed sites.
+Use `bun run bench:actions --consumers --list` for all matching sites in the engine and both adapters. It includes untracked files. It reports sites without a matching action check, including dynamic calls. Other tests may still cover these sites. The commit hook checks only changed sites.
 
-The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It dispatches generated keys for macOS and Linux in editable and read-only body contexts. Table and form contexts need separate cases. A toolbar state check cannot verify a toolbar click.
+The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It tests both platform shortcut sets in editable and read-only body text. Table and form contexts need separate cases. A toolbar state check cannot verify a toolbar click.
 
 1. Add your scenario to [action-cases.json](./action-cases.json). Specify the runner, generated fixture, expected result, limits, and exact routes.
 2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
@@ -70,6 +76,14 @@ Only the browser drag and typing checks use visible results in place of source f
 
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
 
+### Check visible typing and the next input
+
+Run `bun run bench:actions --profile` to measure typing in the browser. Use `--controlled` on a dedicated machine to build the production example and enforce the 200 ms ceiling. The default development run reports every breach. Add `--self-test` to inject a delay on each side of the first frame in separate trials.
+
+The [probe](../../e2e/action-profile.bench.spec.ts) types five pairs after one warmup on the generated long document. It checks the model, painted caret, and visible prefix at a rendering opportunity and in the following task. It verifies all painted text in the target paragraph after layout finishes. This estimates presentation time from a trusted keydown. It cannot measure display hardware latency.
+
+The probe sends the next input without waiting for layout to finish. Check `overlappingInputs` before drawing conclusions about deferred work. Pair completion includes driver time and a final layout check. The heap change includes edit history. This case does not replace the [typing acceptance tests](../../openspec/changes/sub-frame-large-document-typing/specs/large-document-typing-acceptance/spec.md).
+
 ### Inspect an individual read
 
 Find an existing reader before adding a traversal or cache. Run these commands from the repository root.
@@ -85,11 +99,11 @@ The [registry](./read-registry.ts) identifies owners, inputs, lifetimes, tests, 
 
 `bun run lint` warns when a linear search bypasses the index on `documentOrder`. Use `paragraphIndexIn` for positions or `indexPositions(order).has(id)` for membership.
 
-The benchmark generates separate documents for the current functions and the [experimental readers](./read-spike.ts). It checks both against the expected answers after opening, editing, Undo, and Redo. Use `--runs` for 1 to 25 pairs. The first implementation alternates between pairs.
+The benchmark generates separate documents for the engine and the [experimental TOC reader](./read-spike.ts). Both variants use the engine for navigation. It checks both against the expected answers after opening, editing, Undo, and Redo. Use `--runs` for 1 to 25 pairs. The first implementation alternates between pairs.
 
-- `toc` measures the first removal step for fully covered tables of contents. Check plans, complete index builds, and node visits.
+- `toc` measures the first removal step for fully covered tables of contents. The engine checks coverage at each step. A complete index build or a visit during that build fails the generated benchmark.
 - `front`, `chain`, `repeat`, and `tail` measure navigation in that order. `maxReadsPerPage` counts visits to the most frequently read page. Fragment counts include all fragments on each page read.
-- `retentionFallbacks` counts navigation cursors discarded after they exceed the experimental storage limit.
+- `retentionFallbacks` counts navigation cursors discarded after they exceed 10,000 retained entries.
 - `--profile` adds elapsed milliseconds per read. Setup, editing, layout, and paint fall outside these timings.
 
 The benchmark groups [warnings](./read-warnings.ts) by severity, reader, variant, counter, and limit. Check the peak and affected steps. Use the read ID with `--list` to find the owner and test. JSON includes a `warnings` array.
@@ -99,6 +113,12 @@ An `advisory` identifies work above the experimental target. A `regression` exce
 Start with the caller. For example, `toc.indexVisits` counts work in `store.node` during `editor.toc` planning. Inspect repeated planning before adding a node cache.
 
 Use the [design](../../openspec/changes/incremental-document-reads/design.md) and [delivery plan](../../openspec/changes/incremental-document-reads/roadmap.md) for migrations. Run `bun run bench:edit:browser` separately to check visible interaction latency.
+
+### Check navigation work
+
+Run `bun test ./packages/core/src/layout/__tests__/leading-break-reads.test.ts` to compare destinations and both lookup orders. The first jump reads one page. The break chain reads two more. The repeat reads none. The jump to the end finishes the same walk.
+
+Run `bun scripts/bench/leading-break-retention.ts` for 100 generated revisions. Compare retained maps first. The heap samples include runtime work and garbage collection. Use `bun x playwright test --config e2e/navigation-bench.config.ts` for opening, a bookmark jump, and the next input. Set `NAVIGATION_CONTROLLED=1` on a dedicated machine to enforce the 200 ms ceiling for both inputs.
 
 ## Client startup
 
@@ -350,13 +370,23 @@ bun scripts/bench/pipeline-bench.ts --json     # machine-readable
 bun --cpu-prof scripts/bench/pipeline-bench.ts # writes CPU.*.cpuprofile
 
 # Review-path benchmark: the same document carrying ~1,080 comments and ~800
-# tracked-change sites (gitignored fixture). It also measures cold/cached
-# tracked-change predicate projection and filtered cold/warm layout.
+# tracked-change sites (gitignored fixture). It also measures the tracked-change
+# predicate projection (cold, cached, and after keystrokes) and filtered layout.
 node scripts/create-review-20x-fixture.mjs
 bun scripts/bench/review-bench.ts
+bun scripts/bench/review-bench.ts --json path/to/review.docx
 ```
 
-The fixture is the demo `sample.docx` with its body repeated 20 times (bookmark ids, hyperlink anchors and drawing ids uniquified per copy): ~12,700 paragraphs, 300 tables, ~1,800 bookmarks, 100 sections — 521 pages. The bench uses the fixed measurer so numbers are font-independent; browser-side costs (canvas measurement, paint, React) are profiled separately in Chrome.
+Each review-bench time is one sample with no warm-up, so use the times to profile, not to gate. In `--json` output, a measured stage has `ms`. A stage that cannot run on the document has `skipped` with a reason and no `ms`. The `fixture` and `environment` entries have `info: true`. The `values` field holds deterministic counts:
+
+- the queue size, and the full and one-paragraph review derivations of each read or keystroke round;
+- the predicate calls of each projection read, and whether the read reused the previous queue, layout filter, and visible queue (`sameQueue`, `sameFilter`, `sameVisible`).
+
+The bench counts full and one-paragraph derivations through the review model hooks. These counts exclude other tree walks. The [review benchmark test](../__tests__/review-bench.test.ts) checks the counts against the generated XML. It also checks that typing reuses the paragraph order. The editor runs without these probes.
+
+The layout filter uses `surfaceRevisionFilter` in the default display mode. The bench mounts no surface, so it excludes paint and the review rail. If the revision edit cannot run, the bench skips the predicate stages that depend on it.
+
+The generator repeats the body of `sample.docx` 20 times and assigns distinct bookmark, hyperlink, and drawing IDs. The fixture has about 12,700 paragraphs, 300 tables, 1,800 bookmarks, and 100 sections. Page counts depend on the layout and the measurer. The bench uses a fixed measurer. Profile browser work separately.
 
 ## 2026-08-06 optimization pass — results
 

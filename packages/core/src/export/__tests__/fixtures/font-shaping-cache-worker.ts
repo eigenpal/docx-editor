@@ -49,7 +49,7 @@ if (process.argv[2] === 'count') {
     /limited to 32 process-wide configurations/
   );
   assert.equal(await acquireSharedExportShaping(first), firstView);
-  console.log(JSON.stringify({ accepted: 32, refused: 33, existingViewRetained: true }));
+  process.stdout.write(JSON.stringify({ accepted: 32, refused: 33, existingViewRetained: true }));
 } else if (process.argv[2] === 'bytes') {
   const large = new Uint8Array(16 * 2 ** 20 + 1);
   large.set(regular);
@@ -80,7 +80,9 @@ if (process.argv[2] === 'count') {
       fontFamily: 'Public Cache Face 4',
     }) > 0
   );
-  console.log(JSON.stringify({ acceptedLarge: 7, refusedLarge: 8, smallAfterRefusal: true }));
+  process.stdout.write(
+    JSON.stringify({ acceptedLarge: 7, refusedLarge: 8, smallAfterRefusal: true })
+  );
 } else {
   throw new Error('Unknown public cache scenario');
 }

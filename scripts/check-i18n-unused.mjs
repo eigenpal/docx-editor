@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Every key in `en.json` must be reachable from shipping code.
  *
@@ -11,8 +11,8 @@
  * prefix some file builds a key from (`t(`navigation.tabs.${id}`)`). Tests and prose do
  * NOT count: a key kept alive only by the test that asserts it exists is still dead.
  *
- *   node scripts/check-i18n-unused.mjs           # fail on unused keys
- *   node scripts/check-i18n-unused.mjs --list    # print them, exit 0
+ *   bun scripts/check-i18n-unused.mjs           # fail on unused keys
+ *   bun scripts/check-i18n-unused.mjs --list    # print them, exit 0
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';

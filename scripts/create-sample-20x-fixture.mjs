@@ -8,7 +8,7 @@
 //   - comment ranges/references are stripped from copies (a comment is one range in
 //     the review model, not twenty)
 //
-// Usage: node scripts/create-sample-20x-fixture.mjs [multiplier] [outPath]
+// Usage: bun scripts/create-sample-20x-fixture.mjs [multiplier] [outPath]
 // Default: 20x -> examples/vite/public/sample-20x.docx
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -42,15 +42,27 @@ function uniquify(chunk, copy) {
   // bookmarks), so no copy's bumped id can collide with another copy's original.
   const offset = copy * 1000000;
   let out = chunk
-    .replace(/(<w:bookmark(?:Start|End)[^>]*w:id=")(\d+)(")/g, (_, a, id, b) => a + (Number(id) + offset) + b)
-    .replace(/(<w:bookmarkStart[^>]*w:name=")([^"]+)(")/g, (_, a, name, b) => a + name + '_c' + copy + b)
-    .replace(/(<w:hyperlink[^>]*w:anchor=")([^"]+)(")/g, (_, a, name, b) => a + name + '_c' + copy + b)
+    .replace(
+      /(<w:bookmark(?:Start|End)[^>]*w:id=")(\d+)(")/g,
+      (_, a, id, b) => a + (Number(id) + offset) + b
+    )
+    .replace(
+      /(<w:bookmarkStart[^>]*w:name=")([^"]+)(")/g,
+      (_, a, name, b) => a + name + '_c' + copy + b
+    )
+    .replace(
+      /(<w:hyperlink[^>]*w:anchor=")([^"]+)(")/g,
+      (_, a, name, b) => a + name + '_c' + copy + b
+    )
     .replace(/(<wp:docPr[^>]*id=")(\d+)(")/g, (_, a, id, b) => a + (Number(id) + offset) + b);
   // Strip duplicate comment machinery: range markers and the reference runs.
   out = out
     .replace(/<w:commentRangeStart[^>]*\/>/g, '')
     .replace(/<w:commentRangeEnd[^>]*\/>/g, '')
-    .replace(/<w:r>(?:(?!<\/w:r>)[\s\S])*?<w:commentReference[^>]*\/>(?:(?!<\/w:r>)[\s\S])*?<\/w:r>/g, '');
+    .replace(
+      /<w:r>(?:(?!<\/w:r>)[\s\S])*?<w:commentReference[^>]*\/>(?:(?!<\/w:r>)[\s\S])*?<\/w:r>/g,
+      ''
+    );
   return out;
 }
 

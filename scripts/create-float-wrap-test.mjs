@@ -13,7 +13,7 @@
  * - Different position modes: offset, alignment (left/center/right)
  * - Different relativeFrom: column, margin, page
  *
- * Run: node scripts/create-float-wrap-test.mjs
+ * Run: bun scripts/create-float-wrap-test.mjs
  *   or: bun scripts/create-float-wrap-test.mjs
  */
 
@@ -266,7 +266,11 @@ function buildDocumentXml() {
 
   // ── TITLE ──
   sections.push(heading('Floating Image Text Wrapping Test Suite', 1));
-  sections.push(para('Comprehensive test for issues #143 and #188. Tests all wrap types, wrap text modes, position modes, and table cell scenarios.'));
+  sections.push(
+    para(
+      'Comprehensive test for issues #143 and #188. Tests all wrap types, wrap text modes, position modes, and table cell scenarios.'
+    )
+  );
   sections.push(separator());
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -567,7 +571,11 @@ function buildDocumentXml() {
   // SECTION 4: Floating images in table cells (Issue #188)
   // ══════════════════════════════════════════════════════════════════════════
   sections.push(heading('Section 4: Floating Images in Table Cells (Issue #188)', 1));
-  sections.push(para('Each cell contains a floating image with different wrap settings. Text in the cell should wrap around the image.'));
+  sections.push(
+    para(
+      'Each cell contains a floating image with different wrap settings. Text in the cell should wrap around the image.'
+    )
+  );
 
   const cellW = '4680';
 
@@ -778,7 +786,9 @@ function buildDocumentXml() {
   );
   sections.push(`<w:p/>`);
   sections.push(`<w:p/>`);
-  sections.push(para('This paragraph should still wrap around the tall image above if it vertically overlaps.'));
+  sections.push(
+    para('This paragraph should still wrap around the tall image above if it vertically overlaps.')
+  );
 
   // Section break
   sections.push(`<w:sectPr>

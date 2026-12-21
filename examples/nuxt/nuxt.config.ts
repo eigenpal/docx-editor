@@ -5,6 +5,8 @@ export default defineNuxtConfig({
   modules: ['@docx-editor.dev/nuxt'],
   compatibilityDate: '2025-07-01',
   devtools: { enabled: false },
+  // HarfBuzz initializes its WebAssembly module with top-level await.
+  nitro: { esbuild: { options: { target: 'es2022' } } },
   app: {
     head: {
       title: 'docx-editor — Nuxt Example',
