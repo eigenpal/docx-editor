@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A browser minimum font size can enlarge document text past the page edge.",
+  "after": "Each editor keeps text inside its layout at the selected zoom.",
+  "reason": "Only local display changes. Peers exchange the same document content, edits, and selection offsets.",
+  "tests": [
+    "e2e/collaboration.interaction.spec.ts",
+    "packages/core/src/output/__tests__/browser-font-size.test.ts"
+  ],
+  "changeset": "clear-small-document-text",
+  "migration": null
+}

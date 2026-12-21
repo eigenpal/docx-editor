@@ -106,6 +106,11 @@ export function moveReplacement(
   );
 }
 
+/** Whether a partial edit is waiting, so that a search must read its draft. */
+export function hasPendingReplacement(surface: PaginatedSurface): boolean {
+  return batches.get(surface)?.pending() === true;
+}
+
 // Search the w:t characters (CT_Text, §17.3.3.31) that the user sees.
 // A partial preview still needs the live tail to answer a document search.
 export function replacementSearch(surface: PaginatedSurface, settle = true) {

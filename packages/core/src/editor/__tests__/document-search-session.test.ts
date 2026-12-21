@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import * as frames from '../../binding/document-search-frames.ts';
+import { collectTextMatches } from '../../binding/document-search.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 import { mountAnchorEditor } from './scroll-to-anchor-fixture.ts';
 import {
@@ -97,6 +99,50 @@ describe('createDocumentSearch', () => {
     await wait(SEARCH_DEBOUNCE_MS + 30);
     expect(search.getState()).toMatchObject({ isPending: false });
     expect(search.getState().matches).toHaveLength(3);
+  });
+
+  // One refresh can follow several keystrokes in one w:p (CT_P, ECMA-376 Part 1
+  // §17.3.1.22). The refresh must reuse the results and not walk the story again.
+  test('Find read limits for typing bursts between refreshes', async () => {
+    const body = Array.from({ length: 600 }, (_, i) => p(i % 50 ? `other ${i}` : 'key text'));
+    const { editor } = mount(docx(body.join('')));
+    const session = editor.surface!.session;
+    const search = createDocumentSearch(editor);
+    search.find('key');
+    const type = (index: number, keys: number) => {
+      const caret = { paragraphId: session.paragraphIds()[index]!, offset: 0 };
+      editor.exec({ type: 'setSelection', range: { anchor: caret, head: caret } });
+      for (let key = 0; key < keys; key++)
+        expect(editor.exec({ type: 'insertText', text: 'key ' }).ok).toBe(true);
+    };
+    const walks = spyOn(frames, 'searchStoryParagraphs');
+    try {
+      const counts: number[] = [];
+      for (const keys of [1, 3, 5]) {
+        walks.mockClear();
+        type(300, keys);
+        await wait(SEARCH_DEBOUNCE_MS + 30);
+        counts.push(walks.mock.calls.length);
+        const fresh = collectTextMatches(session.part(), 'key').matches;
+        expect(search.getState().matches.map((m) => [m.blockId, m.start])).toEqual(
+          fresh.map((m) => [m.blockId, m.start])
+        );
+      }
+      expect(counts, 'binding.search: a typing burst must not walk the story').toEqual([0, 0, 0]);
+      // Edits of two paragraphs in one refresh take the complete search.
+      walks.mockClear();
+      type(300, 2);
+      type(100, 2);
+      await wait(SEARCH_DEBOUNCE_MS + 30);
+      expect(walks).toHaveBeenCalledTimes(1);
+      // Twelve original matches, nine from the bursts and four from this refresh.
+      expect(search.getState().matches).toHaveLength(25);
+      expect(search.getState().matches).toHaveLength(
+        collectTextMatches(session.part(), 'key').matches.length
+      );
+    } finally {
+      walks.mockRestore();
+    }
   });
 
   test('match options apply to the current query', () => {

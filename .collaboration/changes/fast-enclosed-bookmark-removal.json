@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor finds the bookmark pairs and rebuilds the body for each enclosed bookmark.",
+  "after": "A local edit can remove independent bookmark pairs in one pass.",
+  "reason": "The shared journal still records each removal independently. The edit format, identifiers, and replay rules stay the same.",
+  "tests": [
+    "packages/core/src/store/__tests__/bookmark-pair-batch-generated.test.ts",
+    "packages/core/src/store/__tests__/bookmark-pair-batch.test.ts",
+    "packages/core/src/store/__tests__/bookmark-pair-removal.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-bookmark-range-removal.test.ts"
+  ],
+  "changeset": "fast-enclosed-bookmark-removal",
+  "migration": null
+}

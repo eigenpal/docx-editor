@@ -12,10 +12,11 @@
 // deterministic gates live elsewhere: edit-bench-gates.test.ts pins the engine
 // work counters, and the browser spec's own structural gates fail its head runs.
 //
-// Usage: node scripts/bench/edit-bench-comment.mjs --head head-1.json [--head head-2.json]
+// Usage: bun scripts/bench/edit-bench-comment.mjs --head head-1.json [--head head-2.json]
 //          [--base base-1.json ...] [--head-ux browser-1.json ...] [--base-ux ...]
-//          --out comment.md
+//          [--head-work work.json] [--base-work base-work.json] --out comment.md
 
+import { readWork, renderWork } from './action-report-comment.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -36,19 +37,21 @@ function parseArgs(argv) {
   const base = [];
   const headUx = [];
   const baseUx = [];
-  let out;
+  let out, headWork, baseWork;
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
     if (value === '--head') head.push(argv[++index]);
     else if (value === '--base') base.push(argv[++index]);
     else if (value === '--head-ux') headUx.push(argv[++index]);
     else if (value === '--base-ux') baseUx.push(argv[++index]);
+    else if (value === '--head-work') headWork = argv[++index];
+    else if (value === '--base-work') baseWork = argv[++index];
     else if (value === '--out') out = argv[++index];
     else throw new Error(`unknown argument: ${value}`);
   }
   if (head.length === 0) throw new Error('--head <report.json> is required');
   if (!out) throw new Error('--out <comment.md> is required');
-  return { head, base, headUx, baseUx, out };
+  return { head, base, headUx, baseUx, headWork, baseWork, out };
 }
 
 function readReport(path) {
@@ -260,7 +263,9 @@ function renderUxSection(headUx, baseUx) {
     const headNames = new Set(headUx.scenarios.map((scenario) => scenario.name));
     for (const scenario of baseUx.scenarios) {
       if (headNames.has(scenario.name)) continue;
-      lines.push(`| ${scenario.name} | ${formatMs(frameOf(scenario).medianMs)} | — | n/a | — | — |`);
+      lines.push(
+        `| ${scenario.name} | ${formatMs(frameOf(scenario).medianMs)} | — | n/a | — | — |`
+      );
     }
     lines.push('');
   } else {
@@ -280,6 +285,7 @@ export function renderComment(head, base, ux = {}) {
   const lines = [COMMENT_MARKER, '## Performance benchmark', ''];
   const note = comparisonNote(head, base);
   const comparable = note === null;
+  lines.push(...renderWork(ux.headWork, ux.baseWork));
   lines.push(...renderUxSection(ux.headUx, ux.baseUx));
   if (ux.headUx) lines.push('### Engine layout (headless)', '');
 
@@ -343,7 +349,9 @@ export function renderComment(head, base, ux = {}) {
     ...(ux.headUx ? [['Browser report (full JSON)', firstRun(ux.headUx)]] : []),
     ...(ux.headUx && ux.baseUx ? [['Browser baseline (full JSON)', firstRun(ux.baseUx)]] : []),
   ];
-  const budget = Math.floor(MAX_COMMENT_CHARS / blocks.length);
+  const budget = Math.floor(
+    Math.max(0, MAX_COMMENT_CHARS - lines.join('\n').length) / blocks.length
+  );
   lines.push(blocks.map(([summary, report]) => detailsBlock(summary, report, budget)).join('\n\n'));
   return `${lines.join('\n')}\n`;
 }
@@ -377,7 +385,11 @@ function main() {
   const headUx = headUxRuns.length > 0 ? aggregateReports(headUxRuns, input) : undefined;
   const baseUxRuns = readAll(args.baseUx, readUxReport, 'browser baseline');
   const baseUx = baseUxRuns.length > 0 ? aggregateReports(baseUxRuns, input) : undefined;
-  writeFileSync(args.out, renderComment(head, base, { headUx, baseUx }));
+  const headWork = args.headWork ? readWork(args.headWork) : undefined;
+  const baseWork = args.baseWork
+    ? readAll([args.baseWork], readWork, 'action baseline')[0]
+    : undefined;
+  writeFileSync(args.out, renderComment(head, base, { headUx, baseUx, headWork, baseWork }));
 }
 
 const invokedDirectly =

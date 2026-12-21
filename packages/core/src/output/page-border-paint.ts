@@ -8,7 +8,7 @@
 // order and `w:zOrder` becomes a choice of WHERE, not a z-index fight with painted content.
 
 import type { PageBorderFrameRecord, PageBorderStrokeRecord } from '../layout/semantic-records.ts';
-import { applyParagraphBorderStyle, isCompoundParagraphBorder } from './border-stroke-paint.ts';
+import { applyParagraphBorderStyle, paintedBorderThickness } from './border-stroke-paint.ts';
 
 /** Six hex digits, either case; anything else is not a colour this paints. */
 const HEX = /^[0-9A-Fa-f]{6}$/;
@@ -28,7 +28,8 @@ function paintPageBorderStroke(
   // hairline; compound styles were already inflated in layout and keep what they were given.
   // The rule grows INWARD from its published outer face, so the snap never crosses the paper's
   // edge: a bottom or right rule is pinned by its far side, exactly as `w:pBdr` does it.
-  const thickness = isCompoundParagraphBorder(stroke.edge.val) ? published : Math.max(1, published);
+  // w:pgBorders (CT_PageBorders, ECMA-376 Part 1 §17.6.10) always paints at page scale.
+  const thickness = paintedBorderThickness(stroke.edge.val, published);
   const grew = thickness - published;
   rule.style.left = `${stroke.box.x * scale - (stroke.side === 'right' ? grew : 0)}px`;
   rule.style.top = `${stroke.box.y * scale - (stroke.side === 'bottom' ? grew : 0)}px`;

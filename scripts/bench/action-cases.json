@@ -1,37 +1,31 @@
 {
   "cases": {
-    "list-table": {
+    "pages": {
       "runner": "reads",
-      "fixture": "Both adapters show context menus for three numbered paragraphs, one plain paragraph, and a table with two cells.",
-      "expected": "Move the caret with the menu closed and open. Set a list item to 5 and split a cell into three columns through the dialogs. Check the markers, the cells, and the next move after each dialog closes.",
-      "limits": "Count each list and split query and each selector by source line. Only visibility selectors run while the menu and dialogs are closed. Check the number of calls and mounted instances for each adapter. Read the list once when the menu opens and once when the dialog opens.",
+      "fixture": "Two and 128 pages with eight paragraphs per page",
+      "expected": "Check the public reads, both selection endpoints, and each listener result on the last page.",
+      "limits": "Check each page and both paragraph orders. Allow one pass for all page boxes and none for the page count.",
       "routes": [
-        "command:setSelection",
         "read:getSelectionRange",
-        "query:listNumberingValue",
-        "query:splitCellConfig"
+        "read:getCaretRect",
+        "read:getParagraphText",
+        "read:getTotalPages",
+        "read:getCurrentPage",
+        "read:getPageGeometry",
+        "key:edit:ArrowLeft:navigate[\"left\",false]",
+        "key:edit:Shift+ArrowLeft:navigate[\"left\",true]",
+        "key:edit:ArrowRight:navigate[\"right\",false]",
+        "key:edit:Shift+ArrowRight:navigate[\"right\",true]",
+        "key:edit:ArrowUp:navigate[\"up\",false]",
+        "key:edit:Shift+ArrowUp:navigate[\"up\",true]",
+        "key:edit:ArrowDown:navigate[\"down\",false]",
+        "key:edit:Shift+ArrowDown:navigate[\"down\",true]",
+        "key:edit:Home:navigate[\"lineStart\",false]",
+        "key:edit:Shift+Home:navigate[\"lineStart\",true]",
+        "key:edit:End:navigate[\"lineEnd\",false]",
+        "key:edit:Shift+End:navigate[\"lineEnd\",true]"
       ],
-      "checks": ["list-table-react", "list-table-vue"],
-      "callers": [
-        "packages/react/src/editor/DocxEditorNumberingValue.tsx:query:listNumberingValue",
-        "packages/react/src/editor/DocxEditorNumberingValue.tsx:selector:useEditorState",
-        "packages/react/src/editor/DocxEditorSplitCell.tsx:query:splitCellConfig",
-        "packages/react/src/editor/DocxEditorSplitCell.tsx:selector:useEditorState",
-        "packages/react/src/editor/contextmenu/DocxEditorContextMenu.tsx:selector:useEditorState",
-        "packages/react/src/editor/contextmenu/field-update-rows.tsx:selector:useEditorState",
-        "packages/react/src/editor/contextmenu/parts.tsx:query:listNumberingValue",
-        "packages/react/src/editor/contextmenu/parts.tsx:selector:useEditorState",
-        "packages/react/src/editor/contextmenu/section-break-rows.tsx:selector:useEditorState",
-        "packages/vue/src/editor/DocxEditorNumberingValue.tsx:query:listNumberingValue",
-        "packages/vue/src/editor/DocxEditorNumberingValue.tsx:selector:useEditorState",
-        "packages/vue/src/editor/DocxEditorSplitCell.tsx:query:splitCellConfig",
-        "packages/vue/src/editor/DocxEditorSplitCell.tsx:selector:useEditorState",
-        "packages/vue/src/editor/contextmenu/DocxEditorContextMenu.tsx:selector:useEditorState",
-        "packages/vue/src/editor/contextmenu/field-update-rows.tsx:selector:useEditorState",
-        "packages/vue/src/editor/contextmenu/parts.tsx:query:listNumberingValue",
-        "packages/vue/src/editor/contextmenu/parts.tsx:selector:useEditorState",
-        "packages/vue/src/editor/contextmenu/section-break-rows.tsx:selector:useEditorState"
-      ]
+      "checks": ["pages-2", "pages-128"]
     },
     "bookmarks": {
       "runner": "reads",
@@ -43,7 +37,7 @@
     },
     "dialog": {
       "runner": "reads",
-      "fixture": "React and Vue bookmark dialogs",
+      "fixture": "Bookmark dialogs in both adapters",
       "expected": "Show Zeta after Ctrl+Shift+F5.",
       "limits": "Allow zero list requests when closed and one on the next move when open.",
       "routes": ["key:edit:Ctrl+Shift+F5:onRequestBookmark"],
@@ -61,6 +55,24 @@
       "routes": ["read:findMatches"],
       "checks": ["find-8-1", "find-1024-1", "find-8-32"]
     },
+    "find-shapes": {
+      "runner": "reads",
+      "fixture": "One result across 16 paragraphs. Vary pages, rows, nesting, scripts, fields, stories, and revisions separately.",
+      "expected": "Find the last paragraph in the correct story. Check the first result and repeated results.",
+      "limits": "Allow one traversal per story and two visits per paragraph. Allow no warm scans.",
+      "routes": ["read:findMatches"],
+      "checks": [
+        "find-shape-plain",
+        "find-shape-pages",
+        "find-shape-rows",
+        "find-shape-nesting",
+        "find-shape-scripts",
+        "find-shape-fields",
+        "find-shape-stories",
+        "find-shape-revisions",
+        "find-cap"
+      ]
+    },
     "format": {
       "runner": "format",
       "fixture": "Six proposal sections with controls",
@@ -77,7 +89,7 @@
     },
     "goto": {
       "runner": "reads",
-      "fixture": "Three visible bookmarks and one hidden bookmark in React and Vue",
+      "fixture": "Three visible bookmarks and one hidden bookmark in each adapter",
       "expected": "Open Go To and show the visible names in natural order.",
       "limits": "Read once on opening and once on a selection move. Skip reads while closed.",
       "routes": ["command:openGoTo", "key:edit:Ctrl+g:onRequestGoTo"],
@@ -214,7 +226,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode. Each page has eight single-line paragraphs.",
       "expected": "Copy, cut, and paste events on the last page write the selected text as plain text and HTML, delete the cut text, and insert the pasted text at the caret. A collapsed copy and an empty paste change nothing. Undo, Redo, and the next edit act on the result. The commands copy and cut both formats through ClipboardItem. Both paste routes prefer the cut HTML to different plain text. A command paste at the cut mark adds a paragraph. Each step checks the handlers that it calls.",
-      "limits": "A copy reads each page once. A collapsed copy reads each page at most three times. A cut reads the target page at most 25 times and each other page at most 14 times. A paste at a placed caret reads them at most 26 and 15 times. A paste at the caret of the previous edit reads them at most 24 and 13 times. A copy or cut reads the layout paragraph order at most four times. A paste with a fragment can read the model order once. An empty paste reads nothing.",
+      "limits": "A copy reads each page once. A collapsed copy reads each page at most three times. A cut reads the target page at most 16 times and each other page at most 6 times. A paste at a placed caret reads them at most 17 and 7 times. A paste at the caret of the previous edit reads them at most 15 and 5 times. A short copy or cut reads at most four paragraph IDs. A paste with a fragment can read the model order once. An empty paste reads nothing.",
       "routes": [
         "handler:surface-input.ts:createClipboardHandlers",
         "command:copy",
@@ -227,7 +239,7 @@
       "runner": "reads",
       "fixture": "Select 400 paragraphs on 50 pages. The browser accepts the deferred HTML write.",
       "expected": "The event writes plain text. A later write supplies both formats and the editor fragment. The model and selection stay unchanged.",
-      "limits": "During the event, read each page at most twice and at most 2,804 paragraph IDs. The check awaits the deferred formats without counting their page reads.",
+      "limits": "During the event, read each page at most twice and at most 1,602 paragraph IDs. The check awaits the deferred formats without counting their page reads.",
       "routes": ["handler:surface-input.ts:createClipboardHandlers"],
       "checks": ["clipboard-large"]
     },
@@ -235,15 +247,15 @@
       "runner": "reads",
       "fixture": "Two pages of eight single-line paragraphs, in viewing mode.",
       "expected": "A copy event and the copy command write the selected text. Viewing mode refuses cut and paste events and commands, Undo, and the next edit. A refused paste and the refused commands publish the viewing reason. The model text does not change.",
-      "limits": "A copy reads each page once. A refused cut reads nothing. A refused paste reads the target page at most six times and the other page at most four times. It reads the paragraph order at most once.",
+      "limits": "A copy reads each page once. A refused cut reads nothing. A refused paste reads the target page at most five times and the other page at most three times. It reads at most one paragraph ID.",
       "routes": ["handler:surface-input.ts:createClipboardHandlers", "command:copy"],
       "checks": ["clipboard-view"]
     },
     "selectors": {
       "runner": "reads",
-      "fixture": "Two generated paragraphs with different formatting and one bookmark, in React and Vue, with two mounted control components.",
+      "fixture": "Each adapter mounts two controls for a document with two differently formatted paragraphs and one bookmark.",
       "expected": "Move the caret into and out of the bookmark, switch to viewing mode and back, remove the controls, and mount them again. Check formatting, commands, bookmark membership, and editing mode in both adapters.",
-      "limits": "Each action runs each mounted hook instance once, at exactly the listed sites. The React image insert provider runs twice when the editing mode changes. Removed controls run nothing.",
+      "limits": "Each action runs each mounted hook instance once, at exactly the listed sites. In the hook adapter, the image insert selector runs twice when the editing mode changes. Removed controls run nothing.",
       "routes": ["command:setSelection", "command:setEditingMode", "read:getSelectionRange"],
       "checks": ["selectors-react", "selectors-vue"],
       "callers": [
@@ -272,6 +284,39 @@
         "packages/vue/src/editor/useParagraphIndent.ts:selector:useEditorState",
         "packages/vue/src/editor/useWatermark.ts:selector:useEditorState",
         "packages/vue/src/editor/useZoom.ts:selector:useEditorState"
+      ]
+    },
+    "list-table": {
+      "runner": "reads",
+      "fixture": "Both adapters show context menus for three numbered paragraphs, one plain paragraph, and a table with two cells.",
+      "expected": "Move the caret with the menu closed and open. Set a list item to 5 and split a cell into three columns through the dialogs. Check the markers, the cells, and the next move after each dialog closes.",
+      "limits": "Count each list and split query and each selector by source line. Only visibility selectors run while the menu and dialogs are closed. Check the number of calls and mounted instances for each adapter. Read the list once when the menu opens and once when the dialog opens.",
+      "routes": [
+        "command:setSelection",
+        "read:getSelectionRange",
+        "query:listNumberingValue",
+        "query:splitCellConfig"
+      ],
+      "checks": ["list-table-react", "list-table-vue"],
+      "callers": [
+        "packages/react/src/editor/DocxEditorNumberingValue.tsx:query:listNumberingValue",
+        "packages/react/src/editor/DocxEditorNumberingValue.tsx:selector:useEditorState",
+        "packages/react/src/editor/DocxEditorSplitCell.tsx:query:splitCellConfig",
+        "packages/react/src/editor/DocxEditorSplitCell.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/DocxEditorContextMenu.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/field-update-rows.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/parts.tsx:query:listNumberingValue",
+        "packages/react/src/editor/contextmenu/parts.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/section-break-rows.tsx:selector:useEditorState",
+        "packages/vue/src/editor/DocxEditorNumberingValue.tsx:query:listNumberingValue",
+        "packages/vue/src/editor/DocxEditorNumberingValue.tsx:selector:useEditorState",
+        "packages/vue/src/editor/DocxEditorSplitCell.tsx:query:splitCellConfig",
+        "packages/vue/src/editor/DocxEditorSplitCell.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/DocxEditorContextMenu.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/field-update-rows.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/parts.tsx:query:listNumberingValue",
+        "packages/vue/src/editor/contextmenu/parts.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/section-break-rows.tsx:selector:useEditorState"
       ]
     }
   },

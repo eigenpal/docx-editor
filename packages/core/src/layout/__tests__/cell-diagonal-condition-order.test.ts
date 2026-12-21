@@ -21,8 +21,9 @@ function borders(base: string, derived: string, direct = '') {
     `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblW w:w="1200" w:type="dxa"/><w:tblLook w:firstRow="1" w:lastRow="1" w:firstColumn="1" w:lastColumn="1"/></w:tblPr><w:tblGrid><w:gridCol w:w="1200"/></w:tblGrid><w:tr><w:tc><w:tcPr>${direct}</w:tcPr><w:p/></w:tc></w:tr></w:tbl></w:body></w:document>`,
     '/word/document.xml'
   );
-  const body = document.root.children.find((node: any) => node.localName === 'body')!;
-  const table = body.children.find((node: any) => node.localName === 'tbl')!;
+  const body = document.root.children.find((node) => node.kind === 'body');
+  if (body?.kind !== 'body') throw new Error('Expected a document body');
+  const table = body.children.find((node) => node.kind === 'table')!;
   return readTableStructure(table, 468, 0, buildStyleCascadeTable(styles.root))!.rows[0]!.cells[0]!;
 }
 // A one-cell table is in the first row, the first and last column, and both top corners
