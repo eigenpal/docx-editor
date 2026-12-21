@@ -26,7 +26,7 @@ export function* histories() {
             carol,
             timing,
             action,
-            issue: action === 'redo' ? 'PB-07' : action === 'undo second' ? 'PB-08' : 'PB-09',
+            requirement: action === 'redo' ? 'PB-07' : action === 'undo second' ? 'PB-08' : 'PB-09',
             kind: 'restoration' as const,
           };
         }
@@ -41,7 +41,7 @@ export function* histories() {
             carol,
             source,
             observation,
-            issue:
+            requirement:
               source !== 'late'
                 ? 'PB-26'
                 : observation.edit === 'format' || observation.edit === 'delete'
