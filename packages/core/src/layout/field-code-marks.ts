@@ -21,6 +21,7 @@ import {
   isContentControl,
   isContentControlContent,
 } from '../store/package/content-control-walk.ts';
+import { blockStoryContainerChildren } from '../store/package/story-blocks.ts';
 import { scanFieldInstructionParagraphs } from './field-instruction-paragraphs.ts';
 
 /** The field-code paragraphs of one container, by id. */
@@ -35,10 +36,19 @@ interface FieldCodeIds {
   readonly beginOf: ReadonlyMap<string, string>;
 }
 
-/** The container whose blocks a paragraph flows in: its parent, outside any content control. */
-function flowContainerOf(part: OoxmlPart, id: string): OoxmlNode | null {
+/**
+ * The container whose blocks a paragraph flows in: its parent, outside any content control
+ * (w:sdt, CT_SdtBlock, §17.5.2.29) and any block-level w:customXml (CT_CustomXmlBlock,
+ * §17.5.1.6). `collectFlowBlocks` and layout flatten both, so their blocks share one flow.
+ */
+export function flowContainerOf(part: OoxmlPart, id: string): OoxmlNode | null {
   let parent: OoxmlNode | null = parentNodeOf(part, id);
-  while (parent && (isContentControlContent(parent) || isContentControl(parent))) {
+  while (
+    parent &&
+    (isContentControlContent(parent) ||
+      isContentControl(parent) ||
+      blockStoryContainerChildren(parent) !== null)
+  ) {
     parent = parentNodeOf(part, parent.id);
   }
   return parent;
