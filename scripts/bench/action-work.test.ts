@@ -1,5 +1,6 @@
 // Fast feedback for an agent changing an input or its consumers. Measure a real
 // synchronous editor action. Browser scheduling and adapter renders are separate.
+import { checked } from './action-evidence.ts';
 import { expect, spyOn, test } from 'bun:test';
 import * as tree from '../../packages/core/src/binding/tree-session.ts';
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
@@ -224,6 +225,7 @@ for (const size of [8, 1024]) {
           });
         }
       );
+      checked('bookmarks-' + size, ['query:bookmarks', 'command:goToBookmark', 'read:snapshot']);
       // A detached recorder looks like a perfect result. Exercise each method directly.
       const part = freshPart(0, 0);
       const control = measure(() => {

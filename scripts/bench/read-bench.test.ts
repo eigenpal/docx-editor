@@ -108,6 +108,28 @@ test('zero counters cannot conceal an index build or a page read', () => {
   ).toThrow('inconsistent page counts');
 });
 
+test('checking line ownership reads no line lists on ordinary or restored pages', () => {
+  for (const row of runPair(false)) {
+    const { ownership } = row;
+    expect(ownership.fragments).toBeGreaterThan(0);
+    expect(ownership.lineReads).toBe(0);
+    const repeated = { ...row, ownership: { ...ownership, lineReads: 1 } };
+    expect(readWarnings([repeated])).toContainEqual({
+      severity: 'regression',
+      variant: row.variant,
+      read: 'layout.pageParagraphs',
+      counter: 'ownership.lineReads',
+      limit: 0,
+      max: 1,
+      steps: [row.step],
+      occurrences: 1,
+    });
+    expect(() => readWarnings([{ ...row, ownership: { ...ownership, fragments: 0 } }])).toThrow(
+      'no paragraph owners checked'
+    );
+  }
+});
+
 test('a repeated page cannot hide behind an untouched page or a fast clock', () => {
   const row = runPair(false).find((row) => row.variant === 'spike' && row.step === 'cold')!;
   const repeated = { ...row, maxReadsPerPage: 2 };

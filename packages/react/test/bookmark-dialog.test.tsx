@@ -4,6 +4,7 @@
 
 // MUST be first: happy-dom registration happens on import.
 import './dom-setup.ts';
+import { checked, observeCaller } from '../../../scripts/bench/action-evidence.ts';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -184,7 +185,11 @@ describe('DocxEditor.BookmarkDialog', () => {
         const caret = { paragraphId, offset };
         surface.setSelection({ anchor: caret, head: caret });
       });
-    const reads = spyOn(surface.bookmarkEditing, 'list');
+    const list = surface.bookmarkEditing.list;
+    const reads = spyOn(surface.bookmarkEditing, 'list').mockImplementation(() => {
+      observeCaller('query:bookmarks');
+      return list();
+    });
     try {
       await move(7);
       expect(reads).not.toHaveBeenCalled();
@@ -197,6 +202,7 @@ describe('DocxEditor.BookmarkDialog', () => {
       reads.mockClear();
       await move(0);
       expect(reads).toHaveBeenCalledTimes(1);
+      checked('dialog-react', ['key:edit:Ctrl+Shift+F5:onRequestBookmark']);
     } finally {
       reads.mockRestore();
     }
