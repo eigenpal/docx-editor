@@ -11,9 +11,11 @@
 // The process does what a host application does, with no person: when the session says that
 // this app version is older than the room server, it exits with status 42. The check then
 // starts the participant again from the other build, as a page reload loads the current app.
-// On SIGTERM it prints the tokens it typed and exits with status 0.
+// On SIGTERM it prints the tokens it typed. In the rollback check it also waits
+// for the server to confirm those edits before it exits.
 
 import { readFileSync } from 'node:fs';
+import { confirmEdits } from './client-sync.mjs';
 import { strFromU8, unzipSync } from 'fflate';
 import * as collaboration from '@docx-editor.dev/pro/collaboration';
 import { createHocuspocusCollaboration } from '@docx-editor.dev/pro/collaboration/hocuspocus';
@@ -64,7 +66,10 @@ try {
     syncedTimeoutMs: timeoutMs,
   });
 } catch (error) {
-  say({ joinFailed: error?.code ?? String(error), action: error?.code ? actionOf(error.code) : null });
+  say({
+    joinFailed: error?.code ?? String(error),
+    action: error?.code ? actionOf(error.code) : null,
+  });
   process.exit(error?.code && actionOf(error.code) === 'reload' ? 42 : 1);
 }
 
@@ -134,8 +139,14 @@ const timer = setInterval(() => {
   }
 }, interval);
 
-process.on('SIGTERM', () => {
-  // Let the last token reach the server before the process ends.
+process.once('SIGTERM', async () => {
   clearInterval(timer);
+  if (process.argv.includes('--confirm-edits')) {
+    // The rollback server stays online. An offline participant can reconnect.
+    const confirmed = await confirmEdits(room, 15_000);
+    finish(confirmed ? 0 : 1, { confirmed });
+    return;
+  }
+  // Other scenarios can stop the participant after its server has drained and exited.
   setTimeout(() => finish(0), 400);
 });
