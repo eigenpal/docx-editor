@@ -17,7 +17,7 @@ Start after the read catalog and warning tools. Use a short stack for sections 1
 ## 2. Profiling PR
 
 - [ ] 2.1 Correlate input and deferred phases. Test overlapping actions, cancellation, stale publications, and disposal.
-- [ ] 2.2 Verify the expected frame and next input. Inject delays before and after paint. Test both sides of 200 ms and equality.
+- [x] 2.2 Verify the expected frame and next input. Inject delays before and after paint. Test both sides of 200 ms and equality.
 - [ ] 2.3 Measure disabled and enabled overhead, bundle size, and retained memory. Check report redaction.
 
 ## 3. Work checks PR

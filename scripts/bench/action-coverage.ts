@@ -21,7 +21,7 @@ import {
 } from './action-triage.ts';
 import { workReport } from './action-report.ts';
 import { inventory } from './action-routes.ts';
-import { changedSites, exercised, sites } from './action-sites.ts';
+import { changedSites, sites, unverifiedConsumers } from './action-sites.ts';
 import cases from './action-cases.json';
 import handlers from './action-handlers.json';
 
@@ -232,35 +232,47 @@ function runCases(dir: string, names: string[], collectWork = false) {
 }
 
 function inspect(
-  base: string,
+  base: string | undefined,
   prior: Handlers | undefined,
   manifest: Manifest,
   callers: Set<string>
 ) {
   const roots = ['packages/core/src', 'packages/react/src', 'packages/vue/src'];
+  // The hook reads only changed and untracked files. A separate inventory
+  // command includes existing consumers without starting a process for each file.
   const paths = new Set([
-    ...git('diff', '--no-renames', '--name-only', base, '--', ...roots).split('\n'),
-    ...git('ls-files', '--others', '--exclude-standard', '--', ...roots).split('\n'),
+    ...(base
+      ? git('diff', '--no-renames', '--name-only', '-z', base, '--', ...roots).split('\0')
+      : []),
+    ...git(
+      'ls-files',
+      '-z',
+      ...(base ? [] : ['--cached']),
+      '--others',
+      '--exclude-standard',
+      '--',
+      ...roots
+    ).split('\0'),
   ]);
+  let total = 0;
   const errors: string[] = [];
   const unverified: { kind: string; path: string; line: number }[] = [];
   const expected = new Set(Object.values(manifest.cases).flatMap((c) => c.callers ?? []));
-  let total = 0;
   for (const label of expected) {
     if (![...callers].some((site) => site.replace(/:\d+:/, ':') === label))
       errors.push('Missing caller: ' + label);
   }
   for (const path of paths) {
     if (!/\.tsx?$/.test(path) || /\/__tests__\/|\.(test|spec)\./.test(path)) continue;
-    const before = git('ls-tree', '--name-only', base, path) ? git('show', base + ':' + path) : '';
+    const before =
+      base && git('ls-tree', '--name-only', base, path) ? git('show', base + ':' + path) : '';
     const after = existsSync(path) ? file(path) : '';
     const name = path.startsWith(editor) ? path.slice(editor.length) : path;
     const current: Handlers = handlers;
     const changes = changedSites(path, before, after, prior?.[name]);
     total += changes.consumers.length;
-    for (const site of changes.consumers) {
-      if (!exercised(path, site, callers) || !expected.has(path + ':' + site.kind))
-        unverified.push({ kind: site.kind, path, line: site.line });
+    for (const site of unverifiedConsumers(path, changes.consumers, expected, callers)) {
+      unverified.push({ kind: site.kind, path, line: site.line });
     }
     if (!prior || !path.startsWith(editor) || !changes.inputs.length) continue;
     const review = path + '@' + (after ? git('hash-object', path) : 'deleted');
@@ -288,7 +300,7 @@ export function validateArgs(args: string[]) {
       ? ['--triage', '--strict', '--base', '--compare-work']
       : coverage
         ? ['--coverage', '--list', '--browser', '--base']
-        : ['--consumers', '--base']
+        : ['--consumers', '--base', '--list']
   );
   const seen = new Set<string>();
   for (let i = 0; i < args.length; i++) {
@@ -297,10 +309,12 @@ export function validateArgs(args: string[]) {
       throw new Error('Invalid or repeated action flag: ' + flag);
     seen.add(flag);
     if (flag === '--base' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
-      throw new Error('--base requires a Git revision');
+      throw new Error('--base requires a revision');
     if (flag === '--compare-work' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
       throw new Error('--compare-work requires a work report');
   }
+  if (!coverage && seen.has('--list') && seen.has('--base'))
+    throw new Error('Use --consumers --list for all sites or --consumers --base for changed sites');
   if (!triage && !coverage && !seen.has('--consumers'))
     throw new Error('Use bun run bench:actions --triage, --coverage, --work, or --consumers');
 }
@@ -339,9 +353,12 @@ function main(args: string[]) {
       return;
     }
     const index = args.indexOf('--base');
-    base = git('merge-base', 'HEAD', index < 0 ? 'origin/main' : args[index + 1]!);
     const quick = args.includes('--consumers');
-    const prior = quick ? null : baseline(base, dir);
+    const allConsumers = quick && args.includes('--list');
+    base = allConsumers
+      ? undefined
+      : git('merge-base', 'HEAD', index < 0 ? 'origin/main' : args[index + 1]!);
+    const prior = !quick && base ? baseline(base, dir) : null;
     const names = quick
       ? ['reads']
       : ['reads', 'format', ...(args.includes('--browser') ? ['selection', 'typing'] : [])];
@@ -351,17 +368,17 @@ function main(args: string[]) {
     const { unverified, errors: missing, total } = inspect(base, prior?.handlers, cases, callers);
     errors.push(...missing);
     evidence.consumers = { total, unverified };
-    if (!triage)
-      for (const { kind, path, line } of unverified)
-        console.warn(
-          '[advisory] Unverified ' +
-            kind +
-            ' at ' +
-            path +
-            ':' +
-            line +
-            '. Test active and inactive consumers.'
+    if (!triage) {
+      if (allConsumers)
+        process.stdout.write(
+          `${total - unverified.length} of ${total} consumer sites have action evidence. ${unverified.length} unverified.\n`
         );
+      for (const { kind, path, line } of unverified) {
+        const warning = `Unverified ${kind} at ${path}:${line}. Test active and inactive consumers.`;
+        if (allConsumers) process.stdout.write(warning + '\n');
+        else console.warn('[advisory] ' + warning);
+      }
+    }
     if (prior) {
       stage = 'Could not check action evidence.';
       const head = [...inventory(), ...procedural('.', handlers)];
@@ -382,7 +399,7 @@ function main(args: string[]) {
           const contents = file(args[fileIndex + 1]!);
           stage = 'Invalid baseline. Generate the file with bun run bench:actions --work.';
           const before = parseWork(contents);
-          stage = 'Generate both reports with the same fixture and Bun version.';
+          stage = 'Generate both reports with the same fixture and runtime version.';
           evidence.comparison = compareWork(evidence.work, before);
         }
         stage = 'Could not read all editor action observations.';
@@ -414,4 +431,22 @@ function main(args: string[]) {
     if (dir) rmSync(dir, { recursive: true, force: true });
   }
 }
-if (import.meta.main) main(process.argv.slice(2));
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.includes('--profile')) {
+    if (args.some((arg) => !['--profile', '--controlled', '--self-test'].includes(arg)))
+      throw new Error('Use bun run bench:actions --profile [--controlled] [--self-test]');
+    execFileSync(
+      process.execPath,
+      ['x', 'playwright', 'test', '--config', 'e2e/action-profile.config.ts'],
+      {
+        stdio: 'inherit',
+        env: {
+          ...process.env,
+          ACTION_CONTROLLED: args.includes('--controlled') ? '1' : '0',
+          ACTION_SELF_TEST: args.includes('--self-test') ? '1' : '0',
+        },
+      }
+    );
+  } else main(args);
+}

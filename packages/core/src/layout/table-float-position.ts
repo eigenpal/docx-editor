@@ -104,7 +104,6 @@ export function positionedTableAnchors(
   authorFilter: RevisionAuthorFilter | undefined,
   compatibilityMode?: number
 ): PositionedTableAnchor[] {
-  const result: PositionedTableAnchor[] = [];
   const floatOf = (table: OoxmlElement) =>
     readTableStructure(
       table,
@@ -115,6 +114,24 @@ export function positionedTableAnchors(
       authorFilter,
       compatibilityMode
     )?.float;
+  // Only a table with `w:tblpPr` (CT_TblPPr, ECMA-376 Part 1 §17.4.57) that is not inline needs
+  // an anchor. Find one before reading `w:framePr` (CT_FramePr, §17.3.1.11) on each paragraph:
+  // a body without one gets no anchors. The floats read here serve the walk below, which reads
+  // them in the same state.
+  const floats = new Map<number, TableFloatPosition | undefined>();
+  let positioned = false;
+  for (let sourceIndex = blocks.length - 1; sourceIndex >= 0; sourceIndex -= 1) {
+    const block = blocks[sourceIndex]!;
+    if (block.kind !== 'table') continue;
+    const float = floatOf(block.table);
+    floats.set(sourceIndex, float);
+    if (float && float.ySpec !== 'inline') {
+      positioned = true;
+      break;
+    }
+  }
+  if (!positioned) return [];
+  const result: PositionedTableAnchor[] = [];
   let nextParagraphId: string | undefined;
   // A text-positioned float follows the next block in flow, an in-flow table included; a
   // page- or margin-positioned one keeps the next paragraph, which prices its earlier text.
@@ -130,7 +147,7 @@ export function positionedTableAnchors(
       continue;
     }
     if (block.kind !== 'table') continue;
-    const float = floatOf(block.table);
+    const float = floats.has(sourceIndex) ? floats.get(sourceIndex) : floatOf(block.table);
     if (!float || float.ySpec === 'inline') {
       nextFlowId = block.table.id;
       continue;

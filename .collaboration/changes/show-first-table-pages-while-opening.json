@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A progressive open showed a long table only after it laid out every row of the table.",
+  "after": "A progressive open shows the completed first pages of a long table, then finishes the same layout pass in later steps.",
+  "reason": "Only the local layout schedule changes. Peers use the same tree operations, document representation, and room state.",
+  "tests": [
+    "packages/core/src/editor/__tests__/opening-table-first-page.test.ts",
+    "packages/pro/src/collaboration/__tests__/first-page-table-open-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/cover-table-open-editors.test.ts"
+  ],
+  "changeset": "open-first-page-table",
+  "migration": null
+}

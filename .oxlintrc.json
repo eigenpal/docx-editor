@@ -1,5 +1,4 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
   // Repository-specific rules live in scripts/oxlint/docx-rules.mjs (the `docx/*` rules).
   "jsPlugins": ["./scripts/oxlint/docx-rules.mjs"],
   "plugins": ["eslint", "typescript", "react"],

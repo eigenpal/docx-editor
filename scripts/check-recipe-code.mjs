@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Type-check the code in `docs/site/content/recipes/*.mdx` against the package sources.
  *
@@ -18,7 +18,7 @@
  * Recipes leave a few inputs to the reader, such as the document `bytes` and the search text.
  * `PLACEHOLDERS` declares them. Add a name there only for a value the reader supplies.
  *
- * Usage: node scripts/check-recipe-code.mjs
+ * Usage: bun scripts/check-recipe-code.mjs
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

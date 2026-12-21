@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Finding the root of each comment thread indexed the entire review queue.",
+  "after": "The editor checks the parent chain and builds its index only on a second lookup.",
+  "reason": "This read leaves comment IDs, parent relationships, stored content, and room state unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/review-thread-root.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comment-undo-replies.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comments.test.ts"
+  ],
+  "changeset": "caret-comment-thread-root",
+  "migration": null
+}

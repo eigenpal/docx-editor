@@ -39,6 +39,7 @@ export function revisionMarkupFields(
           <label>
             <span className="docx-revision-markup-field-label">{t(name)}</span>
             <select
+              className="docx-dialog__select"
               value={values[name].mark}
               disabled={disabled}
               onChange={(event) =>

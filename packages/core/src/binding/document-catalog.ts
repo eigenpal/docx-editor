@@ -12,6 +12,7 @@ import { composeFontSubtrees, elementTreeKey } from '../store/package/subtree-me
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { runIsDirectlyHidden } from '../store/package/run-hidden.ts';
+import { paragraphContentFlags, SYMBOL } from '../store/package/paragraph-content-flags.ts';
 import { themeFontFamilyOf, type ThemeSchemeFaces } from '../store/package/theme-font-scheme.ts';
 import { symbolFontFamily } from '../store/package/run-defaults.ts';
 import { symbolGlyphOf } from '../store/package/symbol-glyph.ts';
@@ -314,6 +315,12 @@ function subtreeSymbolFontsOf(subtree: OoxmlElement, depth = 0): SubtreeSymbolFa
   const key = depth === 0 && subtree.kind === 'body' ? elementTreeKey(subtree) : subtree;
   const cached = subtreeSymbolFontsMemos.get(key);
   if (cached) return cached;
+  // Check before splitting wide w:p elements (CT_P, ECMA-376 Part 1 §17.3.1.22)
+  // into runs. Without a w:sym (CT_Sym, §17.3.3.30) no run contributes a symbol face.
+  if (subtree.kind === 'paragraph' && !(paragraphContentFlags(subtree) & SYMBOL)) {
+    subtreeSymbolFontsMemos.set(key, NO_SYMBOL_FONTS);
+    return NO_SYMBOL_FONTS;
+  }
   const byFold = new Map<string, string>();
   const unmapped = new Map<string, string>();
   const remember = (): SubtreeSymbolFaces => {
@@ -350,6 +357,9 @@ function subtreeSymbolFontsOf(subtree: OoxmlElement, depth = 0): SubtreeSymbolFa
   while (stack.length > 0) {
     const node = stack.pop()!;
     if (!isElement(node)) continue;
+    // A table or another wrapper may contain paragraphs we can skip too.
+    if (node !== subtree && node.kind === 'paragraph' && !(paragraphContentFlags(node) & SYMBOL))
+      continue;
     const hides =
       hidden.has(node) ||
       (node.localName === 'r' &&
