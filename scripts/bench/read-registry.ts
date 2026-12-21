@@ -67,6 +67,14 @@ export const reads = {
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
   },
+  'layout.autofitSpacing': {
+    question: 'Does this text need automatic gaps when the table fits its columns?',
+    owner: 'layout/autofit-unwrapped-text.ts#automaticAutofitSpacing',
+    inputs: 'Current and preceding text, run style, and East Asian spacing settings',
+    lifetime: 'One text piece during a table width measurement',
+    work: 'Automatic spacing checks inside and between words',
+    test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
+  },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
