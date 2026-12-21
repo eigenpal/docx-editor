@@ -12,7 +12,12 @@ import {
   type Selector,
   type SelectorHost,
 } from './action-selectors.ts';
-import { drawingFixture, drawingText, shapeWidth } from './action-drawing-selectors-fixture.ts';
+import {
+  chartTitle,
+  drawingFixture,
+  drawingText,
+  shapeWidth,
+} from './action-drawing-selectors-fixture.ts';
 
 type Adapter = 'react' | 'vue';
 type Move = (fn: () => void) => Promise<void>;
@@ -24,15 +29,26 @@ const sources = [
   'images/ImageProperties',
 ] as const;
 type Source = (typeof sources)[number];
-// Runs per move at each site, in line order. Mounted: one chart type part,
-// one shape fill part with its own slot, and one picture button. The two
-// object slots share one line. The dialog sits before the button.
-function limits(adapter: Adapter, dialog: boolean): Record<Source, number[]> {
+type Pane = 'built-in' | 'host';
+
+// Runs per move at each site, in line order. Mounted: two chart type parts,
+// a compact title, a shape fill part, and a picture button. Five
+// slot subscriptions share one line. The dialog sits before the button.
+function limits(adapter: Adapter, dialog: boolean, pane?: Pane): Record<Source, number[]> {
+  if (pane)
+    return {
+      // The full pane has eight format readers and one data reader.
+      // The host hook reads the chart, editable state, and mode.
+      'charts/useSelectedChart': pane === 'built-in' ? [8, 1] : [1, 1, 1],
+      'shapes/useSelectedShape': [],
+      'objects/object-controls': pane === 'built-in' ? [11] : [],
+      'images/ImageProperties': [],
+    };
   const react = adapter === 'react';
   return {
-    'charts/useSelectedChart': [1, 1, 1],
+    'charts/useSelectedChart': [3],
     'shapes/useSelectedShape': [1, 1],
-    'objects/object-controls': [2],
+    'objects/object-controls': [5],
     // The hook adapter mounts the dialog only while open. With setup, both
     // the dialog and its button stay mounted and select the same image.
     'images/ImageProperties': dialog || !react ? [1, 1] : [1],
@@ -51,7 +67,7 @@ function reads(
   const base = adapter === 'react' ? 1 : 0;
   const withBase = (can: number) => (can + base ? { can: can + base } : {});
   if (!mounted) return withBase(0);
-  if (selected === 'chart') return { chartData: 1, chartFormat: 1, ...withBase(1) };
+  if (selected === 'chart') return withBase(1);
   if (selected === 'shape') return withBase(4 + 3 * shapeRuns);
   if (selected === 'picture') return withBase(1);
   return withBase(0);
@@ -107,9 +123,9 @@ export function watchDrawingSelectors(
   // Require the same count throughout. Exclude the site from coverage
   // while it repeats the three permission checks.
   let shapeRuns: number | undefined;
-  function verifySelectors(action: string, mounted: boolean, dialog: boolean) {
+  function verifySelectors(action: string, mounted: boolean, dialog: boolean, pane?: Pane) {
     expect(runs.has(UNATTRIBUTED), adapter + ' ' + action + ' unmapped selector').toBe(false);
-    for (const [source, expected] of Object.entries(limits(adapter, dialog))) {
+    for (const [source, expected] of Object.entries(limits(adapter, dialog, pane))) {
       const matching = [...runs]
         .filter(([site]) => sourceOf(site) === source)
         .sort(([a], [b]) => Number(a.split(':')[1]) - Number(b.split(':')[1]));
@@ -135,7 +151,10 @@ export function watchDrawingSelectors(
   function verifyWork(action: string, expected: Partial<Record<Read, number>>) {
     const observed: Partial<Record<Read, number>> = {};
     for (const { type } of work) observed[type] = (observed[type] ?? 0) + 1;
-    const callers = work.flatMap((read) => editorFrameLocations(read.stack));
+    const callers = work.flatMap((read) => {
+      const site = callerSite(read.stack);
+      return [...(site ? [map(site) ?? site] : []), ...editorFrameLocations(read.stack)];
+    });
     expect(observed, [adapter, action, 'engine reads', ...callers].join(' ')).toEqual(expected);
   }
   return {
@@ -145,6 +164,7 @@ export function watchDrawingSelectors(
       container: HTMLElement,
       update: Move,
       hide: () => void,
+      showPane: (kind: Pane) => void,
       click: (element: Element) => Promise<void>
     ) {
       measure(editor);
@@ -208,6 +228,16 @@ export function watchDrawingSelectors(
       shown(null, false, false);
       await move(1);
       shown('columnClustered', false, true);
+      const chartTypes = container.querySelectorAll<HTMLSelectElement>(
+        '[data-slot="chart.type"] select'
+      );
+      expect([...chartTypes].map((control) => control.value)).toEqual([
+        'columnClustered',
+        'columnClustered',
+      ]);
+      expect((element('[data-slot="chart.title"] input') as HTMLInputElement).value).toBe(
+        chartTitle
+      );
       await move(3);
       shown(null, true, true);
       await move(0);
@@ -241,7 +271,49 @@ export function watchDrawingSelectors(
       });
       for (const index of [3, 2, 0, 1]) await move(index, false);
       expect(container.textContent).toContain(drawingText[3]);
-      checked('drawing-selectors-' + adapter, ['command:setSelection', 'read:getSelectionRange']);
+      // Only the data fields need the workbook. A host that requests the
+      // complete public view must still get independent data and formatting.
+      for (const pane of ['built-in', 'host'] as const) {
+        const select = (index: number) => {
+          const at = { blockId: ids[index]!, offset: 0 };
+          expect(editor.exec({ type: 'setSelection', range: { anchor: at, head: at } }).ok).toBe(
+            true
+          );
+        };
+        await update(() => select(0));
+        await update(() => showPane(pane));
+        runs.clear();
+        work.length = 0;
+        measuring = true;
+        try {
+          await update(() => select(1));
+        } finally {
+          measuring = false;
+        }
+        verifySelectors(pane, true, false, pane);
+        const base = adapter === 'react' ? { can: 1 } : {};
+        if (pane === 'built-in') {
+          const cells = container.querySelectorAll<HTMLInputElement>(
+            '[data-slot="chart.data"] input'
+          );
+          expect([...cells].map((cell) => cell.value)).toEqual(['Q1', 'Q2', 'Revenue', '3', '5']);
+          expect((element('[data-slot="chart.type"] select') as HTMLSelectElement).value).toBe(
+            'columnClustered'
+          );
+          verifyWork('chart pane', { ...base, chartData: 1 });
+          const site = identify(work.find((call) => call.type === 'chartData')!.stack);
+          expect(sourceOf(site), site).toBe('charts/useSelectedChart');
+          recordCaller(site, 'query:chartData');
+        } else {
+          expect(element('output')?.textContent).toBe(chartTitle + ' Revenue');
+          verifyWork('host chart', { ...base, chartData: 1, chartFormat: 1 });
+        }
+      }
+      checked('drawing-selectors-' + adapter, [
+        'command:setSelection',
+        'read:getSelectionRange',
+        'query:chartData',
+      ]);
     },
     restore() {
       for (const off of restore) off();

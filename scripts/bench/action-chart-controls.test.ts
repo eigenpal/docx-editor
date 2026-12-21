@@ -13,6 +13,7 @@ import {
   toolbarCommandStates,
 } from '../../packages/core/src/editor/toolbar-commands.ts';
 import {
+  readChartAppearance,
   readSelectedChart,
   editSelectedChartData,
 } from '../../packages/core/src/editor/selected-chart.ts';
@@ -106,6 +107,17 @@ test('chart control read limits for a selected chart', () => {
   expect(view.data?.categories.length).toBeGreaterThan(0);
   expect(view.format?.type).toBe('columnClustered');
   probe.expectCalls(['chartData', 'chartFormat'], 'read selected chart');
+  const appearance = readChartAppearance(editor, selected.chart);
+  expect(appearance.format).toEqual(view.format);
+  expect(appearance.format).not.toBe(view.format);
+  expect(readChartAppearance(editor, selected.chart).format).toBe(appearance.format);
+  expect(Object.isFrozen(appearance.format)).toBe(true);
+  expect(Object.isFrozen(appearance.format!.axisTitles)).toBe(true);
+  expect(Object.isFrozen(appearance.format!.colors)).toBe(true);
+  expect(Object.isFrozen(appearance.format!.colors[0])).toBe(true);
+  expect(Object.isFrozen(appearance.format!.colors[0]!.automatic)).toBe(true);
+  expect(appearance.seriesCount).toBe(view.data!.series.length);
+  probe.expectCalls([], 'read selected appearance');
   const first = toolbarCommandStates(editor, controls);
   expect(first.every((slot) => slot.enabled)).toBe(true);
   expect(toolbarCommandStates(editor, controls)).toEqual(first);
@@ -113,6 +125,9 @@ test('chart control read limits for a selected chart', () => {
   const fresh = () => {
     const snapshot = editor.snapshot();
     const latest = readSelectedChart(editor, snapshot.chart, snapshot);
+    const shown = readChartAppearance(editor, snapshot.chart);
+    expect(shown.format).toEqual(latest.format);
+    expect(shown.seriesCount).toBe(latest.data!.series.length);
     const states = toolbarCommandStates(editor, controls);
     const value = (id: (typeof controls)[number]) => states.find((state) => state.id === id)!;
     expect(value('chart.type').value).toBe(latest.format?.type ?? '');
@@ -174,6 +189,11 @@ test('chart control read limits for a selected chart', () => {
   expect(runToolbarCommand(editor, 'chart.type', 'pie').ok).toBe(true);
   probe.expectCalls(['chartFormat'], 'chart.type');
   expect(fresh().format?.type).toBe('pie');
+  // The old selection references the same drawing. Read its current
+  // c:pieChart (CT_PieChart, §21.2.2.141), never the saved column format.
+  expect(readChartAppearance(editor, selected.chart).format?.type).toBe('pie');
+  expect(appearance.format!.type).toBe('columnClustered');
+  probe.expectCalls(['chartData', 'chartFormat'], 'stale selection');
   expect(toolbarCommandState(editor, 'chart.axes')).toMatchObject({
     enabled: false,
     disabledReason: 'chart.errors.noAxes',
@@ -222,5 +242,11 @@ test('chart control read limits keep independent hosts and snapshot owners separ
   expect(toolbarCommandState(wrapper, 'chart.data').enabled).toBe(false);
   expect(toolbarCommandState(wrapper, 'chart.title').enabled).toBe(false);
   expect(requested).toEqual(['chartData', 'chartFormat', 'chartData', 'chartFormat']);
+  requested.length = 0;
+  expect(readChartAppearance(wrapper, editor.snapshot().chart)).toEqual({
+    format: null,
+    seriesCount: 0,
+  });
+  expect(requested).toEqual(['chartData', 'chartFormat']);
   expect(toolbarCommandState(editor, 'chart.title').enabled).toBe(true);
 });

@@ -858,6 +858,7 @@ export {
 export {
   editSelectedChartData,
   execSelectedChart,
+  readChartAppearance,
   readSelectedChart,
   type SelectedChartCommand,
   type SelectedChartView,
