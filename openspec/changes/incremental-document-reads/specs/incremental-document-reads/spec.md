@@ -146,6 +146,19 @@ Paint SHALL defer reading the previous table rows until it needs to paint a body
 - **THEN** it captures the previous rows before the first table repaint can replace them
 - **AND** eligible rows keep their elements across page breaks
 
+### Requirement: Preserve moved sheets during paint
+
+Paint SHALL preserve the content and geometry of every sheet it reuses after pagination.
+
+#### Scenario: A viewport moves with its pages
+
+- **WHEN** an edit adds or removes a page and all visible sheets can move intact
+- **THEN** a viewport paint checks only materialized sheets for reuse and skips the document block index
+- **AND** a full paint finds moved sheets in the same pass that finds moved blocks
+- **AND** two targets with the same block list cannot take the same sheet in either visit order
+- **AND** each moved sheet has the same content, page index, and geometry as a fresh paint
+- **AND** a sheet with a picture, body page field, or content control does not move intact
+
 ### Requirement: Check image resources only when paint holds an image or URL
 
 The painter SHALL skip drawing key collection when it holds neither image elements nor URLs after painting.
