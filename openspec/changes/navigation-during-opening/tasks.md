@@ -11,5 +11,7 @@
 - [x] 1.9 Check unclosed fields and fields that end after the target.
 - [x] 1.10 Check field codes across block-level custom XML in the body and in table cells.
 - [x] 1.11 Refuse a bookmark wholly inside field codes without complete layout.
+- [x] 1.12 Compare forward and backward range edits before and after the document opens.
+- [x] 1.13 Check paragraph reads per command and test concurrent edits inside the selection.
 
 A bookmark after the last break of a break-only paragraph can select the paragraph mark. The editor finishes layout for that jump, for a table after a break, or for an ambiguous field result.

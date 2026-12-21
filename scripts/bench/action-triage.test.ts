@@ -215,7 +215,7 @@ test('observations reject unregistered labels, coerced values, and injected data
     { ...limit, size: -1 },
     { ...limit, unit: ['pages'] },
     { ...limit, kind: ['limit'] },
-    JSON.parse(JSON.stringify(limit).replace('{', '{"__proto__":{"polluted":true},')),
+    { ...limit, ['__proto__']: { polluted: true } },
   ];
   for (const entry of rejected)
     expect(() => checkedProblem(entry as typeof limit), JSON.stringify(entry)).toThrow(
