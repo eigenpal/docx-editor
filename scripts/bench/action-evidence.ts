@@ -60,8 +60,14 @@ export function callerSite(stack: string | undefined, source?: string) {
 }
 
 export function observeCaller(kind: string, source?: string) {
-  const directory = process.env.ACTION_EVIDENCE_DIR;
   const site = callerSite(new Error().stack, source);
-  if (site && directory) appendFileSync(join(directory, 'callers'), site + ':' + kind + '\n');
+  if (site) recordCaller(site, kind);
   return site;
+}
+
+// Record a site that a test has already attributed, such as an adapter
+// selector that ran inside a wrapped hook.
+export function recordCaller(site: string, kind: string) {
+  const directory = process.env.ACTION_EVIDENCE_DIR;
+  if (directory) appendFileSync(join(directory, 'callers'), site + ':' + kind + '\n');
 }
