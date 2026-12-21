@@ -61,3 +61,30 @@ Find SHALL preserve visible text, context, order, run addresses and the exact tr
 - **AND** a new list that exceeds the interval budget is refused before Find builds it
 - **AND** an editor with editable field results reads in its own field-results mode, so early and complete answers agree
 - **AND** an early answer joins the recent roots for Undo and Redo, in place of the cancelled debounced refresh
+
+#### Scenario: Show an early match in a document with other stories
+
+- **WHEN** a local text edit of one direct body paragraph adds or removes a match, and the document has a header, a footer, or notes
+- **THEN** Find shows the new results early with the kept matches of the other stories, without a walk of the body or of the notes
+- **AND** the edited paragraph held no note reference before the edit and holds none after it
+- **AND** each notes part and each painted header and footer story is the same part and root, in the same order
+- **AND** an edit after a paragraph that nests another, such as a text box, shows early when the edited paragraph nests none
+- **AND** an edit of a paragraph that nests another waits for the debounced refresh
+- **AND** a remote change, a change to another story, or a package change between the edits waits for the debounced refresh
+- **AND** the interval budget counts the kept matches of the other stories
+- **AND** the complete refresh after an early check that kept the count reuses the same evidence, without a note reference scan
+
+#### Scenario: Keep the other stories after an edit in a nested block
+
+- **WHEN** a local text edit changes one paragraph in a table cell or a control, or one paragraph after a table, and the document has notes
+- **THEN** the complete refresh keeps the answer of the headers, footers, and notes without a note reference scan
+- **AND** the outermost paragraph that holds the edited paragraph had no note reference in the last scan, and holds none at any depth after the edit
+- **AND** the editor finds that paragraph in the existing node index, and a missing index collects the other stories again
+
+#### Scenario: Show matches while typing in or after a table or control
+
+- **WHEN** a local text edit adds or removes a match in one indexed body paragraph in or after a table or control
+- **THEN** Find uses the paragraph position from the previous search and checks the edited paragraph once
+- **AND** it keeps at most 16,384 positions and uses only an existing node index outside the direct prefix
+- **AND** it applies the same checks to notes, headers, footers, and the number of matches as for direct paragraphs
+- **AND** a missing position, an ambiguous paragraph, or a refill without a direct starting position uses the complete refresh

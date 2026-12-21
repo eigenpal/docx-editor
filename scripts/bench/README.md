@@ -58,11 +58,11 @@ The [registry](./read-registry.ts) identifies owners, inputs, lifetimes, tests, 
 
 `bun run lint` warns when a linear search bypasses the index on `documentOrder`. Use `paragraphIndexIn` for positions or `indexPositions(order).has(id)` for membership.
 
-The benchmark generates separate documents for the current functions and the [experimental readers](./read-spike.ts). It checks both against the expected answers after opening, editing, Undo, and Redo. Use `--runs` for 1 to 25 pairs. The first implementation alternates between pairs.
+The benchmark generates separate documents for the engine and the [experimental TOC reader](./read-spike.ts). Both variants use the engine for navigation. It checks both against the expected answers after opening, editing, Undo, and Redo. Use `--runs` for 1 to 25 pairs. The first implementation alternates between pairs.
 
-- `toc` measures the first removal step for fully covered tables of contents. Check plans, complete index builds, and node visits.
+- `toc` measures the first removal step for fully covered tables of contents. The engine checks coverage at each step. A complete index build or a visit during that build fails the generated benchmark.
 - `front`, `chain`, `repeat`, and `tail` measure navigation in that order. `maxReadsPerPage` counts visits to the most frequently read page. Fragment counts include all fragments on each page read.
-- `retentionFallbacks` counts navigation cursors discarded after they exceed the experimental storage limit.
+- `retentionFallbacks` counts navigation cursors discarded after they exceed 10,000 retained entries.
 - `--profile` adds elapsed milliseconds per read. Setup, editing, layout, and paint fall outside these timings.
 
 The benchmark groups [warnings](./read-warnings.ts) by severity, reader, variant, counter, and limit. Check the peak and affected steps. Use the read ID with `--list` to find the owner and test. JSON includes a `warnings` array.
@@ -72,6 +72,12 @@ An `advisory` identifies work above the experimental target. A `regression` exce
 Start with the caller. For example, `toc.indexVisits` counts work in `store.node` during `editor.toc` planning. Inspect repeated planning before adding a node cache.
 
 Use the [design](../../openspec/changes/incremental-document-reads/design.md) and [delivery plan](../../openspec/changes/incremental-document-reads/roadmap.md) for migrations. Run `bun run bench:edit:browser` separately to check visible interaction latency.
+
+### Check navigation work
+
+Run `bun test ./packages/core/src/layout/__tests__/leading-break-reads.test.ts` to compare destinations and both lookup orders. The first jump reads one page. The break chain reads two more. The repeat reads none. The jump to the end finishes the same walk.
+
+Run `bun scripts/bench/leading-break-retention.ts` for 100 generated revisions. Compare retained maps first. The heap samples include runtime work and garbage collection. Use `bun x playwright test --config e2e/navigation-bench.config.ts` for opening, a bookmark jump, and the next input. Set `NAVIGATION_CONTROLLED=1` on a dedicated machine to enforce the 200 ms ceiling for both inputs.
 
 ## Client startup
 
