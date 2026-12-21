@@ -4,7 +4,12 @@
 
 // MUST be first: happy-dom registration happens on import.
 import './dom-setup.ts';
-import { checked, observeCaller } from '../../../scripts/bench/action-evidence.ts';
+import {
+  bookmarkShortcut,
+  observeBookmarkRequest,
+  checkDialogReads,
+} from '../../../scripts/bench/action-bookmark-dialog.ts';
+import { checked } from '../../../scripts/bench/action-evidence.ts';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -179,19 +184,23 @@ describe('DocxEditor.BookmarkDialog', () => {
     await settle();
     const pages = view.container.querySelector<HTMLElement>('[contenteditable="true"]')!;
     const surface = editor().surface!;
-    const paragraphId = surface.session.paragraphIds()[0]!;
+    const paragraphs = surface.session.paragraphIds();
+    expect(paragraphs).toHaveLength(2);
+    const paragraphId = paragraphs[0]!;
     const move = (offset: number) =>
       act(async () => {
         const caret = { paragraphId, offset };
         surface.setSelection({ anchor: caret, head: caret });
       });
     const list = surface.bookmarkEditing.list;
+    const callers = new Set<string>();
     const reads = spyOn(surface.bookmarkEditing, 'list').mockImplementation(() => {
-      observeCaller('query:bookmarks');
+      observeBookmarkRequest(callers);
       return list();
     });
     try {
       await move(7);
+      checkDialogReads('react', reads.mock.calls.length, 0, callers);
       expect(reads).not.toHaveBeenCalled();
       await act(async () => {
         fireEvent.keyDown(pages, { key: 'F5', ctrlKey: true, shiftKey: true });
@@ -200,9 +209,11 @@ describe('DocxEditor.BookmarkDialog', () => {
       // Opened inside a bookmark, the dialog names it.
       expect((view.getByLabelText('Bookmark name') as HTMLInputElement).value).toBe('Zeta');
       reads.mockClear();
+      callers.clear();
       await move(0);
+      checkDialogReads('react', reads.mock.calls.length, 1, callers);
       expect(reads).toHaveBeenCalledTimes(1);
-      checked('dialog-react', ['key:edit:Ctrl+Shift+F5:onRequestBookmark']);
+      checked('dialog-react', [bookmarkShortcut]);
     } finally {
       reads.mockRestore();
     }
