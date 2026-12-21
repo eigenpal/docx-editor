@@ -19,6 +19,13 @@ Each catalog entry SHALL identify the question, typed owner, inputs, lifetime, w
 
 Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound retained state and recompute exactly after eviction or uncertain invalidation.
 
+#### Scenario: Remove enclosed bookmarks
+
+- **WHEN** a local edit removes many unambiguous bookmark pairs in one range
+- **THEN** the preview and the edit each resolve the pairs once and rebuild shared ancestors once
+- **AND** the resulting tree and bookmark order match individual removals
+- **AND** an ambiguous match, protection, or a collaboration journal preserves the checks and effects of each removal
+
 #### Scenario: A layout changes
 
 - **WHEN** two layouts share paragraph IDs but have different page breaks
@@ -39,6 +46,13 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **AND** extending the interval onto a field checks its actual offsets and lock state
 - **AND** a partial read never skips fields in an unexamined suffix
 
+#### Scenario: A paragraph contains cross-references
+
+- **GIVEN** a paragraph with field instructions that cannot read document properties
+- **WHEN** the editor checks whether property changes affect that paragraph
+- **THEN** it skips the extra projection that would look for property fields
+- **AND** it uses the full field reader for nested fields, hosted stories, or uncertain instructions
+
 #### Scenario: A picture selection crosses whole bookmarked paragraphs
 
 - **WHEN** a local picture check encounters a single bookmark around a paragraph of literal text
@@ -55,12 +69,33 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **THEN** the reader releases the cursor, counts the fallback, and preserves the reference result
 - **AND** the fallback does not retain unbounded maps through the live page list
 
+#### Scenario: An edit can move a picture and its anchor character
+
+- **WHEN** a picture follows a character horizontally and the page vertically
+- **AND** an edit can change the line containing that character
+- **THEN** the horizontal position and line breaks match a fresh layout, including after undo and redo
+- **AND** an edit on a later page does not repeat the wrapping passes for the unchanged picture page
+- **AND** an edit on the picture page lays out only the picture pages again, unless the picture moves or its wrap cycles
+
+#### Scenario: An anchor moves without changing the picture rectangle
+
+- **WHEN** an edit changes the anchor paragraph, text offset, or positioning frame
+- **THEN** the layout checks which lines the picture can affect, even if its rectangle stays the same
+- **AND** line breaks match a fresh layout after a split, Undo, and Redo
+
 #### Scenario: An agent checks the colors of chart slices
 
 - **WHEN** a format read resolves pie or doughnut chart colors
 - **THEN** it reads each point a bounded number of times regardless of category count
 - **AND** it preserves the first exact index match and the automatic color for unmatched categories
 - **AND** it releases the point lookup after the read
+
+#### Scenario: An edit follows a page that restarts footnote numbering
+
+- **WHEN** the display text of a projected footnote mark differs from the number used to reserve space
+- **AND** the mark has the same target, range, and geometry
+- **THEN** the first edit on a later page does not repeat the reserve search from that mark
+- **AND** the displayed marks and layout match a fresh layout
 
 ### Requirement: Incremental leading-break navigation
 

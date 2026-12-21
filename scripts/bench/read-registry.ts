@@ -34,6 +34,15 @@ export const reads = {
     work: 'Child reads per point, including unsorted entries and duplicate indices',
     test: 'store/package/chart-edit/__tests__/chart-point-colors.test.ts',
   },
+  'store.bookmarkPairs': {
+    question: 'Which bookmark marker pairs does one part hold, including duplicate names?',
+    owner: 'store/package/bookmark-list.ts#listBookmarkPairs',
+    inputs: 'Part root and field mode',
+    lifetime:
+      'Eight recent roots per field mode. A root that only lost pairs of a w:id whose markers alternate and all pair derives its list from the earlier scan.',
+    work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
+    test: 'store/__tests__/bookmark-pair-removal.test.ts',
+  },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
     owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',
@@ -42,6 +51,14 @@ export const reads = {
     work: 'Blocks visited and paragraph IDs returned',
     test: 'store/__tests__/toc-remove.test.ts',
   },
+  'store.inferredReplies': {
+    question: 'Which comments on the same text can share a thread without creating a cycle?',
+    owner: 'store/store/comment-parent-cycles.ts#linkInferredParents',
+    inputs: 'Stated parent links and inferred links in comment order',
+    lifetime: 'One review queue read. Conflicting links for duplicate IDs use the original walk.',
+    work: 'Parent lookups across nested replies and chains of inferred links',
+    test: 'store/__tests__/comment-parent-cycles.test.ts',
+  },
   'layout.order': {
     question: 'Which body paragraph comes next in logical display order?',
     owner: 'layout/document-order.ts#documentOrder',
@@ -49,6 +66,14 @@ export const reads = {
     lifetime: 'Per layout. Reuse page order when the paragraph sequence stays equal.',
     work: 'Pages checked and paragraph IDs combined',
     test: 'editor/__tests__/document-order-reuse.test.ts',
+  },
+  'layout.bodyPages': {
+    question: 'Which pages can the next body layout reuse without note-only sheets?',
+    owner: 'layout/previous-body-pages.ts#previousBodyLayout',
+    inputs: 'Page list and note-only sheets inserted after body layout',
+    lifetime: 'Per immutable page list. A body pass marks its list before the notes pass.',
+    work: 'Page entries inspected before a body pass resumes',
+    test: 'layout/__tests__/previous-body-pages-mark.test.ts',
   },
   'layout.position': {
     question: 'Where is this paragraph in an immutable order?',
@@ -59,6 +84,15 @@ export const reads = {
     work: 'Index builds and point lookups',
     test: 'editor/__tests__/document-order-reuse.test.ts',
   },
+  'layout.propertyFields': {
+    question: 'Does a change to document properties affect this paragraph?',
+    owner: 'layout/text-projection-epoch.ts#createStoryProjectionDependencies',
+    inputs: 'Paragraph, field instructions, link targets, and document properties',
+    lifetime:
+      'Reuse the descriptor for the same paragraph node. Read property values at each package revision.',
+    work: 'Paragraphs projected to find fields that show a document property',
+    test: 'layout/__tests__/text-projection-field-scan.test.ts',
+  },
   'layout.lines': {
     question: 'Which lines contain this paragraph?',
     owner: 'layout/paragraph-lines.ts#paragraphLinesFor',
@@ -66,6 +100,15 @@ export const reads = {
     lifetime: 'Per layout. Only page numbers can survive a geometry change.',
     work: 'Page traversals and lines returned',
     test: 'layout/__tests__/paragraph-lines.test.ts',
+  },
+  'layout.noteMarkProjection': {
+    question:
+      'Does the page still have the same body after it displays the final footnote numbers?',
+    owner: 'layout/note-reserve-search.ts#recordNoteMarkProjection',
+    inputs: 'The immutable body fragments before and after the display text changes',
+    lifetime: 'Weak keys for the fragment arrays. The shared identity retains no layout.',
+    work: 'Compare the page frames and identities before inspecting individual lines',
+    test: 'layout/__tests__/footnote-warm-equals-fresh.test.ts',
   },
   'layout.placement': {
     question: 'Which paragraphs have a line in any story, including text boxes?',
@@ -75,6 +118,14 @@ export const reads = {
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
   },
+  'layout.characterWrap': {
+    question: 'Can an earlier wrap change the position of its own anchor character?',
+    owner: 'layout/character-wrap-seed.ts#characterWrapMayMove',
+    inputs: 'Previous wrap pages, current pages and the first changed flow input',
+    lifetime: 'One layout pass. Pages completed before the edit keep their wrap.',
+    work: 'Short passes over the picture pages. Full passes only when the picture moves',
+    test: 'layout/__tests__/page-framed-cycle.test.ts',
+  },
   'layout.autofitSpacing': {
     question: 'Does this text need automatic gaps when the table fits its columns?',
     owner: 'layout/autofit-unwrapped-text.ts#automaticAutofitSpacing',
@@ -82,6 +133,14 @@ export const reads = {
     lifetime: 'One text piece during a table width measurement',
     work: 'Automatic spacing checks inside and between words',
     test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
+  },
+  'layout.fieldInstructions': {
+    question: 'Which paragraphs fall inside complex field instructions?',
+    owner: 'layout/field-instruction-paragraphs.ts#scanFieldInstructionParagraphs',
+    inputs: 'Story blocks and their field markers and text',
+    lifetime: 'One scan. Each immutable paragraph keeps its marker sequence.',
+    work: 'Paragraphs whose children the scan reads on first use, repeat, edit, and restoration',
+    test: 'layout/__tests__/field-instruction-reuse.test.ts',
   },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
@@ -173,6 +232,14 @@ export const reads = {
     work: 'Removal plans and removal IDs returned',
     counters: ['toc.plans', 'toc.removed'],
     test: 'editor/__tests__/toc-write-lock-cost.test.ts',
+  },
+  'editor.nativeCaret': {
+    question: 'Where does the browser place the caret after an edit?',
+    owner: 'editor/dom-selection.ts#applySelectionToDom',
+    inputs: 'Current painted pages, collapsed selection, and caret geometry from the same write',
+    lifetime: 'One selection write. Ambiguous positions use the complete search.',
+    work: 'Text spans inspected after a paste and after the next key',
+    test: 'editor/__tests__/painted-caret-reads.test.ts',
   },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',
