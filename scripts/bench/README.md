@@ -35,7 +35,7 @@ The [registry](./read-registry.ts) identifies owners, inputs, lifetimes, tests, 
 
 The benchmark generates separate documents for the current functions and the [experimental readers](./read-spike.ts). It checks both against the expected answers after opening, editing, Undo, and Redo. Use `--runs` for 1 to 25 pairs. The first implementation alternates between pairs.
 
-- `toc` measures the first removal step for fully covered tables of contents. Check plans, complete index builds, and node visits.
+- `toc` measures the first removal step for fully covered tables of contents. The engine checks coverage at each step. A complete index build or a visit during that build fails the generated benchmark.
 - `front`, `chain`, `repeat`, and `tail` measure navigation in that order. `maxReadsPerPage` counts visits to the most frequently read page. Fragment counts include all fragments on each page read.
 - `retentionFallbacks` counts navigation cursors discarded after they exceed the experimental storage limit.
 - `--profile` adds elapsed milliseconds per read. Setup, editing, layout, and paint fall outside these timings.
