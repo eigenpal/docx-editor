@@ -187,6 +187,24 @@ export function controlsHoldingRange(
  * fragment extractor so "fully covered" means exactly one thing (rich-clipboard-fidelity
  * task 1.1). Edge paragraphs qualify only when the range reaches their far edge.
  */
+export function coveredParagraphBounds(
+  textOf: (paragraphId: string) => string,
+  order: readonly string[],
+  firstIndex: number,
+  lastIndex: number,
+  from: SemanticPosition,
+  to: SemanticPosition
+) {
+  // A w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) at either end must be
+  // selected in full. An empty interval has first greater than last.
+  const first = from.offset === 0 ? firstIndex : firstIndex + 1;
+  const last =
+    first <= lastIndex && to.offset !== textOf(order[lastIndex]!).length
+      ? lastIndex - 1
+      : lastIndex;
+  return { first, last };
+}
+
 export function coveredParagraphIdsIn(
   textOf: (paragraphId: string) => string,
   order: readonly string[],
@@ -195,17 +213,9 @@ export function coveredParagraphIdsIn(
   from: SemanticPosition,
   to: SemanticPosition
 ): Set<string> {
+  const { first, last } = coveredParagraphBounds(textOf, order, firstIndex, lastIndex, from, to);
   const covered = new Set<string>();
-  for (let index = firstIndex; index <= lastIndex; index += 1) {
-    const id = order[index]!;
-    const wholeParagraph =
-      index === firstIndex
-        ? from.offset === 0 && (index !== lastIndex || to.offset === textOf(id).length)
-        : index === lastIndex
-          ? to.offset === textOf(id).length
-          : true;
-    if (wholeParagraph) covered.add(id);
-  }
+  for (let index = first; index <= last; index++) covered.add(order[index]!);
   return covered;
 }
 

@@ -43,17 +43,22 @@ export function paragraphMarkFace(
   ).markRunProperties;
 }
 
-/** An empty text run after a note number has no painted span to read. */
-export function emptyRunFace(
+/** Resolve an unplaced paragraph outside a table once for all of its runs. */
+export function unplacedParagraphFace(
   paragraph: OoxmlNode,
-  run: OoxmlNode,
   styles: OoxmlElement | null,
   settings: OoxmlElement | null
-): readonly OoxmlProperty[] {
+) {
   const table = cascadeTableFor(styles, settings);
-  const inherited = cascadeParagraphFormatting(
+  const face = cascadeParagraphFormatting(
     table,
     propertyContainer(paragraph, 'paragraphProperties', 'pPr')
-  ).runProperties;
-  return cascadeRunProperties(inherited, runPropertiesOf(run, []), table);
+  );
+  return {
+    paragraphProperties: face.paragraphProperties,
+    pageBreakMarkOnNextPage: table.pageBreakMarkOnNextPage,
+    run(run: OoxmlNode) {
+      return cascadeRunProperties(face.runProperties, runPropertiesOf(run, []), table);
+    },
+  };
 }

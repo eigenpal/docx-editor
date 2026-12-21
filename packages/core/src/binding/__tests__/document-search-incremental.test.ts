@@ -384,24 +384,29 @@ describe('incremental Find against a complete recomputation', () => {
     expect(counts.refused).toBeGreaterThan(20);
   });
 
-  test('refuses a header story, a query without an answer and another findText', () => {
+  test('reuses a header story, and refuses a query without an answer and another findText', () => {
     const session = open(docx(`<w:p>${plain('aa')}</w:p><w:sectPr/>`));
     session.findText('aa');
     expect(findTextWithoutWalk(session.findText, 'aa')).toBe(session.findText('aa'));
     const custom = ((query: string) => session.findText(query)) as typeof session.findText;
     expect(findTextWithoutWalk(custom, 'aa')).toBeUndefined();
     expect(findTextWithoutWalk(session.findText, 'bb')).toBeUndefined();
-    // A w:headerReference (CT_HdrFtrRef, §17.10.5) adds a story that only a walk reads.
+    // A w:headerReference (CT_HdrFtrRef, §17.10.5) adds a story in its own part. A text
+    // edit of one body paragraph keeps its answer, so the early answer reuses it.
     const header = open(withHeader(`<w:p>${plain('aa')}</w:p>`));
     const [first] = paragraphs(header);
     header.findText('aa');
     header.applyTreeOps([{ op: 'insertText', paragraphId: first!.id, offset: 0, text: 'aa ' }]);
     const walks = spyOn(frames, 'searchStoryParagraphs');
     try {
-      expect(findTextWithoutWalk(header.findText, 'aa')).toBeUndefined();
+      const early = findTextWithoutWalk(header.findText, 'aa');
       expect(walks).toHaveBeenCalledTimes(0);
+      if (!early || early === UNCHANGED) throw new Error('expected an early answer');
+      expect(early.matches).toHaveLength(3);
+      expect(early.matches.at(-1)?.scope).toEqual({ kind: 'headerFooter', rId: 'rH' });
+      // A body-only search has its own answer, and none yet.
       expect(findTextWithoutWalk(header.findText, 'aa', { stories: 'body' })).toBeUndefined();
-      expect(header.findText('aa').matches).toHaveLength(3);
+      expect(header.findText('aa')).toBe(early);
     } finally {
       walks.mockRestore();
     }
