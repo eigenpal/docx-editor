@@ -40,6 +40,32 @@ export function surfaceScroller(container: HTMLElement): HTMLElement | null {
   return container.closest('.docx-editor__scroll-container') as HTMLElement | null;
 }
 
+// A positioned mount can sit below a stack of w:comment cards
+// (CT_Comment, ECMA-376 Part 1 §17.13.4.2) or w:ins suggestions
+// (CT_RunTrackChange, §17.13.5.18). Its offsetTop is relative to that
+// mount. Use the same origin as viewportInLayout, even after the stack
+// changes height. Hosts without layout boxes expose only offsetTop.
+export function surfaceTopInScroller(container: HTMLElement, scroller: HTMLElement): number {
+  // The surface usually sits directly in the scroller or in a positioned
+  // mount. These offsets are already in scroll pixels, even in a scaled host.
+  const mount = container.offsetParent;
+  if (mount === scroller) return container.offsetTop;
+  if (mount && 'offsetParent' in mount && mount.offsetParent === scroller) {
+    return (
+      (mount as HTMLElement).offsetTop + mount.clientTop + container.offsetTop - mount.scrollTop
+    );
+  }
+  const box = container.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  if (!hasBoxes(box, view)) return container.offsetTop;
+  // A static scroller may not be an offset parent. Rectangles include the
+  // host transform, while scrollTop and the border use unscaled CSS pixels.
+  const height = scroller.offsetHeight;
+  const scale =
+    height && view.height && Math.abs(view.height - height) > 0.5 ? view.height / height : 1;
+  return (box.top - view.top) / scale - scroller.clientTop + scroller.scrollTop;
+}
+
 /** The scroller's horizontal scroll range, or Infinity when it reports none. */
 function inlineScrollRange(scroller: HTMLElement): number {
   return Number.isFinite(scroller.scrollWidth)
@@ -74,10 +100,8 @@ export function setInlineScrollOffset(scroller: HTMLElement, offset: number): vo
 }
 
 /** Whether layout gave the container and scroller real boxes (a test DOM gives none). */
-function hasBoxes(container: HTMLElement, scroller: HTMLElement): boolean {
-  const containerRect = container.getBoundingClientRect();
-  const scrollerRect = scroller.getBoundingClientRect();
-  return containerRect.width !== 0 || scrollerRect.width !== 0;
+function hasBoxes(box: DOMRect, view: DOMRect): boolean {
+  return !!(box.width || view.width || box.height || view.height || box.top || view.top);
 }
 
 /** The viewport's horizontal centre, in layout points from the container's left edge. */
@@ -87,11 +111,13 @@ export function viewportCentreX(
   scale: number
 ): number {
   const half = scroller.clientWidth / 2;
-  if (!hasBoxes(container, scroller)) {
+  const box = container.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  if (!hasBoxes(box, view)) {
     return (inlineScrollOffset(scroller) - container.offsetLeft + half) / scale;
   }
-  const left = scroller.getBoundingClientRect().left + scroller.clientLeft;
-  return (left + half - container.getBoundingClientRect().left) / scale;
+  const left = view.left + scroller.clientLeft;
+  return (left + half - box.left) / scale;
 }
 
 /**
@@ -106,12 +132,14 @@ export function centreViewportOn(
   scale: number
 ): void {
   const half = scroller.clientWidth / 2;
-  if (!hasBoxes(container, scroller)) {
+  const box = container.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  if (!hasBoxes(box, view)) {
     setInlineScrollOffset(scroller, x * scale + container.offsetLeft - half);
     return;
   }
-  const left = scroller.getBoundingClientRect().left + scroller.clientLeft;
-  const drift = container.getBoundingClientRect().left + x * scale - (left + half);
+  const left = view.left + scroller.clientLeft;
+  const drift = box.left + x * scale - (left + half);
   setInlineScrollOffset(scroller, inlineScrollOffset(scroller) + drift);
 }
 
@@ -131,7 +159,11 @@ export function viewportCentreAnchor(
     ? {
         scroller,
         x: viewportCentreX(container, scroller, scale),
-        y: (scroller.scrollTop - container.offsetTop + scroller.clientHeight / 2) / scale,
+        y:
+          (scroller.scrollTop -
+            surfaceTopInScroller(container, scroller) +
+            scroller.clientHeight / 2) /
+          scale,
       }
     : null;
 }
@@ -143,7 +175,10 @@ export function restoreViewportCentre(
   scale: number
 ): void {
   const { scroller } = anchor;
-  const targetTop = Math.max(0, anchor.y * scale + container.offsetTop - scroller.clientHeight / 2);
+  const targetTop = Math.max(
+    0,
+    anchor.y * scale + surfaceTopInScroller(container, scroller) - scroller.clientHeight / 2
+  );
   const maxTop = Number.isFinite(scroller.scrollHeight)
     ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
     : null;
@@ -168,12 +203,7 @@ export function viewportInLayout(
   scroller: HTMLElement,
   scale: number
 ): { top: number; height: number } {
-  const containerRect = container.getBoundingClientRect();
-  const scrollerRect = scroller.getBoundingClientRect();
-  const topPx =
-    scroller.scrollTop !== 0 && containerRect.top === 0 && scrollerRect.top === 0
-      ? scroller.scrollTop - container.offsetTop
-      : scrollerRect.top + scroller.clientTop - containerRect.top;
+  const topPx = scroller.scrollTop - surfaceTopInScroller(container, scroller);
   return { top: topPx / scale, height: scroller.clientHeight / scale };
 }
 
@@ -379,7 +409,7 @@ export function scrollSurfaceToContentY(
   const scroller = surfaceScroller(container);
   if (!scroller || scroller.clientHeight === 0) return false;
   payOwedPaint();
-  const top = contentY * scale + container.offsetTop;
+  const top = contentY * scale + surfaceTopInScroller(container, scroller);
   if (!scrollBandIntoView(scroller, top, contentHeight * scale, options)) return true;
   // Materialization follows the scroller, and a programmatic scroll fires `scroll`
   // asynchronously — repaint now so the revealed page is BUILT rather than a blank

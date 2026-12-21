@@ -1,6 +1,6 @@
 import { spawn } from 'bun';
 
-// The same Bun test command owns every pass, exit code and watch rerun.
+// The same test command controls each pass, exit code, and watch rerun.
 // The optional source preview reports changes while those tests run.
 const args = process.argv.slice(2);
 const tests = spawn([process.execPath, 'test', ...args], {

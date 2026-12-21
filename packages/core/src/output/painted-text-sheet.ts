@@ -40,6 +40,15 @@ const HOLDERS = [
 ];
 const MEASURED = under(HOLDERS);
 
+// Inline drawings (w:drawing, CT_Drawing, ECMA-376 Part 1 §17.3.3.9,
+// wp:inline, CT_Inline, §20.4.2.8) keep their document bounds. Inside them,
+// the label and host controls use screen pixels, including the browser minimum.
+// Restore the whole placeholder card once, or just the slot on other hosts.
+const SCALED_CONTROLS = under([
+  '[data-docx-scaled] .docx-drawing-placeholder-card',
+  '[data-docx-scaled] [data-docx-customized]:not(.docx-drawing-placeholder-card) > .docx-unsupported-slot',
+]);
+
 /**
  * Spans inside a measured element: decoration layers, letter-gap and line-end glyphs, and
  * equation parts. Furniture and the slots a host fills for an unsupported element keep their
@@ -92,6 +101,9 @@ export const PAINTED_TEXT_CSS = [
   `${INLINE} { ${INHERIT} vertical-align: baseline; ${BOX} }`,
   `${PARTS} { ${INHERIT} vertical-align: baseline; ${BOX} }`,
   `${MEASURED} { ${TEXT} vertical-align: baseline; ${BOX} }`,
+  `${SCALED_CONTROLS} { --docx-screen-pixel: 1px; position: absolute; inset: 0 auto auto 0;
+    width: calc(100% / var(--docx-paint-factor)); height: calc(100% / var(--docx-paint-factor));
+    transform-origin: 0 0; transform: scale(var(--docx-paint-factor)); }`,
   // Furniture text on the editing surface: generated content, not a text node beside an
   // editable line (`setFurnitureText`). `attr()` shows the value as plain text. It takes the
   // text values of the element it belongs to, so a host rule on `::before` cannot move it.

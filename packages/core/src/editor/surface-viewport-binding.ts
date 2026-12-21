@@ -5,6 +5,7 @@
 // pages themselves, so they are bound through the surface's host listener registry and
 // follow the pages when the surface moves to another window.
 
+import { fontSizeProbe, minimumFontPx, readMinimumFont } from '../output/browser-font-size.ts';
 import { frameCoalescer } from './frame-coalescer.ts';
 import { hostWindowOf } from './host-realm.ts';
 import { surfaceScroller } from './surface-pages.ts';
@@ -23,6 +24,8 @@ export interface SurfaceViewportBindingDeps {
 export interface SurfaceViewportBinding {
   /** Repaint for the viewport on the next frame, coalesced. */
   schedule(): void;
+  /** Browser font floor in CSS pixels. Never read layout on a typing paint. */
+  minimumFontPx(): number;
   /** Re-resolve the scroller whose size is watched: the host may wrap the surface late. */
   watchScrollerSize(): void;
   /**
@@ -68,6 +71,19 @@ export function bindSurfaceViewport(deps: SurfaceViewportBindingDeps): SurfaceVi
   // collapsing panel, a wrapping toolbar, a CSS change. The observer is the pages' own
   // window's: an observer from another window never reports this document's boxes.
   const unlistenResize = listeners.onWindow('resize', scheduleRematerialize, { passive: true });
+  const probe = fontSizeProbe(pagesLayer.ownerDocument);
+  deps.container().append(probe);
+  let minimum = readMinimumFont(probe);
+  function resized(entries: ResizeObserverEntry[] = []): void {
+    for (const entry of entries) {
+      if (entry.target !== probe) continue;
+      // Some observer adapters report only the target. Read layout only when
+      // the observer did not supply the probe's new height.
+      const height = entry.contentRect?.height;
+      minimum = height === undefined ? readMinimumFont(probe) : minimumFontPx(height);
+    }
+    scheduleRematerialize();
+  }
   let observer: ResizeObserver | null = null;
   let observerWindow: Window | null = null;
   let observedScroller: HTMLElement | null = null;
@@ -83,18 +99,18 @@ export function bindSurfaceViewport(deps: SurfaceViewportBindingDeps): SurfaceVi
   function watchScrollerSize(): void {
     if (suspended) return;
     const view = hostWindowOf(pagesLayer);
-    if (view !== observerWindow) {
+    const newWindow = view !== observerWindow;
+    if (newWindow) {
       disconnect();
       observerWindow = view;
       observer =
-        typeof view.ResizeObserver === 'function'
-          ? new view.ResizeObserver(scheduleRematerialize)
-          : null;
+        typeof view.ResizeObserver === 'function' ? new view.ResizeObserver(resized) : null;
     }
     if (!observer) return;
     const scroller = surfaceScroller(deps.container());
-    if (scroller === observedScroller) return;
+    if (!newWindow && scroller === observedScroller) return;
     observer.disconnect();
+    observer.observe(probe);
     observedScroller = scroller;
     if (scroller) observer.observe(scroller);
   }
@@ -102,8 +118,10 @@ export function bindSurfaceViewport(deps: SurfaceViewportBindingDeps): SurfaceVi
 
   return {
     schedule: scheduleRematerialize,
+    minimumFontPx: () => minimum,
     watchScrollerSize,
     rebind() {
+      minimum = readMinimumFont(probe);
       suspended = false;
       watchScrollerSize();
       scheduleRematerialize();
@@ -116,6 +134,7 @@ export function bindSurfaceViewport(deps: SurfaceViewportBindingDeps): SurfaceVi
       unlistenSelection();
       unlistenScroll();
       unlistenResize();
+      probe.remove();
       disconnect();
     },
   };

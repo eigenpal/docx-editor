@@ -66,7 +66,7 @@ test('a copy fails on extra page reads and order scans inside the handler', () =
     // Order scan: two more full scans of the layout paragraph order.
     const order = documentOrder(layout);
     inject = () => void [Array.from(order), Array.from(order)];
-    expect(() => copy('order')).toThrow(/displayIds = \d+ \(limit 64\)/);
+    expect(() => copy('order')).toThrow(/displayIds = \d+ \(limit 3\)/);
     inject = () => {};
     expect(copy('after').result).toBe('cdef');
   } finally {
@@ -112,17 +112,17 @@ test('each paste route on eight pages fails on extra reads under its own limit',
       for (let i = 0; i < 7; i++) void [read[i], read[i]];
     };
     expect(() => paste('after edit spread', limits.pasteAfterEdit)).toThrow(
-      /page\[0\] = 15 \(limit 13\)\. Reads by line:/
+      /page\[0\] = 7 \(limit 5\)\. Reads by line:/
     );
     // The report names the engine line that read the transfer and the handler.
     expect(() => paste('after edit spread', limits.pasteAfterEdit)).toThrow(
-      /otherReads = 105 \(limit 91\)\. Reads outside the target by line:\n {2}14 × packages\/core\/src\/editor\/clipboard-plain-text\.ts:\d+ via packages\/core\/src\/editor\/surface-input\.ts:\d+\n/
+      /otherReads = 49 \(limit 35\)\. Reads outside the target by line:\n {2}14 × packages\/core\/src\/editor\/clipboard-plain-text\.ts:\d+ via packages\/core\/src\/editor\/surface-input\.ts:\d+\n/
     );
     // A paste at a placed caret: one more read of the target page.
     inject = () => void pages()[7];
     place();
     expect(() => paste('placed target', limits.pasteAtPlacedCaret)).toThrow(
-      /page\[7\] = 27 \(limit 26\)/
+      /page\[7\] = 18 \(limit 17\)/
     );
   } finally {
     close();

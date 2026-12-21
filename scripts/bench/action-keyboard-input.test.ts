@@ -59,7 +59,7 @@ function replacement(witness: Witness) {
 
 function shift(type: 'keydown' | 'keyup', location: 1 | 2) {
   const event = new KeyboardEvent(type, { bubbles: true, cancelable: true, key: 'Shift' });
-  // happy-dom does not keep every KeyboardEventInit field.
+  // The test DOM omits some KeyboardEventInit fields.
   for (const [name, value] of Object.entries({
     ctrlKey: true,
     location,

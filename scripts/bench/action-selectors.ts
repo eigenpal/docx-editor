@@ -6,8 +6,8 @@ import { spyOn } from 'bun:test';
 import { recordCaller } from './action-evidence.ts';
 import type { EditorSnapshot } from '../../packages/core/src/contracts/editor.ts';
 
-// JavaScriptCore runs a strict `return f()` as a proper tail call and drops
-// the caller frame. Then a helper's own line never appears in a stack.
+// A strict `return f()` can remove the caller's stack frame.
+// The stack then omits the helper's source line.
 function tailFrame() {
   return new Error().stack ?? '';
 }
@@ -24,7 +24,7 @@ export type Adapter = 'react' | 'vue';
  * source order, keyed by path under `packages/<adapter>/`.
  */
 export type SelectorLimits = Readonly<Record<string, readonly number[]>>;
-/** Return one stable object per hook instance: React `useRef`, a Vue setup call. */
+/** Keep one object per hook instance with `useRef` or create it once during setup. */
 export type HookInstance = () => object;
 type Identify = (stack: string | undefined) => string;
 
@@ -32,9 +32,9 @@ type Identify = (stack: string | undefined) => string;
 // adapter, or a caller outside the adapter subscribed directly.
 export const UNATTRIBUTED = 'unattributed';
 
-// The first adapter frame, in source or in the adapter's tests. JavaScriptCore
-// drops the frame of a hook that ends in `return useEditorState(...)`, so the
-// site of such a hook is the line that calls it.
+// Find the first adapter frame in the source or its tests. A tail call to
+// useEditorState can omit the hook's frame. In that case, use the line
+// that calls the hook.
 export function selectorSite(adapter: Adapter, stack: string | undefined) {
   const frames = stack?.match(/packages\/(?:react|vue)\/(?:src|test)\/[\w./-]+\.tsx?:\d+/g);
   return frames?.find((frame) => frame.startsWith('packages/' + adapter + '/')) ?? UNATTRIBUTED;

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Fetches the current stable `@types/office-js` release, verifies its
  * integrity against the npm registry, extracts the manifest-selected
@@ -21,7 +21,7 @@
  * pulls out of it, plus provenance for exactly what was fetched.
  *
  * Usage:
- *   node scripts/fetch-office-reference.mjs [--version <semver>]
+ *   bun scripts/fetch-office-reference.mjs [--version <semver>]
  *                                           [--check [--json <path>] | --adopt]
  *
  *   --version <semver>  Pin a specific @types/office-js version instead of
@@ -56,7 +56,7 @@
  *
  * The write paths are stricter, and split by what actually changed:
  *
- * - `regenerate` (plain `node fetch-office-reference.mjs` /
+ * - `regenerate` (plain `bun fetch-office-reference.mjs` /
  *   `compat:fetch-reference`) hard-fails for a version with no pin. It
  *   overwrites the checked-in, trusted `compat/reference/word.reference.json`
  *   and `compat/provenance.json`, so it may never turn an unreviewed release
@@ -358,9 +358,7 @@ export async function regenerate({
  */
 export function hasShapeChanges(diff) {
   return (
-    diff.addedSymbols.length > 0 ||
-    diff.removedSymbols.length > 0 ||
-    diff.changedSymbols.length > 0
+    diff.addedSymbols.length > 0 || diff.removedSymbols.length > 0 || diff.changedSymbols.length > 0
   );
 }
 

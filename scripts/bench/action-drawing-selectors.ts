@@ -1,7 +1,7 @@
-// Drawing controls in React and Vue: the packaged chart type and shape fill
-// parts and the picture properties button with its dialog. Real caret moves
-// select each drawing. All instrumentation stays in tests. A source line
-// earns evidence only after its own selector ran within its limit.
+// Test both adapters with the chart type and shape fill controls and
+// the picture properties button and dialog. Move the caret to select
+// each drawing. Keep all measurements in tests. Credit each source
+// line only when its selector runs within its limit.
 import { expect, spyOn } from 'bun:test';
 import type { DocxEditorInstance } from '../../packages/core/src/editor/docx-editor.ts';
 import { callerSite, checked, editorFrameLocations, recordCaller } from './action-evidence.ts';
@@ -33,15 +33,15 @@ function limits(adapter: Adapter, dialog: boolean): Record<Source, number[]> {
     'charts/useSelectedChart': [1, 1, 1],
     'shapes/useSelectedShape': [1, 1],
     'objects/object-controls': [2],
-    // React mounts the dialog only while it is open. Vue keeps the closed
-    // dialog mounted, and its selector returns the same image reference.
+    // The hook adapter mounts the dialog only while open. With setup, both
+    // the dialog and its button stay mounted and select the same image.
     'images/ImageProperties': dialog || !react ? [1, 1] : [1],
   };
 }
 
-// Engine reads per move with the controls mounted, and without them. In
-// React, the hyperlink popup of the root checks one command on every move.
-// The duplicate React shape selector repeats three shape checks.
+// Count reads with and without controls. In the hook adapter, the root
+// hyperlink popup checks one command on every move. If the shape selector
+// runs twice, it repeats three permission checks.
 function reads(
   adapter: Adapter,
   selected: string,
@@ -83,9 +83,9 @@ export function watchDrawingSelectors(
     runs.set(site, instances);
   });
   const restore: (() => void)[] = [];
-  // Count every chart read and permission check during a move. Vue reads
-  // the chart in a computed whose frame the engine drops, so the counts are
-  // totals. Removing the controls gives the baseline.
+  // The stack can omit the chart reader’s frame inside `computed`. Count all
+  // chart reads and permission checks per move. Remove the controls to
+  // measure the baseline.
   function measure(editor: DocxEditorInstance) {
     const query = editor.query.bind(editor);
     const can = editor.can.bind(editor);
@@ -103,9 +103,9 @@ export function watchDrawingSelectors(
       c.mockRestore();
     });
   }
-  // The React shape hook can run twice when its selector changes on
-  // re-render. Require the same count throughout. Never credit that site
-  // for coverage while it repeats the three permission checks.
+  // The shape hook can run twice if a render creates a new selector.
+  // Require the same count throughout. Exclude the site from coverage
+  // while it repeats the three permission checks.
   let shapeRuns: number | undefined;
   function verifySelectors(action: string, mounted: boolean, dialog: boolean) {
     expect(runs.has(UNATTRIBUTED), adapter + ' ' + action + ' unmapped selector').toBe(false);
