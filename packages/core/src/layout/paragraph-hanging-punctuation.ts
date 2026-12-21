@@ -1,3 +1,5 @@
+// w:overflowPunct (CT_OnOff, ECMA-376 Part 1 §17.3.1.21) can extend a line by
+// one punctuation character beyond the paragraph margins.
 import { setLineHangingPunctuationAdvance } from './line-hanging-punctuation.ts';
 import { hangingCjkPunctuationAdvance } from './cjk-spacing.ts';
 import {
@@ -76,7 +78,8 @@ export function rememberLineEndHang(
     hangs && overflow > 0.001
       ? hangingCjkPunctuationAdvance(span.text, piece, measurer, { paragraphFinal: true })
       : undefined;
-  const language = eastAsianLanguage(piece.props);
+  // Only a mark that hangs reads its language: most spans end without one.
+  const language = advance === undefined ? undefined : eastAsianLanguage(piece.props);
   if (advance !== undefined && flow?.koreanHangingLineFills !== true && isKorean(language))
     advance = undefined;
   // Under the alternate line-break rules (`w:useAltKinsokuLineBreakRules`), only the overflow
@@ -85,12 +88,13 @@ export function rememberLineEndHang(
   // its blank sides hangs only its trailing blank, and the text before it fills the rest of
   // the measure.
   const whole = advance;
-  const mark = span.text.at(-1) ?? '';
-  if (advance !== undefined && alternateLineEndDecides(mark, language, typography)) {
-    const limit = alternateLineEndAdvance(mark, piece, advance, typography);
-    advance = limit === undefined ? undefined : Math.min(limit, overflow);
-  } else if (advance !== undefined)
-    advance = blankSideHangingAdvance(span.text, piece, advance, overflow, typography);
+  if (advance !== undefined) {
+    const mark = span.text.at(-1) ?? '';
+    if (alternateLineEndDecides(mark, language, typography)) {
+      const limit = alternateLineEndAdvance(mark, piece, advance, typography);
+      advance = limit === undefined ? undefined : Math.min(limit, overflow);
+    } else advance = blankSideHangingAdvance(span.text, piece, advance, overflow, typography);
+  }
   if (advance !== undefined || !span.lineEndWhitespace) {
     setLineHangingPunctuationAdvance(line, advance);
     const blank =
