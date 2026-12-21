@@ -2,9 +2,9 @@
   "cases": {
     "list-table": {
       "runner": "reads",
-      "fixture": "The React and Vue context menus over three numbered paragraphs, one plain paragraph, and a table with two cells.",
+      "fixture": "Both adapters show context menus for three numbered paragraphs, one plain paragraph, and a table with two cells.",
       "expected": "Move the caret with the menu closed and open. Set a list item to 5 and split a cell into three columns through the dialogs. Check the markers, the cells, and the next move after each dialog closes.",
-      "limits": "Count each list and split query and each selector by source line. Only visibility selectors run while the menu and dialogs are closed. Check the number of calls and mounted instances for each adapter. The Vue numbering dialog reads its opening value twice.",
+      "limits": "Count each list and split query and each selector by source line. Only visibility selectors run while the menu and dialogs are closed. Check the number of calls and mounted instances for each adapter. During setup, the numbering dialog reads its opening value twice.",
       "routes": [
         "command:setSelection",
         "read:getSelectionRange",

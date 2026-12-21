@@ -15,7 +15,7 @@ import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.ts';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent.ts';
 import { DocxEditorContextMenu } from '../src/editor/contextmenu/index.ts';
 
-test('list and table menu read limits in vue', async () => {
+test('list and table read limits after setup', async () => {
   const recorder = watchListTable('vue', state, () => ({}), sourceMapper(LIST_TABLE_HELPERS));
   let editor: DocxEditorInstance | undefined;
   const root = document.body.appendChild(document.createElement('div'));

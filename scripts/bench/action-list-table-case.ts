@@ -387,9 +387,9 @@ export type ListTableHost = {
 };
 
 // The packaged menu stays mounted while closed. It reads three visibility
-// flags on each change. In React, a render of the menu runs them again,
-// because each helper passes a new comparison function to useEditorState,
-// and the hook rebuilds its memo when that identity changes.
+// flags on each change. In the hook adapter, each menu render passes
+// a new comparison function to useEditorState. The hook then resets
+// its cache and runs the visibility selectors again.
 const ALWAYS = { menuTable: 1, menuField: 1, menuSection: 1 } as const;
 const RENDERED: Record<string, Limit> = {
   menuTable: [2, 1],
@@ -464,7 +464,7 @@ export async function runListTableCase(
     });
   const step = recorder.step;
   const react = adapter === 'react';
-  // Each pair is [React, Vue]. A difference names a duplicate in one adapter.
+  // Each pair lists the limits for hooks first and component setup second.
   const pick = (both: [Record<string, Limit>, Record<string, Limit>]) => both[react ? 0 : 1];
   const rendered = react ? RENDERED : ALWAYS;
 
@@ -483,8 +483,8 @@ export async function runListTableCase(
     await step('closed move ' + index, () => caret(index), limit);
   expect(menu()).toBeNull();
 
-  // Menu on a list item. In React, placement renders the open panel a second
-  // time, and the Set numbering value row reads the list on every render.
+  // The hook adapter renders the panel again to position the menu.
+  // The Set numbering value row reads the list on each render.
   await caret(1);
   const list = { ...ROWS, rowNumberingState: 1, rowNumberingRead: 1 };
   await step(
@@ -497,7 +497,7 @@ export async function runListTableCase(
   expect(row('paragraph.dialog')).not.toBeNull();
   await step('move in an open list menu', () => caret(2), { ...ALWAYS, ...list });
   expect(row('list.setNumberingValue')?.getAttribute('aria-disabled')).not.toBe('true');
-  // In React, Escape returns the focus to the document, which notifies once.
+  // In the hook adapter, Escape restores document focus and triggers one notification.
   await step('close the list menu', () => escape(), pick([ALWAYS, {}]));
   expect(menu()).toBeNull();
   await step('move after the list menu closes', () => caret(1), ALWAYS);
@@ -507,8 +507,8 @@ export async function runListTableCase(
   await step(
     'open the numbering dialog',
     () => update(() => row('list.setNumberingValue')!.click()),
-    // Vue reads the opening value and the live value separately, both on one
-    // revision. Keep the duplicate visible in this limit until one read remains.
+    // During setup, the dialog reads the opening value and the preview
+    // separately from the same revision. Count both reads.
     pick([
       { ...ALWAYS, numberingState: 1, numberingRead: 1 },
       { numberingState: 1, numberingRead: 1, numberingOpenRead: 1 },
