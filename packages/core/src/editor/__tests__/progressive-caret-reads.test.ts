@@ -12,7 +12,11 @@ import { documentOrder } from '../../layout/document-order.ts';
 import { createBodySelection } from '../surface-body-selection.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 import { closeOpeningRanges, mountOpeningRange } from './progressive-range-edit-fixture.ts';
-import { pendingCaretText, pendingRangeTexts } from '../surface-pending-range.ts';
+import {
+  pendingCaretText,
+  pendingLeftToRight,
+  pendingRangeTexts,
+} from '../surface-pending-range.ts';
 
 afterEach(closeOpeningRanges);
 
@@ -157,7 +161,7 @@ test('opening caret reads stay bounded and follow the package and review view', 
 
 // A w:styles part (CT_Styles, ECMA-376 Part 1 §17.7.4.18) with w:caps
 // (CT_OnOff, §17.3.2.5) can preserve caret offsets but change range text.
-test('a range and a caret share one style check and retain their own rules', () => {
+test('a range, a caret, and a motion share one style check and retain their own rules', () => {
   const part = (name: string, xml: string) => {
     const read = readOoxmlPart(xml, { name, contentType: 'application/xml' });
     if (!read.ok) throw new Error(read.reason);
@@ -171,10 +175,11 @@ test('a range and a caret share one style check and retain their own rules', () 
   const body = doc.root.kind === 'document' && doc.root.children[0];
   if (!body || body.kind !== 'body') throw new Error('missing body');
   const id = body.children[0]!.id;
-  for (const [properties, range, caret] of [
-    ['', true, true],
-    ['<w:caps/>', false, true],
-    ['<w:caps/><w:vanish/>', false, false],
+  for (const [properties, range, caret, collapse] of [
+    ['', true, true, true],
+    ['<w:rtl/>', true, true, false],
+    ['<w:caps/>', false, true, false],
+    ['<w:caps/><w:vanish/>', false, false, false],
   ] as const) {
     const styles = part(
       '/word/styles.xml',
@@ -204,6 +209,7 @@ test('a range and a caret share one style check and retain their own rules', () 
     });
     expect(texts?.get(id)).toBe(range ? 'abc' : undefined);
     expect(pendingCaretText(doc, observed, id)?.text).toBe(caret ? 'abc' : undefined);
+    expect(pendingLeftToRight(doc, observed, id)).toBe(collapse);
     expect(reads).toBe(1);
   }
 });
