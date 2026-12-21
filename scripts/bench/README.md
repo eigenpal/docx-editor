@@ -29,7 +29,7 @@ Add `--strict` to fail on all review items, including existing findings. A clean
 - `work.overBudget` lists measurements above advisory targets. Compare `peak` with `limit`. Unavailable sections are `null`.
 - `routes` includes existing gaps. An unverified route can have other tests. Use `bun run bench:actions --coverage --browser --list` to inspect routes.
 
-To compare work before and after an edit, use the same generated fixture and Bun version.
+To compare work before and after an edit, use the same generated fixture and runtime version.
 
 1. Before editing, run `bun run bench:actions --work > local/before.json`. Create `local/` first if necessary.
 2. Run `bun run bench:actions --triage --compare-work local/before.json` after editing.

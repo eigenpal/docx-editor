@@ -124,7 +124,7 @@ export function compareWork(
     before.schema !== head.schema ||
     before.runtime !== head.runtime
   )
-    throw new Error('Use the same generated fixture and Bun version for both work reports.');
+    throw new Error('Use the same generated fixture and runtime version for both work reports.');
   return compareMeasurements(head, before);
 }
 

@@ -297,7 +297,7 @@ export function validateArgs(args: string[]) {
       throw new Error('Invalid or repeated action flag: ' + flag);
     seen.add(flag);
     if (flag === '--base' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
-      throw new Error('--base requires a Git revision');
+      throw new Error('--base requires a revision');
     if (flag === '--compare-work' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
       throw new Error('--compare-work requires a work report');
   }
@@ -382,7 +382,7 @@ function main(args: string[]) {
           const contents = file(args[fileIndex + 1]!);
           stage = 'Invalid baseline. Generate the file with bun run bench:actions --work.';
           const before = parseWork(contents);
-          stage = 'Generate both reports with the same fixture and Bun version.';
+          stage = 'Generate both reports with the same fixture and runtime version.';
           evidence.comparison = compareWork(evidence.work, before);
         }
         stage = 'Could not read all editor action observations.';

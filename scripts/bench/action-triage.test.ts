@@ -220,5 +220,5 @@ test('invalid triage arguments give one JSON failure with the usage and no argum
   });
   expect(run.stdout).toContain('Use --triage');
   expect(run.stdout).not.toContain('private-flag');
-  expect(run.stderr).toContain('requires a Git revision');
+  expect(run.stderr).toContain('requires a revision');
 });
