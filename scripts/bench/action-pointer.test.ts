@@ -386,7 +386,7 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
       leave: { targetPage, targetReads: 7, perOtherPage: 3, maxOtherReads: 9 },
     };
     const move = (label: keyof typeof limits, fragment: typeof text) => {
-      // The unstyled happy-dom rectangle starts at (0, 0).
+      // In the test DOM, the unstyled rectangle starts at (0, 0).
       measure(label, limits[label], () =>
         document.dispatchEvent(
           new PointerEvent('pointermove', {
