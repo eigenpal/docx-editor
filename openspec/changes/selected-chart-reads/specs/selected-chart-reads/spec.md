@@ -26,7 +26,7 @@ The chart toolbar SHALL use the published selection state and preserve the mode,
 
 #### Scenario: Display a chart in both adapters
 
-- **WHEN** React or Vue displays compact and full chart controls for a native selection
+- **WHEN** either adapter displays compact and full chart controls for a native selection
 - **THEN** the controls share the format and series count without reading the workbook
 - **AND** the built-in pane reads the chart data once for its data fields
 - **AND** a custom pane that requests the full view receives independent data and formatting
