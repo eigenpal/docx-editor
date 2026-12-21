@@ -8,7 +8,7 @@ Measures each stage of the one pipeline — bytes → parse → identity → sto
 
 Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
 
-Run `bun lint --no-script <file>` for a new selection listener. The `docx/review-selection-read` warning flags direct list reads before tests mount the view. The commit hook also shows staged lint warnings. Check indirect reads and selectors in a mounted test.
+Run `bun lint --no-script <file>` for a new selection listener. The `docx/review-selection-read` warning flags document lists in selection listeners and `useEditorState` selectors. It follows one local helper call and `useCallback` wrappers. Check that a mounted consumer needs each read. A warning does not prove a regression. The Go To tests check selection moves before opening, while open, and after closing in both adapters.
 
 The [action check](./action-work.test.ts) moves a selection, reads each toolbar slot twice, and exercises bookmark queries and commands. The [React](../../packages/react/test/bookmark-dialog.test.tsx) and [Vue](../../packages/vue/test/bookmark-dialog.test.ts) tests check a closed and an open dialog. This covers those paths only. It does not measure browser latency.
 
@@ -26,17 +26,25 @@ The [Find cases](./action-work.test.ts) count story walks separately from visits
 
 When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
 
+### Compare action work
+
+Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
+
+Keep the advisory target separate from the enforced test limit. For example, Find can visit each paragraph twice. The target is one visit per paragraph. Register each reported action in [action-report.ts](./action-report.ts). Change the fixture version when you change its content or interpretation. Reports contain relative caller paths and counters. They exclude document text, queries, and object identities.
+
 ### Check action coverage
 
-Run `bun run bench:actions --consumers` to check changed queries and selection subscriptions with the read tests. The commit hook compares your files with `HEAD`. Other runs use the merge base with `origin/main`. Use `--base <ref>` to change the comparison.
+Run `bun run bench:actions --consumers` to check changed queries and selection subscriptions with the read tests. The check also follows local selector callbacks, aliased hooks, and bracket access. The commit hook compares your files with `HEAD`. Other runs use the merge base with `origin/main`. Use `--base <ref>` to change the comparison.
 
 Run `bun run bench:actions --coverage --list` to see uncovered routes. This runs the read and formatting tests. CI adds `--browser` to verify dragging and typing in order. Coverage checks the result and work limits. The standalone benchmarks also check timing. Each run starts with empty evidence. Skipped browser cases remain unverified.
 
-The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It dispatches generated keys in editable and read-only body contexts. Table, form, and platform-specific contexts need separate cases. A toolbar state check cannot verify a toolbar click.
+Use `bun run bench:actions --consumers --list` for all matching sites in the engine and both adapters. It includes untracked files. It reports sites without a matching action check, including dynamic calls. Other tests may still cover these sites. The commit hook checks only changed sites.
+
+The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It tests both platform shortcut sets in editable and read-only body text. Table and form contexts need separate cases. A toolbar state check cannot verify a toolbar click.
 
 1. Add your scenario to [action-cases.json](./action-cases.json). Specify the runner, generated fixture, expected result, limits, and exact routes.
 2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
-3. For an adapter caller, call `observeCaller` from the test spy and list the source path and query in `callers`.
+3. Call `observeCaller(kind)` from the adapter test spy. Use `observeCaller(kind, source)` for a specific core source path. List the source path and query or subscription in `callers`.
 4. Update [action-handlers.json](./action-handlers.json) for input changes. For unchanged routes, add the reported file key and reason to `reviews`.
 
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.

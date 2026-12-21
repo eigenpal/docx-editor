@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
+import { callerSite } from './action-evidence.ts';
 import handlers from './action-handlers.json';
 import { compare, lostRegistrations, profileOptions, validateArgs } from './action-coverage.ts';
 import { inventory, publicReads, shortcuts, toolbarRoutes } from './action-routes.ts';
-import { changedSites, exercised } from './action-sites.ts';
+import { changedSites, exercised, unverifiedConsumers } from './action-sites.ts';
 
 const route = 'query:bookmarks';
 const scenario = {
@@ -24,6 +25,8 @@ test('discover public reads, inherited queries, commands and input bindings inde
     'command:goToBookmark',
     'menu:format:text.bold:toggleMark',
     'key:edit:Ctrl+Shift+F5:onRequestBookmark',
+    'key:edit:Ctrl+g:onRequestGoTo',
+    'key:edit:Meta+Alt+g:onRequestGoTo',
     'key:view:Ctrl+Shift+F5:onRequestBookmark',
   ])
     expect(routes).toContain(id);
@@ -130,6 +133,111 @@ test('a change to a local callback needs a new check, even when the registration
   ).toBe('subscribe:selectionChange');
 });
 
+test('shortcut discovery restores the platform when dispatch throws', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, 'userAgentData');
+  expect(() =>
+    shortcuts(() => () => {
+      throw new Error('test binding');
+    })
+  ).toThrow('test binding');
+  expect(Object.getOwnPropertyDescriptor(navigator, 'userAgentData')).toEqual(descriptor);
+});
+
+test('a selector and a selection listener use their own local callbacks', () => {
+  const a = 'function A(){ const refresh = () => first(); useEditorState(refresh); }';
+  const b =
+    "function B(){ const refresh = () => second(); editor.on('selectionChange', refresh); }";
+  const before = a + '\n' + b;
+  const changes = (from: string) =>
+    changedSites('panels.tsx', before, before.replace(from, 'changed'));
+  expect(changes('first').consumers.map((site) => site.kind)).toEqual(['selector:useEditorState']);
+  expect(changes('second').consumers.map((site) => site.kind)).toEqual([
+    'subscribe:selectionChange',
+  ]);
+});
+
+test('recognize aliased hooks, bracket access and type annotations without guessing a dynamic query', () => {
+  const panel = [
+    "import {useEditorEvent as listen, useEditorState as select} from './hooks';",
+    'select(s => s.selection);',
+    "listen('selectionChange' as const, read);",
+    "editor?.['query'](({ type: 'bookmarks' } as const));",
+    "editor.query({ type: 'bookmarks', type });",
+    "editor.query({ ...options, type: 'bookmarks' } satisfies Query);",
+    "editor['on'](name, read);",
+  ].join('\n');
+  expect(changedSites('panels.tsx', '', panel).consumers.map((site) => site.kind)).toEqual([
+    'selector:useEditorState',
+    'subscribe:selectionChange',
+    route,
+    'query:dynamic',
+    route,
+    'subscribe:dynamic',
+  ]);
+});
+
+test('follow type-asserted callbacks, click handlers and dynamic input registrations', () => {
+  const old =
+    "const press = () => move(0); host.addEventListener('click', press as EventListener);";
+  expect(changedSites('keys.ts', old, old.replace('0', '1')).inputs).toEqual(['callback:press']);
+  const input = "host.onDocument(event, onKey); host.addEventListener('resize', layout);";
+  expect(changedSites('keys.ts', '', input).inputs).toEqual(['registration:dynamic']);
+});
+
+test('detect changes to a named selector or event handler wrapped in useCallback', () => {
+  const panel = [
+    "import {useCallback as stable} from 'react';",
+    'function refresh(){ return selected(1); }',
+    'useEditorState(stable(refresh, []));',
+    "useEditorEvent('selectionChange', React.useCallback(refresh, []));",
+    "host.onWindow('scroll', refresh);",
+  ].join('\n');
+  const changes = changedSites('panels.tsx', panel, panel.replace('selected(1)', 'selected(2)'));
+  expect(changes.consumers.map((site) => site.kind)).toEqual([
+    'selector:useEditorState',
+    'subscribe:selectionChange',
+  ]);
+  expect(changes.inputs).toEqual(['callback:refresh']);
+});
+
+test('the consumer list requires a declared caller and a matching observation in this run', () => {
+  const panel = [
+    'const enabled = on(flag);',
+    "win.navigator.permissions?.query({name:'local-fonts'});",
+    "navigator.permissions.query({name:'clipboard-read'});",
+    "editor.query({type:'bookmarks'});",
+    "other.query({type:'bookmarks'});",
+    'editor.on(...events);',
+    'on(event, refresh);',
+    'editor.query(options);',
+  ].join('\n');
+  const path = 'packages/vue/src/editor/panel.ts';
+  const { consumers } = changedSites(path, '', panel);
+  expect(consumers.map((site) => site.line)).toEqual([4, 5, 6, 7, 8]);
+  const evidence = new Set([path + ':4:' + route, path + ':7:subscribe:dynamic']);
+  const declared = new Set([path + ':' + route, path + ':subscribe:dynamic']);
+  expect(unverifiedConsumers(path, consumers, new Set(), evidence)).toHaveLength(5);
+  expect(unverifiedConsumers(path, consumers, declared, new Set())).toHaveLength(5);
+  expect(unverifiedConsumers(path, consumers, declared, evidence).map((s) => s.line)).toEqual([
+    5, 6, 7, 8,
+  ]);
+});
+
+test('core consumer evidence skips the public facade and never falls back to another source', () => {
+  const core = 'packages/core/src/editor/object-chrome-slots.ts';
+  const adapter = 'packages/react/src/editor/panel.tsx';
+  const stack = [
+    'Error: private payload',
+    'at facade (/private/packages/core/src/editor/docx-editor.ts:40:1)',
+    'at read (/private/' + core + ':77:8)',
+    'at Panel (/private/' + adapter + ':15:3)',
+  ].join('\n');
+  expect(callerSite(stack)).toBe(adapter + ':15');
+  expect(callerSite(stack, core)).toBe(core + ':77');
+  expect(callerSite(stack, 'packages/core/src/editor/missing.ts')).toBeUndefined();
+  expect(callerSite(undefined, core)).toBeUndefined();
+});
+
 test('identical queries inserted before an exercised site need independent evidence', () => {
   const path = 'panel.ts';
   const query = "editor.query({type:'bookmarks'});";
@@ -179,7 +287,31 @@ test('reject flags that silently skip requested coverage', () => {
   ])
     expect(() => validateArgs(args)).toThrow();
   validateArgs(['--consumers', '--base', 'HEAD']);
+  validateArgs(['--consumers', '--list']);
+  expect(() => validateArgs(['--consumers', '--list', '--base', 'HEAD'])).toThrow();
   validateArgs(['--coverage', '--browser', '--list']);
+});
+
+test('stored callback wrappers keep their local function as an input', () => {
+  const panel = [
+    "import {useCallback as stable} from 'react';",
+    'function read(){return []}',
+    'const select = stable(read,[editor]);',
+    'const listen = React.useCallback(read,[editor]);',
+    'useEditorState(select);',
+    "useEditorEvent('selectionChange', listen);",
+    "host.onWindow('scroll', listen);",
+  ].join('\n');
+  const changes = changedSites(
+    'panels.tsx',
+    panel,
+    panel.replace('return []', 'return editor.getParagraphs()')
+  );
+  expect(changes.consumers.map((site) => site.kind)).toEqual([
+    'selector:useEditorState',
+    'subscribe:selectionChange',
+  ]);
+  expect(changes.inputs).toEqual(['callback:listen']);
 });
 
 test('a large input profile cannot replace another requested check', () => {
