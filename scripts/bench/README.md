@@ -45,7 +45,15 @@ Run `bun run check:reads`. The [action recorder](./action-attribution.ts) groups
 
 The [Find cases](./action-work.test.ts) count story walks separately from visits to the cached paragraph list. Frame discovery and matching each visit the list. A warm query must skip both visits. The tests vary paragraph count and run count independently. They check addresses after insertion, Undo, and Redo. The [engine plan](../../openspec/changes/incremental-document-reads/roadmap.md) lists the Find and bookmark work that these checks measure.
 
+The [generated variants](./action-shapes.ts) keep 16 paragraphs and one result. Each variant changes pagination, table rows, nesting, scripts, fields, stories, or tracked insertions. The first header highlight can build one five-node index. Repeated queries can build none. The truncation tests stop counting a single query after the first extra match. A second query in the batch can still reach the last paragraph.
+
 When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
+
+### Check page visits during selection
+
+The [page checks](./action-pages.ts) keep the caret on the last page of two generated documents. They count visits to each page and to both paragraph orders. The checks include six public reads, twelve keyboard bindings, and selection changes with zero, one, and two listeners.
+
+Run `bun run check:reads`. Check the first vertical move, range extension, and drawing lookup during selection notifications. The tests limit each earlier page separately. A page count needs no page visits. Page geometry can visit each page once. The report counts visits to earlier pages as `otherPageVisits`. Its target is zero for a local selection.
 
 ### Compare action work
 
@@ -98,6 +106,22 @@ Run `bun run bench:actions --profile` to measure typing in the browser. Use `--c
 The [probe](../../e2e/action-profile.bench.spec.ts) types five pairs after one warmup on the generated long document. It checks the model, painted caret, and visible prefix at a rendering opportunity and in the following task. It verifies all painted text in the target paragraph after layout finishes. This estimates presentation time from a trusted keydown. It cannot measure display hardware latency.
 
 The probe sends the next input without waiting for layout to finish. Check `overlappingInputs` before drawing conclusions about deferred work. Pair completion includes driver time and a final layout check. The heap change includes edit history. This case does not replace the [typing acceptance tests](../../openspec/changes/sub-frame-large-document-typing/specs/large-document-typing-acceptance/spec.md).
+
+### Test opening and a large paste
+
+Run `bun run bench:actions --profile --large` to build the production example and generate a numbered document in memory. Read `opening.visibleMs` from fixture delivery to the first visible list number and its paragraph. Compare it with `opening.readyMs` for full layout. This second time includes waiting for the shaped font measurer and the next test driver poll. The [browser test](../../e2e/large-input.bench.spec.ts) dispatches three 50,000-character clipboard events. Each paste gets a real key and two Undo commands. It checks the model, text at the selected offset, caret position, final layout, and both Undo results, including the visible caret and selection. `throughNextMs` measures each paste through the next visible key. It includes the time to send the key from the test driver. Use `issues` to find every response at or above 200 ms. Add `--controlled` on a dedicated machine to enforce the limit. The clipboard events bypass system clipboard access. Browser measurements use a rendering opportunity and the next task.
+
+### Trace overlapping edits
+
+Run `bun run bench:actions --profile --controlled --self-test` to compare two production builds of the example. Both builds run the same typing pairs. The first build excludes the recorder and tests the injected delays. The second build adds the [layout recorder](./action-deferred.ts) through a [test configuration](../../e2e/action-profile.vite.ts). Without `--controlled`, the self-test reports timing breaches without failing on them.
+
+Compare `scriptBytes`, `heapChangeBytes`, and the first and next input timings. The script size includes lazy chunks. The heap measurement follows garbage collection and includes edit history. Repeat the run before attributing a small difference to recording.
+
+The [overlap cases](../../e2e/action-profile-deferred.bench.spec.ts) split the first of 4,097 generated paragraphs. They hold the layout continuation until the browser delivers the next key. Typing supersedes the first pass. A caret move lets that pass finish. Both cases check the model, painted text, and caret.
+
+- `beginMs`, `returnMs`, and `endMs` start at the initiating keydown. They mark layout entry, preview or synchronous return, and publication or termination.
+- `foregroundSteps` and `deferredSteps` count generator advances. The time to publication includes waiting. Use the separate visible result for input latency.
+- The recorder rejects missing results, unfinished passes, and more than 16 passes per run. It exports no paragraph text or identifiers.
 
 ### Inspect an individual read
 
