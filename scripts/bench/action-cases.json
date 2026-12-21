@@ -197,6 +197,30 @@
       "limits": "A commit with a break reads the target page at most 39 times and each other page at most 28 times. It reads the other pages at most 50 times in total and the model paragraph order once. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
       "routes": ["handler:paginated-surface.ts:onCompositionEndThenBreak"],
       "checks": ["composition-surface-end-2"]
+    },
+    "load": {
+      "runner": "reads",
+      "fixture": "An edited two-paragraph document replaced by documents of 8 and 256 single-run paragraphs, a string source, and a zero-byte source. A separate check replaces it with a 16-paragraph document whose main part is larger than 256 KiB.",
+      "expected": "The new document replaces the old one in the model and on the painted pages, with an empty history and one load change event. The large document opens after a painted frame. A string source is refused with an unsupported error and keeps the document. A zero-byte source opens a blank document.",
+      "limits": "Read the package exactly once and walk no XML for output. The large document reads nothing before its frame and once in total. A refused source reads nothing. A blank load reads once and walks at most 64 nodes for fingerprints.",
+      "routes": ["handler:docx-editor.ts:load"],
+      "checks": ["lifecycle-load-8", "lifecycle-load-256"]
+    },
+    "loadBytes": {
+      "runner": "reads",
+      "fixture": "A two-paragraph document replaced by documents of 8 and 256 single-run paragraphs, and a zero-byte source.",
+      "expected": "The surface mounts the replacement text in order, the painted pages show it, and loadBytes emits one load change event. A fresh editor opens the saved bytes with the edited text and an empty history.",
+      "limits": "Each load and each reopen reads the package exactly once and walks no XML for output.",
+      "routes": ["handler:docx-editor.ts:loadBytes"],
+      "checks": ["lifecycle-load-bytes-8", "lifecycle-load-bytes-256"]
+    },
+    "save": {
+      "runner": "reads",
+      "fixture": "Documents of 8 and 256 single-run paragraphs after one insertion, Undo, and Redo, then after a second insertion and its Undo, and a blank document. A separate check saves a document whose main part is larger than 256 KiB during its deferred open.",
+      "expected": "The returned package has one main document part related from the package root. Its body has every paragraph and the edited text in order. A repeated save returns identical bytes. A save after the second insertion has both insertions, and a save after its Undo returns the first saved bytes. A save during a deferred open mounts and saves the new document. A save without a document is refused with notFound.",
+      "limits": "A save reads no package. It visits at most one serializer node per element and text node in the saved XML parts, plus one per paragraph. A save after one edit or its Undo visits at most two nodes per paragraph, plus eight. A repeated save without an edit visits no nodes. A save during a deferred open reads the package once in total.",
+      "routes": ["handler:docx-editor.ts:save"],
+      "checks": ["lifecycle-save-8", "lifecycle-save-256"]
     }
   },
   "exclusions": {},
