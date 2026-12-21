@@ -128,15 +128,20 @@ const answers = new WeakMap<SemanticLayout, Map<string, TableCellContext | null>
 
 /** Only for updates that preserve every paragraph's table, row, and column membership. */
 export function carryTableCaretContexts(before: SemanticLayout, after: SemanticLayout): void {
+  const known = answers.get(before);
+  const summary = layoutSummaries.get(before);
+  // A pass publishes a layout that no read has seen yet. With nothing to carry,
+  // do not compare its pages: that walk visits every sheet on each edit.
+  if (!known && !summary) return;
   // A text box story can change while every page's own blocks stay the same.
+  // The same page list draws the same stories, so it needs no comparison.
   if (
-    before.pages.length !== after.pages.length ||
-    !before.pages.every((page, index) => sameTextboxStories(page, after.pages[index]!))
+    before.pages !== after.pages &&
+    (before.pages.length !== after.pages.length ||
+      !before.pages.every((page, index) => sameTextboxStories(page, after.pages[index]!)))
   )
     return;
-  const known = answers.get(before);
   if (known) answers.set(after, new Map(known));
-  const summary = layoutSummaries.get(before);
   if (summary) layoutSummaries.set(after, summary);
 }
 
