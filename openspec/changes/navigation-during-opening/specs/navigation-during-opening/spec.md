@@ -100,3 +100,12 @@ An edit that reaches beyond the visible pages SHALL give the same document and c
 - **THEN** the next edit, Undo, and Redo use the same positions as after opening
 - **AND** Left and Right can collapse a selection within one plain left-to-right paragraph without finishing the document
 - **AND** the editor resolves uncertain visual positions through layout
+
+#### Scenario: Measure the destination of a horizontal arrow
+
+- **WHEN** Left or Right moves a single body caret during opening
+- **AND** the paragraph and its successor give the editor enough information to move
+- **THEN** the editor finds the paragraph while sizing the next layout steps
+- **AND** the editor can leave later pages to open in the background
+- **AND** a later request for all pages still completes the layout
+- **AND** the editor finishes the layout first when notes can change the available page space
