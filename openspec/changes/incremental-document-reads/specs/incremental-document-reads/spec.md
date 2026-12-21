@@ -129,3 +129,15 @@ The painter SHALL skip drawing key collection when it holds neither image elemen
 - **WHEN** paint adds the first image or removes the last one
 - **THEN** it retains only the image elements and URLs that the painted pages need
 - **AND** the next paint without images adds no story reads for image cleanup
+
+### Requirement: Locate the body caret during opening
+
+When note pagination permits, the editor SHALL locate the body caret in the existing opening pass.
+
+#### Scenario: An edit reaches a later page during opening
+
+- **WHEN** the next opening step can stop at the body caret without changing note pagination
+- **THEN** the editor finds the caret during the existing pass over body blocks
+- **AND** the editor can show the caret page before it lays out the remaining steps
+- **AND** moving the caret cancels priority for the old paragraph
+- **AND** a following edit, Undo, and Redo produce the same result as a complete layout

@@ -233,6 +233,14 @@ export const reads = {
     work: 'Body order positions read and table of contents checks during selection field queries',
     test: 'editor/__tests__/field-update-selection.test.ts',
   },
+  'editor.openingPrefix': {
+    question: 'How much of the next opening step does the caret need?',
+    owner: 'editor/surface-progressive-open.ts#openingPrefix',
+    inputs: 'Previous block limit, projected body blocks, and body caret paragraph',
+    lifetime: 'One opening step, with a second check of the target before display',
+    work: 'Body blocks read to choose the next limit, including the caret lookup',
+    test: 'editor/__tests__/opening-caret-page.test.ts',
+  },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',
     owner: 'editor/range-toc-removal.ts#coveredTocRemoval',
