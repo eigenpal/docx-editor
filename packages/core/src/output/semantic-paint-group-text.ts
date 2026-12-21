@@ -9,6 +9,7 @@ import type { AnchoredDrawingRecord, InlineDrawingRecord } from '../layout/drawi
 import type { LayoutBox } from '../layout/semantic-records.ts';
 import { regionCutClipBox } from '../layout/drawing-group-picture-layers.ts';
 import type { DrawingPaintContext } from './semantic-paint-drawings.ts';
+import { positionStoryBox } from './semantic-paint-drawing-box.ts';
 import { automaticTextCss } from './semantic-paint-automatic-text.ts';
 
 /** A length, in points, past which no member of a drawing paints. */
@@ -28,18 +29,11 @@ export function paintGroupTextboxStories(
   if (!members || drawing.accessibility.hidden || !ctx.paintStoryFragment) return null;
   const bounds = drawing.paintBounds;
   if (bounds.width <= 0 || bounds.height <= 0) return null;
-  const scale = ctx.scale;
   const layer = document.createElement('div');
   layer.className = 'docx-drawing-group-text';
   layer.dataset.groupTextFor = drawing.drawingNodeId;
   layer.setAttribute('contenteditable', 'false');
-  const ox = origin?.x ?? 0;
-  const oy = origin?.y ?? 0;
-  layer.style.position = 'absolute';
-  layer.style.left = `${(bounds.x - ox) * scale}px`;
-  layer.style.top = `${(bounds.y - oy) * scale}px`;
-  layer.style.width = `${bounds.width * scale}px`;
-  layer.style.height = `${bounds.height * scale}px`;
+  const { host, scale } = positionStoryBox(layer, bounds, ctx, origin);
   // DrawingML shape text overflows its box and the drawing. Turned
   // text, or text whose turned members or groups paint past the frame, goes past it too; each
   // member's content box still clips its own text.
@@ -56,7 +50,7 @@ export function paintGroupTextboxStories(
   };
   const cut = open ? regionCutClipBox(drawing, bounds, far) : null;
   if (cut) {
-    const inset = (value: number) => `${value * scale}px`;
+    const inset = (value: number) => `${value * ctx.scale}px`;
     layer.style.clipPath = `inset(${inset(cut.y - bounds.y)} ${inset(
       bounds.x + bounds.width - (cut.x + cut.width)
     )} ${inset(bounds.y + bounds.height - (cut.y + cut.height))} ${inset(cut.x - bounds.x)})`;
@@ -101,7 +95,7 @@ export function paintGroupTextboxStories(
     for (const nested of content.querySelectorAll<HTMLElement>('[style*="pointer-events"]')) {
       nested.style.pointerEvents = 'none';
     }
-    layer.append(content);
+    host.append(content);
   }
   return layer;
 }

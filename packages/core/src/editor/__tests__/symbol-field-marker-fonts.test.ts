@@ -1,5 +1,6 @@
 import { numberingFontInputs } from '../numbering-font-inputs.ts';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import * as synthesized from '../../layout/synthesized-font-families.ts';
 import { readFileSync } from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
@@ -301,8 +302,14 @@ test('typing before the first font read keeps the prepared numbering scan', () =
   expect(
     session.applyTreeOps([{ op: 'setListNumbering', paragraphId, numId: '1', level: 0 }]).committed
   ).toBe(true);
-  expect(resolverGlyphFontFamilies(session)).not.toEqual(before);
-  expect(reads).toBeGreaterThan(0);
+  // The numbering part is the same, so its index is reused; the markers are walked again.
+  const walks = spyOn(synthesized, 'usedNumberingFontFamilies');
+  try {
+    expect(resolverGlyphFontFamilies(session)).not.toEqual(before);
+    expect(walks).toHaveBeenCalledTimes(1);
+  } finally {
+    walks.mockRestore();
+  }
 });
 
 test('text edits reuse marker inputs and paragraph formatting refreshes marker faces', () => {

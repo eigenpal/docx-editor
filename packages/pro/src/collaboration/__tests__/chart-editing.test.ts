@@ -230,6 +230,63 @@ test('each chart command reaches the other editor, converges, and survives undo 
   }
 });
 
+// A pie (c:pieChart, CT_PieChart, ECMA-376 Part 1 §21.2.2.141) uses c:dPt
+// (CT_DPt, §21.2.2.52) and c:idx (CT_UnsignedInt, §21.2.2.84) per slice.
+test('a concurrent title edit keeps the color of the selected pie slice', async () => {
+  const a = await peer('Alice'),
+    b = await peer('Bob', a);
+  let rejoined: Peer | undefined, reopened: Peer | undefined;
+  try {
+    caretAt(a, 0, 5);
+    expect(a.editor.exec({ type: 'insertChart', chartType: 'pie' }).ok).toBe(true);
+    sync(a, b);
+    const before = format(b);
+    expect(before.colorsBy).toBe('point');
+    expect(before.colors.length).toBeGreaterThan(1);
+    const expected = before.colors.map((slice, index) =>
+      index === 1 ? { ...slice, color: '#7030A0' } : slice
+    );
+    // Bob changes the color so that his Undo cannot include the chart insertion.
+    expect(
+      b.editor.exec({
+        type: 'setChartColor',
+        drawingNodeId: chartId(b),
+        index: 1,
+        color: '#7030A0',
+      }).ok
+    ).toBe(true);
+    expect(
+      a.editor.exec({
+        type: 'setChartFormat',
+        drawingNodeId: chartId(a),
+        format: { title: 'Totals' },
+      }).ok
+    ).toBe(true);
+    async function check(colors: typeof before.colors) {
+      sync(a, b);
+      await converged(a, b);
+      for (const client of [a, b]) {
+        expect(format(client).title).toBe('Totals');
+        expect(format(client).colors).toEqual(colors);
+      }
+    }
+    await check(expected);
+    expect(b.editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    await check(before.colors);
+    expect(b.editor.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
+    await check(expected);
+    rejoined = await peer('Rejoined', b);
+    await converged(a, rejoined);
+    reopened = await peer('Reopened', undefined, new Uint8Array(await a.editor.save()));
+    for (const client of [rejoined, reopened]) expect(format(client)).toEqual(format(b));
+  } finally {
+    reopened?.destroy();
+    rejoined?.destroy();
+    b.destroy();
+    a.destroy();
+  }
+});
+
 test('deleting a chart while the other editor edits it converges', async () => {
   const a = await peer('Alice'),
     b = await peer('Bob', a);

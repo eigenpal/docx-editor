@@ -7,7 +7,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
-import { findEmptyFurnitureBandAtSheetPoint } from '../surface-scope.ts';
+import { findEmptyFurnitureBandAtPagePoint, pagePointAt } from '../surface-scope.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -74,11 +74,13 @@ describe('blank parity sheets in the editor', () => {
       const layout = editor.surface!.layout();
       const [first, blank] = layout.pages;
       const at = (page: typeof first) => ({ x: page!.contentBox.x + 10, y: page!.box.y + 10 });
-      expect(findEmptyFurnitureBandAtSheetPoint(layout, at(first), () => 0)).toMatchObject({
+      expect(
+        findEmptyFurnitureBandAtPagePoint(pagePointAt(layout, at(first), () => 0))
+      ).toMatchObject({
         pageIndex: 0,
         kind: 'header',
       });
-      expect(findEmptyFurnitureBandAtSheetPoint(layout, at(blank), () => 0)).toBeNull();
+      expect(findEmptyFurnitureBandAtPagePoint(pagePointAt(layout, at(blank), () => 0))).toBeNull();
     } finally {
       editor.destroy();
       container.remove();

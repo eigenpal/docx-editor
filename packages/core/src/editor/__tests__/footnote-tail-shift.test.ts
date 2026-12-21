@@ -10,11 +10,21 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { expect, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import type { BlockFragmentRecord } from '../../layout/semantic-records.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+import {
+  collectDisposedSurfaces,
+  mountTestSurface,
+  testViewport,
+} from './large-surface-cleanup.ts';
 
+afterEach(collectDisposedSurfaces);
+
+// ECMA-376 Part 1 w:br (CT_Br, §17.3.3.1), w:footnoteReference
+// (CT_FtnEdnRef, §17.11.14), w:footnotes (CT_Footnotes, §17.11.15)
+// and w:footnote (CT_FtnEdn, §17.11.10).
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -106,27 +116,20 @@ function linesOf(surface: PaginatedSurface): string[] {
   return out;
 }
 
-function mount(bytes: Uint8Array): { surface: PaginatedSurface; dispose(): void } {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const opened = mountPaginatedSurface(container, bytes);
-  if (!opened.ok) throw new Error(opened.reason);
-  return {
-    surface: opened.surface,
-    dispose() {
-      opened.surface.destroy();
-      container.remove();
-    },
-  };
+function mount(bytes: Uint8Array, container = document.createElement('div')) {
+  return mountTestSurface(container, (own) => {
+    const opened = mountPaginatedSurface(container, bytes);
+    if (!opened.ok) throw new Error(opened.reason);
+    own(opened.surface);
+    return { surface: opened.surface };
+  });
 }
 
 function coldLines(surface: PaginatedSurface): string[] {
-  const cold = mount(surface.session.save());
-  try {
-    return linesOf(cold.surface);
-  } finally {
-    cold.dispose();
-  }
+  // Compare every layout page. Only the comparison needs a viewport to
+  // avoid painting offscreen lines. Keep edits on a synchronous surface.
+  using cold = mount(surface.session.save(), testViewport());
+  return linesOf(cold.surface);
 }
 
 function caretAt(surface: PaginatedSurface, at: number): void {
@@ -137,24 +140,22 @@ function caretAt(surface: PaginatedSurface, at: number): void {
   });
 }
 
-function pageBreaksEndOnFreshLayout(shape: Shape): void {
-  const { surface, dispose } = mount(docx(shape));
-  try {
-    expect(linesOf(surface).some((line) => /\|notes\|[1-9]/.test(line))).toBe(true);
-    for (const at of [3, 40, 41, 120, 5, 200]) {
-      caretAt(surface, at);
-      surface.insertPageBreak();
-      expect(linesOf(surface)).toEqual(coldLines(surface));
-    }
-    for (let undo = 0; undo < 3; undo += 1) surface.undo();
+async function pageBreaksEndOnFreshLayout(shape: Shape) {
+  using opened = mount(docx(shape));
+  const { surface } = opened;
+  expect(linesOf(surface).some((line) => /\|notes\|[1-9]/.test(line))).toBe(true);
+  for (const at of [3, 40, 41, 120, 5, 200]) {
+    caretAt(surface, at);
+    surface.insertPageBreak();
     expect(linesOf(surface)).toEqual(coldLines(surface));
-  } finally {
-    dispose();
+    await collectDisposedSurfaces();
   }
+  for (let undo = 0; undo < 3; undo += 1) surface.undo();
+  expect(linesOf(surface)).toEqual(coldLines(surface));
 }
 
-test('page breaks that push later pages down end on the layout of a fresh open', () => {
-  pageBreaksEndOnFreshLayout({});
+test('page breaks that push later pages down end on the layout of a fresh open', async () => {
+  await pageBreaksEndOnFreshLayout({});
 });
 
 // Each long-note document lays out in a few seconds, and every step opens it a second time.
@@ -174,39 +175,37 @@ test(
 
 test(
   'insert, delete, undo and redo before long footnotes end on a fresh open',
-  () => {
-    const { surface, dispose } = mount(docx({ longNotes: true, mode: 14 }));
-    try {
-      const steps: ReadonlyArray<() => void> = [
-        () => {
-          caretAt(surface, 52);
-          surface.type('typed words '.repeat(12));
-        },
-        () => {
-          // Paragraphs 60 to 63, with the footnote reference of paragraph 61.
-          const ids = surface.session.paragraphIds();
-          surface.setSelection({
-            anchor: { paragraphId: ids[60]!, offset: 2 },
-            head: { paragraphId: ids[64]!, offset: 1 },
-          });
-          surface.deleteBackward();
-        },
-        () => surface.undo(),
-        () => surface.undo(),
-        () => surface.redo(),
-        () => {
-          caretAt(surface, 75);
-          surface.insertPageBreak();
-        },
-        () => surface.undo(),
-        () => surface.redo(),
-      ];
-      for (const step of steps) {
-        step();
-        expect(linesOf(surface)).toEqual(coldLines(surface));
-      }
-    } finally {
-      dispose();
+  async () => {
+    using opened = mount(docx({ longNotes: true, mode: 14 }));
+    const { surface } = opened;
+    const steps: ReadonlyArray<() => void> = [
+      () => {
+        caretAt(surface, 52);
+        surface.type('typed words '.repeat(12));
+      },
+      () => {
+        // Paragraphs 60 to 63, with the footnote reference of paragraph 61.
+        const ids = surface.session.paragraphIds();
+        surface.setSelection({
+          anchor: { paragraphId: ids[60]!, offset: 2 },
+          head: { paragraphId: ids[64]!, offset: 1 },
+        });
+        surface.deleteBackward();
+      },
+      () => surface.undo(),
+      () => surface.undo(),
+      () => surface.redo(),
+      () => {
+        caretAt(surface, 75);
+        surface.insertPageBreak();
+      },
+      () => surface.undo(),
+      () => surface.redo(),
+    ];
+    for (const step of steps) {
+      step();
+      expect(linesOf(surface)).toEqual(coldLines(surface));
+      await collectDisposedSurfaces();
     }
   },
   LONG_NOTES_TIMEOUT_MS

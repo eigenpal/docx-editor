@@ -6,11 +6,12 @@
 // pass for as long as the sheet was reused. A long document kept every pass of its open.
 
 import { expect, test } from 'bun:test';
+import type { PageRecord } from '../semantic-records.ts';
 import { createSectionPageFurniture } from '../section-page-furniture.ts';
 import type { HeaderFooterStoryLayout } from '../hf-layout.ts';
 import type { PageFurniture, PageContentInsets } from '../page-furniture-insets.ts';
 
-test('a footer projector holds its placement, not the pass page counter', () => {
+test('a footer projector releases the list of completed pages', () => {
   const story = {
     partName: '/word/footer1.xml',
     contentKey: 'footer',
@@ -28,8 +29,7 @@ test('a footer projector holds its placement, not the pass page counter', () => 
   const insets = { top: 72, bottom: 72 } as unknown as PageContentInsets;
 
   const { footer, released } = (() => {
-    // Stands in for the pass state a page counter closure reaches.
-    const passState = { pages: new Array(1000).fill(0) };
+    const completedPages = new Array<PageRecord>(1000);
     const sections = createSectionPageFurniture({
       furniture,
       geometry: {
@@ -42,11 +42,11 @@ test('a footer projector holds its placement, not the pass page counter', () => 
       pageIndexStart: 0,
       contentWidth: 468,
       insetsFor: () => insets,
-      pageCount: () => passState.pages.length,
+      completedPages,
     });
     return {
       footer: sections.furnitureFor('footer', 0, { x: 0, y: 0, width: 612, height: 792 }),
-      released: new WeakRef(passState),
+      released: new WeakRef(completedPages),
     };
   })();
 

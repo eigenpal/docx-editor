@@ -28,6 +28,7 @@ import {
 import { reachedGrid } from './table-reached-grid.ts';
 import { tableRowIsHeader } from './table-row-header-style.ts';
 import { planTableRow, type TableRowPlan } from './table-structure-rows.ts';
+import { noteTableStructureWalk } from './table-structure-walks.ts';
 import {
   MAX_TABLE_COLUMNS,
   gridColumnElements,
@@ -111,7 +112,16 @@ export function planTableFormatting(
   const rows = flattenContentControls(table.children);
   const authoredGrid = gridColumnElements(table);
   const gridWidths = gridColumnWidthsPt(authoredGrid);
-  const mergesAreClear = table.children.every(subtreeIsPlain);
+  // Only a row with a w:vMerge (CT_VMerge, ECMA-376 Part 1 §17.4.84) asks. A table
+  // without one does not walk every row and cell for revisions.
+  let mergesAreClear: boolean | undefined;
+  const clearMerges = (): boolean => {
+    if (mergesAreClear === undefined) {
+      noteTableStructureWalk('plain-merges');
+      mergesAreClear = table.children.every(subtreeIsPlain);
+    }
+    return mergesAreClear;
+  };
   const noHeads: ReadonlyMap<number, CellWidthClaim> = new Map();
   let certainHeads = noHeads;
   for (const rowNode of rows) {
@@ -126,8 +136,7 @@ export function planTableFormatting(
       continue;
     }
     // A row that reaches the last grid column may have had its cells clamped into place.
-    const rowIsCertain = mergesAreClear && plan.gridColumns < MAX_TABLE_COLUMNS;
-    if (!rowIsCertain || !plan.hasMerge) {
+    if (!plan.hasMerge || !clearMerges() || plan.gridColumns >= MAX_TABLE_COLUMNS) {
       for (const claim of plan.claims) claims.push(claim);
       certainHeads = noHeads;
     } else {

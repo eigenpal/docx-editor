@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The layout checked the same row properties more than once for the same table.",
+  "after": "The layout reuses checks for unchanged tables. An edit gives the table a new identity.",
+  "reason": "Layout queries read immutable table nodes. Shared data, positions, and operation encoding stay the same.",
+  "tests": [
+    "packages/core/src/layout/__tests__/table-structure-walks.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-vmerge-rows.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-undo-reveal.test.ts"
+  ],
+  "changeset": "faster-long-table-structure",
+  "migration": null
+}
