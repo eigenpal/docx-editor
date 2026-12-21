@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { workReport } from './action-report.ts';
 import { inventory } from './action-routes.ts';
 import { changedSites, sites, unverifiedConsumers } from './action-sites.ts';
 import cases from './action-cases.json';
@@ -194,17 +195,18 @@ function baseline(base: string, dir: string) {
   };
 }
 
-function runCases(dir: string, names: string[]) {
+function runCases(dir: string, names: string[], collectWork = false) {
   const results = new Map<string, Results>();
   const callers = new Set<string>();
   for (const name of names) {
     const output = join(dir, name);
     mkdirSync(output);
     execFileSync(process.execPath, runners[name]!, {
-      stdio: ['ignore', name === 'typing' ? 'pipe' : 'inherit', 'inherit'],
+      stdio: ['ignore', collectWork || name === 'typing' ? 'pipe' : 'inherit', 'inherit'],
       env: {
         ...process.env,
         ACTION_EVIDENCE_DIR: output,
+        ACTION_WORK: collectWork ? '1' : '0',
         EDIT_BROWSER_BENCH_BURST_SCENARIO: 'editing-ordered-type',
       },
     });
@@ -229,7 +231,7 @@ function inspect(
 ) {
   const roots = ['packages/core/src', 'packages/react/src', 'packages/vue/src'];
   // The hook reads only changed and untracked files. A separate inventory
-  // command includes existing consumers without spawning Git for each file.
+  // command includes existing consumers without starting a process for each file.
   const paths = new Set([
     ...(base
       ? git('diff', '--no-renames', '--name-only', '-z', base, '--', ...roots).split('\0')
@@ -284,6 +286,7 @@ function inspect(
 }
 
 export function validateArgs(args: string[]) {
+  if (args.length === 1 && args[0] === '--work') return;
   const coverage = args.includes('--coverage');
   const valid = new Set(
     coverage ? ['--coverage', '--list', '--browser', '--base'] : ['--consumers', '--base', '--list']
@@ -295,18 +298,34 @@ export function validateArgs(args: string[]) {
       throw new Error('Invalid or repeated action flag: ' + flag);
     seen.add(flag);
     if (flag === '--base' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
-      throw new Error('--base requires a Git revision');
+      throw new Error('--base requires a revision');
   }
   if (!coverage && seen.has('--list') && seen.has('--base'))
     throw new Error('Use --consumers --list for all sites or --consumers --base for changed sites');
   if (!coverage && !seen.has('--consumers'))
-    throw new Error('Use bun run bench:actions --coverage or --consumers');
+    throw new Error('Use bun run bench:actions --coverage, --work, or --consumers');
 }
 
 function main(args: string[]) {
   validateArgs(args);
   const dir = mkdtempSync(join(tmpdir(), 'editor-actions-'));
   try {
+    if (args.includes('--work')) {
+      const { results } = runCases(dir, ['reads'], true);
+      const executed = results.get('reads')!;
+      for (const [id, scenario] of Object.entries<Scenario>(cases.cases)) {
+        if (scenario.runner !== 'reads') continue;
+        for (const check of scenario.checks ?? [id])
+          if (!scenario.routes.every((route) => executed.get(check)?.has(route)))
+            throw new Error('Missing action check: ' + check);
+      }
+      const rows = file(join(dir, 'reads', 'work'))
+        .trim()
+        .split('\n')
+        .flatMap((line) => JSON.parse(line));
+      process.stdout.write(JSON.stringify(workReport(rows)) + '\n');
+      return;
+    }
     const index = args.indexOf('--base');
     const quick = args.includes('--consumers');
     const allConsumers = quick && args.includes('--list');
@@ -351,4 +370,22 @@ function main(args: string[]) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-if (import.meta.main) main(process.argv.slice(2));
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.includes('--profile')) {
+    if (args.some((arg) => !['--profile', '--controlled', '--self-test'].includes(arg)))
+      throw new Error('Use bun run bench:actions --profile [--controlled] [--self-test]');
+    execFileSync(
+      process.execPath,
+      ['x', 'playwright', 'test', '--config', 'e2e/action-profile.config.ts'],
+      {
+        stdio: 'inherit',
+        env: {
+          ...process.env,
+          ACTION_CONTROLLED: args.includes('--controlled') ? '1' : '0',
+          ACTION_SELF_TEST: args.includes('--self-test') ? '1' : '0',
+        },
+      }
+    );
+  } else main(args);
+}

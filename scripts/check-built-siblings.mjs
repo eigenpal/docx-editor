@@ -10,7 +10,7 @@
 // package in the current directory, followed transitively: core's declarations import
 // i18n's, so every package that reads core also reads i18n.
 //
-// Usage, from a package directory: node ../../scripts/check-built-siblings.mjs
+// Usage, from a package directory: bun ../../scripts/check-built-siblings.mjs
 
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';

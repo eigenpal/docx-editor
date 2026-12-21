@@ -18,7 +18,7 @@
  * the clamps, so this file only converts pixels to twips and paints.
  */
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent, KeyboardEvent } from 'react';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import {
@@ -165,11 +165,14 @@ export function HorizontalRuler({
   // margin clamps must count it — the engine refuses margins that swallow the page.
   const gutterTwips = pageSetup?.gutterTwips ?? 0;
 
-  const page: RulerPageMetrics = {
-    pageWidth: pageWidthTwips,
-    leftMargin: leftMarginTwips,
-    rightMargin: rightMarginTwips,
-  };
+  const page = useMemo<RulerPageMetrics>(
+    () => ({
+      pageWidth: pageWidthTwips,
+      leftMargin: leftMarginTwips,
+      rightMargin: rightMarginTwips,
+    }),
+    [pageWidthTwips, leftMarginTwips, rightMarginTwips]
+  );
   const current = indent ?? FLUSH;
 
   const pageWidthPx = twipsToPixels(pageWidthTwips) * zoom;

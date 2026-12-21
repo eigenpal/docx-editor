@@ -7,7 +7,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "bun check",
-    "check:preview": "node scripts/check-preview.mjs"
+    "check:preview": "bun scripts/check-preview.mjs"
   },
   "dependencies": {
     "@docx-editor.dev/core": "workspace:*",

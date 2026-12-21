@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Keep the task recipes and the "Which API for which job" table in one place.
 //
 // Source: `docs/site/content/recipes/*.mdx`, in the order of that folder's `meta.json`.
@@ -11,8 +11,8 @@
 //     docs index page.
 //
 // Usage:
-//   node scripts/sync-agent-docs.mjs          # write every copy and delete stale ones
-//   node scripts/sync-agent-docs.mjs --check  # fail when a copy differs from the source
+//   bun scripts/sync-agent-docs.mjs          # write every copy and delete stale ones
+//   bun scripts/sync-agent-docs.mjs --check  # fail when a copy differs from the source
 
 import {
   existsSync,

@@ -33,8 +33,9 @@ export const KNOWN_READERS: Record<string, string> = {
   'packages/vue/test/bun-plugin-jsx.ts': 'loaded modules',
   // The runner preloads it into each check process. It writes the list of loaded modules.
   'scripts/bench/check-reads-loaded.ts': 'nothing',
-  // This appends evidence for `bench:actions` with `appendFileSync`. It reads nothing.
+  // These append evidence for `bench:actions` with `appendFileSync`. They read nothing.
   'scripts/bench/action-evidence.ts': 'nothing',
+  'scripts/bench/action-work.test.ts': 'nothing',
 };
 
 /** Built-in modules that can read files or run a program that reads them, such as `git show`. */

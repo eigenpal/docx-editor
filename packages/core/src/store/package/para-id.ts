@@ -1,4 +1,5 @@
-import { carryReadFacts } from './ooxml-read-metadata.ts';
+import { mintStates } from './ooxml-index-storage.ts';
+import { carryReadFacts, hasParsedPaths, isReaderTree } from './ooxml-read-metadata.ts';
 // `w14:paraId` — the stable paragraph identity.
 //
 // Files stamp every `<w:p>` with an 8-hex `w14:paraId` (paired with
@@ -27,17 +28,32 @@ import {
 } from './ooxml-shared.ts';
 import { carryIndexToRebuiltRoot, parentNodeOf } from './ooxml-edit.ts';
 import type { OoxmlAttribute, OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
-import { validateOoxmlPart } from './ooxml-validate.ts';
+import { validateOoxmlPart, validateOoxmlPartDelta } from './ooxml-validate.ts';
 import { createSubtreeAggregateMemo, keepsSubtreeMemo } from './subtree-memo-policy.ts';
 import { createRecentRootCache } from '../store/recent-root-cache.ts';
 
-const PARA_ID_PATTERN = /^[0-9A-Fa-f]{8}$/;
-
-/** Valid per MS-DOCX: 8 hex digits, non-zero, below 0x80000000. */
+/**
+ * Valid per MS-DOCX: 8 hex digits, non-zero, below 0x80000000.
+ *
+ * One pass over the char codes. It accepts exactly what `/^[0-9A-Fa-f]{8}$/` plus a
+ * `parseInt` range check accepted: below 0x80000000 means a first digit of 0-7, and
+ * non-zero means some digit is not 0. Load-time normalization calls this once per
+ * paragraph, so the regex and the number parse were a measurable part of opening.
+ */
 export function isValidParaId(value: string): boolean {
-  if (!PARA_ID_PATTERN.test(value)) return false;
-  const numeric = Number.parseInt(value, 16);
-  return numeric !== 0 && numeric < 0x80000000;
+  if (value.length !== 8) return false;
+  let nonZero = false;
+  for (let index = 0; index < 8; index += 1) {
+    const code = value.charCodeAt(index);
+    let digit: number;
+    if (code >= 48 && code <= 57) digit = code - 48;
+    else if (code >= 65 && code <= 70) digit = code - 55;
+    else if (code >= 97 && code <= 102) digit = code - 87;
+    else return false;
+    if (index === 0 && digit > 7) return false;
+    if (digit !== 0) nonZero = true;
+  }
+  return nonZero;
 }
 
 /** The authored `w14:paraId` value of an element, verbatim, or null. */
@@ -401,6 +417,41 @@ function freezeElement(element: OoxmlElement): OoxmlElement {
  * must never become unopenable over an identity enhancement.
  */
 export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
+  const known = normalizedParts.get(part);
+  if (known) {
+    // The input can reserve node ids after its first normalization. A
+    // previous result can have its own reservations. Rebuild when their
+    // allocation histories diverge so neither history overwrites the other.
+    const inputState = mintStates.get(part.root);
+    if (!inputState || inputState === mintStates.get(known.root)) return known;
+  }
+  const normalized = normalizeUncached(part);
+  // Reuse needs an input that cannot change to its last node. A frozen part over a reader
+  // tree is such an input, and so is its result. A shallow freeze is not enough: a frozen
+  // root can still hold a mutable descendant, so a part from any other source is never kept.
+  if (Object.isFrozen(part) && isReaderTree(part.root)) {
+    normalizedParts.set(part, normalized);
+    if (normalized !== part) normalizedParts.set(normalized, normalized);
+  }
+  return normalized;
+}
+
+/**
+ * The result of `normalizeParagraphIdentity` for each frozen reader part and each result.
+ *
+ * Opening can normalize one part more than once: a collaboration bootstrap normalizes every
+ * story part and then the main part again, and a reader view can normalize the part that the
+ * session normalized. The result depends only on the immutable part, so a second call reuses
+ * it instead of walking the whole part again. A result is its own normalization: every
+ * paragraph in it has a unique valid id, and its root binds w14.
+ *
+ * Weak keys keep no part alive. An entry keeps the result alive while its input lives. The
+ * result shares every unchanged subtree with the input, so the extra memory is at most the
+ * rebuilt spine: the changed paragraphs and their ancestors, without their other children.
+ */
+const normalizedParts = new WeakMap<OoxmlPart, OoxmlPart>();
+
+function normalizeUncached(part: OoxmlPart): OoxmlPart {
   // Collision universe: PARAGRAPH ids only — MS-DOCX scopes uniqueness to paragraphs,
   // so a paraId planted on some other element (attacker noise) neither blocks a mint
   // nor gets deduplicated. The split path's `usedParaIds` walks the whole tree and is
@@ -408,16 +459,43 @@ export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
   const seen = new Set<string>();
   const toMint: OoxmlElement[] = [];
   let keptAny = false;
-  const conflicting = scanParagraphIdentity(part.root, (paragraph) => {
-    const value = paraIdOf(paragraph);
-    const canonical = value !== null && isValidParaId(value) ? value.toUpperCase() : null;
-    if (canonical !== null && !seen.has(canonical)) {
-      seen.add(canonical);
-      keptAny = true;
-    } else {
-      toMint.push(paragraph);
+  const conflicting = new Set<string>();
+  // Every element on the path from the root to a paragraph in `toMint`, that paragraph
+  // included. The rebuild descends only into these, so it visits the changed spine and
+  // not the whole part a second time.
+  const spine = new Set<OoxmlNode>();
+  const path: OoxmlElement[] = [];
+  // The same document-order walk as `scanParagraphIdentity`, inlined for opening: it
+  // visits every element once, reads each paragraph's attributes once, and skips text
+  // values without a call. Generated documents reach hundreds of thousands of elements.
+  const visit = (node: OoxmlElement): void => {
+    path.push(node);
+    const bindings = node.namespaceBindings;
+    for (let index = 0; index < bindings.length; index += 1) {
+      const binding = bindings[index]!;
+      if (binding.namespaceUri !== W14_NAMESPACE_URI) conflicting.add(binding.prefix);
     }
-  });
+    if (node.localName === 'p' && node.namespaceUri === WML_NAMESPACE_URI) {
+      const value = paraIdOf(node);
+      const canonical = value !== null && isValidParaId(value) ? value.toUpperCase() : null;
+      if (canonical !== null && !seen.has(canonical)) {
+        seen.add(canonical);
+        keptAny = true;
+      } else {
+        toMint.push(node);
+        // Mark up to the first ancestor that an earlier paragraph already marked.
+        for (let index = path.length - 1; index >= 0 && !spine.has(path[index]!); index -= 1)
+          spine.add(path[index]!);
+      }
+    }
+    const children = node.children;
+    for (let index = 0; index < children.length; index += 1) {
+      const child = children[index]!;
+      if (child.kind !== 'textValue') visit(child);
+    }
+    path.pop();
+  };
+  visit(part.root);
 
   const rootPrefix = w14RootPrefix(part.root);
   // Preserve the bytes of fully identified parts, even under local prefix overrides.
@@ -434,9 +512,10 @@ export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
   );
   // Rebuild in the same order as the scan. Only the next missing paragraph
   // can need an id here. Its descendants follow it even in a nested story.
+  // A node off the spine holds no paragraph to mint, so it is returned as it is.
   let nextMint = 0;
   const rebuild = (node: OoxmlNode): OoxmlNode => {
-    if (node.kind === 'textValue' || nextMint === toMint.length) return node;
+    if (node.kind === 'textValue' || nextMint === toMint.length || !spine.has(node)) return node;
     let attributes: readonly OoxmlAttribute[] | undefined;
     if (node === toMint[nextMint]) {
       nextMint++;
@@ -465,11 +544,13 @@ export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
   };
 
   let root = rebuild(part.root) as OoxmlElement;
+  // The part the validation compares against. Without a new root binding it is the input.
+  let baseline: OoxmlPart = part;
   if (needsRootBinding) {
-    const bindings = [
+    const bindings = Object.freeze([
       ...root.namespaceBindings,
       Object.freeze({ prefix, namespaceUri: W14_NAMESPACE_URI }),
-    ];
+    ]);
     // `mc:Ignorable` tells strict consumers the prefix is skippable. Append the
     // token only when the attribute already exists without it — creating one
     // would drag in an `mc` binding for a purely cosmetic gain.
@@ -489,6 +570,12 @@ export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
       );
     }
     root = freezeElement({ ...root, namespaceBindings: bindings, attributes } as OoxmlElement);
+    // The input root with only the new binding: same children, same attributes, and the
+    // very binding array of the result, so the delta walk below can prune under it.
+    baseline = Object.freeze({
+      ...part,
+      root: freezeElement({ ...part.root, namespaceBindings: bindings } as OoxmlElement),
+    });
   }
 
   // A rebuilt root outside the edit primitives carries its index — a no-op at document
@@ -498,5 +585,28 @@ export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
   // Frozen like every part the edit primitives publish — layout memos key on part identity,
   // and the freeze discipline is what makes that identity trustworthy.
   const normalized: OoxmlPart = Object.freeze({ ...part, root });
-  return validateOoxmlPart(normalized).ok ? normalized : part;
+  return validNormalization(part, baseline, normalized) ? normalized : part;
+}
+
+/**
+ * Whether the normalized part validates, without a second walk of a parsed document.
+ *
+ * A part that an XML reader built and nothing edited (`hasParsedPaths`) is a validated
+ * baseline: the store publishes it as its first revision and validates each later edit as a
+ * delta against it (`commitInvariantRefusal`). Normalization changes only attributes of w:p
+ * (CT_P, ECMA-376 Part 1 §17.3.1.22), the root attributes, and the root bindings. It moves
+ * and renames no node, so the delta check visits only the root and the rebuilt spine.
+ *
+ * The baseline is the input root with the new binding. It stays valid: the minted prefix is
+ * outside every binding in the tree that names another URI (`chooseW14Prefix`). So at each
+ * node the prefix either resolved to nothing before, or a nearer binding still resolves it
+ * to w14. Each rule the validator
+ * applies to a prefix (element, attribute, and QName values such as `mc:Ignorable`) asks
+ * only that the prefix resolve to the expected URI, so an extra binding breaks none of them.
+ *
+ * Any other part (a story replacement, a copied root) gets the full walk, as before.
+ */
+function validNormalization(input: OoxmlPart, baseline: OoxmlPart, normalized: OoxmlPart): boolean {
+  if (!hasParsedPaths(input.root)) return validateOoxmlPart(normalized).ok;
+  return validateOoxmlPartDelta(baseline, normalized).ok;
 }

@@ -6,6 +6,7 @@
 // each edit, a pass over the retained session must publish exactly the pages that a pass with
 // no session publishes over the same tree. That holds after a pass that a newer edit cut
 // short, and after an edit to a separator that a file numbers like an ordinary note.
+import { bodyLinePlacementTestRecorder } from '../body-line-placement.ts';
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { readOoxmlPackage } from '../../store/package/ooxml-package.ts';
@@ -391,6 +392,51 @@ describe('a warm footnote pass matches a fresh one after each edit', () => {
     );
     expect(progressive).toBeLessThan(fresh * 1.5);
   }, 60000);
+
+  // w:numRestart (CT_NumRestart, ECMA-376 Part 1 §17.11.19) uses eachPage
+  // (ST_RestartNumber, §17.18.74). A w:footnoteReference (CT_FtnEdnRef,
+  // §17.11.14) on the second sheet can display 1 after the reserve walk saw 3.
+  for (const numFmt of ['decimal', 'upperLetter', 'lowerRoman'] as const)
+    test(`a late edit skips earlier pages with projected ${numFmt} footnote marks`, () => {
+      const loaded = readOoxmlPackage(documentBytes(random(493), { minCount: 190 }));
+      if (!loaded.ok) throw new Error(loaded.reason);
+      const store = new TreeDocumentStore(
+        loaded.package.parts.get(loaded.package.mainDocumentPart)!
+      );
+      const footnotes = resolveNotesPart(loaded.package, 'footnote');
+      const eachPage = resolveFootnoteProperties({
+        numFmt,
+        numStart: 1,
+        numRestart: 'eachPage',
+      });
+      const options = layoutOptions(footnotes, 15);
+      options.notes.documentFootnoteProps = eachPage;
+      options.notes.footnotePropsBySection = [eachPage];
+      const session = createLayoutSession();
+      const first = layoutSemanticDocument(store.part, 1, { ...options, session });
+      expect(first.pages.length).toBeGreaterThan(20);
+      const paragraphId = paragraphIds(store.part).at(-2)!;
+      // The first edit after opening found the wrong difference. A later
+      // edit can have the correct starting page even with that defect.
+      for (let i = 0; i < 2; i++) {
+        expect(
+          store.transact((tx) => tx.apply({ op: 'insertText', paragraphId, offset: 0, text: 'z' }))
+            .ok
+        ).toBe(true);
+        const recorder = bodyLinePlacementTestRecorder();
+        let warm: SemanticLayout;
+        try {
+          warm = layoutSemanticDocument(store.part, i + 2, { ...options, session });
+        } finally {
+          recorder.dispose();
+        }
+        // A line reused thousands of times still costs work. Count the
+        // placement visits, including the ones that return the previous line.
+        expect(recorder.placed + recorder.reused + recorder.moved).toBeLessThan(128);
+        const fresh = layoutSemanticDocument(store.part, i + 2, options);
+        expect(JSON.stringify(warm.pages) === JSON.stringify(fresh.pages)).toBe(true);
+      }
+    }, 30000);
 
   test('page-local note numbers do not restart the reserve walk on earlier sections', () => {
     const loaded = readOoxmlPackage(documentBytes(random(493), { minCount: 190, sections: true }));
