@@ -1,5 +1,7 @@
 // Development only. Report observations from generated actions. Never keep
 // document identity, input strings, absolute source paths, or raw stacks.
+import cases from './action-cases.json';
+import { reads } from './read-registry.ts';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareMeasurements, validMeasurement, type readWork } from './action-report-comment.mjs';
@@ -37,15 +39,37 @@ export function sourceLocations(frames: readonly string[]) {
     .slice(0, 4);
 }
 
-// The recorder and its reader use the same allowlist as the work report.
-// Reject extra properties, invalid locations, and missing measurements.
+// Generated shortcut and query labels can contain punctuation. Accept only the
+// exact routes in the fixture manifest here. The CI work report stays unchanged.
+const routes = new Set(Object.values(cases.cases).flatMap((entry) => entry.routes ?? []));
+
+function checkedLabels({ action, read }: Pick<Observation, 'action' | 'read'>) {
+  const shortcut = typeof action === 'string' && action.startsWith('key:') && routes.has(action);
+  const query = typeof read === 'string' && read.startsWith('query:') && routes.has(read);
+  return {
+    action: shortcut ? 'shortcut' : action,
+    read: query
+      ? 'query'
+      : typeof read === 'string' && Object.hasOwn(reads, read)
+        ? read
+        : undefined,
+  };
+}
+
 export function checkedProblem(problem: Observation) {
+  if (problem === null || typeof problem !== 'object' || Array.isArray(problem))
+    throw new Error('Invalid editor action observation');
   const { kind, unit, observed, chains, ...row } = problem;
   if (
     !['duplicate', 'limit'].includes(kind) ||
     !['paragraphs', 'pages'].includes(unit) ||
+    Object.hasOwn(row, 'phase') ||
+    Object.hasOwn(row, 'peak') ||
+    !validMeasurement({ runs: 1, ...row, ...checkedLabels(row), phase: kind, peak: observed }) ||
+    observed <= row.limit ||
     (chains !== undefined &&
       (!Array.isArray(chains) ||
+        !chains.length ||
         chains.length > 4 ||
         chains.some(
           (chain) =>
@@ -53,11 +77,7 @@ export function checkedProblem(problem: Observation) {
             !chain.length ||
             chain.length > 4 ||
             chain.some((site) => !row.callers.includes(site))
-        ))) ||
-    Object.hasOwn(row, 'phase') ||
-    Object.hasOwn(row, 'peak') ||
-    !validMeasurement({ runs: 1, ...row, phase: kind, peak: observed }) ||
-    observed <= row.limit
+        )))
   )
     throw new Error('Invalid editor action observation');
   return problem;
