@@ -34,6 +34,15 @@ export const reads = {
     work: 'Child reads per point, including unsorted entries and duplicate indices',
     test: 'store/package/chart-edit/__tests__/chart-point-colors.test.ts',
   },
+  'store.bookmarkPairs': {
+    question: 'Which bookmark marker pairs does one part hold, including duplicate names?',
+    owner: 'store/package/bookmark-list.ts#listBookmarkPairs',
+    inputs: 'Part root and field mode',
+    lifetime:
+      'Eight recent roots per field mode. A root that only lost pairs of a w:id whose markers alternate and all pair derives its list from the earlier scan.',
+    work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
+    test: 'store/__tests__/bookmark-pair-removal.test.ts',
+  },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
     owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',

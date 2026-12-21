@@ -19,6 +19,13 @@ Each catalog entry SHALL identify the question, typed owner, inputs, lifetime, w
 
 Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound retained state and recompute exactly after eviction or uncertain invalidation.
 
+#### Scenario: Remove enclosed bookmarks
+
+- **WHEN** a local edit removes many unambiguous bookmark pairs in one range
+- **THEN** the preview and the edit each resolve the pairs once and rebuild shared ancestors once
+- **AND** the resulting tree and bookmark order match individual removals
+- **AND** an ambiguous match, protection, or a collaboration journal preserves the checks and effects of each removal
+
 #### Scenario: A layout changes
 
 - **WHEN** two layouts share paragraph IDs but have different page breaks

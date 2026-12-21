@@ -21,10 +21,17 @@ import {
   removeNode,
 } from '../package/ooxml-edit.ts';
 import type { EditOptions } from '../package/ooxml-edit.ts';
+import { removeNodesTogether } from '../package/ooxml-remove-many.ts';
 import { WML_NAMESPACE_URI, type OoxmlNode, type OoxmlPart } from '../package/ooxml-tree.ts';
 import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
 import { bookmarkNameKey, bookmarkNameProblem } from '../package/bookmark-names.ts';
-import { listBookmarks, listBookmarkPairs } from '../package/bookmark-list.ts';
+import {
+  bookmarkPairAt,
+  bookmarkPairsRemovableTogether,
+  listBookmarks,
+  listBookmarkPairs,
+  retainBookmarkPairsWithout,
+} from '../package/bookmark-list.ts';
 import { bookmarkPairNodes } from '../package/toc-build.ts';
 import { DEPENDENCY_KEY_IDS } from '../registry/frozen-ids.ts';
 import { nextBookmarkId } from './tree-op-bookmark-ids.ts';
@@ -32,7 +39,7 @@ import { PackageEditRefusal } from './package-edit-refusal.ts';
 import { markerSiteAt } from './tree-op-comments.ts';
 import { effectiveContentLockAt, isBoundAt } from './tree-op-nodes.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
-import type { TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
+import type { TreeDocOp, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
 
 /** A text position in the op's part. */
 export interface BookmarkOpPosition {
@@ -122,16 +129,17 @@ function markerIdsNamed(part: OoxmlPart, name: string): readonly string[] {
   return [...starts, ...ends.filter((end) => ids.has(end.markerId)).map((end) => end.nodeId)];
 }
 
-/** Exact canonical marker identities remain unambiguous when file-level ids repeat. */
+/**
+ * Exact canonical marker identities remain unambiguous when file-level ids repeat. The pair
+ * must be one the part lists: a w:bookmarkStart (CT_Bookmark, ECMA-376 Part 1 §17.13.6.2)
+ * and the w:bookmarkEnd (CT_MarkupRange, §17.13.6.1) that closes it, under this name.
+ */
 function exactPairIds(part: OoxmlPart, op: DeleteBookmarkOp): readonly string[] {
-  const key = bookmarkNameKey(op.name);
-  const found = listBookmarkPairs(part).find(
-    (record) =>
-      record.startNodeId === op.pair?.startNodeId &&
-      record.endNodeId === op.pair?.endNodeId &&
-      bookmarkNameKey(record.name) === key
-  );
-  return found ? [found.startNodeId, found.endNodeId] : [];
+  if (typeof op.pair?.startNodeId !== 'string' || typeof op.pair.endNodeId !== 'string') return [];
+  const found = bookmarkPairAt(part, op.pair.startNodeId, op.pair.endNodeId);
+  return found && bookmarkNameKey(found.name) === bookmarkNameKey(op.name)
+    ? [found.startNodeId, found.endNodeId]
+    : [];
 }
 
 /** The bookmark a name means in this part: the first, as `listBookmarks` answers. */
@@ -229,6 +237,10 @@ export function applyBookmarkOp(
     if (!removed.ok) return { ok: false, reason: 'tree-invariant', detail: 'bookmark-remove' };
     current = removed.part;
   }
+  // The pair op removed one listed pair and nothing else, so its list derives from this one.
+  if (op.op === 'deleteBookmark' && op.pair) {
+    retainBookmarkPairsWithout(part, current, [op.pair.startNodeId]);
+  }
   if (op.op === 'insertBookmark') {
     const mintNode = createNodeIdAllocator(current);
     const pair = bookmarkPairNodes(mintNode, op.name, nextBookmarkId(current)());
@@ -258,6 +270,72 @@ export function applyBookmarkOp(
       deleted: [],
       dependencyKeys: [DEPENDENCY_KEY_IDS.story],
       // Markers add no characters and no height.
+      impact: 'text-local',
+    },
+  };
+}
+
+/** The end of the run of pair `deleteBookmark` ops that starts at `start`. */
+export function bookmarkPairRunEnd(ops: readonly TreeDocOp[], start: number): number {
+  let end = start;
+  while (end < ops.length) {
+    const op = ops[end]!;
+    if (op.op !== 'deleteBookmark' || op.pair === undefined || op.keepFirst !== undefined) break;
+    end += 1;
+  }
+  return end;
+}
+
+/**
+ * Apply consecutive pair `deleteBookmark` ops as one edit, with one rebuild of the ancestors
+ * they share. Each op removes one w:bookmarkStart (CT_Bookmark, ECMA-376 Part 1 §17.13.6.2)
+ * and the w:bookmarkEnd (CT_MarkupRange, §17.13.6.1) with the same w:id.
+ *
+ * `validate` is the op validator that the caller applies to each op. The result is the result
+ * of applying the ops one by one, or null when this path cannot prove that. Null for fewer
+ * than two ops, a refused op, an op without a listed pair, a repeated pair, a pair that is not
+ * detachable, a capped pair scan, or an active journal capture. A pair is detachable when its
+ * start is the first marker of its w:id or follows an end of it, and its end is the next marker
+ * of that w:id, so other markers keep their pairs (`bookmarkPairsRemovableTogether`). Pairs
+ * that share a w:id qualify on those terms. After null, the caller applies each op by itself,
+ * which refuses at the same op.
+ */
+export function applyBookmarkPairRemovals(
+  part: OoxmlPart,
+  ops: readonly TreeDocOp[],
+  validate: (op: TreeDocOp) => TreeOpRejection | null,
+  options?: EditOptions
+): TreeOpResult | null {
+  if (ops.length < 2 || bookmarkPairRunEnd(ops, 0) !== ops.length) return null;
+  const pairs = ops as readonly DeleteBookmarkOp[];
+  const starts: string[] = [];
+  const markers: string[] = [];
+  for (const { pair } of pairs) {
+    if (typeof pair?.startNodeId !== 'string' || typeof pair.endNodeId !== 'string') return null;
+    starts.push(pair.startNodeId);
+    markers.push(pair.startNodeId, pair.endNodeId);
+  }
+  if (!bookmarkPairsRemovableTogether(part, starts)) return null;
+  // Each pair is valid at the first root and detachable, so the removal of another pair
+  // cannot change its validity (§17.13.6.1).
+  for (const op of pairs) if (validate(op) !== null) return null;
+  const dirty = new Set<string>();
+  for (const id of markers) {
+    const paragraph = paragraphOf(part, id);
+    if (paragraph) dirty.add(paragraph);
+  }
+  const removed = removeNodesTogether(part, markers, options);
+  if (!removed) return null;
+  if (!removed.ok) return { ok: false, reason: 'tree-invariant', detail: 'bookmark-remove' };
+  retainBookmarkPairsWithout(part, removed.part, starts);
+  return {
+    ok: true,
+    part: removed.part,
+    effect: {
+      dirty: [...dirty],
+      created: [],
+      deleted: [],
+      dependencyKeys: [DEPENDENCY_KEY_IDS.story],
       impact: 'text-local',
     },
   };
