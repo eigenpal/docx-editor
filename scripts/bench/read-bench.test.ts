@@ -9,6 +9,7 @@ import {
   fullCoverageIds,
   MAX_RETAINED_TOC_IDS,
 } from './read-spike.ts';
+import { nodeIndexTestRecorder } from '../../packages/core/src/store/package/ooxml-edit.ts';
 import { withFieldResultsMode } from '../../packages/core/src/store/package/field-result-mode.ts';
 import {
   createFixedMeasurer,
@@ -60,17 +61,17 @@ test('the spike matches the engine through edits and history within its work bou
     'undo',
     'redo',
   ]);
+  for (const { toc } of trial) {
+    expect(toc.indexBuilds).toBe(0);
+    expect(toc.indexVisits).toBe(0);
+  }
   const rows = trial.filter((row) => row.variant === 'spike');
   expect(readWarnings(trial).filter((w) => w.severity === 'regression')).toEqual([]);
   expect(rows.map((row) => row.step)).toEqual(['cold', 'edit', 'undo', 'redo']);
   expect(rows.map((row) => row.toc.plans)).toEqual([1, 1, 0, 0]);
-  for (const { step, pages, toc, front, chain } of rows) {
+  for (const { pages, toc, front, chain } of rows) {
     expect(toc).not.toHaveProperty('ms');
     expect(toc.removed).toBeGreaterThan(0);
-    if (step === 'undo' || step === 'redo') {
-      expect(toc.indexBuilds).toBe(0);
-      expect(toc.indexVisits).toBe(0);
-    }
     expect(pages).toBeGreaterThan(1);
     expect(front.pageReads).toBe(1);
     expect(chain.pageReads).toBe(2);
@@ -99,6 +100,28 @@ test('zero counters cannot conceal an index build or a page read', () => {
   expect(warn({ toc: { ...row.toc, indexBuilds: 2, indexVisits: 0 } })).toThrow('toc.indexVisits');
   expect(warn({ front: { ...row.front, fragments: 0 } })).toThrow('front.fragments');
   expect(warn({ repeat: { ...row.repeat, fragments: 1 } })).toThrow('repeat.fragments');
+});
+
+test('checking line ownership reads no line lists on ordinary or restored pages', () => {
+  for (const row of runPair(false)) {
+    const { ownership } = row;
+    expect(ownership.fragments).toBeGreaterThan(0);
+    expect(ownership.lineReads).toBe(0);
+    const repeated = { ...row, ownership: { ...ownership, lineReads: 1 } };
+    expect(readWarnings([repeated])).toContainEqual({
+      severity: 'regression',
+      variant: row.variant,
+      read: 'layout.pageParagraphs',
+      counter: 'ownership.lineReads',
+      limit: 0,
+      max: 1,
+      steps: [row.step],
+      occurrences: 1,
+    });
+    expect(() => readWarnings([{ ...row, ownership: { ...ownership, fragments: 0 } }])).toThrow(
+      'no paragraph owners checked'
+    );
+  }
 });
 
 test('a repeated page cannot hide behind an untouched page or a fast clock', () => {
@@ -142,20 +165,17 @@ test('plans and index builds have independent limits at each step', () => {
   for (const row of rows) {
     const restored = row.step === 'undo' || row.step === 'redo';
     const plans = restored && row.variant === 'spike' ? 0 : 1;
-    const builds = restored && row.variant === 'current' ? row.toc.removed : 0;
     const toc = {
       ...row.toc,
       plans: plans + 1,
-      indexBuilds: builds + 1,
-      indexVisits: Math.max(builds, row.toc.indexVisits) + 1,
+      indexBuilds: 1,
+      indexVisits: 1,
     };
     const failures = readWarnings([{ ...row, toc }]).filter((w) => w.severity === 'regression');
     expect(failures).toMatchObject([
       { read: 'editor.toc', counter: 'toc.plans', limit: plans },
-      { read: 'store.node', counter: 'toc.indexBuilds', limit: builds },
-      ...(restored && row.variant === 'current'
-        ? []
-        : [{ read: 'store.node', counter: 'toc.indexVisits', limit: 0 }]),
+      { read: 'store.node', counter: 'toc.indexBuilds', limit: 0 },
+      { read: 'store.node', counter: 'toc.indexVisits', limit: 0 },
     ]);
   }
 });
@@ -325,4 +345,40 @@ test('a resumed walk matches fragment boundaries, including split paragraphs and
       expect(read(list, at)).toEqual(pastLeadingBreaks(list, at));
     }
   }
+});
+
+test('covered TOC node answers expire after four other source parts', () => {
+  const sources = Array.from({ length: 5 }, () => {
+    const part = fixture(6, 32);
+    const order = documentOrder(layoutOf(part));
+    return () => fullCoverageIds(part, order);
+  });
+  const first = sources[0]!;
+  const expected = first();
+  expect(expected).toHaveLength(6);
+  const counter = nodeIndexTestRecorder();
+  for (const read of sources.slice(1, 4)) expect(read()).toEqual(expected);
+  let visits = counter.completeVisits;
+  expect(first()).toEqual(expected);
+  expect(counter.completeVisits).toBe(visits);
+  // Refresh all the other parts, including the fifth. They have the same
+  // ids, but different immutable trees. An evicted answer is a normal miss.
+  for (const read of sources.slice(1)) expect(read()).toEqual(expected);
+  visits = counter.completeVisits;
+  expect(first()).toEqual(expected);
+  expect(counter.completeVisits).toBeGreaterThan(visits);
+});
+
+test('exceeding the node limit still resolves every covered TOC in document order', () => {
+  // Each control needs its own lookup and four post-removal paragraph reads.
+  const part = fixture(110, 2);
+  const order = documentOrder(layoutOf(part));
+  const body = part.root.children.find((child) => child.kind === 'body');
+  if (body?.kind !== 'body') throw new Error('Missing fixture body');
+  const expected = body.children.slice(3, 113).map((child) => child.id);
+  expect(fullCoverageIds(part, order)).toEqual(expected);
+  const counter = nodeIndexTestRecorder();
+  const visits = counter.completeVisits;
+  expect(fullCoverageIds(part, order)).toEqual(expected);
+  expect(counter.completeVisits).toBeGreaterThan(visits);
 });

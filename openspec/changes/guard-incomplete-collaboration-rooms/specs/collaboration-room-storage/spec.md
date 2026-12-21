@@ -1,0 +1,68 @@
+## ADDED Requirements
+
+### Requirement: Preserve received updates in the original generation
+
+The server SHALL retain both pending insertions and pending deletions when it saves a readable room. The server SHALL preserve the previous export until it can export the complete room.
+
+#### Scenario: An update applies only in part
+
+- **GIVEN** Alice types X in `[A][D]` and joins the paragraphs
+- **WHEN** a server receives the join before X and reloads the room
+- **THEN** it retains the pending update without changing generation
+- **AND** after X arrives, a fresh reader and the saved DOCX both show `[AXD]`
+
+#### Scenario: An undo triggers no store
+
+- **WHEN** a deletion arrives before the inserted character and the last participant leaves
+- **THEN** the server saves the pending deletion even if no change event triggered a store
+- **AND** after reload and delivery of the insertion, the deleted character remains absent
+
+#### Scenario: Another participant edits during the wait
+
+- **WHEN** a participant types in an unrelated paragraph during an export interval
+- **THEN** each successful store retains that edit and the pending update
+- **AND** repeated typing checks reuse unaffected records
+- **AND** the first successful store after recovery writes a complete export even inside the interval
+
+#### Scenario: The waiting state cannot open
+
+- **WHEN** the server cannot validate the applied content during the wait or at the first store after recovery
+- **THEN** it preserves storage and reports the failure
+- **AND** it blocks unload until it can save a readable room or another owner supersedes it
+
+#### Scenario: An edit changes a stored relationship while another update waits
+
+- **WHEN** a peer changes text under a relationship and the stored bytes would fail a fresh read
+- **THEN** the server keeps the last readable snapshot even if a cached projection still looks valid
+
+#### Scenario: An edit follows a split into a different part
+
+- **GIVEN** a raw peer moves the split tail under a package relationship while an unrelated update waits
+- **WHEN** text typed in the original paragraph follows the split and prevents a fresh export
+- **THEN** the server preserves the previous state and a restarted server can still open that state
+- **AND** the server can store a complete export after correction and delivery of the missing update
+
+### Requirement: Check completeness before replacing a stored room
+
+An export digest SHALL identify the input bytes. A matching digest SHALL NOT be sufficient evidence of a complete room.
+
+#### Scenario: A stored export came from an incomplete snapshot
+
+- **WHEN** a stored room contains a pending insertion or deletion and its export digest matches
+- **THEN** direct and on-load compaction leave the generation unchanged
+- **AND** backfill skips the room
+- **AND** migration refuses the incomplete source without a replacement or backup write
+
+#### Scenario: An offline export would replace the last complete copy
+
+- **WHEN** the earlier build opens a file-backed room that still waits for an update
+- **THEN** the example exporter reports the affected room and exits with a failure
+- **AND** it preserves the room, the previous DOCX, and its digest
+- **AND** check mode never writes files, even when the room is complete
+
+#### Scenario: All missing updates arrive
+
+- **WHEN** the source receives all missing updates and passes validation
+- **THEN** backfill can supply its missing export
+- **AND** a room that meets the size threshold can compact
+- **AND** a complete room of a supported earlier format can migrate after its normal checks

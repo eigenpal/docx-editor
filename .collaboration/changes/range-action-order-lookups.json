@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Range actions searched the displayed paragraph order again for the selection endpoints.",
+  "after": "Range actions reuse the positions in the same paragraph order.",
+  "reason": "Only local position lookups change. The operations and collaboration format stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/range-action-order-reads.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-cut-paste-peer-typing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-text-drag-move.test.ts"
+  ],
+  "changeset": "range-action-order-lookups",
+  "migration": null
+}

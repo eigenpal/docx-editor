@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Find waits for a pause after each local edit before it checks for added or removed matches.",
+  "after": "Find can update the match list before the pause after a local change to one paragraph.",
+  "reason": "The panel uses existing search results. Remote edits still trigger a complete refresh. Shared edits and storage keep their format.",
+  "tests": [
+    "packages/core/src/editor/__tests__/document-search-early-refresh.test.ts",
+    "packages/core/src/binding/__tests__/document-search-incremental.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-search-active-peers.test.ts"
+  ],
+  "changeset": "find-early-refresh",
+  "migration": null
+}

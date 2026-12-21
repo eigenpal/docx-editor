@@ -18,7 +18,7 @@ import {
   type ReviewRevisionItem,
 } from '../store/store/review-items.ts';
 import { repositionTextReviews } from '../store/store/review-text-change.ts';
-import { carryBodyRevisionItems } from '../store/store/review-reads.ts';
+import { carryBodyRevisionItems, commentSpanKey } from '../store/store/review-reads.ts';
 import { commentMarkersOfParagraph } from '../store/store/comment-reads.ts';
 import { paragraphNestsParagraphs } from '../store/store/review-paragraph-order.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
@@ -154,6 +154,8 @@ export function patchLocalReviewItems(
   // Comments anchored in the paragraph keep their cards, at the offsets its markers now hold.
   const comments = part ? remappedComments(cached, part, dirtyParagraphId) : new Map();
   if (!comments) return null;
+  if (comments.size && !canKeepCommentLinks(cached, comments, dirtyParagraphId, paragraphOrder))
+    return null;
   // A paragraph outside the story's own order (one in `w:txbxContent`) has no place to splice into.
   // The cached queue still holds only when the paragraph had no card and still has none: a
   // card it held, or a comment whose ends moved, needs the whole derivation instead.
@@ -166,7 +168,6 @@ export function patchLocalReviewItems(
   }
 
   const patched: ReviewItem[] = [];
-  let insertAt: number | null = null;
   const patch = absorbedIntoGroups(cached, paragraphOrder, dirtyParagraphId, localRevisions);
   if (!patch) return null;
   const { groups, absorbed } = patch;
@@ -174,39 +175,35 @@ export function patchLocalReviewItems(
     absorbed.size > 0 ? localRevisions.filter((item) => !absorbed.has(item)) : localRevisions
   );
 
+  let inserted = local.length === 0;
+  const insertLocal = () => {
+    // A long paragraph can have more changes than a call can take as arguments.
+    for (const revision of local) patched.push(revision);
+    inserted = true;
+  };
+
   for (const cachedItem of cached) {
     const item =
       (cachedItem.kind === 'revision' && groups.get(cachedItem)) ||
       (cachedItem.kind === 'comment' && comments.get(cachedItem)) ||
       cachedItem;
     if (item.kind === 'revision' && isRevisionWhollyInParagraph(item, dirtyParagraphId)) {
-      if (insertAt === null) insertAt = patched.length;
+      if (!inserted) insertLocal();
       continue;
     }
-    if (insertAt === null) {
+    if (!inserted) {
       const rank = itemStartParagraphRank(item, paragraphOrder);
-      if (rank !== null && rank > dirtyRank) insertAt = patched.length;
+      if (rank !== null && rank > dirtyRank) insertLocal();
     }
     patched.push(item);
   }
-
-  if (insertAt === null) insertAt = patched.length;
-  if (local.length > 0) {
-    const orderedLocalRevisions =
-      local.length < 2
-        ? [...local]
-        : [...local].sort(
-            (a, b) =>
-              reviewItemPositionRank(a, paragraphOrder) - reviewItemPositionRank(b, paragraphOrder)
-          );
-    patched.splice(insertAt, 0, ...orderedLocalRevisions);
-  }
-  // A group that starts in the dirty paragraph sits where the derivation puts it among that
-  // paragraph's own items: by position, as the full derivation orders them.
-  if (groups.size > 0 || comments.size > 0) {
+  if (!inserted) insertLocal();
+  // The paragraph's own items sit where the derivation puts them: by position, comments and
+  // revisions together. A fresh local revision, a group, or a comment whose ends moved can each
+  // land between items that kept their place.
+  if (local.length > 0 || groups.size > 0 || comments.size > 0) {
     const slots: number[] = [];
     patched.forEach((item, index) => {
-      // Comments too: the derivation orders comments and revisions together by position.
       const start = item.kind === 'revision' ? item.ranges[0]?.start : item.range?.start;
       if (start?.paragraphId === dirtyParagraphId) slots.push(index);
     });
@@ -214,21 +211,66 @@ export function patchLocalReviewItems(
       .map((index) => patched[index]!)
       .sort(
         (a, b) =>
-          reviewItemPositionRank(a, paragraphOrder) - reviewItemPositionRank(b, paragraphOrder)
+          reviewItemPositionRank(a, paragraphOrder) - reviewItemPositionRank(b, paragraphOrder) ||
+          // At one position the derivation lists revisions first: it sorts revisions, then
+          // comments, with a stable sort (`collectReviewItems`).
+          kindRank(a) - kindRank(b)
       );
     slots.forEach((index, at) => (patched[index] = ordered[at]!));
   }
-  // RE-LINKED, because the local revisions were derived from one paragraph and carry no
-  // replies. Splicing them in as-is dropped the link between a tracked change and the comment
-  // answering it, so a keystroke in that paragraph tore the reply out into a card of its own —
-  // and the next full re-derive put it back. The pass is over the patched list and costs
-  // nothing when no comment answers a change.
+  // Rebuild links that the paragraph alone cannot supply. Several threads can answer
+  // one tracked change, in comments.xml order. A sort by page position loses that order.
   const linked = linkRevisionReplies(patched);
+  if (!keepRevisionReplyOrder(cached, patched, linked)) return null;
   // The same cards in the same order are the same queue: every cache keyed on the queue (rail
   // order, placements, highlights) then holds across a keystroke that changed no card.
   return linked.length === cached.length && linked.every((item, index) => item === cached[index])
     ? cached
     : linked;
+}
+
+/**
+ * A group can claim comments at different positions. If its membership did not change,
+ * reuse the authored order from the last read. A new combination needs a fresh read once.
+ * The check on comment spans has already ruled out changes to the threads themselves.
+ */
+function keepRevisionReplyOrder(
+  cached: readonly ReviewItem[],
+  patched: readonly ReviewItem[],
+  linked: ReviewItem[]
+): boolean {
+  let ownerByReply: Map<string, ReviewRevisionItem> | undefined;
+  for (let at = 0; at < linked.length; at++) {
+    const item = linked[at]!;
+    if (item.kind !== 'revision' || item.ranges.length < 2 || item.replyIds.length < 2) continue;
+    // Backspace can extend a tracked deletion (w:del, CT_RunTrackChange, §17.13.5.14).
+    // The added range changes the group ID. Its replies still identify the old group.
+    if (!ownerByReply) {
+      ownerByReply = new Map();
+      for (const old of cached) {
+        if (old.kind !== 'revision' || old.replyIds.length < 2) continue;
+        for (const id of old.replyIds) {
+          if (ownerByReply.has(id)) return false;
+          ownerByReply.set(id, old);
+        }
+      }
+    }
+    const before = ownerByReply.get(item.replyIds[0]!);
+    if (!before || before.replyIds.length !== item.replyIds.length) return false;
+    for (const id of item.replyIds) {
+      if (ownerByReply.get(id) !== before) return false;
+      ownerByReply.delete(id);
+    }
+    if (before === item) continue;
+    linked[at] =
+      patched[at] === before
+        ? before
+        : registerRevisionSiteNodeIds(
+            { ...item, replyIds: before.replyIds },
+            revisionSiteNodeIdsOf(item)
+          );
+  }
+  return true;
 }
 
 /**
@@ -242,23 +284,21 @@ function remappedComments(
   paragraphId: string
 ): Map<ReviewCommentItem, ReviewCommentItem> | null {
   const remapped = new Map<ReviewCommentItem, ReviewCommentItem>();
-  let markers: ReturnType<typeof commentMarkersOfParagraph> | undefined;
+  let ends: ReadonlyMap<string, MarkerEnds> | undefined;
   for (const item of cached) {
     if (item.kind !== 'comment' || !commentTouchesParagraph(item, paragraphId)) continue;
     const range = item.range;
     if (!range || item.orphaned) return null;
-    if (!markers) {
+    if (!ends) {
       const paragraph = findNode(part, paragraphId);
       if (!paragraph || paragraph.kind !== 'paragraph') return null;
-      markers = commentMarkersOfParagraph(paragraph);
+      ends = markerEndsByComment(commentMarkersOfParagraph(paragraph));
     }
-    const offsetOf = (kind: 'start' | 'end'): number | undefined => {
-      const found = markers!.filter((point) => point.commentId === item.id && point.kind === kind);
-      return found.length === 1 ? found[0]!.offset : undefined;
-    };
-    const start = range.start.paragraphId === paragraphId ? offsetOf('start') : range.start.offset;
-    const end = range.end.paragraphId === paragraphId ? offsetOf('end') : range.end.offset;
-    if (start === undefined || end === undefined) return null;
+    const own = ends.get(item.id);
+    const start = range.start.paragraphId === paragraphId ? own?.start : range.start.offset;
+    const end = range.end.paragraphId === paragraphId ? own?.end : range.end.offset;
+    // A missing marker is undefined. Repeated markers give null.
+    if (start == null || end == null) return null;
     if (start === range.start.offset && end === range.end.offset) continue;
     remapped.set(item, {
       ...item,
@@ -270,6 +310,70 @@ function remappedComments(
     });
   }
   return remapped;
+}
+
+/**
+ * One comment's ends among a paragraph's markers: the offset of its only start or end marker,
+ * null when that marker appears more than once, and absent when the paragraph has none.
+ */
+interface MarkerEnds {
+  start?: number | null;
+  end?: number | null;
+}
+
+/**
+ * The paragraph's markers (`w:commentRangeStart`, ECMA-376 Part 1 §17.13.4.4, and
+ * `w:commentRangeEnd`, §17.13.4.3, both `CT_MarkupRange`) indexed by `@w:id`, in one pass.
+ * Each comment looks up its own ends without a second scan.
+ */
+function markerEndsByComment(
+  markers: ReturnType<typeof commentMarkersOfParagraph>
+): ReadonlyMap<string, MarkerEnds> {
+  const ends = new Map<string, MarkerEnds>();
+  for (const point of markers) {
+    let own = ends.get(point.commentId);
+    if (!own) ends.set(point.commentId, (own = {}));
+    // A repeated marker leaves the end unknown, and the caller derives the whole queue.
+    own[point.kind] = own[point.kind] === undefined ? point.offset : null;
+  }
+  return ends;
+}
+
+const kindRank = (item: ReviewItem): number => (item.kind === 'revision' ? 0 : 1);
+
+/**
+ * The queue can keep inferred replies only if the same comments share each nonempty span.
+ * Identify each group by its first member in the old queue, even when only the end moved
+ * and the start lies in another paragraph. A newly tied start also needs comments.xml order.
+ */
+function canKeepCommentLinks(
+  cached: readonly ReviewItem[],
+  remapped: ReadonlyMap<ReviewCommentItem, ReviewCommentItem>,
+  paragraphId: string,
+  order: ReadonlyMap<string, number>
+): boolean {
+  const starts = new Map<number, number>();
+  const oldGroups = new Map<string, ReviewCommentItem>();
+  const newGroups = new Map<string, ReviewCommentItem>();
+  for (const original of cached) {
+    if (original.kind !== 'comment' || !commentTouchesParagraph(original, paragraphId)) continue;
+    const updated = remapped.get(original) ?? original;
+    if (original.range!.start.paragraphId === paragraphId) {
+      const now = reviewItemPositionRank(updated, order);
+      const then = reviewItemPositionRank(original, order);
+      const previous = starts.get(now);
+      if (previous !== undefined && previous !== then) return false;
+      starts.set(now, then);
+    }
+    const before = commentSpanKey(original.range!);
+    const after = commentSpanKey(updated.range!);
+    const oldGroup = before === null ? undefined : oldGroups.get(before);
+    const newGroup = after === null ? undefined : newGroups.get(after);
+    if (oldGroup !== newGroup) return false;
+    if (!oldGroup && before !== null) oldGroups.set(before, original);
+    if (!newGroup && after !== null) newGroups.set(after, original);
+  }
+  return true;
 }
 
 function isRevisionWhollyInParagraph(item: ReviewRevisionItem, paragraphId: string): boolean {

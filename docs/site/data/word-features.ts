@@ -1027,7 +1027,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'The EigenPal Pro License supports comments, replies, and resolutions in body text, headers, footers, and supported text boxes. Edit your own supported body comments and replies as plain text through the interface or API. Cards follow text, can switch sides for the caret, and respect bottom scroll padding for focused drafts and replies.',
+      'The EigenPal Pro License supports comments, replies, and resolutions in body text, headers, footers, and supported text boxes. Edit your own supported body comments and replies as plain text through the interface or API. Cards appear beside their text as pages load and can switch sides to keep the caret visible.',
     docsLink: '/docs/2.x/pro/comments',
   },
   {
@@ -1337,7 +1337,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs synchronizes supported edits, cursors, and selections with separate undo history. Hocuspocus pauses editing during planned upgrades, and a shared session disables the default file picker. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
+      'Shared sessions use Yjs for supported edits, cursors, selections, and separate undo history, and disable the default file picker. Hocuspocus refuses upgrades of incomplete rooms and pauses editing during planned upgrades. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
   },
   {
     id: 'collab.find-replace',
