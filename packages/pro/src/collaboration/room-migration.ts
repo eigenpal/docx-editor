@@ -26,6 +26,7 @@ import { readCollaborationDocumentKeepingRevisionIds } from './document-read.ts'
 import { validateDocumentId } from './document-awareness.ts';
 import { COLLABORATION_FORMAT_VERSION, readCollaborationFormatVersion } from './document-format.ts';
 import { PACKAGE_META_KEY } from './document/schema.ts';
+import { awaitingUpdates } from './document/yjs-items.ts';
 import { CollaborationSchemaError } from './errors.ts';
 import { seedGeneration } from './room-generation.ts';
 
@@ -203,8 +204,11 @@ export interface MigrateCollaborationRoomOptions {
  *
  * Throws `CollaborationSchemaError` when the inputs cannot be used: `invalid-baseline` for
  * bytes that are not room state or not a `.docx`, `not-initialized` for state that holds no
- * room, `invalid-document-id` for an unusable document ID, and a limit code such as
- * `too-many-nodes` for an export larger than a room's limits.
+ * room, `invalid-document-id` for an unusable document ID, `remote-apply-failed` for state
+ * that waits for updates it does not hold, and a limit code such as `too-many-nodes` for an
+ * export larger than a room's limits. Yjs keeps an update whose predecessors are missing in
+ * the state, unapplied. An export of that state holds only part of the document, so migrate
+ * the room only after the missing updates arrive.
  *
  * @public
  */
@@ -214,10 +218,20 @@ export async function migrateCollaborationRoom(
   const earlier = withRoom(options.state, (room) => ({
     format: formatOf(room),
     documentId: documentIdOf(room),
+    awaiting: awaitingUpdates(room),
   }));
   const need = needOf(earlier.format);
   if (need === 'current') return { ok: false, reason: 'current' };
   if (need === 'later-format') return { ok: false, reason: 'later-format' };
+  // Yjs holds back an update until the updates it depends on arrive. The export of such a
+  // state holds only part of the document, even when its digest matches the state.
+  if (earlier.awaiting) {
+    throw new CollaborationSchemaError(
+      'remote-apply-failed',
+      'The room is missing earlier updates. Reconnect with the previous client and server builds. ' +
+        'Export the complete room again before retrying migration.'
+    );
+  }
   const given = options.documentId ?? earlier.documentId;
   if (typeof given !== 'string') {
     throw new CollaborationSchemaError(
