@@ -72,6 +72,13 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **AND** it preserves the first exact index match and the automatic color for unmatched categories
 - **AND** it releases the point lookup after the read
 
+#### Scenario: An edit follows a page that restarts footnote numbering
+
+- **WHEN** the display text of a projected footnote mark differs from the number used to reserve space
+- **AND** the mark has the same target, range, and geometry
+- **THEN** the first edit on a later page does not repeat the reserve search from that mark
+- **AND** the displayed marks and layout match a fresh layout
+
 ### Requirement: Incremental leading-break navigation
 
 Within budget, point reads SHALL stop once the destination is certain. Full reads SHALL preserve the complete text-start map and page assignments.

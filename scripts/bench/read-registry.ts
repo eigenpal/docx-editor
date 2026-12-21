@@ -101,6 +101,15 @@ export const reads = {
     work: 'Page traversals and lines returned',
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
+  'layout.noteMarkProjection': {
+    question:
+      'Does the page still have the same body after it displays the final footnote numbers?',
+    owner: 'layout/note-reserve-search.ts#recordNoteMarkProjection',
+    inputs: 'The immutable body fragments before and after the display text changes',
+    lifetime: 'Weak keys for the fragment arrays. The shared identity retains no layout.',
+    work: 'Compare the page frames and identities before inspecting individual lines',
+    test: 'layout/__tests__/footnote-warm-equals-fresh.test.ts',
+  },
   'layout.placement': {
     question: 'Which paragraphs have a line in any story, including text boxes?',
     owner: 'layout/paragraph-range-rects.ts#placedParagraphIds',
