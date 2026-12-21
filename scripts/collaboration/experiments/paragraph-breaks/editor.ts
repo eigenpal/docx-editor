@@ -132,7 +132,7 @@ const saved = async (
   compare('text', reference, paragraphs, label, collectKind(pkg, 'paragraph').map(nodeText));
   if (bold !== undefined) compare('bold text', reference, bold, label, boldText(pkg));
   const fingerprint = canonicalOoxmlFingerprint(pkg.parts.get(pkg.mainDocumentPart)!);
-  return { fingerprint, pkg };
+  return { fingerprint, pkg, editor };
 };
 
 type Mounted = ReturnType<typeof mount>;
@@ -177,7 +177,15 @@ export async function compareReaders(
       reopened.fingerprint === fingerprint,
       'DOCX differs between ' + reference + ' and ' + label
     );
-    observe?.({ checkpoint, reader, editor, room, view: 'DOCX', reopened: reopened.pkg });
+    // Identify the editor that actually saved the bytes, including on a repeated view.
+    observe?.({
+      checkpoint,
+      reader,
+      editor: reopened.editor,
+      room,
+      view: 'DOCX',
+      reopened: reopened.pkg,
+    });
   }
   return { paragraphs, bold };
 }

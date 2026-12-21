@@ -20,6 +20,7 @@ import {
 } from './baseline.ts';
 import { expectedResult, partial, populated, type Edit, type Scenario } from './cases.ts';
 import { compareReaders, editorReplay, mount } from './editor.ts';
+import { histories, replayHistory } from './history.ts';
 import { checkReadings, type Reading } from './readings.ts';
 
 const trials = [...editorTrials()];
@@ -251,7 +252,81 @@ for (const key of ['editor', 'room'] as const) {
   });
 }
 
-test('a second Alice export cannot fill the slot for Bob at the same read count', async () => {
+test('each live editor saves its own DOCX exactly once per checkpoint', async () => {
+  const watched = new WeakSet<object>();
+  const calls: object[] = [];
+  const checked: string[] = [];
+  const result = await alter('observed deletion', (read) => {
+    const editor = read.editor as DocxEditorInstance;
+    if (read.view === 'live' && !watched.has(editor)) {
+      watched.add(editor);
+      const save = editor.save.bind(editor);
+      editor.save = (...args) => {
+        calls.push(editor);
+        return save(...args);
+      };
+    } else if (read.view === 'DOCX') {
+      expect(calls).toHaveLength(1);
+      expect(calls.pop()).toBe(editor);
+      checked.push(read.checkpoint + '/' + read.reader);
+    }
+    return [read];
+  });
+  expect(result.status).toBe('matched');
+  expect(checked).toEqual(
+    ['joined', 'undone', 'redone'].flatMap((step) =>
+      ['Alice', 'Bob', 'fresh'].map((reader) => step + '/' + reader)
+    )
+  );
+});
+
+// Exercise the real stop rules independently of which history the editor reaches.
+// A difference in direct w:b (CT_OnOff, ECMA-376 Part 1 §17.3.2.1) leaves text intact.
+for (const scenario of histories()) {
+  if (scenario.alice !== 1 || scenario.bob !== 2) continue;
+  if (scenario.kind === 'scope' && scenario.observation.edit !== 'format') continue;
+  test('a formatting difference at join undo follows the plan for ' + scenario.name, async () => {
+    const trial = trials.find((entry) => entry.id === 'history/' + scenario.name)!;
+    const record = records.get(trial.id)!;
+    const plan = checkReadings(trial.schedule, record);
+    const steps: string[] = [];
+    const noop = () => {};
+    const peer = (reader: string) => ({
+      reader,
+      editor: {},
+      room: {},
+      join: noop,
+      type: noop,
+      erase: noop,
+      bold: noop,
+      undo: noop,
+      redo: noop,
+    });
+    const diff = await replayHistory(
+      scenario,
+      peer('Alice'),
+      peer('Bob'),
+      peer('Carol'),
+      noop,
+      async (readers, checkpoint) => {
+        for (const { reader, editor, room } of [...readers, peer('fresh')]) {
+          plan.observe({ checkpoint, reader, editor, room, view: 'live' });
+          plan.observe({ checkpoint, reader, editor, room, view: 'DOCX', reopened: {} });
+        }
+        const [, paragraphs, bold = ''] = record.history!.find(([step]) => step === checkpoint)!;
+        return { paragraphs, bold: checkpoint === 'join undo' ? (bold ? '' : 'X') : bold };
+      },
+      'client',
+      { expectation: (step) => steps.push(step) }
+    );
+    expect(diff?.checkpoint).toBe('join undo');
+    expect(steps.at(-1)).toBe(scenario.kind === 'restoration' ? 'join undo' : 'join redo');
+    plan.finish({ ...diff!, kind: 'formatting' }, steps);
+    expect(plan.nextRead()).toBeUndefined();
+  });
+}
+
+test('a second Alice reading cannot fill the slot for Bob at the same read count', async () => {
   let alice: Reading;
   const result = await alter('observed deletion', (read) => {
     if (read.checkpoint !== 'undone' || read.view !== 'DOCX') return [read];

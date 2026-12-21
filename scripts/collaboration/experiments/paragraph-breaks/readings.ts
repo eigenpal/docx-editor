@@ -120,10 +120,12 @@ export function checkReadings(schedule: Schedule, record: Evidence) {
     nextRead: () => (count < end ? reads[count] : undefined),
     finish(failure: Failure | null, expectations: string[]) {
       // A failed one-way delivery stops a position-dependent edit. History
-      // stops at the first difference except when only the undo mark differs.
+      // can continue after an undo mark differs only if it has a redo step.
       if (failure && (record.history || failure.checkpoint === 'received')) {
         const last =
-          failure.checkpoint === 'join undo' && isDeepStrictEqual(failure.expected, failure.actual)
+          failure.checkpoint === 'join undo' &&
+          endpoints.has('join redo') &&
+          isDeepStrictEqual(failure.expected, failure.actual)
             ? 'join redo'
             : failure.checkpoint;
         const stop = endpoints.get(last);
