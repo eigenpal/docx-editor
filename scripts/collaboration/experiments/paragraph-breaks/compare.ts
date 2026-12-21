@@ -2,7 +2,7 @@
 // a cold participant, and reopened DOCX paragraphs. This is a comparison, not a gate.
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
-import { firstDifference, verifyBaseline } from './baseline.ts';
+import { firstDifference, replayTrial, verifyBaseline } from './baseline.ts';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { editorReplay, checkEditorHistory } from './editor.ts';
 import { histories } from './history.ts';
@@ -21,21 +21,38 @@ function report(...parts: unknown[]) {
   process.stdout.write(parts.join(' ') + '\n');
 }
 
-const { values } = parseArgs({
-  args: process.argv.slice(2),
-  options: {
-    list: { type: 'boolean' },
-    history: { type: 'boolean' },
-    partial: { type: 'boolean' },
-    populated: { type: 'boolean' },
-    case: { type: 'string' },
-    json: { type: 'boolean' },
-    baseline: { type: 'boolean' },
-    'prune-resolved': { type: 'boolean' },
-    'verify-editor': { type: 'boolean' },
-  },
-});
+function options() {
+  try {
+    return parseArgs({
+      args: process.argv.slice(2),
+      options: {
+        list: { type: 'boolean' },
+        history: { type: 'boolean' },
+        partial: { type: 'boolean' },
+        populated: { type: 'boolean' },
+        case: { type: 'string' },
+        replay: { type: 'string', multiple: true },
+        json: { type: 'boolean' },
+        baseline: { type: 'boolean' },
+        'prune-resolved': { type: 'boolean' },
+        'verify-editor': { type: 'boolean' },
+      },
+    }).values;
+  } catch (error) {
+    process.stderr.write((error instanceof Error ? error.message : String(error)) + '\n');
+    process.exit(1);
+  }
+}
+const values = options();
 const match = (s: { name: string }) => values.case === undefined || s.name === values.case;
+if (
+  values.replay !== undefined &&
+  (values.replay.length !== 1 ||
+    Object.keys(values).some((key) => !['replay', 'json'].includes(key)))
+) {
+  process.stderr.write('--replay accepts one exact ID and optional --json.\n');
+  process.exit(1);
+}
 assert(
   !values.baseline ||
     Object.keys(values).every((k) => ['baseline', 'json', 'prune-resolved'].includes(k)),
@@ -60,7 +77,16 @@ if (values.list) {
   const ownDom = !GlobalRegistrator.isRegistered;
   if (ownDom) GlobalRegistrator.register();
   try {
-    if (values.baseline) {
+    if (values.replay !== undefined) {
+      const result = await replayTrial(values.replay[0]!);
+      if (!result) {
+        process.stderr.write('Unknown replay ID. Use --baseline --json for exact IDs.\n');
+        process.exitCode = 1;
+      } else {
+        if (result.status !== 'matched') process.exitCode = 1;
+        report(JSON.stringify(result, null, values.json ? undefined : 2));
+      }
+    } else if (values.baseline) {
       const result = await verifyBaseline(values['prune-resolved']);
       if (result.problems.length) process.exitCode = 1;
       if (values.json) report(JSON.stringify(result));

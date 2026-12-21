@@ -16,7 +16,30 @@ The [action check](./action-work.test.ts) moves a selection, reads each toolbar 
 - An advisory shows existing work above the target. Lower the limit in the same change that removes the work.
 - To cover another consumer, add an `action` case under `read limits`. Verify its result. Unspecified counters have a zero limit. Test the consumer off, on, and off again. Vary unrelated content while holding the requested output fixed.
 
-See the [design](../../openspec/changes/editor-action-work-budgets/design.md) for the selection example and planned coverage checks.
+See the [design](../../openspec/changes/editor-action-work-budgets/design.md) for the selection example and coverage checks.
+
+### Check duplicate reads and scans
+
+Run `bun run check:reads`. The [action recorder](./action-attribution.ts) groups requests by owner, input identity, and mode. Two requests can share one result. Multiple builds for the same live inputs produce one warning per group. The report shows the callers and the work. The larger fixture supplies the advisory examples. Both sizes enforce the limits.
+
+The [Find cases](./action-work.test.ts) count story walks separately from visits to the cached paragraph list. Frame discovery and matching each visit the list. A warm query must skip both visits. The tests vary paragraph count and run count independently. They check addresses after insertion, Undo, and Redo. The [engine plan](../../openspec/changes/incremental-document-reads/roadmap.md) lists the Find and bookmark work that these checks measure.
+
+When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
+
+### Check action coverage
+
+Run `bun run bench:actions --consumers` to check changed queries and selection subscriptions with the read tests. The commit hook compares your files with `HEAD`. Other runs use the merge base with `origin/main`. Use `--base <ref>` to change the comparison.
+
+Run `bun run bench:actions --coverage --list` to see uncovered routes. This runs the read and formatting tests. CI adds `--browser` to verify dragging and typing in order. Coverage checks the result and work limits. The standalone benchmarks also check timing. Each run starts with empty evidence. Skipped browser cases remain unverified.
+
+The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It dispatches generated keys in editable and read-only body contexts. Table, form, and platform-specific contexts need separate cases. A toolbar state check cannot verify a toolbar click.
+
+1. Add your scenario to [action-cases.json](./action-cases.json). Specify the runner, generated fixture, expected result, limits, and exact routes.
+2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
+3. For an adapter caller, call `observeCaller` from the test spy and list the source path and query in `callers`.
+4. Update [action-handlers.json](./action-handlers.json) for input changes. For unchanged routes, add the reported file key and reason to `reviews`.
+
+New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
 
 ### Inspect an individual read
 
