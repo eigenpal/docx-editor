@@ -180,14 +180,16 @@ const OpenPageNumbersDialog = defineComponent({
                 />
                 {t('dialogs.pageNumbers.continue')}
               </label>
-              <label class="docx-dialog__checkbox-row">
-                <input
-                  type="radio"
-                  name={`${id}-numbering`}
-                  checked={current.numbering === 'start'}
-                  onChange={() => setValue('numbering', 'start')}
-                />
-                {t('dialogs.pageNumbers.startAt')}
+              <div class="docx-dialog__checkbox-row docx-dialog__checkbox-row--field">
+                <label class="docx-dialog__checkbox-choice">
+                  <input
+                    type="radio"
+                    name={`${id}-numbering`}
+                    checked={current.numbering === 'start'}
+                    onChange={() => setValue('numbering', 'start')}
+                  />
+                  {t('dialogs.pageNumbers.startAt')}
+                </label>
                 <input
                   type="number"
                   inputmode="numeric"
@@ -204,7 +206,7 @@ const OpenPageNumbersDialog = defineComponent({
                     setValue('start', (event.target as HTMLInputElement).value)
                   }
                 />
-              </label>
+              </div>
             </fieldset>
             <div data-docx-part="field" data-docx-field="scope" class="docx-dialog__row">
               <label class="docx-dialog__label" for={`${id}-scope`}>

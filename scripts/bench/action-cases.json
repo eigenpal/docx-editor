@@ -10,7 +10,7 @@
     },
     "dialog": {
       "runner": "reads",
-      "fixture": "React and Vue bookmark dialogs",
+      "fixture": "Bookmark dialogs in both adapters",
       "expected": "Show Zeta after Ctrl+Shift+F5.",
       "limits": "Allow zero list requests when closed and one on the next move when open.",
       "routes": ["key:edit:Ctrl+Shift+F5:onRequestBookmark"],

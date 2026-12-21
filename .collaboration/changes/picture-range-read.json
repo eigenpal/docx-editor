@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Checking whether a picture can replace a selection previews each deletion and join.",
+  "after": "Local checks can preview the two ends of a range of plain paragraphs.",
+  "reason": "Collaboration continues to check the complete plan. The actual command uses the same operations and history.",
+  "tests": [
+    "packages/core/src/store/__tests__/picture-range-scope.test.ts",
+    "packages/core/src/editor/__tests__/insert-image-range-selection.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-image-range-replace-editors.test.ts"
+  ],
+  "changeset": "picture-range-read",
+  "migration": null
+}

@@ -161,7 +161,7 @@ function TextFormFieldForm({
               {row(
                 'type',
                 <select
-                  className="docx-dialog__input"
+                  className="docx-dialog__select"
                   value={values.type}
                   onChange={(e) => state.setValue('type', e.target.value)}
                 >
@@ -192,7 +192,7 @@ function TextFormFieldForm({
               {row(
                 'format',
                 <select
-                  className="docx-dialog__input"
+                  className="docx-dialog__select"
                   value={values.format}
                   onChange={(e) => state.setValue('format', e.target.value)}
                 >

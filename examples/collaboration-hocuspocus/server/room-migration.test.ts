@@ -9,6 +9,11 @@ import {
   migrateCollaborationRoom,
 } from '@docx-editor.dev/pro/collaboration';
 import { zipDocument } from '../../../packages/pro/src/collaboration/__tests__/document-peer-support.ts';
+import {
+  collectKind,
+  loadPackage,
+  nodeText,
+} from '../../../packages/pro/src/collaboration/__tests__/document-support.ts';
 import { stateDigest } from './room-files.ts';
 import {
   allRoomsServable,
@@ -78,6 +83,83 @@ async function storedRooms(): Promise<Record<string, Uint8Array>> {
 const bytesOf = async (file: string): Promise<Uint8Array> =>
   new Uint8Array(await readFile(path.join(directory, file)));
 const stateOf = (room: string): Promise<Uint8Array> => bytesOf(`${room}.ydoc`);
+
+// A dependency can arrive after an insertion or a deletion. The other room
+// records already form a readable document, so opening the DOCX cannot tell.
+function missingUpdate(state: Uint8Array, kind: 'insertion' | 'deletion') {
+  const replica = new Y.Doc();
+  const writer = new Y.Doc();
+  try {
+    Y.applyUpdate(replica, state);
+    const text = writer.getText('delayed');
+    text.insert(0, 'X');
+    const first = Y.encodeStateAsUpdate(writer);
+    const before = Y.encodeStateVector(writer);
+    if (kind === 'insertion') text.insert(1, 'Y');
+    else text.delete(0, 1);
+    Y.applyUpdate(replica, Y.encodeStateAsUpdate(writer, before));
+    expect(replica.store.pendingStructs !== null).toBe(kind === 'insertion');
+    expect(replica.store.pendingDs !== null).toBe(kind === 'deletion');
+    const waiting = Y.encodeStateAsUpdate(replica);
+    Y.applyUpdate(replica, first);
+    expect(replica.getText('delayed').toString()).toBe(kind === 'insertion' ? 'XY' : '');
+    return { waiting, recovered: Y.encodeStateAsUpdate(replica) };
+  } finally {
+    writer.destroy();
+    replica.destroy();
+  }
+}
+
+function runExport(...options: string[]) {
+  const result = Bun.spawnSync([
+    process.execPath,
+    path.join(import.meta.dir, 'export-rooms.ts'),
+    '--data-dir',
+    directory,
+    ...options,
+  ]);
+  return { status: result.exitCode, error: result.stderr.toString() };
+}
+
+for (const kind of ['insertion', 'deletion'] as const) {
+  test(`an export keeps the last copy while an update waits (${kind})`, async () => {
+    directory = await mkdtemp(path.join(tmpdir(), 'room-export-'));
+    const complete = await migrateCollaborationRoom({ state: roomOfSchema(-1), exported: EXPORT });
+    if (!complete.ok) throw new Error('could not seed the current room');
+    const room = ROOMS.current;
+    const { waiting, recovered } = missingUpdate(complete.state, kind);
+    const file = path.join(directory, room + '.ydoc');
+    const docx = exportFileOf(directory, room);
+    const digest = exportDigestFileOf(directory, room);
+    // ECMA-376 Part 1 w:p (CT_P, §17.3.1.22) and w:sectPr (CT_SectPr, §17.6.17).
+    const previous = zipDocument('<w:p/><w:sectPr/>').slice();
+    await writeFile(file, waiting);
+    await writeFile(docx, previous);
+    await writeFile(digest, 'previous');
+    for (const options of [[], ['--check']]) {
+      const { status, error } = runExport(...options);
+      expect(status).toBe(1);
+      expect(error).toContain(room + ':');
+      expect(error).toContain('missing updates');
+      expect(await stateOf(room)).toEqual(waiting);
+      expect(new Uint8Array(await readFile(docx))).toEqual(previous);
+      expect(await readFile(digest, 'utf8')).toBe('previous');
+    }
+    await writeFile(file, recovered);
+    expect(runExport('--check')).toEqual({ status: 0, error: '' });
+    expect(await readFile(digest, 'utf8')).toBe('previous');
+    expect(new Uint8Array(await readFile(docx))).toEqual(previous);
+    expect(runExport()).toEqual({ status: 0, error: '' });
+    expect(await readFile(digest, 'utf8')).toBe(stateDigest(recovered));
+    const reopened = loadPackage(new Uint8Array(await readFile(docx)));
+    expect(collectKind(reopened, 'paragraph').map(nodeText)).toEqual([
+      'Before',
+      'Doubled',
+      'After',
+    ]);
+    expect(await stateOf(room)).toEqual(recovered);
+  });
+}
 
 describe('migrating the rooms the server stores', () => {
   test('a dry run reports every room and writes nothing', async () => {

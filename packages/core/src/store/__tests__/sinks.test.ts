@@ -49,6 +49,8 @@ describe('sanitizeHref', () => {
     for (const bad of [
       '\x01javascript:alert(1)',
       '\x00https://x.com',
+      '\x0bhttps://x.com',
+      'https://x.com/\x0c',
       'https://x.com/\x7f',
       'java\x0bscript:alert(1)',
     ]) {

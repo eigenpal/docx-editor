@@ -295,7 +295,7 @@ export function validateArgs(args: string[]) {
       throw new Error('Invalid or repeated action flag: ' + flag);
     seen.add(flag);
     if (flag === '--base' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
-      throw new Error('--base requires a Git revision');
+      throw new Error('--base requires a revision');
   }
   if (!coverage && seen.has('--list') && seen.has('--base'))
     throw new Error('Use --consumers --list for all sites or --consumers --base for changed sites');

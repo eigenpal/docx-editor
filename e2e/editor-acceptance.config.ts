@@ -18,6 +18,7 @@ export default defineConfig(editorSmoke, {
     'host-text-styles.interaction.spec.ts',
     'host-window.interaction.spec.ts',
     'image-drop.interaction.spec.ts',
+    'minimum-font-size.interaction.spec.ts',
     'table-editing.interaction.spec.ts',
     'text-form-field-save.interaction.spec.ts',
     'toc-formatting.interaction.spec.ts',
