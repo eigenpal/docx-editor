@@ -130,6 +130,26 @@ Progressive opening SHALL use the same body prefix for the first font request an
 - **WHEN** a long table starts the document or follows compact text or a break hidden by formatting or styles on the first page
 - **THEN** the first layout includes the table
 
+#### Scenario: A long table fills the first pages
+
+- **WHEN** a long table fills the first pages during progressive opening, and the pass can restore its earlier state
+- **THEN** the editor shows the first completed pages before it places all later rows
+- **AND** the same layout pass then places all rows, so the final pages equal a complete layout
+- **AND** a page count field shows its final value only when that pass ends
+
+#### Scenario: Another layout pass can move table rows
+
+- **WHEN** notes, floating objects, or column balancing can still move a table row
+- **THEN** the editor waits for the pass to finish before it shows the row
+- **AND** the first edit does not need to finish a paused trial layout
+
+#### Scenario: An edit replaces the first layout in a numbered table
+
+- **WHEN** a user types in a visible cell before the first layout finishes
+- **THEN** the editor reuses the list count if the edit preserves the numbering sequence
+- **AND** the layout can pause at the last visible table page when it contains the caret
+- **AND** an edit that moves the caret past that page keeps the extra page for placement
+
 ### Requirement: Read table row sources only when needed
 
 Paint SHALL defer reading the previous table rows until it needs to paint a body table fragment.

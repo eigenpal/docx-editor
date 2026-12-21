@@ -104,6 +104,7 @@ import {
 import {
   PROGRESSIVE_OPEN_FIRST_BLOCKS,
   completeProgressiveOpen,
+  createOpeningFirstPass,
   openingReveals,
   openingInputWait,
   startOpeningSlices,
@@ -1158,8 +1159,9 @@ export function mountPaginatedSurface(
       ),
   };
 
+  const openingFirst = createOpeningFirstPass(layoutSession);
   /** Release a paused opening before another layout uses its session. */
-  let finishOpeningPass = (_intent?: 'replace'): void => undefined;
+  let finishOpeningPass = openingFirst.finish;
   let stopOpening = (): void => undefined;
   // The pages after the screen finish after the commit; see `surface-deferred-layout.ts`.
   const stablePositions = createStablePositions(session);
@@ -1666,11 +1668,8 @@ export function mountPaginatedSurface(
 
   function layoutOnce(): SemanticLayout {
     const began = now();
-    const layout = layoutDocument(
-      session.packageRevision(),
-      undefined,
-      undefined,
-      openingBlockLimit ?? undefined
+    const layout = openingFirst.layout(openingBlockLimit, (limit) =>
+      layoutDocumentSteps(session.packageRevision(), undefined, undefined, limit)
     );
     lastLayoutMs = now() - began;
     return layout;
@@ -6265,7 +6264,11 @@ export function mountPaginatedSurface(
             return collapsedCaretPosition()?.paragraphId;
         },
         bodyBlock: (index) => bodyBlocksOf(layoutSession)?.[index],
-        publish: (layout) => publishLayout(layout as SemanticLayout),
+        publish: (layout) => {
+          const result = layout as SemanticLayout;
+          if (result.revision === session.packageRevision()) publishLayout(result);
+        },
+        shown: () => ({ pages: currentLayout.pages.length, after: bodySelection.pageAfterView() }),
         inputPending: () => hasPendingBrowserInput(false),
         fontsAhead: runtimeOptions.openingFonts?.ahead,
         fontsWaiting: runtimeOptions.openingFonts?.waiting,
@@ -6287,7 +6290,8 @@ export function mountPaginatedSurface(
           scheduler.flush();
         }),
       },
-      PROGRESSIVE_OPEN_FIRST_BLOCKS
+      PROGRESSIVE_OPEN_FIRST_BLOCKS,
+      openingFirst.take()
     ));
   }
   beginOpening();

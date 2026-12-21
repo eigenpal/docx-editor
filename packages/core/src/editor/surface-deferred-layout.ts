@@ -21,6 +21,7 @@ import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import { authorSlotsOf } from '../output/revision-presentation.ts';
 import { drainLayoutSteps, type LayoutProgress, type LayoutSteps } from '../layout/layout-steps.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
+import { OPENING_FIRST_SCREEN_PAGES } from './surface-progressive-open.ts';
 import { joinPreviewPages } from './surface-format-preview.ts';
 
 /** The foreground budget before a pass may hand its later pages to the background. */
@@ -152,6 +153,29 @@ function* preparePaint(
   return layout;
 }
 
+// An opening table can still have hundreds of rows below the last visible page.
+// If the caret is already above that page's bottom, a first key needs no extra
+// page of w:tr rows (CT_Row, ECMA-376 Part 1 §17.4.78) as a buffer. At a wrap,
+// wait for the following page unless the line itself proves the caret fits.
+function openingCaretShown(
+  host: DeferredLayoutHost,
+  progress: LayoutProgress,
+  revision: number
+): boolean {
+  const selection = host.selection?.();
+  if (!selection) return false;
+  const { head, anchor } = selection;
+  if (head.paragraphId !== anchor.paragraphId || head.offset !== anchor.offset) return false;
+  const { pages } = progress;
+  return paragraphLinesFor({ revision, pages }, head.paragraphId).some(
+    ({ line, pageIndex }) =>
+      line.range.paragraphId === head.paragraphId &&
+      line.range.start <= head.offset &&
+      (head.offset < line.range.end ||
+        (head.offset === line.range.end && pageIndex + 1 < pages.length))
+  );
+}
+
 export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
   type Paused = {
     readonly steps: LayoutSteps<SemanticLayout>;
@@ -255,23 +279,37 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
       // (CT_HdrFtr, ECMA-376 Part 1 §§17.10.4, 17.10.3), only offscreen
       // projections such as NUMPAGES (§17.16.5.42) remain. Give that work
       // the shorter background budget, measured from the same start.
-      const furnitureDeadline = Math.min(deadline, began + BACKGROUND_SLICE_MS);
+      const shortDeadline = Math.min(deadline, began + BACKGROUND_SLICE_MS);
       const after = pageAfterViewForTest ?? host.pageAfterView();
       const previous = host.current();
       const partial = host.partial?.() === true;
       let progress: LayoutProgress | null = null;
+      let openingTable = false;
       for (;;) {
         const next = steps.next();
         if (next.done) {
           report(timed, owed + host.now() - began);
           return next.value;
         }
-        if (next.value) progress = next.value;
+        if (next.value) {
+          progress = next.value;
+          openingTable =
+            partial &&
+            after !== undefined &&
+            after <= OPENING_FIRST_SCREEN_PAGES &&
+            previous?.pages.length === after &&
+            progress.pages.length === after &&
+            progress.pages.at(-1)?.fragments.at(-1)?.kind === 'table' &&
+            progress.restorable !== false &&
+            !progress.wrapUp &&
+            !progress.settled &&
+            openingCaretShown(host, progress, revision);
+        }
         if (
           after === undefined ||
           !progress?.finalize ||
-          progress.pages.length <= after ||
-          host.now() < (progress.settled ? furnitureDeadline : deadline) ||
+          (!openingTable && progress.pages.length <= after) ||
+          host.now() < (openingTable || progress.settled ? shortDeadline : deadline) ||
           !previous ||
           (!partial &&
             !progress.settled &&
