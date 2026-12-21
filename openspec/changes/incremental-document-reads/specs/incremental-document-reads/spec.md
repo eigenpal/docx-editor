@@ -63,6 +63,16 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **AND** the preview retains full bookmark indexes for at most eight recent roots
 - **AND** an unresolved, empty, or ambiguous pair uses the complete plan
 
+#### Scenario: A picture selection crosses formatted paragraphs
+
+- **WHEN** a local picture check encounters paragraph styles, numbering, or direct run formatting
+- **THEN** the check treats those paragraphs like literal text
+- **AND** a formatted boundary paragraph uses the boundary join preview
+- **AND** hidden text, revisions, section marks, frames, and unknown properties use the complete plan
+- **AND** a style that can hide text uses the complete plan, including inherited properties and defaults
+- **AND** changing only the styles invalidates any boundary decision that could change
+- **AND** the check keeps hiding style indexes for at most eight recent styles roots
+
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget
