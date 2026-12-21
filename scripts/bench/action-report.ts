@@ -1,5 +1,6 @@
 import { validMeasurement } from './action-report-comment.mjs';
 import type { WorkGroup } from './action-attribution.ts';
+import { scanActions, scanSize } from './action-shapes.ts';
 import { reads } from './read-registry.ts';
 
 // Keep zero measurements. An absent row means this case was never measured.
@@ -60,6 +61,15 @@ export function workRows(
       row('editor.bookmarks', 'builds', nameOnly ? 0 : 1),
       row('editor.order', 'builds', 1),
       row('editor.order', 'copied', label === 'forward range' ? size : 0),
+    ];
+  }
+  if (scanActions.includes(label)) {
+    const warm = label.startsWith('warm ');
+    return [
+      row('binding.search', 'builds', warm ? 0 : 1),
+      row('binding.search', 'visits', warm ? 0 : size),
+      row('store.node', 'builds', 0),
+      row('store.node', 'visits', 0),
     ];
   }
   if (find.includes(label)) {
@@ -167,6 +177,7 @@ export function checkAttribution(
 type Row = ReturnType<typeof workRows>[number] | NonNullable<ReturnType<typeof pageRow>>;
 export function workReport(rows: Row[]) {
   const expected = [
+    ...scanActions.flatMap((label) => workRows(label, scanSize, 1, [])),
     ...[8, 1024].flatMap((size) =>
       selection.flatMap((label) => workRows(label, size, undefined, []))
     ),
