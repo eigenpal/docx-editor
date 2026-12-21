@@ -9,6 +9,7 @@
 // count: the items move to a new instance over the earlier list's definition, which starts
 // at the value. "Set numbering value" is one of these two with a value.
 
+import { paragraphIndexIn } from '../layout/document-order.ts';
 import { validateTreeOp, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import { formatNumFmt, type ListMarkerRecord } from '@docx-editor.dev/core/layout';
@@ -179,7 +180,7 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
   function caretItem(order: readonly string[]): CaretItem | null {
     const paragraphId = deps.caretParagraphId();
     if (paragraphId === null) return null;
-    const index = order.indexOf(paragraphId);
+    const index = paragraphIndexIn(order, paragraphId);
     const marker = index === -1 ? null : deps.markerOf(paragraphId);
     if (!marker || marker.numFmt === 'bullet') return null;
     return { paragraphId, index, marker };

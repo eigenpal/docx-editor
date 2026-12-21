@@ -96,6 +96,33 @@ const REMOVED_NUMBERING_PROPERTIES: readonly OoxmlProperty[] = Object.freeze([
 ]);
 
 /**
+ * Without a resolved numbering level, only w:numId (CT_DecimalNumber,
+ * ECMA-376 Part 1 §17.9.18) can change the inherited w:ind (CT_Ind,
+ * §17.3.1.12). A style removal goes just below the style that states it.
+ * A direct removal goes above all styles. Another direct ID cancels the
+ * style removal. Fold the chain once, and share each of the three results.
+ */
+export function inheritedNumberingProperties(
+  chain: readonly StyleDefinition[],
+  properties: readonly OoxmlProperty[]
+): (directPPr: OoxmlNode | undefined) => readonly OoxmlProperty[] {
+  const rank = numberingRemovalRank(chain, undefined);
+  let fromStyle = properties;
+  if (rank !== null) {
+    let at = properties.length;
+    for (let i = rank; i < chain.length; i++) at -= chain[i]!.paragraphProperties.length;
+    fromStyle = properties.slice(0, at).concat(REMOVED_NUMBERING_PROPERTIES, properties.slice(at));
+  }
+  let removed: readonly OoxmlProperty[] | undefined;
+  return (directPPr) => {
+    const id = statedNumId(directPPr);
+    if (id === undefined) return fromStyle;
+    if (id === '0') return (removed ??= properties.concat(REMOVED_NUMBERING_PROPERTIES));
+    return properties;
+  };
+}
+
+/**
  * The properties a paragraph's numbering contributes to its cascade, and how many styles of
  * the base-first `chain` rank below them.
  *
