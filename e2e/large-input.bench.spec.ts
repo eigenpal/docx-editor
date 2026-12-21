@@ -74,8 +74,8 @@ async function pastePair(page: Page, marker: string) {
           return 'selection';
         if (editor.benchmarkParagraphModelText(id) !== text + suffix + original)
           return 'model text';
-        // A new key can wrap to the next line. Check its own glyph and caret.
-        if (!paint.at(id, offset, suffix || marker))
+        // The trusted key can wrap. Both the pasted marker and the key must be visible.
+        if (!paint.at(id, offset, marker + suffix))
           return 'painted paste ending and caret position';
         return null;
       }
@@ -261,6 +261,50 @@ test('the paste probe rejects stale text, wrong offsets and misplaced carets', a
   }
 });
 
+test('a wrapped key must follow the visible paste marker at the expected offset', async ({
+  page,
+}) => {
+  await page.setContent(`<div class="docx-editor__scroll-container" style="height:200px">
+    <span id="marker" data-paragraph-id="probe" data-start="49995">ALPHA</span><br>
+    <span data-paragraph-id="probe" data-start="50000">q</span><i
+      data-docx-caret style="display:inline-block;width:2px;height:12px"></i>
+  </div>`);
+  const paint = await page.evaluateHandle(paintProbe, false);
+  try {
+    const check = () => paint.evaluate((probe) => probe.at('probe', 50001, 'ALPHAq'));
+    const marker = page.locator('#marker');
+    expect(await check()).toBe(true);
+    await marker.evaluate((node) => {
+      const hidden = document.createElement('b');
+      hidden.style.visibility = 'hidden';
+      hidden.textContent = node.textContent;
+      node.replaceChildren(hidden);
+    });
+    expect.soft(await check(), 'hidden marker text').toBe(false);
+    await marker.evaluate((node) => {
+      node.textContent = 'ALPHA';
+      node.style.cssText = 'display:inline-block;transform:translateY(100px)';
+    });
+    expect.soft(await check(), 'marker below the next key').toBe(false);
+    await marker.evaluate((node) => (node.style.cssText = ''));
+    expect(await check()).toBe(true);
+    await marker.evaluate((node) => (node.textContent = 'DELTA'));
+    expect(await check()).toBe(false);
+    await marker.evaluate((node) => {
+      node.textContent = 'ALPHA';
+      node.setAttribute('data-start', '49994');
+    });
+    expect(await check()).toBe(false);
+    await marker.evaluate((node) => {
+      node.setAttribute('data-start', '49995');
+      node.style.visibility = 'hidden';
+    });
+    expect(await check()).toBe(false);
+  } finally {
+    await paint.dispose();
+  }
+});
+
 test('opening needs a visible list number and its paragraph', async ({ page }) => {
   await page.setContent(`<div class="docx-editor__scroll-container" style="height:200px">
     <div class="docx-page" data-materialized="true">
@@ -299,6 +343,8 @@ test('opening needs a visible list number and its paragraph', async ({ page }) =
         results.push(probe.numbered());
         body.style.opacity = '1';
         glyph.style.display = 'inline-block';
+        glyph.style.transform = 'translateY(100px)';
+        results.push(probe.numbered());
         glyph.style.transform = 'translateY(400px)';
         results.push(probe.numbered());
         glyph.style.transform = 'none';
@@ -317,7 +363,21 @@ test('opening needs a visible list number and its paragraph', async ({ page }) =
         results.push(probe.numbered());
         return results;
       })
-    ).toEqual([true, false, false, false, false, false, false, false, false, false, true, false]);
+    ).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+    ]);
   } finally {
     await paint.dispose();
   }

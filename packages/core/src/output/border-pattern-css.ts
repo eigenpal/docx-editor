@@ -38,11 +38,16 @@ export function applyDashBackground(
 }
 
 /** Fill `element` with the `dashDotStroked` hatch: hairlines rising at 45 degrees. */
-export function applyHatchBackground(element: HTMLElement, color: string, scale: number): void {
+export function applyHatchBackground(
+  element: HTMLElement,
+  color: string,
+  scale: number,
+  screenPixel = 1
+): void {
   const { pitchPt, lineWidthPt, slots } = DASH_DOT_STROKED_HATCH;
   // Lines along x + y = c sit pitch / √2 apart across the 135° gradient axis.
   const step = (pitchPt / Math.SQRT2) * scale;
-  const line = Math.max(lineWidthPt * scale, 0.5);
+  const line = Math.max(lineWidthPt * scale, 0.5 * screenPixel);
   const stops: string[] = [];
   slots.forEach((present, index) => {
     const from = index * step;

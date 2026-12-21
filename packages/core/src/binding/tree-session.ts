@@ -275,14 +275,14 @@ export function openSession<Extension extends object>(
       headerFooterBySection &&
       lastChange &&
       lastChangePackage === pkg &&
-      headerFooterReadSetMatches(headerFooterBySection, pkg, mainRelationships) &&
       headerFooterBySection.packageRevision === lastChange.fromRevision &&
       packageStore.packageRevision === lastChange.toRevision &&
       lastChange.story?.kind === 'body' &&
       lastChange.impact === 'text-local' &&
       lastChange.created.length === 0 &&
       lastChange.deleted.length === 0 &&
-      lastChange.splitJoin.length === 0
+      lastChange.splitJoin.length === 0 &&
+      headerFooterReadSetMatches(headerFooterBySection, pkg, mainRelationships)
     ) {
       headerFooterBySection = {
         ...headerFooterBySection,
@@ -652,7 +652,16 @@ export function openSession<Extension extends object>(
    * Read straight from the package rather than through `resolveStory`, which would OPEN a
    * store for every note part just to answer a read.
    */
-  const storyParts = (): readonly OoxmlPart[] => [bodyStore().part, ...furnitureAndNoteParts()];
+  // A package includes the live body and every open story. Its identity
+  // changes even when opening a story normalizes IDs without an edit.
+  let storyList: { pkg: OoxmlPackage; parts: readonly OoxmlPart[] } | undefined;
+  const storyParts = (): readonly OoxmlPart[] => {
+    const pkg = currentPackage();
+    if (storyList?.pkg === pkg) return storyList.parts;
+    const parts = Object.freeze([bodyStore().part, ...furnitureAndNoteParts()]);
+    storyList = { pkg, parts };
+    return parts;
+  };
 
   const furnitureAndNoteParts = (): OoxmlPart[] => {
     const parts: OoxmlPart[] = [];
@@ -909,6 +918,7 @@ export function openSession<Extension extends object>(
       },
 
       findText: createSessionTextSearch({
+        subscribe: (listener) => packageStore.subscribe(listener),
         revision: () => packageStore.packageRevision,
         bodyPart: () => bodyStore().part,
         currentPackage,

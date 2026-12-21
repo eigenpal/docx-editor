@@ -9,6 +9,8 @@ import { describe, expect, test } from 'bun:test';
 import { createFixedMeasurer, layoutSemanticDocument, linesOf } from '../index.ts';
 import { caretBoxOnLine, hitTestPage } from '../semantic-hit-test.ts';
 import { rangeBandsWithinLine } from '../line-geometry.ts';
+import { leadingBreakTextStarts, pastLeadingBreaks } from '../paragraph-start-page.ts';
+import { fullBreakReference } from './leading-break-reference.ts';
 import { layoutContext, load } from './anchored-drawing-test-fixtures.ts';
 
 const NAMESPACES =
@@ -239,4 +241,19 @@ test('the caret after a picture between two words is drawn after the picture', (
   const measurer = createFixedMeasurer(6, 14);
   expect(caretBoxOnLine(line, picture.start, measurer).x).toBeCloseTo(picture.advanceStart, 5);
   expect(caretBoxOnLine(line, picture.start + 1, measurer).x).toBeCloseTo(picture.advanceEnd, 5);
+});
+
+// ECMA-376 Part 1: a w:drawing (CT_Drawing, §17.3.3.9) before a w:br
+// (CT_Br, §17.3.3.1) gives the first fragment content.
+test('a leading picture before a page break keeps the destination on the picture', () => {
+  const { layout, line } = pictureLine(
+    `<w:r>${drawing}<w:br w:type="page"/><w:t>after</w:t></w:r>`
+  );
+  expect(line.breakAfter).toBe('page');
+  expect(line.drawings).toHaveLength(1);
+  const position = { paragraphId: line.range.paragraphId, offset: 0 };
+  const reference = fullBreakReference(layout.pages);
+  expect(pastLeadingBreaks(layout.pages, position)).toBe(position);
+  expect(reference.point(position)).toEqual(position);
+  expect(leadingBreakTextStarts(layout.pages)).toEqual(reference.starts);
 });

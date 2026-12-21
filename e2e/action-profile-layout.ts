@@ -1,4 +1,4 @@
-// The opt-in Vite configuration substitutes this factory only for the test build.
+// The optional build configuration substitutes this factory only for tests.
 import {
   setDeferredLayoutForTest,
   type DeferredLayoutHost,
