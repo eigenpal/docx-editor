@@ -11,6 +11,17 @@ type Report = Omit<Generated, 'rows'> & { rows: Row[] };
 
 export declare function validMeasurement(row: unknown): boolean;
 export declare function readWork(path: string): Report;
+export declare function parseWork(text: string): Report;
+type Measurement = Pick<Row, 'action' | 'size' | 'runs' | 'phase' | 'read' | 'counter'>;
+export declare function compareMeasurements(
+  head: Report,
+  base?: Report
+): {
+  changes: { row: Row; previous: number }[];
+  targets: { row: Row; previousLimit: number; previousPeak: number }[];
+  unavailable: Measurement[];
+  removed: Measurement[];
+};
 export declare function workChanges(
   head: Report,
   base?: Report

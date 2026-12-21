@@ -4,6 +4,46 @@ Measures each stage of the one pipeline — bytes → parse → identity → sto
 
 ## Document reads
 
+### Investigate a performance or interaction problem
+
+1. Run `bun run check:reads --watch` while you edit. The tests name the action, the first excess read, and its caller.
+2. Run `bun run bench:actions --triage` before you commit. Use `--base <revision>` to change the comparison from `origin/main`.
+3. Fix a missing check before you change the measured code. Use generated fixtures and assert the visible result.
+4. Reproduce the problem with one small document and one large document. Change one factor at a time.
+5. Compare the result with a fresh layout or an independent full read. Check the first and repeated requests.
+6. Make one change in the owning component. Verify edits, Undo, Redo, and a second session. Check save and reopen.
+7. Run the same checks again. Reduce the limit when a test proves the smaller bound. Keep the original correctness assertions.
+
+The triage command runs the read and formatting checks once. It writes one JSON report to stdout. Test failures and stack traces go to stderr. Check `status` and `reasons` first.
+
+| Status | Exit code | Meaning |
+| --- | --- | --- |
+| `passed` | 0 | All checks finished without findings. |
+| `review` | 0 | Check the listed consumers, duplicate builds, and work targets. |
+| `failed` | 1 | A check failed, evidence is incomplete, or `--strict` found a review item. |
+
+Add `--strict` to fail on all review items, including existing findings. A clean checkout can have these findings.
+
+- `changedConsumers` lists unverified calls by source location. Test each listener while inactive, active, and after removal.
+- `observations` shows duplicate builds and violations of enforced limits. Check the owner and caller chain. A limit violation fails in either mode. One duplicate build can also exceed a work target. The two counts can overlap.
+- `work.overBudget` lists measurements above advisory targets. Compare `peak` with `limit`. Unavailable sections are `null`.
+- `routes` includes existing gaps. An unverified route can have other tests. Use `bun run bench:actions --coverage --browser --list` to inspect routes.
+
+To compare work before and after an edit, use the same generated fixture and runtime version.
+
+1. Before editing, run `bun run bench:actions --work > local/before.json`. Create `local/` first if necessary.
+2. Run `bun run bench:actions --triage --compare-work local/before.json` after editing.
+3. Check `work.comparison.changes` for new or increased warnings. Check `work.comparison.targets` for changes to a target, even if the new peak meets it.
+4. Check `work.comparison.unavailable` for measurements without a baseline. Each entry in `work.comparison.removed` fails the check. Restore a missing measurement. For an intentional rename, retain the original measurement key while you compare the results.
+
+With a compatible baseline, no `changed` reason means no new warnings, target changes, or unverified changed consumers. The comparison covers the rows from `--work`. Check `observations` separately for duplicate builds in other actions. Without a baseline, `work.comparison` is `null`. The `--base` revision selects code for coverage checks only.
+
+The local report sets `browser.measured` to `false`. Run `bun run bench:edit:browser` for typing. Use `bun run bench:lifecycle:browser` to measure opening and saving.
+
+Check the visible text, scroll position, focus, selection, and next input. Check again after pending work finishes. Check the 200 ms limit on an idle machine. Keep slow samples and report them.
+
+Compare the same generated input on both revisions. Check the production build without tracing before you report a speed change. Keep diagnostic files local. Do not copy document text, user queries, or private paths into reports.
+
 ### Check an editor change
 
 Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
