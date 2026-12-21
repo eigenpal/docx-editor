@@ -4,7 +4,7 @@ import {
   createContextualRunFormatting,
   runFontSizeFormattingContext,
 } from '../layout/complex-script-formatting.ts';
-import { emptyRunFace, paragraphMarkFace } from '../layout/paragraph-mark-face.ts';
+import { unplacedParagraphFace, paragraphMarkFace } from '../layout/paragraph-mark-face.ts';
 import { caretWordAt as layoutCaretWordAt, hiddenRevisionRanges } from '../layout/caret-word.ts';
 
 // Run and paragraph property edits at the selection (paginated-surface seam).
@@ -206,12 +206,11 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     }
     if (run === null) return { selection, caretSpan: false };
     if (noteRun && noteRun.start === noteRun.end) {
-      const markFace = emptyRunFace(
+      const markFace = unplacedParagraphFace(
         paragraph,
-        noteRun.source,
         session.stylesRoot(),
         session.settingsRoot()
-      );
+      ).run(noteRun.source);
       return { selection, caretSpan: false, markFace };
     }
     const start = run.end <= head.offset ? run.end - 1 : run.start;

@@ -137,11 +137,21 @@ describe('extendSearchEditRun', () => {
         [second!.id, 1],
       ]),
       plain: 2,
+      direct: 2,
+      partial: false,
       childCount: body.children.length,
       result: { ...result, matches: [scoped] },
     };
     expect(
-      incremental.updateBodySearch(prior, edit({ dirty: [second!.id] }), 8, body, 'key', {})
+      incremental.updateBodySearch(
+        prior,
+        edit({ dirty: [second!.id] }),
+        8,
+        body,
+        'key',
+        {},
+        session.part().root
+      )
     ).toBeUndefined();
   });
 
