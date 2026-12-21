@@ -21,15 +21,15 @@ import {
   type DocumentSearchResult,
   type DocumentSearchSources,
 } from './document-search.ts';
-import {
-  canExtendBodyOrder,
-  captureBodyOrder,
-  carryBodyOrder,
-  type BodyOrder,
-} from './body-search-order.ts';
+import { captureBodyOrder, carryBodyOrder, type BodyOrder } from './body-search-order.ts';
 import { countEditedParagraph, updateBodySearch, type BodySearch } from './incremental-search.ts';
 import { extendSearchEditRun, type SearchEditRun } from './search-edit-run.ts';
 import type { SearchStory } from './document-search-frames.ts';
+import {
+  reusableSecondary,
+  secondaryWithEvidence,
+  type SecondarySearch,
+} from './secondary-search-reuse.ts';
 
 const CACHE_ENTRIES = 32;
 
@@ -146,13 +146,9 @@ export function createSessionTextSearch(deps: {
   let latest: BodySearch | undefined;
   // The answer of the active single query in headers, footers and notes. A
   // body edit leaves their parts as they were, so the next refresh reuses it.
-  let secondary:
-    | {
-        readonly key: string;
-        readonly stories: readonly SearchStory[];
-        readonly result: DocumentSearchResult;
-      }
-    | undefined;
+  // Its evidence lets a later text edit of one body paragraph keep it without a walk of
+  // the body or of the notes: see `reusableSecondary`.
+  let secondary: SecondarySearch | undefined;
   let history: ReturnType<typeof createRecentRootCache<BodySearch>> | undefined;
   // The edits since `latest`, folded into one change. Without an active query
   // a change costs one comparison.
@@ -171,7 +167,9 @@ export function createSessionTextSearch(deps: {
     key: string,
     revision: number,
     walk: boolean,
-    most = Infinity
+    most = Infinity,
+    // Matches that a reused answer of the other stories adds after the body.
+    extra = 0
   ): DocumentSearchResult | typeof UNCHANGED | undefined {
     const body = bodyStoryRoot(part);
     if (!body || body.kind === 'textValue')
@@ -179,8 +177,10 @@ export function createSessionTextSearch(deps: {
     // Undo and redo can restore the exact immutable part. Do not retain a
     // package per undo step. Separate projections and all query options by key.
     const restored = history?.get(part.root);
-    if (restored?.key === key && restored.revision !== revision) {
-      latest = { ...restored, revision };
+    if (restored?.key === key) {
+      // The same immutable root gives the same body answer. At the same revision this is
+      // an early answer that the complete search now takes.
+      latest = restored.revision === revision ? restored : { ...restored, revision };
       history!.set(part.root, latest);
       return latest.result;
     }
@@ -189,33 +189,33 @@ export function createSessionTextSearch(deps: {
     // matches keep their paragraphs, and it refuses a long answer before it builds it.
     const counted =
       !walk && change && latest
-        ? countEditedParagraph(latest, change, revision, body, query, options)
+        ? countEditedParagraph(latest, change, revision, body, query, options, part.root)
         : undefined;
     if (counted?.unchanged) return UNCHANGED;
-    if (counted && counted.size > most) return;
+    if (counted && Math.min(searchLimit(options), counted.size + extra) > most) return;
     const updated =
       change && latest
-        ? updateBodySearch(latest, change, revision, body, query, options, counted?.found)
+        ? updateBodySearch(latest, change, revision, body, query, options, part.root, counted)
         : undefined;
     // An early refresh can only use an answer that needs no story walk.
     if (!updated && !walk) return;
-    // A short query can reach its cap early. Extend its direct-child positions
+    // A short query can reach its cap early. Extend the recorded positions
     // during the next longer search, without another walk or a shorter prefix.
     const carried = change && latest ? carryBodyOrder(latest, change, revision, body) : undefined;
     const reuse: BodyOrder | undefined = updated ? carried : (restored ?? carried);
     const capture =
-      !updated && (!reuse || canExtendBodyOrder(reuse, body))
-        ? captureBodyOrder(body, reuse)
-        : undefined;
+      !updated && (!reuse || reuse.partial) ? captureBodyOrder(body, reuse) : undefined;
     const result =
       updated ??
       collectTextMatchesForQueries(part, [query], options, undefined, capture?.visit)[0]!;
-    const order = capture?.finish(revision) ?? reuse;
+    const order = capture?.finish(revision, result.truncated) ?? reuse;
     if (order) {
       latest = {
         key,
         revision,
         slots: order.slots,
+        direct: order.direct,
+        partial: order.partial,
         plain: order.plain,
         childCount: body.children.length,
         result,
@@ -235,23 +235,58 @@ export function createSessionTextSearch(deps: {
   // §17.11.14, §17.11.7). Compare the current story list and scan it again
   // only if it changed.
   function withSecondary(
+    body: DocumentSearchResult,
     part: OoxmlPart,
-    pkg: OoxmlPackage,
     query: string,
     options: DocumentSearchOptions,
     key: string,
     revision: number,
     sources: DocumentSearchSources
   ): DocumentSearchResult {
-    const body = single(part, pkg, query, options, key, revision, true) as DocumentSearchResult;
-    if (body.truncated) return body;
     const stories = secondarySearchStories(sources);
-    if (secondary?.key !== key || !sameStories(secondary.stories, stories)) {
-      const result = collectSecondaryTextMatches(stories, query, options);
-      protectResult(result);
-      secondary = { key, stories, result };
-    }
-    return appendSecondary(body, secondary.result, searchLimit(options));
+    const same = secondary?.key === key && sameStories(secondary.stories, stories);
+    const result = same ? secondary!.result : collectSecondaryTextMatches(stories, query, options);
+    if (!same) protectResult(result);
+    secondary = secondaryWithEvidence(key, stories, result, part, sources, revision);
+    return appendSecondary(body, result, searchLimit(options));
+  }
+
+  /**
+   * The answer of the other stories when the edits since the last answer cannot change them,
+   * checked without a walk. It reads the current edit run, so call it before `single`.
+   */
+  function reusedSecondary(
+    part: OoxmlPart,
+    pkg: OoxmlPackage,
+    key: string,
+    revision: number
+  ): SecondarySearch | undefined {
+    const body = bodyStoryRoot(part);
+    if (!body || body.kind === 'textValue') return;
+    const change = latest?.key === key && run?.pkg === pkg ? run.change : null;
+    return reusableSecondary(
+      secondary,
+      latest,
+      change,
+      key,
+      revision,
+      part,
+      body,
+      pkg,
+      deps.headerFooterBySection
+    );
+  }
+
+  /** `body` followed by the reused answer of the other stories, and the evidence moved on. */
+  function withReused(
+    body: DocumentSearchResult,
+    reused: SecondarySearch,
+    options: DocumentSearchOptions,
+    revision: number
+  ): DocumentSearchResult {
+    // Only an answer kept by the body search can carry the evidence to the next edit.
+    secondary = latest?.revision === revision ? { ...reused, revision } : reused;
+    return appendSecondary(body, reused.result, searchLimit(options));
   }
 
   function search(
@@ -276,14 +311,44 @@ export function createSessionTextSearch(deps: {
       // Notes, headers and footers need a complete walk. Their parts are
       // found by relationship, without reading the body story.
       if (many || !isSearchableQuery(query)) return;
+      // Headers, footers and notes keep their answer only with evidence that the edits
+      // since the last answer cannot change them.
+      let reused: SecondarySearch | undefined;
+      // A capped body answer needs no other story. Without evidence, take only such an answer.
+      let capped = false;
       if (
         options.stories !== 'body' &&
         otherStories(part, pkg, deps.headerFooterBySection(), false)
-      )
-        return;
-      const early = single(part, pkg, query, options, key, revision, false, most);
+      ) {
+        reused = reusedSecondary(part, pkg, key, revision);
+        if (!reused) {
+          if (latest?.key !== key || !latest.result.truncated) return;
+          capped = true;
+        }
+      }
+      const extra = reused?.result.matches.length ?? 0;
+      const early = single(part, pkg, query, options, key, revision, false, most, extra);
       if (!early || early === UNCHANGED) return early;
-      result = early;
+      // The body answer stays for the complete search at this revision, by its root.
+      if (capped && !early.truncated) return;
+      result = reused ? withReused(early, reused, options, revision) : early;
+    } else if (
+      !many &&
+      options.stories !== 'body' &&
+      isSearchableQuery(query) &&
+      otherStories(part, pkg, deps.headerFooterBySection(), false)
+    ) {
+      // The complete refresh after an early check that kept the matches in their paragraphs:
+      // the same evidence keeps the other stories without a note reference scan.
+      const reused = reusedSecondary(part, pkg, key, revision);
+      const body = single(part, pkg, query, options, key, revision, true) as DocumentSearchResult;
+      // A capped body answer is the whole answer: no note reference scan.
+      if (reused) result = withReused(body, reused, options, revision);
+      else if (body.truncated) result = body;
+      else {
+        const sources = otherStories(part, pkg, deps.headerFooterBySection());
+        result = sources ? withSecondary(body, part, query, options, key, revision, sources) : body;
+      }
     } else {
       const sources =
         options.stories === 'body' || (!many && !isSearchableQuery(query))
@@ -293,9 +358,8 @@ export function createSessionTextSearch(deps: {
         ? collectTextMatchesForQueries(part, query, options, sources)
         : !isSearchableQuery(query)
           ? collectTextMatchesForQueries(part, [query], options, sources)[0]!
-          : sources
-            ? withSecondary(part, pkg, query, options, key, revision, sources)
-            : (single(part, pkg, query, options, key, revision, true) as DocumentSearchResult);
+          : // The branch above takes a query with other stories.
+            (single(part, pkg, query, options, key, revision, true) as DocumentSearchResult);
     }
     if (Array.isArray(result)) {
       for (const item of result) protectResult(item);
@@ -335,8 +399,14 @@ export function scopeTextSearch(
  * walk: from the same revision, or from the previous answer after text edits of one body
  * paragraph. {@link UNCHANGED} when those edits keep the match count of their paragraph:
  * the session then reads that paragraph only and keeps its state. Otherwise undefined, and
- * the session stays as it was. Undefined also for a `findText` this module did not create.
- * Undefined, before any match is built, when the new answer has more than `most` matches.
+ * the session stays as it was, with one exception below. Undefined also for a `findText` this
+ * module did not create. Undefined, before any match is built, when the new answer has more
+ * than `most` matches.
+ *
+ * The exception: without evidence that headers, footers and notes keep their answer, an
+ * early answer is possible only after a capped answer, and only a capped body answer is
+ * shown. A new uncapped body answer is then undefined, but the session keeps it for the
+ * complete `findText` at the same revision, which then collects the other stories again.
  */
 export function findTextWithoutWalk(
   findText: SessionTextSearch,

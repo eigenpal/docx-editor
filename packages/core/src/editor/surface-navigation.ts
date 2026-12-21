@@ -24,8 +24,8 @@ import { surfaceTopInScroller } from './surface-pages.ts';
 import { isUnsupportedComponentTarget } from '../output/unsupported-elements.ts';
 import { bookmarkNameLookup } from '../store/package/bookmark-names.ts';
 import { caretAt, type SemanticLayout } from '@docx-editor.dev/core/layout';
+import { focusedElement } from './surface-selection-owner.ts';
 import { storyContentBox } from './surface-story-geometry.ts';
-import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { sanitizeHref } from '../store/package/sinks.ts';
 import type { BookmarkIndex } from '@docx-editor.dev/core/store';
 import type { SurfaceHyperlink } from './surface-hyperlinks.ts';
@@ -48,6 +48,10 @@ export interface NavigationDeps {
   readonly scale: () => number;
   readonly layout: () => SemanticLayout;
   readonly bookmarks: () => BookmarkIndex;
+  readonly textStart: (position: { paragraphId: string; offset: number }) => {
+    paragraphId: string;
+    offset: number;
+  };
   readonly linkById: (linkId: string) => SurfaceHyperlink | null;
   /** Sanitized `a:hlinkClick` on a painted drawing, keyed by drawing node id. */
   readonly drawingLinkById?: (drawingNodeId: string) => SurfaceHyperlink | null;
@@ -174,7 +178,8 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
 
   const goToPosition = (
     position: { paragraphId: string; offset: number },
-    options?: GoToPositionOptions
+    options?: GoToPositionOptions,
+    revealOnly = false
   ): boolean | 'shown' => {
     // Geometry from the LAYOUT, not the DOM. The target of a cross-document jump is normally
     // on a virtualized page with no DOM at all, so `scrollIntoView` would resolve exactly the
@@ -183,8 +188,8 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     // doing it afterwards would measure the target against the story the reader was leaving.
     // A story that cannot be opened (a header in a read-only document) is shown without
     // moving the caret into it, when the caller asks for that.
-    deps.beginJump?.();
-    const entered = !deps.enterStoryFor || deps.enterStoryFor(position.paragraphId);
+    if (!revealOnly) deps.beginJump?.();
+    const entered = revealOnly || !deps.enterStoryFor || deps.enterStoryFor(position.paragraphId);
     if (!entered && !options?.orShow) return false;
     const layout = deps.layout();
     const element = scroller();
@@ -199,8 +204,21 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     );
     if (!caret) {
       // A body target past the pages laid out so far: the caret moves now, the view follows.
-      if (!entered || !deps.whenLaidOut?.(position, () => goToPosition(position, options)))
+      // Only scroll on completion. The caller may have extended the caret to a
+      // bookmark range or the user may have edited it since the jump.
+      if (
+        revealOnly ||
+        !entered ||
+        !deps.whenLaidOut?.(position, () => goToPosition(position, options, true))
+      )
         return false;
+      // The focused w:hyperlink (CT_Hyperlink, ECMA-376 Part 1 §17.16.22)
+      // can leave the DOM before its destination gets a caret. Transfer focus
+      // to the persistent editing host so the browser delivers the next input.
+      // A separate control such as the Find field keeps its own focus.
+      const active = focusedElement(pagesLayer);
+      if (active && pagesLayer.contains(active) && active.matches('a.docx-hyperlink'))
+        pagesLayer.focus({ preventScroll: true });
       deps.setSelection(position);
       return true;
     }
@@ -218,7 +236,7 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
       );
       deps.onScrolled?.();
     }
-    if (!entered) return 'shown';
+    if (!entered || revealOnly) return 'shown';
     // The caret moves whether or not there was anywhere to scroll: the jump's POINT is that
     // the user is now editing at the target, and a document short enough to need no scroll
     // must still move the caret.
@@ -243,7 +261,8 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     // A bookmark in front of a leading page break lands on the text after the break. Only the
     // position goes on: the bookmark record also carries its name, which a caret must not.
     const { paragraphId, offset } = anchor;
-    return goToPosition(pastLeadingBreaks(deps.layout().pages, { paragraphId, offset })) === true;
+    const at = { paragraphId, offset };
+    return goToPosition(deps.textStart(at)) === true;
   };
 
   /**
