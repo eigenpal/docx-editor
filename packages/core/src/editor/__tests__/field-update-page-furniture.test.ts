@@ -8,9 +8,10 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { afterEach, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import type { DocxEditorInstance } from '../docx-editor.ts';
+import { fieldEditorFixture } from './field-editor-fixture.ts';
 import { hitTestStoryAtLocalPoint } from '../surface-scope.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -58,18 +59,9 @@ function docx(footer = FOOTER): Uint8Array {
   });
 }
 
-const mounted: DocxEditorInstance[] = [];
-afterEach(() => {
-  for (const editor of mounted.splice(0)) editor.destroy();
-  document.body.replaceChildren();
-});
-
+const { mount: openEditor, containerOf } = fieldEditorFixture();
 function mount(footer = FOOTER): DocxEditorInstance {
-  const container = document.createElement('div');
-  document.body.appendChild(container);
-  const editor = createDocxEditor({ container, document: docx(footer) });
-  mounted.push(editor);
-  return editor;
+  return openEditor(docx(footer));
 }
 
 /** Open the footer on page `pageIndex` and put the caret at `offset` in its paragraph. */
@@ -82,16 +74,17 @@ function caretInFooter(editor: DocxEditorInstance, pageIndex: number, offset: nu
 }
 
 /** The page index of the painted element that holds the native caret, or null. */
-function caretPage(): string | null {
+function caretPage(editor: DocxEditorInstance): string | null {
   const anchor = document.getSelection()?.anchorNode ?? null;
-  const element = anchor?.nodeType === 3 ? anchor.parentElement : (anchor as Element | null);
+  if (!anchor || !containerOf(editor).contains(anchor)) return null;
+  const element = anchor.nodeType === 3 ? anchor.parentElement : (anchor as Element | null);
   return element?.closest('[data-page-index]')?.getAttribute('data-page-index') ?? null;
 }
 
 /** The text that the footer of page `pageIndex` paints. */
-function paintedFooter(pageIndex: number): string {
+function paintedFooter(editor: DocxEditorInstance, pageIndex: number): string {
   return (
-    document.querySelector(`[data-page-index="${pageIndex}"] [data-docx-hf="footer"]`)
+    containerOf(editor).querySelector(`[data-page-index="${pageIndex}"] [data-docx-hf="footer"]`)
       ?.textContent ?? ''
   );
 }
@@ -101,10 +94,12 @@ async function footerXml(editor: DocxEditorInstance): Promise<string> {
 }
 
 test('the footer of each page paints its own page number', () => {
+  const other = mount(FOOTER.replace('Page ', 'Other '));
+  expect(paintedFooter(other, 2)).toContain('Other 3');
   const editor = mount();
   expect(editor.surface!.layout().pages.length).toBe(4);
-  expect(paintedFooter(0)).toContain('Page 1');
-  expect(paintedFooter(2)).toContain('Page 3');
+  expect(paintedFooter(editor, 0)).toContain('Page 1');
+  expect(paintedFooter(editor, 2)).toContain('Page 3');
 });
 
 test('a caret at a footer PAGE field offers Update field, and the update writes nothing', async () => {
@@ -128,8 +123,8 @@ test('a caret at a footer PAGE field offers Update field, and the update writes 
   expect(surface.state().selection).toEqual(before);
   expect(surface.storyScope()).toEqual(scope);
   expect(surface.headerFooterState()?.editing).toBe('footer');
-  expect(caretPage()).toBe('2');
-  expect(paintedFooter(2)).toContain('Page 3');
+  expect(caretPage(editor)).toBe('2');
+  expect(paintedFooter(editor, 2)).toContain('Page 3');
   expect(await footerXml(editor)).toBe(saved);
 });
 
@@ -142,8 +137,8 @@ test('F9 at a footer PAGE field keeps the caret on its page', () => {
   expect(surface.updateFields('selection')).toBe(true);
 
   expect(surface.state().selection).toEqual(before);
-  expect(caretPage()).toBe('3');
-  expect(paintedFooter(3)).toContain('Page 4');
+  expect(caretPage(editor)).toBe('3');
+  expect(paintedFooter(editor, 3)).toContain('Page 4');
 });
 
 test('a footer caret away from the field offers no Update field', () => {
@@ -188,7 +183,7 @@ function rightClickFooterField(editor: DocxEditorInstance, pageIndex: number): P
     clientX: (story.box.x + local.x) * scale,
     clientY: (story.box.y + local.y) * scale,
   });
-  document.querySelector('.docx-pages')!.dispatchEvent(event);
+  containerOf(editor).querySelector('.docx-pages')!.dispatchEvent(event);
   return event;
 }
 
@@ -208,7 +203,7 @@ test('a right-click at the PAGE field of the open footer moves the caret there',
   expect(surface.state().selection.anchor).toEqual(surface.state().selection.head);
   expect(editor.snapshot().fieldUpdate?.atSelection).toBe(true);
   expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
-  expect(caretPage()).toBe('2');
+  expect(caretPage(editor)).toBe('2');
 });
 
 test('a right-click at the footer field of another page moves the open footer there', () => {
@@ -222,8 +217,8 @@ test('a right-click at the footer field of another page moves the open footer th
   expect(surface.state().selection.head.offset).toBe(FIELD_AT + 1);
   expect(editor.snapshot().fieldUpdate?.atSelection).toBe(true);
   expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
-  expect(caretPage()).toBe('3');
-  expect(paintedFooter(3)).toContain('Page 4');
+  expect(caretPage(editor)).toBe('3');
+  expect(paintedFooter(editor, 3)).toContain('Page 4');
 });
 
 // fldLock (ST_OnOff §22.9.2.7) on fldChar (CT_FldChar §17.16.18) preserves the
@@ -233,7 +228,7 @@ test('a locked footer keeps its page number and refuses an update on that page',
     FOOTER.replace('w:fldCharType="begin"', 'w:fldCharType="begin" w:fldLock="true"')
   );
   const before = caretInFooter(editor, 2, FIELD_AT + 1);
-  expect(paintedFooter(2)).toContain('Page 1');
+  expect(paintedFooter(editor, 2)).toContain('Page 1');
   expect(editor.can({ type: 'updateFields' })).toMatchObject({ ok: false, code: 'locked' });
   expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: false, code: 'locked' });
   expect(editor.surface!.state().selection).toEqual(before);

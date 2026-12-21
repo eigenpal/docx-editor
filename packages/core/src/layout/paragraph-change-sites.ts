@@ -38,7 +38,7 @@ export function collectLineChangeSites(changeSites: readonly MutableChangeSite[]
     spans: readonly StyleSpanRecord[],
     carried: readonly RevisionAttribution[] | undefined
   ): RevisionAttribution[] => {
-    const removed: RevisionAttribution[] = [];
+    let removed: RevisionAttribution[] | undefined;
     for (const site of changeSites) {
       // Strict overlap, as deleted ranges use, so a site ending where the next line starts
       // is not listed twice — except on a line with no extent at all, which a view that
@@ -48,9 +48,23 @@ export function collectLineChangeSites(changeSites: readonly MutableChangeSite[]
         line.start === line.end && site.start <= line.start && site.end >= line.start;
       if (!overlaps && !emptyLineHost) continue;
       claimedSites.add(site);
-      removed.push(...site.revisions);
+      (removed ??= []).push(...site.revisions);
     }
-    return mergeSites([carried, ...spans.map((span) => span.changeSites), removed]);
+    // Most lines carry no revision at all: answer without building the merge inputs. The
+    // order of a merge stays carried, then each span's sites, then the removed sites.
+    let first = -1;
+    for (let index = 0; index < spans.length; index += 1) {
+      if (spans[index]!.changeSites === undefined) continue;
+      first = index;
+      break;
+    }
+    if (first < 0 && !carried?.length && !removed) return [];
+    const lists: (readonly RevisionAttribution[] | undefined)[] = [carried];
+    if (first >= 0)
+      for (let index = first; index < spans.length; index += 1)
+        lists.push(spans[index]!.changeSites);
+    if (removed) lists.push(removed);
+    return mergeSites(lists);
   };
   /**
    * Content the view removed at the END of the paragraph — a deleted last word, a picture

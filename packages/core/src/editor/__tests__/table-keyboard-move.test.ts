@@ -22,17 +22,33 @@ const table = (props = '') =>
   `<w:tbl>${props}<w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc>${p('cell')}</w:tc></w:tr></w:tbl>`;
 const BODY = p('one') + table() + p('two') + p('three');
 
-const containers: HTMLElement[] = [];
+const mounted: Array<{ surface: PaginatedSurface; container: HTMLElement }> = [];
 afterEach(() => {
-  for (const container of containers.splice(0)) container.remove();
+  for (const { surface, container } of mounted.splice(0)) {
+    surface.destroy();
+    container.remove();
+  }
 });
+
+// One region can receive two refusals in succession. Wait for the text of the
+// requested refusal, even if a delayed callback first supplies the previous one.
+async function expectAnnouncement(container: HTMLElement, message: string) {
+  const announced = () => container.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`)?.textContent;
+  for (let attempt = 0; attempt < 100 && announced() !== message; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  expect(announced()).toBe(message);
+}
 
 function mount(body = BODY) {
   const container = document.createElement('div');
   document.body.append(container);
-  containers.push(container);
   const result = mountPaginatedSurface(container, docx(body), { scale: 1, author: 'Mover' });
-  if (!result.ok) throw new Error(`${result.reason}: ${result.detail ?? ''}`);
+  if (!result.ok) {
+    container.remove();
+    throw new Error(`${result.reason}: ${result.detail ?? ''}`);
+  }
+  mounted.push({ surface: result.surface, container });
   const surface = result.surface;
   const cell = surface.session
     .paragraphIds()
@@ -45,7 +61,7 @@ function mount(body = BODY) {
   }
   const handle = () => container.querySelector<HTMLButtonElement>('.docx-table-select-handle')!;
   const pages = container.querySelector<HTMLElement>('.docx-pages')!;
-  return { surface, handle, pages };
+  return { surface, handle, pages, container };
 }
 
 /** Body-level blocks, tables as `[T]`. */
@@ -115,7 +131,7 @@ describe('the focused table handle', () => {
   });
 
   test('the row-move chord at the edges of the story reports the refusal', async () => {
-    const { surface, pages } = mount(table() + p('only'));
+    const { surface, pages, container } = mount(table() + p('only'));
     selectWholeTable(surface);
     key(pages, 'ArrowUp', chord);
     expect(surface.state().lastRejection).toBe(TABLE_MOVE_AT_TOP);
@@ -123,8 +139,8 @@ describe('the focused table handle', () => {
     expect(surface.state().lastRejection).toBe(TABLE_MOVE_AT_BOTTOM);
     expect(order(surface)).toEqual(['[T]', 'only']);
     // The polite live region reads the reason in the reader's language.
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    expect(pages.ownerDocument.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`)?.textContent).toBe(
+    await expectAnnouncement(
+      container,
       'The table is already at the bottom. A paragraph must stay after it.'
     );
   });
@@ -182,7 +198,7 @@ describe('the row-move chord with the whole table selected', () => {
   });
 
   test('a refused move says why, once, and in the live region', async () => {
-    const { surface, pages } = mount();
+    const { surface, pages, container } = mount();
     surface.setEditingMode('suggest');
     selectWholeTable(surface);
     const before = surface.refusalCount();
@@ -190,10 +206,10 @@ describe('the row-move chord with the whole table selected', () => {
     expect(order(surface)).toEqual(['one', '[T]', 'two', 'three']);
     expect(surface.state().lastRejection).toBe(SUGGESTING_TABLE_MOVE_REFUSAL);
     expect(surface.refusalCount()).toBe(before + 1);
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    expect(
-      pages.ownerDocument.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`)?.textContent
-    ).toBeTruthy();
+    await expectAnnouncement(
+      container,
+      "Turn off suggesting to move the table. Moving a table can't be suggested."
+    );
   });
 
   test('a caret in a cell keeps moving rows, not the table', () => {

@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The review queue walked from each comment to its thread root to find reply cycles.",
+  "after": "The review queue settles each comment once, in one pass over the reply links, and keeps the same reply links.",
+  "reason": "This read leaves comment IDs, parent relationships, stored content, and room state unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/comment-parent-cycles.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comment-undo-replies.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comments.test.ts"
+  ],
+  "changeset": "nested-comment-thread-opening",
+  "migration": null
+}

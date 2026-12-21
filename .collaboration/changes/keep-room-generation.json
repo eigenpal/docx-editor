@@ -1,0 +1,17 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Compaction and migration could replace a room with an export that omitted edits waiting in Yjs.",
+  "after": "Compaction returns null for a readable room with pending edits. Migration refuses an incomplete earlier room before replacing it.",
+  "reason": "Only the decision to replace a room changes. Existing readers and writers use the same format, updates, and synchronization protocol.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/room-pending-updates.test.ts",
+    "packages/pro/src/collaboration/__tests__/read-collaboration-document.test.ts",
+    "packages/pro/src/collaboration/__tests__/collaboration-server.test.ts",
+    "packages/pro/src/collaboration/__tests__/collaboration-room-upgrade.test.ts",
+    "packages/pro/src/collaboration/__tests__/room-generation.test.ts",
+    "packages/pro/src/collaboration/__tests__/room-migration.test.ts"
+  ],
+  "changeset": "keep-room-generation",
+  "migration": null
+}
