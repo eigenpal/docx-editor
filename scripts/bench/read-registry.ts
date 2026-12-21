@@ -109,6 +109,14 @@ export const reads = {
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
   },
+  'layout.characterWrap': {
+    question: 'Can an earlier wrap change the position of its own anchor character?',
+    owner: 'layout/character-wrap-seed.ts#characterWrapMayMove',
+    inputs: 'Previous wrap pages, current pages and the first changed flow input',
+    lifetime: 'One layout pass. Pages completed before the edit keep their wrap.',
+    work: 'Short passes over the picture pages. Full passes only when the picture moves',
+    test: 'layout/__tests__/page-framed-cycle.test.ts',
+  },
   'layout.autofitSpacing': {
     question: 'Does this text need automatic gaps when the table fits its columns?',
     owner: 'layout/autofit-unwrapped-text.ts#automaticAutofitSpacing',
