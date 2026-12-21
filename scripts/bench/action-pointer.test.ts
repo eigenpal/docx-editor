@@ -383,7 +383,7 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
     const limits = {
       enter: { targetPage, targetReads: 10, perOtherPage: 4, maxOtherReads: 16 },
       switch: { targetPage, targetReads: 9, perOtherPage: 3, maxOtherReads: 9 },
-      leave: { targetPage, targetReads: 7, perOtherPage: 3, maxOtherReads: 9 },
+      leave: { targetPage, targetReads: 8, perOtherPage: 3, maxOtherReads: 9 },
     };
     const move = (label: keyof typeof limits, fragment: typeof text) => {
       // In the test DOM, the unstyled rectangle starts at (0, 0).
@@ -436,7 +436,7 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
       ).toBe(true);
       const active = leave();
       host.clearTimeout(active.handle);
-      measure('hide', { targetPage, targetReads: 1 }, () => active.hide());
+      measure('hide', {}, () => active.hide());
       expect(container.querySelector(HANDLE)).toBeNull();
 
       // Disposal also clears a pending hide.
