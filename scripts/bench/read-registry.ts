@@ -75,6 +75,15 @@ export const reads = {
     work: 'Index builds and point lookups',
     test: 'editor/__tests__/document-order-reuse.test.ts',
   },
+  'layout.propertyFields': {
+    question: 'Does a change to document properties affect this paragraph?',
+    owner: 'layout/text-projection-epoch.ts#createStoryProjectionDependencies',
+    inputs: 'Paragraph, field instructions, link targets, and document properties',
+    lifetime:
+      'Reuse the descriptor for the same paragraph node. Read property values at each package revision.',
+    work: 'Paragraphs projected to find fields that show a document property',
+    test: 'layout/__tests__/text-projection-field-scan.test.ts',
+  },
   'layout.lines': {
     question: 'Which lines contain this paragraph?',
     owner: 'layout/paragraph-lines.ts#paragraphLinesFor',

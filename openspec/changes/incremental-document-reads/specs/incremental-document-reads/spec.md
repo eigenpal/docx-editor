@@ -31,6 +31,13 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **AND** extending the interval onto a field checks its actual offsets and lock state
 - **AND** a partial read never skips fields in an unexamined suffix
 
+#### Scenario: A paragraph contains cross-references
+
+- **GIVEN** a paragraph with field instructions that cannot read document properties
+- **WHEN** the editor checks whether property changes affect that paragraph
+- **THEN** it skips the extra projection that would look for property fields
+- **AND** it uses the full field reader for nested fields, hosted stories, or uncertain instructions
+
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget
