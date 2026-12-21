@@ -1,0 +1,20 @@
+import type { workReport } from './action-report.ts';
+
+// A baseline can name reads, owners, and counters from an older registry.
+type Generated = ReturnType<typeof workReport>;
+type Row = Omit<Generated['rows'][number], 'read' | 'owner' | 'counter'> & {
+  read: string;
+  owner: string;
+  counter: string;
+};
+type Report = Omit<Generated, 'rows'> & { rows: Row[] };
+
+export declare function readWork(path: string): Report;
+export declare function workChanges(
+  head: Report,
+  base?: Report
+): {
+  changes: { row: Row; previous: number }[];
+  unavailable: number;
+};
+export declare function renderWork(head?: Report, base?: Report): string[];
