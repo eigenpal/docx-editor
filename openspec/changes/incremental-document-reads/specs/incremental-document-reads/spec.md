@@ -24,20 +24,25 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **WHEN** two layouts share paragraph IDs but have different page breaks
 - **THEN** each lookup returns the position for its own layout
 
-#### Scenario: A viewport moves with its pages
+#### Scenario: A selection crosses a field boundary
 
-- **WHEN** an edit adds or removes a page and all visible sheets can move intact
-- **THEN** a viewport paint checks only materialized sheets for reuse and skips the document block index
-- **AND** a full paint finds moved sheets in the same pass that finds moved blocks
-- **AND** two targets with the same block list cannot take the same sheet in either visit order
-- **AND** each moved sheet has the same content, page index, and geometry as a fresh paint
-- **AND** a sheet with a picture, body page field, or content control does not move intact
+- **WHEN** the editor checks an unchanged interval of body paragraphs with no field candidates
+- **THEN** the next check inside that interval reads no body order positions
+- **AND** extending the interval onto a field checks its actual offsets and lock state
+- **AND** a partial read never skips fields in an unexamined suffix
 
 #### Scenario: A navigation cursor exceeds its budget
 
 - **WHEN** discarding completed IDs cannot bring retained state within budget
 - **THEN** the reader releases the cursor, counts the fallback, and preserves the reference result
 - **AND** the fallback does not retain unbounded maps through the live page list
+
+#### Scenario: An agent checks the colors of chart slices
+
+- **WHEN** a format read resolves pie or doughnut chart colors
+- **THEN** it reads each point a bounded number of times regardless of category count
+- **AND** it preserves the first exact index match and the automatic color for unmatched categories
+- **AND** it releases the point lookup after the read
 
 ### Requirement: Incremental leading-break navigation
 
@@ -55,3 +60,42 @@ Within budget, point reads SHALL stop once the destination is certain. Full read
 - **WHEN** a caller requests all text starts before or after a point lookup within the same cursor budget
 - **THEN** the reader processes each page at most once to derive leading-break facts
 - **AND** repeated full reads return the same complete map
+
+### Requirement: Read table row sources only when needed
+
+Paint SHALL defer reading the previous table rows until it needs to paint a body table fragment.
+
+#### Scenario: An edit changes only text above an unchanged table
+
+- **WHEN** a local edit leaves later pages unchanged
+- **THEN** the row lookup reads no block maps from the unchanged pages
+- **AND** the painted result matches a complete repaint
+
+#### Scenario: An inserted row moves later rows across pages
+
+- **WHEN** paint needs a body table fragment
+- **THEN** it captures the previous rows before the first table repaint can replace them
+- **AND** eligible rows keep their elements across page breaks
+
+### Requirement: Preserve moved sheets during paint
+
+Paint SHALL preserve the content and geometry of every sheet it reuses after pagination.
+
+#### Scenario: A viewport moves with its pages
+
+- **WHEN** an edit adds or removes a page and all visible sheets can move intact
+- **THEN** a viewport paint checks only materialized sheets for reuse and skips the document block index
+- **AND** a full paint finds moved sheets in the same pass that finds moved blocks
+- **AND** two targets with the same block list cannot take the same sheet in either visit order
+- **AND** each moved sheet has the same content, page index, and geometry as a fresh paint
+- **AND** a sheet with a picture, body page field, or content control does not move intact
+
+### Requirement: Check image resources only when paint holds an image or URL
+
+The painter SHALL skip drawing key collection when it holds neither image elements nor URLs after painting.
+
+#### Scenario: An image enters and leaves the painted pages
+
+- **WHEN** paint adds the first image or removes the last one
+- **THEN** it retains only the image elements and URLs that the painted pages need
+- **AND** the next paint without images adds no story reads for image cleanup

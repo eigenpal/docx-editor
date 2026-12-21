@@ -26,6 +26,14 @@ export const reads = {
     actionCounters: ['indexBuilds', 'indexVisits'],
     test: 'store/__tests__/ooxml-edit-index.test.ts',
   },
+  'store.chartPointColors': {
+    question: 'Which colors apply to the slices of this pie or doughnut chart?',
+    owner: 'store/package/chart-edit/format.ts#readChartFormat',
+    inputs: 'The categories and the point overrides of the first series',
+    lifetime: 'One format read. Keep at most one entry per explicit point index.',
+    work: 'Child reads per point, including unsorted entries and duplicate indices',
+    test: 'store/package/chart-edit/__tests__/chart-point-colors.test.ts',
+  },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
     owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',
@@ -67,6 +75,14 @@ export const reads = {
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
   },
+  'layout.autofitSpacing': {
+    question: 'Does this text need automatic gaps when the table fits its columns?',
+    owner: 'layout/autofit-unwrapped-text.ts#automaticAutofitSpacing',
+    inputs: 'Current and preceding text, run style, and East Asian spacing settings',
+    lifetime: 'One text piece during a table width measurement',
+    work: 'Automatic spacing checks inside and between words',
+    test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
+  },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
@@ -105,6 +121,30 @@ export const reads = {
     work: 'Paragraphs consulted, projections built and matches returned',
     test: 'binding/__tests__/document-search.test.ts',
   },
+  'output.tableRows': {
+    question: 'Which painted rows can move to another page?',
+    owner: 'output/semantic-paint-table-retention.ts#createMovedTableRows',
+    inputs: 'Previous painted pages, new layout pages, and tab leader origin',
+    lifetime: 'One paint pass. Capture the old rows before repainting the first body table.',
+    work: 'Retained block maps read and moved row elements reused',
+    test: 'output/__tests__/paint-input-reads.test.ts',
+  },
+  'output.movedSheets': {
+    question: 'Which painted sheets can move after a page count change?',
+    owner: 'output/semantic-paint-moved-sheets.ts#pageMoves',
+    inputs: 'Previous painted pages, new layout pages, visible page indexes, and facing pages',
+    lifetime: 'One paint pass with unchanged parameters. Each retained page can move once.',
+    work: 'Visible sheet comparisons in a viewport. One shared block search in a full paint.',
+    test: 'output/__tests__/semantic-paint-moved-sheets.test.ts',
+  },
+  'output.drawingKeys': {
+    question: 'Which image URLs and elements must survive repainting?',
+    owner: 'output/semantic-paint-drawings.ts#collectUsedDrawingResourceKeys',
+    inputs: 'Materialized pages and all stories on each page',
+    lifetime: 'Share keys per immutable page. Skip reconciliation when both caches are empty.',
+    work: 'Story reads while collecting drawing keys',
+    test: 'output/__tests__/paint-input-reads.test.ts',
+  },
   'editor.order': {
     question:
       'Where is a paragraph in editable story order, including paragraphs absent from layout?',
@@ -124,6 +164,15 @@ export const reads = {
     actionCounters: ['lists'],
     test: 'editor/__tests__/bookmark-commands.test.ts',
   },
+  'editor.selectionFields': {
+    question: 'Does the selection include a field the editor can update?',
+    owner: 'editor/surface-field-update.ts#createFieldUpdates',
+    inputs: 'Story, immutable part, paragraph order, selection offsets, field codes and locks',
+    lifetime:
+      'One interval without candidates per body part. A changed part starts with no interval.',
+    work: 'Body order positions read and table of contents checks during selection field queries',
+    test: 'editor/__tests__/field-update-selection.test.ts',
+  },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',
     owner: 'editor/range-toc-removal.ts#coveredTocRemoval',
@@ -132,14 +181,6 @@ export const reads = {
     work: 'Removal plans and removal IDs returned',
     counters: ['toc.plans', 'toc.removed'],
     test: 'editor/__tests__/toc-write-lock-cost.test.ts',
-  },
-  'output.movedSheets': {
-    question: 'Which painted sheets can move after a page count change?',
-    owner: 'output/semantic-paint-moved-sheets.ts#pageMoves',
-    inputs: 'Previous painted pages, new layout pages, visible page indexes, and facing pages',
-    lifetime: 'One paint pass with unchanged parameters. Each retained page can move once.',
-    work: 'Visible sheet comparisons in a viewport. One shared block search in a full paint.',
-    test: 'output/__tests__/semantic-paint-moved-sheets.test.ts',
   },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',

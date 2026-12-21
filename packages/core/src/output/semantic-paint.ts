@@ -1658,14 +1658,10 @@ function paintPage(
 ): HTMLElement {
   const element = pageFrame(document, page, baseOptions, materialize);
   if (!materialize) return element;
-  // Every drawing painted below carries this page's instance key, so a repaint of the
-  // page reuses its own already-decoded <img> elements (no per-keystroke flash) without
-  // ever stealing a repeated header image from a sibling page.
+  // The page key lets a repaint reuse decoded images without moving a repeated header image.
   const options = sheetContext(baseOptions, page);
-  // Body anchored records are per-page CONTENT-relative (a page-frame drawing at offset 0
-  // publishes paintBounds x/y = -margin). The layer lives on the page element, so the
-  // origin is the negated content inset — never page.box, which is absolute and would
-  // both drop the margins and displace every page after the first.
+  // Anchor bounds start at the page content. The layer starts at the page itself.
+  // Use only the inset here, since page.box includes the page's document position.
   const bodyAnchorOrigin = Object.freeze({
     x: -(page.contentBox.x - page.box.x),
     y: -(page.contentBox.y - page.box.y),
@@ -1714,12 +1710,17 @@ function paintPage(
     content.append(rule);
   }
   const blocks = painted ? new Map<BlockFragmentRecord, HTMLElement>() : null;
-  const moved = movedRows?.page(options.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const block =
       incoming?.get(fragment) ??
       (fragment.kind === 'table'
-        ? paintTableFragment(document, fragment, options, undefined, moved)
+        ? paintTableFragment(
+            document,
+            fragment,
+            options,
+            undefined,
+            movedRows?.page(options.tabLeaderOriginXPt)
+          )
         : paintFragment(document, fragment, options));
     blocks?.set(fragment, block);
     content.append(block);
@@ -1853,7 +1854,6 @@ function adoptPageBlocks(
   const blockOptions = sheetContext(options, page);
   const blocks = new Map<BlockFragmentRecord, HTMLElement>();
   const elements: HTMLElement[] = [];
-  const pageMoved = moved?.page(blockOptions.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const element =
       incoming?.get(fragment) ??
@@ -1865,7 +1865,7 @@ function adoptPageBlocks(
             fragment,
             blockOptions,
             previousTableElement(previousBlocks, fragment),
-            pageMoved
+            moved?.page(blockOptions.tabLeaderOriginXPt)
           )
         : paintFragment(document, fragment, blockOptions));
     blocks.set(fragment, element);
@@ -2060,7 +2060,7 @@ export function paintSemanticLayoutWithAuthorSlots(
   let byIndex: Map<number, RetainedPage> | undefined;
   const movedRows =
     parametersUnchanged && previous.records !== layout.pages
-      ? createMovedTableRows(previous.pages, layout.pages)
+      ? createMovedTableRows(previous.visible ?? previous.pages, layout.pages)
       : undefined;
   // A sheet that only moved keeps its element. No other page takes it or its blocks.
   const moves =
@@ -2173,8 +2173,9 @@ export function paintSemanticLayoutWithAuthorSlots(
   container.dataset.revision = String(layout.revision);
 
   markDenseTablePages(visible, resolved.scale);
-  if (urlRegistry) {
-    // Keep decoded images and URLs only for painted pages, including selection pins.
+  if (urlRegistry && !urlRegistry.empty) {
+    // Reconcile w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) resources
+    // after paint can add the first image. Include pages pinned by selection.
     const paintedLayout = { ...layout, pages: visible.map((entry) => entry.record) };
     urlRegistry.reconcile(
       collectUsedDrawingResourceKeys(paintedLayout),
