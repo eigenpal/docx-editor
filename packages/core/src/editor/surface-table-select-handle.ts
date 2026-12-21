@@ -30,6 +30,7 @@ import {
 import type { ExecResult } from '../contracts/editor.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
+import { paragraphMaybeInTableCell } from './caret-table-candidate.ts';
 import { historyShortcutOf } from './history-shortcut.ts';
 import { hostTimers } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
@@ -243,6 +244,8 @@ export function createSurfaceTableSelectHandle(
   }
 
   function caretTarget(layout: SemanticLayout, selection: SemanticSelection): Target | null {
+    // The part's node index answers for body text without the layout's table index.
+    if (!paragraphMaybeInTableCell(host.session().part(), selection.head.paragraphId)) return null;
     const tableId = tableContextAt(layout, selection.head.paragraphId)?.tableId;
     const pageIndex =
       tableId === undefined ? undefined : caretAt(layout, selection.head)?.pageIndex;
