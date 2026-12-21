@@ -5,7 +5,9 @@
 // longer cuts anything; the last step publishes the normal full layout. Kept off the public
 // surface contract, like `surface-measurement.ts`.
 
-import { drainLayoutSteps, type LayoutSteps } from '../layout/layout-steps.ts';
+import { drainLayoutSteps, type LayoutProgress, type LayoutSteps } from '../layout/layout-steps.ts';
+import type { LayoutSession } from '../layout/layout-session.ts';
+import { snapshotLayoutSession } from '../layout/layout-session-snapshot.ts';
 import { caretAt } from '../layout/semantic-interaction.ts';
 import type { SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
@@ -117,9 +119,9 @@ export function progressiveOpenPending(surface: object): boolean {
 const PREFIX_STEP_CHARACTERS = 60_000;
 
 /**
- * The shortest time between two shown prefixes. Showing one repaints the visible pages and the
+ * The usual delay between two shown prefixes. Showing one repaints the visible pages and the
  * comment highlights; doing it after every step took a fifth of the opening. Only what the
- * screen shows follows the clock: every prefix pass still runs, so the layout is the same.
+ * screen shows follows the clock. A reveal or a pass that reaches the caret can show sooner.
  */
 const PREFIX_PUBLISH_INTERVAL_MS = 300;
 const MIN_PREFIX_STEP = 16;
@@ -128,13 +130,27 @@ const MAX_PREFIX_STEP = 4096;
 /**
  * The body block limit after `limit`: at least {@link MIN_PREFIX_STEP} more blocks, then more
  * until the step holds {@link PREFIX_STEP_CHARACTERS} of text, at most {@link MAX_PREFIX_STEP}.
- * A function of the content alone.
+ * This is the normal schedule without an active destination.
  */
 export function nextPrefixLimit(
   limit: number,
   total: number,
   blockAt: (index: number) => unknown
 ): number {
+  return openingPrefix(limit, total, blockAt).limit;
+}
+
+/**
+ * Size the prefix of w:body (CT_Body, ECMA-376 Part 1 §17.2.2) and find the
+ * caret's w:p (CT_P, §17.3.1.22) in the same pass. A caret in a table or
+ * outside this step keeps the usual cut. The final pass already shows everything.
+ */
+export function openingPrefix(
+  limit: number,
+  total: number,
+  blockAt: (index: number) => unknown,
+  caret?: string
+): { limit: number; caret?: string } {
   let characters = 0;
   let next = limit;
   while (
@@ -142,10 +158,21 @@ export function nextPrefixLimit(
     next - limit < MAX_PREFIX_STEP &&
     (next - limit < MIN_PREFIX_STEP || characters < PREFIX_STEP_CHARACTERS)
   ) {
-    characters += bodyBlockWeight(blockAt(next));
+    const block = blockAt(next);
+    if (
+      caret &&
+      typeof block === 'object' &&
+      block !== null &&
+      'id' in block &&
+      block.id === caret
+    ) {
+      const cut = Math.max(next + 1, limit + MIN_PREFIX_STEP);
+      return cut < total ? { limit: cut, caret } : { limit: total };
+    }
+    characters += bodyBlockWeight(block);
     next += 1;
   }
-  return next;
+  return { limit: next };
 }
 
 const blockWeights = new WeakMap<object, number>();
@@ -176,6 +203,8 @@ export interface OpeningSlicesHost {
   /** Restore the last completed prefix and its block boundary. */
   snapshot(): () => void;
   bodyBlockCount(): number | undefined;
+  /** A collapsed body caret that can end the next pass early. */
+  openingCaret?(): string | undefined;
   /** A prefix layout to `limit` body blocks, as steps that may pause inside a long table. */
   prefixPass(limit: number): LayoutSteps<unknown>;
   /** The normal full layout, resumed from the last prefix; it ends the opening. */
@@ -184,6 +213,12 @@ export interface OpeningSlicesHost {
   bodyBlock(index: number): unknown;
   /** Show a finished prefix layout, so the pages grow while the reader works. */
   publish(layout: unknown): void;
+  /**
+   * The page count of the layout on screen, and the first page index after the view (or
+   * undefined without one). A pass that completes the shown pages publishes them before it
+   * ends; see {@link interimDue}. Optional: without it, only finished passes publish.
+   */
+  shown?(): { readonly pages: number; readonly after: number | undefined };
   /** The pages layer: it takes the reader's input, and moves with the surface. */
   pages(): HTMLElement;
   listeners: SurfaceHostListeners;
@@ -218,6 +253,111 @@ export interface OpeningSlicesHost {
 }
 
 /**
+ * Completed pages the first layout of an opening shows before its pass ends. A long w:tbl
+ * (CT_Tbl, ECMA-376 Part 1 §17.4.37) near the start then shows its first pages without a
+ * measure of every later w:tr (CT_Row, §17.4.78). The opening slices finish the same pass.
+ */
+export const OPENING_FIRST_SCREEN_PAGES = 2;
+
+/** The first prefix pass of an opening, paused after it showed its first pages. */
+export interface PausedOpeningPass {
+  readonly steps: LayoutSteps<unknown>;
+  /** Puts the layout session back as it was before the pass. */
+  readonly restore: () => void;
+  /** The completed pages the shown layout holds. */
+  readonly shownPages: number;
+}
+
+/**
+ * Run the first prefix pass of an opening until it has completed
+ * {@link OPENING_FIRST_SCREEN_PAGES} pages, or to its end. A pass that reports no completed
+ * pages from inside a long table, such as one of short paragraphs, runs to its end as before.
+ * The interim layout holds only completed pages: the pass places nothing on them again, so the
+ * final layout shows the same pages. Fields that count pages show their final values when the
+ * pass ends.
+ */
+export function firstOpeningLayout<T>(
+  steps: LayoutSteps<T>,
+  restore: () => void
+): { readonly layout: T; readonly paused: PausedOpeningPass | null } {
+  let restorable = true;
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return { layout: next.value, paused: null };
+    const progress = next.value;
+    if (progress?.restorable === false) restorable = false;
+    if (
+      restorable &&
+      progress?.finalize &&
+      progress.inTable &&
+      !progress.settled &&
+      !progress.wrapUp
+    ) {
+      const shownPages = progress.pages.length;
+      if (shownPages >= OPENING_FIRST_SCREEN_PAGES) {
+        const layout = progress.finalize([...progress.pages]) as T;
+        return { layout, paused: { steps, restore, shownPages } };
+      }
+    }
+  }
+}
+
+/**
+ * A surface's first opening pass. With slices, `layout` shows the pages of
+ * {@link firstOpeningLayout} and holds the pass until the slices `take` it. Before then,
+ * `finish` releases it for another layout of the session, as the slices' `finishPaused` does.
+ */
+export function createOpeningFirstPass(session: LayoutSession) {
+  let paused: PausedOpeningPass | null = null;
+  const take = (): PausedOpeningPass | null => {
+    const first = paused;
+    paused = null;
+    return first;
+  };
+  return {
+    /** The first layout, to the opening's block `limit` or, without one, of the whole body. */
+    layout<T>(limit: number | null, steps: (limit?: number) => LayoutSteps<T>): T {
+      if (limit === null) return drainLayoutSteps(steps());
+      // This is the first pass. There is no earlier body cut or list count
+      // to restore. Keep the completed w:numPr (CT_NumPr, ECMA-376 Part 1
+      // §17.3.1.19) count for the blocks already on screen. The next edit
+      // validates it against its scope, numbering definitions, and styles.
+      const restore = snapshotLayoutSession(session);
+      const first = firstOpeningLayout(steps(limit), restore);
+      paused = first.paused;
+      return first.layout;
+    },
+    finish(intent?: 'replace'): void {
+      const first = take();
+      if (first && intent === 'replace') first.restore();
+      else if (first) drainLayoutSteps(first.steps);
+    },
+    take,
+  };
+}
+
+/**
+ * Whether a paused prefix pass should show its completed pages now. A long w:tbl (CT_Tbl,
+ * ECMA-376 Part 1 §17.4.37) reports each completed page at a w:tr (CT_Row, §17.4.78)
+ * boundary. Those pages are final for the pass, which resumes from where it paused, so
+ * showing them early changes no result. Show them only while the screen reaches the last
+ * shown page, which can be open, and only when they cover every shown page. Pages below the
+ * screen wait for the end of the pass, as before.
+ */
+export function interimDue(
+  progress: LayoutProgress | void,
+  interimPages: number,
+  host: Pick<OpeningSlicesHost, 'shown'>
+): boolean {
+  if (!progress?.finalize || !progress.inTable || progress.settled || progress.wrapUp) return false;
+  const completed = progress.pages.length;
+  if (completed <= interimPages) return false;
+  // Reading the viewport can force browser layout. Check only a new, completed page.
+  const shown = host.shown?.();
+  return !!shown && completed >= shown.pages && shown.pages <= (shown.after ?? 1);
+}
+
+/**
  * Lay a mounted surface's body out in growing prefixes (see {@link PREFIX_STEP_CHARACTERS}):
  * each extends the prefix and resumes from the previous one, and a prefix pass pauses between the
  * rows of a long table instead of laying it out in one task. Marks `container` while it runs,
@@ -231,13 +371,22 @@ export function startOpeningSlices(
   surface: object,
   container: () => HTMLElement,
   host: OpeningSlicesHost,
-  firstGrowth: number
+  firstGrowth: number,
+  first: PausedOpeningPass | null = null
 ): { finishPaused(intent?: 'replace'): void; stop(): void } {
   let growth = firstGrowth;
+  let priority: string | undefined;
   let publishedAt = host.now();
-  let pass: LayoutSteps<unknown> | null = null;
+  // The first pass keeps its limit on an edit: its pages are already on screen.
+  let pass: LayoutSteps<unknown> | null = first?.steps ?? null;
   let nextLimit: number | null = null;
-  let rollback: (() => void) | null = null;
+  let rollback: (() => void) | null = first?.restore ?? null;
+  /** Completed pages of the paused pass already on screen; 0 before it showed any. */
+  let interimPages = first?.shownPages ?? 0;
+  /** The screen shows blocks of the paused pass that its previous cut left out. */
+  let showsNewBlocks = false;
+  /** That previous cut; null for the first pass, which keeps its cut on an edit. */
+  let rollbackLimit: number | null = null;
   const finishPaused = (intent?: 'replace'): void => {
     const paused = pass;
     if (!paused) return;
@@ -270,10 +419,15 @@ export function startOpeningSlices(
           return true;
         }
         if (nextLimit === null) {
-          nextLimit =
-            total === undefined
-              ? limit + growth
-              : nextPrefixLimit(limit, total, (index) => host.bodyBlock(index));
+          if (total === undefined) {
+            nextLimit = limit + growth;
+            priority = undefined;
+          } else {
+            const caret = force ? undefined : host.openingCaret?.();
+            const plan = openingPrefix(limit, total, (index) => host.bodyBlock(index), caret);
+            nextLimit = plan.limit;
+            priority = plan.caret;
+          }
         }
         // An edit during font discovery can move the cut past the chosen limit.
         if (nextLimit <= host.limit()!) {
@@ -287,8 +441,14 @@ export function startOpeningSlices(
         const next = count !== undefined && nextLimit >= count ? null : host.bodyBlock(nextLimit);
         if (host.fontsAhead && !host.fontsAhead(next, timeUp, force)) return false;
         const restore = host.snapshot();
+        const passLimit = nextLimit;
+        interimPages = 0;
+        showsNewBlocks = false;
+        rollbackLimit = limit;
+        // Once the screen shows blocks past the previous cut, an edit that replaces this pass
+        // keeps its cut. Its own pass then lays those blocks out again, so they stay shown.
         rollback = () => {
-          host.setLimit(limit);
+          host.setLimit(showsNewBlocks ? passLimit : limit);
           restore();
         };
         host.setLimit(nextLimit);
@@ -298,16 +458,31 @@ export function startOpeningSlices(
       let result: ReturnType<typeof pass.next>;
       do {
         result = pass.next();
-        if (!result.done && result.value?.restorable === false) rollback = null;
-      } while (!result.done && host.now() < deadline && !host.inputPending());
+        if (result.done) break;
+        if (result.value?.restorable === false) rollback = null;
+        if (rollback && interimDue(result.value, interimPages, host)) {
+          interimPages = result.value!.pages.length;
+          const interim = result.value!.finalize!([...result.value!.pages]);
+          const previous = rollbackLimit;
+          showsNewBlocks ||=
+            previous !== null && layoutShowsBlock(interim, host.bodyBlock(previous));
+          host.publish(interim);
+          publishedAt = host.now();
+        }
+      } while (host.now() < deadline && !host.inputPending());
       if (!result.done) return false;
       pass = null;
+      interimPages = 0;
       rollback = null;
       const waiting = pendingReveals.get(surface);
       const reached = waiting?.covers(result.value) === true;
+      // The caret can move during font discovery or layout. A stale target must
+      // not publish early or override a cancelled reveal.
+      const showCaret = !force && priority !== undefined && host.openingCaret?.() === priority;
+      priority = undefined;
       if (
         host.limit() !== null &&
-        (reached || host.now() - publishedAt >= PREFIX_PUBLISH_INTERVAL_MS)
+        (reached || showCaret || host.now() - publishedAt >= PREFIX_PUBLISH_INTERVAL_MS)
       ) {
         host.publish(result.value);
         publishedAt = host.now();
@@ -318,7 +493,8 @@ export function startOpeningSlices(
       }
       // Before the first pass reports the block count, steps double; see the constants above.
       growth = Math.min(MAX_PREFIX_STEP, growth * 2);
-      if (host.now() >= deadline || host.inputPending()) return false;
+      // Give the page and the next key a turn before starting another pass.
+      if (showCaret || host.now() >= deadline || host.inputPending()) return false;
     }
     return true;
   };
@@ -476,4 +652,23 @@ export function openingReveals(surface: () => object, host: OpeningRevealHost) {
       );
     },
   };
+}
+
+/**
+ * Whether `layout` shows `block`, a w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) or w:tbl (CT_Tbl,
+ * §17.4.37) of the body block list. Unknown answers true, so a caller keeps more blocks.
+ */
+function layoutShowsBlock(layout: unknown, block: unknown): boolean {
+  const id =
+    typeof block === 'object' && block !== null && 'id' in block
+      ? String((block as { readonly id: unknown }).id)
+      : undefined;
+  if (id === undefined) return true;
+  return (layout as SemanticLayout).pages.some((page) =>
+    page.fragments.some((fragment) =>
+      fragment.kind === 'paragraph'
+        ? fragment.paragraphId === id
+        : fragment.kind === 'table' && fragment.tableId === id
+    )
+  );
 }

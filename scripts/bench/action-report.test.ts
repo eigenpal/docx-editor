@@ -9,6 +9,20 @@ import { readWork, renderWork, workChanges } from './action-report-comment.mjs';
 
 const row = workRows('forward range', 8, 1, [])[0]!;
 const report = { schema: 1, fixture: 'generated', runtime: 'test', rows: [{ ...row, peak: 2 }] };
+test('Find reports the same budget as the generated edit case', () => {
+  for (const [label, visits] of [
+    ['cold Find', 1024],
+    ['warm Find', 0],
+    ['Find after insertText', 1],
+    ['Find after undo', 0],
+    ['Find after redo', 0],
+  ] as const) {
+    const rows = workRows(label, 1024, 1, []);
+    expect(rows.find((row) => row.counter === 'visits')?.limit).toBe(visits);
+    expect(rows.find((row) => row.counter === 'builds')?.limit).toBe(Number(visits > 0));
+  }
+});
+
 test('existing and improved work stays quiet, new and increased warnings identify the caller', () => {
   const before = { ...row, peak: 1 };
   const base = { ...report, rows: [before] };

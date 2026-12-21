@@ -7,6 +7,7 @@ import {
   type OoxmlParagraphNode,
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
+import { applyBookmarkPairRemovals, bookmarkPairRunEnd } from './tree-op-bookmarks.ts';
 import { isParagraphMarkRevision } from './tree-op-nodes.ts';
 import { applyTreeOp, validateTreeOp, type TreeDocOp } from './tree-ops.ts';
 
@@ -64,8 +65,21 @@ function emptyJoins(part: OoxmlPart, ops: readonly TreeDocOp[], start: number) {
   return applied.ok ? { part: applied.part, end } : null;
 }
 
+// Enclosed w:bookmarkStart (CT_Bookmark, §17.13.6.2) and w:bookmarkEnd
+// (CT_MarkupRange, §17.13.6.1) pairs leave in one rebuild when each pair
+// has an independent w:id. A run that does not qualify applies op by op, and is
+// not checked again.
+function bookmarkPairs(part: OoxmlPart, ops: readonly TreeDocOp[], start: number) {
+  const end = bookmarkPairRunEnd(ops, start);
+  if (end - start < 2) return null;
+  const run = ops.slice(start, end);
+  const applied = applyBookmarkPairRemovals(part, run, (op) => validateTreeOp(part, op), preview);
+  return { part: applied?.ok ? applied.part : null, end };
+}
+
 export function previewRangeDeletion(part: OoxmlPart, ops: readonly TreeDocOp[]) {
   const capture = isCanonicalPrimitiveCaptureActive();
+  let checkedUntil = 0;
   for (let i = 0; i < ops.length;) {
     const batch = capture ? null : emptyJoins(part, ops, i);
     if (batch) {
@@ -73,6 +87,13 @@ export function previewRangeDeletion(part: OoxmlPart, ops: readonly TreeDocOp[])
       i = batch.end;
       continue;
     }
+    const pairs = capture || i < checkedUntil ? null : bookmarkPairs(part, ops, i);
+    if (pairs?.part) {
+      part = pairs.part;
+      i = pairs.end;
+      continue;
+    }
+    if (pairs) checkedUntil = pairs.end;
     const applied = applyTreeOp(part, ops[i++]!, preview);
     if (!applied.ok) return { part, refusal: applied.reason };
     part = applied.part;

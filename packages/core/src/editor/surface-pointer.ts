@@ -51,12 +51,13 @@ import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts
 import { hostTimers, isHTMLElementNode } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import {
-  findEmptyFurnitureBandAtSheetPoint,
-  findNoteAtSheetPoint,
-  findStoryAtSheetPoint,
+  findEmptyFurnitureBandAtPagePoint,
+  pageStoryHits,
+  findStoryAtPagePoint,
+  pagePointAt,
   hitTestStoryAtLocalPoint,
-  activeStoryDrawingAtSheetPoint,
-  isBodyContentPoint,
+  activeStoryDrawingAtPagePoint,
+  pointInBody,
   scopedDocumentOrder,
   storyHitYieldsToBody,
   storyMatchesBinding,
@@ -342,7 +343,8 @@ export function createPointerController(
 
     const layout = host.layout();
     const sheet = sheetPoint(clientX, clientY);
-    const storyHit = findStoryAtSheetPoint(layout, sheet, host.pageOffsetX);
+    const point = pagePointAt(layout, sheet, host.pageOffsetX);
+    const storyHit = findStoryAtPagePoint(point);
     if (storyHit && storyMatchesBinding(storyHit.story, scopeBinding(active))) {
       const measurer = host.measurer();
       return hitTestStoryAtLocalPoint(
@@ -355,11 +357,11 @@ export function createPointerController(
     }
     // Open furniture scope: only the active story is a valid hit target during a gesture,
     // past its band through its own drawings alone (a watermark).
-    return activeStoryDrawingAtSheetPoint(layout, scopeBinding(active), sheet, host.pageOffsetX);
+    return activeStoryDrawingAtPagePoint(layout, scopeBinding(active), point);
   }
 
   function enterRequestFromStoryHit(
-    storyHit: NonNullable<ReturnType<typeof findStoryAtSheetPoint>>,
+    storyHit: NonNullable<ReturnType<typeof findStoryAtPagePoint>>,
     position?: SemanticPosition
   ): EnterHeaderFooterPointerRequest {
     const { story, pageIndex, kind } = storyHit;
@@ -374,7 +376,7 @@ export function createPointerController(
   }
 
   function positionInStory(
-    storyHit: NonNullable<ReturnType<typeof findStoryAtSheetPoint>>
+    storyHit: NonNullable<ReturnType<typeof findStoryAtPagePoint>>
   ): SemanticPosition | undefined {
     const measurer = host.measurer();
     return (
@@ -646,15 +648,15 @@ export function createPointerController(
     const sheet = sheetPoint(event.clientX, event.clientY);
     const active = host.activeHeaderFooter?.() ?? null;
     const activeNote = host.activeNote?.() ?? null;
-    const bandHit = findStoryAtSheetPoint(layout, sheet, host.pageOffsetX);
+    const point = pagePointAt(layout, sheet, host.pageOffsetX);
+    const hits = pageStoryHits(point);
+    const { bandHit, noteHit } = hits;
     // A story painted over body lines (negative vertical margin) gives the body precedence.
     const yieldsToBody =
       bandHit !== null &&
       storyHitYieldsToBody(
         layout,
-        bandHit,
-        sheet,
-        host.pageOffsetX,
+        hits,
         active !== null && storyMatchesBinding(bandHit.story, scopeBinding(active)),
         host.measurer()
       );
@@ -665,7 +667,6 @@ export function createPointerController(
         '.docx-drawing-textbox[data-docx-textbox-active="true"]'
       );
     const storyHit = yieldsToBody || inEditedBox ? null : bandHit;
-    const noteHit = findNoteAtSheetPoint(layout, sheet, host.pageOffsetX);
     // The painted story can sit in front of the body text, so its element is the target too.
     const furnitureDom =
       yieldsToBody || inEditedBox
@@ -713,7 +714,7 @@ export function createPointerController(
       // The active note uses the ordinary gesture lane below: drag, shift-click and
       // multi-click must behave like body text rather than reopening the scope each time.
     } else if (activeNote) {
-      if (!isBodyContentPoint(layout, sheet, host.pageOffsetX)) return;
+      if (!pointInBody(point)) return;
       // Clicking body text leaves the note and places a fresh body selection at the click,
       // rather than restoring the citation selection first and requiring a second click.
       host.exitNote?.(false);
@@ -734,11 +735,9 @@ export function createPointerController(
         host.focus();
         host.enterHeaderFooter?.(enterRequestFromStoryHit(storyHit, positionInStory(storyHit)));
         return;
-      } else if (
-        !activeStoryDrawingAtSheetPoint(layout, scopeBinding(active), sheet, host.pageOffsetX)
-      ) {
+      } else if (!activeStoryDrawingAtPagePoint(layout, scopeBinding(active), point)) {
         // The story's own drawing past its band (a watermark) takes the press below.
-        if (isBodyContentPoint(layout, sheet, host.pageOffsetX)) {
+        if (pointInBody(point)) {
           event.preventDefault();
           host.exitHeaderFooter?.(true);
           host.focus();
@@ -746,10 +745,7 @@ export function createPointerController(
         }
         // While a header is open, double-clicking the blank footer band (or vice versa)
         // creates and opens that story instead of swallowing the press.
-        const empty =
-          clicks() >= 2
-            ? findEmptyFurnitureBandAtSheetPoint(layout, sheet, host.pageOffsetX)
-            : null;
+        const empty = clicks() >= 2 ? findEmptyFurnitureBandAtPagePoint(point) : null;
         if (empty) {
           event.preventDefault();
           host.focus();
@@ -801,7 +797,7 @@ export function createPointerController(
       // margin band creates that story and opens it. Single presses keep
       // falling through to body hit-testing — a click in the top margin still just places
       // the caret in the nearest body line.
-      const empty = findEmptyFurnitureBandAtSheetPoint(layout, sheet, host.pageOffsetX);
+      const empty = findEmptyFurnitureBandAtPagePoint(point);
       if (empty) {
         event.preventDefault();
         host.focus();

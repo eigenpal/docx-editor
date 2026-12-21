@@ -12,7 +12,11 @@ import type {
 } from '../../layout/semantic-records.ts';
 import { lay, load, read, W } from '../../layout/__tests__/table-row-keep-fixtures.ts';
 import { buildNumberingIndex } from '../../layout/numbering-index.ts';
-import { paintSemanticLayout, type PaintOptions } from '../semantic-paint.ts';
+import {
+  paintSemanticLayout,
+  paintSemanticLayoutWithAuthorSlots,
+  type PaintOptions,
+} from '../semantic-paint.ts';
 import { sameRecordExcept } from '../semantic-paint-record-equality.ts';
 
 // AutoFit tables: every column is as wide as its longest text, so typing into the longest cell
@@ -165,6 +169,42 @@ function blockOf(state: Session, paragraphId: string) {
 }
 
 describe('moving table cells to new column widths', () => {
+  test('a reused paragraph at a browser minimum keeps its shading and right alignment', () => {
+    const state = open(
+      autoTable(
+        rowsOf(3, (r, c) =>
+          autoCell(`R${r}C${c}`, {
+            pPr: '<w:jc w:val="right"/><w:shd w:val="clear" w:fill="FFFF00"/>',
+          })
+        )
+      )
+    );
+    const draw = (container: HTMLElement) =>
+      paintSemanticLayoutWithAuthorSlots(container, state.layout, { scale: 1, minimumFontPx: 24 });
+    draw(state.container);
+    const id = cellParagraphId(state.part, 1, 0);
+    const before = cellParagraphs(state.container).get(id)!;
+    expect(before.style.transform).not.toBe('');
+    const oldWidth = before.style.width;
+    const result = applyTreeOp(state.part, {
+      op: 'insertText',
+      paragraphId: cellParagraphId(state.part, 0, 0),
+      offset: 0,
+      text: 'wider',
+    });
+    if (!result.ok) throw Error(result.reason);
+    state.layout = state.relayout(result.part);
+    draw(state.container);
+    const cold = document.createElement('div');
+    draw(cold);
+    const after = cellParagraphs(state.container).get(id)!;
+    const expected = cellParagraphs(cold).get(id)!;
+    expect(after).toBe(before);
+    expect(expected.style.width).not.toBe(oldWidth);
+    expect(after.style.width).toBe(expected.style.width);
+    expect(after.isEqualNode(expected)).toBe(true);
+  });
+
   test('cells and paragraphs after the widened column keep their elements', () => {
     const state = open(autoTable(rowsOf(12), BORDERS('single')));
     const cells = cellsById(state.container);

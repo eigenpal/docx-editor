@@ -54,7 +54,9 @@ export function Editor() {
             // The editor arrives MOUNTED: `onReady` fires after the pages have
             // painted, so commands and reads work right here — no second
             // "view ready" callback to wait for.
-            console.info('[docx-editor] pages painted:', editor.snapshot().page.total);
+            performance.mark('docx-editor:ready', {
+              detail: { pages: editor.snapshot().page.total },
+            });
           }}
         >
           <DocxEditorReview />

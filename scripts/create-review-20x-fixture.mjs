@@ -14,7 +14,7 @@
 // At 20x the result holds ~1080 comments and ~800 tracked changes: the "long reviewed
 // contract" shape where review derivation cost shows up.
 //
-// Usage: node scripts/create-review-20x-fixture.mjs [multiplier] [outPath]
+// Usage: bun scripts/create-review-20x-fixture.mjs [multiplier] [outPath]
 // Default: 20x -> examples/vite/public/sample-review-20x.docx
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -120,13 +120,17 @@ function firstTextRun(paragraph) {
   const runPattern = /<w:r>[\s\S]*?<\/w:r>/g;
   let match;
   while ((match = runPattern.exec(paragraph)) !== null) {
-    if (match[0].includes('<w:t')) return { start: match.index, end: match.index + match[0].length, xml: match[0] };
+    if (match[0].includes('<w:t'))
+      return { start: match.index, end: match.index + match[0].length, xml: match[0] };
   }
   return null;
 }
 
 function toDeletedRun(runXml) {
-  return runXml.replaceAll('<w:t>', '<w:delText>').replaceAll('<w:t ', '<w:delText ').replaceAll('</w:t>', '</w:delText>');
+  return runXml
+    .replaceAll('<w:t>', '<w:delText>')
+    .replaceAll('<w:t ', '<w:delText ')
+    .replaceAll('</w:t>', '</w:delText>');
 }
 
 let commentSerial = 0;
@@ -143,7 +147,12 @@ function injectIntoParagraph(paragraph, action) {
     const id = COMMENT_ID_BASE + commentSerial;
     const minute = commentSerial;
     commentSerial++;
-    newComments.push({ id, author, date: isoDate(minute), text: COMMENT_TEXTS[id % COMMENT_TEXTS.length] });
+    newComments.push({
+      id,
+      author,
+      date: isoDate(minute),
+      text: COMMENT_TEXTS[id % COMMENT_TEXTS.length],
+    });
     let starts = `<w:commentRangeStart w:id="${id}"/>`;
     let ends = `<w:commentRangeEnd w:id="${id}"/><w:r><w:commentReference w:id="${id}"/></w:r>`;
     if (action.reply) {
@@ -204,8 +213,14 @@ function uniquify(chunk, copy) {
   const bumpId = (_, a, id, b) => a + (Number(id) + offset) + b;
   return chunk
     .replace(/(<w:bookmark(?:Start|End)[^>]*w:id=")(\d+)(")/g, bumpId)
-    .replace(/(<w:bookmarkStart[^>]*w:name=")([^"]+)(")/g, (_, a, name, b) => a + name + '_c' + copy + b)
-    .replace(/(<w:hyperlink[^>]*w:anchor=")([^"]+)(")/g, (_, a, name, b) => a + name + '_c' + copy + b)
+    .replace(
+      /(<w:bookmarkStart[^>]*w:name=")([^"]+)(")/g,
+      (_, a, name, b) => a + name + '_c' + copy + b
+    )
+    .replace(
+      /(<w:hyperlink[^>]*w:anchor=")([^"]+)(")/g,
+      (_, a, name, b) => a + name + '_c' + copy + b
+    )
     .replace(/(<wp:docPr[^>]*id=")(\d+)(")/g, bumpId)
     .replace(/(<w:commentRange(?:Start|End)[^>]*w:id=")(\d+)(")/g, bumpId)
     .replace(/(<w:commentReference[^>]*w:id=")(\d+)(")/g, bumpId)

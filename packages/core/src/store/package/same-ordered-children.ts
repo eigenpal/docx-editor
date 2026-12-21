@@ -1,5 +1,7 @@
 import { MAX_XML_DEPTH } from './xml-reader.ts';
-import type { OoxmlElement } from './ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
+
+const MAX_NODES = 4096;
 
 /**
  * A sufficient match for repeated formatting. Compare the ordered child trees
@@ -13,7 +15,7 @@ export function sameOrderedChildren(
   recordA?: OoxmlElement,
   recordB?: OoxmlElement
 ): boolean {
-  return compareChildren(a, b, { remaining: 4096 }, 0, recordA, recordB);
+  return compareChildren(a, b, { remaining: MAX_NODES }, 0, recordA, recordB);
 }
 
 function compareChildren(
@@ -32,40 +34,55 @@ function compareChildren(
   for (let i = 0; i < a.children.length; i++) {
     const x = a.children[i]!,
       y = b.children[i]!;
-    if ((x === recordA) !== (y === recordB)) return false;
-    if (x === y) continue;
-    if (x.kind === 'textValue' || y.kind === 'textValue') {
-      if (x.kind !== 'textValue' || y.kind !== 'textValue' || x.value !== y.value) return false;
-      continue;
-    }
-    if (
-      x.kind !== y.kind ||
-      x.localName !== y.localName ||
-      x.namespaceUri !== y.namespaceUri ||
-      x.prefix !== y.prefix ||
-      x.namespaceBindings.length !== y.namespaceBindings.length ||
-      (x !== recordA && x.attributes.length !== y.attributes.length)
-    )
-      return false;
-    for (let j = 0; j < x.namespaceBindings.length; j++) {
-      const left = x.namespaceBindings[j]!,
-        right = y.namespaceBindings[j]!;
-      if (left.prefix !== right.prefix || left.namespaceUri !== right.namespaceUri) return false;
-    }
-    if (x !== recordA)
-      for (let j = 0; j < x.attributes.length; j++) {
-        const left = x.attributes[j]!,
-          right = y.attributes[j]!;
-        if (
-          left.prefix !== right.prefix ||
-          left.localName !== right.localName ||
-          left.namespaceUri !== right.namespaceUri ||
-          left.kind !== right.kind ||
-          left.value !== right.value
-        )
-          return false;
-      }
-    if (!compareChildren(x, y, budget, depth + 1)) return false;
+    if (!compareNode(x, y, budget, depth, recordA, recordB)) return false;
   }
   return true;
+}
+
+/** Compare a run or property node with the same bound as one ordered child. */
+export function sameOrderedNode(x: OoxmlNode, y: OoxmlNode): boolean {
+  return compareNode(x, y, { remaining: MAX_NODES - 1 }, 0);
+}
+
+function compareNode(
+  x: OoxmlNode,
+  y: OoxmlNode,
+  budget: { remaining: number },
+  depth: number,
+  recordA?: OoxmlElement,
+  recordB?: OoxmlElement
+): boolean {
+  if ((x === recordA) !== (y === recordB)) return false;
+  if (x === y) return true;
+  if (x.kind === 'textValue' || y.kind === 'textValue') {
+    return x.kind === 'textValue' && y.kind === 'textValue' && x.value === y.value;
+  }
+  if (
+    x.kind !== y.kind ||
+    x.localName !== y.localName ||
+    x.namespaceUri !== y.namespaceUri ||
+    x.prefix !== y.prefix ||
+    x.namespaceBindings.length !== y.namespaceBindings.length ||
+    (x !== recordA && x.attributes.length !== y.attributes.length)
+  )
+    return false;
+  for (let j = 0; j < x.namespaceBindings.length; j++) {
+    const left = x.namespaceBindings[j]!,
+      right = y.namespaceBindings[j]!;
+    if (left.prefix !== right.prefix || left.namespaceUri !== right.namespaceUri) return false;
+  }
+  if (x !== recordA)
+    for (let j = 0; j < x.attributes.length; j++) {
+      const left = x.attributes[j]!,
+        right = y.attributes[j]!;
+      if (
+        left.prefix !== right.prefix ||
+        left.localName !== right.localName ||
+        left.namespaceUri !== right.namespaceUri ||
+        left.kind !== right.kind ||
+        left.value !== right.value
+      )
+        return false;
+    }
+  return compareChildren(x, y, budget, depth + 1);
 }

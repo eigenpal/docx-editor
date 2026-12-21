@@ -189,7 +189,7 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
       owner.autoKey = null;
       return connectRoom(next);
     },
-    [connectRoom]
+    [connectRoom, owner]
   );
 
   const leaveRoom = useCallback(
@@ -210,7 +210,7 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
       owner.autoKey = null;
       leaveRoom(nextDocument);
     },
-    [leaveRoom]
+    [leaveRoom, owner]
   );
 
   const rejoin = useCallback(

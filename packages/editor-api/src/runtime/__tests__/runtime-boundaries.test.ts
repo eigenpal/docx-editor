@@ -316,6 +316,9 @@ describe('the claims that are compiled rather than scanned', () => {
   test(
     'the whole runtime, browser entry included, compiles with zero diagnostics',
     () => {
+      // Release the neutral program before building a second TypeScript program.
+      // Both retain the core syntax trees and type checker until collection.
+      Bun.gc(true);
       // The runtime's own files; core's bodies are core's typecheck. The neutral project above
       // keeps the whole program, because core code a server reaches must compile without DOM.
       // The core code the browser entry reaches must not name host modules, globals, or

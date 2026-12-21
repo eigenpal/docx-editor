@@ -15,7 +15,11 @@ import {
   type FlowCheckpointGuard,
 } from '../flow-checkpoint-guards.ts';
 
-import { FlowCheckpointOwner, flowCheckpointsMatch } from '../flow-checkpoint.ts';
+import {
+  FlowCheckpointOwner,
+  flowCheckpointsMatch,
+  resumeLimitBeforePage,
+} from '../flow-checkpoint.ts';
 import type { FlowCheckpoint } from '../layout-session.ts';
 import type { AnchoredDrawingRecord } from '../drawing-layout.ts';
 import { ParagraphFrameFlow } from '../paragraph-frame-flow.ts';
@@ -113,6 +117,22 @@ function populatedCheckpoint() {
     anchorPageDeferCounts,
   };
 }
+
+test('the first affected block precedes the first checkpoint on a changed page', () => {
+  const { checkpoint } = populatedCheckpoint();
+  for (const counts of [[], [0], [0, 0, 0], [0, 0, 2, 2, 2, 3, 7, 7], [0, 4, 8]]) {
+    const checkpoints = counts.map((pageCount) => ({ ...checkpoint, pageCount }));
+    for (let page = 0; page <= 10; page++) {
+      const after = counts.findIndex((completed) => completed >= page);
+      const expected = Math.max(0, (after < 0 ? counts.length : after) - 1);
+      expect({ counts, page, limit: resumeLimitBeforePage(checkpoints, page) }).toEqual({
+        counts,
+        page,
+        limit: expected,
+      });
+    }
+  }
+});
 
 const changes = {
   pageCount: (c) => ({ ...c, pageCount: c.pageCount + 1 }),
