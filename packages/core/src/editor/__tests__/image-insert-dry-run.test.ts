@@ -176,7 +176,7 @@ describe('the dry run is cached', () => {
         i +
         '" w:name="Item' +
         i +
-        '"/><w:r><w:t>Word</w:t></w:r><w:bookmarkEnd w:id="' +
+        '"/><w:r><w:t>Wind</w:t></w:r><w:bookmarkEnd w:id="' +
         i +
         '"/></w:p>'
     ).join('');
