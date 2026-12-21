@@ -285,6 +285,39 @@
         "packages/vue/src/editor/useWatermark.ts:selector:useEditorState",
         "packages/vue/src/editor/useZoom.ts:selector:useEditorState"
       ]
+    },
+    "list-table": {
+      "runner": "reads",
+      "fixture": "Both adapters show context menus for three numbered paragraphs, one plain paragraph, and a table with two cells.",
+      "expected": "Move the caret with the menu closed and open. Set a list item to 5 and split a cell into three columns through the dialogs. Check the markers, the cells, and the next move after each dialog closes.",
+      "limits": "Count each list and split query and each selector by source line. Only visibility selectors run while the menu and dialogs are closed. Check the number of calls and mounted instances for each adapter. During setup, the numbering dialog reads its opening value twice.",
+      "routes": [
+        "command:setSelection",
+        "read:getSelectionRange",
+        "query:listNumberingValue",
+        "query:splitCellConfig"
+      ],
+      "checks": ["list-table-react", "list-table-vue"],
+      "callers": [
+        "packages/react/src/editor/DocxEditorNumberingValue.tsx:query:listNumberingValue",
+        "packages/react/src/editor/DocxEditorNumberingValue.tsx:selector:useEditorState",
+        "packages/react/src/editor/DocxEditorSplitCell.tsx:query:splitCellConfig",
+        "packages/react/src/editor/DocxEditorSplitCell.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/DocxEditorContextMenu.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/field-update-rows.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/parts.tsx:query:listNumberingValue",
+        "packages/react/src/editor/contextmenu/parts.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/section-break-rows.tsx:selector:useEditorState",
+        "packages/vue/src/editor/DocxEditorNumberingValue.tsx:query:listNumberingValue",
+        "packages/vue/src/editor/DocxEditorNumberingValue.tsx:selector:useEditorState",
+        "packages/vue/src/editor/DocxEditorSplitCell.tsx:query:splitCellConfig",
+        "packages/vue/src/editor/DocxEditorSplitCell.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/DocxEditorContextMenu.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/field-update-rows.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/parts.tsx:query:listNumberingValue",
+        "packages/vue/src/editor/contextmenu/parts.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/section-break-rows.tsx:selector:useEditorState"
+      ]
     }
   },
   "exclusions": {},
