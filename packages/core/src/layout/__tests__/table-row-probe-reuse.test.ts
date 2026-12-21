@@ -1,5 +1,6 @@
 import { createParagraphLayoutCache, layoutNodeTokenVisitTestRecorder } from '../layout-cache.ts';
 import { applyTreeOp } from '../../store/index.ts';
+import { revisionAuthorFilter } from '../revision-projection.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { resolveStoryListItems } from '../list-resolve.ts';
 import { buildNumberingIndex } from '../numbering-index.ts';
@@ -516,4 +517,117 @@ test('a nested table that splits after editing retains the lines of a fresh layo
     expect(lay(part, 15, options).pages).toEqual(lay(part).pages);
   }
   expect(lay(original, 15, options).pages).toEqual(initial.pages);
+});
+
+const tracked = (kind: 'ins' | 'del') =>
+  `<w:${kind} w:id="7" w:author="Reviewer" w:date="2020-01-01T00:00:00Z">`;
+
+test('a row with tracked run content places its measured probe once, exactly', () => {
+  const first =
+    '<w:p><w:r><w:t xml:space="preserve">Keep </w:t></w:r>' +
+    tracked('del') +
+    '<w:r><w:delText xml:space="preserve">old words </w:delText></w:r></w:del>' +
+    tracked('ins') +
+    '<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">new words that wrap in the cell </w:t></w:r></w:ins>' +
+    '<w:r><w:t>tail</w:t></w:r></w:p>';
+  const s = fixture(row('tracked', { first }));
+  const source = s.rows[0]!;
+  for (const displayMode of ['all-markup', 'proposed', 'original'] as const) {
+    const probe = createRowProbeReuse(s.columnWidthsPt, s.cellSpacingPt);
+    const d = { ...deps(), displayMode };
+    probe.measure(source, 2.25, 7.5, d);
+    expect(probe.take(source, 2.25, 7.5, d)).toEqual(
+      layoutRowFragment(
+        source,
+        s.columnWidthsPt,
+        2.25,
+        7.5,
+        false,
+        0,
+        { ...deps(), displayMode },
+        s.cellSpacingPt
+      )
+    );
+    probe.measure(source, 2.25, 7.5, d);
+    const other = displayMode === 'original' ? 'proposed' : 'original';
+    expect(probe.take(source, 2.25, 7.5, { ...d, displayMode: other })).toBeNull();
+  }
+});
+
+for (const [name, first] of [
+  [
+    'a field in an insertion',
+    '<w:p>' + tracked('ins') + '<w:r><w:fldChar w:fldCharType="begin"/></w:r></w:ins></w:p>',
+  ],
+  ['plain text in a deletion', '<w:p>' + tracked('del') + '<w:r><w:t>x</w:t></w:r></w:del></w:p>'],
+  ['deleted text outside a deletion', '<w:p><w:r><w:delText>x</w:delText></w:r></w:p>'],
+  [
+    'a hyperlink in an insertion',
+    '<w:p>' +
+      tracked('ins') +
+      '<w:hyperlink w:anchor="a"><w:r><w:t>x</w:t></w:r></w:hyperlink></w:ins></w:p>',
+  ],
+] as const) {
+  test(`${name} keeps the regular placement path`, () => {
+    const s = fixture(row('tracked', { first }));
+    const p = createRowProbeReuse(s.columnWidthsPt, s.cellSpacingPt);
+    const d = deps();
+    p.measure(s.rows[0]!, 0, 0, d);
+    expect(p.take(s.rows[0]!, 0, 0, d)).toBeNull();
+  });
+}
+
+test('a split tracked row keeps fresh placement across author filters and a new hyperlink', () => {
+  // w:ins (CT_RunTrackChange, §17.13.5.18) inside a w:tc (CT_Tc, §17.4.65).
+  const first =
+    '<w:p><w:r><w:t>Link</w:t></w:r>' +
+    tracked('ins') +
+    '<w:r><w:t>inserted words</w:t></w:r></w:ins></w:p>' +
+    para('long', 25);
+  const original = load(table([row('first'), row('middle', { first }), row('last')]));
+  const readRows = (part: typeof original) => {
+    const node = part.root.children
+      .find((n) => n.kind === 'body')!
+      .children.find((n) => n.kind === 'table')! as OoxmlElement;
+    return readTableStructure(node, 310, 0, styleCascade)!;
+  };
+  const structure = readRows(original);
+  const probe = createRowProbeReuse(structure.columnWidthsPt, structure.cellSpacingPt);
+  const take = (tablePart: typeof original) => {
+    const source = readRows(tablePart).rows[1]!;
+    const dependency = deps();
+    probe.measure(source, 0, 0, dependency);
+    return probe.take(source, 0, 0, dependency);
+  };
+  expect(take(original)).not.toBeNull();
+  const options = { session: createLayoutSession(), cache: createParagraphLayoutCache() };
+  const initial = lay(original, 15, options);
+  expect(
+    initial.pages.some((page) =>
+      page.fragments.some(
+        (fragment) =>
+          fragment.kind === 'table' &&
+          fragment.rows.some((item) => item.rowIndex === 1 && item.isContinuation)
+      )
+    )
+  ).toBe(true);
+  // A w:hyperlink (CT_Hyperlink, §17.16.22) makes the text-only probe ineligible.
+  const paragraphId = structure.rows[1]!.cells[0]!.blocks[0]!.id;
+  const edit = applyTreeOp(original, {
+    op: 'insertHyperlink',
+    paragraphId,
+    start: 0,
+    end: 4,
+    anchor: 'target',
+  });
+  if (!edit.ok) throw Error(edit.reason);
+  expect(take(edit.part)).toBeNull();
+  for (const displayMode of ['all-markup', 'proposed', 'original'] as const) {
+    for (const authors of [['Reviewer'], ['Other']]) {
+      const view = { displayMode, revisionAuthorFilter: revisionAuthorFilter(authors) };
+      for (const part of [original, edit.part, original]) {
+        expect(lay(part, 15, { ...options, ...view }).pages).toEqual(lay(part, 15, view).pages);
+      }
+    }
+  }
 });

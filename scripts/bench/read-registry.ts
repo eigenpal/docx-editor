@@ -1,7 +1,7 @@
 // Development only. Call the typed owner directly. Never import this directory from packages/.
 interface Read {
   question: string;
-  owner: `${'store' | 'binding' | 'layout' | 'editor'}/${string}.ts#${string}`;
+  owner: `${'store' | 'binding' | 'layout' | 'output' | 'editor'}/${string}.ts#${string}`;
   /** A change to any input requires a new answer unless the owner proves equality. */
   inputs: string;
   lifetime: string;
@@ -25,6 +25,14 @@ export const reads = {
     counters: ['toc.indexBuilds', 'toc.indexVisits'],
     actionCounters: ['indexBuilds', 'indexVisits'],
     test: 'store/__tests__/ooxml-edit-index.test.ts',
+  },
+  'store.chartPointColors': {
+    question: 'Which colors apply to the slices of this pie or doughnut chart?',
+    owner: 'store/package/chart-edit/format.ts#readChartFormat',
+    inputs: 'The categories and the point overrides of the first series',
+    lifetime: 'One format read. Keep at most one entry per explicit point index.',
+    work: 'Child reads per point, including unsorted entries and duplicate indices',
+    test: 'store/package/chart-edit/__tests__/chart-point-colors.test.ts',
   },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
@@ -67,6 +75,14 @@ export const reads = {
     work: 'Page lists built and IDs combined',
     test: 'editor/__tests__/text-highlights.test.ts',
   },
+  'layout.autofitSpacing': {
+    question: 'Does this text need automatic gaps when the table fits its columns?',
+    owner: 'layout/autofit-unwrapped-text.ts#automaticAutofitSpacing',
+    inputs: 'Current and preceding text, run style, and East Asian spacing settings',
+    lifetime: 'One text piece during a table width measurement',
+    work: 'Automatic spacing checks inside and between words',
+    test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
+  },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
@@ -88,15 +104,6 @@ export const reads = {
     ],
     test: 'layout/__tests__/paragraph-start-page.test.ts',
   },
-  'binding.stories': {
-    question: 'Which parts contain the body, headers, footers, and notes?',
-    owner: 'binding/tree-session.ts#openTreeSessionView',
-    inputs: 'Call session.storyParts() on the current package and resolved sections.',
-    lifetime: 'Each call collects the parts without opening editable story stores.',
-    work: 'Story part enumerations',
-    actionCounters: ['storyParts'],
-    test: 'editor/__tests__/bookmark-goto.test.ts',
-  },
   'binding.searchOrder': {
     question: 'Which leading body paragraphs keep the same position in Find?',
     owner: 'binding/body-search-order.ts#captureBodyOrder',
@@ -106,6 +113,15 @@ export const reads = {
     work: 'Story walks and paragraph visits before a table, a control or a bookmark',
     test: 'binding/__tests__/document-search-body-prefix.test.ts',
   },
+  'binding.stories': {
+    question: 'Which parts contain the body, headers, footers, and notes?',
+    owner: 'binding/tree-session.ts#openTreeSessionView',
+    inputs: 'Call session.storyParts() on the current package and resolved sections.',
+    lifetime: 'Each call collects the parts without opening editable story stores.',
+    work: 'Story part enumerations',
+    actionCounters: ['storyParts'],
+    test: 'editor/__tests__/bookmark-goto.test.ts',
+  },
   'binding.search': {
     question: 'Which visible text matches the query?',
     owner: 'binding/document-search.ts#scanSearchParagraph',
@@ -114,6 +130,22 @@ export const reads = {
       '32 answers per revision. One active body query across a run of text edits in one paragraph and two recent roots. One answer for the headers, footers and notes of that query while their story list stays the same. Other cases walk the requested stories.',
     work: 'Paragraphs consulted and matched during an edit, refill, Undo and Redo',
     test: 'binding/__tests__/document-search-incremental.test.ts',
+  },
+  'output.tableRows': {
+    question: 'Which painted rows can move to another page?',
+    owner: 'output/semantic-paint-table-retention.ts#createMovedTableRows',
+    inputs: 'Previous painted pages, new layout pages, and tab leader origin',
+    lifetime: 'One paint pass. Capture the old rows before repainting the first body table.',
+    work: 'Retained block maps read and moved row elements reused',
+    test: 'output/__tests__/paint-input-reads.test.ts',
+  },
+  'output.drawingKeys': {
+    question: 'Which image URLs and elements must survive repainting?',
+    owner: 'output/semantic-paint-drawings.ts#collectUsedDrawingResourceKeys',
+    inputs: 'Materialized pages and all stories on each page',
+    lifetime: 'Share keys per immutable page. Skip reconciliation when both caches are empty.',
+    work: 'Story reads while collecting drawing keys',
+    test: 'output/__tests__/paint-input-reads.test.ts',
   },
   'editor.order': {
     question:
@@ -134,6 +166,15 @@ export const reads = {
     actionCounters: ['lists'],
     test: 'editor/__tests__/bookmark-commands.test.ts',
   },
+  'editor.selectionFields': {
+    question: 'Does the selection include a field the editor can update?',
+    owner: 'editor/surface-field-update.ts#createFieldUpdates',
+    inputs: 'Story, immutable part, paragraph order, selection offsets, field codes and locks',
+    lifetime:
+      'One interval without candidates per body part. A changed part starts with no interval.',
+    work: 'Body order positions read and table of contents checks during selection field queries',
+    test: 'editor/__tests__/field-update-selection.test.ts',
+  },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',
     owner: 'editor/range-toc-removal.ts#coveredTocRemoval',
@@ -142,6 +183,14 @@ export const reads = {
     work: 'Removal plans and removal IDs returned',
     counters: ['toc.plans', 'toc.removed'],
     test: 'editor/__tests__/toc-write-lock-cost.test.ts',
+  },
+  'editor.nativeCaret': {
+    question: 'Where does the browser place the caret after an edit?',
+    owner: 'editor/dom-selection.ts#applySelectionToDom',
+    inputs: 'Current painted pages, collapsed selection, and caret geometry from the same write',
+    lifetime: 'One selection write. Ambiguous positions use the complete search.',
+    work: 'Text spans inspected after a paste and after the next key',
+    test: 'editor/__tests__/painted-caret-reads.test.ts',
   },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',

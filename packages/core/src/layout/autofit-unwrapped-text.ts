@@ -13,7 +13,11 @@ import type { FieldAwarePiece } from './field-pieces.ts';
 import { continuesPlaceholderUnit, isFormFieldPlaceholder } from './fixed-width-spaces.ts';
 import type { ResolvedTabStops } from './paragraph-tabs.ts';
 import { measureDisplayText, type ResolvedRunStyle } from './run-style.ts';
-import { automaticTextGap, automaticTextSpacingAdvance } from './cjk-automatic-spacing.ts';
+import {
+  automaticTextGap,
+  automaticTextSpacingAdvance,
+  piecesMayTakeAutomaticSpacing,
+} from './cjk-automatic-spacing.ts';
 import { fieldResultMayCut, followsInSource } from './field-result-text.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import type { TextMeasurer } from './semantic-records.ts';
@@ -200,6 +204,15 @@ export function automaticAutofitSpacing(
   measurer: TextMeasurer
 ): AutomaticAutofitSpacingPricer {
   return (piece, boundaries, style, previous) => {
+    // A slice of an atomic field result keeps the whole atom range.
+    const sliceOf = (from: number, to: number, text: string) =>
+      piece.projected
+        ? { ...piece, text, style }
+        : { ...piece, start: piece.start + from, end: piece.start + to, text, style };
+    // w:autoSpaceDE and w:autoSpaceDN (CT_OnOff, ECMA-376 Part 1 §§17.3.1.2 and 17.3.1.3).
+    // Include the previous word. A gap can cross a run or follow a combining mark.
+    if (!piecesMayTakeAutomaticSpacing(previous ? [previous, piece] : [piece], typography))
+      return withoutAutomaticGaps(piece.text, boundaries, previous, sliceOf);
     const gaps = new Map<number, { before: number; internal: number }>();
     let previousText = previous;
     let from = 0;
@@ -207,10 +220,7 @@ export function automaticAutofitSpacing(
       const text = piece.text.slice(from, to);
       if (text === '\t') previousText = undefined;
       else if (text.length > 0) {
-        // A slice of an atomic field result keeps the whole atom range.
-        const current = piece.projected
-          ? { ...piece, text, style }
-          : { ...piece, start: piece.start + from, end: piece.start + to, text, style };
+        const current = sliceOf(from, to, text);
         // Line layout keeps a page number whole, so it prices no gap inside one piece of it.
         const whole = !fieldResultMayCut(piece);
         const internal = whole
@@ -243,4 +253,28 @@ export function automaticAutofitSpacing(
       },
     };
   };
+}
+
+const NO_AUTOMATIC_GAP = (): number => 0;
+
+/** The pricing result of a piece with no automatic gap: only its last word continues. */
+function withoutAutomaticGaps(
+  text: string,
+  boundaries: readonly number[],
+  previous: Parameters<typeof automaticTextSpacingAdvance>[0],
+  sliceOf: (from: number, to: number, text: string) => NonNullable<typeof previous>
+): AutomaticAutofitTextSpacing {
+  let start = 0;
+  let end = 0;
+  for (const to of boundaries) {
+    if (to <= end) continue;
+    start = end;
+    end = to;
+  }
+  let previousText = previous;
+  if (end > 0) {
+    const word = text.slice(start, end);
+    previousText = word === '\t' ? undefined : sliceOf(start, end, word);
+  }
+  return { previousText, minimum: NO_AUTOMATIC_GAP, extraAdvance: NO_AUTOMATIC_GAP };
 }
