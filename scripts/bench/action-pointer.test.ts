@@ -39,7 +39,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
   const advisory = otherPageAdvisory(mode + ' pointer', pageCount);
   const surface = editor.surface!;
   const root = container.querySelector<HTMLElement>('.docx-pages')!;
-  // happy-dom has no layout. Give the one rectangle that the pointer controller reads.
+  // The test DOM computes no layout. Supply the one rectangle that the pointer controller reads.
   Object.defineProperty(root, 'getBoundingClientRect', {
     configurable: true,
     value: () => ({ ...LAYER, x: LAYER.left, y: LAYER.top, right: 1100, bottom: 1050 }),
@@ -114,7 +114,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     advisory.add(kinds.get(budget) ?? label, otherReads);
     return result;
   }
-  // happy-dom keeps the pointer capture state. A press captures pointer 1,
+  // The test DOM tracks pointer capture. A press captures pointer 1,
   // and a release or pointercancel must release it.
   const down = (label: string, x: number, index: number, init?: PointerEventInit) => {
     const result = act(
@@ -240,7 +240,7 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
       () => {
         root.dispatchEvent(new Event('selectstart', { bubbles: true }));
         document.getSelection()!.setBaseAndExtent(textNode, 2, textNode, 5);
-        // happy-dom delivers selectionchange from setBaseAndExtent. A browser queues it.
+        // The test DOM fires selectionchange during setBaseAndExtent. A browser queues it.
         document.dispatchEvent(new Event('selectionchange'));
         return true;
       },
