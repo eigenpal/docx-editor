@@ -124,6 +124,15 @@ export const reads = {
     actionCounters: ['lists'],
     test: 'editor/__tests__/bookmark-commands.test.ts',
   },
+  'editor.selectionFields': {
+    question: 'Does the selection include a field the editor can update?',
+    owner: 'editor/surface-field-update.ts#createFieldUpdates',
+    inputs: 'Story, immutable part, paragraph order, selection offsets, field codes and locks',
+    lifetime:
+      'One interval without candidates per body part. A changed part starts with no interval.',
+    work: 'Body order positions read and table of contents checks during selection field queries',
+    test: 'editor/__tests__/field-update-selection.test.ts',
+  },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',
     owner: 'editor/range-toc-removal.ts#coveredTocRemoval',
