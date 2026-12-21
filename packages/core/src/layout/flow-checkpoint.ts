@@ -19,6 +19,34 @@ import {
   type PositionedTableAnchorSignal,
 } from './table-float-position.ts';
 
+/**
+ * First checkpoint at or beyond a page, or the length when no checkpoint is there.
+ * The body pass records completed pages before each block and after the last block.
+ * These counts never decrease, even when a block spans several pages. The block
+ * immediately before the first matching checkpoint can still extend onto that page.
+ */
+export function firstCheckpointAtPage(
+  checkpoints: readonly FlowCheckpoint[],
+  page: number
+): number {
+  let lo = 0;
+  let hi = checkpoints.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (checkpoints[mid]!.pageCount < page) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** A block can start before the first page that it changes. */
+export function resumeLimitBeforePage(
+  checkpoints: readonly FlowCheckpoint[],
+  page: number
+): number {
+  return Math.max(0, firstCheckpointAtPage(checkpoints, page) - 1);
+}
+
 /** Mutable placement values held by the body pass, independent of pending story owners. */
 export interface FlowCheckpointPlacement {
   pageCount: number;

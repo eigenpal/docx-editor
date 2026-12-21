@@ -89,7 +89,7 @@ export interface SurfaceSelectionSyncDeps {
    * Repaint the engine's caret, and what else follows it, for the selection the mirror is
    * about to write. Then run `write` once: the mirror writes, or declines to write, inside it.
    */
-  repaintCaretAround(write: () => void): void;
+  repaintCaretAround(write: (caret?: CaretGeometry) => void): void;
   /** The model text of one paragraph, for diffing what an IME wrote against it. */
   textOf(paragraphId: string): string;
   /** A plain composed insertion commits on a later task: surface-composition-commit. */

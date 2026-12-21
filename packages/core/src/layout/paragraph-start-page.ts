@@ -7,6 +7,8 @@
 // pages. One rule keeps them on the same page.
 
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
+import { createRecentRootCache } from '../store/store/recent-root-cache.ts';
+import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 import type { PageRecord, ParagraphFragmentRecord } from './semantic-records.ts';
 import { paragraphFragmentsOf } from './semantic-record-queries.ts';
 
@@ -37,98 +39,165 @@ export interface LeadingBreakTextStart {
   readonly offset: number;
 }
 
-const textStartMemos = new WeakMap<
-  readonly PageRecord[],
-  ReadonlyMap<string, LeadingBreakTextStart>
->();
+type Pages = readonly PageRecord[];
+type Point = { readonly paragraphId: string; readonly offset: number };
+type Starts = ReadonlyMap<string, LeadingBreakTextStart>;
 
-/**
- * The text start of every body paragraph that opens with page or column breaks, by paragraph id.
- *
- * A paragraph without a leading page break, or one made only of breaks, has no entry. Built
- * once per page list, so a caller can ask for many paragraphs without walking the layout again.
- *
- * @internal
- */
+// ECMA-376 Part 1: a w:br (CT_Br, §17.3.3.1) in a w:p (CT_P, §17.3.1.22)
+// restarts text according to its type (ST_BrType, §17.18.4). A destination
+// follows page and column breaks, including consecutive break-only paragraphs.
+function cursor() {
+  return {
+    next: 0,
+    starts: new Map<string, LeadingBreakTextStart>(),
+    targets: new Map<string, { point: Point; final: boolean }>(),
+    pending: new Map<string, boolean>(),
+    continuing: new Set<string>(),
+    completed: new Set<string>(),
+  };
+}
+type Cursor = ReturnType<typeof cursor>;
+
+function weight(state: Cursor) {
+  return (
+    state.starts.size +
+    state.targets.size +
+    state.pending.size +
+    state.continuing.size +
+    state.completed.size
+  );
+}
+
+// A split table row can interleave the fragments of different cells.
+// A break-only paragraph has a tentative target until paragraphEnd. If its
+// own text appears later, its text start takes precedence over that target.
+function advance(state: Cursor, pages: Pages, limit: number, requested?: string) {
+  const { starts, targets, pending, continuing, completed } = state;
+  // Keep the certainty of known destinations when completed IDs expire.
+  // A target in another cell can still be provisional.
+  const resolved = (id: string) =>
+    starts.has(id) || targets.get(id)?.final || completed.has(id) || continuing.has(id);
+  if (requested !== undefined && resolved(requested)) return;
+  while (state.next < pages.length) {
+    const page = pages[state.next++]!;
+    const remember = requested !== undefined && state.next < pages.length;
+    for (const fragment of paragraphFragmentsOf(page)) {
+      const id = fragment.paragraphId;
+      if (continuing.has(id)) {
+        if (fragment.paragraphEnd) {
+          continuing.delete(id);
+          if (remember && !starts.has(id)) completed.add(id);
+        }
+        continue;
+      }
+      if (isBreakOnlyFragment(fragment)) {
+        pending.set(id, !!fragment.paragraphEnd);
+        continue;
+      }
+      if (!fragment.paragraphEnd) continuing.add(id);
+      else if (remember && fragment.fragmentIndex === 0) completed.add(id);
+      if (fragment.fragmentIndex > 0) {
+        starts.set(id, { fragmentIndex: fragment.fragmentIndex, offset: fragment.range.start });
+        targets.delete(id);
+      }
+      if (pending.size) {
+        const point = { paragraphId: id, offset: fragment.range.start };
+        for (const [waiting, ended] of pending) {
+          if (waiting === id) continue;
+          targets.set(waiting, { point, final: ended });
+        }
+        pending.clear();
+      }
+    }
+    const found = requested !== undefined && resolved(requested);
+    // Forgetting a completed ID may advance the next query farther. It never
+    // invalidates a destination or makes a retained cursor repeat a page.
+    if (weight(state) > limit) completed.clear();
+    if (found) break;
+  }
+  if (state.next === pages.length) {
+    completed.clear();
+    continuing.clear();
+    pending.clear();
+  }
+}
+
+/** Internal factory for the bounded layout reader and its small-budget tests. */
+export function createLeadingBreakReader(maxEntries = 10_000) {
+  // History may hold hundreds of page lists. Allow four active layouts and
+  // never keep a closed document alive. A null cursor requests exact uncached
+  // evaluation on subsequent lookups for an oversized layout.
+  const recent = createRecentRootCache<Cursor | null>(4);
+  const published = new WeakMap<Pages, WeakRefOf<Starts>>();
+  let fallbacks = 0;
+  function read(pages: Pages, requested?: string, held?: Cursor) {
+    const cached = recent.get(pages);
+    const state = held ?? cached ?? cursor();
+    if (state.next < pages.length) advance(state, pages, maxEntries, requested);
+    if (cached === null) return state;
+    if (weight(state) > maxEntries) {
+      recent.set(pages, null);
+      fallbacks++;
+    } else if (!cached) recent.set(pages, state);
+    return state;
+  }
+  function all(pages: Pages): Starts {
+    // Preserve identity while a caller holds a complete map, even on eviction.
+    const held = published.get(pages)?.deref();
+    if (held) return held;
+    const starts = read(pages).starts;
+    published.set(pages, weakRefOf(starts));
+    return starts;
+  }
+  function resolve({ starts, targets }: Cursor, position: Point): Point {
+    const { paragraphId, offset } = position;
+    const start = starts.get(paragraphId);
+    if (start) return offset < start.offset ? { paragraphId, offset: start.offset } : position;
+    return targets.get(paragraphId)?.point ?? position;
+  }
+  return {
+    point(pages: Pages, position: Point) {
+      return resolve(read(pages, position.paragraphId), position);
+    },
+    // An export may need thousands of destinations. Keep its walk alive for
+    // that batch alone, even when it outgrows the shared retention budget.
+    batch(pages: Pages) {
+      let held: Cursor | undefined;
+      return (position: Point) => {
+        held = read(pages, position.paragraphId, held);
+        return resolve(held, position);
+      };
+    },
+    all,
+    get retentionFallbacks() {
+      return fallbacks;
+    },
+  };
+}
+
+const reader = createLeadingBreakReader();
+
+/** Resolve positions during a single synchronous export. @internal */
+export const leadingBreakBatch = reader.batch;
+
+/** Count only cursor overflows. Ordinary lookups perform no diagnostic writes. @internal */
+export function leadingBreakFallbacks(): number {
+  return reader.retentionFallbacks;
+}
+
+/** All first text fragments after leading breaks. Never expose a partial map. @internal */
 export function leadingBreakTextStarts(
   pages: readonly PageRecord[]
 ): ReadonlyMap<string, LeadingBreakTextStart> {
-  const memo = textStartMemos.get(pages);
-  if (memo) return memo;
-  const starts = new Map<string, LeadingBreakTextStart>();
-  const opened = new Set<string>();
-  for (const page of pages) {
-    for (const fragment of paragraphFragmentsOf(page)) {
-      const id = fragment.paragraphId;
-      if (opened.has(id) || isBreakOnlyFragment(fragment)) continue;
-      opened.add(id);
-      if (fragment.fragmentIndex > 0) {
-        starts.set(id, { fragmentIndex: fragment.fragmentIndex, offset: fragment.range.start });
-      }
-    }
-  }
-  textStartMemos.set(pages, starts);
-  return starts;
+  return reader.all(pages);
 }
 
-const breakOnlyTargetMemos = new WeakMap<
-  readonly PageRecord[],
-  ReadonlyMap<string, { readonly paragraphId: string; readonly offset: number }>
->();
-
-/**
- * The text that follows each body paragraph made only of page or column breaks, by paragraph id.
- *
- * Such a paragraph lays out at the bottom of a page, and the next paragraph's text starts the
- * page after it. A paragraph with no text after it in the same story has no entry.
- */
-function breakOnlyParagraphTargets(
-  pages: readonly PageRecord[]
-): ReadonlyMap<string, { readonly paragraphId: string; readonly offset: number }> {
-  const memo = breakOnlyTargetMemos.get(pages);
-  if (memo) return memo;
-  const targets = new Map<string, { paragraphId: string; offset: number }>();
-  const opened = new Set<string>();
-  let pending: string[] = [];
-  for (const page of pages) {
-    for (const fragment of paragraphFragmentsOf(page)) {
-      const id = fragment.paragraphId;
-      if (opened.has(id)) continue;
-      if (isBreakOnlyFragment(fragment)) {
-        if (!pending.includes(id)) pending.push(id);
-        continue;
-      }
-      opened.add(id);
-      for (const waiting of pending) {
-        if (waiting !== id) targets.set(waiting, { paragraphId: id, offset: fragment.range.start });
-      }
-      pending = [];
-    }
-  }
-  breakOnlyTargetMemos.set(pages, targets);
-  return targets;
-}
-
-/**
- * Move a position inside leading breaks to the start of the text after them.
- *
- * A bookmark at the front of a heading that opens with a page break sits before the break, at
- * the bottom of the previous page. A jump to it shows the heading text instead. The same holds
- * for a bookmark that starts in a paragraph made only of breaks: inserting a page break at the
- * start of a heading leaves the bookmark start there, in front of the heading paragraph. Any
- * other position comes back unchanged.
- */
+/** Move a position inside leading breaks to the text after them, if any. */
 export function pastLeadingBreaks(
   pages: readonly PageRecord[],
   position: { readonly paragraphId: string; readonly offset: number }
 ): { readonly paragraphId: string; readonly offset: number } {
-  const start = leadingBreakTextStarts(pages).get(position.paragraphId);
-  if (start) {
-    return position.offset < start.offset
-      ? { paragraphId: position.paragraphId, offset: start.offset }
-      : position;
-  }
-  return breakOnlyParagraphTargets(pages).get(position.paragraphId) ?? position;
+  return reader.point(pages, position);
 }
 
 /**
@@ -142,6 +211,7 @@ export function paragraphStartPages(
   pages: readonly PageRecord[],
   wanted?: ReadonlySet<string>
 ): ReadonlyMap<string, PageRecord> {
+  if (wanted?.size === 0) return new Map();
   const textStarts = leadingBreakTextStarts(pages);
   const result = new Map<string, PageRecord>();
   for (const page of pages) {

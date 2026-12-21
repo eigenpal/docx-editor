@@ -19,6 +19,7 @@ import {
   SEARCH_MATCH_LIMIT,
   SEARCH_QUERY_MAX,
 } from '../document-search.ts';
+import { withFieldResultsMode } from '../../store/package/field-result-mode.ts';
 import { rememberedStoryParagraphRoots } from '../document-search-frames.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -524,5 +525,158 @@ describe('collectTextMatches', () => {
 
     expect(matches).toHaveLength(1);
     expect(matches[0]!.start).toBe(9);
+  });
+});
+
+describe('Find across body edits', () => {
+  test('matches fresh run addresses, text windows and limits after edits and history', () => {
+    for (const options of [
+      { limit: 2 },
+      { limit: 3, wholeWord: true },
+      { matchCase: true, stories: 'body' },
+    ] as const) {
+      const session = open(
+        docx(
+          para(run('a'), run('a ')) + para(run('aa AA aa')) + para(run('aaaa aa')) + para(run('aa'))
+        )
+      );
+      const ids = session.paragraphIds();
+      const check = () => {
+        expect(session.findText('aa', options)).toEqual(
+          collectTextMatches(session.part(), 'aa', options)
+        );
+      };
+      check();
+      for (const [index, start, end] of [
+        [0, 0, 1],
+        [1, 0, 3],
+        [2, 0, 5],
+        [3, 0, 2],
+      ] as const) {
+        expect(
+          session.applyTreeOps([{ op: 'deleteText', paragraphId: ids[index]!, start, end }])
+            .committed
+        ).toBe(true);
+        check();
+        session.undo();
+        check();
+        session.redo();
+        check();
+      }
+      for (const id of ids) {
+        expect(
+          session.applyTreeOps([{ op: 'insertText', paragraphId: id, offset: 0, text: 'aa aa ' }])
+            .committed
+        ).toBe(true);
+        check();
+      }
+    }
+  });
+
+  test('refills from the last visible paragraph, including undisplayed matches in that paragraph', () => {
+    for (const excess of [-1, 0, 1, 2]) {
+      const session = open(
+        docx(
+          para(run('zz')) + para(run('z'.repeat(SEARCH_MATCH_LIMIT - 3 + excess))) + para(run('z'))
+        )
+      );
+      const check = (count: number) => {
+        const answer = session.findText('z');
+        expect(answer).toEqual(collectTextMatches(session.part(), 'z'));
+        expect(answer.truncated).toBe(count > SEARCH_MATCH_LIMIT);
+        expect(answer.matches.length).toBe(Math.min(count, SEARCH_MATCH_LIMIT));
+      };
+      const paragraphId = session.paragraphIds()[0]!;
+      check(SEARCH_MATCH_LIMIT + excess);
+      expect(
+        session.applyTreeOps([{ op: 'deleteText', paragraphId, start: 0, end: 1 }]).committed
+      ).toBe(true);
+      check(SEARCH_MATCH_LIMIT + excess - 1);
+      expect(
+        session.applyTreeOps([{ op: 'insertText', paragraphId, offset: 0, text: 'zz' }]).committed
+      ).toBe(true);
+      check(SEARCH_MATCH_LIMIT + excess + 1);
+    }
+  });
+
+  test('ignores extra option keys on both a local scan and a cached Find', () => {
+    for (const extra of [{ from: 1 }, { to: 0 }]) {
+      const session = open(docx(para(run('key')) + para(run('key'))));
+      const options = { matchCase: true, ...extra };
+      expect(session.findText('key', options).matches).toHaveLength(2);
+      const paragraphId = session.paragraphIds()[0]!;
+      expect(
+        session.applyTreeOps([{ op: 'insertText', paragraphId, offset: 3, text: '!' }]).committed
+      ).toBe(true);
+      const expected = collectTextMatches(session.part(), 'key', options);
+      expect(expected.matches).toHaveLength(2);
+      expect(session.findText('key', options)).toEqual(expected);
+      expect(session.findText('key', { matchCase: true })).toEqual(expected);
+    }
+  });
+
+  test('falls back across skipped revisions, multiple changes, tables and structural edits', () => {
+    for (const nested of [false, true]) {
+      const mid = para(run('key'));
+      const session = open(
+        docx(para(run('one')) + (nested ? table(row(cell(mid))) : mid) + para(run('three')))
+      );
+      const [a, b, c] = session.paragraphIds();
+      const check = () =>
+        expect(session.findText('key')).toEqual(collectTextMatches(session.part(), 'key'));
+      const insert = (paragraphId: string) => ({
+        op: 'insertText' as const,
+        paragraphId,
+        offset: 0,
+        text: 'key ',
+      });
+      check();
+      expect(session.applyTreeOps([insert(a!)]).committed).toBe(true);
+      expect(session.applyTreeOps([insert(b!)]).committed).toBe(true);
+      check();
+      expect(session.applyTreeOps([insert(a!), insert(c!)]).committed).toBe(true);
+      check();
+      expect(
+        session.applyTreeOps([{ op: 'splitParagraph', paragraphId: c!, offset: 2 }]).committed
+      ).toBe(true);
+      check();
+    }
+  });
+
+  test('a capped query cannot lend a body position to a match inside a later table', () => {
+    const cells = table(row(cell(para(run('first key'))), cell(para(run('second key')))));
+    const session = open(docx(para(run('zz key')) + cells + para(run('last key'))));
+    expect(session.findText('z', { limit: 1 }).truncated).toBe(true);
+    const options = { limit: 3 };
+    const before = session.findText('key', options);
+    expect(before.truncated).toBe(true);
+    expect(
+      session.applyTreeOps([
+        {
+          op: 'insertText',
+          paragraphId: session.paragraphIds()[0]!,
+          offset: 0,
+          text: 'X',
+        },
+      ]).committed
+    ).toBe(true);
+    const after = session.findText('key', options);
+    expect(after).toEqual(collectTextMatches(session.part(), 'key', options));
+    expect(after.matches.at(-1)?.blockId).toBe(before.matches.at(-1)?.blockId);
+    expect(after.truncated).toBe(true);
+  });
+
+  test('separates field address modes on the same revision', () => {
+    const session = open(
+      docx(para('<w:fldSimple w:instr=" DATE ">' + run('August') + '</w:fldSimple>', run(' end')))
+    );
+    const first = session.findText('end');
+    const editable = withFieldResultsMode('editable', () => {
+      const answer = session.findText('end');
+      expect(answer).toEqual(collectTextMatches(session.part(), 'end'));
+      return answer;
+    });
+    expect(editable.matches[0]!.start).toBeGreaterThan(first.matches[0]!.start);
+    expect(session.findText('end')).toBe(first);
   });
 });

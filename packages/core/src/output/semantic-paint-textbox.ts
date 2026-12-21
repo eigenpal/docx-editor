@@ -10,7 +10,7 @@ import type { AnchoredDrawingRecord, InlineDrawingRecord } from '../layout/drawi
 import type { LayoutBox } from '../layout/semantic-records.ts';
 import type { TextboxStoryLayout } from '../layout/textbox-story-layout.ts';
 import type { DrawingPaintContext } from './semantic-paint-drawings.ts';
-import { applyAccessibility, positionedBox } from './semantic-paint-drawing-box.ts';
+import { applyAccessibility, positionStoryBox } from './semantic-paint-drawing-box.ts';
 import { applyVectorInkReach, vectorShapeFrame } from './semantic-paint-vector-shape.ts';
 import { vectorShapeInkClip } from '../layout/vector-shape-ink.ts';
 import { automaticTextCss } from './semantic-paint-automatic-text.ts';
@@ -168,13 +168,11 @@ export function paintTextboxStory(
   ctx: DrawingPaintContext,
   origin?: LayoutBox
 ): HTMLElement {
-  const scale = ctx.scale;
   const outer = document.createElement('div');
   outer.className = 'docx-drawing docx-drawing-textbox';
   if (!ctx.unbound) outer.dataset.drawingNodeId = drawing.drawingNodeId;
   outer.setAttribute('contenteditable', 'false');
-  positionedBox(outer, drawing.paintBounds, ctx.scale, origin);
-  outer.style.overflow = 'hidden';
+  const { host, scale } = positionStoryBox(outer, drawing.paintBounds, ctx, origin);
 
   // Extent box in paint-bounds-relative coordinates (paintBounds may be a clipped subregion).
   const extentLeft = (drawing.x - drawing.paintBounds.x) * scale;
@@ -188,9 +186,9 @@ export function paintTextboxStory(
       frame,
       drawing.paintBounds,
       vectorShapeInkClip(drawing, drawing.paintBounds),
-      scale
+      ctx.scale
     );
-    outer.append(frame);
+    host.append(frame);
   } else if (story.fillHex !== null || story.strokeHex !== null) {
     const box = document.createElement('div');
     box.className = 'docx-drawing-textbox-box';
@@ -219,8 +217,8 @@ export function paintTextboxStory(
     // The shape turns about its own centre.
     if (story.chromeRotationDegrees)
       box.style.transform = `rotate(${story.chromeRotationDegrees}deg)`;
-    if (story.shadow) outer.append(shadowElement(box, story, drawing, scale, reach));
-    outer.append(box);
+    if (story.shadow) host.append(shadowElement(box, story, drawing, scale, reach));
+    host.append(box);
   }
 
   const content = document.createElement('div');
@@ -259,7 +257,7 @@ export function paintTextboxStory(
     bound.dataset.textboxParagraphId = bound.dataset.paragraphId;
     delete bound.dataset.paragraphId;
   }
-  outer.append(content);
+  host.append(content);
   // The text of an unfilled shape casts a plain shadow too.
   const shadow = story.chromeByVector ? undefined : story.shadow;
   if (shadow && !shadow.obscured && story.fillHex === null) {

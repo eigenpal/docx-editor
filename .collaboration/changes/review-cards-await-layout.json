@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Cards from later pages could appear at the top of the document during opening.",
+  "after": "Trailing review cards wait for their text during opening. The active card stays visible.",
+  "reason": "Only the React and Vue review panes change. Peers use the same comments, tracked changes, operations, and room state.",
+  "tests": [
+    "packages/pro/src/__tests__/review-awaiting-layout.test.tsx",
+    "packages/pro/src/__tests__/review-awaiting-layout-vue.test.ts",
+    "packages/pro/src/collaboration/__tests__/comment-same-range-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/comment-text-edit-editors.test.ts"
+  ],
+  "changeset": "review-cards-await-layout",
+  "migration": null
+}

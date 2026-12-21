@@ -49,6 +49,7 @@ import {
 } from '../layout/semantic-interaction.ts';
 import type { OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
 import { allParagraphs } from '../binding/story-paragraphs.ts';
+import { paragraphIndexIn } from '../layout/document-order.ts';
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { paragraphTextOf } from '../store/store/paragraph-model-text.ts';
 import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
@@ -118,14 +119,21 @@ function textOf(surface: PaginatedSurface | PartOf, id: string): string | null {
   return paragraphTextOf(partOf(id), id);
 }
 
+/** Where `id` is in `order`, or -1: the first match, as `indexOf` finds it. */
+type OrderPosition = (order: readonly string[], id: string) => number;
+
+/** A scan, for an order built for one lookup, where an index would cost more than it saves. */
+const scanPosition: OrderPosition = (order, id) => order.indexOf(id);
+
 /** The paragraph after (`1`) or before (`-1`) `id` in the same container, or null. */
 function sibling(
   surface: PaginatedSurface | PartOf,
   order: readonly string[],
   id: string,
-  step: 1 | -1
+  step: 1 | -1,
+  position: OrderPosition = paragraphIndexIn
 ) {
-  const next = order[order.indexOf(id) + step];
+  const next = order[position(order, id) + step];
   if (next === undefined) return null;
   const part = (typeof surface === 'function' ? surface : partsOf(surface))(id);
   const parent = parentNodeOf(part, id);
@@ -166,11 +174,12 @@ export function moveSelectedText(
   if (surface.activeScope().kind !== 'body' || surface.storyScope().kind !== 'body') {
     return refuse(surface, TEXT_DRAG_BODY_ONLY_REASON);
   }
+  // The story order is the layout's body order, which carries its index. Rank points through
+  // it instead of a second map over every paragraph for each drop.
   const order = host.paragraphOrder();
-  const rank = new Map<string, number>();
-  order.forEach((id, index) => rank.set(id, index));
+  const rank = (id: string) => paragraphIndexIn(order, id);
   const compare = (a: SemanticPosition, b: SemanticPosition) =>
-    (rank.get(a.paragraphId) ?? -1) - (rank.get(b.paragraphId) ?? -1) || a.offset - b.offset;
+    rank(a.paragraphId) - rank(b.paragraphId) || a.offset - b.offset;
   const start: MoveStart = {
     order,
     compare,
@@ -179,10 +188,10 @@ export function moveSelectedText(
       return compare(range.from, target) <= 0 && compare(target, range.to) <= 0;
     },
     known: (selection) =>
-      rank.has(selection.anchor.paragraphId) && rank.has(selection.head.paragraphId),
+      rank(selection.anchor.paragraphId) >= 0 && rank(selection.head.paragraphId) >= 0,
   };
   if (!start.known(surface.state().selection)) return refuse(surface, TEXT_DRAG_STALE_REASON);
-  if (!rank.has(target.paragraphId)) return refuse(surface, TEXT_DRAG_OTHER_STORY_REASON);
+  if (rank(target.paragraphId) < 0) return refuse(surface, TEXT_DRAG_OTHER_STORY_REASON);
   // A drop on the selection, its edges included, leaves the text where it is.
   if (start.inside(surface.state().selection)) return { ok: true, outcome: 'inside' };
   return moveInOneWrite(host, start, target, copy) ?? moveThroughLanes(host, start, target, copy);
@@ -243,8 +252,9 @@ function moveInOneWrite(
         landed = spaced.at;
         return { ops: spaced.ops, ...landed };
       }
+      // This order exists for this landing only, so a scan finds its few points.
       const order = allParagraphs(story).map((paragraph) => paragraph.id);
-      const mark = leftoverMarkIn(partOf, order, plan);
+      const mark = leftoverMarkIn(partOf, order, plan, scanPosition);
       const ops: TreeDocOp[] = mark
         ? [
             {
@@ -411,8 +421,10 @@ export function previewTextDrop(
   if (surface.activeScope().kind !== 'body' || surface.storyScope().kind !== 'body') {
     return { reason: TEXT_DRAG_BODY_ONLY_REASON, drop: target };
   }
+  // Each pointer move previews a drop. The body order carries its index, so a preview on a
+  // late page compares points without a scan.
   const order = host.paragraphOrder();
-  if (!order.includes(target.paragraphId)) {
+  if (paragraphIndexIn(order, target.paragraphId) < 0) {
     return { reason: TEXT_DRAG_OTHER_STORY_REASON, drop: target };
   }
   const { anchor, head } = surface.state().selection;
@@ -532,18 +544,19 @@ export function leftoverMark(
 function leftoverMarkIn(
   surface: PartOf,
   order: readonly string[],
-  plan: Pick<MovePlan, 'start' | 'end' | 'previous' | 'next'>
+  plan: Pick<MovePlan, 'start' | 'end' | 'previous' | 'next'>,
+  position: OrderPosition = paragraphIndexIn
 ): SemanticSelection | null {
   const { start, end, previous, next } = plan;
   let leftover: string | null = null;
   if (previous) {
-    const after = sibling(surface, order, previous, 1);
+    const after = sibling(surface, order, previous, 1, position);
     leftover = after !== null && textOf(surface, after) === '' ? after : null;
   } else if (
     !next &&
     start.paragraphId !== end.paragraphId &&
     textOf(surface, end.paragraphId) !== null &&
-    sibling(surface, order, start.paragraphId, 1) === end.paragraphId
+    sibling(surface, order, start.paragraphId, 1, position) === end.paragraphId
   ) {
     leftover = end.paragraphId;
   }
@@ -590,8 +603,8 @@ function within(
 
 /** Whether `a` comes before `b` or is `b`, by story order. */
 function notAfter(order: readonly string[], a: SemanticPosition, b: SemanticPosition): boolean {
-  const ai = order.indexOf(a.paragraphId);
-  const bi = order.indexOf(b.paragraphId);
+  const ai = paragraphIndexIn(order, a.paragraphId);
+  const bi = paragraphIndexIn(order, b.paragraphId);
   return ai < bi || (ai === bi && a.offset <= b.offset);
 }
 
