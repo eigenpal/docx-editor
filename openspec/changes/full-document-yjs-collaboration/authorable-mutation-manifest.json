@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 41
+    "activeOpenSpecChanges": 42
   },
   "storyScopes": [
     {
@@ -2005,6 +2005,11 @@
       "name": "reuse-body-line-ownership",
       "role": "independent",
       "notes": "Body line lookup adds no mutation kind."
+    },
+    {
+      "name": "editor-action-triage",
+      "role": "independent",
+      "notes": "Development feedback adds no mutation kind."
     },
     {
       "name": "navigation-during-opening",
