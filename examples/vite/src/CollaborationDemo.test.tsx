@@ -3,7 +3,7 @@ import '../../../packages/react/test/dom-setup.ts';
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import type { CollaborationFailure } from '@docx-editor.dev/core/collaboration';
 import { DocxEditor } from '@docx-editor.dev/react';
 import { exampleText } from '../../shared/example-text';
@@ -59,11 +59,13 @@ for (const failure of [
       );
     });
 
-    expect(connect).toHaveBeenCalledTimes(1);
-    expect(connect.mock.calls[0]?.[0].roomId).toBe(ROOM_ID);
-    expect(controls.getByRole('alert').textContent).toBe(
+    // The click starts a dynamic import. Wait for the result of the connection.
+    const alert = await controls.findByRole('alert');
+    expect(alert.textContent).toBe(
       failure.detail ?? exampleText('collaborationDemo.connectFailed')
     );
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(connect.mock.calls[0]?.[0].roomId).toBe(ROOM_ID);
     expect(location.href).toBe(initialURL);
     expect(
       controls.getByRole('button', { name: exampleText('collaborationDemo.join') })
@@ -79,9 +81,9 @@ test('successful connection updates the room URL without reporting an error', as
     fireEvent.click(controls.getByRole('button', { name: exampleText('collaborationDemo.join') }));
   });
 
+  await waitFor(() => expect(new URL(location.href).search).toBe(`?room=${ROOM_ID}`));
   expect(connect).toHaveBeenCalledTimes(1);
   expect(connect.mock.calls[0]?.[0].bootstrap).toEqual({ kind: 'join' });
-  expect(new URL(location.href).search).toBe(`?room=${ROOM_ID}`);
   expect(new URL(location.href).hash).toBe('');
   expect(controls.queryByRole('alert')).toBeNull();
   view.unmount();

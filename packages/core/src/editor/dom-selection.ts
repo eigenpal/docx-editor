@@ -21,7 +21,12 @@ import {
   ATOM_CARET_ANCHOR_CLASS,
   PARAGRAPH_BOUNDARY_CLASS,
 } from '../output/semantic-paragraph-boundary.ts';
-import type { SemanticPosition, SemanticSelection } from '@docx-editor.dev/core/layout';
+import { paintedCaretLine } from './painted-caret-line.ts';
+import type {
+  CaretGeometry,
+  SemanticPosition,
+  SemanticSelection,
+} from '@docx-editor.dev/core/layout';
 
 /** A painted span carries the source range it was laid out from. */
 interface SpanIdentity {
@@ -810,18 +815,37 @@ function endpointInLine(node: Node | null): boolean {
   return element?.closest('.docx-line') != null;
 }
 
+// The painted w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) must map back to
+// this exact position. A missing span or an inert target needs the full lookup.
+function pointOnCaretLine(root: Element, position: SemanticPosition, caret: CaretGeometry) {
+  const line = paintedCaretLine(root, position, caret);
+  if (!line) return;
+  const point = domPointFromPositionIn(line, position);
+  if (!point || point.afterBreak || point.node.nodeType !== Node.TEXT_NODE) return;
+  const actual = positionFromDomPoint(point.node, point.offset, root);
+  if (actual?.paragraphId === position.paragraphId && actual.offset === position.offset)
+    return point;
+}
+
 export function applySelectionToDom(
   root: Element,
   selection: SemanticSelection,
   domSelection: Selection | null,
-  options?: { readonly preferredPageIndex?: number; readonly preferredLineId?: string }
+  options?: {
+    readonly preferredPageIndex?: number;
+    readonly preferredLineId?: string;
+    readonly paintedCaret?: CaretGeometry;
+  }
 ): boolean {
   if (!domSelection) return false;
   const preferredPageIndex =
     options?.preferredPageIndex ?? pageIndexOfNode(domSelection.anchorNode, root);
   const collapsed = selectionsEqual(selection, { anchor: selection.head, head: selection.head });
   const preferredLineId = collapsed ? options?.preferredLineId : undefined;
-  let anchor = domPointFromPosition(root, selection.anchor, preferredPageIndex, preferredLineId);
+  const caret = collapsed && preferredLineId === undefined ? options?.paintedCaret : undefined;
+  let anchor =
+    (caret && pointOnCaretLine(root, selection.anchor, caret)) ??
+    domPointFromPosition(root, selection.anchor, preferredPageIndex, preferredLineId);
   let head = collapsed
     ? anchor
     : domPointFromPosition(root, selection.head, preferredPageIndex, preferredLineId);

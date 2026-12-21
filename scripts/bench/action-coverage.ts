@@ -229,7 +229,7 @@ function inspect(
 ) {
   const roots = ['packages/core/src', 'packages/react/src', 'packages/vue/src'];
   // The hook reads only changed and untracked files. A separate inventory
-  // command includes existing consumers without spawning Git for each file.
+  // command includes existing consumers without starting a process for each file.
   const paths = new Set([
     ...(base
       ? git('diff', '--no-renames', '--name-only', '-z', base, '--', ...roots).split('\0')
@@ -295,7 +295,7 @@ export function validateArgs(args: string[]) {
       throw new Error('Invalid or repeated action flag: ' + flag);
     seen.add(flag);
     if (flag === '--base' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
-      throw new Error('--base requires a Git revision');
+      throw new Error('--base requires a revision');
   }
   if (!coverage && seen.has('--list') && seen.has('--base'))
     throw new Error('Use --consumers --list for all sites or --consumers --base for changed sites');

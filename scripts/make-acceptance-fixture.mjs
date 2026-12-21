@@ -8,7 +8,7 @@
 //     position a generic node can occupy;
 //   - enough body text that a single paragraph crosses a page boundary.
 //
-// Regenerate with: node scripts/make-acceptance-fixture.mjs
+// Regenerate with: bun scripts/make-acceptance-fixture.mjs
 
 import { writeFileSync } from 'node:fs';
 import { zipSync, strToU8 } from 'fflate';
@@ -77,13 +77,12 @@ const body = [
   ),
 
   // Every accepted RUN property, each on its own labelled run.
-  para(
-    '',
-    RUN_PROPERTIES.map(([name, rPr]) => run(rPr, text(`${name} `))).join('')
-  ),
+  para('', RUN_PROPERTIES.map(([name, rPr]) => run(rPr, text(`${name} `))).join('')),
 
   // Every accepted PARAGRAPH property, each on its own paragraph.
-  ...PARAGRAPH_PROPERTIES.map(([name, pPr]) => para(pPr, run('', text(`paragraph property ${name}`)))),
+  ...PARAGRAPH_PROPERTIES.map(([name, pPr]) =>
+    para(pPr, run('', text(`paragraph property ${name}`)))
+  ),
 
   // UNKNOWN ordered OOXML in every position it can occupy.
   para(
@@ -103,7 +102,10 @@ const body = [
   // line is only as tall as its tallest run, runs of different faces have different
   // ascents, and the browser draws the selection band per run. If line height, advance or
   // baseline is off anywhere, this is where it shows.
-  para('<w:pStyle w:val="Heading2"/>', run('<w:b/><w:sz w:val="28"/>', text('1.3 Font Variations'))),
+  para(
+    '<w:pStyle w:val="Heading2"/>',
+    run('<w:b/><w:sz w:val="28"/>', text('1.3 Font Variations'))
+  ),
   para(
     '',
     [
@@ -113,9 +115,10 @@ const body = [
       ['Georgia', 'Georgia'],
       ['Verdana', 'Verdana'],
     ]
-      .map(([family, label], index) =>
-        (index > 0 ? run('', text(' | ')) : '') +
-        run(`<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>`, text(label))
+      .map(
+        ([family, label], index) =>
+          (index > 0 ? run('', text(' | ')) : '') +
+          run(`<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>`, text(label))
       )
       .join('')
   ),
@@ -123,24 +126,17 @@ const body = [
     para(
       '',
       [8, 11, 14, 18, 24, 36]
-        .map((points, index) =>
-          (index > 0 ? run('', text(' | ')) : '') +
-          run(`<w:sz w:val="${points * 2}"/>`, text(`${points}pt`))
+        .map(
+          (points, index) =>
+            (index > 0 ? run('', text(' | ')) : '') +
+            run(`<w:sz w:val="${points * 2}"/>`, text(`${points}pt`))
         )
         .join('')
     )
   ),
 
   // Long enough that one paragraph crosses a page boundary.
-  para(
-    '',
-    run(
-      '',
-      text(
-        Array.from({ length: 1200 }, (_, index) => `word${index}`).join(' ')
-      )
-    )
-  ),
+  para('', run('', text(Array.from({ length: 1200 }, (_, index) => `word${index}`).join(' ')))),
 ].join('');
 
 const bytes = zipSync({
