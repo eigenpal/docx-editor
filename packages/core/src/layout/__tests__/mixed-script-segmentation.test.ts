@@ -50,7 +50,7 @@ const SCRIPTS = {
   symbols: 'a\u00a0b\u200bc \uf0b7 → ✓ ▲ ￼\t\n',
 };
 
-test('each supported script splits without the platform segmenter', () => {
+test('text of independent characters splits without the platform segmenter', () => {
   for (const [name, text] of Object.entries(SCRIPTS)) {
     // Each text is new here, so an answer kept for an earlier text cannot hide a call.
     let segments: readonly GraphemeSegment[] = [];
@@ -78,6 +78,41 @@ test('every basic plane character keeps the platform boundaries beside each kind
       wrong.push(`U+${code.toString(16)}`);
   }
   expect(wrong).toEqual([]);
+});
+
+test('an unassigned code point goes to the platform, which knows if it became a mark', () => {
+  const direct: string[] = [];
+  for (let code = 0; code <= 0xffff; code += 1) {
+    const c = String.fromCharCode(code);
+    if (!/\p{Cn}/u.test(c)) continue;
+    if (platformCalls(() => segmentGraphemes(`a${c}b`)) === 0)
+      direct.push(`U+${code.toString(16)}`);
+  }
+  expect(direct).toEqual([]);
+});
+
+// Ordinary words with marks. The expected characters are literal, not the platform's answer.
+const MARKED_WORDS = {
+  thai: ['ที่นี่น้ำผู้ใหญ่', ['ที่', 'นี่', 'น้ำ', 'ผู้', 'ใ', 'ห', 'ญ่']],
+  arabicVowels: ['مُحَمَّدٌ', ['مُ', 'حَ', 'مَّ', 'دٌ']],
+  hebrewPoints: ['שָׁלוֹם', ['שָׁ', 'ל', 'וֹ', 'ם']],
+  devanagari: ['भाषा', ['भा', 'षा']],
+} as const;
+
+test('words with marks use the platform and keep each mark on its letter', () => {
+  for (const [name, [word, characters]] of Object.entries(MARKED_WORDS)) {
+    let segments: readonly GraphemeSegment[] = [];
+    expect([name, platformCalls(() => (segments = segmentGraphemes(word)))]).toEqual([name, 1]);
+    expect(segments.map((segment) => segment.text)).toEqual([...characters]);
+    // One marked word sends the independent characters beside it to the platform too.
+    const mixed = `Ελ 日本 ${word} 한국`;
+    expect([name, platformCalls(() => (segments = segmentGraphemes(mixed)))]).toEqual([name, 1]);
+    expect(segments.map((segment) => segment.text)).toEqual([
+      ...'Ελ 日本 ',
+      ...characters,
+      ...' 한국',
+    ]);
+  }
 });
 
 const JOINED = {
