@@ -1,4 +1,4 @@
-import { completeClipboardSteps } from '../store/store/clipboard-fragment-extract.ts';
+import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.ts';
 // Serializes a clipboard fragment package — the miniature WordprocessingML OPC zip the copy
 // lane produces — into the visible half of the `text/html` flavour. Structure comes from the
 // canonical tree (headings, real lists, tables, anchors); formatting comes from a small
@@ -29,12 +29,14 @@ import type { RelationshipRecord } from '../store/package/relationships.ts';
 import { attributeValueOf } from '../store/store/tree-op-nodes.ts';
 import { contentControlContentOf } from '../store/package/content-control-walk.ts';
 import { isFldSimple } from '../store/package/field-nodes.ts';
-import {
-  isInlineRunContainer,
-  MAX_INLINE_CONTAINER_DEPTH,
-  nextInlineContainerDepth,
-} from '../store/package/ooxml-shared.ts';
+import { isInlineRunContainer, MAX_INLINE_CONTAINER_DEPTH } from '../store/package/ooxml-shared.ts';
 import { clipboardBase64Of } from './clipboard-html-base64.ts';
+import {
+  advanceFieldCharacter,
+  advanceFieldState,
+  fieldsUnbalancedSteps,
+  type FieldState,
+} from './clipboard-html-write-fields.ts';
 import { equationHtml } from './clipboard-html-write-equations.ts';
 import { isOmmlEquationAtom } from '../store/package/omml-display.ts';
 import {
@@ -355,16 +357,7 @@ function noteOrdinalOf(ctx: RenderContext, kind: 'footnote' | 'endnote', id: num
   return ordinal;
 }
 
-/** Complex-field state, one per block sequence — a field's instruction region can
- *  cross paragraph marks and tables. Runs render only when every open field is past
- *  its separator (the cached result); instruction and fldChar runs emit nothing.
- *  `inert` disarms the machinery when the sequence's fldChars are UNBALANCED (note
- *  bodies bypass extraction's balance pass): field results then render as plain
- *  content rather than an open `instr` blanking everything after it. */
-export interface FieldState {
-  readonly stack: Array<'instr' | 'result'>;
-  readonly inert: boolean;
-}
+export type { FieldState };
 
 interface ListPlacement {
   readonly numId: string;
@@ -498,37 +491,6 @@ function renderDrawing(ctx: RenderContext, drawing: OoxmlElement): string {
         ` style="width:${ptOf(cx)}pt;height:${ptOf(cy)}pt"`
       : '';
   return `<img src="${dataUri}"${size}>`;
-}
-
-/** Advance the field stack over content that renders nothing (deleted regions).
- *  Walks EXACTLY what the renderer walks: a fldChar inside a drawing's textbox or
- *  an SDT's properties never reaches renderRun, so counting it would desync the
- *  balance probe from the render pass and blank everything after it. */
-function advanceFieldState(node: OoxmlElement, fields: FieldState, depth = 0): void {
-  if (depth >= MAX_INLINE_CONTAINER_DEPTH) return;
-  const childDepth = isFldSimple(node) ? depth + 1 : nextInlineContainerDepth(node, depth);
-  for (const child of node.children) {
-    if (!isElement(child)) continue;
-    if (child.kind === 'drawing') continue;
-    if (child.kind === 'contentControl') {
-      const content = child.children.find((inner) => inner.kind === 'contentControlContent');
-      if (content && isElement(content)) advanceFieldState(content, fields, childDepth + 1);
-      continue;
-    }
-    if (child.kind === 'fldChar') {
-      advanceFieldCharacter(child, fields);
-      continue;
-    }
-    advanceFieldState(child, fields, childDepth);
-  }
-}
-
-function advanceFieldCharacter(node: OoxmlElement, fields: FieldState): void {
-  const type = attributeValueOf(node, 'fldCharType', WML_NAMESPACE_URI);
-  if (type === 'begin') fields.stack.push('instr');
-  else if (type === 'separate' && fields.stack.length > 0) {
-    fields.stack[fields.stack.length - 1] = 'result';
-  } else if (type === 'end') fields.stack.pop();
 }
 
 function renderRun(
@@ -798,11 +760,7 @@ function* renderBlockSteps(
     // Probe balance first: a sequence with unbalanced fldChars (note bodies bypass
     // extraction's balance pass) renders with the field machinery disarmed, so an
     // open `instr` cannot blank everything after it.
-    const probe: FieldState = { stack: [], inert: false };
-    for (const child of children) {
-      if (isElement(child)) advanceFieldState(child, probe);
-    }
-    fields = { stack: [], inert: probe.stack.length > 0 };
+    fields = { stack: [], inert: yield* fieldsUnbalancedSteps(children) };
   }
 
   const closeTopList = (): void => {
@@ -875,7 +833,8 @@ function* renderBlockSteps(
   const visit = function* (nodes: readonly OoxmlNode[]): Generator<void> {
     for (const child of nodes) {
       if (!isElement(child)) continue;
-      if (!sharedFields) yield;
+      // A table cell (w:tc, CT_Tc, ECMA-376 Part 1 §17.4.65) can hold any number of blocks.
+      yield;
       switch (child.kind) {
         case 'paragraph': {
           const pPrNode = child.children.find((inner) => inner.kind === 'paragraphProperties');

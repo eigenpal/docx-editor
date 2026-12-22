@@ -13,8 +13,8 @@ import { canDeferFragmentPreparation } from '../store/store/clipboard-object-pol
 // flattened HTML table, with no fragment (design D8).
 
 import type { FragmentCoverage, OoxmlPackage } from '@docx-editor.dev/core/store';
+import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.ts';
 import {
-  completeClipboardSteps,
   prepareFragmentSteps,
   finishFragmentSteps,
   finishFragmentExtraction,
@@ -23,7 +23,7 @@ import {
   type PreparedFragment,
 } from '../store/store/clipboard-fragment-extract.ts';
 import { interopHtmlSteps } from './clipboard-html-write.ts';
-import { wrapInteropHtml, type FragmentRows } from './clipboard-fragment-codec.ts';
+import { wrapInteropHtmlSteps, type FragmentRows } from './clipboard-fragment-codec.ts';
 
 /** Fragment zips above this stay off the clipboard attribute (base64 grows them 4/3). */
 export const MAX_COPY_FRAGMENT_BYTES = 12 * 1024 * 1024;
@@ -262,7 +262,7 @@ function* htmlSteps(
     console.error('docx-editor: copy HTML flavour failed to render', error);
     inner = '';
   }
-  const html = wrapInteropHtml(
+  const html = yield* wrapInteropHtmlSteps(
     input.interopHtml ? input.interopHtml(inner) : inner,
     fragmentBytes
       ? {

@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A deferred copy prepares its formatted clipboard data in steps, and some of them cover the whole selection.",
+  "after": "The same preparation yields inside long tables, content controls, field checks, and fragment encoding.",
+  "reason": "A copy only reads the document. The fragment, the paste operations, and all shared fields keep their format.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-large-copy-paste.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-cut-paste-typing.test.ts",
+    "packages/core/src/store/__tests__/clipboard-fragment-walk.test.ts"
+  ],
+  "changeset": "copy-large-tables-steps",
+  "migration": null
+}

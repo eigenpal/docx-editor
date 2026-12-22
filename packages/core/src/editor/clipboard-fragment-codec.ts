@@ -7,7 +7,8 @@
 // `readOoxmlPackage`'s own zip/XML caps.
 
 import { DESKTOP_HTML_MATH_NAMESPACE, hasEquationHtml } from './clipboard-html-write-equations.ts';
-import { clipboardBase64Of, clipboardDecodeBase64 } from './clipboard-html-base64.ts';
+import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.ts';
+import { clipboardBase64Steps, clipboardDecodeBase64 } from './clipboard-html-base64.ts';
 
 /** Decoded fragment payloads above this cap never reach the package reader. */
 export const MAX_FRAGMENT_ATTRIBUTE_DECODED_BYTES = 16 * 1024 * 1024;
@@ -45,24 +46,29 @@ const ROWS_VALUES: Readonly<Record<FragmentRows, string>> = {
  */
 export type FragmentRows = 'rows' | 'row-cells' | 'cells';
 
-// One encoder for the whole clipboard lane — the chunked implementation in
-// clipboard-html-base64.ts.
-const encodeBase64 = clipboardBase64Of;
+/** The fragment that the clipboard wrapper embeds beside the visible HTML. */
+interface WrappedFragment {
+  readonly bytes: Uint8Array;
+  readonly lastMarkCovered: boolean;
+  readonly rows?: FragmentRows;
+}
 
 /** The clipboard-facing wrapper: interop HTML plus the embedded fragment. */
-export function wrapInteropHtml(
+export function wrapInteropHtml(innerHtml: string, fragment: WrappedFragment | null): string {
+  return completeClipboardSteps(wrapInteropHtmlSteps(innerHtml, fragment));
+}
+
+/** {@link wrapInteropHtml}, yielding while the fragment encodes. */
+export function* wrapInteropHtmlSteps(
   innerHtml: string,
-  fragment: {
-    readonly bytes: Uint8Array;
-    readonly lastMarkCovered: boolean;
-    readonly rows?: FragmentRows;
-  } | null
-): string {
+  fragment: WrappedFragment | null
+): Generator<void, string> {
   const end = fragment?.lastMarkCovered ? 'covered' : 'open';
   const rows =
     fragment?.rows === undefined ? '' : ` ${ROWS_ATTRIBUTE}="${ROWS_VALUES[fragment.rows]}"`;
+  // One encoder for the whole clipboard lane, in clipboard-html-base64.ts.
   const div = fragment
-    ? `<div ${FRAGMENT_ATTRIBUTE}="${encodeBase64(fragment.bytes)}" ` +
+    ? `<div ${FRAGMENT_ATTRIBUTE}="${yield* clipboardBase64Steps(fragment.bytes)}" ` +
       `${END_ATTRIBUTE}="${end}"${rows}>${innerHtml}</div>`
     : `<div>${innerHtml}</div>`;
   // Receivers read equation OMML only when the document root declares the `m` prefix.
