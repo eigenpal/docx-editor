@@ -6,6 +6,18 @@
 // — section inheritance, the `CT_SectPr` child order, list levels — to own a module.
 // Pure, like the rest of op application.
 
+import {
+  sectionElement,
+  sectionInsertIndex,
+  withSectionBreakType,
+  wmlAttribute,
+} from './tree-op-section-children.ts';
+import {
+  breakChangesSection,
+  holdsOtherSectionChange,
+  withoutSectionChange,
+  withSuggestedStart,
+} from './suggested-section-break.ts';
 import { pageNumberingMatches, withPageNumbering } from './tree-op-section-page-numbering.ts';
 import {
   WML_NAMESPACE_URI,
@@ -63,34 +75,6 @@ import {
 
 type SetSectionPropertiesOp = Extract<TreeDocOp, { op: 'setSectionProperties' }>;
 type SetSectionMarkOp = Extract<TreeDocOp, { op: 'setSectionMark' }>;
-
-function wmlAttribute(localName: string, value: string) {
-  return {
-    kind: 'genericExtension' as const,
-    namespaceUri: WML_NAMESPACE_URI,
-    localName,
-    prefix: 'w',
-    value,
-  };
-}
-
-function sectionElement(
-  id: string,
-  localName: string,
-  attributes: readonly unknown[],
-  children: readonly OoxmlNode[]
-): OoxmlNode {
-  return {
-    id,
-    kind: 'generic',
-    namespaceUri: WML_NAMESPACE_URI,
-    localName,
-    prefix: 'w',
-    namespaceBindings: [],
-    attributes,
-    children,
-  } as unknown as OoxmlNode;
-}
 
 const attributesOf = (node: OoxmlNode | null): readonly { localName: string; value: string }[] =>
   node && node.kind !== 'textValue' && 'attributes' in node
@@ -548,36 +532,38 @@ export function applySetSectionMark(
   // The requested break is the FOLLOWING section's `w:type`, and it is written ONLY when that
   // section does not already start that way.
   //
-  // The "already does" case has to be a true no-op, not a no-op-shaped rewrite. Two reasons.
-  // Layout caches are keyed by node IDENTITY, so a fresh `w:sectPr` object holding the same
-  // children re-lays the whole tail for nothing. And the write goes to a node OUTSIDE the
-  // paragraph this op marks, which puts it outside the tracked-change unit the surface builds
-  // around the mark: rejecting a suggested break unwinds the split and drops the minted clone,
-  // but nothing unwinds a `w:type`. Touching the governing section only when the caller asked
-  // for a type it does not have keeps the ordinary next-page break — the one every document
-  // with no authored `w:type` takes — exactly as reject-safe as it was before this op could
-  // retype anything at all.
+  // The "already does" case has to be a true no-op, not a no-op-shaped rewrite. Layout caches
+  // are keyed by node IDENTITY, so a fresh `w:sectPr` object holding the same children re-lays
+  // the whole tail for nothing.
+  //
+  // One more case writes there: the section holds the record of an earlier suggested break. The
+  // clone above took that record, with the section start it describes, so the governing section
+  // gives it up, and a suggested break puts its own in its place (`suggested-section-break.ts`).
   const retypeNeeded = op.breakType !== undefined && sectionBreakTypeOf(governing) !== op.breakType;
+  /** The following section's children after the break, or null when it cannot be recorded. */
+  const startedChildren = (children: readonly OoxmlNode[]): readonly OoxmlNode[] | null => {
+    const retyped = retypeNeeded ? withSectionBreakType(children, op.breakType!, nextId) : children;
+    if (op.revision)
+      return withSuggestedStart(part, paragraph, governing, retyped, op.revision.author, nextId);
+    return holdsOtherSectionChange(part, governing) ? retyped : withoutSectionChange(retyped);
+  };
+  const nextChildren =
+    governing && breakChangesSection(part, governing, op.breakType)
+      ? startedChildren(childrenOf(governing))
+      : retypeNeeded
+        ? // A document that never wrote a section has nowhere to put the type, so the implicit
+          // body-level section is minted to carry it — otherwise "continuous" would commit and
+          // change nothing the user can see. `nextPage` never needs one: an absent section
+          // already starts that way, which is what `retypeNeeded` has just ruled out.
+          startedChildren(defaultSectionChildren(metrics, nextId))
+        : undefined;
+  if (nextChildren === null) {
+    return { ok: false, reason: 'invalid-property-value', detail: 'section change not recorded' };
+  }
   const retypedGoverning =
-    retypeNeeded && governing
-      ? ({
-          ...governing,
-          children: withSectionBreakType(childrenOf(governing), op.breakType!, nextId),
-        } as OoxmlNode)
-      : null;
-  // A document that never wrote a section has nowhere to put the type, so the implicit
-  // body-level section is minted to carry it — otherwise "continuous" would commit and change
-  // nothing the user can see. `nextPage` never needs one: an absent section already starts
-  // that way, which is what `retypeNeeded` has just established it does not.
+    nextChildren && governing ? ({ ...governing, children: nextChildren } as OoxmlNode) : null;
   const mintedBodySection =
-    retypeNeeded && !governing
-      ? sectionElement(
-          nextId(),
-          'sectPr',
-          [],
-          withSectionBreakType(defaultSectionChildren(metrics, nextId), op.breakType!, nextId)
-        )
-      : null;
+    nextChildren && !governing ? sectionElement(nextId(), 'sectPr', [], nextChildren) : null;
 
   // Nothing outside the marked paragraph changes in the ordinary case, so it takes the
   // path-local edit rather than a whole-part rebuild: the walk below allocates one array per
@@ -644,28 +630,6 @@ function defaultSectionChildren(metrics: SectionMetrics, nextId: () => string): 
       []
     ),
   ];
-}
-
-/**
- * One section's children with `w:type` set to the requested break.
- *
- * `nextPage` REMOVES the element rather than writing it: an absent `w:type` already means
- * nextPage (§17.6.22), and that is the usual markup for the plain break. Removing it
- * is also what makes a next-page break inside a continuous section really start a page —
- * the cloned type would otherwise keep the two halves on one sheet.
- */
-function withSectionBreakType(
-  children: readonly OoxmlNode[],
-  breakType: 'nextPage' | 'continuous',
-  nextId: () => string
-): OoxmlNode[] {
-  const without = children.filter(
-    (child) => child.kind === 'textValue' || !('localName' in child) || child.localName !== 'type'
-  );
-  if (breakType === 'nextPage') return without;
-  const index = sectionInsertIndex(without, 'type');
-  const type = sectionElement(nextId(), 'type', [wmlAttribute('val', breakType)], []);
-  return [...without.slice(0, index), type, ...without.slice(index)];
 }
 
 /** One section's rebuilt child list with the op's pgSz/pgMar fields merged in. */
@@ -771,50 +735,6 @@ function mergedSectionChildren(
     }
   }
   return children;
-}
-
-/**
- * `CT_SectPr`'s child sequence — a minted element must precede every LATER-sequence
- * sibling already present (`docGrid`, `sectPrChange`, …), or the file is
- * invalid. `w:headerReference` / `w:footerReference` are deliberately absent: they head
- * the sequence, so leaving them out keeps them ahead of everything minted here.
- */
-const SECT_PR_SEQUENCE = [
-  'footnotePr',
-  'endnotePr',
-  'type',
-  'pgSz',
-  'pgMar',
-  'paperSrc',
-  'pgBorders',
-  'lnNumType',
-  'pgNumType',
-  'cols',
-  'formProt',
-  'vAlign',
-  'noEndnote',
-  'titlePg',
-  'textDirection',
-  'bidi',
-  'rtlGutter',
-  'docGrid',
-  'printerSettings',
-  'sectPrChange',
-] as const;
-
-function sectionInsertIndex(children: readonly OoxmlNode[], localName: string): number {
-  const laterSiblings = new Set(
-    SECT_PR_SEQUENCE.slice(
-      SECT_PR_SEQUENCE.indexOf(localName as (typeof SECT_PR_SEQUENCE)[number]) + 1
-    )
-  );
-  const before = children.findIndex(
-    (child) =>
-      child.kind !== 'textValue' &&
-      'localName' in child &&
-      laterSiblings.has(child.localName as (typeof SECT_PR_SEQUENCE)[number])
-  );
-  return before === -1 ? children.length : before;
 }
 
 /**

@@ -1241,7 +1241,6 @@
     "bodyOnlySectionBreak": "分节符需插入文档正文。",
     "bodyOnlyToc": "目录需插入文档正文。",
     "furnitureOnlyPageField": "请打开页眉或页脚以插入页码。",
-    "suggestingSectionBreak": "请关闭建议模式以插入此分节符。它会更改下一节的起始位置，这种更改无法作为建议。",
     "tableCellSectionBreak": "分节符需插入表格之外。",
     "lockedSectionBreak": "下一节位于已锁定或链接的内容控件中，因此此分节符无法更改它。",
     "lockedContentBreak": "内容控件锁定了此文本，因此无法在此处分节。",
@@ -1377,7 +1376,8 @@
     "revisionUnsupported": "此编辑涉及无法在此处更改的修订。请改为编辑该修订之外的内容。",
     "deletedContentControl": "此内容控件已作为建议的更改被删除。请改为在控件旁边输入。",
     "fieldBookmarkMissing": "编辑器找不到书签。已保存的结果保持不变。",
-    "proofingSelectionChanged": "编辑器无法验证选区。请重新选择文本后重试。"
+    "proofingSelectionChanged": "编辑器无法验证选区。请重新选择文本后重试。",
+    "pendingSectionChange": "下一节还有其他待处理的更改。请先接受或拒绝该更改，再建议此分节符。"
   },
   "equationPopup": {
     "apply": "应用",

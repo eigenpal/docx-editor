@@ -155,7 +155,7 @@
     "bodyOnlyToc": "A table of contents goes in the document body.",
     "bodyOnlyNote": "Footnotes and endnotes are added from the document body.",
     "furnitureOnlyPageField": "Open a header or footer to insert a page number.",
-    "suggestingSectionBreak": "Turn off suggesting to insert this section break. It changes where the next section starts, which can't be suggested.",
+    "pendingSectionChange": "The next section has another pending change. Accept or reject it before you suggest this section break.",
     "tableCellSectionBreak": "Section breaks go outside a table.",
     "suggestingTablePageBreak": "Turn off suggesting to insert this page break. It splits the table, which can't be suggested.",
     "lockedSectionBreak": "A locked or linked content control holds the next section, so this break can't change it.",
