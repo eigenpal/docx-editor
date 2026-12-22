@@ -1,3 +1,4 @@
+import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.ts';
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const BASE64_LOOKUP: Int16Array = (() => {
   const table = new Int16Array(128).fill(-1);
@@ -47,6 +48,11 @@ export function clipboardDecodeBase64(raw: string, maxBytes: number): Uint8Array
 
 /** Chunked base64 over raw bytes, identical in browser and test hosts. */
 export function clipboardBase64Of(bytes: Uint8Array): string {
+  return completeClipboardSteps(clipboardBase64Steps(bytes));
+}
+
+/** {@link clipboardBase64Of}, yielding between chunks: a fragment can hold megabytes. */
+export function* clipboardBase64Steps(bytes: Uint8Array): Generator<void, string> {
   const chunks: string[] = [];
   let piece = '';
   for (let index = 0; index < bytes.length; index += 3) {
@@ -59,6 +65,7 @@ export function clipboardBase64Of(bytes: Uint8Array): string {
     if (piece.length >= 0x8000) {
       chunks.push(piece);
       piece = '';
+      yield;
     }
   }
   chunks.push(piece);

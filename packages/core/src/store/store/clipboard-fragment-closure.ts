@@ -16,6 +16,7 @@ import { resolveInternalTarget } from '../package/opc-names.ts';
 import type { RelationshipRecord } from '../package/relationships.ts';
 import { escapeXmlAttribute } from '../package/sinks.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
+import { walkNodesSteps } from './clipboard-fragment-walk.ts';
 import {
   defaultParagraphStyleIdOfElements,
   MAX_DEFAULT_STYLE_CANDIDATES,
@@ -63,31 +64,55 @@ export function walkNodes(node: OoxmlNode, visit: (node: OoxmlNode) => void): vo
 
 const STYLE_REFERENCE_LOCAL_NAMES = new Set(['pStyle', 'rStyle', 'tblStyle']);
 
+function addStyleId(node: OoxmlElement, out: Set<string>): void {
+  if (STYLE_REFERENCE_LOCAL_NAMES.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) {
+    const value = attributeValueOf(node, 'val');
+    if (value) out.add(value);
+  }
+}
+
 export function collectStyleIds(nodes: readonly OoxmlNode[], out: Set<string>): void {
   for (const node of nodes) {
     walkNodes(node, (current) => {
-      if (current.kind === 'textValue') return;
-      if (
-        STYLE_REFERENCE_LOCAL_NAMES.has(current.localName) &&
-        current.namespaceUri === WML_NAMESPACE_URI
-      ) {
-        const value = attributeValueOf(current, 'val');
-        if (value) out.add(value);
-      }
+      if (current.kind !== 'textValue') addStyleId(current, out);
     });
+  }
+}
+
+function addNumId(node: OoxmlElement, out: Set<string>): void {
+  if (node.localName === 'numId' && node.namespaceUri === WML_NAMESPACE_URI) {
+    const value = attributeValueOf(node, 'val');
+    if (value) out.add(value);
   }
 }
 
 export function collectNumIds(nodes: readonly OoxmlNode[], out: Set<string>): void {
   for (const node of nodes) {
     walkNodes(node, (current) => {
-      if (current.kind === 'textValue') return;
-      if (current.localName === 'numId' && current.namespaceUri === WML_NAMESPACE_URI) {
-        const value = attributeValueOf(current, 'val');
-        if (value) out.add(value);
-      }
+      if (current.kind !== 'textValue') addNumId(current, out);
     });
   }
+}
+
+/**
+ * The style ids (`w:pStyle`, `w:rStyle`, `w:tblStyle`; CT_String, ECMA-376 Part 1 §§17.3.1.27,
+ * 17.3.2.29, 17.4.62), the numbering ids (`w:numId`, CT_DecimalNumber, §17.9.18), and the
+ * relationship ids that `nodes` name, in one walk that yields.
+ */
+export function* collectReferencesSteps(
+  nodes: readonly OoxmlNode[],
+  out: {
+    readonly styleIds: Set<string>;
+    readonly numIds: Set<string>;
+    readonly relationshipIds?: Set<string>;
+  }
+): Generator<void, void> {
+  yield* walkNodesSteps(nodes, (node) => {
+    if (node.kind === 'textValue') return;
+    addStyleId(node, out.styleIds);
+    addNumId(node, out.numIds);
+    if (out.relationshipIds) addRelationshipIds(node, out.relationshipIds);
+  });
 }
 
 /** Every `r:*` relationship id referenced anywhere under the nodes. */
@@ -97,15 +122,16 @@ export function relationshipIdsIn(nodes: readonly OoxmlNode[]): Set<string> {
   return ids;
 }
 
+function addRelationshipIds(node: OoxmlElement, out: Set<string>): void {
+  for (const attribute of node.attributes) {
+    if (attribute.namespaceUri === R_NS && attribute.value.length > 0) out.add(attribute.value);
+  }
+}
+
 export function collectRelationshipIds(nodes: readonly OoxmlNode[], out: Set<string>): void {
   for (const node of nodes) {
     walkNodes(node, (current) => {
-      if (current.kind === 'textValue') return;
-      for (const attribute of current.attributes) {
-        if (attribute.namespaceUri === R_NS && attribute.value.length > 0) {
-          out.add(attribute.value);
-        }
-      }
+      if (current.kind !== 'textValue') addRelationshipIds(current, out);
     });
   }
 }
@@ -408,12 +434,10 @@ const THEME_COLOR_ATTRIBUTES = new Set([
 ]);
 
 /**
- * Replace theme references with the values they resolve to in the SOURCE document, because
- * the fragment ships no theme and the target's theme must not restyle pasted content.
- * Theme colors keep the literal `w:val` cached beside them; the theme attrs drop.
+ * One element with its own theme references replaced, its children as they were: the same object
+ * when it names none. See {@link literalizeThemeReferences}.
  */
-export function literalizeThemeReferences(node: OoxmlNode, fonts: ThemeFonts): OoxmlNode {
-  if (node.kind === 'textValue') return node;
+export function withLiteralThemeAttributes(node: OoxmlElement, fonts: ThemeFonts): OoxmlElement {
   let attributes: readonly OoxmlAttribute[] = node.attributes;
   if (
     node.localName === 'rFonts' &&
@@ -460,6 +484,17 @@ export function literalizeThemeReferences(node: OoxmlNode, fonts: ThemeFonts): O
         )
     );
   }
+  return attributes === node.attributes ? node : ({ ...node, attributes } as OoxmlElement);
+}
+
+/**
+ * Replace theme references with the values they resolve to in the SOURCE document, because
+ * the fragment ships no theme and the target's theme must not restyle pasted content.
+ * Theme colors keep the literal `w:val` cached beside them; the theme attrs drop.
+ */
+export function literalizeThemeReferences(node: OoxmlNode, fonts: ThemeFonts): OoxmlNode {
+  if (node.kind === 'textValue') return node;
+  const own = withLiteralThemeAttributes(node, fonts);
   // w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) often already
   // names explicit fonts. Share every unchanged subtree of a large table.
   let children: OoxmlNode[] | undefined;
@@ -469,8 +504,7 @@ export function literalizeThemeReferences(node: OoxmlNode, fonts: ThemeFonts): O
     if (next !== child) children ??= node.children.slice();
     if (children) children[index] = next;
   }
-  if (attributes === node.attributes && !children) return node;
-  return { ...node, attributes, children: children ?? node.children } as OoxmlNode;
+  return children ? ({ ...own, children } as OoxmlNode) : own;
 }
 
 // ---------------------------------------------------------------------------

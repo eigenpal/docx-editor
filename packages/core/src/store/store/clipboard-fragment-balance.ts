@@ -3,6 +3,12 @@
 // `clipboard-fragment-extract.ts`.
 
 import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
+import {
+  rewriteBlocksSteps,
+  rewriteNodesSteps,
+  walkNodesSteps,
+} from './clipboard-fragment-walk.ts';
+import { isClipboardObject } from './clipboard-object-policy.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
 
 function withChildren(node: OoxmlElement, children: readonly OoxmlNode[]): OoxmlElement {
@@ -13,38 +19,79 @@ function isElementNode(node: OoxmlNode): node is OoxmlElement {
   return node.kind !== 'textValue';
 }
 
+interface FieldRun {
+  readonly nodeId: string;
+  readonly type: 'begin' | 'separate' | 'end' | 'instr';
+}
+
+/**
+ * What the travelling blocks hold, read in one walk. It describes exactly the blocks it was read
+ * from: blocks that a pass rebuilt need a new scan.
+ */
+export interface FragmentScan {
+  /** Complex-field characters and instructions (`w:fldChar`, CT_FldChar, ECMA-376 Part 1
+   *  §17.16.18; `w:instrText`, CT_Text, §17.16.23) of the outermost runs, in document order. */
+  readonly fields: readonly FieldRun[];
+  /** Ids of `w:bookmarkStart` (CT_Bookmark, §17.13.6.2) and `w:bookmarkEnd` (CT_MarkupRange,
+   *  §17.13.6.1). */
+  readonly bookmarkStarts: ReadonlySet<string>;
+  readonly bookmarkEnds: ReadonlySet<string>;
+  /** `w:footnoteReference` and `w:endnoteReference` (CT_FtnEdnRef, §§17.11.14, 17.11.7). */
+  readonly noteReferences: readonly OoxmlNode[];
+  /** Whether a chart or an embedded object refuses the copy. */
+  readonly hasObject: boolean;
+}
+
+/** Read `blocks` for the balance rules, the note closure, and the object refusal. */
+export function* scanFragmentSteps(blocks: readonly OoxmlNode[]): Generator<void, FragmentScan> {
+  const fields: FieldRun[] = [];
+  const bookmarkStarts = new Set<string>();
+  const bookmarkEnds = new Set<string>();
+  const noteReferences: OoxmlNode[] = [];
+  let hasObject = false;
+  // Depth of the run being walked. A run inside it, such as one in a text box, keeps its own
+  // field: only the outermost runs take part in the balance.
+  let runDepth = Infinity;
+  yield* walkNodesSteps(blocks, (node, depth) => {
+    if (node.kind === 'textValue') return;
+    if (depth <= runDepth) runDepth = Infinity;
+    if (node.kind === 'run' && runDepth === Infinity) {
+      runDepth = depth;
+      for (const child of node.children) {
+        if (child.kind === 'fldChar') {
+          const type = attributeValueOf(child, 'fldCharType');
+          fields.push({
+            nodeId: child.id,
+            type: type === 'separate' || type === 'end' ? type : 'begin',
+          });
+        } else if (child.kind === 'instrText') {
+          fields.push({ nodeId: child.id, type: 'instr' });
+        }
+      }
+      return;
+    }
+    if (node.kind === 'bookmarkStart' || node.kind === 'bookmarkEnd') {
+      const id = attributeValueOf(node, 'id');
+      if (id !== undefined) (node.kind === 'bookmarkStart' ? bookmarkStarts : bookmarkEnds).add(id);
+      return;
+    }
+    if (node.kind === 'noteReference') noteReferences.push(node);
+    else hasObject ||= isClipboardObject(node);
+  });
+  return { fields, bookmarkStarts, bookmarkEnds, noteReferences, hasObject };
+}
+
 /**
  * Keep complex fields balanced ACROSS the whole fragment (review finding 4). A field's
  * `begin` and `end` legally live in different paragraphs — a TOC field spans dozens — so
  * balance is judged over the travelling blocks in document order, not per sibling list.
  * A field cut at either edge drops its machinery (`w:fldChar`, `w:instrText`) and keeps
- * its cached result runs.
+ * its cached result runs. Answers `blocks` itself when every field is whole.
  */
-export function balanceFieldsAcrossBlocks(blocks: readonly OoxmlNode[]): readonly OoxmlNode[] {
-  interface FieldRun {
-    readonly nodeId: string;
-    readonly type: 'begin' | 'separate' | 'end' | 'instr';
-  }
-  const sequence: FieldRun[] = [];
-  const scan = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue') return;
-    if (node.kind === 'run') {
-      for (const child of node.children) {
-        if (child.kind === 'fldChar') {
-          const type = attributeValueOf(child, 'fldCharType');
-          sequence.push({
-            nodeId: child.id,
-            type: type === 'separate' || type === 'end' ? type : 'begin',
-          });
-        } else if (child.kind === 'instrText') {
-          sequence.push({ nodeId: child.id, type: 'instr' });
-        }
-      }
-      return;
-    }
-    for (const child of node.children) scan(child);
-  };
-  for (const block of blocks) scan(block);
+export function* balanceFieldsSteps(
+  blocks: readonly OoxmlNode[],
+  sequence: FragmentScan['fields']
+): Generator<void, readonly OoxmlNode[]> {
   if (sequence.length === 0) return blocks;
 
   const drop = new Set<string>();
@@ -91,25 +138,7 @@ export function balanceFieldsAcrossBlocks(blocks: readonly OoxmlNode[]): readonl
   for (const id of freeInstrIds) drop.add(id);
   if (drop.size === 0) return blocks;
 
-  const rebuild = (node: OoxmlNode): OoxmlNode | null => {
-    if (node.kind === 'textValue') return node;
-    if (drop.has(node.id)) return null;
-    const children: OoxmlNode[] = [];
-    let changed = false;
-    for (const child of node.children) {
-      const kept = rebuild(child);
-      if (kept === null) {
-        changed = true;
-        continue;
-      }
-      if (kept !== child) changed = true;
-      children.push(kept);
-    }
-    return changed ? withChildren(node, children) : node;
-  };
-  return blocks
-    .map((block) => rebuild(block))
-    .filter((block): block is OoxmlNode => block !== null);
+  return yield* rewriteBlocksSteps(blocks, (node) => (drop.has(node.id) ? null : node));
 }
 
 /** Sum of addressable-ish text under a node — enough to detect an SDT the trim emptied. */
@@ -148,45 +177,21 @@ export function resolveEdgeInlineSdts(
   return withChildren(paragraph, resolved);
 }
 
-/** Drop bookmark markers whose partner did not travel (unbalanced starts and ends). */
-export function balanceBookmarks(blocks: readonly OoxmlNode[]): readonly OoxmlNode[] {
-  const startIds = new Set<string>();
-  const endIds = new Set<string>();
-  const scan = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue') return;
-    if (node.kind === 'bookmarkStart') {
-      const id = attributeValueOf(node, 'id');
-      if (id !== undefined) startIds.add(id);
-    }
-    if (node.kind === 'bookmarkEnd') {
-      const id = attributeValueOf(node, 'id');
-      if (id !== undefined) endIds.add(id);
-    }
-    for (const child of node.children) scan(child);
-  };
-  for (const block of blocks) scan(block);
+/**
+ * Drop bookmark markers whose partner did not travel (unbalanced starts and ends). Answers
+ * `blocks` itself when every marker has its partner.
+ */
+export function* balanceBookmarksSteps(
+  blocks: readonly OoxmlNode[],
+  { bookmarkStarts, bookmarkEnds }: Pick<FragmentScan, 'bookmarkStarts' | 'bookmarkEnds'>
+): Generator<void, readonly OoxmlNode[]> {
+  const balanced = new Set([...bookmarkStarts].filter((id) => bookmarkEnds.has(id)));
+  if (balanced.size === bookmarkStarts.size && balanced.size === bookmarkEnds.size) return blocks;
 
-  const balanced = new Set([...startIds].filter((id) => endIds.has(id)));
-  if (balanced.size === startIds.size && balanced.size === endIds.size) return blocks;
-
-  const drop = (node: OoxmlNode): OoxmlNode | null => {
-    if (node.kind === 'textValue') return node;
-    if (node.kind === 'bookmarkStart' || node.kind === 'bookmarkEnd') {
-      const id = attributeValueOf(node, 'id');
-      return id !== undefined && balanced.has(id) ? node : null;
-    }
-    const children: OoxmlNode[] = [];
-    let changed = false;
-    for (const child of node.children) {
-      const kept = drop(child);
-      if (kept === null) {
-        changed = true;
-        continue;
-      }
-      if (kept !== child) changed = true;
-      children.push(kept);
-    }
-    return changed ? withChildren(node, children) : node;
-  };
-  return blocks.map((block) => drop(block) ?? block);
+  const kept = yield* rewriteNodesSteps(blocks, (node) => {
+    if (node.kind !== 'bookmarkStart' && node.kind !== 'bookmarkEnd') return node;
+    const id = attributeValueOf(node, 'id');
+    return id !== undefined && balanced.has(id) ? undefined : null;
+  });
+  return kept.map((block, index) => block ?? blocks[index]!);
 }

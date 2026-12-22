@@ -5,6 +5,12 @@ import {
   type OoxmlNode,
 } from '../package/ooxml-tree.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
+import {
+  completeClipboardSteps,
+  spendWalkBudget,
+  walkNodesSteps,
+  type WalkBudget,
+} from './clipboard-fragment-walk.ts';
 
 export interface FragmentTableCoverage {
   readonly inRange: ReadonlySet<string>;
@@ -23,21 +29,23 @@ function isWmlElement(node: OoxmlNode, localName: string): boolean {
   );
 }
 
-function paragraphsUnder(node: OoxmlNode, out: OoxmlElement[] = []): OoxmlElement[] {
-  if (node.kind === 'textValue') return out;
-  if (node.kind === 'paragraph') out.push(node);
-  for (const child of node.children) paragraphsUnder(child, out);
-  return out;
-}
-
-function findTable(node: OoxmlNode, id: string): OoxmlElement | null {
-  if (node.kind === 'textValue' || node.kind === 'paragraph') return null;
-  if (node.kind === 'table' && node.id === id) return node;
-  for (const child of node.children) {
-    const found = findTable(child, id);
-    if (found) return found;
-  }
-  return null;
+function* findTableSteps(
+  root: OoxmlElement,
+  id: string,
+  budget: WalkBudget
+): Generator<void, OoxmlElement | null> {
+  let found: OoxmlElement | null = null;
+  yield* walkNodesSteps(
+    [root],
+    (node) => {
+      if (node.kind === 'paragraph') return 'skip';
+      if (node.kind !== 'table' || node.id !== id) return;
+      found = node;
+      return 'stop';
+    },
+    budget
+  );
+  return found;
 }
 
 /** Restart continuations in the first extracted row, including wrapped cells. */
@@ -119,35 +127,81 @@ function withCoveredTableRows(
   };
 }
 
+/** {@link partialTableBlocksSteps} in one call. */
 export function partialTableBlocks(
   table: OoxmlElement,
   coverage: FragmentTableCoverage,
   out: OoxmlNode[]
 ): void {
-  const rows: OoxmlElement[] = [];
-  for (const child of table.children) tableRowsUnder(child, rows);
+  completeClipboardSteps(partialTableBlocksSteps(table, coverage, out, { visited: 0 }));
+}
+
+/**
+ * Add what a partly covered `w:tbl` (CT_Tbl, ECMA-376 Part 1 §17.4.37) contributes: its covered
+ * rows as a table, or its selected paragraphs. Reads the table once, and yields inside it.
+ */
+export function* partialTableBlocksSteps(
+  table: OoxmlElement,
+  coverage: FragmentTableCoverage,
+  out: OoxmlNode[],
+  budget: WalkBudget
+): Generator<void, void> {
   // Keep the selected w:p nodes (CT_P, ECMA-376 Part 1 §17.3.1.22)
   // in source order. A selection that ends in a w:tc (CT_Tc, §17.4.65)
   // must not search the whole w:tbl (CT_Tbl, §17.4.37) for every paragraph.
-  const touched = paragraphsUnder(table).filter((p) => coverage.inRange.has(p.id));
-  if (!touched.length) return;
+  const touched: OoxmlElement[] = [];
+  const coveredRows = new Set<OoxmlElement>();
   const coveredRowParagraphs = new Set<string>();
-  const coveredRows = rows.filter((row) => {
-    const paragraphs = paragraphsUnder(row);
-    if (!paragraphs.length || !paragraphs.every((p) => coverage.covered.has(p.id))) return false;
-    for (const p of paragraphs) coveredRowParagraphs.add(p.id);
-    return true;
-  });
+  // The outermost w:tr (CT_Row, §17.4.78) being read. A row control (w:sdt, CT_SdtRow,
+  // §17.5.2.30) can hold it, and a cell can hold a table with rows of its own.
+  let row: OoxmlElement | null = null;
+  let rowDepth = Infinity;
+  let rowParagraphs: string[] = [];
+  let rowCovered = true;
+  // Outside any row, a nested table owns no rows of this one.
+  let tableDepth = Infinity;
+  const closeRow = (): void => {
+    if (row && rowCovered && rowParagraphs.length > 0) {
+      coveredRows.add(row);
+      for (const id of rowParagraphs) coveredRowParagraphs.add(id);
+    }
+    row = null;
+    rowDepth = Infinity;
+  };
+  yield* walkNodesSteps(
+    table.children,
+    (node, depth) => {
+      if (node.kind === 'textValue') return;
+      if (depth <= rowDepth && row) closeRow();
+      if (depth <= tableDepth) tableDepth = Infinity;
+      if (!row && tableDepth === Infinity) {
+        if (node.kind === 'table') tableDepth = depth;
+        else if (isWmlElement(node, 'tr')) {
+          row = node;
+          rowDepth = depth;
+          rowParagraphs = [];
+          rowCovered = true;
+        }
+      }
+      if (node.kind !== 'paragraph') return;
+      if (coverage.inRange.has(node.id)) touched.push(node);
+      if (!row) return;
+      rowParagraphs.push(node.id);
+      rowCovered &&= coverage.covered.has(node.id);
+    },
+    budget
+  );
+  closeRow();
+  if (!touched.length) return;
   const rowAligned =
-    coveredRows.length > 0 &&
+    coveredRows.size > 0 &&
     touched.length === coveredRowParagraphs.size &&
     touched.every((p) => coveredRowParagraphs.has(p.id));
   if (rowAligned) {
     const first = { value: true };
-    const selectedRows = new Set(coveredRows);
     const kept: OoxmlNode[] = [];
     for (const child of table.children) {
-      const filtered = withCoveredTableRows(child, selectedRows, first);
+      const filtered = withCoveredTableRows(child, coveredRows, first);
       if (filtered.node !== null) kept.push(filtered.node);
     }
     out.push(withChildren(table, kept));
@@ -266,18 +320,24 @@ function withRowGrid(row: OoxmlElement, before: number, after: number): OoxmlEle
  * grid columns the cells cover, and each row that holds a selected cell with its row
  * properties and the selected cells with their properties (`w:tbl` CT_Tbl, ECMA-376 Part 1,
  * 17.4.37; `w:tr` CT_Row, 17.4.78; `w:tc` CT_Tc, 17.4.65). A vertical merge that starts above the rectangle restarts in its
- * first row. Null when no cell of the table is selected.
+ * first row. Null when no cell of the table is selected. Yields between groups of rows.
  */
-export function cellBlockTable(
+export function* cellBlockTableSteps(
   container: OoxmlElement,
-  block: { readonly tableId: string; readonly cellIds: readonly string[] }
-): OoxmlElement | null {
-  const table = findTable(container, block.tableId);
+  block: { readonly tableId: string; readonly cellIds: readonly string[] },
+  budget: WalkBudget
+): Generator<void, OoxmlElement | null> {
+  const table = yield* findTableSteps(container, block.tableId, budget);
   if (!table) return null;
   const cellIds = new Set(block.cellIds);
   const rows: OoxmlElement[] = [];
   for (const child of table.children) tableRowsUnder(child, rows);
-  const unitsByRow = new Map(rows.map((row) => [row, rowUnits(row, cellIds)]));
+  const unitsByRow = new Map<OoxmlElement, RowUnit[]>();
+  for (const row of rows) {
+    const units = rowUnits(row, cellIds);
+    unitsByRow.set(row, units);
+    for (let read = 0; read <= units.length; read += 1) yield* spendWalkBudget(budget);
+  }
   let from = Infinity;
   let to = -Infinity;
   for (const units of unitsByRow.values())
@@ -291,10 +351,9 @@ export function cellBlockTable(
   for (const [row, units] of unitsByRow) {
     const selected = units.filter((unit) => unit.selected);
     if (selected.length === 0) continue;
-    const keep = new Set(selected.map((unit) => unit.node));
-    const children = row.children.filter(
-      (child) => keep.has(child) || cellsUnder(child).length === 0
-    );
+    // The units already name every child that holds a cell.
+    const left = new Set(units.filter((unit) => !unit.selected).map((unit) => unit.node));
+    const children = row.children.filter((child) => !left.has(child));
     cropped.set(
       row,
       withRowGrid(
