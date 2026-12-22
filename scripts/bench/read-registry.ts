@@ -405,6 +405,14 @@ export const reads = {
     work: 'Body blocks read to choose the next limit, including the caret lookup',
     test: 'editor/__tests__/opening-caret-page.test.ts',
   },
+  'editor.outsideCell': {
+    question: 'Can Tab or a table handle skip the cell lookup for this caret?',
+    owner: 'editor/caret-table-candidate.ts#paragraphMaybeInTableCell',
+    inputs: 'The part that holds the paragraph, its existing node index, and the paragraph ID',
+    lifetime: 'Each call reads at most 65 ancestors. It keeps no answer and builds no index.',
+    work: 'Page reads by the cell lookups on the first, repeated, and later Tab outside a table',
+    test: 'editor/__tests__/tab-cell-lookup-work.test.ts',
+  },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',
     owner: 'editor/range-toc-removal.ts#coveredTocRemoval',
