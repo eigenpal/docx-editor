@@ -34,7 +34,7 @@ const cells = peer + 'document-cell-rectangle-typing.test.ts';
 const undo = family('redo');
 
 export const links: Record<string, Coverage> = {
-  'PB-01': { cases: family('populated') },
+  'PB-01': { cases: family('populated'), test: pilot + 'inside-undo.test.ts' },
   'PB-02': { cases: family('visible digits') },
   'PB-03': { cases: family('split inside'), task: '4.6' },
   'PB-04': { task: '4.3' },

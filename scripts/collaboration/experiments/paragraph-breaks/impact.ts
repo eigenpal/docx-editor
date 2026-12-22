@@ -55,7 +55,12 @@ const bodyJoin = {
       document + 'projected-merges.ts',
       document + 'split-text-recording.ts',
     ],
-    writer: [document + 'journal.ts', document + 'paragraph-text-apply.ts', document + 'schema.ts'],
+    writer: [
+      document + 'journal.ts',
+      document + 'paragraph-text-writer.ts',
+      document + 'paragraph-text-apply.ts',
+      document + 'schema.ts',
+    ],
     placement: [
       document + 'materialize-adoption.ts',
       document + 'materialize-split-projection.ts',
@@ -135,6 +140,7 @@ const bodyJoin = {
     pilot + 'sequence.test.ts',
     pilot + 'ownership.test.ts',
     pilot + 'editor.test.ts',
+    pilot + 'inside-undo.test.ts',
     pilot + 'impact.test.ts',
   ],
 };

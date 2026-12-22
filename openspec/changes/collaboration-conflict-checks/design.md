@@ -52,6 +52,8 @@ The [scenario map](../../../scripts/collaboration/experiments/paragraph-breaks/c
 3. Use the separate `diagnostics` to isolate a failure. Add `--json` to inspect every difference. Strict verification rejects even known failures.
 4. Stop on a changed failure, missing case, or incomplete run. Add a focused regression before changing placement. The selector and diagnostic comparisons have no separate release hook.
 
+Run `bun test ./scripts/collaboration/experiments/paragraph-breaks/inside-undo.test.ts` for PB-01 after the first delivery. A placement error can hide a second error when another participant edits the joined paragraph. The test checks both original sides independently. It uses the unique X to place an edit, even when earlier text appears out of order. It also checks typing at the start. Both editors, a fresh reader, and their reopened documents must agree after each step. Check the first recipient before the reply and compare its view after duplicate delivery. The baseline still checks the initial order. When that order is wrong, this test permits redo to preserve it or restore the specified order. A passing result alone does not prove the specified order.
+
 ### Find the first different paragraph
 
 Run `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline --json`. Keep the full report. Each row under `observations` gives the primary requirement, actor IDs, delivery, verified read count, and status. A match covers one schedule. PB-29 still needs the cases in [task 4.11](../collaboration-paragraph-boundaries/tasks.md). For a shared placement error, `first` gives the first reader in check order and the expected and actual paragraphs.

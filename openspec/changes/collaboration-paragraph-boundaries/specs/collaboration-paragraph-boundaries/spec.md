@@ -10,6 +10,10 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **WHEN** Alice appends 9 and ! to the respective paragraphs and Bob joins them with the candidate writer
 - **THEN** both client orders produce `[A09X!][D]`
 - **AND** Bob's undo restores `[A09][X!][D]` and redo restores `[A09X!][D]`
+- **AND** in a separate run Alice inserts m immediately after X in the joined paragraph
+- **AND** Bob receives that edit and undoes the join to restore `[A09][Xm!][D]`
+- **AND** redo gives `[A09Xm!][D]` and another undo restores both sides for further edits
+- **AND** if Alice instead types Z at the start, undo restores `[ZA09][X!][D]`
 
 #### Scenario: PB-02 A third break disappears after partial delivery
 
