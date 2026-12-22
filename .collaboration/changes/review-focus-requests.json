@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each comment control searched the review panel for its actions button when it mounted. Focus could return to that button after the user moved to the document.",
+  "after": "A control searches only while a closed comment edit waits for focus. Focus stays in the document if the user moves there first. Deleting a comment reads each button once.",
+  "reason": "Only local focus and button lookups change. The pending focus request stays in memory for one editor. Comment edits and deletions use the same shared operations, and the collaboration format stays the same.",
+  "tests": [
+    "packages/pro/src/__tests__/review-comment-focus.test.tsx",
+    "packages/pro/src/__tests__/review-comment-focus-vue.test.ts",
+    "packages/pro/src/collaboration/__tests__/comment-edit-focus-peers.test.tsx",
+    "packages/pro/src/collaboration/__tests__/comment-edit-focus-peers-vue.test.ts"
+  ],
+  "changeset": "review-focus-requests",
+  "migration": null
+}

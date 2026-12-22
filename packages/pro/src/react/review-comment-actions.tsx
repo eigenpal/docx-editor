@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { useEffect, useId, useRef, useState } from 'react';
 import { useDocxEditor } from '@docx-editor.dev/react';
-import { commentEditDrafts } from '../review/comment-edit-drafts.ts';
+import { commentEditDrafts, replyDraftKey } from '../review/comment-edit-drafts.ts';
 import {
   afterCommentDelete,
   restoreCommentActions,
@@ -40,16 +40,17 @@ export function ReviewCommentActions({
       ? 'comments.replyActions'
       : 'comments.actions'
   );
+  const comment = replyDraftKey(entry);
   useEffect(() => {
     if (!editor) return;
     const drafts = commentEditDrafts(editor);
     const restore = () => {
       if (!drafts.get(entry.key))
-        restoreCommentActions(trigger.current, entry.key, () => drafts.takeFocus(entry.key));
+        restoreCommentActions(trigger.current, entry.key, comment, drafts);
     };
     restore();
     return drafts.subscribe(entry.key, restore);
-  }, [editor, entry.key]);
+  }, [editor, entry.key, comment]);
   useEffect(() => {
     if (!open || !root.current || !panel.current) return;
     positionCommentMenu(root.current, panel.current);

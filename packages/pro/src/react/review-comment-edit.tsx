@@ -6,7 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import { useCallback, useId, useRef, useSyncExternalStore } from 'react';
 import { useDocxEditor } from '@docx-editor.dev/react';
-import { commentEditDrafts } from '../review/comment-edit-drafts.ts';
+import { commentEditDrafts, replyDraftKey } from '../review/comment-edit-drafts.ts';
 import type { ReviewItemView } from './useReview.ts';
 import { useCardRail, useReviewLabel } from './review-context.ts';
 import { useBeforePaintEffect } from './use-rail-window.ts';
@@ -49,7 +49,7 @@ export function ReviewCommentText({ entry }: { readonly entry: ReviewItemView })
     return () => rememberReviewFieldFocus(editor, entry.key, input);
   }, [editing, editor, entry.key]);
   const close = () => {
-    store?.requestFocus(entry.key);
+    store?.requestFocus(replyDraftKey(entry));
     store?.set(entry.key, null);
   };
   const submit = () => {
