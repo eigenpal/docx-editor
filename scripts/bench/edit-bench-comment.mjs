@@ -42,7 +42,7 @@ const MAX_SECTION_CHARS = 5_000;
  * counters and other stages are placeholders.
  */
 const ENGINE = {
-  label: 'Work counters',
+  label: 'Engine work counters',
   title: 'Engine',
   stages: ['transaction', 'layout', 'total'],
   variable: new Set(),
@@ -91,7 +91,8 @@ function readReport(path) {
     Array.isArray(report.scenarios) &&
     uniqueNames(report.scenarios) &&
     report.scenarios.every((scenario) => Number.isFinite(scenario?.total?.medianMs));
-  if (!shapeOk) throw new Error(`${path}: not an edit-bench schema-1 report`);
+  if (!shapeOk)
+    throw new Error(`${path}: not an edit-bench schema-1 report with unique scenario names`);
   return report;
 }
 
@@ -108,7 +109,8 @@ function readUxReport(path) {
     Array.isArray(report.scenarios) &&
     uniqueNames(report.scenarios) &&
     report.scenarios.every((scenario) => Number.isFinite(scenario?.inputTask?.medianMs));
-  if (!shapeOk) throw new Error(`${path}: not a browser-bench schema-1 report`);
+  if (!shapeOk)
+    throw new Error(`${path}: not a browser-bench schema-1 report with unique scenario names`);
   return report;
 }
 
@@ -202,9 +204,25 @@ function spreadFloor(headReport, baseReport, name) {
   return Math.max(headReport.spreadPct?.get(name) ?? 0, baseReport?.spreadPct?.get(name) ?? 0);
 }
 
-const roundsOf = (report) => report.raw ?? [report];
+const roundsOf = (report) => report?.raw ?? (report ? [report] : []);
 
 const count = (total, noun) => `${total} ${noun}${total === 1 ? '' : 's'}`;
+
+const unreadText = (report, side) =>
+  `${count(report.unreadRounds, `${side} round`)} excluded: unreadable report`;
+
+/** Why a side has no round to use. A side nobody supplied is not a side that was lost. */
+function missingSide(report, side) {
+  if (!report) return `No ${side} report was supplied.`;
+  return roundsOf(report).length === 0 ? `${unreadText(report, side)}.` : '';
+}
+
+/** Why the two sides cannot be compared, or an empty string when they can. */
+function comparisonProblem(head, base) {
+  const missing = [missingSide(head, 'head'), missingSide(base, 'base')].filter(Boolean);
+  if (missing.length > 0) return missing.join(' ');
+  return head.fixtureSha256 === base.fixtureSha256 ? '' : 'The base and head fixtures differ.';
+}
 
 /** Report strings reach a public comment: print only plain names, never markup or paths. */
 function scenarioLabel(name) {
@@ -255,7 +273,8 @@ function legendBlock() {
     '- **Work counters**: exact counts of layout work (paragraphs placed, pages',
     '  reused, full passes). They are deterministic: a change means different',
     '  behavior, not just different speed. Browser counts of discarded and cancelled',
-    '  layouts depend on scheduling, so they appear in the round table only.',
+    '  layouts depend on scheduling. They are listed only when no base value overlaps',
+    '  the head values, and "unchanged" never covers them.',
     '',
     '</details>',
     '',
@@ -287,20 +306,25 @@ function roundValues(values) {
 }
 
 function scenarioNames(...reports) {
-  const rounds = reports.flatMap((report) => (report ? roundsOf(report) : []));
+  const rounds = reports.flatMap(roundsOf);
   return new Set(rounds.flatMap(({ scenarios }) => scenarios.map(({ name }) => name)));
 }
 
 const scenarioRounds = (report, name) =>
   roundsOf(report).map((round) => round.scenarios.find((scenario) => scenario.name === name));
 
-/** True when the rounds that name their edit all name the same one. */
-function sameEdit(scenarios) {
-  return [
-    (scenario) => scenario.target?.paragraphIndex,
-    (scenario) => scenario.mode,
-    (scenario) => scenario.textLength,
-  ].every((read) => new Set(scenarios.map(read).filter((value) => value !== undefined)).size < 2);
+const EDIT_FIELDS = {
+  'target.paragraphIndex': (scenario) => scenario.target?.paragraphIndex,
+  mode: (scenario) => scenario.mode,
+  textLength: (scenario) => scenario.textLength,
+};
+
+/** The recorded edit fields that differ. A round without a field does not count as different. */
+function editDifferences(scenarios) {
+  return Object.keys(EDIT_FIELDS).filter((field) => {
+    const values = scenarios.map(EDIT_FIELDS[field]).filter((value) => value !== undefined);
+    return new Set(values).size > 1;
+  });
 }
 
 /**
@@ -309,36 +333,41 @@ function sameEdit(scenarios) {
  * either a change, a gap to explain, or a measurement without a baseline yet.
  */
 function compareWork(head, base, producer) {
-  const result = { changed: [], incomplete: [], fresh: [], matched: 0, scenarios: 0 };
-  for (const [side, report] of [
-    ['base', base],
-    ['head', head],
-  ]) {
-    if (report?.otherFixtureRounds)
+  const result = {
+    reason: comparisonProblem(head, base),
+    changed: [],
+    incomplete: [],
+    moved: [],
+    fresh: [],
+    variable: new Set(),
+    matched: 0,
+    scenarios: 0,
+  };
+  const readable = [
+    { side: 'base', report: base },
+    { side: 'head', report: head },
+  ].filter(({ report }) => roundsOf(report).length > 0);
+  for (const { side, report } of readable) {
+    if (report.otherFixtureRounds)
       result.incomplete.push(
         `- ${count(report.otherFixtureRounds, `${side} round`)} excluded: different fixture`
       );
-    if (report?.unreadRounds)
-      result.incomplete.push(
-        `- ${count(report.unreadRounds, `${side} round`)} excluded: unreadable report`
-      );
+    if (report.unreadRounds) result.incomplete.push(`- ${unreadText(report, side)}`);
   }
-  const hasCounters = (report) =>
+  // Without a pair, one side must still agree with itself. Prefer the head.
+  const candidates = result.reason ? readable.slice(-1) : readable;
+  const hasCounters = ({ report }) =>
     roundsOf(report).some((round) =>
       round.scenarios.some(
         (scenario) => !producer.unmeasured.has(scenario.name) && counterLeaves(scenario.work).size
       )
     );
-  const sides = [
-    { side: 'base', report: base },
-    { side: 'head', report: head },
-  ].filter(({ report }) => report && hasCounters(report));
-  if (!base) result.reason = 'No comparable baseline.';
-  else if (sides.length === 0) result.reason = 'No round has work counters.';
-  else if (sides.length === 1)
+  const sides = candidates.filter(hasCounters);
+  if (!result.reason && sides.length === 0) result.reason = 'No round has work counters.';
+  else if (!result.reason && sides.length === 1)
     result.reason = `No ${sides[0].side === 'head' ? 'base' : 'head'} round has work counters.`;
 
-  for (const name of scenarioNames(head, base)) {
+  for (const name of scenarioNames(...candidates.map(({ report }) => report))) {
     if (producer.unmeasured.has(name)) continue;
     const title = `**${scenarioLabel(name)}**`;
     const seen = sides.map(({ side, report }) => {
@@ -360,35 +389,54 @@ function compareWork(head, base, producer) {
           `  - work counters in ${recorded.length} of ${count(found.length, `${side} round`)}`
         );
     }
-    if (!sameEdit(seen.flatMap(({ found }) => found)))
-      gaps.push('  - the rounds do not all measure the same edit');
     const whole = gaps.length === 0;
+    const edits = editDifferences(seen.flatMap(({ found }) => found));
+    if (edits.length > 0) {
+      // Counts from two different edits say nothing about each other, equal or not.
+      const fields = edits.map((field) => `\`${field}\``).join(', ');
+      result.incomplete.push(
+        `- ${title}`,
+        ...gaps,
+        `  - counters not compared: the rounds measure different edits (${fields})`
+      );
+      continue;
+    }
 
     let matched = 0;
     const paths = new Set(
       seen.flatMap(({ recorded }) => recorded.flatMap((leaves) => [...leaves.keys()]))
     );
     for (const path of paths) {
-      if (producer.variable.has(path)) continue;
+      const variable = producer.variable.has(path);
+      if (variable) result.variable.add(path);
       const values = seen.map(({ recorded }) => recorded.map((leaves) => leaves.get(path)));
       const counts = values.map((side) => new Set(side.filter(Number.isSafeInteger)));
-      const steady = values.map(
-        (side, index) => counts[index].size < 2 && side.every(Number.isSafeInteger)
-      );
+      const complete = values.every((side) => side.every(Number.isSafeInteger));
+      const steady = complete && (variable || counts.every(({ size }) => size < 2));
       const label = counterLabel(path);
+      const text = `${label}: ${seen
+        .map(({ side }, index) => ({ side, list: roundValues(values[index]) }))
+        .flatMap(({ side, list }) => (list ? [`${side} ${list}`] : []))
+        .join('; ')}`;
+      // One round shows no spread, so only repeated rounds can stop overlapping.
+      if (paired && variable && complete && values.every((side) => side.length > 1)) {
+        const [before, after] = counts.map((side) => [...side]);
+        if (Math.max(...before) < Math.min(...after) || Math.max(...after) < Math.min(...before))
+          result.moved.push(`- ${title} ${text}`);
+      }
       const [before, after] = counts.map(([only]) => only);
-      const differs = paired && counts.every(({ size }) => size === 1) && before !== after;
+      const differs =
+        paired && !variable && counts.every(({ size }) => size === 1) && before !== after;
       if (differs) deltas.push(`  - ${label}: ${before} → ${after}`);
-      if (paired && steady[1] && values[0].every((value) => value === undefined))
+      if (
+        paired &&
+        values[0].every((value) => value === undefined) &&
+        values[1].every(Number.isSafeInteger) &&
+        (variable || counts[1].size === 1)
+      )
         result.fresh.push(`${title} ${label}`);
-      else if (!steady.every(Boolean))
-        gaps.push(
-          `  - ${label}: ${seen
-            .map(({ side }, index) => ({ side, text: roundValues(values[index]) }))
-            .flatMap(({ side, text }) => (text ? [`${side} ${text}`] : []))
-            .join('; ')}`
-        );
-      else if (paired && whole && !differs) matched += 1;
+      else if (!steady) gaps.push(`  - ${text}`);
+      else if (paired && whole && !variable && !differs) matched += 1;
     }
     if (deltas.length) result.changed.push(`- ${title}`, ...deltas);
     if (gaps.length) result.incomplete.push(`- ${title}`, ...gaps);
@@ -398,11 +446,14 @@ function compareWork(head, base, producer) {
   return result;
 }
 
+const suppliedRounds = (report) =>
+  roundsOf(report).length + (report.otherFixtureRounds ?? 0) + (report.unreadRounds ?? 0);
+
 /** Say "unchanged" only for counters that every round on both sides supports. */
 function renderCounters(head, base, producer) {
   const { label } = producer;
   const result = compareWork(head, base, producer);
-  const { changed, incomplete, fresh, matched } = result;
+  const { changed, incomplete, moved, fresh, matched } = result;
   const lines = [];
   if (changed.length) {
     lines.push(`**${label} changed** (deterministic — investigate before merging):`, '');
@@ -412,13 +463,30 @@ function renderCounters(head, base, producer) {
     lines.push(`**${label} incomplete** (no conclusion for these entries):`, '');
     pushBounded(lines, incomplete);
   }
+  if (moved.length) {
+    lines.push(
+      `**${producer.title} scheduling counters differ** (advisory — base and head values do not overlap):`,
+      ''
+    );
+    pushBounded(lines, moved);
+  }
   if (matched) {
-    const evidence = `${count(matched, 'counter')} in ${count(result.scenarios, 'scenario')} equal across ${count(roundsOf(base).length, 'base round')} and ${count(roundsOf(head).length, 'head round')}.`;
-    const clean = !changed.length && !incomplete.length;
-    lines.push(`${label}: ${clean ? 'unchanged. ' : ''}${evidence}`, '');
+    const clean = !changed.length && !incomplete.length && !moved.length;
+    const evidence = `${count(matched, 'comparable counter')} in ${count(result.scenarios, 'scenario')} equal across ${count(roundsOf(base).length, 'base round')} and ${count(roundsOf(head).length, 'head round')}.`;
+    const excluded = [...result.variable].map((path) => counterLabel(path)).join(', ');
+    lines.push(
+      `${label}: ${clean ? 'unchanged. ' : ''}${evidence}${excluded ? ` Not covered, because they depend on scheduling: ${excluded}.` : ''}`,
+      ''
+    );
   } else if (result.reason) lines.push(`${label}: not compared. ${result.reason}`, '');
   else if (!changed.length)
     lines.push(`${label}: not compared. No counter has a complete pair.`, '');
+  // The workflow removes the report of a failed baseline round, so only the count shows it.
+  if (!comparisonProblem(head, base) && suppliedRounds(head) !== suppliedRounds(base))
+    lines.push(
+      `${producer.title} round counts differ: ${suppliedRounds(base)} base, ${suppliedRounds(head)} head. Check the workflow log for a failed round.`,
+      ''
+    );
   if (fresh.length) {
     lines.push('No baseline yet:', '');
     pushBounded(
@@ -429,11 +497,13 @@ function renderCounters(head, base, producer) {
   return lines;
 }
 
-function comparisonNote(head, base) {
-  if (!base) return 'Baseline unavailable (no comparable merge-base run) — head-only numbers.';
-  if (base.fixtureSha256 !== head.fixtureSha256) {
-    return 'Baseline not comparable: the benchmark fixture differs from the merge-base — head-only numbers.';
-  }
+/** Why the tables show the head only, or null when the baseline is comparable. */
+function comparisonNote(head, base, title = 'Baseline') {
+  if (!base) return `${title} unavailable (no comparable merge-base run) — head-only numbers.`;
+  if (missingSide(base, 'base'))
+    return `${title} unusable (${unreadText(base, 'base')}) — head-only numbers.`;
+  if (base.fixtureSha256 !== head.fixtureSha256)
+    return `${title} not comparable: the benchmark fixture differs from the merge-base — head-only numbers.`;
   return null;
 }
 
@@ -447,7 +517,11 @@ const timingText = (summary) =>
  * artifact: they carry file paths and environment details that a comment must not.
  */
 function roundsBlock(head, base, producer, budget) {
-  const sides = [...(base ? [['Base', base]] : []), ['Head', head]];
+  const sides = [
+    ['Base', base],
+    ['Head', head],
+  ].filter(([, report]) => roundsOf(report).length > 0);
+  if (sides.length === 0) return [];
   const rows = [];
   for (const name of scenarioNames(head, base)) {
     const seen = sides.map(([, report]) => scenarioRounds(report, name));
@@ -477,7 +551,7 @@ function roundsBlock(head, base, producer, budget) {
     'two equal rounds in a row, and names in `code` are work counters. Full reports are in',
     'the `edit-bench-report` workflow artifact.',
     '',
-    ...(base && base.fixtureSha256 !== head.fixtureSha256
+    ...(sides.length === 2 && base.fixtureSha256 !== head.fixtureSha256
       ? ['The base rounds used a different fixture. Do not compare the two columns.', '']
       : []),
     `Configured samples per round: ${samples.join('; ')}.`,
@@ -496,14 +570,21 @@ function roundsBlock(head, base, producer, budget) {
  * table below it is the algorithmic detail.
  */
 function renderUxSection(headUx, baseUx) {
-  if (!headUx) return [];
+  // Without this line, a comment that lost its browser half reads as a clean result.
+  if (!headUx && !baseUx)
+    return [`${BROWSER.label}: not compared. No browser report was supplied.`, ''];
   const lines = ['### Typing latency (browser)', ''];
-  const comparable = baseUx && baseUx.fixtureSha256 === headUx.fixtureSha256;
+  if (missingSide(headUx, 'head')) {
+    lines.push('> No head measurements to show.', '');
+    lines.push(...renderCounters(headUx, baseUx, BROWSER));
+    return lines;
+  }
+  const note = comparisonNote(headUx, baseUx, 'Browser baseline');
   // FRAME latency leads every row: the time until the edit is visible. The input-task
   // median used to lead, and the type buffer moved typing's work off the input task, so
   // it pinned at the clock floor (0.00–0.05 ms) and colored nothing — a table of noise.
   const frameOf = (scenario) => scenario.frame ?? scenario.inputTask;
-  if (comparable) {
+  if (note === null) {
     lines.push(
       '| Scenario | Base frame | Head frame | Δ | Frame p95 | Input p95 |',
       '| --- | --- | --- | --- | --- | --- |'
@@ -525,10 +606,7 @@ function renderUxSection(headUx, baseUx) {
     }
     pushBounded(lines, rows);
   } else {
-    lines.push(
-      `> Browser baseline ${baseUx ? 'not comparable (fixture differs)' : 'unavailable'} — head-only numbers.`,
-      ''
-    );
+    lines.push(`> ${note}`, '');
     lines.push('| Scenario | Frame median | Frame p95 | Input p95 |', '| --- | --- | --- | --- |');
     pushBounded(
       lines,
@@ -538,7 +616,7 @@ function renderUxSection(headUx, baseUx) {
       )
     );
   }
-  lines.push(...renderCounters(headUx, comparable ? baseUx : undefined, BROWSER));
+  lines.push(...renderCounters(headUx, baseUx, BROWSER));
   return lines;
 }
 
@@ -548,7 +626,8 @@ export function renderComment(head, base, ux = {}) {
   const comparable = note === null;
   lines.push(...renderWork(ux.headWork, ux.baseWork));
   lines.push(...renderUxSection(ux.headUx, ux.baseUx));
-  if (ux.headUx) lines.push('### Engine layout (headless)', '');
+  const hasBrowser = Boolean(ux.headUx || ux.baseUx);
+  if (hasBrowser) lines.push('### Engine layout (headless)', '');
 
   if (comparable) {
     lines.push(
@@ -589,13 +668,13 @@ export function renderComment(head, base, ux = {}) {
       )
     );
   }
-  lines.push(...renderCounters(head, comparable ? base : undefined, ENGINE));
+  lines.push(...renderCounters(head, base, ENGINE));
 
   // The round tables share whatever the sections above leave, and drop whole rows
   // rather than cut one, so the body stays under the cap whatever the reports grow to.
   const room = () => MAX_COMMENT_CHARS - lines.join('\n').length;
-  lines.push(...roundsBlock(head, base, ENGINE, ux.headUx ? room() / 2 : room()));
-  if (ux.headUx) lines.push(...roundsBlock(ux.headUx, ux.baseUx, BROWSER, room()));
+  lines.push(...roundsBlock(head, base, ENGINE, hasBrowser ? room() / 2 : room()));
+  if (hasBrowser) lines.push(...roundsBlock(ux.headUx, ux.baseUx, BROWSER, room()));
   return `${lines.join('\n')}\n`;
 }
 
@@ -613,11 +692,16 @@ function readAll(paths, reader, label) {
   return reports;
 }
 
-/** Undefined when no run is readable; otherwise counts the runs that were not. */
+/**
+ * Undefined when nobody supplied the side. A side whose every run was unreadable
+ * keeps its count and has no rounds, so the comment can say that it was lost.
+ */
 function aggregateSide(paths, reader, label, primaryOf) {
+  if (paths.length === 0) return undefined;
   const reports = readAll(paths, reader, label);
-  if (reports.length === 0) return undefined;
-  return { ...aggregateReports(reports, primaryOf), unreadRounds: paths.length - reports.length };
+  const unreadRounds = paths.length - reports.length;
+  if (reports.length === 0) return { raw: [], unreadRounds };
+  return { ...aggregateReports(reports, primaryOf), unreadRounds };
 }
 
 function main() {
@@ -627,7 +711,7 @@ function main() {
   // metric — not the input task, whose medians sit at the clock floor.
   const input = (scenario) => scenario.frame ?? scenario.inputTask;
   const head = aggregateSide(args.head, readReport, 'head report', engine);
-  if (!head) throw new Error('no readable --head report');
+  if (roundsOf(head).length === 0) throw new Error('no readable --head report');
   const base = aggregateSide(args.base, readReport, 'base report', engine);
   const headUx = aggregateSide(args.headUx, readUxReport, 'browser report', input);
   const baseUx = aggregateSide(args.baseUx, readUxReport, 'browser baseline', input);

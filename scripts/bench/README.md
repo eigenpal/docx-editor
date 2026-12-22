@@ -359,6 +359,14 @@ Types into one story only, and you measure nothing: each story part counts its o
 
 The two sides run INTERLEAVED (head, base, base, head): a whole benchmark run inherits the machine's momentary state, so back-to-back one-shot runs systematically favor one side. `scripts/bench/edit-bench-comment.mjs` aggregates each side's runs (mean of medians), renders all reports into a single sticky PR comment — the typing-latency table first, the engine table below it, plus any work-counter changes — and refuses to color a delta smaller than the observed same-side spread, so the comment measures its own noise instead of reporting it as a result. Comparability is guarded per report by the fixture SHA-256: if the fixture changed on the PR, or the baseline predates a benchmark, that section degrades to head-only numbers.
 
+The comment compares work counters across every round of both benchmarks:
+
+- **Unchanged** means that every round on both sides recorded the same counts. It covers only counters that have a complete pair. It never covers `staleDiscards` and `cancelledRuns`, which depend on scheduling.
+- **Incomplete** lists missing, unstable, and unreadable measurements, and scenarios whose edit differs between the sides. Read these entries before you trust the result.
+- **Not compared** gives the reason, such as an absent report or a side with no readable round. The script fails when no head engine report is readable.
+
+Collapsed tables show each round's timings and counters. The full reports are in the `edit-bench-report` artifact.
+
 Timings in that comment are informational: shared runners are noisy, so the job never fails on a head-vs-base wall-clock delta, and the single-sample timing tails run warn-only there (`EDIT_BROWSER_BENCH_TIMING_TAILS=warn` — one scheduler stall on a shared runner trips a max-sample gate). Deterministic gates still apply — `edit-bench-gates.test.ts` pins the engine work counters inside `bun run test`, and the browser spec's structural and median-based gates fail the job when the HEAD browser run trips them; a failing BASELINE browser run only degrades the comment to head-only numbers. Fork PRs cannot receive comments (read-only token); their reports are in the `edit-bench-report` workflow artifact.
 
 On `main`, the same workflow runs once each night instead of on every merge. It compares `main` with `main` 24 hours earlier, adds twelve engine rounds, and keeps the reports in the `edit-bench-report` artifact. A night without merges skips the run.

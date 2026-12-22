@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -49,7 +49,7 @@ describe('edit-bench comment rendering', () => {
     expect(body.startsWith(COMMENT_MARKER)).toBe(true);
     expect(body).toContain('## Performance benchmark');
     expect(body).toContain('| steady-middle-text | 10.00 ms | 8.00 ms | 🟢 -20.0% |');
-    expect(body).toContain('Work counters: unchanged.');
+    expect(body).toContain('Engine work counters: unchanged.');
     expect(body).not.toContain('⚠️');
   });
 
@@ -70,7 +70,7 @@ describe('edit-bench comment rendering', () => {
 
   test('changed work counters are listed as deterministic deltas', () => {
     const body = renderComment(report({ cacheMisses: 4000 }), report({ cacheMisses: 3213 }));
-    expect(body).toContain('Work counters changed');
+    expect(body).toContain('Engine work counters changed');
     expect(body).toContain('`cache.misses`: 3213 → 4000');
   });
 
@@ -193,6 +193,7 @@ describe('browser typing-latency section', () => {
 
   test('no browser report keeps the original single-table layout', () => {
     const body = renderComment(report({}), report({}));
+    expect(body).toContain('Browser work counters: not compared. No browser report was supplied.');
     expect(body).not.toContain('Typing latency');
     expect(body).not.toContain('Engine layout');
   });
@@ -206,17 +207,29 @@ describe('browser typing-latency section', () => {
   });
 
   test('oversized reports stay under the GitHub comment cap with whole rows', () => {
-    // Every counter differs in every round, so each list reaches its own limit.
-    const oversize = (target: { scenarios: unknown[] }, seed: number) => ({
-      ...target,
-      scenarios: Array.from({ length: 300 }, (_, index) => ({
-        ...(target.scenarios[0] as object),
-        name: `scenario-${index}`,
-        work: Object.fromEntries(
-          Array.from({ length: 20 }, (_, item) => [`counter${item}`, seed * 1000 + item])
-        ),
-      })),
-    });
+    // Seeds 1 and 2 are the head, 3 and 4 the base. The counters fill every list.
+    const count = (seed: number, item: number) => {
+      if (item % 3 === 0) return seed < 3 ? 1 : 2; // changed
+      if (item % 3 === 1) return seed; // unstable
+      return seed < 3 ? 1 : undefined; // no baseline
+    };
+    const oversize = (target: { scenarios: unknown[] }, seed: number) =>
+      // A report file has no undefined values.
+      JSON.parse(
+        JSON.stringify({
+          ...target,
+          scenarios: Array.from({ length: 300 }, (_, index) => ({
+            ...(target.scenarios[0] as object),
+            name: `scenario-${index}`,
+            work: {
+              ...Object.fromEntries(
+                Array.from({ length: 21 }, (_, item) => [`counter${item}`, count(seed, item)])
+              ),
+              staleDiscards: seed,
+            },
+          })),
+        })
+      );
     const engine = (seed: number) =>
       oversize(report({}) as unknown as { scenarios: unknown[] }, seed);
     const browser = (seed: number) => oversize(uxReport({}), seed);
@@ -224,14 +237,15 @@ describe('browser typing-latency section', () => {
     const frame = (scenario: { frame: { medianMs: number } }) => scenario.frame;
     const body = renderComment(
       aggregateReports([engine(1), engine(2)], total),
-      aggregateReports([engine(3), engine(3)], total),
+      aggregateReports([engine(3), engine(4)], total),
       {
         headUx: aggregateReports([browser(1), browser(2)], frame),
-        baseUx: aggregateReports([browser(3), browser(3)], frame),
+        baseUx: aggregateReports([browser(3), browser(4)], frame),
       }
     );
     expect(body.length).toBeLessThan(65_536);
-    expect(body).toMatch(/The workflow artifact has \d+ more rows\./);
+    // Two timing tables, seven counter lists, and two round tables each say what they left out.
+    expect(body.match(/The workflow artifact has \d+ more rows\./g)).toHaveLength(11);
     expect(body.match(/<details>/g)).toHaveLength(3);
     expect(body.match(/<\/details>/g)).toHaveLength(3);
     for (const line of body.split('\n').filter((text) => text.startsWith('|')))
@@ -322,7 +336,7 @@ function renderRounds(rounds: Rounds): string {
   });
 }
 
-const ENGINE_GREEN = '\nWork counters: unchanged.';
+const ENGINE_GREEN = '\nEngine work counters: unchanged.';
 const BROWSER_GREEN = '\nBrowser work counters: unchanged.';
 
 /** The visible sections, without the collapsed tables that list every value. */
@@ -342,19 +356,23 @@ describe('work counters across rounds', () => {
       const plural = (total: number, side: string) =>
         `${total} ${side} round${total === 1 ? '' : 's'}`;
       expect(body).toContain(
-        `${ENGINE_GREEN} 30 counters in 3 scenarios equal across ${plural(engineRounds, 'base')} and ${plural(engineRounds, 'head')}.`
+        `${ENGINE_GREEN} 30 comparable counters in 3 scenarios equal across ${plural(engineRounds, 'base')} and ${plural(engineRounds, 'head')}.`
       );
       // Variable counters and the placeholder row neither block nor inflate the result.
-      expect(body).toContain(`${BROWSER_GREEN} 12 counters in 3 scenarios equal across`);
+      expect(body).toContain(`${BROWSER_GREEN} 12 comparable counters in 3 scenarios equal across`);
       expect(body).not.toContain('incomplete');
       expect(body).not.toContain('No baseline yet');
     });
   }
 
-  test('an unequal number of readable rounds is stated, not hidden', () => {
+  test('an unequal number of supplied rounds is stated', () => {
     const rounds = interleaved();
     rounds.base.pop();
-    expect(renderRounds(rounds)).toContain('equal across 3 base rounds and 4 head rounds.');
+    const body = renderRounds(rounds);
+    expect(body).toContain('equal across 3 base rounds and 4 head rounds.');
+    expect(body).toContain('Engine round counts differ: 3 base, 4 head. Check the workflow log');
+    expect(body).not.toContain('Browser round counts differ');
+    expect(renderRounds(interleaved())).not.toContain('round counts differ');
   });
 
   // Each mutation breaks one round of one side, wherever that round is.
@@ -391,11 +409,13 @@ describe('work counters across rounds', () => {
     rounds.head[2]!.scenarios[0]!.work!.placed = 99;
     delete rounds.head[3]!.scenarios[0]!.work!.placed;
     const body = renderRounds(rounds);
-    expect(body).toContain('**Work counters incomplete**');
+    expect(body).toContain('**Engine work counters incomplete**');
     expect(body).toContain(
       '- **steady-middle-text**\n  - `placed`: base 13 ×4; head 13 ×2, 99, missing'
     );
-    expect(body).toContain('Work counters: 29 counters in 3 scenarios equal across');
+    expect(body).toContain(
+      'Engine work counters: 29 comparable counters in 3 scenarios equal across'
+    );
   });
 
   test('a stable change is a delta, with no gap beside it', () => {
@@ -403,14 +423,16 @@ describe('work counters across rounds', () => {
     for (const round of rounds.head) round.scenarios[0]!.work!.placed = 14;
     for (const round of rounds.headUx) round.scenarios[0]!.work!.reusedPages = 500;
     const body = renderRounds(rounds);
-    expect(body).toContain('**Work counters changed**');
+    expect(body).toContain('**Engine work counters changed**');
     expect(body).toContain('- **steady-middle-text**\n  - `placed`: 13 → 14');
     expect(body).toContain('**Browser work counters changed**');
     expect(body).toContain('- **521pp-editing-character**\n  - `reusedPages`: 516 → 500');
     expect(body).not.toContain('incomplete');
     expect(body).not.toContain(ENGINE_GREEN);
     expect(body).not.toContain(BROWSER_GREEN);
-    expect(body).toContain('\nWork counters: 29 counters in 3 scenarios equal across');
+    expect(body).toContain(
+      '\nEngine work counters: 29 comparable counters in 3 scenarios equal across'
+    );
   });
 
   test('a change stays visible when one round misses the counter', () => {
@@ -436,7 +458,7 @@ describe('work counters across rounds', () => {
       round.scenarios.push({ ...structuredClone(round.scenarios[0]!), name: 'fresh-scenario' });
     }
     const body = renderRounds(rounds);
-    expect(body).toContain(`${ENGINE_GREEN} 30 counters in 3 scenarios`);
+    expect(body).toContain(`${ENGINE_GREEN} 30 comparable counters in 3 scenarios`);
     expect(body).toContain(
       'No baseline yet:\n\n- **steady-middle-text** `probes`\n- **fresh-scenario** (new scenario)\n'
     );
@@ -468,7 +490,7 @@ describe('work counters across rounds', () => {
     for (const round of renamed.head)
       for (const scenario of round.scenarios) scenario.name = `new-${scenario.name}`;
     const body = renderRounds(renamed);
-    expect(body).toContain('Work counters: not compared. No counter has a complete pair.');
+    expect(body).toContain('Engine work counters: not compared. No counter has a complete pair.');
     expect(body).toContain('- **steady-middle-text**\n  - present in 0 of 4 head rounds');
 
     for (const [sides, reason] of [
@@ -481,7 +503,7 @@ describe('work counters across rounds', () => {
         for (const round of rounds[side])
           for (const scenario of round.scenarios) delete scenario.work;
       const text = renderRounds(rounds);
-      expect(text).toContain(`\nWork counters: not compared. ${reason}`);
+      expect(text).toContain(`\nEngine work counters: not compared. ${reason}`);
       expect(text).not.toContain(ENGINE_GREEN);
     }
   });
@@ -491,8 +513,12 @@ describe('work counters across rounds', () => {
     for (const round of [...rounds.head, ...rounds.headUx]) round.fixtureSha256 = 'new';
     rounds.head[3]!.scenarios[0]!.work!.placed = 14;
     const body = renderRounds(rounds);
-    expect(body).toContain('\nWork counters: not compared. No comparable baseline.');
-    expect(body).toContain('\nBrowser work counters: not compared. No comparable baseline.');
+    expect(body).toContain(
+      '\nEngine work counters: not compared. The base and head fixtures differ.'
+    );
+    expect(body).toContain(
+      '\nBrowser work counters: not compared. The base and head fixtures differ.'
+    );
     expect(body).toContain('  - `placed`: head 13 ×3, 14');
     expect(body).toContain('Do not compare the two columns.');
   });
@@ -505,18 +531,64 @@ describe('work counters across rounds', () => {
     expect(body).toContain('equal across 4 base rounds and 3 head rounds.');
   });
 
-  test('counters from a different edit do not support "unchanged"', () => {
+  test('counters from different edits are neither changed nor unchanged', () => {
     const rounds = interleaved();
-    for (const round of rounds.head) round.scenarios[0]!.target = { paragraphIndex: 7 };
-    for (const round of rounds.headUx) round.scenarios[0]!.textLength = 2;
+    for (const round of rounds.head) {
+      round.scenarios[0]!.target = { paragraphIndex: 7 };
+      round.scenarios[0]!.work!.placed = 99;
+    }
+    for (const round of rounds.headUx) {
+      round.scenarios[0]!.textLength = 2;
+      round.scenarios[0]!.mode = 'suggest';
+    }
     const body = renderRounds(rounds);
-    expect(body).toContain('  - the rounds do not all measure the same edit');
+    const note = 'counters not compared: the rounds measure different edits';
+    expect(body).toContain(`- **steady-middle-text**\n  - ${note} (\`target.paragraphIndex\`)`);
+    expect(body).toContain(`- **521pp-editing-character**\n  - ${note} (\`mode\`, \`textLength\`)`);
+    expect(body).not.toContain('work counters changed');
+    expect(body).not.toContain('13 → 99');
     expect(body).not.toContain(ENGINE_GREEN);
     expect(body).not.toContain(BROWSER_GREEN);
+    expect(body).toContain('Engine work counters: 20 comparable counters in 2 scenarios');
     // An older baseline without the field is not a different edit.
     const older = interleaved();
     for (const round of older.base) for (const scenario of round.scenarios) delete scenario.target;
     expect(renderRounds(older)).toContain(ENGINE_GREEN);
+  });
+
+  test('"unchanged" names the scheduling counters that it does not cover', () => {
+    const line = renderRounds(interleaved())
+      .split('\n')
+      .filter((text) => text.includes('unchanged.'));
+    expect(line).toHaveLength(2);
+    expect(line[0]).toEndWith(
+      'Not covered, because they depend on scheduling: `staleDiscards`, `cancelledRuns`.'
+    );
+    expect(line[1]).not.toContain('Not covered');
+  });
+
+  test('scheduling counters that no longer overlap are listed as advisory', () => {
+    for (const [side, text] of [
+      ['headUx', 'base 1, 2; head 50 ×2'],
+      ['baseUx', 'base 50 ×2; head 0, 3'],
+    ] as const) {
+      const rounds = interleaved();
+      for (const round of rounds[side]) round.scenarios[0]!.work!.staleDiscards = 50;
+      const body = renderRounds(rounds);
+      expect(body).toContain('**Browser scheduling counters differ** (advisory');
+      expect(body).toContain(`- **521pp-editing-character** \`staleDiscards\`: ${text}`);
+      expect(summaryOf(body)).not.toContain('- **521pp-editing-character** `cancelledRuns`');
+      expect(body).not.toContain(BROWSER_GREEN);
+      expect(body).not.toContain('incomplete');
+    }
+  });
+
+  test('a scheduling counter that disappears is still a gap', () => {
+    const rounds = interleaved();
+    delete rounds.headUx[1]!.scenarios[0]!.work!.staleDiscards;
+    const body = renderRounds(rounds);
+    expect(body).toContain('  - `staleDiscards`: base 1, 2; head 0, missing');
+    expect(body).not.toContain(BROWSER_GREEN);
   });
 
   test('the round tables show every round and browser stage, and only numbers', () => {
@@ -536,7 +608,7 @@ describe('work counters across rounds', () => {
     expect(body).toContain('Configured samples per round: base 3 ×4; head 3 ×4.');
     expect(body).not.toContain('/home/');
     expect(body).not.toContain('```');
-    expect(summaryOf(body)).not.toContain('staleDiscards');
+    expect(summaryOf(body)).not.toContain('`staleDiscards`:');
   });
 
   test('report text cannot add markup, paths, or table cells', () => {
@@ -561,52 +633,163 @@ describe('work counters across rounds', () => {
 });
 
 describe('command line', () => {
-  function run(files: Record<string, string>, flags: [string, string][]) {
+  const FLAGS = { head: '--head', base: '--base', headUx: '--head-ux', baseUx: '--base-ux' };
+  type Input = Record<Side, (Round | string)[]>;
+
+  /** Write each round to a file, run the script as the workflow does, and return its comment. */
+  function run(input: Input) {
     const dir = mkdtempSync(join(tmpdir(), 'bench-comment-'));
     try {
-      for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+      const args: string[] = [];
+      for (const side of Object.keys(FLAGS) as Side[])
+        for (const [index, round] of input[side].entries()) {
+          const path = join(dir, `${side}-${index + 1}.json`);
+          writeFileSync(path, typeof round === 'string' ? round : JSON.stringify(round));
+          args.push(FLAGS[side], path);
+        }
       const out = join(dir, 'comment.md');
-      const result = Bun.spawnSync({
+      const { exitCode, stderr } = Bun.spawnSync({
         cmd: [
           process.execPath,
           join(import.meta.dir, 'edit-bench-comment.mjs'),
-          ...flags.flatMap(([flag, name]) => [flag, join(dir, name)]),
+          ...args,
           '--out',
           out,
         ],
         stderr: 'pipe',
       });
-      expect(result.exitCode, result.stderr.toString()).toBe(0);
-      return readFileSync(out, 'utf8');
+      return {
+        exitCode,
+        stderr: stderr.toString(),
+        body: existsSync(out) ? readFileSync(out, 'utf8') : undefined,
+      };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
 
-  test('an unreadable round is reported as excluded', () => {
-    const { head, base } = interleaved(2);
-    const repeated = structuredClone(head[1]!);
-    repeated.scenarios.push(structuredClone(repeated.scenarios[0]!));
-    const files = {
-      'head-1.json': JSON.stringify(head[0]),
-      'head-2.json': JSON.stringify(repeated),
-      'base-1.json': JSON.stringify(base[0]),
-      'base-2.json': JSON.stringify(base[1]).slice(0, 200),
-    };
-    const flags: [string, string][] = [
-      ['--head', 'head-1.json'],
-      ['--head', 'head-2.json'],
-      ['--base', 'base-1.json'],
-      ['--base', 'base-2.json'],
-    ];
-    const body = run(files, flags);
-    expect(body.startsWith(COMMENT_MARKER)).toBe(true);
-    expect(body).toContain('- 1 base round excluded: unreadable report');
-    expect(body).toContain('- 1 head round excluded: unreadable report');
-    expect(body).not.toContain(ENGINE_GREEN);
+  function render(input: Input): string {
+    const { exitCode, stderr, body } = run(input);
+    expect(exitCode, stderr).toBe(0);
+    expect(body!.startsWith(COMMENT_MARKER)).toBe(true);
+    return body!;
+  }
 
-    files['head-2.json'] = JSON.stringify(head[1]);
-    files['base-2.json'] = JSON.stringify(base[1]);
-    expect(run(files, flags)).toContain(ENGINE_GREEN);
+  const input = (): Input => interleaved(2);
+
+  /** Three ways a supplied report cannot be used. */
+  const broken: Record<string, (round: Round) => Round | string> = {
+    'cut off': (round) => JSON.stringify(round).slice(0, 200),
+    'missing its timing field': (round) => ({
+      ...round,
+      scenarios: round.scenarios.map(({ inputTask: _input, total: _total, ...rest }) => rest),
+    }),
+    'repeating a scenario': (round) => ({
+      ...round,
+      scenarios: [...round.scenarios, round.scenarios[0]!],
+    }),
+  };
+
+  test('complete reports are unchanged for both benchmarks', () => {
+    const body = render(input());
+    expect(body).toContain(ENGINE_GREEN);
+    expect(body).toContain(BROWSER_GREEN);
+    expect(body).not.toContain('excluded');
+  });
+
+  for (const [title, damage] of Object.entries(broken)) {
+    test(`one round ${title} is reported as excluded`, () => {
+      const rounds = input();
+      for (const side of Object.keys(FLAGS) as Side[])
+        rounds[side][1] = damage(rounds[side][1] as Round);
+      const body = render(rounds);
+      expect(body.match(/- 1 base round excluded: unreadable report/g)).toHaveLength(2);
+      expect(body.match(/- 1 head round excluded: unreadable report/g)).toHaveLength(2);
+      expect(body).not.toContain('unchanged.');
+
+      // The exclusion already explains the round, so the counts are not flagged again.
+      const oneSide = input();
+      oneSide.base[1] = damage(oneSide.base[1] as Round);
+      const partial = render(oneSide);
+      expect(partial).toContain('equal across 1 base round and 2 head rounds.');
+      expect(partial).not.toContain('round counts differ');
+    });
+
+    test(`every head browser round ${title} leaves a notice, not a clean comment`, () => {
+      const rounds = input();
+      rounds.headUx = rounds.headUx.map((round) => damage(round as Round));
+      const body = render(rounds);
+      expect(body).toContain('### Typing latency (browser)');
+      expect(body).toContain(
+        '\nBrowser work counters: not compared. 2 head rounds excluded: unreadable report.\n'
+      );
+      expect(body).not.toContain(BROWSER_GREEN);
+      expect(body).toContain(ENGINE_GREEN);
+      // The baseline numbers that were read stay available.
+      expect(body).toContain('| Scenario | Measurement | Base rounds |\n');
+    });
+
+    test(`every baseline round ${title} is unusable, not unavailable`, () => {
+      const rounds = input();
+      rounds.base = rounds.base.map((round) => damage(round as Round));
+      rounds.baseUx = rounds.baseUx.map((round) => damage(round as Round));
+      const body = render(rounds);
+      const reason = '2 base rounds excluded: unreadable report';
+      expect(body).toContain(`> Baseline unusable (${reason}) — head-only numbers.`);
+      expect(body).toContain(`> Browser baseline unusable (${reason}) — head-only numbers.`);
+      expect(body).toContain(`\nEngine work counters: not compared. ${reason}.`);
+      expect(body).toContain(`\nBrowser work counters: not compared. ${reason}.`);
+      expect(body).not.toContain('no comparable merge-base run');
+    });
+
+    test(`every head engine round ${title} stops the script`, () => {
+      const rounds = input();
+      rounds.head = rounds.head.map((round) => damage(round as Round));
+      const { exitCode, stderr, body } = run(rounds);
+      expect(exitCode).not.toBe(0);
+      expect(stderr).toContain('no readable --head report');
+      expect(body).toBeUndefined();
+    });
+  }
+
+  test('a side that nobody supplied is not reported as excluded', () => {
+    const noBrowser = render({ ...input(), headUx: [], baseUx: [] });
+    expect(noBrowser).toContain(
+      '\nBrowser work counters: not compared. No browser report was supplied.\n'
+    );
+    const noHead = render({ ...input(), headUx: [] });
+    expect(noHead).toContain('### Typing latency (browser)');
+    expect(noHead).toContain(
+      '\nBrowser work counters: not compared. No head report was supplied.\n'
+    );
+    const noBase = render({ ...input(), base: [], baseUx: [] });
+    expect(noBase).toContain('> Baseline unavailable (no comparable merge-base run)');
+    expect(noBase).toContain('> Browser baseline unavailable (no comparable merge-base run)');
+    expect(noBase).toContain('\nEngine work counters: not compared. No base report was supplied.');
+    for (const body of [noBrowser, noHead, noBase]) {
+      expect(body).not.toContain('excluded');
+      expect(body).not.toContain(BROWSER_GREEN);
+    }
+  });
+
+  test('an unreadable head and an absent baseline each keep their own reason', () => {
+    const body = render({ ...input(), headUx: ['{'], baseUx: [] });
+    expect(body).toContain(
+      '\nBrowser work counters: not compared. 1 head round excluded: unreadable report. No base report was supplied.\n'
+    );
+    const both = render({ ...input(), headUx: ['{'], baseUx: ['{', '{'] });
+    expect(both).toContain(
+      '\nBrowser work counters: not compared. 1 head round excluded: unreadable report. 2 base rounds excluded: unreadable report.\n'
+    );
+    expect(both).not.toContain('<summary>Browser rounds</summary>');
+  });
+
+  test('a baseline file that the workflow removed is flagged by the round count', () => {
+    const rounds = input();
+    rounds.base.pop();
+    rounds.baseUx.pop();
+    const body = render(rounds);
+    expect(body).toContain('Engine round counts differ: 1 base, 2 head.');
+    expect(body).toContain('Browser round counts differ: 1 base, 2 head.');
   });
 });
