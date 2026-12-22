@@ -69,6 +69,13 @@ export interface ResolvedRevisionMarkup {
   };
   readonly trackMoves: boolean;
   readonly trackFormatting: boolean;
+  /**
+   * Whether All Markup marks a list item that only changes its number because of a tracked change
+   * elsewhere. `true`, the default, shows the Original number and the Proposed number with the
+   * `deletions` and `insertions` marks. `false` shows only the Proposed number, without marks.
+   * An item with a tracked change to its own paragraph mark or numbering ignores this setting.
+   */
+  readonly markRenumberedListItems: boolean;
 }
 /** Partial viewer preferences. Omitted values keep the previous value. @public */
 export type RevisionMarkupOptions = {
@@ -98,6 +105,7 @@ export const DEFAULT_REVISION_MARKUP: ResolvedRevisionMarkup = Object.freeze({
   }),
   trackMoves: true,
   trackFormatting: true,
+  markRenumberedListItems: true,
 });
 const marks = [
   'none',
@@ -121,7 +129,7 @@ export function resolveRevisionMarkup(
     if (!Object.hasOwn(previous, key))
       throw new TypeError(`Unknown revision markup setting: ${key}`);
   }
-  for (const key of ['trackMoves', 'trackFormatting'] as const) {
+  for (const key of ['trackMoves', 'trackFormatting', 'markRenumberedListItems'] as const) {
     if (input[key] !== undefined) {
       if (typeof input[key] !== 'boolean') throw new TypeError(`Invalid ${key}`);
       result[key] = input[key];

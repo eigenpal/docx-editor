@@ -4,11 +4,12 @@
 // table cells, and the relabel of reused pages read it, so it has no layout imports.
 
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import type { FullContextNumberSource } from './list-counters.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import type { ListMarkerChangeRecord } from './list-view-number.ts';
 import { withRevisionMarkupEmphasis } from './revision-markup-style.ts';
-import { paragraphMarkRevisionsOf } from './revision-projection.ts';
+import { paragraphMarkRevisionsOf, type RevisionAttribution } from './revision-projection.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 
 /** One number a revision view gives the paragraph. */
@@ -93,19 +94,61 @@ export interface MarkRevisionKinds {
 }
 
 const markRevisionKinds = new WeakMap<ResolvedListItem, MarkRevisionKinds>();
+const ownRevisions = new WeakMap<ResolvedListItem, readonly RevisionAttribution[]>();
 
-/** Notes the revisions of the mark of `paragraph`, numbered by `item`. */
+/** The WordprocessingML child of `parent` named `name`. */
+function wmlChild(parent: OoxmlElement, name: string): OoxmlElement | undefined {
+  for (const node of parent.children)
+    if (
+      node.kind !== 'textValue' &&
+      node.localName === name &&
+      node.namespaceUri === WML_NAMESPACE_URI
+    )
+      return node;
+  return undefined;
+}
+
+/** The tracked insertion of the `w:numPr` of `paragraph` (`w:ins` in CT_NumPr, §17.3.1.19). */
+function numberingInsertionOf(paragraph: OoxmlElement): RevisionAttribution | undefined {
+  const pPr = wmlChild(paragraph, 'pPr');
+  const numPr = pPr && wmlChild(pPr, 'numPr');
+  const inserted = numPr && wmlChild(numPr, 'ins');
+  if (!inserted) return undefined;
+  const value = (name: string) =>
+    inserted.attributes.find(
+      (attribute) => attribute.localName === name && attribute.namespaceUri === WML_NAMESPACE_URI
+    )?.value;
+  const date = value('date');
+  return {
+    kind: 'insert',
+    id: value('id') ?? '',
+    author: value('author') ?? '',
+    ...(date === undefined ? {} : { date }),
+    nodeId: inserted.id,
+  };
+}
+
+/** Notes the revisions of the mark and the numbering of `paragraph`, numbered by `item`. */
 export function rememberMarkRevisions(item: ResolvedListItem, paragraph: OoxmlElement): void {
   let removal: MarkRevisionKinds['removal'];
   let insertion: MarkRevisionKinds['insertion'];
-  for (const { kind } of paragraphMarkRevisionsOf(paragraph)) {
+  const marks = paragraphMarkRevisionsOf(paragraph);
+  for (const { kind } of marks) {
     if (kind === 'delete' || kind === 'moveFrom') removal ??= kind;
     else if (kind === 'insert' || kind === 'moveTo') insertion ??= kind;
   }
   if (removal || insertion) markRevisionKinds.set(item, { removal, insertion });
+  const numbering = numberingInsertionOf(paragraph);
+  if (numbering) ownRevisions.set(item, [...marks, numbering]);
+  else if (marks.length) ownRevisions.set(item, marks);
 }
 
 /** The revisions of the mark of `item`'s paragraph. */
 export function markRevisionsOf(item: ResolvedListItem): MarkRevisionKinds | undefined {
   return markRevisionKinds.get(item);
+}
+
+/** The revisions of the mark and the inserted numbering of `item`'s paragraph. */
+export function ownRevisionsOf(item: ResolvedListItem): readonly RevisionAttribution[] {
+  return ownRevisions.get(item) ?? [];
 }

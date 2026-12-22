@@ -1462,6 +1462,8 @@
     "title": "Opções de controle de alterações",
     "trackFormatting": "Controlar formatação",
     "trackFormattingNote": "Quando desativado, as novas alterações de formatação não são controladas. As edições de texto continuam sendo controladas.",
+    "markRenumberedListItems": "Marcar itens de lista renumerados",
+    "markRenumberedListItemsNote": "Quando desativado, os itens de lista em que só o número muda mostram o novo número sem marcas.",
     "trackMoves": "Controlar movimentações",
     "trackMovesNote": "Quando desativado, as movimentações aparecem como inserções e exclusões. O editor não pode criar movimentações.",
     "values": {

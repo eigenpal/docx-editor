@@ -1462,6 +1462,8 @@
     "title": "Değişiklikleri izleme seçenekleri",
     "trackFormatting": "Biçimlendirmeyi izle",
     "trackFormattingNote": "Kapalı olduğunda, yeni biçimlendirme değişiklikleri izlenmez. Metin düzenlemeleri izlenmeye devam eder.",
+    "markRenumberedListItems": "Yeniden numaralandırılan liste öğelerini işaretle",
+    "markRenumberedListItemsNote": "Kapalı olduğunda, yalnızca numarası değişen liste öğeleri yeni numarayı işaretsiz gösterir.",
     "trackMoves": "Taşımaları izle",
     "trackMovesNote": "Kapalı olduğunda, taşımalar ekleme ve silme olarak görünür. Düzenleyici taşıma oluşturamaz.",
     "values": {

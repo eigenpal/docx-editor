@@ -2723,6 +2723,7 @@ export interface ResolvedRevisionMarkup {
     readonly formatting: RevisionMarkupTextStyle;
     // (undocumented)
     readonly insertions: RevisionMarkupTextStyle;
+    readonly markRenumberedListItems: boolean;
     // (undocumented)
     readonly movedFrom: RevisionMarkupTextStyle<RevisionDeletionMark>;
     // (undocumented)
