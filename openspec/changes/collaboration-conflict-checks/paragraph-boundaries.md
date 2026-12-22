@@ -68,17 +68,24 @@ The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --replay 'offline/adjacent joins/A2/B13, A=1, B=2' --json
 ```
 
-### Type after undo
+### Type after undo or a split
 
 A restored paragraph can show the right text and still place the next character incorrectly. For PB-28, join AB and CD. Join the next paragraph or split CD, then undo that operation.
 
 Have each author insert x and y as separate commands at every gap in ABCD. Do not reset the caret between commands. Check the author's text after each command. Also join three words in reverse order and undo around a peer's insertion.
 
+For the split cases, join `[AB][CD][EF]` in both orders.
+
+1. Split after B, C, or D. Type x and y after the first character on the right. After a split at C, expect `[ABC][DxEF]`, then `[ABC][DxyEF]`.
+2. Repeat the split after C and type without moving the caret. Expect `[ABC][xDEF]`, then `[ABC][xyDEF]`.
+
+Compare both editors, a fresh reader, and reopened DOCX files after each key. Repeat after undo and redo of y.
+
 ```sh
 bun test ./scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts
 ```
 
-After both insertions, compare both editors, a fresh reader, and reopened DOCX files. Repeat the comparison after undo and redo of the second insertion. Run the adjacent join schedules separately to check offline delivery.
+For the undo cases, compare the same readers after both insertions. Repeat after undo and redo of the second insertion. Run the adjacent join schedules separately to check offline delivery.
 
 ### Copying the right paragraph changes the update size
 
