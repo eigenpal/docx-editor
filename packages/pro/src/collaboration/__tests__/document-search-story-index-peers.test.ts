@@ -104,6 +104,8 @@ test('a search and a remote header edit build no node index on the reading peer'
     true
   );
   const edited = recorder.completeBuilds;
+  // The edit needs an index, so the recorder counts builds on these surfaces.
+  expect(edited).toBeGreaterThan(before);
   await sync();
   both(['body|0|5', 'rH|1|5', 'rH|1|10', 'rF|0|8']);
   expect(recorder.completeBuilds).toBe(edited);
