@@ -248,6 +248,11 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **WHEN** Bob joins E or splits after C and then undoes only that command
 - **THEN** both editors show `[ABCD][E]` and either author can type at any of the five gaps in ABCD
 - **AND** typing x and y after B in separate undo steps gives `[ABxyCD][E]`, then `[ABxCD][E]` on undo and `[ABxyCD][E]` on redo
+- **GIVEN** Bob joins `[AB][CD][EF]` in either order
+- **WHEN** either author splits after B, C, or D and types x and y after the first character on the right
+- **THEN** both keys stay on the right, and undo and redo of y leave x in place
+- **AND** a split after C gives `[ABC][DxEF]`, then `[ABC][DxyEF]`, then `[ABC][DxEF]` on undo and `[ABC][DxyEF]` on redo
+- **AND** typing x and y directly at the caret after splitting after C gives `[ABC][xyDEF]`
 - **GIVEN** Bob removes the last break and then the first in `[One ][two ][three]`
 - **WHEN** Alice types `big ` before three and Bob undoes his last join
 - **THEN** the result is `[One ][two big three]` and redo gives `[One two big three]`

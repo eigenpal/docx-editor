@@ -103,6 +103,55 @@ for (const ids of orders) {
     }
   }
 
+  // Split at either former break, or inside the middle source. A correct split
+  // can still send the next key to the paragraph on the left.
+  for (const first of [1, 2]) {
+    for (const [cut, offset] of [
+      [2, 1],
+      [3, 1],
+      [4, 1],
+      [3, 0],
+    ] as const) {
+      for (const who of ['Alice', 'Bob']) {
+        test(`${label}, join break ${first} first, ${who} splits at ${cut} and types at ${offset}`, async () => {
+          await play(ids, ['AB', 'CD', 'EF'], async (alice, bob, read) => {
+            apply(bob, ['join', first]);
+            await read('first join', first === 1 ? ['ABCD', 'EF'] : ['AB', 'CDEF']);
+            step();
+            apply(bob, ['join', 1]);
+            await read('both joins', ['ABCDEF']);
+            const author = who === 'Alice' ? alice : bob;
+            const left = 'ABCDEF'.slice(0, cut);
+            const right = 'ABCDEF'.slice(cut);
+            const expected = (keys: string) => [
+              left,
+              right.slice(0, offset) + keys + right.slice(offset),
+            ];
+            step();
+            apply(author, ['split', 0, cut]);
+            await read('split', [left, right]);
+            step();
+            if (offset === 0) {
+              // Type at the caret left by Enter without setting a selection.
+              expect(author.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+            } else {
+              apply(author, ['type', 1, offset, 'x']);
+            }
+            await read('first key', expected('x'));
+            // Continue at the caret left by x.
+            step();
+            expect(author.exec({ type: 'insertText', text: 'y' }).ok).toBe(true);
+            await read('second key', expected('xy'));
+            history(author, 'undo');
+            await read('undo y', expected('x'));
+            history(author, 'redo');
+            await read('redo y', expected('xy'));
+          });
+        }, 60000);
+      }
+    }
+  }
+
   test(`${label}, join the last break first, undo around a peer's word`, async () => {
     await play(ids, ['One ', 'two ', 'three'], async (alice, bob, read) => {
       apply(bob, ['join', 2]);
