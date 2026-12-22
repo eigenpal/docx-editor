@@ -17,3 +17,5 @@ export type ReviewWriteIntent =
   | 'comment-edit'
   | 'comment-delete'
   | 'package-scoped';
+
+export type { RevisionDecisionNote } from '../automation/revision-decision-notes.ts';

@@ -196,6 +196,49 @@ Each command runs `resolveAllReviewChanges` with `scope: 'document'` and returns
 
 A refused command writes nothing.
 
+### Record who decided a change
+
+The `reviewChangesDecided` event reports each decision that this editor commits: a card, the toolbar, a menu, a method, a command, or the editing API. Use it to keep an audit trail:
+
+```ts
+editor.on('reviewChangesDecided', ({ decisionId, phase, changes }) => {
+  if (phase !== 'decided') {
+    audit.setState(decisionId, phase); // 'undone' or 'redone'
+    return;
+  }
+  for (const { item, outcome, requested } of changes) {
+    audit.add(decisionId, {
+      reviewer: currentUser.name,
+      outcome, // 'accepted' or 'rejected'
+      requested,
+      kind: item.revisionKind,
+      author: item.author,
+      text: item.text,
+      replacedText: item.replacedText,
+    });
+  }
+});
+```
+
+| Field | Meaning |
+| --- | --- |
+| `decisionId` | Identifies the decision. Its undo and redo carry the same ID. |
+| `phase` | `'decided'`, `'undone'`, or `'redone'`. |
+| `changes` | The changes that left the review queue. For `'undone'`, the changes that are pending again. |
+| `changes[].item` | The change as it was before the decision, with its author, text, and Word addresses. |
+| `changes[].requested` | `false` for a change that went as a consequence, such as the other half of a move or a suggestion inside a rejected insertion. |
+
+- A bulk decision is one event.
+- A replacement is one change. If the decision covers one half, that half is listed with the `pairKey` of the replacement.
+- A change that loses a part and stays pending is not listed.
+- A change whose content goes away with another change counts as `'rejected'`.
+- One undo step can hold several decisions. Each gets its own event.
+- A refused decision, a remote decision, and a remote undo do not fire the event.
+- The event reports the undo of a decision only if a listener was present when the decision was made. Add the listener when you create the editor.
+- In a collaboration session, `changes` can be empty for `'undone'` or `'redone'`, because another participant can remove the same text first.
+- Formatting changes with no card, which the document-wide commands also resolve, are not listed.
+- Deleting your own suggestion as you type is an edit, not a decision.
+
 ### Comment and decide by id
 
 If you hold OOXML ids instead of review keys, run the document commands. Each one runs the matching review method, with the same gates and `historyGroup` support:

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Undo and redo of a shared step did not tell the editor which history entry Yjs moved.",
+  "after": "The history position names the entry that the last undo or redo moved, so the editor can report which local review decision came undone.",
+  "reason": "The name stays in the memory of the participant that steps. Shared data, operations, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-review-changes-decided.test.ts",
+    "packages/pro/src/collaboration/__tests__/history-group-capture.test.ts"
+  ],
+  "changeset": "review-changes-decided-event",
+  "migration": null
+}

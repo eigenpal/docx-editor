@@ -17,6 +17,7 @@
 // second would fail as stale. The ledger records what earlier decisions resolved; a later
 // decision drops those keys, and a contrary decision on one of them refuses.
 
+import { noteRevisionDecision } from './revision-decision-notes.ts';
 import { planRevisionBatch } from '../store/store/revision-batch.ts';
 import {
   isReplacementPair,
@@ -173,6 +174,7 @@ export function planKeyedDecision(
     // Changes inside a removed paragraph or row go with it, as text inside removed text does.
     for (const key of decision.swept ?? []) ledger.decided.set(key, 'removed');
   }
+  noteRevisionDecision(action, ops, keys, decision.swept);
   return { ok: true, kind: 'command', story: reads.story, ops, answer: () => APPLIED };
 }
 

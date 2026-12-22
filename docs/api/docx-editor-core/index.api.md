@@ -1828,6 +1828,15 @@ export interface CustomNodeDiagnosticEvent extends DiagnosticBase {
 }
 
 // @public
+export interface DecidedReviewChange {
+    readonly item: ReviewRevisionItem;
+    readonly key: string;
+    readonly outcome: 'accepted' | 'rejected';
+    readonly pairKey?: string;
+    readonly requested: boolean;
+}
+
+// @public
 export const DEFAULT_FONT: FontConfiguration['defaultFont'];
 
 // @public
@@ -2950,6 +2959,7 @@ export interface EditorEvents {
     hostChange: (event: EditorHostChange) => void;
     paragraphsChange: (event: ParagraphsChangeEvent) => void;
     refusal: (event: EditorRefusalEvent) => void;
+    reviewChangesDecided: (event: ReviewChangesDecidedEvent) => void;
     reviewChangesResolved: (event: ReviewChangesResolvedEvent) => void;
     reviewItemReveal: (event: ReviewItemRevealEvent) => void;
     revisionMarkupChange: (settings: ResolvedRevisionMarkup) => void;
@@ -4784,6 +4794,13 @@ export interface ReviewChangesAttribution {
     author?: string;
     date?: string;
     unsupported?: 'skip' | 'fail';
+}
+
+// @public
+export interface ReviewChangesDecidedEvent {
+    readonly changes: readonly DecidedReviewChange[];
+    readonly decisionId: string;
+    readonly phase: 'decided' | 'undone' | 'redone';
 }
 
 // @public

@@ -38,7 +38,7 @@ import type {
  */
 export type SurfaceEditingMode = 'edit' | 'suggest' | 'view';
 
-import type { ReviewWriteIntent } from './review-write-intent.ts';
+import type { ReviewWriteIntent, RevisionDecisionNote } from './review-write-intent.ts';
 import type { SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 import type {
   ContentControlOps,
@@ -647,14 +647,15 @@ export interface PaginatedSurface
    * reason counts as refused (`'rejected'`). Gate and `run` reasons also become
    * `lastRejection`; a skipped refresh changes nothing, `lastRejection` included.
    *
-   * `run` receives the store history token of this commit, for the store write it performs.
+   * `run` receives the store history token for its store write. `decisions` says what it decides.
    */
   commitReviewOps(
     run: (historyToken: symbol | undefined) => {
       readonly committed: boolean;
       readonly reason?: unknown;
     },
-    intent?: ReviewWriteIntent
+    intent?: ReviewWriteIntent,
+    decisions?: readonly RevisionDecisionNote[]
   ): string | null;
   /**
    * How the current selection came to address a drawing, if it does at all.

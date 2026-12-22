@@ -186,7 +186,10 @@ function bindHistoryPosition(owner: object, manager: Y.UndoManager, reset: () =>
     if (!value) tokens.set(item, (value = {}));
     return value;
   };
+  let stepped: object | null = null;
   manager.on('stack-item-popped', ({ stackItem, type }) => {
+    // Yjs passes over a step with nothing left to reverse, so this need not be the top one.
+    stepped = token(stackItem);
     const counterpart = (type === 'undo' ? manager.redoStack : manager.undoStack).at(-1);
     if (counterpart) tokens.set(counterpart, token(stackItem));
   });
@@ -194,6 +197,11 @@ function bindHistoryPosition(owner: object, manager: Y.UndoManager, reset: () =>
     current: () => {
       const top = manager.undoStack.at(-1);
       return top ? token(top) : null;
+    },
+    takeStepped: () => {
+      const moved = stepped;
+      stepped = null;
+      return moved;
     },
     split: () => {
       reset();

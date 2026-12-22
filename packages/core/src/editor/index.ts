@@ -288,6 +288,7 @@ export {
 } from './paginated-surface.ts';
 export type { OpeningIndicatorHost } from './surface-opening-indicator.ts';
 export type { SurfacePointHit } from './surface-pointer.ts';
+export type { RevisionDecisionNote } from './review-write-intent.ts';
 // `PaginatedSurface` extends it, so its indent and list members need the name.
 export type { SurfaceIndentAndListOps } from './surface-indent-list-contract.ts';
 // `PaginatedSurface.removeTocRefusal` answers with it.

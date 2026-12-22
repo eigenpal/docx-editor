@@ -1,4 +1,8 @@
 import {
+  revisionDecisionNote,
+  type RevisionDecisionNote,
+} from '../automation/revision-decision-notes.ts';
+import {
   filterReviewItemsByAuthor,
   type RevisionAuthorVisibility,
 } from './revision-author-visibility.ts';
@@ -322,6 +326,7 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
       .filter((key) => !silent.has(key))
       .map((key) => ({ key, reason: 'unknown-revision' }));
     const plans: { scope: StoryScope; part: OoxmlPart; ops: readonly TreeDocOp[] }[] = [];
+    const decisions: RevisionDecisionNote[] = [];
     let remaining = 0;
     for (const { scope, part, keys: selected } of scopes) {
       const keys = unfilteredDocument ? undefined : selected;
@@ -344,8 +349,9 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
       for (const entry of plan.result.skipped) if (!silent.has(entry.key)) skipped.push(entry);
       remaining += plan.result.remaining;
       plans.push({ scope, part, ops: plan.ops });
+      decisions.push(revisionDecisionNote(command.action, plan.ops, keys ?? 'all', plan.swept));
     }
-    return { ...routed(plans), result: { resolved, skipped, remaining } };
+    return { ...routed(plans), decisions, result: { resolved, skipped, remaining } };
   };
   /** The command's author, or the editor's own when the command names none. */
   const authorOf = (command: Extract<EditorCommand, { type: 'setReviewChangesAuthor' }>) =>
@@ -596,38 +602,46 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
       action
     );
     if (kept) return kept;
+    const asked = resolutionKeysOf(item);
+    const decided: RevisionDecisionNote[] = [];
     let applied: { committed: boolean; reason?: unknown } | undefined;
-    const refused = deps.surface()!.commitReviewOps((historyToken) => {
-      const session = deps.surface()!.session;
-      const part = partOfNodeId(session, revisionSiteNodeIdsOf(item)[0]);
-      if (part && outsideStories(part)) {
-        const outside = resolutionOps(item, action, part);
-        // The planner's reason, as a card in a story gets it.
-        if (outside.refusal) {
-          applied = { committed: false, reason: outside.refusal };
+    const refused = deps.surface()!.commitReviewOps(
+      (historyToken) => {
+        const session = deps.surface()!.session;
+        const part = partOfNodeId(session, revisionSiteNodeIdsOf(item)[0]);
+        if (part && outsideStories(part)) {
+          const outside = resolutionOps(item, action, part);
+          // The planner's reason, as a card in a story gets it.
+          if (outside.refusal) {
+            applied = { committed: false, reason: outside.refusal };
+            return applied;
+          }
+          decided.push(revisionDecisionNote(action, outside.ops, asked, outside.swept));
+          applied = session.applyTreeOpsAtomic([], {
+            partOps: [{ partName: part.name, ops: outside.ops }],
+            historyToken,
+          });
           return applied;
         }
-        applied = session.applyTreeOpsAtomic([], {
-          partOps: [{ partName: part.name, ops: outside.ops }],
-          historyToken,
-        });
+        const scoped = deps.surface()!.session.partFor(deps.scope(item));
+        const decision = resolutionOps(item, action, scoped);
+        // A card the planner skips, such as a row kept for its nested table, is refused with the
+        // planner's reason, not reported as resolved.
+        if (decision.refusal) {
+          applied = { committed: false, reason: decision.refusal };
+          return applied;
+        }
+        decided.push(revisionDecisionNote(action, decision.ops, asked, decision.swept));
+        applied = deps
+          .surface()!
+          .session.applyTreeOps(decision.ops, undefined, undefined, deps.scope(item), {
+            historyToken,
+          });
         return applied;
-      }
-      const scoped = deps.surface()!.session.partFor(deps.scope(item));
-      const decision = resolutionOps(item, action, scoped);
-      // A card the planner skips, such as a row kept for its nested table, is refused with the
-      // planner's reason, not reported as resolved.
-      if (decision.refusal) {
-        applied = { committed: false, reason: decision.refusal };
-        return applied;
-      }
-      applied = deps
-        .surface()!
-        .session.applyTreeOps(decision.ops, undefined, undefined, deps.scope(item), {
-          historyToken,
-        });
-      return applied;
-    }, 'revision-resolve');
+      },
+      'revision-resolve',
+      decided
+    );
     if (!applied?.committed)
       return reviewWriteRefusal(
         refused ?? (typeof applied?.reason === 'string' ? applied.reason : null),
@@ -701,12 +715,16 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
       return result;
     }
     if (command.type !== 'resolveAllReviewChanges') return null;
-    const { groups, partOps, result } = bulkPlan(command, true, checked);
+    const { groups, partOps, result, decisions } = bulkPlan(command, true, checked);
     let applied: { committed: boolean; reason?: unknown } | undefined;
-    const refused = surface.commitReviewOps((historyToken) => {
-      applied = surface.session.applyTreeOpsAtomic(groups, { partOps, historyToken });
-      return applied;
-    }, 'revision-resolve');
+    const refused = surface.commitReviewOps(
+      (historyToken) => {
+        applied = surface.session.applyTreeOpsAtomic(groups, { partOps, historyToken });
+        return applied;
+      },
+      'revision-resolve',
+      decisions
+    );
     if (!applied?.committed) return reviewWriteRefusal(refused, 'the revisions were refused');
     deps.activate(null);
     deps.resolved?.({
@@ -893,7 +911,11 @@ function resolutionOps(
   item: ReviewRevisionItem,
   action: 'accept' | 'reject',
   part: OoxmlPart | null
-): { readonly ops: readonly TreeDocOp[]; readonly refusal?: string } {
+): {
+  readonly ops: readonly TreeDocOp[];
+  readonly refusal?: string;
+  readonly swept?: readonly string[] | undefined;
+} {
   const op = action === 'accept' ? 'acceptRevision' : 'rejectRevision';
   if (!part) return { ops: [] };
   // A grouped row decision can remove later constituents. Resolve its sites
@@ -921,7 +943,7 @@ function resolutionOps(
       explicit: true,
     });
     const skip = plan.result.skipped[0];
-    return skip ? { ops: [], refusal: cardRefusal(skip) } : { ops: plan.ops };
+    return skip ? { ops: [], refusal: cardRefusal(skip) } : { ops: plan.ops, swept: plan.swept };
   }
   const nodeIds = new Set(revisionSiteNodeIdsOf(item));
   const operations = new Map<

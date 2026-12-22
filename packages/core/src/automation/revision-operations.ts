@@ -1,3 +1,4 @@
+import { noteRevisionDecision } from './revision-decision-notes.ts';
 import { sharesItsPart } from './stories.ts';
 import { collectRevisionSites } from '../store/store/tree-op-revisions.ts';
 import { reviewItemKey } from '../store/store/review-items.ts';
@@ -201,6 +202,7 @@ export function revisionBatchPlan(
     selection.scopeRoot,
     operation.revisions === undefined ? undefined : { explicit: true }
   );
+  noteRevisionDecision(operation.action, plan.ops, selection.keys ?? 'all', plan.swept);
   return { ok: true as const, reads: selection.reads, ...plan };
 }
 

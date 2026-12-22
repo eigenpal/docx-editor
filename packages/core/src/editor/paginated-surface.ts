@@ -720,8 +720,10 @@ export function mountPaginatedSurface(
   const caretFormatHistory = new CaretFormatHistory<CaretFormatSnapshot>(
     collaborationSession ?? session
   );
-  const { historyTable, documentSelectionHistory, moveDocumentHistory } = createSurfaceHistoryStep({
+  const historyStep = createSurfaceHistoryStep({
     owner: collaborationSession ?? session,
+    session,
+    reviewDecisions: runtimeOptions.reviewDecisions,
     revision: () => session.packageRevision(),
     selection: () => selection,
     cellSelection: () => cellSelection,
@@ -760,6 +762,7 @@ export function mountPaginatedSurface(
     pagesLayer: () => pagesLayer,
     scrollToContentY: (top, height, scrollOptions) => scrollToContentY(top, height, scrollOptions),
   });
+  const { historyTable, documentSelectionHistory, moveDocumentHistory } = historyStep;
   function stepHistory(direction: 'undo' | 'redo'): void {
     formatPainter.dropWaitingPaint();
     if (editingMode === 'view' || refreshWriteBlocked(container)) {
@@ -3343,7 +3346,7 @@ export function mountPaginatedSurface(
     if (!options?.composed) typeBuffer.flush();
     if (!typeBuffer.flushing() && !options.deleteDirection) typingHistory.end();
     typingContinuation.clear(options.deleteDirection ? selection : undefined); // Typing re-records.
-    const finishSelectionHistory = documentSelectionHistory.begin();
+    const finishHistoryEntry = historyStep.beginHistoryEntry();
     // An edit invalidates the rectangle: its cells' content has changed, and the collapsed
     // DOM selection it installed still points at the PRE-edit anchor. Left standing it kept
     // painting a highlight over text that had moved, kept suppressing selection adoption, and
@@ -3425,7 +3428,7 @@ export function mountPaginatedSurface(
       // the paint: under input pressure `publishAfterCommit` hands layout to a later task, and
       // a remote caret must not wait on this author's repaint to stop pointing at a position
       // they have left.
-      finishSelectionHistory();
+      finishHistoryEntry();
       publishLocalCollaborationSelection();
     } catch (error) {
       if ((commitRunDepth -= 1) === 0 && commitPaintOwed) {
@@ -4118,7 +4121,7 @@ export function mountPaginatedSurface(
 
   const { refreshToc } = createTocRefresh({
     session,
-    beginSelectionHistory: () => documentSelectionHistory.begin(),
+    beginSelectionHistory: historyStep.beginHistoryEntry,
     // Each TOC pass (ECMA-376 Part 1 §17.16.5.68, w:instrText, CT_Text,
     // §17.16.23) can move headings beyond the viewport. Finish those pages
     // before writing their numbers to w:t (CT_Text, §17.3.3.31).
@@ -4959,7 +4962,7 @@ export function mountPaginatedSurface(
         pageOffsetX: materializedExtent?.pageOffsetX ?? new Map<number, number>(),
       }),
 
-    commitReviewOps: (run, intent) => {
+    commitReviewOps: (run, intent, decisions) => {
       // The text the caret's paragraph held BEFORE the resolution, so the caret can be mapped
       // across what Accept or Reject removed. Clamping alone only fires when the paragraph
       // ends up shorter than the offset; a caret in the MIDDLE of a paragraph that shrank
@@ -5014,7 +5017,9 @@ export function mountPaginatedSurface(
             // ids outside `applyOps`, so nothing else would bind one. Two peers commenting on
             // the same snapshot would otherwise both take `w:id="${highest + 1}"`.
             const actor = collaborationSession?.identity.actorId;
-            const result = runWithTransactionActor(actor, () => run(commitHistoryGroup.value));
+            const result = historyStep.reviewDecisionHistory.watch(decisions, () =>
+              runWithTransactionActor(actor, () => run(commitHistoryGroup.value))
+            );
             const reason = typeof result.reason === 'string' ? { reason: result.reason } : {};
             const ok = result.committed;
             return { committed: ok, rejected: !ok, opCount: 0, ...reason };
@@ -5100,7 +5105,9 @@ export function mountPaginatedSurface(
               reason: 'review-module-required',
             });
           }
-          return (result = applyOps(ops, undefined, undefined, story, false, packageEdits));
+          return (result = historyStep.reviewDecisionHistory.watchOps(ops, () =>
+            applyOps(ops, undefined, undefined, story, false, packageEdits)
+          ));
         },
         () => {
           // Flushed before the clamp for the same reason `commitReviewOps` does it: the clamp

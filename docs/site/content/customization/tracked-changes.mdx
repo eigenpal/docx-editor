@@ -301,6 +301,7 @@ In Vue, use the same calls: `useReview(query)`, `useEditorEvent`, and `watchEffe
 | Follow navigation | `reviewItemReveal`. Open `pairKey ?? key`, or `key` if your query excludes `'replace'`. |
 | Explicit activation | `useReview().activatedKey`. |
 | Refusal text | `lastRefusal` with `useReviewRefusalMessage()`. |
+| Each accepted or rejected change | `reviewChangesDecided` event. See [Record who decided a change](/docs/2.x/pro/tracked-changes#record-who-decided-a-change). |
 | Changes left after a bulk decision | `reviewChangesResolved` event `skipped`, with `reviewCodeOfSkip(skip)` from `@docx-editor.dev/core`. |
 
 For replacement pairing, see [Show a replacement as one item](/docs/2.x/pro/tracked-changes#show-a-replacement-as-one-item). For refusal codes, see [Diagnostics](/docs/2.x/guides/diagnostics).

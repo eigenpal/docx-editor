@@ -6,6 +6,11 @@ export interface UndoHistoryPosition {
    * when a merge keeps the entry's identity.
    */
   merged?(entry: object): boolean;
+  /**
+   * The entry the last undo or redo moved, or null when it moved none. Reading it clears it.
+   * Omitted when a step always moves the top entry.
+   */
+  takeStepped?(): object | null;
   /** End capture and discard the abandoned redo branch without changing document content. */
   split(): void;
 }

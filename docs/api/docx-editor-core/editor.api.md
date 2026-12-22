@@ -4204,7 +4204,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     commitReviewOps(run: (historyToken: symbol | undefined) => {
         readonly committed: boolean;
         readonly reason?: unknown;
-    }, intent?: ReviewWriteIntent): string | null;
+    }, intent?: ReviewWriteIntent, decisions?: readonly RevisionDecisionNote[]): string | null;
     readonly contentControls: ContentControlOps;
     // (undocumented)
     convertAllNotes(fromKind: 'footnote' | 'endnote'): boolean;
@@ -5388,6 +5388,16 @@ export interface RevisionAuthorStyle {
 
 // @public (undocumented)
 export type RevisionChangedLinesMark = 'none' | 'leftBorder' | 'rightBorder' | 'outsideBorder';
+
+// @public
+export interface RevisionDecisionNote {
+    // (undocumented)
+    readonly action: 'accept' | 'reject';
+    readonly asked: ReadonlySet<string> | 'all' | 'targets';
+    // (undocumented)
+    readonly ops: readonly TreeDocOp[];
+    readonly swept?: ReadonlySet<string>;
+}
 
 // @public (undocumented)
 export type RevisionDeletionMark = RevisionMarkupMark | 'hidden' | 'caret' | 'pound';

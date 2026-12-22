@@ -8,6 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // would never reach its merge check.
 import { describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
+import { undoHistoryPosition } from '../../../../core/src/store/store/undo-history-position.ts';
 import { HistoryGroupCapture } from '../document/history-group-capture.ts';
 
 const CAPTURE_TIMEOUT_MS = 5_000;
@@ -161,6 +162,33 @@ describe('HistoryGroupCapture', () => {
       elapse(CAPTURE_TIMEOUT_MS * 2);
       frame('b', gesture);
       expect(undo.undoStack).toHaveLength(2);
+    } finally {
+      destroy();
+    }
+  });
+
+  test('the position names the entry a step moved, not the empty one Yjs passed over', () => {
+    const { doc, origin, text, undo, destroy } = setup();
+    try {
+      const owner = {};
+      new HistoryGroupCapture(undo, owner);
+      const position = undoHistoryPosition(owner)!;
+      const write = (value: string) => {
+        undo.stopCapturing();
+        doc.transact(() => text.insert(0, value), origin);
+        return position.current();
+      };
+      const first = write('a');
+      write('b');
+      doc.transact(() => text.delete(0, 1), 'peer');
+      expect(position.takeStepped!()).toBeNull();
+      undo.undo();
+      expect(text.toString()).toBe('');
+      expect(position.takeStepped!()).toBe(first);
+      expect(position.takeStepped!()).toBeNull();
+      undo.redo();
+      expect(position.takeStepped!()).toBe(first);
+      expect(position.current()).toBe(first);
     } finally {
       destroy();
     }
