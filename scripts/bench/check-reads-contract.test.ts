@@ -1,7 +1,6 @@
 // The launch contract of `check:reads`. The process tests start the real runner in a new
 // generated project, through `bun run` as a user does, and edit files while it watches.
 import { afterEach, expect, test } from 'bun:test';
-import { spawn } from 'node:child_process';
 import {
   copyFileSync,
   mkdirSync,
@@ -16,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { addedArguments, launchContract, quote, splitWords } from './check-reads-contract.ts';
+import { start } from './read-check-fixture.ts';
 
 const root = resolve(import.meta.dir, '../..');
 const temporary: string[] = [];
@@ -81,47 +81,6 @@ function project() {
     );
   write('package.json', manifest(['c1', 'c2']));
   return { dir, write, check, manifest };
-}
-
-/** The environment without the package script variables of an outer `bun run`. */
-function cleanEnv() {
-  const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: '1' };
-  for (const key of Object.keys(env)) if (key.startsWith('npm_')) delete env[key];
-  return env;
-}
-
-function start(dir: string, args: string[]) {
-  const child = spawn(process.execPath, args, {
-    cwd: dir,
-    env: cleanEnv(),
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let output = '';
-  child.stdout.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
-  child.stderr.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
-  const closed = new Promise<number | null>((done) => child.once('close', (code) => done(code)));
-  /** A runner that keeps watching fails the wait, with its output. */
-  const exited = () =>
-    Promise.race([
-      closed,
-      Bun.sleep(10_000).then(() => {
-        throw new Error('The runner did not exit:\n' + output);
-      }),
-    ]);
-  const waitFor = async (text: string, from = 0) => {
-    for (let tries = 0; tries < 400; tries++) {
-      const at = output.indexOf(text, from);
-      if (at >= 0) return at;
-      await Bun.sleep(25);
-    }
-    throw new Error('Timed out waiting for ' + JSON.stringify(text) + ' in:\n' + output);
-  };
-  return {
-    output: () => output,
-    waitFor,
-    exited,
-    stop: () => child.kill('SIGINT'),
-  };
 }
 
 const WATCHING = '[check:reads] Watching.';
