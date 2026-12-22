@@ -64,6 +64,11 @@ const CASES: readonly (readonly [name: string, body: string, fetched: RegExp | n
   ],
   ['a symbol that the face lacks', paragraph(run('Arial', 'abcd ☐☒ efgh')), /Symbols2/],
   ['Arabic text in a Latin face', paragraph(run('Arial', 'abcd مرحبا بالعالم efgh')), /Arabic/],
+  [
+    'Latin and Arabic text in a missing Arabic family',
+    paragraph(run('Traditional Arabic', 'abcd مرحبا بالعالم 123')),
+    /Arabic/,
+  ],
   ['mathematical operators', paragraph(run('Arial', 'abcd ∑∫≤ ⟶ efgh')), /NotoSansMath/],
   ['mathematical letters', paragraph(run('Arial', 'abcd 𝑥𝑦 efgh')), /NotoSansMath/],
   ['emoji', paragraph(run('Arial', 'abcd 😀✅ efgh')), /Twemoji/],
