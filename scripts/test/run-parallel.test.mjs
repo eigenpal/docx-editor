@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   openSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -29,8 +30,11 @@ test.skipIf(process.platform === 'win32')(
       for (const dir of ['scripts/test', 'bin', 'tmp', ...suiteRoots]) {
         mkdirSync(join(root, dir), { recursive: true });
       }
-      for (const file of ['run-parallel.mjs', 'shard.mjs', 'output-capture.mjs']) {
-        copyFileSync(new URL(file, import.meta.url), join(root, 'scripts/test', file));
+      // Copy every module beside the runner, so a new runner import needs no change here.
+      const source = new URL('.', import.meta.url);
+      for (const file of readdirSync(source)) {
+        if (!file.endsWith('.mjs') || file.endsWith('.test.mjs')) continue;
+        copyFileSync(new URL(file, source), join(root, 'scripts/test', file));
       }
       // `*.node.test.mjs` files run on `node` from PATH. This stand-in records its environment
       // and exits, so the only worker is inert.
