@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { emojiFonts } from '../emoji.ts';
+import { emojiFontFiles, emojiFonts } from '../emoji.ts';
 import { packagedFonts } from '../index.ts';
 import { EMOJI_FACES } from '../emoji-catalog.ts';
 
@@ -77,4 +77,13 @@ test('damaged files fail independently and cancellation stops requests', async (
   const result = await resolve(request);
   expect(result.failures[0]?.code).toBe('hashMismatch');
   expect(result.sources.map((source) => source.request.family)).toEqual(['Noto Emoji']);
+});
+
+test('emojiFontFiles lists the pinned emoji catalog keys and filters by family', () => {
+  const all = emojiFontFiles();
+  expect(all.map((file) => file.family)).toEqual(['Twemoji Mozilla', 'Noto Emoji']);
+  expect(all.map((file) => file.key)).toEqual(EMOJI_FACES.map((face) => face.key));
+  const onlyTwemoji = emojiFontFiles({ families: ['Twemoji Mozilla'] });
+  expect(onlyTwemoji.map((file) => file.family)).toEqual(['Twemoji Mozilla']);
+  expect(onlyTwemoji[0]?.key).toBe(EMOJI_FACES[0]!.key);
 });

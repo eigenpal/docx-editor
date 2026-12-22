@@ -251,6 +251,15 @@ export const FONT_SUBSTITUTIONS: readonly FontSubstitutionRule[] = deepFreeze([
   { family: 'Constantia', substitutes: [google('PT Serif', 'similar')] },
   { family: 'Verdana', substitutes: [fallback('Liberation Sans')] },
   { family: 'Cambria Math', substitutes: [fallback('Noto Sans Math')] },
+  // Windows and Office Arabic families: draw in the packaged Arabic fallback face instead of a
+  // Latin stand-in with per-glyph fallback.
+  ...[
+    'Traditional Arabic',
+    'Simplified Arabic',
+    'Arabic Typesetting',
+    'Sakkal Majalla',
+    'Andalus',
+  ].map((family) => ({ family, substitutes: [fallback('Noto Sans Arabic')] })),
   ...eastAsian('Noto Sans JP', ['MS Gothic', 'MS PGothic', 'MS UI Gothic', 'MS Mincho']),
   ...eastAsian('Noto Sans JP', ['MS PMincho', 'Meiryo', 'Yu Gothic', 'Yu Mincho']),
   ...eastAsian('Noto Sans SC', ['SimSun', 'NSimSun', 'SimHei', 'FangSong', 'KaiTi']),

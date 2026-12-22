@@ -8,23 +8,28 @@ Line and page breaks depend on the font files that measure the text. Give the ed
 
 The packaged and Google Fonts sources draw these document fonts in free faces. A face with the same widths breaks lines at the same places as the original.
 
-| Document font    | `packagedFonts()`                    | `googleFonts()`                  |
-| ---------------- | ------------------------------------ | -------------------------------- |
-| Calibri          | Carlito (same widths)                | Carlito (same widths)            |
-| Cambria          | Caladea (same widths)                | Packaged face                    |
-| Times New Roman  | Liberation Serif (same widths)       | Tinos (same widths)              |
-| Arial, Helvetica | Liberation Sans (same widths)        | Arimo (same widths)              |
-| Courier New      | Liberation Mono (same widths)        | Cousine (same widths)            |
-| Century Gothic   | TeX Gyre Adventor (widths within 1%) | Packaged face                    |
-| Segoe UI         | Selawik (same widths)                | Packaged face                    |
-| Georgia          | Liberation Serif (different widths)  | Gelasio (same widths)            |
-| Consolas         | —                                    | Anonymous Pro (widths within 1%) |
-| Lucida Console   | —                                    | Cousine (widths within 1%)       |
-| Calibri Light    | Carlito (similar widths)             | Carlito (similar widths)         |
-| Corbel           | Carlito (similar widths)             | Carlito (similar widths)         |
-| Constantia       | —                                    | PT Serif (similar widths)        |
-| Verdana          | Liberation Sans (different widths)   | —                                |
-| Cambria Math     | Noto Sans Math (different widths)    | —                                |
+| Document font      | `packagedFonts()`                    | `googleFonts()`                  |
+| ------------------ | ------------------------------------ | -------------------------------- |
+| Calibri            | Carlito (same widths)                | Carlito (same widths)            |
+| Cambria            | Caladea (same widths)                | Packaged face                    |
+| Times New Roman    | Liberation Serif (same widths)       | Tinos (same widths)              |
+| Arial, Helvetica   | Liberation Sans (same widths)        | Arimo (same widths)              |
+| Courier New        | Liberation Mono (same widths)        | Cousine (same widths)            |
+| Century Gothic     | TeX Gyre Adventor (widths within 1%) | Packaged face                    |
+| Segoe UI           | Selawik (same widths)                | Packaged face                    |
+| Georgia            | Liberation Serif (different widths)  | Gelasio (same widths)            |
+| Consolas           | —                                    | Anonymous Pro (widths within 1%) |
+| Lucida Console     | —                                    | Cousine (widths within 1%)       |
+| Calibri Light      | Carlito (similar widths)             | Carlito (similar widths)         |
+| Corbel             | Carlito (similar widths)             | Carlito (similar widths)         |
+| Constantia         | —                                    | PT Serif (similar widths)        |
+| Verdana            | Liberation Sans (different widths)   | —                                |
+| Cambria Math       | Noto Sans Math (different widths)    | —                                |
+| Traditional Arabic | Noto Sans Arabic (different widths)  | —                                |
+| Simplified Arabic  | Noto Sans Arabic (different widths)  | —                                |
+| Arabic Typesetting | Noto Sans Arabic (different widths)  | —                                |
+| Sakkal Majalla     | Noto Sans Arabic (different widths)  | —                                |
+| Andalus            | Noto Sans Arabic (different widths)  | —                                |
 
 A family that is not in the table, such as Aptos or Garamond, draws in Liberation Sans or Liberation Serif. The editor then shows a font notice, and PDF and Markdown conversion report the family. With `googleFonts()`, Chinese, Japanese, and Korean fonts draw in the Noto face for their region. Without it, they draw in the one CJK face of `@docx-editor.dev/fonts-cjk`, which has Japanese glyph forms. To fix a family, see [When the font notice appears](#when-the-font-notice-appears).
 
