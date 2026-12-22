@@ -1,5 +1,5 @@
 // Unicode grapheme segmentation for semantic positions (interactive-paginated-editing 3.3).
-// The default boundary uses Intl.Segmenter except for strings of printable ASCII.
+// The default boundary uses Intl.Segmenter only for text that can hold a joined character.
 
 /**
  * One user-perceived character, and the UTF-16 range that encodes it.
@@ -47,14 +47,37 @@ function requireIntlSegmenter(): IntlSegmenterCtor {
   return Seg;
 }
 
+/**
+ * UTF-16 units that never join a neighbor from this list, so each one is a whole character.
+ *
+ * Unicode Standard Annex #29 joins two units only for a carriage return before a line feed, a
+ * combining or spacing mark, a joiner, a prepended sign, a regional indicator, a Hangul jamo,
+ * or a surrogate pair. The ranges leave out each of these. They cover common scripts that one
+ * `w:t` (CT_Text, ECMA-376 Part 1 §17.3.3.31) can mix: layout segments such a paragraph for the
+ * font slots of `w:rFonts` (CT_Fonts, §17.3.2.26), its table minimum, and its line breaks. Text
+ * with a code point outside the ranges only takes the slower path.
+ */
+const STANDALONE_UNITS = [
+  '\\u0000-\\u000c\\u000e-\\u02ff', // Latin and controls, less the carriage return
+  '\\u0370-\\u0482\\u048a-\\u052f', // Greek and Cyrillic, less the Cyrillic marks
+  '\\u05be\\u05d0-\\u05ea', // Hebrew letters, less the points
+  '\\u060c-\\u060f\\u061b-\\u064a\\u0660-\\u066f\\u0671-\\u06d5', // Arabic, less the vowel marks
+  '\\u0e01-\\u0e30\\u0e32\\u0e3f-\\u0e46\\u0e4f-\\u0e5b', // Thai, less the vowel and tone marks
+  '\\u1e00-\\u200b\\u200e-\\u20cf\\u2100-\\u2bff', // Latin and Greek extensions, symbols
+  '\\u3000-\\u3029\\u3030-\\u3096\\u309b-\\u9fff', // Kana and Han, less the sound marks
+  '\\uac00-\\ud7a3', // Hangul syllables, less the jamo
+  '\\ue000-\\ufb06', // private use, which symbol faces take, and compatibility Han
+  '\\ufe30-\\ufe6b\\uff01-\\uff9d\\uffe0-\\uffe6\\ufffc\\ufffd', // width variants, less the sound marks
+];
+const STANDALONE_TEXT = new RegExp(`^[${STANDALONE_UNITS.join('')}]*$`);
+
 function createIntlBoundary(): GraphemeBoundary {
   let segmenter: InstanceType<IntlSegmenterCtor> | undefined;
   return {
     segment(text: string): readonly GraphemeSegment[] {
       const out: GraphemeSegment[] = [];
-      // Every printable ASCII character stands alone. Check the entire string first:
-      // a following non-ASCII mark can join the preceding letter. CRLF also needs Intl.
-      if (/^[ -~]*$/.test(text)) {
+      // Check the entire string first: a mark that follows can join the preceding letter.
+      if (STANDALONE_TEXT.test(text)) {
         for (let index = 0; index < text.length; index += 1) {
           out.push({ index, text: text[index]!, utf16From: index, utf16To: index + 1 });
         }
