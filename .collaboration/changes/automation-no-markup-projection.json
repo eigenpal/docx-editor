@@ -6,7 +6,9 @@
   "reason": "The change adds a read-only view of paragraph text. Nothing is written, so no shared field, operation, snapshot, or protocol message changes.",
   "tests": [
     "packages/core/src/automation/__tests__/automation-story-reads.test.ts",
-    "packages/core/src/automation/__tests__/reviewed-text-projection.test.ts"
+    "packages/core/src/automation/__tests__/reviewed-text-projection.test.ts",
+    "packages/core/src/automation/__tests__/no-markup-projection.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-no-markup-search.test.ts"
   ],
   "changeset": "automation-no-markup-projection",
   "migration": null

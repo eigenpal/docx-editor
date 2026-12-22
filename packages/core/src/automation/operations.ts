@@ -76,7 +76,8 @@ export interface AutomationSearchOptions {
   /**
    * Display or raw model text to search. `allMarkup` preserves the historical behavior. A match
    * answers the model span from its first to its last shown character, so in a view that hides
-   * text it can cover hidden text, such as a pending deletion in `noMarkup`.
+   * text it can cover hidden text, such as a pending deletion in `noMarkup`. An untracked
+   * replacement of that span removes the hidden text too.
    */
   readonly projection?: AutomationTextProjection;
   /** Not supported; `true` is refused. Punctuation-insensitive matching is not implemented. */

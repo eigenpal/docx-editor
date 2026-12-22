@@ -2022,6 +2022,8 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         const target = handles.resolve(operation.note, 'note');
         if (!target || target.kind !== 'note')
           return refuse('invalid-handle', 'that handle does not name a note', 'note');
+        if (operation.op === 'getNoteText' && !isTextProjection(operation.projection))
+          return refuse('unsupported-content', 'unknown text projection', 'projection');
         const story: AutomationStoryId = target;
         // A note DELETED since the handle was minted has no story, and saying so is the point:
         // answering empty text or a body would hide that the document lost it.
@@ -2539,6 +2541,8 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       case 'getContentControlText': {
         const found = controlOf(operation.contentControl);
         if (!('control' in found)) return found;
+        if (!isTextProjection(operation.projection))
+          return refuse('unsupported-content', 'unknown text projection', 'projection');
         return query({
           kind: 'text',
           text: contentControlText(found.reads, found.node, operation.projection),
