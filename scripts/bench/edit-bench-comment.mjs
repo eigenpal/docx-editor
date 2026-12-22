@@ -29,8 +29,32 @@ const REGRESSION_WARN_PCT = 20;
 const NOISE_BAND_PCT = 5;
 
 // GitHub caps issue comment bodies at 65536 characters; leave room for the
-// wrapper text around the <details> payloads.
+// wrapper text around the round tables.
 const MAX_COMMENT_CHARS = 60_000;
+
+// Each table and counter list also has its own limit, so one oversized report
+// cannot push the other sections out of the comment.
+const MAX_SECTION_CHARS = 5_000;
+
+/**
+ * What each benchmark records. `variable` counters depend on scheduling, so two
+ * correct runs can disagree. `unmeasured` scenarios time one whole action: their
+ * counters and other stages are placeholders.
+ */
+const ENGINE = {
+  label: 'Work counters',
+  title: 'Engine',
+  stages: ['transaction', 'layout', 'total'],
+  variable: new Set(),
+  unmeasured: new Set(),
+};
+const BROWSER = {
+  label: 'Browser work counters',
+  title: 'Browser',
+  stages: ['inputTask', 'frame', 'layout', 'paint', 'selection', 'eventDelay', 'eventDuration'],
+  variable: new Set(['staleDiscards', 'cancelledRuns']),
+  unmeasured: new Set(['huge-open-to-ready']),
+};
 
 function parseArgs(argv) {
   const head = [];
@@ -54,12 +78,18 @@ function parseArgs(argv) {
   return { head, base, headUx, baseUx, headWork, baseWork, out };
 }
 
+// Rounds are matched by scenario name, so a repeated name would hide a scenario.
+function uniqueNames(scenarios) {
+  return new Set(scenarios.map((scenario) => scenario?.name)).size === scenarios.length;
+}
+
 function readReport(path) {
   const report = JSON.parse(readFileSync(path, 'utf8'));
   const shapeOk =
     report.schema === 1 &&
     typeof report.fixtureSha256 === 'string' &&
     Array.isArray(report.scenarios) &&
+    uniqueNames(report.scenarios) &&
     report.scenarios.every((scenario) => Number.isFinite(scenario?.total?.medianMs));
   if (!shapeOk) throw new Error(`${path}: not an edit-bench schema-1 report`);
   return report;
@@ -76,6 +106,7 @@ function readUxReport(path) {
     report.schema === 1 &&
     typeof report.fixtureSha256 === 'string' &&
     Array.isArray(report.scenarios) &&
+    uniqueNames(report.scenarios) &&
     report.scenarios.every((scenario) => Number.isFinite(scenario?.inputTask?.medianMs));
   if (!shapeOk) throw new Error(`${path}: not a browser-bench schema-1 report`);
   return report;
@@ -101,7 +132,8 @@ const SUMMARY_KEYS = ['transaction', 'layout', 'total', 'inputTask', 'frame', 'p
  * Fold same-side runs into one report-shaped aggregate: mean medians/p95 per
  * scenario, plus a per-scenario spread (max−min of the primary-metric medians as
  * a percent of their mean) so the tables can refuse to color deltas inside it.
- * Runs whose fixture hash differs from the first run's are dropped loudly.
+ * Runs whose fixture hash differs from the first run's are dropped loudly. A
+ * scenario that only a later run recorded is kept.
  */
 export function aggregateReports(reports, primaryOf) {
   const [first, ...rest] = reports;
@@ -114,7 +146,11 @@ export function aggregateReports(reports, primaryOf) {
     }),
   ];
   const spreadPct = new Map();
-  const scenarios = first.scenarios.map((scenario) => {
+  const byName = new Map();
+  for (const scenario of matching.flatMap((report) => report.scenarios)) {
+    if (!byName.has(scenario.name)) byName.set(scenario.name, scenario);
+  }
+  const scenarios = [...byName.values()].map((scenario) => {
     const runs = matching
       .map((report) => report.scenarios.find((candidate) => candidate.name === scenario.name))
       .filter(Boolean);
@@ -136,7 +172,14 @@ export function aggregateReports(reports, primaryOf) {
     }
     return aggregated;
   });
-  return { ...first, scenarios, spreadPct, runCount: matching.length, raw: matching };
+  return {
+    ...first,
+    scenarios,
+    spreadPct,
+    runCount: matching.length,
+    otherFixtureRounds: reports.length - matching.length,
+    raw: matching,
+  };
 }
 
 function formatMs(value) {
@@ -159,6 +202,36 @@ function spreadFloor(headReport, baseReport, name) {
   return Math.max(headReport.spreadPct?.get(name) ?? 0, baseReport?.spreadPct?.get(name) ?? 0);
 }
 
+const roundsOf = (report) => report.raw ?? [report];
+
+const count = (total, noun) => `${total} ${noun}${total === 1 ? '' : 's'}`;
+
+/** Report strings reach a public comment: print only plain names, never markup or paths. */
+function scenarioLabel(name) {
+  return typeof name === 'string' && /^\w[\w -]{0,79}$/.test(name)
+    ? name
+    : '(unsupported scenario name)';
+}
+
+function counterLabel(path) {
+  return /^[A-Za-z]\w{0,39}(?:\.\w{1,40}){0,3}$/.test(path)
+    ? `\`${path}\``
+    : '(unsupported counter name)';
+}
+
+/** Add whole lines up to a limit, and say how many did not fit. */
+function pushBounded(lines, rows, limit = MAX_SECTION_CHARS) {
+  let used = 0;
+  let kept = 0;
+  while (kept < rows.length && used + rows[kept].length + 1 <= limit) {
+    used += rows[kept].length + 1;
+    kept += 1;
+  }
+  lines.push(...rows.slice(0, kept), '');
+  if (kept < rows.length)
+    lines.push(`The workflow artifact has ${count(rows.length - kept, 'more row')}.`, '');
+}
+
 /** One collapsed glossary for both tables, so the headers stay compact. */
 function legendBlock() {
   return [
@@ -166,50 +239,194 @@ function legendBlock() {
     '<summary>How to read these tables</summary>',
     '',
     '- **Base**: the `main` commit this PR builds on. **Head**: this PR.',
-    '- **Median**: the typical sample. **p95**: 95 of 100 samples were faster than this.',
+    '- **Median** and **p95**: calculated for each round, then averaged over the rounds.',
+    '  With fewer than 20 samples in a round, its p95 is the slowest sample.',
+    '- Timings come from a shared runner. They are advisory: a Δ never fails the check.',
     '- Browser table: **frame** is the time from the keystroke until the edit is',
     '  visible on screen — the number a typing user feels. **Input p95** is how long',
     '  the keystroke handler blocked the page (typing buffers its work off the input',
-    '  task, so this stays near zero by design).',
+    '  task, so this stays near zero by design). `huge-open-to-ready` is the time to',
+    '  open a document, not a keystroke.',
     '- `521pp-*` rows run the pinned 521-page reproduction; the other rows run the',
-    '  small synthetic fixtures that exist for deterministic work-counter gates.',
+    '  synthetic fixtures. The browser fixture hash covers only the default document,',
+    '  not the `521pp-*`, `tracked-*`, and `huge-*` documents.',
     '- **Δ**: 🟢 faster, 🔴 slower, ⚪ inside the noise. Each side runs interleaved',
     '  rounds; a delta smaller than the run-to-run spread renders neutral.',
     '- **Work counters**: exact counts of layout work (paragraphs placed, pages',
     '  reused, full passes). They are deterministic: a change means different',
-    '  behavior, not just different speed.',
+    '  behavior, not just different speed. Browser counts of discarded and cancelled',
+    '  layouts depend on scheduling, so they appear in the round table only.',
     '',
     '</details>',
     '',
   ];
 }
 
-/** Flatten a work summary into dotted numeric leaves so any schema drift still diffs. */
-function numericLeaves(value, prefix = '') {
+/** Flatten `work` into dotted leaves. A leaf that is not an exact count maps to null. */
+function counterLeaves(value, prefix = '') {
   const leaves = new Map();
   if (value === null || typeof value !== 'object') return leaves;
   for (const [key, child] of Object.entries(value)) {
     const path = prefix ? `${prefix}.${key}` : key;
-    if (typeof child === 'number') leaves.set(path, child);
-    else if (child && typeof child === 'object') {
-      for (const [leafPath, leafValue] of numericLeaves(child, path))
-        leaves.set(leafPath, leafValue);
-    }
+    if (child !== null && typeof child === 'object') {
+      for (const [leafPath, leaf] of counterLeaves(child, path)) leaves.set(leafPath, leaf);
+    } else leaves.set(path, Number.isSafeInteger(child) && child >= 0 ? child : null);
   }
   return leaves;
 }
 
-function workCounterDeltas(baseScenario, headScenario) {
-  const baseLeaves = numericLeaves(baseScenario.work);
-  const headLeaves = numericLeaves(headScenario.work);
-  const rows = [];
-  for (const [path, headValue] of headLeaves) {
-    const baseValue = baseLeaves.get(path);
-    if (baseValue !== undefined && baseValue !== headValue) {
-      rows.push(`  - \`${path}\`: ${baseValue} → ${headValue}`);
-    }
+/** Every value in round order, with repeats folded: `13 ×3, 14, missing`. */
+function roundValues(values) {
+  const runs = [];
+  for (const value of values) {
+    const text = value === undefined ? 'missing' : value === null ? 'invalid' : String(value);
+    if (runs.at(-1)?.text === text) runs.at(-1).length += 1;
+    else runs.push({ text, length: 1 });
   }
-  return rows;
+  return runs.map(({ text, length }) => (length > 1 ? `${text} ×${length}` : text)).join(', ');
+}
+
+function scenarioNames(...reports) {
+  const rounds = reports.flatMap((report) => (report ? roundsOf(report) : []));
+  return new Set(rounds.flatMap(({ scenarios }) => scenarios.map(({ name }) => name)));
+}
+
+const scenarioRounds = (report, name) =>
+  roundsOf(report).map((round) => round.scenarios.find((scenario) => scenario.name === name));
+
+/** True when the rounds that name their edit all name the same one. */
+function sameEdit(scenarios) {
+  return [
+    (scenario) => scenario.target?.paragraphIndex,
+    (scenario) => scenario.mode,
+    (scenario) => scenario.textLength,
+  ].every((read) => new Set(scenarios.map(read).filter((value) => value !== undefined)).size < 2);
+}
+
+/**
+ * Compare the counters of every round, not only the first. A counter matches only
+ * when every round on both sides recorded the same count. Everything else is
+ * either a change, a gap to explain, or a measurement without a baseline yet.
+ */
+function compareWork(head, base, producer) {
+  const result = { changed: [], incomplete: [], fresh: [], matched: 0, scenarios: 0 };
+  for (const [side, report] of [
+    ['base', base],
+    ['head', head],
+  ]) {
+    if (report?.otherFixtureRounds)
+      result.incomplete.push(
+        `- ${count(report.otherFixtureRounds, `${side} round`)} excluded: different fixture`
+      );
+    if (report?.unreadRounds)
+      result.incomplete.push(
+        `- ${count(report.unreadRounds, `${side} round`)} excluded: unreadable report`
+      );
+  }
+  const hasCounters = (report) =>
+    roundsOf(report).some((round) =>
+      round.scenarios.some(
+        (scenario) => !producer.unmeasured.has(scenario.name) && counterLeaves(scenario.work).size
+      )
+    );
+  const sides = [
+    { side: 'base', report: base },
+    { side: 'head', report: head },
+  ].filter(({ report }) => report && hasCounters(report));
+  if (!base) result.reason = 'No comparable baseline.';
+  else if (sides.length === 0) result.reason = 'No round has work counters.';
+  else if (sides.length === 1)
+    result.reason = `No ${sides[0].side === 'head' ? 'base' : 'head'} round has work counters.`;
+
+  for (const name of scenarioNames(head, base)) {
+    if (producer.unmeasured.has(name)) continue;
+    const title = `**${scenarioLabel(name)}**`;
+    const seen = sides.map(({ side, report }) => {
+      const found = scenarioRounds(report, name).filter(Boolean);
+      const recorded = found.map(({ work }) => counterLeaves(work)).filter((leaf) => leaf.size);
+      return { side, total: roundsOf(report).length, found, recorded };
+    });
+    const paired = seen.length === 2 && seen.every(({ recorded }) => recorded.length > 0);
+    const isNew = seen.length === 2 && seen[0].found.length === 0;
+    if (isNew) result.fresh.push(`${title} (new scenario)`);
+
+    const deltas = [];
+    const gaps = [];
+    for (const { side, total, found, recorded } of seen) {
+      if (found.length < total && !(isNew && side === 'base'))
+        gaps.push(`  - present in ${found.length} of ${count(total, `${side} round`)}`);
+      if (recorded.length < found.length)
+        gaps.push(
+          `  - work counters in ${recorded.length} of ${count(found.length, `${side} round`)}`
+        );
+    }
+    if (!sameEdit(seen.flatMap(({ found }) => found)))
+      gaps.push('  - the rounds do not all measure the same edit');
+    const whole = gaps.length === 0;
+
+    let matched = 0;
+    const paths = new Set(
+      seen.flatMap(({ recorded }) => recorded.flatMap((leaves) => [...leaves.keys()]))
+    );
+    for (const path of paths) {
+      if (producer.variable.has(path)) continue;
+      const values = seen.map(({ recorded }) => recorded.map((leaves) => leaves.get(path)));
+      const counts = values.map((side) => new Set(side.filter(Number.isSafeInteger)));
+      const steady = values.map(
+        (side, index) => counts[index].size < 2 && side.every(Number.isSafeInteger)
+      );
+      const label = counterLabel(path);
+      const [before, after] = counts.map(([only]) => only);
+      const differs = paired && counts.every(({ size }) => size === 1) && before !== after;
+      if (differs) deltas.push(`  - ${label}: ${before} → ${after}`);
+      if (paired && steady[1] && values[0].every((value) => value === undefined))
+        result.fresh.push(`${title} ${label}`);
+      else if (!steady.every(Boolean))
+        gaps.push(
+          `  - ${label}: ${seen
+            .map(({ side }, index) => ({ side, text: roundValues(values[index]) }))
+            .flatMap(({ side, text }) => (text ? [`${side} ${text}`] : []))
+            .join('; ')}`
+        );
+      else if (paired && whole && !differs) matched += 1;
+    }
+    if (deltas.length) result.changed.push(`- ${title}`, ...deltas);
+    if (gaps.length) result.incomplete.push(`- ${title}`, ...gaps);
+    if (matched) result.scenarios += 1;
+    result.matched += matched;
+  }
+  return result;
+}
+
+/** Say "unchanged" only for counters that every round on both sides supports. */
+function renderCounters(head, base, producer) {
+  const { label } = producer;
+  const result = compareWork(head, base, producer);
+  const { changed, incomplete, fresh, matched } = result;
+  const lines = [];
+  if (changed.length) {
+    lines.push(`**${label} changed** (deterministic — investigate before merging):`, '');
+    pushBounded(lines, changed);
+  }
+  if (incomplete.length) {
+    lines.push(`**${label} incomplete** (no conclusion for these entries):`, '');
+    pushBounded(lines, incomplete);
+  }
+  if (matched) {
+    const evidence = `${count(matched, 'counter')} in ${count(result.scenarios, 'scenario')} equal across ${count(roundsOf(base).length, 'base round')} and ${count(roundsOf(head).length, 'head round')}.`;
+    const clean = !changed.length && !incomplete.length;
+    lines.push(`${label}: ${clean ? 'unchanged. ' : ''}${evidence}`, '');
+  } else if (result.reason) lines.push(`${label}: not compared. ${result.reason}`, '');
+  else if (!changed.length)
+    lines.push(`${label}: not compared. No counter has a complete pair.`, '');
+  if (fresh.length) {
+    lines.push('No baseline yet:', '');
+    pushBounded(
+      lines,
+      fresh.map((entry) => `- ${entry}`)
+    );
+  }
+  return lines;
 }
 
 function comparisonNote(head, base) {
@@ -220,19 +437,57 @@ function comparisonNote(head, base) {
   return null;
 }
 
-function detailsBlock(summary, report, budget) {
-  const json = JSON.stringify(report, null, 2);
-  const body = json.length > budget ? `${json.slice(0, budget)}\n… truncated …` : json;
-  return [
+const timingText = (summary) =>
+  Number.isFinite(summary?.medianMs)
+    ? `${summary.medianMs.toFixed(2)}/${Number.isFinite(summary.p95Ms) ? summary.p95Ms.toFixed(2) : 'n/a'}`
+    : undefined;
+
+/**
+ * Every round of both sides as numbers. The complete reports stay in the workflow
+ * artifact: they carry file paths and environment details that a comment must not.
+ */
+function roundsBlock(head, base, producer, budget) {
+  const sides = [...(base ? [['Base', base]] : []), ['Head', head]];
+  const rows = [];
+  for (const name of scenarioNames(head, base)) {
+    const seen = sides.map(([, report]) => scenarioRounds(report, name));
+    const addRow = (label, read) => {
+      const values = seen.map((rounds) => rounds.map(read));
+      if (values.flat().every((value) => value === undefined)) return;
+      rows.push(`| ${scenarioLabel(name)} | ${label} | ${values.map(roundValues).join(' | ')} |`);
+    };
+    const stages = producer.unmeasured.has(name) ? ['frame'] : producer.stages;
+    for (const stage of stages) addRow(stage, (scenario) => timingText(scenario?.[stage]));
+    if (producer.unmeasured.has(name)) continue;
+    const leaves = seen.map((rounds) => rounds.map((scenario) => counterLeaves(scenario?.work)));
+    for (const path of new Set(leaves.flat().flatMap((leaf) => [...leaf.keys()]))) {
+      const values = leaves.map((rounds) => roundValues(rounds.map((leaf) => leaf.get(path))));
+      rows.push(`| ${scenarioLabel(name)} | ${counterLabel(path)} | ${values.join(' | ')} |`);
+    }
+  }
+  const samples = sides.map(([side, report]) => {
+    const runs = roundsOf(report).map(({ config }) => config?.runs);
+    return `${side.toLowerCase()} ${roundValues(runs.map((run) => (Number.isSafeInteger(run) ? run : undefined)))}`;
+  });
+  const lines = [
     '<details>',
-    `<summary>${summary}</summary>`,
+    `<summary>${producer.title} rounds</summary>`,
     '',
-    '```json',
-    body,
-    '```',
+    'Timings are median/p95 in milliseconds for each round, in the order read. `×2` marks',
+    'two equal rounds in a row, and names in `code` are work counters. Full reports are in',
+    'the `edit-bench-report` workflow artifact.',
     '',
-    '</details>',
-  ].join('\n');
+    ...(base && base.fixtureSha256 !== head.fixtureSha256
+      ? ['The base rounds used a different fixture. Do not compare the two columns.', '']
+      : []),
+    `Configured samples per round: ${samples.join('; ')}.`,
+    '',
+    `| Scenario | Measurement | ${sides.map(([side]) => `${side} rounds`).join(' | ')} |`,
+    `| --- | --- | ${sides.map(() => '---').join(' | ')} |`,
+  ];
+  pushBounded(lines, rows, budget - lines.join('\n').length - 200);
+  lines.push('</details>', '');
+  return lines;
 }
 
 /**
@@ -253,31 +508,37 @@ function renderUxSection(headUx, baseUx) {
       '| Scenario | Base frame | Head frame | Δ | Frame p95 | Input p95 |',
       '| --- | --- | --- | --- | --- | --- |'
     );
+    const rows = [];
     const baseByName = new Map(baseUx.scenarios.map((scenario) => [scenario.name, scenario]));
     for (const scenario of headUx.scenarios) {
       const baseScenario = baseByName.get(scenario.name);
-      lines.push(
-        `| ${scenario.name} | ${formatMs(baseScenario ? frameOf(baseScenario).medianMs : undefined)} | ${formatMs(frameOf(scenario).medianMs)} | ${baseScenario ? formatDelta(frameOf(baseScenario).medianMs, frameOf(scenario).medianMs, spreadFloor(headUx, baseUx, scenario.name)) : 'n/a'} | ${formatMs(frameOf(scenario).p95Ms)} | ${formatMs(scenario.inputTask.p95Ms)} |`
+      rows.push(
+        `| ${scenarioLabel(scenario.name)} | ${formatMs(baseScenario ? frameOf(baseScenario).medianMs : undefined)} | ${formatMs(frameOf(scenario).medianMs)} | ${baseScenario ? formatDelta(frameOf(baseScenario).medianMs, frameOf(scenario).medianMs, spreadFloor(headUx, baseUx, scenario.name)) : 'n/a'} | ${formatMs(frameOf(scenario).p95Ms)} | ${formatMs(scenario.inputTask.p95Ms)} |`
       );
     }
     const headNames = new Set(headUx.scenarios.map((scenario) => scenario.name));
     for (const scenario of baseUx.scenarios) {
       if (headNames.has(scenario.name)) continue;
-      lines.push(
-        `| ${scenario.name} | ${formatMs(frameOf(scenario).medianMs)} | — | n/a | — | — |`
+      rows.push(
+        `| ${scenarioLabel(scenario.name)} | ${formatMs(frameOf(scenario).medianMs)} | — | n/a | — | — |`
       );
     }
-    lines.push('');
+    pushBounded(lines, rows);
   } else {
-    if (baseUx) lines.push('> Browser baseline not comparable (fixture differs).', '');
+    lines.push(
+      `> Browser baseline ${baseUx ? 'not comparable (fixture differs)' : 'unavailable'} — head-only numbers.`,
+      ''
+    );
     lines.push('| Scenario | Frame median | Frame p95 | Input p95 |', '| --- | --- | --- | --- |');
-    for (const scenario of headUx.scenarios) {
-      lines.push(
-        `| ${scenario.name} | ${formatMs(frameOf(scenario).medianMs)} | ${formatMs(frameOf(scenario).p95Ms)} | ${formatMs(scenario.inputTask.p95Ms)} |`
-      );
-    }
-    lines.push('');
+    pushBounded(
+      lines,
+      headUx.scenarios.map(
+        (scenario) =>
+          `| ${scenarioLabel(scenario.name)} | ${formatMs(frameOf(scenario).medianMs)} | ${formatMs(frameOf(scenario).p95Ms)} | ${formatMs(scenario.inputTask.p95Ms)} |`
+      )
+    );
   }
+  lines.push(...renderCounters(headUx, comparable ? baseUx : undefined, BROWSER));
   return lines;
 }
 
@@ -295,64 +556,46 @@ export function renderComment(head, base, ux = {}) {
       '| --- | --- | --- | --- | --- |'
     );
     const baseByName = new Map(base.scenarios.map((scenario) => [scenario.name, scenario]));
-    const counterRows = [];
+    const rows = [];
     for (const scenario of head.scenarios) {
       const baseScenario = baseByName.get(scenario.name);
       if (!baseScenario) {
-        lines.push(
-          `| ${scenario.name} | — | ${formatMs(scenario.total.medianMs)} | n/a | ${formatMs(scenario.total.p95Ms)} |`
+        rows.push(
+          `| ${scenarioLabel(scenario.name)} | — | ${formatMs(scenario.total.medianMs)} | n/a | ${formatMs(scenario.total.p95Ms)} |`
         );
         continue;
       }
-      lines.push(
-        `| ${scenario.name} | ${formatMs(baseScenario.total.medianMs)} | ${formatMs(scenario.total.medianMs)} | ${formatDelta(baseScenario.total.medianMs, scenario.total.medianMs, spreadFloor(head, base, scenario.name))} | ${formatMs(scenario.total.p95Ms)} |`
+      rows.push(
+        `| ${scenarioLabel(scenario.name)} | ${formatMs(baseScenario.total.medianMs)} | ${formatMs(scenario.total.medianMs)} | ${formatDelta(baseScenario.total.medianMs, scenario.total.medianMs, spreadFloor(head, base, scenario.name))} | ${formatMs(scenario.total.p95Ms)} |`
       );
-      const deltas = workCounterDeltas(baseScenario, scenario);
-      if (deltas.length > 0) counterRows.push(`- **${scenario.name}**`, ...deltas);
     }
     const headNames = new Set(head.scenarios.map((scenario) => scenario.name));
     for (const scenario of base.scenarios) {
       if (headNames.has(scenario.name)) continue;
-      lines.push(`| ${scenario.name} | ${formatMs(scenario.total.medianMs)} | — | n/a | — |`);
-    }
-    lines.push('');
-    lines.push(...legendBlock());
-    if (counterRows.length > 0) {
-      lines.push(
-        '**Work counters changed** (deterministic — investigate before merging):',
-        '',
-        ...counterRows,
-        ''
+      rows.push(
+        `| ${scenarioLabel(scenario.name)} | ${formatMs(scenario.total.medianMs)} | — | n/a | — |`
       );
-    } else {
-      lines.push('Work counters: unchanged.', '');
     }
+    pushBounded(lines, rows);
+    lines.push(...legendBlock());
   } else {
     lines.push(`> ${note}`, '');
     lines.push('| Scenario | Median | p95 | Min | Max |', '| --- | --- | --- | --- | --- |');
-    for (const scenario of head.scenarios) {
-      lines.push(
-        `| ${scenario.name} | ${formatMs(scenario.total.medianMs)} | ${formatMs(scenario.total.p95Ms)} | ${formatMs(scenario.total.minMs)} | ${formatMs(scenario.total.maxMs)} |`
-      );
-    }
-    lines.push('');
+    pushBounded(
+      lines,
+      head.scenarios.map(
+        ({ name, total }) =>
+          `| ${scenarioLabel(name)} | ${formatMs(total.medianMs)} | ${formatMs(total.p95Ms)} | ${formatMs(total.minMs)} | ${formatMs(total.maxMs)} |`
+      )
+    );
   }
+  lines.push(...renderCounters(head, comparable ? base : undefined, ENGINE));
 
-  // The per-block truncation budget shares MAX_COMMENT_CHARS across however many
-  // blocks render, so the assembled body stays under GitHub's 65,536-char cap
-  // whatever the reports grow to. Only the first run per side is embedded; every
-  // raw run lives in the workflow artifact.
-  const firstRun = (report) => report.raw?.[0] ?? report;
-  const blocks = [
-    ['Head report (full JSON)', firstRun(head)],
-    ...(base ? [['Base report (full JSON)', firstRun(base)]] : []),
-    ...(ux.headUx ? [['Browser report (full JSON)', firstRun(ux.headUx)]] : []),
-    ...(ux.headUx && ux.baseUx ? [['Browser baseline (full JSON)', firstRun(ux.baseUx)]] : []),
-  ];
-  const budget = Math.floor(
-    Math.max(0, MAX_COMMENT_CHARS - lines.join('\n').length) / blocks.length
-  );
-  lines.push(blocks.map(([summary, report]) => detailsBlock(summary, report, budget)).join('\n\n'));
+  // The round tables share whatever the sections above leave, and drop whole rows
+  // rather than cut one, so the body stays under the cap whatever the reports grow to.
+  const room = () => MAX_COMMENT_CHARS - lines.join('\n').length;
+  lines.push(...roundsBlock(head, base, ENGINE, ux.headUx ? room() / 2 : room()));
+  if (ux.headUx) lines.push(...roundsBlock(ux.headUx, ux.baseUx, BROWSER, room()));
   return `${lines.join('\n')}\n`;
 }
 
@@ -370,21 +613,24 @@ function readAll(paths, reader, label) {
   return reports;
 }
 
+/** Undefined when no run is readable; otherwise counts the runs that were not. */
+function aggregateSide(paths, reader, label, primaryOf) {
+  const reports = readAll(paths, reader, label);
+  if (reports.length === 0) return undefined;
+  return { ...aggregateReports(reports, primaryOf), unreadRounds: paths.length - reports.length };
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const engine = (scenario) => scenario.total;
   // Spread (and therefore delta coloring) keys on the FRAME median — the headline
   // metric — not the input task, whose medians sit at the clock floor.
   const input = (scenario) => scenario.frame ?? scenario.inputTask;
-  const headRuns = readAll(args.head, readReport, 'head report');
-  if (headRuns.length === 0) throw new Error('no readable --head report');
-  const head = aggregateReports(headRuns, engine);
-  const baseRuns = readAll(args.base, readReport, 'base report');
-  const base = baseRuns.length > 0 ? aggregateReports(baseRuns, engine) : undefined;
-  const headUxRuns = readAll(args.headUx, readUxReport, 'browser report');
-  const headUx = headUxRuns.length > 0 ? aggregateReports(headUxRuns, input) : undefined;
-  const baseUxRuns = readAll(args.baseUx, readUxReport, 'browser baseline');
-  const baseUx = baseUxRuns.length > 0 ? aggregateReports(baseUxRuns, input) : undefined;
+  const head = aggregateSide(args.head, readReport, 'head report', engine);
+  if (!head) throw new Error('no readable --head report');
+  const base = aggregateSide(args.base, readReport, 'base report', engine);
+  const headUx = aggregateSide(args.headUx, readUxReport, 'browser report', input);
+  const baseUx = aggregateSide(args.baseUx, readUxReport, 'browser baseline', input);
   const headWork = args.headWork ? readWork(args.headWork) : undefined;
   const baseWork = args.baseWork
     ? readAll([args.baseWork], readWork, 'action baseline')[0]

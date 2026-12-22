@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { aggregateReports, COMMENT_MARKER, renderComment } from './edit-bench-comment.mjs';
 
@@ -202,16 +205,408 @@ describe('browser typing-latency section', () => {
     expect(body).toContain('| editing-character | 48.00 ms | — | n/a | — | — |');
   });
 
-  test('four oversized reports stay under the GitHub comment cap', () => {
-    const oversize = (target: Record<string, unknown>) => ({
+  test('oversized reports stay under the GitHub comment cap with whole rows', () => {
+    // Every counter differs in every round, so each list reaches its own limit.
+    const oversize = (target: { scenarios: unknown[] }, seed: number) => ({
       ...target,
-      padding: 'x'.repeat(40_000),
+      scenarios: Array.from({ length: 300 }, (_, index) => ({
+        ...(target.scenarios[0] as object),
+        name: `scenario-${index}`,
+        work: Object.fromEntries(
+          Array.from({ length: 20 }, (_, item) => [`counter${item}`, seed * 1000 + item])
+        ),
+      })),
     });
-    const body = renderComment(oversize(report({})), oversize(report({})), {
-      headUx: oversize(uxReport({})),
-      baseUx: oversize(uxReport({})),
-    });
+    const engine = (seed: number) =>
+      oversize(report({}) as unknown as { scenarios: unknown[] }, seed);
+    const browser = (seed: number) => oversize(uxReport({}), seed);
+    const total = (scenario: { total: { medianMs: number } }) => scenario.total;
+    const frame = (scenario: { frame: { medianMs: number } }) => scenario.frame;
+    const body = renderComment(
+      aggregateReports([engine(1), engine(2)], total),
+      aggregateReports([engine(3), engine(3)], total),
+      {
+        headUx: aggregateReports([browser(1), browser(2)], frame),
+        baseUx: aggregateReports([browser(3), browser(3)], frame),
+      }
+    );
     expect(body.length).toBeLessThan(65_536);
-    expect(body).toContain('… truncated …');
+    expect(body).toMatch(/The workflow artifact has \d+ more rows\./);
+    expect(body.match(/<details>/g)).toHaveLength(3);
+    expect(body.match(/<\/details>/g)).toHaveLength(3);
+    for (const line of body.split('\n').filter((text) => text.startsWith('|')))
+      expect(line.endsWith('|')).toBe(true);
+  });
+});
+
+type Work = Record<string, unknown>;
+type Scenario = Work & { name: string; work?: Work };
+type Round = { scenarios: Scenario[] } & Record<string, unknown>;
+type Side = 'head' | 'base' | 'headUx' | 'baseUx';
+type Rounds = Record<Side, Round[]>;
+
+const ENGINE_NAMES = ['steady-middle-text', 'forced-early-reflow', 'enter-split-middle'];
+const BROWSER_NAMES = ['521pp-editing-character', 'editing-character', 'tracked-suggesting-wrap'];
+
+function engineRound(round: number): Round {
+  const [template] = report({ medianMs: 10 + round / 10 }).scenarios as Scenario[];
+  return {
+    ...report({}),
+    fixture: '/home/runner/work/private/fixture.docx',
+    config: { runs: 3, warmup: 2, measurer: 'fixed(6px,14px)' },
+    scenarios: ENGINE_NAMES.map((name, index) => ({
+      ...structuredClone(template!),
+      name,
+      target: { paragraphIndex: 100 + index, paragraphId: `p-${index}` },
+    })),
+  };
+}
+
+function browserRound(round: number): Round {
+  const stage = timing(20 + round / 10);
+  const scenario = (name: string): Scenario => ({
+    name,
+    mode: name.includes('suggesting') ? 'suggest' : 'edit',
+    textLength: name.endsWith('wrap') ? 100 : 1,
+    inputTask: timing(0.1),
+    frame: stage,
+    // The browser does not record every input event.
+    eventDuration: round % 2 ? null : stage,
+    eventDelay: null,
+    layout: timing(3 + round / 10),
+    paint: timing(2),
+    selection: timing(1),
+    work: {
+      placed: 11,
+      total: 6540,
+      reusedPages: 516,
+      fullPasses: 1,
+      // Scheduling decides these two, so correct rounds disagree.
+      staleDiscards: round,
+      cancelledRuns: round * 2,
+    },
+  });
+  return {
+    ...uxReport({}),
+    config: { runs: 5, warmup: 2 },
+    // The open row carries placeholder counters.
+    scenarios: [
+      ...BROWSER_NAMES.map(scenario),
+      { ...scenario('huge-open-to-ready'), work: { placed: round, total: 4250 } },
+    ],
+  };
+}
+
+/** The workflow order: H B B H H B B H for the engine, H B B H for the browser. */
+function interleaved(engineRounds = 4, browserRounds = 2): Rounds {
+  const sides = (total: number, make: (round: number) => Round) => {
+    const head: Round[] = [];
+    const base: Round[] = [];
+    for (let round = 0; round < total * 2; round += 1)
+      (round % 4 === 0 || round % 4 === 3 ? head : base).push(make(round));
+    return { head, base };
+  };
+  const engine = sides(engineRounds, engineRound);
+  const browser = sides(browserRounds, browserRound);
+  return { ...engine, headUx: browser.head, baseUx: browser.base };
+}
+
+function renderRounds(rounds: Rounds): string {
+  const total = (scenario: { total: { medianMs: number } }) => scenario.total;
+  const frame = (scenario: { frame: { medianMs: number } }) => scenario.frame;
+  const side = (runs: Round[], primary: unknown) =>
+    runs.length > 0 ? aggregateReports(runs, primary as never) : undefined;
+  return renderComment(side(rounds.head, total), side(rounds.base, total), {
+    headUx: side(rounds.headUx, frame),
+    baseUx: side(rounds.baseUx, frame),
+  });
+}
+
+const ENGINE_GREEN = '\nWork counters: unchanged.';
+const BROWSER_GREEN = '\nBrowser work counters: unchanged.';
+
+/** The visible sections, without the collapsed tables that list every value. */
+function summaryOf(body: string): string {
+  return body.replace(/<details>[\s\S]*?<\/details>/g, '');
+}
+
+describe('work counters across rounds', () => {
+  for (const [engineRounds, browserRounds] of [
+    [1, 1],
+    [2, 2],
+    [4, 2],
+    [12, 2],
+  ] as const) {
+    test(`${engineRounds} engine and ${browserRounds} browser rounds per side agree`, () => {
+      const body = renderRounds(interleaved(engineRounds, browserRounds));
+      const plural = (total: number, side: string) =>
+        `${total} ${side} round${total === 1 ? '' : 's'}`;
+      expect(body).toContain(
+        `${ENGINE_GREEN} 30 counters in 3 scenarios equal across ${plural(engineRounds, 'base')} and ${plural(engineRounds, 'head')}.`
+      );
+      // Variable counters and the placeholder row neither block nor inflate the result.
+      expect(body).toContain(`${BROWSER_GREEN} 12 counters in 3 scenarios equal across`);
+      expect(body).not.toContain('incomplete');
+      expect(body).not.toContain('No baseline yet');
+    });
+  }
+
+  test('an unequal number of readable rounds is stated, not hidden', () => {
+    const rounds = interleaved();
+    rounds.base.pop();
+    expect(renderRounds(rounds)).toContain('equal across 3 base rounds and 4 head rounds.');
+  });
+
+  // Each mutation breaks one round of one side, wherever that round is.
+  const mutations: Record<string, (round: Round) => void> = {
+    'a different count': (round) => void (round.scenarios[1]!.work!.placed = 999),
+    'a missing counter': (round) => void delete round.scenarios[1]!.work!.placed,
+    'a null counter': (round) => void (round.scenarios[1]!.work!.placed = null),
+    'a text counter': (round) => void (round.scenarios[1]!.work!.placed = '13'),
+    'a fractional counter': (round) => void (round.scenarios[1]!.work!.placed = 13.5),
+    'no work': (round) => void delete round.scenarios[1]!.work,
+    'empty work': (round) => void (round.scenarios[1]!.work = {}),
+    'a missing scenario': (round) => void round.scenarios.splice(1, 1),
+    'another fixture': (round) => void (round.fixtureSha256 = 'other'),
+  };
+  for (const side of ['head', 'base', 'headUx', 'baseUx'] as const) {
+    for (const [title, mutate] of Object.entries(mutations)) {
+      test(`${title} in any one ${side} round blocks "unchanged"`, () => {
+        const total = interleaved()[side].length;
+        for (let index = 0; index < total; index += 1) {
+          const rounds = interleaved();
+          mutate(rounds[side][index]!);
+          const body = renderRounds(rounds);
+          const browser = side.endsWith('Ux');
+          expect(body).not.toContain(browser ? BROWSER_GREEN : ENGINE_GREEN);
+          // The other benchmark keeps its own result.
+          expect(body).toContain(browser ? ENGINE_GREEN : BROWSER_GREEN);
+        }
+      });
+    }
+  }
+
+  test('a later round that differs shows every value in order', () => {
+    const rounds = interleaved();
+    rounds.head[2]!.scenarios[0]!.work!.placed = 99;
+    delete rounds.head[3]!.scenarios[0]!.work!.placed;
+    const body = renderRounds(rounds);
+    expect(body).toContain('**Work counters incomplete**');
+    expect(body).toContain(
+      '- **steady-middle-text**\n  - `placed`: base 13 ×4; head 13 ×2, 99, missing'
+    );
+    expect(body).toContain('Work counters: 29 counters in 3 scenarios equal across');
+  });
+
+  test('a stable change is a delta, with no gap beside it', () => {
+    const rounds = interleaved();
+    for (const round of rounds.head) round.scenarios[0]!.work!.placed = 14;
+    for (const round of rounds.headUx) round.scenarios[0]!.work!.reusedPages = 500;
+    const body = renderRounds(rounds);
+    expect(body).toContain('**Work counters changed**');
+    expect(body).toContain('- **steady-middle-text**\n  - `placed`: 13 → 14');
+    expect(body).toContain('**Browser work counters changed**');
+    expect(body).toContain('- **521pp-editing-character**\n  - `reusedPages`: 516 → 500');
+    expect(body).not.toContain('incomplete');
+    expect(body).not.toContain(ENGINE_GREEN);
+    expect(body).not.toContain(BROWSER_GREEN);
+    expect(body).toContain('\nWork counters: 29 counters in 3 scenarios equal across');
+  });
+
+  test('a change stays visible when one round misses the counter', () => {
+    const rounds = interleaved();
+    for (const round of rounds.head) round.scenarios[0]!.work!.placed = 14;
+    delete rounds.head[1]!.scenarios[0]!.work!.placed;
+    const body = renderRounds(rounds);
+    expect(body).toContain('  - `placed`: 13 → 14');
+    expect(body).toContain('  - `placed`: base 13 ×4; head 14, missing, 14 ×2');
+  });
+
+  test('a counter that the head no longer records is a gap', () => {
+    const rounds = interleaved();
+    for (const round of rounds.head) delete round.scenarios[0]!.work!.cache;
+    const body = renderRounds(rounds);
+    expect(body).toContain('  - `cache.misses`: base 3213 ×4; head missing ×4');
+  });
+
+  test('a new counter and a new scenario have no baseline, and are not gaps', () => {
+    const rounds = interleaved();
+    for (const round of rounds.head) {
+      round.scenarios[0]!.work!.probes = 3;
+      round.scenarios.push({ ...structuredClone(round.scenarios[0]!), name: 'fresh-scenario' });
+    }
+    const body = renderRounds(rounds);
+    expect(body).toContain(`${ENGINE_GREEN} 30 counters in 3 scenarios`);
+    expect(body).toContain(
+      'No baseline yet:\n\n- **steady-middle-text** `probes`\n- **fresh-scenario** (new scenario)\n'
+    );
+    expect(body).not.toContain('incomplete');
+  });
+
+  test('a new scenario must still agree with itself', () => {
+    const rounds = interleaved();
+    for (const [index, round] of rounds.head.entries()) {
+      const fresh = structuredClone(round.scenarios[0]!);
+      fresh.work!.placed = index;
+      round.scenarios.push({ ...fresh, name: 'fresh-scenario' });
+    }
+    const body = renderRounds(rounds);
+    expect(body).toContain('- **fresh-scenario**\n  - `placed`: head 0, 1, 2, 3');
+    expect(body).not.toContain(ENGINE_GREEN);
+  });
+
+  test('a scenario that only a later round recorded keeps its row', () => {
+    const rounds = interleaved();
+    rounds.head[0]!.scenarios.shift();
+    const body = renderRounds(rounds);
+    expect(body).toContain('- **steady-middle-text**\n  - present in 3 of 4 head rounds');
+    expect(body).toMatch(/\| steady-middle-text \| 10\.\d\d ms \| 10\.\d\d ms \|/);
+  });
+
+  test('no shared scenario or counter is "not compared"', () => {
+    const renamed = interleaved();
+    for (const round of renamed.head)
+      for (const scenario of round.scenarios) scenario.name = `new-${scenario.name}`;
+    const body = renderRounds(renamed);
+    expect(body).toContain('Work counters: not compared. No counter has a complete pair.');
+    expect(body).toContain('- **steady-middle-text**\n  - present in 0 of 4 head rounds');
+
+    for (const [sides, reason] of [
+      [['head', 'base'], 'No round has work counters.'],
+      [['head'], 'No head round has work counters.'],
+      [['base'], 'No base round has work counters.'],
+    ] as const) {
+      const rounds = interleaved();
+      for (const side of sides)
+        for (const round of rounds[side])
+          for (const scenario of round.scenarios) delete scenario.work;
+      const text = renderRounds(rounds);
+      expect(text).toContain(`\nWork counters: not compared. ${reason}`);
+      expect(text).not.toContain(ENGINE_GREEN);
+    }
+  });
+
+  test('a different fixture is not compared, but the head must agree with itself', () => {
+    const rounds = interleaved();
+    for (const round of [...rounds.head, ...rounds.headUx]) round.fixtureSha256 = 'new';
+    rounds.head[3]!.scenarios[0]!.work!.placed = 14;
+    const body = renderRounds(rounds);
+    expect(body).toContain('\nWork counters: not compared. No comparable baseline.');
+    expect(body).toContain('\nBrowser work counters: not compared. No comparable baseline.');
+    expect(body).toContain('  - `placed`: head 13 ×3, 14');
+    expect(body).toContain('Do not compare the two columns.');
+  });
+
+  test('one round with another fixture is counted as excluded', () => {
+    const rounds = interleaved();
+    rounds.head[1]!.fixtureSha256 = 'other';
+    const body = renderRounds(rounds);
+    expect(body).toContain('- 1 head round excluded: different fixture');
+    expect(body).toContain('equal across 4 base rounds and 3 head rounds.');
+  });
+
+  test('counters from a different edit do not support "unchanged"', () => {
+    const rounds = interleaved();
+    for (const round of rounds.head) round.scenarios[0]!.target = { paragraphIndex: 7 };
+    for (const round of rounds.headUx) round.scenarios[0]!.textLength = 2;
+    const body = renderRounds(rounds);
+    expect(body).toContain('  - the rounds do not all measure the same edit');
+    expect(body).not.toContain(ENGINE_GREEN);
+    expect(body).not.toContain(BROWSER_GREEN);
+    // An older baseline without the field is not a different edit.
+    const older = interleaved();
+    for (const round of older.base) for (const scenario of round.scenarios) delete scenario.target;
+    expect(renderRounds(older)).toContain(ENGINE_GREEN);
+  });
+
+  test('the round tables show every round and browser stage, and only numbers', () => {
+    const body = renderRounds(interleaved());
+    // Engine rounds 0, 3, 4, 7 are the head; 1, 2, 5, 6 are the base.
+    expect(body).toContain(
+      '| steady-middle-text | total | 10.10/12.12, 10.20/12.24, 10.50/12.60, 10.60/12.72 | 10.00/12.00, 10.30/12.36, 10.40/12.48, 10.70/12.84 |'
+    );
+    for (const stage of ['inputTask', 'frame', 'layout', 'paint', 'selection', 'eventDuration'])
+      expect(body).toContain(`| 521pp-editing-character | ${stage} |`);
+    expect(body).toContain('| eventDuration | missing, 20.20/24.24 | 20.00/24.00, missing |');
+    expect(body).not.toContain('| eventDelay |');
+    expect(body).toContain('| 521pp-editing-character | `staleDiscards` | 1, 2 | 0, 3 |');
+    expect(body).toContain('| huge-open-to-ready | frame |');
+    for (const placeholder of ['layout', '`placed`'])
+      expect(body).not.toContain(`| huge-open-to-ready | ${placeholder} |`);
+    expect(body).toContain('Configured samples per round: base 3 ×4; head 3 ×4.');
+    expect(body).not.toContain('/home/');
+    expect(body).not.toContain('```');
+    expect(summaryOf(body)).not.toContain('staleDiscards');
+  });
+
+  test('report text cannot add markup, paths, or table cells', () => {
+    const rounds = interleaved();
+    const hostile = ['</details>|<img src=x>\n```', '/home/me/secret', 'www.example.com'];
+    for (const side of ['head', 'base', 'headUx', 'baseUx'] as const)
+      for (const [index, round] of rounds[side].entries()) {
+        for (const [item, name] of hostile.entries()) {
+          round.scenarios[item]!.name = name;
+          round.scenarios[item]!.work![name] = index;
+        }
+        round.environment = { runtime: hostile[0] };
+      }
+    const body = renderRounds(rounds);
+    for (const text of ['<img', '/home/', '```']) expect(body).not.toContain(text);
+    // Inside a code span, a dotted counter name cannot become a link.
+    expect(body).not.toMatch(/[^`]www\./);
+    expect(body).toContain('(unsupported scenario name)');
+    expect(body).toContain('(unsupported counter name)');
+    expect(body.match(/<\/details>/g)).toHaveLength(3);
+  });
+});
+
+describe('command line', () => {
+  function run(files: Record<string, string>, flags: [string, string][]) {
+    const dir = mkdtempSync(join(tmpdir(), 'bench-comment-'));
+    try {
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+      const out = join(dir, 'comment.md');
+      const result = Bun.spawnSync({
+        cmd: [
+          process.execPath,
+          join(import.meta.dir, 'edit-bench-comment.mjs'),
+          ...flags.flatMap(([flag, name]) => [flag, join(dir, name)]),
+          '--out',
+          out,
+        ],
+        stderr: 'pipe',
+      });
+      expect(result.exitCode, result.stderr.toString()).toBe(0);
+      return readFileSync(out, 'utf8');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test('an unreadable round is reported as excluded', () => {
+    const { head, base } = interleaved(2);
+    const repeated = structuredClone(head[1]!);
+    repeated.scenarios.push(structuredClone(repeated.scenarios[0]!));
+    const files = {
+      'head-1.json': JSON.stringify(head[0]),
+      'head-2.json': JSON.stringify(repeated),
+      'base-1.json': JSON.stringify(base[0]),
+      'base-2.json': JSON.stringify(base[1]).slice(0, 200),
+    };
+    const flags: [string, string][] = [
+      ['--head', 'head-1.json'],
+      ['--head', 'head-2.json'],
+      ['--base', 'base-1.json'],
+      ['--base', 'base-2.json'],
+    ];
+    const body = run(files, flags);
+    expect(body.startsWith(COMMENT_MARKER)).toBe(true);
+    expect(body).toContain('- 1 base round excluded: unreadable report');
+    expect(body).toContain('- 1 head round excluded: unreadable report');
+    expect(body).not.toContain(ENGINE_GREEN);
+
+    files['head-2.json'] = JSON.stringify(head[1]);
+    files['base-2.json'] = JSON.stringify(base[1]);
+    expect(run(files, flags)).toContain(ENGINE_GREEN);
   });
 });
