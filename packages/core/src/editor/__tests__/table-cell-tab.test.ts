@@ -11,6 +11,7 @@ import { zipSync, strToU8 } from 'fflate';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { createKeyDownHandler } from '../surface-input.ts';
 import { paragraphOrderOf } from '../layout-paragraph-indexes.ts';
+import { placedCellsOf } from '../../layout/semantic-cell-selection.ts';
 import { mount as mountFixture, selectCellRectangle } from './paginated-surface-fixtures.ts';
 
 const mounted: PaginatedSurface[] = [];
@@ -332,6 +333,51 @@ describe('tab characters and other stories', () => {
     );
     expect(headerXml.match(/<w:tr[ >]/g)).toHaveLength(2);
   });
+});
+
+describe('the cells that a repeated Tab reads', () => {
+  for (const tables of [2, 32]) {
+    test(`are in its own table only, with ${tables} tables`, () => {
+      const surface = mount(TABLE.repeat(tables));
+      // The first Tab in a layout indexes every table. The next keys reuse that index.
+      caretAt(surface, 1, 2);
+      tab(surface);
+      const layout = surface.layout();
+      const blocks = layout.pages.flatMap((page) => page.fragments);
+      const [own, ...others] = new Set(
+        blocks.flatMap((block) => (block.kind === 'table' ? [block.tableId] : []))
+      );
+      expect(others).toHaveLength(tables - 1);
+      const reads = { own: 0, others: 0 };
+      for (const id of [own!, ...others]) {
+        const placed = placedCellsOf(layout, id) as unknown[];
+        expect(placed).toHaveLength(4);
+        placed.forEach((value, at) =>
+          Object.defineProperty(placed, at, {
+            get: () => {
+              reads[id === own ? 'own' : 'others'] += 1;
+              return value;
+            },
+          })
+        );
+      }
+      tab(surface);
+      expect(selectionOf(surface)).toBe('A2@0..A2@2');
+      tab(surface, { shift: true });
+      expect(selectionOf(surface)).toBe('B1@0..B1@2');
+      expect(reads.own).toBeGreaterThan(0);
+      expect(reads.others).toBe(0);
+
+      // Tab over several selected cells reads the first of them the same way.
+      selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+      expect(surface.state().cellSelection?.cellIds).toHaveLength(4);
+      reads.others = 0;
+      tab(surface);
+      expect(selectionOf(surface)).toBe('A1@0..A1@2');
+      expect(surface.layout()).toBe(layout);
+      expect(reads.others).toBe(0);
+    });
+  }
 });
 
 describe('the work Tab does after typing in a cell', () => {
