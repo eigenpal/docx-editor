@@ -145,6 +145,9 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 3. Call `observeCaller(kind)` from the adapter test spy. Use `observeCaller(kind, source)` for a specific core source path. List the source path and query or subscription in `callers`.
 4. For each changed input handler, update [action-handlers.json](./action-handlers.json) and its case in [action-cases.json](./action-cases.json). For unchanged routes, add the reported file key and reason to `reviews`.
 5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name.
+6. List each size and variant separately in `checks`, such as `picture-40` and `picture-1024`.
+
+`bun run check:reads` can miss a deleted check or a size that is absent from a table. Run `bun run bench:actions --coverage` to find these. It prints `Missing result check` with the case, the route, and each lost check, such as `picture-1024`. The command runs `bun run check:reads` first. If a read check fails, the command stops with that error. Fix the check, and then run the command again.
 
 The [keyboard checks](./action-keyboard-input.test.ts) send Left, Shift+Right, text input, and both Ctrl+Shift direction shortcuts to the painted pages. They check the selection, text, paragraph direction, Undo, and Redo. Viewing must preserve the document. Each handler needs a separate capture, including the key listener and the callback that it calls.
 

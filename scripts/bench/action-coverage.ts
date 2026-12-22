@@ -105,7 +105,12 @@ export function compare(
       if (!available.has(route)) errors.push('Stale scenario: ' + id + ' ' + route);
       const run = results.get(runner);
       if (witnessed(run, checks, route)) verified.add(route);
-      else if (run || !old.has(route)) errors.push('Missing result check: ' + id + ' ' + route);
+      else if (run || !old.has(route)) {
+        const lost = checks.filter((check) => !run?.get(check)?.has(route));
+        errors.push(
+          'Missing result check: ' + id + ' ' + route + '. No evidence from ' + lost.join(', ')
+        );
+      }
     }
   }
   for (const [route, reason] of Object.entries(current.exclusions)) {

@@ -1,6 +1,7 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
+import * as saving from '../../packages/core/src/editor/docx-editor-save.ts';
 import { refreshHostFor } from '../../packages/core/src/editor/document-refresh-host.ts';
 import {
   ooxmlPackageReadCount,
@@ -11,7 +12,7 @@ import {
   canonicalSerializeNodeVisits,
   serializeOoxmlPart,
 } from '../../packages/core/src/store/package/ooxml-serialize.ts';
-import { checked } from './action-evidence.ts';
+import { checked, editorFrames } from './action-evidence.ts';
 import { handlerWitness } from './action-handler-witness.ts';
 import {
   LOAD,
@@ -292,6 +293,7 @@ async function opened(editor: ReturnType<typeof mount>['editor']) {
 
 test('deferred load read limits with a large main document part', async () => {
   const first = mount(fixture(lines(2, 'First')));
+  const witness = handlerWitness('deferred open');
   try {
     const { editor } = first;
     const old = editor.surface!.session.paragraphIds()[0]!;
@@ -301,6 +303,8 @@ test('deferred load read limits with a large main document part', async () => {
     });
     expect(editor.exec({ type: 'insertText', text: 'Q' })).toMatchObject({ changed: true });
     const events = observe(editor);
+    witness.capture(events, 'change');
+    witness.capture(refreshHostFor(editor), 'invalidate');
     const bytes = largeFixture();
     expect(unzipSync(bytes)['word/document.xml']!.byteLength).toBeGreaterThan(256 * 1024);
     // The load drops the old document and reads nothing before the painted frame.
@@ -309,9 +313,12 @@ test('deferred load read limits with a large main document part', async () => {
     expect(editor.snapshot().isOpening, 'the load defers the open').toBe(true);
     expect(editor.surface).toBeNull();
     withinLimits('deferred load before the frame', since(start), {});
+    witness.expect('load', [LOAD]);
     // The open reads the package in steps, and the mount takes that session.
     await opened(editor);
     loadLimits('deferred load', since(start));
+    // The scheduler mounts the document after the load handler returns.
+    witness.expect('mount', []);
     expect(first.text()).toBe(largeTexts.join('\n'));
     expect(first.painted()).toContain(largeTexts[0]);
     expect(first.painted()).not.toContain('First');
@@ -321,21 +328,30 @@ test('deferred load read limits with a large main document part', async () => {
     expect(editor.exec({ type: 'undo' })).not.toMatchObject({ changed: true });
     expect(first.text()).toBe(largeTexts.join('\n'));
     withinLimits('undo after a deferred load', since(start), {});
+    checked('lifecycle-load-deferred', [LOAD], witness.proof(LOAD));
+    witness.done();
   } finally {
+    witness.restore();
     first.close();
   }
 });
 
 test('save read limits during a deferred open', async () => {
   const first = mount(fixture(lines(2, 'First')));
+  const witness = handlerWitness('deferred open');
   try {
     const { editor } = first;
+    const events = observe(editor);
+    witness.capture(events, 'change');
     const start = counters();
     editor.load(largeFixture());
     expect(editor.snapshot().isOpening, 'the load defers the open').toBe(true);
+    witness.expect('load', []);
     // The save mounts the scheduled document at once and saves it.
     const parts = savedParts(await editor.save());
     const work = since(start);
+    witness.expect('save', [SAVE]);
+    expect(events.changes).toEqual([{ revision: expect.any(Number), source: 'load' }]);
     expect(editor.snapshot().isOpening).toBe(false);
     expect(work.reads, 'deferred load and save reads').toBe(1);
     // The one read belongs to the open, so the save limits get no reads.
@@ -344,18 +360,32 @@ test('save read limits during a deferred open', async () => {
     expect(paragraphs).toBe(16);
     expect(texts.join('')).toBe(largeTexts.join(''));
     expect(first.text()).toBe(largeTexts.join('\n'));
+    checked('lifecycle-save-deferred', [SAVE], witness.proof(SAVE));
+    witness.done();
   } finally {
+    witness.restore();
     first.close();
   }
 });
 
 test('save read limits when no document is open', async () => {
   const { editor, close } = mount(undefined);
+  const saveDocument = saving.saveEditorDocument;
+  let frames: readonly string[] = [];
+  const saves = spyOn(saving, 'saveEditorDocument').mockImplementation((...args) => {
+    frames = editorFrames();
+    return saveDocument(...args);
+  });
   try {
     const start = counters();
     await expect(editor.save()).rejects.toMatchObject({ code: 'notFound' });
     withinLimits('save without a document', since(start), {});
+    // save() returns this call in tail position. Only the coverage run, which
+    // turns tail calls off, can match the frames to the handler.
+    expect(saves).toHaveBeenCalledTimes(1);
+    checked('lifecycle-save-empty', [SAVE], frames);
   } finally {
+    saves.mockRestore();
     close();
   }
 });

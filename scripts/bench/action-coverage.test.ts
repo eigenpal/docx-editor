@@ -98,7 +98,15 @@ test('report old gaps, fail new gaps, stale cases, lost checks and unjustified e
   ).toEqual([]);
   const skipped = compare([route], [route], manifest, manifest, new Map([['reads', new Map()]]));
   expect(skipped.verified).toEqual([]);
-  expect(skipped.errors).toContain('Missing result check: panel ' + route);
+  expect(skipped.errors).toContain(
+    'Missing result check: panel ' + route + '. No evidence from panel'
+  );
+  // Name each lost size, and only the lost sizes.
+  const sizes = { ...manifest, cases: { panel: { ...scenario, checks: ['rows-8', 'rows-64'] } } };
+  const one = new Map([['reads', new Map([['rows-8', new Set([route])]])]]);
+  expect(compare([route], [route], sizes, sizes, one).errors).toEqual([
+    'Missing result check: panel ' + route + '. No evidence from rows-64',
+  ]);
   expect(compare([route], [route], manifest, manifest, new Map()).gaps).toContain(route);
 });
 
