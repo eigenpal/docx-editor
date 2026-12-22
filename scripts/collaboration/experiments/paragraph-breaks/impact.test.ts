@@ -224,6 +224,14 @@ test('a paragraph writer change checks both the first delivery and undo after an
   expect(result.rule!.commands).toContain(
     'bun test ./scripts/collaboration/experiments/paragraph-breaks/inside-undo.test.ts'
   );
+  expect(result.rule!.commands).toContain(
+    'bun test ./scripts/collaboration/experiments/paragraph-breaks/equal-text.test.ts'
+  );
+  expect(result.rule!.coverage.find((row) => row.id === 'PB-04')).toMatchObject({
+    status: 'partial',
+    test: 'scripts/collaboration/experiments/paragraph-breaks/equal-text.test.ts',
+    task: '4.3',
+  });
   expect(result.rule!.baseline).toEndWith('compare.ts --baseline');
 });
 

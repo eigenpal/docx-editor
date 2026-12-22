@@ -142,6 +142,7 @@ const bodyJoin = {
     pilot + 'ownership.test.ts',
     pilot + 'editor.test.ts',
     pilot + 'inside-undo.test.ts',
+    pilot + 'equal-text.test.ts',
     pilot + 'impact.test.ts',
   ],
 };
