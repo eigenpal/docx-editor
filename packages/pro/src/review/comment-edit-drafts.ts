@@ -19,7 +19,8 @@ export const commentEditDrafts = draftStoreFor<CommentEditDraft>();
 export const replyDrafts = draftStoreFor<string>();
 
 // A deleted comment id can be allocated again. Its author and creation
-// date distinguish the new thread from the one the user was answering.
+// date distinguish the new thread from the one the user was answering, and the
+// new comment from the one whose closed edit still waits for focus.
 export function replyDraftKey(entry: ReviewItemPlacement): string {
   return JSON.stringify([entry.key, entry.author, entry.date]);
 }
@@ -66,15 +67,21 @@ function draftStoreFor<T>() {
     let store = stores.get(editor);
     if (store) return store;
     const drafts = new Map<string, T>();
-    const focusRequests = new Set<string>();
+    // The edit that closed last. A reader can close two edits before either one gets focus back.
+    let focusRequest: string | null = null;
     const allListeners = new Set<() => void>();
     let snapshot: Drafts<T> = [];
     const listeners = new Map<string, Set<() => void>>();
     store = {
       requestFocus: (key: string) => {
-        focusRequests.add(key);
+        focusRequest = key;
       },
-      takeFocus: (key: string) => focusRequests.delete(key),
+      focusRequested: (key: string) => focusRequest === key,
+      takeFocus(key: string) {
+        if (focusRequest !== key) return false;
+        focusRequest = null;
+        return true;
+      },
       all: () => snapshot,
       subscribeAll(notify: () => void) {
         allListeners.add(notify);
@@ -104,7 +111,7 @@ function draftStoreFor<T>() {
     editor.on('change', (change) => {
       if (change.source !== 'load') return;
       drafts.clear();
-      focusRequests.clear();
+      focusRequest = null;
       snapshot = [];
       for (const notify of allListeners) notify();
       for (const group of listeners.values()) for (const notify of group) notify();
@@ -115,6 +122,7 @@ function draftStoreFor<T>() {
 }
 type DraftStore<T> = {
   requestFocus(key: string): void;
+  focusRequested(key: string): boolean;
   takeFocus(key: string): boolean;
   all(): Drafts<T>;
   subscribeAll(notify: () => void): () => void;
