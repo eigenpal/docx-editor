@@ -25,19 +25,28 @@ interface MinimumKey {
   readonly paragraphToken: string;
 }
 
-/**
- * The last minimum per measurer and paragraph node, so an edit re-measures only the paragraphs
- * it changed. Keyed by the measurer first and holding only tokens in its values: neither a
- * disposed export measurer nor an earlier pass's field and drawing contexts live on through
- * the document's nodes.
- */
-const paragraphMinimums = new WeakMap<
+type MinimumsByMeasurer = WeakMap<
   ReturnType<typeof storyMeasurement>,
   WeakMap<
     OoxmlElement,
     { readonly key: MinimumKey; readonly widths: ParagraphWidths; scope?: object; plain?: boolean }
   >
->();
+>;
+
+/**
+ * The last minimum per measurer and paragraph node, so an edit re-measures only the paragraphs
+ * it changed. The measurer and the paragraph are weak keys. An entry keeps its style cascade,
+ * tokens, widths, and scope until it is replaced, but no field or drawing context and no
+ * disposed export measurer.
+ *
+ * A view that hides w:ins or w:del (CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.18 and
+ * §17.13.5.14) also measures the all-markup reading of the same table in the same pass
+ * (`AutofitView.markupStructure`). Each reading has its own entry. With one shared entry they
+ * replaced each other, and an edit that rebuilt the cells measured the unchanged ones again.
+ */
+const markupMinimums: MinimumsByMeasurer = new WeakMap();
+/** The same for the reading that hides revisions. An editor shows one such view at a time. */
+const hiddenRevisionMinimums: MinimumsByMeasurer = new WeakMap();
 
 /** {@link ContentWidths} with the minimum a column that has to widen keeps. */
 export interface ParagraphWidths extends ContentWidths {
@@ -87,8 +96,9 @@ export function cachedParagraphWidths(
   const { context, view } = inputs;
   const measurement = storyMeasurement(context.measurer);
   const scope = autofitReuseScope(context);
-  let byParagraph = paragraphMinimums.get(measurement);
-  if (!byParagraph) paragraphMinimums.set(measurement, (byParagraph = new WeakMap()));
+  const minimums = view.displayMode === 'all-markup' ? markupMinimums : hiddenRevisionMinimums;
+  let byParagraph = minimums.get(measurement);
+  if (!byParagraph) minimums.set(measurement, (byParagraph = new WeakMap()));
   const cached = byParagraph.get(paragraph);
   if (
     scope &&
@@ -96,7 +106,10 @@ export function cachedParagraphWidths(
     cached.key.styleCascade === view.styleCascade &&
     cached.key.displayMode === view.displayMode &&
     cached.key.authorFilter === (view.authorFilter?.cacheKey ?? '') &&
-    cached.key.cellStyle === cellStyleKey(inputs.tableCellStyle)
+    cached.key.cellStyle === cellStyleKey(inputs.tableCellStyle) &&
+    // A scope can outlive a change to the list of an unchanged paragraph
+    // (w:numPr, CT_NumPr, §17.3.1.19). The context keeps each token it builds.
+    cached.key.paragraphToken === context.paragraphToken?.(paragraph)
   )
     return cached.widths;
   const key = minimumKey(paragraph, inputs);
