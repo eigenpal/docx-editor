@@ -323,6 +323,30 @@ export class Work {
     );
   }
 }
+/** The paint stages of one page that can report, in the order the diagnostics list them. */
+const STAGES = ['chrome', 'warnings', 'decorations', 'text', 'text borders'] as const;
+/**
+ * Keeps diagnostics in stage order, then page order. Pages paint one at a time, but the public
+ * list names the problems of one stage on every page before those of the next stage.
+ */
+export class DiagnosticStages {
+  private readonly start: number;
+  private readonly stageOf: number[] = [];
+  constructor(private readonly work: Work) {
+    this.start = work.diagnostics.length;
+  }
+  /** Assign the diagnostics since the last call to `stage`. */
+  end(stage: (typeof STAGES)[number]): void {
+    const rank = STAGES.indexOf(stage);
+    while (this.start + this.stageOf.length < this.work.diagnostics.length) this.stageOf.push(rank);
+  }
+  sort(): void {
+    const reported = this.work.diagnostics.splice(this.start);
+    for (const rank of STAGES.keys())
+      for (const [index, diagnostic] of reported.entries())
+        if (this.stageOf[index] === rank) this.work.diagnostics.push(diagnostic);
+  }
+}
 /** Content exceeds a processing budget. @public */
 export class PdfWorkLimitError extends Error {
   readonly code = 'workLimitExceeded';
@@ -362,5 +386,30 @@ export class Commands extends Array<string> {
   override unshift(...values: string[]): number {
     for (const value of values) this.work.reserveContent(value.length + 1);
     return super.unshift(...values);
+  }
+  /**
+   * Join neighboring commands into one string. An empty command, from a span without ink, stays
+   * its own entry: page layers keep it as an empty line, and a drawing group leaves it out. The
+   * joined text, the entries a consumer can filter, and the reserved content stay the same.
+   */
+  compact(): void {
+    let kept = 0;
+    let run: string[] = [];
+    const join = (): void => {
+      if (run.length > 0) this[kept++] = run.join('\n');
+      run = [];
+    };
+    // Each write lands at or before the entry just read.
+    for (let index = 0; index < this.length; index += 1) {
+      const command = this[index]!;
+      if (command !== '') {
+        run.push(command);
+        continue;
+      }
+      join();
+      this[kept++] = command;
+    }
+    join();
+    this.length = kept;
   }
 }
