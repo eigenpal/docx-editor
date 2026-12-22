@@ -4,7 +4,10 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { PDFDocument, PDFName, PDFString, type PDFImage, type PDFPage } from 'pdf-lib';
-import type { FontBackedExportCapabilities } from '@docx-editor.dev/core/export';
+import {
+  ExportResourceError,
+  type FontBackedExportCapabilities,
+} from '@docx-editor.dev/core/export';
 import {
   groupPictureLayerDrawing,
   groupPictureInkReach,
@@ -80,16 +83,69 @@ function unpaintableBulletReason(picture: ListMarkerPictureRecord, box: LayoutBo
   return null;
 }
 
+/**
+ * The picture reads of one export. A session answers null for a picture that it does not have.
+ * After its end it answers null for every picture, but its text and font reads throw `aborted` or
+ * `disposed`. Paint leaves a null picture out: a drawing (a:blip, CT_Blip, ECMA-376 Part 1
+ * §20.1.8.13) or a picture bullet (w:lvlPicBulletId, CT_DecimalNumber, §17.9.9). So a null that
+ * can come from the end of the session must end the export instead.
+ *
+ * Every call goes to the session itself. A host session can be a class with private state.
+ */
+class PictureReads {
+  constructor(private readonly session: FontBackedExportCapabilities) {}
+
+  validatedImageBytes(
+    source: Parameters<FontBackedExportCapabilities['validatedImageBytes']>[0]
+  ): Uint8Array | null {
+    const bytes = this.session.validatedImageBytes(source);
+    // Any other resource answers null in an open session too.
+    if (!bytes && source.resource.kind === 'ready') this.refuseEndedSession();
+    return bytes;
+  }
+
+  metafileBytes(source: SemanticDrawingVisit['drawing']) {
+    // Undefined when the session does not have this optional read.
+    const metafile = this.session.metafileBytes?.(source);
+    const { resource } = source;
+    if (
+      metafile === null &&
+      resource.kind === 'unrenderable' &&
+      (resource.mime === 'image/x-emf' || resource.mime === 'image/x-wmf')
+    )
+      this.refuseEndedSession();
+    return metafile;
+  }
+
+  /** Ends the export with the session's own error when the session ended. */
+  private refuseEndedSession(): void {
+    try {
+      const family = this.session.fontResolution.defaultFamily;
+      this.session.admittedFontFace({ family, weight: 400, style: 'normal' });
+    } catch (error) {
+      // An open host session can refuse this face, which the document did not ask for. Only the
+      // end of the session explains the null. Any other picture is reported as usual.
+      if (
+        error instanceof ExportResourceError &&
+        (error.code === 'aborted' || error.code === 'disposed')
+      )
+        throw error;
+    }
+  }
+}
+
 export class ImageWriter {
   private readonly images = new Map<string, PDFImage>();
   /** Image keys whose PNG data is not sound. Each picture is checked once per export. */
   private readonly refused = new Set<string>();
   private readonly metafiles: MetafileForms;
+  private readonly session: PictureReads;
   constructor(
     readonly doc: PDFDocument,
-    readonly session: FontBackedExportCapabilities,
+    session: FontBackedExportCapabilities,
     readonly work: Work
   ) {
+    this.session = new PictureReads(session);
     this.metafiles = new MetafileForms(doc, session, work);
   }
   /**

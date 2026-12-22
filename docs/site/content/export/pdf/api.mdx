@@ -152,6 +152,7 @@ A strict font refusal throws `ExportResourceError` with `code: 'layoutFailed'`. 
 
 - You own the session. Export failures, projection cancellation, and projection deadlines never dispose it.
 - The open `signal` controls shared resource work and session lifetime. An `exportPdfFrom` signal stops only that export.
+- If the session ends while an export still needs it, the export throws `ExportResourceError`. The `code` is `aborted` after the open `signal`, or `disposed` after `dispose()`. An export that no longer needs the session completes.
 - An explicit `displayMode` uses the cached `layoutFor(mode)` projection.
 - Sessions without admitted fonts and glyph capabilities are rejected.
 
