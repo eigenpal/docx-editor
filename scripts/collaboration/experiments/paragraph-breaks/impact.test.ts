@@ -263,7 +263,14 @@ test('every fixed editor case names its placement requirement in the change repo
     const owner = owners.find((row) => row.id === fixture.requirement);
     expect(owner?.cases).toContain(fixture.name);
   }
-  expect(owners.find((row) => row.id === 'PB-28')?.cases).toHaveLength(38);
+  const adjacent = owners.find((row) => row.id === 'PB-28');
+  expect(adjacent?.cases).toHaveLength(38);
+  expect(adjacent?.test).toBe(
+    'scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts'
+  );
+  expect(result.rule!.commands).toContain(
+    'bun test ./scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts'
+  );
   const deletion = owners.find((row) => row.id === 'PB-29');
   expect(deletion?.cases).toContain('observed deletion');
   expect(deletion).toMatchObject({ status: 'partial', task: '4.11' });

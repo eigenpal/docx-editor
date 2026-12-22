@@ -136,6 +136,7 @@ const bodyJoin = {
     pro + '__tests__/document-cell-rectangle-typing.test.ts',
     pro + '__tests__/document-split-collaboration.test.ts',
     pilot + 'baseline.test.ts',
+    pilot + 'type-after-undo.test.ts',
     pilot + 'check.test.mjs',
     pilot + 'review-records.test.ts',
     pilot + 'readings.test.ts',
