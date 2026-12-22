@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { actionAttribution, duplicates } from './action-attribution.ts';
+import { pageAdvisories, pageOwner, pageRow } from './action-report.ts';
 
 test('read limits distinguish duplicate builds from shared hits and independent modes', () => {
   const action = actionAttribution();
@@ -87,4 +88,56 @@ test('read limits separate required rebuilds and reject invalid or incomplete sa
   );
   cancelled.cancel();
   expect(() => cancelled.finish()).toThrow('closed');
+});
+
+test('read limits show every page action above its target, whichever actions improve', () => {
+  const actions = [
+    'programmatic caret',
+    'one selection listener',
+    'two selection listeners',
+    'Shift ArrowLeft',
+    'Shift ArrowRight',
+    'ArrowDown',
+    'ArrowUp',
+    'paragraph text',
+  ];
+  // Each subset leaves some actions above target. The others stop exactly at it.
+  for (let subset = 0; subset < 2 ** actions.length; subset++) {
+    const expected = new Map<string, string[]>();
+    const rows = actions.map((action, i) => {
+      const above = (subset & (1 << i)) !== 0;
+      const limit = i % 3;
+      const peak = above ? limit + 1 + i : limit;
+      if (above) {
+        const counter = pageOwner(action) + '.otherPageVisits';
+        expected.set(counter, [...(expected.get(counter) ?? []), `${action} ${peak}/${limit}`]);
+      }
+      return { ...pageRow(action, 1024, peak, [])!, limit };
+    });
+    const shown = pageAdvisories(rows, 128).map((line) => {
+      const [counter, , work] = line.split(' · ');
+      return [
+        counter!.replace('[advisory] ', ''),
+        work!.replace('actual/target: ', '').split(', '),
+      ] as const;
+    });
+    expect(shown).toEqual([...expected]);
+  }
+});
+
+test('read limits list each page caller once and give the owner and a rerun command', () => {
+  const site = (line: number) => 'packages/core/src/layout/selection-rects.ts:' + line;
+  const rows = [
+    pageRow('Shift ArrowLeft', 1024, 127, [site(1)])!,
+    pageRow('Shift End', 1024, 254, [site(1), site(2)])!,
+    pageRow('total pages', 1024, 3, ['no source location'])!,
+  ];
+  const rerun = "bun run check:reads -t 'keyboard read limits with 128 pages'";
+  expect(pageAdvisories(rows, 128)).toEqual([
+    '[advisory] layout.range.otherPageVisits · 128 pages · ' +
+      'actual/target: Shift ArrowLeft 127/0, Shift End 254/0 · ' +
+      `from ${site(1)}, ${site(2)} · owner ${rows[0]!.owner} · ${rerun}`,
+    '[advisory] editor.count.otherPageVisits · 128 pages · actual/target: total pages 3/0 · ' +
+      `owner ${rows[2]!.owner} · ${rerun}`,
+  ]);
 });

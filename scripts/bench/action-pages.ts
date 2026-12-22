@@ -1,4 +1,4 @@
-import { expect } from 'bun:test';
+import { expect, spyOn } from 'bun:test';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
@@ -6,7 +6,7 @@ import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts'
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
 import { checked } from './action-evidence.ts';
-import { pageOwner, pageRow } from './action-report.ts';
+import { pageAdvisories, pageOwner, pageRow } from './action-report.ts';
 import { reads } from './read-registry.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:pageBreakBefore (CT_OnOff,
@@ -118,6 +118,21 @@ export function verifyPageReads(pageCount: number) {
   }
 }
 
+// Send the advisories to the console and return the text of each one. Only the
+// 128-page run of check:reads shows them. Other runs mute the same calls, so
+// every run can check which actions reach the console.
+function publishAdvisories(rows: Parameters<typeof pageAdvisories>[0], pageCount: number) {
+  const output = spyOn(console, 'warn');
+  if (pageCount !== 128 || process.env.npm_lifecycle_event !== 'check:reads')
+    output.mockImplementation(() => {});
+  try {
+    for (const advisory of pageAdvisories(rows, pageCount)) console.warn(advisory);
+    return output.mock.calls.map(([advisory]) => String(advisory));
+  } finally {
+    output.mockRestore();
+  }
+}
+
 function checkSelection(
   editor: ReturnType<typeof createDocxEditor>,
   container: HTMLElement,
@@ -141,6 +156,7 @@ function checkSelection(
   const pages = layout.pages;
   const watch = monitor(pages, order, model);
   const rows: NonNullable<ReturnType<typeof pageRow>>[] = [];
+  const earlierVisits: string[] = [];
   function action<T>(label: string, budget: Budget, fn: () => T) {
     const { result, other, sources } = watch.measure(label, budget, fn);
     // A replacement array would silently bypass its counter.
@@ -150,6 +166,9 @@ function checkSelection(
     expect(storyParagraphOrder(surface.session, { kind: 'body' })).toBe(model);
     const row = pageRow(label, size, other, sources);
     if (row) rows.push(row);
+    // Record the measurement here, before any code selects or formats rows.
+    // Page geometry must return a box for every page. Every other target is zero.
+    if (other && label !== 'page geometry') earlierVisits.push(`${label} ${other}/0`);
     return result;
   }
 
@@ -302,17 +321,11 @@ function checkSelection(
     const directory = process.env.ACTION_EVIDENCE_DIR;
     if (directory && process.env.ACTION_WORK === '1')
       appendFileSync(join(directory, 'work'), JSON.stringify(rows) + '\n');
-    if (pageCount === 128 && process.env.npm_lifecycle_event === 'check:reads') {
-      for (const row of rows.filter(
-        (r) =>
-          r.peak > r.limit &&
-          ['two selection listeners', 'ArrowDown', 'Shift ArrowLeft'].includes(r.action)
-      ))
-        console.warn(
-          `[advisory] ${row.action} · ${pageCount} pages · ${row.read}.${row.counter} = ${row.peak} ` +
-            `(target ${row.limit}) · ${row.callers.join(', ')} · ${row.owner} · bun run check:reads`
-        );
-    }
+    const shown = publishAdvisories(rows, pageCount).flatMap(
+      (advisory) => advisory.match(/actual\/target: (.*?) · /)?.[1]?.split(', ') ?? []
+    );
+    // A missing action here means that a filter hides its page visits.
+    expect(shown.sort()).toEqual(earlierVisits.sort());
     checked('pages-' + pageCount, [...routes]);
   } finally {
     watch.close();
