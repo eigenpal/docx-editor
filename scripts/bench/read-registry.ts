@@ -45,6 +45,23 @@ export const reads = {
     work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
     test: 'store/__tests__/bookmark-pair-removal.test.ts',
   },
+  'store.noteDefinitions': {
+    question: 'Which footnote or endnote does a reference in a copied or pasted fragment name?',
+    owner: 'store/store/clipboard-fragment-closure.ts#noteDefinitionLookup',
+    inputs: 'The notes parts of one immutable package, and the canonical note ID',
+    lifetime: 'One copy or paste. The first definition of a duplicate ID counts.',
+    work: 'At most one read of each definition ID. A lookup stops at its match. An ID with no definition reads the rest of the part.',
+    test: 'editor/__tests__/clipboard-copy-notes.test.ts',
+  },
+  'editor.copiedNoteDefinitions': {
+    question: 'Which footnotes or endnotes can the copied HTML show?',
+    owner: 'editor/clipboard-html-write-notes.ts#noteDefinitionsOf',
+    inputs: 'One notes part of the copied fragment',
+    lifetime:
+      'One HTML build. Unlike store.noteDefinitions, it takes only IDs from 1 to 2147483647 and skips separators.',
+    work: 'One scan of each notes part, including definitions with no reference',
+    test: 'editor/__tests__/clipboard-copy-notes.test.ts',
+  },
   'store.paragraphs': {
     question: 'Which paragraph nodes belong to this story root?',
     owner: 'store/package/story-blocks.ts#storyParagraphs',

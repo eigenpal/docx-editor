@@ -34,17 +34,21 @@ function isSeparatorNote(child: OoxmlElement): boolean {
   return type === 'separator' || type === 'continuationSeparator';
 }
 
-/** The note ids a notes part actually defines. */
-export function noteIdsOf(root: OoxmlElement | null, kind: DesktopNoteKind): ReadonlySet<number> {
-  const ids = new Set<number>();
-  if (root === null) return ids;
+/** The notes a notes part actually defines, by number: `w:id="07"` defines note 7, and the
+ *  first definition of a number counts. */
+export function noteDefinitionsOf(
+  root: OoxmlElement | null,
+  kind: DesktopNoteKind
+): ReadonlyMap<number, OoxmlElement> {
+  const definitions = new Map<number, OoxmlElement>();
+  if (root === null) return definitions;
   for (const child of root.children) {
     if (!isElement(child) || child.namespaceUri !== WML_NAMESPACE_URI) continue;
     if (child.localName !== kind || isSeparatorNote(child)) continue;
     const id = wmlNoteIdOf(attributeValueOf(child, 'id', WML_NAMESPACE_URI));
-    if (id !== null) ids.add(id);
+    if (id !== null && !definitions.has(id)) definitions.set(id, child);
   }
-  return ids;
+  return definitions;
 }
 
 type AdvanceFieldState = (node: OoxmlElement, fields: FieldState) => void;
@@ -144,31 +148,16 @@ function collectNoteReferences(
   }
 }
 
-function noteElementOf(
-  root: OoxmlElement | null,
-  kind: DesktopNoteKind,
-  id: number
-): OoxmlElement | null {
-  if (root === null) return null;
-  for (const child of root.children) {
-    if (!isElement(child) || child.namespaceUri !== WML_NAMESPACE_URI) continue;
-    if (child.localName !== kind || isSeparatorNote(child)) continue;
-    // Numeric compare, like every other id read here: 'w:id="07"' defines note 7.
-    if (wmlNoteIdOf(attributeValueOf(child, 'id', WML_NAMESPACE_URI)) === id) return child;
-  }
-  return null;
-}
-
 /**
  * The notes to ship: everything the body referenced (an ordinal exists) plus the
  * CLOSURE over cross-note references, so a note cited only from another note's
- * body still ships its definition instead of leaving a dead anchor.
+ * body still ships its definition instead of leaving a dead anchor. Yields before
+ * each note.
  */
-export function shippedNoteIds(
+export function* shippedNoteIds(
   ctx: RenderContext,
-  roots: Record<DesktopNoteKind, OoxmlElement | null>,
   advance: AdvanceFieldState
-): Record<DesktopNoteKind, Set<number>> {
+): Generator<void, Record<DesktopNoteKind, Set<number>>> {
   const shipped: Record<DesktopNoteKind, Set<number>> = {
     footnote: new Set(ctx.noteOrdinals.footnote.keys()),
     endnote: new Set(ctx.noteOrdinals.endnote.keys()),
@@ -178,9 +167,10 @@ export function shippedNoteIds(
     for (const id of shipped[kind]) queue.push({ kind, id });
   }
   while (queue.length > 0) {
+    yield;
     const current = queue.pop()!;
-    const element = noteElementOf(roots[current.kind], current.kind, current.id);
-    if (element === null) continue;
+    const element = ctx.availableNotes[current.kind].get(current.id);
+    if (element === undefined) continue;
     // The same balance probe renderNoteList's block render runs: an unbalanced
     // note body disarms the field machinery, so its citations DO render there.
     const probe: FieldState = { stack: [], inert: false };
@@ -198,13 +188,14 @@ export function shippedNoteIds(
   return shipped;
 }
 
-export function renderNoteList(
+/** The definition list of one kind. Yields inside each note, as the body render does. */
+export function* renderNoteList(
   ctx: RenderContext,
   kind: DesktopNoteKind,
   root: OoxmlElement | null,
   shipped: ReadonlySet<number>,
-  renderBlocks: (ctx: RenderContext, children: readonly OoxmlNode[]) => string
-): string {
+  renderBlocks: (ctx: RenderContext, children: readonly OoxmlNode[]) => Generator<void, string>
+): Generator<void, string> {
   if (root === null) return '';
   let ownerPart = `/word/${kind}s.xml`;
   for (const [name, part] of ctx.pkg.parts) {
@@ -222,7 +213,7 @@ export function renderNoteList(
     // the cross-note closure) — a note referenced solely inside a tracked deletion
     // must not ship a body the read lane would materialize as visible text.
     if (!shipped.has(idValue)) continue;
-    const inner = renderBlocks(
+    const inner = yield* renderBlocks(
       { ...ctx, noteBody: { kind, id: idValue }, docRels: noteRels },
       child.children
     );
