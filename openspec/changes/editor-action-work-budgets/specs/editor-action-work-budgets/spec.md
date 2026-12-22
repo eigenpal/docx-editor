@@ -42,6 +42,34 @@
 - **THEN** the check counts the combined work against one action limit
 - **AND** the report distinguishes list requests from copied paragraph IDs
 
+#### Scenario: A caret in text has no floating drawing
+
+- **WHEN** the caret moves through ordinary body text with zero, one, or two selection listeners
+- **THEN** the first search for a selected floating drawing visits only the pages that draw the paragraph
+- **AND** a repeated search on the same layout visits no page
+
+#### Scenario: A caret needs the published drawings
+
+- **WHEN** the paragraph anchors a drawing, joins another paragraph, or sits in a table, header, footer, or note
+- **THEN** the first search visits page 1 through the page of the first matching drawing, and visits each page once
+- **AND** it visits no other page, except as the next scenario states
+- **AND** a search without a match visits every page once
+- **AND** later searches on the same layout visit only the pages that no earlier search indexed
+- **AND** a later search for another paragraph can visit that paragraph's own pages one more time
+- **AND** an edit that publishes another layout discards these results
+- **AND** the facts that placement stores for this search hold no document node, so a layout that outlives its document does not keep the document's content
+- **AND** no search visits more pages than a search from page 1 that stops at the first match, except as the next scenario states
+
+#### Scenario: A paragraph starts after the page of its drawing
+
+- **GIVEN** a layout publishes a drawing for a paragraph on a page before the first page that draws that paragraph
+- **WHEN** a search for that drawing is the first search on the layout that needs the published drawings
+- **THEN** it visits page 1 through the page of the drawing, and one more page: the first page that draws the paragraph
+- **AND** repeated searches on the same layout visit no page
+- **AND** the extra visit occurs at most once per layout, and never after another search indexed a page
+- **AND** the extra visit can occur again on a later layout
+- **AND** this limit applies to every cause, including each revision view that joins paragraphs across pages: the proposed view for a tracked paragraph deletion or move source, and the original view for a tracked paragraph insertion or move destination
+
 #### Scenario: The probe misses the measured reader
 
 - **WHEN** a positive control cannot observe a known read

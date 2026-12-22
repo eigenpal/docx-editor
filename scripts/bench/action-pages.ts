@@ -204,8 +204,8 @@ function checkSelection(
         editor.getPageGeometry();
       })
     ).toThrow(/page\[0\] = 2 .*packages\/core\/src.*zoomFacadeMembers.*bun run check:reads/);
-    expect(action('programmatic caret', onePass, read)).toEqual(range(0, 1));
-    expect(action('repeated caret read', onePass, read)).toEqual(range(0, 1));
+    expect(action('programmatic caret', { local: 1 }, read)).toEqual(range(0, 1));
+    expect(action('repeated caret read', {}, read)).toEqual(range(0, 1));
     expect(action('total pages', {}, () => editor.getTotalPages())).toBe(pageCount);
     expect(action('current page', { local: 1 }, () => editor.getCurrentPage('caret'))).toBe(
       pageCount
@@ -304,11 +304,11 @@ function checkSelection(
       return { seen, stop };
     };
     const first = subscribe();
-    const subscribed = { local: 17, perOtherPage: 6 };
-    action('one selection listener', subscribed, () => caret(2));
+    // The first move indexes paragraph formatting once. Later moves reuse that index.
+    action('one selection listener', { local: 17, perOtherPage: 1 }, () => caret(2));
     expect(first.seen).toEqual([range(0, 2)]);
     const second = subscribe();
-    action('two selection listeners', subscribed, () => caret(3));
+    action('two selection listeners', { local: 17 }, () => caret(3));
     expect(first.seen).toEqual([range(0, 2), range(0, 3)]);
     expect(second.seen).toEqual([range(0, 3)]);
     first.stop();

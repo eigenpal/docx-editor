@@ -46,14 +46,29 @@ export function paragraphFragmentsOnPage(page: PageRecord): ParagraphFragmentRec
 // §17.3.1.22) to the line, its spans and its inline drawings. A merged
 // paragraph can remap them. Keep this fact only for the exact fragment
 // that placement published, never for a copy with different lines.
-const ordinary = new WeakSet<ParagraphFragmentRecord>();
+// The value is whether placement found no floating drawing anchor. Store the
+// answer, never the paragraph node: a caller can keep a layout after its
+// document is released, and a node here would keep the document's content.
+const ordinary = new WeakMap<ParagraphFragmentRecord, boolean>();
 
 /**
  * @internal Only body line placement can prove that every line, span, and inline
- * drawing names the enclosing paragraph. Never carry the proof to a copy.
+ * drawing names the enclosing paragraph. Never carry the proof to a copy. `anchorsNothing` is
+ * true only when the paragraph gave this layout no wp:anchor (CT_Anchor, §20.4.2.3) to publish.
  */
-export function rememberSingleOwner(fragment: ParagraphFragmentRecord): void {
-  ordinary.add(fragment);
+export function rememberSingleOwner(
+  fragment: ParagraphFragmentRecord,
+  anchorsNothing = false
+): void {
+  ordinary.set(fragment, anchorsNothing);
+}
+
+/**
+ * True only for an original body fragment, not joined with other paragraphs, whose paragraph
+ * published no floating drawing. False means unknown.
+ */
+export function placedWithoutAnchors(fragment: ParagraphFragmentRecord): boolean {
+  return ordinary.get(fragment) === true;
 }
 
 /** True only for an original body fragment with proven paragraph ownership. */
