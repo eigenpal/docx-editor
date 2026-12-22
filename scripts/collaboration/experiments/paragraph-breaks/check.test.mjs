@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
-import { groupDifferences, runReport } from './check.mjs';
+import { groupDifferences, printReport, runReport } from './check.mjs';
 import { editorTrials, readEvidence } from './baseline.ts';
 
 const cli = resolve(import.meta.dir, 'check.mjs');
@@ -127,11 +127,98 @@ test('an exact replay checks only that schedule through the last reopened DOCX',
   const report = run(0, '--replay', id);
   expect(report.counts).toEqual({ matched: 1 });
   expect(report.observations.map((row) => row.id)).toEqual([id]);
+  expect(report.observations[0]).not.toHaveProperty('trace');
   expect(report.observations[0].verified.at(-1)).toMatchObject({
     checkpoint: 'redone',
     reader: 'fresh',
     view: 'DOCX',
   });
+}, 60_000);
+
+test('trace shows each reader at delivery and both sides of an undo without accepting a known failure', () => {
+  const id = 'populated/populated/received, A=2, B=1';
+  const record = readEvidence().find((r) => r.id === id);
+  const report = run(record.failure ? 1 : 0, '--replay', id, '--trace');
+  expect(report.mode).toBe('strict');
+  const [row] = report.observations;
+  expect(row.trace.map(({ expected, actual, ...where }) => where)).toEqual(row.verified);
+  expect(row.trace).toHaveLength(22);
+  expect(row.trace[0]).toEqual({
+    checkpoint: 'received',
+    reader: 'Bob',
+    view: 'live',
+    expected: { paragraphs: ['A0', 'X', 'D'] },
+    actual: { paragraphs: ['A0', 'X', 'D'] },
+  });
+  for (const sample of row.trace) {
+    if (sample.checkpoint === 'received') continue;
+    const wanted = sample.checkpoint === 'undone' ? ['A09', 'X!', 'D'] : ['A09X!', 'D'];
+    expect(sample.expected).toEqual({ paragraphs: wanted });
+    if (row.first?.checkpoint === sample.checkpoint) {
+      expect(sample.actual.paragraphs).toEqual(row.first.actual);
+      expect(sample.actual).not.toEqual(sample.expected);
+    }
+  }
+  if (record.failure) expect(row.first).toBeDefined();
+}, 90_000);
+
+test('trace distinguishes changed bold from a text difference in a three-author history', () => {
+  const id = 'history/original Carol format, A=1, B=2, C=3';
+  const record = readEvidence().find((r) => r.id === id);
+  const {
+    observations: [row],
+  } = run(record.failure ? 1 : 0, '--trace', '--replay', id, '--triage');
+  const undo = row.trace.filter((sample) => sample.checkpoint === 'join undo');
+  expect(undo.map((sample) => sample.reader)).toEqual(
+    ['Alice', 'Bob', 'Carol', 'fresh'].flatMap((name) => [name, name])
+  );
+  for (const entry of undo) {
+    expect(entry.expected).toEqual({ paragraphs: ['A', 'XY'], bold: 'X' });
+    expect(entry.actual.paragraphs).toEqual(entry.expected.paragraphs);
+    expect(entry.actual.bold).toBe(row.first?.format?.actual ?? 'X');
+  }
+}, 90_000);
+
+test('text output flags the first unverified view and offers a trace command', () => {
+  const common = { checkpoint: 'undone', reader: 'Bob' };
+  const live = { ...common, view: 'live' };
+  const nextRead = { ...common, view: 'DOCX' };
+  const expected = { paragraphs: ['A', ''] };
+  const row = {
+    id: 'sample',
+    status: 'incomplete',
+    nextRead,
+    verified: [live],
+    trace: [
+      { ...live, expected, actual: expected },
+      { ...nextRead, expected, actual: { paragraphs: ['A'] } },
+    ],
+  };
+  const report = runReport(
+    { gaps: [], unmapped: [] },
+    { mode: 'strict', observations: [row] },
+    true
+  );
+  const lines = [];
+  printReport(report, (line) => lines.push(line));
+  expect(lines.some((line) => line.includes('--trace'))).toBe(false);
+  const hints = [];
+  const plain = { ...row, trace: undefined };
+  printReport({ ...report, observations: [plain] }, (line) => hints.push(line));
+  expect(hints.some((line) => line.includes('--trace'))).toBe(true);
+  const samples = lines.slice(lines.indexOf('Trace for sample') + 1);
+  expect(samples).toHaveLength(2);
+  expect(samples[0]).toStartWith('undone / Bob / live  ');
+  expect(samples[1]).toStartWith('unverified · undone / Bob / DOCX  ');
+});
+
+test('trace requires one exact schedule ID', () => {
+  for (const args of [[], ['--replay', 'PB-01'], ['--path', 'README.md']]) {
+    const report = run(1, '--trace', ...args);
+    expect(report.mode).toBe('error');
+    expect(report.error).toContain('exact');
+    expect(report.observations).toBeUndefined();
+  }
 }, 60_000);
 
 test('grouping separates incomplete reads, changed failures, and reviewed failures', () => {

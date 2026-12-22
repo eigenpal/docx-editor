@@ -19,7 +19,7 @@ import {
 } from '@docx-editor.dev/pro/collaboration/__tests__/document-support.ts';
 import { playUntilDelivery, type Scenario, type Edit } from './cases.ts';
 import { replayHistory, type HistoryCase, type HistoryObservation } from './history.ts';
-import type { ObserveRead } from './readings.ts';
+import type { ObserveRead, ReplayText } from './readings.ts';
 
 export function mount(peer: Peer, author: string) {
   peer.detach();
@@ -121,7 +121,8 @@ const saved = async (
   label: string,
   reference: string,
   paragraphs: string[],
-  bold?: string
+  bold?: string,
+  sample?: (view: ReplayText) => void
 ) => {
   let pkg: OoxmlPackage;
   try {
@@ -129,8 +130,14 @@ const saved = async (
   } catch (error) {
     throw new Error('Cannot save or reopen at ' + label + '. ' + String(error), { cause: error });
   }
-  compare('text', reference, paragraphs, label, collectKind(pkg, 'paragraph').map(nodeText));
-  if (bold !== undefined) compare('bold text', reference, bold, label, boldText(pkg));
+  // Read the reopened w:p elements (CT_P, ECMA-376 Part 1 §17.3.1.22)
+  // and w:t content (CT_Text, §17.3.3.31) once. Keep the actual export
+  // visible in the trace even if it differs from the live editor.
+  const actual = collectKind(pkg, 'paragraph').map(nodeText);
+  const marked = bold === undefined ? undefined : boldText(pkg);
+  sample?.({ paragraphs: actual, ...(marked !== undefined && { bold: marked }) });
+  compare('text', reference, paragraphs, label, actual);
+  if (bold !== undefined) compare('bold text', reference, bold, label, marked!);
   const fingerprint = canonicalOoxmlFingerprint(pkg.parts.get(pkg.mainDocumentPart)!);
   return { fingerprint, pkg, editor };
 };
@@ -153,16 +160,19 @@ export async function compareReaders(
     const { editor, room } = mounted;
     const reader = mounted === fresh ? 'fresh' : mounted.author;
     const label = checkpoint + '/' + reader;
+    const actual = editor === first ? paragraphs : lines(editor);
+    // A w:b (CT_OnOff, §17.3.2.1) in w:rPr (CT_RPr, §17.3.2.28) can
+    // disappear from a w:r (CT_R, §17.3.2.25) without changing its text.
+    const marked =
+      editor === first || !checkBold ? bold : boldText(editor.surface!.session.currentPackage());
+    const sample = observe?.sample;
+    sample?.(
+      { checkpoint, reader, view: 'live' },
+      { paragraphs: actual, ...(checkBold && { bold: marked }) }
+    );
     if (editor !== first) {
-      compare('live text', reference, paragraphs, label, lines(editor));
-      if (checkBold)
-        compare(
-          'live bold text',
-          reference,
-          bold,
-          label,
-          boldText(editor.surface!.session.currentPackage())
-        );
+      compare('live text', reference, paragraphs, label, actual);
+      if (checkBold) compare('live bold text', reference, bold, label, marked);
     }
     observe?.({ checkpoint, reader, editor, room, view: 'live' });
     const reopened = await saved(
@@ -170,7 +180,8 @@ export async function compareReaders(
       label + '/DOCX',
       reference + '/live',
       paragraphs,
-      checkBold ? bold : undefined
+      checkBold ? bold : undefined,
+      sample && ((value) => sample({ checkpoint, reader, view: 'DOCX' }, value))
     );
     fingerprint ??= reopened.fingerprint;
     assert(

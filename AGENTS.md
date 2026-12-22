@@ -122,7 +122,7 @@ For paragraph joins and splits, run `bun run check:collaboration --list --change
 
 1. Check the [required outcomes](openspec/changes/collaboration-paragraph-boundaries/specs/collaboration-paragraph-boundaries/spec.md). Reader agreement can hide lost or reordered text.
 2. Run the listed tests and `bun run check:collaboration --changed origin/main`. Add `--json --triage` for grouped differences and exact replay commands. Save the full report when comparing revisions. Use the actual target for `--changed`. CI checks the records from the merge base. Removing a case and its record together fails.
-3. Run `bun run check:collaboration --replay PB-01` or use one reported ID. Strict replays fail on known differences too.
+3. Run `bun run check:collaboration --replay PB-01` or use one reported ID. Strict replays fail on known differences too. Add `--trace --json` to one exact ID to compare expected, live, and reopened text. Check `nextRead` before you count a traced view as verified.
 4. Stop on a new, changed, or incomplete result. Review each resolved failure before updating its record. Check [compatibility](docs/architecture/collaboration-compatibility.md#replay-a-collaboration-conflict) separately.
 
 For room storage, start with the [SDK recipe](docs/site/content/recipes/collaboration-storage.mdx) and [runnable storage examples](examples/collaboration-hocuspocus/README.md#choose-room-storage). Keep PostgreSQL and S3 drivers on the example server. The [storage plan](docs/architecture/collaboration-storage-plan.md) covers the Docker probes and saved-room upgrade checks. Preview affected services with `node scripts/collaboration/storage/probe.mjs --changed origin/main --list`.

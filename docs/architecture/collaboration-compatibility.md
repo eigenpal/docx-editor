@@ -186,6 +186,7 @@ bun run check:collaboration --list --path packages/core/src/editor/cell-rectangl
 bun run check:collaboration --rule paragraph-join --triage --json
 bun run check:collaboration --replay PB-01 --json
 bun run check:collaboration --replay 'offline/observed deletion, A=1, B=2'
+bun run check:collaboration --replay 'populated/populated/received, A=2, B=1' --trace --json
 ```
 
 1. List the affected paths, owners, tests, and gaps. An unknown paragraph dependency selects all schedules. A list or planned path reports an error for every missing owner. A completed `--changed` run blocks new paths without owners. Existing and removed paths still report gaps and partial coverage. Review other unmapped paths separately. Use a repository-relative or absolute file path. Check missing paths for typos before you trust a skipped result.
@@ -194,6 +195,9 @@ bun run check:collaboration --replay 'offline/observed deletion, A=1, B=2'
 4. Use `--triage` to group differences by requirement, status, checkpoint, reader, view, and failure type. Each group gives a replay command. Multiple schedules can expose the same bug.
 5. Save the JSON output. Each observation gives the actor IDs, delivery order, and verified read count. A strict replay also lists the verified reads. Inspect `first` for the first differing read or `nextRead` for a missing read.
 6. Replay one requirement or an exact schedule ID. A strict replay requires every selected schedule to match. For partial coverage, check the open tasks in `--list --json`. A known failure also returns a nonzero exit code.
+7. Add `--trace` to one exact schedule ID. Each entry in `observations[0].trace` compares the planned text with one live or reopened view. Histories also report which text has direct bold formatting. A stale view can appear in the trace before the check rejects it. Check `verified` for completed reads and `nextRead` for the first unverified read.
+
+For example, the populated replay above checks both participants and a fresh reader after the join. The first paragraph must contain `A09X!`. If all six views show a different order, the editors and their exports agree on the error. If one reopened file differs from its live view, inspect that save and reopen first.
 
 See the [paragraph pilot](../../openspec/changes/collaboration-conflict-checks/design.md#try-the-local-pilot) for coverage limits. Keep `collaboration:check` for release decisions and `collaboration:test` for published packages.
 
