@@ -71,7 +71,7 @@ const textOf = (node: OoxmlNode): string =>
  * One session across passes. `measured` names the cell words whose widths a pass measured, and
  * `fitted` counts the cell paragraphs a pass read to fit columns or to lay out rows.
  */
-function live(displayMode: RevisionDisplayMode) {
+function live(displayMode: RevisionDisplayMode, compatibilityMode = 15) {
   const fixed = createFixedMeasurer(6, 14);
   const words = new Set<string>();
   const measurer: TextMeasurer = {
@@ -89,7 +89,7 @@ function live(displayMode: RevisionDisplayMode) {
   return (input: OoxmlPart, numberingIndex: NumberingIndex) => {
     words.clear();
     fitted = 0;
-    const options = { displayMode, numberingIndex, compatibilityMode: 15 };
+    const options = { displayMode, numberingIndex, compatibilityMode };
     const layout = layoutSemanticDocument(input, ++revision, {
       ...options,
       measurer,
@@ -166,6 +166,19 @@ describe.each(VIEWS)('a list indent in the %s view', (displayMode) => {
     expect(wide.measured).toContain('cellitem');
     expect(wide.measured).not.toContain('cellother');
     // The same objects change back and forth, as undo and redo leave them.
+    expect(pass(input, numbering(720)).shown).toEqual(narrow.shown);
+    expect(pass(input, numbering(2880)).shown).toEqual(wide.shown);
+  });
+
+  // An earlier compatibility mode fits the grid lines of a table by other rules.
+  test.each(Object.entries(SHAPES))('sizes the columns of %s in mode 14', (_name, body) => {
+    const input = document(body + paragraph('between') + table([[paragraph('cellother')]]));
+    const pass = live(displayMode, 14);
+    const narrow = pass(input, numbering(720));
+    const wide = pass(input, numbering(2880));
+    expect(wide.shown).not.toEqual(narrow.shown);
+    expect(wide.measured).toContain('cellitem');
+    expect(wide.measured).not.toContain('cellother');
     expect(pass(input, numbering(720)).shown).toEqual(narrow.shown);
     expect(pass(input, numbering(2880)).shown).toEqual(wide.shown);
   });
