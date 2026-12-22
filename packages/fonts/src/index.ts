@@ -74,13 +74,10 @@ import {
   uncoveredFaces,
 } from './family-plans.ts';
 import type { DefaultFontFamily, FamilyPlan } from './family-plans.ts';
-import { packagedAssetRootOverride, resolvePackagedAssetRoot } from './asset-root.ts';
-import {
-  FONT_ASSET_MANIFEST,
-  FONT_ASSET_URLS,
-  type FontAssetManifestEntry,
-} from './manifest.generated.ts';
-import { canIdle, fetchFontFile, fontFileFailure, idle, type FontFile } from './byte-cache.ts';
+import { resolvePackagedAssetRoot } from './asset-root.ts';
+import { FONT_ASSET_MANIFEST } from './manifest.generated.ts';
+import { canIdle, fetchFontFile, fontFileFailure, idle } from './byte-cache.ts';
+import { assetUrl, packagedFile, packagedSource, relocatedAssetRoot } from './packaged-file.ts';
 import { OWN_NAME_FAMILIES, ownNameFacesFor } from './own-name-faces.ts';
 import { markResolver, type FontResolverMark } from './resolver-mark.ts';
 
@@ -198,10 +195,12 @@ export interface LoadDefaultFontsOptions {
    */
   readonly faces?: readonly DefaultFontStyle[];
   /**
-   * Directory URL or path prefix serving the packaged font files (`FONT_ASSET_MANIFEST` filenames),
-   * such as `'/fonts/packaged'`. Useful for hosts under strict CSP or standalone bundles that serve
-   * the package's `assets/` directory from a static route instead of bundler-rewritten URLs.
-   * File hashes and sizes are still verified against the baked manifest.
+   * Load the packaged files from this directory URL instead of the build's own assets. Serve a
+   * copy of the package's `assets/` directory there: `source: '/fonts'` requests
+   * `/fonts/Carlito-Regular.ttf`. A relative URL resolves against the page, and a query string
+   * stays at the end. Each file's size and SHA-256 digest are still checked.
+   *
+   * @throws TypeError when the value is an empty string.
    */
   readonly source?: string | URL;
   /**
@@ -218,41 +217,6 @@ export interface LoadDefaultFontsOptions {
 }
 
 const manifestByFile = new Map(FONT_ASSET_MANIFEST.map((entry) => [entry.file, entry]));
-
-/**
- * Bundler-visible asset location for one packaged face.
- *
- * The return type is `URL | string` because bundlers disagree, and the disagreement is
- * not observable from this file. Node, Bun, and Vite leave the `new URL(literal,
- * import.meta.url)` expression as a real `URL`. webpack and Turbopack replace the whole
- * expression with a bare path STRING for the asset they emitted, such as
- * `/_next/static/media/Caladea-Bold.d6e01b80.ttf`. Anything that needs a `URL` here has
- * to cope with both; see {@link FONT_ASSET_ROOT}.
- */
-const relocatedAssetRoot = packagedAssetRootOverride();
-/** Strip trailing slashes from a caller-provided `source` base URL/path. */
-function normalizeSourceBase(source: string | URL | undefined): string | undefined {
-  if (source === undefined) return undefined;
-  const raw = String(source);
-  let end = raw.length;
-  while (end > 0 && raw[end - 1] === '/') end--;
-  return raw.slice(0, end);
-}
-
-/** The fetch record of one packaged asset: its URL, size, and digest. */
-const packagedFile = (
-  file: string,
-  manifest: FontAssetManifestEntry,
-  sourceBase?: string
-): FontFile => ({
-  url: sourceBase === undefined ? assetUrl(file) : `${sourceBase}/${file}`,
-  byteLength: manifest.byteLength,
-  hash: manifest.hash,
-  source: 'packaged',
-});
-
-const assetUrl = (file: string): URL | string =>
-  relocatedAssetRoot === undefined ? FONT_ASSET_URLS[file]! : new URL(file, relocatedAssetRoot);
 
 /**
  * Directory URL of the packaged font files this package serves.
@@ -346,7 +310,7 @@ export async function loadDefaultFonts(
     options.fetcher ?? fetch,
     options.signal,
     false,
-    normalizeSourceBase(options.source)
+    packagedSource(options.source)
   );
 }
 
@@ -381,7 +345,7 @@ async function loadPackagedFaces(
   fetcher: typeof fetch,
   signal: AbortSignal | undefined,
   low = false,
-  sourceBase?: string
+  base?: string
 ): Promise<DefaultFontsFragment> {
   const sources: DefaultFontSource[] = [];
   const substitutions: DefaultFontSubstitution[] = [];
@@ -401,13 +365,7 @@ async function loadPackagedFaces(
       return;
     }
     try {
-      const bytes = await fetchFontFile(
-        packagedFile(file, manifest, sourceBase),
-        fetcher,
-        signal,
-        false,
-        low
-      );
+      const bytes = await fetchFontFile(packagedFile(manifest, base), fetcher, signal, false, low);
       sources.push({
         request,
         id: sourceIdForFile(file),
@@ -488,7 +446,7 @@ export async function defaultFonts(
     if (onFailure) onFailure(failure);
     else console.warn(`[fonts] ${failure.family} (${failure.file}): ${failure.diagnostic}`);
   }
-  if (!onFailure && !loadOptions.fetcher && fragment.failures.length > 0) hintServerFetcher();
+  if (!onFailure && fragment.failures.length > 0) hintServerFetcher(loadOptions);
   // Core owns private face registration. A public Arial→Liberation Sans registration
   // hides native Arial's Arabic glyphs, which Liberation Sans does not contain.
   return fragment;
@@ -584,12 +542,7 @@ export interface PackagedFontsOptions {
    * from PDF export.
    */
   readonly fallbackFaces?: boolean;
-  /**
-   * Directory URL or path prefix serving the packaged font files (`FONT_ASSET_MANIFEST` filenames),
-   * such as `'/fonts/packaged'`. Useful for hosts under strict CSP or standalone bundles that serve
-   * the package's `assets/` directory from a static route instead of bundler-rewritten URLs.
-   * File hashes and sizes are still verified against the baked manifest.
-   */
+  /** Load the packaged files from this directory. See {@link LoadDefaultFontsOptions.source}. */
   readonly source?: string | URL;
   /**
    * Reads the font files. Defaults to global `fetch`. On Node.js, pass
@@ -722,7 +675,7 @@ const aliasesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new Map(
  * to cover more.
  */
 export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFontsResolver {
-  const sourceBase = normalizeSourceBase(options.source);
+  const base = packagedSource(options.source);
   const allowed = options.allow
     ? new Set(options.allow.map((family) => family.toLowerCase()))
     : null;
@@ -781,7 +734,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
         }
         try {
           const bytes = await fetchFontFile(
-            packagedFile(file, manifest, sourceBase),
+            packagedFile(manifest, base),
             options.fetcher ?? fetch,
             request.signal
           );
@@ -934,7 +887,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
       fetcher,
       request.signal,
       false,
-      sourceBase
+      base
     );
     report(fragment.failures);
     // Core registers private aliases, preserving native glyph fallback and host-page fonts.
@@ -952,7 +905,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
       if (options.onFailure) options.onFailure(failure);
       else console.warn(`[fonts] ${failure.family} (${failure.file}): ${failure.diagnostic}`);
     }
-    if (!options.onFailure && failures.length > 0 && !options.fetcher) hintServerFetcher();
+    if (!options.onFailure && failures.length > 0) hintServerFetcher(options);
   }
 
   /**
@@ -989,7 +942,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
         options.fetcher ?? fetch,
         request.signal,
         true,
-        sourceBase
+        base
       );
       report(fragment.failures);
       // An alias (Helvetica) reaches the new faces of its family too.

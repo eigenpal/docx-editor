@@ -89,6 +89,7 @@ import {
 } from './google-cjk.ts';
 import { googleFontFileOf, type GoogleFontFile } from './google-files.ts';
 import { loadDefaultFonts } from './index.ts';
+import { joinSourceUrl } from './source-url.ts';
 // The package's copy of core's substitution table, kept equal by `substitutions:sync`, so
 // the published package imports no other package.
 import {
@@ -906,22 +907,10 @@ function sourceOf(option: GoogleFontsOptions['source']): ResolvedSource | null {
     throw new TypeError('googleFonts: `source` needs a `baseUrl` or a `url` function.');
   }
   return {
-    url: spec.url ?? ((file) => joinKey(String(baseUrl), file.key)),
+    url: spec.url ?? ((file) => joinSourceUrl(String(baseUrl), file.key)),
     headers: spec.headers,
     credentials: spec.credentials ?? 'same-origin',
   };
-}
-
-/**
- * `base` with `key` as its last path segment, before any query or fragment. A base with no
- * path (`?v=2`) gives a URL relative to the page (`<key>?v=2`), never one at the origin root.
- */
-function joinKey(base: string, key: string): string {
-  const cut = base.search(/[?#]/);
-  const path = cut < 0 ? base : base.slice(0, cut);
-  const rest = cut < 0 ? '' : base.slice(cut);
-  if (path === '') return `${key}${rest}`;
-  return `${path.replace(/\/+$/, '')}/${key}${rest}`;
 }
 
 const fontKey = (face: { family: string; weight: number; style: string }): string =>
