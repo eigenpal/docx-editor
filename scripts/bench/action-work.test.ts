@@ -897,6 +897,28 @@ for (const pairs of [8, 64]) {
         );
         expect(work.containerFlowBuilds).toBe(limit);
       }
+      const target = 200 + 2 * pairs;
+      const cell = { paragraphId: surface.session.paragraphIds()[target]!, offset: 0 };
+      expect(surface.state().selection).toEqual({ anchor: cell, head: cell });
+      // The measured jump bypasses the command. Run the public command on the same
+      // document, fully open and in the default revision view. It has no limit here.
+      const container = document.createElement('div');
+      const editor = createDocxEditor({ container, document: bytes });
+      try {
+        expect(progressiveOpenPending(editor.surface!)).toBe(false);
+        expect(editor.exec({ type: 'goToBookmark', name: 'End' })).toEqual({
+          ok: true,
+          changed: false,
+        });
+        const paragraphId = editor.surface!.session.paragraphIds()[target]!;
+        expect(editor.surface!.state().selection).toEqual({
+          anchor: { paragraphId, offset: 0 },
+          head: { paragraphId, offset: 'Cell'.length },
+        });
+      } finally {
+        editor.destroy();
+      }
+      checked('bookmark-cell-' + pairs, ['command:goToBookmark']);
     } finally {
       surface.destroy();
     }
