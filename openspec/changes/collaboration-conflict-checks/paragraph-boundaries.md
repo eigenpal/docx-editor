@@ -81,6 +81,16 @@ For the split cases, join `[AB][CD][EF]` in both orders.
 
 Compare both editors, a fresh reader, and reopened DOCX files after each key. Repeat after undo and redo of y.
 
+Keep both authors connected. Check the following commands in both client ID orders.
+
+1. Alice joins `[AB][CD]`. Bob splits after B (PB-05) or C (PB-28). Bob undoes first. Expect `[ABCD]`. Alice undoes next. Expect `[AB][CD]`.
+2. Alice joins `[Hello][world]`. Bob inserts `_` after Hello. Alice splits after He. Expect `[He][llo_world]`.
+3. Alice joins `[AB][CD]`. Bob splits after A, deletes B, and types x at the caret. Expect `[A][xCD]`.
+4. Alice joins `[A][BC]` and deletes A. Bob splits after B. Alice undoes her deletion. Expect `[AB][C]`.
+5. Alice joins CDE and FG in `[AB][CDE][FG]` and splits after D. Bob rejoins CD and EFG. Alice joins AB and CDEFG. Bob undoes his join. Expect `[ABCD][EFG]`.
+
+Compare both editors, the fresh reader, and all three reopened DOCX files after each command. Repeat the comparison after each undo and redo.
+
 ```sh
 bun test ./scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts
 ```
