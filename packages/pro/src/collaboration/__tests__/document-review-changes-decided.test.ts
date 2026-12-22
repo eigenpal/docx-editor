@@ -16,7 +16,8 @@ import type { ReviewChangesDecidedEvent } from '@docx-editor.dev/core';
 import { reviewModule } from '../../review/review-module.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createDocumentCollaboration } from '../document-session.ts';
-import { zipDocument } from './document-peer-support.ts';
+import { packageDigest, saveReopenDigest } from './document-support.ts';
+import { R, REL, W, zipDocument } from './document-peer-support.ts';
 
 let registeredDom = false;
 beforeAll(() => {
@@ -37,7 +38,7 @@ const fixture = zipDocument(
     `<w:p>${run('Notes follow.')}</w:p>`
 );
 
-async function peer(name: string, host?: { ydoc: Y.Doc }) {
+async function peer(name: string, host?: { ydoc: Y.Doc }, input = fixture) {
   const ydoc = new Y.Doc();
   const awareness = new Awareness(ydoc);
   if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc));
@@ -46,7 +47,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }) {
     awareness,
     documentId: 'review-changes-decided',
     identity: { actorId: name, name },
-    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: fixture },
+    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: input },
     offlineEditing: true,
   });
   const container = document.createElement('div');
@@ -75,8 +76,8 @@ async function peer(name: string, host?: { ydoc: Y.Doc }) {
 }
 type Peer = Awaited<ReturnType<typeof peer>>;
 
-async function pair(check: (a: Peer, b: Peer) => void) {
-  const a = await peer('Alice');
+async function pair(check: (a: Peer, b: Peer) => void, input = fixture) {
+  const a = await peer('Alice', undefined, input);
   const b = await peer('Bob', a);
   try {
     check(a, b);
@@ -224,3 +225,35 @@ test('a change that another participant decided first is not reported again', ()
     expect(heard(a)).toEqual([]);
     expect(heard(b)).toEqual(['decided#1 nine']);
   }));
+
+test('undo and redo distinguish the same revision address in the body and header', () => {
+  const input = zipDocument(
+    `<w:p>${run('Open at ')}<w:ins ${at(1, 'Ada')}>${run('nine')}</w:ins>${run('.')}</w:p><w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr>`,
+    {
+      overrides:
+        '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>',
+      documentRels: `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/header" Target="header1.xml"/></Relationships>`,
+      extraXml: {
+        'word/header1.xml': `<w:hdr xmlns:w="${W}" xmlns:r="${R}"><w:p><w:ins ${at(1, 'Ada')}>${run('Hours')}</w:ins></w:p></w:hdr>`,
+      },
+    }
+  );
+  return pair((a, b) => {
+    expect(a.editor.exec({ type: 'acceptAllRevisions' }).ok).toBe(true);
+    sync(a, b);
+    edit(b, 0, 0, 13, 'Closed');
+    sync(a, b);
+    step(a, 'undo');
+    sync(a, b);
+    const restored = packageDigest(a.editor.surface!.session.currentPackage());
+    for (const peer of [a, b]) {
+      expect(pending(peer)).toMatchObject([{ item: { kind: 'revision', text: 'Hours' } }]);
+      expect(saveReopenDigest(peer.editor.surface!.session.currentPackage())).toEqual(restored);
+    }
+    step(a, 'redo');
+    sync(a, b);
+    expect(pending(b)).toEqual([]);
+    expect(heard(a).slice(1)).toEqual(['undone#1 Hours', 'redone#1 Hours']);
+    expect(heard(b)).toEqual([]);
+  }, input);
+});

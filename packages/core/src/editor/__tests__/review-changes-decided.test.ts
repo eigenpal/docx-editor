@@ -514,3 +514,39 @@ describe('undo and redo', () => {
     })
   );
 });
+
+const movedRow = (half: 'moveFrom' | 'moveTo', id: number) => {
+  const insertion = half === 'moveFrom' ? ins(20, 'Ben', run('Extra')) : '';
+  const range = `<w:${half}RangeStart ${at(id, 'Ada')} w:name="move1"/>`;
+  const content = `<w:${half} ${at(id + 1, 'Ada')}>${run('Moved')}</w:${half}>`;
+  const mark = `<w:${half} ${at(id + 2, 'Ada')}/>`;
+  return `<w:tr><w:tc>${p(insertion + range + content, mark)}</w:tc></w:tr><w:${half}RangeEnd w:id="${id}"/>`;
+};
+const movedTable = `<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>${movedRow('moveTo', 1)}<w:tr><w:tc>${p(run('Fixed'))}</w:tc></w:tr>${movedRow('moveFrom', 5)}</w:tbl>${p('')}`;
+for (const bulk of [false, true])
+  test(
+    `rejecting a row move accepts the source insertion (bulk=${bulk})`,
+    withDocument(movedTable, ({ editor, events }) => {
+      const result = bulk
+        ? editor.exec({ type: 'rejectAllRevisions' })
+        : editor.rejectReviewItem(keyOf(editor, 'moveTo'));
+      expect(result.ok).toBe(true);
+      expect(editor.surface!.session.bodyText()).toContain('Extra');
+      expect(lines(events[0])).toContain(`${bulk ? '' : '+'}Ben insert "Extra" accepted`);
+    })
+  );
+
+test(
+  'a throwing listener cannot hide the rest of a grouped undo',
+  withDocument(INSERT + REPLACE, ({ editor, events }) => {
+    const historyGroup = editor.beginHistoryGroup();
+    editor.acceptReviewItem(keyOf(editor, 'insert'), { historyGroup });
+    editor.rejectReviewItem(keyOf(editor, 'replace'), { historyGroup });
+    historyGroup.end();
+    editor.on('reviewChangesDecided', () => {
+      throw new Error('undo listener');
+    });
+    expect(() => editor.exec({ type: 'undo' })).toThrow('undo listener');
+    expect(phases(events)).toEqual(['decided', 'decided', 'undone', 'undone']);
+  })
+);

@@ -23,6 +23,8 @@ export interface RowMoveDecision {
   readonly matched: readonly RevisionSite[];
   /** The sites decided with the requested action. */
   readonly rejected: readonly RevisionSite[];
+  /** Source insertions accepted even when rejecting the move. */
+  readonly accepted: ReadonlySet<string>;
   /** The action each decided site takes. */
   readonly actionOf: (site: RevisionSite) => 'accept' | 'reject';
   /** Move markers the decision spends. */
@@ -55,6 +57,7 @@ export function rowMoveDecision(
   ];
   return {
     matched: all,
+    accepted,
     rejected: accepted.size ? all.filter((site) => !accepted.has(site.node.id)) : all,
     actionOf: (site) => (accepted.has(site.node.id) ? 'accept' : action),
     markers,
@@ -79,4 +82,17 @@ export function rowMoveDecision(
       return current;
     },
   };
+}
+
+// Only a row move can accept sites during a rejection. Keep those exceptions beside
+// the local operation, without adding anything to the replicated operation or undo log.
+const acceptedDuringRejection = new WeakMap<object, ReadonlySet<string>>();
+
+export function recordRowMoveActions(operation: object, decision: RowMoveDecision): void {
+  if (decision.accepted.size) acceptedDuringRejection.set(operation, decision.accepted);
+  else acceptedDuringRejection.delete(operation);
+}
+
+export function acceptedRowInsertions(operation: object): ReadonlySet<string> | undefined {
+  return acceptedDuringRejection.get(operation);
 }

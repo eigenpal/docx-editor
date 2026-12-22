@@ -23,6 +23,7 @@ import {
   type ReviewItem,
   type ReviewRevisionItem,
 } from '../store/store/review-items.ts';
+import { acceptedRowInsertions } from '../store/store/revision-moved-row-decision.ts';
 import { collectRevisionSites, type RevisionSite } from '../store/store/tree-op-revisions.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
 import { undoHistoryPosition } from '../store/store/undo-history-position.ts';
@@ -148,15 +149,15 @@ function markedSites(parts: Parts, other: Parts): Map<string, string> {
   const marks = new Map<string, string>();
   for (const [name, part] of parts) {
     if (other.get(name) === part) continue;
-    for (const site of collectRevisionSites(part)) marks.set(site.node.id, markOf(site));
+    for (const site of collectRevisionSites(part)) marks.set(site.node.id, markOf(name, site));
   }
   return marks;
 }
 
-function markOf({ node }: RevisionSite): string {
+function markOf(part: string, { node }: RevisionSite): string {
   const value = (name: string) =>
     node.attributes.find((attribute) => attribute.localName === name)?.value ?? '';
-  return JSON.stringify([node.localName, value('id'), value('author'), value('date')]);
+  return JSON.stringify([part, node.localName, value('id'), value('author'), value('date')]);
 }
 
 function counted(marks: Iterable<string>): Map<string, number> {
@@ -191,6 +192,7 @@ function decidedChanges(
   after: Parts,
   notes: readonly RevisionDecisionNote[]
 ): readonly RecordedChange[] {
+  const decisionFor = indexDecisions(notes);
   const old = markedSites(before, after);
   const current = markedSites(after, before);
   // A decision can rewrite a change it leaves pending, such as when it splits its wrapper.
@@ -225,13 +227,13 @@ function decidedChanges(
     if (item.kind !== 'revision') continue;
     const halves = replacementPairHalves(item);
     if (!halves) {
-      if (gone(item)) changes.push(record(item, decisionOn(item, notes)));
+      if (gone(item)) changes.push(record(item, decisionFor(item)));
       continue;
     }
     const pairKey = reviewItemKey(item);
     const decided = [halves.deletion, halves.insertion].filter(gone).map((half) => ({
       half,
-      decision: decisionOn(half, notes),
+      decision: decisionFor(half),
     }));
     const [first, second] = decided;
     if (
@@ -248,39 +250,57 @@ function decidedChanges(
 
 type Decided = Pick<DecidedReviewChange, 'outcome' | 'requested'>;
 
-/** What the commit's decisions say about a change that left the document. */
-function decisionOn(item: ReviewRevisionItem, notes: readonly RevisionDecisionNote[]): Decided {
-  const key = reviewItemKey(item);
-  const named = notes.find(({ asked }) => typeof asked !== 'string' && asked.has(key));
-  if (named) return { outcome: outcomeOf(named), requested: true };
-  const target = notes.find((note) => !note.swept?.has(key) && targets(note.ops, item));
-  if (target) return { outcome: outcomeOf(target), requested: typeof target.asked === 'string' };
+/** Index the sites once. A bulk operation can name every revision in a document. */
+function indexDecisions(notes: readonly RevisionDecisionNote[]) {
+  const accepted = new Set<string>();
+  const indexed = notes.map((note) => {
+    const sites = new Set<string>();
+    const unscoped: TreeDocOp[] = [];
+    for (const op of note.ops) {
+      const insertions = acceptedRowInsertions(op);
+      if (insertions) for (const id of insertions) accepted.add(id);
+      if ('siteNodeIds' in op && op.siteNodeIds) {
+        for (const id of op.siteNodeIds) sites.add(id);
+      } else unscoped.push(op);
+    }
+    return { note, sites, unscoped };
+  });
   const whole = notes.find(({ asked }) => asked === 'all');
-  if (whole) return { outcome: outcomeOf(whole), requested: true };
-  // Its content went with another change, so what it proposed is not in the document.
-  return { outcome: 'rejected', requested: false };
+  return (item: ReviewRevisionItem): Decided => {
+    const key = reviewItemKey(item);
+    const ids = revisionSiteNodeIdsOf(item);
+    const named = notes.find(({ asked }) => typeof asked !== 'string' && asked.has(key));
+    const target =
+      named ??
+      indexed.find(
+        ({ note, sites, unscoped }) =>
+          !note.swept?.has(key) && (ids.some((id) => sites.has(id)) || targets(unscoped, item))
+      )?.note ??
+      whole;
+    // A rejected move can accept its source insertions. A change swept away
+    // with removed content has no target and counts as rejected.
+    return {
+      outcome:
+        target?.action === 'accept' || ids.some((id) => accepted.has(id)) ? 'accepted' : 'rejected',
+      requested: !!named || typeof target?.asked === 'string',
+    };
+  };
 }
 
-const outcomeOf = ({ action }: RevisionDecisionNote): DecidedReviewChange['outcome'] =>
-  action === 'accept' ? 'accepted' : 'rejected';
-
 function targets(ops: readonly TreeDocOp[], item: ReviewRevisionItem): boolean {
-  const sites = revisionSiteNodeIdsOf(item);
   return ops.some((op) => {
     switch (op.op) {
       case 'acceptAllRevisions':
       case 'rejectAllRevisions':
-        return !op.siteNodeIds || op.siteNodeIds.some((id) => sites.includes(id));
+        return true;
       case 'acceptRevision':
       case 'rejectRevision':
-        return op.siteNodeIds
-          ? op.siteNodeIds.some((id) => sites.includes(id))
-          : item.addresses.some(
-              ({ id, author, date }) =>
-                id === op.revision.id &&
-                author === op.revision.author &&
-                (date ?? '') === (op.revision.date ?? '')
-            );
+        return item.addresses.some(
+          ({ id, author, date }) =>
+            id === op.revision.id &&
+            author === op.revision.author &&
+            (date ?? '') === (op.revision.date ?? '')
+        );
       default:
         return false;
     }

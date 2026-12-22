@@ -1,3 +1,5 @@
+import type { EditorCollaborationSession } from '../collaboration/index.ts';
+import type { StoryScope } from '../store/store/tree-package-store.ts';
 import type { ReviewWriteIntent } from './paginated-surface-contract.ts';
 
 /**
@@ -22,3 +24,15 @@ export const REPLICABLE_REVIEW_WRITES: ReadonlySet<ReviewWriteIntent> = new Set<
   'revision-resolve',
   'revision-attribution',
 ]);
+
+/** Review callbacks build their own ops, so check readiness before letting one run. */
+export function reviewWriteRefusal(
+  session: EditorCollaborationSession | undefined,
+  intent: ReviewWriteIntent | undefined,
+  scope: () => StoryScope
+) {
+  if (!session) return null;
+  if (!intent || !REPLICABLE_REVIEW_WRITES.has(intent))
+    return 'experimental-collaboration-body-text-only';
+  return session.gateOperations([], scope());
+}

@@ -2,7 +2,7 @@ import { subtreeSitesCache } from './revision-subtree-cache.ts';
 import { DESCENDANT_ID, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { revisionSiteRefusal, type RevisionSiteRefusal } from './revision-site-refusal.ts';
 import { lockedRowMoveSites, withMovedRowGroups } from './revision-table-moved-rows.ts';
-import { rowMoveDecision } from './revision-moved-row-decision.ts';
+import { recordRowMoveActions, rowMoveDecision } from './revision-moved-row-decision.ts';
 import {
   hasRevisionMarkerContent,
   heldOnlyResolvedMarks,
@@ -734,6 +734,7 @@ export function resolveRevisionOperation(
 ): RevisionResolveResult {
   return resolveRevisions(part, action, operation.revision, {
     ...options,
+    operation,
     ...(operation.localName === undefined ? {} : { localName: operation.localName }),
     ...(operation.siteNodeIds === undefined ? {} : { siteNodeIds: operation.siteNodeIds }),
     ...(operation.scopeRootId === undefined ? {} : { scopeRootId: operation.scopeRootId }),
@@ -745,11 +746,10 @@ export function resolveRevisions(
   part: OoxmlPart,
   action: RevisionOpAction,
   address: RevisionAddress | undefined,
-  options?: EditOptions & {
-    readonly localName?: string;
-    readonly scopeRootId?: string;
-    readonly siteNodeIds?: readonly string[];
-  }
+  options?: EditOptions &
+    Omit<RevisionResolutionOperation, 'revision'> & {
+      readonly operation?: RevisionResolutionOperation;
+    }
 ): RevisionResolveResult {
   const scopeRoot =
     options?.scopeRootId === undefined ? part.root : scopedRevisionRoot(part, options.scopeRootId);
@@ -976,6 +976,7 @@ export function resolveRevisions(
   if (!settled) {
     return { ok: false, reason: 'tree-invariant' };
   }
+  if (options?.operation) recordRowMoveActions(options.operation, rowMoves);
   return {
     ok: true,
     part: syncDecidedControlStates(

@@ -43,7 +43,7 @@ import { listSeparatorEnter } from './list-separator-enter.ts';
 import { pictureSelectionReplacement } from './surface-picture-replacement.ts';
 import { browserInputPending } from './surface-input-pending.ts';
 export { setPaginatedSurfaceScale } from './surface-scale.ts';
-import { REPLICABLE_REVIEW_WRITES } from './surface-review-writes.ts';
+import { reviewWriteRefusal } from './surface-review-writes.ts';
 import { separatorStyleOf } from './surface-list-style.ts';
 import { ensureSeparatorStyle } from './list-separator-style.ts';
 import { armContentControlMenuDismiss } from './content-control-widget-dismiss.ts';
@@ -4986,33 +4986,8 @@ export function mountPaginatedSurface(
             if (editingMode === 'view') {
               return { committed: false, rejected: true, opCount: 0, reason: VIEWING_REFUSAL };
             }
-            if (
-              collaborationSession &&
-              (intent === undefined || !REPLICABLE_REVIEW_WRITES.has(intent))
-            ) {
-              return {
-                committed: false,
-                rejected: true,
-                opCount: 0,
-                reason: 'experimental-collaboration-body-text-only',
-              };
-            }
-            // The READINESS gate the typing lane asks (`applyJournaledOps`). Review writes
-            // reach the store past `applyOps`, so without this a disconnected replica still
-            // committed a comment locally and never replicated it. The ops are opaque here —
-            // the callback builds them — so the gate sees an empty batch: its readiness and
-            // attachment ladder still answers, which is the half this lane was missing.
-            if (collaborationSession) {
-              const collaborationRefusal = collaborationSession.gateOperations([], storyScope());
-              if (collaborationRefusal) {
-                return {
-                  committed: false,
-                  rejected: true,
-                  opCount: 0,
-                  reason: collaborationRefusal,
-                };
-              }
-            }
+            const blocked = reviewWriteRefusal(collaborationSession, intent, storyScope);
+            if (blocked) return { committed: false, rejected: true, opCount: 0, reason: blocked };
             // Bound to the collaboration actor: review writes mint comment and content-control
             // ids outside `applyOps`, so nothing else would bind one. Two peers commenting on
             // the same snapshot would otherwise both take `w:id="${highest + 1}"`.
