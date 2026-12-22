@@ -485,6 +485,31 @@ describe('work counters across rounds', () => {
     expect(body).toMatch(/\| steady-middle-text \| 10\.\d\d ms \| 10\.\d\d ms \|/);
   });
 
+  test('counters of a scenario that one round lacks do not count as equal', () => {
+    const rounds = interleaved();
+    rounds.head[1]!.scenarios.shift();
+    const body = renderRounds(rounds);
+    expect(body).toContain('- **steady-middle-text**\n  - present in 3 of 4 head rounds');
+    expect(body).toContain('Engine work counters: 20 comparable counters in 2 scenarios equal');
+  });
+
+  test('a new counter must agree with itself before it only lacks a baseline', () => {
+    const rounds = interleaved();
+    for (const [index, round] of rounds.head.entries()) round.scenarios[0]!.work!.probes = index;
+    const body = renderRounds(rounds);
+    expect(body).toContain('  - `probes`: base missing ×4; head 0, 1, 2, 3');
+    expect(body).not.toContain('No baseline yet');
+    expect(body).not.toContain(ENGINE_GREEN);
+  });
+
+  test('a negative count is invalid, even when every round agrees', () => {
+    const rounds = interleaved();
+    for (const round of [...rounds.head, ...rounds.base]) round.scenarios[0]!.work!.placed = -1;
+    const body = renderRounds(rounds);
+    expect(body).toContain('  - `placed`: base invalid ×4; head invalid ×4');
+    expect(body).not.toContain(ENGINE_GREEN);
+  });
+
   test('no shared scenario or counter is "not compared"', () => {
     const renamed = interleaved();
     for (const round of renamed.head)

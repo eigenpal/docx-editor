@@ -362,8 +362,14 @@ The two sides run INTERLEAVED (head, base, base, head): a whole benchmark run in
 The comment compares work counters across every round of both benchmarks:
 
 - **Unchanged** means that every round on both sides recorded the same counts. It covers only counters that have a complete pair. It never covers `staleDiscards` and `cancelledRuns`, which depend on scheduling.
-- **Incomplete** lists missing, unstable, and unreadable measurements, and scenarios whose edit differs between the sides. Read these entries before you trust the result.
-- **Not compared** gives the reason, such as an absent report or a side with no readable round. The script fails when no head engine report is readable.
+- **Incomplete** lists missing, unstable, and invalid counters, scenarios whose edit differs between rounds, and excluded rounds. An unstable counter shows the value of every round without a conclusion, even when the base and head values do not overlap. Read these entries before you trust the result.
+- **Excluded** rounds have an unreadable report, or a different fixture from the first readable round on their side. The comparison leaves them out.
+- **Not compared** gives the reason, such as an absent report or a side with no readable round.
+- **Scheduling counters differ** is advisory. It lists `staleDiscards` or `cancelledRuns` when each side has at least two rounds and the base and head values do not overlap.
+- **Round counts differ** means that the two sides supplied different numbers of reports. Check the workflow log for a failed round.
+- **No baseline yet** lists scenarios and counters that only the head recorded.
+
+The script exits with an error, and CI fails, when no head engine report is readable. A report that repeats a scenario name is unreadable.
 
 Collapsed tables show each round's timings and counters. The full reports are in the `edit-bench-report` artifact.
 
