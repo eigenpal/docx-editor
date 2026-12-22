@@ -10,6 +10,10 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **WHEN** Alice appends 9 and ! to the respective paragraphs and Bob joins them with the candidate writer
 - **THEN** both client orders produce `[A09X!][D]`
 - **AND** Bob's undo restores `[A09][X!][D]` and redo restores `[A09X!][D]`
+- **AND** in a separate run Alice inserts m immediately after X in the joined paragraph
+- **AND** Bob receives that edit and undoes the join to restore `[A09][Xm!][D]`
+- **AND** redo gives `[A09Xm!][D]` and another undo restores both sides for further edits
+- **AND** if Alice instead types Z at the start, undo restores `[ZA09][X!][D]`
 
 #### Scenario: PB-02 A third break disappears after partial delivery
 
@@ -234,6 +238,10 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **THEN** delivery and redo give `[PXYZD]` and undo restores only the last removed break at its original gap
 - **AND** two independent XX insertions in `[A][][][D]` yield `[AXXXX][D]` after both empty paragraphs join A
 - **AND** a prefix ! before Xa and Y in the next paragraph of `[][][DEF]` gives `[!XaYDEF]` after both joins
+- **GIVEN** four populated paragraphs `[One ][two ][three ][four]`
+- **WHEN** two offline authors each remove at least one break and together remove all three exactly once
+- **THEN** every removal order gives `[One two three four]` on delivery and redo
+- **AND** undoing Bob's last join restores only that break, with each word on its original side
 
 #### Scenario: PB-29 Explicit deletion names its own target
 

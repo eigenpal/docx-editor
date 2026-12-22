@@ -228,6 +228,17 @@ test('the working copy includes untracked pilot fixtures in path selection', () 
   }
 });
 
+test('a paragraph writer change checks both the first delivery and undo after another edit', () => {
+  const path = 'packages/pro/src/collaboration/document/paragraph-text-writer.ts';
+  const { status, result } = run(path);
+  expect(status).toBe(0);
+  expect(result.reasons).toEqual([{ path, role: 'writer' }]);
+  expect(result.rule!.commands).toContain(
+    'bun test ./scripts/collaboration/experiments/paragraph-breaks/inside-undo.test.ts'
+  );
+  expect(result.rule!.baseline).toEndWith('compare.ts --baseline');
+});
+
 test('the staged decision selects all owners and catches removal of an individual dependency', () => {
   const decision = '.collaboration/changes/empty-paragraph-join-follows.json';
   const owner = 'packages/pro/src/collaboration/document/empty-join-placement.ts';
@@ -247,12 +258,12 @@ test('every fixed editor case names its placement requirement in the change repo
   const owners = result.rule!.coverage.filter((row) => row.id.startsWith('PB-'));
   const pairs = [...scenarios, ...partial, ...populated];
   const history = [...histories()];
-  expect(pairs.length * orders.length + history.length).toBe(322);
+  expect(pairs.length * orders.length + history.length).toBe(346);
   for (const fixture of [...pairs, ...history]) {
     const owner = owners.find((row) => row.id === fixture.requirement);
     expect(owner?.cases).toContain(fixture.name);
   }
-  expect(owners.find((row) => row.id === 'PB-28')?.cases).toHaveLength(26);
+  expect(owners.find((row) => row.id === 'PB-28')?.cases).toHaveLength(38);
   const deletion = owners.find((row) => row.id === 'PB-29');
   expect(deletion?.cases).toContain('observed deletion');
   expect(deletion).toMatchObject({ status: 'partial', task: '4.11' });

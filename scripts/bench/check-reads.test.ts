@@ -423,7 +423,8 @@ test('the graph matches a new process after generated moves', async () => {
     checks.schedule(tests);
     for (const run of runs) await run.finish();
     for (let round = 0; round < 10; round++) {
-      // Add or delete one to three candidate modules, or move a directory away and back.
+      // Add or delete one to three candidate modules, move a directory away and back, or
+      // rewrite a check.
       const changed: string[] = [];
       for (let count = 1 + next(3); count > 0; count--) {
         if (next(4) === 0) {
@@ -435,6 +436,13 @@ test('the graph matches a new process after generated moves', async () => {
           if (!existsSync(join(dir, a)) || existsSync(join(dir, b))) continue;
           renameSync(join(dir, a), join(dir, b));
           changed.push(a, b);
+          continue;
+        }
+        if (next(3) === 0) {
+          // A check can drop a module and import it again after other changes.
+          const file = pick(tests);
+          write(file, module());
+          changed.push(file);
           continue;
         }
         const path = pick(candidates);

@@ -320,3 +320,27 @@
 {"id":"partial/restore the joined break/empty right, A=2, B=1","failure":{"issue":"PB-05","checkpoint":"undone","readers":["Alice","Bob","fresh","DOCX"],"kind":"paragraph boundary","expected":{"received":["A"],"joined":["A",""],"undone":["A",""],"redone":["A",""]},"actual":{"received":["A"],"joined":["A",""],"undone":["A","",""],"redone":["A",""]}}}
 {"id":"partial/restore the joined break/both empty, A=1, B=2","failure":{"issue":"PB-05","checkpoint":"undone","readers":["Alice","Bob","fresh","DOCX"],"kind":"paragraph boundary","expected":{"received":[""],"joined":["",""],"undone":["",""],"redone":["",""]},"actual":{"received":[""],"joined":["",""],"undone":["","",""],"redone":["",""]}}}
 {"id":"partial/restore the joined break/both empty, A=2, B=1","failure":{"issue":"PB-05","checkpoint":"undone","readers":["Alice","Bob","fresh","DOCX"],"kind":"paragraph boundary","expected":{"received":[""],"joined":["",""],"undone":["",""],"redone":["",""]},"actual":{"received":[""],"joined":["",""],"undone":["","",""],"redone":["",""]}}}
+{"id":"offline/adjacent joins/A1/B23, A=1, B=2"}
+{"id":"offline/adjacent joins/A1/B23, A=2, B=1"}
+{"id":"offline/adjacent joins/A12/B3, A=1, B=2"}
+{"id":"offline/adjacent joins/A12/B3, A=2, B=1"}
+{"id":"offline/adjacent joins/A1/B32, A=1, B=2"}
+{"id":"offline/adjacent joins/A1/B32, A=2, B=1"}
+{"id":"offline/adjacent joins/A13/B2, A=1, B=2","failure":{"issue":"PB-28","checkpoint":"joined","readers":["Alice","Bob","fresh","DOCX"],"kind":"loss","expected":{"joined":["One two three four"],"undone":["One two ","three four"],"redone":["One two three four"]},"actual":{"joined":["One two three "],"undone":["One two ","three four"],"redone":["One two three "]}}}
+{"id":"offline/adjacent joins/A13/B2, A=2, B=1","failure":{"issue":"PB-28","checkpoint":"joined","readers":["Alice","Bob","fresh","DOCX"],"kind":"loss","expected":{"joined":["One two three four"],"undone":["One two ","three four"],"redone":["One two three four"]},"actual":{"joined":["One two three "],"undone":["One two ","three four"],"redone":["One two three "]}}}
+{"id":"offline/adjacent joins/A2/B13, A=1, B=2","failure":{"issue":"PB-28","checkpoint":"joined","readers":["Alice","Bob","fresh","DOCX"],"kind":"loss","expected":{"joined":["One two three four"],"undone":["One two three ","four"],"redone":["One two three four"]},"actual":{"joined":["One two three "],"undone":["One two three ","four"],"redone":["One two three "]}}}
+{"id":"offline/adjacent joins/A2/B13, A=2, B=1","failure":{"issue":"PB-28","checkpoint":"joined","readers":["Alice","Bob","fresh","DOCX"],"kind":"loss","expected":{"joined":["One two three four"],"undone":["One two three ","four"],"redone":["One two three four"]},"actual":{"joined":["One two three "],"undone":["One two three ","four"],"redone":["One two three "]}}}
+{"id":"offline/adjacent joins/A21/B3, A=1, B=2"}
+{"id":"offline/adjacent joins/A21/B3, A=2, B=1"}
+{"id":"offline/adjacent joins/A2/B31, A=1, B=2","failure":{"issue":"PB-28","checkpoint":"joined","readers":["Alice","Bob","fresh","DOCX"],"kind":"loss","expected":{"joined":["One two three four"],"undone":["One ","two three four"],"redone":["One two three four"]},"actual":{"joined":["One two three "],"undone":["One ","two three four"],"redone":["One two three "]}}}
+{"id":"offline/adjacent joins/A2/B31, A=2, B=1","failure":{"issue":"PB-28","checkpoint":"joined","readers":["Alice","Bob","fresh","DOCX"],"kind":"loss","expected":{"joined":["One two three four"],"undone":["One ","two three four"],"redone":["One two three four"]},"actual":{"joined":["One two three "],"undone":["One ","two three four"],"redone":["One two three "]}}}
+{"id":"offline/adjacent joins/A23/B1, A=1, B=2"}
+{"id":"offline/adjacent joins/A23/B1, A=2, B=1"}
+{"id":"offline/adjacent joins/A3/B12, A=1, B=2"}
+{"id":"offline/adjacent joins/A3/B12, A=2, B=1"}
+{"id":"offline/adjacent joins/A31/B2, A=1, B=2","failure":{"issue":"PB-28","checkpoint":"joined","readers":["Alice","Bob","fresh","DOCX"],"kind":"loss","expected":{"joined":["One two three four"],"undone":["One two ","three four"],"redone":["One two three four"]},"actual":{"joined":["One two three "],"undone":["One two ","three four"],"redone":["One two three "]}}}
+{"id":"offline/adjacent joins/A31/B2, A=2, B=1","failure":{"issue":"PB-28","checkpoint":"joined","readers":["Alice","Bob","fresh","DOCX"],"kind":"loss","expected":{"joined":["One two three four"],"undone":["One two ","three four"],"redone":["One two three four"]},"actual":{"joined":["One two three "],"undone":["One two ","three four"],"redone":["One two three "]}}}
+{"id":"offline/adjacent joins/A3/B21, A=1, B=2"}
+{"id":"offline/adjacent joins/A3/B21, A=2, B=1"}
+{"id":"offline/adjacent joins/A32/B1, A=1, B=2"}
+{"id":"offline/adjacent joins/A32/B1, A=2, B=1"}
