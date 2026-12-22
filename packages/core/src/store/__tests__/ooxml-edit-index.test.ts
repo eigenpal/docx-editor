@@ -7,7 +7,11 @@
 // randomized op sequences through the real op layer and, after every single op, compares
 // the index-backed reads against a hand-walk of the tree.
 
-import { indexRetainedBlocks, partIndexes } from '../package/ooxml-index-storage.ts';
+import {
+  indexRetainedBlocks,
+  nodeAtParsedPath,
+  partIndexes,
+} from '../package/ooxml-index-storage.ts';
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlNode, type OoxmlPart } from '../package/ooxml-tree.ts';
 import {
@@ -68,6 +72,11 @@ function expectIndexMatchesTree(part: OoxmlPart, context: string): void {
     const viaIndex = parentNodeOf(part, id);
     if ((viaIndex ?? null) !== (parent && parent.kind !== 'textValue' ? parent : null)) {
       throw new Error(`${context}: parentNodeOf(${id}) disagrees with the tree`);
+    }
+    // A path read can miss a moved or minted node. It must never return a different one.
+    const atPath = nodeAtParsedPath(part.root, id);
+    if (atPath !== undefined && atPath !== node) {
+      throw new Error(`${context}: nodeAtParsedPath(${id}) returned a different object`);
     }
   }
 }
@@ -462,4 +471,53 @@ test('the retained index checks moved and newly allocated ids against their surv
   }
   expectIndexMatchesTree(retained, 'retained split');
   expectIndexMatchesTree(part, 'both original splits');
+});
+
+test('a parsed path resolves the nodes of an unindexed part and never a wrong one', () => {
+  // The reader puts properties in schema order, so a property can leave its parsed place.
+  const formatted = load(['First'], true);
+  let missed = 0;
+  for (const [id, node] of walk(formatted).nodes) {
+    const found = nodeAtParsedPath(formatted.root, id);
+    if (found === undefined) missed += 1;
+    else expect(found).toBe(node);
+  }
+  expect(missed).toBeGreaterThan(0);
+
+  const part = load(['First', 'Second', 'Third']);
+  const before = nodeIndexTestRecorder().completeBuilds;
+  const { nodes } = walk(part);
+  for (const [id, node] of nodes) expect(nodeAtParsedPath(part.root, id)).toBe(node);
+  const root = part.root.id;
+  for (const id of [
+    '',
+    '#0',
+    `${root}.`,
+    `${root}.9`,
+    `${root}.-1`,
+    `${root}.00`,
+    `${root}.0.length`,
+    `${root}0`,
+    `${root}.0.constructor`,
+    `${[...nodes.keys()].at(-1)!}.0`,
+    '/word/other.xml#0.0',
+    'lid:generated:1',
+  ])
+    expect({ id, node: nodeAtParsedPath(part.root, id) }).toEqual({ id, node: undefined });
+
+  // A removed paragraph moves the ones after it. Their old places hold other nodes.
+  const body = part.root.children.find((node) => node.kind === 'body');
+  if (body?.kind !== 'body') throw new Error('Missing body');
+  const [first, second, third] = body.children;
+  const moved = {
+    ...part.root,
+    children: part.root.children.map((node) =>
+      node === body ? { ...body, children: [first, third] } : node
+    ),
+  } as typeof part.root;
+  expect(nodeAtParsedPath(moved, first!.id)).toBe(first!);
+  expect(nodeAtParsedPath(moved, second!.id)).toBeUndefined();
+  expect(nodeAtParsedPath(moved, third!.id)).toBeUndefined();
+  expect(nodeIndexTestRecorder().completeBuilds).toBe(before);
+  expect(findNode({ ...part, root: moved }, third!.id)).toBe(third!);
 });

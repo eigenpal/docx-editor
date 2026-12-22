@@ -182,6 +182,16 @@ export const reads = {
     work: 'Automatic spacing checks inside and between words',
     test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
   },
+  'layout.autofitParagraphWidths': {
+    question: 'How narrow and how wide can this cell paragraph be when the table fits its columns?',
+    owner: 'layout/table-autofit-paragraph-cache.ts#cachedParagraphWidths',
+    inputs:
+      'Paragraph, styles, cell style, revision view, author filter, list, field, and drawing inputs',
+    lifetime:
+      'The last widths per measurer and paragraph. All markup and the view that hides revisions keep separate widths.',
+    work: 'Unchanged cells measured after an edit in one cell, in each revision view',
+    test: 'layout/__tests__/table-autofit-view-reuse.test.ts',
+  },
   'layout.fieldInstructions': {
     question: 'Which paragraphs fall inside complex field instructions?',
     owner: 'layout/field-instruction-paragraphs.ts#scanFieldInstructionParagraphs',
@@ -404,6 +414,14 @@ export const reads = {
     lifetime: 'One opening step, with a second check of the target before display',
     work: 'Body blocks read to choose the next limit, including the caret lookup',
     test: 'editor/__tests__/opening-caret-page.test.ts',
+  },
+  'editor.outsideCell': {
+    question: 'Can Tab or a table handle skip the cell lookup for this caret?',
+    owner: 'editor/caret-table-candidate.ts#paragraphMaybeInTableCell',
+    inputs: 'The part that holds the paragraph, its existing node index, and the paragraph ID',
+    lifetime: 'Each call reads at most 65 ancestors. It keeps no answer and builds no index.',
+    work: 'Page reads by the cell lookups on the first, repeated, and later Tab outside a table',
+    test: 'editor/__tests__/tab-cell-lookup-work.test.ts',
   },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',

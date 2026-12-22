@@ -70,7 +70,8 @@ function platformShortcuts(factory: Keymap) {
     const surface = recorder({
       editingMode: () => mode,
       activeScope: () => ({ kind: 'body' }),
-      session: { editable: mode === 'edit' },
+      // No node index, so the keymap asks the empty layout for a cell.
+      session: { editable: mode === 'edit', part: () => ({ root: {} }) },
       state: () => ({ selection: { head: { paragraphId: 'body' } } }),
       layout: () => ({ pages: [] }),
       formatPainter: recorder({ state: () => ({ mode: 'off' }) }, 'formatPainter.'),

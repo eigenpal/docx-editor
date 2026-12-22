@@ -741,25 +741,16 @@ for (const shape of scanShapes) {
           storyWalks: roots,
           walkedParagraphs: scanSize,
           searchVisits: 2 * scanSize,
-          // The highlight owner looks up the matched header paragraph. Its
-          // previously unindexed part has hdr, p, r, t, and one text value.
-          indexBuilds: header ? 1 : 0,
-          indexVisits: header ? 5 : 0,
+          // Nothing indexed the header part. The highlight owner reads the
+          // matched paragraph by its path, so a search must not index it.
+          indexBuilds: 0,
+          indexVisits: 0,
         },
         () => {
           read();
           read();
         }
       );
-      if (cold.indexBuilds) {
-        const group = groups().find((group) => group.read === 'store.node')!;
-        expect(Object.keys(group.callers).join(' ')).toContain('editor/text-highlights.ts');
-        expect(group.visits).toBe(cold.indexVisits);
-        if (process.env.npm_lifecycle_event === 'check:reads')
-          console.warn(
-            `[advisory] cold Find in header · store.node · ${group.visits} index visits (target 0) from ${Object.keys(group.callers).join(', ')}. See ${group.owner}. Run bun run check:reads.`
-          );
-      }
       expect(cold.storyWalks).toBe(roots);
       expect(cold.walkedParagraphs).toBe(scanSize);
       expect(cold.searchVisits).toBeGreaterThanOrEqual(scanSize);

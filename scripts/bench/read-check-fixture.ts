@@ -18,7 +18,9 @@ export function runner(
   files: string[],
   jobs = 2,
   canStart?: () => boolean,
-  batches?: Map<string, string[]>
+  batches?: Map<string, string[]>,
+  /** Runs when a process starts, before the watcher prepares the next one. */
+  onLaunch?: (file: string) => void
 ) {
   const runs: FakeRun[] = [];
   const reports: string[] = [];
@@ -43,6 +45,7 @@ export function runner(
       },
     };
     runs.push(run);
+    onLaunch?.(file);
     return { done, kill: () => (run.killed = true) };
   };
   const checks = new CheckRunner({
