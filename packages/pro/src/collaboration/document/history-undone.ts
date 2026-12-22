@@ -35,6 +35,7 @@ import { whileSteppingReplaced, whileUndoingCreations } from './undo-delete-filt
 import { ownDeletedRecords, redoRefusedDeletes } from './tombstone-guard.ts';
 import { noteUndoneParagraphTargets, undoKeeps } from './undo-unlisted-text.ts';
 import {
+  deletedProposals,
   proposalCopies,
   relistUndoneProposals,
   removeProposalCopies,
@@ -119,6 +120,8 @@ const HIDDEN_KEYS = 'docx-hidden-copies';
 const RELISTED = 'docx-relisted-proposals';
 /** On an undo's redo step: the copies of the undone split's proposals the undo unlisted. */
 const REMOVED_COPIES = 'docx-removed-proposal-copies';
+/** The proposals on paragraphs a step listed and deleted, kept through undo and redo. */
+const DELETED_PROPOSALS = 'docx-deleted-proposals';
 /** A step with nothing for Yjs to reverse: only copies to hide or show again. */
 const COPIES_ONLY = 'docx-copies-only';
 /** The nodes whose deletion the undo that pushed this redo step took back. */
@@ -275,6 +278,7 @@ export function stepHistory(
   let texts: readonly UndoneText[] = [];
   let copies: readonly ProposalCopy[] = [];
   let stale: readonly StaleProposal[] = [];
+  let deleted = runsOf<string>(popped, DELETED_PROPOSALS) ?? [];
   let formatted: ReadonlySet<Y.Text> = new Set();
   let stepped: unknown = null;
   if (copiesOnly || (runs.length > 0 && nothingElse(registry, popped))) {
@@ -286,7 +290,8 @@ export function stepHistory(
         proposals = undoneProposals(registry, popped);
         texts = undoneTexts(registry, popped);
         copies = proposalCopies(registry, popped);
-        stale = staleRestoredProposals(registry, popped);
+        deleted = [...new Set([...deleted, ...deletedProposals(registry, popped)])];
+        stale = staleRestoredProposals(registry, popped, deleted);
         formatted = textsOfStep(registry, popped);
         noteUndoneParagraphTargets(registry.doc, registry.schema.nodes, popped, (write) =>
           registry.doc.transact(write, RESTORE_ORIGIN)
@@ -399,6 +404,7 @@ export function stepHistory(
       ? [...members].filter((id) => registry.listingParents(id).length === 0)
       : [];
   if (pushed && members.size > 0) pushed.meta.set(STEP_MEMBERS, [...members]);
+  if (pushed && deleted.length > 0) pushed.meta.set(DELETED_PROPOSALS, deleted);
   if (pushed && commentStep) {
     pushed.meta.set(COMMENT_STEP, true);
     pushed.meta.set(STEP_SINCE, since);
