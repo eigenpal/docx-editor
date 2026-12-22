@@ -30,9 +30,13 @@ afterEach(() => {
   for (const container of containers.splice(0)) container.remove();
 });
 
-function mount(body = TABLE, translate?: (key: string) => string): Mounted {
+function mount(
+  body = TABLE,
+  translate?: (key: string) => string,
+  parent: ParentNode = document.body
+): Mounted {
   const container = document.createElement('div');
-  document.body.append(container);
+  parent.append(container);
   containers.push(container);
   const result = mountPaginatedSurface(container, docx(body), {
     scale: 1,
@@ -266,20 +270,27 @@ describe('a hover control the engine refuses', () => {
 
 describe('table hover controls under a host overlay', () => {
   /** Move the pointer over the middle of a cell, or just above a column, on `target`. */
-  function moveOn(target: EventTarget, mounted: Mounted, above: boolean): void {
+  function moveOn(
+    target: EventTarget,
+    mounted: Mounted,
+    above: boolean,
+    documentPath?: EventTarget[]
+  ): void {
     const page = mounted.surface.layout().pages[0]!;
     const laid = table(mounted.surface);
     const row = laid.rows[0]!;
     const y = above ? laid.box.y - 6 : row.box.y + row.box.height / 2;
-    target.dispatchEvent(
-      new PointerEvent('pointermove', {
-        bubbles: true,
-        pointerId: 1,
-        pointerType: 'mouse',
-        clientX: 100 + page.contentBox.x + laid.box.x + 10,
-        clientY: 50 + page.contentBox.y + y,
-      })
-    );
+    const event = new PointerEvent('pointermove', {
+      bubbles: true,
+      composed: true,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 100 + page.contentBox.x + laid.box.x + 10,
+      clientY: 50 + page.contentBox.y + y,
+    });
+    // The test DOM shows closed shadow roots to document listeners. A browser does not.
+    if (documentPath) event.composedPath = () => documentPath;
+    target.dispatchEvent(event);
   }
 
   /** A dialog backdrop: outside the editor, over the same coordinates. */
@@ -298,8 +309,8 @@ describe('table hover controls under a host overlay', () => {
   });
   const NONE = { row: false, column: false, table: false };
 
-  function mountWithCaretOutside(): Mounted {
-    const mounted = mount();
+  function mountWithCaretOutside(parent?: ParentNode): Mounted {
+    const mounted = mount(TABLE, undefined, parent);
     // The caret in a table shows that table's grip, so it goes to the paragraph after it.
     const at = { paragraphId: mounted.surface.session.paragraphIds().at(-1)!, offset: 0 };
     mounted.surface.setSelection({ anchor: at, head: at });
@@ -325,4 +336,36 @@ describe('table hover controls under a host overlay', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(seen(mounted)).toEqual(NONE);
   });
+
+  for (const nested of [false, true])
+    test(`a closed shadow root${nested ? ' inside another' : ''} keeps the controls`, () => {
+      let parent: ParentNode = document.body;
+      let root!: ShadowRoot;
+      let outerHost!: HTMLElement;
+      for (let depth = 0; depth < (nested ? 2 : 1); depth += 1) {
+        const host = document.createElement('div');
+        parent.append(host);
+        if (depth === 0) containers.push((outerHost = host));
+        root = host.attachShadow({ mode: 'closed' });
+        parent = root;
+      }
+      const mounted = mountWithCaretOutside(root);
+      const path = [outerHost, document.body, document.documentElement, document, window];
+      // The test DOM has no layout, so the test names the element under the pointer.
+      let top: Element = mounted.pages;
+      root.elementFromPoint = () => top;
+
+      // An overlay outside the root, then one beside the editor inside it.
+      moveOn(overlay(), mounted, false);
+      expect(seen(mounted)).toEqual(NONE);
+      const inside = document.createElement('div');
+      root.append(inside);
+      top = inside;
+      moveOn(inside, mounted, false, path);
+      expect(seen(mounted)).toEqual(NONE);
+
+      top = mounted.pages;
+      moveOn(mounted.pages, mounted, false, path);
+      expect(seen(mounted)).toEqual({ row: true, column: true, table: true });
+    });
 });
