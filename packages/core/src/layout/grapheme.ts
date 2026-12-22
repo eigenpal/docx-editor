@@ -1,5 +1,6 @@
 // Unicode grapheme segmentation for semantic positions (interactive-paginated-editing 3.3).
-// The default boundary uses Intl.Segmenter only for text that can hold a joined character.
+// The default boundary splits common standalone characters directly. It needs Intl.Segmenter for
+// all other text and throws without it.
 
 /**
  * One user-perceived character, and the UTF-16 range that encodes it.
@@ -33,8 +34,8 @@ type IntlSegmenterCtor = new (
 ) => { segment(input: string): Iterable<{ segment: string; index: number }> };
 
 /**
- * Whether this runtime provides `Intl.Segmenter`. The default boundary needs it only for text
- * that can hold a joined character, and throws on such text without it.
+ * Whether this runtime provides `Intl.Segmenter`. The default boundary splits common standalone
+ * characters directly. It needs `Intl.Segmenter` for all other text and throws without it.
  */
 export function isIntlSegmenterAvailable(): boolean {
   return typeof (Intl as unknown as { Segmenter?: IntlSegmenterCtor }).Segmenter === 'function';
