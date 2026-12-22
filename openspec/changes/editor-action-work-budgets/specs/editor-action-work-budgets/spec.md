@@ -24,6 +24,13 @@
 - **AND** it gives a best-effort source line when the test file contains part of the name there, and otherwise only the file
 - **AND** a test with a reviewed reason stays out without a failure
 
+#### Scenario: A read check disappears but its manifest entry stays
+
+- **WHEN** an agent deletes a read check or one of its sizes and runs the consumer check
+- **THEN** the run fails and names the case, the route, and each lost check without a second test run
+- **AND** cases for runners that did not start, such as browser cases, cause no failure
+- **AND** the coverage check against the base reports a check that the manifest also loses
+
 #### Scenario: An inactive consumer requests a list
 
 - **WHEN** selection changes with no bookmark consumer
