@@ -118,9 +118,12 @@ Feature support is in `docs/site/data/word-features.ts`. Public API snapshots ar
 
 Collaboration support is part of each editor feature. Check it for each feature you add or change.
 
-For paragraph joins and splits, run `bun ./scripts/collaboration/experiments/paragraph-breaks/affected.mjs --changed origin/main` before editing. Use `--path FILE` to check a planned change. The [pilot](openspec/changes/collaboration-conflict-checks/design.md#try-the-local-pilot) lists owners, tests, and known gaps for plain body text. Run the listed tests. Use `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline` to identify new, changed, and resolved failures. Check the [required outcomes](openspec/changes/collaboration-paragraph-boundaries/specs/collaboration-paragraph-boundaries/spec.md) before changing any expectation. Keep known failures separate from intended results. Agreement between readers can hide lost or reordered text.
+For paragraph joins and splits, run `bun run check:collaboration --list --changed origin/main` before editing. Use `--list --path FILE` to preview a change. The [pilot](openspec/changes/collaboration-conflict-checks/design.md#try-the-local-pilot) lists owners, tests, and gaps for plain body text.
 
-For a paragraph regression, add `--json` to the baseline command above. Find the first difference in `observations`. Replace `--baseline` with `--replay 'ID'` to [check one exact schedule](openspec/changes/collaboration-conflict-checks/design.md#find-the-first-different-paragraph). A strict replay fails on known differences too. Stop if a reader or expected checkpoint is missing.
+1. Check the [required outcomes](openspec/changes/collaboration-paragraph-boundaries/specs/collaboration-paragraph-boundaries/spec.md). Reader agreement can hide lost or reordered text.
+2. Run the listed tests and `bun run check:collaboration --changed origin/main`. Add `--json --triage` for grouped differences and exact replay commands. Save the full report when comparing revisions.
+3. Run `bun run check:collaboration --replay PB-01` or use one reported ID. Strict replays fail on known differences too.
+4. Stop on a new, changed, or incomplete result. Review each resolved failure before updating its record. Check [compatibility](docs/architecture/collaboration-compatibility.md#replay-a-collaboration-conflict) separately.
 
 For room storage, start with the [SDK recipe](docs/site/content/recipes/collaboration-storage.mdx) and [runnable storage examples](examples/collaboration-hocuspocus/README.md#choose-room-storage). Keep PostgreSQL and S3 drivers on the example server. The [storage plan](docs/architecture/collaboration-storage-plan.md) covers the Docker probes and saved-room upgrade checks. Preview affected services with `node scripts/collaboration/storage/probe.mjs --changed origin/main --list`.
 

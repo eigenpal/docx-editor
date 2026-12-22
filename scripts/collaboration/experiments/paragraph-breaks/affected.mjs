@@ -1,27 +1,40 @@
 // Read-only preview of the conflict rules an edit selects. No CI or release hooks.
 import { parseArgs } from 'node:util';
-import { git } from '../../common.mjs';
+import { statSync } from 'node:fs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { git, ROOT } from '../../common.mjs';
 import { changedPaths, relevant } from '../../policy.mjs';
 import { impact } from './impact.ts';
 
-const { values } = parseArgs({
-  args: process.argv.slice(2),
-  options: {
-    path: { type: 'string', multiple: true },
-    changed: { type: 'string' },
-    json: { type: 'boolean' },
-  },
-});
-if (values.path && values.changed !== undefined) throw new Error('Use either --path or --changed.');
-const paths =
-  values.changed === undefined
-    ? values.path
-    : changedPaths(git('rev-parse', '--verify', '--end-of-options', values.changed + '^{commit}'));
-const result = impact(paths, relevant);
-const line = (s) => process.stdout.write(s + '\n');
-if (values.json) line(JSON.stringify(result));
-else {
+function plannedPath(value, missing) {
+  const file = resolve(ROOT, value);
+  const name = relative(ROOT, file);
+  if (!name || isAbsolute(name) || name === '..' || name.startsWith('..' + sep))
+    throw new Error('Use a file inside the repository.');
+  const info = statSync(file, { throwIfNoEntry: false });
+  if (info?.isDirectory()) throw new Error('Specify a file inside the directory.');
+  const path = name.split(sep).join('/');
+  if (!info) missing.add(path);
+  return path;
+}
+
+export function selectImpact(values) {
+  if (values.path && values.changed !== undefined)
+    throw new Error('Use either --path or --changed.');
+  const missing = new Set();
+  const paths =
+    values.changed === undefined
+      ? values.path?.map((path) => plannedPath(path, missing))
+      : changedPaths(
+          git('rev-parse', '--verify', '--end-of-options', values.changed + '^{commit}')
+        );
+  const result = impact(paths, relevant);
+  return values.path ? { ...result, missing: [...missing] } : result;
+}
+
+export function printImpact(result, line) {
   line(result.selection);
+  for (const path of result.missing ?? []) line('File not found. Check the planned path ' + path);
   for (const { path, role } of result.reasons) line(`  ${role}  ${path}`);
   const rule = result.rule;
   if (rule) {
@@ -67,4 +80,19 @@ else {
   if (result.unmapped.length)
     line('Some paths fall outside the mapped rule. Check their impact separately.');
 }
-if (result.issues.length || result.gaps.length) process.exitCode = 1;
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    args: process.argv.slice(2),
+    options: {
+      path: { type: 'string', multiple: true },
+      changed: { type: 'string' },
+      json: { type: 'boolean' },
+    },
+  });
+  const result = selectImpact(values);
+  const line = (s) => process.stdout.write(s + '\n');
+  if (values.json) line(JSON.stringify(result));
+  else printImpact(result, line);
+  if (result.issues.length || result.gaps.length) process.exitCode = 1;
+}
