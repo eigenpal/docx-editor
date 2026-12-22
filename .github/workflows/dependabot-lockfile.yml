@@ -124,6 +124,12 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bun run collaboration:check --base "$BASE_SHA"
 
+      - name: Replay affected paragraph edits
+        timeout-minutes: 10
+        env:
+          CONFLICT_BASE: ${{ github.event.pull_request.base.sha }}
+        run: bun run check:collaboration --changed "$CONFLICT_BASE"
+
       - name: Collaboration published-release matrix
         run: |
           bun run notices:generate

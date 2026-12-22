@@ -132,6 +132,7 @@ const bodyJoin = {
     pro + '__tests__/document-split-collaboration.test.ts',
     pilot + 'baseline.test.ts',
     pilot + 'check.test.mjs',
+    pilot + 'review-records.test.ts',
     pilot + 'readings.test.ts',
     pilot + 'sequence.test.ts',
     pilot + 'ownership.test.ts',
@@ -228,6 +229,8 @@ export function impact(
   for (const path of [...new Set(paths?.map((value) => value.replace(/^\.\//, '')))].sort()) {
     const role = owners.get(path);
     if (role) reasons.push({ path, role });
+    else if (path === 'bun.lock' || /^(?:packages\/(?:core|pro)\/)?package\.json$/.test(path))
+      reasons.push({ path, role: 'dependencies' });
     else if (path === inventory || path === core + 'store/store/collaboration-coverage-contract.ts')
       reasons.push({ path, role: 'operation coverage' });
     else if (path.startsWith(boundaryPlan)) reasons.push({ path, role: 'boundary plan' });
@@ -240,7 +243,7 @@ export function impact(
       path.startsWith('.collaboration/')
     ) {
       // Outside this pilot we still show every check, without blocking an
-      // unrelated engine edit. An unowned join dependency is a hard failure.
+      // unrelated engine edit. Report every unowned join dependency.
       const inScope =
         path.startsWith(document + 'split-') ||
         path.startsWith(core + 'store/store/split-') ||

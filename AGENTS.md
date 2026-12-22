@@ -121,7 +121,7 @@ Collaboration support is part of each editor feature. Check it for each feature 
 For paragraph joins and splits, run `bun run check:collaboration --list --changed origin/main` before editing. Use `--list --path FILE` to preview a change. The [pilot](openspec/changes/collaboration-conflict-checks/design.md#try-the-local-pilot) lists owners, tests, and gaps for plain body text.
 
 1. Check the [required outcomes](openspec/changes/collaboration-paragraph-boundaries/specs/collaboration-paragraph-boundaries/spec.md). Reader agreement can hide lost or reordered text.
-2. Run the listed tests and `bun run check:collaboration --changed origin/main`. Add `--json --triage` for grouped differences and exact replay commands. Save the full report when comparing revisions.
+2. Run the listed tests and `bun run check:collaboration --changed origin/main`. Add `--json --triage` for grouped differences and exact replay commands. Save the full report when comparing revisions. Use the actual target for `--changed`. CI checks the records from the merge base. Removing a case and its record together fails.
 3. Run `bun run check:collaboration --replay PB-01` or use one reported ID. Strict replays fail on known differences too.
 4. Stop on a new, changed, or incomplete result. Review each resolved failure before updating its record. Check [compatibility](docs/architecture/collaboration-compatibility.md#replay-a-collaboration-conflict) separately.
 

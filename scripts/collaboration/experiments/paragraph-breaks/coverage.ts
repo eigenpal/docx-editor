@@ -95,7 +95,7 @@ export const links: Record<string, Coverage> = {
   'CC-23': { task: '3.5' },
   'CC-24': { task: '3.5' },
   'CC-25': { task: '3.5' },
-  'CC-26': { ...baseline, task: '3.6' },
+  'CC-26': { test: pilot + 'review-records.test.ts', task: '3.6' },
 };
 
 const read = (file: string) => readFileSync(resolve(import.meta.dir, '../../../..', file), 'utf8');

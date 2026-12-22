@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { expectedResult, orders, partial, populated, scenarios, type Result } from './cases.ts';
 import { histories } from './history.ts';
 import { links } from './coverage.ts';
+import { compareRecords, inheritedReview, readBaseRecords } from './review-records.ts';
 import { checkEditorHistory, editorReplay } from './editor.ts';
 import {
   checkReadings,
@@ -43,6 +44,7 @@ export type Evidence = {
   id: string;
   history?: HistoryStep[];
   failure?: Failure & { issue: string };
+  review?: { change: string; reason: string };
 };
 type Expectation = (checkpoint: string, expected: Result | string[], bold?: string) => void;
 type Trial = {
@@ -169,7 +171,7 @@ type Trace = {
   failure?: Failure;
 };
 
-export async function checkTrial(trial: Trial, record: Evidence, trace?: Trace) {
+export async function checkTrial(trial: Trial, record: Evidence, trace?: Trace, retired?: Failure) {
   const id = trial.id;
   assert.equal(record.id, id);
   let nextRead: ReturnType<typeof checkReadings>['nextRead'] | undefined;
@@ -202,15 +204,16 @@ export async function checkTrial(trial: Trial, record: Evidence, trace?: Trace) 
         return { id, status: 'changed expectation', previous, current: history };
     }
     if (failure === null) {
-      if (!record.failure) return { id, status: 'matched' };
+      const prior = record.failure ?? retired;
+      if (!prior) return { id, status: 'matched' };
       // Changing the expected result to match a defect must never make it prunable.
-      const { checkpoint, expected, format } = record.failure;
+      const { checkpoint, expected, format } = prior;
       const current = observed.get(checkpoint);
       assert(current, 'Missing recorded checkpoint ' + checkpoint);
       const previous = { expected, bold: format?.expected ?? '' };
       if (!isDeepStrictEqual(current, previous))
         return { id, status: 'changed expectation', checkpoint, previous, current };
-      return { id, status: 'stale' };
+      return { id, status: record.failure ? 'stale' : 'matched' };
     }
     if (!record.failure) return { id, status: 'new', failure };
     const { issue, ...previous } = record.failure;
@@ -236,14 +239,15 @@ export function removeResolved(raw: string, results: { id: string; status: strin
       assert(status && status !== 'incomplete', 'Incomplete run');
       if (status !== 'stale' || !row.failure) return line;
       delete row.failure;
+      delete row.review;
       return JSON.stringify(row);
     })
     .join('\n');
 }
 
-async function reportTrial(trial: EditorTrial, record: Evidence) {
+async function reportTrial(trial: EditorTrial, record: Evidence, retired?: Failure) {
   const trace: Trace = { verified: [] };
-  const result = await checkTrial(trial, record, trace);
+  const result = await checkTrial(trial, record, trace, retired);
   const { requirement, actors, delivery, receivedBy } = trial.schedule;
   const failure = trace.failure;
   const position = trace.verified.find((read) => read.checkpoint === failure?.checkpoint);
@@ -300,17 +304,28 @@ export async function replayTrial(id: string) {
     ?.run();
 }
 
-export async function verifyBaseline(prune = false) {
+export async function verifyBaseline(prune = false, base?: string) {
   const trials = [...editorTrials()];
   const raw = readFileSync(file, 'utf8');
   const records = checkInventory(trials, readEvidence(raw));
+  const retired = base
+    ? compareRecords(
+        readEvidence(readBaseRecords(base)),
+        records,
+        inheritedReview(base, readEvidence)
+      )
+    : undefined;
   const known: string[] = [];
   const problems = [];
   let matched = 0;
   const results = [];
   const observations = [];
   for (const trial of trials) {
-    const { result, detail } = await reportTrial(trial, records.get(trial.id)!);
+    const { result, detail } = await reportTrial(
+      trial,
+      records.get(trial.id)!,
+      retired?.get(trial.id)
+    );
     observations.push(detail);
     results.push(result);
     if (result.status === 'matched') matched++;

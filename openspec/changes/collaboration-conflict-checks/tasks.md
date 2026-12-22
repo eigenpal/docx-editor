@@ -34,6 +34,7 @@
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
 - [ ] 3.5 Connect the checks to released reader tests and format decisions. Keep release approval separate.
 - [ ] 3.6 Review each changed checkpoint against its PB requirement before promoting the staged repair to `main`.
+- [x] 3.7 Check the merge base in local and CI runs. Reject deleted cases, changed expectations for known failures, and new exceptions for passing cases.
 
 ## Production work
 

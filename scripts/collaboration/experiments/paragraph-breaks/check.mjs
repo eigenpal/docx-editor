@@ -53,17 +53,21 @@ export function groupDifferences(rows) {
   );
 }
 
-// CC-03 applies to a completed run as well as a listing. Keep every observation
-// when a missing owner forces a full run. A gap can never give a clean exit.
+// CC-03. Every gap selects all schedules and makes coverage partial. A
+// comparison blocks new gaps. A planned path has no base, so check every gap.
 export function runReport(selection, result, triage) {
   const { mode, observations, problems } = result;
   const counts = Object.create(null);
   for (const row of observations) counts[row.status] = (counts[row.status] ?? 0) + 1;
   const accepted = (counts.matched ?? 0) + (mode === 'baseline' ? (counts.known ?? 0) : 0);
   const ok =
-    !selection.gaps.length && !problems?.length && accepted > 0 && accepted === observations.length;
+    !(selection.newGaps ?? selection.gaps).length &&
+    !problems?.length &&
+    accepted > 0 &&
+    accepted === observations.length;
   const groups = triage ? groupDifferences(observations) : undefined;
-  return { ...result, ok, selection, counts, groups };
+  const coverage = selection.gaps.length ? 'partial' : result.coverage;
+  return { ...result, ok, selection, counts, groups, coverage };
 }
 
 async function check(values) {
@@ -109,7 +113,7 @@ async function check(values) {
         observations,
       };
     } else {
-      const { observations, problems } = await verifyBaseline();
+      const { observations, problems } = await verifyBaseline(false, selection.base);
       result = { mode: 'baseline', observations, problems };
     }
     // Keep the full owner and test inventory in --list.
