@@ -65,7 +65,7 @@ With the core package, use the instance from `createDocxEditor()`. Prevent the d
 | `getTotalPages()`, `getCurrentPage(mode)` | Read the page count and the current page. | No |
 | `scrollToPage(pageNumber)` | Show a page. | No |
 | `getOutline()` | List headings. | No |
-| `scrollToBlock(blockId)` | Show a heading or other body paragraph. | Only to leave a header, footer, note, or text frame. The body selection returns. |
+| `scrollToBlock(blockId)` | Show a heading or another paragraph in the body, a header, a footer, or a laid-out note. | Only to leave a header, footer, note, or text frame for a body paragraph. The body selection returns. |
 | `scrollToAnchor(anchor, options)` | Show a paragraph addressed by its `w14:paraId`. | No |
 | `highlightAnchor(anchor, options)` | Mark a paragraph with a temporary highlight. | No |
 | `clearAnchorHighlight(options)` | Dismiss the paragraph highlight. | No |
@@ -248,7 +248,7 @@ if (second) {
 }
 ```
 
-`selectMatch()` opens a header, footer, or note when needed and does not move focus. Outside text boxes, it scrolls to the start of the paragraph that holds the match. In a long paragraph, the match can stay outside the view.
+`selectMatch()` opens a header, footer, or note when needed and does not move focus. Outside text boxes, it scrolls to the start of the paragraph that holds the match. In a long paragraph, the match can stay outside the view. For repeated headers and footers, `selectMatch()` and `scrollToBlock()` use the first occurrence.
 
 `replaceMatch` keeps the active story, caret, selection, and scroll position. A caret later in the edited paragraph moves with its text. An empty `text` deletes the match. In suggesting mode, it records a tracked deletion and insertion with one undo step, and it refuses edits that cannot be tracked.
 
