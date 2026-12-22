@@ -237,7 +237,7 @@ A maintainer reviews the decision and its evidence before merging. Passing conti
 
 The pull request and release workflows run the same package matrix. The shard for the latest published release also starts Hocuspocus servers and clients with SQLite storage. Run `bun run collaboration:test --release VERSION` with the latest catalog version to reproduce this check.
 
-- With the same format, the test changes the server version and rolls it back while two participants edit.
+- With the same format, the test changes the server version and rolls it back while two participants edit. Each participant waits up to 15 seconds for confirmation of its last edits before exiting. A fresh reader then checks every accepted edit. Missing confirmation and missing text both fail the test.
 - If any format field changes, the test checks both deployment orders, overlapping servers, inactive rooms, missing participants, and crash recovery.
 - For the first bridge format, the test creates a room with 2.44.0, the last release without the protocol. Later formats use the preceding release when it shares the bridge format. It verifies all three builds’ edits after restart and checks that migration runs once.
 - If the published SDK cannot drain rooms, publish a bridge with the same format first. Capture it in the catalog.

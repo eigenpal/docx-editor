@@ -104,7 +104,7 @@ function install(work, label, tarballs) {
     );
     if (result.status !== 0) throw new Error(`npm install failed in ${directory}`);
   }
-  for (const script of ['server.mjs', 'client.mjs']) {
+  for (const script of ['server.mjs', 'client.mjs', 'client-sync.mjs']) {
     cpSync(path.join(here, script), path.join(directory, script));
   }
   for (const script of ['sqlite-rooms.ts', 'recover-rooms.ts'])
@@ -645,9 +645,17 @@ const sameFormat = {
     let server = await startServer(earlier, port, rooms, 'earlier-1');
     const expectedReplies =
       server.lines.find((line) => line.listening).drains === 'function' ? 2 : 1;
-    const plain = startClient(earlier, port, room, 'plain', 'create', ['--prefix', 'p']);
+    const plain = startClient(earlier, port, room, 'plain', 'create', [
+      '--prefix',
+      'p',
+      '--confirm-edits',
+    ]);
     await plain.line((line) => line.joined, 'the earlier participant to create');
-    const capable = startClient(later, port, room, 'capable', 'join', ['--prefix', 'q']);
+    const capable = startClient(later, port, room, 'capable', 'join', [
+      '--prefix',
+      'q',
+      '--confirm-edits',
+    ]);
     await capable.line((line) => line.joined, 'the later participant to join');
     await more(plain, 20, 'typing on the first server');
     await more(capable, 20, 'typing on the first server');
@@ -682,7 +690,17 @@ const sameFormat = {
     plain.kill();
     capable.kill();
     const [plainEnd, capableEnd] = await Promise.all([tokensOf(plain), tokensOf(capable)]);
-    expect((await plain.exited) === 0 && (await capable.exited) === 0, 'a participant reloaded');
+    for (const [client, end] of [
+      [plain, plainEnd],
+      [capable, capableEnd],
+    ]) {
+      expect(!end.reload, client.label + ' reloaded');
+      expect(
+        end.confirmed === true,
+        client.label + ' did not receive confirmation for the final edits'
+      );
+      expect((await client.exited) === 0, client.label + ' failed to exit cleanly');
+    }
     const text = await readRoom(earlier, port, room);
     expectTokens(text, plainEnd.typed, 'the earlier participant');
     expectTokens(text, capableEnd.typed, 'the later participant');
