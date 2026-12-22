@@ -246,12 +246,12 @@ test('every fixed editor case names its placement requirement in the change repo
   const owners = result.rule!.coverage.filter((row) => row.id.startsWith('PB-'));
   const pairs = [...scenarios, ...partial, ...populated];
   const history = [...histories()];
-  expect(pairs.length * orders.length + history.length).toBe(322);
+  expect(pairs.length * orders.length + history.length).toBe(346);
   for (const fixture of [...pairs, ...history]) {
     const owner = owners.find((row) => row.id === fixture.requirement);
     expect(owner?.cases).toContain(fixture.name);
   }
-  expect(owners.find((row) => row.id === 'PB-28')?.cases).toHaveLength(26);
+  expect(owners.find((row) => row.id === 'PB-28')?.cases).toHaveLength(38);
   const deletion = owners.find((row) => row.id === 'PB-29');
   expect(deletion?.cases).toContain('observed deletion');
   expect(deletion).toMatchObject({ status: 'partial', task: '4.11' });

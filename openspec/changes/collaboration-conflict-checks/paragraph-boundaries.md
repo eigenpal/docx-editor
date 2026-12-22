@@ -41,9 +41,9 @@ Share placement of the text. Keep the store's property rules for each command. [
 
 [PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) merged into `collaboration-format-next` at `a475d20744`. The [promotion checks](../collaboration-paragraph-boundaries/design.md#before-promotion) still apply. The counts below describe schedules. Several schedules can expose the same failure.
 
-The editor baseline uses main at `8c51a84231`. The repair column records the separate [staged repair](https://github.com/eigenpal/docx-editor/pull/2958). The tests require no checkout of that branch. The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/known-failures.jsonl) records 322 schedules. On main, 67 match the requirement and 255 reproduce known failures. Many stop at the same prerequisite. A passing baseline check verifies the recorded outcomes, including the failures.
+The editor baseline uses main at `8c51a84231`. The repair column records the separate [staged repair](https://github.com/eigenpal/docx-editor/pull/2958). The tests require no checkout of that branch. The original baseline covers 322 schedules. On that revision, 67 match the requirement and 255 reproduce known failures. Many stop at the same prerequisite. A passing baseline check verifies the recorded outcomes, including the failures.
 
-The [replay](../../../scripts/collaboration/experiments/paragraph-breaks/compare.ts) uses 33 short synthetic cases and both orders of client IDs. Twenty-four cases reorder four joins across three empty paragraphs. The other nine cover distinct operations, including deliberate deletion, a split, and duplicate typing. These cases target known faults. They do not measure their frequency in real documents.
+The original [replay](../../../scripts/collaboration/experiments/paragraph-breaks/compare.ts) uses 33 short synthetic cases and both orders of client IDs. Twenty-four cases reorder four joins across three empty paragraphs. The other nine cover distinct operations, including deliberate deletion, a split, and duplicate typing. These cases target known faults. They do not measure their frequency in real documents.
 
 Each case requires the specified text and paragraph order after delivery, undo, and redo. The adapter checks each command's position and local text before delivery. Both live readers and a fresh reader must agree. The editor runs compare all three saved documents and reopen each one.
 
@@ -55,6 +55,18 @@ Each case requires the specified text and paragraph order after delivery, undo, 
 | Plain text with retained breaks | 66 of 66 | The original characters stay in place through joins and undo. |
 
 The [sequence experiment](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.ts) uses real Yjs updates and local undo. The pair fixtures use plain text. The model has no DOCX reader, tracked changes, or selection handling. A separate [test](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.test.ts) checks normal, reversed and duplicated, and merged deliveries. It covers six client orders for three writers and both first recipients of the offline update. It also checks four equal characters by identity.
+
+### Adjacent joins in populated paragraphs
+
+Number the breaks in `[One ][two ][three ][four]` from 1 to 3. Two authors work offline. Each removes at least one break. Each break disappears exactly once. Delivery and redo must keep all four words in order. Undo must restore only Bob's last break.
+
+The six removal orders and two ways to divide each order give 12 cases. Both client orders give 24 schedules. At `f211e29e60`, 16 pass. Eight lose `four` on delivery and redo. The staged repair at `a475d20744` loses `four` in the same eight schedules. One author removes the middle break while the other removes both outer breaks. Both live editors, a fresh reader, and reopened files agree on the loss.
+
+The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/known-failures.jsonl) includes these schedules. Of 346 schedules, 83 match and 263 have recorded failures. The [PB-28 requirement](../collaboration-paragraph-boundaries/specs/collaboration-paragraph-boundaries/spec.md) always requires `four`. This strict replay returns an error while the word is missing.
+
+```sh
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --replay 'offline/adjacent joins/A2/B13, A=1, B=2' --json
+```
 
 ### Copying the right paragraph changes the update size
 
