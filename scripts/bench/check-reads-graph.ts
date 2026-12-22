@@ -277,8 +277,19 @@ function importKeys(importer: string, specifier: string, target: string) {
   return keys;
 }
 
+function sameImports(a: readonly string[], b: readonly string[]) {
+  return a.length === b.length && a.every((name, index) => name === b[index]);
+}
+
 export class ImportGraph {
   private readonly nodes = new Map<string, Node | null>();
+  /** The last result of `closure`. It stays valid while every module keeps its imports. */
+  private readonly closures = new Map<string, ReadonlySet<string>>();
+  /**
+   * The first module forgotten since the last `closure` call, with its earlier imports.
+   * `forget` drops the closures when it forgets a second one.
+   */
+  private saved: { path: string; imports: readonly string[] } | undefined;
 
   constructor(
     readonly root: string,
@@ -288,7 +299,25 @@ export class ImportGraph {
   /** Forget changed, added or deleted files, and every file below a changed directory. */
   forget(paths: ReadonlySet<string>) {
     const inside = withinAny(paths);
-    for (const name of this.nodes.keys()) if (inside(name)) this.nodes.delete(name);
+    for (const [name, node] of this.nodes) {
+      if (!inside(name)) continue;
+      if (this.saved) this.closures.clear();
+      else this.saved = { path: name, imports: node?.imports ?? [] };
+      this.nodes.delete(name);
+    }
+  }
+
+  /**
+   * Read the module in `saved` again. Keep every closure if its imports are the same.
+   * `forget` already dropped the closures if it forgot a second module.
+   */
+  private checkClosures() {
+    const saved = this.saved;
+    if (!saved) return;
+    this.saved = undefined;
+    // Leave a module that no closure holds until an import names it again.
+    if (![...this.closures.values()].some((files) => files.has(saved.path))) return;
+    if (!sameImports(this.node(saved.path)?.imports ?? [], saved.imports)) this.closures.clear();
   }
 
   /**
@@ -320,6 +349,7 @@ export class ImportGraph {
       if (!node.unresolved.some(resolves)) continue;
       found.push(path);
       this.nodes.delete(path);
+      this.closures.clear();
     }
     return found;
   }
@@ -382,12 +412,9 @@ export class ImportGraph {
       const before = this.nodes.get(path)!;
       this.nodes.delete(path);
       const after = this.node(path);
-      if (
-        !after ||
-        after.imports.length !== before.imports.length ||
-        after.imports.some((name, index) => name !== before.imports[index])
-      )
-        found.push(path);
+      if (after && sameImports(after.imports, before.imports)) continue;
+      found.push(path);
+      this.closures.clear();
     }
     return found;
   }
@@ -449,7 +476,10 @@ export class ImportGraph {
   }
 
   /** The repository files that `check` loads, with the preloads. */
-  closure(check: string) {
+  closure(check: string): ReadonlySet<string> {
+    this.checkClosures();
+    const known = this.closures.get(check);
+    if (known) return known;
     const files = new Set<string>();
     const stack = [check, ...PRELOADS];
     while (stack.length) {
@@ -458,6 +488,7 @@ export class ImportGraph {
       files.add(path);
       stack.push(...(this.node(path)?.imports ?? []));
     }
+    this.closures.set(check, files);
     return files;
   }
 
