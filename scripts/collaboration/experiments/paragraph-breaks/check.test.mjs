@@ -68,6 +68,12 @@ test('a completed run reports every observation and fails on a gap or an unexpec
   const gap = runReport({ gaps: ['unowned.ts'] }, good);
   expect(gap.ok).toBe(false);
   expect(gap.observations).toEqual(good.observations);
+  const existing = { gaps: ['removed.ts', 'existing.ts'], newGaps: [] };
+  const partial = runReport(existing, good);
+  expect(partial).toMatchObject({ ok: true, coverage: 'partial', selection: existing });
+  expect(runReport({ gaps: ['new.ts'], newGaps: ['new.ts'] }, good).ok).toBe(false);
+  expect(runReport(existing, { ...good, problems: [{}] }).ok).toBe(false);
+  expect(runReport(existing, { ...good, observations: [{ status: 'incomplete' }] }).ok).toBe(false);
   expect(runReport(clean, good).ok).toBe(true);
   expect(runReport(clean, { ...good, mode: 'strict' }).ok).toBe(false);
   expect(runReport(clean, { ...good, observations: [] }).ok).toBe(false);

@@ -1,4 +1,4 @@
-// Read-only preview of the conflict rules an edit selects. No CI or release hooks.
+// Read-only preview of the conflict rules an edit selects.
 import { parseArgs } from 'node:util';
 import { statSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
@@ -22,13 +22,33 @@ export function selectImpact(values) {
   if (values.path && values.changed !== undefined)
     throw new Error('Use either --path or --changed.');
   const missing = new Set();
-  const paths =
-    values.changed === undefined
-      ? values.path?.map((path) => plannedPath(path, missing))
-      : changedPaths(
-          git('rev-parse', '--verify', '--end-of-options', values.changed + '^{commit}')
-        );
+  let base;
+  if (values.changed !== undefined) {
+    const ref = git('rev-parse', '--verify', '--end-of-options', values.changed + '^{commit}');
+    base = git('merge-base', '--all', ref, 'HEAD');
+    if (!base || base.includes('\n'))
+      throw new Error('Expected one merge base for the comparison.');
+  }
+  const paths = base ? changedPaths(base) : values.path?.map((path) => plannedPath(path, missing));
   const result = impact(paths, relevant);
+  if (base) {
+    // A removed path cannot stay in the owner catalog. Keep it, and existing
+    // gaps, visible in every report. Block new unowned paths in CI.
+    const existing = new Set(
+      result.gaps.length
+        ? git(
+            '--literal-pathspecs',
+            'ls-tree',
+            '-r',
+            '--name-only',
+            base,
+            '--',
+            ...result.gaps
+          ).split('\n')
+        : []
+    );
+    return { ...result, base, newGaps: result.gaps.filter((file) => !existing.has(file)) };
+  }
   return values.path ? { ...result, missing: [...missing] } : result;
 }
 

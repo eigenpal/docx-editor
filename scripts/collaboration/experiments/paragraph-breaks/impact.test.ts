@@ -160,6 +160,18 @@ test('fixtures, the catalog, linked tests, and the manifest trigger the rule', (
   ]);
 });
 
+test('editor and workspace dependency changes trigger every schedule', () => {
+  const paths = [
+    'bun.lock',
+    'package.json',
+    'packages/pro/package.json',
+    'packages/core/package.json',
+  ];
+  const report = impact(paths, () => false);
+  expect(report.selection).toBe('all pilot cases');
+  expect(report.reasons.map((r) => r.role)).toEqual(paths.map(() => 'dependencies'));
+});
+
 test('a change to the boundary plan selects the join replays and identifies the contract', () => {
   const plan = 'openspec/changes/collaboration-paragraph-boundaries/';
   const contract = plan + 'specs/collaboration-paragraph-boundaries/spec.md';

@@ -150,6 +150,13 @@ jobs:
       - name: CLA logic tests
         if: "matrix.check == 'typecheck'"
         run: bash .github/cla/cla.test.sh
+      - name: Replay affected paragraph edits
+        if: "matrix.check == 'typecheck'"
+        timeout-minutes: 10
+        env:
+          # Compare with the base used for the PR merge, or the previous push.
+          CONFLICT_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: bun run check:collaboration --changed "$CONFLICT_BASE"
       # Reuse the full checkout and one existing runner. The selector exits
       # before invoking Docker when no storage implementation changed.
       - name: Check affected collaboration storage services
