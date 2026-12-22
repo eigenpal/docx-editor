@@ -3,7 +3,8 @@
 // ECMA-376 Part 1: each w:hdr and w:ftr (CT_HdrFtr, §17.10.4, §17.10.3), and each notes part
 // (CT_Footnotes, §17.11.15; CT_Endnotes, §17.11.8), is a separate part from w:body (CT_Body,
 // §17.2.2). A header text box keeps its w:p (CT_P, §17.3.1.22) in w:txbxContent
-// (CT_TxbxContent, §20.4.2.38). Nothing indexes such a part until its story opens or changes.
+// (CT_TxbxContent, ECMA-376 Part 4, 14.9.1.1). The shape around it uses an extension namespace.
+// Nothing indexes such a part until its story opens or changes.
 // A search that finds one word there must not visit every node of the part, on the first query,
 // on the next query, or after an edit.
 //
