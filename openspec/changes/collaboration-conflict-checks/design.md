@@ -83,7 +83,10 @@ bun run check:collaboration --list --changed origin/main
 bun run check:collaboration --rule paragraph-join --triage --json
 bun run check:collaboration --replay PB-01
 bun run check:collaboration --replay 'offline/observed deletion, A=1, B=2'
+bun run check:collaboration --replay 'populated/populated/received, A=2, B=1' --trace --json
 ```
+
+For one exact ID, `--trace` records the paragraph text and any direct bold checks during the replay. Compare each sample with the independent expectation for that checkpoint. Capture each view before comparing readers. Count it as verified only after the comparison succeeds. If a read fails, keep the samples and the first unchecked position. Do not run a second edit, save, or reopen to reconstruct the trace.
 
 Reuse [changedPaths and relevant](../../../scripts/collaboration/policy.mjs) for implementation files, including core editing paths. Include both sides of renames, staged, unstaged, and untracked changes. In CI, use the pull request base and head. Include catalog, rule, fixture, manifest, and test changes explicitly. A test import graph alone misses these dependencies. Use the [coverage contract](../../../packages/core/src/store/store/collaboration-coverage-contract.ts) for unsupported operations and variants. Check new manifest entries for a rule or an explicit coverage gap. A replay fixture alone proves no conflict outcome. Report the changed path and reason for each selection. Follow dependencies from shared inputs to all readers. Select all rules for common infrastructure or uncertain dependencies. Report an unmatched collaboration path as a gap, even if the full run passes. Distinguish a known gap, an unsupported operation, and an unrelated change. Keep `collaboration:check` responsible for release policy and `collaboration:test` responsible for testing released packages.
 

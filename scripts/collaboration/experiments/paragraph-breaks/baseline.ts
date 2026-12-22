@@ -12,7 +12,8 @@ import {
   checkReadings,
   historySteps,
   type ObserveRead,
-  type Reading,
+  type Position,
+  type ReplayText,
   type Schedule,
 } from './readings.ts';
 
@@ -167,7 +168,8 @@ export function checkInventory(trials: { id: string; name?: string }[], evidence
 }
 
 type Trace = {
-  verified: Pick<Reading, 'checkpoint' | 'reader' | 'view'>[];
+  verified: Position[];
+  samples?: (Position & { expected: ReplayText; actual: ReplayText })[];
   failure?: Failure;
 };
 
@@ -180,19 +182,42 @@ export async function checkTrial(trial: Trial, record: Evidence, trace?: Trace, 
     const history: HistoryStep[] = [];
     const readings = trial.schedule && checkReadings(trial.schedule, record);
     nextRead = readings?.nextRead;
-    const failure = await trial.run(
-      (step, expected, bold = '') => {
-        assert(!observed.has(step), 'Duplicate checkpoint ' + step);
-        observed.set(step, { expected, bold });
-        if (Array.isArray(expected)) history.push(bold ? [step, expected, bold] : [step, expected]);
-      },
-      (reading) => {
-        assert(readings, 'Missing reader plan');
-        readings.observe(reading);
-        const { checkpoint, reader, view } = reading;
-        trace?.verified.push({ checkpoint, reader, view });
-      }
-    );
+    const read: ObserveRead = (reading) => {
+      assert(readings, 'Missing reader plan');
+      if (trace?.samples)
+        assert.equal(trace.samples.length, trace.verified.length + 1, 'Missing trace sample');
+      readings.observe(reading);
+      const { checkpoint, reader, view } = reading;
+      trace?.verified.push({ checkpoint, reader, view });
+    };
+    if (trace?.samples) {
+      const { samples } = trace;
+      read.sample = (where, actual) => {
+        assert.deepEqual(where, nextRead?.(), 'Unexpected trace sample');
+        assert.equal(samples.length, trace.verified.length, 'Repeated trace sample');
+        const plan = observed.get(where.checkpoint);
+        assert(plan, 'Missing expectation at ' + where.checkpoint);
+        // Pair expectations describe the whole schedule. Histories give
+        // one checkpoint at a time and include the text with direct bold.
+        const { expected, bold } = plan;
+        const paragraphs = Array.isArray(expected)
+          ? expected
+          : expected[where.checkpoint as keyof Result];
+        assert(paragraphs, 'Missing paragraphs at ' + where.checkpoint);
+        samples.push({
+          ...where,
+          expected: { paragraphs, ...(Array.isArray(expected) && { bold }) },
+          actual,
+        });
+      };
+    }
+    const failure = await trial.run((step, expected, bold = '') => {
+      assert(!observed.has(step), 'Duplicate checkpoint ' + step);
+      observed.set(step, { expected, bold });
+      if (Array.isArray(expected)) history.push(bold ? [step, expected, bold] : [step, expected]);
+    }, read);
+    if (trace?.samples)
+      assert.equal(trace.samples.length, trace.verified.length, 'Unverified trace sample');
     readings?.finish(failure, [...observed.keys()]);
     if (trace && failure) trace.failure = failure;
     if (record.history) {
@@ -245,8 +270,13 @@ export function removeResolved(raw: string, results: { id: string; status: strin
     .join('\n');
 }
 
-async function reportTrial(trial: EditorTrial, record: Evidence, retired?: Failure) {
-  const trace: Trace = { verified: [] };
+async function reportTrial(
+  trial: EditorTrial,
+  record: Evidence,
+  retired?: Failure,
+  capture = false
+) {
+  const trace: Trace = { verified: [], samples: capture ? [] : undefined };
   const result = await checkTrial(trial, record, trace, retired);
   const { requirement, actors, delivery, receivedBy } = trial.schedule;
   const failure = trace.failure;
@@ -271,6 +301,7 @@ async function reportTrial(trial: EditorTrial, record: Evidence, retired?: Failu
       receivedBy,
       status: result.status,
       reads: trace.verified.length,
+      ...(trace.samples && { trace: trace.samples }),
       first,
       nextRead: result.nextRead,
       error: result.error,
@@ -291,8 +322,13 @@ export function replayPlan() {
   return trials.map((trial) => ({
     id: trial.id,
     ...trial.schedule,
-    async run() {
-      const { detail, verified } = await reportTrial(trial, records.get(trial.id)!);
+    async run(capture = false) {
+      const { detail, verified } = await reportTrial(
+        trial,
+        records.get(trial.id)!,
+        undefined,
+        capture
+      );
       return { ...detail, verified };
     },
   }));

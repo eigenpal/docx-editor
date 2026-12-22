@@ -14,6 +14,7 @@ function options(args) {
       list: { type: 'boolean' },
       json: { type: 'boolean' },
       triage: { type: 'boolean' },
+      trace: { type: 'boolean' },
     },
   });
   const seen = new Set();
@@ -27,6 +28,8 @@ function options(args) {
     throw new Error('Use one selector. Choose --path, --changed, --rule, or --replay.');
   if (values.list && (values.replay || values.triage))
     throw new Error('--list cannot run a replay or group results.');
+  if (values.trace && !values.replay)
+    throw new Error('--trace requires --replay with an exact schedule ID.');
   return values;
 }
 
@@ -105,8 +108,10 @@ async function check(values) {
         if (item) throw new Error(item.title + ' has no editor schedule (' + item.status + ').');
         throw new Error('Unknown replay. Use --list to find an exact ID.');
       }
+      if (values.trace && (selected.length !== 1 || selected[0].id !== values.replay))
+        throw new Error('Use one exact schedule ID for --trace, such as ' + selected[0].id);
       const observations = [];
-      for (const trial of selected) observations.push(await trial.run());
+      for (const trial of selected) observations.push(await trial.run(values.trace));
       result = {
         mode: 'strict',
         coverage: rule.coverage.find((row) => row.id === selected[0].requirement)?.status,
@@ -124,7 +129,7 @@ async function check(values) {
   }
 }
 
-function describe(report, line) {
+export function printReport(report, line) {
   const { mode, selection } = report;
   if (mode === 'list' || mode === 'skipped' || mode === 'blocked') {
     printImpact(selection, line);
@@ -146,6 +151,8 @@ function describe(report, line) {
   if (mode === 'baseline' && report.counts.known)
     line('Known failures remain. Use --triage or --json to inspect them.');
   if (report.groups) {
+    if (report.groups.length && !report.observations[0]?.trace)
+      line('Add --trace to a replay command to inspect each view.');
     for (const { ids, replay, ...where } of report.groups) {
       line(ids.length + ' × ' + Object.values(where).filter(Boolean).join(' / '));
       line('  ' + replay);
@@ -157,8 +164,17 @@ function describe(report, line) {
   } else if (mode === 'strict' || !report.ok) {
     for (const row of report.observations) {
       if (mode === 'baseline' && (row.status === 'matched' || row.status === 'known')) continue;
-      const { verified: _verified, ...detail } = row;
+      const { verified: _verified, trace: _trace, ...detail } = row;
       line(JSON.stringify(detail));
+    }
+  }
+  for (const row of report.observations) {
+    if (!row.trace) continue;
+    line('Trace for ' + row.id);
+    for (const [index, { checkpoint, reader, view, expected, actual }] of row.trace.entries()) {
+      const state = index < row.verified.length ? '' : 'unverified · ';
+      const prefix = checkpoint + ' / ' + reader + ' / ' + view;
+      line(state + prefix + '  ' + JSON.stringify({ expected, actual }));
     }
   }
 }
@@ -169,15 +185,16 @@ if (import.meta.main) {
   try {
     if (args.length === 1 && args[0] === '--help') {
       line(
-        'bun run check:collaboration [--list] [--changed REF | --path FILE | --rule paragraph-join | --replay ID] [--triage] [--json]'
+        'bun run check:collaboration [--list] [--changed REF | --path FILE | --rule paragraph-join | --replay ID] [--triage] [--trace] [--json]'
       );
       line('Use --list for schedule IDs. A strict replay fails on known differences.');
+      line('Add --trace to one exact replay to compare live text and reopened DOCX files.');
       process.exit(0);
     }
     const values = options(args);
     const report = await check(values);
     if (values.json) line(JSON.stringify(report));
-    else describe(report, line);
+    else printReport(report, line);
     if (!report.ok) process.exitCode = 1;
   } catch (error) {
     if (args.includes('--json'))
