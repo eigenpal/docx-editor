@@ -66,6 +66,7 @@ export const links: Record<string, Coverage> = {
   'PB-26': { cases: family('original Carol', 'received Carol') },
   'PB-27': { cases: family('empty source', 'empty destination', 'edited suffix') },
   'PB-28': {
+    test: pilot + 'type-after-undo.test.ts',
     cases: family('offline prefix', 'equal text on both sides', 'break order', 'adjacent joins'),
   },
   'PB-29': { cases: family('last neighbor deleted', 'observed deletion'), task: '4.11' },

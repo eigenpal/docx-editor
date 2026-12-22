@@ -244,6 +244,13 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **WHEN** two offline authors each remove at least one break and together remove all three exactly once
 - **THEN** every removal order gives `[One two three four]` on delivery and redo
 - **AND** undoing Bob's last join restores only that break, with each word on its original side
+- **GIVEN** Bob joins AB and CD in `[AB][CD][E]`
+- **WHEN** Bob joins E or splits after C and then undoes only that command
+- **THEN** both editors show `[ABCD][E]` and either author can type at any of the five gaps in ABCD
+- **AND** typing x and y after B in separate undo steps gives `[ABxyCD][E]`, then `[ABxCD][E]` on undo and `[ABxyCD][E]` on redo
+- **GIVEN** Bob removes the last break and then the first in `[One ][two ][three]`
+- **WHEN** Alice types `big ` before three and Bob undoes his last join
+- **THEN** the result is `[One ][two big three]` and redo gives `[One two big three]`
 
 #### Scenario: PB-29 Explicit deletion names its own target
 

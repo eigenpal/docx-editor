@@ -68,6 +68,18 @@ The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --replay 'offline/adjacent joins/A2/B13, A=1, B=2' --json
 ```
 
+### Type after undo
+
+A restored paragraph can show the right text and still place the next character incorrectly. For PB-28, join AB and CD. Join the next paragraph or split CD, then undo that operation.
+
+Have each author insert x and y as separate commands at every gap in ABCD. Do not reset the caret between commands. Check the author's text after each command. Also join three words in reverse order and undo around a peer's insertion.
+
+```sh
+bun test ./scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts
+```
+
+After both insertions, compare both editors, a fresh reader, and reopened DOCX files. Repeat the comparison after undo and redo of the second insertion. Run the adjacent join schedules separately to check offline delivery.
+
 ### Copying the right paragraph changes the update size
 
 The [size check](../../../scripts/collaboration/experiments/paragraph-breaks/update-size.ts) compares a single Backspace with either paragraph empty. Both editor runs start with a synthetic DOCX and two disconnected editors. Bob joins the paragraphs. The check encodes the difference from his previous Yjs state vector. Both editors must agree on the text and the reopened DOCX after delivery.
