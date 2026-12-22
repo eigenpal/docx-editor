@@ -70,10 +70,13 @@ const plain = (n: number) => p(text(`Paragraph ${n}`));
 const fill = (from: number, count: number) =>
   Array.from({ length: count }, (_, i) => plain(from + i)).join('');
 /**
- * `w:del` (CT_TrackChange, §17.13.5.15) in the mark's `w:rPr` (CT_ParaRPr, §17.3.1.29) joins the
- * next paragraph.
+ * A tracked mark (CT_TrackChange) in the mark's `w:rPr` (CT_ParaRPr, §17.3.1.29) joins the next
+ * paragraph in one view: `w:del` and `w:moveFrom` (§§17.13.5.15 and 17.13.5.21) in the proposed
+ * view, `w:ins` and `w:moveTo` (§§17.13.5.20 and 17.13.5.26) in the original view.
  */
-const DELETED_MARK = '<w:pPr><w:rPr><w:del w:id="70" w:author="A"/></w:rPr></w:pPr>';
+const trackedMark = (name: 'del' | 'ins' | 'moveFrom' | 'moveTo') =>
+  `<w:pPr><w:rPr><w:${name} w:id="70" w:author="A"/></w:rPr></w:pPr>`;
+const DELETED_MARK = trackedMark('del');
 /** `w:vanish` with `w:specVanish` (CT_OnOff, §§17.3.2.41 and 17.3.2.36) joins the text too. */
 const HIDDEN_MARK = '<w:pPr><w:rPr><w:vanish/><w:specVanish/></w:rPr></w:pPr>';
 const words = (label: string, count: number) => text(`${label} `.repeat(count));
@@ -431,8 +434,8 @@ describe('page visits of the floating drawing lookup', () => {
           if (expected) break;
         }
         expect(found).toBe(expected!);
-        // A read costs no more than that search, whatever came before it. Only a joined
-        // paragraph that starts after its drawing's page passes `extra`, and the cost is exact.
+        // A read costs no more than that search, whatever came before it. Only a paragraph that
+        // starts after its drawing's page passes `extra`, and the cost is then exact.
         if (extra) expect(used).toBe(search + extra);
         else expect(used).toBeLessThanOrEqual(search);
         return used;
@@ -537,21 +540,56 @@ describe('page visits of the floating drawing lookup', () => {
       expect(mixed.lists).toEqual(real.pages.map(() => 1));
     }, 60_000);
 
-  for (const [place, before, tail] of [
-    ['on the first page', 0, ''],
-    ['on a later page', 60, ''],
+  /** A move container (CT_MoveBookmark, §§17.13.5.24 and 17.13.5.28), as a moved mark requires. */
+  const container = (name: 'moveFrom' | 'moveTo', id: number, content: string) =>
+    `<w:${name}RangeStart w:id="${id}" w:name="move" w:author="A" w:date="2026-01-01T00:00:00Z"/>` +
+    `${content}<w:${name}RangeEnd w:id="${id}"/>`;
+  const absorbed = PICTURE + words('absorbed', 900);
+  const survivorText = words('survivor', 900);
+  /** The joined pair with its mark in one end of a move, then the other end of that move. */
+  const moved = (name: 'moveFrom' | 'moveTo', other: 'moveFrom' | 'moveTo') =>
+    container(name, 71, p(trackedMark(name) + absorbed)) +
+    p(survivorText) +
+    container(other, 72, p(trackedMark(other)));
+
+  for (const [name, view, before, pair] of [
+    ['w:del on page 1', 'proposed', 0, p(DELETED_MARK + absorbed) + p(survivorText)],
+    ['w:del on a later page', 'proposed', 60, p(DELETED_MARK + absorbed) + p(survivorText)],
     // The surviving paragraph then starts its own line, which does not show the join.
-    ['before a line break', 60, '<w:r><w:br/></w:r>'],
+    [
+      'w:del after a line break',
+      'proposed',
+      60,
+      p(DELETED_MARK + absorbed + '<w:r><w:br/></w:r>') + p(survivorText),
+    ],
+    ['w:moveFrom', 'proposed', 60, moved('moveFrom', 'moveTo')],
+    ['w:ins', 'original', 60, p(trackedMark('ins') + absorbed) + p(survivorText)],
+    ['w:moveTo', 'original', 60, moved('moveTo', 'moveFrom')],
+    ['Enter while suggesting', 'original', 60, null],
   ] as const)
-    test(`a joined paragraph after its drawing ${place} costs one extra page once per layout`, async () => {
+    test(`a paragraph that starts after its drawing's page costs one extra page once per layout: ${name}, ${view} view`, async () => {
       const { surface } = await open(
         p(PICTURE + text('First')) +
           fill(0, before) +
-          p(DELETED_MARK + PICTURE + words('absorbed', 900) + tail) +
-          p(words('survivor', 900)) +
+          (pair ?? p(absorbed + survivorText)) +
           fill(60, 60)
       );
-      surface.setRevisionDisplayMode('proposed');
+      if (!pair) {
+        surface.setEditingMode('suggest');
+        caret(surface, surface.session.paragraphIds()[before + 1]!, 1 + 'absorbed '.length * 900);
+        surface.splitParagraph();
+        surface.setEditingMode('edit');
+      }
+      // Only the view that leaves the mark out joins the two paragraphs.
+      surface.setRevisionDisplayMode(view === 'proposed' ? 'original' : 'proposed');
+      const apart = surface.session.paragraphIds().slice(before + 1, before + 3);
+      expect(
+        surface
+          .layout()
+          .pages.flatMap((page) => page.anchoredDrawings ?? [])
+          .map((drawing) => drawing.anchorParagraphId)
+      ).toContain(apart[0]!);
+      surface.setRevisionDisplayMode(view);
       const ids = surface.session.paragraphIds();
       const survivor = ids[before + 2]!;
       const lastPlain = ids.at(-1)!;

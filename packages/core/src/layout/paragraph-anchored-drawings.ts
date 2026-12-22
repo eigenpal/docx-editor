@@ -22,11 +22,13 @@ const lastWithout = new WeakMap<SemanticLayout, string>();
  * `null` when placement proves that this layout publishes no floating drawing for the paragraph.
  * Otherwise the pages it read to find out, by index, so this read does not visit them again.
  *
- * Asks the node each fragment was PLACED from, never the current document. A removed paragraph
- * mark (w:del, CT_TrackChange, §17.13.5.15, in the w:rPr of the mark, CT_ParaRPr, §17.3.1.29)
- * or a hidden one lays several paragraphs out as one and publishes their drawings under the
- * surviving paragraph, whose own node then holds none. Placement keeps no proof for a joined
- * paragraph, a table cell, or a header, so each of those takes the index.
+ * Asks the node each fragment was PLACED from, never the current document. Layout can place
+ * several paragraphs as one and publish their drawings under the surviving paragraph, whose own
+ * node then holds none. A hidden paragraph mark does that. So does a revision view that leaves out
+ * a tracked mark (CT_TrackChange in the w:rPr of the mark, CT_ParaRPr, §17.3.1.29): the proposed
+ * view for w:del and w:moveFrom (§§17.13.5.15 and 17.13.5.21), and the original view for w:ins and
+ * w:moveTo (§§17.13.5.20 and 17.13.5.26). Placement keeps no proof for a joined paragraph, a table
+ * cell, or a header, so each of those takes the index.
  */
 function openPages(layout: SemanticLayout, paragraphId: string): Map<number, PageRecord> | null {
   if (lastWithout.get(layout) === paragraphId) return null;
@@ -82,11 +84,11 @@ function indexNextPage(
  *   proof needs its fragments after the index passed it.
  *
  * Compared with a search from page 1 that stops at the same drawing, a read visits at most one
- * page more, and only the read that starts the index can. A removed paragraph mark (w:del,
- * CT_TrackChange, §17.13.5.15) can publish a drawing on a page before the first page that draws
- * the surviving paragraph. The proof then visits that later page, and the index stops before it.
- * An index that has started saves at least one page, which covers this visit. So the extra visit
- * occurs at most once per layout, and can occur again after a new layout.
+ * page more, and only the read that starts the index can. It does so when the drawing is on a page
+ * before the first page that draws the paragraph, whatever the cause. Joined paragraphs, as in
+ * `openPages`, are one cause. The proof fails on that later page and visits no other, and the
+ * index stops before it. An index that has started saves at least one page, which covers this
+ * visit. So the extra visit occurs at most once per layout, and can occur again after a new layout.
  */
 export function* anchoredDrawingsOfParagraph(
   layout: SemanticLayout,
