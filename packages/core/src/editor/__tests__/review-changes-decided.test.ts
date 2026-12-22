@@ -305,6 +305,24 @@ describe('what a decision lists', () => {
     })
   );
 
+  test(
+    'one card of an insertion that other text split leaves the other card pending and unlisted',
+    withDocument(
+      p(ins(1, 'Ada', run('First')) + ins(2, 'Ben', run(' and ')) + ins(1, 'Ada', run('last'))),
+      ({ editor, events }) => {
+        const [first, ...rest] = editor.getReviewItems({ placement: false });
+        expect(first!.item).toMatchObject({ author: 'Ada', text: 'First' });
+        expect(rest).toHaveLength(2);
+        expect(editor.acceptReviewItem(first!.key).ok).toBe(true);
+        expect(editor.getReviewItems({ placement: false })).toHaveLength(2);
+        editor.exec({ type: 'undo' });
+        editor.exec({ type: 'redo' });
+        expect(phases(events)).toEqual(['decided', 'undone', 'redone']);
+        for (const event of events) expect(lines(event)).toEqual(['Ada insert "First" accepted']);
+      }
+    )
+  );
+
   const FORMATS =
     `<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange ${at(7, 'Ada')}><w:pPr/></w:pPrChange></w:pPr>` +
     `<w:r><w:rPr><w:b/><w:rPrChange ${at(7, 'Ada')}><w:rPr/></w:rPrChange></w:rPr><w:t>Title</w:t></w:r></w:p>`;
