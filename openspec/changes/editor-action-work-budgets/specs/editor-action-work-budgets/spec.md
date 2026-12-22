@@ -38,9 +38,18 @@
 #### Scenario: A caret in text has no floating drawing
 
 - **WHEN** the caret moves through ordinary body text with zero, one, or two selection listeners
-- **THEN** the search for a selected floating drawing visits no page outside that paragraph
-- **AND** a paragraph that joins another still finds the drawing published under its identity
-- **AND** each layout visits a page at most once to answer for every other paragraph
+- **THEN** the first search for a selected floating drawing visits only the pages that draw the paragraph
+- **AND** a repeated search on the same layout visits no page
+
+#### Scenario: A caret needs the published drawings
+
+- **WHEN** the paragraph anchors a drawing, joins another paragraph, or sits in a table, header, footer, or note
+- **THEN** the first search visits page 1 through the page of the first matching drawing, and visits each page once
+- **AND** a search without a match visits every page once
+- **AND** later searches on the same layout visit only the pages that no earlier search indexed
+- **AND** a later search for another paragraph can visit that paragraph's own pages one more time
+- **AND** no search visits more pages than a search from page 1 that stops at the first match
+- **AND** an edit that publishes another layout discards these results
 
 #### Scenario: The probe misses the measured reader
 

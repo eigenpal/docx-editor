@@ -7,17 +7,20 @@
 import { paragraphHasNoDrawing } from './drawing-paragraph-change.ts';
 import { paragraphLinesFor } from './paragraph-lines.ts';
 import { paragraphFragmentsOnPage, placedParagraph } from './story-fragments.ts';
-import type { AnchoredDrawingRecord, SemanticLayout } from './semantic-records.ts';
+import type { AnchoredDrawingRecord, PageRecord, SemanticLayout } from './semantic-records.ts';
 
-type Drawings = readonly AnchoredDrawingRecord[];
-
-const NONE: Drawings = Object.freeze([]);
-const byParagraph = new WeakMap<SemanticLayout, ReadonlyMap<string, Drawings>>();
+/** Drawings by anchor paragraph for the first `next` pages of one layout. */
+interface Index {
+  readonly byParagraph: Map<string, AnchoredDrawingRecord[]>;
+  next: number;
+}
+const indexes = new WeakMap<SemanticLayout, Index>();
 /** The last paragraph proven to anchor nothing. One caret move asks about it several times. */
 const lastWithout = new WeakMap<SemanticLayout, string>();
 
 /**
- * True when placement proves that this layout publishes no floating drawing for the paragraph.
+ * `null` when placement proves that this layout publishes no floating drawing for the paragraph.
+ * Otherwise the pages it read to find out, by index, so the index does not read them again.
  *
  * Asks the node each fragment was PLACED from, never the current document. A removed paragraph
  * mark (w:del in w:rPr, CT_ParaRPr, §§17.13.5.15 and 17.3.1.29) or a hidden one lays several
@@ -25,57 +28,75 @@ const lastWithout = new WeakMap<SemanticLayout, string>();
  * node then holds none. Placement keeps no proof for a joined paragraph, a table cell, or a
  * header, so each of those takes the index.
  */
-function placedWithoutDrawing(layout: SemanticLayout, paragraphId: string): boolean {
-  if (lastWithout.get(layout) === paragraphId) return true;
-  let proven = false;
-  let read = -1;
+function openPages(layout: SemanticLayout, paragraphId: string): Map<number, PageRecord> | null {
+  if (lastWithout.get(layout) === paragraphId) return null;
+  const held = new Map<number, PageRecord>();
   for (const { pageIndex } of paragraphLinesFor(layout, paragraphId)) {
-    if (pageIndex === read) continue;
-    read = pageIndex;
+    if (held.has(pageIndex)) continue;
     const page = layout.pages[pageIndex];
-    if (page?.index !== pageIndex) return false;
+    if (!page) return held;
+    held.set(pageIndex, page);
+    // A line can carry a paragraph that joined another one and has no fragment of its own.
+    let named = false;
     for (const fragment of paragraphFragmentsOnPage(page)) {
       if (fragment.paragraphId !== paragraphId) continue;
       const node = placedParagraph(fragment);
-      if (!node || !paragraphHasNoDrawing(node)) return false;
-      proven = true;
+      if (!node || !paragraphHasNoDrawing(node)) return held;
+      named = true;
     }
+    if (!named) return held;
   }
-  if (proven) lastWithout.set(layout, paragraphId);
-  return proven;
+  if (held.size === 0) return held;
+  lastWithout.set(layout, paragraphId);
+  return null;
 }
 
-/** Every page's drawings by anchor paragraph: body, header, then footer, in page order. */
-function indexOf(layout: SemanticLayout): ReadonlyMap<string, Drawings> {
-  const index = new Map<string, AnchoredDrawingRecord[]>();
-  // Pages can share one w:hdr or w:ftr (CT_HdrFtr, §§17.10.4 and 17.10.3) story.
-  const added = new Set<Drawings>();
-  for (const page of layout.pages) {
-    for (const story of [page, page.header, page.footer]) {
-      const drawings = story?.anchoredDrawings;
-      if (!drawings || added.has(drawings)) continue;
-      added.add(drawings);
-      for (const drawing of drawings) {
-        const known = index.get(drawing.anchorParagraphId);
-        if (known) known.push(drawing);
-        else index.set(drawing.anchorParagraphId, [drawing]);
-      }
+/** Adds the next page's drawings: body, header, then footer. `held` has pages already read. */
+function indexNextPage(
+  layout: SemanticLayout,
+  index: Index,
+  held: ReadonlyMap<number, PageRecord> | undefined
+): void {
+  const at = index.next++;
+  const page = held?.get(at) ?? layout.pages[at]!;
+  for (const story of [page, page.header, page.footer])
+    for (const drawing of story?.anchoredDrawings ?? []) {
+      const known = index.byParagraph.get(drawing.anchorParagraphId);
+      if (known) known.push(drawing);
+      else index.byParagraph.set(drawing.anchorParagraphId, [drawing]);
     }
-  }
-  return index;
 }
 
 /**
  * The floating drawings that `layout` publishes under one paragraph, in page order.
  *
- * Most carets sit in body text without a drawing, and those read only the pages that draw the
- * paragraph. Any other paragraph visits each page once per layout.
+ * Page visits of one read, for a layout of N pages:
+ *
+ * - Body text without a drawing: the pages that draw the paragraph. A repeated read visits none.
+ * - Any other paragraph: page 1 through the page of the drawing that the caller takes, or all N
+ *   when no drawing fits. The index keeps its place, so later reads visit only the pages after
+ *   it, and a paragraph whose drawing it already holds visits none.
+ * - The proof and the index share the paragraph's own pages, so one read visits a page once. A
+ *   later read for a paragraph that the index does not hold yet can visit an own page again: the
+ *   proof needs its fragments after the index passed it.
  */
-export function anchoredDrawingsOfParagraph(layout: SemanticLayout, paragraphId: string): Drawings {
-  let index = byParagraph.get(layout);
-  if (!index) {
-    if (placedWithoutDrawing(layout, paragraphId)) return NONE;
-    byParagraph.set(layout, (index = indexOf(layout)));
+export function* anchoredDrawingsOfParagraph(
+  layout: SemanticLayout,
+  paragraphId: string
+): Generator<AnchoredDrawingRecord, void> {
+  let index = indexes.get(layout);
+  let held: ReadonlyMap<number, PageRecord> | undefined;
+  if (!index || (index.next < layout.pages.length && !index.byParagraph.has(paragraphId))) {
+    const open = openPages(layout, paragraphId);
+    if (open === null) return;
+    held = open;
   }
-  return index.get(paragraphId) ?? NONE;
+  if (!index) indexes.set(layout, (index = { byParagraph: new Map(), next: 0 }));
+  for (let at = 0; ; at += 1) {
+    while (at >= (index.byParagraph.get(paragraphId)?.length ?? 0)) {
+      if (index.next >= layout.pages.length) return;
+      indexNextPage(layout, index, held);
+    }
+    yield index.byParagraph.get(paragraphId)![at]!;
+  }
 }

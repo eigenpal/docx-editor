@@ -9,21 +9,39 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { createDocxEditor } from '../docx-editor.ts';
 import { resolveSelectedDrawingRecord } from '../selected-drawing-record.ts';
 import type { PaginatedSurface } from '../paginated-surface.ts';
 import { paragraphHasNoDrawing } from '../../layout/drawing-paragraph-change.ts';
-import { anchoredDrawingsOfParagraph } from '../../layout/paragraph-anchored-drawings.ts';
+import { anchoredDrawingsOfParagraph as readDrawings } from '../../layout/paragraph-anchored-drawings.ts';
 import { paragraphLinesFor } from '../../layout/paragraph-lines.ts';
 import { paragraphFragmentsOnPage, placedParagraph } from '../../layout/story-fragments.ts';
 import type { AnchoredDrawingRecord, SemanticLayout } from '../../layout/semantic-records.ts';
 import { findNode } from '../../store/package/ooxml-edit.ts';
 import { INLINE_PICTURE, PICTURE, TEXT_BOX, editors, open } from './drawing-paste-fixture.ts';
-import { BEHIND, GROUP, LINE, p, text } from './shape-selection-fixture.ts';
+import {
+  A,
+  BEHIND,
+  GROUP,
+  LINE,
+  W,
+  WP,
+  WPS,
+  documentBytes,
+  p,
+  text,
+} from './shape-selection-fixture.ts';
 
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
   document.body.replaceChildren();
 });
+
+/** Every drawing of the paragraph, so the index reads each page. */
+const allOf = (layout: SemanticLayout, paragraphId: string) => [
+  ...readDrawings(layout, paragraphId),
+];
 
 type Answer = (drawing: AnchoredDrawingRecord) => boolean;
 
@@ -57,6 +75,12 @@ const DELETED_MARK = '<w:pPr><w:rPr><w:del w:id="70" w:author="A"/></w:rPr></w:p
 const HIDDEN_MARK = '<w:pPr><w:rPr><w:vanish/><w:specVanish/></w:rPr></w:pPr>';
 const words = (label: string, count: number) => text(`${label} `.repeat(count));
 
+/** The first answer, as the editor reads it: the walk stops there. */
+function take(layout: SemanticLayout, paragraphId: string, answers: Answer) {
+  for (const drawing of readDrawings(layout, paragraphId)) if (answers(drawing)) return drawing;
+  return undefined;
+}
+
 /** Compare every paragraph, offset, and drawing name, from an empty cache for each paragraph. */
 function compare(surface: PaginatedSurface) {
   const layout = surface.layout();
@@ -72,18 +96,19 @@ function compare(surface: PaginatedSurface) {
     2,
     ...drawings.flatMap(({ start: s }) => [s - 1, s, s + 1, s + 2]),
   ]);
+  const growing: SemanticLayout = { ...layout };
   const wrong: { id: string; offset: number; wanted: string | null }[] = [];
   let proven = 0;
   let found = 0;
   for (const id of ids) {
     // The same pages under a new layout identity: no answer from the previous paragraph.
     const fresh: SemanticLayout = { ...layout };
-    const first = anchoredDrawingsOfParagraph(fresh, id);
-    expect(anchoredDrawingsOfParagraph(fresh, id)).toEqual(first);
+    const first = allOf(fresh, id);
+    expect(allOf(fresh, id)).toEqual(first);
     // An index that another paragraph needed gives the same answer as the proof.
     const indexed: SemanticLayout = { ...layout };
-    anchoredDrawingsOfParagraph(indexed, 'absent');
-    expect(anchoredDrawingsOfParagraph(indexed, id)).toEqual(first);
+    allOf(indexed, 'absent');
+    expect(allOf(indexed, id)).toEqual(first);
     const nodes = layout.pages.flatMap((page) =>
       paragraphFragmentsOnPage(page).filter((fragment) => fragment.paragraphId === id)
     );
@@ -93,6 +118,8 @@ function compare(surface: PaginatedSurface) {
         const answer = at(id, offset, wanted);
         const expected = scan(layout, answer);
         if (first.find(answer) !== expected) wrong.push({ id, offset, wanted });
+        // One layout that keeps the partly built index of every earlier question.
+        if (take(growing, id, answer) !== expected) wrong.push({ id, offset, wanted });
         if (expected) found++;
       }
   }
@@ -132,8 +159,71 @@ const MIXED =
   p(TEXT_BOX + words('later', 1500)) +
   plain(99);
 
+/** `body` with a header, a footer, and two footnotes that each hold a drawing. */
+function withStories(body: string): Uint8Array {
+  const NOTES = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes';
+  const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml';
+  const PAGE = '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>';
+  const files = unzipSync(documentBytes(body, p(LINE + PAGE), p(BEHIND + text('Footer') + PAGE)));
+  const append = (name: string, end: string, markup: string) => {
+    files[name] = strToU8(strFromU8(files[name]!).replace(end, markup + end));
+  };
+  append(
+    'word/_rels/document.xml.rels',
+    '</Relationships>',
+    `<Relationship Id="rIdN" Type="${NOTES}" Target="footnotes.xml"/>`
+  );
+  append(
+    '[Content_Types].xml',
+    '</Types>',
+    `<Override PartName="/word/footnotes.xml" ContentType="${TYPE}"/>`
+  );
+  files['word/footnotes.xml'] = strToU8(
+    `<w:footnotes xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:wps="${WPS}">` +
+      `<w:footnote w:id="2">${p(text('Note one') + LINE)}</w:footnote>` +
+      `<w:footnote w:id="3">${p(words('note', 80)) + p(BEHIND + text('Note two'))}</w:footnote>` +
+      '</w:footnotes>'
+  );
+  return zipSync(files);
+}
+const noteReference = (id: number) => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
+
 describe('the floating drawing at a caret', () => {
-  test('matches a page scan in every story and after edits, Undo, and Redo', async () => {
+  test('matches a page scan in page-field furniture, notes, and repeated table headers', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const row = (content: string, header = '') =>
+      `<w:tr>${header}<w:tc>${content}</w:tc><w:tc>${p(text('Cell'))}</w:tc></w:tr>`;
+    const editor = createDocxEditor({
+      container,
+      fonts: [],
+      document: withStories(
+        p(text('One') + noteReference(2)) +
+          fill(0, 40) +
+          p(LINE + text('Two') + noteReference(3)) +
+          '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>' +
+          row(p(LINE + text('Header row')), '<w:trPr><w:tblHeader/></w:trPr>') +
+          Array.from({ length: 90 }, (_, i) => row(plain(i))).join('') +
+          '</w:tbl>' +
+          fill(50, 20)
+      ),
+    });
+    editors.push(editor);
+    const { pages } = editor.surface!.layout();
+    // Each story kind is on more than one page, so the case covers what its name says.
+    const count = (has: (page: (typeof pages)[number]) => unknown) => pages.filter(has).length;
+    expect(count((page) => page.header?.anchoredDrawings?.length)).toBe(pages.length);
+    expect(count((page) => page.footer?.anchoredDrawings?.length)).toBe(pages.length);
+    expect(count((page) => page.footnotes?.notes.length)).toBe(2);
+    expect(
+      count((page) =>
+        page.fragments.some((block) => block.kind === 'table' && block.rows[0]!.isHeaderRepeat)
+      )
+    ).toBeGreaterThan(1);
+    expect(compare(editor.surface!).found).toBeGreaterThan(4);
+    press(editor.surface!);
+  }, 60_000);
+
+  test('matches a page scan through typing, a split, a deletion, Undo, and Redo', async () => {
     const { surface } = await open(MIXED, 'edit', p(LINE + text('Header')));
     const start = compare(surface);
     expect(start.pages).toBeGreaterThan(4);
@@ -215,7 +305,7 @@ describe('the floating drawing at a caret', () => {
             const survivor = findNode(surface.session.part(), drawing.anchorParagraphId)!;
             expect(paragraphHasNoDrawing(survivor)).toBe(true);
             const { anchorParagraphId: id, start } = drawing;
-            expect(anchoredDrawingsOfParagraph({ ...layout }, id)).toEqual([drawing]);
+            expect(allOf({ ...layout }, id)).toEqual([drawing]);
             const drawn = layout.pages.filter((page) =>
               paragraphFragmentsOnPage(page).some((fragment) => fragment.paragraphId === id)
             );
@@ -243,6 +333,16 @@ describe('the floating drawing at a caret', () => {
         );
         surface.setRevisionDisplayMode('proposed');
         compare(surface);
+        const [absorbed, survivor] = surface.session.paragraphIds().slice(before);
+        for (const id of [absorbed!, survivor!])
+          for (const offset of [1, 2, 200, 400, 0]) {
+            caret(surface, id, offset);
+            const { paragraphId, offset: shown } = surface.state().selection.head;
+            expect(resolveSelectedDrawingRecord(surface) ?? undefined).toBe(
+              scan(surface.layout(), at(paragraphId, shown, null))!
+            );
+          }
+        press(surface);
         const { pages } = surface.layout();
         const holder = pages.find((page) => page.anchoredDrawings?.length)!;
         const id = holder.anchoredDrawings![0]!.anchorParagraphId;
@@ -273,56 +373,209 @@ describe('the floating drawing at a caret', () => {
         },
       ],
     };
-    expect(anchoredDrawingsOfParagraph(rebuilt, first!)).toEqual([moved]);
-    expect(anchoredDrawingsOfParagraph({ ...layout }, first!)).toEqual([]);
-    expect(anchoredDrawingsOfParagraph({ ...layout }, second!)).toEqual([record!]);
+    expect(allOf(rebuilt, first!)).toEqual([moved]);
+    expect(allOf({ ...layout }, first!)).toEqual([]);
+    expect(allOf({ ...layout }, second!)).toEqual([record!]);
   });
 });
 
 describe('page visits of the floating drawing lookup', () => {
-  /** `layout` with every numeric page read counted. */
+  /**
+   * `layout` with each numeric page read counted, and each read of a page's body drawing list.
+   * The page copies keep their fragments, so the placement proof still applies.
+   */
   function counted(layout: SemanticLayout) {
     const visits = Array<number>(layout.pages.length).fill(0);
-    const pages = new Proxy(layout.pages, {
+    const lists = [...visits];
+    const copies = layout.pages.map((page, at) =>
+      Object.defineProperty({ ...page }, 'anchoredDrawings', {
+        enumerable: true,
+        get() {
+          lists[at]!++;
+          return page.anchoredDrawings;
+        },
+      })
+    );
+    const pages = new Proxy(copies, {
       get(target, key, receiver) {
         if (typeof key === 'string' && /^\d+$/.test(key)) visits[Number(key)]!++;
         return Reflect.get(target, key, receiver);
       },
     });
-    return { layout: { ...layout, pages } as SemanticLayout, visits };
+    const view: SemanticLayout = { ...layout, pages };
+    /** Page reads of `run`, after the caret's line lookup that always comes first. */
+    function count(paragraphId: string, run: () => unknown): number {
+      paragraphLinesFor(view, paragraphId);
+      visits.fill(0);
+      run();
+      return visits.reduce((sum, value) => sum + value, 0);
+    }
+    return {
+      view,
+      lists,
+      count,
+      read(paragraphId: string, offset: number, wanted: string | null) {
+        const answer = at(paragraphId, offset, wanted);
+        let found: AnchoredDrawingRecord | undefined;
+        const used = count(paragraphId, () => (found = take(view, paragraphId, answer)));
+        // The plain page search that this lookup replaces: it stops at the first answer.
+        let search = 0;
+        let expected: AnchoredDrawingRecord | undefined;
+        for (const page of layout.pages) {
+          search++;
+          expected = scan({ ...layout, pages: [page] }, answer);
+          if (expected) break;
+        }
+        expect(found).toBe(expected!);
+        // No single read costs more than that search, whatever came before it.
+        expect(used).toBeLessThanOrEqual(search);
+        return used;
+      },
+    };
   }
 
+  const BREAK = '<w:pPr><w:pageBreakBefore/></w:pPr>';
+
   for (const pageCount of [8, 128])
-    test(`reads only the caret's page, or each page once, on ${pageCount} pages`, async () => {
-      const BREAK = '<w:pPr><w:pageBreakBefore/></w:pPr>';
+    test(`stops at the answer and never reads a page twice on ${pageCount} pages`, async () => {
+      const middle = pageCount / 2;
+      const last = pageCount - 1;
       const { surface } = await open(
-        p(PICTURE + text('Anchor')) +
-          Array.from({ length: pageCount - 1 }, (_, i) => p(BREAK + text(`Page ${i}`))).join('')
+        Array.from({ length: pageCount }, (_, i) => {
+          if (i === 2)
+            return (
+              p(BREAK + text('Table')) + TABLE.replace(PICTURE + text('Cell anchor'), text('A'))
+            );
+          if (i === middle + 1)
+            return p(DELETED_MARK + PICTURE + text('First half ')) + p(BREAK + text('second half'));
+          const drawing = [0, middle, last].includes(i) ? PICTURE : '';
+          return p((i ? BREAK : '') + drawing + text(`Page ${i}`));
+        }).join(''),
+        'edit',
+        p(LINE + text('Header'))
       );
-      const ids = surface.session.paragraphIds();
+      surface.setRevisionDisplayMode('proposed');
       const real = surface.layout();
       expect(real.pages).toHaveLength(pageCount);
-      const last = pageCount - 1;
-      const only = (index: number) => real.pages.map((_, at) => Number(at === index));
-
-      const { layout, visits } = counted(real);
-      // The caret's line lookup already placed the paragraph when the drawing lookup runs.
-      for (const id of [ids[last]!, ids[1]!, ids[0]!]) paragraphLinesFor(layout, id);
-      const measure = (id: string) => {
-        visits.fill(0);
-        const found = anchoredDrawingsOfParagraph(layout, id).length;
-        return { found, visits: [...visits] };
+      const on = (index: number) => {
+        const drawing = real.pages[index]!.anchoredDrawings![0]!;
+        return [drawing.anchorParagraphId, drawing.start, drawing.drawingNodeId] as const;
       };
-      const none = real.pages.map(() => 0);
-      expect(measure(ids[last]!)).toEqual({ found: 0, visits: only(last) });
-      expect(measure(ids[last]!)).toEqual({ found: 0, visits: none });
-      expect(measure(ids[1]!)).toEqual({ found: 0, visits: only(1) });
-      // A paragraph with a drawing reads its own page, then indexes each page once.
-      expect(measure(ids[0]!)).toEqual({
-        found: 1,
-        visits: real.pages.map((_, at) => (at === 0 ? 2 : 1)),
-      });
-      expect(measure(ids[0]!)).toEqual({ found: 1, visits: none });
-      expect(measure(ids[last]!)).toEqual({ found: 0, visits: none });
+      const plainOn = (index: number) =>
+        real.pages[index]!.fragments[0]! as { paragraphId: string };
+      const header = real.pages[0]!.header!.anchoredDrawings![0]!;
+      const logo = [header.anchorParagraphId, header.start, header.drawingNodeId] as const;
+      const table = real.pages[2]!.fragments.find((block) => block.kind === 'table')!;
+      const cell = table.rows[0]!.cells[0]!.blocks[0]! as { paragraphId: string };
+      // The joined page: its drawing is published under a paragraph whose node holds none.
+      const joined = findNode(surface.session.part(), on(middle + 1)[0])!;
+      expect(paragraphHasNoDrawing(joined)).toBe(true);
+
+      // Each first read costs what the plain search costs, and each repeated read costs nothing.
+      for (const [target, cost] of [
+        [on(0), 1],
+        [on(middle), middle + 1],
+        [on(middle + 1), middle + 2],
+        [on(last), pageCount],
+        [logo, 1],
+      ] as const) {
+        const { read, lists } = counted(real);
+        expect(read(...target)).toBe(cost);
+        for (let again = 0; again < 5; again++) expect(read(...target)).toBe(0);
+        expect(lists).toEqual(real.pages.map((_, index) => Number(index < cost)));
+      }
+
+      // The editor's own reader costs the same, from the first press on the first page.
+      const pressed = counted(real);
+      const [firstId, , firstDrawing] = on(0);
+      expect(surface.selectDrawing(firstDrawing, firstId)).toBe(true);
+      const mounted = { ...surface, layout: () => pressed.view };
+      expect(pressed.count(firstId, () => resolveSelectedDrawingRecord(mounted))).toBe(1);
+      expect(pressed.count(firstId, () => resolveSelectedDrawingRecord(mounted))).toBe(0);
+
+      // A caret in ordinary text reads its own page and builds no index.
+      const wordsOnly = counted(real);
+      expect(wordsOnly.read(plainOn(last - 1).paragraphId, 1, null)).toBe(1);
+      expect(wordsOnly.read(plainOn(last - 1).paragraphId, 2, null)).toBe(0);
+      expect(wordsOnly.read(plainOn(1).paragraphId, 1, null)).toBe(1);
+      expect(wordsOnly.lists.every((count) => count === 0)).toBe(true);
+
+      // A miss must read every page once: a cell, a wrong offset, and an unknown drawing.
+      for (const [id, offset, wanted] of [
+        [cell.paragraphId, 0, null],
+        [on(0)[0], 5, null],
+        [on(last)[0], 5, null],
+        [logo[0], 5, null],
+        [on(middle)[0], 0, 'absent'],
+      ] as const) {
+        const { read, lists } = counted(real);
+        expect(read(id, offset, wanted)).toBe(pageCount);
+        expect(read(id, offset, wanted)).toBe(0);
+        expect(read(...on(last))).toBe(0);
+        expect(lists).toEqual(real.pages.map(() => 1));
+      }
+
+      // Different selections on one layout continue the same index.
+      const mixed = counted(real);
+      expect(mixed.read(...on(0))).toBe(1);
+      expect(mixed.read(...logo)).toBe(0);
+      expect(mixed.read(...on(middle))).toBe(middle);
+      expect(mixed.read(...on(0))).toBe(0);
+      expect(mixed.read(...on(middle + 1))).toBe(1);
+      expect(mixed.read(plainOn(1).paragraphId, 1, null)).toBe(1);
+      expect(mixed.lists).toEqual(real.pages.map((_, index) => Number(index < middle + 2)));
+      // The cell's own page is indexed, so ruling the cell out reads that page once more.
+      expect(mixed.read(cell.paragraphId, 0, null)).toBe(pageCount - middle - 2 + 1);
+      expect(mixed.read(...on(last))).toBe(0);
+      expect(mixed.lists).toEqual(real.pages.map(() => 1));
     }, 60_000);
+
+  test('a paragraph with a proof on only some of its pages still reads each page once', async () => {
+    const { surface } = await open(fill(0, 60) + p(words('long', 3000)) + fill(60, 60));
+    const id = surface.session.paragraphIds()[60]!;
+    const layout = surface.layout();
+    const own = layout.pages.filter((page) =>
+      page.fragments.some((block) => block.kind === 'paragraph' && block.paragraphId === id)
+    );
+    expect(own.length).toBeGreaterThan(3);
+    expect(counted(layout).read(id, 0, null)).toBe(own.length);
+    // Rebuild the last of its pages, so that page alone carries no proof.
+    const rebuilt = own.at(-1)!;
+    const pages = layout.pages.map((page) =>
+      page === rebuilt
+        ? { ...page, fragments: page.fragments.map((fragment) => ({ ...fragment })) }
+        : page
+    );
+    const view = counted({ ...layout, pages });
+    expect(view.read(id, 0, null)).toBe(pages.length);
+    expect(view.read(id, 0, null)).toBe(0);
+    expect(view.lists).toEqual(pages.map(() => 1));
+  }, 60_000);
+
+  test('a new layout starts a new index and keeps the old answers', async () => {
+    const { surface } = await open(fill(0, 60) + p(PICTURE + text('Anchor')) + fill(60, 60));
+    const id = surface.session.paragraphIds()[60]!;
+    const before = surface.layout();
+    const [old] = allOf(before, id);
+    expect(surface.selectDrawing(old!.drawingNodeId, id)).toBe(true);
+    expect(resolveSelectedDrawingRecord(surface)).toBe(old!);
+    // Two pages of text before the anchor move the drawing to a later page.
+    caret(surface, surface.session.paragraphIds()[0]!, 0);
+    surface.type('word '.repeat(1200));
+    surface.flushPendingInput();
+    const after = surface.layout();
+    expect(after).not.toBe(before);
+    const page = (layout: SemanticLayout) =>
+      layout.pages.findIndex((entry) => entry.anchoredDrawings?.length);
+    expect(page(after)).toBeGreaterThan(page(before));
+    expect(surface.selectDrawing(old!.drawingNodeId, id)).toBe(true);
+    const now = resolveSelectedDrawingRecord(surface);
+    expect(now).toBe(after.pages[page(after)]!.anchoredDrawings![0]!);
+    expect(allOf(before, id)).toEqual([old!]);
+    surface.undo();
+    expect(surface.selectDrawing(old!.drawingNodeId, id)).toBe(true);
+    expect(resolveSelectedDrawingRecord(surface)).toBe(
+      surface.layout().pages[page(before)]!.anchoredDrawings![0]!
+    );
+  }, 60_000);
 });
