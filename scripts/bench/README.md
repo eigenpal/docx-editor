@@ -312,6 +312,75 @@ The scenarios cover one-character typing, a text insertion that wraps onto new l
 
 Run timing comparisons sequentially. Concurrent benchmark processes compete for CPU and can hide or exaggerate timing changes; the structural work counters remain deterministic either way.
 
+## PDF export benchmark
+
+Measures `exportPdf` in the built `@docx-editor.dev/docx-to-pdf` package, from DOCX bytes to a finished PDF. The command generates its documents, uses packaged fonts, and needs no network access. It accepts no document path, so a report never contains customer data.
+
+```bash
+mkdir -p local
+bun run build:pdf
+bun run bench:pdf
+
+# A long document: fewer repetitions keep the run short
+bun run bench:pdf --pages 500 --rounds 1 --runs 1
+
+# Save the report, or keep the DOCX and PDF files in a new directory
+bun run bench:pdf --json > local/pdf-before.json
+bun run bench:pdf --keep local/pdf-bench
+
+# Confirm that the checks report known defects
+bun run bench:pdf --self-test --pages 3
+```
+
+Run the build again after each source change. The command refuses a build when a declaration file is older than its package sources, or a script is missing or older than a source file in its build record. It compares file times only, so it cannot detect a build that was edited by hand. `--keep` creates its directory and refuses a name that exists, so it never replaces your files. Use another name for each run.
+
+Both documents have the same pages, paragraphs, runs, tables, and letters. `repeated` has the same words on each page. `varied` rearranges the letters of each word on each later page. If only `repeated` becomes faster, repeated content is one possible reason. One comparison does not prove the cause: repeat it at another size, and use a profiler.
+
+Each time is a median. The import, first export, and warm export rows also show the range of their samples. Treat a difference that is smaller than the range as noise. The JSON report has every sample.
+
+- **Import and first export:** each round starts a new Node.js process for each document, with `NODE_ENV=production`. The operating system can still hold package files in memory.
+- **Warm export:** later exports in the same process. Each one gets a new copy of the same bytes. The earlier PDF is released first, without a forced garbage collection.
+- **Phases:** `open`, `layout`, `paint`, and `save` come from `result.timings`, in whole milliseconds. The phase medians might not add up to the median total.
+- **Peak memory:** the largest resident memory since the process started. It includes Node.js, the package, and every earlier export in that process. It never decreases, and it is not the memory of one export. Linux reports it as `VmHWM`. Other systems use `maxRSS`, which can also include memory from the process that started the export.
+
+The command does not compare times or memory with a target. Exports use the default limits of the package, which the JSON report lists in `settings.exportLimits`. An export that exceeds a limit, such as 60 seconds, stops the command with code 1 and no report. Use fewer pages in that case. Each process also has a limit of 30 minutes. Compare results only from the same idle machine with the same `settings` and input `sha256` values. An output hash changes when the PDF changes, which can be correct.
+
+The command exits with code 1 when an output check fails:
+
+| Check | What to look for |
+| --- | --- |
+| `file` | An incomplete file, or one that a PDF reader rejects. |
+| `pages` | Missing or additional pages in the PDF, or a wrong `pageCount` from any export. The generator sets the expected count. |
+| `text` | Missing, repeated, or reordered text. The message names the first page and character. |
+| `position` | A wrong page size, or text outside the margins. |
+| `fonts` | A font that is missing or embedded more than once. |
+| `unused-objects` | Page or font output that is in the file, but that no page uses. |
+| `diagnostics` | A problem reported for content that the converter supports. |
+| `same-output` | An export of the same bytes that does not produce the checked PDF. |
+| `font-resolutions` | A document that is opened more than once in one export. |
+| `compressions` | Page or font output that is compressed, but is not in the PDF. |
+
+A separate process counts work, so the counts do not affect the times. The JSON report lists the counts and diagnostic codes of a first and a warm export in `documents[].work`, also when all checks pass. These values do not depend on the speed of the machine. Later warm exports get the page count, size, hash, and diagnostic checks, but the command does not count their work. It cannot detect duplicate work that starts only in a later warm export.
+
+If you interrupt the command, end it with `SIGTERM`, or close its terminal, it stops the export and removes its temporary directory. During the check of a finished PDF, it stops when that check ends. Closing the terminal also stops a command that you start with `nohup`. A `--keep` directory always stays.
+
+A forced stop, such as `SIGKILL`, runs no cleanup. It can leave a `docx-pdf-bench-` directory in the system temporary directory, and an export that is running can continue until it finishes or reaches a limit. The command never removes a directory from another run, because that run can be active. Remove it yourself after you check that no benchmark is running.
+
+The checks read the text and structure of the PDF, not its appearance. They cannot detect:
+
+- Text at the wrong place inside the margins, or lines that overlap.
+- Invisible text, such as white or covered text.
+- Wrong glyph shapes, missing table borders, or a page with a rotation.
+- Discarded output that is not compressed with `deflate` or `deflateSync` from `node:zlib`. The `compressions` check does not count other functions, such as `gzip` or `deflateRaw`.
+- Layout work that is discarded. `packages/docx-to-pdf/test/pdf-bench.test.ts` counts the layout requests of each export instead.
+
+To find the cause of a slow phase, pass a kept DOCX file to a profiler:
+
+```bash
+node --cpu-prof --cpu-prof-dir=local/pdf-bench \
+  packages/docx-to-pdf/scripts/benchmark-node.mjs local/pdf-bench/varied.docx 3
+```
+
 ## Huge-document benchmarks
 
 Prefer these when the question is typing latency. The synthetic fixtures above are built for deterministic work-counter gates; they are small enough that a whole-document regression hides inside their noise floor. The huge-document section runs the pinned 521-page reproduction (`e2e/fixtures/typing-perf-521pp.docx`, SHA-256 in `e2e/fixtures/typing-perf-521pp.manifest.json`): 12,820 paragraphs, 81 sections, tables, drawings, notes and TOCs — the shape where per-keystroke costs that scale with the document actually show. A change that looks flat on a 5-page example and saves 50 ms per keystroke here is a change worth landing; the reverse is a regression the small fixtures cannot see.
