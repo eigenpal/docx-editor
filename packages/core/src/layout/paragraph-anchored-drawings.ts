@@ -20,13 +20,13 @@ const lastWithout = new WeakMap<SemanticLayout, string>();
 
 /**
  * `null` when placement proves that this layout publishes no floating drawing for the paragraph.
- * Otherwise the pages it read to find out, by index, so the index does not read them again.
+ * Otherwise the pages it read to find out, by index, so this read does not visit them again.
  *
  * Asks the node each fragment was PLACED from, never the current document. A removed paragraph
- * mark (w:del in w:rPr, CT_ParaRPr, §§17.13.5.15 and 17.3.1.29) or a hidden one lays several
- * paragraphs out as one and publishes their drawings under the surviving paragraph, whose own
- * node then holds none. Placement keeps no proof for a joined paragraph, a table cell, or a
- * header, so each of those takes the index.
+ * mark (w:del, CT_TrackChange, §17.13.5.15, in the w:rPr of the mark, CT_ParaRPr, §17.3.1.29)
+ * or a hidden one lays several paragraphs out as one and publishes their drawings under the
+ * surviving paragraph, whose own node then holds none. Placement keeps no proof for a joined
+ * paragraph, a table cell, or a header, so each of those takes the index.
  */
 function openPages(layout: SemanticLayout, paragraphId: string): Map<number, PageRecord> | null {
   if (lastWithout.get(layout) === paragraphId) return null;
@@ -74,11 +74,19 @@ function indexNextPage(
  *
  * - Body text without a drawing: the pages that draw the paragraph. A repeated read visits none.
  * - Any other paragraph: page 1 through the page of the drawing that the caller takes, or all N
- *   when no drawing fits. The index keeps its place, so later reads visit only the pages after
- *   it, and a paragraph whose drawing it already holds visits none.
+ *   when no drawing fits. In the one case below, also the page that starts the paragraph. The
+ *   index keeps its place, so later reads visit only the pages after it, and a paragraph whose
+ *   drawing it already holds visits none.
  * - The proof and the index share the paragraph's own pages, so one read visits a page once. A
  *   later read for a paragraph that the index does not hold yet can visit an own page again: the
  *   proof needs its fragments after the index passed it.
+ *
+ * Compared with a search from page 1 that stops at the same drawing, a read visits at most one
+ * page more, and only the read that starts the index can. A removed paragraph mark (w:del,
+ * CT_TrackChange, §17.13.5.15) can publish a drawing on a page before the first page that draws
+ * the surviving paragraph. The proof then visits that later page, and the index stops before it.
+ * An index that has started saves at least one page, which covers this visit. So the extra visit
+ * occurs at most once per layout, and can occur again after a new layout.
  */
 export function* anchoredDrawingsOfParagraph(
   layout: SemanticLayout,

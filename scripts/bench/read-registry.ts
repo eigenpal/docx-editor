@@ -146,7 +146,7 @@ export const reads = {
     inputs: 'Layout, paragraph ID, and the node that placement laid out for each fragment',
     lifetime:
       'One index per layout, started when placement cannot rule out a drawing. It covers the pages up to the furthest answer.',
-    work: 'Pages that draw the paragraph, or the pages from the end of the index to the answer',
+    work: 'Pages that draw the paragraph, or its first page and the pages from the end of the index to the answer',
     test: 'editor/__tests__/selected-floating-drawing.test.ts',
   },
   'layout.range': {

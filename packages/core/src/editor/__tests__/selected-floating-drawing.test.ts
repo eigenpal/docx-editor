@@ -69,7 +69,10 @@ function scan(layout: SemanticLayout, answers: Answer): AnchoredDrawingRecord | 
 const plain = (n: number) => p(text(`Paragraph ${n}`));
 const fill = (from: number, count: number) =>
   Array.from({ length: count }, (_, i) => plain(from + i)).join('');
-/** `w:del` in the mark's `w:rPr` (CT_ParaRPr, §§17.13.5.15 and 17.3.1.29) joins the next one. */
+/**
+ * `w:del` (CT_TrackChange, §17.13.5.15) in the mark's `w:rPr` (CT_ParaRPr, §17.3.1.29) joins the
+ * next paragraph.
+ */
 const DELETED_MARK = '<w:pPr><w:rPr><w:del w:id="70" w:author="A"/></w:rPr></w:pPr>';
 /** `w:vanish` with `w:specVanish` (CT_OnOff, §§17.3.2.41 and 17.3.2.36) joins the text too. */
 const HIDDEN_MARK = '<w:pPr><w:rPr><w:vanish/><w:specVanish/></w:rPr></w:pPr>';
@@ -414,7 +417,8 @@ describe('page visits of the floating drawing lookup', () => {
       view,
       lists,
       count,
-      read(paragraphId: string, offset: number, wanted: string | null) {
+      visits,
+      read(paragraphId: string, offset: number, wanted: string | null, extra: 0 | 1 = 0) {
         const answer = at(paragraphId, offset, wanted);
         let found: AnchoredDrawingRecord | undefined;
         const used = count(paragraphId, () => (found = take(view, paragraphId, answer)));
@@ -427,8 +431,10 @@ describe('page visits of the floating drawing lookup', () => {
           if (expected) break;
         }
         expect(found).toBe(expected!);
-        // No single read costs more than that search, whatever came before it.
-        expect(used).toBeLessThanOrEqual(search);
+        // A read costs no more than that search, whatever came before it. Only a joined
+        // paragraph that starts after its drawing's page passes `extra`, and the cost is exact.
+        if (extra) expect(used).toBe(search + extra);
+        else expect(used).toBeLessThanOrEqual(search);
         return used;
       },
     };
@@ -471,7 +477,8 @@ describe('page visits of the floating drawing lookup', () => {
       const joined = findNode(surface.session.part(), on(middle + 1)[0])!;
       expect(paragraphHasNoDrawing(joined)).toBe(true);
 
-      // Each first read costs what the plain search costs, and each repeated read costs nothing.
+      // Here each paragraph starts on or before its drawing's page. A first read then costs what
+      // the plain search costs, and a repeated read costs nothing.
       for (const [target, cost] of [
         [on(0), 1],
         [on(middle), middle + 1],
@@ -528,6 +535,91 @@ describe('page visits of the floating drawing lookup', () => {
       expect(mixed.read(cell.paragraphId, 0, null)).toBe(pageCount - middle - 2 + 1);
       expect(mixed.read(...on(last))).toBe(0);
       expect(mixed.lists).toEqual(real.pages.map(() => 1));
+    }, 60_000);
+
+  for (const [place, before, tail] of [
+    ['on the first page', 0, ''],
+    ['on a later page', 60, ''],
+    // The surviving paragraph then starts its own line, which does not show the join.
+    ['before a line break', 60, '<w:r><w:br/></w:r>'],
+  ] as const)
+    test(`a joined paragraph after its drawing ${place} costs one extra page once per layout`, async () => {
+      const { surface } = await open(
+        p(PICTURE + text('First')) +
+          fill(0, before) +
+          p(DELETED_MARK + PICTURE + words('absorbed', 900) + tail) +
+          p(words('survivor', 900)) +
+          fill(60, 60)
+      );
+      surface.setRevisionDisplayMode('proposed');
+      const ids = surface.session.paragraphIds();
+      const survivor = ids[before + 2]!;
+      const lastPlain = ids.at(-1)!;
+
+      function check() {
+        const real = surface.layout();
+        const pageOf = (id: string) =>
+          real.pages.findIndex((page) =>
+            page.anchoredDrawings?.some((drawing) => drawing.anchorParagraphId === id)
+          );
+        const holder = pageOf(survivor);
+        const drawing = real.pages[holder]!.anchoredDrawings!.find(
+          (entry) => entry.anchorParagraphId === survivor
+        )!;
+        const target = [survivor, drawing.start, drawing.drawingNodeId] as const;
+        const own = paragraphLinesFor(real, survivor)[0]!.pageIndex;
+        expect(holder > 0).toBe(before > 0);
+        expect(own).toBeGreaterThan(holder);
+
+        // Pages 1 to the drawing, then the page where the surviving paragraph starts. Each once.
+        const first = counted(real);
+        expect(first.read(...target, 1)).toBe(holder + 2);
+        expect(first.visits).toEqual(
+          real.pages.map((_, index) => Number(index <= holder || index === own))
+        );
+        for (let again = 0; again < 5; again++) expect(first.read(...target)).toBe(0);
+        // The index stopped before that page, so its drawing list stays unread.
+        expect(first.lists).toEqual(real.pages.map((_, index) => Number(index <= holder)));
+
+        // The editor's own reader costs the same.
+        expect(surface.selectDrawing(drawing.drawingNodeId, survivor)).toBe(true);
+        const pressed = counted(real);
+        const mounted = { ...surface, layout: () => pressed.view };
+        const press = () => resolveSelectedDrawingRecord(mounted);
+        const caretAt = surface.state().selection.anchor.paragraphId;
+        expect(caretAt).toBe(survivor);
+        expect(pressed.count(caretAt, press)).toBe(holder + 2);
+        expect(pressed.count(caretAt, press)).toBe(0);
+
+        // A read of ordinary text starts no index, so the extra visit still occurs once.
+        const afterText = counted(real);
+        expect(afterText.read(lastPlain, 1, null)).toBe(1);
+        expect(afterText.read(...target, 1)).toBe(holder + 2);
+        expect(afterText.read(...target)).toBe(0);
+
+        // After any read that starts the index, no read passes the plain search.
+        const other = real.pages[0]!.anchoredDrawings!.find(
+          (entry) => entry.anchorParagraphId === ids[0]
+        )!;
+        const started = counted(real);
+        expect(started.read(ids[0]!, other.start, other.drawingNodeId)).toBe(1);
+        expect(started.read(...target)).toBe(holder ? holder + 1 : 0);
+        expect(started.read(...target)).toBe(0);
+
+        // No other paragraph has the extra visit, even as the first read of the layout.
+        for (const id of ids) if (id !== survivor) counted(real).read(id, 1, null);
+        return real;
+      }
+
+      const start = check();
+      // Each layout starts a new index, so the first read has the extra visit again.
+      caret(surface, lastPlain, 0);
+      surface.type('Typed ');
+      surface.flushPendingInput();
+      const typed = check();
+      expect(typed).not.toBe(start);
+      surface.undo();
+      expect(check()).not.toBe(typed);
     }, 60_000);
 
   test('a paragraph with a proof on only some of its pages still reads each page once', async () => {
