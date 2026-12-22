@@ -538,7 +538,7 @@ The result has the same fields as `resolve()`, and `remaining` counts pending de
 | `locked` | The document is open for viewing, protected, or locked by a content control. |
 | `bound` | A data-bound content control holds every selected change. |
 
-`reviewCodeOfRefusal(result.reason)` and `reviewCodeOfSkip(skip)` from `@docx-editor.dev/core` give review codes, such as `review.locked-content`. The `reviewChangesResolved` event reports `action`, `resolvedCount`, and `skipped`. For review controls and filters, see the Pro [Tracked changes](/docs/2.x/pro/tracked-changes) guide.
+`reviewCodeOfRefusal(result.reason)` and `reviewCodeOfSkip(skip)` from `@docx-editor.dev/core` give review codes, such as `review.locked-content`. The `reviewChangesResolved` event reports `action`, `resolvedCount`, and `skipped`. The `reviewChangesDecided` event lists each change that a decision accepts or rejects. For review controls and filters, see the Pro [Tracked changes](/docs/2.x/pro/tracked-changes) guide.
 
 ## Compare two documents
 
