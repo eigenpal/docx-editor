@@ -209,3 +209,47 @@ test('a moved locked shape keeps its anchor paragraph on both peers', async () =
   expect(moved.anchorParagraphId).toBe(anchor);
   expect(moved.y).toBeGreaterThan(250);
 });
+
+// Each snapshot asks which wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) the caret selects.
+// The answer must follow the drawing when the peer deletes, restores, or moves it.
+test('the selected shape follows a peer delete, split, and Undo', async () => {
+  const { alice, bob, sync, converged } = await pair();
+  const caret = (editor: Editor, paragraphId: string, offset: number) =>
+    editor.surface!.setSelection({
+      anchor: { paragraphId, offset },
+      head: { paragraphId, offset },
+    });
+  const [banner, group] = bob.surface!.session.paragraphIds();
+  select(bob, 2);
+  expect(bob.getSelectedImage!()?.id).toBe(drawing(bob, 2)!.drawingNodeId);
+
+  select(alice, 2);
+  expect(alice.exec({ type: 'deleteImage' })).toMatchObject({ ok: true, changed: true });
+  sync();
+  expect(bob.getSelectedImage!()).toBeNull();
+  expect(bob.getSelectionRange()?.head.blockId).toBe(group!);
+  expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  select(bob, 2);
+  expect(bob.getSelectionRange()).toBeNull();
+
+  // A split before the anchor gives the drawing to a new paragraph on both peers.
+  caret(alice, group!, 0);
+  alice.surface!.splitParagraph();
+  converged();
+  const moved = drawing(bob, 2)!.anchorParagraphId;
+  expect(moved).toBe(drawing(alice, 2)!.anchorParagraphId);
+  select(bob, 2);
+  expect(bob.getSelectionRange()).toBeNull();
+  for (const id of bob.surface!.session.paragraphIds().filter((id) => id !== moved)) {
+    if (id === banner) continue;
+    caret(bob, id, 0);
+    expect(bob.getSelectedImage!()).toBeNull();
+    expect(bob.getSelectionRange()?.head.blockId).toBe(id);
+  }
+  expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  select(bob, 2);
+  expect(drawing(bob, 2)!.anchorParagraphId).toBe(group!);
+  expect(bob.getSelectionRange()).toBeNull();
+});

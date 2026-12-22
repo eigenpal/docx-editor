@@ -6,6 +6,7 @@
 
 import { paragraphFragmentsOf, paragraphFragmentsOfBlocks } from './semantic-records.ts';
 import type { PageRecord, ParagraphFragmentRecord } from './semantic-records.ts';
+import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 
 /**
  * Every paragraph fragment a page DRAWS, in any story.
@@ -46,14 +47,23 @@ export function paragraphFragmentsOnPage(page: PageRecord): ParagraphFragmentRec
 // §17.3.1.22) to the line, its spans and its inline drawings. A merged
 // paragraph can remap them. Keep this fact only for the exact fragment
 // that placement published, never for a copy with different lines.
-const ordinary = new WeakSet<ParagraphFragmentRecord>();
+const ordinary = new WeakMap<ParagraphFragmentRecord, OoxmlNode | undefined>();
 
 /**
  * @internal Only body line placement can prove that every line, span, and inline
- * drawing names the enclosing paragraph. Never carry the proof to a copy.
+ * drawing names the enclosing paragraph. Never carry the proof to a copy. `paragraph` is the
+ * node that placement laid out, which a later edit can replace.
  */
-export function rememberSingleOwner(fragment: ParagraphFragmentRecord): void {
-  ordinary.add(fragment);
+export function rememberSingleOwner(
+  fragment: ParagraphFragmentRecord,
+  paragraph?: OoxmlNode
+): void {
+  ordinary.set(fragment, paragraph);
+}
+
+/** The node an original body fragment was placed from, unless it joined other paragraphs. */
+export function placedParagraph(fragment: ParagraphFragmentRecord): OoxmlNode | undefined {
+  return ordinary.get(fragment);
 }
 
 /** True only for an original body fragment with proven paragraph ownership. */

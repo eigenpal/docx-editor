@@ -140,6 +140,14 @@ export const reads = {
     counters: ['ownership.fragments', 'ownership.lineReads'],
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
+  'layout.anchoredDrawings': {
+    question: 'Which floating drawings does this paragraph anchor?',
+    owner: 'layout/paragraph-anchored-drawings.ts#anchoredDrawingsOfParagraph',
+    inputs: 'Layout, paragraph ID, and the node that placement laid out for each fragment',
+    lifetime: 'One index per layout, built only when placement cannot rule out a drawing.',
+    work: 'Pages that draw the paragraph, or one visit per page to build the index',
+    test: 'editor/__tests__/selected-floating-drawing.test.ts',
+  },
   'layout.range': {
     question: 'Which pages can contain part of this selection?',
     owner: 'layout/selection-rects.ts#pagesHoldingRange',

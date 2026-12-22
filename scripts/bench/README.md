@@ -110,7 +110,7 @@ When you add an owner, count builds at the owner and requests at its callers. Ad
 
 The [page checks](./action-pages.ts) keep the caret on the last page of two generated documents. They count visits to each page and to both paragraph orders. The checks include six public reads, twelve keyboard bindings, and selection changes with zero, one, and two listeners.
 
-Run `bun run check:reads`. Check the first vertical move, range extension, and drawing lookup during selection notifications. The tests limit each earlier page separately. A page count needs no page visits. Page geometry can visit each page once. The report counts visits to earlier pages as `otherPageVisits`. Its target is zero for a local selection.
+Run `bun run check:reads`. Check the first vertical move and range extension. In plain text, a selection notification must not read other pages to find a floating drawing. The tests limit each earlier page separately. A page count needs no page visits. Page geometry can visit each page once. The report counts visits to earlier pages as `otherPageVisits`. Its target is zero for a local selection.
 
 ### Compare action work
 

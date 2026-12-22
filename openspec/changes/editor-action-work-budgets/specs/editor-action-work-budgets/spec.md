@@ -35,6 +35,13 @@
 - **THEN** the check counts the combined work against one action limit
 - **AND** the report distinguishes list requests from copied paragraph IDs
 
+#### Scenario: A caret in text has no floating drawing
+
+- **WHEN** the caret moves through ordinary body text with zero, one, or two selection listeners
+- **THEN** the search for a selected floating drawing visits no page outside that paragraph
+- **AND** a paragraph that joins another still finds the drawing published under its identity
+- **AND** each layout visits a page at most once to answer for every other paragraph
+
 #### Scenario: The probe misses the measured reader
 
 - **WHEN** a positive control cannot observe a known read

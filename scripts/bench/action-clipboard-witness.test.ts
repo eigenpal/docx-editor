@@ -106,7 +106,7 @@ test('each paste route on eight pages fails on extra reads under its own limit',
     paste('after edit control', limits.pasteAfterEdit);
     expect(surface.session.bodyText()).toContain('XYXY' + TEXT);
     // A paste after an edit: two more reads of each other page. Each page and
-    // the total fail, although the limit of a placed caret allows them.
+    // the total fail.
     inject = () => {
       const read = pages();
       for (let i = 0; i < 7; i++) void [read[i], read[i]];
@@ -122,7 +122,7 @@ test('each paste route on eight pages fails on extra reads under its own limit',
     inject = () => void pages()[7];
     place();
     expect(() => paste('placed target', limits.pasteAtPlacedCaret)).toThrow(
-      /page\[7\] = 18 \(limit 17\)/
+      /page\[7\] = 17 \(limit 16\)/
     );
   } finally {
     close();
