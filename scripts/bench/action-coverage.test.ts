@@ -1,9 +1,14 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { callerSite } from './action-evidence.ts';
+import manifestFile from './action-cases.json';
 import handlers from './action-handlers.json';
 import {
   compare,
   lostRegistrations,
+  main,
+  missingResults,
   pendingInputs,
   profileOptions,
   scenarioEnvironment,
@@ -108,6 +113,91 @@ test('report old gaps, fail new gaps, stale cases, lost checks and unjustified e
     'Missing result check: panel ' + route + '. No evidence from rows-64',
   ]);
   expect(compare([route], [route], manifest, manifest, new Map()).gaps).toContain(route);
+});
+
+// One row for each read check in the manifest, as checked() records it.
+const readRows = Object.entries<{ runner: string; routes: string[]; checks?: string[] }>(
+  manifestFile.cases
+).flatMap(([id, { runner, routes, checks = [id] }]) =>
+  runner === 'reads' ? checks.map((action) => ({ action, routes })) : []
+);
+const lostPicture =
+  'Missing result check: pictureReplacement read:canExecuteImageCommand. No evidence from picture-1024';
+
+test('name each lost check without a base, and skip runners that did not start', () => {
+  const reads = new Map(readRows.map(({ action, routes }) => [action, new Set(routes)]));
+  const results = new Map([['reads', reads]]);
+  // The formatting, drag, and typing cases did not run here.
+  expect(missingResults(manifestFile.cases, results)).toEqual([]);
+  expect(missingResults(manifestFile.cases, new Map())).toEqual([]);
+
+  // Remove one size. The other seven picture checks stay intact.
+  reads.delete('picture-1024');
+  expect(missingResults(manifestFile.cases, results)).toEqual([lostPicture]);
+  // Remove a check that has only one size.
+  reads.delete('clipboard-large');
+  expect(missingResults(manifestFile.cases, results)).toEqual([
+    lostPicture,
+    'Missing result check: clipboardLarge handler:surface-input.ts:createClipboardHandlers. No evidence from clipboard-large',
+  ]);
+
+  // A started runner without evidence cannot pass. The base comparison gives the same error.
+  const started = new Map([['reads', new Map()]]);
+  expect(missingResults(manifest.cases, started)).toEqual(
+    compare([route], [route], manifest, manifest, started).errors
+  );
+  // A check that ran but no longer names its route is also lost.
+  const other = new Map([['reads', new Map([['panel', new Set(['command:old'])]])]]);
+  expect(missingResults(manifest.cases, other)).toEqual([
+    'Missing result check: panel ' + route + '. No evidence from panel',
+  ]);
+});
+
+test('an empty check list and an unknown runner stay visible in the base comparison', () => {
+  const change = (item: object) => ({ ...manifest, cases: { panel: { ...scenario, ...item } } });
+  // No check can prove an empty list, so the read run reports it.
+  const none = change({ checks: [] });
+  expect(missingResults(none.cases, passing)).toEqual([
+    'Missing result check: panel ' + route + '. No evidence from ',
+  ]);
+  expect(compare([route], [route], none, none, passing).errors).toContain(
+    'Incomplete scenario: panel'
+  );
+  // An unknown runner never starts. Only the comparison reports it.
+  const unknown = change({ runner: 'raeds' });
+  expect(missingResults(unknown.cases, passing)).toEqual([]);
+  expect(compare([route], [route], unknown, unknown, passing).errors).toEqual([
+    'Incomplete scenario: panel',
+  ]);
+});
+
+test('the consumer command finds a lost check in the evidence of its one read run', () => {
+  const consumers = (skipped?: string) => {
+    const started: string[] = [];
+    const error = spyOn(console, 'error').mockImplementation(() => {});
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const code = process.exitCode;
+    try {
+      main(['--consumers', '--base', 'HEAD'], (name, output) => {
+        started.push(name);
+        const rows = readRows.filter(({ action }) => action !== skipped);
+        writeFileSync(join(output, 'results'), rows.map((row) => JSON.stringify(row)).join('\n'));
+      });
+      return { started, code: process.exitCode, errors: error.mock.calls.map(([line]) => line) };
+    } finally {
+      process.exitCode = code ?? 0;
+      error.mockRestore();
+      warn.mockRestore();
+    }
+  };
+  // These rows carry no frames or callers. Each of those problems keeps its own error.
+  const complete = consumers();
+  expect(complete.errors.filter((line) => line.startsWith('Missing result check'))).toEqual([]);
+  const lost = consumers('picture-1024');
+  expect(lost.started).toEqual(['reads']);
+  expect(lost.code).toBe(1);
+  expect(lost.errors.filter((line) => !complete.errors.includes(line))).toEqual([lostPicture]);
+  expect(lost.errors).toHaveLength(complete.errors.length + 1);
 });
 
 test('detect callback edits, registrations and keymap changes even with the same route name', () => {
