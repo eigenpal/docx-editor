@@ -83,8 +83,8 @@ export function useRailWindow(
 }
 
 /**
- * Whether the editor beside the rail still lays out the pages of a progressive open, after
- * its mount. False while the rail is not active. The twin of the React `useOpeningLayout`.
+ * `useOpeningLayout` tracks background page layout while the editor opens a document.
+ * The value stays `false` while the review rail is inactive.
  */
 export function useOpeningLayout(
   editor: Readonly<Ref<unknown>>,
