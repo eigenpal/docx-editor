@@ -19,7 +19,6 @@
 
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
-import { holdsRevisionContainer } from '../store/store/revision-container-presence.ts';
 import { revisionMarkupStyle, type ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 import { carryListMarkerSource, listItemNumberSource } from './cell-list-marker.ts';
 import { framedTokenJoin } from './framed-token.ts';
@@ -93,12 +92,12 @@ const movingNodes = new WeakMap<OoxmlElement, boolean>();
  * the views read a cell's paragraph marks as stored, but they apply a cell paragraph's tracked
  * properties (`w:pPrChange`), which can number it or take its number away.
  *
- * A tracked paragraph mark and a `w:pPrChange` are both revision containers, so a node that
- * holds none is skipped. Nodes are immutable, so each is read once: after an edit, the check
- * reads the nodes the edit replaced and looks up the rest.
+ * A tracked paragraph mark and a `w:pPrChange` both sit in `w:pPr`, so the check never reads a
+ * paragraph's content. Nodes are immutable, so each is read once: after an edit, the check reads
+ * the nodes the edit replaced and looks up the rest.
  */
 function movesListNumbers(node: OoxmlNode): boolean {
-  if (node.kind === 'textValue' || !holdsRevisionContainer(node)) return false;
+  if (node.kind === 'textValue') return false;
   let known = movingNodes.get(node);
   if (known === undefined) {
     known =
