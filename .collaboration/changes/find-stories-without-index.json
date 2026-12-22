@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The first match that Find highlights in a header, footer, or note indexes every node of that part.",
+  "after": "Find reads the matched paragraph by its path and checks its ID. Other paragraphs use the node index.",
+  "reason": "Only a local read changes. Matches, document operations, and shared data stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/document-search-story-index.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-search-story-index-peers.test.ts"
+  ],
+  "changeset": "find-stories-without-index",
+  "migration": null
+}

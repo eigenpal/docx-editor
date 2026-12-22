@@ -160,6 +160,27 @@ export function sparseNode(index: PartIndex, id: string): OoxmlNode | undefined 
   return node;
 }
 
+/**
+ * The node that still sits where its parsed id says: `…#0.1.2` is child 2 of child 1 of the
+ * root. Reads one child per level and builds no index, for a reader of a few nodes in a part
+ * that nothing indexed. Every step must hold the id it is read for, so a moved, removed or
+ * minted node is undefined, never another node. Undefined does not prove absence.
+ */
+export function nodeAtParsedPath(root: OoxmlElement, id: string): OoxmlNode | undefined {
+  if (!id.startsWith(root.id)) return undefined;
+  let node: OoxmlNode = root;
+  while (node.id !== id) {
+    const from: number = node.id.length;
+    if (node.kind === 'textValue' || id[from] !== '.') return undefined;
+    const dot: number = id.indexOf('.', from + 1);
+    const next: string = dot < 0 ? id : id.slice(0, dot);
+    const child: OoxmlNode | undefined = node.children[Number(next.slice(from + 1))];
+    if (child?.id !== next) return undefined;
+    node = child;
+  }
+  return node;
+}
+
 // A negative result stops the scan. A wide body usually exceeds the budget at once.
 function remainingNodeBudget(node: OoxmlNode, budget: number): number {
   if (node.kind === 'textValue') return budget - 1;
