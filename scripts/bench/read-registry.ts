@@ -62,6 +62,15 @@ export const reads = {
     work: 'Child reads during LISTNUM, text box, and symbol font discovery after the flag scan',
     test: 'editor/__tests__/content-flag-walk-skips.test.ts',
   },
+  'store.relationship': {
+    question: 'Which external target or relationship record does this part declare for an ID?',
+    owner: 'store/package/relationship-reads.ts#externalTargetOf',
+    inputs: 'The external target list, the owner part, and the ID',
+    lifetime:
+      'From the second read of a list, by weak key. An edit replaces the list. External targets and relationship records each keep at most two generations of 50,000 entries, or of one longer list.',
+    work: 'Entries inspected for distinct, repeated, and missing IDs',
+    test: 'store/__tests__/relationship-reads.test.ts',
+  },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
     owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',
