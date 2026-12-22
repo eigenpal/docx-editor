@@ -70,16 +70,21 @@ test('an unclassified join implementation fails the check', () => {
   expect(result.rule?.key).toBe('paragraph-join');
 });
 
-test('following text placement selects its regression and compatibility checks', () => {
-  const path = 'packages/pro/src/collaboration/__tests__/paragraph-text-placement.test.ts';
-  const record = '.collaboration/changes/limit-joined-anchor-index.json';
-  const { status, result } = run(path, record);
-  expect(status).toBe(0);
-  expect(result.reasons).toEqual([
-    { path: record, role: 'compatibility decision' },
-    { path, role: 'regression' },
-  ]);
-});
+for (const [name, testFile, decision] of [
+  ['following text placement', 'paragraph-text-placement', 'limit-joined-anchor-index'],
+  ['delayed undo', 'document-delayed-undo', 'refresh-text-after-delayed-undo'],
+] as const) {
+  test(`${name} selects its regression and compatibility checks`, () => {
+    const path = `packages/pro/src/collaboration/__tests__/${testFile}.test.ts`;
+    const record = `.collaboration/changes/${decision}.json`;
+    const { status, result } = run(path, record);
+    expect(status).toBe(0);
+    expect(result.reasons).toEqual([
+      { path: record, role: 'compatibility decision' },
+      { path, role: 'regression' },
+    ]);
+  });
+}
 
 test('join entry points, adoption, split placement, and undo select their owners', () => {
   const dir = 'packages/pro/src/collaboration/document/';
@@ -290,6 +295,11 @@ test('every fixed editor case names its placement requirement in the change repo
   expect(result.rule!.commands).toContain(
     'bun test ./scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts'
   );
+  expect(owners.find((row) => row.id === 'PB-19')).toMatchObject({
+    status: 'partial',
+    test: 'packages/pro/src/collaboration/__tests__/document-delayed-undo.test.ts',
+    task: '4.2',
+  });
   const deletion = owners.find((row) => row.id === 'PB-29');
   expect(deletion?.cases).toContain('observed deletion');
   expect(deletion).toMatchObject({ status: 'partial', task: '4.11' });

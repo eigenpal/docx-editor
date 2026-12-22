@@ -56,7 +56,7 @@ export const links: Record<string, Coverage> = {
   'PB-16': { task: '4.3' },
   'PB-17': { task: '4.4' },
   'PB-18': { task: '4.5' },
-  'PB-19': { task: '4.2' },
+  'PB-19': { test: peer + 'document-delayed-undo.test.ts', task: '4.2' },
   'PB-20': { task: '4.7' },
   'PB-21': { task: '5.1' },
   'PB-22': { task: '5.4' },
