@@ -182,6 +182,16 @@ export const reads = {
     work: 'Automatic spacing checks inside and between words',
     test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
   },
+  'layout.autofitParagraphWidths': {
+    question: 'How narrow and how wide can this cell paragraph be when the table fits its columns?',
+    owner: 'layout/table-autofit-paragraph-cache.ts#cachedParagraphWidths',
+    inputs:
+      'Paragraph, styles, cell style, revision view, author filter, list, field, and drawing inputs',
+    lifetime:
+      'The last widths per measurer and paragraph. All markup and the view that hides revisions keep separate widths.',
+    work: 'Unchanged cells measured after an edit in one cell, in each revision view',
+    test: 'layout/__tests__/table-autofit-view-reuse.test.ts',
+  },
   'layout.fieldInstructions': {
     question: 'Which paragraphs fall inside complex field instructions?',
     owner: 'layout/field-instruction-paragraphs.ts#scanFieldInstructionParagraphs',
