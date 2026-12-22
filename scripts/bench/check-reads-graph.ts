@@ -88,8 +88,8 @@ export function repoPath(root: string, path: string) {
   return relative(root, path).split(sep).join('/');
 }
 
-// A directory can appear after a failed relative import. Runtime version 1.4 can cache
-// the failure for './lib' until the resolver checks a file in that directory.
+// A directory can appear after a failed relative import. The resolver can cache the
+// failure for './lib' until it checks a file in that directory.
 // Use the same resolver for the initial graph and the check at process exit.
 function resolveImport(specifier: string, from: string) {
   try {
@@ -116,10 +116,11 @@ function resolveImport(specifier: string, from: string) {
 const MISS = './.check-reads-no-such-module';
 
 /**
- * Runtime version 1.4 caches directory entries. Adding or deleting a file can
- * leave an old result in the cache. For example, `./helper` can still load `helper.js`
- * after `helper.ts` appears. A failed lookup refreshes the directory entries.
- * `check-reads-resolution.test.ts` compares the result with a new process.
+ * The resolver caches directory entries. Adding or deleting a file can leave an old result
+ * in the cache. For example, `./helper` can still load `helper.js` after `helper.ts`
+ * appears. A failed lookup refreshes the directory entries. This is observed behavior of
+ * the pinned runtime, not a documented contract. `check-reads-resolution.test.ts` guards it
+ * by comparing the result with a new process.
  */
 function refreshDirectory(dir: string) {
   try {
@@ -296,8 +297,9 @@ export class ImportGraph {
 
   /**
    * Make the resolver list the directories of `paths` again. An import can name a new file
-   * long after its event, when no module in the graph imported it at the time. A moved
-   * directory gives one event, so this also covers each listed directory below it.
+   * long after its event, when no module in the graph imported it at the time. A
+   * directory move can produce a single event, so this also covers each listed directory
+   * below it.
    */
   private refresh(paths: ReadonlySet<string>) {
     const dirs = new Set<string>();
