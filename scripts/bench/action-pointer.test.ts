@@ -390,11 +390,13 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
     const move = (label: keyof typeof limits, fragment: typeof text) => {
       // In the test DOM, the unstyled rectangle starts at (0, 0).
       measure(label, limits[label], () =>
-        document.dispatchEvent(
+        root.dispatchEvent(
           new PointerEvent('pointermove', {
             bubbles: true,
             pointerId: 1,
             pointerType: 'mouse',
+            // A held button keeps the resize guide idle, so only the handles are counted.
+            buttons: 1,
             clientX: (page.contentBox.x + fragment.box.x + 10) * PX_PER_PT,
             clientY: (page.contentBox.y + fragment.box.y + 5) * PX_PER_PT,
           })

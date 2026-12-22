@@ -263,3 +263,66 @@ describe('a hover control the engine refuses', () => {
     expect(insert.dataset.tooltip).toBe('Insert row below');
   });
 });
+
+describe('table hover controls under a host overlay', () => {
+  /** Move the pointer over the middle of a cell, or just above a column, on `target`. */
+  function moveOn(target: EventTarget, mounted: Mounted, above: boolean): void {
+    const page = mounted.surface.layout().pages[0]!;
+    const laid = table(mounted.surface);
+    const row = laid.rows[0]!;
+    const y = above ? laid.box.y - 6 : row.box.y + row.box.height / 2;
+    target.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+        clientX: 100 + page.contentBox.x + laid.box.x + 10,
+        clientY: 50 + page.contentBox.y + y,
+      })
+    );
+  }
+
+  /** A dialog backdrop: outside the editor, over the same coordinates. */
+  function overlay(): HTMLElement {
+    const backdrop = document.createElement('div');
+    document.body.append(backdrop);
+    containers.push(backdrop);
+    return backdrop;
+  }
+
+  const seen = (mounted: Mounted) => ({
+    row: mounted.container.querySelector('.docx-table-row-controls[data-hover="true"]') !== null,
+    column:
+      mounted.container.querySelector('.docx-table-column-controls[data-hover="true"]') !== null,
+    table: mounted.container.querySelector('.docx-table-select-handle') !== null,
+  });
+  const NONE = { row: false, column: false, table: false };
+
+  function mountWithCaretOutside(): Mounted {
+    const mounted = mount();
+    // The caret in a table shows that table's grip, so it goes to the paragraph after it.
+    const at = { paragraphId: mounted.surface.session.paragraphIds().at(-1)!, offset: 0 };
+    mounted.surface.setSelection({ anchor: at, head: at });
+    return mounted;
+  }
+
+  test('a pointer over the overlay shows no controls', () => {
+    const mounted = mountWithCaretOutside();
+    const backdrop = overlay();
+    moveOn(backdrop, mounted, false);
+    moveOn(backdrop, mounted, true);
+    expect(seen(mounted)).toEqual(NONE);
+    // The same points on the page do show them.
+    moveOn(mounted.pages, mounted, false);
+    expect(seen(mounted)).toEqual({ row: true, column: true, table: true });
+  });
+
+  test('controls already shown hide when the pointer moves over the overlay', async () => {
+    const mounted = mountWithCaretOutside();
+    moveOn(mounted.pages, mounted, false);
+    expect(seen(mounted)).toEqual({ row: true, column: true, table: true });
+    moveOn(overlay(), mounted, false);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(seen(mounted)).toEqual(NONE);
+  });
+});

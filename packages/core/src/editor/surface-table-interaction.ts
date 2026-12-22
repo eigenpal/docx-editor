@@ -21,6 +21,7 @@ import {
 } from '../store/store/table-constraints.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { sameStoryPart } from './surface-scope.ts';
+import { pointerOnSurface } from './surface-table-pointer.ts';
 import { findTableOnPage, partOfTableIn } from './surface-table-story.ts';
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
@@ -763,10 +764,9 @@ export function createSurfaceTableInteraction(
       dismissHover();
       return;
     }
-    // Include the sibling selection controls. At low zoom they can overlap
-    // a divider. Ignore toolbars and menus outside this editor surface.
-    const surface = host.pagesLayer.parentElement ?? host.pagesLayer;
-    if (!event.composedPath().includes(surface)) {
+    // The sibling selection controls count as the surface. At low zoom they can overlap
+    // a divider.
+    if (!pointerOnSurface(host.pagesLayer, event)) {
       dismissHover();
       return;
     }
