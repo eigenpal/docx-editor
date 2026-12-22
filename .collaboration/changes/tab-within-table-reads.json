@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Tab in a table cell reads the cells of every table to find the text that it selects in the next cell.",
+  "after": "Tab in a table cell finds that text in the cells of its own table.",
+  "reason": "Tab selects the same text. The editor keeps the same document, shared operations, and stored data.",
+  "tests": [
+    "packages/core/src/layout/__tests__/table-tab-order.test.ts",
+    "packages/core/src/editor/__tests__/table-cell-tab.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-tab.test.ts"
+  ],
+  "changeset": "tab-within-table-reads",
+  "migration": null
+}

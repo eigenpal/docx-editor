@@ -12,11 +12,8 @@
 // cell adds nothing and reports the refusal (`surface-table-key-refusal.ts`).
 
 import { isApplePlatform } from '@docx-editor.dev/i18n';
-import {
-  cellAddressAt,
-  cellInTabOrder,
-  paragraphsInCells,
-} from '../layout/semantic-cell-selection.ts';
+import { cellAddressAt } from '../layout/semantic-cell-selection.ts';
+import { cellInTabOrder, paragraphsInTableCell } from '../layout/table-tab-order.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { paragraphLength } from '../store/store/tree-op-segments.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
@@ -81,7 +78,10 @@ export function moveByTabInTable(
   const firstSelected =
     cellSelection && cellSelection.cellIds.length > 1 && cellSelection.cellIds[0];
   if (firstSelected) {
-    selectCellContent(surface, paragraphsInCells(surface.layout(), [firstSelected]));
+    selectCellContent(
+      surface,
+      paragraphsInTableCell(surface.layout(), cellSelection.tableId, firstSelected)
+    );
     return true;
   }
   if (target === 'end') {

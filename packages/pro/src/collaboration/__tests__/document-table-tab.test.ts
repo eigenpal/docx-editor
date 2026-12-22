@@ -34,8 +34,8 @@ const body =
   `<w:tr>${cell('A1')}${cell('B1')}</w:tr><w:tr>${cell('A2')}${cell('B2')}</w:tr></w:tbl>` +
   paragraph('End');
 
-async function pair() {
-  const peers = await harness.pair(zipDocument(body));
+async function pair(source = body) {
+  const peers = await harness.pair(zipDocument(source));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     const container = document.createElement('div');
@@ -131,6 +131,48 @@ test('Tab in the last cell adds a row that converges through typing, history, an
   converge();
   expect(rows(bob)).toBe(3);
   expect(bob.findMatches('New')).toHaveLength(1);
+});
+
+test('Tab reaches a paragraph and a row that a collaborator adds, with other tables around', async () => {
+  // Three equal tables. The caret is in the second one: A1 5, B1 6, A2 7, B2 8.
+  const { alice, bob, surface, flush, converge, caret, tab } = await pair(body.repeat(3));
+  const ids = () => [...surface(alice).session.paragraphIds()];
+  const selected = () => surface(alice).state().selection;
+  caret(alice, 5, 2);
+  tab(alice);
+  expect(selected().head).toEqual({ paragraphId: ids()[6]!, offset: 2 });
+
+  // Bob splits the paragraph of B1. The new paragraph gets its id in the session.
+  caret(bob, 6, 1);
+  surface(bob).splitParagraph();
+  flush();
+  caret(alice, 5, 2);
+  tab(alice);
+  expect(selected()).toEqual({
+    anchor: { paragraphId: ids()[6]!, offset: 0 },
+    head: { paragraphId: ids()[7]!, offset: 1 },
+  });
+
+  // Bob adds a row with Tab in the last cell, and types in both of its cells.
+  caret(bob, 9, 2);
+  tab(bob);
+  surface(bob).type('A3');
+  tab(bob);
+  surface(bob).type('B3');
+  flush();
+  caret(alice, 9, 2);
+  tab(alice);
+  expect(selected()).toEqual({
+    anchor: { paragraphId: ids()[10]!, offset: 0 },
+    head: { paragraphId: ids()[10]!, offset: 2 },
+  });
+  surface(alice).type('Mine');
+  converge();
+  expect(bob.findMatches('Mine')).toHaveLength(1);
+  expect(bob.findMatches('A3')).toHaveLength(0);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(bob.findMatches('A3')).toHaveLength(1);
 });
 
 test('concurrent Tabs in the last cell, and a Tab against a deleted last row, converge', async () => {
