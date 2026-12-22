@@ -40,6 +40,8 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **WHEN** Carol receives both edits, deletes L, and joins the paragraphs
 - **THEN** `[XXR]` contains Alice's X before Bob's X
 - **AND** deleting the first X leaves Bob's `[XR]` and deleting the second instead leaves Alice's `[XR]`
+- **AND** undo by the author of the deleted X leaves `[XR]` on each reader
+- **AND** undo by the other author then leaves `[R]` on each reader and in each reopened DOCX
 
 #### Scenario: PB-05 Another author splits at the joined break
 

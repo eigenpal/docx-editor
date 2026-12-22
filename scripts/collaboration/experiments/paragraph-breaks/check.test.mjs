@@ -42,8 +42,11 @@ test('a planned file keeps its owner across path spellings', () => {
 }, 90_000);
 
 test('a planned requirement has a distinct diagnostic', () => {
-  const report = run(1, '--replay', 'PB-04');
+  const report = run(1, '--replay', 'PB-13');
   expect(report.error).toContain('has no editor schedule (planned)');
+  expect(run(1, '--replay', 'PB-04').error).toContain(
+    'Run bun test ./scripts/collaboration/experiments/paragraph-breaks/equal-text.test.ts'
+  );
   expect(run(1, '--replay', 'CC-05').error).toContain('links to empty source');
   expect(run(1, '--replay', 'CC-03').error).toContain('Run bun test ./');
 }, 60_000);

@@ -146,6 +146,23 @@ For each set of identities, the order must stay the same across deliveries. The 
 
 The [sequence model](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.ts) uses Yjs text, embedded breaks, and separate join contributions. The model scans the sequence. Measure indexed reads, retention, invalidation, and rich content before selecting a production design.
 
+### Check which author owns an identical letter
+
+[PB-04](../collaboration-paragraph-boundaries/specs/collaboration-paragraph-boundaries/spec.md#scenario-pb-04-equal-text-loses-its-neighbor) distinguishes two copies of X by their authors. All readers can show `[XXR]` after a swap. Even deleting either X gives the same visible `[XR]`.
+
+1. Start with `[L][R]`. Alice appends X to L. Bob inserts X before R while disconnected.
+2. Carol receives both changes, deletes L, and removes the break. Require `[XXR]`.
+3. Carol deletes the first X. Alice undoes her insertion. Require `[XR]` until Bob undoes his insertion, leaving `[R]`.
+4. Repeat in a fresh room. Carol deletes the second X. Bob's undo must leave `[XR]`. Alice's undo must leave `[R]`.
+
+Run the [peer test](../../../scripts/collaboration/experiments/paragraph-breaks/equal-text.test.ts) separately from the recorded schedules.
+
+```sh
+bun test ./scripts/collaboration/experiments/paragraph-breaks/equal-text.test.ts
+```
+
+The test varies all six client ID orders and both delivery orders independently. It compares live readers, a fresh reader, and reopened DOCX files. The undo steps check ownership through editor commands. The DOCX cannot identify who inserted an untracked letter.
+
 ### Check the first delivery separately
 
 Start with `[A][][D]`. Alice types 1 in the empty paragraph, then 0 after A. Bob removes the first break. Deliver only 1. Bob sees `[A1][D]` and makes 1 bold. After delivery, require `[A01][D]` through undo and redo of the formatting. Also deliver the left digit first while Bob joins D. The first result must be `[A0D]` before the right digit arrives. A final check alone misses a temporary reversal.

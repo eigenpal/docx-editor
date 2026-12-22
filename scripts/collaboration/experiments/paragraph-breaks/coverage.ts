@@ -37,7 +37,7 @@ export const links: Record<string, Coverage> = {
   'PB-01': { cases: family('populated'), test: pilot + 'inside-undo.test.ts' },
   'PB-02': { cases: family('visible digits') },
   'PB-03': { cases: family('split inside'), task: '4.6' },
-  'PB-04': { task: '4.3' },
+  'PB-04': { test: pilot + 'equal-text.test.ts', task: '4.3' },
   'PB-05': {
     test: pilot + 'editor.test.ts',
     cases: family('restore the joined break'),
