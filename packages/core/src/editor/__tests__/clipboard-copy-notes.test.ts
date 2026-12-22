@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { writeOoxmlPackage, type OoxmlPackage } from '../../store/package/ooxml-package.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../../store/package/ooxml-tree.ts';
+import { findElement, readXml, textContent, type XmlNode } from '../../store/package/xml-reader.ts';
 import { attributeValueOf } from '../../store/store/tree-op-nodes.ts';
 import {
   canonicalNoteId,
@@ -172,8 +173,23 @@ function mixedNotes(count: number): OoxmlPackage {
 const noteText = (node: OoxmlNode): string =>
   node.kind === 'textValue' ? node.value : node.children.map(noteText).join('');
 
+type XmlElement = Extract<XmlNode, { type: 'element' }>;
+
+/** Every element of `markup` in document order. The HTML of these documents is also XML. */
+function elementsOf(markup: string): XmlElement[] {
+  const read = readXml(markup);
+  if (!read.ok) throw new Error(`The copied markup does not parse: ${read.reason}`);
+  const within = (nodes: readonly XmlNode[]): XmlElement[] =>
+    nodes.flatMap((node) => (node.type === 'text' ? [] : [node, ...within(node.children)]));
+  return within(read.nodes);
+}
+
 const textsOf = (xml: Uint8Array | undefined) =>
-  xml ? [...strFromU8(xml).matchAll(/<w:t(?: [^>]*)?>([^<]*)/g)].map((match) => match[1]) : null;
+  xml
+    ? elementsOf(strFromU8(xml))
+        .filter((element) => element.name === 'w:t')
+        .map(textContent)
+    : null;
 
 /** What a copy puts on the clipboard: the notes of the fragment, and the notes of the HTML. */
 function copied(pkg: OoxmlPackage, coverage = fullBodyCoverage(pkg)) {
@@ -181,15 +197,18 @@ function copied(pkg: OoxmlPackage, coverage = fullBodyCoverage(pkg)) {
   const fragment = html === null ? null : fragmentFromHtml(html);
   if (html === null || !fragment) throw new Error('no fragment');
   const parts = unzipSync(fragment.bytes);
-  const lists = html.replace(/ data-docx-[a-z-]+="[^"]*"/g, '');
+  const elements = elementsOf(html);
   return {
+    elements,
     bytes: fragment.bytes,
     footnotes: textsOf(parts['word/footnotes.xml']),
     endnotes: textsOf(parts['word/endnotes.xml']),
-    cited: [...lists.matchAll(/href="#_((?:ftn|edn)\d+)"/g)].map((match) => match[1]),
-    listed: [
-      ...lists.matchAll(/<div style="mso-element:(?:foot|end)note" id="(\w+)">(.*?)<\/div>/g),
-    ].map((match) => `${match[1]}: ${match[2]!.replace(/<[^>]*>/g, '')}`),
+    cited: elements
+      .filter((element) => element.name === 'a')
+      .flatMap((link) => /^#_((?:ftn|edn)\d+)$/.exec(link.attributes.href ?? '')?.[1] ?? []),
+    listed: elements
+      .filter((element) => /^mso-element:(?:foot|end)note$/.test(element.attributes.style ?? ''))
+      .map((note) => `${note.attributes.id}: ${textContent(note)}`),
   };
 }
 
@@ -331,6 +350,31 @@ describe('the definition that a copied reference names', () => {
     expect(notes.endnotes).toEqual(['two']);
     expect(notes.cited).toEqual(['ftn7', 'edn2']);
     expect(notes.listed).toEqual(['ftn7: first[1]', 'ftn7: second', 'edn2: two']);
+  });
+
+  test('keeps the note marks, text, and formatting inside the note', () => {
+    // Bold is `w:b` (CT_OnOff, §17.3.2.1). A mark shows the order of the first references.
+    const bold = '<w:r><w:rPr><w:b/></w:rPr><w:t>strong</w:t></w:r>';
+    const notes = copied(
+      open(
+        p(ref('footnote', 8) + ref('footnote', 3) + ref('endnote', 4)),
+        def('footnote', 3, 'three', bold + ref('endnote', 4)) +
+          def('footnote', 8, 'eight', ref('footnote', 3)),
+        def('endnote', 4, 'four')
+      )
+    );
+    expect(notes.footnotes).toEqual(['three', 'strong', 'eight']);
+    expect(notes.listed).toEqual(['ftn3: threestrong[1]', 'ftn8: eight[2]', 'edn4: four']);
+    expect(notes.cited).toEqual(['ftn8', 'ftn3', 'edn4', 'edn4', 'ftn3']);
+    const boldHtml = notes.elements.filter((element) =>
+      element.attributes.style?.split(';').includes('font-weight:bold')
+    );
+    expect(boldHtml.map(textContent)).toEqual(['strong']);
+    const footnotes = strFromU8(unzipSync(notes.bytes)['word/footnotes.xml']!);
+    const boldRuns = elementsOf(footnotes).filter(
+      (element) => element.name === 'w:r' && findElement(element.children, 'w:b')
+    );
+    expect(boldRuns.map(textContent)).toEqual(['strong']);
   });
 
   test('can be a separator in the fragment and never in the HTML', () => {
