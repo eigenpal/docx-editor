@@ -70,6 +70,17 @@ test('an unclassified join implementation fails the check', () => {
   expect(result.rule?.key).toBe('paragraph-join');
 });
 
+test('following text placement selects its regression and compatibility checks', () => {
+  const path = 'packages/pro/src/collaboration/__tests__/paragraph-text-placement.test.ts';
+  const record = '.collaboration/changes/limit-joined-anchor-index.json';
+  const { status, result } = run(path, record);
+  expect(status).toBe(0);
+  expect(result.reasons).toEqual([
+    { path: record, role: 'compatibility decision' },
+    { path, role: 'regression' },
+  ]);
+});
+
 test('join entry points, adoption, split placement, and undo select their owners', () => {
   const dir = 'packages/pro/src/collaboration/document/';
   const { status, result } = run(
