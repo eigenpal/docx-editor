@@ -14,7 +14,13 @@ import { readFileSync, statSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { isAbsolute, posix, resolve } from 'node:path';
 import { Directories, inputDirectories, type Listing } from './check-reads-dirs.ts';
-import { ImportGraph, RUN_EVERYTHING, repoPath, stem, withinAny } from './check-reads-graph.ts';
+import {
+  changesConfiguration,
+  ImportGraph,
+  repoPath,
+  stem,
+  withinAny,
+} from './check-reads-graph.ts';
 
 export interface Exit {
   code: number;
@@ -288,11 +294,9 @@ export class CheckRunner {
     const inside = withinAny(changedSet);
     this.graph.forget(changedSet);
     this.fingerprints.forget(changedSet);
-    // The graph must follow every changed path, even when a configuration change in the same
-    // event already reruns every file.
+    // The graph forgot every module, so each file resolves its imports when it starts.
+    if (changesConfiguration(changed)) return [...this.files];
     const { before, moved } = this.resolveAgain(changed);
-    if (changed.some((path) => RUN_EVERYTHING.some((pattern) => pattern.test(path))))
-      return [...this.files];
     const affected: string[] = [];
     for (const file of this.files) {
       const inputs = before.get(file)!;
@@ -536,7 +540,7 @@ export class CheckRunner {
       const changed = new Set(paths);
       this.graph.forget(changed);
       this.fingerprints.forget(changed);
-      const everything = paths.find((path) => RUN_EVERYTHING.some((test) => test.test(path)));
+      const everything = paths.find((path) => changesConfiguration([path]));
       const { moved } = this.resolveAgain(paths);
       const others = everything ? this.files : [...moved];
       if (everything) stale = everything;
