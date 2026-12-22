@@ -11,6 +11,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { nodeIndexTestRecorder } from '../../store/package/ooxml-edit.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -610,4 +611,79 @@ describe('value controls write their stored form', () => {
     expect(lines(editor)[0]).toBe('Venue: South Office end');
     expect((await saved(editor)).store).toContain('<ns0:court>YRK</ns0:court>');
   });
+});
+
+describe('typing away from a bound control in a long document', () => {
+  for (const size of [48, 384]) {
+    test(`builds no node index after opening ${size} paragraphs`, async () => {
+      const text = Array.from({ length: size }, (_, at) => `<w:p>${run(`Line ${at}.`)}</w:p>`);
+      const controls = [
+        inline('Name', `${binding('/ns0:form/ns0:name')}<w:text/>`, 'Ann'),
+        inline('City', `${binding('/ns0:form/ns0:city')}<w:text/>`, ''),
+      ];
+      text.splice(size / 2, 0, ...controls);
+      const recorder = nodeIndexTestRecorder();
+      recorder.reset();
+      const editor = mount(docx(text.join('')));
+      expect(recorder.completeBuilds).toBe(1);
+      const opened = lines(editor);
+      const store = liveStore(editor);
+      /** Index builds and visits of `act`. */
+      const work = (act: () => void) => {
+        recorder.reset();
+        act();
+        return [recorder.completeBuilds, recorder.completeVisits];
+      };
+      const none = [0, 0];
+
+      // The first key and each later key, near the start and near the end.
+      for (const line of ['Line 1.', `Line ${size - 2}.`]) {
+        caretAt(editor, line, line.length);
+        for (const key of ['a', 'b', 'c']) expect(work(() => type(editor, key))).toEqual(none);
+      }
+      caretAt(editor, 'Line 3.', 4);
+      expect(work(() => editor.exec({ type: 'splitParagraph' }))).toEqual(none);
+      expect(work(() => type(editor, 'd'))).toEqual(none);
+      const edited = lines(editor);
+      expect(edited).toHaveLength(opened.length + 1);
+      expect(edited).toContain('Line 1.abc');
+      expect(edited).toContain(`Line ${size - 2}.abc`);
+      expect(liveStore(editor)).toBe(store);
+
+      let undone = 0;
+      while (editor.snapshot().canUndo) {
+        expect(work(() => editor.exec({ type: 'undo' }))).toEqual(none);
+        undone += 1;
+      }
+      expect(lines(editor)).toEqual(opened);
+      while (undone-- > 0) expect(work(() => editor.exec({ type: 'redo' }))).toEqual(none);
+      expect(lines(editor)).toEqual(edited);
+
+      // The first write indexes the store part. The document's own index is never built again.
+      caretAt(editor, 'Name', 9);
+      expect(work(() => type(editor, 'e'))[1]).toBeLessThan(30);
+      expect(work(() => type(editor, 't'))).toEqual(none);
+      expect(lines(editor)).toContain('Name: Annet end');
+
+      // The saved file holds the typed value in the control and in the store, and so does a
+      // second save after more typing in the reopened file.
+      const shown = (document: string) =>
+        [...document.matchAll(/<w:sdtContent>.*?<\/w:sdtContent>/g)].map(([content]) =>
+          content.replace(/<[^>]*>/g, '')
+        );
+      const out = await saved(editor);
+      expect(out.store).toContain('<ns0:name>Annet</ns0:name>');
+      expect(shown(out.document)).toEqual(['Annet', '']);
+      const reopened = mount(out.bytes);
+      expect(lines(reopened)).toEqual(lines(editor));
+      caretAt(reopened, 'Line 1.', 7);
+      expect(work(() => type(reopened, 'z'))).toEqual(none);
+      caretAt(reopened, 'Name', 11);
+      expect(type(reopened, 'te').ok).toBe(true);
+      const again = await saved(reopened);
+      expect(again.store).toContain('<ns0:name>Annette</ns0:name>');
+      expect(shown(again.document)).toEqual(['Annette', '']);
+      expect(again.document).toContain('Line 1.zabc');
+    });
+  }
 });
