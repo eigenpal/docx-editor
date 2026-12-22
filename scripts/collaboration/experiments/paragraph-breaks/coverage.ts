@@ -65,7 +65,9 @@ export const links: Record<string, Coverage> = {
   'PB-25': { task: '5.5' },
   'PB-26': { cases: family('original Carol', 'received Carol') },
   'PB-27': { cases: family('empty source', 'empty destination', 'edited suffix') },
-  'PB-28': { cases: family('offline prefix', 'equal text on both sides', 'break order') },
+  'PB-28': {
+    cases: family('offline prefix', 'equal text on both sides', 'break order', 'adjacent joins'),
+  },
   'PB-29': { cases: family('last neighbor deleted', 'observed deletion'), task: '4.11' },
   'PB-30': { cases: family('split across a hidden break', 'split before', 'two breaks') },
   'PB-31': { cases: family('move', 'join again', 'continue left', 'between joins') },
