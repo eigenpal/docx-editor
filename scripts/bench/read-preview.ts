@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync, watch, type FSWatcher } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
-import { changedSites } from './action-sites.ts';
+import { changedSites, type TopLevelCode } from './action-sites.ts';
 import { reads } from './read-registry.ts';
 
 const roots = ['packages/core/src', 'packages/react/src', 'packages/vue/src'];
@@ -14,6 +14,50 @@ export function sourcePath(path: string) {
     /\.tsx?$/.test(path) &&
     !/(?:^|\/)__tests__\/|\.(test|spec)\.|[\x00-\x1f]|(?:^|\/)\.\.(?:\/|$)/.test(path)
   );
+}
+
+interface Owner {
+  id: string;
+  name: string;
+  test: string;
+}
+
+// The watcher keeps the registry that it loaded at startup.
+const ownersByFile = new Map<string, Owner[]>();
+for (const [id, read] of Object.entries(reads)) {
+  const [file, name] = read.owner.split('#') as [string, string];
+  const path = 'packages/core/src/' + file;
+  const owner = { id, name, test: './packages/core/src/' + read.test };
+  ownersByFile.set(path, [...(ownersByFile.get(path) ?? []), owner]);
+}
+
+// Name the registered test only. A registry entry does not prove that the test
+// runs the changed line, or that a caller of the owner has a test.
+function ownerLines(
+  path: string,
+  registered: readonly Owner[],
+  before: TopLevelCode,
+  after: TopLevelCode
+) {
+  if (after.damaged) {
+    const names = registered.map(({ name }) => name).join(', ');
+    return [path + ' has a syntax error. Fix it and save again to check ' + names + '.'];
+  }
+  if (before.text === after.text) return [];
+  return registered.map(({ id, name, test }) => {
+    const code = after.declared.get(name);
+    const role = name + ', the registered owner of ' + id + '. ';
+    if (code === undefined)
+      return (
+        path +
+        (after.text ? ' does not declare ' : ' is deleted or empty and does not declare ') +
+        role +
+        'Update scripts/bench/read-registry.ts and restart the watcher. ' +
+        'Check the entry: bun test ./scripts/bench/read-bench.test.ts'
+      );
+    const change = code === before.declared.get(name) ? ' changed outside ' : ' changed ';
+    return path + change + role + 'Run its registered test: bun test ' + test;
+  });
 }
 
 const owners = new Map<string, keyof typeof reads>([
@@ -32,21 +76,23 @@ type Case = { callers?: string[] };
 type Handlers = Record<string, string[]>;
 type Manifest = { cases: Record<string, Case> };
 
-export function previewReads(
+function preview(
   path: string,
   before: string,
   after: string,
   handlers: Handlers,
   manifest: Manifest
-) {
-  if (before === after) return [];
+): { changes: string[]; owned: string[] } {
+  if (before === after) return { changes: [], owned: [] };
+  const registered = ownersByFile.get(path);
   const name = path.replace(/^packages\/core\/src\/editor\//, '');
-  const { consumers, inputs, listeners } = changedSites(
+  const { consumers, inputs, listeners, code } = changedSites(
     path,
     before,
     after,
     handlers[name],
-    collections
+    collections,
+    !!registered
   );
   const lines = new Set<string>();
   for (const site of consumers) {
@@ -89,7 +135,23 @@ export function previewReads(
   }
   if (name !== path && inputs.length && !listeners.length)
     lines.add(path + ' changed input handlers. Check action-handlers.json and the affected cases.');
-  return [...lines];
+  const owned = registered && code ? ownerLines(path, registered, code.before, code.after) : [];
+  return { changes: [...lines], owned };
+}
+
+export function previewReads(...input: Parameters<typeof preview>) {
+  const { changes, owned } = preview(...input);
+  return [...changes, ...owned];
+}
+
+/** The lines that the watcher prints after a save. */
+export function previewReport(...input: Parameters<typeof preview>) {
+  const { changes, owned } = preview(...input);
+  // The consumer check has no evidence for an owner, so suggest it for changed reads only.
+  if (changes.length)
+    changes.push('Use bun run bench:actions --consumers to check runtime evidence.');
+  else if (!owned.length) return [input[0] + ' no changed reads detected.'];
+  return [...changes, ...owned];
 }
 
 function git(...args: string[]) {
@@ -124,10 +186,7 @@ export function watchReads(report = (line: string) => console.warn('[read previe
       const manifest: Manifest = JSON.parse(
         readFileSync('scripts/bench/action-cases.json', 'utf8')
       );
-      const lines = previewReads(path, before, after, handlers, manifest);
-      for (const line of lines) report(line);
-      if (!lines.length) report(path + ' no changed reads detected.');
-      else report('Use bun run bench:actions --consumers to check runtime evidence.');
+      for (const line of previewReport(path, before, after, handlers, manifest)) report(line);
     } catch {
       report(path + ' could not be checked. Run bun run bench:actions --consumers.');
     }

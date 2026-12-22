@@ -17,6 +17,13 @@
 - **AND** the preview cannot verify a consumer or replace a measured work check
 - **AND** a missing preview cannot change the exit status of the generated tests
 
+#### Scenario: An agent changes a registered read owner during a watch run
+
+- **WHEN** an agent saves code in a file that the read registry names for an owner
+- **THEN** the preview names the owner, says whether its declaration changed, and prints the command for its registered test
+- **AND** if the file no longer declares the owner, the preview names the registry instead of a test
+- **AND** the preview neither runs that test nor treats the suggestion as evidence for the owner or its callers
+
 #### Scenario: A registered script check stops matching the filter
 
 - **WHEN** a rename or a skip leaves out a check while other tests in its script file pass
