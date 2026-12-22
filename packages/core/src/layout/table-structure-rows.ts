@@ -219,6 +219,36 @@ export function planTableRow(
   return plan;
 }
 
+/**
+ * The grid columns of a row's cells: `w:gridBefore` (CT_DecimalNumber, ECMA-376 Part 1
+ * §17.4.15), then each `w:gridSpan` (§17.4.17), held inside the column limit.
+ */
+export function placeRowCells(rowNode: OoxmlElement): Pick<
+  TableRowPlan,
+  'cells' | 'starts' | 'spans' | 'cellEnd'
+> & {
+  readonly gridBefore: number;
+} {
+  const cells = flattenContentControls(rowNode.children);
+  const starts: number[] = [];
+  const spans: number[] = [];
+  const properties = wmlRevisionChild(rowNode, 'trPr');
+  const gridBefore = Math.min(readGridSkip(properties, 'gridBefore'), LAST_GRID_COLUMN);
+  let cursor = gridBefore;
+  for (const cellNode of cells) {
+    if (cellNode.kind !== 'tableCell') continue;
+    const start = Math.min(cursor, LAST_GRID_COLUMN);
+    const span = Math.min(
+      readGridSpan(childNamed(cellNode, 'tcPr')),
+      MAX_TABLE_COLUMNS - start // ≥ 1: `start` never exceeds the last column
+    );
+    starts.push(start);
+    spans.push(span);
+    cursor = start + span;
+  }
+  return { cells, starts, spans, cellEnd: cursor, gridBefore };
+}
+
 function readRowPlan(
   rowNode: OoxmlElement,
   displayMode: RevisionDisplayMode,
@@ -262,12 +292,10 @@ function readRowPlan(
           },
         ]
       : undefined;
-  const starts: number[] = [];
-  const spans: number[] = [];
+  const { cells: rowCells, starts, spans, cellEnd, gridBefore } = placeRowCells(rowNode);
   const preferred: PreferredWidth[] = [];
   const claims: CellWidthClaim[] = [];
   const merges: StatedVMerge[] = [];
-  const gridBefore = Math.min(readGridSkip(properties, 'gridBefore'), LAST_GRID_COLUMN);
   // 17.18.87: "the initial number of grid units before the row starts is skipped. The
   // width of the skipped grid columns is set using the wBefore property." Without this the
   // skipped band is a column nothing states, and it absorbs the leftover as a phantom
@@ -281,31 +309,22 @@ function readRowPlan(
     });
     merges.push('none');
   }
-  let cursor = gridBefore;
-  const rowCells = flattenContentControls(rowNode.children);
   for (const cellNode of rowCells) {
     if (cellNode.kind !== 'tableCell') continue;
     const cellPr = childNamed(cellNode, 'tcPr');
-    const start = Math.min(cursor, LAST_GRID_COLUMN);
-    const span = Math.min(
-      readGridSpan(cellPr),
-      MAX_TABLE_COLUMNS - start // ≥ 1: `start` never exceeds the last column
-    );
     const width = readPreferredWidth(cellPr && childNamed(cellPr, 'tcW'));
-    starts.push(start);
-    spans.push(span);
+    const index = preferred.length;
     preferred.push(width);
-    claims.push({ start, span, preferred: width });
+    claims.push({ start: starts[index]!, span: spans[index]!, preferred: width });
     merges.push(statedVMerge(cellPr));
-    cursor = start + span;
   }
   const gridAfter = readGridSkip(properties, 'gridAfter');
-  const gridColumns = Math.min(cursor + gridAfter, MAX_TABLE_COLUMNS);
+  const gridColumns = Math.min(cellEnd + gridAfter, MAX_TABLE_COLUMNS);
   // 17.4.85, the trailing counterpart of `w:wBefore`.
-  if (gridAfter > 0 && cursor < MAX_TABLE_COLUMNS) {
+  if (gridAfter > 0 && cellEnd < MAX_TABLE_COLUMNS) {
     claims.push({
-      start: cursor,
-      span: Math.min(gridAfter, MAX_TABLE_COLUMNS - cursor),
+      start: cellEnd,
+      span: Math.min(gridAfter, MAX_TABLE_COLUMNS - cellEnd),
       skipped: true,
       preferred: readPreferredWidth(properties && childNamed(properties, 'wAfter')),
     });
@@ -321,7 +340,7 @@ function readRowPlan(
     spans,
     preferred,
     gridColumns,
-    cellEnd: cursor,
+    cellEnd,
     claims,
     merges,
     hasMerge: merges.some((merge) => merge !== 'none'),
