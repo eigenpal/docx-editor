@@ -59,6 +59,10 @@ The runner stops outdated checks and verifies the inputs again before accepting 
 
 The first failure appears on stderr while tests run. The summary counts both new and unchanged results. Each file must run a matching test by default. With an extra `-t` filter, at least one test must match across the selected files.
 
+Put `read limits` in the name of each check that you add to a registered file. A registered script file fails when the filter skips one of its tests. A registered check with `test.skip` or `test.todo` fails in every file. To leave out a slow test or a test without a read limit, add a reason to [check-reads-omitted.ts](./check-reads-omitted.ts). One reason covers one test. The line number in a failure is a best-effort hint. The adapter files also hold other tests, so the runner cannot tell when a second check there loses its name. It cannot see a deleted check, an empty list of sizes, or a test that `test.only` hides. CI rejects `test.only`.
+
+The package script registers the files. A path in it that is not a test file fails the run. You can add files, directories, and test options after `bun run check:reads`. The rule above does not apply to the files that you add, or to any file when you add a `-t` filter. In a direct `bun scripts/bench/check-reads.ts` call, the words before the first option are the registered files. A direct call without `-t` runs every test and doesn't report skipped tests.
+
 The runtime reads the `check:reads` script at startup. When that script or a runner module changes, the runner stops and prints a restart command. Review the change before you restart. If the script uses shell syntax, add your original arguments to the printed command. Restart the watcher after you install dependencies.
 
 Other `package.json` fields and configuration changes rerun all checks. If a save temporarily breaks the JSON or removes a runner module, the watcher withholds the summary. It reports the result when it can read the original script and modules again. A direct `bun scripts/bench/check-reads.ts` call keeps its own file list.

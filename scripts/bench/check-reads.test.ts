@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { splitWords } from './check-reads-contract.ts';
 import { ImportGraph, PRELOADS } from './check-reads-graph.ts';
 import { CheckRunner, Fingerprints, counts, failedBatch } from './check-reads-run.ts';
 import { PASS, runner, type FakeRun } from './read-check-fixture.ts';
@@ -21,7 +22,7 @@ const root = resolve(import.meta.dir, '../..');
 const script: string = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts[
   'check:reads'
 ];
-const checks = parseArguments(script.split(/\s+/).slice(2)).files;
+const checks = parseArguments(splitWords(script)!.slice(2)).files;
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -759,6 +760,7 @@ test('read test counts and keep test name arguments for every process', () => {
   ]);
   expect(parsed).toEqual({
     files: ['packages/react/test/a.test.tsx'],
+    required: ['packages/react/test/a.test.tsx'],
     passthrough: ['-t', 'read limits', '--bail'],
     watching: true,
     jobs: 3,
@@ -859,7 +861,7 @@ function filterProject() {
     'scripts/bench/other.test.ts':
       "import { test, expect } from 'bun:test'; test('unrelated check', () => expect(1).toBe(1));",
   });
-  for (const suffix of ['', '-contract', '-dirs', '-graph', '-run', '-loaded']) {
+  for (const suffix of ['', '-contract', '-dirs', '-graph', '-omitted', '-run', '-loaded']) {
     const name = 'check-reads' + suffix + '.ts';
     write('scripts/bench/' + name, readFileSync(join(import.meta.dir, name), 'utf8'));
   }
