@@ -4,6 +4,7 @@ import type { EditorSnapshot } from './editor.ts';
 import type { HistoryDiagnostic } from './editor-scope.ts';
 import type { EditorDiagnostic } from './diagnostics.ts';
 import type { RevisionBatchSkipDetail } from './types.ts';
+import type { ReviewRevisionItem } from '../store/store/review-items.ts';
 
 /**
  * An error the engine raised, carrying a machine-readable `code` alongside the message.
@@ -127,6 +128,30 @@ export interface EditorEvents {
    * ```
    */
   reviewChangesResolved: (event: ReviewChangesResolvedEvent) => void;
+  /**
+   * A local edit accepted or rejected tracked changes, or an undo or redo moved such a
+   * decision. It fires once for each decision, however it was made: a card, the toolbar, a menu, `acceptReviewItem`, `rejectReviewItem`,
+   * `deleteReviewItem`, `exec()`, or the editing API. `changes` names every change that left
+   * the document, with its outcome.
+   *
+   * `decisionId` stays the same when the decision is undone and redone, so a host can match the
+   * three phases. A decision that was made while nothing listened to this event is not
+   * reported when it is undone.
+   *
+   * It does not fire for a refused decision or for one that changed nothing. A remote edit in a
+   * collaboration session never fires it, and neither does a remote undo.
+   *
+   * @example
+   * ```ts
+   * editor.on('reviewChangesDecided', ({ decisionId, phase, changes }) => {
+   *   if (phase !== 'decided') return markChanges(decisionId, phase, changes);
+   *   for (const { item, outcome } of changes) {
+   *     log(decisionId, `${outcome} ${item.revisionKind} by ${item.author}: ${item.text}`);
+   *   }
+   * });
+   * ```
+   */
+  reviewChangesDecided: (event: ReviewChangesDecidedEvent) => void;
   /**
    * The editor's pages are now in another document: it was attached for the first time, moved
    * into another element or window, detached (`document` is `null`), or found its element
@@ -281,6 +306,64 @@ export interface ReviewChangesResolvedEvent {
     /** Which condition kept it, such as `'locked-content'` (a content lock) or `'bound-content'` (a data binding). */
     readonly detail?: RevisionBatchSkipDetail;
   }[];
+}
+
+/**
+ * The payload of the `reviewChangesDecided` event.
+ *
+ * @public
+ */
+export interface ReviewChangesDecidedEvent {
+  /**
+   * Identifies the decision. An undo and a redo of the decision carry the same id. It is unique
+   * across editors, so the participants of a collaboration session can write to one log.
+   */
+  readonly decisionId: string;
+  /**
+   * `'decided'` when the changes were accepted or rejected, `'undone'` when an undo took the
+   * decision back, and `'redone'` when a redo made it again.
+   */
+  readonly phase: 'decided' | 'undone' | 'redone';
+  /**
+   * The changes that this phase moved, in the order of the review queue. For `'undone'`, those
+   * that are pending again, and for `'redone'`, those that left again. In a collaboration
+   * session that can be fewer than were decided, or none, because another participant can
+   * remove or decide the same content meanwhile.
+   */
+  readonly changes: readonly DecidedReviewChange[];
+}
+
+/**
+ * One tracked change that a decision took out of the review queue. A change that lost a part
+ * and is still pending is not listed.
+ *
+ * @public
+ */
+export interface DecidedReviewChange {
+  /**
+   * The key of the change, as the default `getReviewItems()` listed it before the decision. A
+   * replacement is one change here when both halves had the same decision. Otherwise each half
+   * is listed by its own key, with `pairKey`.
+   */
+  readonly key: string;
+  /** The key of the replacement, when the change is one or was half of one. */
+  readonly pairKey?: string;
+  /**
+   * The change as it was before the decision: its author, date, `revisionKind`, `text`,
+   * `replacedText`, and Word addresses. `ranges` point into the document before the decision.
+   */
+  readonly item: ReviewRevisionItem;
+  /**
+   * What happened to the change. A change whose content went away with another change, such as a
+   * suggestion inside a rejected insertion or an accepted deletion, counts as `'rejected'`.
+   */
+  readonly outcome: 'accepted' | 'rejected';
+  /**
+   * True when the decision named this change or asked for every change. False when the change
+   * went as a consequence, such as the other half of a move or a suggestion inside a rejected
+   * insertion.
+   */
+  readonly requested: boolean;
 }
 
 /** What asked to reveal a review item. See {@link ReviewItemRevealEvent.source}. @public */

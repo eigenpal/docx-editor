@@ -1,3 +1,4 @@
+import type { ResolutionOptions } from '../store/store/revision-resolution-effects.ts';
 import { continueOpeningLayout } from './docx-editor-opening-layout.ts';
 import { retainTocFocus, tocPopup, tocTabKey } from './toc-popup.ts';
 import { paintedTargets } from '../output/semantic-paint-retained.ts';
@@ -43,7 +44,7 @@ import { listSeparatorEnter } from './list-separator-enter.ts';
 import { pictureSelectionReplacement } from './surface-picture-replacement.ts';
 import { browserInputPending } from './surface-input-pending.ts';
 export { setPaginatedSurfaceScale } from './surface-scale.ts';
-import { REPLICABLE_REVIEW_WRITES } from './surface-review-writes.ts';
+import { reviewWriteRefusal, decisionWrite } from './surface-review-writes.ts';
 import { separatorStyleOf } from './surface-list-style.ts';
 import { ensureSeparatorStyle } from './list-separator-style.ts';
 import { armContentControlMenuDismiss } from './content-control-widget-dismiss.ts';
@@ -720,8 +721,10 @@ export function mountPaginatedSurface(
   const caretFormatHistory = new CaretFormatHistory<CaretFormatSnapshot>(
     collaborationSession ?? session
   );
-  const { historyTable, documentSelectionHistory, moveDocumentHistory } = createSurfaceHistoryStep({
+  const historyStep = createSurfaceHistoryStep({
     owner: collaborationSession ?? session,
+    session,
+    reviewDecisions: runtimeOptions.reviewDecisions,
     revision: () => session.packageRevision(),
     selection: () => selection,
     cellSelection: () => cellSelection,
@@ -760,6 +763,7 @@ export function mountPaginatedSurface(
     pagesLayer: () => pagesLayer,
     scrollToContentY: (top, height, scrollOptions) => scrollToContentY(top, height, scrollOptions),
   });
+  const { historyTable, documentSelectionHistory, moveDocumentHistory } = historyStep;
   function stepHistory(direction: 'undo' | 'redo'): void {
     formatPainter.dropWaitingPaint();
     if (editingMode === 'view' || refreshWriteBlocked(container)) {
@@ -3128,7 +3132,8 @@ export function mountPaginatedSurface(
     // Input targets the active story. Automation can address a different one.
     scope: StoryScope = storyScope(),
     checkSelection = true,
-    packageEdits?: NonNullable<Parameters<TreeDocxSessionView['applyTreeOps']>[4]>['packageEdits']
+    packageEdits?: NonNullable<Parameters<TreeDocxSessionView['applyTreeOps']>[4]>['packageEdits'],
+    capture?: ResolutionOptions
   ): ReturnType<TreeDocxSessionView['applyTreeOps']> {
     // Retire any pending format paint and land earlier typing before this edit.
     formatPainter.dropWaitingPaint();
@@ -3150,7 +3155,9 @@ export function mountPaginatedSurface(
       selectionBefore,
       selectionAfter,
       scope,
-      packageEdits
+      packageEdits,
+      undefined,
+      capture
     );
     if (checkSelection) textFormInteraction?.afterApply(result.committed);
     if (result.committed && attributed.some(isTrackedEdit)) {
@@ -3343,7 +3350,7 @@ export function mountPaginatedSurface(
     if (!options?.composed) typeBuffer.flush();
     if (!typeBuffer.flushing() && !options.deleteDirection) typingHistory.end();
     typingContinuation.clear(options.deleteDirection ? selection : undefined); // Typing re-records.
-    const finishSelectionHistory = documentSelectionHistory.begin();
+    const finishHistoryEntry = historyStep.beginHistoryEntry();
     // An edit invalidates the rectangle: its cells' content has changed, and the collapsed
     // DOM selection it installed still points at the PRE-edit anchor. Left standing it kept
     // painting a highlight over text that had moved, kept suppressing selection adoption, and
@@ -3425,7 +3432,7 @@ export function mountPaginatedSurface(
       // the paint: under input pressure `publishAfterCommit` hands layout to a later task, and
       // a remote caret must not wait on this author's repaint to stop pointing at a position
       // they have left.
-      finishSelectionHistory();
+      finishHistoryEntry();
       publishLocalCollaborationSelection();
     } catch (error) {
       if ((commitRunDepth -= 1) === 0 && commitPaintOwed) {
@@ -4118,7 +4125,7 @@ export function mountPaginatedSurface(
 
   const { refreshToc } = createTocRefresh({
     session,
-    beginSelectionHistory: () => documentSelectionHistory.begin(),
+    beginSelectionHistory: historyStep.beginHistoryEntry,
     // Each TOC pass (ECMA-376 Part 1 §17.16.5.68, w:instrText, CT_Text,
     // §17.16.23) can move headings beyond the viewport. Finish those pages
     // before writing their numbers to w:t (CT_Text, §17.3.3.31).
@@ -4959,7 +4966,8 @@ export function mountPaginatedSurface(
         pageOffsetX: materializedExtent?.pageOffsetX ?? new Map<number, number>(),
       }),
 
-    commitReviewOps: (run, intent) => {
+    commitReviewOps: (write, intent) => {
+      const run = decisionWrite(write);
       // The text the caret's paragraph held BEFORE the resolution, so the caret can be mapped
       // across what Accept or Reject removed. Clamping alone only fires when the paragraph
       // ends up shorter than the offset; a caret in the MIDDLE of a paragraph that shrank
@@ -4983,38 +4991,15 @@ export function mountPaginatedSurface(
             if (editingMode === 'view') {
               return { committed: false, rejected: true, opCount: 0, reason: VIEWING_REFUSAL };
             }
-            if (
-              collaborationSession &&
-              (intent === undefined || !REPLICABLE_REVIEW_WRITES.has(intent))
-            ) {
-              return {
-                committed: false,
-                rejected: true,
-                opCount: 0,
-                reason: 'experimental-collaboration-body-text-only',
-              };
-            }
-            // The READINESS gate the typing lane asks (`applyJournaledOps`). Review writes
-            // reach the store past `applyOps`, so without this a disconnected replica still
-            // committed a comment locally and never replicated it. The ops are opaque here —
-            // the callback builds them — so the gate sees an empty batch: its readiness and
-            // attachment ladder still answers, which is the half this lane was missing.
-            if (collaborationSession) {
-              const collaborationRefusal = collaborationSession.gateOperations([], storyScope());
-              if (collaborationRefusal) {
-                return {
-                  committed: false,
-                  rejected: true,
-                  opCount: 0,
-                  reason: collaborationRefusal,
-                };
-              }
-            }
+            const blocked = reviewWriteRefusal(collaborationSession, intent, storyScope);
+            if (blocked) return { committed: false, rejected: true, opCount: 0, reason: blocked };
             // Bound to the collaboration actor: review writes mint comment and content-control
             // ids outside `applyOps`, so nothing else would bind one. Two peers commenting on
             // the same snapshot would otherwise both take `w:id="${highest + 1}"`.
             const actor = collaborationSession?.identity.actorId;
-            const result = runWithTransactionActor(actor, () => run(commitHistoryGroup.value));
+            const result = historyStep.reviewDecisionHistory.watch(run.decisions, (capture) =>
+              runWithTransactionActor(actor, () => run(commitHistoryGroup.value, capture))
+            );
             const reason = typeof result.reason === 'string' ? { reason: result.reason } : {};
             const ok = result.committed;
             return { committed: ok, rejected: !ok, opCount: 0, ...reason };
@@ -5100,7 +5085,9 @@ export function mountPaginatedSurface(
               reason: 'review-module-required',
             });
           }
-          return (result = applyOps(ops, undefined, undefined, story, false, packageEdits));
+          return (result = historyStep.reviewDecisionHistory.watchOps(ops, (capture) =>
+            applyOps(ops, undefined, undefined, story, false, packageEdits, capture)
+          ));
         },
         () => {
           // Flushed before the clamp for the same reason `commitReviewOps` does it: the clamp
