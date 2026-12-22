@@ -69,7 +69,7 @@ function afterEdit(before: string[], action: Edit) {
   return before;
 }
 
-function apply(editor: DocxEditorInstance, action: Edit) {
+export function apply(editor: DocxEditorInstance, action: Edit) {
   const expected = afterEdit(lines(editor), action);
   const surface = editor.surface!;
   const paragraphId = surface.session.paragraphIds()[action[1]]!;
@@ -190,7 +190,7 @@ export async function compareReaders(
   return { paragraphs, bold };
 }
 
-function documentBody(paragraphs: readonly string[]) {
+export function documentBody(paragraphs: readonly string[]) {
   // w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), w:r (CT_R, §17.3.2.25),
   // and w:t (CT_Text, §17.3.3.31). Only the rich editor produces a DOCX.
   return paragraphs

@@ -216,6 +216,17 @@ test('the working copy includes untracked pilot fixtures in path selection', () 
   }
 });
 
+test('a paragraph writer change checks both the first delivery and undo after another edit', () => {
+  const path = 'packages/pro/src/collaboration/document/paragraph-text-writer.ts';
+  const { status, result } = run(path);
+  expect(status).toBe(0);
+  expect(result.reasons).toEqual([{ path, role: 'writer' }]);
+  expect(result.rule!.commands).toContain(
+    'bun test ./scripts/collaboration/experiments/paragraph-breaks/inside-undo.test.ts'
+  );
+  expect(result.rule!.baseline).toEndWith('compare.ts --baseline');
+});
+
 test('the staged decision selects all owners and catches removal of an individual dependency', () => {
   const decision = '.collaboration/changes/empty-paragraph-join-follows.json';
   const owner = 'packages/pro/src/collaboration/document/empty-join-placement.ts';
