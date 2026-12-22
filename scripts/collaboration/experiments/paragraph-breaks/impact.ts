@@ -116,6 +116,7 @@ const bodyJoin = {
     records + 'collab-undo-join-peer-typing.json',
     records + 'collab-follow-behind-deleted-anchor.json',
     records + 'collab-reject-break-in-joined-paragraph.json',
+    records + 'limit-joined-anchor-index.json',
   ],
   examples: [
     'empty source',
@@ -134,6 +135,7 @@ const bodyJoin = {
     pro + '__tests__/document-join-adoption-edits.test.ts',
     pro + '__tests__/document-undo-rejoin-cycle-fuzz.test.ts',
     pro + '__tests__/document-cell-rectangle-typing.test.ts',
+    pro + '__tests__/paragraph-text-placement.test.ts',
     pro + '__tests__/document-split-collaboration.test.ts',
     pilot + 'baseline.test.ts',
     pilot + 'check.test.mjs',
