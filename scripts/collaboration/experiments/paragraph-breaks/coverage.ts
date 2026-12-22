@@ -69,7 +69,11 @@ export const links: Record<string, Coverage> = {
     test: pilot + 'type-after-undo.test.ts',
     cases: family('offline prefix', 'equal text on both sides', 'break order', 'adjacent joins'),
   },
-  'PB-29': { cases: family('last neighbor deleted', 'observed deletion'), task: '4.11' },
+  'PB-29': {
+    test: pilot + 'type-after-undo.test.ts',
+    cases: family('last neighbor deleted', 'observed deletion'),
+    task: '4.11',
+  },
   'PB-30': { cases: family('split across a hidden break', 'split before', 'two breaks') },
   'PB-31': { cases: family('move', 'join again', 'continue left', 'between joins') },
   'PB-32': { cases: family('right first') },

@@ -292,6 +292,9 @@ test('every fixed editor case names its placement requirement in the change repo
   );
   const deletion = owners.find((row) => row.id === 'PB-29');
   expect(deletion?.cases).toContain('observed deletion');
+  expect(deletion?.test).toBe(
+    'scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts'
+  );
   expect(deletion).toMatchObject({ status: 'partial', task: '4.11' });
 });
 

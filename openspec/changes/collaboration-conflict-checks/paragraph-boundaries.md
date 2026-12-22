@@ -89,6 +89,13 @@ Keep both authors connected. Check the following commands in both client ID orde
 4. Alice joins `[A][BC]` and deletes A. Bob splits after B. Alice undoes her deletion. Expect `[AB][C]`.
 5. Alice joins CDE and FG in `[AB][CDE][FG]` and splits after D. Bob rejoins CD and EFG. Alice joins AB and CDEFG. Bob undoes his join. Expect `[ABCD][EFG]`.
 
+For PB-29, start with `[A][B][C]`. Alice joins A and B. Bob deletes A. Alice joins B and C.
+
+- If Bob undoes first, A returns before B in `[ABC]`. Alice's undo then gives `[AB][C]`.
+- If Alice undoes first, the break returns in `[B][C]`. Bob's undo then gives `[AB][C]`.
+
+Redo in reverse order. Expect `[BC]` after both commands. Repeat with whole words. Also delete across the former first break, leaving some text before the second join.
+
 Compare both editors, the fresh reader, and all three reopened DOCX files after each command. Repeat the comparison after each undo and redo.
 
 ```sh
