@@ -8,6 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // never return a PDF without the picture, or blame the document for it.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { crc32, deflateSync } from 'node:zlib';
+import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import {
   ExportResourceError,
   PdfFidelityError,
@@ -111,14 +112,31 @@ function wmf(to: number): Uint8Array {
   const header = [1, 9, 0x0300, 9 + records.length, 0, 0, 5, 0, 0];
   return new Uint8Array(Uint16Array.from([...placeable, checksum, ...header, ...records]).buffer);
 }
-const metafiles = docx(times(picture), {
-  '[Content_Types].xml':
-    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="wmf" ContentType="image/x-wmf"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
-  'word/_rels/document.xml.rels': relationships(relationsTo((i) => `p${i}.wmf`)),
-  ...Object.fromEntries(
-    Array.from({ length: PICTURES }, (_, i) => [`word/media/p${i}.wmf`, wmf(30 + i)])
-  ),
-});
+/** An EMF that draws one line to (`to`, `to`). */
+function emf(to: number): Uint8Array {
+  // A move, the line, and the end. Each record starts with its type and its length in bytes.
+  const records = [27, 16, 5, 5, 54, 16, to, to, 14, 20, 0, 16, 20];
+  // The bounds and the frame, the signature and the version, the size and the counts, the device.
+  const header = [1, 88, 0, 0, 100, 100, 0, 0, 2600, 2600, 0x464d4520, 0x10000];
+  header.push(88 + records.length * 4, 4, 1, 0, 0, 0, 1000, 1000, 260, 260);
+  return new Uint8Array(Uint32Array.from([...header, ...records]).buffer);
+}
+const METAFILES = { wmf, emf };
+type MetafileType = keyof typeof METAFILES;
+/** Metafile pictures. The parts with an index in `broken` have no valid signature. */
+const metafileDocument = (type: MetafileType, broken: readonly number[] = []): Uint8Array =>
+  docx(times(picture), {
+    '[Content_Types].xml': `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="${type}" ContentType="image/x-${type}"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+    'word/_rels/document.xml.rels': relationships(relationsTo((i) => `p${i}.${type}`)),
+    ...Object.fromEntries(
+      Array.from({ length: PICTURES }, (_, i) => [
+        `word/media/p${i}.${type}`,
+        broken.includes(i) ? new Uint8Array(64) : METAFILES[type](30 + i),
+      ])
+    ),
+  });
+const metafiles = metafileDocument('wmf');
+const enhancedMetafiles = metafileDocument('emf');
 
 /**
  * Paragraphs with only a tab and a picture bullet (w:lvlPicBulletId, CT_DecimalNumber, ECMA-376
@@ -170,8 +188,12 @@ const sessions: PdfExportSession[] = [];
 afterEach(() => {
   for (const session of sessions.splice(0)) session.dispose();
 });
-async function open(source: Uint8Array, signal?: AbortSignal): Promise<PdfExportSession> {
-  const opened = await openDocumentForExport(source, { useSystemFonts: false, signal });
+async function open(
+  source: Uint8Array,
+  signal?: AbortSignal,
+  options: Parameters<typeof openDocumentForExport>[1] = {}
+): Promise<PdfExportSession> {
+  const opened = await openDocumentForExport(source, { ...options, useSystemFonts: false, signal });
   if (!opened.ok) throw new Error(opened.reason);
   sessions.push(opened.session);
   return opened.session;
@@ -187,6 +209,8 @@ type FontRequest = Parameters<PdfExportSession['admittedFontFace']>[0];
 class HostSession implements PdfExportSession {
   readonly #session: PdfExportSession;
   readonly fontRequests: FontRequest[] = [];
+  /** Why each picture of a metafile read has no raster. */
+  readonly metafileReads: string[] = [];
   constructor(session: PdfExportSession) {
     this.#session = session;
   }
@@ -203,6 +227,8 @@ class HostSession implements PdfExportSession {
     return this.#session.validatedImageBytes(source);
   }
   metafileBytes(source: MetafileSource) {
+    const { resource } = source;
+    this.metafileReads.push(resource.kind === 'unrenderable' ? resource.reason : resource.kind);
     return this.#session.metafileBytes?.(source) ?? null;
   }
   admittedFontFace(request: FontRequest) {
@@ -248,12 +274,22 @@ async function refusal(pending: Promise<unknown>) {
   return { code, cause };
 }
 
+/** The number of vector forms that draw a line. */
+function drawnLines(doc: PDFDocument): number {
+  return doc.context.enumerateIndirectObjects().filter(([, object]) => {
+    if (!(object instanceof PDFRawStream)) return false;
+    if (object.dict.get(PDFName.of('Subtype')) !== PDFName.of('Form')) return false;
+    return /\sl\s/.test(Buffer.from(decodePDFRawStream(object).decode()).toString('latin1'));
+  }).length;
+}
+
 describe('a session that ends while an export needs its pictures', () => {
   for (const [name, source] of Object.entries({
     pictures,
     headers,
     group,
     metafiles,
+    'enhanced metafiles': enhancedMetafiles,
     'picture bullets': bullets('-'),
     'picture bullets without level text': bullets(''),
   })) {
@@ -283,6 +319,43 @@ describe('a session that ends while an export needs its pictures', () => {
         expect(result.diagnostics).toEqual([]);
       });
     }
+  }
+
+  for (const type of ['wmf', 'emf'] as const) {
+    test(`${type}: each picture is drawn, so each one after the end is lost`, async () => {
+      const { bytes } = await exportPdfFrom(await open(metafileDocument(type)));
+      expect(drawnLines(await PDFDocument.load(bytes))).toBe(PICTURES);
+    });
+
+    test(`${type}: a picture that did not convert is drawn from its own bytes too`, async () => {
+      const convert = {
+        convertPreservedImage: () => Promise.reject(new Error('No conversion')),
+      };
+      const complete = new HostSession(await open(metafileDocument(type), undefined, convert));
+      expect((await exportPdfFrom(complete)).diagnostics).toEqual([]);
+      expect(complete.metafileReads).toEqual(Array(PICTURES).fill('decode-failed'));
+      const controller = new AbortController();
+      const session = await open(metafileDocument(type), controller.signal, convert);
+      const ending = new EndingSession(session, 1, () => controller.abort());
+      expect((await refusal(exportPdfFrom(ending))).code).toBe('aborted');
+    });
+
+    test(`${type}: a damaged picture does not hide the loss of the next one`, async () => {
+      const source = metafileDocument(type, [1]);
+      const controller = new AbortController();
+      const aborted = await open(source, controller.signal);
+      const first = new EndingSession(aborted, 1, () => controller.abort());
+      expect((await refusal(exportPdfFrom(first))).code).toBe('aborted');
+      const disposed = await open(source);
+      const second = new EndingSession(disposed, 1, () => disposed.dispose());
+      expect((await refusal(exportPdfFrom(second))).code).toBe('disposed');
+      for (const { metafileReads } of [first, second])
+        expect(metafileReads).toEqual([
+          'unsupported-format',
+          'signature-mismatch',
+          'unsupported-format',
+        ]);
+    });
   }
 
   test('each active export of the session refuses', async () => {
@@ -326,7 +399,17 @@ describe('a session that stays open', () => {
   });
 
   test('a host session with private state gives the same files', async () => {
-    for (const source of [pictures, headers, group, metafiles, bullets('-'), damaged]) {
+    for (const source of [
+      pictures,
+      headers,
+      group,
+      metafiles,
+      enhancedMetafiles,
+      bullets('-'),
+      damaged,
+      metafileDocument('wmf', [1]),
+      metafileDocument('emf', [1]),
+    ]) {
       const session = await open(source);
       const host = await exportPdfFrom(new HostSession(session));
       const expected = await exportPdfFrom(session);
@@ -348,6 +431,34 @@ describe('a session that stays open', () => {
       PdfFidelityError
     );
   });
+
+  for (const type of ['wmf', 'emf'] as const) {
+    test(`${type}: a damaged metafile is read once, with no other request to the session`, async () => {
+      const intact = new HostSession(await open(metafileDocument(type)));
+      await exportPdfFrom(intact);
+      expect(intact.metafileReads).toEqual(Array(PICTURES).fill('unsupported-format'));
+      const host = new HostSession(await open(metafileDocument(type, [1])));
+      const { diagnostics } = await exportPdfFrom(host);
+      expect(diagnostics).toEqual([LOST_PICTURE]);
+      const reads = [...intact.metafileReads];
+      reads[1] = 'signature-mismatch';
+      expect(host.metafileReads).toEqual(reads);
+      expect(host.fontRequests).toEqual(intact.fontRequests);
+      await expect(exportPdfFrom(host, { fidelityPolicy: 'strict' })).rejects.toBeInstanceOf(
+        PdfFidelityError
+      );
+    });
+
+    test(`${type}: a host session without the metafile read gets no other request`, async () => {
+      const session = await open(metafileDocument(type));
+      const intact = new HostSession(session);
+      await exportPdfFrom(intact);
+      const host = new HostSession(session);
+      Object.defineProperty(host, 'metafileBytes', { value: undefined });
+      expect((await exportPdfFrom(host)).diagnostics).toEqual([LOST_PICTURE]);
+      expect(host.fontRequests).toEqual(intact.fontRequests);
+    });
+  }
 
   test('a host session that withholds a picture keeps its report', async () => {
     /** Supplies the first picture only, and refuses a face that the document did not ask for. */
@@ -376,14 +487,27 @@ describe('a session that stays open', () => {
 });
 
 describe('a session that ends when only a damaged picture is left', () => {
-  test('the export completes with the same report', async () => {
-    const complete = await exportPdfFrom(await open(damaged));
-    const controller = new AbortController();
-    const session = await open(damaged, controller.signal);
-    const ending = new EndingSession(session, 1, () => controller.abort());
-    const result = await exportPdfFrom(ending);
-    expect(controller.signal.aborted).toBe(true);
-    expect(result.bytes).toEqual(complete.bytes);
-    expect(result.diagnostics).toEqual([LOST_PICTURE]);
-  });
+  const last = PICTURES - 1;
+  for (const [name, source, intact] of [
+    ['png', damaged, 1],
+    ['wmf', metafileDocument('wmf', [last]), last],
+    ['emf', metafileDocument('emf', [last]), last],
+  ] as const) {
+    test(`${name}: the export completes with the same report`, async () => {
+      const complete = await exportPdfFrom(await open(source));
+      const controller = new AbortController();
+      const aborted = await open(source, controller.signal);
+      const disposed = await open(source);
+      for (const ending of [
+        new EndingSession(aborted, intact, () => controller.abort()),
+        new EndingSession(disposed, intact, () => disposed.dispose()),
+      ]) {
+        const result = await exportPdfFrom(ending);
+        expect(ending.supplied).toBe(intact);
+        expect(result.bytes).toEqual(complete.bytes);
+        expect(result.diagnostics).toEqual([LOST_PICTURE]);
+      }
+      expect(controller.signal.aborted).toBe(true);
+    });
+  }
 });

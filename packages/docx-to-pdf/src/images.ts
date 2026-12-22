@@ -111,6 +111,8 @@ class PictureReads {
     if (
       metafile === null &&
       resource.kind === 'unrenderable' &&
+      // The session always answers null for this reason, so the null does not show its end.
+      resource.reason !== 'signature-mismatch' &&
       (resource.mime === 'image/x-emf' || resource.mime === 'image/x-wmf')
     )
       this.refuseEndedSession();
