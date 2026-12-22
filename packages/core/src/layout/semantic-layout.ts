@@ -2494,7 +2494,8 @@ function* layoutBlocksPass(
         ...emptyParagraphStyleFields(pending, markRunProperties, styleCascade?.themeFonts, isLast),
         box: { x: columnX + indent.left, y: top, width: available, height },
       };
-      if (options.session && !mergedLines) rememberSingleOwner(publishedFragment, entry.paragraph);
+      if (options.session && !mergedLines)
+        rememberSingleOwner(publishedFragment, !paragraphHasAnchors);
       if (frame) paragraphFrames.add(frame, publishedFragment, frameStart?.groupId, index);
       else pageFragments.push(publishedFragment);
       const anchorRange = {

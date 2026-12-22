@@ -50,6 +50,7 @@
 - **AND** later searches on the same layout visit only the pages that no earlier search indexed
 - **AND** a later search for another paragraph can visit that paragraph's own pages one more time
 - **AND** an edit that publishes another layout discards these results
+- **AND** the facts that placement stores for this search hold no document node, so a layout that outlives its document does not keep the document's content
 - **AND** no search visits more pages than a search from page 1 that stops at the first match, except as the next scenario states
 
 #### Scenario: A paragraph starts after the page of its drawing

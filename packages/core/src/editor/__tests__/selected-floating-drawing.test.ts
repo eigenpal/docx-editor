@@ -16,15 +16,24 @@ import type { PaginatedSurface } from '../paginated-surface.ts';
 import { paragraphHasNoDrawing } from '../../layout/drawing-paragraph-change.ts';
 import { anchoredDrawingsOfParagraph as readDrawings } from '../../layout/paragraph-anchored-drawings.ts';
 import { paragraphLinesFor } from '../../layout/paragraph-lines.ts';
-import { paragraphFragmentsOnPage, placedParagraph } from '../../layout/story-fragments.ts';
+import { paragraphFragmentsOnPage, placedWithoutAnchors } from '../../layout/story-fragments.ts';
 import type { AnchoredDrawingRecord, SemanticLayout } from '../../layout/semantic-records.ts';
 import { findNode } from '../../store/package/ooxml-edit.ts';
-import { INLINE_PICTURE, PICTURE, TEXT_BOX, editors, open } from './drawing-paste-fixture.ts';
+import {
+  INLINE_PICTURE,
+  PICTURE,
+  TEXT_BOX,
+  VML_BOX,
+  editors,
+  open,
+} from './drawing-paste-fixture.ts';
 import {
   A,
   BEHIND,
+  EMU,
   GROUP,
   LINE,
+  MC,
   W,
   WP,
   WPS,
@@ -118,7 +127,7 @@ function compare(surface: PaginatedSurface) {
     const nodes = layout.pages.flatMap((page) =>
       paragraphFragmentsOnPage(page).filter((fragment) => fragment.paragraphId === id)
     );
-    if (nodes.some((fragment) => placedParagraph(fragment))) proven++;
+    if (nodes.some((fragment) => placedWithoutAnchors(fragment))) proven++;
     for (const offset of offsets)
       for (const wanted of names) {
         const answer = at(id, offset, wanted);
@@ -130,6 +139,11 @@ function compare(surface: PaginatedSurface) {
       }
   }
   expect(wrong).toEqual([]);
+  // The proof never covers a paragraph that this layout publishes a drawing for.
+  const anchors = new Set(drawings.map((drawing) => drawing.anchorParagraphId));
+  for (const page of layout.pages)
+    for (const fragment of paragraphFragmentsOnPage(page))
+      if (anchors.has(fragment.paragraphId)) expect(placedWithoutAnchors(fragment)).toBe(false);
   return { proven, found, pages: layout.pages.length };
 }
 
@@ -359,6 +373,97 @@ describe('the floating drawing at a caret', () => {
       }
     expect([...sides].sort()).toEqual(['after', 'before']);
   }, 60_000);
+
+  /** A wide picture of `height` points, `y` points below the margin, that allows no overlap. */
+  const tall = (height: number, y: number) =>
+    PICTURE.replace('allowOverlap="1"', 'allowOverlap="0"')
+      .replaceAll(`cx="${100 * EMU}"`, `cx="${400 * EMU}"`)
+      .replaceAll(`cy="${60 * EMU}"`, `cy="${height * EMU}"`)
+      .replace(`<wp:posOffset>${150 * EMU}<`, `<wp:posOffset>${y * EMU}<`);
+  const tracked = (name: 'ins' | 'del', run: string) =>
+    `<w:${name} w:id="80" w:author="A">${run}</w:${name}>`;
+  const FRAME = '<w:pPr><w:framePr w:w="3000" w:h="1500" w:hRule="exact" w:wrap="around"/></w:pPr>';
+  const COLUMNS = '<w:sectPr><w:cols w:num="2" w:space="720"/></w:sectPr>';
+
+  // Each way that a body w:p gives layout a drawing: `published` counts its floating drawings in
+  // the all-markup, proposed, and original views. `proven` is whether the paragraph has the proof.
+  for (const [name, markup, published, proven] of [
+    ['a paragraph with only a drawing', p(PICTURE), [1, 1, 1], false],
+    ['a legacy drawing', p(text('Legacy') + VML_BOX), [1, 1, 1], false],
+    [
+      'an alternate content drawing',
+      p(
+        text('Choice') +
+          `<w:r><mc:AlternateContent xmlns:mc="${MC}"><mc:Choice Requires="wps">` +
+          TEXT_BOX.replace(/^<w:r>|<\/w:r>$/g, '') +
+          '</mc:Choice><mc:Fallback>' +
+          VML_BOX.replace(/^<w:r>|<\/w:r>$/g, '') +
+          '</mc:Fallback></mc:AlternateContent></w:r>'
+      ),
+      [1, 1, 1],
+      false,
+    ],
+    ['an inline picture', p(text('Inline') + INLINE_PICTURE), [0, 0, 0], true],
+    ['inline and floating pictures', p(INLINE_PICTURE + text('Both') + PICTURE), [1, 1, 1], false],
+    [
+      'a hidden drawing',
+      p(text('Hidden') + PICTURE.replace('<wp:docPr ', '<wp:docPr hidden="1" ')),
+      [0, 0, 0],
+      false,
+    ],
+    ['an inserted drawing', p(text('Inserted') + tracked('ins', PICTURE)), [1, 1, 0], false],
+    ['a deleted drawing', p(text('Deleted') + tracked('del', PICTURE)), [1, 0, 1], false],
+    [
+      'a drawing in a content control',
+      p(text('Control') + `<w:sdt><w:sdtContent>${PICTURE}</w:sdtContent></w:sdt>`),
+      [1, 1, 1],
+      false,
+    ],
+    ['a drawing in a paragraph frame', p(FRAME + text('Frame') + PICTURE), [1, 1, 1], false],
+    ['a drawing past the page edge', p(text('Clipped') + tall(60, 2000)), [1, 1, 1], false],
+    // Two pictures that may not overlap and do not fit on one page: layout defers the second.
+    [
+      'a drawing on a later page than its text',
+      p(text('Moves') + tall(400, 0) + tall(400, 0)),
+      [2, 2, 2],
+      false,
+    ],
+    ['a drawing on the last page of its text', p(words('split', 1500) + PICTURE), [1, 1, 1], false],
+    [
+      'a drawing on the first page of its text',
+      p(PICTURE + words('split', 1500)),
+      [1, 1, 1],
+      false,
+    ],
+    ['a drawing in columns', p(PICTURE + words('column', 900)) + COLUMNS, [1, 1, 1], false],
+  ] as const)
+    test(`matches a page scan for ${name}`, async () => {
+      const last = markup.endsWith(COLUMNS);
+      const { surface } = await open(
+        fill(0, 18) + markup.replace(COLUMNS, '') + fill(18, 30) + (last ? COLUMNS : '')
+      );
+      const id = surface.session.paragraphIds()[18]!;
+      for (const [at, view] of (['all-markup', 'proposed', 'original'] as const).entries()) {
+        surface.setRevisionDisplayMode(view);
+        compare(surface);
+        const layout = surface.layout();
+        const all = allOf({ ...layout }, id);
+        expect(all).toHaveLength(published[at]!);
+        const own = layout.pages.flatMap((page) =>
+          paragraphFragmentsOnPage(page).filter((fragment) => fragment.paragraphId === id)
+        );
+        expect(own.length).toBeGreaterThan(0);
+        if (name.includes('later page')) {
+          const [first, second] = [0, 1].map((nth) =>
+            layout.pages.findIndex((page) => page.anchoredDrawings?.includes(all[nth]!))
+          );
+          expect(second).toBeGreaterThan(first!);
+          expect(layout.pages[second!]!.fragments).not.toContain(own[0]!);
+        }
+        for (const fragment of own) expect(placedWithoutAnchors(fragment)).toBe(proven);
+        press(surface);
+      }
+    }, 60_000);
 
   test('the proof does not follow a copied fragment or an edited paragraph', async () => {
     const { surface } = await open(p(text('Plain')) + p(PICTURE + text('Anchor')));

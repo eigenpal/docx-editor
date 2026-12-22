@@ -4,9 +4,8 @@
 // is published on its page, away from the lines of its w:p (CT_P, §17.3.1.22), and it can move
 // to a later page. So the pages that draw the paragraph cannot answer for the drawing.
 
-import { paragraphHasNoDrawing } from './drawing-paragraph-change.ts';
 import { paragraphLinesFor } from './paragraph-lines.ts';
-import { paragraphFragmentsOnPage, placedParagraph } from './story-fragments.ts';
+import { paragraphFragmentsOnPage, placedWithoutAnchors } from './story-fragments.ts';
 import type { AnchoredDrawingRecord, PageRecord, SemanticLayout } from './semantic-records.ts';
 
 /** Drawings by anchor paragraph for the first `next` pages of one layout. */
@@ -22,7 +21,9 @@ const lastWithout = new WeakMap<SemanticLayout, string>();
  * `null` when placement proves that this layout publishes no floating drawing for the paragraph.
  * Otherwise the pages it read to find out, by index, so this read does not visit them again.
  *
- * Asks the node each fragment was PLACED from, never the current document. Layout can place
+ * Asks what placement recorded for each fragment, never the current document. Placement records
+ * the same anchor list that it publishes from, so a paragraph without anchors has no drawing in
+ * this layout. A hidden drawing is still an anchor, and stays unproven. Layout can place
  * several paragraphs as one and publish their drawings under the surviving paragraph, whose own
  * node then holds none. A hidden paragraph mark does that. So does a revision view that leaves out
  * a tracked mark (CT_TrackChange in the w:rPr of the mark, CT_ParaRPr, §17.3.1.29): the proposed
@@ -42,8 +43,7 @@ function openPages(layout: SemanticLayout, paragraphId: string): Map<number, Pag
     let named = false;
     for (const fragment of paragraphFragmentsOnPage(page)) {
       if (fragment.paragraphId !== paragraphId) continue;
-      const node = placedParagraph(fragment);
-      if (!node || !paragraphHasNoDrawing(node)) return held;
+      if (!placedWithoutAnchors(fragment)) return held;
       named = true;
     }
     if (!named) return held;

@@ -6,7 +6,6 @@
 
 import { paragraphFragmentsOf, paragraphFragmentsOfBlocks } from './semantic-records.ts';
 import type { PageRecord, ParagraphFragmentRecord } from './semantic-records.ts';
-import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 
 /**
  * Every paragraph fragment a page DRAWS, in any story.
@@ -47,23 +46,29 @@ export function paragraphFragmentsOnPage(page: PageRecord): ParagraphFragmentRec
 // §17.3.1.22) to the line, its spans and its inline drawings. A merged
 // paragraph can remap them. Keep this fact only for the exact fragment
 // that placement published, never for a copy with different lines.
-const ordinary = new WeakMap<ParagraphFragmentRecord, OoxmlNode | undefined>();
+// The value is whether placement found no floating drawing anchor. Store the
+// answer, never the paragraph node: a caller can keep a layout after its
+// document is released, and a node here would keep the document's content.
+const ordinary = new WeakMap<ParagraphFragmentRecord, boolean>();
 
 /**
  * @internal Only body line placement can prove that every line, span, and inline
- * drawing names the enclosing paragraph. Never carry the proof to a copy. `paragraph` is the
- * node that placement laid out, which a later edit can replace.
+ * drawing names the enclosing paragraph. Never carry the proof to a copy. `anchorsNothing` is
+ * true only when the paragraph gave this layout no wp:anchor (CT_Anchor, §20.4.2.3) to publish.
  */
 export function rememberSingleOwner(
   fragment: ParagraphFragmentRecord,
-  paragraph?: OoxmlNode
+  anchorsNothing = false
 ): void {
-  ordinary.set(fragment, paragraph);
+  ordinary.set(fragment, anchorsNothing);
 }
 
-/** The node an original body fragment was placed from, unless it joined other paragraphs. */
-export function placedParagraph(fragment: ParagraphFragmentRecord): OoxmlNode | undefined {
-  return ordinary.get(fragment);
+/**
+ * True only for an original body fragment, not joined with other paragraphs, whose paragraph
+ * published no floating drawing. False means unknown.
+ */
+export function placedWithoutAnchors(fragment: ParagraphFragmentRecord): boolean {
+  return ordinary.get(fragment) === true;
 }
 
 /** True only for an original body fragment with proven paragraph ownership. */
