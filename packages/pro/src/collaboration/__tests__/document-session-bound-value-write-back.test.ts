@@ -11,6 +11,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { strFromU8, unzipSync } from 'fflate';
+import { nodeIndexTestRecorder } from '../../../../core/src/store/package/ooxml-edit.ts';
 import { reviewModule } from '../../review/review-module.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support.ts';
@@ -41,12 +42,20 @@ function bound(tag: string, xpath: string, text: string): string {
   );
 }
 
-const fixture = () =>
+const fixture = (extraParagraphs = 0, extraCopies = 0) =>
   zipDocument(
     bound('Name', '/ns0:form/ns0:name', 'Ann') +
       bound('Copy', '/ns0:form/ns0:name', 'Ann') +
       bound('City', '/ns0:form/ns0:city', 'Leeds') +
-      '<w:p><w:r><w:t>outside</w:t></w:r></w:p><w:sectPr/>',
+      '<w:p><w:r><w:t>outside</w:t></w:r></w:p>' +
+      Array.from(
+        { length: extraParagraphs },
+        (_, at) => `<w:p><w:r><w:t>Line ${at}.</w:t></w:r></w:p>`
+      ).join('') +
+      Array.from({ length: extraCopies }, (_, at) =>
+        bound(`Repeat${at}`, '/ns0:form/ns0:name', 'Ann')
+      ).join('') +
+      '<w:sectPr/>',
     {
       overrides:
         '<Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/>',
@@ -76,8 +85,8 @@ function mount(peer: Peer, author: string) {
   return editor;
 }
 
-async function pairUp() {
-  const pair = await harness.pair(fixture());
+async function pairUp(extraParagraphs = 0, extraCopies = 0) {
+  const pair = await harness.pair(fixture(extraParagraphs, extraCopies));
   const alice = mount(pair.alice, 'Alice');
   const bob = mount(pair.bob, 'Bob');
   const flush = async () => {
@@ -217,4 +226,97 @@ test('the store value survives a save and reopen', async () => {
   editors.push(reopened);
   reopened.load(bytes);
   expect(lines(reopened)).toContain('City: Leeds West end');
+});
+
+test('typing away from the controls builds no index, and edits there keep both stores', async () => {
+  const { pair, alice, bob, flush } = await pairUp(200);
+  const recorder = nodeIndexTestRecorder();
+  const type = (editor: DocxEditorInstance, prefix: string, offset: number, text: string) => {
+    caretAt(editor, prefix, offset);
+    recorder.reset();
+    expect(editor.exec({ type: 'insertText', text }).ok).toBe(true);
+    return recorder.completeBuilds;
+  };
+  const opened = store(alice);
+  // The first key after opening, and a key after the other participant's edit arrives.
+  expect(type(alice, 'Line 1.', 7, 'a')).toBe(0);
+  await flush();
+  expect(type(bob, 'Line 198.', 9, 'b')).toBe(0);
+  await flush();
+  expect(type(alice, 'Line 1.', 8, 'c')).toBe(0);
+  await flush();
+  expectConverged(alice, bob);
+  expect(store(bob)).toBe(opened);
+
+  // One participant types and splits elsewhere while the other edits one control's value and
+  // deletes the paragraph that holds another control bound to the same node.
+  pair.pause();
+  expect(type(alice, 'Line 2.', 7, 'd')).toBe(0);
+  caretAt(alice, 'Line 3.', 4);
+  expect(alice.exec({ type: 'splitParagraph' }).ok).toBe(true);
+  type(bob, 'Name', 9, 'e');
+  const copy = lines(bob).findIndex((line) => line.startsWith('Copy'));
+  const ids = bob.surface!.session.paragraphIds();
+  bob.surface!.setSelection({
+    anchor: { paragraphId: ids[copy]!, offset: 0 },
+    head: { paragraphId: ids[copy + 1]!, offset: 0 },
+  });
+  expect(bob.exec({ type: 'deleteText' }).ok).toBe(true);
+  pair.resume();
+  await flush();
+  expectConverged(alice, bob);
+  expect(lines(alice)).toContain('Name: Anne end');
+  expect(lines(alice)).toContain('Line 2.d');
+  expect(lines(alice).some((line) => line.startsWith('Copy'))).toBe(false);
+  expect(store(alice)).toContain('<ns0:name>Anne</ns0:name>');
+
+  // History of the edits elsewhere leaves the other participant's value alone.
+  const edited = lines(alice);
+  for (const step of ['undo', 'undo', 'redo', 'redo'] as const) {
+    expect(alice.exec({ type: step }).ok).toBe(true);
+    await flush();
+    expectConverged(alice, bob);
+    expect(store(alice)).toContain('<ns0:name>Anne</ns0:name>');
+  }
+  expect(lines(alice)).toEqual(edited);
+});
+
+test('many controls bound to one node show one value after edits, history, and a deletion', async () => {
+  const { pair, alice, bob, flush } = await pairUp(20, 6);
+  /** The value every control bound to the name shows, which must be the store's value. */
+  const name = () => {
+    expectConverged(alice, bob);
+    const shown = lines(alice).filter((line) => /^(Name|Copy|Repeat\d): /.test(line));
+    const values = new Set(shown.map((line) => line.replace(/^\w+: | end$/g, '')));
+    expect(values.size).toBe(1);
+    const [value] = values;
+    expect(store(alice)).toContain(`<ns0:name>${value}</ns0:name>`);
+    return { value, controls: shown.length };
+  };
+  caretAt(alice, 'Repeat3', 11);
+  expect(alice.exec({ type: 'insertText', text: 'n' }).ok).toBe(true);
+  await flush();
+  expect(name()).toEqual({ value: 'Annn', controls: 8 });
+
+  // One participant types in one of the controls while the other deletes another one.
+  pair.pause();
+  caretAt(alice, 'Name', 9);
+  expect(alice.exec({ type: 'insertText', text: 'a' }).ok).toBe(true);
+  const at = lines(bob).findIndex((line) => line.startsWith('Repeat5'));
+  const ids = bob.surface!.session.paragraphIds();
+  bob.surface!.setSelection({
+    anchor: { paragraphId: ids[at - 1]!, offset: lines(bob)[at - 1]!.length },
+    head: { paragraphId: ids[at]!, offset: lines(bob)[at]!.length },
+  });
+  expect(bob.exec({ type: 'deleteText' }).ok).toBe(true);
+  pair.resume();
+  await flush();
+  expect(name()).toEqual({ value: 'Annan', controls: 7 });
+
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  await flush();
+  expect(name()).toEqual({ value: 'Annn', controls: 7 });
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  await flush();
+  expect(name()).toEqual({ value: 'Annan', controls: 7 });
 });
