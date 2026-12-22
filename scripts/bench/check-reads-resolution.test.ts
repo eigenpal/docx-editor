@@ -12,6 +12,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -55,11 +56,17 @@ const OK = 'export const ok = true;';
 const OPTIONAL = "export let ok = true;\ntry { await import('./opt'); ok = false; } catch {}\n";
 const BROKEN = 'export const = ;';
 const KEEP = { 'src/keep.ts': 'export {};' };
+/** A `tsconfig.json` that maps `@/*` to `dir`. */
+const alias = (dir: string) =>
+  JSON.stringify({ compilerOptions: { paths: { '@/*': [`./${dir}/*`] } } });
+const ALIASED = check("import { ok } from '@/x';");
+const NESTED = "export { ok } from '@/x';";
+const main = (file: string) => JSON.stringify({ name: 'pkg', main: file });
 
-function bunTest(dir: string, loadedFile?: string) {
+function bunTest(dir: string, loadedFile?: string, file = CHECK) {
   const preload = ['--preload', join(import.meta.dir, 'check-reads-loaded.ts')];
   return {
-    args: ['test', ...(loadedFile ? preload : []), './' + CHECK],
+    args: ['test', ...(loadedFile ? preload : []), './' + file],
     options: {
       cwd: dir,
       env: { ...process.env, CHECK_READS_LOADED: loadedFile, CHECK_READS_WATCH: '1' },
@@ -68,8 +75,8 @@ function bunTest(dir: string, loadedFile?: string) {
 }
 
 /** A real check process that reports the modules it loaded, as the watcher starts it. */
-function launch(dir: string, loadedFile: string): ChildRun {
-  const { args, options } = bunTest(dir, loadedFile);
+function launch(dir: string, loadedFile: string, file?: string): ChildRun {
+  const { args, options } = bunTest(dir, loadedFile, file);
   const child = spawn(process.execPath, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   child.stdout.resume();
@@ -111,7 +118,14 @@ const move = (from: string, to: string, status: Step['status']): Step => ({
   status,
 });
 
-const cases: Record<string, { files: Record<string, string>; steps: Step[] }> = {
+interface Case {
+  files: Record<string, string>;
+  /** Links by path, as the package manager makes them for a workspace. */
+  links?: Record<string, string>;
+  steps: Step[];
+}
+
+const cases: Record<string, Case> = {
   'a new helper.ts replaces helper.js before a check imports it': {
     files: { [CHECK]: UNUSED, ...KEEP, 'src/helper.js': OK },
     steps: [
@@ -225,14 +239,174 @@ const cases: Record<string, { files: Record<string, string>; steps: Step[] }> = 
       remove('src/opt.ts', 'pass'),
     ],
   },
+  'an optional import of a new path alias target': {
+    files: { [CHECK]: ALIASED, 'tsconfig.json': alias('a'), 'a/x.ts': OK, 'b/x.ts': OPTIONAL },
+    steps: [
+      save('tsconfig.json', alias('b'), 'pass'),
+      save('b/opt.ts', 'export {};', 'fail'),
+      save('tsconfig.json', alias('a'), 'pass'),
+      // The old target no longer counts.
+      remove('b/opt.ts', 'current'),
+      save('tsconfig.json', alias('b'), 'pass'),
+    ],
+  },
+  'a repaired path alias target': {
+    files: { [CHECK]: ALIASED, 'tsconfig.json': alias('a'), 'a/x.ts': OK, 'b/x.ts': BROKEN },
+    steps: [
+      save('tsconfig.json', alias('b'), 'fail'),
+      save('b/x.ts', OK, 'pass'),
+      // A save can leave the configuration incomplete.
+      save('tsconfig.json', '{"compilerOptions":', 'fail'),
+      save('tsconfig.json', alias('a'), 'pass'),
+      remove('tsconfig.json', 'fail'),
+    ],
+  },
+  'a path alias from a module several directories below the configuration': {
+    files: {
+      [CHECK]: check("import { ok } from './lib/deep/in/k';"),
+      'src/lib/deep/in/k.ts': NESTED,
+      'tsconfig.base.json': alias('a'),
+      'src/tsconfig.json': '{"extends":"../tsconfig.base.json"}',
+      'a/x.ts': OK,
+      'b/x.ts': OPTIONAL,
+      'src/c/x.ts': "export { ok } from './deep';",
+      'src/c/deep.ts': BROKEN,
+    },
+    steps: [
+      save('tsconfig.base.json', alias('b'), 'pass'),
+      save('b/opt.ts', 'export {};', 'fail'),
+      // The nearest configuration decides.
+      save('src/tsconfig.json', alias('c'), 'fail'),
+      save('src/c/deep.ts', OK, 'pass'),
+    ],
+  },
+  'a configuration change while no check imports the module': {
+    files: {
+      [CHECK]: check("import { ok } from './lib/k';"),
+      ...KEEP,
+      'src/lib/k.ts': NESTED,
+      'tsconfig.json': alias('a'),
+      'a/x.ts': OK,
+      'b/x.ts': OPTIONAL,
+    },
+    steps: [
+      save(CHECK, UNUSED, 'pass'),
+      save('tsconfig.json', alias('b'), 'pass'),
+      save(CHECK, check("import { ok } from './lib/k';"), 'pass'),
+      save('b/opt.ts', 'export {};', 'fail'),
+    ],
+  },
+  'a configuration change after a save below an unused module': {
+    files: {
+      [CHECK]: UNUSED,
+      ...KEEP,
+      'src/lib/k.ts': NESTED,
+      'tsconfig.json': alias('a'),
+      'a/x.ts': OK,
+      'b/x.ts': OPTIONAL,
+    },
+    steps: [
+      save('src/lib/deep/other.ts', 'export {};', 'current'),
+      save('tsconfig.json', alias('b'), 'pass'),
+      save(CHECK, check("import { ok } from './lib/k';"), 'pass'),
+      save('b/opt.ts', 'export {};', 'fail'),
+    ],
+  },
+  'a configuration change in the same event as files below it': {
+    files: {
+      [CHECK]: check("import { ok } from './lib/k';"),
+      'src/lib/k.ts': NESTED,
+      'tsconfig.json': alias('a'),
+      'a/x.ts': OK,
+      'b/x.ts': OPTIONAL,
+    },
+    steps: [
+      {
+        event: ['src/lib/other.ts', 'src/lib/deep/other.ts', 'tsconfig.json'],
+        edit({ write }) {
+          write('src/lib/other.ts', 'export {};');
+          write('src/lib/deep/other.ts', 'export {};');
+          write('tsconfig.json', alias('b'));
+        },
+        status: 'pass',
+      },
+      save('b/opt.ts', 'export {};', 'fail'),
+    ],
+  },
+  'a new main module of a directory': {
+    files: {
+      [CHECK]: check("import { ok } from './lib';"),
+      'src/lib/package.json': main('dist/a.js'),
+      'src/lib/dist/a.js': OK,
+      'src/lib/dist/b.js': OPTIONAL,
+    },
+    steps: [
+      save('src/lib/package.json', main('dist/b.js'), 'pass'),
+      save('src/lib/dist/opt.js', 'export {};', 'fail'),
+      remove('src/lib/dist/opt.js', 'pass'),
+    ],
+  },
+  'a new main module of a linked package': {
+    files: {
+      [CHECK]: check("import { ok } from '@scope/pkg';"),
+      'packages/pkg/package.json': main('a.js'),
+      'packages/pkg/a.js': OK,
+      'packages/pkg/b.js': OPTIONAL,
+    },
+    links: { 'node_modules/@scope/pkg': '../../packages/pkg' },
+    steps: [
+      save('packages/pkg/package.json', main('b.js'), 'pass'),
+      save('packages/pkg/opt.js', 'export {};', 'fail'),
+      remove('packages/pkg/opt.js', 'pass'),
+    ],
+  },
+  'a moved directory above every directory that an import used': {
+    files: {
+      [CHECK]: check("import './lib/m/deep/in/x'; import './keep'; const ok = true;"),
+      ...KEEP,
+      'src/lib/m/deep/in/x.ts': 'export {};',
+      'src/lib/m/helper.js': OK,
+      'src/next/m/deep/in/x.ts': 'export {};',
+      'src/next/m/helper.js': OK,
+      'src/next/m/helper.ts': OPTIONAL,
+    },
+    steps: [
+      {
+        event: ['src/lib'],
+        edit(files) {
+          files.remove('src/lib');
+          files.move('src/next', 'src/lib');
+        },
+        status: 'current',
+      },
+      save(CHECK, check("import { ok } from './lib/m/helper';"), 'pass'),
+      save('src/lib/m/opt.ts', 'export {};', 'fail'),
+      remove('src/lib/m/opt.ts', 'pass'),
+    ],
+  },
+  'a moved directory that supplies a missing path alias': {
+    files: {
+      [CHECK]: check("import { ok } from '@/gen/in/x';"),
+      'tsconfig.json': alias('src'),
+      'src/next/in/x.ts': OPTIONAL,
+    },
+    steps: [
+      { event: ['src/gen'], edit: (files) => files.move('src/next', 'src/gen'), status: 'pass' },
+      save('src/gen/in/opt.ts', 'export {};', 'fail'),
+    ],
+  },
 };
 
-for (const [name, { files, steps }] of Object.entries(cases)) {
+for (const [name, { files, links, steps }] of Object.entries(cases)) {
   test(
     name,
     async () => {
       const scratch = project(files);
       const { dir } = scratch;
+      for (const [path, target] of Object.entries(links ?? {})) {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        symlinkSync(target, join(dir, path));
+      }
       const output = mkdtempSync(join(tmpdir(), 'check-reads-loaded-'));
       temporary.push(output);
       let runs = 0;
@@ -291,6 +465,7 @@ test('a save refreshes one directory, and a burst refreshes each directory once'
   });
   checks.inputs('a.test.ts');
   const resolver = spyOn(Bun, 'resolveSync');
+  const scans = spyOn(graph['listed'], Symbol.iterator);
   try {
     /** The directories that the resolver lists again, and the modules that the graph reads. */
     const work = (paths: string[]) => {
@@ -308,6 +483,15 @@ test('a save refreshes one directory, and a burst refreshes each directory once'
       directories: ['lib', 'src'],
       reads: ['lib/b.ts'],
     });
+    expect(scans).not.toHaveBeenCalled();
+    // A configuration change refreshes each known directory once. Each file reads its
+    // imports again when it starts.
+    write('tsconfig.json', '{}');
+    expect(work(['tsconfig.json', 'src/a.ts'])).toEqual({
+      directories: ['', 'lib', 'src', 'src/deep'],
+      reads: [],
+    });
+    checks.inputs('a.test.ts');
     // A moved directory gives one event. Refresh only the directories below it that an
     // import used.
     renameSync(join(dir, 'src'), join(dir, 'moved'));
@@ -316,6 +500,88 @@ test('a save refreshes one directory, and a burst refreshes each directory once'
     resolver.mockRestore();
   }
 });
+
+test('a second configuration change before any check reads its imports', () => {
+  const { dir, write } = project({
+    [CHECK]: "import 'pkg'; import '@/x';",
+    'packages/pkg/package.json': main('a.js'),
+    'tsconfig.json': alias('a'),
+  });
+  for (const name of ['a', 'b', 'c']) {
+    write(`packages/pkg/${name}.js`, OK);
+    write(`${name}/x.ts`, OK);
+  }
+  mkdirSync(join(dir, 'node_modules'));
+  symlinkSync('../packages/pkg', join(dir, 'node_modules/pkg'));
+  const graph = new ImportGraph(dir);
+  graph.closure(CHECK);
+  for (const name of ['b', 'c']) {
+    write('packages/pkg/package.json', main(name + '.js'));
+    graph.forget(new Set(['packages/pkg/package.json']));
+    write('tsconfig.json', alias(name));
+    graph.forget(new Set(['tsconfig.json']));
+  }
+  const files = graph.closure(CHECK);
+  expect([files.has('packages/pkg/c.js'), files.has('c/x.ts')]).toEqual([true, true]);
+});
+
+test('a package entry point changes while a repaired check waits to start', async () => {
+  const first = 'src/first.test.ts';
+  const { dir, write } = project({
+    [first]: "import { test } from 'bun:test'; import './s'; test('first', () => {});",
+    [CHECK]: check("import { ok } from 'pkg';"),
+    'src/s.ts': 'export {};',
+    'packages/pkg/package.json': main('a.js'),
+    'packages/pkg/b.js': OPTIONAL,
+  });
+  mkdirSync(join(dir, 'node_modules'));
+  symlinkSync('../packages/pkg', join(dir, 'node_modules/pkg'));
+  const output = mkdtempSync(join(tmpdir(), 'check-reads-loaded-'));
+  temporary.push(output);
+  const started: string[] = [];
+  let released = Promise.resolve();
+  const checks = new CheckRunner({
+    root: dir,
+    files: [first, CHECK],
+    jobs: 1,
+    report: () => {},
+    launch(file) {
+      const loadedFile = join(output, String(started.push(file)));
+      return { done: released.then(() => launch(dir, loadedFile, file).done), kill() {} };
+    },
+  });
+  const event = (path: string) => {
+    const affected = checks.affected([path]);
+    checks.schedule(affected);
+    return affected;
+  };
+  const status = () => checks.summary(0, 0).text.split('.')[0];
+  checks.schedule(checks.files);
+  await checks.idle();
+  expect(status()).toBe('[check:reads] FAIL: 2 of 2 files current');
+
+  // The first check holds the only process, so the repaired check waits.
+  let release!: () => void;
+  released = new Promise((done) => (release = done));
+  started.length = 0;
+  write('src/s.ts', 'export const saved = 1;');
+  expect(event('src/s.ts')).toEqual([first]);
+  write('packages/pkg/a.js', OK);
+  expect(event('packages/pkg/a.js')).toEqual([CHECK]);
+  write('packages/pkg/package.json', main('b.js'));
+  event('packages/pkg/package.json');
+  expect(started).toEqual([first]);
+  release();
+  await checks.idle();
+  expect(status()).toBe('[check:reads] PASS: 2 of 2 files current');
+
+  write('packages/pkg/opt.js', 'export {};');
+  expect(event('packages/pkg/opt.js')).toEqual([CHECK]);
+  await checks.idle();
+  const { args, options } = bunTest(dir);
+  expect(spawnSync(process.execPath, args, options).status).toBe(1);
+  expect(status()).toBe('[check:reads] FAIL: 2 of 2 files current');
+}, 30_000);
 
 /** A scratch checkout with the real runner and one check. */
 function checkout(files: Record<string, string>) {
@@ -376,6 +642,30 @@ test('the watcher finds a failure through a module that replaced another one', a
     await after(() => write('t.test.ts', USED), PASSED);
     await after(() => write('opt.ts', 'export {};'), FAILED);
     await after(() => remove('opt.ts'), PASSED);
+  });
+}, 60_000);
+
+test('the watcher follows a changed path alias and package entry point', async () => {
+  const target = (path: string) =>
+    JSON.stringify({ compilerOptions: { paths: { '@x': [`./${path}.ts`] } } });
+  const { dir, write, remove } = checkout({
+    't.test.ts': check(
+      "import { ok as alias } from '@x'; import { ok as entry } from './lib';\nconst ok = alias && entry;"
+    ),
+    'tsconfig.json': target('a'),
+    'a.ts': OK,
+    'b.ts': OPTIONAL,
+    'lib/package.json': main('a.js'),
+    'lib/a.js': OK,
+    'lib/b.js': "export { ok } from './deep';",
+    'lib/deep.js': BROKEN,
+  });
+  await watching(dir, async (after) => {
+    await after(() => write('tsconfig.json', target('b')), PASSED);
+    await after(() => write('opt.ts', 'export {};'), FAILED);
+    await after(() => remove('opt.ts'), PASSED);
+    await after(() => write('lib/package.json', main('b.js')), FAILED);
+    await after(() => write('lib/deep.js', OK), PASSED);
   });
 }, 60_000);
 
