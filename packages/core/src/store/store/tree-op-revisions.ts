@@ -2,6 +2,7 @@ import { subtreeSitesCache } from './revision-subtree-cache.ts';
 import { DESCENDANT_ID, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { revisionSiteRefusal, type RevisionSiteRefusal } from './revision-site-refusal.ts';
 import { lockedRowMoveSites, withMovedRowGroups } from './revision-table-moved-rows.ts';
+import { recordResolution } from './revision-resolution-effects.ts';
 import { rowMoveDecision } from './revision-moved-row-decision.ts';
 import {
   hasRevisionMarkerContent,
@@ -463,6 +464,7 @@ export function revisionStructuralReach(
 }
 
 interface RebuildPlan {
+  readonly emptied?: Set<string>;
   /** Wrapper node id → what to do with it. */
   readonly actions: ReadonlyMap<string, Resolution>;
   readonly relocate: ReadonlyMap<string, readonly OoxmlNode[]>;
@@ -605,6 +607,7 @@ function rebuildChildren(
       child.children.some((entry) => !isInertMarker(entry)) &&
       hollow.children.every(isInertMarker)
     ) {
+      plan.emptied?.add(child.id);
       for (const marker of hollow.children) out.push(marker);
       continue;
     }
@@ -745,11 +748,7 @@ export function resolveRevisions(
   part: OoxmlPart,
   action: RevisionOpAction,
   address: RevisionAddress | undefined,
-  options?: EditOptions & {
-    readonly localName?: string;
-    readonly scopeRootId?: string;
-    readonly siteNodeIds?: readonly string[];
-  }
+  options?: EditOptions & Omit<RevisionResolutionOperation, 'revision'>
 ): RevisionResolveResult {
   const scopeRoot =
     options?.scopeRootId === undefined ? part.root : scopedRevisionRoot(part, options.scopeRootId);
@@ -957,7 +956,8 @@ export function resolveRevisions(
       ...tables,
     ]),
   };
-  const rebuilt = rebuild(part.root, plan);
+  const capture = recordResolution(options, part, sites, rowMoves, plan, action);
+  const rebuilt = rebuild(part.root, capture ? { ...plan, emptied: capture.emptied } : plan);
   const root = rebuilt[0];
   if (rebuilt.length !== 1 || root === undefined || root.kind === 'textValue') {
     return { ok: false, reason: 'tree-invariant' };
@@ -976,13 +976,15 @@ export function resolveRevisions(
   if (!settled) {
     return { ok: false, reason: 'tree-invariant' };
   }
+  const finalPart = syncDecidedControlStates(
+    controls,
+    restoreDecisionEmptiedControls(part, decided, settled, options),
+    options
+  );
+  capture?.finish(finalPart);
   return {
     ok: true,
-    part: syncDecidedControlStates(
-      controls,
-      restoreDecisionEmptiedControls(part, decided, settled, options),
-      options
-    ),
+    part: finalPart,
     effect: {
       dirty: [],
       created: [],

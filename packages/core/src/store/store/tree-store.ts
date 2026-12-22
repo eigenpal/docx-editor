@@ -1,3 +1,4 @@
+import { resolutionOptions } from './revision-resolution-effects.ts';
 import { stylesPartOf } from '../package/ooxml-indexes.ts';
 import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
 import { boundWriteBack, noteBoundStoreWrite } from './bound-value-write-back.ts';
@@ -611,6 +612,7 @@ export class TreeDocumentStore {
           ? { partName, paragraphId: op.paragraphId, fieldNodeId: formField.fieldNodeId }
           : null;
       const editOptions = {
+        ...resolutionOptions(options, op),
         deferValidation: true,
         ...(op.op === 'replaceTocResult' || op.op === 'insertToc'
           ? { tocStyles: stylesPartOf(working)?.root }
