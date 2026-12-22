@@ -239,6 +239,14 @@
       "routes": ["handler:surface-pointer.ts:onPointerUp"],
       "checks": ["pointer-up-2", "pointer-up-8", "pointer-up-view"]
     },
+    "contextMenu": {
+      "runner": "reads",
+      "fixture": "Eight pages in editing mode. The last page has an inline text box with a field in its text.",
+      "expected": "A right-click on the field opens the text box and puts the caret in the field, so the field can update. When another listener prevents the event first, the selection stays in the body and the handler gets no credit.",
+      "limits": "Read the target page at most 21 times, each other page at most 10 times, and the seven other pages at most 63 times in total. Read no paragraph order. Count the layout from before the right-click and the layout of the open text box from its creation. The limits include four searches of every page for the text box. A prevented event reads no page.",
+      "routes": ["handler:surface-pointer.ts:onContextMenu"],
+      "checks": ["context-menu-field"]
+    },
     "selectionChange": {
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",

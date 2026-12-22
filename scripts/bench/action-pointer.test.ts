@@ -4,6 +4,7 @@ import { semanticSelectionFromDom } from '../../packages/core/src/editor/dom-sel
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
 import { paragraph } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
+import { FIELD_BUDGET, mountFieldBox, PAGE_COUNT } from './action-context-menu.ts';
 import { checked } from './action-evidence.ts';
 import {
   monitorPages,
@@ -25,6 +26,7 @@ const MOVE = POINTER + 'onPointerMove';
 const TABLE_MOVE = 'handler:surface-table-select-handle.ts:onPointerMove';
 const HANDLE = '.docx-table-select-handle';
 const UP = POINTER + 'onPointerUp';
+const MENU = POINTER + 'onContextMenu';
 const SELECTION = 'handler:surface-selection-sync.ts:onSelectionChange';
 
 // These limits pin the maximum for one page. Other pages can have fewer
@@ -465,6 +467,59 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
       editor.destroy();
     }
     container.remove();
+  }
+});
+
+test('context menu read limits on a field in a text box', () => {
+  const box = mountFieldBox();
+  const { editor, surface, container, layout, field, boxPages } = box;
+  const witness = handlerWitness('context menu');
+  const advisory = otherPageAdvisory('context menu', PAGE_COUNT);
+  try {
+    expect(layout.pages).toHaveLength(PAGE_COUNT);
+    editor.focus();
+    const before = surface.state().selection;
+    const watch = box.watch('pointer');
+    // The handler asks the pages whether the press marked a field in a note.
+    witness.capture(box.root, 'hasAttribute');
+    const menu = (label: string, budget: PageBudget, handlers: string[]) => {
+      const { otherReads } = watch.measure('context menu ' + label, budget, box.menu);
+      witness.expect(label, handlers);
+      advisory.add(label, otherReads, budget.maxOtherReads);
+    };
+    box.press();
+    witness.expect('press', []);
+
+    // Another menu that takes the event first keeps the selection in the body.
+    container.addEventListener('contextmenu', (event) => event.preventDefault(), {
+      capture: true,
+      once: true,
+    });
+    menu('prevented', {}, []);
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    expect(surface.state().selection).toEqual(before);
+    expect(boxPages).toHaveLength(0);
+
+    menu('field', FIELD_BUDGET, [MENU]);
+    // The monitor counted the layout of the open box, and the pages did not change.
+    expect(boxPages.length).toBeGreaterThan(0);
+    expect(surface.publishedLayout()).toBe(layout);
+    expect(surface.activeScope()).toMatchObject({
+      kind: 'frame',
+      drawingNodeId: box.drawingNodeId,
+    });
+    const { anchor, head } = surface.state().selection;
+    expect(anchor).toEqual(head);
+    expect(head.paragraphId).toBe(field.paragraphId);
+    expect(head.offset).toBeGreaterThanOrEqual(field.start);
+    expect(head.offset).toBeLessThanOrEqual(field.end);
+    expect(surface.fieldUpdateState().atSelection).toBe(true);
+    witness.done();
+    advisory.report();
+    checked('context-menu-field', [MENU], witness.proof(MENU));
+  } finally {
+    witness.restore();
+    box.destroy();
   }
 });
 
