@@ -17,6 +17,13 @@
 - **AND** the preview cannot verify a consumer or replace a measured work check
 - **AND** a missing preview cannot change the exit status of the generated tests
 
+#### Scenario: A registered script check stops matching the filter
+
+- **WHEN** a rename or a skip leaves out a check while other tests in its script file pass
+- **THEN** the run fails and names the file and the check
+- **AND** it gives a best-effort source line when the test file contains part of the name there, and otherwise only the file
+- **AND** a test with a reviewed reason stays out without a failure
+
 #### Scenario: An inactive consumer requests a list
 
 - **WHEN** selection changes with no bookmark consumer

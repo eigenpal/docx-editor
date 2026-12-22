@@ -45,7 +45,10 @@ export function failedBatch(files: string[], output: string): string {
     if (line.endsWith(':') && files.includes(line.slice(0, -1))) active = line.slice(0, -1);
     if (active && FAILED.test(line)) failed.add(active);
     for (const file of files) {
-      if (line.startsWith('[check:reads] ' + file + ' matched 0 tests.')) failed.add(file);
+      const name = '[check:reads] ' + file;
+      if (!line.startsWith(name)) continue;
+      if (/^( matched 0 tests\.|(:\d+)? did not run )/.test(line.slice(name.length)))
+        failed.add(file);
     }
   }
   return failed.size ? [...failed].join(', ') : 'batch (' + files.join(', ') + ')';
