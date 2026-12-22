@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   closeSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -11,7 +13,69 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
+
+// The suite runs this file in a pool worker, and the runner refuses to start there. These tests
+// start it on purpose, in temporary projects, so they drop the worker marker.
+const env = { ...process.env };
+delete env.DOCX_TEST_POOL_WORKER;
+
+test.skipIf(process.platform === 'win32')(
+  'workers are marked, and a marked process cannot start a nested pool',
+  () => {
+    const root = mkdtempSync(join(tmpdir(), 'ci-runner-nested-'));
+    try {
+      const suiteRoots = ['packages', 'docs', 'examples', 'benchmarks'];
+      for (const dir of ['scripts/test', 'bin', 'tmp', ...suiteRoots]) {
+        mkdirSync(join(root, dir), { recursive: true });
+      }
+      for (const file of ['run-parallel.mjs', 'shard.mjs', 'output-capture.mjs']) {
+        copyFileSync(new URL(file, import.meta.url), join(root, 'scripts/test', file));
+      }
+      // `*.node.test.mjs` files run on `node` from PATH. This stand-in records its environment
+      // and exits, so the only worker is inert.
+      writeFileSync(join(root, 'packages', 'probe.node.test.mjs'), '');
+      const record = join(root, 'worker-environment');
+      const stub = join(root, 'bin', 'node');
+      writeFileSync(
+        stub,
+        '#!/bin/sh\nprintf "%s|%s" "$DOCX_TEST_POOL_WORKER" "$CALLER_SETTING" > "$WORKER_RECORD"\n'
+      );
+      chmodSync(stub, 0o755);
+      const run = (extra) =>
+        spawnSync(process.execPath, [join(root, 'scripts/test/run-parallel.mjs'), '--jobs', '1'], {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: 15000,
+          env: {
+            ...env,
+            PATH: `${join(root, 'bin')}${delimiter}${env.PATH}`,
+            TMPDIR: join(root, 'tmp'),
+            CALLER_SETTING: 'kept',
+            WORKER_RECORD: record,
+            ...extra,
+          },
+        });
+
+      const nested = run({ DOCX_TEST_POOL_WORKER: '1' });
+      expect(nested.status).toBe(1);
+      expect(nested.stderr).toContain('Refusing to start a test pool inside a test worker');
+      expect(nested.stderr).toContain('BUN_OPTIONS');
+      expect(nested.stdout).toBe('');
+      expect(existsSync(record)).toBe(false);
+      expect(existsSync(join(root, 'tmp', 'docx-editor-test-runs'))).toBe(false);
+
+      const outer = run({});
+      expect(outer.status).toBe(0);
+      expect(outer.stdout).toContain('Running 1 test files');
+      expect(readFileSync(record, 'utf8')).toBe('1|kept');
+      expect(existsSync(join(root, 'tmp', 'docx-editor-test-runs'))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+  35000
+);
 
 // Exercise the real CLI in a tiny isolated repository, including Bun's failure
 // exit code. No production-suite execution or runner implementation mocks.
@@ -36,7 +100,7 @@ test('fail-fast stops dispatch after the first failure; normal mode reports both
       spawnSync(
         process.execPath,
         [join(root, 'scripts/test/run-parallel.mjs'), '--jobs', '1', ...args],
-        { encoding: 'utf8', timeout: 15000 }
+        { encoding: 'utf8', timeout: 15000, env }
       );
     const fast = run('--fail-fast');
     expect(fast.status).toBe(1);
@@ -126,7 +190,7 @@ test('fail-fast stops dispatch after the first failure; normal mode reports both
     const flooded = spawnSync(
       process.execPath,
       [join(root, 'scripts/test/run-parallel.mjs'), '--jobs', '1', '--exclude', 'packages/first'],
-      { stdio: ['ignore', floodFd, floodFd], timeout: 15000 }
+      { stdio: ['ignore', floodFd, floodFd], timeout: 15000, env }
     );
     closeSync(floodFd);
     const floodReport = readFileSync(floodOut, 'utf8');
@@ -159,7 +223,7 @@ test('fail-fast stops dispatch after the first failure; normal mode reports both
       {
         encoding: 'utf8',
         timeout: 15000,
-        env: { ...process.env, DOCX_TEST_SLOW_FILE_NOTICE_MS: '300' },
+        env: { ...env, DOCX_TEST_SLOW_FILE_NOTICE_MS: '300' },
       }
     );
     expect(slow.status).toBe(0);
@@ -224,7 +288,7 @@ test.skipIf(process.platform === 'win32')(
       const result = spawnSync(
         process.execPath,
         [join(root, 'scripts/test/run-parallel.mjs'), '--jobs', '2', '--fail-fast'],
-        { encoding: 'utf8', timeout: 10000 }
+        { encoding: 'utf8', timeout: 10000, env }
       );
       for (const name of ['first', 'second']) {
         const file = join(root, `${name}.pid`);
