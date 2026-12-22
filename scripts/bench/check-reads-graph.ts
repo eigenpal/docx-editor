@@ -119,7 +119,7 @@ const MISS = './.check-reads-no-such-module';
  * Runtime version 1.4 caches directory entries. Adding or deleting a file can
  * leave an old result in the cache. For example, `./helper` can still load `helper.js`
  * after `helper.ts` appears. A failed lookup refreshes the directory entries.
- * `check-reads.test.ts` compares the result with a new process.
+ * `check-reads-resolution.test.ts` compares the result with a new process.
  */
 function refreshDirectory(dir: string) {
   try {
@@ -278,6 +278,8 @@ function importKeys(importer: string, specifier: string, target: string) {
 }
 
 export class ImportGraph {
+  /** Directories that the resolver can hold a listing of, because an import looked there. */
+  private readonly listed = new Set<string>();
   private readonly nodes = new Map<string, Node | null>();
 
   constructor(
@@ -287,27 +289,46 @@ export class ImportGraph {
 
   /** Forget changed, added or deleted files, and every file below a changed directory. */
   forget(paths: ReadonlySet<string>) {
+    this.refresh(paths);
     const inside = withinAny(paths);
     for (const name of this.nodes.keys()) if (inside(name)) this.nodes.delete(name);
+  }
+
+  /**
+   * Make the resolver list the directories of `paths` again. An import can name a new file
+   * long after its event, when no module in the graph imported it at the time. A moved
+   * directory gives one event, so this also covers each listed directory below it.
+   */
+  private refresh(paths: ReadonlySet<string>) {
+    const dirs = new Set<string>();
+    for (const path of paths) {
+      dirs.add(dirname(path));
+      // A missing path can be a deleted directory.
+      const file = statSync(resolve(this.root, path), { throwIfNoEntry: false })?.isFile();
+      if (!file) dirs.add(path);
+    }
+    const inside = withinAny(paths);
+    for (const dir of this.listed) if (inside(dir)) dirs.add(dir);
+    for (const dir of dirs) refreshDirectory(resolve(this.root, dir));
+  }
+
+  /**
+   * Every module that the graph holds. An edit can remove a module from every closure and a
+   * later edit can bring it back, so its imports must follow each change in between.
+   */
+  modules() {
+    return [...this.nodes.keys()];
   }
 
   /**
    * Modules in `files` with an import that resolves now but did not resolve when the module
    * was read. Each one is forgotten, so the next closure follows the new module.
    */
-  resolvedSince(files: Iterable<string>, changed: readonly string[] = []) {
+  resolvedSince(files: Iterable<string>) {
     const found: string[] = [];
-    let refreshed = false;
     for (const path of files) {
       const node = this.nodes.get(path);
       if (!node?.unresolved.length) continue;
-      // The resolver caches directory entries after a failed lookup. A path alias can
-      // hide the directory from `resolveImport`, so refresh the changed directories here.
-      if (!refreshed) {
-        refreshed = true;
-        const dirs = new Set(changed.flatMap((change) => [change, dirname(change)]));
-        for (const dir of dirs) refreshDirectory(resolve(this.root, dir));
-      }
       const from = dirname(resolve(this.root, path));
       const resolves = (specifier: string) => {
         try {
@@ -351,10 +372,10 @@ export class ImportGraph {
    * added, deleted or moved. Each one is read again, so the next closure follows the module
    * that a new process loads. The test only resolves again the imports that a changed path
    * can satisfy. A save of a file that exists keeps every import, so it costs one scan.
+   * Call `forget` first, so the resolver sees the change.
    */
   shadowed(changed: readonly string[], files: Iterable<string>) {
     const candidates = new Set<string>();
-    const directories = new Set<string>();
     const changes = new ChangeIndex(changed);
     for (const path of files) {
       const node = this.nodes.get(path);
@@ -369,14 +390,9 @@ export class ImportGraph {
           if (target === change.path && existsSync(resolve(this.root, target))) continue;
           if (!mayResolveTo(change, path, specifier, target)) continue;
           candidates.add(path);
-          directories.add(change.dir);
-          directories.add(change.path);
-          directories.add(dirname(target));
         }
       }
     }
-    if (!candidates.size) return [];
-    for (const directory of directories) refreshDirectory(resolve(this.root, directory));
     const found: string[] = [];
     for (const path of candidates) {
       const before = this.nodes.get(path)!;
@@ -423,6 +439,7 @@ export class ImportGraph {
       if (CODE.test(path)) {
         node.readsFiles = BUN_READS.test(text);
         const from = dirname(resolve(this.root, path));
+        this.listed.add(dirname(path));
         for (const item of transpiler(path).scanImports(text)) {
           // Any import of these modules counts, whatever names it takes or renames.
           if (FILE_MODULES.test(item.path)) node.readsFiles = true;
@@ -433,10 +450,15 @@ export class ImportGraph {
           } catch {
             // The check fails when it loads. The importer reruns when the module appears.
             node.unresolved.push(item.path);
+            if (RELATIVE.test(item.path)) {
+              const request = posix.join(dirname(path), item.path);
+              this.listed.add(request).add(dirname(request));
+            }
             continue;
           }
           const name = repoPath(this.root, target);
           if (name.startsWith('..') || name.split('/').includes('node_modules')) continue;
+          this.listed.add(dirname(name));
           node.imports.push(name);
           node.specifiers.push(item.path);
         }

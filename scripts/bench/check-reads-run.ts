@@ -288,9 +288,11 @@ export class CheckRunner {
     const inside = withinAny(changedSet);
     this.graph.forget(changedSet);
     this.fingerprints.forget(changedSet);
+    // The graph must follow every changed path, even when a configuration change in the same
+    // event already reruns every file.
+    const { before, moved } = this.resolveAgain(changed);
     if (changed.some((path) => RUN_EVERYTHING.some((pattern) => pattern.test(path))))
       return [...this.files];
-    const { before, moved } = this.resolveAgain(changed);
     const affected: string[] = [];
     for (const file of this.files) {
       const inputs = before.get(file)!;
@@ -326,8 +328,9 @@ export class CheckRunner {
     // A new file can satisfy an import that did not resolve. A moved directory can do the
     // same without an event for each file in it.
     const before = new Map(this.files.map((file) => [file, this.inputs(file)]));
-    const all = new Set([...before.values()].flatMap((inputs) => [...inputs]));
-    const resolved = new Set(this.graph.resolvedSince(all, changed));
+    // Include modules that no file loads now. A later edit can import them again.
+    const all = this.graph.modules();
+    const resolved = new Set(this.graph.resolvedSince(all));
     // A new, deleted or moved file can also replace a module that an import resolved to.
     for (const path of this.graph.shadowed(changed, all)) resolved.add(path);
     const moved = new Set<string>();
@@ -534,7 +537,8 @@ export class CheckRunner {
       this.graph.forget(changed);
       this.fingerprints.forget(changed);
       const everything = paths.find((path) => RUN_EVERYTHING.some((test) => test.test(path)));
-      const others = everything ? this.files : [...this.resolveAgain(paths).moved];
+      const { moved } = this.resolveAgain(paths);
+      const others = everything ? this.files : [...moved];
       if (everything) stale = everything;
       else if (others.includes(file)) {
         // Name a path that shares its name with an input, not a scratch file next to it.
