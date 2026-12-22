@@ -72,7 +72,7 @@ export const links: Record<string, Coverage> = {
   'PB-32': { cases: family('right first') },
   'CC-01': discovery,
   'CC-02': discovery,
-  'CC-03': { ...discovery, task: '1.5' },
+  'CC-03': { test: pilot + 'check.test.mjs', task: '1.6' },
   'CC-04': discovery,
   'CC-05': { cases: ['empty source'] },
   'CC-06': { cases: ['observed deletion'] },

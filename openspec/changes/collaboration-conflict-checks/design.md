@@ -74,14 +74,15 @@ Check `verified` for every live reader and each reopened DOCX. After one-way del
 
 A strict replay fails on any status except `matched`, including a known or resolved failure. Review resolved failures before editing the baseline.
 
-### Proposed general interface
+### Run the paragraph checks
 
-The following commands describe the planned interface. The [experiment commands](paragraph-boundaries.md#repeat-the-experiment) run today.
+Use the [contributor guide](../../../docs/architecture/collaboration-compatibility.md#replay-a-collaboration-conflict) to select and replay fixed editor schedules. The [experiment commands](paragraph-boundaries.md#repeat-the-experiment) remain available for diagnostics.
 
 ```sh
 bun run check:collaboration --list --changed origin/main
-bun run check:collaboration --rule paragraph-join
-bun run check:collaboration --replay paragraph-join/empty/offline/2-1
+bun run check:collaboration --rule paragraph-join --triage --json
+bun run check:collaboration --replay PB-01
+bun run check:collaboration --replay 'offline/observed deletion, A=1, B=2'
 ```
 
 Reuse [changedPaths and relevant](../../../scripts/collaboration/policy.mjs) for implementation files, including core editing paths. Include both sides of renames, staged, unstaged, and untracked changes. In CI, use the pull request base and head. Include catalog, rule, fixture, manifest, and test changes explicitly. A test import graph alone misses these dependencies. Use the [coverage contract](../../../packages/core/src/store/store/collaboration-coverage-contract.ts) for unsupported operations and variants. Check new manifest entries for a rule or an explicit coverage gap. A replay fixture alone proves no conflict outcome. Report the changed path and reason for each selection. Follow dependencies from shared inputs to all readers. Select all rules for common infrastructure or uncertain dependencies. Report an unmatched collaboration path as a gap, even if the full run passes. Distinguish a known gap, an unsupported operation, and an unrelated change. Keep `collaboration:check` responsible for release policy and `collaboration:test` responsible for testing released packages.

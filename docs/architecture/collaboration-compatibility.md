@@ -175,6 +175,27 @@ bun run collaboration:test --help
 
 Unknown flags, duplicate options, and invalid seeds or shard numbers fail before package preparation. An argument error leaves your previous failure report intact.
 
+### Replay a collaboration conflict
+
+Use `check:collaboration` to find paragraph checks and replay concurrent edits in your checkout.
+
+```sh
+bun run check:collaboration --list --changed origin/main
+bun run check:collaboration --list --path packages/core/src/editor/cell-rectangle-clear.ts
+bun run check:collaboration --rule paragraph-join --triage --json
+bun run check:collaboration --replay PB-01 --json
+bun run check:collaboration --replay 'offline/observed deletion, A=1, B=2'
+```
+
+1. List the affected paths, owners, tests, and gaps. An unknown paragraph dependency selects all schedules and returns an error even if they pass. Review other unmapped paths separately. Use a repository-relative or absolute file path. Check missing paths for typos before you trust a skipped result.
+2. Run the listed tests. The command replays the fixed editor schedules separately. Without a selector, it runs the full paragraph rule.
+3. Check `mode` before reading the counts. A list or a skipped selection records no editor results. A baseline run accepts exact known failures. It fails on `new`, `changed`, `changed expectation`, `stale`, or `incomplete`. Review a `stale` result before removing its failure record.
+4. Use `--triage` to group differences by requirement, status, checkpoint, reader, view, and failure type. Each group gives a replay command. Multiple schedules can expose the same bug.
+5. Save the JSON output. Each observation gives the actor IDs, delivery order, and verified read count. A strict replay also lists the verified reads. Inspect `first` for the first differing read or `nextRead` for a missing read.
+6. Replay one requirement or an exact schedule ID. A strict replay requires every selected schedule to match. For partial coverage, check the open tasks in `--list --json`. A known failure also returns a nonzero exit code.
+
+See the [paragraph pilot](../../openspec/changes/collaboration-conflict-checks/design.md#try-the-local-pilot) for coverage limits. Keep `collaboration:check` for release decisions and `collaboration:test` for published packages.
+
 ### Which PRs need a decision?
 
 A pull request (PR) needs a decision if it changes implementation files covered by [the compatibility policy](../../scripts/collaboration/policy.mjs). Covered code includes document editing, collaboration, review, and provider integration. Renames check both the removed and added paths.

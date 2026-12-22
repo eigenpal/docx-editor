@@ -14,7 +14,8 @@
 - [x] 1.2 List affected owners, replay commands, and all pilot cases for unknown dependencies.
 - [x] 1.3 Test renamed and deleted paths, untracked sources, missing tests, broken owners, and unrelated changes.
 - [x] 1.4 Link the [pilot](design.md#try-the-local-pilot) from AGENTS.md. Separate regression tests from diagnostic comparisons.
-- [ ] 1.5 Promote the pilot to the general command. Update AGENTS.md and the collaboration guide.
+- [x] 1.5 Promote the paragraph pilot to `check:collaboration`. Update AGENTS.md and the [collaboration guide](../../../docs/architecture/collaboration-compatibility.md#replay-a-collaboration-conflict).
+- [ ] 1.6 Extend CC-03 owner checks beyond recognized paragraph dependencies. Report other unmapped paths separately until then.
 
 ## 2. Establish independent expectations
 

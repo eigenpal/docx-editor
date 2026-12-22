@@ -270,18 +270,34 @@ async function reportTrial(trial: EditorTrial, record: Evidence) {
       first,
       nextRead: result.nextRead,
       error: result.error,
+      ...(result.status === 'changed' ? { previous: result.previous } : {}),
+      ...(result.status === 'changed expectation'
+        ? { checkpoint: result.checkpoint, previous: result.previous, current: result.current }
+        : {}),
     },
     verified: trace.verified,
   };
 }
 
-export async function replayTrial(id: string) {
+// Check the entire inventory before narrowing a run. A missing fixture
+// must never turn a strict replay into a smaller successful result.
+export function replayPlan() {
   const trials = [...editorTrials()];
   const records = checkInventory(trials, readEvidence());
-  const trial = trials.find((entry) => entry.id === id);
-  if (!trial) return undefined;
-  const { detail, verified } = await reportTrial(trial, records.get(id)!);
-  return { ...detail, verified };
+  return trials.map((trial) => ({
+    id: trial.id,
+    ...trial.schedule,
+    async run() {
+      const { detail, verified } = await reportTrial(trial, records.get(trial.id)!);
+      return { ...detail, verified };
+    },
+  }));
+}
+
+export async function replayTrial(id: string) {
+  return replayPlan()
+    .find((entry) => entry.id === id)
+    ?.run();
 }
 
 export async function verifyBaseline(prune = false) {
