@@ -434,8 +434,8 @@ test('width-only sharing carries formatting members only when no paragraph draws
     expect(facts.membersComputed).toBe(2);
     const plainCopy = { ...plain } as TableFragmentRecord;
     const mixedCopy = { ...mixed } as TableFragmentRecord;
-    shareTableFragmentFacts(plain, plainCopy);
-    shareTableFragmentFacts(mixed, mixedCopy);
+    shareTableFragmentFacts(plain, plainCopy, true);
+    shareTableFragmentFacts(mixed, mixedCopy, true);
     expect(tableFormattingMembers(plainCopy)).toBe(plainMembers);
     expect(facts.membersComputed).toBe(2);
     // A fragment that draws another paragraph is computed again for its copy.

@@ -181,8 +181,11 @@ export function tryUpdateTableSession(input: {
     { ...session.previous, revision, pages: update.pages },
     session.previous
   );
-  // updateTableText proves ordinary text edits and preserves all table occurrences.
-  carryTableCaretContexts(oldLayout, session.previous);
+  // updateTableText proves ordinary text edits and preserves all table occurrences. Only a known
+  // change of the drawn paragraphs drops these answers. An update that keeps the column widths
+  // does not compare the pages, and it leaves each paragraph in its row.
+  if (update.paragraphPagesUnchanged !== false)
+    carryTableCaretContexts(oldLayout, session.previous);
   // It replaces only the sheets that hold the table, and it adds no note sheet.
   carryBodyOnlyPages(oldLayout.pages, update.pages);
   if (update.paragraphPagesUnchanged) {

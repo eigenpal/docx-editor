@@ -15,11 +15,8 @@
 // paragraph use `tableFormattingMembers`, which includes them.
 
 import { fragmentParagraphs } from './line-segments.ts';
-import type {
-  BlockFragmentRecord,
-  ParagraphFragmentRecord,
-  TableFragmentRecord,
-} from './semantic-records.ts';
+import { namesOtherParagraphs } from './table-drawn-paragraphs.ts';
+import type { BlockFragmentRecord, TableFragmentRecord } from './semantic-records.ts';
 
 export interface TableFragmentFacts {
   /** Paragraph ids outside repeated header rows, nested tables included. */
@@ -113,13 +110,15 @@ export function tableFragmentFacts(fragment: TableFragmentRecord): TableFragment
 
 /**
  * Give `next` the facts and formatting members already known for `previous`. The caller proves
- * that `next` has the same rows, header-row repeats, cells, paragraphs, nested tables and line
- * counts, and that no paragraph fragment of either draws another paragraph. Nothing not yet
- * known for `previous` is computed here.
+ * that `next` has the same rows, header-row repeats, cells, paragraph names, nested tables and
+ * line counts. `sameDrawn` states whether both fragments also draw the same paragraphs
+ * (`sameDrawnParagraphs`). A joined paragraph can draw others than before, and `next` then
+ * collects its own formatting members. Nothing not yet known for `previous` is computed here.
  */
 export function shareTableFragmentFacts(
   previous: TableFragmentRecord,
-  next: TableFragmentRecord
+  next: TableFragmentRecord,
+  sameDrawn: boolean
 ): void {
   if (previous === next) return;
   const facts = known.get(previous);
@@ -129,7 +128,7 @@ export function shareTableFragmentFacts(
   }
   // Members that name only the paragraphs themselves: the same for the same paragraphs.
   const members = formattingMembers.get(previous);
-  if (members && !members.drawsOthers) formattingMembers.set(next, members);
+  if (sameDrawn && members && !members.drawsOthers) formattingMembers.set(next, members);
 }
 
 interface FormattingMembers {
@@ -139,17 +138,6 @@ interface FormattingMembers {
 }
 
 const formattingMembers = new WeakMap<TableFragmentRecord, FormattingMembers>();
-
-/** A line, span or drawing of `fragment` names a paragraph other than its own. */
-function namesOtherParagraphs(fragment: ParagraphFragmentRecord): boolean {
-  const own = fragment.paragraphId;
-  for (const line of fragment.lines ?? []) {
-    if (line.range.paragraphId !== own) return true;
-    for (const span of line.spans) if (span.range.paragraphId !== own) return true;
-    for (const drawing of line.drawings ?? []) if (drawing.paragraphId !== own) return true;
-  }
-  return false;
-}
 
 /**
  * Every paragraph the fragment's paragraph fragments draw (`fragmentParagraphs`), outside
