@@ -168,7 +168,7 @@ class DocumentSession implements DocumentCollaborationSession {
       captureTimeout: UNDO_CAPTURE_TIMEOUT_MS,
       deleteFilter: markingRestoresFirst(ydoc, registry.undoDeleteFilter()),
     });
-    this.historyGroups = new HistoryGroupCapture(this.undoManager, this);
+    this.historyGroups = new HistoryGroupCapture(this.undoManager, this, identityMap);
     this.undoGroups = new UndoGroups(this.historyGroups, () => this.flushPendingJournals());
     this.historySelections = new HistorySelection(
       this.undoManager,
