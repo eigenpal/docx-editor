@@ -12,6 +12,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { nodeIndexTestRecorder } from '../../store/package/ooxml-edit.ts';
+import { readXml, type XmlNode } from '../../store/package/xml-reader.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -667,10 +668,17 @@ describe('typing away from a bound control in a long document', () => {
 
       // The saved file holds the typed value in the control and in the store, and so does a
       // second save after more typing in the reopened file.
-      const shown = (document: string) =>
-        [...document.matchAll(/<w:sdtContent>.*?<\/w:sdtContent>/g)].map(([content]) =>
-          content.replace(/<[^>]*>/g, '')
-        );
+      const textIn = (node: XmlNode): string =>
+        node.type === 'text' ? node.value : node.children.map(textIn).join('');
+      const controlsIn = (node: XmlNode): string[] => {
+        if (node.type === 'text') return [];
+        return node.name === 'w:sdtContent' ? [textIn(node)] : node.children.flatMap(controlsIn);
+      };
+      const shown = (document: string) => {
+        const read = readXml(document);
+        if (!read.ok) throw new Error(`The saved document does not parse: ${read.reason}`);
+        return read.nodes.flatMap(controlsIn);
+      };
       const out = await saved(editor);
       expect(out.store).toContain('<ns0:name>Annet</ns0:name>');
       expect(shown(out.document)).toEqual(['Annet', '']);
