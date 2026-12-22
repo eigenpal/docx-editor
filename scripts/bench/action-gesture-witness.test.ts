@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
+import { FIELD_BUDGET, mountFieldBox } from './action-context-menu.ts';
 import { runCases } from './action-coverage.ts';
 import { checked } from './action-evidence.ts';
 import { monitorPages, otherPageAdvisory, pageFixture } from './action-gesture-pages.ts';
@@ -399,6 +400,60 @@ test('the page monitor counts reads of a layout that the step publishes', () => 
     document.getSelection = getSelection;
     close();
   }
+});
+
+type FieldBox = ReturnType<typeof mountFieldBox>;
+
+/** Right-click the field in a new editor. The fault runs once, inside the handler. */
+function rightClickField(follow: boolean, fault?: (box: FieldBox) => void) {
+  const getSelection = document.getSelection;
+  const box = mountFieldBox();
+  let faults = 0;
+  try {
+    box.editor.focus();
+    const watch = box.watch('gesture-witness', follow);
+    box.press();
+    // The handler writes the native selection after the box opens.
+    document.getSelection = function (this: Document) {
+      if (fault && box.boxPages.length && !faults++) fault(box);
+      return getSelection.call(this);
+    };
+    return watch.measure('context menu field', FIELD_BUDGET, box.menu).otherReads;
+  } finally {
+    document.getSelection = getSelection;
+    box.destroy();
+    expect(faults > 0).toBe(!!fault);
+  }
+}
+
+test('the context menu limits fail on one more scan of the text box layout', () => {
+  // Read only the pages of the open box.
+  const scan = ({ boxPages }: FieldBox) => {
+    for (const page of boxPages.at(-1)!) void page;
+  };
+  const limit = FIELD_BUDGET.maxOtherReads!;
+  expect(rightClickField(true)).toBe(limit);
+  expect(() => rightClickField(true, scan)).toThrow(`otherReads = ${limit + 7} (limit ${limit})`);
+  // Without the layout of the open box, the monitor misses its reads and the scan.
+  const unfollowed = rightClickField(false);
+  expect(unfollowed).toBeLessThan(limit);
+  expect(rightClickField(false, scan)).toBe(unfollowed);
+});
+
+test('the context menu check fails on a new paragraph order', () => {
+  // The editor keeps the orders of eight stories. Push out the order of this
+  // document with eight other roots, so that the next read builds a new one.
+  const rebuild = ({ surface }: FieldBox) => {
+    type Session = Parameters<typeof storyParagraphOrder>[0];
+    for (let i = 0; i < 8; i++) {
+      const other = { part: () => ({ root: {} }), paragraphIdsIn: () => [] };
+      storyParagraphOrder(other as unknown as Session, { kind: 'body' });
+    }
+    storyParagraphOrder(surface.session, { kind: 'body' });
+  };
+  expect(() => rightClickField(true, rebuild)).toThrow(
+    'The step cached a model paragraph order that the monitor did not watch.'
+  );
 });
 
 test('the advisory reports counted reads outside the target, even on sparse pages', () => {
