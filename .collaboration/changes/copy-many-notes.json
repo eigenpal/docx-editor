@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A copy scanned the notes part from the start for each cited footnote or endnote, once for the fragment and once for the HTML. A paste built its own index of the note definitions in the copied fragment.",
+  "after": "The copied fragment and the paste share one lookup, which reads each definition ID at most once and stops at a match. The HTML keeps the definitions from its existing scan and yields for each note. For a repeated ID, the copy and the paste still select the first definition.",
+  "reason": "Copy reads the document and writes only the clipboard. The paste lookup in the fragment merge changed too, but it selects the same definitions in the same order, so a paste creates the same note bodies, note IDs, and operations. Shared state, synchronization, and saved rooms stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/clipboard-copy-notes.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-copy-notes.test.ts"
+  ],
+  "changeset": "copy-many-notes",
+  "migration": null
+}

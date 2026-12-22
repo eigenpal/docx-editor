@@ -67,9 +67,11 @@ import {
 } from './clipboard-fragment-identifiers.ts';
 import {
   canonicalNoteId,
+  isNoteShaped,
   literalizeThemeReferences,
   themeFontsOf,
   relationshipIdsIn,
+  noteDefinitionLookup,
   noteReferenceClosure,
   withoutDanglingNoteReferences,
 } from './clipboard-fragment-closure.ts';
@@ -613,34 +615,10 @@ export function mergePasteResources(
   // Referenced note ids per kind: body blocks first, then the transitive closure
   // over the fragment's own note bodies — a shipped note's citations must
   // transplant too, or their ids would pass through the rewrite unmapped.
-  // One id→element index per kind, so the closure stays linear in refs + notes.
-  // A definition matches by SHAPE (w:footnote/w:endnote by name), not typed kind:
-  // an out-of-allowlist `w:type` demotes the element to generic while its typed
-  // reference stays, and missing it here would make the fail-closed scrub delete
-  // the citation — a silent drop where main pasted the reference through.
-  const isNoteShaped = (node: OoxmlNode, kind: 'footnote' | 'endnote'): node is OoxmlElement =>
-    isElementNode(node) && node.namespaceUri === WML_NAMESPACE_URI && node.localName === kind;
-  const noteIndexByKind: Partial<Record<'footnote' | 'endnote', Map<string, OoxmlNode>>> = {};
-  const referencedByKind = noteReferenceClosure(blocks, (kind, id) => {
-    let index = noteIndexByKind[kind];
-    if (index === undefined) {
-      index = new Map<string, OoxmlNode>();
-      noteIndexByKind[kind] = index;
-      const part = resolveNotesPart(fragment, kind);
-      if (part && isElementNode(part.root)) {
-        for (const child of part.root.children) {
-          if (!isNoteShaped(child, kind)) continue;
-          const noteId = attributeValueOf(child, 'id');
-          // Canonical keys: a `w:id="07"` definition must satisfy a `w:id="7"`
-          // reference (and vice versa), matching the HTML lane's numeric parse.
-          if (noteId === undefined) continue;
-          const key = canonicalNoteId(noteId);
-          if (!index.has(key)) index.set(key, child);
-        }
-      }
-    }
-    return index.get(id) ?? null;
-  });
+  const referencedByKind = noteReferenceClosure(
+    blocks,
+    noteDefinitionLookup((kind) => resolveNotesPart(fragment, kind))
+  );
 
   for (const noteKind of ['footnote', 'endnote'] as const) {
     const idMap = noteKind === 'footnote' ? footnoteIdMap : endnoteIdMap;

@@ -55,8 +55,10 @@ import {
   collectStyleIds,
   documentRootFor,
   freshRelationshipId,
+  isNoteShaped,
   literalizeThemeReferences,
   mediaExtensionOf,
+  noteDefinitionLookup,
   noteReferenceClosure,
   numberingClosure,
   relationshipXml,
@@ -473,23 +475,11 @@ export function* prepareFragmentSteps(
   // the ship set and the scrub set cannot drift.
   let footnotesPart = resolveNotesPart(pkg, 'footnote');
   let endnotesPart = resolveNotesPart(pkg, 'endnote');
-  // A definition matches by SHAPE (w:footnote/w:endnote by name), not typed kind:
-  // an out-of-allowlist `w:type` demotes the element to generic while its typed
-  // reference stays, and skipping it here would ship the reference with no body —
-  // the paste-side fail-closed scrub then deletes the citation. Ids match through
-  // `canonicalNoteId`, so a `w:id="07"` definition satisfies a `w:id="7"` reference.
-  const isNoteShaped = (node: OoxmlNode, kind: 'footnote' | 'endnote'): node is OoxmlElement =>
-    isElementNode(node) && node.namespaceUri === WML_NAMESPACE_URI && node.localName === kind;
-  const noteBodyOf = (kind: 'footnote' | 'endnote', id: string): OoxmlNode | null => {
-    const part = kind === 'footnote' ? footnotesPart : endnotesPart;
-    if (!part || !isElementNode(part.root)) return null;
-    for (const child of part.root.children) {
-      if (!isNoteShaped(child, kind)) continue;
-      const childId = attributeValueOf(child, 'id');
-      if (childId !== undefined && canonicalNoteId(childId) === id) return child;
-    }
-    return null;
-  };
+  // Ids match through `canonicalNoteId`, so a `w:id="07"` definition satisfies a `w:id="7"`
+  // reference.
+  const noteBodyOf = noteDefinitionLookup((kind) =>
+    kind === 'footnote' ? footnotesPart : endnotesPart
+  );
   yield;
   const referencedNotes = noteReferenceClosure(blocks, noteBodyOf);
   const footnoteIds = referencedNotes.footnote;

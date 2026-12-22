@@ -70,7 +70,7 @@ import {
 import { clipboardBookmarkName, clipboardHyperlinkTarget } from './clipboard-html-links.ts';
 import { clipboardLanguageTag } from './clipboard-html-language.ts';
 import { htmlNumberingIndexOf, type HtmlNumberingIndex } from './clipboard-html-write-numbering.ts';
-import { noteIdsOf, renderNoteList, shippedNoteIds } from './clipboard-html-write-notes.ts';
+import { noteDefinitionsOf, renderNoteList, shippedNoteIds } from './clipboard-html-write-notes.ts';
 import { renderHtmlTable } from './clipboard-html-write-table.ts';
 import { desktopTabStopsCss } from './clipboard-html-tab-stops.ts';
 import {
@@ -336,9 +336,9 @@ export interface RenderContext {
   readonly imageDataUris: Map<string, string | null>;
   /** Display ordinal per note id, assigned in body reference order. */
   readonly noteOrdinals: Record<'footnote' | 'endnote', Map<number, number>>;
-  /** Ids with a definition in the package's notes parts; a reference to any other
+  /** The definitions in the package's notes parts by id; a reference to any other
    *  id is dangling and renders nothing instead of a dead anchor. */
-  readonly availableNotes: Record<'footnote' | 'endnote', ReadonlySet<number>>;
+  readonly availableNotes: Record<'footnote' | 'endnote', ReadonlyMap<number, OoxmlElement>>;
   readonly noteBody: DesktopNoteBodyContext | null;
   /** Conditional table-style layers for the CURRENT cell (wholeTable first, then
    *  the cell's condition) — set by the table renderer's per-cell context fork. */
@@ -777,10 +777,6 @@ interface OpenList {
   readonly abstractId: string;
 }
 
-function renderBlocks(ctx: RenderContext, children: readonly OoxmlNode[]): string {
-  return completeClipboardSteps(renderBlockSteps(ctx, children));
-}
-
 function* renderBlockSteps(
   ctx: RenderContext,
   children: readonly OoxmlNode[],
@@ -970,22 +966,28 @@ export function* interopHtmlSteps(
     imageDataUris: new Map(),
     noteOrdinals: { footnote: new Map(), endnote: new Map() },
     availableNotes: {
-      footnote: noteIdsOf(footnotesRoot, 'footnote'),
-      endnote: noteIdsOf(endnotesRoot, 'endnote'),
+      footnote: noteDefinitionsOf(footnotesRoot, 'footnote'),
+      endnote: noteDefinitionsOf(endnotesRoot, 'endnote'),
     },
     noteBody: null,
   };
   // The body renders FIRST (assigning reference ordinals), then the shipped set
   // closes over cross-note references before the note lists render.
   const bodyHtml = yield* renderBlockSteps(ctx, body.children);
-  const shipped = shippedNoteIds(
+  const shipped = yield* shippedNoteIds(ctx, advanceFieldState);
+  const footnotes = yield* renderNoteList(
     ctx,
-    { footnote: footnotesRoot, endnote: endnotesRoot },
-    advanceFieldState
+    'footnote',
+    footnotesRoot,
+    shipped.footnote,
+    renderBlockSteps
   );
-  return (
-    bodyHtml +
-    renderNoteList(ctx, 'footnote', footnotesRoot, shipped.footnote, renderBlocks) +
-    renderNoteList(ctx, 'endnote', endnotesRoot, shipped.endnote, renderBlocks)
+  const endnotes = yield* renderNoteList(
+    ctx,
+    'endnote',
+    endnotesRoot,
+    shipped.endnote,
+    renderBlockSteps
   );
+  return bodyHtml + footnotes + endnotes;
 }

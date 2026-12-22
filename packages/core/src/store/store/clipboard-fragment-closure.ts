@@ -118,6 +118,48 @@ export function canonicalNoteId(raw: string): string {
   return /^\d+$/.test(raw) ? raw.replace(/^0+(?=\d)/, '') : raw;
 }
 
+/**
+ * True for a definition by SHAPE (`w:footnote`/`w:endnote` by name), not typed kind: an
+ * out-of-allowlist `w:type` demotes the element to generic while its typed reference stays,
+ * and a lookup that misses it loses the citation.
+ */
+export function isNoteShaped(node: OoxmlNode, kind: 'footnote' | 'endnote'): node is OoxmlElement {
+  return isElementNode(node) && node.namespaceUri === WML_NAMESPACE_URI && node.localName === kind;
+}
+
+/**
+ * Finds the note definition (`CT_FtnEdn`, ECMA-376 Part 1 §17.11.10, §17.11.2) that a canonical
+ * note id names. Two definitions with one id are non-conformant: the FIRST one counts.
+ *
+ * Each notes part is read once, and only as far as the ids asked for: a lookup continues where
+ * the last one stopped. Use one lookup for one copy or paste, because it keeps the parts.
+ */
+export function noteDefinitionLookup(
+  partOf: (kind: 'footnote' | 'endnote') => OoxmlPart | null
+): (kind: 'footnote' | 'endnote', id: string) => OoxmlElement | null {
+  const readerOf = (kind: 'footnote' | 'endnote') => {
+    const definitions = partOf(kind)?.root.children ?? [];
+    const firstById = new Map<string, OoxmlElement>();
+    let next = 0;
+    return (id: string): OoxmlElement | null => {
+      const known = firstById.get(id);
+      if (known) return known;
+      while (next < definitions.length) {
+        const child = definitions[next++]!;
+        if (!isNoteShaped(child, kind)) continue;
+        const raw = attributeValueOf(child, 'id');
+        if (raw === undefined) continue;
+        const key = canonicalNoteId(raw);
+        if (!firstById.has(key)) firstById.set(key, child);
+        if (key === id) return child;
+      }
+      return null;
+    };
+  };
+  const readers: Partial<Record<'footnote' | 'endnote', ReturnType<typeof readerOf>>> = {};
+  return (kind, id) => (readers[kind] ??= readerOf(kind))(id);
+}
+
 export function collectNoteIds(
   nodes: readonly OoxmlNode[],
   localName: 'footnoteReference' | 'endnoteReference'
