@@ -13,7 +13,7 @@ import { basename, dirname, posix, relative, resolve, sep } from 'node:path';
 export const PRELOADS = ['scripts/test/preload-dom.ts', 'packages/vue/test/bun-plugin-jsx.ts'];
 
 /** Changes that the import graph cannot see. Any of these reruns every check file. */
-export const RUN_EVERYTHING = [
+const RUN_EVERYTHING = [
   // The resolver caches each package file. Its `main` or `exports` can change
   // which module a directory or package name loads.
   /(^|\/)package\.json$/,
@@ -22,6 +22,10 @@ export const RUN_EVERYTHING = [
   /^\.bun-version$/,
   /(^|\/)tsconfig[^/]*\.json$/,
 ];
+
+export function changesConfiguration(paths: Iterable<string>) {
+  return [...paths].some((path) => RUN_EVERYTHING.some((pattern) => pattern.test(path)));
+}
 
 /**
  * These modules can read files through imports or runtime APIs.
@@ -88,8 +92,8 @@ export function repoPath(root: string, path: string) {
   return relative(root, path).split(sep).join('/');
 }
 
-// A directory can appear after a failed relative import. Runtime version 1.4 can cache
-// the failure for './lib' until the resolver checks a file in that directory.
+// A directory can appear after a failed relative import. The resolver can cache the
+// failure for './lib' until it checks a file in that directory.
 // Use the same resolver for the initial graph and the check at process exit.
 function resolveImport(specifier: string, from: string) {
   try {
@@ -116,14 +120,15 @@ function resolveImport(specifier: string, from: string) {
 const MISS = './.check-reads-no-such-module';
 
 /**
- * Runtime version 1.4 caches directory entries. Adding or deleting a file can
- * leave an old result in the cache. For example, `./helper` can still load `helper.js`
- * after `helper.ts` appears. A failed lookup refreshes the directory entries.
- * `check-reads.test.ts` compares the result with a new process.
+ * The resolver caches directory entries. Adding or deleting a file can leave an old result
+ * in the cache. For example, `./helper` can still load `helper.js` after `helper.ts`
+ * appears. A failed lookup refreshes the directory entries. This is observed behavior of
+ * the pinned runtime, not a documented contract. `check-reads-resolution.test.ts` guards it
+ * by comparing the result with a new process.
  */
-function refreshDirectory(dir: string) {
+function refreshDirectory(dir: string, miss = MISS) {
   try {
-    Bun.resolveSync(MISS, dir);
+    Bun.resolveSync(miss, dir);
   } catch {
     // The miss is the purpose.
   }
@@ -277,8 +282,36 @@ function importKeys(importer: string, specifier: string, target: string) {
   return keys;
 }
 
+function sameImports(a: readonly string[], b: readonly string[]) {
+  return a.length === b.length && a.every((name, index) => name === b[index]);
+}
+
 export class ImportGraph {
+  /**
+   * Directories that the resolver can hold a listing of, because an import looked there. The
+   * resolver also reads each directory above, so this holds those too. See `list`. It also keeps
+   * the directory of each event, and only a directory or configuration change scans it.
+   */
+  private readonly listed = new Set<string>();
+  /**
+   * Directories that an unresolved path alias can name below a moved directory: `gen/in` and
+   * `in` for `@/gen/in/x`. Only the configuration knows the directory above them.
+   */
+  private readonly aliased = new Set<string>();
+  /**
+   * The packages that the modules in each directory import from the workspace, or cannot
+   * resolve yet. The resolver holds a package by its link in `node_modules`, so listing its
+   * real directory again is not enough.
+   */
+  private readonly links = new Map<string, Set<string>>();
   private readonly nodes = new Map<string, Node | null>();
+  /** The last result of `closure`. It stays valid while every module keeps its imports. */
+  private readonly closures = new Map<string, ReadonlySet<string>>();
+  /**
+   * The first module forgotten since the last `closure` call, with its earlier imports.
+   * `forget` drops the closures when it forgets a second one.
+   */
+  private saved: { path: string; imports: readonly string[] } | undefined;
 
   constructor(
     readonly root: string,
@@ -287,27 +320,94 @@ export class ImportGraph {
 
   /** Forget changed, added or deleted files, and every file below a changed directory. */
   forget(paths: ReadonlySet<string>) {
+    this.refresh(paths);
+    // A configuration change can move any import. Forget every module, so the next closure
+    // reads each one again and finds the module that a new process loads.
+    if (changesConfiguration(paths)) paths = new Set(this.nodes.keys());
     const inside = withinAny(paths);
-    for (const name of this.nodes.keys()) if (inside(name)) this.nodes.delete(name);
+    for (const [name, node] of this.nodes) {
+      if (!inside(name)) continue;
+      if (this.saved) this.closures.clear();
+      else this.saved = { path: name, imports: node?.imports ?? [] };
+      this.nodes.delete(name);
+    }
+  }
+
+  /**
+   * Read the module in `saved` again. Keep every closure if its imports are the same.
+   * `forget` already dropped the closures if it forgot a second module.
+   */
+  private checkClosures() {
+    const saved = this.saved;
+    if (!saved) return;
+    this.saved = undefined;
+    // Leave a module that no closure holds until an import names it again.
+    if (![...this.closures.values()].some((files) => files.has(saved.path))) return;
+    if (!sameImports(this.node(saved.path)?.imports ?? [], saved.imports)) this.closures.clear();
+  }
+
+  /**
+   * Make the resolver list the directories of `paths` again. An import can name a new file
+   * long after its event, when no module in the graph imported it at the time. A
+   * directory move can produce a single event, so this also covers each listed directory
+   * below it. A configuration change covers every listed directory and every linked package.
+   */
+  private refresh(paths: ReadonlySet<string>) {
+    const everything = changesConfiguration(paths);
+    const dirs = new Set<string>();
+    // `listed` holds each directory above its entries, so a path that it does not hold has no
+    // entry below it. The save of a file scans no directories.
+    let scan = everything;
+    for (const path of paths) {
+      dirs.add(dirname(path));
+      const stat = statSync(resolve(this.root, path), { throwIfNoEntry: false });
+      if (!stat?.isFile() && this.listed.has(path)) scan = true;
+      if (!stat?.isDirectory()) continue;
+      dirs.add(path);
+      for (const below of this.aliased) dirs.add(posix.join(path, below));
+    }
+    const inside = everything ? () => true : withinAny(paths);
+    if (scan) for (const dir of this.listed) if (inside(dir)) dirs.add(dir);
+    // A lookup in a directory also reads the directories above it, with the configuration that
+    // they inherit. Refresh those first, and remember them for the next change.
+    for (const dir of [...dirs].sort((a, b) => a.length - b.length)) {
+      refreshDirectory(resolve(this.root, dir));
+      this.list(dir);
+    }
+    if (!everything) return;
+    for (const [dir, names] of this.links)
+      for (const name of names) refreshDirectory(resolve(this.root, dir), posix.join(name, MISS));
+  }
+
+  private list(dir: string) {
+    for (; !this.listed.has(dir); dir = dirname(dir)) this.listed.add(dir);
+  }
+
+  /** Record the package that `specifier` names from `dir`. */
+  private link(specifier: string, dir: string) {
+    const name = specifier.split('/', specifier.startsWith('@') ? 2 : 1).join('/');
+    const names = this.links.get(dir);
+    if (names) names.add(name);
+    else this.links.set(dir, new Set([name]));
+  }
+
+  /**
+   * Every module that the graph holds. An edit can remove a module from every closure and a
+   * later edit can bring it back, so its imports must follow each change in between.
+   */
+  modules() {
+    return [...this.nodes.keys()];
   }
 
   /**
    * Modules in `files` with an import that resolves now but did not resolve when the module
    * was read. Each one is forgotten, so the next closure follows the new module.
    */
-  resolvedSince(files: Iterable<string>, changed: readonly string[] = []) {
+  resolvedSince(files: Iterable<string>) {
     const found: string[] = [];
-    let refreshed = false;
     for (const path of files) {
       const node = this.nodes.get(path);
       if (!node?.unresolved.length) continue;
-      // The resolver caches directory entries after a failed lookup. A path alias can
-      // hide the directory from `resolveImport`, so refresh the changed directories here.
-      if (!refreshed) {
-        refreshed = true;
-        const dirs = new Set(changed.flatMap((change) => [change, dirname(change)]));
-        for (const dir of dirs) refreshDirectory(resolve(this.root, dir));
-      }
       const from = dirname(resolve(this.root, path));
       const resolves = (specifier: string) => {
         try {
@@ -320,6 +420,7 @@ export class ImportGraph {
       if (!node.unresolved.some(resolves)) continue;
       found.push(path);
       this.nodes.delete(path);
+      this.closures.clear();
     }
     return found;
   }
@@ -351,10 +452,10 @@ export class ImportGraph {
    * added, deleted or moved. Each one is read again, so the next closure follows the module
    * that a new process loads. The test only resolves again the imports that a changed path
    * can satisfy. A save of a file that exists keeps every import, so it costs one scan.
+   * Call `forget` first, so the resolver sees the change.
    */
   shadowed(changed: readonly string[], files: Iterable<string>) {
     const candidates = new Set<string>();
-    const directories = new Set<string>();
     const changes = new ChangeIndex(changed);
     for (const path of files) {
       const node = this.nodes.get(path);
@@ -369,25 +470,17 @@ export class ImportGraph {
           if (target === change.path && existsSync(resolve(this.root, target))) continue;
           if (!mayResolveTo(change, path, specifier, target)) continue;
           candidates.add(path);
-          directories.add(change.dir);
-          directories.add(change.path);
-          directories.add(dirname(target));
         }
       }
     }
-    if (!candidates.size) return [];
-    for (const directory of directories) refreshDirectory(resolve(this.root, directory));
     const found: string[] = [];
     for (const path of candidates) {
       const before = this.nodes.get(path)!;
       this.nodes.delete(path);
       const after = this.node(path);
-      if (
-        !after ||
-        after.imports.length !== before.imports.length ||
-        after.imports.some((name, index) => name !== before.imports[index])
-      )
-        found.push(path);
+      if (after && sameImports(after.imports, before.imports)) continue;
+      found.push(path);
+      this.closures.clear();
     }
     return found;
   }
@@ -423,6 +516,7 @@ export class ImportGraph {
       if (CODE.test(path)) {
         node.readsFiles = BUN_READS.test(text);
         const from = dirname(resolve(this.root, path));
+        this.list(dirname(path));
         for (const item of transpiler(path).scanImports(text)) {
           // Any import of these modules counts, whatever names it takes or renames.
           if (FILE_MODULES.test(item.path)) node.readsFiles = true;
@@ -433,10 +527,22 @@ export class ImportGraph {
           } catch {
             // The check fails when it loads. The importer reruns when the module appears.
             node.unresolved.push(item.path);
+            if (RELATIVE.test(item.path)) {
+              const request = posix.join(dirname(path), item.path);
+              this.list(request);
+            } else {
+              // A later event can resolve the package before this module is read again.
+              this.link(item.path, dirname(path));
+              const parts = dirname(item.path).split('/');
+              for (let from = 1; from < parts.length; from++)
+                this.aliased.add(parts.slice(from).join('/'));
+            }
             continue;
           }
           const name = repoPath(this.root, target);
           if (name.startsWith('..') || name.split('/').includes('node_modules')) continue;
+          this.list(dirname(name));
+          if (!RELATIVE.test(item.path)) this.link(item.path, dirname(path));
           node.imports.push(name);
           node.specifiers.push(item.path);
         }
@@ -449,7 +555,10 @@ export class ImportGraph {
   }
 
   /** The repository files that `check` loads, with the preloads. */
-  closure(check: string) {
+  closure(check: string): ReadonlySet<string> {
+    this.checkClosures();
+    const known = this.closures.get(check);
+    if (known) return known;
     const files = new Set<string>();
     const stack = [check, ...PRELOADS];
     while (stack.length) {
@@ -458,6 +567,7 @@ export class ImportGraph {
       files.add(path);
       stack.push(...(this.node(path)?.imports ?? []));
     }
+    this.closures.set(check, files);
     return files;
   }
 

@@ -59,15 +59,21 @@ The runner stops outdated checks and verifies the inputs again before accepting 
 
 The first failure appears on stderr while tests run. The summary counts both new and unchanged results. Each file must run a matching test by default. With an extra `-t` filter, at least one test must match across the selected files.
 
+Put `read limits` in the name of each check that you add to a registered file. A registered script file fails when the filter skips one of its tests. A registered check with `test.skip` or `test.todo` fails in every file. To leave out a slow test or a test without a read limit, add a reason to [check-reads-omitted.ts](./check-reads-omitted.ts). One reason covers one test. The line number in a failure is a best-effort hint. The adapter files also hold other tests, so the runner cannot tell when a second check there loses its name. It cannot see a deleted check, an empty list of sizes, or a test that `test.only` hides. CI rejects `test.only`.
+
+The package script registers the files. A path in it that is not a test file fails the run. You can add files, directories, and test options after `bun run check:reads`. The rule above does not apply to the files that you add, or to any file when you add a `-t` filter. In a direct `bun scripts/bench/check-reads.ts` call, the words before the first option are the registered files. A direct call without `-t` runs every test and doesn't report skipped tests.
+
 The runtime reads the `check:reads` script at startup. When that script or a runner module changes, the runner stops and prints a restart command. Review the change before you restart. If the script uses shell syntax, add your original arguments to the printed command. Restart the watcher after you install dependencies.
 
-Other `package.json` fields and configuration changes rerun all checks. If a save temporarily breaks the JSON or removes a runner module, the watcher withholds the summary. It reports the result when it can read the original script and modules again. A direct `bun scripts/bench/check-reads.ts` call keeps its own file list.
+Other `package.json` fields and configuration changes rerun all checks. The watcher then follows the new import targets, such as a changed path alias. It recognizes `package.json`, `tsconfig*.json`, `bun.lock`, `bunfig.toml`, and `.bun-version`. Restart the watcher after you change `jsconfig.json` or another file that a `tsconfig.json` extends. Also restart it after you replace a directory that holds one of these files, or move in a directory above the target of a missing path alias. If a path alias has several targets, restart the watcher after you add a file at a target that takes priority over the current one. If a save temporarily breaks the JSON or removes a runner module, the watcher withholds the summary. It reports the result when it can read the original script and modules again. A direct `bun scripts/bench/check-reads.ts` call keeps its own file list.
 
 Watch mode also previews edits to `.ts` and `.tsx` files in core and both adapters. It compares saved files with the commit at startup. Restart the watcher after you switch branches. The preview names changed consumers, possible duplicate calls, and collection reads while the generated tests run. Follow the file and line to the caller. Check the named owner before you copy a collection. Use `bun run bench:actions --consumers` to check the caller against the generated actions.
 
+When you save a file that declares a read owner from the [registry](./read-registry.ts), the preview prints the command for the owner's registered test. It distinguishes a change to the owner from a change elsewhere in the file. If the file no longer declares the owner, the preview asks you to update the registry. The preview reads the registry at startup. Restart the watcher after you change the registry, even though the runner doesn't stop.
+
 The preview follows fixed local aliases, nested destructuring, and calls through `bind`, `call`, or `apply`. It skips queries on the browser Permissions API. An editor parameter can shadow a browser global.
 
-A preview is advisory. Calls in separate branches can look identical. The preview can miss mutable aliases, data passed across files, and later copies of a stored list. Only the generated checks measure executed work. If the preview cannot start, the tests still run.
+A preview is advisory. Calls in separate branches can look identical. The preview can miss mutable aliases, data passed across files, and later copies of a stored list. The preview doesn't run a registered test. That test might not run the changed line, and it doesn't verify the owner's callers. The preview ignores comments between top-level statements, but not comments inside a function. It doesn't report a new call to an owner unless it already recognizes that read. Only the generated checks measure executed work. If the preview cannot start, the tests still run.
 
 Run `bun lint --no-script <file>` for a new selection listener. The `docx/review-selection-read` warning flags document lists in selection listeners and `useEditorState` selectors. It follows one local helper call and `useCallback` wrappers. Check that a mounted consumer needs each read. A warning does not prove a regression. The Go To tests check selection moves before opening, while open, and after closing in both adapters.
 
@@ -102,7 +108,7 @@ Run `bun run check:reads`. The [action recorder](./action-attribution.ts) groups
 
 The [Find cases](./action-work.test.ts) count story walks separately from visits to the cached paragraph list. Frame discovery and matching each visit the list. A warm query must skip both visits. The tests vary paragraph count and run count independently. They check addresses after insertion, Undo, and Redo. The [engine plan](../../openspec/changes/incremental-document-reads/roadmap.md) lists the Find and bookmark work that these checks measure.
 
-The [generated variants](./action-shapes.ts) keep 16 paragraphs and one result. Each variant changes pagination, table rows, nesting, scripts, fields, stories, or tracked insertions. The first header highlight can build one five-node index. Repeated queries can build none. The truncation tests stop counting a single query after the first extra match. A second query in the batch can still reach the last paragraph.
+The [generated variants](./action-shapes.ts) keep 16 paragraphs and one result. Each variant changes pagination, table rows, nesting, scripts, fields, stories, or tracked insertions. A query must build no index, including the first header highlight. The truncation tests stop counting a single query after the first extra match. A second query in the batch can still reach the last paragraph.
 
 When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
 
@@ -110,7 +116,11 @@ When you add an owner, count builds at the owner and requests at its callers. Ad
 
 The [page checks](./action-pages.ts) keep the caret on the last page of two generated documents. They count visits to each page and to both paragraph orders. The checks include six public reads, twelve keyboard bindings, and selection changes with zero, one, and two listeners.
 
-Run `bun run check:reads`. Check the first vertical move, range extension, and drawing lookup during selection notifications. The tests limit each earlier page separately. A page count needs no page visits. Page geometry can visit each page once. The report counts visits to earlier pages as `otherPageVisits`. Its target is zero for a local selection.
+Run `bun run check:reads`. Check the first vertical move and range extension. In plain text, a selection notification must not read other pages to find a floating drawing. The tests limit each earlier page separately. A page count needs no page visits. Page geometry can visit each page once. The report counts visits to earlier pages as `otherPageVisits`. Its target is zero for a local selection.
+
+The 128-page check prints one advisory for each counter with work above its target. The advisory names every such action. For example, `actual/target: Shift ArrowLeft 127/0` means 127 visits against a target of zero. In the pointer report, the second number is the enforced limit instead. An action leaves the line when it reaches its target. The other actions stay visible. Both document sizes check that the advisories name each measured action above its target.
+
+The advisory lists callers from all of its actions. To see the callers of one action, run `bun run bench:actions --work`. Find the row with that action and `size` 1024, the paragraph count of the 128-page document. This command keeps tail-call frames, so it can name a different line in the same call path. To repeat only this check, run `bun run check:reads -t 'keyboard read limits with 128 pages'`.
 
 ### Compare action work
 
@@ -141,12 +151,32 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 3. Call `observeCaller(kind)` from the adapter test spy. Use `observeCaller(kind, source)` for a specific core source path. List the source path and query or subscription in `callers`.
 4. For each changed input handler, update [action-handlers.json](./action-handlers.json) and its case in [action-cases.json](./action-cases.json). For unchanged routes, add the reported file key and reason to `reviews`.
 5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name.
+6. List each size and variant separately in `checks`, such as `picture-40` and `picture-1024`.
+
+`bun run check:reads` can miss a deleted check or a size that is absent from a table. Run `bun run bench:actions --consumers` to find these. It prints `Missing result check` with the case, the route, and each lost check, such as `picture-1024`. The command runs `bun run check:reads` first. If a read check fails, the command stops with that error. Fix the check, and then run the command again.
+
+The commit hook runs the same command when you stage files in `scripts/bench` or in the source of core, React, or Vue. If you change only adapter tests, run the command yourself. It compares the read checks with the current `action-cases.json`, so it cannot find a check that you also remove from that file. Run `bun run bench:actions --coverage` to compare the file with the base. It prints `Lost coverage` for the removed check, and it also covers the formatting check. Add `--browser` to cover dragging and typing.
+
+`--consumers`, `--coverage`, and `--triage` also fail when a check records a name that no case declares for its runner. They print `Unknown result check` with the name and the runner. Add the name to `checks`, or correct the name passed to `checked`. A case without `checks` uses its case ID. A renamed check prints both `Missing result check` and `Unknown result check`.
 
 The [keyboard checks](./action-keyboard-input.test.ts) send Left, Shift+Right, text input, and both Ctrl+Shift direction shortcuts to the painted pages. They check the selection, text, paragraph direction, Undo, and Redo. Viewing must preserve the document. Each handler needs a separate capture, including the key listener and the callback that it calls.
 
 Run `bun test ./scripts/bench/action-keyboard-input.test.ts` to check two and eight pages. A failure shows the action, the page or paragraph limit, and the lines that read it. Check the Ctrl+Shift advisory for repeated searches through the paragraph IDs.
 
-The [pointer checks](./action-pointer.test.ts) press, drag, cancel, and extend a selection in editing and viewing modes. They verify that pointer release and cancellation end capture. The [composition checks](./action-composition.test.ts) cover queued typing, input method text, cancellation, paragraph joins, and viewing mode. They also check that Ctrl+Enter waits for the composition to finish before inserting a page break.
+The [editing key checks](../../e2e/edit-browser-typed-keys.ts) press Enter, Backspace, Delete, their Ctrl combinations, Shift+Enter, Ctrl+Z, and Ctrl+Y in Chromium. Run `bun run bench:actions --coverage --browser` to include them. They use a caret in plain body text with no queued formatting. Each edit must give the exact text, breaks, and caret. Undo must restore the original, and Redo must restore the edit. A reopened save must keep the text and breaks. Viewing must refuse each key.
+
+These checks observe the result of each key. They do not show that the `pendingBreak` hook ran. Test queued formatting, selections, tables, lists, and Meta or Alt combinations separately.
+
+To run only the editing key checks, create a directory for the results and name it in `ACTION_EVIDENCE_DIR`. Without this variable, Playwright does not register the test.
+
+```bash
+mkdir -p local/editing-keys
+ACTION_EVIDENCE_DIR=local/editing-keys bun run bench:edit:browser -g 'coverage for editing keys'
+```
+
+Each passing run adds one line to `local/editing-keys/results`.
+
+The [pointer checks](./action-pointer.test.ts) press, drag, cancel, and extend a selection in editing and viewing modes. They verify that pointer release and cancellation end capture. They also right-click a field in a text box and check that the caret enters the field. Those page limits include the layout of the open text box. The [composition checks](./action-composition.test.ts) cover queued typing, input method text, cancellation, paragraph joins, and viewing mode. They also check that Ctrl+Enter waits for the composition to finish before inserting a page break.
 
 The [lifecycle checks](./action-lifecycle.test.ts) replace an edited document and check the new text on the page. A load reads the package once. The counter includes `readOoxmlPackage` and the start of each stepped package read. It excludes other ZIP and XML operations. A main document part of at least 256 KiB defers opening until after a painted frame. The checks cover a save during that delay and a save after opening. Run `bun test ./scripts/bench/action-lifecycle-witness.test.ts` to check that bypassed handlers get no credit.
 
@@ -164,7 +194,7 @@ The [clipboard checks](./action-clipboard.test.ts) send copy, cut, and paste eve
 
 A copy of 400 paragraphs writes plain text immediately. The check counts reads during that event and waits for both clipboard formats. Other checks cover empty selections, empty pastes, viewing mode, a text-only clipboard, and write failures. Run `bun test ./scripts/bench/action-clipboard-witness.test.ts` to check the diagnostics with injected faults.
 
-Only the browser drag and typing checks use visible results in place of source frames. Their exceptions name both the check and the route. A different handler needs a mounted test. The coverage check ignores changes to spacing in case descriptions.
+Only the browser drag and typing checks use visible results in place of handler frames. Their exceptions name both the check and the route. Key routes, including the editing keys, need no source frame. A different handler needs a mounted test. The coverage check ignores changes to spacing in case descriptions.
 
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
 
@@ -301,6 +331,75 @@ The scenarios cover one-character typing, a text insertion that wraps onto new l
 
 Run timing comparisons sequentially. Concurrent benchmark processes compete for CPU and can hide or exaggerate timing changes; the structural work counters remain deterministic either way.
 
+## PDF export benchmark
+
+Measures `exportPdf` in the built `@docx-editor.dev/docx-to-pdf` package, from DOCX bytes to a finished PDF. The command generates its documents, uses packaged fonts, and needs no network access. It accepts no document path, so a report never contains customer data.
+
+```bash
+mkdir -p local
+bun run build:pdf
+bun run bench:pdf
+
+# A long document: fewer repetitions keep the run short
+bun run bench:pdf --pages 500 --rounds 1 --runs 1
+
+# Save the report, or keep the DOCX and PDF files in a new directory
+bun run bench:pdf --json > local/pdf-before.json
+bun run bench:pdf --keep local/pdf-bench
+
+# Confirm that the checks report known defects
+bun run bench:pdf --self-test --pages 3
+```
+
+Run the build again after each source change. The command refuses a build when a declaration file is older than its package sources, or a script is missing or older than a source file in its build record. It compares file times only, so it cannot detect a build that was edited by hand. `--keep` creates its directory and refuses a name that exists, so it never replaces your files. Use another name for each run.
+
+Both documents have the same pages, paragraphs, runs, tables, and letters. `repeated` has the same words on each page. `varied` rearranges the letters of each word on each later page. If only `repeated` becomes faster, repeated content is one possible reason. One comparison does not prove the cause: repeat it at another size, and use a profiler.
+
+Each time is a median. The import, first export, and warm export rows also show the range of their samples. Treat a difference that is smaller than the range as noise. The JSON report has every sample.
+
+- **Import and first export:** each round starts a new Node.js process for each document, with `NODE_ENV=production`. The operating system can still hold package files in memory.
+- **Warm export:** later exports in the same process. Each one gets a new copy of the same bytes. The earlier PDF is released first, without a forced garbage collection.
+- **Phases:** `open`, `layout`, `paint`, and `save` come from `result.timings`, in whole milliseconds. The phase medians might not add up to the median total.
+- **Peak memory:** the largest resident memory since the process started. It includes Node.js, the package, and every earlier export in that process. It never decreases, and it is not the memory of one export. Linux reports it as `VmHWM`. Other systems use `maxRSS`, which can also include memory from the process that started the export.
+
+The command does not compare times or memory with a target. Exports use the default limits of the package, which the JSON report lists in `settings.exportLimits`. An export that exceeds a limit, such as 60 seconds, stops the command with code 1 and no report. Use fewer pages in that case. Each process also has a limit of 30 minutes. Compare results only from the same idle machine with the same `settings` and input `sha256` values. An output hash changes when the PDF changes, which can be correct.
+
+The command exits with code 1 when an output check fails:
+
+| Check | What to look for |
+| --- | --- |
+| `file` | An incomplete file, or one that a PDF reader rejects. |
+| `pages` | Missing or additional pages in the PDF, or a wrong `pageCount` from any export. The generator sets the expected count. |
+| `text` | Missing, repeated, or reordered text. The message names the first page and character. |
+| `position` | A wrong page size, or text outside the margins. |
+| `fonts` | A font that is missing or embedded more than once. |
+| `unused-objects` | Page or font output that is in the file, but that no page uses. |
+| `diagnostics` | A problem reported for content that the converter supports. |
+| `same-output` | An export of the same bytes that does not produce the checked PDF. |
+| `font-resolutions` | A document that is opened more than once in one export. |
+| `compressions` | Page or font output that is compressed, but is not in the PDF. |
+
+A separate process counts work, so the counts do not affect the times. The JSON report lists the counts and diagnostic codes of a first and a warm export in `documents[].work`, also when all checks pass. These values do not depend on the speed of the machine. Later warm exports get the page count, size, hash, and diagnostic checks, but the command does not count their work. It cannot detect duplicate work that starts only in a later warm export.
+
+If you interrupt the command, end it with `SIGTERM`, or close its terminal, it stops the export and removes its temporary directory. During the check of a finished PDF, it stops when that check ends. Closing the terminal also stops a command that you start with `nohup`. A `--keep` directory always stays.
+
+A forced stop, such as `SIGKILL`, runs no cleanup. It can leave a `docx-pdf-bench-` directory in the system temporary directory, and an export that is running can continue until it finishes or reaches a limit. The command never removes a directory from another run, because that run can be active. Remove it yourself after you check that no benchmark is running.
+
+The checks read the text and structure of the PDF, not its appearance. They cannot detect:
+
+- Text at the wrong place inside the margins, or lines that overlap.
+- Invisible text, such as white or covered text.
+- Wrong glyph shapes, missing table borders, or a page with a rotation.
+- Discarded output that is not compressed with `deflate` or `deflateSync` from `node:zlib`. The `compressions` check does not count other functions, such as `gzip` or `deflateRaw`.
+- Layout work that is discarded. `packages/docx-to-pdf/test/pdf-bench.test.ts` counts the layout requests of each export instead.
+
+To find the cause of a slow phase, pass a kept DOCX file to a profiler:
+
+```bash
+node --cpu-prof --cpu-prof-dir=local/pdf-bench \
+  packages/docx-to-pdf/scripts/benchmark-node.mjs local/pdf-bench/varied.docx 3
+```
+
 ## Huge-document benchmarks
 
 Prefer these when the question is typing latency. The synthetic fixtures above are built for deterministic work-counter gates; they are small enough that a whole-document regression hides inside their noise floor. The huge-document section runs the pinned 521-page reproduction (`e2e/fixtures/typing-perf-521pp.docx`, SHA-256 in `e2e/fixtures/typing-perf-521pp.manifest.json`): 12,820 paragraphs, 81 sections, tables, drawings, notes and TOCs — the shape where per-keystroke costs that scale with the document actually show. A change that looks flat on a 5-page example and saves 50 ms per keystroke here is a change worth landing; the reverse is a regression the small fixtures cannot see.
@@ -354,6 +453,20 @@ Types into one story only, and you measure nothing: each story part counts its o
 - `bench:edit --runs 10` — the headless engine pipeline with deterministic work counters.
 
 The two sides run INTERLEAVED (head, base, base, head): a whole benchmark run inherits the machine's momentary state, so back-to-back one-shot runs systematically favor one side. `scripts/bench/edit-bench-comment.mjs` aggregates each side's runs (mean of medians), renders all reports into a single sticky PR comment — the typing-latency table first, the engine table below it, plus any work-counter changes — and refuses to color a delta smaller than the observed same-side spread, so the comment measures its own noise instead of reporting it as a result. Comparability is guarded per report by the fixture SHA-256: if the fixture changed on the PR, or the baseline predates a benchmark, that section degrades to head-only numbers.
+
+The comment compares work counters across every round of both benchmarks:
+
+- **Unchanged** means that every round on both sides recorded the same counts. It covers only counters that have a complete pair. It never covers `staleDiscards` and `cancelledRuns`, which depend on scheduling.
+- **Incomplete** lists missing, unstable, and invalid counters, scenarios whose edit differs between rounds, and excluded rounds. An unstable counter shows the value of every round without a conclusion, even when the base and head values do not overlap. Read these entries before you trust the result.
+- **Excluded** rounds have an unreadable report, or a different fixture from the first readable round on their side. The comparison leaves them out.
+- **Not compared** gives the reason, such as an absent report or a side with no readable round.
+- **Scheduling counters differ** is advisory. It lists `staleDiscards` or `cancelledRuns` when each side has at least two rounds and the base and head values do not overlap.
+- **Round counts differ** means that the two sides supplied different numbers of reports. Check the workflow log for a failed round.
+- **No baseline yet** lists scenarios and counters that only the head recorded.
+
+The script exits with an error, and CI fails, when no head engine report is readable. A report that repeats a scenario name is unreadable.
+
+Collapsed tables show each round's timings and counters. The full reports are in the `edit-bench-report` artifact.
 
 Timings in that comment are informational: shared runners are noisy, so the job never fails on a head-vs-base wall-clock delta, and the single-sample timing tails run warn-only there (`EDIT_BROWSER_BENCH_TIMING_TAILS=warn` — one scheduler stall on a shared runner trips a max-sample gate). Deterministic gates still apply — `edit-bench-gates.test.ts` pins the engine work counters inside `bun run test`, and the browser spec's structural and median-based gates fail the job when the HEAD browser run trips them; a failing BASELINE browser run only degrades the comment to head-only numbers. Fork PRs cannot receive comments (read-only token); their reports are in the `edit-bench-report` workflow artifact.
 

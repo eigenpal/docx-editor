@@ -182,6 +182,36 @@ for (const plan of permutations([1, 2, 3, 4])) {
   });
 }
 
+// Number the three breaks between four populated w:p elements (CT_P,
+// ECMA-376 Part 1 §17.3.1.22). Each author sees only their own joins.
+// Undo restores Bob's last break at its original gap. No join deletes
+// the w:t content (CT_Text, §17.3.3.31) on either side.
+function localJoins(breaks: number[]): Edit[] {
+  const remaining = [0, 1, 2, 3];
+  return breaks.map((id) => {
+    const at = remaining.indexOf(id);
+    remaining.splice(at, 1);
+    return ['join', at];
+  });
+}
+for (const plan of permutations([1, 2, 3])) {
+  for (const cut of [1, 2]) {
+    const seed = ['One ', 'two ', 'three ', 'four'];
+    const alice = plan.slice(0, cut);
+    const bob = plan.slice(cut);
+    const last = bob.at(-1)!;
+    scenarios.push({
+      requirement: 'PB-28',
+      name: 'adjacent joins/A' + alice.join('') + '/B' + bob.join(''),
+      seed,
+      alice: localJoins(alice),
+      bob: localJoins(bob),
+      joined: [seed.join('')],
+      undone: [seed.slice(0, last).join(''), seed.slice(last).join('')],
+    });
+  }
+}
+
 // Generate each schedule once. Only the transport and client IDs vary between
 // trials. The visible text at first delivery is a prerequisite for the next edit.
 export const partial: Pair[] = [];

@@ -16,6 +16,11 @@ import { WML_NAMESPACE_URI } from '../package/ooxml-tree.ts';
 import { revisionSegments } from './review-revision-segments.ts';
 import type { OoxmlElement, OoxmlPart } from '../package/ooxml-tree.ts';
 import { mergeParagraphBreakEdits } from './review-paragraph-breaks.ts';
+import {
+  carryJoinedMembers,
+  mergeTableBoundaryEdits,
+  separatesDecision,
+} from './review-table-boundaries.ts';
 import { mergeParagraphMarkFormatting } from './review-paragraph-mark-formatting.ts';
 import { mergeConsecutiveParagraphPropertyChanges } from './review-paragraph-property-groups.ts';
 import { type ReviewFormattingChange } from './review-formatting.ts';
@@ -38,6 +43,8 @@ import { deepParagraphOrderOfPart } from './review-paragraph-order.ts';
 // The vocabulary this derivation speaks — the item shapes and their pure helpers — lives in
 // `review-items.ts`, where the binding and layout lanes can reach it too.
 import {
+  excludeTableReplacement,
+  registerReplacementSegment,
   registerRevisionSiteNodeIds,
   reviewItemPositionRank,
   revisionSiteNodeIdsOf,
@@ -236,6 +243,7 @@ function computeRevisionItemsOf(
   /** Each group's ranges by `rangeKeyOf`, built when the group takes its second site. */
   const rangeKeys = new Map<object, Set<string>>();
   const currentInlineGroup = new Map<string, string>();
+  const protectedSites = new Set<string>();
   const segments = revisionSegments(part, sites.length);
   const { read: readFormatting, signatures: runSignatures } = reviewFormattingReader();
   const { unboundHistories, boundAlignments } = tableHistoryDecisions(part, sites);
@@ -314,6 +322,13 @@ function computeRevisionItemsOf(
       kind === 'paragraphMark'
         ? segments.markSegmentOf(site.node.id, site.parent)
         : segments.segmentOf(site.node.id, site.parent, own?.paragraphId);
+    if (range && kind === 'paragraphMark') {
+      registerReplacementSegment(range, segments.markPairSegment(site.node.id, segment));
+    } else if (kind === 'insert' || kind === 'delete') {
+      if (segments.mayContainControl(site.node.id) && separatesDecision(site.node)) {
+        protectedSites.add(site.node.id);
+      } else if (range) registerReplacementSegment(range, segment);
+    }
     const sourceKey = `${sourceKeyOf(site.node, kind, address)}\u0000${segment}`;
     // Same attributes do not join text across an unchanged character.
     let key = currentInlineGroup.get(sourceKey) ?? sourceKey;
@@ -463,17 +478,35 @@ function computeRevisionItemsOf(
   // cross-paragraph group jumps past the zero-width instruction/result wrappers inside
   // an atomic field, leaving those wrappers as separate review decisions.
   // Same-kind fragments remain one decision even when their source dates differ.
-  const textItems = mergeParagraphBreakEdits(
-    mergeAdjacentSameKindEdits(tableItems, order, (item) => segments.segmentOf(firstSite(item))),
+  // Joins across a paragraph mark stay inside one container, as the break merge keeps them.
+  const containerOfItem = (item: ReviewRevisionItem) =>
+    item.revisionKind === 'paragraphMark'
+      ? segments.markSegmentOf(firstSite(item))
+      : segments.containerOf(firstSite(item));
+  const textItems = mergeTableBoundaryEdits(
+    mergeParagraphBreakEdits(
+      mergeAdjacentSameKindEdits(tableItems, order, (item) => segments.segmentOf(firstSite(item))),
+      part,
+      order,
+      previewByNode,
+      containerOfItem,
+      segments.fieldBetween,
+      sourceless
+    ),
     part,
     order,
-    previewByNode,
-    (item) =>
-      item.revisionKind === 'paragraphMark'
-        ? segments.markSegmentOf(firstSite(item))
-        : segments.containerOf(firstSite(item)),
-    sourceless
+    containerOfItem,
+    (siteId) => segments.containerOf(siteId)
   );
+  // Grouping coalesces equal ranges. Check the original sites of the whole
+  // decision before a plain endpoint can join it with a tracked table.
+  if (protectedSites.size) {
+    for (const item of textItems) {
+      if (revisionSiteNodeIdsOf(item).some((id) => protectedSites.has(id))) {
+        excludeTableReplacement(item);
+      }
+    }
+  }
   // A tracked row move lists two cards, one per half.
   return groupMovedRowCards(
     part,
@@ -869,9 +902,10 @@ export function linkRevisionReplies<T extends LinkableReviewItem>(items: readonl
       const replies = repliesOf.get(item.id) ?? [];
       // Unchanged links keep the item, so every identity-keyed read of it stays warm.
       if (sameIds(replies, item.replyIds ?? [])) return item;
-      return registerRevisionSiteNodeIds(
-        { ...item, replyIds: replies },
-        revisionSiteNodeIdsOf(item)
+      // The copy keeps the joined decision's members, so typing in it stays incremental.
+      return carryJoinedMembers(
+        item,
+        registerRevisionSiteNodeIds({ ...item, replyIds: replies }, revisionSiteNodeIdsOf(item))
       );
     }
     if (item.kind === 'comment') {

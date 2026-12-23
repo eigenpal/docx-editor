@@ -3,9 +3,9 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// While a large open lays out its pages over several tasks, the React review rail holds back
-// the cards whose pages have no layout yet. Before, they piled up at the top of the cover. The
-// Vue twin is review-awaiting-layout-vue.test.ts.
+// The editor shows the cover comment while it lays out the table.
+// Each row's card waits until the editor places that row.
+// Check that the first row's card appears below the cover.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();

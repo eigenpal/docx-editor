@@ -1,5 +1,6 @@
 // Unicode grapheme segmentation for semantic positions (interactive-paginated-editing 3.3).
-// The default boundary uses Intl.Segmenter except for strings of printable ASCII.
+// The default boundary splits common standalone characters directly. It needs Intl.Segmenter for
+// all other text and throws without it.
 
 /**
  * One user-perceived character, and the UTF-16 range that encodes it.
@@ -32,7 +33,10 @@ type IntlSegmenterCtor = new (
   options?: { granularity: 'grapheme' }
 ) => { segment(input: string): Iterable<{ segment: string; index: number }> };
 
-/** Whether this runtime provides `Intl.Segmenter`, which the default boundary requires. */
+/**
+ * Whether this runtime provides `Intl.Segmenter`. The default boundary splits common standalone
+ * characters directly. It needs `Intl.Segmenter` for all other text and throws without it.
+ */
 export function isIntlSegmenterAvailable(): boolean {
   return typeof (Intl as unknown as { Segmenter?: IntlSegmenterCtor }).Segmenter === 'function';
 }
@@ -47,14 +51,52 @@ function requireIntlSegmenter(): IntlSegmenterCtor {
   return Seg;
 }
 
+/**
+ * UTF-16 units that never join a neighbor from this list, so each one is a whole character.
+ *
+ * Unicode Standard Annex #29 joins units only for CRLF, combining and spacing marks, joiners,
+ * prepended signs, regional indicators, Hangul jamo, and surrogate pairs. The ranges leave these
+ * out. They also leave out unassigned code points, which a later Unicode version can make marks.
+ *
+ * One unit outside the ranges sends the whole text to the platform. So Thai with vowel or tone
+ * marks, Arabic with vowel marks, Hebrew with points, and Devanagari still need `Intl.Segmenter`.
+ *
+ * Layout reads these characters to choose a font slot (`w:rFonts`, CT_Fonts, ECMA-376 Part 1
+ * §17.3.2.26) and to break lines.
+ */
+const STANDALONE_UNITS = [
+  '\\u0000-\\u000c\\u000e-\\u02ff', // Latin and controls, less the carriage return
+  '\\u0370-\\u0377\\u037a-\\u037f\\u0384-\\u038a\\u038c\\u038e-\\u03a1\\u03a3-\\u03ff', // Greek
+  '\\u0400-\\u0482\\u048a-\\u052f', // Cyrillic, less the marks
+  '\\u05be\\u05d0-\\u05ea', // Hebrew letters, less the points
+  '\\u060c-\\u060f\\u061b-\\u064a\\u0660-\\u066f\\u0671-\\u06d5', // Arabic, less the vowel marks
+  '\\u0e01-\\u0e30\\u0e32\\u0e3f-\\u0e46\\u0e4f-\\u0e5b', // Thai, less the vowel and tone marks
+  '\\u1e00-\\u1eff', // Latin with precomposed accents
+  // Greek with precomposed accents
+  '\\u1f00-\\u1f15\\u1f18-\\u1f1d\\u1f20-\\u1f45\\u1f48-\\u1f4d\\u1f50-\\u1f57\\u1f59\\u1f5b\\u1f5d',
+  '\\u1f5f-\\u1f7d\\u1f80-\\u1fb4\\u1fb6-\\u1fc4\\u1fc6-\\u1fd3\\u1fd6-\\u1fdb\\u1fdd-\\u1fef',
+  '\\u1ff2-\\u1ff4\\u1ff6-\\u1ffe',
+  // Punctuation, currency, and symbols, less the joiners and the combining marks for symbols
+  '\\u2000-\\u200b\\u200e-\\u2064\\u2066-\\u2071\\u2074-\\u208e\\u2090-\\u209c\\u20a0-\\u20c1',
+  '\\u2100-\\u218b\\u2190-\\u2429\\u2440-\\u244a\\u2460-\\u2b73\\u2b76-\\u2bff',
+  // Kana, Bopomofo, compatibility jamo, and Han, less the tone and sound marks
+  '\\u3000-\\u3029\\u3030-\\u303f\\u3041-\\u3096\\u309b-\\u30ff\\u3105-\\u312f\\u3131-\\u318e',
+  '\\u3190-\\u31e5\\u31ef-\\u321e\\u3220-\\u9fff',
+  '\\uac00-\\ud7a3', // Hangul syllables, less the jamo
+  '\\ue000-\\uf8ff', // Private use, which symbol faces take
+  '\\uf900-\\ufa6d\\ufa70-\\ufad9\\ufb00-\\ufb06', // Compatibility Han and Latin ligatures
+  '\\ufe30-\\ufe52\\ufe54-\\ufe66\\ufe68-\\ufe6b\\uff01-\\uff9d\\uffe0-\\uffe6', // Width variants
+  '\\ufffc\\ufffd', // Object and replacement characters
+];
+const STANDALONE_TEXT = new RegExp(`^[${STANDALONE_UNITS.join('')}]*$`);
+
 function createIntlBoundary(): GraphemeBoundary {
   let segmenter: InstanceType<IntlSegmenterCtor> | undefined;
   return {
     segment(text: string): readonly GraphemeSegment[] {
       const out: GraphemeSegment[] = [];
-      // Every printable ASCII character stands alone. Check the entire string first:
-      // a following non-ASCII mark can join the preceding letter. CRLF also needs Intl.
-      if (/^[ -~]*$/.test(text)) {
+      // Check the entire string first: a mark that follows can join the preceding letter.
+      if (STANDALONE_TEXT.test(text)) {
         for (let index = 0; index < text.length; index += 1) {
           out.push({ index, text: text[index]!, utf16From: index, utf16To: index + 1 });
         }

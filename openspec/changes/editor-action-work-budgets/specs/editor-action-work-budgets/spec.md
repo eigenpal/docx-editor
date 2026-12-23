@@ -17,6 +17,34 @@
 - **AND** the preview cannot verify a consumer or replace a measured work check
 - **AND** a missing preview cannot change the exit status of the generated tests
 
+#### Scenario: An agent changes a registered read owner during a watch run
+
+- **WHEN** an agent saves code in a file that the read registry names for an owner
+- **THEN** the preview names the owner, says whether its declaration changed, and prints the command for its registered test
+- **AND** if the file no longer declares the owner, the preview names the registry instead of a test
+- **AND** the preview neither runs that test nor treats the suggestion as evidence for the owner or its callers
+
+#### Scenario: A registered script check stops matching the filter
+
+- **WHEN** a rename or a skip leaves out a check while other tests in its script file pass
+- **THEN** the run fails and names the file and the check
+- **AND** it gives a best-effort source line when the test file contains part of the name there, and otherwise only the file
+- **AND** a test with a reviewed reason stays out without a failure
+
+#### Scenario: A read check disappears but its manifest entry stays
+
+- **WHEN** an agent deletes a read check or one of its sizes and runs the consumer check
+- **THEN** the run fails and names the case, the route, and each lost check without a second test run
+- **AND** cases for runners that did not start, such as browser cases, cause no failure
+- **AND** the coverage check against the base reports a check that the manifest also loses
+
+#### Scenario: A read check records a name that no case declares
+
+- **WHEN** an agent adds a size or mistypes a check name, and no case for that runner declares the name
+- **THEN** the consumer, coverage, and triage commands fail and name the check, its runner, and the correction
+- **AND** a declared name that the run lost keeps its own error
+- **AND** the commands use the evidence from the same run
+
 #### Scenario: An inactive consumer requests a list
 
 - **WHEN** selection changes with no bookmark consumer
@@ -34,6 +62,34 @@
 - **WHEN** a second subscriber reads bookmarks during the same selection change
 - **THEN** the check counts the combined work against one action limit
 - **AND** the report distinguishes list requests from copied paragraph IDs
+
+#### Scenario: A caret in text has no floating drawing
+
+- **WHEN** the caret moves through ordinary body text with zero, one, or two selection listeners
+- **THEN** the first search for a selected floating drawing visits only the pages that draw the paragraph
+- **AND** a repeated search on the same layout visits no page
+
+#### Scenario: A caret needs the published drawings
+
+- **WHEN** the paragraph anchors a drawing, joins another paragraph, or sits in a table, header, footer, or note
+- **THEN** the first search visits page 1 through the page of the first matching drawing, and visits each page once
+- **AND** it visits no other page, except as the next scenario states
+- **AND** a search without a match visits every page once
+- **AND** later searches on the same layout visit only the pages that no earlier search indexed
+- **AND** a later search for another paragraph can visit that paragraph's own pages one more time
+- **AND** an edit that publishes another layout discards these results
+- **AND** the facts that placement stores for this search hold no document node, so a layout that outlives its document does not keep the document's content
+- **AND** no search visits more pages than a search from page 1 that stops at the first match, except as the next scenario states
+
+#### Scenario: A paragraph starts after the page of its drawing
+
+- **GIVEN** a layout publishes a drawing for a paragraph on a page before the first page that draws that paragraph
+- **WHEN** a search for that drawing is the first search on the layout that needs the published drawings
+- **THEN** it visits page 1 through the page of the drawing, and one more page: the first page that draws the paragraph
+- **AND** repeated searches on the same layout visit no page
+- **AND** the extra visit occurs at most once per layout, and never after another search indexed a page
+- **AND** the extra visit can occur again on a later layout
+- **AND** this limit applies to every cause, including each revision view that joins paragraphs across pages: the proposed view for a tracked paragraph deletion or move source, and the original view for a tracked paragraph insertion or move destination
 
 #### Scenario: The probe misses the measured reader
 

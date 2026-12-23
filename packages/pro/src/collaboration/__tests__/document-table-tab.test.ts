@@ -34,8 +34,8 @@ const body =
   `<w:tr>${cell('A1')}${cell('B1')}</w:tr><w:tr>${cell('A2')}${cell('B2')}</w:tr></w:tbl>` +
   paragraph('End');
 
-async function pair() {
-  const peers = await harness.pair(zipDocument(body));
+async function pair(source = body) {
+  const peers = await harness.pair(zipDocument(source));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     const container = document.createElement('div');
@@ -133,6 +133,48 @@ test('Tab in the last cell adds a row that converges through typing, history, an
   expect(bob.findMatches('New')).toHaveLength(1);
 });
 
+test('Tab reaches a paragraph and a row that a collaborator adds, with other tables around', async () => {
+  // Three equal tables. The caret is in the second one: A1 5, B1 6, A2 7, B2 8.
+  const { alice, bob, surface, flush, converge, caret, tab } = await pair(body.repeat(3));
+  const ids = () => [...surface(alice).session.paragraphIds()];
+  const selected = () => surface(alice).state().selection;
+  caret(alice, 5, 2);
+  tab(alice);
+  expect(selected().head).toEqual({ paragraphId: ids()[6]!, offset: 2 });
+
+  // Bob splits the paragraph of B1. The new paragraph gets its id in the session.
+  caret(bob, 6, 1);
+  surface(bob).splitParagraph();
+  flush();
+  caret(alice, 5, 2);
+  tab(alice);
+  expect(selected()).toEqual({
+    anchor: { paragraphId: ids()[6]!, offset: 0 },
+    head: { paragraphId: ids()[7]!, offset: 1 },
+  });
+
+  // Bob adds a row with Tab in the last cell, and types in both of its cells.
+  caret(bob, 9, 2);
+  tab(bob);
+  surface(bob).type('A3');
+  tab(bob);
+  surface(bob).type('B3');
+  flush();
+  caret(alice, 9, 2);
+  tab(alice);
+  expect(selected()).toEqual({
+    anchor: { paragraphId: ids()[10]!, offset: 0 },
+    head: { paragraphId: ids()[10]!, offset: 2 },
+  });
+  surface(alice).type('Mine');
+  converge();
+  expect(bob.findMatches('Mine')).toHaveLength(1);
+  expect(bob.findMatches('A3')).toHaveLength(0);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(bob.findMatches('A3')).toHaveLength(1);
+});
+
 test('concurrent Tabs in the last cell, and a Tab against a deleted last row, converge', async () => {
   const { peers, alice, bob, surface, flush, rows, converge, caret, tab } = await pair();
 
@@ -216,4 +258,86 @@ test('a cell selected with Tab keeps its selection and its caret state through a
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   converge();
   expect(bob.findMatches('A2 remote')).toHaveLength(1);
+});
+
+/** Count reads of the layout's pages by the table cell lookups while `run` runs. */
+function cellLookupPageReads(pages: readonly unknown[], run: () => void): number {
+  let reads = 0;
+  const slots = pages.map((_, i) => Object.getOwnPropertyDescriptor(pages, i)!);
+  slots.forEach((slot, i) =>
+    Object.defineProperty(pages, i, {
+      configurable: true,
+      enumerable: slot.enumerable,
+      get() {
+        if (/semantic-cell-selection|table-caret-context/.test(new Error().stack ?? '')) reads += 1;
+        return slot.value;
+      },
+    })
+  );
+  try {
+    run();
+  } finally {
+    slots.forEach((slot, i) => Object.defineProperty(pages, i, slot));
+  }
+  return reads;
+}
+
+// A paragraph (`p`, CT_P, ECMA-376 Part 1 §17.3.1.22) made in the session has an id that names no
+// part. Its ancestors still show that no cell (`tc`, CT_Tc, §17.4.65) holds it.
+test('Tab in a paragraph made in the session reads no page for a cell, and follows it into one', async () => {
+  const { peers, alice, bob, surface, flush, converge, caret, tab } = await pair();
+  const texts = (editor: Editor) => surface(editor).session.bodyText().split('\n');
+  const lookups = (editor: Editor) =>
+    cellLookupPageReads(surface(editor).layout().pages, () => tab(editor));
+
+  // One side adds a paragraph below the table and presses Tab in it. The other side does too.
+  caret(alice, 4, 3);
+  expect(alice.exec({ type: 'splitParagraph' }).ok).toBe(true);
+  surface(alice).type('Made');
+  expect(surface(alice).state().selection.head.paragraphId).not.toContain('#');
+  expect(lookups(alice)).toBe(0);
+  converge();
+  expect(texts(bob)).toEqual(['A1', 'B1', 'A2', 'B2', 'End', 'Made\t']);
+  caret(bob, 5, 0);
+  expect(lookups(bob)).toBe(0);
+  converge();
+  expect(texts(alice).at(-1)).toBe('\tMade\t');
+
+  // Offline, one side presses Tab in the paragraph while the other deletes it.
+  peers.pause();
+  caret(alice, 5, 0);
+  expect(lookups(alice)).toBe(0);
+  const [end, made] = [...surface(bob).session.paragraphIds()].slice(-2);
+  surface(bob).setSelection({
+    anchor: { paragraphId: end!, offset: 3 },
+    head: { paragraphId: made!, offset: '\tMade\t'.length },
+  });
+  surface(bob).deleteBackward();
+  flush();
+  peers.resume();
+  converge();
+  expect(texts(alice).slice(0, 4)).toEqual(['A1', 'B1', 'A2', 'B2']);
+  expect(texts(alice)).not.toContain('\tMade\t');
+
+  // A paragraph made in a cell is in the cell on both sides: Tab goes to the next cell.
+  caret(alice, 0, 2);
+  expect(alice.exec({ type: 'splitParagraph' }).ok).toBe(true);
+  surface(alice).type('More');
+  converge();
+  for (const editor of [alice, bob]) {
+    caret(editor, 1, 0);
+    expect(surface(editor).state().selection.head.paragraphId).not.toContain('#');
+    expect(lookups(editor)).toBeGreaterThan(0);
+    const b1 = [...surface(editor).session.paragraphIds()][2]!;
+    expect(surface(editor).state().selection).toEqual({
+      anchor: { paragraphId: b1, offset: 0 },
+      head: { paragraphId: b1, offset: 2 },
+    });
+  }
+
+  // Undo and redo of the paragraph in the cell reach the other side.
+  while (texts(alice).includes('More')) expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
 });

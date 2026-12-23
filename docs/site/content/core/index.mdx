@@ -129,6 +129,33 @@ A change from outside the editor, such as a refresh update, an undo on a shared 
 | `revisionMarkupChange` | Local revision markup preferences change. |
 | `hostChange` | The pages move to another document, or detach (`document` is `null`). |
 
+### Find a table cell's grid column
+
+`getSelectedTable()` and `getTableCellSelection()` describe the selected cell. To place a cell without a selection, create an automation host with `createBrowserAutomationHost(editor)` from `./editor` and run `getTableCellProperties` on the cell's handle. The answer includes two grid values:
+
+| Field | Value |
+| --- | --- |
+| `gridColumn` | First grid column of the cell, from 0. Counts columns the row skips and columns that earlier cells span. |
+| `gridSpan` | Number of grid columns the cell covers. |
+
+```ts
+import type { AutomationHandle } from '@docx-editor.dev/core/automation';
+import type { BrowserAutomationHost } from '@docx-editor.dev/core/editor';
+
+function gridColumns(host: BrowserAutomationHost, cells: readonly AutomationHandle[]): number[] {
+  const { results } = host.execute({
+    operations: cells.map((cell) => ({ op: 'getTableCellProperties', cell })),
+  });
+  return results.flatMap((result) =>
+    result.status === 'ok' && result.value.kind === 'tableCell'
+      ? [result.value.cell.gridColumn]
+      : []
+  );
+}
+```
+
+Leading columns that no row reaches take no space and don't count. In a right-to-left table, column 0 is the rightmost, while `getTableCellSelection()` counts from the left.
+
 For page and heading navigation, see [Navigate a document](/docs/2.x/guides/navigation).
 
 For a custom surface, pass the `lineId` from `moveCaret` (in `./layout`) to the next `MoveCaretOptions.lineId` and to `caretAt` as `preferredLineId`.

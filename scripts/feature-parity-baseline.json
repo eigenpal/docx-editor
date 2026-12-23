@@ -329,6 +329,7 @@
         "emits",
         "formatting",
         "insertions",
+        "markRenumberedListItems",
         "movedFrom",
         "movedTo",
         "name",

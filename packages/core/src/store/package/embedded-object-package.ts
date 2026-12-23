@@ -20,6 +20,7 @@ import { withoutContentTypeOverride } from './hf-lifecycle-shell.ts';
 import { normalizePartName, partNameKey, resolveInternalTarget } from './opc-names.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import { withRelationship, withRelationshipsPartFor } from './package-edit.ts';
+import { externalTargetOf, internalRelationshipOf, relationshipOf } from './relationship-reads.ts';
 import { IMAGE_RELATIONSHIP_TYPE } from './relationships.ts';
 
 const OFFICE_RELATIONSHIPS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -84,47 +85,6 @@ function storedBytes(pkg: OoxmlPackage, partName: string): Uint8Array | null {
   return index.get(partNameKey(partName)) ?? null;
 }
 
-type RelationshipEntry = NonNullable<ReturnType<OoxmlPackage['relationships']['get']>>[number];
-type RelationshipIndex = {
-  /** The first internal relationship with each id. */
-  readonly internal: ReadonlyMap<string, RelationshipEntry>;
-  /** The first relationship with each id, of any target mode. */
-  readonly any: ReadonlyMap<string, RelationshipEntry>;
-};
-/** Relationship lists are immutable, so an index per list keeps a listing linear. */
-const relationshipIndexes = new WeakMap<readonly RelationshipEntry[], RelationshipIndex>();
-const EMPTY_INDEX: RelationshipIndex = { internal: new Map(), any: new Map() };
-
-function relationshipIndex(pkg: OoxmlPackage, owner: string): RelationshipIndex {
-  const records = pkg.relationships.get(owner);
-  if (!records) return EMPTY_INDEX;
-  let index = relationshipIndexes.get(records);
-  if (!index) {
-    const internal = new Map<string, RelationshipEntry>();
-    const any = new Map<string, RelationshipEntry>();
-    for (const record of records) {
-      if (!any.has(record.id)) any.set(record.id, record);
-      if (record.targetMode !== 'External' && !internal.has(record.id))
-        internal.set(record.id, record);
-    }
-    index = { internal, any };
-    relationshipIndexes.set(records, index);
-  }
-  return index;
-}
-
-const externalIndexes = new WeakMap<OoxmlPackage['externalTargets'], ReadonlySet<string>>();
-
-/** Whether `owner` has an external relationship `id`. */
-function isExternalRelationship(pkg: OoxmlPackage, owner: string, id: string): boolean {
-  let index = externalIndexes.get(pkg.externalTargets);
-  if (!index) {
-    index = new Set(pkg.externalTargets.map((entry) => `${entry.ownerPart}\u0000${entry.id}`));
-    externalIndexes.set(pkg.externalTargets, index);
-  }
-  return index.has(`${owner}\u0000${id}`);
-}
-
 function resolvedPart(
   pkg: OoxmlPackage,
   owner: string,
@@ -133,7 +93,7 @@ function resolvedPart(
   family: 'image' | 'application'
 ): EmbeddedObjectPart | null {
   if (relationshipId === null) return null;
-  const record = relationshipIndex(pkg, owner).internal.get(relationshipId);
+  const record = internalRelationshipOf(pkg, owner, relationshipId);
   if (!record || !types.includes(record.type)) return null;
   const target = resolveInternalTarget(owner, record.rawTarget);
   if (!target.ok) return null;
@@ -155,11 +115,11 @@ export function embeddedObjectParts(
 ): EmbeddedObjectParts {
   const external =
     markup.dataRelationshipId !== null &&
-    isExternalRelationship(pkg, owner, markup.dataRelationshipId);
+    externalTargetOf(pkg, owner, markup.dataRelationshipId) !== undefined;
   const dataRecord =
     markup.dataRelationshipId === null
       ? undefined
-      : relationshipIndex(pkg, owner).any.get(markup.dataRelationshipId);
+      : relationshipOf(pkg, owner, markup.dataRelationshipId);
   return {
     dataKind: dataRecord?.type === EMBEDDED_PACKAGE_RELATIONSHIP_TYPE ? 'package' : 'compound',
     preview: resolvedPart(
@@ -198,9 +158,8 @@ export function relationshipTargets(
   owner: string,
   ids: readonly string[]
 ): { readonly relationshipId: string; readonly partName: string | null }[] {
-  const index = relationshipIndex(pkg, owner).internal;
   return ids.map((relationshipId) => {
-    const record = index.get(relationshipId);
+    const record = internalRelationshipOf(pkg, owner, relationshipId);
     const target = record ? resolveInternalTarget(owner, record.rawTarget) : null;
     return { relationshipId, partName: target?.ok ? target.partName : null };
   });

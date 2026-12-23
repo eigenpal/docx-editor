@@ -109,6 +109,34 @@ test('a known owner skips line reads and the proof never follows a changed fragm
   expect(fragmentParagraphs(mixed)).toContain('merged');
 });
 
+// A caller can keep a layout after the document is released, as a one-shot export does. A document
+// node in a cache keyed by a placed fragment would then keep the content of the w:p (CT_P, ECMA-376
+// Part 1 §17.3.1.22). The check reads what placement stores, so it does not depend on collection.
+test('the facts that placement stores for a fragment hold no document node', () => {
+  const stored: [key: object, value: unknown][] = [];
+  const set = WeakMap.prototype.set;
+  let view: ReturnType<typeof layout>;
+  WeakMap.prototype.set = function (key, value) {
+    stored.push([key, value]);
+    return set.call(this, key, value);
+  };
+  try {
+    view = layout('word '.repeat(400), createLayoutSession());
+  } finally {
+    WeakMap.prototype.set = set;
+  }
+  const fragments = new Set<object>(view.pages.flatMap((page) => paragraphFragmentsOf(page)));
+  const facts = stored.filter(([key]) => fragments.has(key));
+  expect(view.pages.length).toBeGreaterThan(1);
+  expect(facts.length).toBeGreaterThanOrEqual(view.pages.length);
+  const holdsNode = (value: unknown, seen = new Set<unknown>()): boolean => {
+    if (typeof value !== 'object' || value === null || seen.has(value)) return false;
+    seen.add(value);
+    return 'namespaceUri' in value || Object.values(value).some((child) => holdsNode(child, seen));
+  };
+  expect(facts.filter(([, value]) => holdsNode(value))).toEqual([]);
+});
+
 // A hidden paragraph mark joins the text on screen, but each w:p keeps its
 // positions. Its w:rPr (CT_ParaRPr, ECMA-376 Part 1 §17.3.1.29) uses w:vanish
 // and w:specVanish (CT_OnOff, §17.3.2.41 and §17.3.2.36).

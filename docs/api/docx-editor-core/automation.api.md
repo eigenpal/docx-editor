@@ -1953,6 +1953,8 @@ export type AutomationValue = {
 } | {
     readonly cell: {
         readonly columnWidth: number;
+        readonly gridColumn: number;
+        readonly gridSpan: number;
         readonly shadingColor: string;
         readonly value: string;
         readonly verticalAlignment: 'Top' | 'Center' | 'Bottom';

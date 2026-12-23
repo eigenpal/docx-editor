@@ -1457,6 +1457,8 @@
     "movedTo": "Moved to",
     "tableCells": "Table cell highlighting",
     "formatting": "Formatting",
+    "markRenumberedListItems": "Mark renumbered list items",
+    "markRenumberedListItemsNote": "When off, list items that only change number show the new number without marks.",
     "trackMoves": "Track moves",
     "trackFormatting": "Track formatting",
     "trackMovesNote": "When off, moves appear as insertions and deletions. The editor cannot create moves.",

@@ -65,6 +65,38 @@ const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' 
 function witnessed(run: Results | undefined, checks: string[], route: string) {
   return !!run && checks.length > 0 && checks.every((check) => run.get(check)?.has(route));
 }
+function missingResult(id: string, route: string, checks: string[], run: Results | undefined) {
+  const lost = checks.filter((check) => !run?.get(check)?.has(route));
+  return 'Missing result check: ' + id + ' ' + route + '. No evidence from ' + lost.join(', ');
+}
+// Compare the manifest with this run only. This needs no base manifest.
+// A runner that did not start, such as a browser runner, proves nothing.
+export function missingResults(cases: Manifest['cases'], results: Map<string, Results>) {
+  return Object.entries(cases).flatMap(([id, { runner, routes, checks = [id] }]) => {
+    const run = results.get(runner);
+    if (!run) return [];
+    return routes
+      .filter((route) => !witnessed(run, checks, route))
+      .map((route) => missingResult(id, route, checks, run));
+  });
+}
+// Compare this run with the manifest. A new size, or a name with a typo, must not
+// pass without a case that requires it. A name counts only for its own runner.
+export function unknownResults(cases: Manifest['cases'], results: Map<string, Results>) {
+  return [...results].flatMap(([runner, run]) => {
+    const declared = new Set(
+      Object.entries(cases).flatMap(([id, { runner: owner, checks = [id] }]) =>
+        owner === runner ? checks : []
+      )
+    );
+    return [...run.keys()]
+      .filter((check) => !declared.has(check))
+      .map(
+        (check) =>
+          `Unknown result check ${JSON.stringify(check)} from ${runner}. Add the name to checks in a ${runner} case in scripts/bench/action-cases.json, or correct the name passed to checked().`
+      );
+  });
+}
 export function verifiedHandlers(cases: Manifest['cases'], results: Map<string, Results>) {
   const verified = new Set<string>();
   for (const [id, scenario] of Object.entries(cases)) {
@@ -105,7 +137,7 @@ export function compare(
       if (!available.has(route)) errors.push('Stale scenario: ' + id + ' ' + route);
       const run = results.get(runner);
       if (witnessed(run, checks, route)) verified.add(route);
-      else if (run || !old.has(route)) errors.push('Missing result check: ' + id + ' ' + route);
+      else if (run || !old.has(route)) errors.push(missingResult(id, route, checks, run));
     }
   }
   for (const [route, reason] of Object.entries(current.exclusions)) {
@@ -243,12 +275,16 @@ export function runCases(dir: string, names: string[], run = runScenario, collec
   const missing: string[] = [];
   const { witnessedRoutes } = handlerAttribution(handlers, (name) => file(editor + name));
   const results = new Map<string, Results>();
+  // Keep the routes that each check names, even without a handler frame.
+  // The missing frame already has its own error.
+  const claimed = new Map<string, Results>();
   const callers = new Set<string>();
   for (const name of names) {
     const output = join(dir, name);
     mkdirSync(output);
     run(name, output, collectWork);
     const data: Results = new Map();
+    const claims: Results = new Map();
     const lines = (name: string) =>
       existsSync(join(output, name)) ? file(join(output, name)).trim().split('\n') : [];
     for (const line of lines('results')) {
@@ -281,11 +317,13 @@ export function runCases(dir: string, names: string[], run = runScenario, collec
           );
       }
       data.set(action, new Set(kept));
+      claims.set(action, new Set(routes));
     }
     for (const line of lines('callers')) callers.add(line);
     results.set(name, data);
+    claimed.set(name, claims);
   }
-  return { results, callers, missing };
+  return { results, claimed, callers, missing };
 }
 
 type InputBaseline = { handlers: Handlers; manifest: Manifest };
@@ -446,7 +484,7 @@ function measuredWork(dir: string, results: Map<string, Results>) {
   return workReport(rows);
 }
 
-function main(args: string[]) {
+export function main(args: string[], run = runScenario) {
   let dir: string | undefined;
   const triage = args.includes('--triage');
   const strict = args.includes('--strict');
@@ -460,7 +498,7 @@ function main(args: string[]) {
     dir = mkdtempSync(join(tmpdir(), 'editor-actions-'));
     stage = 'Could not compare revisions.';
     if (args.includes('--work')) {
-      const { results } = runCases(dir, ['reads'], undefined, true);
+      const { results } = runCases(dir, ['reads'], run, true);
       process.stdout.write(JSON.stringify(measuredWork(dir, results)) + '\n');
       return;
     }
@@ -475,7 +513,7 @@ function main(args: string[]) {
       ? ['reads']
       : ['reads', 'format', ...(args.includes('--browser') ? ['selection', 'typing'] : [])];
     stage = 'Could not run the generated action checks.';
-    const { results, callers, missing: unwitnessed } = runCases(dir, names, undefined, triage);
+    const { results, claimed, callers, missing: unwitnessed } = runCases(dir, names, run, triage);
     stage = 'Could not inspect changed consumers.';
     const {
       unverified,
@@ -483,7 +521,10 @@ function main(args: string[]) {
       total,
       listeners,
     } = inspect(base, prior, cases, callers, results);
-    errors.push(...unwitnessed, ...missing);
+    // compare() finds lost checks when it has the base manifest. Otherwise, use this evidence.
+    const lost = prior ? [] : missingResults(cases.cases, claimed);
+    const unknown = unknownResults(cases.cases, results);
+    errors.push(...unwitnessed, ...lost, ...unknown, ...missing);
     evidence.consumers = { total, unverified };
     if (!triage) {
       if (allConsumers)

@@ -10,6 +10,10 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **WHEN** Alice appends 9 and ! to the respective paragraphs and Bob joins them with the candidate writer
 - **THEN** both client orders produce `[A09X!][D]`
 - **AND** Bob's undo restores `[A09][X!][D]` and redo restores `[A09X!][D]`
+- **AND** in a separate run Alice inserts m immediately after X in the joined paragraph
+- **AND** Bob receives that edit and undoes the join to restore `[A09][Xm!][D]`
+- **AND** redo gives `[A09Xm!][D]` and another undo restores both sides for further edits
+- **AND** if Alice instead types Z at the start, undo restores `[ZA09][X!][D]`
 
 #### Scenario: PB-02 A third break disappears after partial delivery
 
@@ -36,6 +40,8 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **WHEN** Carol receives both edits, deletes L, and joins the paragraphs
 - **THEN** `[XXR]` contains Alice's X before Bob's X
 - **AND** deleting the first X leaves Bob's `[XR]` and deleting the second instead leaves Alice's `[XR]`
+- **AND** undo by the author of the deleted X leaves `[XR]` on each reader
+- **AND** undo by the other author then leaves `[R]` on each reader and in each reopened DOCX
 
 #### Scenario: PB-05 Another author splits at the joined break
 
@@ -47,6 +53,11 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **AND** the same sequence with `[A][]`, `[][B]`, or `[][]` restores exactly the original two paragraphs
 - **AND** Enter uses the store's split properties even when the original `w:pPr` values differ
 - **AND** joining centered A with end-aligned B, then splitting, gives two centered paragraphs on all readers
+- **GIVEN** Alice joins `[AB][CD]` and Bob splits after B
+- **WHEN** Bob undoes his split and Alice undoes her join
+- **THEN** the results are `[ABCD]` and `[AB][CD]`
+- **WHEN** Alice redoes her join and Bob redoes his split
+- **THEN** the results are `[ABCD]` and `[AB][CD]`
 
 ### Requirement: Restore only the effect of the selected operation
 
@@ -234,6 +245,41 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **THEN** delivery and redo give `[PXYZD]` and undo restores only the last removed break at its original gap
 - **AND** two independent XX insertions in `[A][][][D]` yield `[AXXXX][D]` after both empty paragraphs join A
 - **AND** a prefix ! before Xa and Y in the next paragraph of `[][][DEF]` gives `[!XaYDEF]` after both joins
+- **GIVEN** four populated paragraphs `[One ][two ][three ][four]`
+- **WHEN** two offline authors each remove at least one break and together remove all three exactly once
+- **THEN** every removal order gives `[One two three four]` on delivery and redo
+- **AND** undoing Bob's last join restores only that break, with each word on its original side
+- **GIVEN** Bob joins AB and CD in `[AB][CD][E]`
+- **WHEN** Bob joins E or splits after C and then undoes only that command
+- **THEN** both editors show `[ABCD][E]` and either author can type at any of the five gaps in ABCD
+- **AND** typing x and y after B in separate undo steps gives `[ABxyCD][E]`, then `[ABxCD][E]` on undo and `[ABxyCD][E]` on redo
+- **GIVEN** Bob joins `[AB][CD][EF]` in either order
+- **WHEN** either author splits after B, C, or D and types x and y after the first character on the right
+- **THEN** both keys stay on the right, and undo and redo of y leave x in place
+- **AND** a split after C gives `[ABC][DxEF]`, then `[ABC][DxyEF]`, then `[ABC][DxEF]` on undo and `[ABC][DxyEF]` on redo
+- **AND** typing x and y directly at the caret after splitting after C gives `[ABC][xyDEF]`
+- **GIVEN** Alice joins `[AB][CD]` and Bob splits after C
+- **WHEN** Bob undoes his split and Alice undoes her join
+- **THEN** the results are `[ABCD]` and `[AB][CD]`
+- **WHEN** Alice redoes her join and Bob redoes his split
+- **THEN** the results are `[ABCD]` and `[ABC][D]`
+- **GIVEN** Alice joins `[Hello][world]` and Bob types `_` at the old break
+- **WHEN** Alice splits after He
+- **THEN** the result is `[He][llo_world]`. Undo gives `[Hello_world]` and redo restores the split.
+- **GIVEN** Alice joins `[AB][CD]` and Bob splits after A
+- **WHEN** Bob deletes B and types x without moving the caret
+- **THEN** the results are `[A][CD]` and `[A][xCD]`
+- **WHEN** Bob undoes both commands and redoes them
+- **THEN** undo gives `[A][CD]` and `[A][BCD]`. Redo gives `[A][CD]` and `[A][xCD]`.
+- **GIVEN** Alice joins `[A][BC]` and deletes A
+- **WHEN** Bob splits after B and Alice undoes her deletion
+- **THEN** A returns before B in `[AB][C]`. Redo leaves `[B][C]`.
+- **GIVEN** Alice joins CDE and FG in `[AB][CDE][FG]` and splits after D
+- **WHEN** Bob rejoins CD and EFG, Alice joins AB to CDEFG, and Bob undoes his join
+- **THEN** the result is `[ABCD][EFG]`. Redo gives `[ABCDEFG]`.
+- **GIVEN** Bob removes the last break and then the first in `[One ][two ][three]`
+- **WHEN** Alice types `big ` before three and Bob undoes his last join
+- **THEN** the result is `[One ][two big three]` and redo gives `[One two big three]`
 
 #### Scenario: PB-29 Explicit deletion names its own target
 
@@ -245,6 +291,13 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **AND** joining the blank paragraph in `[P][AB][][C]`, deleting B, and joining into P keeps offline X as `[PAX][C]`
 - **AND** if two authors each delete X from `[A][X]`, either author's first undo leaves `[A][]`
 - **AND** only undoing both deletions restores `[A][X]`
+- **GIVEN** Alice joins A and B in `[A][B][C]`, Bob deletes A, and Alice joins B and C
+- **WHEN** Bob undoes his deletion, Alice undoes her second join, and both redo in reverse order
+- **THEN** the four results are `[ABC]`, `[AB][C]`, `[ABC]`, and `[BC]`
+- **WHEN** Alice undoes her second join, Bob undoes his deletion, and both redo in reverse order
+- **THEN** the four results are `[B][C]`, `[AB][C]`, `[B][C]`, and `[BC]`
+- **AND** the same rule applies if Bob deletes across the former first break and leaves text before the second join
+- **AND** deleting ABB after the first join in `[AB][BC][D]` leaves `[C][D]`
 
 #### Scenario: PB-30 A split preserves delayed text on its side
 

@@ -1462,6 +1462,8 @@
     "title": "Options de suivi des modifications",
     "trackFormatting": "Suivre la mise en forme",
     "trackFormattingNote": "Si cette option est désactivée, les nouvelles modifications de mise en forme ne sont pas suivies. Les modifications du texte restent suivies.",
+    "markRenumberedListItems": "Marquer les éléments de liste renumérotés",
+    "markRenumberedListItemsNote": "Si cette option est désactivée, les éléments de liste dont seul le numéro change affichent le nouveau numéro sans marques.",
     "trackMoves": "Suivre les déplacements",
     "trackMovesNote": "Si cette option est désactivée, les déplacements apparaissent comme des insertions et des suppressions. L’éditeur ne peut pas créer de déplacements.",
     "values": {

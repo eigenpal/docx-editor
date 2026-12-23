@@ -1457,6 +1457,8 @@
     "movedTo": "Spostato a",
     "tableCells": "Evidenziazione celle di tabella",
     "formatting": "Formattazione",
+    "markRenumberedListItems": "Contrassegna elementi di elenco rinumerati",
+    "markRenumberedListItemsNote": "Quando è disattivato, gli elementi di elenco che cambiano solo numero mostrano il nuovo numero senza contrassegni.",
     "trackMoves": "Traccia spostamenti",
     "trackFormatting": "Traccia formattazione",
     "trackMovesNote": "Quando è disattivato, gli spostamenti appaiono come inserimenti ed eliminazioni. L’editor non può creare spostamenti.",

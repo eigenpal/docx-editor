@@ -4887,12 +4887,12 @@ export function mountPaginatedSurface(
       if (!caret) return false;
       const page = currentLayout.pages.find((entry) => entry.index === caret.pageIndex);
       if (!page) return false;
-      // `contentBox`, not `box`: caret geometry is CONTENT-BOX relative — the painter parents
-      // the caret into `.docx-page-content`, which starts one top margin down the sheet.
-      // Against `box.y` every reveal undershot by exactly that margin (72pt on a 1" page), so
-      // the target landed just under the fold and the reader had to scroll to see what they
-      // had just jumped to.
-      return scrollToContentY(page.contentBox.y + caret.y, caret.height, options);
+      // Caret geometry measures from the box of the story that holds the line, never from the
+      // sheet: the body's content box, or the box of a header, footer or note (w:hdr and w:ftr,
+      // CT_HdrFtr, ECMA-376 Part 1 §17.10.4 and §17.10.3; w:footnote and w:endnote, CT_FtnEdn,
+      // §17.11.10 and §17.11.2).
+      const y = storyContentBox(page, start.paragraphId).y + caret.y;
+      return scrollToContentY(y, caret.height, options);
     },
 
     revealPosition(position, options) {

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each selection read searches every page for a floating drawing at the caret.",
+  "after": "A caret in text without a drawing reads only its own pages. Other carets share one index per layout.",
+  "reason": "Only a local read of the published layout changes. Selections, document operations, and shared data keep their format.",
+  "tests": [
+    "packages/core/src/editor/__tests__/selected-floating-drawing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-shape-selection.test.ts"
+  ],
+  "changeset": "plain-caret-drawings",
+  "migration": null
+}

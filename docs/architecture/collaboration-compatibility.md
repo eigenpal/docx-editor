@@ -175,6 +175,32 @@ bun run collaboration:test --help
 
 Unknown flags, duplicate options, and invalid seeds or shard numbers fail before package preparation. An argument error leaves your previous failure report intact.
 
+### Replay a collaboration conflict
+
+Use `check:collaboration` to find paragraph checks and replay concurrent edits in your checkout.
+
+```sh
+bun run check:collaboration --list --changed origin/main
+bun run check:collaboration --changed origin/main --triage --json
+bun run check:collaboration --list --path packages/core/src/editor/cell-rectangle-clear.ts
+bun run check:collaboration --rule paragraph-join --triage --json
+bun run check:collaboration --replay PB-01 --json
+bun run check:collaboration --replay 'offline/observed deletion, A=1, B=2'
+bun run check:collaboration --replay 'populated/populated/received, A=2, B=1' --trace --json
+```
+
+1. List the affected paths, owners, tests, and gaps. An unknown paragraph dependency selects all schedules. A list or planned path reports an error for every missing owner. A completed `--changed` run blocks new paths without owners. Existing and removed paths still report gaps and partial coverage. Review other unmapped paths separately. Use a repository-relative or absolute file path. Check missing paths for typos before you trust a skipped result.
+2. Run the listed tests. Use `--changed` with your target branch to repeat the CI comparison. Fetch the full history first. A selected run also checks the schedule records against the merge base. Removing a schedule and its record together fails. Without a selector, the command runs the full paragraph rule against local records.
+3. Check `mode` before reading the counts. A list or a skipped selection records no editor results. A baseline run accepts exact known failures. It fails on `new`, `changed`, `changed expectation`, `stale`, or `incomplete`. Review a `stale` result before removing its failure record.
+4. Use `--triage` to group differences by requirement, status, checkpoint, reader, view, and failure type. Each group gives a replay command. Multiple schedules can expose the same bug.
+5. Save the JSON output. Each observation gives the actor IDs, delivery order, and verified read count. A strict replay also lists the verified reads. Inspect `first` for the first differing read or `nextRead` for a missing read.
+6. Replay one requirement or an exact schedule ID. A strict replay requires every selected schedule to match. For partial coverage, check the open tasks in `--list --json`. A known failure also returns a nonzero exit code.
+7. Add `--trace` to one exact schedule ID. Each entry in `observations[0].trace` compares the planned text with one live or reopened view. Histories also report which text has direct bold formatting. A stale view can appear in the trace before the check rejects it. Check `verified` for completed reads and `nextRead` for the first unverified read.
+
+For example, the populated replay above checks both participants and a fresh reader after the join. The first paragraph must contain `A09X!`. If all six views show a different order, the editors and their exports agree on the error. If one reopened file differs from its live view, inspect that save and reopen first.
+
+See the [paragraph pilot](../../openspec/changes/collaboration-conflict-checks/design.md#try-the-local-pilot) for coverage limits. Keep `collaboration:check` for release decisions and `collaboration:test` for published packages.
+
 ### Which PRs need a decision?
 
 A pull request (PR) needs a decision if it changes implementation files covered by [the compatibility policy](../../scripts/collaboration/policy.mjs). Covered code includes document editing, collaboration, review, and provider integration. Renames check both the removed and added paths.
@@ -348,18 +374,27 @@ The _compatibility matrix_ is the set of candidate-versus-release test combinati
 | --- | --- |
 | Candidate with itself | Exercise editing regressions even when its format differs from all published formats. |
 | Candidate with each release sharing its format | Create rooms in both directions. Use three participants to test concurrent edits, delayed, duplicate, and reordered updates, reconnects, undo/redo, and splits/joins. |
+| Two writers after undo | [Check both writers](../../openspec/changes/collaboration-conflict-checks/paragraph-boundaries.md#check-two-writers-after-undo) before and after reconnect. Verify text order in each export and a fresh session. |
 | Saved room from each cataloged release | Inspect it without mutation. Export with compatible code, reseed a separate room, confirm empty undo history, and edit with two replacement clients. |
 | Incompatible formats or room identities | Refuse updates before they enter the destination room. |
 
 _Convergence_ means replicas reach the same document state after exchanging updates. Convergence alone is insufficient: replicas could agree on a damaged document. Tests also check expected text, export structure, comments, tracked changes, tables, and binary assets.
 
-CI divides the work into four _shards_, or parallel jobs. Together they cover the full catalog. The aggregate `test` check requires every shard to pass. As the catalog grows, keep every compatible stable release in the matrix rather than sampling it.
+CI divides the catalog into _shards_, or parallel jobs. The aggregate `test` check requires every shard to pass. Keep every compatible stable release in the matrix.
 
 The migration rehearsal tests the reference admission boundary: the point where a connection or update is accepted. Your application remains responsible for its production provider, authorization, and storage configuration.
+
+### Check writer coverage
+
+Open `.cache/collaboration/report-<index>-<total>.json` to check the two writers after undo. For each compatible release, `results[].afterUndo` lists 12 checks per seed. Each row names the room creator’s build, the three participants’ builds, and the writer whose update arrived first. The first shard also lists two checks per seed under `candidateOnly`. An incompatible release has an empty `afterUndo` list and `mixed: false`.
 
 ## Troubleshoot a compatibility check
 
 A _seed_ is a number that selects a repeatable test sequence. On failure, the runner saves the error and update trace in `.cache/collaboration/failure.json`. The report includes the test phase, release, seed, shard, and a reproduction command. For a mixed-version scenario, it also records which version created the room. A trace contains the operations and update bytes for the failing scenario.
+
+On failure, `context.afterUndo` keeps the completed checks for the current run. If a later release fails, `candidateOnly` keeps the completed candidate checks.
+
+For a missing or repeated check, inspect `context.afterUndo` and the error. The runner omits the last scenario’s trace because the failure can span several scenarios. Run the recorded command with all the selected seeds.
 
 For a package setup or saved-room failure, the seed is `null` because that phase does not use a random sequence. If you used `--candidate`, retain that directory and add it to the reproduction command to reuse the same package build.
 
@@ -406,7 +441,7 @@ After publication, a separate Post-release updates workflow verifies registry in
 
 ### Capture a published baseline
 
-The catalog workflow prepares a baseline PR after publication. It waits for the complete CI run, all four collaboration shards, and all registered PR checks before merging the tested commit. Only the generated baseline files are eligible. Failed checks or merge conflicts leave the PR open. Resolve those failures before publishing another release.
+The catalog workflow prepares a baseline PR after publication. It waits for the complete CI run, all collaboration shards, and all registered PR checks before merging the tested commit. Only the generated baseline files are eligible. Failed checks or merge conflicts leave the PR open. Resolve those failures before publishing another release.
 
 The release App token allows CI to run on the generated PR. The workflow also supports a manual retry. If the branch push succeeds but PR creation fails, retrying reuses and validates the captured baseline before creating the PR. It does not recapture or force-push the release. If the PR was closed, restore or reopen it before retrying.
 

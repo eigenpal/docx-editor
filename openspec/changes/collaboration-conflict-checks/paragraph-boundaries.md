@@ -41,9 +41,9 @@ Share placement of the text. Keep the store's property rules for each command. [
 
 [PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) merged into `collaboration-format-next` at `a475d20744`. The [promotion checks](../collaboration-paragraph-boundaries/design.md#before-promotion) still apply. The counts below describe schedules. Several schedules can expose the same failure.
 
-The editor baseline uses main at `8c51a84231`. The repair column records the separate [staged repair](https://github.com/eigenpal/docx-editor/pull/2958). The tests require no checkout of that branch. The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/known-failures.jsonl) records 322 schedules. On main, 67 match the requirement and 255 reproduce known failures. Many stop at the same prerequisite. A passing baseline check verifies the recorded outcomes, including the failures.
+The editor baseline uses main at `8c51a84231`. The repair column records the separate [staged repair](https://github.com/eigenpal/docx-editor/pull/2958). The tests require no checkout of that branch. The original baseline covers 322 schedules. On that revision, 67 match the requirement and 255 reproduce known failures. Many stop at the same prerequisite. A passing baseline check verifies the recorded outcomes, including the failures.
 
-The [replay](../../../scripts/collaboration/experiments/paragraph-breaks/compare.ts) uses 33 short synthetic cases and both orders of client IDs. Twenty-four cases reorder four joins across three empty paragraphs. The other nine cover distinct operations, including deliberate deletion, a split, and duplicate typing. These cases target known faults. They do not measure their frequency in real documents.
+The original [replay](../../../scripts/collaboration/experiments/paragraph-breaks/compare.ts) uses 33 short synthetic cases and both orders of client IDs. Twenty-four cases reorder four joins across three empty paragraphs. The other nine cover distinct operations, including deliberate deletion, a split, and duplicate typing. These cases target known faults. They do not measure their frequency in real documents.
 
 Each case requires the specified text and paragraph order after delivery, undo, and redo. The adapter checks each command's position and local text before delivery. Both live readers and a fresh reader must agree. The editor runs compare all three saved documents and reopen each one.
 
@@ -55,6 +55,54 @@ Each case requires the specified text and paragraph order after delivery, undo, 
 | Plain text with retained breaks | 66 of 66 | The original characters stay in place through joins and undo. |
 
 The [sequence experiment](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.ts) uses real Yjs updates and local undo. The pair fixtures use plain text. The model has no DOCX reader, tracked changes, or selection handling. A separate [test](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.test.ts) checks normal, reversed and duplicated, and merged deliveries. It covers six client orders for three writers and both first recipients of the offline update. It also checks four equal characters by identity.
+
+### Adjacent joins in populated paragraphs
+
+Number the breaks in `[One ][two ][three ][four]` from 1 to 3. Two authors work offline. Each removes at least one break. Each break disappears exactly once. Delivery and redo must keep all four words in order. Undo must restore only Bob's last break.
+
+The six removal orders and two ways to divide each order give 12 cases. Both client orders give 24 schedules. At `f211e29e60`, 16 pass. Eight lose `four` on delivery and redo. The staged repair at `a475d20744` loses `four` in the same eight schedules. One author removes the middle break while the other removes both outer breaks. Both live editors, a fresh reader, and reopened files agree on the loss.
+
+The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/known-failures.jsonl) includes these schedules. Of 346 schedules, 83 match and 263 have recorded failures. The [PB-28 requirement](../collaboration-paragraph-boundaries/specs/collaboration-paragraph-boundaries/spec.md) always requires `four`. This strict replay returns an error while the word is missing.
+
+```sh
+bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --replay 'offline/adjacent joins/A2/B13, A=1, B=2' --json
+```
+
+### Type after undo or a split
+
+A restored paragraph can show the right text and still place the next character incorrectly. For PB-28, join AB and CD. Join the next paragraph or split CD, then undo that operation.
+
+Have each author insert x and y as separate commands at every gap in ABCD. Do not reset the caret between commands. Check the author's text after each command. Also join three words in reverse order and undo around a peer's insertion.
+
+For the split cases, join `[AB][CD][EF]` in both orders.
+
+1. Split after B, C, or D. Type x and y after the first character on the right. After a split at C, expect `[ABC][DxEF]`, then `[ABC][DxyEF]`.
+2. Repeat the split after C and type without moving the caret. Expect `[ABC][xDEF]`, then `[ABC][xyDEF]`.
+
+Compare both editors, a fresh reader, and reopened DOCX files after each key. Repeat after undo and redo of y.
+
+Keep both authors connected. Check the following commands in both client ID orders.
+
+1. Alice joins `[AB][CD]`. Bob splits after B (PB-05) or C (PB-28). Bob undoes first. Expect `[ABCD]`. Alice undoes next. Expect `[AB][CD]`.
+2. Alice joins `[Hello][world]`. Bob inserts `_` after Hello. Alice splits after He. Expect `[He][llo_world]`.
+3. Alice joins `[AB][CD]`. Bob splits after A, deletes B, and types x at the caret. Expect `[A][xCD]`.
+4. Alice joins `[A][BC]` and deletes A. Bob splits after B. Alice undoes her deletion. Expect `[AB][C]`.
+5. Alice joins CDE and FG in `[AB][CDE][FG]` and splits after D. Bob rejoins CD and EFG. Alice joins AB and CDEFG. Bob undoes his join. Expect `[ABCD][EFG]`.
+
+For PB-29, start with `[A][B][C]`. Alice joins A and B. Bob deletes A. Alice joins B and C.
+
+- If Bob undoes first, A returns before B in `[ABC]`. Alice's undo then gives `[AB][C]`.
+- If Alice undoes first, the break returns in `[B][C]`. Bob's undo then gives `[AB][C]`.
+
+Redo in reverse order. Expect `[BC]` after both commands. Repeat with whole words. Also delete across the former first break, leaving some text before the second join.
+
+Compare both editors, the fresh reader, and all three reopened DOCX files after each command. Repeat the comparison after each undo and redo.
+
+```sh
+bun test ./scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts
+```
+
+For the undo cases, compare the same readers after both insertions. Repeat after undo and redo of the second insertion. Run the adjacent join schedules separately to check offline delivery.
 
 ### Copying the right paragraph changes the update size
 
@@ -72,6 +120,28 @@ The [size check](../../../scripts/collaboration/experiments/paragraph-breaks/upd
 The editor copies the right paragraph's characters into the left paragraph. The repair adds 63 bytes in these three cases with an empty left paragraph. The copy accounts for most of the large update. The retained-break model writes a contribution to hide the break. It leaves both text spans in place.
 
 Two runs with fixed client IDs gave the same sizes. The editor includes document metadata. The model has only plain text, breaks, and join contributions. The measurement excludes network framing. It does not measure saved room size, memory, or input latency. The experimental reader still scans the entire sequence.
+
+### Check two writers after undo
+
+Run the [mixed scenario](../../../scripts/collaboration/scenarios.mjs) with the candidate and a release that uses the same format. For example, version `2.46.0` uses `docx-collaboration:1.6.6.2`.
+
+```sh
+bun run build:packages
+bun run notices:generate
+bun run collaboration:test --release 2.46.0
+```
+
+Carol presses Enter at the end of the first paragraph. Alice types `xy` in the empty paragraph. Carol undoes Enter. Deliver the undo in order. This check does not cover reordered undo updates. All three participants must see `xy` at the end of the original paragraph.
+
+Disconnect Alice and Bob. Alice types `!` between `x` and `y`. Bob types `?` after the first letter of the original paragraph. Check each local edit before reconnecting. Send each update twice. Check Carol’s editor and export after each edit. Replay the same updates in reverse writer order from her saved state. The first paragraph must start with `A?B` and end with `x!y`. Check the entire text in each editor, each exported file, and a fresh session.
+
+One writer can copy `xy` into the first paragraph while another edits the original text in place. This can move `!` after `y` even if both editors and the saved file agree. A test with one writer and several readers misses this conflict.
+
+In a mixed room, run one version on two peers and the other on the third peer. Rotate the third peer through all three roles. Exchange the versions and repeat. Each seed covers both delivery orders. The two default seeds vary client IDs.
+
+Check the [shard report](../../../docs/architecture/collaboration-compatibility.md#check-writer-coverage). Each seed needs two room creators, three version assignments per creator, and both delivery orders. Count an order only after Carol receives both copies and verifies her editor and export after each writer. Reject an omitted or repeated assignment even if the total count matches.
+
+This check ends before redo. Redo must restore the second paragraph with `x!y` in it. Test that placement separately.
 
 ### A retained break alone changes undo
 
@@ -134,6 +204,23 @@ For each set of identities, the order must stay the same across deliveries. The 
 
 The [sequence model](../../../scripts/collaboration/experiments/paragraph-breaks/sequence.ts) uses Yjs text, embedded breaks, and separate join contributions. The model scans the sequence. Measure indexed reads, retention, invalidation, and rich content before selecting a production design.
 
+### Check which author owns an identical letter
+
+[PB-04](../collaboration-paragraph-boundaries/specs/collaboration-paragraph-boundaries/spec.md#scenario-pb-04-equal-text-loses-its-neighbor) distinguishes two copies of X by their authors. All readers can show `[XXR]` after a swap. Even deleting either X gives the same visible `[XR]`.
+
+1. Start with `[L][R]`. Alice appends X to L. Bob inserts X before R while disconnected.
+2. Carol receives both changes, deletes L, and removes the break. Require `[XXR]`.
+3. Carol deletes the first X. Alice undoes her insertion. Require `[XR]` until Bob undoes his insertion, leaving `[R]`.
+4. Repeat in a fresh room. Carol deletes the second X. Bob's undo must leave `[XR]`. Alice's undo must leave `[R]`.
+
+Run the [peer test](../../../scripts/collaboration/experiments/paragraph-breaks/equal-text.test.ts) separately from the recorded schedules.
+
+```sh
+bun test ./scripts/collaboration/experiments/paragraph-breaks/equal-text.test.ts
+```
+
+The test varies all six client ID orders and both delivery orders independently. It compares live readers, a fresh reader, and reopened DOCX files. The undo steps check ownership through editor commands. The DOCX cannot identify who inserted an untracked letter.
+
 ### Check the first delivery separately
 
 Start with `[A][][D]`. Alice types 1 in the empty paragraph, then 0 after A. Bob removes the first break. Deliver only 1. Bob sees `[A1][D]` and makes 1 bold. After delivery, require `[A01][D]` through undo and redo of the formatting. Also deliver the left digit first while Bob joins D. The first result must be `[A0D]` before the right digit arrives. A final check alone misses a temporary reversal.
@@ -165,6 +252,79 @@ This is a reason to test retained breaks beyond the empty case. They let a delay
 ### Other boundaries need their own rules
 
 [PR #2761](https://github.com/eigenpal/docx-editor/pull/2761) and [PR #2916](https://github.com/eigenpal/docx-editor/pull/2916) involve moving text across containers. A retained paragraph break alone cannot move text out of a deleted table. Record a move with its source range, destination, and stable operation identity. Ordinary paste creates independent content. Explicit deletion consumes only the content covered by the command's conflict rule. Require a separate decision for concurrent removal of a container and edits inside it.
+
+### Check where text goes after undo
+
+Find the tests for the history step, the deletion filter, and text placement.
+
+```sh
+bun run check:collaboration --list \
+  --path packages/pro/src/collaboration/document/history-undone.ts \
+  --path packages/pro/src/collaboration/document/undo-delete-filter.ts \
+  --path packages/pro/src/collaboration/document/paragraph-text-follow-chain.ts
+```
+
+Start with the seven undo and placement tests. Run the full list before you submit a change.
+
+```sh
+tests=./packages/pro/src/collaboration/__tests__
+bun test --timeout 120000 \
+  "$tests"/document-undo-cross-paragraph-delete.test.ts \
+  "$tests"/document-undo-inserted-paragraph.test.ts \
+  "$tests"/document-undo-join-peer-typing.test.ts \
+  "$tests"/document-undo-split-editors.test.ts \
+  "$tests"/document-undo-split-incremental.test.ts \
+  "$tests"/document-undone-letter-follows-its-neighbor.test.ts \
+  "$tests"/paragraph-text-follow-chain.test.ts
+```
+
+None of these tests covers peer typing followed by two separate undos. The following sequence exposes a known failure. In a test, call `stopCapturing()` after each Enter, as in [the two-editor split test](../../../packages/pro/src/collaboration/__tests__/document-undo-split-editors.test.ts).
+
+1. Start with `[AB][CD]`. Bob presses Enter twice after AB. Keep each Enter in a separate history step.
+2. Alice types xy in the second new paragraph. Expect `[AB][][xy][CD]`.
+3. Bob undoes once. Expect `[AB][xy][CD]`. He undoes again. Expect `[ABxy][CD]`.
+4. Connect a third editor. Expect `[ABxy][CD]`. Bob redoes each step. Expect `[AB][xy][CD]`, then `[AB][][xy][CD]`.
+
+Compare each live view with the expected text. Reopen each local DOCX and the room export separately. The second undo can give `[AB][CD]` on every reader. Agreement can hide this loss.
+
+Repeat with Alice offline. Disconnect her after both breaks arrive, before she types xy. Before reconnecting, expect `[AB][][xy][CD]` for Alice and `[AB][CD]` for Bob after both undos. Exchange all updates. Expect `[ABxy][CD]` on both editors. Repeat step 4.
+
+### Check a restored text box or note
+
+1. Delete a text box, footnote reference, or endnote reference. Undo the deletion.
+2. Have a peer type in the restored content. Deliver that edit before redo.
+3. Check that redo returns `false` and writes nothing. Verify the text on both editors and a fresh participant.
+4. Save and reopen each DOCX file. Check the text in its original text box or note.
+5. Have the peer undo the typing. Repeat the deletion with redo. Undo again and restore the peer's typing.
+
+Repeat with typing that arrives before undo. Also group the deletion with a cell merge. Replace a letter with the same letter in two edits. The replacement must survive. As a control, type outside the restored content. That edit must allow redo.
+
+Delete a table, row, or block control that contains a text box. Undo and type in that box from another editor. Repeat the checks above.
+
+In one group, delete two letters, change an equation, and remove the text box or note. Undo must restore the original text and equation. Redo must work until another participant changes the equation text. Check the equation after the refusal and after the participant undoes the change.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-restored-content-redo.test.ts
+```
+
+The client that repeats the deletion needs this check. Earlier clients can still remove received text. An edit that arrives after redo needs a separate check.
+
+### Redo a cell merge after a deletion
+
+1. Put text in each cell of a row. Merge the first two cells. Undo the merge.
+2. Let a peer type in the second cell and delete the first column.
+3. Try to redo the merge. The second cell must keep the typed text.
+4. Restore the column with the peer's undo. Retry the merge. The merged cell must contain both paragraphs.
+
+If the peer deletes the second column instead, the text must stay deleted. Check both rows and columns, the whole table, and a deletion outside the merge. Also undo insertion of the destination row or column. Only the step that created a missing cell can restore it. A blocked redo must leave the entire group and the shared document unchanged. Check each live view, a fresh session, and the reopened DOCX.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-table-merge-split.test.ts
+```
+
+This check covers moves between cells and deletions that the client received before redo. Test deletions in transit and competing merges separately.
+
+Also start with a blank second cell. Merge the two cells, undo, and let a peer type XY into the second cell. Deliver XY before redo. Repeat with the first cell blank instead. Redo must keep XY visible or refuse the step without writing. A blank cell contributes no text to the original move. The check for moved text alone cannot protect these edits.
 
 ## Conditions for a production trial
 

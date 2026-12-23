@@ -100,6 +100,23 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **AND** it preserves the first exact index match and the automatic color for unmatched categories
 - **AND** it releases the point lookup after the read
 
+#### Scenario: A document contains many links or pictures
+
+- **WHEN** layout or export resolves the relationship of each text link, linked picture, or embedded picture in a story
+- **THEN** the number of relationship entries it inspects grows with the number of relationships, not with its square
+- **AND** missing and repeated IDs stay within the same limit
+- **AND** each owner part keeps its own IDs, and the first matching entry supplies the target
+- **AND** an edit that replaces the list cannot return a target from the earlier list
+
+#### Scenario: Many relationship lists stay alive
+
+- **WHEN** readers alternate between many parts, open documents, or packages in the undo history
+- **THEN** a list with at most 16 entries, and the first read of a longer list, build no index
+- **AND** the external targets keep indexes for at most two generations of 50,000 entries each
+- **AND** the relationship records keep the same amount separately
+- **AND** a list longer than 50,000 entries fills one generation alone
+- **AND** no index keeps its list alive
+
 #### Scenario: An edit follows a page that restarts footnote numbering
 
 - **WHEN** the display text of a projected footnote mark differs from the number used to reserve space

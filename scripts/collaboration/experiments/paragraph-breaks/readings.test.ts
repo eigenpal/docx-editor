@@ -135,16 +135,22 @@ test('a shortened history plan fails before any reader opens', async () => {
 
 // Intercept a real read after it happened. The comparison still sees the same text.
 // A plausible text result alone must never pass a missing or repeated read.
-const alter = (name: string, change: (read: Reading) => Reading[]) => {
+const alter = (
+  name: string,
+  change: (read: Reading) => Reading[],
+  trace?: Parameters<typeof checkTrial>[2]
+) => {
   const trial = trials.find((entry) => entry.name === name)!;
   return checkTrial(
     {
       ...trial,
       run(observe, receive) {
-        return trial.run(observe, (read) => change(read).forEach(receive));
+        const intercept = (read: Reading) => change(read).forEach(receive);
+        return trial.run(observe, Object.assign(intercept, { sample: receive.sample }));
       },
     },
-    records.get(trial.id)!
+    records.get(trial.id)!,
+    trace
   );
 };
 
@@ -163,13 +169,26 @@ for (const name of ['observed deletion', 'empty source']) {
 
 test('a stale export identifies the participant and the first unchecked DOCX', async () => {
   let joined: ReturnType<DocxEditorInstance['save']>;
-  const result = await alter('observed deletion', (read) => {
-    if (read.reader === 'Bob' && read.view === 'live') {
-      const editor = read.editor as DocxEditorInstance;
-      if (read.checkpoint === 'joined') joined = editor.save();
-      if (read.checkpoint === 'undone') editor.save = () => joined;
-    }
-    return [read];
+  const trace = { verified: [], samples: [] };
+  const result = await alter(
+    'observed deletion',
+    (read) => {
+      if (read.reader === 'Bob' && read.view === 'live') {
+        const editor = read.editor as DocxEditorInstance;
+        if (read.checkpoint === 'joined') joined = editor.save();
+        if (read.checkpoint === 'undone') editor.save = () => joined;
+      }
+      return [read];
+    },
+    trace
+  );
+  expect(trace.samples).toHaveLength(trace.verified.length + 1);
+  expect(trace.samples.at(-1)).toEqual({
+    checkpoint: 'undone',
+    reader: 'Bob',
+    view: 'DOCX',
+    expected: { paragraphs: ['A', ''] },
+    actual: { paragraphs: ['A'] },
   });
   expect(result).toMatchObject({
     status: 'incomplete',
@@ -252,33 +271,76 @@ for (const key of ['editor', 'room'] as const) {
   });
 }
 
-test('each live editor saves its own DOCX exactly once per checkpoint', async () => {
-  const watched = new WeakSet<object>();
-  const calls: object[] = [];
-  const checked: string[] = [];
-  const result = await alter('observed deletion', (read) => {
-    const editor = read.editor as DocxEditorInstance;
-    if (read.view === 'live' && !watched.has(editor)) {
-      watched.add(editor);
-      const save = editor.save.bind(editor);
-      editor.save = (...args) => {
-        calls.push(editor);
-        return save(...args);
-      };
-    } else if (read.view === 'DOCX') {
-      expect(calls).toHaveLength(1);
-      expect(calls.pop()).toBe(editor);
-      checked.push(read.checkpoint + '/' + read.reader);
-    }
-    return [read];
+// The trace can fail before the corresponding read is verified. The next
+// unchecked view must still name that reader, even when the values agree.
+for (const fault of ['missing', 'repeated', 'wrong reader'] as const) {
+  for (const view of ['live', 'DOCX'] as const) {
+    test(`reject a ${fault} ${view} trace sample at its original position`, async () => {
+      const trial = trials.find((entry) => entry.name === 'observed deletion')!;
+      const trace = { verified: [], samples: [] };
+      const result = await checkTrial(
+        {
+          ...trial,
+          run(expectation, read) {
+            const capture = read.sample!;
+            read.sample = (where, value) => {
+              if (where.view !== view) return capture(where, value);
+              if (fault === 'missing') return;
+              if (fault === 'repeated') capture(where, value);
+              capture(fault === 'wrong reader' ? { ...where, reader: 'Bob' } : where, value);
+            };
+            return trial.run(expectation, read);
+          },
+        },
+        records.get(trial.id)!,
+        trace
+      );
+      expect(result).toMatchObject({
+        status: 'incomplete',
+        nextRead: { checkpoint: 'joined', reader: 'Alice', view },
+      });
+      expect(trace.verified).toEqual(
+        view === 'live' ? [] : [{ checkpoint: 'joined', reader: 'Alice', view: 'live' }]
+      );
+    });
+  }
+}
+
+for (const capture of [false, true]) {
+  test(`each editor saves once per checkpoint, trace ${capture}`, async () => {
+    const trace = capture ? { verified: [], samples: [] } : undefined;
+    const watched = new WeakSet<object>();
+    const calls: object[] = [];
+    const checked: string[] = [];
+    const result = await alter(
+      'observed deletion',
+      (read) => {
+        const editor = read.editor as DocxEditorInstance;
+        if (read.view === 'live' && !watched.has(editor)) {
+          watched.add(editor);
+          const save = editor.save.bind(editor);
+          editor.save = (...args) => {
+            calls.push(editor);
+            return save(...args);
+          };
+        } else if (read.view === 'DOCX') {
+          expect(calls).toHaveLength(1);
+          expect(calls.pop()).toBe(editor);
+          checked.push(read.checkpoint + '/' + read.reader);
+        }
+        return [read];
+      },
+      trace
+    );
+    if (trace) expect(trace.samples).toHaveLength(18);
+    expect(result.status).toBe('matched');
+    expect(checked).toEqual(
+      ['joined', 'undone', 'redone'].flatMap((step) =>
+        ['Alice', 'Bob', 'fresh'].map((reader) => step + '/' + reader)
+      )
+    );
   });
-  expect(result.status).toBe('matched');
-  expect(checked).toEqual(
-    ['joined', 'undone', 'redone'].flatMap((step) =>
-      ['Alice', 'Bob', 'fresh'].map((reader) => step + '/' + reader)
-    )
-  );
-});
+}
 
 // Exercise the real stop rules independently of which history the editor reaches.
 // A difference in direct w:b (CT_OnOff, ECMA-376 Part 1 §17.3.2.1) leaves text intact.

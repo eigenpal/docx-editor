@@ -39,6 +39,7 @@ import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scop
 import { fixture as freshPart } from './read-scenarios.ts';
 import { checkPictureRange } from './action-picture-range.ts';
 import { verifyPageReads } from './action-pages.ts';
+import { verifyHighlightReads } from './action-highlight-pages.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
 // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
@@ -406,6 +407,9 @@ function observe(size: number, runs?: number) {
 
 for (const pages of [2, 128]) {
   test('selection and keyboard read limits with ' + pages + ' pages', () => verifyPageReads(pages));
+  test('paragraph highlight read limits with ' + pages + ' pages', () =>
+    verifyHighlightReads(pages)
+  );
 }
 
 for (const size of [8, 1024]) {
@@ -741,25 +745,16 @@ for (const shape of scanShapes) {
           storyWalks: roots,
           walkedParagraphs: scanSize,
           searchVisits: 2 * scanSize,
-          // The highlight owner looks up the matched header paragraph. Its
-          // previously unindexed part has hdr, p, r, t, and one text value.
-          indexBuilds: header ? 1 : 0,
-          indexVisits: header ? 5 : 0,
+          // Nothing indexed the header part. The highlight owner reads the
+          // matched paragraph by its path, so a search must not index it.
+          indexBuilds: 0,
+          indexVisits: 0,
         },
         () => {
           read();
           read();
         }
       );
-      if (cold.indexBuilds) {
-        const group = groups().find((group) => group.read === 'store.node')!;
-        expect(Object.keys(group.callers).join(' ')).toContain('editor/text-highlights.ts');
-        expect(group.visits).toBe(cold.indexVisits);
-        if (process.env.npm_lifecycle_event === 'check:reads')
-          console.warn(
-            `[advisory] cold Find in header · store.node · ${group.visits} index visits (target 0) from ${Object.keys(group.callers).join(', ')}. See ${group.owner}. Run bun run check:reads.`
-          );
-      }
       expect(cold.storyWalks).toBe(roots);
       expect(cold.walkedParagraphs).toBe(scanSize);
       expect(cold.searchVisits).toBeGreaterThanOrEqual(scanSize);
@@ -897,6 +892,28 @@ for (const pairs of [8, 64]) {
         );
         expect(work.containerFlowBuilds).toBe(limit);
       }
+      const target = 200 + 2 * pairs;
+      const cell = { paragraphId: surface.session.paragraphIds()[target]!, offset: 0 };
+      expect(surface.state().selection).toEqual({ anchor: cell, head: cell });
+      // The measured jump bypasses the command. Run the public command on the same
+      // document, fully open and in the default revision view. It has no limit here.
+      const container = document.createElement('div');
+      const editor = createDocxEditor({ container, document: bytes });
+      try {
+        expect(progressiveOpenPending(editor.surface!)).toBe(false);
+        expect(editor.exec({ type: 'goToBookmark', name: 'End' })).toEqual({
+          ok: true,
+          changed: false,
+        });
+        const paragraphId = editor.surface!.session.paragraphIds()[target]!;
+        expect(editor.surface!.state().selection).toEqual({
+          anchor: { paragraphId, offset: 0 },
+          head: { paragraphId, offset: 'Cell'.length },
+        });
+      } finally {
+        editor.destroy();
+      }
+      checked('bookmark-cell-' + pairs, ['command:goToBookmark']);
     } finally {
       surface.destroy();
     }

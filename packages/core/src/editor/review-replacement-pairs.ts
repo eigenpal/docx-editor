@@ -56,6 +56,11 @@ function pairOf(
   const cached = pairCache.get(deletion);
   if (cached && halvesOf.get(cached)?.insertion === insertion) return cached;
   const date = insertion.date ?? deletion.date;
+  // A half can hold whole table rows (`review-table-boundaries.ts`). The pair keeps them, so
+  // its resolution decides the rows with the text.
+  const structuralChanges = [
+    ...new Set([...(deletion.structuralChanges ?? []), ...(insertion.structuralChanges ?? [])]),
+  ];
   const pair: ReviewRevisionItem = {
     kind: 'revision',
     id: replacementPairId(deletion.id, insertion.id),
@@ -63,6 +68,7 @@ function pairOf(
     addresses: [...deletion.addresses, ...insertion.addresses],
     replacedText: deletion.text,
     revisionKind: 'replace',
+    ...(structuralChanges.length ? { structuralChanges } : {}),
     author: insertion.author,
     ...(date !== undefined ? { date } : {}),
     text: insertion.text,

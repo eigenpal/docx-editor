@@ -67,6 +67,7 @@ import {
   rowLineCount,
   sameRowMembership,
 } from './table-row-growth.ts';
+import { drawnParagraphCheck } from './table-drawn-paragraphs.ts';
 import type { CellContentInsets } from './table-cell-geometry.ts';
 import type { TableBorderStrokeRecord } from './table-borders.ts';
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
@@ -85,7 +86,7 @@ const bodyWidthGroups = new WeakMap<TableFragment, BodyWidthGroup>();
 
 /** Same result shape as `updateTableText`. */
 export interface TableWidthUpdate {
-  readonly paragraphPagesUnchanged: true;
+  readonly paragraphPagesUnchanged: boolean;
   readonly pages: readonly PageRecord[];
   readonly lineDelta: number;
   readonly replacements: ReadonlyMap<BlockFragmentRecord, BlockFragmentRecord>;
@@ -512,6 +513,7 @@ export function updateTableWidths(
     base,
   });
   let lineDelta = 0;
+  const drawn = drawnParagraphCheck();
 
   /**
    * The band the fragment's last row may grow into, when the table continues at the top of
@@ -616,7 +618,11 @@ export function updateTableWidths(
         bodyWidthGroups.set(candidate, deferred.body);
         rememberDeferredWidthRecipe(candidate, deferred);
         markTableWithoutSplitRows(candidate);
-        shareTableFragmentFacts(fragment, candidate);
+        const same = drawn.keeps(
+          deferred.headers.map((header) => header.record),
+          nextHeaders.map((header) => header.record)
+        );
+        shareTableFragmentFacts(fragment, candidate, same);
         metadataUnchanged.add(fragment);
         return candidate;
       }
@@ -790,8 +796,9 @@ export function updateTableWidths(
         )
       ) {
         // Row for row: same ids, header repeats, cells, paragraph ids and line counts, and
-        // paragraphs only. So the fragment holds what it held.
-        shareTableFragmentFacts(fragment, candidate);
+        // paragraphs only. A joined paragraph can still draw other members than before.
+        const same = drawn.keeps(rows, candidate.rows, chosen);
+        shareTableFragmentFacts(fragment, candidate, same);
         if (groupEligible && widthScope) {
           const group = cachedRows
             ? knownGroup
@@ -933,6 +940,7 @@ export function updateTableWidths(
       grownLast.box.y + grownLast.box.height > growth.band + 0.001
     )
       return null;
+    drawn.keeps(rows, candidate.rows, chosen);
     lineDelta += rowLineCount(grownLast) - rowLineCount(old);
     return candidate;
   };
@@ -961,8 +969,9 @@ export function updateTableWidths(
   return {
     // sameRowHeights rejects changed block heights, line counts, and vertical positions,
     // except in a grown last row, which keeps its paragraphs on its page. Each replacement
-    // keeps the original rows on their original page fragments.
-    paragraphPagesUnchanged: true,
+    // keeps the original rows on their original page fragments. `drawn` compares the
+    // paragraphs that the lines of those rows draw.
+    paragraphPagesUnchanged: drawn.unchanged,
     lineDelta,
     pages: pages.map((page) => {
       if (!page.fragments.some((fragment) => replacements.has(fragment))) return page;

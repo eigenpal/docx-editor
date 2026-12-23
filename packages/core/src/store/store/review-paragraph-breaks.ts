@@ -4,6 +4,7 @@ import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { NESTED_PARAGRAPH, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import {
   registerRevisionSiteNodeIds,
+  reviewItemPositionRank,
   revisionSiteNodeIdsOf,
   type ReviewRevisionItem,
   type ReviewRange,
@@ -61,7 +62,8 @@ export function mergeParagraphBreakEdits(
   order: ReadonlyMap<string, number>,
   previewByNode: ReadonlyMap<string, { readonly range: ReviewRange; readonly text: string }>,
   /** The container an item sits in; a join across a mark stays inside one. */
-  containerOf: (item: ReviewRevisionItem) => string = () => '',
+  containerOf: (item: ReviewRevisionItem) => string,
+  fieldBetween: (nodeId: string, edge: 'start' | 'end', mark: boolean) => boolean,
   /** Move destinations with no source, which join as insertions, mark and text alike. */
   sourceless: ReadonlySet<string> = new Set()
 ): readonly ReviewRevisionItem[] {
@@ -108,8 +110,16 @@ export function mergeParagraphBreakEdits(
   // Dates do not separate the edits: text, the mark, and the next paragraph's leading edit by
   // one author are one decision even when the file stamps them months apart, as inline
   // adjacency already treats them.
-  const join = (index: number, others: readonly number[]): void => {
-    for (const other of others) parent[find(other)] = find(index);
+  const join = (index: number, others: readonly number[], edge: 'start' | 'end'): void => {
+    for (const other of others) {
+      if (other === index) continue;
+      // An unchanged w:fldChar (CT_FldChar, ECMA-376 Part 1 §17.16.18) takes no text
+      // offset. It still separates a field result from a tracked paragraph mark.
+      const item = items[other]!;
+      const site = revisionSiteNodeIdsOf(item)[0];
+      if (site && fieldBetween(site, edge, item.revisionKind === 'paragraphMark')) continue;
+      parent[find(other)] = find(index);
+    }
   };
   items.forEach((item, index) => {
     if (
@@ -119,9 +129,9 @@ export function mergeParagraphBreakEdits(
     )
       return;
     for (const range of item.ranges) {
-      join(index, ends.get(key(item, range.start.paragraphId, range.start.offset)) ?? []);
+      join(index, ends.get(key(item, range.start.paragraphId, range.start.offset)) ?? [], 'end');
       const next = following.get(range.end.paragraphId);
-      if (next) join(index, starts.get(key(item, next, 0)) ?? []);
+      if (next) join(index, starts.get(key(item, next, 0)) ?? [], 'start');
     }
   });
   const groups = new Map<number, ReviewRevisionItem[]>();
@@ -151,24 +161,54 @@ export function mergeParagraphBreakEdits(
           order.get(a.range.start.paragraphId)! - order.get(b.range.start.paragraphId)! ||
           a.range.start.offset - b.range.start.offset
       );
-    const first = group[0]!;
     const content = group.find((item) => item.revisionKind !== 'paragraphMark');
-    const addresses = [
-      ...new Map(
-        group.flatMap((item) => item.addresses).map((address) => [JSON.stringify(address), address])
-      ).values(),
-    ];
-    return registerRevisionSiteNodeIds(
-      {
-        ...first,
-        id: group.map((item) => item.id).join('+'),
-        revisionKind: content?.revisionKind ?? 'paragraphMark',
-        ...(content ? { markDirection: undefined } : {}),
-        addresses,
-        ranges,
-        text: content ? preview.map((segment) => segment.text).join('') : '',
-      },
-      group.flatMap((item) => revisionSiteNodeIdsOf(item))
-    );
+    const text = content ? preview.map((segment) => segment.text).join('') : '';
+    const decision = breakDecision(group, ranges, text, content);
+    if (part.root.kind === 'paragraph' && content && group[0]!.revisionKind === 'paragraphMark')
+      localBreakParts.set(decision, group);
+    return decision;
   });
+}
+
+// A paragraph walk encounters its mark in w:pPr before the text. A story with a tracked
+// row orders decisions by position first (groupTableRevisions). Retain only the pieces of
+// local mark-first groups so a table patch can use that same order, without another walk.
+const localBreakParts = new WeakMap<ReviewRevisionItem, readonly ReviewRevisionItem[]>();
+
+export function breakInTableOrder(
+  item: ReviewRevisionItem,
+  order: ReadonlyMap<string, number>
+): ReviewRevisionItem {
+  const parts = localBreakParts.get(item);
+  if (!parts) return item;
+  const ordered = [...parts].sort(
+    (a, b) => reviewItemPositionRank(a, order) - reviewItemPositionRank(b, order)
+  );
+  return breakDecision(ordered, item.ranges, item.text, item);
+}
+
+function breakDecision(
+  group: readonly ReviewRevisionItem[],
+  ranges: readonly ReviewRange[],
+  text: string,
+  content: ReviewRevisionItem | undefined
+): ReviewRevisionItem {
+  const first = group[0]!;
+  const addresses = [
+    ...new Map(
+      group.flatMap((item) => item.addresses).map((address) => [JSON.stringify(address), address])
+    ).values(),
+  ];
+  return registerRevisionSiteNodeIds(
+    {
+      ...first,
+      id: group.map((item) => item.id).join('+'),
+      revisionKind: content?.revisionKind ?? 'paragraphMark',
+      ...(content ? { markDirection: undefined } : {}),
+      addresses,
+      ranges,
+      text,
+    },
+    group.flatMap((item) => revisionSiteNodeIdsOf(item))
+  );
 }

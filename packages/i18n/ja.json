@@ -1445,6 +1445,8 @@
     "movedTo": "移動先",
     "tableCells": "表のセルの強調表示",
     "formatting": "書式設定",
+    "markRenumberedListItems": "番号が変わったリスト項目に印を付ける",
+    "markRenumberedListItemsNote": "オフにすると、番号だけが変わったリスト項目には、新しい番号が印なしで表示されます。",
     "trackMoves": "移動を記録する",
     "trackFormatting": "書式の変更を記録する",
     "trackMovesNote": "オフにすると、移動は挿入と削除として表示されます。このエディターでは移動の変更履歴を作成できません。",

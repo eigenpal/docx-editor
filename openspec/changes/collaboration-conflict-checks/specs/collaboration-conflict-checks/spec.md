@@ -42,6 +42,15 @@ Each covered rule SHALL specify independent expected content, placement, order, 
 - **WHEN** a participant sees X, deletes it explicitly, and joins the empty paragraph
 - **THEN** the check fails if a merge restores X
 
+#### Scenario: CC-27 Redo repeats the deletion that emptied a cell
+
+- **WHEN** Alice empties a cell and merges it with its neighbor in one undo group
+- **AND** Bob deletes a tab or line break and undoes that deletion offline or after Alice undoes the group
+- **THEN** after both undos and delivery, Alice can redo the group twice with an undo after each redo
+- **AND** each redo removes the original content and each undo restores it at its original position
+- **AND** the check also covers a deleted paragraph or nested table with a bookmark
+- **AND** each editor, a fresh session, and the reopened exports meet the expected result at each cycle
+
 #### Scenario: CC-07 The destination changes between joins
 
 - **WHEN** two offline insertions occupy successive empty paragraphs
@@ -84,6 +93,16 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** Alice undoes and redoes ! before Bob undoes the join
 - **THEN** A stays on the left and X!Y returns with Z as `[A][X!YZ]` or `[A][ZX!Y]`
 - **AND** subsequent typing on each side stays in the selected paragraph on every reader
+
+#### Scenario: CC-28 Redo protects received text in a restored text box or note
+
+- **WHEN** Alice deletes a text box or note reference, directly or with its container, and undoes the deletion
+- **AND** Bob types in the restored content or changes equation text and Alice receives his edit
+- **THEN** Alice cannot redo the deletion, even when Bob replaced a letter with an identical letter
+- **AND** the shared document and history step remain unchanged
+- **AND** after Bob undoes his edit, Alice can redo the original deletion, including deliberate deletions in the same group
+- **AND** moving the box alone permits Redo, whether Alice receives the move before or after Undo
+- **AND** the check compares both editors, a fresh session, and reopened DOCX files
 
 #### Scenario: CC-13 A placement field changes alone
 
@@ -170,6 +189,8 @@ The check SHALL associate changed shared behavior with the existing collaboratio
 
 - **WHEN** released and candidate readers agree on corrected writes, ordinary mixed edits, and saved rooms
 - **THEN** the report supplies that evidence for compatibility review without requesting a format change
+- **AND** the two-writer check after undo verifies each seed, room creator, version assignment, and delivery order
+- **AND** a missing or repeated check prevents a passing report
 
 #### Scenario: CC-24 Equal shared state produces different content
 

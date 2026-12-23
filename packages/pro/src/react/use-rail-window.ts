@@ -68,8 +68,8 @@ export function useRailWindow(
 }
 
 /**
- * Whether the editor beside the rail still lays out the pages of a progressive open, after
- * its mount. False while the rail is not mounted. The twin of the Vue `useOpeningLayout`.
+ * `useOpeningLayout` tracks background page layout while the editor opens a document.
+ * It returns `false` when the review rail is not mounted.
  */
 export function useOpeningLayout(
   editor: unknown,

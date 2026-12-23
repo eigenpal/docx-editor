@@ -54,6 +54,18 @@ test('a command change selects the writer and readers, history, tests, and curre
   expect(rule.coverage.find((r) => r.id === 'PB-26')?.cases).toHaveLength(72);
 });
 
+test('the mixed writer check and its runner select the same compatibility tests', () => {
+  const files = ['mixed-coverage', 'peer', 'scenarios', 'test'].map(
+    (name) => 'scripts/collaboration/' + name + '.mjs'
+  );
+  const { status, result } = run(...files);
+  expect(status).toBe(0);
+  expect(result.reasons).toEqual(files.map((path) => ({ path, role: 'compatibility' })));
+  expect(result.rule?.commands).toContain(
+    'bun test ./scripts/collaboration/mixed-coverage.test.ts'
+  );
+});
+
 test('both names of a rename select all cases and report an unowned destination', () => {
   const { status, result } = run(coreEdit, renamed, renamed);
   expect(status).toBe(1);
@@ -69,6 +81,22 @@ test('an unclassified join implementation fails the check', () => {
   expect(result.gaps).toEqual([unknown]);
   expect(result.rule?.key).toBe('paragraph-join');
 });
+
+for (const [name, testFile, decision] of [
+  ['following text placement', 'paragraph-text-placement', 'limit-joined-anchor-index'],
+  ['delayed undo', 'document-delayed-undo', 'refresh-text-after-delayed-undo'],
+] as const) {
+  test(`${name} selects its regression and compatibility checks`, () => {
+    const path = `packages/pro/src/collaboration/__tests__/${testFile}.test.ts`;
+    const record = `.collaboration/changes/${decision}.json`;
+    const { status, result } = run(path, record);
+    expect(status).toBe(0);
+    expect(result.reasons).toEqual([
+      { path: record, role: 'compatibility decision' },
+      { path, role: 'regression' },
+    ]);
+  });
+}
 
 test('join entry points, adoption, split placement, and undo select their owners', () => {
   const dir = 'packages/pro/src/collaboration/document/';
@@ -103,6 +131,54 @@ test('join entry points, adoption, split placement, and undo select their owners
     'placement',
   ]);
   expect(run(dir + 'split-unowned.ts').status).toBe(1);
+});
+
+test('redo checks the text inside restored text boxes and notes', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const history = pro + 'document/history-removed-content.ts';
+  const testFile = pro + '__tests__/document-restored-content-redo.test.ts';
+  const deletions = pro + 'document/paragraph-text-deletions.ts';
+  const find = pro + '__tests__/document-search-secondary-peers.test.ts';
+  const { status, result } = run(history, deletions, testFile, find);
+  expect(status).toBe(0);
+  expect(result.reasons).toContainEqual({ path: history, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: deletions, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: testFile, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: find, role: 'regression' });
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-28')?.test).toBe(testFile);
+  expect(run(history).result.rule?.commands).toContain('bun test ./' + find);
+  expect(result.rule?.commands).toContain('bun test ./' + testFile);
+});
+
+test('paragraph undo maps its history and placement files to regression checks', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const history = pro + 'document/history-undone.ts';
+  const filter = pro + 'document/undo-delete-filter.ts';
+  const chain = pro + 'document/paragraph-text-follow-chain.ts';
+  const tests = [
+    'document-undo-cross-paragraph-delete',
+    'document-undo-inserted-paragraph',
+    'document-undo-join-peer-typing',
+    'document-blank-cell-history',
+    'document-undo-split-editors',
+    'document-undo-split-incremental',
+    'document-undone-letter-follows-its-neighbor',
+    'paragraph-text-follow-chain',
+  ].map((name) => pro + '__tests__/' + name + '.test.ts');
+  const { status, result } = run(history, filter, chain, ...tests);
+  expect(status).toBe(0);
+  expect(result.gaps).toEqual([]);
+  expect(result.unmapped).toEqual([]);
+  expect(result.reasons).toContainEqual({ path: history, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: filter, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: chain, role: 'placement' });
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-27')?.test).toBe(
+    pro + '__tests__/document-blank-cell-history.test.ts'
+  );
+  for (const path of tests) {
+    expect(result.reasons).toContainEqual({ path, role: 'regression' });
+    expect(result.rule?.commands).toContain('bun test ./' + path);
+  }
 });
 
 test('unmapped engine edits list every pilot case without claiming coverage or failing', () => {
@@ -158,6 +234,18 @@ test('fixtures, the catalog, linked tests, and the manifest trigger the rule', (
     'operation coverage',
     'regression',
   ]);
+});
+
+test('editor and workspace dependency changes trigger every schedule', () => {
+  const paths = [
+    'bun.lock',
+    'package.json',
+    'packages/pro/package.json',
+    'packages/core/package.json',
+  ];
+  const report = impact(paths, () => false);
+  expect(report.selection).toBe('all pilot cases');
+  expect(report.reasons.map((r) => r.role)).toEqual(paths.map(() => 'dependencies'));
 });
 
 test('a change to the boundary plan selects the join replays and identifies the contract', () => {
@@ -216,6 +304,25 @@ test('the working copy includes untracked pilot fixtures in path selection', () 
   }
 });
 
+test('a paragraph writer change checks both the first delivery and undo after another edit', () => {
+  const path = 'packages/pro/src/collaboration/document/paragraph-text-writer.ts';
+  const { status, result } = run(path);
+  expect(status).toBe(0);
+  expect(result.reasons).toEqual([{ path, role: 'writer' }]);
+  expect(result.rule!.commands).toContain(
+    'bun test ./scripts/collaboration/experiments/paragraph-breaks/inside-undo.test.ts'
+  );
+  expect(result.rule!.commands).toContain(
+    'bun test ./scripts/collaboration/experiments/paragraph-breaks/equal-text.test.ts'
+  );
+  expect(result.rule!.coverage.find((row) => row.id === 'PB-04')).toMatchObject({
+    status: 'partial',
+    test: 'scripts/collaboration/experiments/paragraph-breaks/equal-text.test.ts',
+    task: '4.3',
+  });
+  expect(result.rule!.baseline).toEndWith('compare.ts --baseline');
+});
+
 test('the staged decision selects all owners and catches removal of an individual dependency', () => {
   const decision = '.collaboration/changes/empty-paragraph-join-follows.json';
   const owner = 'packages/pro/src/collaboration/document/empty-join-placement.ts';
@@ -235,14 +342,29 @@ test('every fixed editor case names its placement requirement in the change repo
   const owners = result.rule!.coverage.filter((row) => row.id.startsWith('PB-'));
   const pairs = [...scenarios, ...partial, ...populated];
   const history = [...histories()];
-  expect(pairs.length * orders.length + history.length).toBe(322);
+  expect(pairs.length * orders.length + history.length).toBe(346);
   for (const fixture of [...pairs, ...history]) {
     const owner = owners.find((row) => row.id === fixture.requirement);
     expect(owner?.cases).toContain(fixture.name);
   }
-  expect(owners.find((row) => row.id === 'PB-28')?.cases).toHaveLength(26);
+  const adjacent = owners.find((row) => row.id === 'PB-28');
+  expect(adjacent?.cases).toHaveLength(38);
+  expect(adjacent?.test).toBe(
+    'scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts'
+  );
+  expect(result.rule!.commands).toContain(
+    'bun test ./scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts'
+  );
+  expect(owners.find((row) => row.id === 'PB-19')).toMatchObject({
+    status: 'partial',
+    test: 'packages/pro/src/collaboration/__tests__/document-delayed-undo.test.ts',
+    task: '4.2',
+  });
   const deletion = owners.find((row) => row.id === 'PB-29');
   expect(deletion?.cases).toContain('observed deletion');
+  expect(deletion?.test).toBe(
+    'scripts/collaboration/experiments/paragraph-breaks/type-after-undo.test.ts'
+  );
   expect(deletion).toMatchObject({ status: 'partial', task: '4.11' });
 });
 

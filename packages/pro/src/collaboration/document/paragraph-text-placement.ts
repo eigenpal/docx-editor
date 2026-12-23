@@ -47,21 +47,16 @@ interface MutableSlot {
   readonly after: FollowingText[];
 }
 
+interface PiecePosition {
+  readonly piece: FollowingText;
+  readonly index: number;
+}
+
 /** Where each piece of `shown.incoming` shows. */
 export function placeFollowingText(shown: ShownText): FollowingPlacement {
-  const firstShown = firstShownAnchors(shown);
-  const firstInPiece = new Map<string, { readonly piece: FollowingText; readonly index: number }>();
+  const { firstShown, firstInPiece } = findAnchors(shown);
+  const parentOf = new Map<FollowingText, PiecePosition>();
   for (const piece of shown.incoming) {
-    piece.identities.forEach((identity, index) => {
-      if (identity && !firstInPiece.has(identity)) firstInPiece.set(identity, { piece, index });
-    });
-  }
-  const parentOf = new Map<
-    FollowingText,
-    { readonly piece: FollowingText; readonly index: number }
-  >();
-  for (const piece of shown.incoming) {
-    if (firstShown.has(piece.after)) continue;
     const host = firstInPiece.get(piece.after);
     if (host && host.piece !== piece) parentOf.set(piece, afterInserts(piece, host, shown));
   }
@@ -117,25 +112,38 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
   return { atPosition, inside, atEnd, atStart };
 }
 
-/**
- * The first shown position of each piece's anchor identity. Only anchors are looked up, so
- * only anchors are recorded. Most paragraphs receive no following text, and then nothing is
- * read: a formatting change over a whole document reads every paragraph this way.
- */
-function firstShownAnchors(shown: ShownText): Map<string, number> {
+/** The first visible match wins. Incoming text can host only another piece. */
+function findAnchors(shown: ShownText) {
   const firstShown = new Map<string, number>();
-  if (shown.incoming.length === 0) return firstShown;
-  const anchors = new Set<string>();
-  for (const piece of shown.incoming) anchors.add(piece.after);
+  const firstInPiece = new Map<string, PiecePosition>();
+  const result = { firstShown, firstInPiece };
+  // A formatting change reads every paragraph. Most have nothing to place.
+  if (shown.incoming.length === 0) return result;
+  const missing = new Set<string>();
+  for (const piece of shown.incoming) missing.add(piece.after);
+
   const { ids } = shown.identities;
   for (let position = 0; position < ids.length; position += 1) {
     const identity = ids[position];
-    if (!identity || !anchors.has(identity) || shown.hidden.has(position)) continue;
-    if (firstShown.has(identity)) continue;
+    if (!identity || !missing.has(identity) || shown.hidden.has(position)) continue;
     firstShown.set(identity, position);
-    if (firstShown.size === anchors.size) break;
+    missing.delete(identity);
+    if (!missing.size) return result;
   }
-  return firstShown;
+
+  // Index only anchors that the paragraph did not resolve. A joined
+  // paragraph can have thousands of incoming characters and one anchor.
+  if (shown.incoming.length === 1) return result;
+  for (const piece of shown.incoming) {
+    const { identities } = piece;
+    for (let index = 0; index < identities.length; index += 1) {
+      const identity = identities[index];
+      if (!identity || !missing.delete(identity)) continue;
+      firstInPiece.set(identity, { piece, index });
+      if (!missing.size) return result;
+    }
+  }
+  return result;
 }
 
 /**
@@ -144,11 +152,7 @@ function firstShownAnchors(shown: ShownText): Map<string, number> {
  * character before the text that followed it. Read where the host stands in this paragraph's
  * own text, which records each character's insert origin.
  */
-function afterInserts(
-  piece: FollowingText,
-  host: { readonly piece: FollowingText; readonly index: number },
-  shown: ShownText
-): { readonly piece: FollowingText; readonly index: number } {
+function afterInserts(piece: FollowingText, host: PiecePosition, shown: ShownText): PiecePosition {
   if (piece.before) return host;
   const { positions, items } = host.piece;
   const { items: here, origins } = shown.identities;

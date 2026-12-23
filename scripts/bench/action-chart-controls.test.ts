@@ -249,4 +249,9 @@ test('chart control read limits keep independent hosts and snapshot owners separ
   });
   expect(requested).toEqual(['chartData', 'chartFormat']);
   expect(toolbarCommandState(editor, 'chart.title').enabled).toBe(true);
+  checked('chartHosts', [
+    'command:insertChart',
+    'toolbar:chart.data:control',
+    'toolbar:chart.title:control',
+  ]);
 });

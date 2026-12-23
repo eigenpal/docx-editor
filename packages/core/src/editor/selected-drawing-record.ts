@@ -4,6 +4,7 @@
 
 import { lineAtPosition } from '../layout/index.ts';
 import { paragraphHasNoDrawing } from '../layout/drawing-paragraph-change.ts';
+import { anchoredDrawingsOfParagraph } from '../layout/paragraph-anchored-drawings.ts';
 import { lineAtIndexedPosition, paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
 import { hasPendingFormat } from './format-capture.ts';
@@ -74,20 +75,8 @@ function anchoredDrawingAtSelection(
   offset: number,
   wanted: string | null
 ): AnchoredDrawingRecord | null {
-  const layout = surface.layout();
-  for (const page of layout.pages) {
-    for (const drawing of page.anchoredDrawings ?? []) {
-      if (drawing.anchorParagraphId !== paragraphId) continue;
-      if (drawingAnswersTo(drawing, offset, wanted)) return drawing;
-    }
-    for (const story of [page.header, page.footer]) {
-      if (!story) continue;
-      for (const drawing of story.anchoredDrawings ?? []) {
-        if (drawing.anchorParagraphId !== paragraphId) continue;
-        if (drawingAnswersTo(drawing, offset, wanted)) return drawing;
-      }
-    }
-  }
+  for (const drawing of anchoredDrawingsOfParagraph(surface.layout(), paragraphId))
+    if (drawingAnswersTo(drawing, offset, wanted)) return drawing;
   return null;
 }
 

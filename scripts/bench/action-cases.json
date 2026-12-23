@@ -27,6 +27,15 @@
       ],
       "checks": ["pages-2", "pages-128"]
     },
+    "highlights": {
+      "runner": "reads",
+      "fixture": "Two and 128 pages with four paragraphs per page and one highlighted paragraph",
+      "expected": "Move the caret before a highlight shows, while it is active, and after it clears. Keep one band on the changed paragraph.",
+      "limits": "Search the pages once per move while a highlight is active and never otherwise. Read only the mounted pages.",
+      "routes": ["command:setSelection"],
+      "checks": ["highlights-2", "highlights-128"],
+      "callers": ["packages/core/src/editor/paragraph-highlights.ts:subscribe:selectionChange"]
+    },
     "bookmarks": {
       "runner": "reads",
       "fixture": "One bookmark in 8 and 1024 paragraphs",
@@ -34,6 +43,47 @@
       "limits": "action-work.test.ts checks list requests, ID copies, story reads, and index visits.",
       "routes": ["query:bookmarks", "command:goToBookmark", "read:snapshot"],
       "checks": ["bookmarks-8", "bookmarks-1024"]
+    },
+    "bookmarkCell": {
+      "runner": "reads",
+      "fixture": "One bookmark in the last paragraph of a table cell, after 8 or 64 tracked fields that each span two paragraphs. The table follows 200 body paragraphs, and the document is still opening.",
+      "expected": "Navigation puts the caret at the start of the bookmark in the cell. In a second copy that is fully open, editor.exec selects the bookmark text.",
+      "limits": "Count only direct navigation while the document is opening. It builds the block list of the cell once on the first jump and never on the next. The command has no limit in this case.",
+      "routes": ["command:goToBookmark"],
+      "checks": ["bookmark-cell-8", "bookmark-cell-64"]
+    },
+    "nativeCaret": {
+      "runner": "reads",
+      "fixture": "Paste 51 or 2,000 words before the text of one paragraph. The larger paste fills more than two pages.",
+      "expected": "The browser caret and the model caret agree after the paste, the next key, two Undo steps, and two Redo steps. A reopened copy has the same text.",
+      "limits": "The paste and the next key each look up every text span on the caret line once and no span on another line.",
+      "routes": ["handler:surface-input.ts:createClipboardHandlers"],
+      "checks": ["caret-51", "caret-2000"]
+    },
+    "pictureReplacement": {
+      "runner": "reads",
+      "fixture": "40 or 1,024 lines, then a caption with a sequence field and a closing line. Test the lines plain, formatted, bookmarked, and both formatted and bookmarked.",
+      "expected": "Allow a picture to replace each forward and backward selection, except one that ends directly before the caption field.",
+      "limits": "Read no paragraph order entry. Read two body children for each request, plus each newly selected one once. The first request with bookmarks lists them once and reads the body once more. Preview at most three edits. A last selection of five lines has no limit. It takes the full preview to prove that the check counts extra edits.",
+      "routes": ["read:canExecuteImageCommand"],
+      "checks": [
+        "picture-40",
+        "picture-formatted-40",
+        "picture-bookmarked-40",
+        "picture-formatted-bookmarked-40",
+        "picture-1024",
+        "picture-formatted-1024",
+        "picture-bookmarked-1024",
+        "picture-formatted-bookmarked-1024"
+      ]
+    },
+    "selectionFields": {
+      "runner": "reads",
+      "fixture": "A sequence field in the last of 8 or 1,024 paragraphs",
+      "expected": "Report a field only when the selection reaches it. A snapshot gives the same answer.",
+      "limits": "Count only the direct query, surface.fieldUpdateState(). It reads each newly selected paragraph position at most once and none on a repeat. A selection that ends in the last paragraph reads at most one. The snapshot check compares answers and sets no limit for its reads.",
+      "routes": ["read:snapshot"],
+      "checks": ["selection-fields-8", "selection-fields-1024"]
     },
     "dialog": {
       "runner": "reads",
@@ -105,6 +155,24 @@
       "expected": "Preserve the exact text order.",
       "limits": "Process every event and materialize at most eight pages.",
       "routes": ["handler:surface-input.ts:createBeforeInputHandler"]
+    },
+    "typedKeys": {
+      "runner": "typing",
+      "fixture": "Three generated paragraphs of plain body text with a caret inside a word and no queued formatting",
+      "expected": "Each edit gives the exact text, breaks, and caret. Undo restores the original, and Redo restores the edit. A reopened save keeps the text and breaks. An empty history, a canceled key, and viewing change nothing.",
+      "limits": "Allow one trusted keydown and no beforeinput event per key, and one history entry per edit. The result does not show that the pendingBreak hook ran.",
+      "routes": [
+        "key:edit:Enter:pendingBreak[\"splitParagraph\",true]",
+        "key:edit:Shift+Enter:pendingBreak[\"insertLineBreak\",true]",
+        "key:edit:Ctrl+Enter:pendingBreak[\"insertPageBreak\",true]",
+        "key:edit:Backspace:deleteBackward",
+        "key:edit:Delete:deleteForward",
+        "key:edit:Ctrl+Backspace:deleteWordBackward",
+        "key:edit:Ctrl+Delete:deleteWordForward",
+        "key:edit:Ctrl+z:undo",
+        "key:edit:Ctrl+y:redo"
+      ],
+      "checks": ["typing-keys"]
     },
     "toc": {
       "runner": "reads",
@@ -198,6 +266,14 @@
       "routes": ["handler:surface-pointer.ts:onPointerUp"],
       "checks": ["pointer-up-2", "pointer-up-8", "pointer-up-view"]
     },
+    "contextMenu": {
+      "runner": "reads",
+      "fixture": "Eight pages in editing mode. The last page has an inline text box with a field in its text.",
+      "expected": "A right-click on the field opens the text box and puts the caret in the field, so the field can update. When another listener prevents the event first, the selection stays in the body and the handler gets no credit.",
+      "limits": "Read the target page at most 21 times, each other page at most 10 times, and the seven other pages at most 63 times in total. Read no paragraph order. Count the layout from before the right-click and the layout of the open text box from its creation. The limits include four searches of every page for the text box. A prevented event reads no page.",
+      "routes": ["handler:surface-pointer.ts:onContextMenu"],
+      "checks": ["context-menu-field"]
+    },
     "selectionChange": {
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
@@ -244,7 +320,7 @@
       "expected": "The new document replaces the old one in the model and on the painted pages, with an empty history and one load change event. The large document opens after a painted frame. A string source is refused with an unsupported error and keeps the document. A zero-byte source opens a blank document.",
       "limits": "Read the package exactly once and walk no XML for output. The large document reads nothing before its frame and once in total. A refused source reads nothing. A blank load reads once and walks at most 64 nodes for fingerprints.",
       "routes": ["handler:docx-editor.ts:load"],
-      "checks": ["lifecycle-load-8", "lifecycle-load-256"]
+      "checks": ["lifecycle-load-8", "lifecycle-load-256", "lifecycle-load-deferred"]
     },
     "loadBytes": {
       "runner": "reads",
@@ -260,7 +336,12 @@
       "expected": "The returned package has one main document part related from the package root. Its body has every paragraph and the edited text in order. A repeated save returns identical bytes. A save after the second insertion has both insertions, and a save after its Undo returns the first saved bytes. A save during a deferred open mounts and saves the new document. A save without a document is refused with notFound.",
       "limits": "A save reads no package. It visits at most one serializer node per element and text node in the saved XML parts, plus one per paragraph. A save after one edit or its Undo visits at most two nodes per paragraph, plus eight. A repeated save without an edit visits no nodes. A save during a deferred open reads the package once in total.",
       "routes": ["handler:docx-editor.ts:save"],
-      "checks": ["lifecycle-save-8", "lifecycle-save-256"]
+      "checks": [
+        "lifecycle-save-8",
+        "lifecycle-save-256",
+        "lifecycle-save-deferred",
+        "lifecycle-save-empty"
+      ]
     },
     "clipboard": {
       "runner": "reads",
@@ -392,6 +473,13 @@
         "packages/core/src/editor/object-chrome-slots.ts:query:chartData",
         "packages/core/src/editor/object-chrome-slots.ts:query:chartFormat"
       ]
+    },
+    "chartHosts": {
+      "runner": "reads",
+      "fixture": "An inserted column chart, and a host object that forwards the snapshot but answers its own chart queries",
+      "expected": "The host has no chart, so its data and title controls are disabled. The title control of the original editor stays enabled.",
+      "limits": "Each control and each appearance read asks the host once for the data and once for the format.",
+      "routes": ["command:insertChart", "toolbar:chart.data:control", "toolbar:chart.title:control"]
     },
     "drawingSelectors": {
       "runner": "reads",

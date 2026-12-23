@@ -143,6 +143,57 @@ describe('following text placement', () => {
     expect(placement.atPosition.size).toBe(2);
   });
 
+  // Count character reads separately from constructing and checking the pieces.
+  function measuredPiece(after: string, client: number) {
+    const moved = piece(
+      after,
+      Array.from({ length: 4096 }, (_, index) => `${client}:${index}`)
+    );
+    let reads = 0;
+    const identities = new Proxy(moved.identities, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    return { moved: { ...moved, identities }, reads: () => reads };
+  }
+
+  test('anchors in the paragraph need no reads of incoming characters', () => {
+    const a = measuredPiece('1:1', 2);
+    const b = measuredPiece('1:2', 3);
+    const placement = placeFollowingText(shown(['1:1', '1:2'], [], [a.moved, b.moved]));
+    expect(placement.atPosition.get(0)?.after[0]).toBe(a.moved);
+    expect(placement.atPosition.get(1)?.after[0]).toBe(b.moved);
+    expect(a.reads() + b.reads()).toBe(0);
+  });
+
+  test('a lone piece cannot be its own host', () => {
+    const a = measuredPiece('2:4', 2);
+    const placement = placeFollowingText(shown([], [], [a.moved]));
+    expect(placement.atEnd[0]).toBe(a.moved);
+    expect(a.reads()).toBe(0);
+  });
+
+  test('a self-anchored piece can still hold a piece that precedes it', () => {
+    const typed = piece('2:1', ['3:0']);
+    const host = piece('2:0', ['2:0', '2:1']);
+    const placement = placeFollowingText(shown([], [], [typed, host]));
+    expect(placement.atEnd).toEqual([host]);
+    expect(placement.inside.get(host)?.get(1)?.after).toEqual([typed]);
+  });
+
+  test('the first visible host resolves the last missing anchor and ends the search', () => {
+    const a = measuredPiece('1:1', 2);
+    const copy = measuredPiece('1:1', 2);
+    const typed = piece('2:1', ['3:0']);
+    const placement = placeFollowingText(shown(['1:1', '2:1'], [1], [a.moved, copy.moved, typed]));
+    expect(placement.inside.get(a.moved)?.get(1)?.after[0]).toBe(typed);
+    expect(placement.inside.has(copy.moved)).toBe(false);
+    expect(a.reads()).toBe(2);
+    expect(copy.reads()).toBe(0);
+  });
+
   // Every paragraph a whole-document format change touches is placed once to project the
   // edit and once to materialize it. Almost none receives following text, and reading each
   // character of each such paragraph cost the size of the document per pass.

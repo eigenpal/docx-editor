@@ -46,7 +46,7 @@ editor.setRevisionMarkup(DEFAULT_REVISION_MARKUP); // Resets everything.
 | `formatting` | `none` | `byAuthor` |
 | `changedLines` | `outsideBorder` | `auto` |
 | `cells.inserted`, `cells.deleted`, `cells.merged`, `cells.split` |  | `lightBlue`, `pink`, `lightYellow`, `lightOrange` |
-| `trackMoves`, `trackFormatting` | `true` |  |
+| `trackMoves`, `trackFormatting`, `markRenumberedListItems` | `true` |  |
 
 | Field | Accepted values |
 | --- | --- |
@@ -66,6 +66,16 @@ editor.setRevisionMarkup({
 ```
 
 `background: 'none'` keeps document highlighting and author backgrounds from `revisionStyles`. Explicit backgrounds take precedence over both. Cell `none` keeps authored cell shading.
+
+## Show renumbered list items without marks
+
+A tracked insertion or deletion can renumber every later item in a list. By default, **All Markup** shows two numbers on each of those items: the Original number with the `deletions` mark, then the Proposed number with the `insertions` mark. To show only the Proposed number, without marks, set `markRenumberedListItems` to `false`:
+
+```ts
+editor.setRevisionMarkup({ markRenumberedListItems: false });
+```
+
+Items with a tracked change to their own paragraph mark or numbering ignore this setting. The setting doesn't change the numbers that remain after you accept or reject changes.
 
 ## Persist user preferences
 

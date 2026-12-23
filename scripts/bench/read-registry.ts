@@ -45,6 +45,23 @@ export const reads = {
     work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
     test: 'store/__tests__/bookmark-pair-removal.test.ts',
   },
+  'store.noteDefinitions': {
+    question: 'Which footnote or endnote does a reference in a copied or pasted fragment name?',
+    owner: 'store/store/clipboard-fragment-closure.ts#noteDefinitionLookup',
+    inputs: 'The notes parts of one immutable package, and the canonical note ID',
+    lifetime: 'One copy or paste. The first definition of a duplicate ID counts.',
+    work: 'At most one read of each definition ID. A lookup stops at its match. An ID with no definition reads the rest of the part.',
+    test: 'editor/__tests__/clipboard-copy-notes.test.ts',
+  },
+  'editor.copiedNoteDefinitions': {
+    question: 'Which footnotes or endnotes can the copied HTML show?',
+    owner: 'editor/clipboard-html-write-notes.ts#noteDefinitionsOf',
+    inputs: 'One notes part of the copied fragment',
+    lifetime:
+      'One HTML build. Unlike store.noteDefinitions, it takes only IDs from 1 to 2147483647 and skips separators.',
+    work: 'One scan of each notes part, including definitions with no reference',
+    test: 'editor/__tests__/clipboard-copy-notes.test.ts',
+  },
   'store.paragraphs': {
     question: 'Which paragraph nodes belong to this story root?',
     owner: 'store/package/story-blocks.ts#storyParagraphs',
@@ -61,6 +78,15 @@ export const reads = {
     lifetime: 'One immutable paragraph. An incomplete scan leaves all readers enabled.',
     work: 'Child reads during LISTNUM, text box, and symbol font discovery after the flag scan',
     test: 'editor/__tests__/content-flag-walk-skips.test.ts',
+  },
+  'store.relationship': {
+    question: 'Which external target or relationship record does this part declare for an ID?',
+    owner: 'store/package/relationship-reads.ts#externalTargetOf',
+    inputs: 'The external target list, the owner part, and the ID',
+    lifetime:
+      'From the second read of a list, by weak key. An edit replaces the list. External targets and relationship records each keep at most two generations of 50,000 entries, or of one longer list.',
+    work: 'Entries inspected for distinct, repeated, and missing IDs',
+    test: 'store/__tests__/relationship-reads.test.ts',
   },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
@@ -140,6 +166,15 @@ export const reads = {
     counters: ['ownership.fragments', 'ownership.lineReads'],
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
+  'layout.anchoredDrawings': {
+    question: 'Which floating drawings does this paragraph anchor?',
+    owner: 'layout/paragraph-anchored-drawings.ts#anchoredDrawingsOfParagraph',
+    inputs: 'Layout, paragraph ID, and whether placement found an anchor for each fragment',
+    lifetime:
+      'One index per layout, started when placement cannot rule out a drawing. It covers the pages up to the furthest answer.',
+    work: 'Pages that draw the paragraph, or its first page and the pages from the end of the index to the answer',
+    test: 'editor/__tests__/selected-floating-drawing.test.ts',
+  },
   'layout.range': {
     question: 'Which pages can contain part of this selection?',
     owner: 'layout/selection-rects.ts#pagesHoldingRange',
@@ -181,6 +216,16 @@ export const reads = {
     lifetime: 'One text piece during a table width measurement',
     work: 'Automatic spacing checks inside and between words',
     test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
+  },
+  'layout.autofitParagraphWidths': {
+    question: 'How narrow and how wide can this cell paragraph be when the table fits its columns?',
+    owner: 'layout/table-autofit-paragraph-cache.ts#cachedParagraphWidths',
+    inputs:
+      'Paragraph, styles, cell style, revision view, author filter, list, field, and drawing inputs',
+    lifetime:
+      'The last widths per measurer and paragraph. All markup and the view that hides revisions keep separate widths.',
+    work: 'Unchanged cells measured after an edit in one cell, in each revision view',
+    test: 'layout/__tests__/table-autofit-view-reuse.test.ts',
   },
   'layout.fieldInstructions': {
     question: 'Which paragraphs fall inside complex field instructions?',
@@ -405,6 +450,14 @@ export const reads = {
     work: 'Body blocks read to choose the next limit, including the caret lookup',
     test: 'editor/__tests__/opening-caret-page.test.ts',
   },
+  'editor.outsideCell': {
+    question: 'Can Tab or a table handle skip the cell lookup for this caret?',
+    owner: 'editor/caret-table-candidate.ts#paragraphMaybeInTableCell',
+    inputs: 'The part that holds the paragraph, its existing node index, and the paragraph ID',
+    lifetime: 'Each call reads at most 65 ancestors. It keeps no answer and builds no index.',
+    work: 'Page reads by the cell lookups on the first, repeated, and later Tab outside a table',
+    test: 'editor/__tests__/tab-cell-lookup-work.test.ts',
+  },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',
     owner: 'editor/range-toc-removal.ts#coveredTocRemoval',
@@ -422,6 +475,14 @@ export const reads = {
     lifetime: 'One selection write. Ambiguous positions use the complete search.',
     work: 'Text spans inspected after a paste and after the next key',
     test: 'editor/__tests__/painted-caret-reads.test.ts',
+  },
+  'editor.paragraphHighlights': {
+    question: 'Which mounted pages can show the highlighted paragraphs?',
+    owner: 'editor/paragraph-highlights.ts#createParagraphHighlights',
+    inputs: 'Current painted pages, published layout, and highlighted paragraph IDs',
+    lifetime: 'One repaint. No highlight means no search.',
+    work: 'Searches for page content and layout page reads for each selection move',
+    test: 'editor/__tests__/paragraph-highlight-pages.test.ts',
   },
   'editor.openingRange': {
     question: 'Which selected paragraphs can supply their text before their pages appear?',

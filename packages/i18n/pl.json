@@ -1462,6 +1462,8 @@
     "title": "Opcje śledzenia zmian",
     "trackFormatting": "Śledź formatowanie",
     "trackFormattingNote": "Gdy ta opcja jest wyłączona, nowe zmiany formatowania nie są śledzone. Zmiany tekstu są nadal śledzone.",
+    "markRenumberedListItems": "Oznaczaj przenumerowane elementy listy",
+    "markRenumberedListItemsNote": "Gdy ta opcja jest wyłączona, elementy listy, w których zmienia się tylko numer, pokazują nowy numer bez oznaczeń.",
     "trackMoves": "Śledź przeniesienia",
     "trackMovesNote": "Gdy ta opcja jest wyłączona, przeniesienia są wyświetlane jako wstawienia i usunięcia. Edytor nie może tworzyć przeniesień.",
     "values": {

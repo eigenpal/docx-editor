@@ -230,6 +230,11 @@ export class TextFollow {
     return affected;
   }
 
+  /** Undo can unlist w:p (CT_P, ECMA-376 §17.3.1.22) before its text destination arrives. */
+  undoTargetChanged(source: LogicalId): void {
+    if (this.sources.has(source) && this.isDeleted(source)) this.pending.add(source);
+  }
+
   /** Place the following text of every waiting source, and report the views that changed. */
   settle(): void {
     if (this.pending.size === 0) return;

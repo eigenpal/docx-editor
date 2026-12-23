@@ -353,3 +353,27 @@ test('React backgrounds stage, apply, reset, and follow external preferences', a
       .disabled
   ).toBe(true);
 });
+
+test('the React dialog turns the marks of renumbered list items off and Reset turns them on', async () => {
+  const { view, editor } = mount();
+  const open = () =>
+    act(async () => {
+      editor().exec({ type: 'openRevisionMarkupDialog' });
+    });
+  const press = (name: string) =>
+    act(async () => {
+      fireEvent.click(view.getByRole('button', { name, exact: true }));
+    });
+  const box = () =>
+    view.getByRole('checkbox', { name: 'Mark renumbered list items' }) as HTMLInputElement;
+  await open();
+  expect(box().checked).toBe(true);
+  fireEvent.click(box());
+  await press('OK');
+  expect(editor().snapshot().revisionMarkup.markRenumberedListItems).toBe(false);
+  await open();
+  expect(box().checked).toBe(false);
+  await press('Reset to defaults');
+  await press('OK');
+  expect(editor().snapshot().revisionMarkup.markRenumberedListItems).toBe(true);
+});

@@ -26,18 +26,17 @@ export function clipboardLimits(size: number) {
   // A cut also repaints and publishes the layout after the delete.
   const cut = { targetReads: 16, perOtherPage: 6, displayIds: 4 };
   // A plain paste repaints and publishes, and searches no paragraph order.
-  // The cost depends on the caret, so each route has its own limit. A paste at a
-  // caret that the user placed resolves that caret first. A paste at the caret
-  // that the previous edit left (a cut, a typed character, a replaced range)
-  // reads each page two fewer times.
-  const pasteAtPlacedCaret = { targetReads: 17, perOtherPage: 7 };
+  // A paste at a caret that the user placed first checks that caret for a
+  // selected drawing on its own page. The caret that the previous edit left
+  // (a cut, a typed character, a replaced range) needs no such check.
+  const pasteAtPlacedCaret = { targetReads: 16, perOtherPage: 5 };
   const pasteAfterEdit = { targetReads: 15, perOtherPage: 5 };
   return {
     // A whole-document copy also reads the field text and finds the covered blocks.
     largeCopy: { targetReads: 2, perOtherPage: 2, displayIds: 4 * size + 2 },
     copy,
-    // A collapsed copy reads each page three times and one paragraph ID.
-    collapsedCopy: { targetReads: 3, perOtherPage: 3, displayIds: 1 },
+    // A collapsed copy reads each other page once and one paragraph ID.
+    collapsedCopy: { targetReads: 2, perOtherPage: 1, displayIds: 1 },
     // A paste with no text and no HTML reads nothing.
     emptyPaste: {},
     cut,

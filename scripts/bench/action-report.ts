@@ -126,6 +126,32 @@ export function pageRow(label: string, size: number, visits: number, sources: re
   };
 }
 
+type PageRow = NonNullable<ReturnType<typeof pageRow>>;
+
+// Name every action above its target on one line per counter. A list of example
+// actions would hide the others when an example reaches its target.
+export function pageAdvisories(rows: readonly PageRow[], pageCount: number) {
+  const counters = new Map<string, PageRow[]>();
+  for (const row of rows) {
+    if (row.peak <= row.limit) continue;
+    const counter = row.read + '.' + row.counter;
+    const group = counters.get(counter);
+    if (group) group.push(row);
+    else counters.set(counter, [row]);
+  }
+  return [...counters].map(([counter, group]) => {
+    const callers = [...new Set(group.flatMap((row) => row.callers))];
+    return [
+      `[advisory] ${counter}`,
+      `${pageCount} pages`,
+      'actual/target: ' + group.map((row) => `${row.action} ${row.peak}/${row.limit}`).join(', '),
+      ...(callers.length ? ['from ' + callers.join(', ')] : []),
+      'owner ' + group[0]!.owner,
+      `bun run check:reads -t 'keyboard read limits with ${pageCount} pages'`,
+    ].join(' · ');
+  });
+}
+
 // A missing trace group and a measured zero look the same in a peak.
 // Check the independent observations before reducing per-input groups.
 export function checkAttribution(
@@ -174,7 +200,7 @@ export function checkAttribution(
 }
 
 // A skipped action must not silently disappear from the head report.
-type Row = ReturnType<typeof workRows>[number] | NonNullable<ReturnType<typeof pageRow>>;
+type Row = ReturnType<typeof workRows>[number] | PageRow;
 export function workReport(rows: Row[]) {
   const expected = [
     ...scanActions.flatMap((label) => workRows(label, scanSize, 1, [])),

@@ -574,7 +574,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Merge rectangular cell selections or split cells into rows and columns. Suggesting mode permits these operations only inside your own pending table insertion. Concurrent merging can discard text that another participant types into a previously empty cell.',
+      'Merge or split cells, or suggest either change inside your own pending table insertion. Redo needs both cells when a merge moves text. A concurrent merge or a redo can discard text added to a previously blank cell.',
   },
   {
     id: 'tables.page-break',
@@ -1015,7 +1015,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'Accept or reject individual changes or filtered groups through the interface or API with the EigenPal Pro License. Hidden authors and unsupported changes remain pending. Opening and saving existing changes requires no review module.',
+      'Accept or reject each change or filtered groups through the interface or API with the EigenPal Pro License. A pasted table and its text are one change. Hidden authors and unsupported changes remain pending.',
     docsLink: '/docs/2.x/pro/tracked-changes',
   },
   {
@@ -1349,7 +1349,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/navigation#search-and-replace-text',
     notes:
-      'Find searches the body, tables, headers, footers, notes, text boxes, and saved field results. Replace writes plain text, tracked in suggesting mode, and skips text boxes, field results, deleted text, and locked content. Search highlights stay local and do not appear in saved files.',
+      'Find searches the body, tables, headers, footers, notes, text boxes, and saved field results. Replace writes plain text, tracked in suggesting mode, and skips text boxes, field results, deleted text, and locked content. Selecting a match scrolls to the paragraph start, and search highlights stay local and out of saved files.',
   },
   {
     id: 'collab.anchor-navigation',
@@ -1394,7 +1394,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Undo and redo restore edits and their selections. They preserve independent paragraph and section properties that collaborators wrote. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
+      'Undo and redo restore edits and selections while preserving independent paragraph and section changes. Redo protects text received in a restored text box, footnote, or endnote, including equation text. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
   },
   {
     id: 'collab.mount-modes',

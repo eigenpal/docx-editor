@@ -233,7 +233,12 @@ export function findPaintedRevisionElement(
     );
     if (!addressMatches) continue;
     const structuralSite = node.classList.contains('docx-table-row--revision');
-    if (item.revisionKind === 'structural' && structuralSite) return node;
+    // A row anchors a structural decision, and text joined with whole tracked rows.
+    if (
+      structuralSite &&
+      (item.revisionKind === 'structural' || (item.item.structuralChanges?.length ?? 0) > 0)
+    )
+      return node;
     if (
       item.revisionKind === 'format' &&
       node.dataset.revisionKind === 'format' &&

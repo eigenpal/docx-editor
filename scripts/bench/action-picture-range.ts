@@ -5,7 +5,10 @@ import {
   completeProgressiveOpen,
   progressiveOpenPending,
 } from '../../packages/core/src/editor/surface-progressive-open.ts';
-import { toolbarCommandState } from '../../packages/core/src/editor/toolbar-commands.ts';
+import {
+  IMAGE_INSERT_PROBE,
+  toolbarCommandState,
+} from '../../packages/core/src/editor/toolbar-commands.ts';
 import * as bookmarks from '../../packages/core/src/store/package/bookmark-list.ts';
 import * as preview from '../../packages/core/src/store/store/range-deletion-preview.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
@@ -13,6 +16,7 @@ import { indexPositions } from '../../packages/core/src/layout/document-order.ts
 import { findNode } from '../../packages/core/src/store/package/ooxml-edit.ts';
 import { carriedFieldDepth } from '../../packages/core/src/store/store/cross-paragraph-field.ts';
 import { withBody } from '../../packages/core/src/store/store/whole-body-removal.ts';
+import { checked } from './action-evidence.ts';
 import { observeStoryOrder } from './action-story-order.ts';
 import { reads } from './read-registry.ts';
 
@@ -198,6 +202,11 @@ export function checkPictureRange(size: number, marked = false, formatted = fals
     surface.setSelection({ anchor: point(0, 1), head: point(4, 1) });
     expect(toolbarCommandState(editor, 'image.insert').enabled).toBe(true);
     expect(probe.mock.calls[0]?.[1].length).toBeGreaterThan(3);
+    expect(editor.canExecuteImageCommand(IMAGE_INSERT_PROBE)).toEqual({ ok: true });
+    checked(
+      ['picture', formatted && 'formatted', marked && 'bookmarked', size].filter(Boolean).join('-'),
+      ['read:canExecuteImageCommand']
+    );
   } finally {
     restore();
     pairs.mockRestore();

@@ -14,7 +14,8 @@
 - [x] 1.2 List affected owners, replay commands, and all pilot cases for unknown dependencies.
 - [x] 1.3 Test renamed and deleted paths, untracked sources, missing tests, broken owners, and unrelated changes.
 - [x] 1.4 Link the [pilot](design.md#try-the-local-pilot) from AGENTS.md. Separate regression tests from diagnostic comparisons.
-- [ ] 1.5 Promote the pilot to the general command. Update AGENTS.md and the collaboration guide.
+- [x] 1.5 Promote the paragraph pilot to `check:collaboration`. Update AGENTS.md and the [collaboration guide](../../../docs/architecture/collaboration-compatibility.md#replay-a-collaboration-conflict).
+- [ ] 1.6 Extend CC-03 owner checks beyond recognized paragraph dependencies. Report other unmapped paths separately until then.
 
 ## 2. Establish independent expectations
 
@@ -31,8 +32,14 @@
 - [ ] 3.2 Reduce failures while preserving valid commands and dependencies. Test replay of the first differing checkpoint.
 - [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
-- [ ] 3.5 Connect the checks to released reader tests and format decisions. Keep release approval separate.
+  - [x] [Check a restored text box or note](paragraph-boundaries.md#check-a-restored-text-box-or-note). Protect received typing and equation text. Allow a retry after the other participant undoes the edit.
+  - [x] [Check moved cell text after a deletion](paragraph-boundaries.md#redo-a-cell-merge-after-a-deletion). Keep the deliberate deletion separate from the merge.
+  - [ ] Protect text typed in a previously blank source or destination after undo. Check both cells before redo.
+- [ ] 3.5 Connect the checks to released reader tests and format decisions. The [two-writer check](paragraph-boundaries.md#check-two-writers-after-undo) covers text order after undo. Verify placement after redo separately. Keep release approval separate.
 - [ ] 3.6 Review each changed checkpoint against its PB requirement before promoting the staged repair to `main`.
+- [x] 3.7 Check the merge base in local and CI runs. Reject deleted cases, changed expectations for known failures, and new exceptions for passing cases.
+- [x] 3.8 [Trace one replay](design.md#run-the-paragraph-checks) through each live and reopened view. Preserve the first unverified read and the strict result. Check formatting separately from text.
+- [x] 3.9 Require a complete record of each mixed writer assignment and delivery order after undo. Keep candidate-only checks separate.
 
 ## Production work
 

@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Undo of tracked paragraphs could move the last one's break proposal, and its list formatting, to the paragraph above, when the same history deleted the paragraph after them or the edit inserted a table. It could also lose another author's earlier break proposal there.",
+  "after": "Undo takes back the breaks that the undone edit proposed and keeps the earlier proposals of other authors.",
+  "reason": "Only the replica that undoes selects which existing records it lists again. It writes the same shared fields as before, and released readers interpret them the same way. The history metadata it adds stays in the local undo stack.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-undo-deleted-leftover-paragraph.test.ts"
+  ],
+  "changeset": "undo-own-paragraph-breaks",
+  "migration": null
+}

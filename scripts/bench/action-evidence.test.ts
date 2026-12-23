@@ -8,7 +8,7 @@ import {
   CURRENT_TOC_CONTENT,
 } from '../../packages/core/src/editor/__tests__/toc-refresh-fixtures.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
-import { runCases } from './action-coverage.ts';
+import { missingResults, runCases } from './action-coverage.ts';
 import { checked, editorFrames, editorFrameLocations } from './action-evidence.ts';
 import { handlerAttribution } from './action-handler-frames.ts';
 import handlers from './action-handlers.json';
@@ -185,7 +185,7 @@ test('the coverage runner filters local claims and identifies the missing frame'
       { action: 'unseen', routes },
       { action: 'seen', routes, frames: [frame('paginated-surface.ts', line)] },
     ];
-    const { results, missing } = runCases(
+    const { results, claimed, missing } = runCases(
       dir,
       ['reads', 'format', 'typing', 'selection'],
       (name, output) => {
@@ -218,6 +218,16 @@ test('the coverage runner filters local claims and identifies the missing frame'
       );
     }
     expect(missing).toHaveLength(6);
+    // The missing frame above already names this check. Report only the deleted one again.
+    const item = { runner: 'reads', fixture: 'one', expected: 'one', limits: 'one', routes };
+    const cases = { row: { ...item, checks: ['seen', 'unseen'] } };
+    expect(missingResults(cases, results)).toEqual([
+      'Missing result check: row ' + route + '. No evidence from unseen',
+    ]);
+    expect(missingResults(cases, claimed)).toEqual([]);
+    expect(missingResults({ row: { ...item, checks: ['seen', 'deleted'] } }, claimed)).toEqual(
+      routes.map((lost) => 'Missing result check: row ' + lost + '. No evidence from deleted')
+    );
     expect([...results.get('typing')!.get('typing')!]).toEqual([
       'handler:surface-input.ts:createBeforeInputHandler',
     ]);

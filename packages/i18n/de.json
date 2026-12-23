@@ -1462,6 +1462,8 @@
     "title": "Optionen zur Änderungsverfolgung",
     "trackFormatting": "Formatierung nachverfolgen",
     "trackFormattingNote": "Wenn diese Option deaktiviert ist, werden neue Formatierungsänderungen nicht nachverfolgt. Textänderungen werden weiterhin nachverfolgt.",
+    "markRenumberedListItems": "Neu nummerierte Listenelemente markieren",
+    "markRenumberedListItemsNote": "Wenn diese Option deaktiviert ist, zeigen Listenelemente, bei denen sich nur die Nummer ändert, die neue Nummer ohne Markierung.",
     "trackMoves": "Verschiebungen nachverfolgen",
     "trackMovesNote": "Wenn diese Option deaktiviert ist, erscheinen Verschiebungen als Einfügungen und Löschungen. Der Editor kann keine Verschiebungen erstellen.",
     "values": {

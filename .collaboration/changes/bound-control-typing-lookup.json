@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "With a two-way bound content control in the document, each edit indexed the whole previous document to find the controls it changed.",
+  "after": "The edit finds those controls in the control list of the previous document. It indexes that document only when its node ids are not known to be unique or a control is not in the list.",
+  "reason": "The step finds the same controls and writes the same values. The shared operations, stored data, and format stay the same.",
+  "tests": [
+    "packages/core/src/store/__tests__/bound-value-previous-controls.test.ts",
+    "packages/core/src/editor/__tests__/bound-control-editing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-session-bound-value-write-back.test.ts"
+  ],
+  "changeset": "bound-control-typing-lookup",
+  "migration": null
+}

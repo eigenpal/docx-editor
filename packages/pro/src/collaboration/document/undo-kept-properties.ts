@@ -23,7 +23,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * proposal. The undo lists the original again on the split paragraph, but when a concurrent
  * split ends that paragraph at another point, the original shows nowhere, and the listing of
  * the split's marks can have dropped the other copy. When the paragraph shown before shows no
- * proposal after the undo, the original goes there.
+ * proposal after the undo, the original goes there. A break the step itself proposed goes with
+ * its paragraph: only a copy of a proposal older than the step moves (`carriesEarlier`).
  */
 import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
@@ -46,6 +47,9 @@ type Insertions = Parameters<typeof Y.isDeleted>[0] | undefined;
 
 /** Property containers nest at most this deep in a mark (`w:pPr/w:rPr`). */
 const MAX_DEPTH = 4;
+
+/** Undos of a deletion of one entry that `restoredEntries` follows, each in a new item. */
+const MAX_RESTORES = 64;
 
 const WML_NAMESPACE_ID = namespaceIdOf(WML_NAMESPACE_URI);
 
@@ -153,11 +157,12 @@ export function undoKeepsCarried(
       for (const id of only !== null ? [only] : ids) keepEntries(id, null, depth + 1);
     }
   };
-  for (const { paragraph, last } of undonePlaces(registry, step)) {
-    if (!last) continue;
-    const mark = childAt(registry, paragraph, 'paragraphProperties');
-    if (mark && holdsProposal(registry, mark, 'paragraphProperties'))
-      keepEntries(paragraph, mark, 0);
+  const originals = unlistedMarkElements(registry, step as Step);
+  for (const place of undonePlaces(registry, step, true)) {
+    if (!place.last) continue;
+    const mark = childAt(registry, place.paragraph, 'paragraphProperties');
+    if (mark && carriesEarlier(registry, originals, place, mark))
+      keepEntries(place.paragraph, mark, 0);
   }
   return kept.size === 0 ? null : (item) => kept.has(item);
 }
@@ -191,8 +196,11 @@ export type UndoneProposal =
       readonly kind: 'carried';
       /** The mark elements the step unlisted: the original can be one of them. */
       readonly originals: readonly LogicalId[];
-      /** The paragraph's `w:pPr`, which the undo keeps (`undoKeepsCarried`). */
-      readonly mark: LogicalId;
+      /**
+       * The paragraph's `w:pPr`, which the undo keeps (`undoKeepsCarried`), or null when its
+       * proposal is the step's own.
+       */
+      readonly mark: LogicalId | null;
     });
 
 /** A relist an undo made, which the redo of that undo takes back. */
@@ -263,15 +271,73 @@ function foreignProposals(
 export function undoneProposals(registry: DocumentRegistry, step: unknown): UndoneProposal[] {
   const originals = unlistedMarkElements(registry, step as Step);
   const out: UndoneProposal[] = [];
-  for (const { paragraph, target, last } of undonePlaces(registry, step)) {
+  for (const place of undonePlaces(registry, step, true)) {
+    const { paragraph, target, last } = place;
     const found: { node: LogicalId; level: Level; from: LogicalId }[] = [];
     foreignProposals(registry, paragraph, 'paragraphProperties', step as Step, found);
     for (const proposal of found) out.push({ ...proposal, kind: 'foreign', paragraph, target });
     const mark = childAt(registry, paragraph, 'paragraphProperties');
     if (last && mark && holdsProposal(registry, mark, 'paragraphProperties'))
-      out.push({ kind: 'carried', originals, mark, paragraph, target });
+      out.push({
+        kind: 'carried',
+        originals,
+        mark: carriesEarlier(registry, originals, place, mark) ? mark : null,
+        paragraph,
+        target,
+      });
   }
   return out;
+}
+
+/**
+ * Whether the proposal `mark` holds, the `w:pPr` of the last paragraph a step listed, is a copy
+ * of one older than the step, and not a break the step itself proposed (`w:rPr/w:ins`,
+ * CT_ParaRPr, §17.13.5.20).
+ *
+ * A split moves a paragraph's proposal into its new paragraph: it unlists the split
+ * paragraph's mark, so the original is one of `originals`. The last paragraph often shows no
+ * such copy: the step deleted the paragraph that ended the text it split, or it listed whole
+ * blocks and split nothing. Each proposal then is the step's own.
+ */
+function carriesEarlier(
+  registry: DocumentRegistry,
+  originals: readonly LogicalId[],
+  { endDeleted }: UndonePlaceOf,
+  mark: LogicalId
+): boolean {
+  const proposal = keptProposal(registry, mark).node;
+  const signature = proposal && signatureOf(registry, proposal);
+  if (!signature) return false;
+  for (const original of originals) {
+    const { node, removed } = keptProposal(registry, original);
+    // A later undo or decision can take the proposal out of the original, which then no longer
+    // tells. The last paragraph ends the split text unless the step deleted one after it.
+    if (node ? signatureOf(registry, node) === signature : removed && !endDeleted) return true;
+  }
+  return false;
+}
+
+/**
+ * The `w:ins` that the mark element `id` keeps, listed or not. Without one: whether an entry
+ * was removed where the mark listed it.
+ */
+function keptProposal(
+  registry: DocumentRegistry,
+  id: LogicalId
+): { node: LogicalId | null; removed: boolean } {
+  let node = id;
+  for (let level = levelOf(registry, id); level && level !== 'ins';) {
+    const next: Level = NEXT[level]!;
+    const child = keptChildAt(registry, node, next);
+    if (!child) {
+      let entry = childArrayOf(registry.schema.nodes.get(node))?._start ?? null;
+      while (entry && !entry.deleted) entry = entry.right;
+      return { node: null, removed: entry !== null };
+    }
+    node = child;
+    level = next;
+  }
+  return { node, removed: false };
 }
 
 /** A paragraph an undo unlists, and where its text joins. */
@@ -287,14 +353,21 @@ export interface UndonePlaceOf {
    * another order.
    */
   readonly last: boolean;
+  /** Whether the step listed another paragraph right after it and deleted that one again. */
+  readonly endDeleted: boolean;
 }
 
 /**
  * Before an undo of `step`: each paragraph the step listed, with the paragraph shown before it
  * that the step did not list, where its text joins once the undo unlists it. A paragraph
- * shown first has no such place.
+ * shown first has no such place. With `restored`, a paragraph the step listed counts also when
+ * an undo of a later deletion listed it again, which decides whose mark ends the split text.
  */
-export function undonePlaces(registry: DocumentRegistry, step: unknown): UndonePlaceOf[] {
+export function undonePlaces(
+  registry: DocumentRegistry,
+  step: unknown,
+  restored = false
+): UndonePlaceOf[] {
   const nodes = registry.schema.nodes;
   const listed = new Map<LogicalId, Set<LogicalId>>();
   for (const run of deleteSetRuns((step as Step)?.insertions)) {
@@ -303,13 +376,15 @@ export function undonePlaces(registry: DocumentRegistry, step: unknown): UndoneP
       if (!item) break;
       clock = item.id.clock + item.length;
       const array = item.parent;
-      if (item.deleted || !(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) {
-        continue;
-      }
+      if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
+      if (item.deleted && !restored) continue;
+      const entries = item.deleted
+        ? restoredEntries(registry.doc, item)
+        : item.content.getContent();
       const holder = holderItem(holderItem(array)?.parent);
       const parent = holder?.parentSub;
       if ((holder?.parent as unknown) !== nodes || typeof parent !== 'string') continue;
-      for (const id of item.content.getContent()) {
+      for (const id of entries) {
         if (typeof id !== 'string' || !registry.inline.textOf(id as LogicalId)) continue;
         const ids = listed.get(parent as LogicalId) ?? new Set<LogicalId>();
         ids.add(id as LogicalId);
@@ -324,27 +399,77 @@ export function undonePlaces(registry: DocumentRegistry, step: unknown): UndoneP
     const shown = (order ? order.map((index) => children[index]!) : children).filter(
       (id) => ids.has(id) || (registry.showsAsChild(id) && !!registry.inline.textOf(id))
     );
+    const deletedAfter = entriesBeforeOwnDeleted(registry, parent, step as Step);
     let target: LogicalId | null = null;
     for (const id of shown) {
       if (!ids.has(id)) target = id;
       else if (target) {
         const next = children[children.indexOf(id) + 1];
-        out.push({ paragraph: id, target, last: next === undefined || !ids.has(next) });
+        out.push({
+          paragraph: id,
+          target,
+          last: next === undefined || !ids.has(next),
+          endDeleted: deletedAfter.has(id),
+        });
       }
     }
   }
   return out;
 }
 
-/** The mark elements (`w:pPr`, `w:rPr`, `w:ins`) whose listing `step` deleted. */
+/**
+ * What live items list again of what the deleted `item` listed. Each entry is followed on its
+ * own: Yjs can merge the new item with a neighbor that lists something else.
+ */
+function restoredEntries(doc: Y.Doc, item: Y.Item): unknown[] {
+  if (!item.redone) return [];
+  const entries: unknown[] = [];
+  for (let offset = 0; offset < item.length; offset += 1) {
+    let at: Y.Item | null = item;
+    let index = offset;
+    for (let step = 0; at?.deleted && step < MAX_RESTORES; step += 1) {
+      if (!at.redone) break;
+      const id = { client: at.redone.client, clock: at.redone.clock + index };
+      at = structAt(doc, id);
+      if (at) index = id.clock - at.id.clock;
+    }
+    if (at && !at.deleted) entries.push(at.content.getContent()[index]);
+  }
+  return entries;
+}
+
+/** The children of `parent` right after which `step` wrote an entry that is deleted. */
+function entriesBeforeOwnDeleted(
+  registry: DocumentRegistry,
+  parent: LogicalId,
+  step: Step
+): Set<LogicalId> {
+  const insertions = step?.insertions as Insertions;
+  const found = new Set<LogicalId>();
+  let before: unknown = null;
+  let item = childArrayOf(registry.schema.nodes.get(parent))?._start ?? null;
+  for (; item && insertions !== undefined; item = item.right) {
+    if (!item.deleted) before = item.content.getContent().at(-1);
+    else if (typeof before === 'string' && Y.isDeleted(insertions, item.id))
+      found.add(before as LogicalId);
+  }
+  return found;
+}
+
+/**
+ * The mark elements (`w:pPr`, `w:rPr`, `w:ins`) whose listing `step` deleted, without those it
+ * listed itself: its undo lists none of these again.
+ */
 function unlistedMarkElements(registry: DocumentRegistry, step: Step): LogicalId[] {
   const found = new Set<LogicalId>();
+  const insertions = step?.insertions as Insertions;
   const deletions = (step as { readonly deletions?: unknown } | undefined)?.deletions;
   for (const run of deleteSetRuns(deletions)) {
     for (let clock = run.clock; clock < run.clock + run.length;) {
       const item = structAt(registry.doc, { client: run.client, clock });
       if (!item) break;
       clock = item.id.clock + item.length;
+      if (insertions !== undefined && Y.isDeleted(insertions, item.id)) continue;
       const array = item.parent;
       if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
       for (const id of item.content.getContent()) {
@@ -473,6 +598,7 @@ export function relistUndoneProposals(
     });
     // Without an original the undo listed again, the copy the undo kept goes there.
     const node = original ?? proposal.mark;
+    if (!node) continue;
     const from = registry.parentOf(node);
     const level = levelOf(registry, node);
     if (!from || !level || !holdsProposal(registry, node, level)) continue;
@@ -539,7 +665,7 @@ export interface ProposalCopy {
  * split proposed, so the undo takes it back too.
  */
 export function proposalCopies(registry: DocumentRegistry, step: unknown): ProposalCopy[] {
-  const places = undonePlaces(registry, step);
+  const places = undonePlaces(registry, step, true);
   if (places.length === 0) return [];
   // The step's new paragraphs carry copies of the split paragraph's mark, with any proposal
   // it showed: only a proposal on a paragraph the step did not list is the step's own. So is
@@ -633,12 +759,17 @@ const keptChildAt = (registry: DocumentRegistry, parent: LogicalId, level: Level
  * lists again, that no paragraph shows. A split replaces the split paragraph's mark and copies
  * its proposal into the new paragraph. When that proposal's author undoes the break later, or
  * a participant accepts or rejects it, no mark shows it, and the old mark must not show it
- * again once the undo brings that mark back.
+ * again once the undo brings that mark back. A proposal in `deleted` is not stale: the step
+ * itself took its copy away (`deletedProposals`), so the undo shows it again.
  */
-export function staleRestoredProposals(registry: DocumentRegistry, step: unknown): StaleProposal[] {
+export function staleRestoredProposals(
+  registry: DocumentRegistry,
+  step: unknown,
+  deleted: readonly string[]
+): StaleProposal[] {
   // Only a split replaces a mark and copies its proposal: an undo of a rejection brings back
   // the proposals the rejection took away, which then show nowhere else.
-  if (undonePlaces(registry, step).length === 0) return [];
+  if (undonePlaces(registry, step, true).length === 0) return [];
   const found: StaleProposal[] = [];
   const deletions = (step as { readonly deletions?: unknown } | undefined)?.deletions;
   for (const run of deleteSetRuns(deletions)) {
@@ -672,7 +803,7 @@ export function staleRestoredProposals(registry: DocumentRegistry, step: unknown
   if (found.length === 0) return [];
   const moves = new SplitMarkMoves(registry);
   moves.refresh(registry, registry.splitSiblings.parentsWithRuns());
-  const shown = new Set<string>();
+  const shown = new Set<string>(deleted);
   for (const parent of new Set(found.map(({ paragraph }) => registry.parentOf(paragraph)))) {
     if (parent === null) continue;
     for (const id of childIdsOf(registry, parent)) {
@@ -685,6 +816,37 @@ export function staleRestoredProposals(registry: DocumentRegistry, step: unknown
     const signature = signatureOf(registry, node);
     return signature !== null && !shown.has(signature);
   });
+}
+
+/**
+ * Before an undo of `step`: the proposals in the marks of paragraphs that the step both listed
+ * and deleted. The redo of that undo lists no such paragraph again, so the history step keeps
+ * these signatures for the next undo.
+ */
+export function deletedProposals(registry: DocumentRegistry, step: unknown): string[] {
+  const insertions = (step as Step)?.insertions as Insertions;
+  if (insertions === undefined) return [];
+  const found = new Set<string>();
+  const deletions = (step as { readonly deletions?: unknown } | undefined)?.deletions;
+  for (const run of deleteSetRuns(deletions)) {
+    for (let clock = run.clock; clock < run.clock + run.length;) {
+      const item = structAt(registry.doc, { client: run.client, clock });
+      if (!item) break;
+      clock = item.id.clock + item.length;
+      const array = item.parent;
+      if (!(array instanceof Y.Array) || fieldOf(array) !== NODE_CHILDREN_FIELD) continue;
+      if (!Y.isDeleted(insertions, item.id)) continue;
+      for (const id of item.content.getContent()) {
+        if (typeof id !== 'string' || !registry.inline.textOf(id as LogicalId)) continue;
+        if (registry.parentOf(id as LogicalId) !== null) continue;
+        const mark = keptChildAt(registry, id as LogicalId, 'paragraphProperties');
+        const proposal = mark && keptProposal(registry, mark).node;
+        const signature = proposal && signatureOf(registry, proposal);
+        if (signature) found.add(signature);
+      }
+    }
+  }
+  return [...found];
 }
 
 /** After the undo: unlist each stale proposal whose mark the undo listed again. */

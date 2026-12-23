@@ -1462,6 +1462,8 @@
     "title": "修订选项",
     "trackFormatting": "跟踪格式",
     "trackFormattingNote": "关闭后，不再跟踪新的格式更改。仍会跟踪文本编辑。",
+    "markRenumberedListItems": "标记重新编号的列表项",
+    "markRenumberedListItemsNote": "关闭后，仅编号发生变化的列表项将显示新编号，不带标记。",
     "trackMoves": "跟踪移动",
     "trackMovesNote": "关闭后，移动将显示为插入和删除。编辑器无法创建移动修订。",
     "values": {

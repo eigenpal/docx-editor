@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { splitWords } from './check-reads-contract.ts';
 import { ImportGraph, PRELOADS } from './check-reads-graph.ts';
 import { CheckRunner, Fingerprints, counts, failedBatch } from './check-reads-run.ts';
 import { PASS, runner, type FakeRun } from './read-check-fixture.ts';
@@ -21,7 +22,7 @@ const root = resolve(import.meta.dir, '../..');
 const script: string = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts[
   'check:reads'
 ];
-const checks = parseArguments(script.split(/\s+/).slice(2)).files;
+const checks = parseArguments(splitWords(script)!.slice(2)).files;
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -423,7 +424,8 @@ test('the graph matches a new process after generated moves', async () => {
     checks.schedule(tests);
     for (const run of runs) await run.finish();
     for (let round = 0; round < 10; round++) {
-      // Add or delete one to three candidate modules, or move a directory away and back.
+      // Add or delete one to three candidate modules, move a directory away and back, or
+      // rewrite a check.
       const changed: string[] = [];
       for (let count = 1 + next(3); count > 0; count--) {
         if (next(4) === 0) {
@@ -435,6 +437,13 @@ test('the graph matches a new process after generated moves', async () => {
           if (!existsSync(join(dir, a)) || existsSync(join(dir, b))) continue;
           renameSync(join(dir, a), join(dir, b));
           changed.push(a, b);
+          continue;
+        }
+        if (next(3) === 0) {
+          // A check can drop a module and import it again after other changes.
+          const file = pick(tests);
+          write(file, module());
+          changed.push(file);
           continue;
         }
         const path = pick(candidates);
@@ -751,6 +760,7 @@ test('read test counts and keep test name arguments for every process', () => {
   ]);
   expect(parsed).toEqual({
     files: ['packages/react/test/a.test.tsx'],
+    required: ['packages/react/test/a.test.tsx'],
     passthrough: ['-t', 'read limits', '--bail'],
     watching: true,
     jobs: 3,
@@ -851,7 +861,7 @@ function filterProject() {
     'scripts/bench/other.test.ts':
       "import { test, expect } from 'bun:test'; test('unrelated check', () => expect(1).toBe(1));",
   });
-  for (const suffix of ['', '-contract', '-dirs', '-graph', '-run', '-loaded']) {
+  for (const suffix of ['', '-contract', '-dirs', '-graph', '-omitted', '-run', '-loaded']) {
     const name = 'check-reads' + suffix + '.ts';
     write('scripts/bench/' + name, readFileSync(join(import.meta.dir, name), 'utf8'));
   }

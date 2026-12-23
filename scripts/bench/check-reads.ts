@@ -13,23 +13,28 @@
 import { spawn } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
 import {
+  existsSync,
   fstatSync,
   lstatSync,
+  mkdirSync,
   statSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   watch,
+  writeFileSync,
   type FSWatcher,
 } from 'node:fs';
 import { availableParallelism, freemem, tmpdir, totalmem } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
+  addedArguments,
   launchContract,
   type ContractChange,
   type LaunchContract,
 } from './check-reads-contract.ts';
 import { repoPath } from './check-reads-graph.ts';
+import { CHECK_FILTER, omittedChecks } from './check-reads-omitted.ts';
 import { CheckRunner, type ChildRun, type Exit } from './check-reads-run.ts';
 
 const root = resolve(import.meta.dir, '../..');
@@ -43,8 +48,25 @@ const RESERVE_BYTES = Math.max(2 * 2 ** 30, totalmem() * 0.05);
 /** A stopped process that ignores SIGTERM for this long gets SIGKILL. */
 const KILL_MS = 2000;
 
-export function parseArguments(argv: string[]) {
+/** The words that name the registered checks, apart from the words that a user adds. */
+export interface Registered {
+  words: number;
+  /** False for a direct call of this file, which has no package script. */
+  script: boolean;
+}
+
+/** The package script supplies the first words. In a direct call, use the words before any option. */
+export function registeredWords(argv: string[], script?: string): Registered {
+  const added = script === undefined ? undefined : addedArguments(script, argv);
+  if (added) return { words: argv.length - added.length, script: true };
+  const option = argv.findIndex((word) => word.startsWith('-'));
+  return { words: option < 0 ? argv.length : option, script: false };
+}
+
+export function parseArguments(argv: string[], registered = registeredWords(argv)) {
   const files: string[] = [];
+  /** The files that need a reason for each test that the filter leaves out. */
+  const required: string[] = [];
   const passthrough: string[] = [];
   let watching = false;
   let jobs = 0;
@@ -53,13 +75,25 @@ export function parseArguments(argv: string[]) {
     if (value === '--watch') watching = true;
     else if (value === '--jobs' || value === '-j') jobs = Number(argv[++index]);
     else if (value.startsWith('--jobs=')) jobs = Number(value.slice('--jobs='.length));
-    else if (!value.startsWith('-') && TEST_FILE.test(value))
+    else if (!value.startsWith('-') && TEST_FILE.test(value)) {
       files.push(repoPath(root, resolve(value)));
-    else {
+      if (index < registered.words) required.push(files.at(-1)!);
+    } else {
+      // The test runner ignores a path that selects nothing, so a misspelled check would
+      // disappear. A direct call can also select a directory. Words that a user adds pass
+      // through unchanged, because a word can be the value of any test option.
+      if (index < registered.words && !value.startsWith('-')) {
+        if (registered.script || !existsSync(resolve(root, value)))
+          throw new Error(
+            `check:reads needs a .test or .spec file, not ${JSON.stringify(value)}. Correct the path.`
+          );
+      }
       passthrough.push(value);
       // Keep the value of a test option that takes one, such as `-t 'read limits'`.
-      if (/^(-t|--test-name-pattern|--timeout|--preload|-r|--rerun-each)$/.test(value))
+      if (/^(-t|--test-name-pattern|--timeout|--preload|-r|--rerun-each)$/.test(value)) {
+        if (index + 1 >= argv.length) throw new Error(value + ' needs a value');
         passthrough.push(argv[++index]!);
+      }
     }
   }
   if (!Number.isInteger(jobs) || jobs < 0) throw new Error('--jobs needs a whole number');
@@ -67,7 +101,7 @@ export function parseArguments(argv: string[]) {
     if (file.startsWith('../') || SKIP.test(file))
       throw new Error('check:reads needs a test file in this checkout: ' + file);
   }
-  return { files, passthrough, watching, jobs };
+  return { files, required, passthrough, watching, jobs };
 }
 
 /** The kernel reports how much memory remains available. */
@@ -135,6 +169,114 @@ function missed(files: string[]) {
     .join('');
 }
 
+/** The last value of a test option, as `--option=value` or as two words. */
+function lastValue(options: string[], name: string) {
+  return options
+    .flatMap((word, index) => {
+      if (word === name) return options.slice(index + 1, index + 2);
+      return word.startsWith(name + '=') ? [word.slice(name.length + 1)] : [];
+    })
+    .at(-1);
+}
+
+/** The arguments before `--`. The test runner does not read options after it. */
+function runnerOptions(passthrough: string[]) {
+  const end = passthrough.indexOf('--');
+  return end < 0 ? passthrough : passthrough.slice(0, end);
+}
+
+/** The value of every name filter: `-t x`, `-tx`, `-t=x`, and the long forms. */
+function nameFilters(options: string[]) {
+  return options.flatMap((word, index) => {
+    if (word === '-t' || word === '--test-name-pattern') return [options[index + 1] ?? ''];
+    const attached = /^(?:-t=?|--test-name-pattern=)(.*)$/s.exec(word);
+    return attached ? [attached[1]!] : [];
+  });
+}
+
+/** The report of one test process, and what to do with it after the process exits. */
+interface TestReport {
+  /** The arguments of the test runner. */
+  arguments: string[];
+  /** Read and delete the report. */
+  finish(
+    code: number | null,
+    files: string[],
+    missing: string[]
+  ): {
+    /** Checks that a passing process left out. */
+    omitted: string;
+    /** A report that the caller requested could not be written. This does not fail the run. */
+    note: string;
+  };
+}
+
+/**
+ * List every test of a process in a private report, including those that the filter leaves out.
+ * Only the filter of the package script needs it. Another filter selects tests on purpose.
+ * The test runner writes one report, so a caller that requests a report gets the same content.
+ */
+function testReport(passthrough: string[], path: string, registered: Set<string>): TestReport {
+  const options = runnerOptions(passthrough);
+  const reporter = lastValue(options, '--reporter');
+  const requested = lastValue(options, '--reporter-outfile');
+  const filters = nameFilters(options);
+  // The test runner rejects `junit` without a path, and an empty or unknown reporter.
+  const valid =
+    reporter === undefined ||
+    reporter === 'dots' ||
+    (reporter === 'junit' && requested !== undefined);
+  if (!valid || filters.length !== 1 || filters[0] !== CHECK_FILTER)
+    return { arguments: passthrough, finish: () => ({ omitted: '', note: '' }) };
+  const suites = lastValue(options, '--reporter-junit-suites');
+  const flat = reporter === 'junit' && suites === 'flat';
+  const repeats = Number(lastValue(options, '--rerun-each')) || 1;
+  // A last option without its value must not take the first argument below as that value.
+  const last = /^--[^=]+$/.test(options.at(-1) ?? '') ? options.length - 1 : options.length;
+  return {
+    arguments: [
+      ...options.slice(0, last),
+      // The last `--reporter` wins, but `--dots` combines with the report.
+      ...(reporter === 'dots' ? ['--dots'] : []),
+      '--reporter=junit',
+      '--reporter-outfile=' + path,
+      // Without a requested report, `flat` has no effect for the caller. Leave any other value,
+      // so that the test runner still rejects a wrong one.
+      ...(suites === 'flat' && !flat ? ['--reporter-junit-suites=nested'] : []),
+      ...passthrough.slice(last),
+    ],
+    finish(code, files, missing) {
+      let omitted = '';
+      let note = '';
+      if (reporter === 'junit' && existsSync(path)) {
+        const target = resolve(root, requested!);
+        try {
+          mkdirSync(dirname(target), { recursive: true });
+          writeFileSync(target, readFileSync(path));
+        } catch (error) {
+          note = `[check:reads] Cannot write the test report to ${JSON.stringify(requested)}. ${error}\n`;
+        }
+      }
+      if (code === 0) {
+        const ran = files.filter((file) => registered.has(file) && !missing.includes(file));
+        // With no file to check, `missing` already explains the result.
+        if (ran.length) {
+          const unread = '[check:reads] Cannot verify that every check ran. ';
+          try {
+            omitted = existsSync(path)
+              ? omittedChecks(readFileSync(path, 'utf8'), ran, { flat, repeats })
+              : unread + 'The test runner wrote no report.\n';
+          } catch (error) {
+            omitted = unread + error + '\n';
+          }
+        }
+      }
+      rmSync(path, { force: true });
+      return { omitted, note };
+    },
+  };
+}
+
 /**
  * Print why the result is not current. A fatal change also prints the command that gives a
  * current result. A file that cannot be read yet needs no restart.
@@ -160,9 +302,11 @@ async function runOnce(
   passthrough: string[],
   scratch: string,
   narrowed: boolean,
+  registered: Set<string>,
   contract: LaunchContract
 ) {
   const path = join(scratch, 'loaded');
+  const report = testReport(passthrough, join(scratch, 'report'), registered);
   const tests = Bun.spawn(
     [
       process.execPath,
@@ -170,7 +314,7 @@ async function runOnce(
       '--preload',
       preload,
       ...files.map((file) => './' + file),
-      ...passthrough,
+      ...report.arguments,
     ],
     {
       cwd: root,
@@ -187,12 +331,12 @@ async function runOnce(
   try {
     const code = await tests.exited;
     process.exitCode = code;
-    if (code === 0 && !narrowed) {
-      const { missing } = readRun(path, files);
-      if (missing.length) {
-        process.stderr.write(missed(missing));
-        process.exitCode = 1;
-      }
+    const { missing } = readRun(path, files);
+    const { omitted, note } = report.finish(code, files, missing);
+    process.stderr.write(note);
+    if (code === 0 && !narrowed && (missing.length || omitted)) {
+      process.stderr.write(missed(missing) + omitted);
+      process.exitCode = 1;
     }
     const change = contract.check();
     if (change) {
@@ -231,12 +375,14 @@ function launcher(
   passthrough: string[],
   scratch: string,
   live: Set<number>,
-  batches: Map<string, string[]>
+  batches: Map<string, string[]>,
+  registered: Set<string>
 ) {
   let id = 0;
   let printedVersion = false;
   return (file: string, onStderr: (chunk: string) => void): ChildRun => {
     const loadedFile = join(scratch, `loaded-${++id}`);
+    const report = testReport(passthrough, join(scratch, `report-${id}`), registered);
     const env: Record<string, string | undefined> = {
       ...process.env,
       CHECK_READS_LOADED: loadedFile,
@@ -246,7 +392,7 @@ function launcher(
     const members = batches.get(file) ?? [file];
     const child = spawn(
       process.execPath,
-      ['test', '--preload', preload, ...members.map((path) => './' + path), ...passthrough],
+      ['test', '--preload', preload, ...members.map((path) => './' + path), ...report.arguments],
       { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] }
     );
     if (child.pid) live.add(child.pid);
@@ -267,27 +413,34 @@ function launcher(
       child.once('close', (code, signal) => {
         if (child.pid) live.delete(child.pid);
         clearTimeout(timer);
-        const { loaded, missing } = readRun(loadedFile, members);
-        if (code === 0 && missing.length) {
-          code = 1;
-          stderr.push(missed(missing));
+        try {
+          const { loaded, missing } = readRun(loadedFile, members);
+          const { omitted, note } = report.finish(code, members, missing);
+          stderr.push(note);
+          if (code === 0 && (missing.length || omitted)) {
+            code = 1;
+            stderr.push(missed(missing) + omitted);
+          }
+          // Stripping the first line after joining preserves later output in the same chunk.
+          let output = stdout.join('');
+          const bannerEnd = output.indexOf('\n') + 1;
+          if (
+            bannerEnd &&
+            /^bun test v[0-9]/.test(stripVTControlCharacters(output.slice(0, bannerEnd)))
+          ) {
+            if (printedVersion) output = output.slice(bannerEnd);
+            printedVersion = true;
+          }
+          resolveDone({
+            code: code ?? (signal ? 1 : 0),
+            stdout: output,
+            stderr: stderr.join(''),
+            loaded,
+          });
+        } catch (error) {
+          // The runner waits for every process, so a failure here must still end this one.
+          reject(error);
         }
-        // Stripping the first line after joining preserves later output in the same chunk.
-        let output = stdout.join('');
-        const bannerEnd = output.indexOf('\n') + 1;
-        if (
-          bannerEnd &&
-          /^bun test v[0-9]/.test(stripVTControlCharacters(output.slice(0, bannerEnd)))
-        ) {
-          if (printedVersion) output = output.slice(bannerEnd);
-          printedVersion = true;
-        }
-        resolveDone({
-          code: code ?? (signal ? 1 : 0),
-          stdout: output,
-          stderr: stderr.join(''),
-          loaded,
-        });
       });
     });
     const kill = () => {
@@ -413,12 +566,16 @@ export function watchInputs(
 }
 
 async function main() {
-  const { files, passthrough, watching, jobs } = parseArguments(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const words = registeredWords(argv, process.env.npm_lifecycle_script);
+  const { files, required, passthrough, watching, jobs } = parseArguments(argv, words);
+  // A user can add a file that also holds other tests, so only registered files need a reason.
+  const registered = new Set(required);
   if (!files.length) throw new Error('check:reads needs at least one test file');
   // Record the contract before any other module loads. The source preview is not part of it.
   const contract = launchContract({
     root,
-    argv: process.argv.slice(2),
+    argv,
     env: process.env,
     modules: runnerModules(),
   });
@@ -426,9 +583,9 @@ async function main() {
   const live = new Set<number>();
   // The package command supplies one filter. Only an extra filter from
   // the caller may leave some of the configured files without matches.
-  const narrowed =
-    passthrough.filter((flag) => /^(-t|--test-name-pattern)(=|$)/.test(flag)).length > 1;
-  if (!watching && !jobs) return runOnce(files, passthrough, scratch, narrowed, contract);
+  const narrowed = nameFilters(runnerOptions(passthrough)).length > 1;
+  if (!watching && !jobs)
+    return runOnce(files, passthrough, scratch, narrowed, registered, contract);
   const batches =
     watching && !jobs && !narrowed ? checkBatches(files) : new Map<string, string[]>();
   const runner = new CheckRunner({
@@ -437,7 +594,7 @@ async function main() {
     files,
     batches,
     jobs: jobs || defaultJobs(files.length, batches.size > 0),
-    launch: launcher(passthrough, scratch, live, batches),
+    launch: launcher(passthrough, scratch, live, batches, registered),
     narrowed,
     canStart: memoryGate(live),
   });

@@ -230,6 +230,35 @@ describe('dragging', () => {
     mounted.surface.destroy();
   });
 
+  /**
+   * The head offset after the pages move 36 px left under a held drag, then `notify` runs.
+   * The next move hits offset 8. A stale page position hits offset 2.
+   */
+  function headAfterPagesMove(notify: (container: HTMLElement) => void): number {
+    const { surface, container, pages } = mount(paragraph('hello world'));
+    try {
+      press({ surface, container, pages }, 0, 5);
+      stubRect(pages, { left: 100 - 36, top: 50 });
+      notify(container);
+      move(12, 5);
+      const [anchor, head] = offsets(surface);
+      expect(anchor).toBe(0);
+      return head;
+    } finally {
+      surface.destroy();
+      container.remove();
+    }
+  }
+
+  test('a drag follows the pages after an element around them scrolls', () => {
+    // A scroll event on an element does not bubble.
+    expect(headAfterPagesMove((container) => container.dispatchEvent(new Event('scroll')))).toBe(8);
+  });
+
+  test('a drag follows the pages after the window resizes', () => {
+    expect(headAfterPagesMove(() => window.dispatchEvent(new Event('resize')))).toBe(8);
+  });
+
   /** A drag to `clientY` inside a viewport running from 0 to 200, and what it scrolled. */
   async function dragToward(clientY: number): Promise<number> {
     const mounted = mount(paragraph('hello world'));
