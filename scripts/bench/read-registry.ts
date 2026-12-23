@@ -508,12 +508,15 @@ export const reads = {
     work: 'Style checks shared with earlier commands for the same styles root',
     test: 'editor/__tests__/progressive-caret-reads.test.ts',
   },
+  // Also run scripts/bench/read-opening-arrow.test.ts. It checks that both keys reach this
+  // owner. `check:reads` does not run it by default.
   'editor.openingArrow': {
     question: 'How far must the editor lay out the document before Left or Right can move?',
-    owner: 'editor/surface-progressive-open.ts#nextPrefixLimit',
-    inputs: 'Published body limit, layout blocks, and the caret paragraph ID',
+    owner: 'editor/surface-progressive-open.ts#openThroughCaret',
+    inputs:
+      'Published body limit, the body block list of the layout session, the caret paragraph ID, and note layout',
     lifetime: 'One arrow key while the document opens',
-    work: 'Read through the caret block once, then include its successor in layout',
+    work: 'To choose the limit, in one opening step, read the body block list once from the last published block through the caret block, then the first block left out. Lay out the caret block and its successor. Visible notes, a caret in a later table, a caret near the end, and a step that already went farther can need the complete layout.',
     test: 'editor/__tests__/opening-motion-limit.test.ts',
   },
   'editor.image': {
