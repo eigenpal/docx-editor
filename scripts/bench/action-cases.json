@@ -567,7 +567,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode. Each page has eight single-line paragraphs.",
       "expected": "Copy, cut, and paste events on the last page write the selected text as plain text and HTML, delete the cut text, and insert the pasted text at the caret. A collapsed copy and an empty paste change nothing. Undo, Redo, and the next edit act on the result. The commands copy and cut both formats through ClipboardItem. Both paste routes prefer the cut HTML to different plain text. A command paste at the cut mark adds a paragraph. Each step checks the handlers that it calls.",
-      "limits": "A copy reads each page once. A collapsed copy reads each page at most three times. A cut reads the target page at most 16 times and each other page at most 6 times. A paste at a placed caret reads them at most 17 and 7 times. A paste at the caret of the previous edit reads them at most 15 and 5 times. A short copy or cut reads at most four paragraph IDs. A paste with a fragment can read the model order once. An empty paste reads nothing.",
+      "limits": "A copy reads each page once. A collapsed copy reads each page at most three times. A cut reads the target page at most 16 times and each other page at most 6 times. A paste at a placed caret reads them at most 17 and 7 times. A paste at the caret of the previous edit reads them at most 15 and 5 times. A short copy or cut reads at most four paragraph IDs. A paste with a fragment can scan the w14:paraId list once. An empty paste reads nothing.",
       "routes": [
         "handler:surface-input.ts:createClipboardHandlers",
         "command:copy",
@@ -580,7 +580,7 @@
       "runner": "reads",
       "fixture": "The clipboard documents after the cut command. Each name in checks is one paste step, on two or eight pages.",
       "expected": "The first step inserts plain text at the cut. The second step uses the HTML from the cut and restores the text with its paragraph mark. A missing step fails even when the other step runs.",
-      "limits": "Each step has the page limits of a paste after an edit. The HTML step can read the model order once.",
+      "limits": "Each step has the page limits of a paste after an edit. The HTML step can scan the w14:paraId list once.",
       "routes": ["command:paste"],
       "checks": [
         "edit-clipboard-paste-command-2",
