@@ -56,6 +56,70 @@ const edit = (peer, operation, paragraph = 0) => peer.request('edit', { operatio
 const format = (peer, start, end, name) =>
   edit(peer, { op: 'setRunProperties', start, end, properties: [{ localName: name }] });
 
+// Undo removes the break (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22).
+// Both writers then edit plain text (w:r, CT_R, §17.3.2.25 and w:t,
+// CT_Text, §17.3.3.31). Every replica can agree and still misplace !.
+async function editAfterUndo(peers, state, original, format, seed) {
+  const [alice, bob, carol] = peers;
+  await alice.request('open', { roomId: BODY, actor: 'alice', state });
+  await bob.request('open', { roomId: BODY, actor: 'bob', state });
+  await carol.request('open', { roomId: BODY, actor: 'carol', state });
+  const verify = async (readers, first, ...rest) => {
+    const snapshot = await converged(readers, first);
+    assert.deepEqual(snapshot.paragraphs, [first, ...rest, ...original.paragraphs.slice(1)]);
+    return snapshot;
+  };
+  const check = async (...paragraphs) => {
+    await synchronize(peers, format, seed);
+    return verify(peers, ...paragraphs);
+  };
+  await edit(carol, { op: 'splitParagraph', offset: TEXT.length });
+  await check(TEXT, '');
+  await edit(alice, { op: 'insertText', offset: 0, text: 'xy' }, 1);
+  await check(TEXT, 'xy');
+  assert.equal(await carol.request('undo'), true);
+  // Deliver the undo in order. Delay and duplicate the two edits that follow.
+  for (const update of await carol.request('drain')) {
+    for (const peer of [alice, bob]) await peer.request('apply', { roomId: BODY, format, update });
+  }
+  await check(TEXT + 'xy');
+
+  await edit(alice, { op: 'insertText', offset: TEXT.length + 1, text: '!' });
+  await edit(bob, { op: 'insertText', offset: 1, text: '?' });
+  const prefix = TEXT.slice(0, 1) + '?' + TEXT.slice(1);
+  const aliceOnly = await verify([alice], TEXT + 'x!y');
+  const bobOnly = await verify([bob], prefix + 'xy');
+  const expected = prefix + 'x!y';
+  const before = await carol.request('state');
+  const fromAlice = await alice.request('drain');
+  const fromBob = await bob.request('drain');
+  const deliver = async (peer, updates) => {
+    for (const update of updates) {
+      const message = { roomId: BODY, format, update };
+      await peer.request('apply', message);
+      await peer.request('apply', message);
+    }
+  };
+  // Check both orders explicitly. Different seeds can shuffle updates the same way.
+  const observe = async (first, second, interim) => {
+    await deliver(carol, first);
+    assert.deepEqual(await verify([carol], interim.paragraphs[0]), interim);
+    await deliver(carol, second);
+    return verify([carol], expected);
+  };
+  const forward = await observe(fromAlice, fromBob, aliceOnly);
+  await deliver(alice, fromBob);
+  await deliver(bob, fromAlice);
+  const merged = await check(expected);
+  assert.deepEqual(forward, merged);
+  await carol.request('open', { roomId: BODY, actor: 'reverse-order', state: before });
+  assert.deepEqual(await observe(fromBob, fromAlice, bobOnly), merged);
+  const saved = await bob.request('state');
+  const reopened = await carol.request('open', { roomId: BODY, actor: 'after-undo', state: saved });
+  assert.deepEqual(reopened, merged, 'A new session lost an edit after undo');
+  await verify(peers, expected);
+}
+
 export async function mixedScenario(
   oldDirectory,
   candidateDirectory,
@@ -148,6 +212,26 @@ export async function mixedScenario(
           final.fingerprint.find(([name]) => name === part),
           [part, fingerprint]
         );
+    }
+    // The first and third peers share a version. Rotate the other version
+    // through each role. The reverse run exchanges the two versions.
+    const rotations = [peers];
+    if (oldDirectory !== candidateDirectory)
+      rotations.push([alice, carol, bob], [bob, carol, alice]);
+    for (const group of rotations) {
+      try {
+        await editAfterUndo(group, state, original, info.format, seed);
+      } catch (error) {
+        if (oldDirectory === candidateDirectory) throw error;
+        const [a, b, c] = group.map((peer) => {
+          const index = peers.indexOf(peer);
+          const version = directories[index] === candidateDirectory ? 'candidate' : 'release';
+          return `${version} peer-${index}`;
+        });
+        throw new Error(`After undo (Alice ${a}, Bob ${b}, Carol ${c})\n${error.stack ?? error}`, {
+          cause: error,
+        });
+      }
     }
   } finally {
     await Promise.allSettled(peers.map((peer) => peer.close()));

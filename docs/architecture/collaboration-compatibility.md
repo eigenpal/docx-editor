@@ -374,6 +374,7 @@ The _compatibility matrix_ is the set of candidate-versus-release test combinati
 | --- | --- |
 | Candidate with itself | Exercise editing regressions even when its format differs from all published formats. |
 | Candidate with each release sharing its format | Create rooms in both directions. Use three participants to test concurrent edits, delayed, duplicate, and reordered updates, reconnects, undo/redo, and splits/joins. |
+| Two writers after undo | [Check both writers](../../openspec/changes/collaboration-conflict-checks/paragraph-boundaries.md#check-two-writers-after-undo) before and after reconnect. Verify text order in each export and a fresh session. |
 | Saved room from each cataloged release | Inspect it without mutation. Export with compatible code, reseed a separate room, confirm empty undo history, and edit with two replacement clients. |
 | Incompatible formats or room identities | Refuse updates before they enter the destination room. |
 
