@@ -122,6 +122,8 @@ The [Find cases](./action-work.test.ts) count story walks separately from visits
 
 The [generated variants](./action-shapes.ts) keep 16 paragraphs and one result. Each variant changes pagination, table rows, nesting, scripts, fields, stories, or tracked insertions. A query must build no index, including the first header highlight. The truncation tests stop counting a single query after the first extra match. A second query in the batch can still reach the last paragraph.
 
+The [header jump check](./action-story-jump.ts) measures four actions separately: `header Find`, `first header jump`, `repeated header jump`, and `edit after header jump`. The first jump can index the whole header once. Its advisory target is one visit for the header and one for each paragraph. The other three actions must not read the index. Each jump must show and select the match and scroll to it. The edit is an `insertText` command, not a key press, and the check excludes the search refresh that follows it. A failure gives the command for its case, such as `bun run check:reads -t 'header jump read limits with 8 paragraphs and 1 runs in each'`.
+
 When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
 
 ### Check page visits during selection

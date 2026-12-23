@@ -1,6 +1,13 @@
 import { validMeasurement } from './action-report-comment.mjs';
 import type { WorkGroup } from './action-attribution.ts';
-import { scanActions, scanSize } from './action-shapes.ts';
+import {
+  jumpActions,
+  jumpSizes,
+  jumpTitle,
+  jumpWork,
+  scanActions,
+  scanSize,
+} from './action-shapes.ts';
 import { reads } from './read-registry.ts';
 
 // Keep zero measurements. An absent row means this case was never measured.
@@ -70,6 +77,14 @@ export function workRows(
       row('binding.search', 'visits', warm ? 0 : size),
       row('store.node', 'builds', 0),
       row('store.node', 'visits', 0),
+    ];
+  }
+  if (jumpActions.includes(label)) {
+    // The enforced limits are in jumpWork(). Only the first jump needs an index.
+    const first = label === 'first header jump';
+    return [
+      row('store.node', 'builds', Number(first)),
+      row('store.node', 'visits', first ? jumpWork(size, runs ?? 1).target : 0),
     ];
   }
   if (find.includes(label)) {
@@ -170,7 +185,10 @@ export function checkAttribution(
     searchVisits: number;
     storyWalks: number;
     walkedParagraphs: number;
-  }
+    indexBuilds: number;
+    indexVisits: number;
+  },
+  command = 'bun run check:reads'
 ) {
   function check(
     read: WorkGroup['read'],
@@ -183,7 +201,7 @@ export function checkAttribution(
     );
     if (observed !== total)
       throw new Error(
-        `${action} recorded ${total} of ${observed} ${read}.${metric}. See ${reads[read].owner}. Run bun run check:reads.`
+        `${action} recorded ${total} of ${observed} ${read}.${metric}. See ${reads[read].owner}. Run ${command}.`
       );
   }
   check('editor.bookmarks', 'calls', work.lists);
@@ -197,13 +215,21 @@ export function checkAttribution(
   check('binding.search', 'visits', work.searchVisits);
   check('store.paragraphs', 'calls', work.storyWalks);
   check('store.paragraphs', 'visits', work.walkedParagraphs);
+  // Another export can also read the index. Its work must not disappear from these rows.
+  if (scanActions.includes(action) || jumpActions.includes(action)) {
+    check('store.node', 'builds', work.indexBuilds);
+    check('store.node', 'visits', work.indexVisits);
+  }
 }
 
 // A skipped action must not silently disappear from the head report.
 type Row = ReturnType<typeof workRows>[number] | PageRow;
-export function workReport(rows: Row[]) {
-  const expected = [
+export function expectedRows(): Row[] {
+  return [
     ...scanActions.flatMap((label) => workRows(label, scanSize, 1, [])),
+    ...jumpSizes.flatMap(([size, runs]) =>
+      jumpActions.flatMap((label) => workRows(label, size, runs, []))
+    ),
     ...[8, 1024].flatMap((size) =>
       selection.flatMap((label) => workRows(label, size, undefined, []))
     ),
@@ -222,17 +248,32 @@ export function workReport(rows: Row[]) {
       Object.keys(pageActions).map((label) => pageRow(label, size, 0, [])!)
     ),
   ];
+}
+
+// Name the case to run again. A missing row needs the whole report to show that it is back.
+function repeat(rows: Row[]) {
+  const titles = rows
+    .filter((row) => jumpActions.includes(row.action))
+    .map((row) => `bun run check:reads -t '${jumpTitle(row.size, row.runs)}'`);
+  return ['', ...new Set(titles), 'bun run bench:actions --work'].join('\nRun ');
+}
+
+export function workReport(rows: Row[]) {
+  const expected = expectedRows();
   const key = (row: Row) =>
     JSON.stringify([row.action, row.size, row.runs, row.phase, row.read, row.counter]);
   const missing = new Map(expected.map((row) => [key(row), row]));
   for (const row of rows) {
     if (!validMeasurement(row)) throw new Error('Invalid action measurement');
     const template = missing.get(key(row));
-    if (!template) throw new Error('Unexpected measurement: ' + key(row));
+    if (!template) throw new Error('Unexpected measurement: ' + key(row) + repeat([row]));
     if (template.owner !== row.owner || template.limit !== row.limit)
-      throw new Error('Invalid action measurement: ' + key(row));
+      throw new Error('Invalid action measurement: ' + key(row) + repeat([row]));
     missing.delete(key(row));
   }
-  if (missing.size) throw new Error('Missing measurements: ' + [...missing.keys()].join(', '));
+  if (missing.size)
+    throw new Error(
+      'Missing measurements: ' + [...missing.keys()].join(', ') + repeat([...missing.values()])
+    );
   return { schema: 1, fixture: 'generated-actions-v1', runtime: Bun.version, rows };
 }
