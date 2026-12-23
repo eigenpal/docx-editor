@@ -1361,7 +1361,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/navigation#scroll-to-a-paragraph-reference',
     notes:
-      'Scroll to paragraphs by ID without changing selection, focus, or undo history. Highlight body paragraphs, table cells, and block content controls. Text boxes and invalid or ambiguous references are unsupported.',
+      'Scroll to paragraphs by ID without changing selection, focus, or undo history. Highlight body paragraphs, table cells, and block content controls. Text boxes and invalid or ambiguous references are unsupported, and a saved selection that names a removed paragraph is refused.',
   },
   {
     id: 'text.cut-word-spacing',
