@@ -409,7 +409,12 @@ export function createSurfaceClipboardOps(
     }
     if (ops.length === 0) return;
 
-    const before = new Set(deps.paragraphIds?.() ?? session.paragraphIdsIn(deps.storyScope()));
+    // Only a line break adds paragraphs (`w:p`, CT_P, ECMA-376 Part 1, 17.3.1.22). One line
+    // stays in the target paragraph, so it needs no list of the story.
+    const before =
+      boundaries.length > 0
+        ? new Set(deps.paragraphIds?.() ?? session.paragraphIdsIn(deps.storyScope()))
+        : null;
     const lastLine = lines[lines.length - 1]!;
     // A paste that stays in ONE paragraph knows exactly where it ends, so redo can put the
     // caret there. A multi-line paste mints its paragraphs inside the transaction, so the
@@ -427,7 +432,7 @@ export function createSurfaceClipboardOps(
       () => deps.withoutPendingOnRejection(ops, withoutFormat, deps.selectionMark(), redoMark),
       () => {
         deps.retainPromptBoundary?.(plan.outsidePromptId);
-        if (boundaries.length === 0) {
+        if (!before) {
           return collapsedAt({
             paragraphId: target.paragraphId,
             offset: target.offset + lastLine.length,

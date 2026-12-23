@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each plain-text paste copied the ID of every paragraph in the story before the edit, even when the text had no line break.",
+  "after": "Only a paste with a line break copies that list. A one-line paste stays in its paragraph and already knows its caret position.",
+  "reason": "The list only finds the local caret after a paste adds paragraphs. The paste writes the same operations in the same order, so the shared data, cursor payload, and room format stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/paste-paragraph-order-reads.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-caret.test.ts"
+  ],
+  "changeset": "one-line-paste-paragraph-list",
+  "migration": null
+}
