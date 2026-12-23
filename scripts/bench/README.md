@@ -247,6 +247,12 @@ Coverage reports that each declared route has evidence. It doesn't measure how m
 
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
 
+The [review control check](./action-review-controls.test.ts) mounts the review module, which other read checks leave out. It types inside and beside a content control, and it accepts and rejects a change beside the control. It covers one editor and two connected editors, with an empty and a populated review queue. Each decision also runs Undo and Redo.
+
+An edit moves the node index to the new document. A lookup by ID in the previous document builds a complete second index, so the limit is zero builds for the control question. After a vertical cell merge, the index can't tell that its IDs are unique. The limit is then one build per key, and the check fails if a key reads the complete review list instead. A key inside a control changes the control, so each editor can read that list once.
+
+A failure names the count, its limit, the source lines that asked, the owner, and the owner's test. The limits are upper limits, so an edit that costs less still passes. `check:reads` uses up to 256 paragraphs. Run `bun test ./scripts/bench/action-review-controls.test.ts` to include 1,024 paragraphs and the injected faults. To count the sibling blocks that one answer reads, run `bun test ./packages/core/src/binding/__tests__/review-patch-controls.test.ts`.
+
 ### Check visible typing and the next input
 
 Run `bun run bench:actions --profile` to measure typing in the browser. Use `--controlled` on a dedicated machine to build the production example and enforce the 200 ms ceiling. The default development run reports every breach. Add `--self-test` to inject a delay on each side of the first frame in separate trials.

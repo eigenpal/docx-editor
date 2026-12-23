@@ -130,6 +130,19 @@ test('review each check module that reads files at runtime', () => {
   expect(graph.unknownReaders(['scripts/bench/check-reads-loaded.ts'])).toEqual([]);
 });
 
+// A check with two editors can import the fixture loaders of the collaboration tests by mistake.
+// The watcher then reruns it after every save in either adapter.
+test('rerun the review control check for its own sources, not for an adapter', () => {
+  const check = 'scripts/bench/action-review-controls.test.ts';
+  expect(checks).toContain(check);
+  const graph = new ImportGraph(root);
+  const inputs = graph.closure(check);
+  expect(graph.unknownReaders(inputs)).toEqual([]);
+  expect([...inputs]).toContain('packages/core/src/binding/review-patch.ts');
+  expect([...inputs]).toContain('packages/pro/src/collaboration/document-session.ts');
+  expect([...inputs].filter((path) => /^packages\/(react|vue)\/src\//.test(path))).toEqual([]);
+});
+
 test('rerun a handler check for the executed source and handler list only', () => {
   const check = 'scripts/bench/action-pointer.test.ts';
   const handler = 'packages/core/src/editor/surface-pointer.ts';

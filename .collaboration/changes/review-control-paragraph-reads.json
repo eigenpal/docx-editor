@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "After an edit beside or inside a content control, the local review queue looked up the earlier paragraph by its ID. That lookup built a node index of the complete previous document.",
+  "after": "The review queue finds the earlier paragraph at the same place in the previous document. It builds that index only when the paragraph moved or when the node index cannot tell that its IDs are unique.",
+  "reason": "The change reads two local document trees to refresh the local review queue. It writes no document operations and no room data, and the review items stay the same.",
+  "tests": [
+    "packages/core/src/binding/__tests__/review-patch-controls.test.ts",
+    "scripts/bench/action-review-controls.test.ts"
+  ],
+  "changeset": "review-control-paragraph-reads",
+  "migration": null
+}
