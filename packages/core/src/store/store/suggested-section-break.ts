@@ -25,7 +25,12 @@ import { addressOf, sameRevision } from './revision-address.ts';
 import { cloneWithNewIds, namedChild, paragraphPropertiesNodeOf } from './tree-op-nodes.ts';
 import { recordedProperties } from './tree-op-tracked-properties.ts';
 import { sectionBreakTypeOf } from './tree-op-section-address.ts';
-import { sectionElement, sectionInsertIndex, wmlAttribute } from './tree-op-section-children.ts';
+import {
+  sectionElement,
+  sectionInsertIndex,
+  withExplicitSectionType,
+  wmlAttribute,
+} from './tree-op-section-children.ts';
 
 /** A pending inserted section break, and its record on the section that starts after it. */
 export interface SuggestedBreakStart {
@@ -149,8 +154,9 @@ export function anyOtherSectionChange(part: OoxmlPart): boolean {
  * `children`, the section's new content, with the record of a break inserted at `paragraph`.
  *
  * The record holds the complete earlier set (§17.13.5.32), and names `w:type` even when the
- * section did not: a reject keeps a setting the record leaves out. `prior` is null for a section
- * the document never wrote. Returns null when `author` did not suggest the paragraph's mark, or
+ * section did not: a reject keeps a setting the record leaves out. The section names its new
+ * `w:type` too, because a reader can take a missing one as unchanged. `prior` is null for a
+ * section the document never wrote. Returns null when `author` did not suggest the paragraph's mark, or
  * when the section holds a change of its own: `CT_SectPr` has room for one record.
  */
 export function withSuggestedStart(
@@ -180,7 +186,7 @@ export function withSuggestedStart(
   const change = sectionElement(nextId(), 'sectPrChange', mark.attributes, [
     sectionElement(nextId(), 'sectPr', [], recorded),
   ]);
-  return [...withoutSectionChange(children), change];
+  return [...withExplicitSectionType(withoutSectionChange(children), nextId), change];
 }
 
 /** A section's children without its `w:sectPrChange`. */

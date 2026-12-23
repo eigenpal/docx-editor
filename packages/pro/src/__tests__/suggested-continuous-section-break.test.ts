@@ -226,6 +226,38 @@ test('a next-page break in a continuous or odd-page section restores that start 
   }
 });
 
+test('a suggested next-page break names its type beside the record of the earlier one', async () => {
+  // A section with a record of `continuous` and no live `w:type` can read as still continuous.
+  for (const type of ['continuous', 'oddPage', 'evenPage']) {
+    const editor = open(docx(THREE + sect(type)));
+    breakAfter(editor, 0, 'section');
+    const saved = strFromU8(unzipSync(await reopened(editor))['word/document.xml']!);
+    expect(saved).toMatch(
+      new RegExp(
+        `<w:type w:val="nextPage"/>(?:(?!</w:sectPr>).)*<w:sectPrChange [^>]*><w:sectPr><w:type w:val="${type}"/>`
+      )
+    );
+    decide(editor, 'acceptRevision', 0);
+    expect(starts(editor)).toEqual([type, 'nextPage']);
+    editor.exec({ type: 'undo' });
+    decide(editor, 'rejectRevision', 0);
+    expect(starts(editor)).toEqual([type]);
+    editor.destroy();
+  }
+});
+
+test('a direct change to next page stays explicit while the section change is pending', () => {
+  const editor = open(docx(THREE + sect('oddPage')));
+  breakAfter(editor, 0);
+  editor.setEditingMode('editing');
+  caretAfter(editor, 2);
+  editor.surface!.setSectionProperties({ breakType: 'nextPage' });
+  expect(xml(editor)).toMatch(
+    /<w:type w:val="nextPage"\/>(?:(?!<\/w:sectPr>).)*<w:sectPrChange [^>]*><w:sectPr><w:type w:val="oddPage"\/>/
+  );
+  editor.destroy();
+});
+
 test('the original view paginates as if the break was never suggested', () => {
   const first = p('Zero', sect());
   const editor = open(docx(first + THREE + sect()));
