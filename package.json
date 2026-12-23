@@ -65,6 +65,7 @@
     "bench:huge": "bun scripts/bench/settle-bench.ts",
     "bench:huge:browser": "bun scripts/bench/typing-url-audit.mjs",
     "bench:actions": "bun scripts/bench/action-coverage.ts",
+    "bench:pdf": "bun packages/docx-to-pdf/scripts/pdf-bench.ts",
     "bench:reads": "bun scripts/bench/read-bench.ts",
     "bench:scope-waste": "bun scripts/bench/scope-waste-bench.ts",
     "bench:startup": "bun scripts/bench/editor-startup.mjs",
