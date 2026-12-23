@@ -36,6 +36,16 @@ export const reads = {
     work: 'Child reads per point, including unsorted entries and duplicate indices',
     test: 'store/package/chart-edit/__tests__/chart-point-colors.test.ts',
   },
+  'store.blockScan': {
+    question: 'What do the save passes need to know about one paragraph or table row?',
+    owner: 'store/package/block-scan-summary.ts#blockScanSummary',
+    inputs: 'The immutable paragraph or row',
+    lifetime:
+      'While the block is reachable. A row around an edit gets a new scan, which can reuse the answers of nested blocks that the edit kept. Small plain blocks of one size share one answer, which stays: at most 4096, without nodes.',
+    // No generated action measures this read. The tests of 'the scan after an edit' guard it.
+    work: 'Element child reads. After an edit, the edited block and each row around it are scanned again. Each scan can read 1024 nodes before it reuses nested paragraphs. It always reads its content outside nested blocks, and each mc:Fallback that it meets, in full. The total has no fixed limit.',
+    test: 'store/package/__tests__/block-scan-summary.test.ts',
+  },
   'store.bookmarkPairs': {
     question: 'Which bookmark marker pairs does one part hold, including duplicate names?',
     owner: 'store/package/bookmark-list.ts#listBookmarkPairs',

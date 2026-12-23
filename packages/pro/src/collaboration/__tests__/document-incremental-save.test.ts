@@ -36,8 +36,8 @@ const BODY =
   paragraph('Charlie') +
   '<w:sectPr/>';
 
-async function room() {
-  const peers = await harness.pair(zipDocument(BODY));
+async function room(body = BODY) {
+  const peers = await harness.pair(zipDocument(body));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     const container = document.createElement('div');
@@ -62,7 +62,7 @@ async function room() {
       head: { paragraphId, offset },
     });
   };
-  return { alice, bob, sync, caretAt };
+  return { alice, bob, sync, caretAt, pause: peers.pause, resume: peers.resume };
 }
 
 function documentXml(bytes: Uint8Array | ArrayBuffer): string {
@@ -113,6 +113,74 @@ test('peers save the same bytes through concurrent edits, deletion, and undo', a
   xml = await expectSameSaves(alice, bob);
   expect(xml).toContain('>Charlie<');
   expect(xml).toContain('Alpha one');
+});
+
+/** The text of each paragraph in document order, read from the XML alone. */
+function paragraphTexts(xml: string): string[] {
+  return [...xml.matchAll(/<w:p[ >].*?<\/w:p>/gs)].map(([paragraphXml]) =>
+    [...paragraphXml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map(([, text]) => text).join('')
+  );
+}
+
+// An edit in a nested table makes a new outer row (CT_Row, ECMA-376 Part 1, 17.4.78). The save
+// then reuses what it knows of the other nested rows and of the paragraphs after the table.
+test('peers save the same nested table through concurrent edits, undo, and redo', async () => {
+  const inserted = (text: string, author: string) =>
+    `<w:p><w:ins w:id="7" w:author="${author}"><w:r><w:t>${text}</w:t></w:r></w:ins></w:p>`;
+  const rows = Array.from({ length: 12 }, (_, at) => `Row ${at}`);
+  // Rows 2 and 9 hold changes of two authors on one id. The save gives the second a new id.
+  const content = (text: string, at: number) =>
+    at === 2 ? inserted(text, 'Ann') : at === 9 ? inserted(text, 'Ben') : paragraph(text);
+  const table = (inner: string) =>
+    `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid>${inner}</w:tbl>`;
+  const nested = rows.map((text, at) => `<w:tr><w:tc><w:tcPr/>${content(text, at)}</w:tc></w:tr>`);
+  const { alice, bob, sync, caretAt, pause, resume } = await room(
+    paragraph('Before') +
+      table(
+        `<w:tr><w:tc><w:tcPr/>${table(nested.join(''))}${paragraph('Note')}${paragraph('End')}</w:tc></w:tr>`
+      ) +
+      paragraph('After') +
+      '<w:sectPr/>'
+  );
+  const texts = ['Before', ...rows, 'Note', 'End', 'After'];
+  const typeAt = (editor: Editor, from: string, added: string) => {
+    const index = texts.indexOf(from);
+    caretAt(editor, index, from.length);
+    editor.surface!.type(added);
+    texts[index] = from + added;
+  };
+  const expectSaved = async () => {
+    const xml = await expectSameSaves(alice, bob);
+    expect(paragraphTexts(xml)).toEqual(texts);
+    const changes = [...xml.matchAll(/<w:ins [^>]*>/g)].map(([tag]) => tag);
+    expect(changes.map((tag) => /w:author="(\w+)"/.exec(tag)![1])).toEqual(['Ann', 'Ben']);
+    const ids = changes.map((tag) => /w:id="(-?\d+)"/.exec(tag)![1]);
+    expect(ids[0]).toBe('7');
+    expect(ids[1]).not.toBe('7');
+  };
+  await expectSaved();
+
+  // Neither peer has the other's edit when it types.
+  pause();
+  typeAt(alice, 'Row 3', ' alice');
+  typeAt(bob, 'Row 10', ' bob');
+  sync();
+  resume();
+  await expectSaved();
+
+  // Undo takes back only the edit of the peer that asks for it.
+  alice.surface!.undo();
+  sync();
+  texts[texts.indexOf('Row 3 alice')] = 'Row 3';
+  await expectSaved();
+  alice.surface!.redo();
+  sync();
+  texts[texts.indexOf('Row 3')] = 'Row 3 alice';
+  await expectSaved();
+
+  typeAt(bob, 'End', ' of cell');
+  sync();
+  await expectSaved();
 });
 
 test('a save in progress keeps its document when a remote edit arrives', async () => {
