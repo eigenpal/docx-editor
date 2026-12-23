@@ -31,6 +31,13 @@
 - **AND** cases for runners that did not start, such as browser cases, cause no failure
 - **AND** the coverage check against the base reports a check that the manifest also loses
 
+#### Scenario: A read check records a name that no case declares
+
+- **WHEN** an agent adds a size or mistypes a check name, and no case for that runner declares the name
+- **THEN** the consumer, coverage, and triage commands fail and name the check, its runner, and the correction
+- **AND** a declared name that the run lost keeps its own error
+- **AND** the commands use the evidence from the same run
+
 #### Scenario: An inactive consumer requests a list
 
 - **WHEN** selection changes with no bookmark consumer
