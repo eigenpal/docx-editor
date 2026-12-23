@@ -181,6 +181,24 @@ test('paragraph undo maps its history and placement files to regression checks',
   }
 });
 
+test('redo checks cover omitted cell paragraphs and deleted blocks', () => {
+  const dir = 'packages/pro/src/collaboration/';
+  const history = dir + 'document/history-cell-merge.ts';
+  const removed = dir + 'document/history-deleted-inline.ts';
+  const tests = ['document-table-merge-split', 'document-omitted-block-redo'].map(
+    (name) => dir + '__tests__/' + name + '.test.ts'
+  );
+  const { status, result } = run(history, removed, ...tests);
+  expect(status).toBe(0);
+  expect(result.reasons).toContainEqual({ path: history, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: removed, role: 'history' });
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-29')?.test).toBe(tests[0]);
+  for (const path of tests) {
+    expect(result.reasons).toContainEqual({ path, role: 'regression' });
+    expect(result.rule?.commands).toContain('bun test ./' + path);
+  }
+});
+
 test('unmapped engine edits list every pilot case without claiming coverage or failing', () => {
   const path = 'packages/core/src/editor/chrome-controls.ts';
   const { status, result } = run(path);

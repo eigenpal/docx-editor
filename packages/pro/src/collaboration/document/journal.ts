@@ -24,6 +24,7 @@ import {
   runTextPending,
   splitProductsOf,
 } from './split-text-recording.ts';
+import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
 import type { CanonicalPrimitiveJournal } from '@docx-editor.dev/core/collaboration/replication';
 import {
   type SharedClipboardMove,
@@ -56,6 +57,14 @@ import { INLINE_FIELD } from './paragraph-text.ts';
 import { SharedTextValueRefused } from './paragraph-text-codec.ts';
 import { tokensOfParagraph, type Token } from './paragraph-text-diff.ts';
 import { JournalProjection, projectEffect } from './journal-projection.ts';
+import {
+  gridChanged,
+  noteMergeProperty,
+  noteCoveredCells,
+  noteSpanChange,
+  noteDisplacedParagraph,
+} from './history-cell-merge.ts';
+import { noteRemovedBlocks } from './history-deleted-inline.ts';
 import { JournalPackageCaps } from './journal-package-caps.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { itemsWrittenSince } from './yjs-items.ts';
@@ -300,6 +309,7 @@ function mergeTextReplacements(effects: readonly SharedEffect[]): SharedEffect[]
 
 function applyEffect(
   registry: DocumentRegistry,
+  transaction: Y.Transaction,
   effect: SharedEffect,
   initialText: ReadonlySet<string>
 ): void {
@@ -326,6 +336,11 @@ function applyEffect(
           attributes: [],
           bindings: [],
         });
+        if (
+          effect.descriptor.qname.localName === 'vMerge' &&
+          effect.descriptor.qname.namespaceUri === WML_NAMESPACE_URI
+        )
+          noteMergeProperty(transaction, effect.descriptor.logicalId);
         if (effect.descriptor.kind === 'paragraph')
           noteMintedParagraph(registry.schema.nodes.get(effect.descriptor.logicalId));
       }
@@ -357,6 +372,7 @@ function applyEffect(
       );
       return;
     case 'setAttribute':
+      noteSpanChange(registry, transaction, effect);
       registry.setAttribute(effect.logicalId, effect.qname, effect.value);
       return;
     case 'setNamespaceBinding':
@@ -364,6 +380,18 @@ function applyEffect(
       return;
     case 'spliceChildren': {
       const listed = registry.record(effect.parentLogicalId);
+      if (
+        listed &&
+        'localName' in listed &&
+        listed.localName === 'tblGrid' &&
+        listed.namespaceUri === WML_NAMESPACE_URI
+      ) {
+        gridChanged(transaction);
+      } else if (effect.deleteCount && listed?.kind === 'tableRow') {
+        noteCoveredCells(registry, transaction, listed.childIds, effect);
+      } else if (effect.deleteCount && listed?.kind === 'tableCell') {
+        noteDisplacedParagraph(registry, transaction, listed.childIds, effect);
+      }
       const length = listed && 'childIds' in listed ? listed.childIds.length : effect.start;
       const children = childArrayOf(registry.schema.nodes.get(effect.parentLogicalId));
       const reordered = (id: LogicalId): boolean =>
@@ -682,11 +710,12 @@ function applyPlannedJournal(
     // transaction: shared state takes the edit now and the events arrive later, so anything
     // reading a derived index in between has to know it is looking at the older tree.
     registry.noteWrite();
+    noteRemovedBlocks(transaction, registry, planned.removed);
     const formerChildren = captureChildLists(registry, planned.removed);
     const unaliased: { removedId: LogicalId; runs: LogicalId[] }[] = [];
     const insertedRuns: LogicalId[] = [];
     for (const effect of mergeTextReplacements(effects)) {
-      applyEffect(registry, effect, planned.mintedText);
+      applyEffect(registry, transaction, effect, planned.mintedText);
       if (effect.kind === 'spliceChildren') {
         // Only a split that moves the tail into a paragraph this journal created (Enter) can
         // carry a run's text across parents; formatting splits stay within one parent.

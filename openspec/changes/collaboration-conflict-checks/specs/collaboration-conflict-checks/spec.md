@@ -51,6 +51,17 @@ Each covered rule SHALL specify independent expected content, placement, order, 
 - **AND** the check also covers a deleted paragraph or nested table with a bookmark
 - **AND** each editor, a fresh session, and the reopened exports meet the expected result at each cycle
 
+#### Scenario: CC-29 Redo preserves typing in an omitted cell paragraph
+
+- **WHEN** Alice merges cells across columns or rows and undoes the merge
+- **AND** Bob types in a blank paragraph that the merge omitted from either cell
+- **AND** Alice receives the edit before redo, either before or after undo
+- **THEN** Alice cannot redo the merge and the shared state stays unchanged
+- **AND** both editors, a fresh session, and the reopened DOCX keep the typing in its original cell
+- **AND** once Bob undoes the typing, Alice can redo the merge
+- **AND** typing in a paragraph the merge keeps still permits redo
+- **AND** an explicit deletion in the same group may remove its original content but must preserve a replacement
+
 #### Scenario: CC-07 The destination changes between joins
 
 - **WHEN** two offline insertions occupy successive empty paragraphs

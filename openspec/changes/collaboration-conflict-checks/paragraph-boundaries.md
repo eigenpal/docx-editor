@@ -324,7 +324,28 @@ bun test ./packages/pro/src/collaboration/__tests__/document-table-merge-split.t
 
 This check covers moves between cells and deletions that the client received before redo. Test deletions in transit and competing merges separately.
 
-Also start with a blank second cell. Merge the two cells, undo, and let a peer type XY into the second cell. Deliver XY before redo. Repeat with the first cell blank instead. Redo must keep XY visible or refuse the step without writing. A blank cell contributes no text to the original move. The check for moved text alone cannot protect these edits.
+### Redo a merge that omitted a blank paragraph
+
+1. Merge a filled cell and a blank cell. Undo the merge.
+2. Let another participant type XY in the restored blank cell. Deliver the edit before redo.
+3. Check both participants, a fresh session, and the reopened DOCX. Redo must leave XY visible. A refusal must leave the history step and the entire shared document unchanged.
+4. Undo the typing. Retry the merge, undo it again, and restore the typing. Require the same protection.
+
+Repeat across columns and down rows. Swap the blank cell. Also deliver concurrent typing before undo and check the text that undo restores. A vertical continuation can keep a paragraph in the XML but hide it from readers.
+
+Distinguish the paragraphs the merge omits from the ones it retains. Two blank cells keep the first paragraph. Typing there must allow redo. An explicit column deletion in the same transaction still removes its column. If a group clears text before merging, redo may repeat that deletion. Use two transactions to replace a letter with the same letter. The replacement has a different identity and must survive.
+
+Repeat the check after the group deletes a paragraph or a nested table before the merge. Undo the group and type into the restored block in the omitted cell. Redo must keep that edit. Undo the typing and retry.
+
+Check a group that joins paragraphs and clears the cell before merging. Include tabs, breaks, a hyperlink, and an empty paragraph. A superseded edit above a vertical merge must not bypass the check. Detach the editor, deliver a peer edit, and check the session before attaching again.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-blank-cell-history.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/document-omitted-block-redo.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/document-table-merge-split.test.ts -t 'redo a merge that omitted'
+```
+
+The participant who redoes the merge checks local history. Earlier clients and updates in transit need separate checks.
 
 ## Conditions for a production trial
 
