@@ -80,6 +80,23 @@ export function missingResults(cases: Manifest['cases'], results: Map<string, Re
       .map((route) => missingResult(id, route, checks, run));
   });
 }
+// Compare this run with the manifest. A new size, or a name with a typo, must not
+// pass without a case that requires it. A name counts only for its own runner.
+export function unknownResults(cases: Manifest['cases'], results: Map<string, Results>) {
+  return [...results].flatMap(([runner, run]) => {
+    const declared = new Set(
+      Object.entries(cases).flatMap(([id, { runner: owner, checks = [id] }]) =>
+        owner === runner ? checks : []
+      )
+    );
+    return [...run.keys()]
+      .filter((check) => !declared.has(check))
+      .map(
+        (check) =>
+          `Unknown result check ${JSON.stringify(check)} from ${runner}. Add the name to checks in a ${runner} case in scripts/bench/action-cases.json, or correct the name passed to checked().`
+      );
+  });
+}
 export function verifiedHandlers(cases: Manifest['cases'], results: Map<string, Results>) {
   const verified = new Set<string>();
   for (const [id, scenario] of Object.entries(cases)) {
@@ -506,7 +523,8 @@ export function main(args: string[], run = runScenario) {
     } = inspect(base, prior, cases, callers, results);
     // compare() finds lost checks when it has the base manifest. Otherwise, use this evidence.
     const lost = prior ? [] : missingResults(cases.cases, claimed);
-    errors.push(...unwitnessed, ...lost, ...missing);
+    const unknown = unknownResults(cases.cases, results);
+    errors.push(...unwitnessed, ...lost, ...unknown, ...missing);
     evidence.consumers = { total, unverified };
     if (!triage) {
       if (allConsumers)

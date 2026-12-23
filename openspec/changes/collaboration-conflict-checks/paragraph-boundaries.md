@@ -89,6 +89,13 @@ Keep both authors connected. Check the following commands in both client ID orde
 4. Alice joins `[A][BC]` and deletes A. Bob splits after B. Alice undoes her deletion. Expect `[AB][C]`.
 5. Alice joins CDE and FG in `[AB][CDE][FG]` and splits after D. Bob rejoins CD and EFG. Alice joins AB and CDEFG. Bob undoes his join. Expect `[ABCD][EFG]`.
 
+For PB-29, start with `[A][B][C]`. Alice joins A and B. Bob deletes A. Alice joins B and C.
+
+- If Bob undoes first, A returns before B in `[ABC]`. Alice's undo then gives `[AB][C]`.
+- If Alice undoes first, the break returns in `[B][C]`. Bob's undo then gives `[AB][C]`.
+
+Redo in reverse order. Expect `[BC]` after both commands. Repeat with whole words. Also delete across the former first break, leaving some text before the second join.
+
 Compare both editors, the fresh reader, and all three reopened DOCX files after each command. Repeat the comparison after each undo and redo.
 
 ```sh
@@ -113,6 +120,26 @@ The [size check](../../../scripts/collaboration/experiments/paragraph-breaks/upd
 The editor copies the right paragraph's characters into the left paragraph. The repair adds 63 bytes in these three cases with an empty left paragraph. The copy accounts for most of the large update. The retained-break model writes a contribution to hide the break. It leaves both text spans in place.
 
 Two runs with fixed client IDs gave the same sizes. The editor includes document metadata. The model has only plain text, breaks, and join contributions. The measurement excludes network framing. It does not measure saved room size, memory, or input latency. The experimental reader still scans the entire sequence.
+
+### Check two writers after undo
+
+Run the [mixed scenario](../../../scripts/collaboration/scenarios.mjs) with the candidate and a release that uses the same format. For example, version `2.46.0` uses `docx-collaboration:1.6.6.2`.
+
+```sh
+bun run build:packages
+bun run notices:generate
+bun run collaboration:test --release 2.46.0
+```
+
+Carol presses Enter at the end of the first paragraph. Alice types `xy` in the empty paragraph. Carol undoes Enter. Deliver the undo in order. This check does not cover reordered undo updates. All three participants must see `xy` at the end of the original paragraph.
+
+Disconnect Alice and Bob. Alice types `!` between `x` and `y`. Bob types `?` after the first letter of the original paragraph. Check each local edit before reconnecting. Send each update twice. Check Carol’s editor and export after each edit. Replay the same updates in reverse writer order from her saved state. The first paragraph must start with `A?B` and end with `x!y`. Check the entire text in each editor, each exported file, and a fresh session.
+
+One writer can copy `xy` into the first paragraph while another edits the original text in place. This can move `!` after `y` even if both editors and the saved file agree. A test with one writer and several readers misses this conflict.
+
+In a mixed room, run one version on two peers and the other on the third peer. Rotate the third peer through all three roles. Exchange the versions and repeat. Each seed covers both delivery orders. The two default seeds vary client IDs.
+
+This check ends before redo. Redo must restore the second paragraph with `x!y` in it. Test that placement separately.
 
 ### A retained break alone changes undo
 
@@ -223,6 +250,42 @@ This is a reason to test retained breaks beyond the empty case. They let a delay
 ### Other boundaries need their own rules
 
 [PR #2761](https://github.com/eigenpal/docx-editor/pull/2761) and [PR #2916](https://github.com/eigenpal/docx-editor/pull/2916) involve moving text across containers. A retained paragraph break alone cannot move text out of a deleted table. Record a move with its source range, destination, and stable operation identity. Ordinary paste creates independent content. Explicit deletion consumes only the content covered by the command's conflict rule. Require a separate decision for concurrent removal of a container and edits inside it.
+
+### Check where text goes after undo
+
+Find the tests for the history step, the deletion filter, and text placement.
+
+```sh
+bun run check:collaboration --list \
+  --path packages/pro/src/collaboration/document/history-undone.ts \
+  --path packages/pro/src/collaboration/document/undo-delete-filter.ts \
+  --path packages/pro/src/collaboration/document/paragraph-text-follow-chain.ts
+```
+
+Start with the seven undo and placement tests. Run the full list before you submit a change.
+
+```sh
+tests=./packages/pro/src/collaboration/__tests__
+bun test --timeout 120000 \
+  "$tests"/document-undo-cross-paragraph-delete.test.ts \
+  "$tests"/document-undo-inserted-paragraph.test.ts \
+  "$tests"/document-undo-join-peer-typing.test.ts \
+  "$tests"/document-undo-split-editors.test.ts \
+  "$tests"/document-undo-split-incremental.test.ts \
+  "$tests"/document-undone-letter-follows-its-neighbor.test.ts \
+  "$tests"/paragraph-text-follow-chain.test.ts
+```
+
+None of these tests covers peer typing followed by two separate undos. The following sequence exposes a known failure. In a test, call `stopCapturing()` after each Enter, as in [the two-editor split test](../../../packages/pro/src/collaboration/__tests__/document-undo-split-editors.test.ts).
+
+1. Start with `[AB][CD]`. Bob presses Enter twice after AB. Keep each Enter in a separate history step.
+2. Alice types xy in the second new paragraph. Expect `[AB][][xy][CD]`.
+3. Bob undoes once. Expect `[AB][xy][CD]`. He undoes again. Expect `[ABxy][CD]`.
+4. Connect a third editor. Expect `[ABxy][CD]`. Bob redoes each step. Expect `[AB][xy][CD]`, then `[AB][][xy][CD]`.
+
+Compare each live view with the expected text. Reopen each local DOCX and the room export separately. The second undo can give `[AB][CD]` on every reader. Agreement can hide this loss.
+
+Repeat with Alice offline. Disconnect her after both breaks arrive, before she types xy. Before reconnecting, expect `[AB][][xy][CD]` for Alice and `[AB][CD]` for Bob after both undos. Exchange all updates. Expect `[ABxy][CD]` on both editors. Repeat step 4.
 
 ### Redo a cell merge after a deletion
 

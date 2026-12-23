@@ -65,12 +65,12 @@ With the core package, use the instance from `createDocxEditor()`. Prevent the d
 | `getTotalPages()`, `getCurrentPage(mode)` | Read the page count and the current page. | No |
 | `scrollToPage(pageNumber)` | Show a page. | No |
 | `getOutline()` | List headings. | No |
-| `scrollToBlock(blockId)` | Show a heading or other body paragraph. | Only to leave a header, footer, note, or text frame. The body selection returns. |
+| `scrollToBlock(blockId)` | Show a heading or another paragraph in the body, a header, a footer, or a laid-out note. | Only to leave a header, footer, note, or text frame for a body paragraph. The body selection returns. |
 | `scrollToAnchor(anchor, options)` | Show a paragraph addressed by its `w14:paraId`. | No |
 | `highlightAnchor(anchor, options)` | Mark a paragraph with a temporary highlight. | No |
 | `clearAnchorHighlight(options)` | Dismiss the paragraph highlight. | No |
 | `findMatches(query, options)` | Find text in every document region. | No |
-| `selectMatch(match)` | Select a match and show it. | Yes |
+| `selectMatch(match)` | Select a match and scroll to its paragraph. | Yes |
 | `exec({ type: 'replaceMatch', match, text })` | Replace a match where it is. | No |
 | `exec({ type: 'replaceAllMatches', query, text })` | Replace every match in one undo step. | No |
 | `setHighlights(name, ranges, options)` | Mark text ranges, such as glossary terms. | No |
@@ -248,7 +248,7 @@ if (second) {
 }
 ```
 
-`selectMatch()` opens a header, footer, or note when needed and does not move focus.
+`selectMatch()` opens a header, footer, or note when needed and does not move focus. Outside text boxes, it scrolls to the start of the paragraph that holds the match. In a long paragraph, the match can stay outside the view. For repeated headers and footers, `selectMatch()` and `scrollToBlock()` use the first occurrence.
 
 `replaceMatch` keeps the active story, caret, selection, and scroll position. A caret later in the edited paragraph moves with its text. An empty `text` deletes the match. In suggesting mode, it records a tracked deletion and insertion with one undo step, and it refuses edits that cannot be tracked.
 
@@ -574,6 +574,7 @@ The shortcuts work only while focus is in the same editor: its pages, pane, or c
 - `replaceMatch` and `selectMatch()` return `notFound` when the text at a match changed. A `scope` that names another story returns `invalidArgs`. A text-box match returns `unsupported` from `replaceMatch`.
 - `replaceAcceptedText` edits a paragraph in a text box, header, footer, or note without opening it. It returns `notFound` when the paragraph no longer holds the accepted text you checked.
 - Search also finds tracked deleted and moved text. `selectMatch()` selects it for review. `replaceMatch` returns `unsupported` for a match that overlaps it, and changes nothing.
+- While a document opens, `selectMatch()` returns `unsupported` for a match in a note that has no layout yet. Call it again after the document opens.
 - A match inside a field result covers the whole field. If the match is only part of the shown result, `selectMatch()` selects the field and `replaceMatch` returns `unsupported`.
 - `replaceAllMatches` refuses a query with more than 2,000 matches with `unsupported`. Narrow the query, or replace in steps.
 - Text highlights allow 32 sets and 10,000 ranges per set. Ranges past the limit count as unavailable and do not throw. The name `search` is reserved.

@@ -69,9 +69,11 @@ Other `package.json` fields and configuration changes rerun all checks. The watc
 
 Watch mode also previews edits to `.ts` and `.tsx` files in core and both adapters. It compares saved files with the commit at startup. Restart the watcher after you switch branches. The preview names changed consumers, possible duplicate calls, and collection reads while the generated tests run. Follow the file and line to the caller. Check the named owner before you copy a collection. Use `bun run bench:actions --consumers` to check the caller against the generated actions.
 
+When you save a file that declares a read owner from the [registry](./read-registry.ts), the preview prints the command for the owner's registered test. It distinguishes a change to the owner from a change elsewhere in the file. If the file no longer declares the owner, the preview asks you to update the registry. The preview reads the registry at startup. Restart the watcher after you change the registry, even though the runner doesn't stop.
+
 The preview follows fixed local aliases, nested destructuring, and calls through `bind`, `call`, or `apply`. It skips queries on the browser Permissions API. An editor parameter can shadow a browser global.
 
-A preview is advisory. Calls in separate branches can look identical. The preview can miss mutable aliases, data passed across files, and later copies of a stored list. Only the generated checks measure executed work. If the preview cannot start, the tests still run.
+A preview is advisory. Calls in separate branches can look identical. The preview can miss mutable aliases, data passed across files, and later copies of a stored list. The preview doesn't run a registered test. That test might not run the changed line, and it doesn't verify the owner's callers. The preview ignores comments between top-level statements, but not comments inside a function. It doesn't report a new call to an owner unless it already recognizes that read. Only the generated checks measure executed work. If the preview cannot start, the tests still run.
 
 Run `bun lint --no-script <file>` for a new selection listener. The `docx/review-selection-read` warning flags document lists in selection listeners and `useEditorState` selectors. It follows one local helper call and `useCallback` wrappers. Check that a mounted consumer needs each read. A warning does not prove a regression. The Go To tests check selection moves before opening, while open, and after closing in both adapters.
 
@@ -154,6 +156,8 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 `bun run check:reads` can miss a deleted check or a size that is absent from a table. Run `bun run bench:actions --consumers` to find these. It prints `Missing result check` with the case, the route, and each lost check, such as `picture-1024`. The command runs `bun run check:reads` first. If a read check fails, the command stops with that error. Fix the check, and then run the command again.
 
 The commit hook runs the same command when you stage files in `scripts/bench` or in the source of core, React, or Vue. If you change only adapter tests, run the command yourself. It compares the read checks with the current `action-cases.json`, so it cannot find a check that you also remove from that file. Run `bun run bench:actions --coverage` to compare the file with the base. It prints `Lost coverage` for the removed check, and it also covers the formatting check. Add `--browser` to cover dragging and typing.
+
+`--consumers`, `--coverage`, and `--triage` also fail when a check records a name that no case declares for its runner. They print `Unknown result check` with the name and the runner. Add the name to `checks`, or correct the name passed to `checked`. A case without `checks` uses its case ID. A renamed check prints both `Missing result check` and `Unknown result check`.
 
 The [keyboard checks](./action-keyboard-input.test.ts) send Left, Shift+Right, text input, and both Ctrl+Shift direction shortcuts to the painted pages. They check the selection, text, paragraph direction, Undo, and Redo. Viewing must preserve the document. Each handler needs a separate capture, including the key listener and the callback that it calls.
 

@@ -34,7 +34,7 @@
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
   - [x] [Check moved cell text after a deletion](paragraph-boundaries.md#redo-a-cell-merge-after-a-deletion). Keep the deliberate deletion separate from the merge.
   - [ ] Protect text typed in a previously blank source or destination after undo. Check both cells before redo.
-- [ ] 3.5 Connect the checks to released reader tests and format decisions. Keep release approval separate.
+- [ ] 3.5 Connect the checks to released reader tests and format decisions. The [two-writer check](paragraph-boundaries.md#check-two-writers-after-undo) covers text order after undo. Verify placement after redo separately. Keep release approval separate.
 - [ ] 3.6 Review each changed checkpoint against its PB requirement before promoting the staged repair to `main`.
 - [x] 3.7 Check the merge base in local and CI runs. Reject deleted cases, changed expectations for known failures, and new exceptions for passing cases.
 - [x] 3.8 [Trace one replay](design.md#run-the-paragraph-checks) through each live and reopened view. Preserve the first unverified read and the strict result. Check formatting separately from text.

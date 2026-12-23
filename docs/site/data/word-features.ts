@@ -1349,7 +1349,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/navigation#search-and-replace-text',
     notes:
-      'Find searches the body, tables, headers, footers, notes, text boxes, and saved field results. Replace writes plain text, tracked in suggesting mode, and skips text boxes, field results, deleted text, and locked content. Search highlights stay local and do not appear in saved files.',
+      'Find searches the body, tables, headers, footers, notes, text boxes, and saved field results. Replace writes plain text, tracked in suggesting mode, and skips text boxes, field results, deleted text, and locked content. Selecting a match scrolls to the paragraph start, and search highlights stay local and out of saved files.',
   },
   {
     id: 'collab.anchor-navigation',

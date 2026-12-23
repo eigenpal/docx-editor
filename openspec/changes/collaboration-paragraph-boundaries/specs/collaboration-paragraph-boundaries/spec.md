@@ -291,6 +291,13 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **AND** joining the blank paragraph in `[P][AB][][C]`, deleting B, and joining into P keeps offline X as `[PAX][C]`
 - **AND** if two authors each delete X from `[A][X]`, either author's first undo leaves `[A][]`
 - **AND** only undoing both deletions restores `[A][X]`
+- **GIVEN** Alice joins A and B in `[A][B][C]`, Bob deletes A, and Alice joins B and C
+- **WHEN** Bob undoes his deletion, Alice undoes her second join, and both redo in reverse order
+- **THEN** the four results are `[ABC]`, `[AB][C]`, `[ABC]`, and `[BC]`
+- **WHEN** Alice undoes her second join, Bob undoes his deletion, and both redo in reverse order
+- **THEN** the four results are `[B][C]`, `[AB][C]`, `[B][C]`, and `[BC]`
+- **AND** the same rule applies if Bob deletes across the former first break and leaves text before the second join
+- **AND** deleting ABB after the first join in `[AB][BC][D]` leaves `[C][D]`
 
 #### Scenario: PB-30 A split preserves delayed text on its side
 

@@ -467,6 +467,14 @@ export const reads = {
     work: 'Text spans inspected after a paste and after the next key',
     test: 'editor/__tests__/painted-caret-reads.test.ts',
   },
+  'editor.paragraphHighlights': {
+    question: 'Which mounted pages can show the highlighted paragraphs?',
+    owner: 'editor/paragraph-highlights.ts#createParagraphHighlights',
+    inputs: 'Current painted pages, published layout, and highlighted paragraph IDs',
+    lifetime: 'One repaint. No highlight means no search.',
+    work: 'Searches for page content and layout page reads for each selection move',
+    test: 'editor/__tests__/paragraph-highlight-pages.test.ts',
+  },
   'editor.openingRange': {
     question: 'Which selected paragraphs can supply their text before their pages appear?',
     owner: 'editor/surface-pending-range.ts#pendingRangeTexts',

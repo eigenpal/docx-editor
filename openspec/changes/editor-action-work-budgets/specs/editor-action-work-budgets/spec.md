@@ -17,6 +17,13 @@
 - **AND** the preview cannot verify a consumer or replace a measured work check
 - **AND** a missing preview cannot change the exit status of the generated tests
 
+#### Scenario: An agent changes a registered read owner during a watch run
+
+- **WHEN** an agent saves code in a file that the read registry names for an owner
+- **THEN** the preview names the owner, says whether its declaration changed, and prints the command for its registered test
+- **AND** if the file no longer declares the owner, the preview names the registry instead of a test
+- **AND** the preview neither runs that test nor treats the suggestion as evidence for the owner or its callers
+
 #### Scenario: A registered script check stops matching the filter
 
 - **WHEN** a rename or a skip leaves out a check while other tests in its script file pass
@@ -30,6 +37,13 @@
 - **THEN** the run fails and names the case, the route, and each lost check without a second test run
 - **AND** cases for runners that did not start, such as browser cases, cause no failure
 - **AND** the coverage check against the base reports a check that the manifest also loses
+
+#### Scenario: A read check records a name that no case declares
+
+- **WHEN** an agent adds a size or mistypes a check name, and no case for that runner declares the name
+- **THEN** the consumer, coverage, and triage commands fail and name the check, its runner, and the correction
+- **AND** a declared name that the run lost keeps its own error
+- **AND** the commands use the evidence from the same run
 
 #### Scenario: An inactive consumer requests a list
 
