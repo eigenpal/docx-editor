@@ -1415,6 +1415,7 @@ function* layoutBlocksPass(
     prepass,
     inputsEqual: prepassInputsValid,
     rowInputsEqual: autofitInputsEqual,
+    widthInputsEqual: prepassNonListInputsValid,
     eligible: tablePagesKept,
     flowKeys,
     canRestore: !pageBottomReserves?.size && previous === session?.previous,
