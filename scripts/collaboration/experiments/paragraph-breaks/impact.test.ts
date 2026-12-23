@@ -138,12 +138,15 @@ test('redo checks the text inside restored text boxes and notes', () => {
   const history = pro + 'document/history-removed-content.ts';
   const testFile = pro + '__tests__/document-restored-content-redo.test.ts';
   const deletions = pro + 'document/paragraph-text-deletions.ts';
-  const { status, result } = run(history, deletions, testFile);
+  const find = pro + '__tests__/document-search-secondary-peers.test.ts';
+  const { status, result } = run(history, deletions, testFile, find);
   expect(status).toBe(0);
   expect(result.reasons).toContainEqual({ path: history, role: 'history' });
   expect(result.reasons).toContainEqual({ path: deletions, role: 'history' });
   expect(result.reasons).toContainEqual({ path: testFile, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: find, role: 'regression' });
   expect(result.rule?.coverage.find((row) => row.id === 'CC-28')?.test).toBe(testFile);
+  expect(run(history).result.rule?.commands).toContain('bun test ./' + find);
   expect(result.rule?.commands).toContain('bun test ./' + testFile);
 });
 
