@@ -19,12 +19,15 @@ import {
   EDIT_BROWSER_HUGE_FIXTURE,
   EDIT_BROWSER_PINNED_HUGE_FIXTURE,
   EDIT_BROWSER_TRACKED_FIXTURE,
+  ENGINE_TIMINGS_READ_AT,
   REPO_ROOT,
   REVIEW_RAIL_ENABLED,
+  engineWork,
   loadHarness,
   nonNegativeNumber,
   positiveInteger,
   summarize,
+  summarizeEngineStages,
   summarizeOptional,
   twoFrames,
 } from './edit-browser-bench-harness.js';
@@ -134,20 +137,8 @@ test('browser editing latency is measurable and structurally stable', async ({
       const sample = await runEdit(page, scenario.text, scenario.mode);
       if (round >= WARMUP) samples.push(sample);
     }
-    const signatures = new Set(
-      samples.map(({ engine }) =>
-        JSON.stringify({
-          placed: engine.placed,
-          total: engine.total,
-          reusedPages: engine.reusedPages,
-          fullPasses: engine.fullPasses,
-          staleDiscards: engine.staleDiscards,
-          cancelledRuns: engine.cancelledRuns,
-        })
-      )
-    );
+    const signatures = new Set(samples.map(({ engine }) => JSON.stringify(engineWork(engine))));
     expect(signatures.size).toBe(1);
-    const engine = samples[0]!.engine;
     const inputTask = summarize(samples.map((sample) => sample.inputTaskMs));
     const baselineInputTask =
       selfTestBaselineSamples.length > 0
@@ -169,17 +160,8 @@ test('browser editing latency is measurable and structurally stable', async ({
       frame: summarize(samples.map((sample) => sample.frameMs)),
       eventDuration: summarizeOptional(samples.map((sample) => sample.eventDurationMs)),
       eventDelay: summarizeOptional(samples.map((sample) => sample.eventDelayMs)),
-      layout: summarize(samples.map((sample) => sample.engine.layoutMs)),
-      paint: summarize(samples.map((sample) => sample.engine.paintMs)),
-      selection: summarize(samples.map((sample) => sample.engine.selectionMs)),
-      work: {
-        placed: engine.placed,
-        total: engine.total,
-        reusedPages: engine.reusedPages,
-        fullPasses: engine.fullPasses,
-        staleDiscards: engine.staleDiscards,
-        cancelledRuns: engine.cancelledRuns,
-      },
+      ...summarizeEngineStages(samples.map((sample) => sample.engine)),
+      work: engineWork(samples[0]!.engine),
       dom: {
         nodes: samples[0]!.domNodes,
         materializedPages: samples[0]!.materializedPages,
@@ -328,9 +310,12 @@ test('browser editing latency is measurable and structurally stable', async ({
     const hugeScenarios = [
       { name: 'huge-suggesting-character', mode: 'suggest' as const, text: 'X' },
       { name: 'huge-suggesting-wrap', mode: 'suggest' as const, text: 'word '.repeat(20) },
-      // A single 50,000-character paste: one giant op batching cannot help,
-      // exercising run splitting, shaping and pagination ripple. Its real cost
-      // reads from the Frame p95 column.
+      // 50,000 characters in one `insertText` input: one giant op batching cannot
+      // help, exercising run splitting, shaping and pagination ripple. It sends no
+      // paste event and reads no clipboard; the clipboard test below does. The name
+      // stays, so results still line up with earlier reports. The Frame p95
+      // column is the time to the measured frame. It leaves out the later pages that
+      // finish in the background after that frame.
       { name: 'huge-paste-50k', mode: 'edit' as const, text: 'word '.repeat(10_000) },
     ];
     for (const scenario of hugeScenarios) {
@@ -378,6 +363,7 @@ test('browser editing latency is measurable and structurally stable', async ({
       reviewRail: REVIEW_RAIL_ENABLED,
       viewport: '1440x1000@1x',
       injectedDelayMs: INJECTED_DELAY_MS,
+      engineTimings: ENGINE_TIMINGS_READ_AT,
     },
     // Pinned-huge rows first: they are the headline typing latency; the synthetic
     // rows below them are the deterministic-gate detail.

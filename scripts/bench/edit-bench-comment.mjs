@@ -39,7 +39,9 @@ const MAX_SECTION_CHARS = 5_000;
 /**
  * What each benchmark records. `variable` counters depend on scheduling, so two
  * correct runs can disagree. `unmeasured` scenarios time one whole action: their
- * counters and other stages are placeholders.
+ * counters and other stages are placeholders. `frameStages` are the engine durations whose
+ * meaning depends on when a report read them: see `config.engineTimings`. `layout` is not one
+ * of them, because the background pages alone do not change it.
  */
 const ENGINE = {
   label: 'Engine work counters',
@@ -47,6 +49,7 @@ const ENGINE = {
   stages: ['transaction', 'layout', 'total'],
   variable: new Set(),
   unmeasured: new Set(),
+  frameStages: [],
 };
 const BROWSER = {
   label: 'Browser work counters',
@@ -54,6 +57,7 @@ const BROWSER = {
   stages: ['inputTask', 'frame', 'layout', 'paint', 'selection', 'eventDelay', 'eventDuration'],
   variable: new Set(['staleDiscards', 'cancelledRuns']),
   unmeasured: new Set(['huge-open-to-ready']),
+  frameStages: ['paint', 'selection'],
 };
 
 function parseArgs(argv) {
@@ -260,11 +264,13 @@ function legendBlock() {
     '- **Median** and **p95**: calculated for each round, then averaged over the rounds.',
     '  With fewer than 20 samples in a round, its p95 is the slowest sample.',
     '- Timings come from a shared runner. They are advisory: a Δ never fails the check.',
-    '- Browser table: **frame** is the time from the keystroke until the edit is',
-    '  visible on screen — the number a typing user feels. **Input p95** is how long',
-    '  the keystroke handler blocked the page (typing buffers its work off the input',
-    '  task, so this stays near zero by design). `huge-open-to-ready` is the time to',
-    '  open a document, not a keystroke.',
+    '- Browser table: **frame** is the time from the input event until two animation',
+    '  frames later — the closest number to what a typing user feels. A large edit can',
+    '  finish its later pages after that. **Input p95** is how long the input handler',
+    '  blocked the page (typing buffers its work off the input task, so this stays near',
+    '  zero by design). `huge-open-to-ready` is the time to open a document, not a',
+    '  keystroke. `huge-paste-50k` inserts 50,000 characters as one text input. It does',
+    '  not use the clipboard.',
     '- `521pp-*` rows run the pinned 521-page reproduction; the other rows run the',
     '  synthetic fixtures. The browser fixture hash covers only the default document,',
     '  not the `521pp-*`, `tracked-*`, and `huge-*` documents.',
@@ -513,6 +519,17 @@ const timingText = (summary) =>
     : undefined;
 
 /**
+ * Whether some rounds state that they read the engine durations at the frame, and others do
+ * not. A report without `config.engineTimings` does not say when it read them.
+ */
+function mixedTimingReads(head, base) {
+  const atFrame = [...roundsOf(head), ...roundsOf(base)].map(
+    ({ config }) => config?.engineTimings === 'frame'
+  );
+  return new Set(atFrame).size > 1;
+}
+
+/**
  * Every round of both sides as numbers. The complete reports stay in the workflow
  * artifact: they carry file paths and environment details that a comment must not.
  */
@@ -554,6 +571,14 @@ function roundsBlock(head, base, producer, budget) {
     ...(sides.length === 2 && base.fixtureSha256 !== head.fixtureSha256
       ? ['The base rounds used a different fixture. Do not compare the two columns.', '']
       : []),
+    ...(producer.frameStages.length > 0 && mixedTimingReads(head, base)
+      ? [
+          `Some rounds read ${producer.frameStages.join(' and ')} at the measured frame. The other rounds do not`,
+          'say when they read them, and can include the paint after the background pages. Do not',
+          'compare those rows.',
+          '',
+        ]
+      : []),
     `Configured samples per round: ${samples.join('; ')}.`,
     '',
     `| Scenario | Measurement | ${sides.map(([side]) => `${side} rounds`).join(' | ')} |`,
@@ -580,9 +605,10 @@ function renderUxSection(headUx, baseUx) {
     return lines;
   }
   const note = comparisonNote(headUx, baseUx, 'Browser baseline');
-  // FRAME latency leads every row: the time until the edit is visible. The input-task
-  // median used to lead, and the type buffer moved typing's work off the input task, so
-  // it pinned at the clock floor (0.00–0.05 ms) and colored nothing — a table of noise.
+  // FRAME latency leads every row: the time from the input event until two animation
+  // frames later. The input-task median used to lead, and the type buffer moved typing's
+  // work off the input task, so it pinned at the clock floor (0.00–0.05 ms) and colored
+  // nothing — a table of noise.
   const frameOf = (scenario) => scenario.frame ?? scenario.inputTask;
   if (note === null) {
     lines.push(
