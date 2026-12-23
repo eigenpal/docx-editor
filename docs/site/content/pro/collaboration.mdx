@@ -928,6 +928,8 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 - Replicas synchronize comments, tracked-change decisions, tables of contents, and custom nodes through named review actions. They reject an edited ProseMirror document and review writes without a named intent.
 - Edits are refused when the session is destroyed, not ready, or not attached. An outage pauses editing only with `offlineEditing: false`.
 - Collaboration undo follows the [typing and undo](/docs/2.x/core#typing-and-undo) rules and keeps other participants' edits.
+- When a merge moves text between cells, redo needs the source and destination. If a participant removes either one, `session.canRedo()` and `session.redo()` return `false`. This includes undoing insertion of the destination row or column. The blocked step stays first in the redo history. You can retry after the cell returns. Earlier clients can still redo the move and lose text.
+- A blank cell contributes no text to a merge. Redo can discard text that someone adds to a previously blank cell after undo. This can happen even if you receive that text before redo.
 - An incomplete update pauses edits only in affected paragraphs, with `collaboration-session-not-ready`.
 - When your host restores the current caret, pending typing follows the caret through a peer's edits. To place the caret at absolute document offsets, call `surface.setSelection(range, { flushPendingInput: true })`. This commits pending typing before applying the range.
 - Participants converge on one document, and carets stay beside the same characters. Two concurrent cases can surprise users:

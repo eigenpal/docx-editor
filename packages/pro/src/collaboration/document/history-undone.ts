@@ -25,7 +25,8 @@ import {
   undoKeepsSharedParts,
   type StepClocks,
 } from './undo-replied-comment.ts';
-import { isElementRecord, isNodeMap, NODE_UNDONE_FIELD } from './schema.ts';
+import { stepRemovesOthersHeaderEdits } from './undo-created-parts.ts';
+import { isElementRecord, isNodeMap, NODE_UNDONE_FIELD, readNodeShell } from './schema.ts';
 import { textDeletionsOf, type DeletedRun } from './paragraph-text-deletions.ts';
 import { removeStrandedCopies, undoneTexts, type UndoneText } from './undo-stranded-copies.ts';
 import { deleteSetRuns, fieldOf, structAt } from './yjs-items.ts';
@@ -131,6 +132,82 @@ export function markGroupStep(item: { readonly meta: Map<unknown, unknown> }): v
   item.meta.set(GROUP_STEP, true);
 }
 
+/** Keep both ends of a cell move while the local step is on either history stack. */
+const MOVED_CELLS = 'docx-moved-cells';
+const TABLE_NODES = new Set(['tableCell', 'tableRow', 'table']);
+
+interface CellMoves {
+  readonly cells: Set<LogicalId>;
+  readonly created: Set<LogicalId>;
+}
+
+export function markCellMove(step: StackItemShape, from: LogicalId, to: LogicalId): void {
+  let moves = step.meta.get(MOVED_CELLS) as CellMoves | undefined;
+  if (!moves) {
+    moves = { cells: new Set(), created: new Set() };
+    step.meta.set(MOVED_CELLS, moves);
+    // Never let Yjs skip a no-op above this step and redo the move without checking it.
+    markGroupStep(step);
+  }
+  moves.cells.add(from);
+  moves.cells.add(to);
+}
+
+/**
+ * A merge moves paragraphs (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) between
+ * cells (w:tc, CT_Tc, §17.4.65). Redo must neither hide text in a deleted
+ * destination nor restore text from a deleted source. A row (w:tr, CT_Row,
+ * §17.4.78) or table (w:tbl, CT_Tbl, §17.4.37) can disappear while its
+ * cells stay live. A peer's merge, however, can retain them in another cell.
+ */
+export function canRedoStep(registry: DocumentRegistry, history: HistoryStack): boolean {
+  const step = history.redoStack.at(-1);
+  if (!step) return false;
+  const moves = step.meta.get(MOVED_CELLS) as CellMoves | undefined;
+  if (!moves) return true;
+  // Visit each shared ancestor once. A repeat on the same path is a cycle.
+  const visited = new Map<LogicalId, LogicalId>();
+  for (const cell of moves.cells) {
+    let id: LogicalId | null = cell;
+    for (let depth = 0; id !== null; depth++) {
+      const first = visited.get(id);
+      if (first === cell) return false;
+      if (first !== undefined) break;
+      if (depth >= registry.limits.maxTreeDepth || !registry.hasNode(id)) return false;
+      visited.set(id, cell);
+      if (registry.isTombstoned(id)) {
+        id = registry.replacedByOf(id);
+        if (id === null) return false;
+      } else {
+        const parent: LogicalId | null = registry.parentOf(id);
+        if (parent === null && !moves.created.has(id)) {
+          // Undo of an insertion unlists the records without deleting them.
+          // Only the step that created them can restore their listing.
+          const node = registry.schema.nodes.get(id);
+          if (!isNodeMap(node) || TABLE_NODES.has(readNodeShell(node).kind)) return false;
+        }
+        id = parent;
+      }
+    }
+  }
+  return true;
+}
+
+/** Check before any history write. A deleted cell can return, so leave a blocked redo on its stack. */
+export function prepareHistoryStep(
+  registry: DocumentRegistry,
+  history: HistoryStack,
+  direction: 'undo' | 'redo'
+): boolean {
+  if (direction === 'redo') return canRedoStep(registry, history);
+  const step = history.undoStack.at(-1);
+  if (!step) return false;
+  // Never remove a new header or footer after a peer edits it.
+  if (!stepRemovesOthersHeaderEdits(registry.schema, step, registry.doc.clientID)) return true;
+  history.undoStack.pop();
+  return false;
+}
+
 /** Set on a step that holds one journal, which created a comment (`undo-replied-comment.ts`). */
 const COMMENT_STEP = 'docx-comment-step';
 /** The comments, thread entries, and notes that a step created, kept through undo and redo. */
@@ -228,11 +305,18 @@ export function stepHistory(
   const created = direction === 'undo' ? createdBy(registry, popped) : new Set<string>();
   // A redo lists a kept record again and creates none, so the step it pushes takes the list of
   // the comments, thread entries, and notes of the step it restores.
+  const moves = popped?.meta.get(MOVED_CELLS) as CellMoves | undefined;
   const members = new Set<LogicalId>((popped?.meta.get(STEP_MEMBERS) as LogicalId[]) ?? []);
   for (const id of created) {
     const record = registry.record(id as LogicalId);
-    if (record && isElementRecord(record) && LISTED_MEMBERS.has(record.localName)) {
-      members.add(id as LogicalId);
+    if (!record || !isElementRecord(record)) continue;
+    if (LISTED_MEMBERS.has(record.localName)) members.add(id as LogicalId);
+    // Retain only moved cells and the rows or tables the group can restore.
+    if (
+      moves &&
+      (moves.cells.has(record.logicalId) || record.kind === 'tableRow' || record.kind === 'table')
+    ) {
+      moves.created.add(record.logicalId);
     }
   }
   const commentStep = popped?.meta.get(COMMENT_STEP) === true;
@@ -390,6 +474,7 @@ export function stepHistory(
     // The step that undoes this undo is the group's step too, even when it changes nothing.
     pushed ??= pushCopiesOnly(opposite);
     markGroupStep(pushed);
+    if (moves) pushed.meta.set(MOVED_CELLS, moves);
   }
   // A record that the step created and also unlisted, as a group that adds a comment and deletes
   // it does, is in no listing for the undo to remove. The undo withdraws its tombstone, so it

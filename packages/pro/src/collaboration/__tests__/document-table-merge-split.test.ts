@@ -62,8 +62,12 @@ const TABLE = zipDocument(
 );
 
 function tableOf(peer: Peer): OoxmlElement {
+  return tableIn(peer.store.bodyStore().part.root);
+}
+
+function tableIn(root: OoxmlNode): OoxmlElement {
   let found: OoxmlElement | null = null;
-  walk(peer.store.bodyStore().part.root, (node) => {
+  walk(root, (node) => {
     if (!found && node.kind === 'table') found = node;
   });
   if (!found) throw new Error('no table');
@@ -94,8 +98,12 @@ function cellParagraph(peer: Peer, row: number, cell: number): OoxmlNode {
 
 /** Rows of cell texts, paragraphs joined by `+`. */
 function texts(peer: Peer): string[][] {
-  return tableOf(peer)
-    .children.filter((child) => child.kind === 'tableRow')
+  return cellTexts(tableOf(peer));
+}
+
+function cellTexts(table: OoxmlElement): string[][] {
+  return table.children
+    .filter((child) => child.kind === 'tableRow')
     .map((row) =>
       (row as OoxmlElement).children
         .filter((c) => c.kind === 'tableCell')
@@ -138,9 +146,12 @@ function split(peer: Peer, row: number, cell: number, rows: number, columns: num
 function expectWholeGrid(peer: Peer): void {
   const bytes = writeOoxmlPackage(harness.packageOf(peer));
   const reopened = readOoxmlPackage(bytes);
-  expect(reopened.ok).toBe(true);
+  if (!reopened.ok) throw new Error('Could not reopen the table');
+  const main = reopened.package.parts.get(reopened.package.mainDocumentPart)!;
+  const saved = tableIn(main.root);
+  expect(cellTexts(saved)).toEqual(texts(peer));
   const columns = gridColumns(peer).length;
-  for (const row of tableOf(peer).children.filter((child) => child.kind === 'tableRow')) {
+  for (const row of saved.children.filter((child) => child.kind === 'tableRow')) {
     let covered = 0;
     for (const cell of (row as OoxmlElement).children) {
       if (cell.kind !== 'tableCell') continue;
@@ -174,7 +185,199 @@ async function concurrently(
   return pair;
 }
 
+/** A blocked step stays on the stack and sends no update. */
+function expectBlockedRedo(peer: Peer): void {
+  const before = Y.encodeStateAsUpdate(peer.ydoc);
+  expect(peer.room.session.canRedo()).toBe(false);
+  expect(peer.room.session.redo()).toBe(false);
+  expect(Y.encodeStateAsUpdate(peer.ydoc)).toEqual(before);
+}
+
 describe('cell merge in collaboration', () => {
+  // A merge moves paragraphs (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) between
+  // cells (w:tc, CT_Tc, §17.4.65). Delete the grid column (w:gridCol,
+  // CT_TblGridCol, §17.4.16) or row (w:tr, CT_Row, §17.4.78) after undo.
+  for (const axis of ['column', 'row'] as const) {
+    for (const removed of ['destination', 'source', 'neighbor'] as const) {
+      test(`redo after a peer deletes the ${removed} ${axis} of a cell merge`, async () => {
+        const { alice, bob } = await ordered.pair(TABLE);
+        const horizontal = axis === 'column';
+        const [row, col] = horizontal ? [0, 1] : [1, 0];
+        const merging = alice.room.session;
+        const group = merging.beginUndoGroup();
+        ordered.apply(alice, [
+          merge(alice, [
+            [0, 0],
+            [row, col],
+          ]),
+        ]);
+        // A blocked redo must also leave the rest of its group alone.
+        ordered.apply(alice, [
+          { op: 'insertText', paragraphId: cellParagraph(alice, 2, 2).id, offset: 1, text: '!' },
+        ]);
+        group.end();
+        expect(merging.undo()).toBe(true);
+        const source = cellParagraph(bob, row, col).id;
+        ordered.apply(bob, [{ op: 'insertText', paragraphId: source, offset: 1, text: 'XY' }]);
+        const original = [
+          ['a', 'b', 'c'],
+          ['d', 'e', 'f'],
+          ['g', 'h', 'i'],
+        ];
+        original[row]![col] += 'XY';
+        expect(texts(alice)).toEqual(original);
+
+        const drop = removed === 'destination' ? 0 : removed === 'source' ? 1 : 2;
+        const table = tableOf(bob);
+        const deletion = bob.room.session.beginUndoGroup();
+        ordered.apply(bob, [
+          horizontal
+            ? { op: 'deleteTableColumn', tableId: table.id, gridColumnId: gridColumns(bob)[drop]! }
+            : {
+                op: 'deleteTableRow',
+                tableId: table.id,
+                rowId: table.children.filter((node) => node.kind === 'tableRow')[drop]!.id,
+              },
+        ]);
+        deletion.end();
+        const remaining = original
+          .filter((_, i) => horizontal || i !== drop)
+          .map((cells) => cells.filter((_, i) => !horizontal || i !== drop));
+        expect(texts(alice)).toEqual(remaining);
+        if (removed !== 'neighbor') {
+          expectBlockedRedo(alice);
+          expect(texts(alice)).toEqual(remaining);
+          ordered.expectConverged(alice, bob);
+          const fresh = await ordered.joinDetached(bob, 'late');
+          expect(texts(fresh)).toEqual(remaining);
+          ordered.expectConverged(alice, fresh);
+          expectWholeGrid(fresh);
+          expect(bob.room.session.undo()).toBe(true);
+          expect(texts(alice)).toEqual(original);
+        }
+        expect(merging.canRedo()).toBe(true);
+        expect(merging.redo()).toBe(true);
+        const merged = horizontal
+          ? [
+              ['a+bXY', 'c'],
+              ['d', 'e', 'f'],
+              ['g', 'h', 'i!'],
+            ]
+          : [
+              ['a+dXY', 'b', 'c'],
+              ['', 'e', 'f'],
+              ['g', 'h', 'i!'],
+            ];
+        if (removed === 'neighbor') {
+          if (horizontal) for (const cells of merged) cells.pop();
+          else merged.pop();
+        }
+        expect(texts(alice)).toEqual(merged);
+        ordered.expectConverged(alice, bob);
+        expectWholeGrid(alice);
+      });
+    }
+  }
+
+  for (const axis of ['column', 'row'] as const) {
+    test(`redo waits when a peer undoes insertion of the destination ${axis}`, async () => {
+      const { alice, bob } = await ordered.pair(TABLE);
+      const horizontal = axis === 'column';
+      const table = tableOf(bob);
+      ordered.apply(bob, [
+        horizontal
+          ? {
+              op: 'insertTableColumn',
+              tableId: table.id,
+              gridColumnId: gridColumns(bob)[0]!,
+              where: 'left',
+            }
+          : {
+              op: 'insertTableRow',
+              tableId: table.id,
+              rowId: table.children.find((n) => n.kind === 'tableRow')!.id,
+              where: 'above',
+            },
+      ]);
+      ordered.apply(alice, [merge(alice, [[0, 0], horizontal ? [0, 1] : [1, 0]])]);
+      expect(alice.room.session.undo()).toBe(true);
+      expect(bob.room.session.undo()).toBe(true);
+      const carol = await ordered.joinDetached(bob, 'carol');
+      ordered.apply(carol, [
+        { op: 'insertText', paragraphId: cellParagraph(carol, 0, 0).id, offset: 1, text: 'XY' },
+      ]);
+      syncAll([alice, bob, carol]);
+      expectBlockedRedo(alice);
+      expect(texts(alice)[0]).toEqual(['aXY', 'b', 'c']);
+      const fresh = await ordered.joinDetached(alice, 'late');
+      ordered.expectConverged(alice, fresh);
+      expectWholeGrid(fresh);
+      expect(bob.room.session.redo()).toBe(true);
+      expect(alice.room.session.canRedo()).toBe(true);
+      expect(alice.room.session.redo()).toBe(true);
+      syncAll([alice, bob, carol]);
+      expect(texts(carol)[0]).toEqual(horizontal ? ['aXY', 'b', 'c'] : ['aXY', '', '']);
+      ordered.expectConverged(alice, bob);
+      ordered.expectConverged(alice, carol);
+      expectWholeGrid(carol);
+    });
+  }
+
+  test('redo waits for a deleted table even if its rows and cells still exist', async () => {
+    const { alice, bob } = await ordered.pair(TABLE);
+    const session = alice.room.session;
+    ordered.apply(alice, [
+      merge(alice, [
+        [0, 0],
+        [0, 1],
+      ]),
+    ]);
+    expect(session.undo()).toBe(true);
+    expect(session.redo()).toBe(true);
+    expect(session.undo()).toBe(true);
+    ordered.apply(bob, [{ op: 'deleteBlock', blockId: tableOf(bob).id }]);
+    expectBlockedRedo(alice);
+    expect(bob.room.session.undo()).toBe(true);
+    expect(session.canRedo()).toBe(true);
+    expect(session.redo()).toBe(true);
+    expect(texts(alice)[0]).toEqual(['a+b', 'c']);
+    ordered.expectConverged(alice, bob);
+    expectWholeGrid(alice);
+  });
+
+  test('redo can restore its own new column and then merge its cell', async () => {
+    const { alice, bob } = await ordered.pair(TABLE);
+    const session = alice.room.session;
+    const group = session.beginUndoGroup();
+    ordered.apply(alice, [
+      {
+        op: 'insertTableColumn',
+        tableId: tableOf(alice).id,
+        gridColumnId: gridColumns(alice)[0]!,
+        where: 'left',
+      },
+    ]);
+    ordered.apply(alice, [
+      { op: 'insertText', paragraphId: cellParagraph(alice, 0, 0).id, offset: 0, text: 'X' },
+    ]);
+    ordered.apply(alice, [
+      merge(alice, [
+        [0, 0],
+        [0, 1],
+      ]),
+    ]);
+    group.end();
+    for (let cycle = 0; cycle < 2; cycle++) {
+      expect(session.undo()).toBe(true);
+      expect(texts(alice)[0]).toEqual(['a', 'b', 'c']);
+      expect(session.canRedo()).toBe(true);
+      expect(session.redo()).toBe(true);
+      expect(texts(alice)[0]).toEqual(['X+a', 'b', 'c']);
+      ordered.expectConverged(alice, bob);
+      expectWholeGrid(alice);
+    }
+  });
+
   test('a merge synchronizes, undoes, redoes, and survives reconnect and reopen', async () => {
     const { alice, bob } = await harness.pair(TABLE);
     harness.apply(alice, [

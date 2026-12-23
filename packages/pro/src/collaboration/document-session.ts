@@ -12,14 +12,19 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * other, because a remote publication deliberately emits no journal.
  */
 
-import { stepRemovesOthersHeaderEdits } from './document/undo-created-parts.ts';
 import { projectTypingOrJournal } from './document/projected-journal.ts';
 import { publishOutsideUndo } from './document-outside-undo.ts';
 import { prepareMemberRootJournal } from './document/prepare-member-root-journal.ts';
 import { editWaits } from './document/journal.ts';
 import { awaitingUpdates } from './document/yjs-items.ts';
 import { viewRenamesPlan } from './document/paragraph-text-drift.ts';
-import { repairRestored, stepHistory } from './document/history-undone.ts';
+import {
+  canRedoStep,
+  markCellMove,
+  prepareHistoryStep,
+  repairRestored,
+  stepHistory,
+} from './document/history-undone.ts';
 import { hasReplyOfOthers } from './document/undo-replied-comment.ts';
 import {
   markingRestoresFirst,
@@ -403,7 +408,9 @@ class DocumentSession implements DocumentCollaborationSession {
 
   canRedo(): boolean {
     return (
-      !this.undoGroups.isOpen && this.canWriteSharedState() && this.undoManager.redoStack.length > 0
+      !this.undoGroups.isOpen &&
+      this.canWriteSharedState() &&
+      canRedoStep(this.registry, this.undoManager)
     );
   }
 
@@ -437,18 +444,7 @@ class DocumentSession implements DocumentCollaborationSession {
     // The flush can refuse the queued journal and take this session to terminal `error`,
     // so the gate re-checks: undo must not write a room the session just diverged from.
     if (!this.canWriteSharedState()) return false;
-    const stack = direction === 'undo' ? this.undoManager.undoStack : this.undoManager.redoStack;
-    if (stack.length === 0) return false;
-    // An undo keeps others' edits. A step that created a header or footer part (Unlink from
-    // previous) which another participant has typed in since cannot come undone without
-    // losing that typing, so it leaves the history and this undo is refused.
-    if (
-      direction === 'undo' &&
-      stepRemovesOthersHeaderEdits(this.registry.schema, stack.at(-1), this.ydoc.clientID)
-    ) {
-      stack.pop();
-      return false;
-    }
+    if (!prepareHistoryStep(this.registry, this.undoManager, direction)) return false;
     this.historyGroups.reset();
     this.historySelections.noteBefore();
     this.historySelections.startPop();
@@ -760,7 +756,8 @@ class DocumentSession implements DocumentCollaborationSession {
   private readonly onYjsTransaction = (transaction: Y.Transaction): void => {
     if (this.destroyed || !this.hasCompatibleSharedSchema()) return;
     if (this.canWriteSharedState()) {
-      restoreLostTombstones(transaction, this.registry.schema.nodes, this.undoManager);
+      const noteMove = transaction.origin === this.localOrigin ? markCellMove : undefined;
+      restoreLostTombstones(transaction, this.registry.schema.nodes, this.undoManager, noteMove);
       collapseRepeatedResults(transaction, this.registry, this.undoManager);
     }
     if (!this.port) return;
