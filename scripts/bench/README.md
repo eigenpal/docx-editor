@@ -206,6 +206,10 @@ The [clipboard checks](./action-clipboard.test.ts) send copy, cut, and paste eve
 
 A copy of 400 paragraphs writes plain text immediately. The check counts reads during that event and waits for both clipboard formats. Other checks cover empty selections, empty pastes, viewing mode, a text-only clipboard, and write failures. Run `bun test ./scripts/bench/action-clipboard-witness.test.ts` to check the diagnostics with injected faults.
 
+The [text box check](./action-textbox-opening.ts) types the first key in a text box while the document is still opening. It counts reads of each body paragraph that is not displayed yet, from the body or from the block list that `storyBlocks` returns. A read counts with or without a cache lookup. Fixed lookups of the first and last of these paragraphs have no limit.
+
+The text box check counts the reads that make a private copy or index, but not later loops over that copy or index. For example, ten loops over a new copy count as one read of each paragraph. It also misses loops over a list that `storyBlocks` has not returned yet, loops that stop at the displayed paragraphs, and work after `flushPendingInput()`. It covers only the first key, and its document has no `REF` or `LISTNUM` fields. Test documents with these fields separately. Don't stop a scan at the displayed pages, because later paragraphs can hold these fields and their targets.
+
 Only the browser drag and typing checks use visible results in place of handler frames. Their exceptions name both the check and the route. Key routes, including the editing keys, need no source frame. A different handler needs a mounted test. The coverage check ignores changes to spacing in case descriptions.
 
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
