@@ -108,6 +108,9 @@ const bodyJoin = {
     compatibility: [
       pro + 'document-compatibility.ts',
       'scripts/collaboration/scenarios.mjs',
+      'scripts/collaboration/test.mjs',
+      'scripts/collaboration/peer.mjs',
+      'scripts/collaboration/mixed-coverage.mjs',
       'docs/architecture/collaboration-compatibility.md',
       'docs/api/docx-editor-core/collaboration-replication.api.md',
       'docs/site/content/pro/collaboration-versions.mdx',
@@ -149,6 +152,7 @@ const bodyJoin = {
     pro + '__tests__/paragraph-text-placement.test.ts',
     pro + '__tests__/document-delayed-undo.test.ts',
     pro + '__tests__/document-split-collaboration.test.ts',
+    'scripts/collaboration/mixed-coverage.test.ts',
     pilot + 'baseline.test.ts',
     pilot + 'type-after-undo.test.ts',
     pilot + 'check.test.mjs',

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { realpathSync } from 'node:fs';
 import { Peer } from './peer.mjs';
+import { observedFirstWriter } from './mixed-coverage.mjs';
 
 export const TEXT = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const BODY = 'compatibility-room';
@@ -101,11 +103,15 @@ async function editAfterUndo(peers, state, original, format, seed) {
     }
   };
   // Check both orders explicitly. Different seeds can shuffle updates the same way.
+  const orders = [];
   const observe = async (first, second, interim) => {
+    const start = carol.trace.length;
     await deliver(carol, first);
     assert.deepEqual(await verify([carol], interim.paragraphs[0]), interim);
     await deliver(carol, second);
-    return verify([carol], expected);
+    const result = await verify([carol], expected);
+    orders.push(observedFirstWriter(carol.trace.slice(start), carol.label, fromAlice, fromBob));
+    return result;
   };
   const forward = await observe(fromAlice, fromBob, aliceOnly);
   await deliver(alice, fromBob);
@@ -118,6 +124,7 @@ async function editAfterUndo(peers, state, original, format, seed) {
   const reopened = await carol.request('open', { roomId: BODY, actor: 'after-undo', state: saved });
   assert.deepEqual(reopened, merged, 'A new session lost an edit after undo');
   await verify(peers, expected);
+  return orders;
 }
 
 export async function mixedScenario(
@@ -126,7 +133,8 @@ export async function mixedScenario(
   fixture,
   seed,
   candidateCreates,
-  trace
+  trace,
+  observations = []
 ) {
   const directories = candidateCreates
     ? [candidateDirectory, oldDirectory, candidateDirectory]
@@ -215,24 +223,34 @@ export async function mixedScenario(
     }
     // The first and third peers share a version. Rotate the other version
     // through each role. The reverse run exchanges the two versions.
+    // Use each worker's installation. A release and a candidate can report
+    // the same package version as well as the same room format.
+    const installations = new Map([
+      [realpathSync(oldDirectory), 'release'],
+      [realpathSync(candidateDirectory), 'candidate'],
+    ]);
+    const version = (peer) => installations.get(realpathSync(peer.directory));
+    const creator = version(alice);
     const rotations = [peers];
     if (oldDirectory !== candidateDirectory)
       rotations.push([alice, carol, bob], [bob, carol, alice]);
     for (const group of rotations) {
       try {
-        await editAfterUndo(group, state, original, info.format, seed);
+        const orders = await editAfterUndo(group, state, original, info.format, seed);
+        const [alice, bob, carol] = group.map(version);
+        for (const first of orders) observations.push({ seed, creator, alice, bob, carol, first });
       } catch (error) {
         if (oldDirectory === candidateDirectory) throw error;
         const [a, b, c] = group.map((peer) => {
           const index = peers.indexOf(peer);
-          const version = directories[index] === candidateDirectory ? 'candidate' : 'release';
-          return `${version} peer-${index}`;
+          return `${version(peer)} peer-${index}`;
         });
         throw new Error(`After undo (Alice ${a}, Bob ${b}, Carol ${c})\n${error.stack ?? error}`, {
           cause: error,
         });
       }
     }
+    return observations;
   } finally {
     await Promise.allSettled(peers.map((peer) => peer.close()));
   }

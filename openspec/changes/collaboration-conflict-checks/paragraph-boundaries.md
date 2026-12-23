@@ -139,6 +139,8 @@ One writer can copy `xy` into the first paragraph while another edits the origin
 
 In a mixed room, run one version on two peers and the other on the third peer. Rotate the third peer through all three roles. Exchange the versions and repeat. Each seed covers both delivery orders. The two default seeds vary client IDs.
 
+Check the [shard report](../../../docs/architecture/collaboration-compatibility.md#check-writer-coverage). Each seed needs two room creators, three version assignments per creator, and both delivery orders. Count an order only after Carol receives both copies and verifies her editor and export after each writer. Reject an omitted or repeated assignment even if the total count matches.
+
 This check ends before redo. Redo must restore the second paragraph with `x!y` in it. Test that placement separately.
 
 ### A retained break alone changes undo

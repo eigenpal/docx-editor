@@ -380,13 +380,21 @@ The _compatibility matrix_ is the set of candidate-versus-release test combinati
 
 _Convergence_ means replicas reach the same document state after exchanging updates. Convergence alone is insufficient: replicas could agree on a damaged document. Tests also check expected text, export structure, comments, tracked changes, tables, and binary assets.
 
-CI divides the work into four _shards_, or parallel jobs. Together they cover the full catalog. The aggregate `test` check requires every shard to pass. As the catalog grows, keep every compatible stable release in the matrix rather than sampling it.
+CI divides the catalog into _shards_, or parallel jobs. The aggregate `test` check requires every shard to pass. Keep every compatible stable release in the matrix.
 
 The migration rehearsal tests the reference admission boundary: the point where a connection or update is accepted. Your application remains responsible for its production provider, authorization, and storage configuration.
+
+### Check writer coverage
+
+Open `.cache/collaboration/report-<index>-<total>.json` to check the two writers after undo. For each compatible release, `results[].afterUndo` lists 12 checks per seed. Each row names the room creator’s build, the three participants’ builds, and the writer whose update arrived first. The first shard also lists two checks per seed under `candidateOnly`. An incompatible release has an empty `afterUndo` list and `mixed: false`.
 
 ## Troubleshoot a compatibility check
 
 A _seed_ is a number that selects a repeatable test sequence. On failure, the runner saves the error and update trace in `.cache/collaboration/failure.json`. The report includes the test phase, release, seed, shard, and a reproduction command. For a mixed-version scenario, it also records which version created the room. A trace contains the operations and update bytes for the failing scenario.
+
+On failure, `context.afterUndo` keeps the completed checks for the current run. If a later release fails, `candidateOnly` keeps the completed candidate checks.
+
+For a missing or repeated check, inspect `context.afterUndo` and the error. The runner omits the last scenario’s trace because the failure can span several scenarios. Run the recorded command with all the selected seeds.
 
 For a package setup or saved-room failure, the seed is `null` because that phase does not use a random sequence. If you used `--candidate`, retain that directory and add it to the reproduction command to reuse the same package build.
 
@@ -433,7 +441,7 @@ After publication, a separate Post-release updates workflow verifies registry in
 
 ### Capture a published baseline
 
-The catalog workflow prepares a baseline PR after publication. It waits for the complete CI run, all four collaboration shards, and all registered PR checks before merging the tested commit. Only the generated baseline files are eligible. Failed checks or merge conflicts leave the PR open. Resolve those failures before publishing another release.
+The catalog workflow prepares a baseline PR after publication. It waits for the complete CI run, all collaboration shards, and all registered PR checks before merging the tested commit. Only the generated baseline files are eligible. Failed checks or merge conflicts leave the PR open. Resolve those failures before publishing another release.
 
 The release App token allows CI to run on the generated PR. The workflow also supports a manual retry. If the branch push succeeds but PR creation fails, retrying reuses and validates the captured baseline before creating the PR. It does not recapture or force-push the release. If the PR was closed, restore or reopen it before retrying.
 
