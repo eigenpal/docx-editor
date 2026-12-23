@@ -132,8 +132,8 @@ describe('each step of a deferred copy', () => {
     }
   }
 
-  // A row serializes as one block (`ooxml-serialize-steps.ts`), so a row that holds the whole
-  // selection is one long step of the finish phase. The other phases yield inside the cell.
+  // A row serializes as one block (`ooxml-serialize-steps.ts`), and here one row holds the whole
+  // selection. Every phase yields inside the cell, the serialization in the finish phase too.
   for (const [name, content] of [
     ['a table', table(rows) + p('')],
     ['paragraphs', paragraphs],
@@ -142,10 +142,9 @@ describe('each step of a deferred copy', () => {
     test(`reads a bounded part of ${name} inside one cell`, () => {
       for (const coverageOf of [fullBodyCoverage, partial]) {
         const steps = readsPerStep(table(row(content)) + p(run('End')), coverageOf);
-        expect(Math.max(...steps.prepare, ...steps.html)).toBeLessThanOrEqual(STEP_READS);
-        expect(sum([...steps.prepare, ...steps.finish, ...steps.html])).toBeLessThanOrEqual(
-          steps.elements * 16
-        );
+        const all = [...steps.prepare, ...steps.finish, ...steps.html];
+        expect(Math.max(...all)).toBeLessThanOrEqual(STEP_READS);
+        expect(sum(all)).toBeLessThanOrEqual(steps.elements * 16);
       }
     });
   }

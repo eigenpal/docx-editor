@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A save or a copy writes one very large table cell in one step.",
+  "after": "A save or a copy writes the same bytes in several steps.",
+  "reason": "Only the pauses and the local serialization results change. Shared nodes, operations, identities, and saved bytes stay the same.",
+  "tests": [
+    "packages/core/src/store/package/__tests__/serialize-block-steps.test.ts",
+    "packages/core/src/store/package/__tests__/serialize-memo.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-incremental-save.test.ts"
+  ],
+  "changeset": "serialize-large-cells-steps",
+  "migration": null
+}
