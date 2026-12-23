@@ -285,6 +285,15 @@ export const reads = {
     actionCounters: ['containerFlowBuilds'],
     test: 'layout/__tests__/field-code-reach.test.ts',
   },
+  'layout.joinedParagraphs': {
+    question: 'Which paragraphs does a view show as one paragraph after it removes tracked marks?',
+    owner: 'layout/story-roots.ts#mergedFlowBlocks',
+    inputs: 'Child list, revision view, author filter, styles, numbering and excluded paragraphs',
+    lifetime:
+      'One weak node per last paragraph, reused for the same paragraphs in the same order. Outside the body, a group with a field in an absorbed paragraph gets a new node.',
+    work: 'Paragraphs broken into lines after typing in one group, with 4 and 16 groups and one editor',
+    test: 'editor/__tests__/resolved-view-merge-reuse.test.ts',
+  },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
     owner: 'layout/paragraph-start-page.ts#pastLeadingBreaks',
