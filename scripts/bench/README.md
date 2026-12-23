@@ -47,7 +47,7 @@ Compare the same generated input on both revisions. Check the production build w
 
 ### Check an editor change
 
-Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
+Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources, benchmark scripts, and the adapter tests that the `check:reads` script names. CI runs these tests in the test suite.
 
 A single run checks every file in one process. Use `--jobs N` to run files in separate processes with up to N workers. Watch mode uses a pool by default. The pool checks available memory before it starts another process. On machines with up to four CPUs, the watcher groups script tests to share setup. On three or four CPUs, it groups adapter tests by package and leaves one CPU free. With one or two CPUs, all adapters share one group. Each group reruns together. Set `--jobs N` or supply an extra `-t` filter to run each watched file separately.
 
@@ -155,7 +155,7 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 
 `bun run check:reads` can miss a deleted check or a size that is absent from a table. Run `bun run bench:actions --consumers` to find these. It prints `Missing result check` with the case, the route, and each lost check, such as `picture-1024`. The command runs `bun run check:reads` first. If a read check fails, the command stops with that error. Fix the check, and then run the command again.
 
-The commit hook runs the same command when you stage files in `scripts/bench` or in the source of core, React, or Vue. If you change only adapter tests, run the command yourself. It compares the read checks with the current `action-cases.json`, so it cannot find a check that you also remove from that file. Run `bun run bench:actions --coverage` to compare the file with the base. It prints `Lost coverage` for the removed check, and it also covers the formatting check. Add `--browser` to cover dragging and typing.
+The commit hook runs the same command when you stage files in `scripts/bench`, in the source of core, React, or Vue, or in an adapter test that the `check:reads` script names. It checks your working tree, not the staged version, so an unstaged fix can hide a staged problem. If you change only the `check:reads` script, or a test helper outside `scripts/bench`, run the command yourself. The command compares the read checks with the current `action-cases.json`, so it cannot find a check that you also remove from that file. Run `bun run bench:actions --coverage` to compare the file with the base. It prints `Lost coverage` for the removed check, and it also covers the formatting check. Add `--browser` to cover dragging and typing.
 
 `--consumers`, `--coverage`, and `--triage` also fail when a check records a name that no case declares for its runner. They print `Unknown result check` with the name and the runner. Add the name to `checks`, or correct the name passed to `checked`. A case without `checks` uses its case ID. A renamed check prints both `Missing result check` and `Unknown result check`.
 
