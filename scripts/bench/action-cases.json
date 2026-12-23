@@ -27,6 +27,15 @@
       ],
       "checks": ["pages-2", "pages-128"]
     },
+    "highlights": {
+      "runner": "reads",
+      "fixture": "Two and 128 pages with four paragraphs per page and one highlighted paragraph",
+      "expected": "Move the caret before a highlight shows, while it is active, and after it clears. Keep one band on the changed paragraph.",
+      "limits": "Search the pages once per move while a highlight is active and never otherwise. Read only the mounted pages.",
+      "routes": ["command:setSelection"],
+      "checks": ["highlights-2", "highlights-128"],
+      "callers": ["packages/core/src/editor/paragraph-highlights.ts:subscribe:selectionChange"]
+    },
     "bookmarks": {
       "runner": "reads",
       "fixture": "One bookmark in 8 and 1024 paragraphs",
