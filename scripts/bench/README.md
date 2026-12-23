@@ -69,9 +69,11 @@ Other `package.json` fields and configuration changes rerun all checks. The watc
 
 Watch mode also previews edits to `.ts` and `.tsx` files in core and both adapters. It compares saved files with the commit at startup. Restart the watcher after you switch branches. The preview names changed consumers, possible duplicate calls, and collection reads while the generated tests run. Follow the file and line to the caller. Check the named owner before you copy a collection. Use `bun run bench:actions --consumers` to check the caller against the generated actions.
 
+When you save a file that declares a read owner from the [registry](./read-registry.ts), the preview prints the command for the owner's registered test. It distinguishes a change to the owner from a change elsewhere in the file. If the file no longer declares the owner, the preview asks you to update the registry. The preview reads the registry at startup. Restart the watcher after you change the registry, even though the runner doesn't stop.
+
 The preview follows fixed local aliases, nested destructuring, and calls through `bind`, `call`, or `apply`. It skips queries on the browser Permissions API. An editor parameter can shadow a browser global.
 
-A preview is advisory. Calls in separate branches can look identical. The preview can miss mutable aliases, data passed across files, and later copies of a stored list. Only the generated checks measure executed work. If the preview cannot start, the tests still run.
+A preview is advisory. Calls in separate branches can look identical. The preview can miss mutable aliases, data passed across files, and later copies of a stored list. The preview doesn't run a registered test. That test might not run the changed line, and it doesn't verify the owner's callers. The preview ignores comments between top-level statements, but not comments inside a function. It doesn't report a new call to an owner unless it already recognizes that read. Only the generated checks measure executed work. If the preview cannot start, the tests still run.
 
 Run `bun lint --no-script <file>` for a new selection listener. The `docx/review-selection-read` warning flags document lists in selection listeners and `useEditorState` selectors. It follows one local helper call and `useCallback` wrappers. Check that a mounted consumer needs each read. A warning does not prove a regression. The Go To tests check selection moves before opening, while open, and after closing in both adapters.
 

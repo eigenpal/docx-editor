@@ -35,6 +35,34 @@ function literal(arg?: ts.Expression) {
   return node && ts.isStringLiteralLike(node) ? node.text : undefined;
 }
 
+/** The code of one file, without the comments between its top-level statements. */
+export interface TopLevelCode {
+  text: string;
+  /** Statements by the function or variable that they declare. Imports and types are not included. */
+  declared: Map<string, string>;
+  /** A syntax error can hide a declaration. */
+  damaged: boolean;
+}
+
+function topLevelCode(file: ts.SourceFile): TopLevelCode {
+  const declared = new Map<string, string>();
+  const texts = file.statements.map((statement) => {
+    const text = statement.getText(file);
+    const names: (ts.Node | undefined)[] = ts.isVariableStatement(statement)
+      ? statement.declarationList.declarations.map((item) => item.name)
+      : ts.isFunctionDeclaration(statement) && statement.body
+        ? [statement.name]
+        : [];
+    for (const name of names)
+      if (name && ts.isIdentifier(name))
+        declared.set(name.text, (declared.get(name.text) ?? '') + text);
+    return text;
+  });
+  // The parser records syntax errors, but its public types omit them.
+  const { parseDiagnostics } = file as { parseDiagnostics?: readonly unknown[] };
+  return { text: texts.join('\n'), declared, damaged: !!parseDiagnostics?.length };
+}
+
 const registrations = new Set(['addEventListener', 'onWindow', 'onDocument']);
 const methods = new Set(['query', 'on', 'useEditorEvent', 'useEditorState', ...registrations]);
 
@@ -90,7 +118,8 @@ export function sites(
   path: string,
   text: string,
   handlers: string[] = [],
-  collections?: ReadonlySet<string>
+  collections?: ReadonlySet<string>,
+  withCode = false
 ) {
   const observes = (name: string) => methods.has(name) || collections?.has(name);
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
@@ -617,7 +646,7 @@ export function sites(
     )
       site.dynamic = true;
   }
-  return { consumers, inputs, listeners };
+  return { consumers, inputs, listeners, code: withCode ? topLevelCode(file) : undefined };
 }
 
 // An inserted copy can precede the original. Check each occurrence
@@ -634,16 +663,18 @@ export function changedSites(
   before: string,
   after: string,
   handlers: string[] = [],
-  collections?: ReadonlySet<string>
+  collections?: ReadonlySet<string>,
+  withCode = false
 ) {
-  const base = sites(path, before, handlers, collections);
-  const head = sites(path, after, handlers, collections);
+  const base = sites(path, before, handlers, collections, withCode);
+  const head = sites(path, after, handlers, collections, withCode);
   const consumers = addedSites(base.consumers, head.consumers);
   const listeners = addedSites(base.listeners, head.listeners);
   const inputs = [...new Set([...base.inputs.keys(), ...head.inputs.keys()])].filter(
     (key) => JSON.stringify(base.inputs.get(key)) !== JSON.stringify(head.inputs.get(key))
   );
-  return { consumers, inputs, listeners };
+  const code = base.code && head.code && { before: base.code, after: head.code };
+  return { consumers, inputs, listeners, code };
 }
 
 export function exercised(path: string, site: Site, evidence: Set<string>) {
