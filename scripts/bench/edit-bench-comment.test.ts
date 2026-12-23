@@ -636,6 +636,45 @@ describe('work counters across rounds', () => {
     expect(summaryOf(body)).not.toContain('`staleDiscards`:');
   });
 
+  test('rounds that read paint and selection at different moments say so', () => {
+    type Marker = string | undefined;
+    const read = (rounds: Round[], markers: Marker[]) =>
+      rounds.map((round, index) => ({
+        ...round,
+        config: { runs: 5, warmup: 2, engineTimings: markers[index % markers.length] },
+      }));
+    const render = (head: Marker | Marker[], base: Marker | Marker[]) => {
+      const rounds = interleaved();
+      return renderRounds({
+        ...rounds,
+        headUx: read(rounds.headUx, [head].flat()),
+        baseUx: read(rounds.baseUx, [base].flat()),
+      });
+    };
+    const warning = 'Some rounds read paint and selection at the measured frame.';
+    // An older base has no marker: only these two durations stop being comparable.
+    const mixed = render('frame', undefined);
+    expect(mixed.split(warning)).toHaveLength(2);
+    expect(mixed.indexOf('Browser rounds')).toBeLessThan(mixed.indexOf(warning));
+    expect(mixed).toContain(BROWSER_GREEN);
+    // The background pages alone do not change `layout`, so the warning does not name it.
+    const block = mixed.slice(
+      mixed.indexOf(warning),
+      mixed.indexOf('Configured samples', mixed.indexOf(warning))
+    );
+    expect(block).not.toContain('layout');
+    for (const stage of ['layout', 'paint', 'selection'])
+      expect(mixed).toContain(`| 521pp-editing-character | ${stage} |`);
+    expect(render(undefined, 'frame')).toContain(warning);
+    // One side can disagree with itself. An unknown marker says nothing about the moment.
+    expect(render(['frame', undefined], 'frame')).toContain(warning);
+    expect(render('frame', 'later')).toContain(warning);
+
+    // Nothing else in the comment changes when the rounds agree.
+    expect(render('frame', 'frame')).not.toContain(warning);
+    expect(render(undefined, undefined)).toBe(render('frame', 'frame'));
+  });
+
   test('report text cannot add markup, paths, or table cells', () => {
     const rounds = interleaved();
     const hostile = ['</details>|<img src=x>\n```', '/home/me/secret', 'www.example.com'];

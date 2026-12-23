@@ -31,16 +31,12 @@ export type ExpectedLayoutWork = {
  * single character.
  */
 export const TRACKED_EXPECTED_LAYOUT_WORK: Record<string, ExpectedLayoutWork> = {
-  // 151 reused, up from 145, since the default cell margins stopped adding 6pt to every row of
-  // this fixture's tables: a one-character edit reflows less of the page it lands on, so six
-  // more pages of the tail survive. `placed`, `total` and `fullPasses` are unchanged, which
-  // is what makes it a like-for-like comparison — the same work over a shorter document
-  // would have moved `total` too.
+  // 151 reused, up from 145. `placed`, `total` and `fullPasses` did not move with it. This
+  // fixture has no tables, so a table layout change does not explain these counters.
   'tracked-editing-character': { placed: 3, total: 620, reusedPages: 151, fullPasses: 1 },
   'tracked-suggesting-character': { placed: 3, total: 620, reusedPages: 151, fullPasses: 1 },
   // A 100-character tracked insert used to reflow roughly half the numbered clauses (311 of
-  // 620). The default cell margins took 6pt off every row of this fixture's tables, and the
-  // cascade collapsed with them: 8 placed, and 150 of the tail reused instead of 72.
+  // 620). It now places 8, and reuses 150 pages of the tail instead of 72.
   //
   // Checked before pinning, because a 20x drop is as likely to mean the fixture stopped
   // producing the load as it is to mean the engine got better at it:
@@ -49,8 +45,7 @@ export const TRACKED_EXPECTED_LAYOUT_WORK: Record<string, ExpectedLayoutWork> = 
   //     the hundreds wherever the caret lands; this branch does not.
   //   - it is not a smaller document. `total` is 620 on both sides.
   //   - it is not everything getting quieter. The plain 3,200-paragraph fixture and the
-  //     521pp one are unchanged to the digit; only the table-bearing fixtures moved, which
-  //     is the blast radius a cell-margin change should have.
+  //     521pp one are unchanged to the digit; only the two tracked fixtures moved.
   //   - the insert still wraps: it places more than the single-character scenario beside it
   //     (8 against 3 here, 15 against 2 at 0.6), so it has not degenerated into a no-op.
   'tracked-suggesting-wrap': { placed: 8, total: 620, reusedPages: 150, fullPasses: 1 },
@@ -80,19 +75,16 @@ export const PINNED_HUGE_EXPECTED_LAYOUT_WORK: Record<string, ExpectedLayoutWork
 /**
  * Pinned for the ~1,000-page stress fixture (synthetic-huge-tracked.docx).
  *
- * This fixture is tracked clauses in tables, so the default cell margins moved every row of it
- * and every counter here with them. `total` is 4,250 on both sides — the same document,
- * doing less work over it, and reusing more of the tail.
+ * The fixture is 4,250 body paragraphs, mostly numbered clauses, and about a quarter of them
+ * hold a tracked replacement. It has no tables. `total` is that paragraph count.
  */
 export const HUGE_EXPECTED_LAYOUT_WORK: Record<string, ExpectedLayoutWork> = {
-  // Placed 2 -> 4 and 6 -> 17: an insert lands in a shorter row, so the paragraphs it
-  // displaces sit differently against the page boundary below it. Reuse rose in step
-  // (995 -> 1038, 994 -> 1035), which is the half that says this is less work and not more.
+  // Last moved together: placed 2 -> 4 and 6 -> 17, reused 995 -> 1038 and 994 -> 1035.
   'huge-suggesting-character': { placed: 4, total: 4250, reusedPages: 1038, fullPasses: 1 },
   'huge-suggesting-wrap': { placed: 17, total: 4250, reusedPages: 1035, fullPasses: 1 },
-  // A 50k-character paste re-places 2,126 paragraphs and reflows half the
-  // thousand pages — the standing tough case this fixture exists to watch.
-  // The paste itself is unchanged at 2,126; only the tail it can keep moved, 497 -> 519.
+  // 50,000 characters in one `insertText` input re-place 2,126 paragraphs and reflow half
+  // the thousand pages — the standing tough case this fixture exists to watch. Despite the
+  // name, no paste event or clipboard is involved. `reusedPages` last moved 497 -> 519.
   'huge-paste-50k': { placed: 2126, total: 4250, reusedPages: 519, fullPasses: 1 },
 };
 
@@ -214,7 +206,7 @@ export function assertScenarioLatencyGates(
   assertTimingTail(report.selection, `${report.name} selection`);
 
   // Deliberately heavy scenarios exist to REPORT a large engine cost — a 50k
-  // paste reflowing half a thousand-page document is the number, not a bug.
+  // insertion reflowing half a thousand-page document is the number, not a bug.
   // The keystroke-shaped ratio bound stays for everything else.
   if (!HEAVY_SCENARIOS.has(report.name)) {
     const engineMedian = report.layout.medianMs + report.paint.medianMs + report.selection.medianMs;

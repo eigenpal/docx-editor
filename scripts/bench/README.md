@@ -452,7 +452,7 @@ Use the same key, warmup count, and measured key count for both runs. The report
 
 The headless half runs under happy-dom with the fixed measurer, so its absolute paint milliseconds are inflated relative to a browser: compare runs on the same machine and read the work counters as the hardware-independent evidence. Pagination is deterministic, so `settle-bench-gates.test.ts` pins the per-keystroke work (placed paragraphs, reused pages, full passes) inside `bun run test` — a regression on the huge document fails CI even though the wall-clock numbers stay a manual comparison. The browser half is `typing-url-audit.mjs`, which validates that trusted input reached a painted revision before it reports anything.
 
-The same fixture also leads the CI browser benchmark: `edit-browser.bench.spec.ts` runs a `521pp-*` scenario pass on it and lists those rows FIRST in the PR-comment typing-latency table, with its work counters pinned in `edit-browser-bench-gates.ts` (`PINNED_HUGE_EXPECTED_LAYOUT_WORK`). The table itself leads with the FRAME median — the time from the keystroke until the edit is visible — because the input-task median it used to lead with pinned at the clock floor (0.00–0.05 ms) once typing buffered its work off the input task, and a table led by it colored nothing.
+The same fixture also leads the CI browser benchmark: `edit-browser.bench.spec.ts` runs a `521pp-*` scenario pass on it and lists those rows FIRST in the PR-comment typing-latency table, with its work counters pinned in `edit-browser-bench-gates.ts` (`PINNED_HUGE_EXPECTED_LAYOUT_WORK`). The table itself leads with the FRAME median — the time from the input event until two animation frames later — because the input-task median it used to lead with pinned at the clock floor (0.00–0.05 ms) once typing buffered its work off the input task, and a table led by it colored nothing.
 
 ## Wasted-layout-work benchmark
 
@@ -487,6 +487,8 @@ The comment compares work counters across every round of both benchmarks:
 - **Scheduling counters differ** is advisory. It lists `staleDiscards` or `cancelledRuns` when each side has at least two rounds and the base and head values do not overlap.
 - **Round counts differ** means that the two sides supplied different numbers of reports. Check the workflow log for a failed round.
 - **No baseline yet** lists scenarios and counters that only the head recorded.
+
+The browser rounds table shows a note when only some rounds record that they read the engine timings at the frame. Don't compare the `paint` and `selection` rows in that case. The background pages alone don't change the `layout` rows. See [Browser editing benchmark](#browser-editing-benchmark).
 
 The script exits with an error, and CI fails, when no head engine report is readable. A report that repeats a scenario name is unreadable.
 
@@ -567,6 +569,17 @@ EDIT_BROWSER_BENCH_DELAY_MS=25 bun run bench:edit:browser
 
 It reports median/p95 input-task and two-frame presentation latency alongside engine layout/paint/selection timings, Event Timing when Chromium reports it, deterministic layout-work counters, and the materialized DOM size. It also types 20 warmup plus 180 measured consecutive characters without undo in editing and suggesting modes, comparing the first and last ten edits and reporting garbage-collected JavaScript heap growth. The environment is pinned to headless Chromium, 1440×1000 at 1× scale, light mode, reduced motion, one worker, a fixed fixture, fixed edit positions, warmups, and fresh undo between samples. A separate clipboard case measures copying one or many paragraphs and pasting small or 8 KB single-line payloads, asserting the exact transferred and resulting text.
 
+A large edit lays out the visible pages first and finishes the later pages in background tasks, so one sample combines two moments:
+
+- **At the frame**: the input-task, frame, `layout`, `paint`, and `selection` timings. The last three are the most recent durations that the engine recorded at that point. The background pages alone don't change `layout`. If a new layout interrupts them, it can have to finish them first, and its `layout` includes that time. `paint` and `selection` describe the last paint before the frame timing ends. That can be a small repaint that follows the edit's own paint, or the paint after the background pages if they finish that early.
+- **After the background pages finish**: the work counters, which then cover the complete layout pass.
+
+The frame timing ends two animation frames after the input. It doesn't check that the edited text is on screen. Each sample has one `paint` value, not a total. The report doesn't include an earlier paint that a repaint replaced, or a paint that follows the background pages after that point. A slowdown in either one doesn't show in `paint` or its gates.
+
+Reports that follow these rules set `config.engineTimings` to `frame`. A report without that field doesn't record when it read the timings. Its `paint` and `selection` can describe the paint after the background pages, so don't compare them with a report that has the field. Some reports without the field predate background layout and have only one paint to describe. The field can't tell those apart.
+
+The `huge-paste-50k` scenario inserts 50,000 characters with one `insertText` input. It measures one large text insertion. It doesn't dispatch a paste event or read the clipboard. To measure clipboard paste, use the clipboard case in the same file, or see [Test opening and a large paste](#test-opening-and-a-large-paste).
+
 The burst scenarios dispatch trusted typing, Backspace/Delete, Arrow movement, word movement, and line/document-start navigation at a fixed rate without waiting for the preceding frame, which reproduces hardware key repeat instead of hiding backlog behind Playwright waits. They report requested versus processed events, handler and completion latency, post-dispatch drain time, Event Timing queue delay, long tasks, maximum frame gap, DOM size, peak heap, forced-GC heap change, and the final model selection. The ordered-typing scenario also asserts the exact resulting text and caret after a ten-digit burst while replaying delayed browser selection echoes. The test fails on dropped or reordered events, broken virtualization, or React's maximum-update-depth error.
 
 Browser milliseconds cannot be hardware-independent. Use the exact work counters as the CI-safe algorithmic gate, and compare repeated browser runs on the same machine. The injected-delay mode verifies that the browser measurement itself responds to a known regression rather than merely printing plausible numbers.
@@ -575,7 +588,7 @@ Browser milliseconds cannot be hardware-independent. Use the exact work counters
 
 The Playwright benchmark checks for regressions:
 
-- **Deterministic layout work** — each latency scenario pins `placed`, `total`, and `reusedPages` to the same values as headless `bench:edit` on the synthetic fixture. Browser `fullPasses` includes both startup layouts: canvas before font loading and shaped text afterward. The browser checks that this cumulative count is two and each measured edit adds zero full passes. These counters are hardware-independent and catch a return to whole-document layout.
+- **Deterministic layout work** — each latency scenario pins `placed`, `total`, and `reusedPages` to the same values as headless `bench:edit` on the synthetic fixture. Browser `fullPasses` counts every full layout since the document opened. Startup performs one, because the open resolves fonts before the first layout. The browser checks that this cumulative count is one and that each measured edit adds zero full passes. These counters are hardware-independent and catch a return to whole-document layout.
 - **Self-calibrated timing tails** — for input task, frame, layout, paint, and selection, `p95` must stay within `max(3× median, median + 50 ms)`. This compares each metric to itself within a run rather than pinning absolute milliseconds, which would be flaky across CI machines.
 - **Engine vs input bound** — the sum of layout/paint/selection medians must stay within `max(5× input-task median, 500 ms)`, catching cases where engine sub-steps dominate the input path without requiring a fixed wall-clock budget.
 - **Cross-scenario sanity** — wrap typing median must stay within `6×` single-character typing on the same fixture, preventing wrap-specific blowups while allowing hardware variance.
