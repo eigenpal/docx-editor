@@ -360,7 +360,8 @@ import {
 } from '../layout/document-layout-coordinator.ts';
 import { applyPagesEditableChrome } from './surface-view-mode.ts';
 import { createSurfaceCaret } from './surface-caret.ts';
-import { createSurfaceBookmarks, storyContentBox } from './surface-bookmarks.ts';
+import { createSurfaceBookmarks } from './surface-bookmarks.ts';
+import { storyCaretAt, storyCaretTop } from './surface-story-geometry.ts';
 import { historySelectionIn, storyCaretBand, type HistoryMark } from './surface-history-reveal.ts';
 import { createUnplacedParagraphs } from './surface-unplaced-paragraph.ts';
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
@@ -4881,31 +4882,30 @@ export function mountPaginatedSurface(
       // break at the bottom of the page before: the heading is what the caller asked to see.
       const start = navigationTarget(surface, editingLayout(), { paragraphId, offset: 0 });
       if (!start) return false;
-      const caret = caretAt(editingLayout(), start);
-      if (!caret && laterOnOpening(start, () => surface.revealParagraph(paragraphId, options)))
+      const at = storyCaretAt(editingLayout(), start);
+      if (!at && laterOnOpening(start, () => surface.revealParagraph(paragraphId, options)))
         return true;
-      if (!caret) return false;
-      const page = currentLayout.pages.find((entry) => entry.index === caret.pageIndex);
+      if (!at) return false;
+      const page = currentLayout.pages.find((entry) => entry.index === at.caret.pageIndex);
       if (!page) return false;
       // Caret geometry measures from the box of the story that holds the line, never from the
       // sheet: the body's content box, or the box of a header, footer or note (w:hdr and w:ftr,
       // CT_HdrFtr, ECMA-376 Part 1 §17.10.4 and §17.10.3; w:footnote and w:endnote, CT_FtnEdn,
       // §17.11.10 and §17.11.2).
-      const y = storyContentBox(page, start.paragraphId).y + caret.y;
-      return scrollToContentY(y, caret.height, options);
+      return scrollToContentY(storyCaretTop(page, at), at.caret.height, options);
     },
 
     revealPosition(position, options) {
       beginReveal();
-      const caret = caretAt(editingLayout(), position);
-      if (!caret && laterOnOpening(position, () => surface.revealPosition(position, options)))
+      const at = storyCaretAt(editingLayout(), position);
+      if (!at && laterOnOpening(position, () => surface.revealPosition(position, options)))
         return true;
-      if (!caret) return false;
-      const page = currentLayout.pages.find((entry) => entry.index === caret.pageIndex);
+      if (!at) return false;
+      const page = currentLayout.pages.find((entry) => entry.index === at.caret.pageIndex);
       if (!page) return false;
       // 'nearest' by default; a header, footer or note line measures from its own story box.
-      const y = storyContentBox(page, position.paragraphId).y + caret.y;
-      return scrollToContentY(y, caret.height, { block: 'nearest', ...options });
+      const top = storyCaretTop(page, at);
+      return scrollToContentY(top, at.caret.height, { block: 'nearest', ...options });
     },
 
     setEditable(editable) {

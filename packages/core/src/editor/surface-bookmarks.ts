@@ -16,7 +16,6 @@
 // takes no pointer events, but a host can turn them on for one mark (a tooltip): a press on a
 // mark then never reaches the pages, so it cannot move the caret.
 
-import { caretAt, type CaretGeometry } from '@docx-editor.dev/core/layout';
 import type { SurfaceOverlayFrame } from './surface-overlay-sheet.ts';
 import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import {
@@ -46,9 +45,7 @@ import {
   storyScopeOfPartName,
   type StoryScopeLookup,
 } from './surface-scope.ts';
-import { noteOnPage, storyContentBox } from './surface-story-geometry.ts';
-
-export { storyContentBox };
+import { storyCaretAt, type StoryCaret } from './surface-story-geometry.ts';
 
 /** What the bookmark lane reads from and writes through. */
 export interface SurfaceBookmarkDeps {
@@ -484,7 +481,7 @@ export function createSurfaceBookmarks(deps: SurfaceBookmarkDeps): SurfaceBookma
 }
 
 /** Caret geometry per layout: one layout object per revision, released with it. */
-const placementCache = new WeakMap<object, Map<string, CaretGeometry | null>>();
+const placementCache = new WeakMap<object, Map<string, StoryCaret | null>>();
 
 const guardedSheets = new WeakSet<HTMLElement>();
 
@@ -533,7 +530,7 @@ export function paintBookmarkMarks(
     const at = (offset: number, pageIndex?: number) => {
       const key = `${mark.paragraphId}:${offset}:${pageIndex ?? ''}`;
       if (cached.has(key)) return cached.get(key)!;
-      const geometry = caretAt(
+      const placement = storyCaretAt(
         layout,
         { paragraphId: mark.paragraphId, offset },
         {
@@ -541,15 +538,17 @@ export function paintBookmarkMarks(
           ...(pageIndex !== undefined ? { preferredPageIndex: pageIndex } : {}),
         }
       );
-      cached.set(key, geometry);
-      return geometry;
+      cached.set(key, placement);
+      return placement;
     };
     const sites = mark.repeats
       ? pageIndexes.map((pageIndex) => at(position.offset, pageIndex))
       : [at(position.offset)];
     const placed = new Set<number>();
-    for (const geometry of sites) {
-      if (!geometry || !(geometry.height > 0) || placed.has(geometry.pageIndex)) continue;
+    for (const site of sites) {
+      if (!site) continue;
+      const { caret: geometry, storyBox } = site;
+      if (!(geometry.height > 0) || placed.has(geometry.pageIndex)) continue;
       if (frame.pages && !frame.pages.has(geometry.pageIndex)) continue;
       const page = layout.pages[geometry.pageIndex];
       if (!page) continue;
@@ -557,13 +556,12 @@ export function paintBookmarkMarks(
       // Body lines measure from the content box. Header, footer and note lines measure from
       // their own story's box on this page; a note that continues measures from this page's
       // part of it.
-      const story = mark.repeats
-        ? [page.header, page.footer].find((entry) => entry?.partName === mark.repeats)
+      const origin = mark.repeats
+        ? [page.header, page.footer].find((entry) => entry?.partName === mark.repeats)?.box
         : mark.story === 'note'
-          ? noteOnPage(page, mark.paragraphId)
-          : undefined;
-      if ((mark.repeats || mark.story === 'note') && !story) continue;
-      const origin = story?.box ?? page.contentBox;
+          ? storyBox
+          : page.contentBox;
+      if (!origin) continue;
       placed.add(geometry.pageIndex);
       let element: HTMLElement = document.createElement('div');
       element.className = `docx-bookmark-mark docx-bookmark-mark--${mark.edge}`;
@@ -571,7 +569,7 @@ export function paintBookmarkMarks(
       // the left of a start and to the right of an end. The neighbouring character says which.
       const inward = mark.edge === 'end' ? position.offset - 1 : position.offset + 1;
       const neighbour =
-        inward >= 0 ? at(inward, mark.repeats ? geometry.pageIndex : undefined) : null;
+        inward >= 0 ? at(inward, mark.repeats ? geometry.pageIndex : undefined)?.caret : null;
       if (
         neighbour?.lineId === geometry.lineId &&
         (mark.edge === 'end' ? neighbour.x > geometry.x : neighbour.x < geometry.x)

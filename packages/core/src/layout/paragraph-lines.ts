@@ -10,6 +10,7 @@ import {
   hasSingleOwner,
   pageNamedParagraphs,
   paragraphFragmentsOnPage,
+  storyBoxOfFragment,
 } from './story-fragments.ts';
 import type { LayoutBox, LineRecord, PageRecord, SemanticLayout } from './semantic-records.ts';
 import { lineAtPosition, paragraphFragmentsOf } from './semantic-records.ts';
@@ -28,6 +29,8 @@ export interface PlacedLine {
   readonly line: LineRecord;
   readonly pageIndex: number;
   readonly clipBox?: LayoutBox;
+  /** The box of the header, footer or note that draws the line. Absent for a body line. */
+  readonly storyBox?: LayoutBox;
 }
 
 const paragraphLinesCache = new WeakMap<SemanticLayout, Map<string, PlacedLine[]>>();
@@ -191,8 +194,12 @@ function pageLinesFor(page: PageRecord, paragraphId: string): readonly PlacedLin
   if (requested?.has(paragraphId)) return requested.get(paragraphId);
   if (requested && requested.size >= LAZY_PARAGRAPH_READS) return pageLines(page).get(paragraphId);
   let found: PlacedLine[] | undefined;
+  let index = -1;
   for (const fragment of paragraphFragmentsOnPage(page)) {
+    index += 1;
     if (fragment.paragraphId !== paragraphId && hasSingleOwner(fragment)) continue;
+    // Null until the fragment draws a line of the paragraph, so a miss reads no story.
+    let storyBox: LayoutBox | null | undefined = null;
     for (const line of fragment.lines) {
       // Merged paragraphs can draw a member whose id differs from the fragment and line.
       // Inspect ownership without building segment arrays for unrelated ordinary lines.
@@ -203,10 +210,12 @@ function pageLinesFor(page: PageRecord, paragraphId: string): readonly PlacedLin
       )
         continue;
       if (!lineSegments(line).some((segment) => segment.paragraphId === paragraphId)) continue;
+      if (storyBox === null) storyBox = storyBoxOfFragment(page, index);
       (found ??= []).push({
         line,
         pageIndex: page.index,
         ...(fragment.clipToBox ? { clipBox: fragment.box } : {}),
+        ...(storyBox ? { storyBox } : {}),
       });
     }
   }
@@ -225,9 +234,19 @@ function pageLines(page: PageRecord): ReadonlyMap<string, readonly PlacedLine[]>
    * A merged line belongs to two paragraphs, and a caret walking either of them has to find
    * it. An ordinary line has one segment and lands in exactly the one bucket it always did.
    */
-  const indexLine = (line: LineRecord, pageIndex: number, clipBox?: LayoutBox): void => {
+  const indexLine = (
+    line: LineRecord,
+    pageIndex: number,
+    clipBox?: LayoutBox,
+    storyBox?: LayoutBox
+  ): void => {
     for (const segment of lineSegments(line)) {
-      const placed = { line, pageIndex, ...(clipBox ? { clipBox } : {}) };
+      const placed = {
+        line,
+        pageIndex,
+        ...(clipBox ? { clipBox } : {}),
+        ...(storyBox ? { storyBox } : {}),
+      };
       const entry = index.get(segment.paragraphId);
       if (entry) entry.push(placed);
       else index.set(segment.paragraphId, [placed]);
@@ -235,7 +254,8 @@ function pageLines(page: PageRecord): ReadonlyMap<string, readonly PlacedLine[]>
   };
   const indexFragments = (
     fragments: readonly import('./semantic-records.ts').BlockFragmentRecord[],
-    pageIndex: number
+    pageIndex: number,
+    storyBox: LayoutBox
   ): void => {
     const visit = (
       blocks: readonly import('./semantic-records.ts').BlockFragmentRecord[]
@@ -243,7 +263,7 @@ function pageLines(page: PageRecord): ReadonlyMap<string, readonly PlacedLine[]>
       for (const block of blocks) {
         if (block.kind === 'paragraph') {
           for (const line of block.lines)
-            indexLine(line, pageIndex, block.clipToBox ? block.box : undefined);
+            indexLine(line, pageIndex, block.clipToBox ? block.box : undefined, storyBox);
           continue;
         }
         for (const row of block.rows) {
@@ -261,12 +281,12 @@ function pageLines(page: PageRecord): ReadonlyMap<string, readonly PlacedLine[]>
   }
   // Furniture paragraphs share this index so formatting / paragraphTextFromLayout can
   // resolve an open header/footer selection. documentOrder and caretStops stay body-only.
-  if (page.header) indexFragments(page.header.fragments, page.index);
-  if (page.footer) indexFragments(page.footer.fragments, page.index);
+  if (page.header) indexFragments(page.header.fragments, page.index, page.header.box);
+  if (page.footer) indexFragments(page.footer.fragments, page.index, page.footer.box);
   // Note stories (footnotes/endnotes) — same formatting lane as furniture; not body order.
   for (const area of [page.footnotes, page.endnotes]) {
     if (!area) continue;
-    for (const note of area.notes) indexFragments(note.fragments, page.index);
+    for (const note of area.notes) indexFragments(note.fragments, page.index, note.box);
   }
   requestedPageLines.delete(page);
   pageLinesCache.set(page, index);
