@@ -73,7 +73,12 @@ export type AutomationParagraphRef =
 export interface AutomationSearchOptions {
   readonly matchCase?: boolean;
   readonly matchWholeWord?: boolean;
-  /** Display or raw model text to search. `allMarkup` preserves the historical behavior. */
+  /**
+   * Display or raw model text to search. `allMarkup` preserves the historical behavior. A match
+   * answers the model span from its first to its last shown character, so in a view that hides
+   * text it can cover hidden text, such as a pending deletion in `noMarkup`. An untracked
+   * replacement of that span removes the hidden text too.
+   */
   readonly projection?: AutomationTextProjection;
   /** Not supported; `true` is refused. Punctuation-insensitive matching is not implemented. */
   readonly ignorePunct?: boolean;
@@ -90,10 +95,13 @@ export interface AutomationSearchOptions {
  *
  * `allMarkup` includes pending insertions, deletions, and both sides of replacements. `original`
  * matches the Original review view: deletions remain visible and insertions are hidden.
- * Both are display text and expand saved field results. `model` returns raw model text with
- * atomic fields represented by `U+FFFC`. Only `model` shares the protocol's offset vocabulary.
+ * `noMarkup` matches the No Markup review view: insertions remain visible and deletions are
+ * hidden, the text `getReviewedText` reads as `current`. These three are display text and expand
+ * saved field results. They apply inside each paragraph: a read across paragraphs still has a
+ * mark at each paragraph boundary. `model` returns raw model text with atomic fields represented
+ * by `U+FFFC`. Only `model` shares the protocol's offset vocabulary.
  */
-export type AutomationTextProjection = 'allMarkup' | 'original' | 'model';
+export type AutomationTextProjection = 'allMarkup' | 'original' | 'noMarkup' | 'model';
 
 /** Where a selection lands. `start`/`end` collapse it to one edge of the span. */
 export type AutomationSelectionMode = 'select' | 'start' | 'end';

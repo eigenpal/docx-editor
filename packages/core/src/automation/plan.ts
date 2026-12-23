@@ -110,7 +110,6 @@ import type {
   AutomationOperation,
   AutomationSearchOptions,
   AutomationSelectionMode,
-  AutomationTextProjection,
 } from './operations.ts';
 import { createBatchCommandPolicy } from './batch-command-policy.ts';
 import { paragraphFormatOps } from './plan-paragraph-format.ts';
@@ -149,6 +148,7 @@ import { bookmarkIn, linkTarget, linksInParagraph, type AutomationLinkRead } fro
 import { listReads, membershipIn, MAX_LIST_LEVEL, type AutomationListRead } from './lists.ts';
 import { pageSetupProperties } from './sections.ts';
 import { projectedSearchSpans } from './search.ts';
+import { isTextProjection } from './text-projection.ts';
 import type { NoteKind } from '../store/package/note-nodes.ts';
 import { paragraphStyleName, styleIdFor } from './styles.ts';
 import { commentReads, revisionReads, type AutomationRevisionRead } from './review.ts';
@@ -452,9 +452,6 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
   /** The story a resolved range lives in, or null when the document went away. */
   const storyReadsOf = (span: ResolvedSpan): AutomationStoryReads | null =>
     span === null ? null : packageReads.story(span.start.story);
-
-  const isTextProjection = (value: unknown): value is AutomationTextProjection | undefined =>
-    value === undefined || value === 'allMarkup' || value === 'original' || value === 'model';
 
   const searchScope = (
     reads: AutomationStoryReads,
@@ -2025,6 +2022,8 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         const target = handles.resolve(operation.note, 'note');
         if (!target || target.kind !== 'note')
           return refuse('invalid-handle', 'that handle does not name a note', 'note');
+        if (operation.op === 'getNoteText' && !isTextProjection(operation.projection))
+          return refuse('unsupported-content', 'unknown text projection', 'projection');
         const story: AutomationStoryId = target;
         // A note DELETED since the handle was minted has no story, and saying so is the point:
         // answering empty text or a body would hide that the document lost it.
@@ -2542,6 +2541,8 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       case 'getContentControlText': {
         const found = controlOf(operation.contentControl);
         if (!('control' in found)) return found;
+        if (!isTextProjection(operation.projection))
+          return refuse('unsupported-content', 'unknown text projection', 'projection');
         return query({
           kind: 'text',
           text: contentControlText(found.reads, found.node, operation.projection),
