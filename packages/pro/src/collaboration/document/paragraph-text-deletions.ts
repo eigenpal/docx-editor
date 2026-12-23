@@ -111,14 +111,15 @@ export class Coverage {
     this.ends.splice(low, end - low, stop);
   }
 
-  has(clock: number): boolean {
+  /** The whole interval [clock, until) must fit in one merged range. */
+  has(clock: number, until = clock + 1): boolean {
     let low = 0;
     let high = this.starts.length - 1;
     while (low <= high) {
       const middle = (low + high) >> 1;
       if (this.starts[middle]! > clock) high = middle - 1;
       else if (this.ends[middle]! <= clock) low = middle + 1;
-      else return true;
+      else return until <= this.ends[middle]!;
     }
     return false;
   }
@@ -134,7 +135,7 @@ export function withdrawnText(
   doc: Y.Doc,
   deletions: unknown,
   detached: readonly DeletedRun[] = []
-): (client: number, clock: number) => boolean {
+): (client: number, from: number, to?: number) => boolean {
   const map = doc.share.get(TEXT_DELETIONS_KEY);
   const groups = new Map<number, DeletedRun[]>();
   function include(range: DeletedRun): void {
@@ -157,7 +158,7 @@ export function withdrawnText(
   }
   const coverage = new Map<number, Coverage>();
   for (const [client, runs] of groups) coverage.set(client, Coverage.of(runs));
-  return (client, clock) => coverage.get(client)?.has(clock) === true;
+  return (client, from, to) => coverage.get(client)?.has(from, to) === true;
 }
 
 /** The deletions of one document, indexed for lookup by any identity. */

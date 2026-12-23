@@ -193,6 +193,284 @@ function expectBlockedRedo(peer: Peer): void {
   expect(Y.encodeStateAsUpdate(peer.ydoc)).toEqual(before);
 }
 
+// A blank w:tc (CT_Tc, ECMA-376 Part 1 §17.4.65) need not contribute its
+// w:p (CT_P, §17.3.1.22). A continuation under w:vMerge (CT_VMerge,
+// §17.4.84) can still contain the paragraph without showing it.
+const BLANK = '<w:tc><w:p/></w:tc>';
+const FORMATTED_BLANK = '<w:tc><w:tcPr/><w:p><w:pPr/><w:r><w:rPr><w:b/></w:rPr></w:r></w:p></w:tc>';
+
+function smallTable(...rows: string[]) {
+  return zipDocument(
+    '<w:tbl><w:tblPr/><w:tblGrid>' +
+      '<w:gridCol w:w="2000"/>'.repeat(3) +
+      '</w:tblGrid>' +
+      rows.join('') +
+      `</w:tbl>${P('Tail')}<w:sectPr/>`
+  );
+}
+
+describe('redo a merge that omitted a blank paragraph', () => {
+  for (const axis of ['across', 'down'] as const) {
+    for (const blank of ['source', 'destination'] as const) {
+      for (const delivery of ['before', 'after'] as const) {
+        test(`${axis}, blank ${blank}, peer typing arrives ${delivery} undo`, async () => {
+          const down = axis === 'down';
+          const head = blank === 'destination';
+          const [r, c] = down ? [1, 0] : [0, 1];
+          const [row, col] = head ? [0, 0] : [r, c];
+          const source = head ? CELL('b') : FORMATTED_BLANK;
+          const pair = await ordered.pair(
+            smallTable(
+              ROW(head ? BLANK : CELL('a'), down ? CELL('c') : source, CELL('d')),
+              ROW(down ? source : CELL('e'), CELL('f'), CELL('g'))
+            )
+          );
+          const { alice, bob } = pair;
+          const owner = alice.room.session;
+          const check = (expected: string[][]) => {
+            for (const peer of [alice, bob]) {
+              expect(texts(peer)).toEqual(expected);
+              expectWholeGrid(peer);
+            }
+            ordered.expectConverged(alice, bob);
+          };
+          const original = [
+            [head ? '' : 'a', down ? 'c' : head ? 'b' : '', 'd'],
+            [down ? (head ? 'b' : '') : 'e', 'f', 'g'],
+          ];
+          const edited = original.map((line) => line.slice());
+          edited[row]![col] = 'XY';
+          const joined = head ? 'b' : 'a';
+          const merged = down
+            ? [
+                [joined, 'c', 'd'],
+                ['', 'f', 'g'],
+              ]
+            : [
+                [joined, 'd'],
+                ['e', 'f', 'g'],
+              ];
+          const type = () =>
+            ordered.apply(bob, [
+              {
+                op: 'insertText',
+                paragraphId: cellParagraph(bob, row, col).id,
+                offset: 0,
+                text: 'XY',
+              },
+            ]);
+          if (delivery === 'before') {
+            pair.pause();
+            type();
+          }
+          ordered.apply(alice, [
+            merge(alice, [
+              [0, 0],
+              [r, c],
+            ]),
+          ]);
+          if (delivery === 'before') pair.resume();
+          else check(merged);
+          expect(owner.undo()).toBe(true);
+          if (delivery === 'after') {
+            check(original);
+            expect(owner.canRedo()).toBe(true);
+            pair.pause();
+            type();
+            pair.resume();
+          }
+          check(edited);
+          expectBlockedRedo(alice);
+          check(edited);
+          const fresh = await ordered.joinDetached(bob, 'late');
+          expect(texts(fresh)).toEqual(edited);
+          ordered.expectConverged(alice, fresh);
+          expectWholeGrid(fresh);
+
+          expect(bob.room.session.undo()).toBe(true);
+          check(original);
+          expect(owner.canRedo()).toBe(true);
+          expect(owner.redo()).toBe(true);
+          check(merged);
+          expect(owner.undo()).toBe(true);
+          expect(bob.room.session.redo()).toBe(true);
+          expectBlockedRedo(alice);
+          check(edited);
+        });
+      }
+    }
+  }
+
+  // w:tr (CT_Row, §17.4.78) permits w:bookmarkStart (CT_Bookmark,
+  // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1) between
+  // cells. The marker can divide a single merge into two removals.
+  for (const last of [1, 2]) {
+    test('keep typing after a bookmark before cell ' + (last + 1), async () => {
+      const begin = '<w:bookmarkStart w:id="1" w:name="cell"/>';
+      const end = '<w:bookmarkEnd w:id="1"/>';
+      const cells = last === 1 ? [begin, BLANK, end, BLANK] : [BLANK, begin, BLANK, end];
+      const { alice, bob } = await ordered.pair(smallTable(ROW(CELL('a'), ...cells)));
+      const owner = alice.room.session;
+      ordered.apply(alice, [
+        merge(alice, [
+          [0, 0],
+          [0, last],
+        ]),
+      ]);
+      expect(owner.undo()).toBe(true);
+      expect(owner.canRedo()).toBe(true);
+      ordered.apply(bob, [
+        { op: 'insertText', paragraphId: cellParagraph(bob, 0, last).id, offset: 0, text: 'XY' },
+      ]);
+      expectBlockedRedo(alice);
+      const late = await ordered.joinDetached(bob, 'late');
+      for (const peer of [alice, bob, late]) {
+        expect(texts(peer)).toEqual([last === 1 ? ['a', 'XY', ''] : ['a', '', 'XY']]);
+        expectWholeGrid(peer);
+      }
+      expect(bob.room.session.undo()).toBe(true);
+      expect(owner.redo()).toBe(true);
+      expect(texts(alice)).toEqual([last === 1 ? ['a', ''] : ['a']]);
+      ordered.expectConverged(alice, bob);
+    });
+  }
+
+  test('a merge omits only the second paragraph when both cells start blank', async () => {
+    const { alice, bob } = await ordered.pair(
+      smallTable(ROW(BLANK, BLANK, CELL('c')), ROW(CELL('d'), CELL('e'), CELL('f')))
+    );
+    ordered.apply(alice, [
+      merge(alice, [
+        [0, 0],
+        [0, 1],
+      ]),
+    ]);
+    expect(alice.room.session.undo()).toBe(true);
+    ordered.apply(bob, [
+      { op: 'insertText', paragraphId: cellParagraph(bob, 0, 0).id, offset: 0, text: 'XY' },
+    ]);
+    expect(alice.room.session.canRedo()).toBe(true);
+    expect(alice.room.session.redo()).toBe(true);
+    expect(texts(alice)).toEqual([
+      ['XY', 'c'],
+      ['d', 'e', 'f'],
+    ]);
+    ordered.expectConverged(alice, bob);
+    expectWholeGrid(bob);
+  });
+
+  test('redo can repeat its own deletion but cannot erase the same letter from a peer', async () => {
+    const { alice, bob } = await ordered.pair(TABLE);
+    const session = alice.room.session;
+    const group = session.beginUndoGroup();
+    const erase = (peer: Peer): TreeDocOp => ({
+      op: 'deleteText',
+      paragraphId: cellParagraph(peer, 0, 1).id,
+      start: 0,
+      end: 1,
+    });
+    ordered.apply(alice, [erase(alice)]);
+    ordered.apply(alice, [
+      merge(alice, [
+        [0, 0],
+        [0, 1],
+      ]),
+    ]);
+    group.end();
+    expect(session.undo()).toBe(true);
+    expect(texts(alice)[0]).toEqual(['a', 'b', 'c']);
+    expect(session.canRedo()).toBe(true);
+    expect(session.redo()).toBe(true);
+    expect(texts(alice)[0]).toEqual(['a', 'c']);
+    expect(session.undo()).toBe(true);
+    const replace = bob.room.session.beginUndoGroup();
+    ordered.apply(bob, [erase(bob)]);
+    ordered.apply(bob, [
+      { op: 'insertText', paragraphId: cellParagraph(bob, 0, 1).id, offset: 0, text: 'b' },
+    ]);
+    replace.end();
+    expect(texts(alice)[0]).toEqual(['a', 'b', 'c']);
+    expectBlockedRedo(alice);
+    ordered.expectConverged(alice, bob);
+    expectWholeGrid(bob);
+  });
+
+  // The table command treats unsupported w:gridSpan values as one column.
+  // Redo must check the same cells even when Undo restores the original value.
+  for (const value of ['abc', '1x', '2.5', '00000002']) {
+    test(`check the omitted cell when the old grid span is ${value}`, async () => {
+      const cell =
+        '<w:tc><w:tcPr><w:gridSpan w:val="' + value + '"/></w:tcPr>' + P('a') + '</w:tc>';
+      const { alice, bob } = await ordered.pair(smallTable(ROW(cell, BLANK, CELL('c'))));
+      const history = alice.room.session;
+      ordered.apply(alice, [
+        merge(alice, [
+          [0, 0],
+          [0, 1],
+        ]),
+      ]);
+      expect(texts(alice)).toEqual([['a', 'c']]);
+      expect(history.undo()).toBe(true);
+      ordered.apply(bob, [
+        { op: 'insertText', paragraphId: cellParagraph(bob, 0, 1).id, offset: 0, text: 'XY' },
+      ]);
+      expectBlockedRedo(alice);
+      expect(texts(alice)).toEqual([['a', 'XY', 'c']]);
+      ordered.expectConverged(alice, bob);
+      expect(bob.room.session.undo()).toBe(true);
+      expect(history.redo()).toBe(true);
+      expect(texts(alice)).toEqual([['a', 'c']]);
+      ordered.expectConverged(alice, bob);
+      expectWholeGrid(alice);
+    });
+  }
+
+  // The w:gridSpan (CT_DecimalNumber, §17.4.17) grows to cover the
+  // second cell. Only the third w:gridCol (CT_TblGridCol, §17.4.16)
+  // belongs to the explicit deletion, even within one transaction.
+  for (const typed of [1, 2]) {
+    test(`distinguish a merge from a column deletion after typing in cell ${typed + 1}`, async () => {
+      const span = '<w:tc><w:tcPr><w:gridSpan w:val="1"/></w:tcPr>' + P('a') + '</w:tc>';
+      const { alice, bob } = await ordered.pair(
+        smallTable(ROW(span, BLANK, BLANK), ROW(CELL('d'), CELL('e'), CELL('f')))
+      );
+      ordered.apply(alice, [
+        merge(alice, [
+          [0, 0],
+          [0, 1],
+        ]),
+        {
+          op: 'deleteTableColumn',
+          tableId: tableOf(alice).id,
+          gridColumnId: gridColumns(alice)[2]!,
+        },
+      ]);
+      expect(alice.room.session.undo()).toBe(true);
+      ordered.apply(bob, [
+        { op: 'insertText', paragraphId: cellParagraph(bob, 0, typed).id, offset: 0, text: 'XY' },
+      ]);
+      if (typed === 1) {
+        expectBlockedRedo(alice);
+        expect(texts(alice)).toEqual([
+          ['a', 'XY', ''],
+          ['d', 'e', 'f'],
+        ]);
+      } else {
+        expect(alice.room.session.canRedo()).toBe(true);
+        expect(alice.room.session.redo()).toBe(true);
+        expect(texts(alice)).toEqual([['a'], ['d', 'e']]);
+        expect(alice.room.session.undo()).toBe(true);
+        expect(texts(alice)).toEqual([
+          ['a', '', 'XY'],
+          ['d', 'e', 'f'],
+        ]);
+      }
+      ordered.expectConverged(alice, bob);
+      expectWholeGrid(alice);
+    });
+  }
+});
+
 describe('cell merge in collaboration', () => {
   // A merge moves paragraphs (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) between
   // cells (w:tc, CT_Tc, §17.4.65). Delete the grid column (w:gridCol,

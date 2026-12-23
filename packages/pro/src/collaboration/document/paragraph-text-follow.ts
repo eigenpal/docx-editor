@@ -110,10 +110,7 @@ export interface ShownText {
 
 export class TextFollow {
   private readonly index = new IdentityIndex();
-  /**
-   * Paragraphs whose text can follow a move: deleted ones that still hold characters, and
-   * live ones with text typed after characters that left them.
-   */
+  /** Deleted paragraphs with text and live paragraphs with typing after moved text. */
   private readonly sources = new Set<LogicalId>();
   /** For each live source, the characters of its text that show in another paragraph. */
   private readonly outgoingOf = new Map<LogicalId, PlacedText>();
@@ -129,11 +126,7 @@ export class TextFollow {
   private readonly followingCopies = new Map<Identity, number>();
   /** For each source, the identities its following text depends on (`dependencyRuns`). */
   private readonly dependencies = new IdentityIndex();
-  /**
-   * Sources to place again before the next read. Placing waits for a read, so a transaction
-   * that changes many paragraphs places each source once, and a cold build places them all
-   * once, at the end.
-   */
+  /** Defer placement until the next read so that each source moves once per transaction. */
   private readonly pending = new Set<LogicalId>();
   /** Sources whose own text changed: what their targets show changes with it. */
   private readonly ownChanges = new Set<LogicalId>();
@@ -249,6 +242,12 @@ export class TextFollow {
     for (const source of own)
       for (const target of this.targetsOf.get(source) ?? []) changed.add(target);
     if (changed.size > 0) this.viewsChanged(changed);
+  }
+
+  /** A paragraph can show text whose items a different paragraph holds. */
+  hasIncoming(paragraphId: LogicalId): boolean {
+    this.settle();
+    return this.incomingOf.has(paragraphId);
   }
 
   /** What a paragraph shows, read from its text and the index. */
