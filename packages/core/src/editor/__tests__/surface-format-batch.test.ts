@@ -196,6 +196,65 @@ test('a break after a format sees the same text and history as two completed com
   expect(xml() === split).toBe(true);
 }, 20_000);
 
+/** The text in the runs of each saved w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), and whether every
+ * paragraph has runs (CT_R, §17.3.2.25) and they are all bold. */
+function boldText(xml: string) {
+  const paragraphs = xml.split('</w:p>').slice(0, -1);
+  const runs = paragraphs.map((paragraph) => paragraph.match(/<w:r[ >].*?<\/w:r>/gs) ?? []);
+  const text = runs.map((own) =>
+    own
+      .join('')
+      .replace(/<w:br w:type="page"\/>/g, '\f')
+      .replace(/<w:br\/>/g, '\n')
+      .replace(/<[^>]*>/g, '')
+  );
+  const isBold = (run: string) => run.split('</w:rPr>')[0]!.includes('<w:b/>');
+  return { text, bold: runs.every((own) => own.length > 0 && own.every(isBold)) };
+}
+
+// The test above covers Enter. Each key here must also keep its own w:br (CT_Br, ECMA-376
+// Part 1 §17.3.3.1). "\n" is a line break. "\f" is a page break (ST_BrType, §17.18.4).
+for (const [name, lines, caret] of [
+  ['Shift+Enter', ['Para\ngraph 0 in a long document'], [0, 5]],
+  ['Ctrl+Enter', ['Para', '\f', 'graph 0 in a long document'], [2, 0]],
+] as const) {
+  test(`${name} joins a pending format and makes its own break once`, async () => {
+    using fixture = open();
+    const { surface, container, key, revision, xml } = fixture;
+    const rest = Array.from({ length: 4099 }, (_, i) => `Paragraph ${i + 1} in a long document`);
+    const broken = { text: [...lines, ...rest], bold: true };
+    key('b');
+    surface.navigate('documentStart');
+    for (let i = 0; i < 4; i++) surface.navigate('right');
+    expect(container.hasAttribute('data-docx-layout-pending')).toBe(true);
+    const press = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      shiftKey: name === 'Shift+Enter',
+      ctrlKey: name === 'Ctrl+Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    container.querySelector('.docx-pages')!.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    // A break outside the queue would publish the format and itself at once.
+    expect(revision()).toBe(0);
+    surface.flushPendingInput();
+    expect(revision()).toBe(2);
+    expect(boldText(xml())).toEqual(broken);
+    const [paragraph, offset] = caret;
+    const head = { paragraphId: surface.session.paragraphIds()[paragraph]!, offset };
+    expect(surface.state().selection).toEqual({ anchor: head, head });
+    surface.undo();
+    expect(boldText(xml())).toEqual({
+      text: ['Paragraph 0 in a long document', ...rest],
+      bold: true,
+    });
+    surface.redo();
+    const saved = new Uint8Array(await saveEditorDocument(surface, container, () => surface));
+    expect(boldText(strFromU8(unzipSync(saved)['word/document.xml']!))).toEqual(broken);
+  }, 20_000);
+}
+
 test('Undo after Save retains the format for the saved version only', async () => {
   using fixture = open();
   const { surface, container, key } = fixture;
