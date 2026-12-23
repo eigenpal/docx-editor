@@ -7,6 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // §17.4.65) selects those cells again, also when another participant edited other cells
 // between the edit and its undo. The peer's edit stays, and both editors converge.
 import { afterEach, describe, expect, test } from 'bun:test';
+import { interruptUndo } from './history-interruption.ts';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { cellSelectionBetween, type SemanticLayout } from '@docx-editor.dev/core/layout';
@@ -59,7 +60,7 @@ async function pair() {
       packageFingerprint(alice.surface!.session.currentPackage())
     );
   }
-  return { alice, bob, converged };
+  return { alice, bob, converged, owner: peers.alice };
 }
 
 interface Placed {
@@ -147,6 +148,39 @@ describe('a shared undo of an edit made from selected cells', () => {
     converged();
     expect(selected(alice)).toEqual(['0:1']);
     expect(texts(alice)).toEqual(['a1', 'b1', 'peer', 'b2', 'a3', 'b3']);
+  });
+
+  test('an interrupted Undo keeps the cell selection for Redo', async () => {
+    const { alice, bob, owner, converged } = await pair();
+    selectCells(alice, 'b2', 'b2');
+    expect(alice.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+    peerEdits(bob, 'a1');
+    converged();
+    const session = owner.room.session;
+    interruptUndo(owner.ydoc, () => session.undo(), 1);
+    expect(session.historySelection?.()?.kind).toBe('cells');
+    expect(alice.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
+    expect(selected(alice)).toEqual(['1:1']);
+    converged();
+    expect(texts(alice)[0]).toBe('peer');
+  });
+
+  test('a listener cannot Undo the step in delivery or blame a peer', async () => {
+    const { alice, owner, converged } = await pair();
+    selectCells(alice, 'b2', 'b2');
+    let result: unknown;
+    let reason: unknown;
+    owner.ydoc.once('update', () => {
+      result = alice.exec({ type: 'undo' });
+      reason = alice.snapshot().lastRejection;
+    });
+    expect(alice.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+    converged();
+    expect(result).toMatchObject({ ok: true, changed: false });
+    expect(reason).toBeNull();
+    expect(owner.room.session.canUndo()).toBe(true);
+    expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    converged();
   });
 
   test('keeps one formatted cell selected through undo and redo', async () => {
