@@ -4,6 +4,8 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { documentOrder } from '../../layout/document-order.ts';
+import { WML_NAMESPACE_URI } from '../../store/package/ooxml-tree.ts';
+import { childElements, findElement, readXml } from '../../store/package/xml-reader.ts';
 import { saveEditorDocument } from '../docx-editor-save.ts';
 import { rememberEditorCopy } from '../clipboard-editor-copy.ts';
 import { mountPaginatedSurface } from '../paginated-surface.ts';
@@ -196,24 +198,47 @@ test('a break after a format sees the same text and history as two completed com
   expect(xml() === split).toBe(true);
 }, 20_000);
 
-/** The text in the runs of each saved w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), and whether every
- * paragraph has runs (CT_R, §17.3.2.25) and they are all bold. */
-function boldText(xml: string) {
-  const paragraphs = xml.split('</w:p>').slice(0, -1);
-  const runs = paragraphs.map((paragraph) => paragraph.match(/<w:r[ >].*?<\/w:r>/gs) ?? []);
-  const text = runs.map((own) =>
-    own
-      .join('')
-      .replace(/<w:br w:type="page"\/>/g, '\f')
-      .replace(/<w:br\/>/g, '\n')
-      .replace(/<[^>]*>/g, '')
-  );
-  const isBold = (run: string) => run.split('</w:rPr>')[0]!.includes('<w:b/>');
-  return { text, bold: runs.every((own) => own.length > 0 && own.every(isBold)) };
+/** Each child that a saved element can hold. "^" means only as the first child. */
+const CONTENT = (
+  'w:document^w:body w:body>w:p w:body>w:sectPr w:p^w:pPr w:p>w:r w:pPr^w:rPr ' +
+  'w:r^w:rPr w:r>w:t w:r>w:br w:rPr^w:b w:t>#text'
+).split(' ');
+
+/** The text in w:p or w:r (CT_R, ECMA-376 Part 1 §17.3.2.25). Only w:br gives "\n" (line) or "\f"
+ * (page): CT_Br, §17.3.3.1; ST_BrType, §17.18.4. A child that CONTENT does not list fails. */
+function textOf(parent: Parameters<typeof childElements>[0]): string {
+  const parts = parent.children.map((child, index) => {
+    const name = child.type === 'text' ? '#text' : child.name;
+    const isFirst = index === 0 && CONTENT.includes(`${parent.name}^${name}`);
+    const known = isFirst || CONTENT.includes(`${parent.name}>${name}`);
+    if (!known || (child.type === 'element' && 'xmlns:w' in child.attributes))
+      throw new Error(`Unexpected ${name} in ${parent.name}`);
+    return child.type === 'text' ? child.value.replaceAll('\n', '\\n') : textOf(child);
+  });
+  if (parent.name !== 'w:br') return parts.join('');
+  const type = JSON.stringify(parent.attributes);
+  return type === '{}' ? '\n' : type === '{"w:type":"page"}' ? '\f' : `<w:br ${type}>`;
 }
 
-// The test above covers Enter. Each key here must also keep its own w:br (CT_Br, ECMA-376
-// Part 1 §17.3.3.1). "\n" is a line break. "\f" is a page break (ST_BrType, §17.18.4).
+/** The text of each saved w:p (CT_P, §17.3.1.22), and whether they all have runs, all bold. */
+function boldText(xml: string) {
+  const read = readXml(xml);
+  if (!read.ok) throw new Error(`The saved document does not parse: ${read.reason}`);
+  const root = read.nodes.find((node) => node.type === 'element')!;
+  expect([root.name, root.attributes['xmlns:w']]).toEqual(['w:document', WML_NAMESPACE_URI]);
+  textOf(root); // Check the whole document, not only its paragraphs.
+  const body = childElements(root, 'w:body')[0]!;
+  const paragraphs = childElements(body, 'w:p');
+  expect(body.children.slice(paragraphs.length)).toMatchObject([{ name: 'w:sectPr' }]);
+  const on = ['{}', '{"w:val":"1"}', '{"w:val":"true"}']; // w:b (CT_OnOff, §§17.3.2.1, 17.17.4)
+  const bold = paragraphs.every((paragraph) => {
+    const marks = childElements(paragraph, 'w:r').map((run) => findElement(run.children, 'w:b'));
+    return marks.length > 0 && marks.every((mark) => on.includes(JSON.stringify(mark?.attributes)));
+  });
+  return { text: paragraphs.map(textOf), bold };
+}
+
+// The test above covers Enter. Each key here must also keep its own w:br.
 for (const [name, lines, caret] of [
   ['Shift+Enter', ['Para\ngraph 0 in a long document'], [0, 5]],
   ['Ctrl+Enter', ['Para', '\f', 'graph 0 in a long document'], [2, 0]],
