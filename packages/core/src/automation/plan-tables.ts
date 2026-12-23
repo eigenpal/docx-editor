@@ -7,6 +7,7 @@ import { isWritableStyleName, styleDefinitionsOf } from './style-definitions.ts'
 import { answered, refused } from './plan-results.ts';
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import type { AutomationOperation } from './operations.ts';
+import { tableCellGridPlaces } from '../layout/table-cell-grid-place.ts';
 import type { AutomationHandleTable } from './handles.ts';
 import type { AutomationPackageReads, AutomationStoryReads } from './reads.ts';
 import type { AutomationErrorCode, AutomationHandle } from './protocol.ts';
@@ -219,6 +220,24 @@ export function planTableOperation(
   if (!node || node.kind !== named) return refuse('invalid-handle', 'deleted-table-object');
   const table = named === 'table' ? node : parentTable(reads.root, target.nodeId);
   if (!table) return refuse('invalid-handle', 'missing-parent-table');
+  if (operation.op === 'getTableCellProperties') {
+    // Before `tableRead`, which collects the text of every cell: a caller that asks about each
+    // cell in turn would read the whole table once per cell.
+    const cell = tableCellRead(reads, table.id, target.nodeId);
+    const place = cell && tableCellGridPlaces(table).get(target.nodeId);
+    if (cell && place)
+      return query({
+        kind: 'tableCell',
+        cell: {
+          value: cell.value,
+          columnWidth: cell.columnWidth,
+          shadingColor: cell.shadingColor,
+          verticalAlignment: cell.verticalAlignment,
+          gridColumn: place.gridColumn,
+          gridSpan: place.gridSpan,
+        },
+      });
+  }
   const data = tableRead(reads, table.id);
   if (!data) return refuse('unsupported-content', 'unsupported-table-topology');
   switch (operation.op) {
@@ -273,20 +292,8 @@ export function planTableOperation(
     }
     case 'getTableCellBody':
       return query({ kind: 'handle', handle: handles.body(reads.story, target.nodeId) });
-    case 'getTableCellProperties': {
-      const cell = tableCellRead(reads, table.id, target.nodeId);
-      return cell
-        ? query({
-            kind: 'tableCell',
-            cell: {
-              value: cell.value,
-              columnWidth: cell.columnWidth,
-              shadingColor: cell.shadingColor,
-              verticalAlignment: cell.verticalAlignment,
-            },
-          })
-        : refuse('invalid-handle', 'cell-not-found');
-    }
+    case 'getTableCellProperties':
+      return refuse('invalid-handle', 'cell-not-found');
     case 'insertTableRows':
     case 'updateTable':
     case 'updateTableCell':

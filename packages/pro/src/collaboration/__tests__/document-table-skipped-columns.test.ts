@@ -5,7 +5,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { createServerAutomationHost, type AutomationHost } from '@docx-editor.dev/core/automation';
+import { createBrowserAutomationHost, createDocxEditor } from '@docx-editor.dev/core/editor';
 import { paragraphTextOf } from '../../../../core/src/store/store/tree-ops.ts';
 import { tableColumnDividerResizeTargetFrom } from '../../../../core/src/layout/table-interaction-targets.ts';
 import { collaborationModule } from '../collaboration-module.ts';
@@ -155,4 +156,68 @@ test('a divider drag in a table its stated width stretches converges at the drag
   converge();
   const restored = tableOf(alice).columnEdges;
   expect(restored[1]! - restored[0]!).toBeCloseTo(200, 4);
+});
+
+/** The text and grid column of each table cell the automation protocol lists, by row. */
+function cellColumns(host: AutomationHost): string[][] {
+  const ask = (operation: Parameters<AutomationHost['execute']>[0]['operations'][number]) => {
+    const result = host.execute({ operations: [operation] }).results[0];
+    if (result?.status !== 'ok') throw Error(JSON.stringify(result));
+    return result.value;
+  };
+  const handle = (value: ReturnType<typeof ask>) => {
+    if (value.kind !== 'handle') throw Error(value.kind);
+    return value.handle;
+  };
+  const list = (value: ReturnType<typeof ask>) => {
+    if (value.kind !== 'handles') throw Error(value.kind);
+    return value.handles;
+  };
+  const body = handle(ask({ op: 'getBody', document: handle(ask({ op: 'getDocument' })) }));
+  const table = list(ask({ op: 'getTables', scope: { body } }))[0]!;
+  return list(ask({ op: 'getTableRows', table })).map((row) =>
+    list(ask({ op: 'getTableCells', row })).map((cell) => {
+      const value = ask({ op: 'getTableCellProperties', cell });
+      if (value.kind !== 'tableCell') throw Error(value.kind);
+      return `${value.cell.value}@${value.cell.gridColumn}`;
+    })
+  );
+}
+
+test('participants and a reopened file read the same grid columns after concurrent edits', async () => {
+  const { peers, alice, bob, converge, select } = await pair(
+    '<w:tblW w:w="6000" w:type="dxa"/>',
+    [1500, 2000, 2000],
+    `<w:tr>${['A', 'B', 'C'].map(cell).join('')}</w:tr>` +
+      skippedRow('D', 'E') +
+      `<w:tr>${['G', 'H', 'I'].map(cell).join('')}</w:tr>`
+  );
+  const hosts = [alice, bob].map((editor) => createBrowserAutomationHost(editor));
+  const original = [
+    ['A@0', 'B@1', 'C@2'],
+    ['D@1', 'E@2'],
+    ['G@0', 'H@1', 'I@2'],
+  ];
+  for (const host of hosts) expect(cellColumns(host)).toEqual(original);
+  peers.pause();
+  select(alice, 'A');
+  select(bob, 'D');
+  expect(alice.exec({ type: 'deleteRow' }).ok).toBe(true);
+  bob.surface!.type('x');
+  peers.resume();
+  converge();
+  const edited = [['Dx@1', 'E@2'], original[2]!];
+  for (const host of hosts) expect(cellColumns(host)).toEqual(edited);
+  const saved = hosts[1]!.save();
+  if (!saved.ok) throw Error(saved.error.code);
+  const reopened = createServerAutomationHost(saved.bytes);
+  if (!reopened.ok) throw Error(reopened.reason);
+  expect(cellColumns(reopened.host)).toEqual(edited);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  for (const host of hosts)
+    expect(cellColumns(host)).toEqual([original[0]!, ['Dx@1', 'E@2'], original[2]!]);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  for (const host of hosts) expect(cellColumns(host)).toEqual(edited);
 });

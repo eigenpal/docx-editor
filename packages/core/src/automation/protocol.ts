@@ -217,6 +217,16 @@ export type AutomationValue =
         readonly columnWidth: number;
         readonly shadingColor: string;
         readonly verticalAlignment: 'Top' | 'Center' | 'Bottom';
+        /**
+         * First grid column of the cell, from 0. Skipped columns (`w:gridBefore`), spans, and
+         * cells in content controls count, but leading columns that no row reaches do not.
+         * Tracked rows and cells count in every view. In a right-to-left table
+         * (`w:bidiVisual`), column 0 is the rightmost, while `editor.getTableCellSelection()`
+         * counts from the left.
+         */
+        readonly gridColumn: number;
+        /** Grid columns the cell covers (`w:gridSpan`), at least 1. */
+        readonly gridSpan: number;
       };
     }
   | {

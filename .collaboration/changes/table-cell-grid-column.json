@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The table cell read of the automation protocol returns no grid position.",
+  "after": "The read also returns the cell's first grid column and its span, computed from the shared tree.",
+  "reason": "The change only reads immutable nodes. Stored content, operations, and collaboration formats stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/automation-table-cell-grid.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-skipped-columns.test.ts"
+  ],
+  "changeset": "table-cell-grid-column",
+  "migration": null
+}
