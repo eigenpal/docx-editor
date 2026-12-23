@@ -377,6 +377,14 @@
       ],
       "checks": ["toc-ctrlKey", "toc-metaKey"]
     },
+    "historyRange": {
+      "runner": "reads",
+      "fixture": "Two and eight pages with a scroller and two without. Two paragraphs on the last page are centered. The caret moves to page one before each step.",
+      "expected": "Two rounds of Undo and Redo change the saved, laid out, and painted alignment and restore the selected range. The first round scrolls to the change. The second round keeps the view.",
+      "limits": "Read the last page at most 31 times on two pages, 48 on eight, and 20 without a scroller. Read one other page at most 29, 35, and 20 times, and all other pages together at most 29, 173, and 20 times. With a scroller, the second round has lower limits. Count reads of pages, not paragraphs or time.",
+      "routes": ["command:undo", "command:redo"],
+      "checks": ["history-range-2", "history-range-8", "history-range-headless"]
+    },
     "keyboardKeydown": {
       "runner": "reads",
       "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",

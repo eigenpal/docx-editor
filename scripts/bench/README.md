@@ -177,6 +177,20 @@ The [keyboard checks](./action-keyboard-input.test.ts) send Left, Shift+Right, t
 
 Run `bun test ./scripts/bench/action-keyboard-input.test.ts` to check two and eight pages. It also checks Tab and Shift+Tab between table cells on four and 12 pages. If a read exceeds its limit, the test shows the action, limit, and lines that read it. Check the Ctrl+Shift advisory for repeated searches through the paragraph IDs.
 
+The same file centers two paragraphs on the last page and checks two rounds of Undo and Redo, with and without a scroller. The caret moves to page one before each step, so the step must bring back the selected range. The [limits](./action-history-range.ts) count reads of each page in the old and new layouts. They do not count paragraphs or time. Each step also checks the saved alignment, the position of each line on the last page, and the scroll position. If a step reads less than its limit, it passes and prints an advisory with the lower number.
+
+The monitor reads the paragraph order before each step, which caches it. So only the first Undo returns to a tree without a cached order, and a later step cannot show that the engine builds this order again. The page limits do not count the work to build an order. Run `bun test ./scripts/bench/action-history-range.test.ts` to check that one more read of any page fails. These checks use one local editor. They do not cover collaboration.
+
+A failure lists every line that read a page, not only the line with the new read. To find the new read, get the same list from the base branch. On the base branch and on your branch, temporarily replace `verifyHistoryRange(name)` in `action-keyboard-input.test.ts` with this call:
+
+```ts
+verifyHistoryRange(name, ({ index, limit, run }) =>
+  run(index === 0 ? { target: 0, other: 0, total: 0 } : limit)
+);
+```
+
+Set `index` to the failing step: 0 for the first Undo, 1 for the first Redo, 2 for the second Undo, and 3 for the second Redo. Run the test on both branches and compare the counts by line. An added line is a new read. A higher count on the same line shows a repeated call of its function. Line numbers can differ between the branches. Then restore the call.
+
 The [editing key checks](../../e2e/edit-browser-typed-keys.ts) press Enter, Backspace, Delete, their Ctrl combinations, Shift+Enter, Ctrl+Z, and Ctrl+Y in Chromium. Run `bun run bench:actions --coverage --browser` to include them. They use a caret in plain body text with no queued formatting. Each edit must give the exact text, breaks, and caret. Undo must restore the original, and Redo must restore the edit. A reopened save must keep the text and breaks. Viewing must refuse each key.
 
 These checks observe the result of each key. They do not show that the `pendingBreak` hook ran. Test queued formatting, selections, tables, lists, and Meta or Alt combinations separately.
