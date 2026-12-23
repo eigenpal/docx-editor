@@ -452,6 +452,15 @@ export const reads = {
     pageCounters: ['otherPageVisits'],
     test: 'editor/__tests__/selection-range-read.test.ts',
   },
+  'editor.paragraphFormatting': {
+    question: 'Which fragment supplies the formatting of this paragraph?',
+    owner: 'editor/surface-formatting-index.ts#paragraphFormattingEntry',
+    inputs:
+      'Layout, paragraph ID, and the page that opens it when the line read of the caller shows it',
+    lifetime: 'Per layout. The entry of a fragment and the reads of a page follow their records.',
+    work: 'Page visits from the page that opens the paragraph, or from the first page if unknown',
+    test: 'editor/__tests__/surface-formatting-first-page.test.ts',
+  },
   'editor.bookmarks': {
     question: 'Which bookmarks exist, and which contain the selection start?',
     owner: 'editor/surface-bookmarks.ts#createSurfaceBookmarks',

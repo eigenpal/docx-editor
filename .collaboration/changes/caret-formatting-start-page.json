@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "After a caret move, the toolbar looks for the paragraph's formatting on every page from the first one.",
+  "after": "When the search for the paragraph's lines shows that no earlier page names it, the toolbar starts at that page. Any other read starts at the first page. The toolbar shows the same formatting.",
+  "reason": "Only a local read of the published layout changes. Selections, document operations, and shared data keep their format.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-formatting-first-page.test.ts",
+    "packages/core/src/editor/__tests__/surface-formatting-mixed-pages.test.ts",
+    "packages/pro/src/collaboration/__tests__/formatting-first-page-editors.test.ts"
+  ],
+  "changeset": "caret-formatting-start-page",
+  "migration": null
+}
