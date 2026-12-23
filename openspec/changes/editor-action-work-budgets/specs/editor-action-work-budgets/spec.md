@@ -40,6 +40,13 @@
 - **AND** cases for runners that did not start, such as browser cases, cause no failure
 - **AND** the coverage check against the base reports a check that the manifest also loses
 
+#### Scenario: A commit changes only a registered adapter test
+
+- **WHEN** an agent stages a change, a deletion, or a rename of an adapter test that the `check:reads` script names
+- **THEN** the commit hook runs the consumer check once, before the slower gates
+- **AND** a commit without such a test, `scripts/bench`, or editor source does not start the consumer check
+- **AND** if the hook cannot read the registered names, it runs the consumer check
+
 #### Scenario: A read check records a name that no case declares
 
 - **WHEN** an agent adds a size or mistypes a check name, and no case for that runner declares the name
