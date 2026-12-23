@@ -105,6 +105,7 @@ export const links: Record<string, Coverage> = {
   'CC-25': { task: '3.5' },
   'CC-26': { test: pilot + 'review-records.test.ts', task: '3.6' },
   'CC-27': { test: peer + 'document-blank-cell-history.test.ts' },
+  'CC-29': { test: peer + 'document-table-merge-split.test.ts' },
 };
 
 const read = (file: string) => readFileSync(resolve(import.meta.dir, '../../../..', file), 'utf8');

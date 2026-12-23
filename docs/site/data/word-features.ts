@@ -574,7 +574,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Merge or split cells, or suggest either change inside your own pending table insertion. Redo needs both cells when a merge moves text. A concurrent merge or a redo can discard text added to a previously blank cell.',
+      'Merge or split cells, or suggest either change inside your own pending table insertion. Redo needs both cells for moved text and protects typing received in a paragraph that the merge omitted. Concurrent edits that arrive after the merge or redo can still disappear.',
   },
   {
     id: 'tables.page-break',

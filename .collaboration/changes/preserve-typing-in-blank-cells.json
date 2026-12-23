@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Redoing a cell merge could hide text a peer added to a previously blank cell after undo.",
+  "after": "Redo stops if it would hide text received in a paragraph that the merge omitted. The step stays available for retry. A group can still repeat its own text deletion.",
+  "reason": "Only the client that owns the step checks its local history. A refusal writes nothing. Successful edits and saved rooms use the same fields. Earlier clients can still redo the unsafe merge.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-merge-split.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-omitted-block-redo.test.ts"
+  ],
+  "changeset": "preserve-typing-in-blank-cells",
+  "migration": null
+}

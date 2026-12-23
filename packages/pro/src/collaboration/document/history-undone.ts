@@ -16,6 +16,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
 import type { PackageMaterializer } from './materialize.ts';
+import { captureCoveredCells, carryOmissions, canOmitCells } from './history-cell-merge.ts';
 import {
   keepRemovedStories,
   carryRemovedStories,
@@ -162,7 +163,12 @@ export function reconcileTombstones(
   );
   const step = localEdit && history.undoStack.at(-1);
   // A no-op above this step must not let Yjs redo the deletion without a check.
-  if (step && keepRemovedStories(transaction, registry, step)) markGroupStep(step);
+  if (step) {
+    const moves = step.meta.get(MOVED_CELLS) as CellMoves | undefined;
+    const stories = keepRemovedStories(transaction, registry, step);
+    if (captureCoveredCells(transaction, registry, step, moves?.cells) || stories)
+      markGroupStep(step);
+  }
 }
 
 function markCellMove(step: StackItemShape, from: LogicalId, to: LogicalId): void {
@@ -190,7 +196,12 @@ export function canRedoStep(
   view: PackageMaterializer
 ): boolean {
   const step = history.redoStack.at(-1);
-  if (!step || !canDeleteStories(step, registry, view, runsOf<string>(step, OWN_DELETES)))
+  if (!step) return false;
+  const deleted = runsOf<string>(step, OWN_DELETES);
+  if (
+    !canDeleteStories(step, registry, view, deleted) ||
+    !canOmitCells(step, view, registry, deleted)
+  )
     return false;
   const moves = step.meta.get(MOVED_CELLS) as CellMoves | undefined;
   if (!moves) return true;
@@ -502,7 +513,8 @@ export function stepHistory(
   }
   if (popped && pushed) {
     // A no-op must never skip over the check on the following redo step.
-    if (carryRemovedStories(popped, pushed, created)) markGroupStep(pushed);
+    const stories = carryRemovedStories(popped, pushed, created);
+    if (carryOmissions(popped, pushed, created) || stories) markGroupStep(pushed);
   }
   // A record that the step created and also unlisted, as a group that adds a comment and deletes
   // it does, is in no listing for the undo to remove. The undo withdraws its tombstone, so it
