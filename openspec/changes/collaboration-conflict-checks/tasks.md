@@ -33,6 +33,7 @@
 - [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
   - [x] [Check a restored text box or note](paragraph-boundaries.md#check-a-restored-text-box-or-note). Protect received typing and equation text. Allow a retry after the other participant undoes the edit.
+  - [x] [Redo a replacement that removed a part](paragraph-boundaries.md#redo-a-replacement-that-removed-a-part). Keep typing in restored header, footer, and note parts. Skip unchanged parts when checking redo.
   - [x] [Check moved cell text after a deletion](paragraph-boundaries.md#redo-a-cell-merge-after-a-deletion). Keep the deliberate deletion separate from the merge.
   - [x] [Check text in a previously blank source or destination before redo](paragraph-boundaries.md#redo-a-merge-that-omitted-a-blank-paragraph). Separate deliberate deletions from omissions.
   - [ ] Check typing that arrives after a merge omits a blank paragraph. Compare released readers before changing placement.

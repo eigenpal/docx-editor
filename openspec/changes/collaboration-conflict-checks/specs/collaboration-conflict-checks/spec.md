@@ -115,6 +115,19 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** moving the box alone permits Redo, whether Alice receives the move before or after Undo
 - **AND** the check compares both editors, a fresh session, and reopened DOCX files
 
+#### Scenario: CC-30 Redo checks a restored part
+
+- **WHEN** Alice replaces a document, removes a header, footer, footnotes, or endnotes part, and undoes the replacement
+- **AND** Bob types in the restored part and Alice receives the edit
+- **THEN** Alice cannot redo the replacement and both editors keep the received text
+- **AND** after Bob undoes the typing, Alice can repeat the replacement
+- **AND** the replacement still works without a peer edit
+- **AND** an unrelated body edit does not repeat the search for new text in unchanged notes
+- **AND** an edit inside those notes makes the editor check their text again
+- **AND** the check includes both notes when the editors created the first footnotes concurrently
+- **AND** the check includes a paragraph that a peer added while Alice removed its surrounding content control
+- **AND** each saved and reopened document shows the received text once
+
 #### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes

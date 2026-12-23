@@ -309,6 +309,24 @@ bun test ./packages/pro/src/collaboration/__tests__/document-restored-content-re
 
 The client that repeats the deletion needs this check. Earlier clients can still remove received text. An edit that arrives after redo needs a separate check.
 
+### Redo a replacement that removed a part
+
+1. Open a document with a header, a footer, footnotes, and endnotes in two editors.
+2. Replace it with a document without those parts. Undo the replacement.
+3. Type in a restored footnote from the other editor and deliver the edit.
+4. Check that redo stays unavailable. Try the command and check both editors for the text.
+5. Undo the typing. Redo the replacement and check both editors again.
+
+Repeat with an endnote, a header, and a footer. Also repeat without typing to check that the original replacement remains possible. After the first check, type in the body and verify that the editor skips the unchanged notes. Change the note itself and verify that redo checks it again.
+
+Check two ways to recover content before the replacement. Insert the first footnote in each editor while disconnected, then reconnect. Check both notes, including the one that the stored root omits. In a header, remove a content control and keep its text. At the same time, add a paragraph inside that control from the other editor. After undoing the replacement, type in the recovered paragraph. Save and reopen each document after the refused redo. Check that the text appears once.
+
+This check covers typing in a part that the replacement removed. A paragraph break alone and changes within retained parts, including the main document, need separate checks.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-paragraph-changes-editors.test.ts -t 'replacement|restored note'
+```
+
 ### Redo a cell merge after a deletion
 
 1. Put text in each cell of a row. Merge the first two cells. Undo the merge.

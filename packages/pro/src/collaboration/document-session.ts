@@ -13,6 +13,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 
 import { projectTypingOrJournal } from './document/projected-journal.ts';
+import { removingStoryParts } from './document/history-removed-content.ts';
 import { publishOutsideUndo } from './document-outside-undo.ts';
 import { prepareMemberRootJournal } from './document/prepare-member-root-journal.ts';
 import { editWaits } from './document/journal.ts';
@@ -657,11 +658,12 @@ class DocumentSession implements DocumentCollaborationSession {
           ...(placed.detail ? { detail: placed.detail } : {}),
         };
       }
-      const failed = this.ydoc.transact((): CollaborationFailure | null => {
+      const failed = this.ydoc.transact((transaction): CollaborationFailure | null => {
         if (blobs !== null) {
           const published = putJournalBlobs(this.blobs, blobs.payloads);
           if (published !== null) return published;
         }
+        removingStoryParts(transaction, this.registry, this.materializer, edit);
         const result = applyPrimitiveJournal(
           this.registry,
           edit,
