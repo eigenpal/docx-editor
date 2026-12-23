@@ -94,6 +94,16 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **THEN** A stays on the left and X!Y returns with Z as `[A][X!YZ]` or `[A][ZX!Y]`
 - **AND** subsequent typing on each side stays in the selected paragraph on every reader
 
+#### Scenario: CC-28 Redo protects received text in a restored text box or note
+
+- **WHEN** Alice deletes a text box or note reference, directly or with its container, and undoes the deletion
+- **AND** Bob types in the restored content or changes equation text and Alice receives his edit
+- **THEN** Alice cannot redo the deletion, even when Bob replaced a letter with an identical letter
+- **AND** the shared document and history step remain unchanged
+- **AND** after Bob undoes his edit, Alice can redo the original deletion, including deliberate deletions in the same group
+- **AND** moving the box alone permits Redo, whether Alice receives the move before or after Undo
+- **AND** the check compares both editors, a fresh session, and reopened DOCX files
+
 #### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes

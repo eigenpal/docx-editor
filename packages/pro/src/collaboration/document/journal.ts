@@ -7,6 +7,7 @@ import { projectedTextTarget } from './projected-text-target.ts';
 import { forgetRelationshipsOfRemovedPart } from './removed-part-relationships.ts';
 import { routeInlineEffects, type InlinePlan } from './paragraph-text-writer.ts';
 import { recordRelocatedMarkers } from './relocated-markers.ts';
+import { noteRemovedStories } from './history-removed-content.ts';
 import { textOfRemovedContainers } from './removed-container-text.ts';
 import { writeTypedInsert, type TypedInsert } from './paragraph-text-typing.ts';
 import {
@@ -675,7 +676,7 @@ function applyPlannedJournal(
       : null;
   const pasted = move?.kind === 'paste' ? move.id : undefined;
   const pastedKeys = pasted === undefined ? [] : cutRecordKeys(registry, pasted);
-  registry.doc.transact(() => {
+  registry.doc.transact((transaction) => {
     // Inside the transaction, so the flag is set before Yjs can deliver the events that clear
     // it. A flush that runs while a remote update is still being processed opens a DEFERRED
     // transaction: shared state takes the edit now and the events arrive later, so anything
@@ -744,6 +745,15 @@ function applyPlannedJournal(
     );
     deleteHeldOriginals(registry, removed.held, written.copied);
     const removedShown = new Map([...removed.shown, ...nested]);
+    noteRemovedStories(
+      transaction,
+      registry,
+      planned,
+      formerChildren,
+      removed.embeds,
+      plan?.embedsBefore,
+      written.embedded
+    );
     const keys = recordDeletions(registry, written, removedShown);
     if (move?.kind === 'cut') {
       const gone = new Set(written.deleted);
