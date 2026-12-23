@@ -32,8 +32,8 @@ const SELECTION = 'handler:surface-selection-sync.ts:onSelectionChange';
 // These limits pin the maximum for one page. Other pages can have fewer
 // reads. The advisory sums actual reads outside the target page.
 const LIMITS = {
-  edit: { press: [23, 8], move: [23, 8], release: [6, 1], change: [10, 3] },
-  view: { press: [16, 5], move: [17, 5], release: [5, 1], change: [8, 2] },
+  edit: { press: [19, 5], move: [21, 5], release: [5, 0], change: [8, 1] },
+  view: { press: [16, 3], move: [17, 3], release: [5, 0], change: [8, 1] },
 } as const;
 
 async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
@@ -94,13 +94,13 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     targetReads,
     perOtherPage,
   });
-  // A press or a move can reach four full walks and four binary searches
-  // of page tops. Extra visits can stay below the per-page maximum.
-  // Viewing mode checks two pages and permits fewer reads outside the target.
+  // A press or a move can reach one full walk and four binary searches of page
+  // tops. Extra visits can stay below the per-page maximum. Viewing mode checks
+  // two pages and permits fewer reads outside the target.
   const maxOtherReads =
     mode === 'view'
       ? LIMITS.view.move[1] * (pageCount - 1)
-      : 4 * (pageCount - 1 + Math.ceil(Math.log2(pageCount)));
+      : pageCount - 1 + 4 * Math.ceil(Math.log2(pageCount));
   const press: PageBudget = {
     ...limit(LIMITS[mode].press),
     maxOtherReads,

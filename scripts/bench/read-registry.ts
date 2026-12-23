@@ -189,10 +189,11 @@ export const reads = {
     question: 'Which pages can contain part of this selection?',
     owner: 'layout/selection-rects.ts#pagesHoldingRange',
     inputs: 'Layout, ordered selection endpoints and paragraph order index',
-    lifetime: 'Each range read filters pages by their order spans.',
-    work: 'Page visits while extending a selection on the last page',
+    lifetime:
+      'Per display order. The first read with another order looks up each paragraph on each page.',
+    work: 'Page visits while extending a selection on the last page. The first read with another order also looks up each paragraph on each page once. The page counter does not include those lookups.',
     pageCounters: ['otherPageVisits'],
-    test: 'layout/__tests__/selection-rects-page-filter.test.ts',
+    test: 'layout/__tests__/range-pages.test.ts',
   },
   'layout.vertical': {
     question: 'Where does the caret land on the next line?',

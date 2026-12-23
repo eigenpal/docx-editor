@@ -276,8 +276,8 @@ function checkSelection(
       );
     }
     const vertical = { local: 17, displayIds: 2 };
-    const extend = { local: 11, perOtherPage: 1 };
-    const edge = { local: 17, perOtherPage: 1 };
+    const extend = { local: 11 };
+    const edge = { local: 17 };
     move('ArrowRight', 'right', false, range(0, 2), { local: 19 });
     move('ArrowLeft', 'left', true, range(0, 2, 0, 1), extend);
     move('ArrowDown', 'down', false, range(1, 1), { local: 28, perOtherPage: 4, displayIds: 2 });
@@ -289,7 +289,6 @@ function checkSelection(
     move('ArrowLeft', 'left', false, range(0, 0), { local: 10 });
     move('ArrowDown', 'down', true, range(0, 0, 1, 0), {
       local: 18,
-      perOtherPage: 1,
       displayIds: 2,
     });
     move('End', 'lineEnd', true, range(0, 0, 1, 8), edge);

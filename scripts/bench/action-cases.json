@@ -373,7 +373,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
       "expected": "The key listener receives Left and Shift+Right on the last page.",
-      "limits": "Left reads the target at most 19 times. Shift+Right reads each other page at most once.",
+      "limits": "Left reads the target at most 19 times. Neither key reads another page.",
       "routes": ["handler:paginated-surface.ts:onKeyDown"],
       "checks": ["keyboard-keydown-2", "keyboard-keydown-8", "keyboard-keydown-view"]
     },
@@ -381,7 +381,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
       "expected": "Left moves the caret only in Editing. Shift+Right selects one character in both modes.",
-      "limits": "Skip both paragraph orders. Never read a different page on Left.",
+      "limits": "Skip both paragraph orders. Neither key reads another page.",
       "routes": ["handler:paginated-surface.ts:dispatchKeyDown"],
       "checks": ["keyboard-dispatch-2", "keyboard-dispatch-8", "keyboard-dispatch-view"]
     },
@@ -389,7 +389,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
       "expected": "The arrow keys preserve the document. Viewing leaves Left to the browser.",
-      "limits": "Read the target at most 19 times per key. Read each other page at most once.",
+      "limits": "Read the target at most 19 times per key. Neither key reads another page.",
       "routes": ["handler:surface-input.ts:createKeyDownHandler"],
       "checks": ["keyboard-arrow-2", "keyboard-arrow-8", "keyboard-arrow-view"]
     },
@@ -429,7 +429,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
       "expected": "A press, a shift press, and a double press on the last page place the expected caret, range, and word, and capture the pointer. A secondary press keeps the selection and captures nothing. The next edit changes only the pressed paragraph, and Undo restores it. Viewing mode refuses the edit and Undo. Each step checks the handlers that it calls.",
-      "limits": "In editing mode, read the target page at most 23 times and each other page at most 8 times. On eight pages, read the seven other pages at most 40 times in total. In viewing mode, read the target page at most 16 times and the other page at most 5 times. In editing mode, read the paragraph order at most seven times.",
+      "limits": "In editing mode, read the target page at most 19 times and each other page at most 5 times. On eight pages, read the seven other pages at most 19 times in total. In viewing mode, read the target page at most 16 times and the other page at most 3 times. In editing mode, read the paragraph order at most seven times.",
       "routes": ["handler:surface-pointer.ts:onPointerDown", "command:insertText", "command:undo"],
       "checks": ["pointer-down-2", "pointer-down-8", "pointer-down-view"]
     },
@@ -437,7 +437,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
       "expected": "A drag selects three whole lines with the expected text. Another pointer and a move after pointercancel change nothing. Each step checks the handlers that it calls.",
-      "limits": "In editing mode, read the target page at most 23 times and each other page at most 8 times. On eight pages, read the seven other pages at most 40 times in total. In viewing mode, read the target page at most 17 times and the other page at most 5 times. The selected text reads the paragraph order at most twice.",
+      "limits": "In editing mode, read the target page at most 21 times and each other page at most 5 times. On eight pages, read the seven other pages at most 19 times in total. In viewing mode, read the target page at most 17 times and the other page at most 3 times. The selected text reads the paragraph order at most twice.",
       "routes": ["handler:surface-pointer.ts:onPointerMove", "query:selectedText"],
       "checks": ["pointer-move-2", "pointer-move-8", "pointer-move-view"]
     },
@@ -458,7 +458,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
       "expected": "A release and pointercancel end the gesture, release the pointer capture, and keep the selection. The browser selection matches the model. Each step checks the handlers that it calls.",
-      "limits": "Read the target page at most 6 times and each other page at most once.",
+      "limits": "Read the target page at most 5 times and no other page.",
       "routes": ["handler:surface-pointer.ts:onPointerUp"],
       "checks": ["pointer-up-2", "pointer-up-8", "pointer-up-view"]
     },
@@ -474,7 +474,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
       "expected": "The model adopts a browser selection in painted text. A selection outside the pages keeps the model selection. Each step checks the handlers that it calls.",
-      "limits": "Read the target page at most 10 times and each other page at most 3 times.",
+      "limits": "Read the target page at most 8 times and each other page at most once.",
       "routes": ["handler:surface-selection-sync.ts:onSelectionChange"],
       "checks": ["selection-change-2", "selection-change-8", "selection-change-view"]
     },
