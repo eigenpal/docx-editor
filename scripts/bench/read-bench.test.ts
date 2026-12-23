@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { reads } from './read-registry.ts';
+import { checkRegistry } from './read-registry-check.ts';
 import { fixture, runPair } from './read-scenarios.ts';
 import { readWarnings } from './read-warnings.ts';
 import { createCoverageRead, fullCoverageIds, MAX_RETAINED_TOC_IDS } from './read-spike.ts';
@@ -19,18 +20,8 @@ import {
 const layoutOf = (part: ReturnType<typeof fixture>) =>
   layoutSemanticDocument(part, 1, { measurer: createFixedMeasurer(6, 14) });
 
-test('each registered owner exports the read and has a test', async () => {
-  const root = resolve(import.meta.dir, '../../packages/core/src');
-  const owners = new Set<string>();
-  for (const read of Object.values(reads)) {
-    const [file, name] = read.owner.split('#');
-    expect(owners.has(read.owner), read.owner).toBe(false);
-    owners.add(read.owner);
-    const module = await import(resolve(root, file!));
-    expect(typeof module[name!], read.owner).toBe('function');
-    expect(await Bun.file(resolve(root, read.test)).exists(), read.test).toBe(true);
-  }
-});
+// `check:reads` runs the same check earlier. Keep it here for the guide that runs only this file.
+test('each registered owner exports the read and has a test', () => checkRegistry(reads), 30_000);
 
 test('the lint suggestions reuse the existing body index and preserve misses', () => {
   const layout = layoutOf(fixture(1, 16));

@@ -41,6 +41,7 @@ import { checkPictureRange } from './action-picture-range.ts';
 import { verifyPageReads } from './action-pages.ts';
 import { verifyHighlightReads } from './action-highlight-pages.ts';
 import { verifyLookupWithoutBuild, verifyStoryJump } from './action-story-jump.ts';
+import { checkTextboxOpening } from './action-textbox-opening.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
 // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
@@ -929,4 +930,9 @@ for (const pairs of [8, 64]) {
       surface.destroy();
     }
   });
+}
+
+for (const size of [40, 160]) {
+  test(`text box read limits during opening with ${size} later paragraphs`, () =>
+    checkTextboxOpening(size));
 }

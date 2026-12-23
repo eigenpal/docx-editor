@@ -10,7 +10,7 @@ interface Read {
   counters?: readonly string[];
   /** Action-level observations, separate from the isolated read trial. */
   actionCounters?: readonly string[];
-  /** Visits to the published page and order arrays during one editor action. */
+  /** Visits to the published page, order, and body block arrays during one editor action. */
   pageCounters?: readonly string[];
   test: `${string}/__tests__/${string}.test.ts`;
 }
@@ -35,6 +35,16 @@ export const reads = {
     lifetime: 'One format read. Keep at most one entry per explicit point index.',
     work: 'Child reads per point, including unsorted entries and duplicate indices',
     test: 'store/package/chart-edit/__tests__/chart-point-colors.test.ts',
+  },
+  'store.blockScan': {
+    question: 'What do the save passes need to know about one paragraph or table row?',
+    owner: 'store/package/block-scan-summary.ts#blockScanSummary',
+    inputs: 'The immutable paragraph or row',
+    lifetime:
+      'While the block is reachable. A row around an edit gets a new scan, which can reuse the answers of nested blocks that the edit kept. Small plain blocks of one size share one answer, which stays: at most 4096, without nodes.',
+    // No generated action measures this read. The tests of 'the scan after an edit' guard it.
+    work: 'Element child reads. After an edit, the edited block and each row around it are scanned again. Each scan can read 1024 nodes before it reuses nested paragraphs. It always reads its content outside nested blocks, and each mc:Fallback that it meets, in full. The total has no fixed limit.',
+    test: 'store/package/__tests__/block-scan-summary.test.ts',
   },
   'store.bookmarkPairs': {
     question: 'Which bookmark marker pairs does one part hold, including duplicate names?',
@@ -254,6 +264,15 @@ export const reads = {
       'One id set per immutable flow list. Read only after field codes can reach the target.',
     work: 'One field-code scan of the flow list with removed paragraphs put back.',
     test: 'layout/__tests__/field-code-hidden-target.test.ts',
+  },
+  'layout.blocks': {
+    question: 'Which blocks of this story does layout place, in order?',
+    owner: 'layout/story-roots.ts#storyBlocks',
+    inputs: 'Part, revision view, author filter, styles and numbering',
+    lifetime: 'Per part and view. A local edit derives the next list from the previous one.',
+    work: 'Reads of each body paragraph after the displayed pages, for one text box key. Includes direct body reads by other owners.',
+    pageCounters: ['bodyVisits'],
+    test: 'layout/__tests__/story-blocks-carry.test.ts',
   },
   'layout.containerFlow': {
     question:

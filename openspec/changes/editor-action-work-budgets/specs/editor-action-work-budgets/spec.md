@@ -21,7 +21,9 @@
 
 - **WHEN** an agent saves code in a file that the read registry names for an owner
 - **THEN** the preview names the owner, says whether its declaration changed, and prints the command for its registered test
-- **AND** if the file no longer declares the owner, the preview names the registry instead of a test
+- **AND** if the file exports the owner from another declaration, the preview prints one command for the registry check and the registered test
+- **AND** if the file has only an `export *` that might supply the owner, the preview prints the same command and does not claim that another file defines the owner
+- **AND** if the file no longer declares or exports the owner, the preview names the registry and the registry check instead of a registered test
 - **AND** the preview neither runs that test nor treats the suggestion as evidence for the owner or its callers
 
 #### Scenario: A registered script check stops matching the filter
@@ -37,6 +39,13 @@
 - **THEN** the run fails and names the case, the route, and each lost check without a second test run
 - **AND** cases for runners that did not start, such as browser cases, cause no failure
 - **AND** the coverage check against the base reports a check that the manifest also loses
+
+#### Scenario: A commit changes only a registered adapter test
+
+- **WHEN** an agent stages a change, a deletion, or a rename of an adapter test that the `check:reads` script names
+- **THEN** the commit hook runs the consumer check once, before the slower gates
+- **AND** a commit without such a test, `scripts/bench`, or editor source does not start the consumer check
+- **AND** if the hook cannot read the registered names, it runs the consumer check
 
 #### Scenario: A read check records a name that no case declares
 

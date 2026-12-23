@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { previewReads, previewReport, sourcePath } from './read-preview.ts';
 import { changedSites } from './action-sites.ts';
 import { reads } from './read-registry.ts';
+import { registryProblems } from './read-registry-check.ts';
 
 const path = 'packages/react/src/editor/useBookmarks.ts';
 const cases = { dialog: { callers: [path + ':query:bookmarks'] } };
@@ -174,18 +175,78 @@ test('ask for a registry update when only another kind of declaration keeps the 
     'type ' + notes.name + ' = string;',
     'function outer() { const ' + notes.name + ' = 1; return ' + notes.name + '; }',
     'import { other as ' + notes.name + " } from './other';",
-    'export { ' + notes.name + " } from './moved';",
+    'export type { ' + notes.name + " } from './moved';",
+    'export { type ' + notes.name + " } from './moved';",
+    'export { ' + notes.name + " as other } from './moved';",
+    "export * as moved from './moved';",
   ]) {
     const lines = report(helper + renamed + other);
     expect(lines, other).toHaveLength(1);
     expect(lines[0]).toStartWith(missing);
     expect(lines[0]).toContain('Update scripts/bench/read-registry.ts and restart the watcher.');
-    expect(lines[0]).toEndWith('bun test ./scripts/bench/read-bench.test.ts');
+    expect(lines[0]).toEndWith('bun test ./scripts/bench/read-registry.test.ts');
     expect(lines[0]).not.toContain(notes.test);
   }
   const deleted = report('');
   expect(deleted).toHaveLength(1);
   expect(deleted[0]).toStartWith(notes.path + ' is deleted or empty and does not declare ');
+});
+
+test('an owner that the file exports from another declaration is not missing', () => {
+  const role = notes.name + ', the registered owner of store.noteDefinitions. ';
+  const commands =
+    'Run the registry check and its registered test: ' +
+    notes.test.replace('bun test ', 'bun test ./scripts/bench/read-registry.test.ts ');
+  for (const other of [
+    'export { ' + notes.name + " } from './moved';",
+    'export { moved as ' + notes.name + " } from './moved';",
+    'import { ' + notes.name + " } from './moved'; export { " + notes.name + ' };',
+    'export { helper as ' + notes.name + ' };',
+  ])
+    expect(report(helper + other), other).toEqual([
+      notes.path + ' exports ' + role + 'Another declaration defines it. ' + commands,
+    ]);
+  // The other file can hold the owner, or not, so the preview must not claim that it does.
+  const wildcard = report(helper + "export * from './moved';");
+  expect(wildcard.join()).not.toContain('Another declaration defines it');
+  expect(wildcard).toEqual([
+    notes.path +
+      ' can export ' +
+      role +
+      'Its `export *` does not show whether another file defines it. ' +
+      commands,
+  ]);
+  // A declaration with a separate export list is still a declaration.
+  const separate = lookup.replace('export ', '') + 'export { ' + notes.name + ' };';
+  expect(report(helper + separate)[0]).toStartWith(notes.path + ' changed ' + notes.name);
+});
+
+test('the preview and the registry check agree on a re-export and a missing owner', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'read-preview-registry-'));
+  const { test: file } = reads['store.noteDefinitions'];
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  const [good, bad] = ['store/store/good.ts', 'store/store/bad.ts'];
+  const texts = {
+    [good]: 'export { ' + notes.name + " } from './moved.ts';",
+    [bad]: helper,
+  };
+  try {
+    write('packages/core/src/' + file, '');
+    write('packages/core/src/store/store/moved.ts', lookup);
+    write('packages/core/src/' + good, texts[good]!);
+    write('packages/core/src/' + bad, texts[bad]!);
+    const check = (path: string) =>
+      registryProblems({ entry: { owner: path + '#' + notes.name, test: file } }, root);
+    expect(await check(good)).toEqual([]);
+    expect(report(texts[good]!)[0]).not.toContain('does not declare');
+    expect(await check(bad)).toEqual([expect.stringContaining('no runtime export ' + notes.name)]);
+    expect(report(texts[bad]!)[0]).toStartWith(missing);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('do not call an owner missing while the file has a syntax error', () => {

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "After an edit in a table cell, the save checks for empty tables, shapes, revision ids, and text boxes scan the whole outer row again.",
+  "after": "The shared scan for these checks reuses its results for nested rows and paragraphs that the edit did not change. It can still read the start of each rebuilt row again. Other save steps, such as writing the XML, still read the whole row.",
+  "reason": "The results are held in memory by one editor. They are not in operations, shared state, or replica bytes, and the saved bytes are the same.",
+  "tests": [
+    "packages/core/src/store/package/__tests__/block-scan-summary.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-incremental-save.test.ts"
+  ],
+  "changeset": "reuse-nested-block-scans-on-save",
+  "migration": null
+}

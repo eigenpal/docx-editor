@@ -47,7 +47,7 @@ Compare the same generated input on both revisions. Check the production build w
 
 ### Check an editor change
 
-Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
+Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources, benchmark scripts, and the adapter tests that the `check:reads` script names. CI runs these tests in the test suite.
 
 A single run checks every file in one process. Use `--jobs N` to run files in separate processes with up to N workers. Watch mode uses a pool by default. The pool checks available memory before it starts another process. On machines with up to four CPUs, the watcher groups script tests to share setup. On three or four CPUs, it groups adapter tests by package and leaves one CPU free. With one or two CPUs, all adapters share one group. Each group reruns together. Set `--jobs N` or supply an extra `-t` filter to run each watched file separately.
 
@@ -55,11 +55,23 @@ In watch mode, a save reruns the checks that depend on the changed file. A file 
 
 The watcher tracks the top-level directory of an unresolved relative import, even before that directory exists. It skips unresolved path aliases, symbolic links, and excluded directories such as `local/` or `node_modules/`. Save the importer to check again after adding such a module.
 
-The runner stops outdated checks and verifies the inputs again before accepting a result. It compares input directories before and after each run. A file that appears or disappears during the run makes the result stale, even without a watch event. A file reader outside `KNOWN_READERS` makes its check run on every save.
+The runner stops outdated checks and verifies the inputs again before accepting a result. It compares input directories before and after each run. A file that was added or is missing when the run ends makes the result stale, even without a watch event. A file reader outside `KNOWN_READERS` makes its check run on every save.
 
 The first failure appears on stderr while tests run. The summary counts both new and unchanged results. Each file must run a matching test by default. With an extra `-t` filter, at least one test must match across the selected files.
 
 Put `read limits` in the name of each check that you add to a registered file. A registered script file fails when the filter skips one of its tests. A registered check with `test.skip` or `test.todo` fails in every file. To leave out a slow test or a test without a read limit, add a reason to [check-reads-omitted.ts](./check-reads-omitted.ts). One reason covers one test. The line number in a failure is a best-effort hint. The adapter files also hold other tests, so the runner cannot tell when a second check there loses its name. It cannot see a deleted check, an empty list of sizes, or a test that `test.only` hides. CI rejects `test.only`.
+
+The first check reads the [registry](./read-registry.ts). It fails for each of these problems and names the read ID, the path or value, and the fix:
+
+- An owner or a test path is missing or malformed.
+- An owner has no file, isn't an exported function, or appears twice.
+- A registered test file doesn't exist.
+
+The watcher starts this check before the other checks that wait. It reruns the check after you change the registry, an owner, or a module that an owner imports. It also reruns the check after you add, delete, or move a registered test, but not after you edit one. On a small machine, this check stays out of the script group. To run only this check, use `bun test ./scripts/bench/read-registry.test.ts`.
+
+If a file goes away and comes back while a check fails, only the registry check runs again. For any other check, or when a whole directory goes away and comes back, restart the watcher to clear the failure.
+
+The registry check doesn't run the registered tests, so it doesn't prove that a test exercises its owner. Run the test yourself after you change the owner. The check can't see a repeated read ID, because the last entry replaces the first. The CI test suite finds it with a [type check](./check-reads-registry.test.ts).
 
 The package script registers the files. A path in it that is not a test file fails the run. You can add files, directories, and test options after `bun run check:reads`. The rule above does not apply to the files that you add, or to any file when you add a `-t` filter. In a direct `bun scripts/bench/check-reads.ts` call, the words before the first option are the registered files. A direct call without `-t` runs every test and doesn't report skipped tests.
 
@@ -69,7 +81,7 @@ Other `package.json` fields and configuration changes rerun all checks. The watc
 
 Watch mode also previews edits to `.ts` and `.tsx` files in core and both adapters. It compares saved files with the commit at startup. Restart the watcher after you switch branches. The preview names changed consumers, possible duplicate calls, and collection reads while the generated tests run. Follow the file and line to the caller. Check the named owner before you copy a collection. Use `bun run bench:actions --consumers` to check the caller against the generated actions.
 
-When you save a file that declares a read owner from the [registry](./read-registry.ts), the preview prints the command for the owner's registered test. It distinguishes a change to the owner from a change elsewhere in the file. If the file no longer declares the owner, the preview asks you to update the registry. The preview reads the registry at startup. Restart the watcher after you change the registry, even though the runner doesn't stop.
+When you save a file that declares a read owner from the [registry](./read-registry.ts), the preview prints the command for the owner's registered test. It distinguishes a change to the owner from a change elsewhere in the file. If the file exports the owner from another declaration, or might export it through `export *`, the preview also prints the command for the registry check. That check accepts a re-exported function and fails if no file defines the owner. If the file no longer declares or exports the owner, the preview asks you to update the registry. The preview reads the registry at startup. Restart the watcher to update the preview after you change the registry, even though the runner doesn't stop. The registry check reads the saved registry and needs no restart.
 
 The preview follows fixed local aliases, nested destructuring, and calls through `bind`, `call`, or `apply`. It skips queries on the browser Permissions API. An editor parameter can shadow a browser global.
 
@@ -157,7 +169,7 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 
 `bun run check:reads` can miss a deleted check or a size that is absent from a table. Run `bun run bench:actions --consumers` to find these. It prints `Missing result check` with the case, the route, and each lost check, such as `picture-1024`. The command runs `bun run check:reads` first. If a read check fails, the command stops with that error. Fix the check, and then run the command again.
 
-The commit hook runs the same command when you stage files in `scripts/bench` or in the source of core, React, or Vue. If you change only adapter tests, run the command yourself. It compares the read checks with the current `action-cases.json`, so it cannot find a check that you also remove from that file. Run `bun run bench:actions --coverage` to compare the file with the base. It prints `Lost coverage` for the removed check, and it also covers the formatting check. Add `--browser` to cover dragging and typing.
+The commit hook runs the same command when you stage files in `scripts/bench`, in the source of core, React, or Vue, or in an adapter test that the `check:reads` script names. It checks your working tree, not the staged version, so an unstaged fix can hide a staged problem. If you change only the `check:reads` script, or a test helper outside `scripts/bench`, run the command yourself. The command compares the read checks with the current `action-cases.json`, so it cannot find a check that you also remove from that file. Run `bun run bench:actions --coverage` to compare the file with the base. It prints `Lost coverage` for the removed check, and it also covers the formatting check. Add `--browser` to cover dragging and typing.
 
 `--consumers`, `--coverage`, and `--triage` also fail when a check records a name that no case declares for its runner. They print `Unknown result check` with the name and the runner. Add the name to `checks`, or correct the name passed to `checked`. A case without `checks` uses its case ID. A renamed check prints both `Missing result check` and `Unknown result check`.
 
@@ -195,6 +207,10 @@ A failure shows each source line over the limit and the calling handler when ava
 The [clipboard checks](./action-clipboard.test.ts) send copy, cut, and paste events to documents with two and eight pages. They exercise the same commands and verify the clipboard formats, selection, text, Undo, Redo, and the next edit. Both paste routes must use the HTML from a cut when the plain text differs. The read limits distinguish a caret that you place from the caret after an edit.
 
 A copy of 400 paragraphs writes plain text immediately. The check counts reads during that event and waits for both clipboard formats. Other checks cover empty selections, empty pastes, viewing mode, a text-only clipboard, and write failures. Run `bun test ./scripts/bench/action-clipboard-witness.test.ts` to check the diagnostics with injected faults.
+
+The [text box check](./action-textbox-opening.ts) types the first key in a text box while the document is still opening. It counts reads of each body paragraph that is not displayed yet, from the body or from the block list that `storyBlocks` returns. A read counts with or without a cache lookup. Fixed lookups of the first and last of these paragraphs have no limit.
+
+The text box check counts the reads that make a private copy or index, but not later loops over that copy or index. For example, ten loops over a new copy count as one read of each paragraph. It also misses loops over a list that `storyBlocks` has not returned yet, loops that stop at the displayed paragraphs, and work after `flushPendingInput()`. It covers only the first key, and its document has no `REF` or `LISTNUM` fields. Test documents with these fields separately. Don't stop a scan at the displayed pages, because later paragraphs can hold these fields and their targets.
 
 Only the browser drag and typing checks use visible results in place of handler frames. Their exceptions name both the check and the route. Key routes, including the editing keys, need no source frame. A different handler needs a mounted test. The coverage check ignores changes to spacing in case descriptions.
 

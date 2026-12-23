@@ -149,6 +149,7 @@ const bodyJoin = {
     pro + '__tests__/document-join-adoption-edits.test.ts',
     pro + '__tests__/document-restored-content-redo.test.ts',
     pro + '__tests__/document-paragraph-changes-editors.test.ts',
+    pro + '__tests__/document-restored-note-targets.test.ts',
     pro + '__tests__/document-search-secondary-peers.test.ts',
     pro + '__tests__/document-undo-cross-paragraph-delete.test.ts',
     pro + '__tests__/document-undo-inserted-paragraph.test.ts',

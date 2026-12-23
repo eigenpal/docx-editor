@@ -426,7 +426,9 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
       const [hide, delay] = timer.mock.calls[i]!;
       expect(delay).toBe(120);
       if (typeof hide !== 'function') throw new Error('Expected the table handle hide timer');
-      return { handle: timer.mock.results[i]!.value, hide };
+      const scheduled = timer.mock.results[i]!;
+      if (scheduled.type !== 'return') throw new Error('Expected the hide timer handle');
+      return { handle: scheduled.value, hide };
     };
     try {
       // Re-entry cancels the queued hide. The next exit starts a fresh delay.

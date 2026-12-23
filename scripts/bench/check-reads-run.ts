@@ -17,6 +17,7 @@ import { Directories, inputDirectories, type Listing } from './check-reads-dirs.
 import {
   changesConfiguration,
   ImportGraph,
+  REGISTRY_CHECK,
   repoPath,
   stem,
   withinAny,
@@ -85,6 +86,8 @@ interface Stamp {
 const TIME_STEP_MS = 1000;
 
 const MISSING = 'missing';
+/** The fingerprint of a file that only has to exist. */
+const PRESENT = 'present';
 /** A file whose inputs change during each of these runs is reported, not run forever. */
 const MAX_STALE_RUNS = 3;
 
@@ -141,6 +144,23 @@ export class Fingerprints {
     return hash;
   }
 
+  /** Record only whether a file exists, when its content cannot change the result. */
+  presence(path: string) {
+    return this.of(path) === MISSING ? MISSING : PRESENT;
+  }
+
+  /** True when `path` still has the `recorded` fingerprint. */
+  matches(path: string, recorded: string | undefined, fresh = false) {
+    const now = this.of(path, fresh);
+    return recorded === PRESENT ? now !== MISSING : now === recorded;
+  }
+
+  /** Changes when a file is written, moved or replaced, even with the same content. See `of`. */
+  version(path: string) {
+    const stamp = this.stamps.get(path);
+    return stamp && stamp.ino + ':' + stamp.ctime;
+  }
+
   modifiedSince(path: string, time: number) {
     try {
       return statSync(resolve(this.root, path)).mtimeMs >= time;
@@ -165,6 +185,8 @@ interface Running {
   inputs: Map<string, string>;
   /** The entries of the directories that hold the inputs, before the process started. */
   dirs: Map<string, Listing>;
+  /** The version of each input before the process started. Only for the registry check. */
+  versions?: Map<string, string | undefined>;
   started: number;
   stopped: boolean;
   /** Stderr so far, and how much of it is already shown. */
@@ -308,7 +330,10 @@ export class CheckRunner {
         continue;
       }
       const seen = this.running.get(file)?.inputs ?? this.results.get(file)?.inputs;
-      const sources = new Set(this.graph.menuSources(inputs, changed));
+      const sources = new Set([
+        ...this.graph.menuSources(inputs, changed),
+        ...this.graph.registeredTests(inputs),
+      ]);
       const known = new Set([...inputs, ...sources, ...(seen?.keys() ?? [])]);
       // A path can name a file or a directory that moved or went away. Compare each input
       // at or below a changed path. Each input looks up itself and its directories, so a
@@ -319,7 +344,7 @@ export class CheckRunner {
           if (!inside(input)) return false;
           // A module that left the graph still changes the result.
           if (!seen || (!inputs.has(input) && !sources.has(input))) return true;
-          return seen.get(input) !== this.fingerprints.of(input);
+          return !this.fingerprints.matches(input, seen.get(input));
         }) ||
           this.graph.unknownReaders(inputs).length > 0);
       if (hit) affected.push(file);
@@ -388,12 +413,22 @@ export class CheckRunner {
     this.options.observe?.(paths, this.graph.possibleRelativeImports(paths));
     const dirs = this.directories.snapshot(inputDirectories(paths));
     for (const path of paths) inputs.set(path, this.fingerprints.of(path));
-    return { inputs, dirs };
+    for (const path of this.graph.registeredTests(paths))
+      inputs.set(path, this.fingerprints.presence(path));
+    const versions =
+      file === REGISTRY_CHECK
+        ? new Map([...inputs.keys()].map((path) => [path, this.fingerprints.version(path)]))
+        : undefined;
+    return { inputs, dirs, versions };
   }
 
   private pump() {
+    // The registry check is short and names a stale entry, so it starts before the other
+    // waiting checks. Active checks may fill the pool.
     const order = [...this.queue].sort(
-      (a, b) => (this.durations.get(b) ?? 0) - (this.durations.get(a) ?? 0)
+      (a, b) =>
+        Number(b === REGISTRY_CHECK) - Number(a === REGISTRY_CHECK) ||
+        (this.durations.get(b) ?? 0) - (this.durations.get(a) ?? 0)
     );
     for (const file of order) {
       const busy = this.running.size + this.stopping.size;
@@ -415,8 +450,13 @@ export class CheckRunner {
 
   private start(file: string) {
     const started = Date.now();
-    const { inputs, dirs } = this.snapshot(file);
-    const run = { inputs, dirs, started, stopped: false, stderr: '', shown: 0 } as Running;
+    const run = {
+      ...this.snapshot(file),
+      started,
+      stopped: false,
+      stderr: '',
+      shown: 0,
+    } as Running;
     run.child = this.options.launch(file, (chunk) => this.stream(file, run, chunk));
     this.running.set(file, run);
     run.child.done.then(
@@ -466,7 +506,7 @@ export class CheckRunner {
     this.loaded.set(file, extra);
     // Read every input again. A modified input makes this result stale.
     let stale = [...run.inputs].find(
-      ([path, hash]) => this.fingerprints.of(path, true) !== hash
+      ([path, hash]) => !this.fingerprints.matches(path, hash, true)
     )?.[0];
     // A new caller can be the first file in an unobserved, previously empty directory.
     if (!stale) {
@@ -485,6 +525,12 @@ export class CheckRunner {
       run.inputs.set(path, this.fingerprints.of(path));
     }
     stale ??= this.movedWhileRunning(file, run, loaded);
+    // The registry check can look for a file while it is away. The file then returns with the
+    // same content, so only its version shows that the failure can be wrong.
+    if (!stale && exit.code !== 0 && run.versions)
+      stale = [...run.versions].find(
+        ([path, version]) => this.fingerprints.version(path) !== version
+      )?.[0];
     if (stale) {
       const count = (this.staleRuns.get(file) ?? 0) + 1;
       this.staleRuns.set(file, count);
