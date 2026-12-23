@@ -300,9 +300,8 @@ test('a failed save rejects its caller without discarding the next store', async
   await started;
   Y.applyUpdate(room.document, x);
   const next = extension.onStoreDocument!(room);
-  const failed = expect(unload).rejects.toThrow('unavailable');
   resume();
-  await failed;
+  await expect(unload).rejects.toThrow('unavailable');
   await next;
   expect(events).not.toContain('room-store-conflict');
   expect(text(copy(current().state))).toEqual(['AXY', 'D']);
