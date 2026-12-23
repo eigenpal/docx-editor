@@ -12,8 +12,14 @@ Each catalog entry SHALL identify the question, typed owner, inputs, lifetime, w
 
 #### Scenario: An owner moves
 
-- **WHEN** a registered export or test path disappears
-- **THEN** the catalog test fails and identifies the stale reference
+- **WHEN** a registered owner is missing, private, a type, not a function, or already registered, or a registered test path disappears
+- **THEN** `bun run check:reads` and the catalog test fail and name the read ID, the exact path, and the fix
+- **AND** a missing or malformed owner or test path fails with the read ID and the value, and hides no other problem
+- **AND** a type check in the CI test suite rejects a read ID that appears twice
+- **AND** in watch mode, the registry check starts before every other waiting check, and never stops an active check
+- **AND** in watch mode, a change to the registry, an owner, or a module that an owner loads reruns the registry check
+- **AND** in watch mode, adding, deleting, or moving a registered test reruns only the registry check, and editing its content reruns nothing
+- **AND** a passing registry check does not show that a registered test exercises its owner
 
 ### Requirement: Safe and bounded reuse
 

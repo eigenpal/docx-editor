@@ -55,11 +55,23 @@ In watch mode, a save reruns the checks that depend on the changed file. A file 
 
 The watcher tracks the top-level directory of an unresolved relative import, even before that directory exists. It skips unresolved path aliases, symbolic links, and excluded directories such as `local/` or `node_modules/`. Save the importer to check again after adding such a module.
 
-The runner stops outdated checks and verifies the inputs again before accepting a result. It compares input directories before and after each run. A file that appears or disappears during the run makes the result stale, even without a watch event. A file reader outside `KNOWN_READERS` makes its check run on every save.
+The runner stops outdated checks and verifies the inputs again before accepting a result. It compares input directories before and after each run. A file that was added or is missing when the run ends makes the result stale, even without a watch event. A file reader outside `KNOWN_READERS` makes its check run on every save.
 
 The first failure appears on stderr while tests run. The summary counts both new and unchanged results. Each file must run a matching test by default. With an extra `-t` filter, at least one test must match across the selected files.
 
 Put `read limits` in the name of each check that you add to a registered file. A registered script file fails when the filter skips one of its tests. A registered check with `test.skip` or `test.todo` fails in every file. To leave out a slow test or a test without a read limit, add a reason to [check-reads-omitted.ts](./check-reads-omitted.ts). One reason covers one test. The line number in a failure is a best-effort hint. The adapter files also hold other tests, so the runner cannot tell when a second check there loses its name. It cannot see a deleted check, an empty list of sizes, or a test that `test.only` hides. CI rejects `test.only`.
+
+The first check reads the [registry](./read-registry.ts). It fails for each of these problems and names the read ID, the path or value, and the fix:
+
+- An owner or a test path is missing or malformed.
+- An owner has no file, isn't an exported function, or appears twice.
+- A registered test file doesn't exist.
+
+The watcher starts this check before the other checks that wait. It reruns the check after you change the registry, an owner, or a module that an owner imports. It also reruns the check after you add, delete, or move a registered test, but not after you edit one. On a small machine, this check stays out of the script group. To run only this check, use `bun test ./scripts/bench/read-registry.test.ts`.
+
+If a file goes away and comes back while a check fails, only the registry check runs again. For any other check, or when a whole directory goes away and comes back, restart the watcher to clear the failure.
+
+The registry check doesn't run the registered tests, so it doesn't prove that a test exercises its owner. Run the test yourself after you change the owner. The check can't see a repeated read ID, because the last entry replaces the first. The CI test suite finds it with a [type check](./check-reads-registry.test.ts).
 
 The package script registers the files. A path in it that is not a test file fails the run. You can add files, directories, and test options after `bun run check:reads`. The rule above does not apply to the files that you add, or to any file when you add a `-t` filter. In a direct `bun scripts/bench/check-reads.ts` call, the words before the first option are the registered files. A direct call without `-t` runs every test and doesn't report skipped tests.
 
@@ -69,7 +81,7 @@ Other `package.json` fields and configuration changes rerun all checks. The watc
 
 Watch mode also previews edits to `.ts` and `.tsx` files in core and both adapters. It compares saved files with the commit at startup. Restart the watcher after you switch branches. The preview names changed consumers, possible duplicate calls, and collection reads while the generated tests run. Follow the file and line to the caller. Check the named owner before you copy a collection. Use `bun run bench:actions --consumers` to check the caller against the generated actions.
 
-When you save a file that declares a read owner from the [registry](./read-registry.ts), the preview prints the command for the owner's registered test. It distinguishes a change to the owner from a change elsewhere in the file. If the file no longer declares the owner, the preview asks you to update the registry. The preview reads the registry at startup. Restart the watcher after you change the registry, even though the runner doesn't stop.
+When you save a file that declares a read owner from the [registry](./read-registry.ts), the preview prints the command for the owner's registered test. It distinguishes a change to the owner from a change elsewhere in the file. If the file exports the owner from another declaration, or might export it through `export *`, the preview also prints the command for the registry check. That check accepts a re-exported function and fails if no file defines the owner. If the file no longer declares or exports the owner, the preview asks you to update the registry. The preview reads the registry at startup. Restart the watcher to update the preview after you change the registry, even though the runner doesn't stop. The registry check reads the saved registry and needs no restart.
 
 The preview follows fixed local aliases, nested destructuring, and calls through `bind`, `call`, or `apply`. It skips queries on the browser Permissions API. An editor parameter can shadow a browser global.
 

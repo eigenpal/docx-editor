@@ -33,7 +33,7 @@ import {
   type ContractChange,
   type LaunchContract,
 } from './check-reads-contract.ts';
-import { repoPath } from './check-reads-graph.ts';
+import { REGISTRY_CHECK, repoPath } from './check-reads-graph.ts';
 import { CHECK_FILTER, omittedChecks } from './check-reads-omitted.ts';
 import { CheckRunner, type ChildRun, type Exit } from './check-reads-run.ts';
 
@@ -352,12 +352,14 @@ async function runOnce(
 
 // Boot the editor once per package on a small machine. With only one or two CPUs,
 // keep one setup for all adapter files. Script checks always have their own batch.
-// An edit to any member reruns its entire batch. Never group a custom filter.
+// An edit to any member reruns its entire batch. Never group a custom filter. An added
+// or deleted registered test affects only the registry check, so it never joins the batch.
 export function checkBatches(files: string[], cpus = availableParallelism()) {
   const batches = new Map<string, string[]>();
   if (cpus > 4) return batches;
   const groups = new Map<string, string[]>();
   for (const file of files) {
+    if (file === REGISTRY_CHECK) continue;
     const [root, pkg] = file.split('/', 2);
     if (root !== 'packages' && root !== 'scripts') continue;
     const key = root === 'packages' && cpus > 2 ? root + '/' + pkg : root;

@@ -59,6 +59,14 @@ const MENU_SOURCES = [
   ['packages/vue/test/action-list-table.test.ts', 'packages/vue/src/editor'],
 ] as const;
 
+/** This check loads each registered owner and looks for each registered test. */
+export const REGISTRY_CHECK = 'scripts/bench/read-registry.test.ts';
+const REGISTRY = 'scripts/bench/read-registry.ts';
+/** Reads the registered files. The graph adds those files to `REGISTRY_CHECK` only. */
+const REGISTRY_READER = 'scripts/bench/read-registry-check.ts';
+/** An owner, such as `layout/a.ts#read`, or a test, such as `layout/__tests__/a.test.ts`. */
+const REGISTERED = /['"`]([\w./-]+\.ts)(#[\w$]+)?['"`]/g;
+
 /** Built-in modules that can read files or run a program that reads them, such as `git show`. */
 const FILE_MODULES = /^(node:)?(fs|fs\/promises|child_process)$/;
 /** These global APIs can read files or run programs without an import. */
@@ -325,6 +333,8 @@ export class ImportGraph {
     // reads each one again and finds the module that a new process loads.
     if (changesConfiguration(paths)) paths = new Set(this.nodes.keys());
     const inside = withinAny(paths);
+    // The registry check loads other owners after an edit to the registry.
+    if (inside(REGISTRY)) this.closures.delete(REGISTRY_CHECK);
     for (const [name, node] of this.nodes) {
       if (!inside(name)) continue;
       if (this.saved) this.closures.clear();
@@ -561,6 +571,7 @@ export class ImportGraph {
     if (known) return known;
     const files = new Set<string>();
     const stack = [check, ...PRELOADS];
+    if (check === REGISTRY_CHECK) stack.push(...this.registered().owners);
     while (stack.length) {
       const path = stack.pop()!;
       if (files.has(path)) continue;
@@ -569,6 +580,30 @@ export class ImportGraph {
     }
     this.closures.set(check, files);
     return files;
+  }
+
+  /**
+   * The files that the saved registry names. The registry holds each path as one string. Read
+   * the saved text, because the source preview can hold an older copy of the module.
+   */
+  private registered() {
+    const owners = new Set<string>();
+    const tests = new Set<string>();
+    let text = '';
+    try {
+      text = this.read(REGISTRY);
+    } catch {
+      // The registry is an input of the check, so the check runs again when it returns.
+    }
+    for (const [, path, name] of text.matchAll(REGISTERED))
+      (name ? owners : tests).add('packages/core/src/' + path);
+    return { owners, tests };
+  }
+
+  /** Test files that the registry check looks for but does not load. */
+  registeredTests(inputs: ReadonlySet<string>) {
+    if (!inputs.has(REGISTRY_CHECK)) return [];
+    return [...this.registered().tests].filter((path) => !inputs.has(path));
   }
 
   /** Source files that a menu check reads without importing them. */
@@ -597,6 +632,8 @@ export class ImportGraph {
     const inputs = [...files];
     return inputs.filter((path) => {
       if (!this.node(path)?.readsFiles || KNOWN_READERS[path]) return false;
+      // Another check can pass its own entries, and the graph does not know those files.
+      if (path === REGISTRY_READER) return !inputs.includes(REGISTRY_CHECK);
       // Outside these two checks we do not know which adapter the helper reads.
       if (path === MENU_READER) return !MENU_SOURCES.some(([check]) => inputs.includes(check));
       // The witness reads the editor sources from captured stack frames and imports
