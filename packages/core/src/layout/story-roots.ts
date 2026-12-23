@@ -2,6 +2,7 @@ import { isUnsupportedLayoutParagraph, unsupportedBlockParagraph } from './unsup
 import { currentFieldResultsMode } from '../store/package/field-result-mode.ts';
 import { tocCodeRanges } from './field-code-toc.ts';
 import { holdsFieldBoundary, inBodyToc } from '../store/package/toc-detect.ts';
+import { FIELD, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { tocFieldChromeParagraphIds, emptyTocSuppressedResultParagraphIds } from './toc-layout.ts';
 import type { NumberingIndex } from './numbering-index.ts';
 import { hiddenStyleSeparatorMark, withStyleSeparatorParagraphs } from './style-separator-flow.ts';
@@ -109,14 +110,61 @@ export function paragraphMergeGroupOf(paragraph: OoxmlElement): ParagraphMergeGr
   return mergeGroups.get(paragraph) ?? null;
 }
 
-/** One paragraph standing for several: the survivor's properties, every member's content. */
-function mergedParagraph(members: readonly OoxmlElement[], survivor: OoxmlElement): OoxmlElement {
+/**
+ * The last merged node of each survivor. The survivor holds it weakly, so the layout that
+ * uses the node decides how long the node and its members stay in memory.
+ */
+const keptMerges = new WeakMap<OoxmlElement, WeakRefOf<OoxmlElement>>();
+
+/** The merged node that already stands for exactly these members, in this order. */
+function keptMerge(
+  members: readonly OoxmlElement[],
+  survivor: OoxmlElement
+): OoxmlElement | undefined {
+  const merged = keptMerges.get(survivor)?.deref();
+  const kept = merged && mergeGroups.get(merged)?.members;
+  return kept?.length === members.length && members.every((member, i) => member === kept[i])
+    ? merged
+    : undefined;
+}
+
+/**
+ * One paragraph standing for several: the survivor's properties, every member's content.
+ *
+ * A tracked paragraph mark (`w:pPr/w:rPr` with `w:del`, `w:ins`, `w:moveFrom` or `w:moveTo`,
+ * CT_TrackChange, ECMA-376 Part 1 §§17.13.5.15, 17.13.5.20, 17.13.5.21, 17.13.5.26) joins its
+ * paragraph to the next one. An edit to one group builds every group in the story again.
+ * An editor without collaboration finds line breaks by node identity, so a new node for an
+ * unchanged group broke its lines again and built its page again. The members are immutable, so
+ * a group of the same member nodes has the same content.
+ *
+ * With `survivorNamesFields`, REF fields (§17.16.5.51) are collected from the merged paragraph,
+ * so the survivor's id covers every member's fields. Without it, a group with a field in an
+ * absorbed member always gets a new node. A table cell needs this: its fields are collected per
+ * member, so a changed value does not reach the merged paragraph's key. The new node shows the
+ * new value only in an editor without collaboration, and only when the edit is in the same cell,
+ * because an edit elsewhere does not build this cell's blocks. In a collaboration session, line
+ * breaks have content keys, so the new node has no effect. In all other cases the line can keep
+ * the old value. Notes do not need a new node, because their fields are also collected from the
+ * merged paragraphs. There it costs work but is safe.
+ */
+function mergedParagraph(
+  members: readonly OoxmlElement[],
+  survivor: OoxmlElement,
+  survivorNamesFields: boolean
+): OoxmlElement {
+  const keeps =
+    survivorNamesFields ||
+    !members.some((member) => member !== survivor && paragraphContentFlags(member) & FIELD);
+  const kept = keeps ? keptMerge(members, survivor) : undefined;
+  if (kept) return kept;
   const properties = survivor.children.filter((child) => isParagraphProperties(child));
   const content = members.flatMap((member) =>
     member.children.filter((child) => !isParagraphProperties(child))
   );
   const merged = { ...survivor, children: [...properties, ...content] } as OoxmlElement;
   mergeGroups.set(merged, { merged, members });
+  if (keeps) keptMerges.set(survivor, weakRefOf(merged));
   return merged;
 }
 
@@ -137,7 +185,8 @@ function isParagraphProperties(node: OoxmlNode): boolean {
 function withMergedParagraphs(
   parented: readonly ParentedBlock[],
   displayMode: RevisionDisplayMode,
-  authorFilter?: RevisionAuthorFilter
+  authorFilter: RevisionAuthorFilter | undefined,
+  survivorNamesFields: boolean
 ): readonly ParentedBlock[] {
   if (displayMode === 'all-markup' && !revisionFilterSelects(authorFilter)) return parented;
   const out: ParentedBlock[] = [];
@@ -145,7 +194,8 @@ function withMergedParagraphs(
   let pendingParent: string | null = null;
   const endRun = (): void => {
     const parentKey = pendingParent ?? '';
-    for (const block of mergedTrailingRun(pendingMembers)) out.push({ block, parentKey });
+    for (const block of mergedTrailingRun(pendingMembers, survivorNamesFields))
+      out.push({ block, parentKey });
     pendingMembers = [];
     pendingParent = null;
   };
@@ -188,7 +238,7 @@ function withMergedParagraphs(
     const members = [...pendingMembers, block];
     pendingMembers = [];
     pendingParent = null;
-    out.push({ block: mergedParagraph(members, block), parentKey });
+    out.push({ block: mergedParagraph(members, block, survivorNamesFields), parentKey });
   }
   // A TRAILING run, with no unmarked paragraph after it. No edit can delete the last mark of a
   // story, so the last member keeps its own break and the ones before it still merge into it —
@@ -197,10 +247,13 @@ function withMergedParagraphs(
   return out;
 }
 
-function mergedTrailingRun(members: readonly OoxmlElement[]): readonly OoxmlElement[] {
+function mergedTrailingRun(
+  members: readonly OoxmlElement[],
+  survivorNamesFields: boolean
+): readonly OoxmlElement[] {
   if (members.length < 2) return members;
   const survivor = members[members.length - 1]!;
-  return [mergedParagraph(members, survivor)];
+  return [mergedParagraph(members, survivor, survivorNamesFields)];
 }
 
 /**
@@ -225,6 +278,9 @@ function mergedTrailingRun(members: readonly OoxmlElement[]): readonly OoxmlElem
  * blocks of a part's story, where a table of contents lays out that way. Notes, text boxes,
  * and table cells lay out without it, and so do the editor's callers: they read which
  * paragraphs are laid out, and both members of a merge are laid out with or without it.
+ *
+ * `survivorNamesFields` says that the caller's REF fields are read from these blocks; see
+ * {@link mergedParagraph}. Only the body story passes it.
  */
 export function mergedFlowBlocks(
   children: readonly OoxmlNode[],
@@ -233,7 +289,8 @@ export function mergedFlowBlocks(
   styles?: StyleCascadeTable,
   styleSeparators = false,
   numberingIndex?: NumberingIndex,
-  excludedParagraphs?: ReadonlySet<string> | (() => ReadonlySet<string>)
+  excludedParagraphs?: ReadonlySet<string> | (() => ReadonlySet<string>),
+  { survivorNamesFields = false }: { readonly survivorNamesFields?: boolean } = {}
 ): OoxmlElement[] {
   // A body table inside a text frame floats as the frame (see `framedTableAsFloat`).
   const bodyFloat = (block: OoxmlElement) => (styleSeparators ? framedTableAsFloat(block) : block);
@@ -241,9 +298,12 @@ export function mergedFlowBlocks(
     ...entry,
     block: bodyFloat(projectRevisionFormatting(entry.block, displayMode, authorFilter)),
   }));
-  const revisionBlocks = withMergedParagraphs(blocks, displayMode, authorFilter).filter((entry) =>
-    acceptStoryBlock(entry.block, displayMode, authorFilter)
-  );
+  const revisionBlocks = withMergedParagraphs(
+    blocks,
+    displayMode,
+    authorFilter,
+    survivorNamesFields
+  ).filter((entry) => acceptStoryBlock(entry.block, displayMode, authorFilter));
   const accepted = styleSeparators
     ? withStyleSeparatorParagraphs(
         revisionBlocks,
@@ -759,7 +819,8 @@ export function storyBlocks(
             ...tocCodeRanges(part).keys(),
             ...tocFieldChromeParagraphIds(part),
             ...emptyTocSuppressedResultParagraphIds(part),
-          ])
+          ]),
+        { survivorNamesFields: root.kind === 'body' }
       );
     const lastKey = `${part.name}\u0000${key}`;
     const reachesFields = (before: OoxmlElement, after: OoxmlElement) =>
