@@ -149,6 +149,7 @@ const bodyJoin = {
     pro + '__tests__/document-undone-letter-follows-its-neighbor.test.ts',
     pro + '__tests__/paragraph-text-follow-chain.test.ts',
     pro + '__tests__/document-cell-rectangle-typing.test.ts',
+    pro + '__tests__/document-blank-cell-history.test.ts',
     pro + '__tests__/paragraph-text-placement.test.ts',
     pro + '__tests__/document-delayed-undo.test.ts',
     pro + '__tests__/document-split-collaboration.test.ts',
