@@ -20,8 +20,8 @@ import { awaitingUpdates } from './document/yjs-items.ts';
 import { viewRenamesPlan } from './document/paragraph-text-drift.ts';
 import {
   canRedoStep,
-  markCellMove,
-  prepareHistoryStep,
+  reconcileTombstones,
+  prepareUndoStep,
   repairRestored,
   stepHistory,
 } from './document/history-undone.ts';
@@ -91,7 +91,6 @@ import type { CollaborationHandle, CollaborationIdentityUpdate } from './types.t
 import type { DocumentCollaborationSession } from './document-session-contract.ts';
 import { UndoGroups, type CollaborationUndoGroup } from './document-undo-group.ts';
 import { collapseRepeatedResults } from './document/field-result-copies.ts';
-import { restoreLostTombstones } from './document/tombstone-guard.ts';
 import { keepShownOrders, shownOrdersBefore } from './document/split-sibling-pin.ts';
 import type { CreateDocumentCollaborationOptions } from './document-session-options.ts';
 import { createDocumentReplica } from './document-replica.ts';
@@ -410,7 +409,7 @@ class DocumentSession implements DocumentCollaborationSession {
     return (
       !this.undoGroups.isOpen &&
       this.canWriteSharedState() &&
-      canRedoStep(this.registry, this.undoManager)
+      canRedoStep(this.registry, this.undoManager, this.materializer)
     );
   }
 
@@ -443,8 +442,10 @@ class DocumentSession implements DocumentCollaborationSession {
     this.flushPendingJournals();
     // The flush can refuse the queued journal and take this session to terminal `error`,
     // so the gate re-checks: undo must not write a room the session just diverged from.
-    if (!this.canWriteSharedState()) return false;
-    if (!prepareHistoryStep(this.registry, this.undoManager, direction)) return false;
+    if (direction === 'redo') {
+      if (!this.canRedo()) return false;
+    } else if (!this.canWriteSharedState() || !prepareUndoStep(this.registry, this.undoManager))
+      return false;
     this.historyGroups.reset();
     this.historySelections.noteBefore();
     this.historySelections.startPop();
@@ -756,8 +757,8 @@ class DocumentSession implements DocumentCollaborationSession {
   private readonly onYjsTransaction = (transaction: Y.Transaction): void => {
     if (this.destroyed || !this.hasCompatibleSharedSchema()) return;
     if (this.canWriteSharedState()) {
-      const noteMove = transaction.origin === this.localOrigin ? markCellMove : undefined;
-      restoreLostTombstones(transaction, this.registry.schema.nodes, this.undoManager, noteMove);
+      const localEdit = transaction.origin === this.localOrigin;
+      reconcileTombstones(transaction, this.registry, this.undoManager, localEdit);
       collapseRepeatedResults(transaction, this.registry, this.undoManager);
     }
     if (!this.port) return;

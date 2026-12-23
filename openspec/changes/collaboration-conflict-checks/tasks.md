@@ -32,6 +32,7 @@
 - [ ] 3.2 Reduce failures while preserving valid commands and dependencies. Test replay of the first differing checkpoint.
 - [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
+  - [x] [Check a restored text box or note](paragraph-boundaries.md#check-a-restored-text-box-or-note). Protect received typing and equation text. Allow a retry after the other participant undoes the edit.
   - [x] [Check moved cell text after a deletion](paragraph-boundaries.md#redo-a-cell-merge-after-a-deletion). Keep the deliberate deletion separate from the merge.
   - [ ] Protect text typed in a previously blank source or destination after undo. Check both cells before redo.
 - [ ] 3.5 Connect the checks to released reader tests and format decisions. The [two-writer check](paragraph-boundaries.md#check-two-writers-after-undo) covers text order after undo. Verify placement after redo separately. Keep release approval separate.

@@ -133,6 +133,20 @@ test('join entry points, adoption, split placement, and undo select their owners
   expect(run(dir + 'split-unowned.ts').status).toBe(1);
 });
 
+test('redo checks the text inside restored text boxes and notes', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const history = pro + 'document/history-removed-content.ts';
+  const testFile = pro + '__tests__/document-restored-content-redo.test.ts';
+  const deletions = pro + 'document/paragraph-text-deletions.ts';
+  const { status, result } = run(history, deletions, testFile);
+  expect(status).toBe(0);
+  expect(result.reasons).toContainEqual({ path: history, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: deletions, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: testFile, role: 'regression' });
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-28')?.test).toBe(testFile);
+  expect(result.rule?.commands).toContain('bun test ./' + testFile);
+});
+
 test('paragraph undo maps its history and placement files to regression checks', () => {
   const pro = 'packages/pro/src/collaboration/';
   const history = pro + 'document/history-undone.ts';

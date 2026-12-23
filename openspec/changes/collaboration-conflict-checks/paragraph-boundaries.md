@@ -289,6 +289,26 @@ Compare each live view with the expected text. Reopen each local DOCX and the ro
 
 Repeat with Alice offline. Disconnect her after both breaks arrive, before she types xy. Before reconnecting, expect `[AB][][xy][CD]` for Alice and `[AB][CD]` for Bob after both undos. Exchange all updates. Expect `[ABxy][CD]` on both editors. Repeat step 4.
 
+### Check a restored text box or note
+
+1. Delete a text box, footnote reference, or endnote reference. Undo the deletion.
+2. Have a peer type in the restored content. Deliver that edit before redo.
+3. Check that redo returns `false` and writes nothing. Verify the text on both editors and a fresh participant.
+4. Save and reopen each DOCX file. Check the text in its original text box or note.
+5. Have the peer undo the typing. Repeat the deletion with redo. Undo again and restore the peer's typing.
+
+Repeat with typing that arrives before undo. Also group the deletion with a cell merge. Replace a letter with the same letter in two edits. The replacement must survive. As a control, type outside the restored content. That edit must allow redo.
+
+Delete a table, row, or block control that contains a text box. Undo and type in that box from another editor. Repeat the checks above.
+
+In one group, delete two letters, change an equation, and remove the text box or note. Undo must restore the original text and equation. Redo must work until another participant changes the equation text. Check the equation after the refusal and after the participant undoes the change.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-restored-content-redo.test.ts
+```
+
+The client that repeats the deletion needs this check. Earlier clients can still remove received text. An edit that arrives after redo needs a separate check.
+
 ### Redo a cell merge after a deletion
 
 1. Put text in each cell of a row. Merge the first two cells. Undo the merge.

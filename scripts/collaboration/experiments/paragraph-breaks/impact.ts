@@ -91,6 +91,8 @@ const bodyJoin = {
     ],
     history: [
       document + 'history-undone.ts',
+      document + 'history-removed-content.ts',
+      document + 'paragraph-text-deletions.ts',
       document + 'tombstone-guard.ts',
       document + 'undo-delete-filter.ts',
       document + 'undo-kept-properties.ts',
@@ -140,6 +142,7 @@ const bodyJoin = {
     pro + '__tests__/document-concurrent-joins.test.ts',
     pro + '__tests__/document-join-concurrent-typing.test.ts',
     pro + '__tests__/document-join-adoption-edits.test.ts',
+    pro + '__tests__/document-restored-content-redo.test.ts',
     pro + '__tests__/document-undo-cross-paragraph-delete.test.ts',
     pro + '__tests__/document-undo-inserted-paragraph.test.ts',
     pro + '__tests__/document-undo-join-peer-typing.test.ts',

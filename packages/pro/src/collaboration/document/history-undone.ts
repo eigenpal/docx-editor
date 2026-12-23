@@ -15,6 +15,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
+import type { PackageMaterializer } from './materialize.ts';
+import {
+  keepRemovedStories,
+  carryRemovedStories,
+  canDeleteStories,
+} from './history-removed-content.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
 import { recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
@@ -33,7 +39,7 @@ import { deleteSetRuns, fieldOf, structAt } from './yjs-items.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
 import { clearStaleRunProperties, INLINE_FIELD } from './paragraph-text.ts';
 import { whileSteppingReplaced, whileUndoingCreations } from './undo-delete-filter.ts';
-import { ownDeletedRecords, redoRefusedDeletes } from './tombstone-guard.ts';
+import { ownDeletedRecords, redoRefusedDeletes, restoreLostTombstones } from './tombstone-guard.ts';
 import { noteUndoneParagraphTargets, undoKeeps } from './undo-unlisted-text.ts';
 import {
   proposalCopies,
@@ -141,7 +147,25 @@ interface CellMoves {
   readonly created: Set<LogicalId>;
 }
 
-export function markCellMove(step: StackItemShape, from: LogicalId, to: LogicalId): void {
+/** Match local deletions to the history step that owns them. */
+export function reconcileTombstones(
+  transaction: Y.Transaction,
+  registry: DocumentRegistry,
+  history: Y.UndoManager,
+  localEdit: boolean
+): void {
+  restoreLostTombstones(
+    transaction,
+    registry.schema.nodes,
+    history,
+    localEdit ? markCellMove : undefined
+  );
+  const step = localEdit && history.undoStack.at(-1);
+  // A no-op above this step must not let Yjs redo the deletion without a check.
+  if (step && keepRemovedStories(transaction, registry, step)) markGroupStep(step);
+}
+
+function markCellMove(step: StackItemShape, from: LogicalId, to: LogicalId): void {
   let moves = step.meta.get(MOVED_CELLS) as CellMoves | undefined;
   if (!moves) {
     moves = { cells: new Set(), created: new Set() };
@@ -160,9 +184,14 @@ export function markCellMove(step: StackItemShape, from: LogicalId, to: LogicalI
  * §17.4.78) or table (w:tbl, CT_Tbl, §17.4.37) can disappear while its
  * cells stay live. A peer's merge, however, can retain them in another cell.
  */
-export function canRedoStep(registry: DocumentRegistry, history: HistoryStack): boolean {
+export function canRedoStep(
+  registry: DocumentRegistry,
+  history: HistoryStack,
+  view: PackageMaterializer
+): boolean {
   const step = history.redoStack.at(-1);
-  if (!step) return false;
+  if (!step || !canDeleteStories(step, registry, view, runsOf<string>(step, OWN_DELETES)))
+    return false;
   const moves = step.meta.get(MOVED_CELLS) as CellMoves | undefined;
   if (!moves) return true;
   // Visit each shared ancestor once. A repeat on the same path is a cycle.
@@ -193,13 +222,8 @@ export function canRedoStep(registry: DocumentRegistry, history: HistoryStack): 
   return true;
 }
 
-/** Check before any history write. A deleted cell can return, so leave a blocked redo on its stack. */
-export function prepareHistoryStep(
-  registry: DocumentRegistry,
-  history: HistoryStack,
-  direction: 'undo' | 'redo'
-): boolean {
-  if (direction === 'redo') return canRedoStep(registry, history);
+/** Drop an unsafe header or footer undo before any history write. */
+export function prepareUndoStep(registry: DocumentRegistry, history: HistoryStack): boolean {
   const step = history.undoStack.at(-1);
   if (!step) return false;
   // Never remove a new header or footer after a peer edits it.
@@ -475,6 +499,10 @@ export function stepHistory(
     pushed ??= pushCopiesOnly(opposite);
     markGroupStep(pushed);
     if (moves) pushed.meta.set(MOVED_CELLS, moves);
+  }
+  if (popped && pushed) {
+    // A no-op must never skip over the check on the following redo step.
+    if (carryRemovedStories(popped, pushed, created)) markGroupStep(pushed);
   }
   // A record that the step created and also unlisted, as a group that adds a comment and deletes
   // it does, is in no listing for the undo to remove. The undo withdraws its tombstone, so it
