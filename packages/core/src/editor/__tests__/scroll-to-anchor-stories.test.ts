@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { caretAt } from '../../layout/semantic-interaction.ts';
-import { storyContentBox } from '../surface-story-geometry.ts';
 import { HEADER_R_ID, FOOTNOTE_SCOPE_ID, storyParityDocx } from './story-parity-fixture.ts';
 import {
   anchorDocx,
@@ -41,10 +40,34 @@ function storyDocument(part: string) {
   );
 }
 
+/**
+ * Top of the painted line that holds the target, in scroller pixels, from the inline positions of
+ * the line and its parents. It uses no lookup of the engine, so a wrong story box cannot agree
+ * with itself.
+ */
+function paintedTop(host: HTMLElement, pageIndex: number, paragraphId: string): number {
+  const line = host.querySelector<HTMLElement>(
+    `.docx-page[data-page-index="${pageIndex}"] [data-paragraph-id="${paragraphId}"] .docx-line`
+  );
+  expect(line?.textContent).toContain('Beta');
+  let top = 0;
+  let element: HTMLElement | null = line;
+  for (; element; element = element.parentElement) {
+    // A line inside a snapped paragraph is laid out larger, then scaled back.
+    const snap = Number(
+      element.parentElement?.closest<HTMLElement>('[data-docx-scaled]')?.dataset.docxScaled ?? 1
+    );
+    top += (Number.parseFloat(element.style.top) || 0) / snap;
+    if (element.classList.contains('docx-page')) break;
+  }
+  expect(element).not.toBeNull();
+  return top;
+}
+
 describe('scrollToAnchor across document regions', () => {
   for (const part of ['header1.xml', 'footer1.xml', 'footnotes.xml', 'endnotes.xml']) {
     test(`reveals unopened ${part} without changing editing scope`, () => {
-      const { editor, scroller } = mount(storyDocument(`word/${part}`));
+      const { editor, scroller, host } = mount(storyDocument(`word/${part}`));
       const surface = editor.surface!;
       const selection = surface.state().selection;
       const snapshot = editor.snapshot();
@@ -57,20 +80,30 @@ describe('scrollToAnchor across document regions', () => {
       const caret = caretAt(layout, { paragraphId, offset: 0 })!;
       expect(caret).not.toBeNull();
       const page = layout.pages.find((page) => page.index === caret.pageIndex)!;
-      // A header, footer or note caret is measured from that story's box, not the body's.
-      const storyTop = storyContentBox(page, paragraphId).y;
-      const top = ((storyTop + caret.y) * editor.getZoom() * 96) / 72;
+      const scale = (editor.getZoom() * 96) / 72;
+      const top = paintedTop(host, page.index, paragraphId);
+      const height = caret.height * scale;
       expect(top).toBeGreaterThanOrEqual(scroller.scrollTop);
-      expect(top + (caret.height * editor.getZoom() * 96) / 72).toBeLessThanOrEqual(
-        scroller.scrollTop + scroller.clientHeight
+      expect(top + height).toBeLessThanOrEqual(scroller.scrollTop + scroller.clientHeight);
+      // At the start of the view, a position measured from the wrong box is wrong by its distance.
+      expect(editor.scrollToAnchor({ paraId: TARGET_ID, search: 'Beta' }, { block: 'start' })).toBe(
+        true
       );
+      expect(paintedTop(host, page.index, paragraphId) - scroller.scrollTop).toBeCloseTo(24, 3);
       expect(surface.activeScope()).toEqual({ kind: 'body' });
       expect(surface.state().selection).toEqual(selection);
       expect(editor.snapshot().canUndo).toBe(snapshot.canUndo);
       if (part === 'header1.xml' || part === 'footer1.xml') expect(caret.pageIndex).toBe(0);
-      // The footer sits below the body text: measured from the body box it would not.
-      if (part === 'footer1.xml') {
-        expect(storyTop + caret.y).toBeGreaterThan(page.contentBox.y + page.contentBox.height);
+      // The painted line is in its own region of the page: above the body text, below it, or in
+      // the note area.
+      const bodyTop = page.contentBox.y * scale;
+      const bodyBottom = (page.contentBox.y + page.contentBox.height) * scale;
+      if (part === 'header1.xml') expect(top + height).toBeLessThanOrEqual(bodyTop);
+      else if (part === 'footer1.xml') expect(top).toBeGreaterThan(bodyBottom);
+      else {
+        const area = (part === 'footnotes.xml' ? page.footnotes : page.endnotes)!.box;
+        expect(top).toBeGreaterThanOrEqual(area.y * scale);
+        expect(top + height).toBeLessThanOrEqual((area.y + area.height) * scale + 0.01);
       }
     });
   }

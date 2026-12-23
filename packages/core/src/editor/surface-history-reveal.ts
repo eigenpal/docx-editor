@@ -7,14 +7,14 @@
 
 import { paragraphIndexIn } from '../layout/document-order.ts';
 import { fragmentParagraphs } from '../layout/line-segments.ts';
-import { caretAt, type SemanticSelection } from '../layout/semantic-interaction.ts';
+import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import type {
   BlockFragmentRecord,
   SemanticLayout,
   TextMeasurer,
 } from '../layout/semantic-records.ts';
 import { clampedToDocument, type UnplacedParagraphLength } from './surface-selection-ops.ts';
-import { storyContentBox } from './surface-story-geometry.ts';
+import { storyCaretAt, storyCaretTop } from './surface-story-geometry.ts';
 import { findNode } from '../store/index.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 
@@ -229,11 +229,11 @@ export function storyCaretBand(
   preferredPageIndex: number | undefined,
   measurer: TextMeasurer
 ): ContentBand | null {
-  const caret = caretAt(layout, head, {
+  const at = storyCaretAt(layout, head, {
     measurer,
     ...(preferredPageIndex !== undefined ? { preferredPageIndex } : {}),
   });
-  const page = caret && layout.pages.find((entry) => entry.index === caret.pageIndex);
-  if (!caret || !page) return null;
-  return { top: storyContentBox(page, head.paragraphId).y + caret.y, height: caret.height };
+  const page = at && layout.pages.find((entry) => entry.index === at.caret.pageIndex);
+  if (!at || !page) return null;
+  return { top: storyCaretTop(page, at), height: at.caret.height };
 }

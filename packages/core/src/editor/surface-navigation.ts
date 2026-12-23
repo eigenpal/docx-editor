@@ -23,9 +23,9 @@
 import { surfaceTopInScroller } from './surface-pages.ts';
 import { isUnsupportedComponentTarget } from '../output/unsupported-elements.ts';
 import { bookmarkNameLookup } from '../store/package/bookmark-names.ts';
-import { caretAt, type SemanticLayout } from '@docx-editor.dev/core/layout';
+import type { SemanticLayout } from '@docx-editor.dev/core/layout';
 import { focusedElement } from './surface-selection-owner.ts';
-import { storyContentBox } from './surface-story-geometry.ts';
+import { storyCaretAt, storyCaretTop } from './surface-story-geometry.ts';
 import { sanitizeHref } from '../store/package/sinks.ts';
 import type { BookmarkIndex } from '@docx-editor.dev/core/store';
 import type { SurfaceHyperlink } from './surface-hyperlinks.ts';
@@ -196,14 +196,14 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     const element = scroller();
     // A header or footer repeats on every page: show the copy on the page in view, not the
     // first one, when the story was not opened.
-    const caret = caretAt(
+    const target = storyCaretAt(
       layout,
       position,
       entered
         ? undefined
         : { preferredPageIndex: pageInView(layout, element, deps.scale(), deps.container) }
     );
-    if (!caret) {
+    if (!target) {
       // A body target past the pages laid out so far: the caret moves now, the view follows.
       // Only scroll on completion. The caller may have extended the caret to a
       // bookmark range or the user may have edited it since the jump.
@@ -223,12 +223,12 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
       deps.setSelection(position);
       return true;
     }
-    const page = layout.pages[caret.pageIndex];
+    const page = layout.pages[target.caret.pageIndex];
     if (!page) return false;
 
     // The caret is published relative to its story's box: the content box for the body, the
     // header, footer or note box otherwise. The scroll container measures the whole sheet stack.
-    const sheetY = storyContentBox(page, position.paragraphId).y + caret.y;
+    const sheetY = storyCaretTop(page, target);
     if (element) {
       element.scrollTop = jumpScrollTop(
         element,
