@@ -143,6 +143,73 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** Redo can restore the original note text when a replacement reuses a converted note
 - **AND** one step can reassign a reference and convert its new target again after Undo
 
+#### Scenario: CC-43 A host listener interrupts undo recording
+
+- **WHEN** the receiving editor joins two pairs of paragraphs in one group
+- **AND** both joins reach the room, but a host listener throws before history records one join
+- **THEN** the host receives the exception and both joins stay in the document
+- **AND** Undo and Redo cannot apply a partial step or reach an older step
+- **AND** the blocked commands send no update
+- **AND** both participants, a fresh reader, and their reopened files retain every letter
+- **AND** when Yjs finishes delivery, the author can undo and redo a later edit separately
+- **AND** if history records the edit and delivery finishes, a later listener error leaves the step available
+- **AND** if a listener interrupts Undo or Redo, the next Undo after a separate replacement restores the original text
+- **AND** the next Undo after a separate join restores both paragraphs
+- **AND** Redo reapplies only that replacement or join
+- **AND** if a provider stops cleanup, the session refuses history commands immediately
+- **AND** at the next microtask, an unconfirmed delivery leaves the session in error and blocks further edits
+- **AND** the same checks apply if a provider interrupts an incoming update, Undo, or Redo during cleanup
+- **AND** a listener that leaves a transaction open before the session sees it cannot let Undo modify that transaction
+
+#### Scenario: CC-44 A listener stops a local edit before the shared write
+
+- **WHEN** an editor commits text and a host listener throws before Yjs can write it
+- **THEN** the host receives the exception and the session refuses further edits
+- **AND** the editor can still save its local text and reopen the file
+- **AND** a new participant sees the last shared text
+- **AND** reconnecting the transport does not overwrite the local draft
+
+#### Scenario: CC-45 A host reads history during delivery
+
+- **WHEN** a Yjs update listener reads the recorded Undo and Redo steps after an ordinary edit
+- **THEN** the host can show the same history buttons as it does after delivery
+- **AND** both history commands return false if the listener calls them during delivery
+
+#### Scenario: CC-46 A listener interrupts a history step that changes text
+
+- **WHEN** a participant types, deletes, or replaces text and a listener interrupts Undo or Redo after the pop
+- **THEN** the caller receives the error and every reader sees the complete result of the step
+- **AND** the next character appears at the selected position when delivery completes
+- **AND** an incomplete step cannot reach an older step after the undo manager restores the group boundary
+- **AND** an interruption before a replacement repair leaves the replacement in the full state and local DOCX
+- **AND** if delivery stops, the session blocks further edits and a fresh session can resume from that state
+
+#### Scenario: CC-47 An interrupted Undo restores editable content
+
+- **WHEN** a participant undoes a deletion and a listener throws after the repair writes a text box or note
+- **THEN** after delivery, a peer can type in the restored content
+- **AND** Redo leaves the full room state unchanged until the peer removes that edit
+- **AND** both participants, a new reader, and reopened files keep the peer's text
+- **AND** if delivery stops, a fresh session can recover the restored content from full state
+
+#### Scenario: CC-48 An interrupted Undo restores merged cells
+
+- **WHEN** a listener throws after the second or third write of Undo and a peer deletes the table
+- **THEN** Redo refuses the merge until the peer restores the table
+- **AND** the merged cells then cover the original grid in the saved document
+
+#### Scenario: CC-49 An interrupted Undo removes a comment
+
+- **WHEN** a listener throws after the second or third write of Undo on a comment
+- **THEN** the comment and its markers disappear together from each view and the reopened file
+- **AND** Redo restores the comment and its markers together
+
+#### Scenario: CC-50 A listener interrupts a cell edit or its Undo
+
+- **WHEN** a participant formats a cell and a host listener throws after the undo manager reverses the edit
+- **THEN** the session keeps the selected cell and Redo restores the selection
+- **AND** an Undo during delivery leaves the step available without blaming another participant
+
 #### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes
