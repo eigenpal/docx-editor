@@ -32,6 +32,7 @@ import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts'
 import { toolbarCommandState } from '../../packages/core/src/editor/toolbar-commands.ts';
 import type { OoxmlNode } from '../../packages/core/src/store/package/ooxml-tree.ts';
 import { checkCaretReads } from './action-caret.ts';
+import { checkLineReadMessages, checkLineReads } from './action-line-reads.ts';
 import { reads } from './read-registry.ts';
 import { checkSelectionFields } from './action-selection-fields.ts';
 import { observeStoryOrder } from './action-story-order.ts';
@@ -56,6 +57,13 @@ function fixture(size: number, runs?: number) {
 
 for (const words of [51, 2000]) {
   test('native caret read limits after pasting ' + words + ' words', () => checkCaretReads(words));
+}
+
+test('line read limits report extra work and accept less work', checkLineReadMessages);
+
+// This test counts reads. The longer timeout keeps a busy machine from failing it.
+for (const words of [51, 2000]) {
+  test('line read limits after typing ' + words + ' words', () => checkLineReads(words), 60_000);
 }
 
 const slots = CHROME_GROUPS.flatMap((group) =>

@@ -60,6 +60,14 @@
       "routes": ["handler:surface-input.ts:createClipboardHandlers"],
       "checks": ["caret-51", "caret-2000"]
     },
+    "typedLines": {
+      "runner": "reads",
+      "fixture": "Type 51 or 2,000 different words as one input before the text of the only body paragraph, then type one key. One local user types in a viewport one page tall. The larger text ends on a later page.",
+      "expected": "The text, the painted caret, and its line and page agree after the input, the next key, Undo, and Redo. A reopened copy has the same lines.",
+      "limits": "Count synchronous reads through paragraphLinesFor. Limit the passes of each source file and reader to the existing work, and allow no reader without an entry. Allow no reads in the next frame, in zero-delay timers, or in a geometry request. Longer timers, idle callbacks, later reads for the public editor state, adapter renders, deferred layout, following paragraphs, remote carets, and direct reads of page fragments have no limit here.",
+      "routes": ["handler:surface-input.ts:createBeforeInputHandler"],
+      "checks": ["line-reads-51", "line-reads-2000"]
+    },
     "pictureReplacement": {
       "runner": "reads",
       "fixture": "40 or 1,024 lines, then a caption with a sequence field and a closing line. Test the lines plain, formatted, bookmarked, and both formatted and bookmarked.",
