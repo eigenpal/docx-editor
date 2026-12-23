@@ -81,7 +81,6 @@
     "bodyOnlyToc": "Un sommario va nel corpo del documento.",
     "bodyOnlyNote": "Le note a piè di pagina e le note di chiusura si aggiungono dal corpo del documento.",
     "furnitureOnlyPageField": "Apri un’intestazione o un piè di pagina per inserire un numero di pagina.",
-    "suggestingSectionBreak": "Disattiva la modalità suggerimenti per inserire questa interruzione di sezione. Cambia dove inizia la sezione successiva, e questo non può essere suggerito.",
     "tableCellSectionBreak": "Le interruzioni di sezione vanno fuori da una tabella.",
     "lockedSectionBreak": "Un controllo contenuto bloccato o collegato contiene la sezione successiva, quindi questa interruzione non può modificarla.",
     "lockedContentBreak": "Un controllo contenuto blocca questo testo, quindi qui non puoi interrompere una sezione.",
@@ -205,7 +204,8 @@
     "revisionUnsupported": "Questa modifica riguarda una modifica tracciata che non può essere cambiata qui. Modifica invece il testo all’esterno di quella modifica tracciata.",
     "deletedContentControl": "Questo controllo contenuto è eliminato come modifica suggerita. Digita invece accanto al controllo.",
     "fieldBookmarkMissing": "L’editor non trova il segnalibro. Il risultato salvato rimane invariato.",
-    "proofingSelectionChanged": "L’editor non ha potuto verificare la selezione. Seleziona di nuovo il testo e riprova."
+    "proofingSelectionChanged": "L’editor non ha potuto verificare la selezione. Seleziona di nuovo il testo e riprova.",
+    "pendingSectionChange": "La sezione successiva contiene un'altra modifica in sospeso. Accettala o rifiutala prima di suggerire questa interruzione di sezione."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -1457,6 +1457,8 @@
     "movedTo": "Spostato a",
     "tableCells": "Evidenziazione celle di tabella",
     "formatting": "Formattazione",
+    "markRenumberedListItems": "Contrassegna elementi di elenco rinumerati",
+    "markRenumberedListItemsNote": "Quando è disattivato, gli elementi di elenco che cambiano solo numero mostrano il nuovo numero senza contrassegni.",
     "trackMoves": "Traccia spostamenti",
     "trackFormatting": "Traccia formattazione",
     "trackMovesNote": "Quando è disattivato, gli spostamenti appaiono come inserimenti ed eliminazioni. L’editor non può creare spostamenti.",

@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A page that an app keeps after it destroys the editor can hold the closed document session through its header or footer.",
+  "after": "The layout functions for page numbers in text headers and footers keep the data that they need. They do not keep the complete document session. Headers and footers with drawings, and documents with picture bullets, do not change.",
+  "reason": "Only local layout functions and read helpers change. The shared data, operations, and relationships that participants exchange stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/kept-view-editor-lifetime.test.ts",
+    "packages/core/src/store/__tests__/relationship-reads.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-header-link-rebind.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-header-footer-part-removal.test.ts"
+  ],
+  "changeset": "kept-page-document-release",
+  "migration": null
+}

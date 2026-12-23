@@ -1241,7 +1241,6 @@
     "bodyOnlySectionBreak": "Pemisah bagian ditempatkan di isi dokumen.",
     "bodyOnlyToc": "Daftar isi ditempatkan di isi dokumen.",
     "furnitureOnlyPageField": "Buka header atau footer untuk menyisipkan nomor halaman.",
-    "suggestingSectionBreak": "Nonaktifkan mode saran untuk menyisipkan pemisah bagian ini. Pemisah ini mengubah awal bagian berikutnya, yang tidak dapat dijadikan saran.",
     "tableCellSectionBreak": "Pemisah bagian ditempatkan di luar tabel.",
     "lockedSectionBreak": "Bagian berikutnya berada dalam kontrol konten yang dikunci atau ditautkan, sehingga pemisah ini tidak dapat mengubahnya.",
     "lockedContentBreak": "Kontrol konten mengunci teks ini, sehingga Anda tidak dapat memisahkan bagian di sini.",
@@ -1377,7 +1376,8 @@
     "revisionUnsupported": "Pengeditan ini menyentuh perubahan terlacak yang tidak dapat diubah di sini. Edit di luar perubahan itu sebagai gantinya.",
     "deletedContentControl": "Kontrol konten ini dihapus sebagai perubahan yang disarankan. Ketik di samping kontrol sebagai gantinya.",
     "fieldBookmarkMissing": "Editor tidak dapat menemukan penanda. Hasil yang tersimpan tidak berubah.",
-    "proofingSelectionChanged": "Editor tidak dapat memverifikasi pilihan. Pilih kembali teks dan coba lagi."
+    "proofingSelectionChanged": "Editor tidak dapat memverifikasi pilihan. Pilih kembali teks dan coba lagi.",
+    "pendingSectionChange": "Bagian berikutnya memiliki perubahan lain yang tertunda. Terima atau tolak perubahan itu sebelum menyarankan pemisah bagian ini."
   },
   "equationPopup": {
     "apply": "Terapkan",
@@ -1462,6 +1462,8 @@
     "title": "Opsi Lacak Perubahan",
     "trackFormatting": "Lacak pemformatan",
     "trackFormattingNote": "Jika dinonaktifkan, perubahan pemformatan baru tidak dilacak. Pengeditan teks tetap dilacak.",
+    "markRenumberedListItems": "Tandai item daftar yang dinomori ulang",
+    "markRenumberedListItemsNote": "Jika dinonaktifkan, item daftar yang hanya berubah nomornya menampilkan nomor baru tanpa tanda.",
     "trackMoves": "Lacak perpindahan",
     "trackMovesNote": "Jika dinonaktifkan, perpindahan ditampilkan sebagai penyisipan dan penghapusan. Editor tidak dapat membuat perpindahan.",
     "values": {

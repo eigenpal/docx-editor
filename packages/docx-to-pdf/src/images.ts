@@ -42,7 +42,6 @@ const EMU_PER_POINT = 12_700;
 // A GIF embeds as the PNG of its first frame.
 const EMBEDDABLE_MIMES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif']);
 
-/** Embed a picture of one of the embeddable formats. */
 /**
  * The key of one embedded image object: the bytes of the picture, not the part that uses it.
  * A resource key names the owner part too, so the same picture in six header parts has six
@@ -52,6 +51,18 @@ function pdfImageKey(resource: Readonly<{ contentId: string; mime: string }>): s
   return `${resource.mime}\0${resource.contentId}`;
 }
 
+/**
+ * A GIF with no readable first frame. The writer does not keep it as refused, because a
+ * conversion can also stop on a failed allocation.
+ */
+class GifDataError extends Error {}
+
+/**
+ * Embed a picture of one of the embeddable formats. A GIF converts here, once for each image
+ * object: the image part (ECMA-376 Part 1, 15.2.14) of an `a:blip` (CT_Blip, 20.1.8.13), or of
+ * the picture that `w:lvlPicBulletId` (CT_DecimalNumber, 17.9.9) selects. Throws `GifDataError`
+ * or `PngDataError` when its data is not sound.
+ */
 async function embedRaster(
   doc: PDFDocument,
   mime: string,
@@ -60,7 +71,7 @@ async function embedRaster(
 ): Promise<PDFImage> {
   if (mime === 'image/jpeg') return doc.embedJpg(bytes);
   const png = mime === 'image/gif' ? gifToPng(bytes) : bytes;
-  if (!png) throw new Error('GIF picture could not be decoded');
+  if (!png) throw new GifDataError('GIF picture could not be decoded');
   return embedPng(doc, png, pause);
 }
 
@@ -100,7 +111,7 @@ export class ImageWriter {
    *
    * That fall back is FOLLOWING the document, not approximating it: the same `w:lvl` authors
    * `w:lvlText` as this level's marker and `w:lvlPicBulletId` as a picture to use in its
-   * place (ECMA-376 §17.9.12), so the text is the document's own alternative rather than
+   * place (ECMA-376 §17.9.9), so the text is the document's own alternative rather than
    * something this writer invented. It is reported all the same, at `information`: nothing
    * the document authors is lost from the page, so a strict export is still faithful, while
    * the reader is still told which of the two markers was drawn. An inline `w:drawing` whose
@@ -130,13 +141,14 @@ export class ImageWriter {
     if (picture.resource.kind !== 'ready') return '';
     const mime = picture.resource.mime;
     const bytes = this.session.validatedImageBytes(picture);
-    if (!bytes || (mime === 'image/gif' && !gifToPng(bytes))) return '';
+    if (!bytes) return '';
     const imageKey = pdfImageKey(picture.resource);
     let image = this.images.get(imageKey);
     if (!image) {
       try {
         image = await this.embedChecked(imageKey, mime, bytes);
       } catch (error) {
+        if (error instanceof GifDataError) return '';
         if (!(error instanceof PngDataError)) throw error;
         this.work.report(
           'list-picture-bullet',
@@ -513,13 +525,13 @@ export class ImageWriter {
     // An inline drawing has no authored alternative, so an unembeddable format is a real
     // refusal here — unlike a picture bullet, whose level authors `w:lvlText` beside it.
     if (!EMBEDDABLE_MIMES.has(mime)) return report(`Unsupported PDF image format: ${mime}`);
-    if (mime === 'image/gif' && !gifToPng(bytes)) return report('GIF picture could not be decoded');
     const transfer = lumTransfer(d.effects.brightness, d.effects.contrast);
     let embedded: { image: PDFImage; lum: boolean };
     try {
       embedded = await this.embedPicture(pdfImageKey(d.resource), mime, bytes, transfer);
     } catch (error) {
-      // Image data that does not decode leaves the picture out, as an undecodable GIF does.
+      // Image data that does not decode leaves the picture out.
+      if (error instanceof GifDataError) return report('GIF picture could not be decoded');
       if (error instanceof PngDataError) return report('PNG picture could not be decoded');
       throw error;
     }

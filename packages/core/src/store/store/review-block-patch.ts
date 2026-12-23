@@ -16,7 +16,7 @@ import {
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import { sameCard } from './review-item-identity.ts';
-import type { ReviewRevisionItem } from './review-items.ts';
+import { holdsStructuralChange, type ReviewRevisionItem } from './review-items.ts';
 import { changedChild, plainRun, reviewTextPath } from './review-text-path.ts';
 import { holdsMoveNode, holdsRevisionContainer } from './revision-container-presence.ts';
 import { isInertMarker } from './revision-marker-content.ts';
@@ -414,8 +414,7 @@ export function reviewItemsAfterBlockEdit(
   )
     return;
   const next = read(nextBody, right + delta);
-  if (!added && next.some((item) => !item.ranges.length || item.revisionKind === 'structural'))
-    return;
+  if (!added && next.some((item) => !item.ranges.length || holdsStructuralChange(item))) return;
   const known = new Map(old.map((item, i) => [item.id, previous[first + i]!]));
   const out = previous.slice(0, first);
   for (const item of next) {

@@ -5,7 +5,7 @@
 // for one when the caret could be in any story.
 
 import { paragraphFragmentsOf, paragraphFragmentsOfBlocks } from './semantic-records.ts';
-import type { PageRecord, ParagraphFragmentRecord } from './semantic-records.ts';
+import type { LayoutBox, PageRecord, ParagraphFragmentRecord } from './semantic-records.ts';
 
 /**
  * Every paragraph fragment a page DRAWS, in any story.
@@ -42,18 +42,59 @@ export function paragraphFragmentsOnPage(page: PageRecord): ParagraphFragmentRec
   return found;
 }
 
+/**
+ * The box that the lines of `paragraphFragmentsOnPage(page)[index]` are measured from, when a
+ * header, footer or note draws that fragment (w:hdr and w:ftr, CT_HdrFtr, ECMA-376 Part 1
+ * §17.10.4 and §17.10.3; w:footnote and w:endnote, CT_FtnEdn, §17.11.10 and §17.11.2).
+ * Undefined for a body fragment, which reads no other story.
+ *
+ * The place in the list answers this, never an id: two stories can hold the same id.
+ */
+export function storyBoxOfFragment(page: PageRecord, index: number): LayoutBox | undefined {
+  let rest = index - paragraphFragmentsOf(page).length;
+  if (rest < 0) return undefined;
+  for (const story of [page.header, page.footer]) {
+    if (!story) continue;
+    rest -= paragraphFragmentsOfBlocks(story.fragments).length;
+    if (rest < 0) return story.box;
+  }
+  for (const area of [page.footnotes, page.endnotes]) {
+    if (!area) continue;
+    for (const note of area.notes) {
+      rest -= paragraphFragmentsOfBlocks(note.fragments).length;
+      if (rest < 0) return note.box;
+    }
+  }
+  return undefined;
+}
+
 // Body line placement assigns the same w:p (CT_P, ECMA-376 Part 1
 // §17.3.1.22) to the line, its spans and its inline drawings. A merged
 // paragraph can remap them. Keep this fact only for the exact fragment
 // that placement published, never for a copy with different lines.
-const ordinary = new WeakSet<ParagraphFragmentRecord>();
+// The value is whether placement found no floating drawing anchor. Store the
+// answer, never the paragraph node: a caller can keep a layout after its
+// document is released, and a node here would keep the document's content.
+const ordinary = new WeakMap<ParagraphFragmentRecord, boolean>();
 
 /**
  * @internal Only body line placement can prove that every line, span, and inline
- * drawing names the enclosing paragraph. Never carry the proof to a copy.
+ * drawing names the enclosing paragraph. Never carry the proof to a copy. `anchorsNothing` is
+ * true only when the paragraph gave this layout no wp:anchor (CT_Anchor, §20.4.2.3) to publish.
  */
-export function rememberSingleOwner(fragment: ParagraphFragmentRecord): void {
-  ordinary.add(fragment);
+export function rememberSingleOwner(
+  fragment: ParagraphFragmentRecord,
+  anchorsNothing = false
+): void {
+  ordinary.set(fragment, anchorsNothing);
+}
+
+/**
+ * True only for an original body fragment, not joined with other paragraphs, whose paragraph
+ * published no floating drawing. False means unknown.
+ */
+export function placedWithoutAnchors(fragment: ParagraphFragmentRecord): boolean {
+  return ordinary.get(fragment) === true;
 }
 
 /** True only for an original body fragment with proven paragraph ownership. */

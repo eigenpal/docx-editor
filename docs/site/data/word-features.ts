@@ -552,7 +552,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/customization/table-menus',
     notes:
-      'Drag thick borders and dividers between merged cells as soon as the resize cursor appears. Split rows have no height handle, and merges or repeating headers can limit moves and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
+      'After zooming, point again and drag thick borders or dividers between merged cells when the resize cursor appears. Split rows have no height handle, and merges or repeating headers can limit moves and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
   },
   {
     id: 'tables.borders-shading',
@@ -574,7 +574,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Merge rectangular cell selections or split cells into rows and columns. Suggesting mode permits these operations only inside your own pending table insertion. Concurrent merging can discard text that another participant types into a previously empty cell.',
+      'Merge or split cells, or suggest either change inside your own pending table insertion. Redo needs both cells for moved text and protects typing received in a paragraph that the merge omitted. Concurrent edits that arrive after the merge or redo can still disappear.',
   },
   {
     id: 'tables.page-break',
@@ -1015,7 +1015,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'Accept or reject individual changes or filtered groups through the interface or API with the EigenPal Pro License. Hidden authors and unsupported changes remain pending. Opening and saving existing changes requires no review module.',
+      'Accept or reject each change or filtered groups through the interface or API with the EigenPal Pro License. A pasted table and its text are one change. Hidden authors and unsupported changes remain pending.',
     docsLink: '/docs/2.x/pro/tracked-changes',
   },
   {
@@ -1089,7 +1089,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/bookmarks',
     notes:
-      'Add, find, navigate to, and delete bookmarks through the interface or document API. Internal links place the caret after leading page or column breaks, even while the document opens. Protected bookmarks and bookmarks inside data-bound controls refuse changes.',
+      'Add, find, navigate to, and delete bookmarks through the interface or document API. Internal links skip leading page or column breaks, even during opening, and marks follow joined header, footer, and note paragraphs. Protected bookmarks and bookmarks inside data-bound controls refuse changes.',
   },
   {
     id: 'fields.page-numbers',
@@ -1337,7 +1337,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Shared sessions use Yjs for supported edits, cursors, selections, and separate undo history, and disable the default file picker. Hocuspocus checks saves, retains pending updates, refuses incomplete upgrades, and pauses editing during planned upgrades. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
+      'Yjs shares supported edits, cursors, and selections, separates undo histories, and disables the default file picker. Undo stops at incomplete steps, and Hocuspocus checks saves, retains pending updates, blocks incomplete upgrades, and pauses editing during upgrades. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
   },
   {
     id: 'collab.find-replace',
@@ -1349,7 +1349,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/navigation#search-and-replace-text',
     notes:
-      'Find searches the body, tables, headers, footers, notes, text boxes, and saved field results. Replace writes plain text, tracked in suggesting mode, and skips text boxes, field results, deleted text, and locked content. Search highlights stay local and do not appear in saved files.',
+      'Find searches the body, tables, headers, footers, notes, text boxes, and saved field results. Replace writes plain text, tracked in suggesting mode, and skips text boxes, field results, deleted text, and locked content. Selecting a match scrolls to the paragraph start, and search highlights stay local and out of saved files.',
   },
   {
     id: 'collab.anchor-navigation',
@@ -1361,7 +1361,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/navigation#scroll-to-a-paragraph-reference',
     notes:
-      'Scroll to paragraphs by ID without changing selection, focus, or undo history. Highlight body paragraphs, table cells, and block content controls. Text boxes and invalid or ambiguous references are unsupported.',
+      'Scroll to paragraphs by ID without changing selection, focus, or undo history. Highlight body paragraphs, table cells, and block content controls. Text boxes and invalid or ambiguous references are unsupported, and a saved selection that names a removed paragraph is refused.',
   },
   {
     id: 'text.cut-word-spacing',
@@ -1394,7 +1394,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Undo and redo restore edits and their selections. They preserve independent paragraph and section properties that collaborators wrote. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
+      'Undo and redo restore edits and selections while preserving independent paragraph and section changes. Redo protects received text and equations in restored text boxes, notes, and whole header and footer parts. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
   },
   {
     id: 'collab.mount-modes',

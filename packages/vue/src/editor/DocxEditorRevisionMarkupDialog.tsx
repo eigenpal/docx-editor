@@ -187,7 +187,7 @@ const Impl = defineComponent({
           </div>
         );
       };
-      const checkbox = (key: 'trackMoves' | 'trackFormatting') => (
+      const checkbox = (key: 'trackMoves' | 'trackFormatting' | 'markRenumberedListItems') => (
         <div data-docx-part="field" data-docx-field={key}>
           <label>
             <input
@@ -215,6 +215,7 @@ const Impl = defineComponent({
               <div data-docx-part="field" data-docx-field="changedLines">
                 {style('changedLines', ['none', 'leftBorder', 'rightBorder', 'outsideBorder'])}
               </div>
+              {checkbox('markRenumberedListItems')}
             </fieldset>
             <fieldset class="docx-revision-markup-moves">
               <legend>{t('moves')}</legend>

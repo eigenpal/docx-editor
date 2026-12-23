@@ -11,6 +11,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { collaborationModule } from '../collaboration-module.ts';
+import { reviewModule } from '../../index.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 
@@ -88,22 +89,24 @@ const BODY =
 
 function mount(
   document_: Uint8Array,
-  session: Parameters<typeof collaborationModule>[0]['session']
+  session: Parameters<typeof collaborationModule>[0]['session'],
+  reviewer?: string
 ) {
   const editor = createDocxEditor({
     container: document.createElement('div'),
     document: document_,
-    modules: [collaborationModule({ session })],
+    ...(reviewer ? { author: reviewer } : {}),
+    modules: [...(reviewer ? [reviewModule()] : []), collaborationModule({ session })],
   });
   editors.push(editor);
   return editor;
 }
 
-async function pair() {
+async function pair(reviewer?: string) {
   const peers = await harness.pair(zipDocument(BODY));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
-    return mount(peer.room.document, peer.room.session);
+    return mount(peer.room.document, peer.room.session, reviewer);
   }) as [Editor, Editor];
   function sync() {
     peers.alice.room.session.flushPendingJournals();
@@ -208,4 +211,97 @@ test('a moved locked shape keeps its anchor paragraph on both peers', async () =
   const moved = drawing(bob, 1)!;
   expect(moved.anchorParagraphId).toBe(anchor);
   expect(moved.y).toBeGreaterThan(250);
+});
+
+// Each snapshot asks which wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) the caret selects.
+// The answer must follow the drawing when the peer deletes, restores, or moves it.
+test('the selected shape follows a peer delete, split, and Undo', async () => {
+  const { alice, bob, sync, converged } = await pair();
+  const caret = (editor: Editor, paragraphId: string, offset: number) =>
+    editor.surface!.setSelection({
+      anchor: { paragraphId, offset },
+      head: { paragraphId, offset },
+    });
+  const [banner, group] = bob.surface!.session.paragraphIds();
+  select(bob, 2);
+  expect(bob.getSelectedImage!()?.id).toBe(drawing(bob, 2)!.drawingNodeId);
+
+  select(alice, 2);
+  expect(alice.exec({ type: 'deleteImage' })).toMatchObject({ ok: true, changed: true });
+  sync();
+  expect(bob.getSelectedImage!()).toBeNull();
+  expect(bob.getSelectionRange()?.head.blockId).toBe(group!);
+  expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  select(bob, 2);
+  expect(bob.getSelectionRange()).toBeNull();
+
+  // A split before the anchor gives the drawing to a new paragraph on both peers.
+  caret(alice, group!, 0);
+  alice.surface!.splitParagraph();
+  converged();
+  const moved = drawing(bob, 2)!.anchorParagraphId;
+  expect(moved).toBe(drawing(alice, 2)!.anchorParagraphId);
+  select(bob, 2);
+  expect(bob.getSelectionRange()).toBeNull();
+  for (const id of bob.surface!.session.paragraphIds().filter((id) => id !== moved)) {
+    if (id === banner) continue;
+    caret(bob, id, 0);
+    expect(bob.getSelectedImage!()).toBeNull();
+    expect(bob.getSelectionRange()?.head.blockId).toBe(id);
+  }
+  expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  select(bob, 2);
+  expect(drawing(bob, 2)!.anchorParagraphId).toBe(group!);
+  expect(bob.getSelectionRange()).toBeNull();
+});
+
+// Both peers keep a selected drawing while the other edits, so each new layout must answer from
+// its own pages. A tracked paragraph deletion (`w:del` in the mark's `w:rPr`, CT_ParaRPr, ECMA-376
+// Part 1 §§17.13.5.15 and 17.3.1.29) publishes the drawing under the paragraph that remains.
+test('selected shapes follow concurrent typing and a tracked join by a peer', async () => {
+  const { peers, alice, bob, sync, converged } = await pair('Reviewer');
+  const [banner, group, first] = bob.surface!.session.paragraphIds();
+  const caret = (editor: Editor, paragraphId: string, offset: number) =>
+    editor.surface!.setSelection({
+      anchor: { paragraphId, offset },
+      head: { paragraphId, offset },
+    });
+  select(bob, 2);
+  select(alice, 1);
+  peers.pause();
+  // Enough text before the second shape's paragraph to move it to another page.
+  caret(alice, banner!, 1);
+  alice.surface!.type('word '.repeat(1500));
+  caret(bob, first!, 0);
+  bob.surface!.type('Peer ');
+  sync();
+  peers.resume();
+  converged();
+  for (const editor of [alice, bob]) {
+    const { pages } = editor.surface!.layout();
+    expect(pages[0]!.anchoredDrawings!.map((record) => record.relativeHeight)).toEqual([1]);
+    for (const id of [2, 1, 2]) {
+      select(editor, id);
+      expect(editor.getSelectedImage!()?.id).toBe(drawing(editor, id)!.drawingNodeId);
+      expect(editor.getSelectionRange()).toBeNull();
+    }
+    caret(editor, first!, 2);
+    expect(editor.getSelectedImage!()).toBeNull();
+  }
+
+  alice.surface!.setEditingMode('suggest');
+  caret(alice, group!, 0);
+  alice.surface!.deleteBackward();
+  alice.surface!.flushPendingInput();
+  converged();
+  bob.surface!.setRevisionDisplayMode('proposed');
+  // The first shape sits in the paragraph that lost its mark, and the group in the other one.
+  expect(drawing(bob, 1)!.anchorParagraphId).toBe(group!);
+  expect(drawing(bob, 2)!.anchorParagraphId).toBe(group!);
+  for (const id of [1, 2, 1]) select(bob, id);
+  bob.surface!.setRevisionDisplayMode('all-markup');
+  expect(drawing(bob, 1)!.anchorParagraphId).toBe(banner!);
+  for (const id of [1, 2]) select(bob, id);
 });

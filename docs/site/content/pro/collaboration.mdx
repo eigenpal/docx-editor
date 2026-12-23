@@ -917,11 +917,13 @@ try {
 room.session.undo(); // Later: revert the operation, keep others' edits.
 ```
 
-- Every published local write joins the open group. The first write after `group.end()` starts a new step.
+- Local writes with complete history entries join the open group. The first write after `group.end()` starts a new step.
 - While a group is open, `undo()`, `redo()`, `canUndo()`, and `canRedo()` return `false`, and `session.undoGroupOpen` is `true`.
 - A refused write does not end the group. `group.end()` is safe to call twice. `room.destroy()` closes an open group.
 - Undo keeps others' edits. If others removed all the group wrote, undo changes nothing and never reverts an older step. Undo of an ungrouped step never reverts a group below it.
 - If others removed all an ungrouped step wrote, `undo()` changes nothing and returns `true`. The next `undo()` reverts the preceding group.
+- If an edit reaches the room without a complete history entry, Undo and Redo stop at that entry. This also applies inside a group. After delivery, you can undo and redo later edits, including later edits in the same group.
+- Read `canUndo()` and `canRedo()` in a Yjs `update` listener. An earlier `afterTransaction` listener can see `false` until history records the step. Call `undo()` and `redo()` after delivery. They return `false` during delivery.
 - Groups do not nest. Give each concurrent operation its own session.
 - Sessions with an attached editor refuse groups; use `editor.beginHistoryGroup()` there. A collaborative server runtime refuses `runtime.run({ historyGroup })` with `NotSupported`.
 
@@ -933,6 +935,22 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 | `editor-attached` | An editor is attached. | Use `editor.beginHistoryGroup()`, or a separate agent session. |
 | `collaboration-session-destroyed` | The session was destroyed. | Join with a new session. |
 
+## Recover from a Yjs listener error
+
+Catch errors inside provider and document listeners. Start edits after `beforeAllTransactions` returns. An earlier listener can run before the session sees the transaction. The session can reject an edit there.
+
+If a listener throws, stop writing immediately. A missing update event does not prove the document stayed unchanged. An edit before the next microtask can reach only your local replica.
+
+A local write can fail after the editor accepts text. If the write throws before Yjs stores it, the session reports `remote-apply-failed` and stops accepting edits. The editor can hold the only copy of your text.
+
+When the session sees a delivery start, it checks for completion at the next microtask. If the session cannot confirm completion, it reports the same error. A listener can also throw after Yjs completes every write. The session keeps a fully recorded step available. If Undo restores a note or text box, Redo still protects another participant's edits there.
+
+An interrupted Redo can finish a replacement on the local document before the provider sends it. Recover the complete state before you resume editing.
+
+1. Save a local DOCX copy before you close the editor. Preserve the full Yjs state separately.
+2. Fix the listener and rejoin with a fresh `Y.Doc` and the complete room state.
+3. Compare the document with your local copy. Apply only the missing edits.
+
 ## Collaboration behavior and limits
 
 - A WebRTC room exists while one peer stays connected.
@@ -940,6 +958,12 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 - Replicas synchronize comments, tracked-change decisions, tables of contents, and custom nodes through named review actions. They reject an edited ProseMirror document and review writes without a named intent.
 - Edits are refused when the session is destroyed, not ready, or not attached. An outage pauses editing only with `offlineEditing: false`.
 - Collaboration undo follows the [typing and undo](/docs/2.x/core#typing-and-undo) rules and keeps other participants' edits.
+- Another participant can edit a text box, footnote, or endnote that you restored with undo. They can type, change equation text, or insert an inline object such as a tab. When you receive the edit, `session.canRedo()` and `session.redo()` return `false` for the deletion. You can retry after the participant undoes the edit. Formatting or moving the box alone permits redo. Earlier clients and edits that arrive after redo can still lose text.
+- A document replacement can remove a complete header, footer, footnotes, or endnotes part. If you undo the replacement, another participant can type in that part. Once you receive that text, redo waits until the participant undoes the typing. This check excludes structural edits such as a paragraph break or an empty table. It also excludes edits in parts that the replacement kept. Save a copy before repeating a replacement that affects those edits.
+- When a merge moves text between cells, redo needs the source and destination. If a participant removes either one, `session.canRedo()` and `session.redo()` return `false`. This includes undoing insertion of the destination row or column. The blocked step stays first in the redo history. You can retry after the cell returns. Earlier clients can still redo the move and lose text.
+- A merge can omit a blank paragraph from either cell. After undo, a participant can type in that paragraph. If you receive that text, redo stops before it can hide the text. You can retry after the participant undoes that edit. A group can repeat its own text deletion.
+- Redo also stops if the cell is missing. Restore the cell before you retry.
+- Text can still disappear if it arrives after the merge or redo. An earlier client can also redo the merge without this check.
 - An incomplete update pauses edits only in affected paragraphs, with `collaboration-session-not-ready`.
 - When your host restores the current caret, pending typing follows the caret through a peer's edits. To place the caret at absolute document offsets, call `surface.setSelection(range, { flushPendingInput: true })`. This commits pending typing before applying the range.
 - Participants converge on one document, and carets stay beside the same characters. Two concurrent cases can surprise users:

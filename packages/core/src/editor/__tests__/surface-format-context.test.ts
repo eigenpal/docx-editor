@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, expect, test } from 'bun:test';
-import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import { readOoxmlPackage, serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { mountPaginatedSurface } from '../paginated-surface.ts';
 import { asFormatGesture } from '../surface-format-batch.ts';
 import { progressiveOpenPending } from '../surface-progressive-open.ts';
@@ -621,3 +621,46 @@ test('word deletion in each direction keeps the replacement caret and history', 
   surface.undo();
   expect(surface.session.bodyText()).toBe('alpha beta gamma');
 });
+
+// A touch keyboard can send a break with no key press. Both must join the queue: a line break
+// (w:br, CT_Br, ECMA-376 Part 1 §17.3.3.1), then a paragraph (w:p, CT_P, §17.3.1.22).
+test('a line break and a split without a key press wait for Bold and keep their order', () => {
+  const lines = Array.from({ length: 4096 }, (_, index) => 'Line' + index);
+  using fixture = open(lines.map((line) => paragraph(line)).join(''));
+  const { surface, scroller, gesture, result } = fixture;
+  const { session } = surface;
+  // Every saved w:p, without the generated paragraph ids.
+  const expectSaved = (xml: string, ...first: string[]) => {
+    const content = [...first, ...lines.slice(1).map((line) => `<w:t>${line}</w:t>`)];
+    const bold = content.map(
+      (run) =>
+        `<w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:rPr><w:b/></w:rPr>${run}</w:r></w:p>`
+    );
+    const body = `<w:body>${bold.join('')}<w:sectPr/></w:body>`;
+    expect(xml.replace(/ w14:\w+="\w+"/g, '').includes(body)).toBe(true);
+  };
+  gesture(() => surface.toggleRunProperty('b'));
+  surface.navigate('documentStart');
+  surface.navigate('right');
+  for (const inputType of ['insertLineBreak', 'insertParagraph']) {
+    const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true });
+    scroller.querySelector('.docx-pages')!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    // A break outside the queue would publish Bold and itself at once.
+    expect(session.packageRevision()).toBe(0);
+  }
+  expectSaved(result(), '<w:t>L</w:t><w:br/>', '<w:t>ine0</w:t>');
+  expect(session.packageRevision()).toBe(3);
+  const head = { paragraphId: session.paragraphIds()[1]!, offset: 0 };
+  expect(surface.state().selection).toEqual({ anchor: head, head });
+  surface.undo();
+  expectSaved(result(), '<w:t>L</w:t><w:br/><w:t>ine0</w:t>');
+  surface.undo();
+  expectSaved(result(), '<w:t>Line0</w:t>');
+  surface.redo();
+  surface.redo();
+  const reopened = readOoxmlPackage(surface.save());
+  if (!reopened.ok) throw new Error(reopened.reason);
+  const part = reopened.package.parts.get('/word/document.xml')!;
+  expectSaved(serializeOoxmlPart(part), '<w:t>L</w:t><w:br/>', '<w:t>ine0</w:t>');
+}, 20_000);

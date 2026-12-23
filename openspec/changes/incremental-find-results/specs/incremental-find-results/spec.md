@@ -88,3 +88,12 @@ Find SHALL preserve visible text, context, order, run addresses and the exact tr
 - **AND** it keeps at most 16,384 positions and uses only an existing node index outside the direct prefix
 - **AND** it applies the same checks to notes, headers, footers, and the number of matches as for direct paragraphs
 - **AND** a missing position, an ambiguous paragraph, or a refill without a direct starting position uses the complete refresh
+
+#### Scenario: Highlight a match in a story that is not open
+
+- **WHEN** a search finds a match in a header, footer, or notes part without a node index, or in a text box there
+- **THEN** Find reads the matched paragraph by its path and checks its ID, and builds no index for the part
+- **AND** the next query, the refresh after a body edit, and a remote text edit of that story build no index either
+- **AND** a paragraph that is not at its path, such as one a session created, uses the node index
+- **AND** opening the story, by a jump to a match or by a click, can build the index that its editing commands need
+- **AND** a structural edit of the story, such as a paragraph split, can also build an index

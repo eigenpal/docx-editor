@@ -15,7 +15,11 @@ import {
   type PropType,
 } from 'vue';
 import { useDocxEditor } from '@docx-editor.dev/vue';
-import { commentEditDrafts, type CommentEditDraft } from '../review/comment-edit-drafts.ts';
+import {
+  commentEditDrafts,
+  replyDraftKey,
+  type CommentEditDraft,
+} from '../review/comment-edit-drafts.ts';
 import type { ReviewItemView } from './useReview.ts';
 import { useCardRail, useReviewLabel } from './review-context.ts';
 import { useReviewStableId } from './stable-id.ts';
@@ -75,7 +79,7 @@ export const ReviewCommentText = defineComponent({
       (state.value?.text ?? '').trim().length === 0 ||
       (state.value?.text ?? '') === (state.value?.original ?? '');
     const close = () => {
-      if (editor.value) commentEditDrafts(editor.value).requestFocus(props.entry.key);
+      if (editor.value) commentEditDrafts(editor.value).requestFocus(replyDraftKey(props.entry));
       set(null);
     };
     const submit = () => {

@@ -9,7 +9,7 @@ export function fieldEditorFixture() {
     const failures: unknown[] = [];
     for (const [editor, container] of editors) {
       try {
-        // Happy DOM can keep the caret in a detached page.
+        // The test DOM can keep the caret in a detached page.
         const selection = container.ownerDocument.getSelection();
         if (selection?.anchorNode && container.contains(selection.anchorNode))
           selection.removeAllRanges();

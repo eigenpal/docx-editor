@@ -89,6 +89,13 @@ const DEFAULT_TIMEOUT_MS = 30_000;
  */
 const SLOW_FILE_NOTICE_MS = Number(process.env.DOCX_TEST_SLOW_FILE_NOTICE_MS) || 5 * 60 * 1000;
 
+/**
+ * Set in the environment of every worker. Bun settings inherited from the caller, such as
+ * BUN_OPTIONS, can make a worker's `bun test <file>` run the package.json `test` script, which is
+ * this runner. Without the marker each worker then starts a pool of its own, without limit.
+ */
+const WORKER_MARKER = 'DOCX_TEST_POOL_WORKER';
+
 const GiB = 1024 ** 3;
 
 /**
@@ -390,7 +397,11 @@ function runFile(file, passthrough, failFast, onRss) {
       cwd: ROOT,
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, FORCE_COLOR: process.stdout.isTTY ? '1' : '0' },
+      env: {
+        ...process.env,
+        FORCE_COLOR: process.stdout.isTTY ? '1' : '0',
+        [WORKER_MARKER]: '1',
+      },
     });
     children.add(child);
     const sampler = setInterval(() => {
@@ -443,6 +454,16 @@ function runFile(file, passthrough, failFast, onRss) {
 }
 
 async function main() {
+  // Before anything else: a refused pool must not read files, register itself, or start a process.
+  if (process.env[WORKER_MARKER] !== undefined) {
+    console.error(
+      'Refusing to start a test pool inside a test worker: pools would start each other without limit.\n' +
+        'If you ran `bun test <file>`, an inherited setting such as BUN_OPTIONS can make Bun run the ' +
+        'package.json `test` script instead. Unset it and run the command again.\n' +
+        `A test that starts this runner in a temporary project must remove ${WORKER_MARKER} from its environment.`
+    );
+    process.exit(1);
+  }
   const { jobs, passthrough, shard, failFast, exclude, balance, durationsOut, retryFailed, only } =
     parseArguments(process.argv.slice(2));
   const selected = only

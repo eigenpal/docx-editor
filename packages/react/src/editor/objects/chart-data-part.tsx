@@ -17,7 +17,7 @@ import { useTranslation } from '../../i18n';
 import { chromeIcon } from '../toolbar/ToolbarButton';
 import { DELETE_PATHS } from '../contextmenu/contextmenu-icons';
 import { ChartField } from '../charts/chart-fields';
-import { useSelectedChart } from '../charts/useSelectedChart';
+import { useChartData } from '../charts/useSelectedChart';
 import { objectPart, useObjectSlot, type ObjectControlProps } from './object-controls';
 
 /**
@@ -43,7 +43,7 @@ function useRowFocus(root: { current: HTMLElement | null }) {
 
 function ChartData(props: ObjectControlProps): ReactElement | null {
   const { t } = useTranslation();
-  const selected = useSelectedChart();
+  const selected = useChartData();
   const { control, apply: applySlot } = useObjectSlot('chart.data');
   const root = useRef<HTMLDivElement>(null);
   const focusLater = useRowFocus(root);

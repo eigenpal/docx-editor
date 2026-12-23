@@ -11,11 +11,12 @@
 // so a range of that text always names the model range that shows it.
 
 import type { AutomationHandleTable } from './handles.ts';
-import type { AutomationOperation, AutomationTextProjection } from './operations.ts';
+import type { AutomationOperation } from './operations.ts';
 import type { PlannedOperation } from './plan-types.ts';
 import type { AutomationErrorCode } from './protocol.ts';
 import type { AutomationPackageReads } from './reads.ts';
 import { resolveParagraphHandle, spanValue } from './spans.ts';
+import { isTextProjection } from './text-projection.ts';
 
 type ParagraphTextOperation = Extract<
   AutomationOperation,
@@ -29,17 +30,13 @@ function refuse(code: AutomationErrorCode, message: string, detail?: string): Pl
   };
 }
 
-function isProjection(value: unknown): value is AutomationTextProjection | undefined {
-  return value === undefined || value === 'allMarkup' || value === 'original' || value === 'model';
-}
-
 /** Plan one paragraph-text read against the batch snapshot. */
 export function planParagraphText(
   operation: ParagraphTextOperation,
   handles: AutomationHandleTable,
   reads: AutomationPackageReads
 ): PlannedOperation {
-  if (!isProjection(operation.projection))
+  if (!isTextProjection(operation.projection))
     return refuse('unsupported-content', 'unknown text projection', 'projection');
   const projection = operation.projection ?? 'allMarkup';
   if (operation.op === 'getParagraphTextIfPresent') {

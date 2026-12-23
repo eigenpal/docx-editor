@@ -52,6 +52,8 @@ The [scenario map](../../../scripts/collaboration/experiments/paragraph-breaks/c
 3. Use the separate `diagnostics` to isolate a failure. Add `--json` to inspect every difference. Strict verification rejects even known failures.
 4. Stop on a changed failure, missing case, or incomplete run. Add a focused regression before changing placement. The selector and diagnostic comparisons have no separate release hook.
 
+Run `bun test ./scripts/collaboration/experiments/paragraph-breaks/inside-undo.test.ts` for PB-01 after the first delivery. A placement error can hide a second error when another participant edits the joined paragraph. The test checks both original sides independently. It uses the unique X to place an edit, even when earlier text appears out of order. It also checks typing at the start. Both editors, a fresh reader, and their reopened documents must agree after each step. Check the first recipient before the reply and compare its view after duplicate delivery. The baseline still checks the initial order. When that order is wrong, this test permits redo to preserve it or restore the specified order. A passing result alone does not prove the specified order.
+
 ### Find the first different paragraph
 
 Run `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline --json`. Keep the full report. Each row under `observations` gives the primary requirement, actor IDs, delivery, verified read count, and status. A match covers one schedule. PB-29 still needs the cases in [task 4.11](../collaboration-paragraph-boundaries/tasks.md). For a shared placement error, `first` gives the first reader in check order and the expected and actual paragraphs.
@@ -72,15 +74,19 @@ Check `verified` for every live reader and each reopened DOCX. After one-way del
 
 A strict replay fails on any status except `matched`, including a known or resolved failure. Review resolved failures before editing the baseline.
 
-### Proposed general interface
+### Run the paragraph checks
 
-The following commands describe the planned interface. The [experiment commands](paragraph-boundaries.md#repeat-the-experiment) run today.
+Use the [contributor guide](../../../docs/architecture/collaboration-compatibility.md#replay-a-collaboration-conflict) to select and replay fixed editor schedules. The [experiment commands](paragraph-boundaries.md#repeat-the-experiment) remain available for diagnostics.
 
 ```sh
 bun run check:collaboration --list --changed origin/main
-bun run check:collaboration --rule paragraph-join
-bun run check:collaboration --replay paragraph-join/empty/offline/2-1
+bun run check:collaboration --rule paragraph-join --triage --json
+bun run check:collaboration --replay PB-01
+bun run check:collaboration --replay 'offline/observed deletion, A=1, B=2'
+bun run check:collaboration --replay 'populated/populated/received, A=2, B=1' --trace --json
 ```
+
+For one exact ID, `--trace` records the paragraph text and any direct bold checks during the replay. Compare each sample with the independent expectation for that checkpoint. Capture each view before comparing readers. Count it as verified only after the comparison succeeds. If a read fails, keep the samples and the first unchecked position. Do not run a second edit, save, or reopen to reconstruct the trace.
 
 Reuse [changedPaths and relevant](../../../scripts/collaboration/policy.mjs) for implementation files, including core editing paths. Include both sides of renames, staged, unstaged, and untracked changes. In CI, use the pull request base and head. Include catalog, rule, fixture, manifest, and test changes explicitly. A test import graph alone misses these dependencies. Use the [coverage contract](../../../packages/core/src/store/store/collaboration-coverage-contract.ts) for unsupported operations and variants. Check new manifest entries for a rule or an explicit coverage gap. A replay fixture alone proves no conflict outcome. Report the changed path and reason for each selection. Follow dependencies from shared inputs to all readers. Select all rules for common infrastructure or uncertain dependencies. Report an unmatched collaboration path as a gap, even if the full run passes. Distinguish a known gap, an unsupported operation, and an unrelated change. Keep `collaboration:check` responsible for release policy and `collaboration:test` responsible for testing released packages.
 
@@ -142,17 +148,23 @@ At each settled step compare editor content, canonical fingerprints, a fresh roo
 
 Use the same case IDs, limits, and pass criteria locally and in CI. The [baseline](../../../scripts/collaboration/experiments/paragraph-breaks/known-failures.jsonl) records one line per editor schedule. The ID names the case and participant IDs. A failure records the checkpoint, readers, type, expectation, actual result, and issue or tracked PB scenario. The runner compares all recorded checkpoints. An incorrect prerequisite stops later commands. This preserves the first difference without fabricating later results.
 
-Only an exact failure match counts as known. A new or changed failure, a missing or duplicate schedule, or an incomplete run fails the check. Reader disagreement and export errors always fail it. A resolved failure reports a stale entry. Remove only its `failure` field. Review the positive test and the correction together. Never regenerate the baseline from a candidate or use it to derive expectations.
+Only an exact failure match counts as known. A new or changed failure, a missing or duplicate schedule, or an incomplete run fails the check. Reader disagreement and export errors always fail it. A resolved failure reports a stale entry. Remove its `failure` and any associated `review`. Review the positive test and the correction together. Never regenerate the baseline from a candidate or use it to derive expectations.
 
 Add a schedule with its ID first. Pair failures record the full expected sequence. For each three-author schedule, use the PB scenarios to record its `history` before reading editor output. Each entry gives the checkpoint, expected paragraphs, and any bold text, in order. Include steps after the first known failure. The runner compares each reached expectation with that record. A passing history must reach the entire sequence. Cleanup preserves the ID and the full history.
+
+Use `bun run check:collaboration --changed origin/main` with the actual target branch. CI uses the first parent of the pull request merge or the previous push. Dependabot checks its branch against the pull request base. The command selects paths and reads the records at the merge base. It never runs earlier code. When a format branch predates the pilot, include the reviewed records from `main`. The check uses only shared `main` history. It rejects missing history or a deleted baseline. A list or a strict replay does not compare revisions.
+
+Keep every existing ID, even when you remove an exception. A passing pair records only its ID. Review its expected text in the fixture. A failing pair records every expected step. A history records every expected step and bold mark. The comparison checks those expectations even when the submitted record drops the failure. Review new cases on the unchanged editor first.
+
+Dependency changes select all schedules. For missing owners, compare `selection.gaps` with `selection.newGaps`. An existing or removed file still selects every schedule and reports partial coverage. A new paragraph dependency without an owner fails the comparison. When renaming a file, update its catalog path. A missing referenced file always fails.
 
 ### Review a changed failure
 
 Run `bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --baseline --json` on both revisions with the same cases. A change to a later checkpoint can expose another failure. It cannot count as a fix for the whole case.
 
-1. For a resolved case, remove the `failure` field. The optional `--baseline --prune-resolved` command removes only those fields after a complete run. It compares the expectation with the recorded text and formatting first. A changed expectation fails the check and keeps the entry. A missing checkpoint makes the run incomplete. The command still exits unsuccessfully when it finds stale entries. Review the diff and rerun `--baseline`.
+1. For a resolved case, remove `failure` and any associated `review`. The optional `--baseline --prune-resolved` command removes only those fields after a complete run. It compares the expectation with the recorded text and formatting first. A changed expectation fails the check and keeps the entry. A missing checkpoint makes the run incomplete. The command still exits unsuccessfully when it finds stale entries. Review the diff and rerun `--baseline`.
 2. For a changed failure, prefer fixing the remaining defect. Keep the independent expectation. Record the previous checkpoint and the new expected and actual states in the PR.
-3. If an earlier failure prevented this checkpoint, link the exact PB scenario and show both replays. An independent reviewer must approve the replacement exception in the same PR before merging. Change only that failure record. The test validates the PB link and the exact result. Code review verifies the approval.
+3. If an earlier failure prevented this checkpoint, link the exact PB scenario and show both replays. An independent reviewer must approve the replacement exception in the same PR before merging. Change only that record. Run `--changed` to get the digest of the schedule ID and both failures. Add `review` next to `failure` with that digest in `change` and an explanation in `reason`. The check requires a later checkpoint, the PB link, and the exact result. The command lists all needed digests together. Each digest identifies one change. Code review verifies the approval. When integrating several changes from `main`, retain the exact reviewed records in the shared history. Correcting a valid issue link alone does not change a result.
 4. For a failure already present on the unchanged engine, require its reproduction and a reviewed issue or PB reference. Never exempt a regression in a passing case, reader disagreement, a refused command, or an incomplete run.
 5. Reject stale entries and all unreviewed changes. Keep the format decision separate. A test exception cannot authorize a different interpretation of an existing room.
 

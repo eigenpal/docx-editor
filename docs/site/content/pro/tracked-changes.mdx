@@ -252,6 +252,10 @@ A revision `w:id` is unique only within a part. `part` defaults to `'body'`, the
 Render `item.text` and `replacedText` as text, never as markup. The document controls these values. Hide **Accept** and **Reject** when `readOnly` is `true`.
 
 - Adjacent insertions, deletions, or matching formatting changes from one author form one decision, even across editing times.
+- A whole table joins adjacent changes by the same author. Inserted tables join insertions, and deleted tables join deletions. The decision can include the preceding paragraph mark, the next paragraph's first change, or another whole table. Unchanged content, including a field character, separates the changes.
+- A pasted paragraph and table form one item. Its `revisionKind` is `'insert'` or `'delete'`, or `'replace'` when the paste replaces selected text. `item.structuralChanges` lists the row changes. The filter `excludeRevisionKinds: ['structural']` keeps the item.
+- A content control, hyperlink, or simple field keeps its edits apart from a table outside it.
+- Review adjacent text separately if a row has a content control around it. The same rule applies if the table contains a locked or data-bound control. It also applies if a nested table must stay.
 - Unchanged text separates decisions, even when their ID, author, and date match.
 
 A reply to a revision is a comment with `parentRevisionId`. Omit comments with `parentId` or `parentRevisionId` from top-level lists.
@@ -293,7 +297,7 @@ for (const entry of editor.getReviewItems()) {
 }
 ```
 
-Two revisions pair when they are adjacent in the queue, in either order, share author, nesting level, and `readOnly`, and touch at the same paragraph offset. Accept, reject, activation, replies, and `getReviewItemRects` act on both halves. A reply anchors its comment over the inserted text. The pair key stays stable while both halves are pending.
+Two revisions pair when they are adjacent in the queue, in either order, share author, nesting level, and `readOnly`, and touch at the same paragraph offset. When a change includes a table, both halves must also share the same container and field segment. Accept, reject, activation, replies, and `getReviewItemRects` act on both halves. A reply anchors its comment over the inserted text. The pair key stays stable while both halves are pending.
 
 The packaged `DocxEditorReview` rail reads with `pairReplacements: false`, so the pane lists the halves as separate cards.
 
@@ -405,7 +409,7 @@ Display modes change the view only. They never accept, reject, or remove saved r
 
 ### List numbers in All Markup
 
-Tracked insertions, deletions, and moves can change later list numbers. In All Markup, the editor and PDF export show both numbers for each renumbered item. By default, they strike through the Original number and underline the Proposed number.
+Tracked insertions, deletions, and moves can change later list numbers. In All Markup, the editor and PDF export show both numbers for each renumbered item. By default, they strike through the Original number and underline the Proposed number. To show only the Proposed number, see [Show renumbered list items without marks](/docs/2.x/pro/revision-markup#show-renumbered-list-items-without-marks).
 
 - A deleted item shows only its original number in the deletion author's color.
 - An inserted item shows only its proposed number in the insertion author's color.
@@ -545,6 +549,7 @@ Without the module, the editor renders revisions in their final state and keeps 
 
 - Tracked: text insertions, deletions, and replacements; paragraph marks; paragraph properties; run formatting; table rows and cells; image insertion and deletion.
 - In suggesting mode, Backspace and Delete strike one character per press, and the cursor moves past the struck text. Your own pending insertion is removed instead of struck. Delete at a paragraph end strikes the paragraph mark, and the next press continues in the next paragraph. At the end of a table cell, Delete stays in the cell. Both keys step over text and paragraph marks that are already deleted, and the original author stays on them.
+- A suggested section break that changes how the next section starts is one change. Rejecting it removes the break and restores that start. The editor refuses the break when the next section has another pending change to its settings.
 - Not tracked: list changes, indent level, tab stops, and table property edits. These apply with no card. An existing `w:tblPrChange` still renders.
 - A formatting change records the old properties in `w:rPrChange` or `w:pPrChange`. Repeated edits on one run keep one record of its original properties. Rejecting restores them.
 - Restoring the properties in your own record removes it. Restoring the properties in another author's record keeps it, so accept or reject it instead.

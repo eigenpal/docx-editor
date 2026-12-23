@@ -34,11 +34,12 @@ import { NOTHING_TO_COPY_FORMATTING, NOTHING_TO_PAINT } from './surface-format-p
 import { isDocAnchor, isDocAnchorRange, resolveAnchorSelection } from './anchor-resolution.ts';
 import { resolveDocTargetSelection } from './doc-target-resolution.ts';
 import { storyScopeOfNodeId } from './surface-scope.ts';
+import { landTypingBeforeMove, missingEndRefusal } from './selection-target.ts';
 import { sameNoteStory } from './surface-note-story.ts';
 import { noteScopeIndexOf } from './layout-paragraph-indexes.ts';
 import { openTextboxForSelection, textboxSelectionRefusal } from './review-story-entry.ts';
 import type { StoryScope } from '@docx-editor.dev/core/store';
-import { paragraphFragmentsOfBlocks } from '@docx-editor.dev/core/layout';
+import { paragraphFragmentsOfBlocks, type SemanticSelection } from '@docx-editor.dev/core/layout';
 import {
   execEditHeaderFooter,
   execInsertPageField,
@@ -752,6 +753,8 @@ function dispatchCommand(
       if (text?.kind === 'invalid') return { ok: false, code: 'invalidArgs', reason: text.reason };
       if (text?.kind === 'ok') {
         const range = text.selection;
+        const missing = missingEndRefusal(mounted, range);
+        if (missing) return missing;
         // Open the story the range is in first, as the anchor form below does: a header,
         // footer or note range selected from the body would otherwise strand the caret.
         const boxRefusal = textboxSelectionRefusal(mounted, range);
@@ -789,6 +792,8 @@ function dispatchCommand(
       // says round-trips through here. Selecting it without entering left the caret on a
       // paragraph the active scope had never heard of, and every keystroke after it was
       // dropped with no refusal: the editor simply stopped accepting text.
+      const missing = missingEndRefusal(mounted, resolved.selection);
+      if (missing) return missing;
       const entered = enterStoryForSelection(mounted, resolved.selection);
       if (!entered.ok) return entered;
       mounted.setSelection(resolved.selection);
@@ -905,7 +910,7 @@ function sameStory(a: StoryScope, b: StoryScope): boolean {
  */
 function enterStoryForSelection(
   mounted: PaginatedSurface,
-  selection: { readonly anchor: { paragraphId: string }; readonly head: { paragraphId: string } }
+  selection: SemanticSelection
 ): ExecResult {
   const scope = storyScopeOfNodeId(mounted.session, selection.head.paragraphId, {
     kind: 'body',
@@ -920,6 +925,9 @@ function enterStoryForSelection(
       reason: 'a selection cannot span two stories',
     };
   }
+  // Before any story closes, so a refusal leaves the open story as it is.
+  const replaced = landTypingBeforeMove(mounted, selection);
+  if (replaced) return replaced;
   const active = mounted.activeScope();
   if (scope.kind === 'body') {
     if (active.kind !== 'body') {

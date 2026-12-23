@@ -190,3 +190,37 @@ test('accepting or rejecting the deletion leaves one number on each item', async
     for (const destroy of opened.splice(0)) destroy();
   }
 });
+
+test("plain renumbered items are one viewer's setting and never reach the shared document", async () => {
+  const a = await peer('Alice');
+  const b = await peer('Bob', a);
+  a.editor.setRevisionMarkup({ markRenumberedListItems: false });
+  const plain = ['~1.', '1.', '2.', '3.'];
+
+  suggestDeletion(a, 0);
+  sync(a, b);
+  const suggested = await converged(a, b);
+  expect(shown(a)).toEqual(plain);
+  expect(shown(b)).toEqual(SUGGESTED);
+
+  // Bob deletes another item at the same time that Alice undoes her deletion.
+  suggestDeletion(b, 2);
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  await converged(a, b);
+  expect(shown(a)).toEqual(['1.', '2.', '~3.', '3.']);
+  expect(shown(b)).toEqual(['1.', '2.', '~3.', '4.→3.']);
+  expect(b.editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).toBe(suggested);
+  expect(shown(a)).toEqual(plain);
+
+  const reopened = await peer('Carol', undefined, new Uint8Array(await a.editor.save()));
+  expect(shown(reopened)).toEqual(SUGGESTED);
+  reopened.editor.setRevisionMarkup({ markRenumberedListItems: false });
+  expect(shown(reopened)).toEqual(plain);
+
+  a.editor.surface!.session.applyTreeOps([{ op: 'acceptAllRevisions' }]);
+  expect(shown(a)).toEqual(['1.', '2.', '3.']);
+});

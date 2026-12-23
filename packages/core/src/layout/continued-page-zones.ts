@@ -6,6 +6,7 @@
 // does not restart below the lowest float: the earlier objects are obstacles on the shared
 // sheet, the same as the header and footer drawings that sheet paints.
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
+import { drawingLayoutId } from './drawing-layout-id.ts';
 import {
   collectExclusionZonesFromDrawings,
   localizeExclusionZones,
@@ -40,16 +41,22 @@ export function earlierSectionZones(
   if (!host.contentBox || !host.fragments) return Object.freeze([]);
   // The host sheet record is reused while nothing on it changes, so every pass of this section
   // (reflow, column balance, the next keystroke) shares one result.
+  const providerId = drawingLayoutId(drawingLayout);
   const memo = earlierZonesMemo.get(host);
   if (
     memo &&
     memo.contentLeft === contentLeft &&
     memo.contentWidth === contentWidth &&
-    memo.drawingLayout === drawingLayout
+    memo.drawingLayout === providerId
   )
     return memo.zones;
   const zones = collectEarlierSectionZones(host, contentLeft, contentWidth, drawingLayout);
-  earlierZonesMemo.set(host, { contentLeft, contentWidth, drawingLayout, zones });
+  earlierZonesMemo.set(host, {
+    contentLeft,
+    contentWidth,
+    drawingLayout: providerId,
+    zones,
+  });
   return zones;
 }
 
@@ -58,7 +65,8 @@ const earlierZonesMemo = new WeakMap<
   {
     readonly contentLeft: number;
     readonly contentWidth: number;
-    readonly drawingLayout: InlineDrawingLayoutContext | undefined;
+    /** `drawingLayoutId`: a kept page must not keep the provider. */
+    readonly drawingLayout: number;
     readonly zones: readonly ExclusionZone[];
   }
 >();

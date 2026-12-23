@@ -10,7 +10,12 @@ import {
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
-import type { DocumentLinkProjectors } from './document-link-projector.ts';
+import { settledPartProjection, type DocumentLinkProjectors } from './document-link-projector.ts';
+import {
+  stampStoryRId,
+  storyDrawingReads,
+  type StoryDrawingReads,
+} from './furniture-story-reads.ts';
 import { layoutHeaderFooterStory } from './hf-layout.ts';
 import { limitFurnitureStory } from './furniture-story-limit.ts';
 import { type HeaderFooterVariantName, type PageFurniture } from './page-furniture-insets.ts';
@@ -170,39 +175,7 @@ export function createDocumentFurnitureSource(
   // other geometry's story on every section, so each keystroke re-laid the shared header and
   // footer once per section.
   const memo = new WeakMap<object, StoryMemoEntry[]>();
-  // Occurrence identity belongs on a cheap wrapper, but that wrapper must itself stay stable:
-  // header/footer list and drawing-resource tokens are memoized by story object identity on the
-  // editor keystroke path. Partition by the immutable main-relationship snapshot: body-only
-  // package shells reuse it, while a relationship edit gets a new weak owner. A long-lived source
-  // therefore retains neither every body snapshot nor every historical rId.
-  type Story = ReturnType<typeof layoutHeaderFooterStory>;
-  const stampedStoriesByOwner = new WeakMap<object, WeakMap<Story, Map<string, Story>>>();
-  const stampStoryRId = (occurrenceOwner: object, story: Story, rId: string): Story => {
-    if (story.rId === rId) return story;
-    let byStory = stampedStoriesByOwner.get(occurrenceOwner);
-    if (!byStory) {
-      byStory = new WeakMap();
-      stampedStoriesByOwner.set(occurrenceOwner, byStory);
-    }
-    let byRId = byStory.get(story);
-    const cached = byRId?.get(rId);
-    if (cached) return cached;
-    const stamped: Story = {
-      ...story,
-      rId,
-      // Capture the relationship snapshot whose exact occurrence identity this wrapper represents.
-      // A live view may move before final page-field projection; filing that projection under a
-      // newer owner would both lie about identity and reintroduce historical retention.
-      withPageContext: (context) =>
-        stampStoryRId(occurrenceOwner, story.withPageContext(context), rId),
-    };
-    if (!byRId) {
-      byRId = new Map();
-      byStory.set(story, byRId);
-    }
-    byRId.set(rId, stamped);
-    return stamped;
-  };
+  const stampedStories: Parameters<typeof stampStoryRId>[0] = new WeakMap();
   let rIds = new Map<string, string>();
   let rIdOwner: object | null = null;
 
@@ -274,6 +247,16 @@ export function createDocumentFurnitureSource(
       return cached.story;
     }
 
+    // The story keeps these for its later layouts. None of them may reach the view.
+    const drawings: StoryDrawingReads = authoredPart
+      ? storyDrawingReads(
+          part,
+          numbering,
+          inlineDrawingLayoutForPart?.(part.name),
+          drawingTokenForParagraphForPart
+        )
+      : {};
+    const projection = settledPartProjection(linkProjectors, part.name);
     const unlimited = layoutHeaderFooterStory(
       part,
       width,
@@ -285,10 +268,8 @@ export function createDocumentFurnitureSource(
       undefined,
       currentDefaultTabStopPt,
       displayMode,
-      authoredPart ? inlineDrawingLayoutForPart?.(part.name) : undefined,
-      authoredPart && drawingTokenForParagraphForPart
-        ? (paragraph) => drawingTokenForParagraphForPart(part.name, paragraph)
-        : undefined,
+      drawings.layout,
+      drawings.tokenForParagraph,
       undefined,
       {
         pageNumber: 1,
@@ -305,14 +286,12 @@ export function createDocumentFurnitureSource(
         compatibilityMode: currentCompatibilityMode,
         ...(numbering ? { numberingIndex: numbering } : {}),
         ...(listCounterSeed ? { listCounterSeed } : {}),
-        projectLink: linkProjectors.projectLinkForPart(part.name),
+        projectLink: projection.projectLink,
         ...(projectFieldLink ? { projectFieldLink } : {}),
         showFieldCodes,
         projectionEpoch,
-        projectionTokenForParagraph: (paragraph: OoxmlNode) =>
-          linkProjectors.tokenForParagraphForPart(part.name, paragraph),
-        projectionTokenForTable: (table: OoxmlNode) =>
-          linkProjectors.tokenForTableForPart(part.name, table),
+        projectionTokenForParagraph: projection.tokenForParagraph,
+        projectionTokenForTable: projection.tokenForTable,
         ...(revisionAuthorFilter ? { revisionAuthorFilter } : {}),
       }
     );
@@ -390,7 +369,10 @@ export function createDocumentFurnitureSource(
         // An implicit background part holds no list, so it never takes a seed.
         const seed = part === authored ? seedFor(kind, variant) : undefined;
         const baseline = background.authoredStory(storyOf(inputs, part, width, geometry, seed));
-        stories.set(variant, rId ? stampStoryRId(occurrenceOwner, baseline, rId) : baseline);
+        stories.set(
+          variant,
+          rId ? stampStoryRId(stampedStories, occurrenceOwner, baseline, rId) : baseline
+        );
       }
       return stories;
     };

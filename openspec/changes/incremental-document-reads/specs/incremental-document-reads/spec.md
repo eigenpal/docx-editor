@@ -12,8 +12,18 @@ Each catalog entry SHALL identify the question, typed owner, inputs, lifetime, w
 
 #### Scenario: An owner moves
 
-- **WHEN** a registered export or test path disappears
-- **THEN** the catalog test fails and identifies the stale reference
+- **WHEN** a registered owner is missing, private, a type, not a function, or already registered, or a registered test path disappears
+- **THEN** `bun run check:reads` and the catalog test fail and name the read ID, the exact path, and the fix
+- **AND** a missing or malformed owner or test path fails with the read ID and the value, and hides no other problem
+- **AND** a type check in the CI test suite rejects a read ID that appears twice
+- **AND** in watch mode, the registry check starts before every other waiting check, and never stops an active check
+- **AND** in watch mode, a change to the registry, an owner, or a module that an owner loads reruns the registry check
+- **AND** in watch mode, adding, deleting, or moving a registered test reruns only the registry check, and editing its content reruns nothing
+- **AND** with `--watch` or `--jobs`, a passing registry check counts only when the source that it loaded and the tests that it found match the saved files at the end of its process, even if a save restored a file during the run
+- **AND** a save with the same content, or a move away and back, does not rerun a passing registry check when the check recorded that source file or test
+- **AND** a save of a preload, `package.json`, or `tsconfig.json` during the run reruns the check, because the check has no record of these files
+- **AND** after three runs in total without a confirmed result, the check is not current and the summary fails
+- **AND** a passing registry check does not show that a registered test exercises its owner
 
 ### Requirement: Safe and bounded reuse
 
@@ -100,12 +110,36 @@ Readers SHALL reuse answers only for equivalent inputs. Each reader SHALL bound 
 - **AND** it preserves the first exact index match and the automatic color for unmatched categories
 - **AND** it releases the point lookup after the read
 
+#### Scenario: A document contains many links or pictures
+
+- **WHEN** layout or export resolves the relationship of each text link, linked picture, or embedded picture in a story
+- **THEN** the number of relationship entries it inspects grows with the number of relationships, not with its square
+- **AND** missing and repeated IDs stay within the same limit
+- **AND** each owner part keeps its own IDs, and the first matching entry supplies the target
+- **AND** an edit that replaces the list cannot return a target from the earlier list
+
+#### Scenario: Many relationship lists stay alive
+
+- **WHEN** readers alternate between many parts, open documents, or packages in the undo history
+- **THEN** a list with at most 16 entries, and the first read of a longer list, build no index
+- **AND** the external targets keep indexes for at most two generations of 50,000 entries each
+- **AND** the relationship records keep the same amount separately
+- **AND** a list longer than 50,000 entries fills one generation alone
+- **AND** no index keeps its list alive
+
 #### Scenario: An edit follows a page that restarts footnote numbering
 
 - **WHEN** the display text of a projected footnote mark differs from the number used to reserve space
 - **AND** the mark has the same target, range, and geometry
 - **THEN** the first edit on a later page does not repeat the reserve search from that mark
 - **AND** the displayed marks and layout match a fresh layout
+
+#### Scenario: A paragraph has no fields, text boxes, or symbols
+
+- **GIVEN** a complete content scan of an immutable paragraph rules out these elements
+- **WHEN** readers ask for LISTNUM fields, text box contents, and symbol fonts
+- **THEN** the readers return empty results without reading the descendants again
+- **AND** an incomplete scan leaves each reader and its limits in effect
 
 ### Requirement: Incremental leading-break navigation
 

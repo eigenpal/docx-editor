@@ -17,6 +17,7 @@ import {
   wmlChild,
   wmlVal,
 } from './clipboard-html-write-tree.ts';
+import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.ts';
 import { tableSide } from './clipboard-table-direction.ts';
 import { styleChain, toggleOn } from './clipboard-html-write-cascade.ts';
 import {
@@ -96,12 +97,15 @@ function tableRowsOf(table: OoxmlElement): TableRows {
   return { rows, tableItems };
 }
 
+/** Rows (`w:tr`, CT_Row, ECMA-376 Part 1 §17.4.78) that one step lays out before the first
+ *  row renders. */
+const TABLE_LAYOUT_ROWS = 64;
+
 /** Placements (for vMerge lookahead) plus the per-row document-order item list.
- *  SDT- and customXml-wrapped cells unwrap in place. */
-function cellPlacementsOf(rows: readonly OoxmlElement[]): {
-  placements: CellPlacement[][];
-  items: RowItem[][];
-} {
+ *  SDT- and customXml-wrapped cells unwrap in place. Yields between groups of rows. */
+function* cellPlacementsSteps(
+  rows: readonly OoxmlElement[]
+): Generator<void, { placements: CellPlacement[][]; items: RowItem[][] }> {
   const placements: CellPlacement[][] = [];
   const items: RowItem[][] = [];
   // A continuation only continues a cell above it that carries `w:vMerge`. Otherwise it
@@ -149,6 +153,7 @@ function cellPlacementsOf(rows: readonly OoxmlElement[]): {
     mergedAbove = mergedHere;
     placements.push(rowPlacements);
     items.push(rowItems);
+    if (items.length % TABLE_LAYOUT_ROWS === 0) yield;
   }
   return { placements, items };
 }
@@ -163,15 +168,17 @@ function gridColumnCount(placements: readonly (readonly CellPlacement[])[]): num
   return count;
 }
 
-function cellContextsOf(
+/** Yields between groups of rows. */
+function* cellContextsSteps(
   ctx: RenderContext,
   conditionalFormats: ReturnType<typeof tableConditionalFormats>,
   placements: readonly (readonly CellPlacement[])[],
   gridColumns: number
-): ReadonlyMap<OoxmlElement, RenderContext> {
+): Generator<void, ReadonlyMap<OoxmlElement, RenderContext>> {
   const contexts = new Map<OoxmlElement, RenderContext>();
   const wholeTable = conditionalFormats.byType.get('wholeTable') ?? null;
   for (let rowIndex = 0; rowIndex < placements.length; rowIndex += 1) {
+    if (rowIndex > 0 && rowIndex % TABLE_LAYOUT_ROWS === 0) yield;
     for (const placement of placements[rowIndex] ?? []) {
       if (placement.vMerge === 'continue') continue;
       const conditional = conditionalCellFormat(
@@ -217,8 +224,10 @@ export function renderedTableCellContexts(
   const chain = resolvedTableStyleChain(ctx, ownTblPr);
   const conditionalFormats = tableConditionalFormats(chain, wmlChild(ownTblPr, 'tblLook'));
   const { rows } = tableRowsOf(table);
-  const { placements } = cellPlacementsOf(rows);
-  return cellContextsOf(ctx, conditionalFormats, placements, gridColumnCount(placements));
+  const { placements } = completeClipboardSteps(cellPlacementsSteps(rows));
+  return completeClipboardSteps(
+    cellContextsSteps(ctx, conditionalFormats, placements, gridColumnCount(placements))
+  );
 }
 
 export function* renderHtmlTable(
@@ -258,9 +267,9 @@ export function* renderHtmlTable(
   // or `w:customXml` wrapper. The item list keeps DOCUMENT ORDER so skipped
   // children advance the shared field state exactly where the probe saw them.
   const { rows, tableItems } = tableRowsOf(table);
-  const { placements, items: itemsByRow } = cellPlacementsOf(rows);
+  const { placements, items: itemsByRow } = yield* cellPlacementsSteps(rows);
   const gridColumns = gridColumnCount(placements);
-  const cellContexts = cellContextsOf(ctx, conditionalFormats, placements, gridColumns);
+  const cellContexts = yield* cellContextsSteps(ctx, conditionalFormats, placements, gridColumns);
 
   const tableRules = ['border-collapse:collapse'];
   const tableWidth = wmlChild(ownTblPr, 'tblW');

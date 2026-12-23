@@ -13,12 +13,12 @@
 // underlined: `c.a.`. The All Markup walk counts every paragraph it shows, so its own number is in neither
 // view. This module counts the body's lists in both views and gives each All Markup item the
 // `w:lvlText` (CT_LevelText, §17.9.11) text of those numbers. Header, footer, and note stories
-// keep their own walk. The walk reads table cells in their stored form in every view (see
-// `walkStoryParagraphs`), so a change inside a cell, or a tracked row, moves no number yet.
+// keep their own walk. Every view reads a cell's paragraph marks, and tracked rows, as stored
+// (see `walkStoryParagraphs`), so they move no number yet. A cell paragraph's tracked
+// properties do.
 
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
-import { holdsRevisionContainer } from '../store/store/revision-container-presence.ts';
 import { revisionMarkupStyle, type ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 import { carryListMarkerSource, listItemNumberSource } from './cell-list-marker.ts';
 import { framedTokenJoin } from './framed-token.ts';
@@ -29,6 +29,7 @@ import { copyListItemsWithListNum } from './list-resolve-listnum.ts';
 import { viewListItems, type ResolvedListItem } from './list-resolve.ts';
 import {
   markRevisionsOf,
+  ownRevisionsOf,
   rememberViewNumber,
   viewNumberText,
   type ViewNumber,
@@ -41,6 +42,7 @@ import {
 } from './numbering-paragraph-properties.ts';
 import {
   paragraphMarkRevisionsOf,
+  revisionMarkupVisible,
   type RevisionAuthorFilter,
   type RevisionDisplayMode,
 } from './revision-projection.ts';
@@ -84,38 +86,27 @@ function paragraphChangesItsPlace(paragraph: OoxmlElement): boolean {
   );
 }
 
-const movingContainers = new WeakMap<OoxmlElement, boolean>();
+/** Per paragraph and container: whether it holds a change that can move a list number. */
+const movingNodes = new WeakMap<OoxmlElement, boolean>();
 
 /**
  * Whether `node` holds a change that can move a list number. Text changes cannot. A table can:
  * the views read a cell's paragraph marks as stored, but they apply a cell paragraph's tracked
  * properties (`w:pPrChange`), which can number it or take its number away.
+ *
+ * A tracked paragraph mark and a `w:pPrChange` both sit in `w:pPr`, so the check never reads a
+ * paragraph's content. Nodes are immutable, so each is read once: after an edit, the check reads
+ * the nodes the edit replaced and looks up the rest.
  */
 function movesListNumbers(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return false;
-  if (node.kind === 'paragraph') return paragraphChangesItsPlace(node);
-  if (node.kind === 'table') return tableMovesListNumbers(node);
-  if (!holdsRevisionContainer(node)) return false;
-  let known = movingContainers.get(node);
+  let known = movingNodes.get(node);
   if (known === undefined) {
-    known = node.children.some(movesListNumbers);
-    movingContainers.set(node, known);
-  }
-  return known;
-}
-
-/** Whether a paragraph anywhere in `node`, a table or a part of one, changes its place. */
-function tableMovesListNumbers(node: OoxmlElement): boolean {
-  let known = movingContainers.get(node);
-  if (known === undefined) {
-    known = node.children.some((child) =>
-      child.kind === 'textValue'
-        ? false
-        : child.kind === 'paragraph'
-          ? paragraphChangesItsPlace(child)
-          : tableMovesListNumbers(child)
-    );
-    movingContainers.set(node, known);
+    known =
+      node.kind === 'paragraph'
+        ? paragraphChangesItsPlace(node)
+        : node.children.some(movesListNumbers);
+    movingNodes.set(node, known);
   }
   return known;
 }
@@ -146,7 +137,7 @@ interface TrackedListNumbers {
   readonly listItems: ReadonlyMap<string, ResolvedListItem>;
   readonly original: ReadonlyMap<string, ResolvedListItem> | undefined;
   readonly proposed: ReadonlyMap<string, ResolvedListItem> | undefined;
-  readonly markup: ResolvedRevisionMarkup | undefined;
+  readonly filter: RevisionAuthorFilter | undefined;
   readonly result: ReadonlyMap<string, ResolvedListItem>;
 }
 
@@ -182,30 +173,36 @@ export function withTrackedListNumbers<T extends ListWalkInputs>(
     );
   const original = view('original', owners?.original);
   const proposed = view('proposed', owners?.proposed);
-  // Revision markup settings can replace or hide a removed number (`deletions.mark`).
-  const markup = context.authorFilter?.revisionMarkup;
+  const filter = context.authorFilter;
   const last = lastResults.get(listItems);
   const result =
-    last && last.original === original && last.proposed === proposed && last.markup === markup
+    last &&
+    last.original === original &&
+    last.proposed === proposed &&
+    sameFilter(last.filter, filter)
       ? last.result
-      : changedListItems(listItems, original, proposed, markup);
-  lastResults.set(listItems, { listItems, original, proposed, markup, result });
+      : changedListItems(listItems, original, proposed, filter);
+  lastResults.set(listItems, { listItems, original, proposed, filter, result });
   if (result === listItems) return resolved;
   // Only a session keys layout on marker geometry: it relabels the markers it reuses.
   if (context.session) registerListGeometry(result, resolved.measurer);
   return { ...resolved, listItems: result };
 }
 
+/** Whether two filters show the same revisions with the same markup settings. */
+const sameFilter = (a: RevisionAuthorFilter | undefined, b: RevisionAuthorFilter | undefined) =>
+  a === b || (a?.cacheKey === b?.cacheKey && a?.revisionMarkup === b?.revisionMarkup);
+
 /** `listItems` with the items whose shown number moves replaced, or itself when none moves. */
 function changedListItems(
   listItems: ReadonlyMap<string, ResolvedListItem>,
   original: ReadonlyMap<string, ResolvedListItem> | undefined,
   proposed: ReadonlyMap<string, ResolvedListItem> | undefined,
-  markup: ResolvedRevisionMarkup | undefined
+  filter: RevisionAuthorFilter | undefined
 ): ReadonlyMap<string, ResolvedListItem> {
   let result: Map<string, ResolvedListItem> | null = null;
   for (const [id, item] of listItems) {
-    const shown = shownItem(item, original?.get(id), proposed?.get(id), markup);
+    const shown = shownItem(item, original?.get(id), proposed?.get(id), filter);
     if (shown === item) continue;
     // A copy keeps the LISTNUM values the walk recorded for the map.
     result ??= copyListItemsWithListNum(listItems);
@@ -239,18 +236,26 @@ function markedSide(
   return mark === 'bold' || mark === 'italic' ? { ...side, emphasis: mark } : side;
 }
 
+/** Whether the view marks a tracked change to `item`'s own paragraph mark or numbering. */
+function ownChangeShows(item: ResolvedListItem, filter: RevisionAuthorFilter | undefined): boolean {
+  return ownRevisionsOf(item).some((own) => revisionMarkupVisible(own, 'all-markup', filter));
+}
+
 /**
  * The item that shows `item`'s numbers in the two views. When both views give the paragraph
  * the same number, it shows that number without a change. A paragraph neither view numbers,
- * whose mark is both inserted and deleted, keeps the All Markup number.
+ * whose mark is both inserted and deleted, keeps the All Markup number. With
+ * `markRenumberedListItems` off, an item without its own change shows its Proposed number plain.
  */
 function shownItem(
   item: ResolvedListItem,
   original: ResolvedListItem | undefined,
   proposed: ResolvedListItem | undefined,
-  markup: ResolvedRevisionMarkup | undefined
+  filter: RevisionAuthorFilter | undefined
 ): ResolvedListItem {
   if (item.picBullet) return item;
+  // Revision markup settings can replace or hide a removed number (`deletions.mark`).
+  const markup = filter?.revisionMarkup;
   const marks = markRevisionsOf(item);
   const added = viewSide(proposed);
   // A tracked `w:numPr` change on the paragraph itself, not a number that moved. It shows as
@@ -264,6 +269,13 @@ function shownItem(
   if (original?.picBullet || proposed?.picBullet) return item;
   const removed = viewSide(original);
   if (removed?.text === added?.text) return single(item, removed);
+  if (
+    markup?.markRenumberedListItems === false &&
+    removed &&
+    added &&
+    !ownChangeShows(item, filter)
+  )
+    return single(item, added);
   // A number that only moved shows as a deletion and an insertion with no author.
   const shownRemoved = markedSide(removed, marks?.removal ?? 'delete', markup);
   const shownAdded = markedSide(added, marks?.insertion ?? 'insert', markup);

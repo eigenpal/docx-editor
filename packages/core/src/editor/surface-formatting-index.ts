@@ -14,13 +14,14 @@ import type {
 
 // Formatting reads, per paragraph, from the first fragment that draws it.
 //
-// A layout answers a paragraph from the pages before its frontier: the pages some read has
-// loaded so far, in order. Every paragraph sees every loaded page, as if the whole index of
-// those pages were built, so a read of a late paragraph can expose an earlier paragraph's
-// empty style on the pages it loaded. A read builds no entry for any other paragraph: each
-// requested paragraph catches up to the frontier on its own, and a page answers one paragraph
-// by walking only the fragments and tables that can draw it. Past `SPARSE_READS` distinct
-// paragraphs, a layout or a page builds the complete index, keeping every answer it gave.
+// A layout answers a paragraph from the pages before its frontier: the pages that reads so far
+// have loaded, or have skipped because they do not draw the requested paragraph. Every paragraph
+// sees all of them, as if the whole index of those pages were built, so a read of a late
+// paragraph can expose an earlier paragraph's empty style on the pages before the frontier. A
+// read builds no entry for any other paragraph: each requested paragraph catches up to the
+// frontier on its own, and a page answers one paragraph by walking only the fragments and tables
+// that can draw it. Past `SPARSE_READS` distinct paragraphs, a layout or a page builds the
+// complete index, keeping every answer it gave.
 
 interface Entry {
   readonly fragment: ParagraphFragmentRecord;
@@ -43,7 +44,7 @@ interface PageIndex {
 }
 
 interface LayoutIndex {
-  /** Pages `0..frontier - 1` are loaded. */
+  /** Every paragraph's answer comes from pages `0..frontier - 1`. A read can skip some of them. */
   frontier: number;
   readonly entries: Map<string, Entry>;
   /** Per requested paragraph, the first page not yet merged; null once complete. */
@@ -239,11 +240,18 @@ function catchUp(layout: SemanticLayout, state: LayoutIndex, id: string, next: n
   }
 }
 
-/** Share one immutable paragraph index across all formatting reads and editable stories. */
+/**
+ * Share one immutable paragraph index across all formatting reads and editable stories.
+ *
+ * `openingPage` comes from `paragraphOpeningPage`: no page before it draws the paragraph, so the
+ * read starts there. The frontier moves as if the earlier pages were read: they add nothing to
+ * this paragraph, and another paragraph still catches up on them.
+ */
 export function paragraphFormattingEntry(
   layout: SemanticLayout,
   id: string,
-  requireEmptyStyle = false
+  requireEmptyStyle = false,
+  openingPage = 0
 ): Entry | undefined {
   let state = byLayout.get(layout);
   if (!state) {
@@ -258,7 +266,9 @@ export function paragraphFormattingEntry(
   if (progress && !progress.has(id) && progress.size >= SPARSE_READS)
     promote(layout, state, progress);
   if (state.progress) {
-    catchUp(layout, state, id, state.progress.get(id) ?? 0);
+    const next = Math.max(state.progress.get(id) ?? 0, openingPage);
+    state.frontier = Math.max(state.frontier, next);
+    catchUp(layout, state, id, next);
     let entry = ready();
     // Load each page at most once, stopping when this read has its answer. A caret read
     // must not build formatting entries for every later page in a long document.

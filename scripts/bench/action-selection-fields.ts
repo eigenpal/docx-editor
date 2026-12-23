@@ -5,6 +5,7 @@ import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts'
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { indexPositions } from '../../packages/core/src/layout/document-order.ts';
+import { checked, editorFrameLocations } from './action-evidence.ts';
 import { reads as registry } from './read-registry.ts';
 import * as tocs from '../../packages/core/src/store/package/toc-detect.ts';
 
@@ -22,6 +23,7 @@ export function checkSelectionFields(size: number) {
   const originals = [...ids];
   let reads = 0;
   let caller: string | undefined;
+  let reader: string | undefined;
   const guard = spyOn(tocs, 'inBodyToc');
   try {
     expect(ids).toHaveLength(size);
@@ -31,10 +33,11 @@ export function checkSelectionFields(size: number) {
         enumerable: true,
         get() {
           reads++;
-          if (reads === 1 || reads === 2)
-            caller = new Error().stack?.match(
-              /packages\/core\/src\/editor\/surface-field-update\.ts:\d+/
-            )?.[0];
+          if (reads === 1 || reads === 2) {
+            const stack = new Error().stack;
+            caller = stack?.match(/packages\/core\/src\/editor\/surface-field-update\.ts:\d+/)?.[0];
+            reader = editorFrameLocations(stack)[0];
+          }
           return originals[i]!;
         },
       });
@@ -85,6 +88,19 @@ export function checkSelectionFields(size: number) {
     const previous = reads;
     expect(ids[1]).toBe(originals[1]);
     expect(reads).toBe(previous + 1);
+    // The limits above cover only the direct query. A snapshot must give the same
+    // answer, but it also derives other state that can read the whole selection.
+    // Report its reads separately. They have no limit here.
+    reads = 0;
+    reader = undefined;
+    expect(editor.snapshot().fieldUpdate?.atSelection).toBe(true);
+    if (reads > 1 && size === 1024 && process.env.npm_lifecycle_event === 'check:reads')
+      console.warn(
+        `[advisory] first snapshot after selecting ${size} paragraphs · ${reads} story position reads, including ${reader}. The direct field query reads at most 1. This check sets no limit for a snapshot.`
+      );
+    move(0, size - 2);
+    expect(editor.snapshot().fieldUpdate?.atSelection).toBe(false);
+    checked('selection-fields-' + size, ['read:snapshot']);
   } finally {
     guard.mockRestore();
     for (let i = 0; i < originals.length; i++)

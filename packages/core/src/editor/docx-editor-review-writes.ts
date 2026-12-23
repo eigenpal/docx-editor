@@ -17,7 +17,7 @@ import type {
   ReviewItemQuery,
   SemanticPosition,
 } from '../contracts/editor.ts';
-import { firstReviewRange, type ReviewItem } from '../layout/index.ts';
+import { firstReviewRange, reviewItemRanges, type ReviewItem } from '../layout/index.ts';
 import type { StoryScope } from '../store/store/tree-package-store.ts';
 import { parseNoteScopeId } from '../store/package/note-nodes.ts';
 import { commentForKey, setReviewCommentResolved } from './docx-editor-comment-resolution.ts';
@@ -182,7 +182,14 @@ export function createReviewWrites(deps: ReviewWriteDeps) {
     if (!item || !surface) {
       return { ok: false, code: 'notFound', reason: 'no review item with that key' };
     }
-    const range = firstReviewRange(item);
+    // The first range with characters: a decision can start with a paragraph mark, which covers
+    // none, and a reply over no characters links to no revision (`linkRevisionReplies`).
+    const range =
+      reviewItemRanges(item).find(
+        (candidate) =>
+          candidate.start.paragraphId !== candidate.end.paragraphId ||
+          candidate.start.offset !== candidate.end.offset
+      ) ?? firstReviewRange(item);
     if (!range) {
       return { ok: false, code: 'invalidArgs', reason: 'the item has no anchorable range' };
     }

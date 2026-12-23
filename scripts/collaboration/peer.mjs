@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 export class Peer {
   constructor(directory, label, trace = []) {
     directory = resolve(directory);
+    this.directory = directory;
     this.label = label;
     this.trace = trace;
     this.pending = new Map();

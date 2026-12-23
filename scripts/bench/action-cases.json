@@ -1,5 +1,41 @@
 {
   "cases": {
+    "pages": {
+      "runner": "reads",
+      "fixture": "Two and 128 pages with eight paragraphs per page",
+      "expected": "Check the public reads, both selection endpoints, and each listener result on the last page.",
+      "limits": "Check each page and both paragraph orders. Allow one pass for all page boxes and none for the page count.",
+      "routes": [
+        "read:getSelectionRange",
+        "read:getCaretRect",
+        "read:getParagraphText",
+        "read:getTotalPages",
+        "read:getCurrentPage",
+        "read:getPageGeometry",
+        "key:edit:ArrowLeft:navigate[\"left\",false]",
+        "key:edit:Shift+ArrowLeft:navigate[\"left\",true]",
+        "key:edit:ArrowRight:navigate[\"right\",false]",
+        "key:edit:Shift+ArrowRight:navigate[\"right\",true]",
+        "key:edit:ArrowUp:navigate[\"up\",false]",
+        "key:edit:Shift+ArrowUp:navigate[\"up\",true]",
+        "key:edit:ArrowDown:navigate[\"down\",false]",
+        "key:edit:Shift+ArrowDown:navigate[\"down\",true]",
+        "key:edit:Home:navigate[\"lineStart\",false]",
+        "key:edit:Shift+Home:navigate[\"lineStart\",true]",
+        "key:edit:End:navigate[\"lineEnd\",false]",
+        "key:edit:Shift+End:navigate[\"lineEnd\",true]"
+      ],
+      "checks": ["pages-2", "pages-128"]
+    },
+    "highlights": {
+      "runner": "reads",
+      "fixture": "Two and 128 pages with four paragraphs per page and one highlighted paragraph",
+      "expected": "Move the caret before a highlight shows, while it is active, and after it clears. Keep one band on the changed paragraph.",
+      "limits": "Search the pages once per move while a highlight is active and never otherwise. Read only the mounted pages.",
+      "routes": ["command:setSelection"],
+      "checks": ["highlights-2", "highlights-128"],
+      "callers": ["packages/core/src/editor/paragraph-highlights.ts:subscribe:selectionChange"]
+    },
     "bookmarks": {
       "runner": "reads",
       "fixture": "One bookmark in 8 and 1024 paragraphs",
@@ -7,6 +43,55 @@
       "limits": "action-work.test.ts checks list requests, ID copies, story reads, and index visits.",
       "routes": ["query:bookmarks", "command:goToBookmark", "read:snapshot"],
       "checks": ["bookmarks-8", "bookmarks-1024"]
+    },
+    "bookmarkCell": {
+      "runner": "reads",
+      "fixture": "One bookmark in the last paragraph of a table cell, after 8 or 64 tracked fields that each span two paragraphs. The table follows 200 body paragraphs, and the document is still opening.",
+      "expected": "Navigation puts the caret at the start of the bookmark in the cell. In a second copy that is fully open, editor.exec selects the bookmark text.",
+      "limits": "Count only direct navigation while the document is opening. It builds the block list of the cell once on the first jump and never on the next. The command has no limit in this case.",
+      "routes": ["command:goToBookmark"],
+      "checks": ["bookmark-cell-8", "bookmark-cell-64"]
+    },
+    "nativeCaret": {
+      "runner": "reads",
+      "fixture": "Paste 51 or 2,000 words before the text of one paragraph. The larger paste fills more than two pages.",
+      "expected": "The browser caret and the model caret agree after the paste, the next key, two Undo steps, and two Redo steps. A reopened copy has the same text.",
+      "limits": "The paste and the next key each look up every text span on the caret line once and no span on another line.",
+      "routes": ["handler:surface-input.ts:createClipboardHandlers"],
+      "checks": ["caret-51", "caret-2000"]
+    },
+    "typedLines": {
+      "runner": "reads",
+      "fixture": "Type 51 or 2,000 different words as one input before the text of the only body paragraph, then type one key. One local user types in a viewport one page tall. The larger text ends on a later page.",
+      "expected": "The text, the painted caret, and its line and page agree after the input, the next key, Undo, and Redo. A reopened copy has the same lines.",
+      "limits": "Count synchronous reads through paragraphLinesFor. Limit the passes of each source file and reader to the existing work, and allow no reader without an entry. Allow no reads in the next frame, in zero-delay timers, or in a geometry request. Longer timers, idle callbacks, later reads for the public editor state, adapter renders, deferred layout, following paragraphs, remote carets, and direct reads of page fragments have no limit here.",
+      "routes": ["handler:surface-input.ts:createBeforeInputHandler"],
+      "checks": ["line-reads-51", "line-reads-2000"]
+    },
+    "pictureReplacement": {
+      "runner": "reads",
+      "fixture": "40 or 1,024 lines, then a caption with a sequence field and a closing line. Test the lines plain, formatted, bookmarked, and both formatted and bookmarked.",
+      "expected": "Allow a picture to replace each forward and backward selection, except one that ends directly before the caption field.",
+      "limits": "Read no paragraph order entry. Read two body children for each request, plus each newly selected one once. The first request with bookmarks lists them once and reads the body once more. Preview at most three edits. A last selection of five lines has no limit. It takes the full preview to prove that the check counts extra edits.",
+      "routes": ["read:canExecuteImageCommand"],
+      "checks": [
+        "picture-40",
+        "picture-formatted-40",
+        "picture-bookmarked-40",
+        "picture-formatted-bookmarked-40",
+        "picture-1024",
+        "picture-formatted-1024",
+        "picture-bookmarked-1024",
+        "picture-formatted-bookmarked-1024"
+      ]
+    },
+    "selectionFields": {
+      "runner": "reads",
+      "fixture": "A sequence field in the last of 8 or 1,024 paragraphs",
+      "expected": "Report a field only when the selection reaches it. A snapshot gives the same answer.",
+      "limits": "Count only the direct query, surface.fieldUpdateState(). It reads each newly selected paragraph position at most once and none on a repeat. A selection that ends in the last paragraph reads at most one. The snapshot check compares answers and sets no limit for its reads.",
+      "routes": ["read:snapshot"],
+      "checks": ["selection-fields-8", "selection-fields-1024"]
     },
     "dialog": {
       "runner": "reads",
@@ -28,12 +113,218 @@
       "routes": ["read:findMatches"],
       "checks": ["find-8-1", "find-1024-1", "find-8-32"]
     },
+    "find-shapes": {
+      "runner": "reads",
+      "fixture": "One result across 16 paragraphs. Vary pages, rows, nesting, scripts, fields, stories, and revisions separately.",
+      "expected": "Find the last paragraph in the correct story. Check the first result and repeated results.",
+      "limits": "Allow one traversal per story and two visits per paragraph. Allow no warm scans.",
+      "routes": ["read:findMatches"],
+      "checks": [
+        "find-shape-plain",
+        "find-shape-pages",
+        "find-shape-rows",
+        "find-shape-nesting",
+        "find-shape-scripts",
+        "find-shape-fields",
+        "find-shape-stories",
+        "find-shape-revisions",
+        "find-cap"
+      ]
+    },
+    "find-jump": {
+      "runner": "reads",
+      "fixture": "One match in the body and one in a header. Vary header paragraphs and runs per paragraph separately.",
+      "expected": "Select, show, and scroll to the header match. Check the first jump, a repeated jump, and the edit after it.",
+      "limits": "Allow one complete header index on the first jump. Allow no index work for the query, a repeated jump, or the edit.",
+      "routes": ["read:findMatches"],
+      "checks": ["header-jump-8-1", "header-jump-8-8", "header-jump-16-1", "header-jump-lookup"]
+    },
     "format": {
       "runner": "format",
       "fixture": "Six proposal sections with controls",
       "expected": "Select all, apply bold, and undo the change.",
       "limits": "Allow four property reads per control or 16 per paragraph for writes.",
       "routes": ["command:selectAll", "command:toggleMark", "command:undo"]
+    },
+    "formatResults": {
+      "runner": "format",
+      "fixture": "Three paragraphs. The selection is offsets 1 to 5 of the eight characters in the second paragraph.",
+      "expected": "Each command changes only the selected characters or their paragraph in the saved file, a reopened copy, the painted text, and the reported state. Undo restores the original document part. Redo restores the edited file. A second press turns off each mark and list.",
+      "limits": "The test checks selected values for each command. It sets no limit on reads. The toolbar routes call runToolbarCommand and click no control. The painted checks cover text and list markers, not paragraph positions.",
+      "routes": [
+        "command:adjustIndent",
+        "command:clearFormatting",
+        "command:decreaseFontSize",
+        "command:increaseFontSize",
+        "command:setAlignment",
+        "command:setIndent",
+        "command:setLineSpacing",
+        "command:setMarkAttr",
+        "command:setParagraphDirection",
+        "command:setParagraphFormat",
+        "command:setParagraphSpacing",
+        "command:setParagraphStyle",
+        "command:toggleList",
+        "toolbar:alignment.center:setAlignment",
+        "toolbar:alignment.justify:setAlignment",
+        "toolbar:alignment.left:setAlignment",
+        "toolbar:alignment.right:setAlignment",
+        "toolbar:direction.ltr:setParagraphDirection",
+        "toolbar:direction.rtl:setParagraphDirection",
+        "toolbar:format.clear:clearFormatting",
+        "toolbar:history.redo:redo",
+        "toolbar:history.undo:undo",
+        "toolbar:list.bullet:toggleList",
+        "toolbar:list.indent:adjustIndent",
+        "toolbar:list.numbered:toggleList",
+        "toolbar:list.outdent:adjustIndent",
+        "toolbar:script.sub:toggleMark",
+        "toolbar:script.super:toggleMark",
+        "toolbar:text.bold:toggleMark",
+        "toolbar:text.italic:toggleMark",
+        "toolbar:text.strike:toggleMark",
+        "toolbar:text.underline:toggleMark",
+        "read:getSelectionFormatting"
+      ]
+    },
+    "formatRefusals": {
+      "runner": "format",
+      "fixture": "The same paragraphs and selection, in Viewing and then in Editing.",
+      "expected": "Viewing refuses each command and disables each slot. The saved file, selection, revision, and history stay the same. The same action works after a return to Editing.",
+      "limits": "Allow no change event and no new revision during a refusal. Sets no limit for reads.",
+      "routes": [
+        "command:adjustIndent",
+        "command:clearFormatting",
+        "command:decreaseFontSize",
+        "command:increaseFontSize",
+        "command:setAlignment",
+        "command:setIndent",
+        "command:setLineSpacing",
+        "command:setMarkAttr",
+        "command:setParagraphDirection",
+        "command:setParagraphFormat",
+        "command:setParagraphSpacing",
+        "command:setParagraphStyle",
+        "command:toggleList",
+        "toolbar:alignment.center:setAlignment",
+        "toolbar:alignment.justify:setAlignment",
+        "toolbar:alignment.left:setAlignment",
+        "toolbar:alignment.right:setAlignment",
+        "toolbar:direction.ltr:setParagraphDirection",
+        "toolbar:direction.rtl:setParagraphDirection",
+        "toolbar:format.clear:clearFormatting",
+        "toolbar:history.redo:redo",
+        "toolbar:history.undo:undo",
+        "toolbar:list.bullet:toggleList",
+        "toolbar:list.indent:adjustIndent",
+        "toolbar:list.numbered:toggleList",
+        "toolbar:list.outdent:adjustIndent",
+        "toolbar:script.sub:toggleMark",
+        "toolbar:script.super:toggleMark",
+        "toolbar:text.bold:toggleMark",
+        "toolbar:text.italic:toggleMark",
+        "toolbar:text.strike:toggleMark",
+        "toolbar:text.underline:toggleMark"
+      ]
+    },
+    "formatMarkValues": {
+      "runner": "format",
+      "fixture": "The formatResults paragraphs. Each name in checks is one property: text color, highlight, font, or size.",
+      "expected": "Each property has its own result, Viewing refusal, and invalid value. A missing property fails even when the others run.",
+      "limits": "Calls exec with one valid and one invalid value for each property. It runs no toolbar control. It sets no limit for reads.",
+      "routes": ["command:setMarkAttr"],
+      "checks": [
+        "format-color",
+        "format-highlight",
+        "format-fontFamily",
+        "format-fontSize",
+        "viewing-color",
+        "viewing-highlight",
+        "viewing-fontFamily",
+        "viewing-fontSize",
+        "invalid-color",
+        "invalid-highlight",
+        "invalid-fontFamily",
+        "invalid-fontSize"
+      ]
+    },
+    "formatSecondMark": {
+      "runner": "format",
+      "fixture": "The formatResults paragraphs after the first press of bold, italic, underline, strikethrough, superscript, or subscript, and one Undo and Redo",
+      "expected": "A second press turns the mark off in the saved file, a reopened copy, the painted text, and the reported state. Two Undo commands restore the marked text and then the original text.",
+      "limits": "Presses the same slot twice. It checks no switch between superscript and subscript, and it sets no limit for reads.",
+      "routes": ["command:toggleMark"],
+      "checks": [
+        "second-press-text.bold",
+        "second-press-text.italic",
+        "second-press-text.underline",
+        "second-press-text.strike",
+        "second-press-script.super",
+        "second-press-script.sub"
+      ]
+    },
+    "formatSecondList": {
+      "runner": "format",
+      "fixture": "The formatResults paragraphs after the first press of a bulleted or numbered list, and one Undo and Redo",
+      "expected": "A second press removes the list from the paragraph. Two Undo commands restore the list and then the original paragraph.",
+      "limits": "Presses the same slot twice. It checks no switch between list kinds, and it sets no limit for reads.",
+      "routes": ["command:toggleList"],
+      "checks": ["second-press-list.bullet", "second-press-list.numbered"]
+    },
+    "formatIndent": {
+      "runner": "format",
+      "fixture": "A plain paragraph and a numbered paragraph at the first level",
+      "expected": "Indent moves the plain paragraph and lowers the numbered paragraph by one level. Viewing refuses both.",
+      "limits": "Runs one step for each kind of paragraph. It sets no limit for reads.",
+      "routes": ["command:adjustIndent", "toolbar:list.indent:adjustIndent"],
+      "checks": [
+        "format-indent-paragraph",
+        "format-indent-list",
+        "viewing-indent-paragraph",
+        "viewing-indent-list"
+      ]
+    },
+    "formatOutdent": {
+      "runner": "format",
+      "fixture": "An indented paragraph and a numbered paragraph at the second level",
+      "expected": "Outdent moves the indented paragraph and raises the numbered paragraph by one level. Viewing refuses both.",
+      "limits": "Runs one step for each kind of paragraph. It sets no limit for reads.",
+      "routes": ["command:adjustIndent", "toolbar:list.outdent:adjustIndent"],
+      "checks": [
+        "format-outdent-paragraph",
+        "format-outdent-list",
+        "viewing-outdent-paragraph",
+        "viewing-outdent-list"
+      ]
+    },
+    "formatInvalidValues": {
+      "runner": "format",
+      "fixture": "A plain paragraph in Editing and one invalid value for each command, or for each property of setMarkAttr",
+      "expected": "Each command refuses the value with its error code. The document, selection, revision, and history stay the same.",
+      "limits": "Allow no change event and no new revision. It checks one invalid value, not each boundary.",
+      "routes": [
+        "command:adjustIndent",
+        "command:setAlignment",
+        "command:setIndent",
+        "command:setLineSpacing",
+        "command:setMarkAttr",
+        "command:setParagraphDirection",
+        "command:setParagraphFormat",
+        "command:setParagraphSpacing",
+        "command:setParagraphStyle",
+        "command:toggleList"
+      ]
+    },
+    "formatUnavailable": {
+      "runner": "format",
+      "fixture": "A plain paragraph without an indent, in a document without an edit",
+      "expected": "Undo, Redo, and Outdent are disabled. Running them changes nothing.",
+      "limits": "Allow no change event and no new revision. It clicks no control.",
+      "routes": [
+        "toolbar:history.redo:redo",
+        "toolbar:history.undo:undo",
+        "toolbar:list.outdent:adjustIndent"
+      ]
     },
     "drag": {
       "runner": "selection",
@@ -42,14 +333,474 @@
       "limits": "Allow zero further scroll movement after release.",
       "routes": ["handler:surface-pointer.ts:onPointerMove"]
     },
+    "goto": {
+      "runner": "reads",
+      "fixture": "Three visible bookmarks and one hidden bookmark in each adapter",
+      "expected": "Open Go To and show the visible names in natural order.",
+      "limits": "Read once on opening and once on a selection move. Skip reads while closed.",
+      "routes": ["command:openGoTo", "key:edit:Ctrl+g:onRequestGoTo"],
+      "checks": ["goto-react", "goto-vue"],
+      "callers": [
+        "packages/react/src/editor/navigation/useGoToBookmark.ts:query:bookmarks",
+        "packages/vue/src/editor/navigation/useGoToBookmark.ts:query:bookmarks"
+      ]
+    },
     "typing": {
       "runner": "typing",
       "fixture": "Generated editing-ordered-type burst",
       "expected": "Preserve the exact text order.",
       "limits": "Process every event and materialize at most eight pages.",
       "routes": ["handler:surface-input.ts:createBeforeInputHandler"]
+    },
+    "typedKeys": {
+      "runner": "typing",
+      "fixture": "Three generated paragraphs of plain body text with a caret inside a word and no queued formatting",
+      "expected": "Each edit gives the exact text, breaks, and caret. Undo restores the original, and Redo restores the edit. A reopened save keeps the text and breaks. An empty history, a canceled key, and viewing change nothing.",
+      "limits": "Allow one trusted keydown and no beforeinput event per key, and one history entry per edit. The result does not show that the pendingBreak hook ran.",
+      "routes": [
+        "key:edit:Enter:pendingBreak[\"splitParagraph\",true]",
+        "key:edit:Shift+Enter:pendingBreak[\"insertLineBreak\",true]",
+        "key:edit:Ctrl+Enter:pendingBreak[\"insertPageBreak\",true]",
+        "key:edit:Backspace:deleteBackward",
+        "key:edit:Delete:deleteForward",
+        "key:edit:Ctrl+Backspace:deleteWordBackward",
+        "key:edit:Ctrl+Delete:deleteWordForward",
+        "key:edit:Ctrl+z:undo",
+        "key:edit:Ctrl+y:redo"
+      ],
+      "checks": ["typing-keys"]
+    },
+    "toc": {
+      "runner": "reads",
+      "fixture": "An unlinked table of contents row and a heading after 80 body paragraphs",
+      "expected": "Ctrl-click and Command-click reach the heading. The next edit, Undo, and Redo change only the heading.",
+      "limits": "Read no outline on a plain click. Read one outline and jump once on a modified click.",
+      "routes": [
+        "handler:paginated-surface.ts:onTocRowClick",
+        "query:isInsideToc",
+        "command:insertText",
+        "command:undo",
+        "command:redo",
+        "read:getSelectionRange"
+      ],
+      "checks": ["toc-ctrlKey", "toc-metaKey"]
+    },
+    "historyRange": {
+      "runner": "reads",
+      "fixture": "Two and eight pages with a scroller and two without. Two paragraphs on the last page are centered. The caret moves to page one before each step.",
+      "expected": "Two rounds of Undo and Redo change the saved, laid out, and painted alignment and restore the selected range. The first round scrolls to the change. The second round keeps the view.",
+      "limits": "Read the last page at most 31 times on two pages, 48 on eight, and 20 without a scroller. Read one other page at most 29, 35, and 20 times, and all other pages together at most 29, 173, and 20 times. With a scroller, the second round has lower limits. Count reads of pages, not paragraphs or time.",
+      "routes": ["command:undo", "command:redo"],
+      "checks": ["history-range-2", "history-range-8", "history-range-headless"]
+    },
+    "keyboardKeydown": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
+      "expected": "The key listener receives Left and Shift+Right on the last page.",
+      "limits": "Left reads the target at most 19 times. Neither key reads another page.",
+      "routes": ["handler:paginated-surface.ts:onKeyDown"],
+      "checks": ["keyboard-keydown-2", "keyboard-keydown-8", "keyboard-keydown-view"]
+    },
+    "keyboardDispatch": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
+      "expected": "Left moves the caret only in Editing. Shift+Right selects one character in both modes.",
+      "limits": "Skip both paragraph orders. Neither key reads another page.",
+      "routes": ["handler:paginated-surface.ts:dispatchKeyDown"],
+      "checks": ["keyboard-dispatch-2", "keyboard-dispatch-8", "keyboard-dispatch-view"]
+    },
+    "keyboardArrow": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
+      "expected": "The arrow keys preserve the document. Viewing leaves Left to the browser.",
+      "limits": "Read the target at most 19 times per key. Neither key reads another page.",
+      "routes": ["handler:surface-input.ts:createKeyDownHandler"],
+      "checks": ["keyboard-arrow-2", "keyboard-arrow-8", "keyboard-arrow-view"]
+    },
+    "keyboardBeforeinput": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
+      "expected": "Typing replaces the selected character in Editing. Viewing preserves the text and selection.",
+      "limits": "Read at most one displayed paragraph ID. Read the target page at most 24 times and each other page at most 13 times.",
+      "routes": ["handler:paginated-surface.ts:onBeforeInput"],
+      "checks": ["keyboard-beforeinput-2", "keyboard-beforeinput-8", "keyboard-beforeinput-view"]
+    },
+    "textboxOpening": {
+      "runner": "reads",
+      "fixture": "Two text boxes in the first 64 paragraphs, followed by 40 or 160 paragraphs that are not displayed yet. No REF or LISTNUM fields.",
+      "expected": "The first key changes the first text box and moves its caret. The document is still opening. The other text box and every body paragraph stay the same, also after saving and reopening.",
+      "limits": "Read each later paragraph at most 27 times from the body and the block list. The first and last ones have no limit, because fixed lookups can read them.",
+      "routes": ["handler:paginated-surface.ts:onBeforeInput"],
+      "checks": ["textbox-opening-40", "textbox-opening-160"]
+    },
+    "keyboardDirection": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
+      "expected": "Ctrl with right and left Shift changes paragraph direction only in Editing. Undo and Redo restore text and direction.",
+      "limits": "Read the target at most 24 times and each other page at most 14 times. Bound the total page and paragraph reads.",
+      "routes": ["handler:surface-direction-chord.ts:createDirectionChordHandler"],
+      "checks": ["keyboard-direction-2", "keyboard-direction-8", "keyboard-direction-view"]
+    },
+    "keyboardTableTab": {
+      "runner": "reads",
+      "fixture": "Four pages with a table on page two, and 12 pages with a table on page 11. The table has three rows of two cells.",
+      "expected": "Tab and Shift+Tab select the content of the next and previous cell. Right moves the caret to the end of the cell. Text typed after a Tab replaces the content of the cell.",
+      "limits": "Read the table page at most 19 times per key. Search all pages at most four times for the first Tab, three times for another new cell, once for a known cell, and five times for the first Tab after an edit. Right does no full search. Allow one more search that stops at the table. Read the block list of each other page at most four times for the first Tab, once for another new cell, and twice for the first Tab after an edit. Tab to a known cell and Right read none of these lists. Repeated walks of a held list do not count.",
+      "routes": ["handler:surface-input.ts:createKeyDownHandler"],
+      "checks": ["keyboard-table-tab-4", "keyboard-table-tab-12"]
+    },
+    "reviewControlTyping": {
+      "runner": "reads",
+      "fixture": "The review module and one inline content control in the middle of 16 and 128 paragraphs, in one editor and in two connected editors. The review queue is empty, or it has one insertion beside the control and one in another paragraph.",
+      "expected": "Two characters inside the control and two beside it appear in each editor. The review list keeps its length.",
+      "limits": "Build no node index during the edit or its delivery, and leave none on the previous document. Read the complete review list at most once per editor for a key inside the control, and never for a key beside it.",
+      "routes": ["command:insertText", "read:getReviewItems"],
+      "checks": [
+        "review-control-typing-empty-1-16",
+        "review-control-typing-empty-1-128",
+        "review-control-typing-empty-2-16",
+        "review-control-typing-empty-2-128",
+        "review-control-typing-populated-1-128",
+        "review-control-typing-populated-2-16"
+      ]
+    },
+    "reviewControlAfterMerge": {
+      "runner": "reads",
+      "fixture": "The review module, a table with two rows of one cell, and one inline content control in the middle of 16 and 256 paragraphs in one editor.",
+      "expected": "Two characters beside the control appear after a vertical cell merge, after Redo of it, and after Undo of it. The review list stays empty.",
+      "limits": "Build at most one node index per key, and never read the complete review list.",
+      "routes": ["command:insertText", "read:getReviewItems"],
+      "checks": ["review-control-merge-16", "review-control-merge-256"]
+    },
+    "reviewControlAccept": {
+      "runner": "reads",
+      "fixture": "The review module and a tracked insertion after an inline content control, in the middle of 16 and 128 paragraphs in one editor, and of 16 paragraphs in two connected editors.",
+      "expected": "Accept keeps the inserted text and removes its review item in each editor. Undo restores the item, and Redo removes it again.",
+      "limits": "Build no node index to find the earlier controls. In one editor, build none for any reason and never read the complete review list.",
+      "routes": ["command:acceptRevision", "command:undo", "command:redo", "read:getReviewItems"],
+      "checks": [
+        "review-control-acceptRevision-1-16",
+        "review-control-acceptRevision-1-128",
+        "review-control-acceptRevision-2-16"
+      ]
+    },
+    "reviewControlReject": {
+      "runner": "reads",
+      "fixture": "The review module and a tracked insertion after an inline content control, in the middle of 16 and 128 paragraphs in one editor, and of 16 paragraphs in two connected editors.",
+      "expected": "Reject removes the inserted text and its review item in each editor. Undo restores both, and Redo removes them again.",
+      "limits": "Build no node index to find the earlier controls. In one editor, build none for any reason and never read the complete review list.",
+      "routes": ["command:rejectRevision", "command:undo", "command:redo", "read:getReviewItems"],
+      "checks": [
+        "review-control-rejectRevision-1-16",
+        "review-control-rejectRevision-1-128",
+        "review-control-rejectRevision-2-16"
+      ]
+    },
+    "pointerDown": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
+      "expected": "A press, a shift press, and a double press on the last page place the expected caret, range, and word, and capture the pointer. A secondary press keeps the selection and captures nothing. The next edit changes only the pressed paragraph, and Undo restores it. Viewing mode refuses the edit and Undo. Each step checks the handlers that it calls.",
+      "limits": "In editing mode, read the target page at most 19 times and each other page at most 5 times. On eight pages, read the seven other pages at most 19 times in total. In viewing mode, read the target page at most 16 times and the other page at most 3 times. In editing mode, read the paragraph order at most seven times.",
+      "routes": ["handler:surface-pointer.ts:onPointerDown", "command:insertText", "command:undo"],
+      "checks": ["pointer-down-2", "pointer-down-8", "pointer-down-view"]
+    },
+    "pointerMove": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
+      "expected": "A drag selects three whole lines with the expected text. Another pointer and a move after pointercancel change nothing. Each step checks the handlers that it calls.",
+      "limits": "In editing mode, read the target page at most 21 times and each other page at most 5 times. On eight pages, read the seven other pages at most 19 times in total. In viewing mode, read the target page at most 17 times and the other page at most 3 times. The selected text reads the paragraph order at most twice.",
+      "routes": ["handler:surface-pointer.ts:onPointerMove", "query:selectedText"],
+      "checks": ["pointer-move-2", "pointer-move-8", "pointer-move-view"]
+    },
+    "tableHover": {
+      "runner": "reads",
+      "fixture": "Two tables on page eight, plus the two-page, eight-page, and viewing mode text cases.",
+      "expected": "The select handle follows the pointer between tables without moving the caret. Moving back to text hides the handle after 120 ms. Re-entry and disposal cancel the pending timer.",
+      "limits": "Each move must reach the table hover handler. The text cases use the pointer move limits. On entry, read other pages at most 16 times in total. On each later move, read them at most 9 times. Hiding the handle reads no other page.",
+      "routes": ["handler:surface-table-select-handle.ts:onPointerMove"],
+      "checks": [
+        "table-hover-cells",
+        "table-hover-text-2",
+        "table-hover-text-8",
+        "table-hover-text-view"
+      ]
+    },
+    "pointerUp": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
+      "expected": "A release and pointercancel end the gesture, release the pointer capture, and keep the selection. The browser selection matches the model. Each step checks the handlers that it calls.",
+      "limits": "Read the target page at most 5 times and no other page.",
+      "routes": ["handler:surface-pointer.ts:onPointerUp"],
+      "checks": ["pointer-up-2", "pointer-up-8", "pointer-up-view"]
+    },
+    "tableDivider": {
+      "runner": "reads",
+      "fixture": "Two lines of text and a two-column table with 3 rows, then with 60 rows, in editing mode.",
+      "expected": "A move from text to the column divider shows the resize handle, and a move back to text removes it. The handle also shows when the host stops the move above the pages. The selection and the document do not change.",
+      "limits": "Each move over the pages searches for a divider exactly once, from the listener on the pages. A move sent to the document does not search.",
+      "routes": ["handler:surface-table-interaction.ts:onPointerMove"],
+      "checks": ["table-divider-3", "table-divider-60"]
+    },
+    "tableDividerDocument": {
+      "runner": "reads",
+      "fixture": "Two lines of text and a two-column table with 3 rows, then with 60 rows, in editing mode.",
+      "expected": "The resize handle is beside the pages, so only the document hears a move over it. That move keeps the handle.",
+      "limits": "The document listener searches for a divider exactly once for a move over the handle. It does not search for a move that the pages already handled.",
+      "routes": ["handler:surface-table-interaction.ts:onDocumentPointerMove"],
+      "checks": ["table-divider-document-3", "table-divider-document-60"]
+    },
+    "contextMenu": {
+      "runner": "reads",
+      "fixture": "Eight pages in editing mode. The last page has an inline text box with a field in its text.",
+      "expected": "A right-click on the field opens the text box and puts the caret in the field, so the field can update. When another listener prevents the event first, the selection stays in the body and the handler gets no credit.",
+      "limits": "Read the target page at most 21 times, each other page at most 10 times, and the seven other pages at most 63 times in total. Read no paragraph order. Count the layout from before the right-click and the layout of the open text box from its creation. The limits include four searches of every page for the text box. A prevented event reads no page.",
+      "routes": ["handler:surface-pointer.ts:onContextMenu"],
+      "checks": ["context-menu-field"]
+    },
+    "selectionChange": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
+      "expected": "The model adopts a browser selection in painted text. A selection outside the pages keeps the model selection. Each step checks the handlers that it calls.",
+      "limits": "Read the target page at most 8 times and each other page at most once.",
+      "routes": ["handler:surface-selection-sync.ts:onSelectionChange"],
+      "checks": ["selection-change-2", "selection-change-8", "selection-change-view"]
+    },
+    "compositionSurfaceStart": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing mode.",
+      "expected": "The start lands queued typing before the input method takes the page. A Ctrl+Enter during the composition waits for the commit. The typing, the composition, and the page break are three history steps for Undo and Redo. A capture witnesses only its innermost handler. Viewing mode refuses typing, so its captures prove only the selection handler.",
+      "limits": "A start that lands queued typing reads the target page at most 22 times and each other page at most 13 times. `passes` in action-composition.test.ts sets the exact net total for the other page. Each page limit leaves room above the reads. Ctrl+Enter reads no page or order. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
+      "routes": ["handler:paginated-surface.ts:onCompositionStart", "command:undo", "command:redo"],
+      "checks": ["composition-surface-start-2"]
+    },
+    "compositionSyncStart": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing and viewing modes.",
+      "expected": "The selection handler keeps the model selection during a composition, in editing and viewing modes.",
+      "limits": "A start with no queued typing reads no page and no paragraph order.",
+      "routes": ["handler:surface-selection-sync.ts:onCompositionStart"],
+      "checks": ["composition-sync-start-2", "composition-sync-start-view"]
+    },
+    "compositionSyncEnd": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing and viewing modes.",
+      "expected": "The end commits, cancels, or joins the composed text with the expected caret, painted text, and one history step. Viewing mode refuses the text, Undo, and Redo, repaints the original text, and records the refusal.",
+      "limits": "Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout. A commit reads the target page at most 25 times and each other page at most 14 times. A cancel reads them at most 10 and 3 times. A join reads them at most 34 and 16 times, and at most 8 entries of the layout paragraph order. A refusal reads them at most 15 and 7 times. `passes` in action-composition.test.ts sets the exact net total for the other page. Each page limit leaves room above the reads. Reads in a later task don't count.",
+      "routes": ["handler:surface-selection-sync.ts:onCompositionEnd"],
+      "checks": ["composition-sync-end-2", "composition-sync-end-view"]
+    },
+    "compositionSurfaceEnd": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in editing mode.",
+      "expected": "After the commit, the registered end callback inserts the page break that Ctrl+Enter queued. The break takes a paragraph of its own between the text and the tail, and the caret starts the tail. Without a queued break, the callback only calls the selection handler, so those captures prove only that handler.",
+      "limits": "A commit with a break reads the target page at most 39 times and each other page at most 28 times. `passes` and `addedPageReads` in action-composition.test.ts set the exact net total for the other pages. `addedPageReads` covers the page that the break adds. Each page limit leaves room above the reads. A commit with a break reads the model paragraph order once. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
+      "routes": ["handler:paginated-surface.ts:onCompositionEndThenBreak"],
+      "checks": ["composition-surface-end-2"]
+    },
+    "load": {
+      "runner": "reads",
+      "fixture": "An edited two-paragraph document replaced by documents of 8 and 256 single-run paragraphs, a string source, and a zero-byte source. A separate check replaces it with a 16-paragraph document whose main part is larger than 256 KiB.",
+      "expected": "The new document replaces the old one in the model and on the painted pages, with an empty history and one load change event. The large document opens after a painted frame. A string source is refused with an unsupported error and keeps the document. A zero-byte source opens a blank document.",
+      "limits": "Read the package exactly once and walk no XML for output. The large document reads nothing before its frame and once in total. A refused source reads nothing. A blank load reads once and walks at most 64 nodes for fingerprints.",
+      "routes": ["handler:docx-editor.ts:load"],
+      "checks": ["lifecycle-load-8", "lifecycle-load-256", "lifecycle-load-deferred"]
+    },
+    "loadBytes": {
+      "runner": "reads",
+      "fixture": "A two-paragraph document replaced by documents of 8 and 256 single-run paragraphs, and a zero-byte source.",
+      "expected": "The surface mounts the replacement text in order, the painted pages show it, and loadBytes emits one load change event. A fresh editor opens the saved bytes with the edited text and an empty history.",
+      "limits": "Each load and each reopen reads the package exactly once and walks no XML for output.",
+      "routes": ["handler:docx-editor.ts:loadBytes"],
+      "checks": ["lifecycle-load-bytes-8", "lifecycle-load-bytes-256"]
+    },
+    "save": {
+      "runner": "reads",
+      "fixture": "Documents of 8 and 256 single-run paragraphs after one insertion, Undo, and Redo, then after a second insertion and its Undo, and a blank document. A separate check saves a document whose main part is larger than 256 KiB during its deferred open.",
+      "expected": "The returned package has one main document part related from the package root. Its body has every paragraph and the edited text in order. A repeated save returns identical bytes. A save after the second insertion has both insertions, and a save after its Undo returns the first saved bytes. A save during a deferred open mounts and saves the new document. A save without a document is refused with notFound.",
+      "limits": "A save reads no package. It visits at most one serializer node per element and text node in the saved XML parts, plus one per paragraph. A save after one edit or its Undo visits at most two nodes per paragraph, plus eight. A repeated save without an edit visits no nodes. A save during a deferred open reads the package once in total.",
+      "routes": ["handler:docx-editor.ts:save"],
+      "checks": [
+        "lifecycle-save-8",
+        "lifecycle-save-256",
+        "lifecycle-save-deferred",
+        "lifecycle-save-empty"
+      ]
+    },
+    "clipboard": {
+      "runner": "reads",
+      "fixture": "Two and eight pages in editing mode. Each page has eight single-line paragraphs.",
+      "expected": "Copy, cut, and paste events on the last page write the selected text as plain text and HTML, delete the cut text, and insert the pasted text at the caret. A collapsed copy and an empty paste change nothing. Undo, Redo, and the next edit act on the result. The commands copy and cut both formats through ClipboardItem. Both paste routes prefer the cut HTML to different plain text. A command paste at the cut mark adds a paragraph. Each step checks the handlers that it calls.",
+      "limits": "A copy reads each page once. A collapsed copy reads each page at most three times. A cut reads the target page at most 16 times and each other page at most 6 times. A paste at a placed caret reads them at most 17 and 7 times. A paste at the caret of the previous edit reads them at most 15 and 5 times. A short copy or cut reads at most four paragraph IDs. A paste with a fragment can scan the w14:paraId list once. An empty paste reads nothing.",
+      "routes": [
+        "handler:surface-input.ts:createClipboardHandlers",
+        "command:copy",
+        "command:cut",
+        "command:paste"
+      ],
+      "checks": ["clipboard-2", "clipboard-8"]
+    },
+    "clipboardPasteCommand": {
+      "runner": "reads",
+      "fixture": "The clipboard documents after the cut command. Each name in checks is one paste step, on two or eight pages.",
+      "expected": "The first step inserts plain text at the cut. The second step uses the HTML from the cut and restores the text with its paragraph mark. A missing step fails even when the other step runs.",
+      "limits": "Each step has the page limits of a paste after an edit. The HTML step can scan the w14:paraId list once.",
+      "routes": ["command:paste"],
+      "checks": [
+        "edit-clipboard-paste-command-2",
+        "edit-clipboard-paste-cut-HTML-command-2",
+        "edit-clipboard-paste-command-8",
+        "edit-clipboard-paste-cut-HTML-command-8"
+      ]
+    },
+    "clipboardLarge": {
+      "runner": "reads",
+      "fixture": "Select 400 paragraphs on 50 pages. The browser accepts the deferred HTML write.",
+      "expected": "The event writes plain text. A later write supplies both formats and the editor fragment. The model and selection stay unchanged.",
+      "limits": "During the event, read each page at most twice and at most 1,602 paragraph IDs. The check awaits the deferred formats without counting their page reads.",
+      "routes": ["handler:surface-input.ts:createClipboardHandlers"],
+      "checks": ["clipboard-large"]
+    },
+    "clipboardView": {
+      "runner": "reads",
+      "fixture": "Two pages of eight single-line paragraphs, in viewing mode.",
+      "expected": "A copy event and the copy command write the selected text. Viewing mode refuses cut and paste events and commands, Undo, and the next edit. A refused paste and the refused commands publish the viewing reason. The model text does not change.",
+      "limits": "A copy reads each page once. A refused cut reads nothing. A refused paste reads the target page at most five times and the other page at most three times. It reads at most one paragraph ID.",
+      "routes": ["handler:surface-input.ts:createClipboardHandlers", "command:copy"],
+      "checks": ["clipboard-view"]
+    },
+    "selectors": {
+      "runner": "reads",
+      "fixture": "Each adapter mounts two controls for a document with two differently formatted paragraphs and one bookmark.",
+      "expected": "Move the caret into and out of the bookmark, switch to viewing mode and back, remove the controls, and mount them again. Check formatting, commands, bookmark membership, and editing mode in both adapters.",
+      "limits": "Each action runs each mounted hook instance once, at exactly the listed sites. In the hook adapter, the image insert selector runs twice when the editing mode changes. Removed controls run nothing.",
+      "routes": ["command:setSelection", "command:setEditingMode", "read:getSelectionRange"],
+      "checks": ["selectors-react", "selectors-vue"],
+      "callers": [
+        "packages/react/src/editor/DocxEditorViewport.tsx:selector:useEditorState",
+        "packages/react/src/editor/images/ImageInsert.tsx:selector:useEditorState",
+        "packages/react/src/editor/review-gutter.ts:selector:useEditorState",
+        "packages/react/src/editor/useBookmarks.ts:selector:useEditorState",
+        "packages/react/src/editor/useContentControl.ts:selector:useEditorState",
+        "packages/react/src/editor/useEditorCommand.ts:selector:useEditorState",
+        "packages/react/src/editor/useHyperlinkPopup.ts:selector:useEditorState",
+        "packages/react/src/editor/useNoteScopeState.ts:selector:useEditorState",
+        "packages/react/src/editor/usePageSetup.ts:selector:useEditorState",
+        "packages/react/src/editor/useParagraphFormat.ts:selector:useEditorState",
+        "packages/react/src/editor/useParagraphIndent.ts:selector:useEditorState",
+        "packages/react/src/editor/useWatermark.ts:selector:useEditorState",
+        "packages/react/src/editor/useZoom.ts:selector:useEditorState",
+        "packages/vue/src/editor/DocxEditorViewport.ts:selector:useEditorState",
+        "packages/vue/src/editor/dialog-host.ts:selector:useEditorState",
+        "packages/vue/src/editor/images/ImageInsert.tsx:selector:useEditorState",
+        "packages/vue/src/editor/review-gutter.ts:selector:useEditorState",
+        "packages/vue/src/editor/useBookmarks.ts:selector:useEditorState",
+        "packages/vue/src/editor/useContentControl.ts:selector:useEditorState",
+        "packages/vue/src/editor/useEditorCommand.ts:selector:useEditorState",
+        "packages/vue/src/editor/useHyperlinkPopup.ts:selector:useEditorState",
+        "packages/vue/src/editor/useNoteScopeState.ts:selector:useEditorState",
+        "packages/vue/src/editor/usePageSetup.ts:selector:useEditorState",
+        "packages/vue/src/editor/useParagraphFormat.ts:selector:useEditorState",
+        "packages/vue/src/editor/useParagraphIndent.ts:selector:useEditorState",
+        "packages/vue/src/editor/useWatermark.ts:selector:useEditorState",
+        "packages/vue/src/editor/useZoom.ts:selector:useEditorState"
+      ]
+    },
+    "list-table": {
+      "runner": "reads",
+      "fixture": "Both adapters show context menus for three numbered paragraphs, one plain paragraph, and a table with two cells.",
+      "expected": "Move the caret with the menu closed and open. Set a list item to 5 and split a cell into three columns through the dialogs. Check the markers, the cells, and the next move after each dialog closes.",
+      "limits": "Count each list and split query and each selector by source line. Only visibility selectors run while the menu and dialogs are closed. Check the number of calls and mounted instances for each adapter. Read the list once when the menu opens and once when the dialog opens.",
+      "routes": [
+        "command:setSelection",
+        "read:getSelectionRange",
+        "query:listNumberingValue",
+        "query:splitCellConfig"
+      ],
+      "checks": ["list-table-react", "list-table-vue"],
+      "callers": [
+        "packages/react/src/editor/DocxEditorNumberingValue.tsx:query:listNumberingValue",
+        "packages/react/src/editor/DocxEditorNumberingValue.tsx:selector:useEditorState",
+        "packages/react/src/editor/DocxEditorSplitCell.tsx:query:splitCellConfig",
+        "packages/react/src/editor/DocxEditorSplitCell.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/DocxEditorContextMenu.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/field-update-rows.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/parts.tsx:query:listNumberingValue",
+        "packages/react/src/editor/contextmenu/parts.tsx:selector:useEditorState",
+        "packages/react/src/editor/contextmenu/section-break-rows.tsx:selector:useEditorState",
+        "packages/vue/src/editor/DocxEditorNumberingValue.tsx:query:listNumberingValue",
+        "packages/vue/src/editor/DocxEditorNumberingValue.tsx:selector:useEditorState",
+        "packages/vue/src/editor/DocxEditorSplitCell.tsx:query:splitCellConfig",
+        "packages/vue/src/editor/DocxEditorSplitCell.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/DocxEditorContextMenu.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/field-update-rows.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/parts.tsx:query:listNumberingValue",
+        "packages/vue/src/editor/contextmenu/parts.tsx:selector:useEditorState",
+        "packages/vue/src/editor/contextmenu/section-break-rows.tsx:selector:useEditorState"
+      ]
+    },
+    "chartControls": {
+      "runner": "reads",
+      "fixture": "An inserted column chart with sample values and two more categories",
+      "expected": "Check each control against fresh queries after editing, Undo, and Redo. Disable axis controls on a pie chart.",
+      "limits": "The toolbar uses the selected snapshot. Each edit reads only its data or its format.",
+      "routes": [
+        "command:insertChart",
+        "command:setChartFormat",
+        "command:setChartData",
+        "command:setChartType",
+        "command:setChartColor",
+        "toolbar:insert.chart:control",
+        "toolbar:chart.title:control",
+        "toolbar:chart.type:control",
+        "toolbar:chart.categoryAxisTitle:control",
+        "toolbar:chart.valueAxisTitle:control",
+        "toolbar:chart.dataLabels:control",
+        "toolbar:chart.legend:control",
+        "toolbar:chart.gridlines:control",
+        "toolbar:chart.axes:control",
+        "toolbar:chart.seriesColor:control",
+        "toolbar:chart.data:control",
+        "query:chartData",
+        "query:chartFormat"
+      ],
+      "callers": [
+        "packages/core/src/editor/selected-chart.ts:query:chartData",
+        "packages/core/src/editor/selected-chart.ts:query:chartFormat",
+        "packages/core/src/editor/object-chrome-slots.ts:query:chartData",
+        "packages/core/src/editor/object-chrome-slots.ts:query:chartFormat"
+      ]
+    },
+    "chartHosts": {
+      "runner": "reads",
+      "fixture": "An inserted column chart, and a host object that forwards the snapshot but answers its own chart queries",
+      "expected": "The host has no chart, so its data and title controls are disabled. The title control of the original editor stays enabled.",
+      "limits": "Each control and each appearance read asks the host once for the data and once for the format.",
+      "routes": ["command:insertChart", "toolbar:chart.data:control", "toolbar:chart.title:control"]
+    },
+    "drawingSelectors": {
+      "runner": "reads",
+      "fixture": "Both adapters use one plain paragraph followed by an inline chart, picture, and shape in separate paragraphs.",
+      "expected": "Move the caret to each drawing. Check chart controls, shape fill, picture properties, and a moving dialog. Remove the controls. Open the chart pane and a host pane.",
+      "limits": "Check each hook and its reads on each move. Record coverage only for hooks that run once. Require zero chart queries for formatting controls and one data query for the complete pane.",
+      "routes": ["command:setSelection", "read:getSelectionRange", "query:chartData"],
+      "checks": ["drawing-selectors-react", "drawing-selectors-vue"],
+      "callers": [
+        "packages/react/src/editor/charts/useSelectedChart.ts:query:chartData",
+        "packages/react/src/editor/charts/useSelectedChart.ts:selector:useEditorState",
+        "packages/react/src/editor/images/ImageProperties.tsx:selector:useEditorState",
+        "packages/react/src/editor/objects/object-controls.tsx:selector:useEditorState",
+        "packages/react/src/editor/shapes/useSelectedShape.ts:selector:useEditorState",
+        "packages/vue/src/editor/charts/useSelectedChart.ts:query:chartData",
+        "packages/vue/src/editor/charts/useSelectedChart.ts:selector:useEditorState",
+        "packages/vue/src/editor/images/ImageProperties.tsx:selector:useEditorState",
+        "packages/vue/src/editor/objects/object-controls.tsx:selector:useEditorState",
+        "packages/vue/src/editor/shapes/useSelectedShape.ts:selector:useEditorState"
+      ]
     }
   },
   "exclusions": {},
-  "reviews": {}
+  "reviews": {
+    "packages/core/src/editor/paginated-surface.ts@0f4d4cb1b79e305f254a1c4cdc150def0bfa772b": "onTocRowClick still handles Ctrl-click and Meta-click on unlinked rows. The editor now rejects targets in hidden field instructions.",
+    "packages/core/src/editor/surface-table-interaction.ts@86b107fffc9bca3239868dd795f0fed674e08740": "The document pointermove listener is now onDocumentPointerMove. It skips a move that the pages already handled. tableDivider checks the pages listener and a move that the host stops. tableDividerDocument checks a move over the resize handle."
+  }
 }

@@ -129,9 +129,70 @@ A change from outside the editor, such as a refresh update, an undo on a shared 
 | `revisionMarkupChange` | Local revision markup preferences change. |
 | `hostChange` | The pages move to another document, or detach (`document` is `null`). |
 
+### Find a table cell's grid column
+
+`getSelectedTable()` and `getTableCellSelection()` describe the selected cell. To place a cell without a selection, create an automation host with `createBrowserAutomationHost(editor)` from `./editor` and run `getTableCellProperties` on the cell's handle. The answer includes two grid values:
+
+| Field | Value |
+| --- | --- |
+| `gridColumn` | First grid column of the cell, from 0. Counts columns the row skips and columns that earlier cells span. |
+| `gridSpan` | Number of grid columns the cell covers. |
+
+```ts
+import type { AutomationHandle } from '@docx-editor.dev/core/automation';
+import type { BrowserAutomationHost } from '@docx-editor.dev/core/editor';
+
+function gridColumns(host: BrowserAutomationHost, cells: readonly AutomationHandle[]): number[] {
+  const { results } = host.execute({
+    operations: cells.map((cell) => ({ op: 'getTableCellProperties', cell })),
+  });
+  return results.flatMap((result) =>
+    result.status === 'ok' && result.value.kind === 'tableCell'
+      ? [result.value.cell.gridColumn]
+      : []
+  );
+}
+```
+
+Leading columns that no row reaches take no space and don't count. In a right-to-left table, column 0 is the rightmost, while `getTableCellSelection()` counts from the left.
+
 For page and heading navigation, see [Navigate a document](/docs/2.x/guides/navigation).
 
 For a custom surface, pass the `lineId` from `moveCaret` (in `./layout`) to the next `MoveCaretOptions.lineId` and to `caretAt` as `preferredLineId`.
+
+## Choose an automation text projection
+
+`@docx-editor.dev/core/automation` is the low-level operation protocol. Its text reads and `search` take a `projection`, which sets the pending changes that the text includes:
+
+| `projection`          | Pending insertions | Pending deletions | Fields                 |
+| --------------------- | ------------------ | ----------------- | ---------------------- |
+| `allMarkup` (default) | Shown              | Shown             | Saved result           |
+| `original`            | Hidden             | Shown             | Saved result           |
+| `noMarkup`            | Shown              | Hidden            | Saved result           |
+| `model`               | Shown              | Shown             | One `U+FFFC` character |
+
+A move source counts as a deletion, and a move destination counts as an insertion. By default, `getContentControlText` already omits deleted text.
+
+The following function finds text as it reads with every change accepted:
+
+```ts
+import type { AutomationHandle, AutomationHost } from '@docx-editor.dev/core/automation';
+
+function findAccepted(host: AutomationHost, body: AutomationHandle, text: string) {
+  const { results } = host.execute({
+    operations: [{ op: 'search', scope: { body }, text, options: { projection: 'noMarkup' } }],
+  });
+  const result = results[0];
+  return result?.status === 'ok' && result.value.kind === 'spans' ? result.value.spans : [];
+}
+```
+
+- **Offsets:** A match returns a span in `model` offsets, from its first to its last shown character. The span can cover a hidden deletion.
+- **Edits:** An untracked replacement of that span also removes the hidden deletion from the document. A tracked replacement keeps it as a separate pending change, or refuses if the runtime author made it.
+- **Paragraphs:** A read across paragraphs keeps every paragraph boundary, including one with a deleted paragraph mark. To join those paragraphs, use `getReviewedText` with `version: 'current'`.
+- **Unknown values:** An operation refuses an unknown projection with `unsupported-content`.
+
+In the Editing API, use [`revisionTextView` and `getReviewedText()`](/docs/2.x/editor-api/revisions#choose-a-text-view) instead. `revisionTextView` does not accept `noMarkup`.
 
 ## Edit the selection
 

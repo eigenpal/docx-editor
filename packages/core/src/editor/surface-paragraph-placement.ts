@@ -13,6 +13,7 @@ import {
   bodyParagraphPlacement,
   type ParagraphPlacementView,
 } from '../layout/paragraph-placement.ts';
+import type { FieldCodeView } from '../layout/field-code-reach.ts';
 import { paragraphFragmentsOf } from '../layout/semantic-record-queries.ts';
 
 export interface ParagraphPlacementHost {
@@ -42,11 +43,26 @@ function laidOut(layout: SemanticLayout, paragraphId: string): boolean {
   return ids.has(paragraphId);
 }
 
+type Placement = (paragraphId: string) => boolean;
+// Reuse the placement reader's live host. The public surface does not expose
+// the projected part, the revision filter or the field-result mode.
+const hosts = new WeakMap<Placement, ParagraphPlacementHost>();
+
+export function fieldCodeViewOf(placed: Placement): FieldCodeView | undefined {
+  const host = hosts.get(placed);
+  if (!host) return undefined;
+  return {
+    part: host.layoutPart(),
+    view: host.view(),
+    inLayoutScope: (read) => host.inLayoutScope(read),
+  };
+}
+
 /** Answers whether a body paragraph has a fragment on a laid-out page. */
 export function createParagraphPlacement(
   host: ParagraphPlacementHost
 ): (paragraphId: string) => boolean {
-  return (paragraphId) => {
+  const placed: Placement = (paragraphId) => {
     if (
       host.layoutPending() &&
       host.inLayoutScope(() =>
@@ -56,4 +72,6 @@ export function createParagraphPlacement(
       return true;
     return laidOut(host.layout(), paragraphId);
   };
+  hosts.set(placed, host);
+  return placed;
 }

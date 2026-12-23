@@ -10,8 +10,6 @@ import {
   CJK_NO_BREAK_BEFORE,
   isIdeographicForLineBreak,
   lastCodePointOf,
-  NO_BREAK_CHARACTER,
-  isCombiningMark,
   marksContinue,
   stacksNext,
   wordBoundaries,
@@ -21,19 +19,27 @@ import {
 import {
   eastAsianLanguage,
   eastAsiaIsKorean,
+  isKorean,
   kinsokuCharacters,
   koreanFinalMarkHangs,
   type CjkParagraphTypography,
 } from './cjk-typography.ts';
+import {
+  BARRIER,
+  COMBINING,
+  EAST_ASIAN,
+  GLUE,
+  HANGUL,
+  INLINE_SPACE,
+  isHangul,
+  lineBreakClass,
+  MARKED_PUNCTUATION,
+  PUNCTUATION,
+  SPACE_END,
+  SPACE_START,
+} from './line-break-class.ts';
 
-export function isHangul(cp: number): boolean {
-  return (
-    (cp >= 0x1100 && cp <= 0x11ff) ||
-    (cp >= 0x3130 && cp <= 0x318f) ||
-    (cp >= 0xa960 && cp <= 0xa97f) ||
-    (cp >= 0xac00 && cp <= 0xd7ff)
-  );
-}
+export { isHangul };
 export const isCjk = (cp: number): boolean => isIdeographicForLineBreak(cp) || isHangul(cp);
 /**
  * Text in a Korean language (`w:lang` `w:eastAsia`), or with Hangul (`isHangul`) whatever its
@@ -52,7 +58,10 @@ const isFullwidthAlphanumeric = (cp: number): boolean =>
   (cp >= 0xff10 && cp <= 0xff19) ||
   (cp >= 0xff21 && cp <= 0xff3a) ||
   (cp >= 0xff41 && cp <= 0xff5a);
+const FULLWIDTH_ALPHANUMERIC = /[０-９Ａ-Ｚａ-ｚ]/u;
 const isText = isParagraphText;
+/** Decisions by UTF-16 offset in the paragraph text. */
+type SeamDecisions = (LineOpenDecision | undefined)[];
 
 /**
  * Paragraph-wide break analysis, shared by line placement and the anchor-line probe.
@@ -184,10 +193,10 @@ export function cjkParagraphBreaks(
   // model mapping and must not become inter-character placement candidates.
   const { text, starts } = paragraphBreakText(pieces);
   const clusters = segmentGraphemes(text);
-  const decisions = new Map<number, LineOpenDecision>([
-    [0, 'opens'],
-    [text.length, 'opens'],
-  ]);
+  const classes = clusters.map((cluster) => lineBreakClass(cluster.text));
+  // The decision at each UTF-16 offset. An offset inside a cluster has none.
+  const decisions: SeamDecisions = new Array(text.length + 1);
+  decisions[0] = decisions[text.length] = 'opens';
   const latinCuts = new Set(wordBoundaries(text, false, policy.settings?.breakAfterInitialHyphen));
   // A space beside a no-break space is no opportunity (`no-break-space-joins.ts`).
   const joins = joinsNoBreakSpaces ? pieceJoins(pieces) : null;
@@ -196,43 +205,41 @@ export function cjkParagraphBreaks(
   const numeric = new Set<number>();
   const figures =
     /[＄￥￡￦＋－$£¥+\-]?[0-9０-９]+(?:[．，：／.,:/][0-9０-９]+)*(?:[％%‰])?|[Ａ-Ｚａ-ｚ]+/gu;
-  for (const match of text.matchAll(figures)) {
-    if (!/[０-９Ａ-Ｚａ-ｚ]/u.test(match[0])) continue;
-    for (let index = match.index + 1; index < match.index + match[0].length; index++)
-      numeric.add(index);
-  }
+  if (FULLWIDTH_ALPHANUMERIC.test(text))
+    for (const match of text.matchAll(figures)) {
+      if (!FULLWIDTH_ALPHANUMERIC.test(match[0])) continue;
+      for (let index = match.index + 1; index < match.index + match[0].length; index++)
+        numeric.add(index);
+    }
+  // Infinity ends the walk over the piece starts at the last piece.
+  const pieceStarts = pieces.map((piece) => starts.get(piece)!);
+  pieceStarts.push(Infinity);
   let pieceIndex = 0;
   let leftPieceIndex = 0;
-  const hasKorean = clusters.some((cluster) => isHangul(cluster.text.codePointAt(0)!));
+  // Every flag that some cluster of the paragraph has.
+  let present = 0;
+  for (const flags of classes) present |= flags;
   // Hyphen glue (`gluesLegacyHyphen`) skips a Korean run (`w:lang` `w:eastAsia` Korean) in a
   // paragraph with East Asian text: such runs wrap Latin words by character in these modes,
   // which this analysis does not model, so their ordinary hyphen breaks stay closer to that
   // layout.
   const glueHyphens = gluesLegacyHyphen(policy);
-  const eastAsianText = clusters.some((cluster) => isCjk(cluster.text.codePointAt(0)!));
-  const detectedLanguage = hasKorean
-    ? 'ko-kr'
-    : /[\u3040-\u30ff\uff66-\uff9f]/u.test(text)
-      ? 'ja-jp'
-      : 'zh-cn';
+  const eastAsianText = (present & EAST_ASIAN) !== 0;
+  const detectedLanguage =
+    (present & HANGUL) !== 0
+      ? 'ko-kr'
+      : /[\u3040-\u30ff\uff66-\uff9f]/u.test(text)
+        ? 'ja-jp'
+        : 'zh-cn';
   // Under word wrapping (`w:wordWrap`, ECMA-376 §17.3.1.45), Hangul breaks like a Latin letter,
   // so a Korean word keeps its punctuation, digits, and Latin letters. Ideographs and full-width forms still open East Asian boundaries.
-  const opensEastAsian = (cp: number) => isCjk(cp) && (policy.characterWrap || !isHangul(cp));
+  const opensEastAsian = (flags: number) =>
+    (flags & EAST_ASIAN) !== 0 && (policy.characterWrap || (flags & HANGUL) === 0);
   // Carry script context through punctuation, but never across a Latin word or space. Kinsoku
   // reads the script (`eastAsianContext`); a break after the punctuation reads `breakContext`.
-  const eastAsianContext: boolean[] = [];
-  const breakContext: boolean[] = [];
+  // Both describe the cluster before the seam.
   let context = false;
   let breaking = false;
-  for (const cluster of clusters) {
-    const cp = cluster.text.codePointAt(0)!;
-    if (!/^[\p{P}\p{S}\p{M}]+$/u.test(cluster.text)) {
-      context = isCjk(cp);
-      breaking = opensEastAsian(cp);
-    }
-    eastAsianContext.push(context || isCjk(cp));
-    breakContext.push(breaking || opensEastAsian(cp));
-  }
   const languages = pieces.map((piece) => eastAsianLanguage(piece.props));
   // Korean runs keep Latin words whole under character wrapping (`koreanWordWrap`).
   const koreanRuns = policy.koreanWordWrap
@@ -243,36 +250,40 @@ export function cjkParagraphBreaks(
   let lastVisible = clusters.length - 1;
   while (lastVisible > 0 && /^\s+$/u.test(clusters[lastVisible]!.text)) lastVisible--;
   const tables = new Map<string, ReturnType<typeof kinsokuCharacters>>();
+  // Neighboring clusters share a language, so the last table answers most seams
+  // (`w:lang`, CT_Language, ECMA-376 Part 1, 17.3.2.20).
+  let lastLanguage: string | undefined;
+  let lastTable = { before: '', after: '' };
   const tableFor = (language: string) => {
-    let table = tables.get(language);
-    if (!table) {
-      table = kinsokuCharacters(language, policy.settings);
-      tables.set(language, table);
-    }
-    return table;
+    if (language === lastLanguage) return lastTable;
+    lastLanguage = language;
+    lastTable = tables.get(language) ?? kinsokuCharacters(language, policy.settings);
+    tables.set(language, lastTable);
+    return lastTable;
   };
   for (let index = 1; index < clusters.length; index++) {
     const left = clusters[index - 1]!;
     const right = clusters[index]!;
+    const leftClass = classes[index - 1]!;
+    const rightClass = classes[index]!;
     const at = right.utf16From;
-    while (pieceIndex + 1 < pieces.length && starts.get(pieces[pieceIndex + 1]!)! <= at)
-      pieceIndex++;
-    while (
-      leftPieceIndex + 1 < pieces.length &&
-      starts.get(pieces[leftPieceIndex + 1]!)! <= left.utf16From
-    )
-      leftPieceIndex++;
+    if ((leftClass & MARKED_PUNCTUATION) === 0) {
+      context = (leftClass & EAST_ASIAN) !== 0;
+      breaking = opensEastAsian(leftClass);
+    }
+    const eastAsianContext = context || (leftClass & EAST_ASIAN) !== 0;
+    const breakContext = breaking || opensEastAsian(leftClass);
+    while (pieceStarts[pieceIndex + 1]! <= at) pieceIndex++;
+    while (pieceStarts[leftPieceIndex + 1]! <= left.utf16From) leftPieceIndex++;
     const before = lastCodePointOf(left.text)!;
     const beforeBase = left.text.codePointAt(0)!;
     const after = right.text.codePointAt(0)!;
     // A space that joins a no-break space is inside a word, as a letter is: no line opens
     // beside it, across the edge of a field result too, and a group wider than its line may
     // still be cut there and beside its no-break spaces.
-    const seamPiece = pieces[pieceIndex]!;
-    const seamOffset = at - starts.get(seamPiece)!;
-    const joined = joins?.at(seamPiece, seamOffset) === true;
-    if (/[\t\n\f\ufffc]/u.test(left.text + right.text) && !joined) {
-      decisions.set(at, 'opens');
+    const joined = joins?.at(pieces[pieceIndex]!, at - pieceStarts[pieceIndex]!) === true;
+    if (((leftClass | rightClass) & BARRIER) !== 0 && !joined) {
+      decisions[at] = 'opens';
       continue;
     }
     // UAX #14 LB7: no break before a zero-width space; the break comes after it. Nor after
@@ -281,59 +292,58 @@ export function cjkParagraphBreaks(
     if (
       right.text === ZERO_WIDTH_SPACE ||
       stacksNext(before, after) ||
-      (isCombiningMark(after) && marksContinue(before))
+      ((rightClass & COMBINING) !== 0 && marksContinue(before))
     ) {
-      decisions.set(at, 'forbidden');
+      decisions[at] = 'forbidden';
       continue;
     }
     if (joined) {
-      decisions.set(at, 'continues');
+      decisions[at] = 'continues';
       continue;
     }
     // Glue is independent of language and kinsoku. Neither character wrapping
     // nor emergency chopping may separate a non-breaking character's neighbours. A group
     // that joined spaces hold together still needs its cuts when it is wider than its line.
-    if (NO_BREAK_CHARACTER.test(left.text + right.text)) {
-      decisions.set(at, joins?.inGroup(seamPiece, seamOffset) ? 'continues' : 'forbidden');
+    if (((leftClass | rightClass) & GLUE) !== 0) {
+      decisions[at] = joins?.inGroup(pieces[pieceIndex]!, at - pieceStarts[pieceIndex]!)
+        ? 'continues'
+        : 'forbidden';
       continue;
     }
     let forbidden = false;
     if (policy.kinsoku) {
       const language =
         languages[pieceIndex] ??
-        (policy.settings &&
-        (isCjk(after) || (eastAsianContext[index - 1] && /^[\p{P}\p{S}]+$/u.test(right.text)))
+        (policy.settings && (isCjk(after) || (eastAsianContext && (rightClass & PUNCTUATION) !== 0))
           ? detectedLanguage
           : undefined);
       const previousLanguage =
         languages[leftPieceIndex] ??
-        (policy.settings &&
-        (isCjk(beforeBase) || (isCjk(after) && /^[\p{P}\p{S}]+$/u.test(left.text)))
+        (policy.settings && (isCjk(beforeBase) || (isCjk(after) && (leftClass & PUNCTUATION) !== 0))
           ? detectedLanguage
           : undefined);
       if (language || previousLanguage) {
         // Korean overflow punctuation wraps by itself. At the paragraph end only 。 and 、
         // do; any other final mark stays with its character and hangs.
-        const koreanOverflowMark =
-          language !== undefined &&
-          /^ko(?:-|$)/.test(language) &&
-          (policy.hangingPunctuation ?? policy.overflowPunctuation) &&
-          /^[\p{Pe}\p{Pf}\p{Po}]$/u.test(right.text) &&
-          (index < lastVisible ||
-            '。、'.includes(right.text) ||
-            !koreanFinalMarkHangs(policy.settings));
         forbidden =
-          (!koreanOverflowMark &&
-            (language
-              ? tableFor(language).before.includes(String.fromCodePoint(after))
-              : CJK_NO_BREAK_BEFORE.has(after))) ||
+          ((language
+            ? tableFor(language).before.includes(String.fromCodePoint(after))
+            : CJK_NO_BREAK_BEFORE.has(after)) &&
+            !(
+              isKorean(language) &&
+              (policy.hangingPunctuation ?? policy.overflowPunctuation) &&
+              /^[\p{Pe}\p{Pf}\p{Po}]$/u.test(right.text) &&
+              (index < lastVisible ||
+                '。、'.includes(right.text) ||
+                !koreanFinalMarkHangs(policy.settings))
+            )) ||
           (previousLanguage
             ? tableFor(previousLanguage).after.includes(String.fromCodePoint(before))
             : CJK_NO_BREAK_AFTER.has(before) ||
               // Latin punctuation after East Asian text, in a run with no declared language,
               // also takes the no-line-end set (`w:kinsoku`, ECMA-376 Part 1, 17.3.1.16) of
               // the next run's language: the `[` run of `不平等` `[` `3]` stays with `3]`.
-              (eastAsianContext[index - 1]! &&
+              (eastAsianContext &&
                 !isCjk(before) &&
                 language !== undefined &&
                 tableFor(language).after.includes(String.fromCodePoint(before))));
@@ -341,64 +351,64 @@ export function cjkParagraphBreaks(
         forbidden = CJK_NO_BREAK_BEFORE.has(after) || CJK_NO_BREAK_AFTER.has(before);
         // ASCII/scientific punctuation participates only beside East Asian text.
         // A Latin paragraph containing ℃ retains its ordinary word boundaries.
-        if (eastAsianContext[index - 1] || isCjk(after)) {
+        if (eastAsianContext || isCjk(after)) {
           const inferred = isHangul(before) || isHangul(after) ? 'ko-kr' : 'ja-jp';
           const table = tableFor(inferred);
           // East Asian text on either side applies the no-line-end set (`w:kinsoku`,
           // ECMA-376 Part 1, 17.3.1.16), as a declared East Asian language does: the `[` of
           // `不平等[3]` stays with `3]`.
           forbidden ||=
-            (eastAsianContext[index - 1]! && table.before.includes(String.fromCodePoint(after))) ||
+            (eastAsianContext && table.before.includes(String.fromCodePoint(after))) ||
             table.after.includes(String.fromCodePoint(before));
         }
       }
     }
     if (forbidden) {
-      decisions.set(at, 'kinsoku');
+      decisions[at] = 'kinsoku';
       continue;
     }
     if (
       glueHyphens &&
       left.text === '-' &&
-      !/^\s/u.test(right.text) &&
+      (rightClass & SPACE_START) === 0 &&
       !isCjk(after) &&
       !(eastAsianText && eastAsiaIsKorean(pieces[leftPieceIndex]!.props))
     ) {
-      decisions.set(at, 'continues');
+      decisions[at] = 'continues';
       continue;
     }
     // Figure/letter groups move as words. Like an oversized Latin word, an
     // extremely long group can still use emergency chopping at safe boundaries.
     if (numeric.has(at)) {
-      decisions.set(at, 'continues');
+      decisions[at] = 'continues';
       continue;
     }
     const eastAsian =
-      (opensEastAsian(beforeBase) && !isFullwidthAlphanumeric(beforeBase)) ||
-      (opensEastAsian(after) && !isFullwidthAlphanumeric(after)) ||
-      (breakContext[index - 1]! && /^[\p{P}\p{S}]+$/u.test(left.text));
+      (opensEastAsian(leftClass) && !isFullwidthAlphanumeric(beforeBase)) ||
+      (opensEastAsian(rightClass) && !isFullwidthAlphanumeric(after)) ||
+      (breakContext && (leftClass & PUNCTUATION) !== 0);
     // Character wrapping opens every boundary, inside Latin words too, except in Korean text:
     // there, with a Korean paragraph mark and Korean runs on both sides, only Hangul
     // syllables wrap one by one and other words stay whole.
     // The left side is the run holding the boundary's previous code unit: a combining mark in
     // its own run belongs to the left cluster but sets the left run.
-    while (lastPieceIndex + 1 < pieces.length && starts.get(pieces[lastPieceIndex + 1]!)! <= at - 1)
-      lastPieceIndex++;
-    const hangulPair = isHangul(beforeBase) && isHangul(after);
+    while (pieceStarts[lastPieceIndex + 1]! <= at - 1) lastPieceIndex++;
+    const hangulPair = (leftClass & rightClass & HANGUL) !== 0;
     const wrapCharacters =
       policy.characterWrap &&
       (hangulPair || !(koreanRuns?.[lastPieceIndex] && koreanRuns[pieceIndex]));
     const opens =
       latinCuts.has(at) ||
-      /\s$/u.test(left.text) ||
-      /^\s/u.test(right.text) ||
+      (leftClass & SPACE_END) !== 0 ||
+      (rightClass & SPACE_START) !== 0 ||
       eastAsian ||
       wrapCharacters;
-    decisions.set(at, opens ? 'opens' : 'continues');
+    decisions[at] = opens ? 'opens' : 'continues';
   }
   // Where Latin marks hang at every alignment, the mark stays in its word's candidate.
   const heldMarks = holdSpacesBeforeKinsokuMarks(
     clusters,
+    classes,
     decisions,
     policy.settings?.legacyLineEndPunctuation !== true
   );
@@ -412,7 +422,7 @@ export function cjkParagraphBreaks(
     const cuts: number[] = [];
     // Walk each piece once; decisions are O(1), including cluster-interior vetoes.
     for (let offset = 1; offset < piece.text.length; offset++) {
-      const decision = decisions.get(start + offset);
+      const decision = decisions[start + offset];
       // A joined space still ends its candidate, so a justified line stretches it.
       const kept =
         numeric.has(start + offset) ||
@@ -427,14 +437,15 @@ export function cjkParagraphBreaks(
     boundaries: (piece) => boundaries.get(piece)!,
     decision: (piece, offset) =>
       isText(piece)
-        ? (decisions.get(starts.get(piece)! + offset) ?? 'forbidden')
+        ? (decisions[starts.get(piece)! + offset] ?? 'forbidden')
         : joins?.at(piece, offset)
           ? 'continues'
           : 'opens',
     // The chop asks only about a group wider than its whole line, which kinsoku cannot hold.
-    cutAllowed: (piece, candidateStart, index) =>
-      decisions.get(starts.get(piece)! + candidateStart + index) !== 'forbidden' &&
-      decisions.has(starts.get(piece)! + candidateStart + index),
+    cutAllowed: (piece, candidateStart, index) => {
+      const decision = decisions[starts.get(piece)! + candidateStart + index];
+      return decision !== undefined && decision !== 'forbidden';
+    },
     joinedAt: (piece, offset) => joins?.at(piece, offset) === true,
   };
 }
@@ -448,23 +459,24 @@ export function cjkParagraphBreaks(
  * seams.
  */
 function holdSpacesBeforeKinsokuMarks(
-  clusters: readonly { readonly text: string; readonly utf16From: number }[],
-  decisions: Map<number, LineOpenDecision>,
+  clusters: readonly { readonly utf16From: number }[],
+  classes: readonly number[],
+  decisions: SeamDecisions,
   markOpensCandidate: boolean
 ): ReadonlySet<number> {
   const held = new Set<number>();
   let mark: number | undefined;
   for (let index = clusters.length - 1; index > 0; index--) {
-    const { text, utf16From } = clusters[index]!;
-    if (!/^[^\S\t\n\f]+$/u.test(text)) {
-      const space = /^[^\S\t\n\f]+$/u.test(clusters[index - 1]!.text);
-      mark = space && decisions.get(utf16From) === 'kinsoku' ? utf16From : undefined;
+    const { utf16From } = clusters[index]!;
+    if ((classes[index]! & INLINE_SPACE) === 0) {
+      const space = (classes[index - 1]! & INLINE_SPACE) !== 0;
+      mark = space && decisions[utf16From] === 'kinsoku' ? utf16From : undefined;
       if (mark !== undefined && markOpensCandidate) {
         held.add(mark);
-        decisions.set(mark, 'continues');
+        decisions[mark] = 'continues';
       }
-    } else if (mark !== undefined && decisions.get(utf16From) === 'opens')
-      decisions.set(utf16From, 'continues');
+    } else if (mark !== undefined && decisions[utf16From] === 'opens')
+      decisions[utf16From] = 'continues';
   }
   return held;
 }

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Refreshing two or more bound content controls in one part, on open or after an edit, built the part's node index a second time, to read whether each control sits in run content or at block level.",
+  "after": "The refresh reads the position of every control before it replaces the first one, so those reads need at most one index of the part. The refresh builds that index only when the part has none, for example on open.",
+  "reason": "For the same history, a participant creates the same nodes, node ids, store values, and history steps in the same order as before. Only the number of local tree reads changes. Shared data, operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/bound-control-copies.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-session-bound-control-copies.test.ts"
+  ],
+  "changeset": "repeated-bound-control-refresh",
+  "migration": null
+}

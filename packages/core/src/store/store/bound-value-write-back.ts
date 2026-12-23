@@ -38,10 +38,16 @@ import {
   elementWithBoundValue,
   MAX_BOUND_VALUE_LENGTH,
 } from '../package/custom-xml-binding.ts';
-import { createNodeIdAllocator, findNode, replaceNode } from '../package/ooxml-edit.ts';
+import {
+  cachedUniqueNode,
+  createNodeIdAllocator,
+  findNode,
+  replaceNode,
+} from '../package/ooxml-edit.ts';
+import { mintStates, partIndexes } from '../package/ooxml-index-storage.ts';
 import { forgetChangedParts } from './split-cut-tracker.ts';
 import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
-import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import {
   boundStoryPartNames,
   controlShowsBoundValue,
@@ -106,6 +112,51 @@ function twoWayControlsIn(root: OoxmlNode): TwoWayControl[] {
   return found;
 }
 
+/**
+ * Whether the ids of `previous` can be read as unique, from the index the edit moved to `part`.
+ *
+ * This infers the move. It does not record it: `previous` has no index left, both roots share
+ * one edit lineage, and the index of `part` shows no repeated id. A moved index keeps its mark
+ * of repeated ids. Published trees have unique ids: reading a file assigns them, an edit mints
+ * new ones against the whole part, and a package from another participant is checked. So the
+ * inference only has to reject roots from outside an edit. A move between table cells can also
+ * mark unique ids as repeated, which is a safe answer.
+ */
+function movedUniqueIndex(previous: OoxmlPart, part: OoxmlPart): boolean {
+  const lineage = mintStates.get(previous.root);
+  return (
+    !partIndexes.has(previous.root) &&
+    lineage !== undefined &&
+    lineage === mintStates.get(part.root) &&
+    cachedUniqueNode(part.root, part.root.id) !== undefined
+  );
+}
+
+/**
+ * Reads the node each of `controls` had in the part before the transaction, by id.
+ *
+ * The edit moved the node index to the new root, so `findNode` on the old root walks the whole
+ * part to build another. With unique ids, the old root's control list holds the same nodes and
+ * is already in memory. Only the ids of `controls` are kept from it. `findNode` still answers
+ * when the ids are not known to be unique, and for a control that is not in the list: one the
+ * transaction created, or one past the list's depth or count limit.
+ */
+function previousControlReader(
+  previous: OoxmlPart | undefined,
+  part: OoxmlPart,
+  controls: readonly TwoWayControl[]
+): (id: string) => OoxmlNode | null {
+  if (!previous) return () => null;
+  if (!movedUniqueIndex(previous, part)) return (id) => findNode(previous, id);
+  const earlier = new Map<string, OoxmlNode | null>();
+  for (const { node } of controls) earlier.set(node.id, null);
+  for (const { node } of contentControlsIn(previous.root)) {
+    // The first node with an id answers, as `findNode` does.
+    if (earlier.get(node.id) === null) earlier.set(node.id, node);
+  }
+  return (id) => earlier.get(id) ?? findNode(previous, id);
+}
+
 /** The two-way bound controls this transaction created or changed. */
 function editedControls(
   before: OoxmlPackage,
@@ -117,9 +168,14 @@ function editedControls(
     const part = after.parts.get(name);
     const previous = before.parts.get(name);
     if (!part || part === previous) continue;
-    for (const control of twoWayControlsIn(part.root)) {
+    const controls = twoWayControlsIn(part.root);
+    if (controls.length === 0) continue;
+    // A text edit or a split outside every control hands the old root's list to the new root.
+    if (previous && contentControlsIn(previous.root) === contentControlsIn(part.root)) continue;
+    const previousControl = previousControlReader(previous, part, controls);
+    for (const control of controls) {
       // Structural sharing: a control the ops did not reach is the same object as before.
-      const earlier = previous ? findNode(previous, control.node.id) : null;
+      const earlier = previousControl(control.node.id);
       if (earlier === control.node) continue;
       const fullDate =
         earlier && earlier.kind === 'contentControl'

@@ -1924,7 +1924,7 @@ export interface AutomationTableOfContentsRead {
 }
 
 // @public
-export type AutomationTextProjection = 'allMarkup' | 'original' | 'model';
+export type AutomationTextProjection = 'allMarkup' | 'original' | 'noMarkup' | 'model';
 
 // @public
 export type AutomationUnsubscribe = () => void;
@@ -1953,6 +1953,8 @@ export type AutomationValue = {
 } | {
     readonly cell: {
         readonly columnWidth: number;
+        readonly gridColumn: number;
+        readonly gridSpan: number;
         readonly shadingColor: string;
         readonly value: string;
         readonly verticalAlignment: 'Top' | 'Center' | 'Bottom';

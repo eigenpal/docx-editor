@@ -29,6 +29,7 @@ import { DRAWINGML_MAIN_NAMESPACE_URI, RELATIONSHIPS_NAMESPACE_URI } from './oox
 import { freePackageRelationshipId } from './actor-scoped-ids.ts';
 import { withRelationshipsPartFor } from './package-edit.ts';
 import { recordPutRelationship, runWithoutJournalCapture } from './canonical-primitive-capture.ts';
+import { externalTargetOf, relationshipOf } from './relationship-reads.ts';
 
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const RELS_CONTENT_TYPE = 'application/vnd.openxmlformats-package.relationships+xml';
@@ -204,6 +205,9 @@ export function ensureHyperlinkRelationship(
  *
  * `relationships` holds the internal records and `externalTargets` the external ones, so a
  * resolver reading only the first sees every hyperlink as dangling.
+ *
+ * Layout and export ask once or more for each `w:hyperlink` (CT_Hyperlink, ECMA-376 Part 1,
+ * 17.16.22), so both lists answer through `relationship-reads.ts` and are not scanned per link.
  */
 export function relationshipTargetIn(
   pkg: OoxmlPackage,
@@ -214,19 +218,28 @@ export function relationshipTargetIn(
   readonly external: boolean;
   readonly sinkSafe?: boolean;
 } | null {
-  for (const external of pkg.externalTargets) {
-    if (external.ownerPart === ownerPart && external.id === relationshipId) {
-      // `sinkSafe` travels WITH the target. The package computed it at load
-      // (`validateExternalTarget`: absolute URI, safe scheme) and it answers the question
-      // `sanitizeHref` structurally cannot — whether a target with no scheme at all is
-      // safe to follow. Dropping it here is what let `Target="/admin/delete-account"`
-      // reach a live `href` resolving against the host application's origin.
-      return { target: external.rawTarget, external: true, sinkSafe: external.sinkSafe };
-    }
+  return relationshipTargetAmong(pkg, ownerPart, relationshipId);
+}
+
+/** The lists that {@link relationshipTargetIn} reads, for a caller that keeps no package. */
+export type RelationshipLists = Pick<OoxmlPackage, 'relationships' | 'externalTargets'>;
+
+/** @internal {@link relationshipTargetIn} over the two lists alone. */
+export function relationshipTargetAmong(
+  lists: RelationshipLists,
+  ownerPart: string,
+  relationshipId: string
+): ReturnType<typeof relationshipTargetIn> {
+  const external = externalTargetOf(lists, ownerPart, relationshipId);
+  if (external) {
+    // `sinkSafe` travels WITH the target. The package computed it at load
+    // (`validateExternalTarget`: absolute URI, safe scheme) and it answers the question
+    // `sanitizeHref` structurally cannot — whether a target with no scheme at all is
+    // safe to follow. Dropping it here is what let `Target="/admin/delete-account"`
+    // reach a live `href` resolving against the host application's origin.
+    return { target: external.rawTarget, external: true, sinkSafe: external.sinkSafe };
   }
-  const internal = (pkg.relationships.get(ownerPart) ?? []).find(
-    (record) => record.id === relationshipId
-  );
+  const internal = relationshipOf(lists, ownerPart, relationshipId);
   if (internal) return { target: internal.rawTarget, external: false };
   return null;
 }

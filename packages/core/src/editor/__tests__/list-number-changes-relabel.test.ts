@@ -12,6 +12,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import type { BlockFragmentRecord } from '../../layout/semantic-records.ts';
+import { DEFAULT_REVISION_MARKUP } from '../../contracts/revision-markup.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -107,10 +108,15 @@ function markersOf(surface: PaginatedSurface): string[] {
   return out;
 }
 
-function mount(bytes: Uint8Array): { surface: PaginatedSurface; dispose(): void } {
+const PLAIN = { ...DEFAULT_REVISION_MARKUP, markRenumberedListItems: false };
+
+function mount(
+  bytes: Uint8Array,
+  revisionMarkup = DEFAULT_REVISION_MARKUP
+): { surface: PaginatedSurface; dispose(): void } {
   const container = document.createElement('div');
   document.body.append(container);
-  const opened = mountPaginatedSurface(container, bytes);
+  const opened = mountPaginatedSurface(container, bytes, { revisionMarkup });
   if (!opened.ok) throw new Error(opened.reason);
   return {
     surface: opened.surface,
@@ -121,8 +127,11 @@ function mount(bytes: Uint8Array): { surface: PaginatedSurface; dispose(): void 
   };
 }
 
-function coldMarkers(surface: PaginatedSurface): string[] {
-  const cold = mount(surface.session.save());
+function coldMarkers(
+  surface: PaginatedSurface,
+  revisionMarkup = DEFAULT_REVISION_MARKUP
+): string[] {
+  const cold = mount(surface.session.save(), revisionMarkup);
   try {
     return markersOf(cold.surface);
   } finally {
@@ -131,6 +140,36 @@ function coldMarkers(surface: PaginatedSurface): string[] {
 }
 
 describe('changed list numbers on reused pages', () => {
+  test('plain renumbered items follow the setting, an insert, undo, and redo', () => {
+    const { surface, dispose } = mount(docx(false, true));
+    try {
+      const marked = markersOf(surface);
+      surface.setRevisionMarkup(PLAIN);
+      const plain = markersOf(surface);
+      expect(plain[0]).toStartWith('[100]|{"removed":"[100]"}');
+      expect(plain[1]).toStartWith('[100]|undefined|');
+      expect(plain.at(-1)).toStartWith('[299]|undefined|');
+      expect(plain).toEqual(coldMarkers(surface, PLAIN));
+      const first = surface.session.paragraphIds()[1]!;
+      const position = { paragraphId: first, offset: 4 };
+      surface.setSelection({ anchor: position, head: position });
+      surface.splitParagraph();
+      const after = markersOf(surface);
+      expect(after.at(-1)).toStartWith('[300]|undefined|');
+      expect(after).toEqual(coldMarkers(surface, PLAIN));
+      expect(surface.state().perf!.reusedPages).toBeGreaterThan(0);
+      surface.undo();
+      expect(markersOf(surface)).toEqual(plain);
+      surface.redo();
+      expect(markersOf(surface)).toEqual(after);
+      surface.undo();
+      surface.setRevisionMarkup(DEFAULT_REVISION_MARKUP);
+      expect(markersOf(surface)).toEqual(marked);
+    } finally {
+      dispose();
+    }
+  });
+
   test('keeps the language of table ordinals after a same-width edit', () => {
     const { surface, dispose } = mount(docx(false, true, false, 'ordinal'));
     try {

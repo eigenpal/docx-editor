@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Placing text after a paragraph move indexed every incoming character, even when the paragraph contained all anchors.",
+  "after": "The search uses incoming text only for anchors missing from the paragraph. It stops at the first match for each anchor.",
+  "reason": "Both the view and the writer use the same first visible match, insertion order, and fallback rules. The stored data and the interpretation of existing edits stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/paragraph-text-placement.test.ts"
+  ],
+  "changeset": "limit-joined-anchor-index",
+  "migration": null
+}

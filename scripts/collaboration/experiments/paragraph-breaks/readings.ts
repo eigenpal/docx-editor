@@ -1,5 +1,5 @@
 // Compare the work that ran with a plan made before the first editor opens.
-// Keep object identities local. Only the checkpoint and reader labels leave a run.
+// Keep object identities local. An exact replay can also report synthetic text.
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import type { Evidence, Failure } from './baseline.ts';
@@ -14,7 +14,17 @@ export interface Reading {
   reopened?: object;
 }
 
-export type ObserveRead = (read: Reading) => void;
+export interface ReplayText {
+  paragraphs: string[];
+  /** Omit this field when the scenario does not check direct bold. */
+  bold?: string;
+}
+
+export interface ObserveRead {
+  (read: Reading): void;
+  /** Sample the same read before comparison. A failed read never counts as verified. */
+  sample?(where: Position, actual: ReplayText): void;
+}
 
 export interface Schedule {
   requirement: string;
@@ -48,7 +58,7 @@ const historyReaders = new Map([
   ['edit both paragraphs', all],
 ]);
 
-type Position = Pick<Reading, 'checkpoint' | 'reader' | 'view'>;
+export type Position = Pick<Reading, 'checkpoint' | 'reader' | 'view'>;
 
 function labelOf(position: Position) {
   return position.checkpoint + '/' + position.reader + '/' + position.view;

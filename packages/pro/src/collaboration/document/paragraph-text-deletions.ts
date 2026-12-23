@@ -18,7 +18,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * counts only from the client it names, as every writer keys its own.
  */
 import * as Y from 'yjs';
-import { changedKeysOf, mapEntry } from './yjs-items.ts';
+import { changedKeysOf, deleteSetRuns, mapEntry, structAt } from './yjs-items.ts';
 import { parseClientClock } from './identity.ts';
 
 /** The shared map of the deletions, at the document root. */
@@ -111,17 +111,54 @@ export class Coverage {
     this.ends.splice(low, end - low, stop);
   }
 
-  has(clock: number): boolean {
+  /** The whole interval [clock, until) must fit in one merged range. */
+  has(clock: number, until = clock + 1): boolean {
     let low = 0;
     let high = this.starts.length - 1;
     while (low <= high) {
       const middle = (low + high) >> 1;
       if (this.starts[middle]! > clock) high = middle - 1;
       else if (this.ends[middle]! <= clock) low = middle + 1;
-      else return true;
+      else return until <= this.ends[middle]!;
     }
     return false;
   }
+}
+
+/**
+ * The text this history step deliberately removed. Undo withdraws its
+ * records from the map. Redo can reapply exactly those records, even
+ * when another participant restored a character under a new item ID.
+ * Read only the withdrawn ranges. Never expand a range into characters.
+ */
+export function withdrawnText(
+  doc: Y.Doc,
+  deletions: unknown,
+  detached: readonly DeletedRun[] = []
+): (client: number, from: number, to?: number) => boolean {
+  const map = doc.share.get(TEXT_DELETIONS_KEY);
+  const groups = new Map<number, DeletedRun[]>();
+  function include(range: DeletedRun): void {
+    let ranges = groups.get(range.client);
+    if (!ranges) groups.set(range.client, (ranges = []));
+    ranges.push(range);
+  }
+  for (const range of detached) include(range);
+  for (const run of deleteSetRuns(deletions)) {
+    for (let clock = run.clock; clock < run.clock + run.length;) {
+      const item = structAt(doc, { client: run.client, clock });
+      if (!item) break;
+      clock = item.id.clock + item.length;
+      if (!map || item.parent !== map || !item.parentSub || !item.deleted || item.length !== 1)
+        continue;
+      const record = recordOf(item.parentSub, item.content.getContent()[0]);
+      if (!record || record.client !== item.id.client) continue;
+      for (const range of record.runs) include(range);
+    }
+  }
+  const coverage = new Map<number, Coverage>();
+  for (const [client, runs] of groups) coverage.set(client, Coverage.of(runs));
+  return (client, from, to) => coverage.get(client)?.has(from, to) === true;
 }
 
 /** The deletions of one document, indexed for lookup by any identity. */

@@ -1241,7 +1241,6 @@
     "bodyOnlySectionBreak": "As quebras de seção devem ficar no corpo do documento.",
     "bodyOnlyToc": "O sumário deve ficar no corpo do documento.",
     "furnitureOnlyPageField": "Abra um cabeçalho ou rodapé para inserir um número de página.",
-    "suggestingSectionBreak": "Desative o modo de sugestão para inserir esta quebra de seção. Ela altera o início da próxima seção, o que não pode ser sugerido.",
     "tableCellSectionBreak": "As quebras de seção devem ficar fora de uma tabela.",
     "lockedSectionBreak": "Um controle de conteúdo bloqueado ou vinculado contém a próxima seção, por isso esta quebra não pode alterá-la.",
     "lockedContentBreak": "Um controle de conteúdo bloqueia este texto, por isso não é possível inserir uma quebra de seção aqui.",
@@ -1377,7 +1376,8 @@
     "revisionUnsupported": "Esta edição afeta uma alteração controlada que não pode ser modificada aqui. Em vez disso, edite fora dessa alteração.",
     "deletedContentControl": "Este controle de conteúdo foi excluído como uma alteração sugerida. Em vez disso, digite ao lado do controle.",
     "fieldBookmarkMissing": "O editor não encontrou o indicador. O resultado salvo permanece inalterado.",
-    "proofingSelectionChanged": "O editor não pôde verificar a seleção. Selecione o texto novamente e tente outra vez."
+    "proofingSelectionChanged": "O editor não pôde verificar a seleção. Selecione o texto novamente e tente outra vez.",
+    "pendingSectionChange": "A próxima seção tem outra alteração pendente. Aceite-a ou rejeite-a antes de sugerir esta quebra de seção."
   },
   "equationPopup": {
     "apply": "Aplicar",
@@ -1462,6 +1462,8 @@
     "title": "Opções de controle de alterações",
     "trackFormatting": "Controlar formatação",
     "trackFormattingNote": "Quando desativado, as novas alterações de formatação não são controladas. As edições de texto continuam sendo controladas.",
+    "markRenumberedListItems": "Marcar itens de lista renumerados",
+    "markRenumberedListItemsNote": "Quando desativado, os itens de lista em que só o número muda mostram o novo número sem marcas.",
     "trackMoves": "Controlar movimentações",
     "trackMovesNote": "Quando desativado, as movimentações aparecem como inserções e exclusões. O editor não pode criar movimentações.",
     "values": {

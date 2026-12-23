@@ -7,14 +7,14 @@
 
 import { paragraphIndexIn } from '../layout/document-order.ts';
 import { fragmentParagraphs } from '../layout/line-segments.ts';
-import { caretAt, type SemanticSelection } from '../layout/semantic-interaction.ts';
+import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import type {
   BlockFragmentRecord,
   SemanticLayout,
   TextMeasurer,
 } from '../layout/semantic-records.ts';
-import { clampedToDocument } from './surface-selection-ops.ts';
-import { storyContentBox } from './surface-story-geometry.ts';
+import { clampedToDocument, type UnplacedParagraphLength } from './surface-selection-ops.ts';
+import { storyCaretAt, storyCaretTop } from './surface-story-geometry.ts';
 import { findNode } from '../store/index.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 
@@ -186,7 +186,8 @@ export function historySelectionIn(
   order: readonly string[],
   mark: HistoryMark | null,
   current: SemanticSelection,
-  shared: boolean
+  shared: boolean,
+  unplaced?: UnplacedParagraphLength
 ): { readonly selection: SemanticSelection; readonly inStory: boolean } {
   const restored: SemanticSelection | null =
     mark === null || 'anchor' in mark
@@ -196,18 +197,23 @@ export function historySelectionIn(
           head: { paragraphId: mark.paragraphId, offset: mark.end },
         };
   // Commands without selection metadata still need a caret within the restored tree.
-  if (!restored) return { selection: clampedToDocument(layout, order, current), inStory: true };
+  if (!restored)
+    return { selection: clampedToDocument(layout, order, current, unplaced), inStory: true };
+  // A body w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) past the laid-out prefix of an opening is
+  // still in the story. Without this, undo after a jump moved the caret to the story start.
+  const inOrder = (id: string) =>
+    paragraphIndexIn(order, id) >= 0 || (unplaced !== undefined && unplaced(id) !== null);
   // The same paragraph can hold both ends of a selection.
-  const anchorIn = paragraphIndexIn(order, restored.anchor.paragraphId) >= 0;
+  const anchorIn = inOrder(restored.anchor.paragraphId);
   const headIn =
     restored.head.paragraphId === restored.anchor.paragraphId
       ? anchorIn
-      : paragraphIndexIn(order, restored.head.paragraphId) >= 0;
+      : inOrder(restored.head.paragraphId);
   if (!anchorIn && !headIn)
-    return { selection: clampedToDocument(layout, order, current), inStory: false };
+    return { selection: clampedToDocument(layout, order, current, unplaced), inStory: false };
   const local = !shared && anchorIn && headIn;
   return {
-    selection: local ? restored : clampedToDocument(layout, order, restored),
+    selection: local ? restored : clampedToDocument(layout, order, restored, unplaced),
     inStory: true,
   };
 }
@@ -223,11 +229,11 @@ export function storyCaretBand(
   preferredPageIndex: number | undefined,
   measurer: TextMeasurer
 ): ContentBand | null {
-  const caret = caretAt(layout, head, {
+  const at = storyCaretAt(layout, head, {
     measurer,
     ...(preferredPageIndex !== undefined ? { preferredPageIndex } : {}),
   });
-  const page = caret && layout.pages.find((entry) => entry.index === caret.pageIndex);
-  if (!caret || !page) return null;
-  return { top: storyContentBox(page, head.paragraphId).y + caret.y, height: caret.height };
+  const page = at && layout.pages.find((entry) => entry.index === at.caret.pageIndex);
+  if (!at || !page) return null;
+  return { top: storyCaretTop(page, at), height: at.caret.height };
 }

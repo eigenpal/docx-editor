@@ -8,7 +8,10 @@ import {
   formattingIndexTestRecorder,
   paragraphFormattingEntry,
 } from '../surface-formatting-index.ts';
-import { fragmentParagraphs } from '../../layout/line-segments.ts';
+import {
+  expectSameEntry as same,
+  formattingReference as oracle,
+} from './surface-formatting-reference.ts';
 import {
   shareTableFragmentFacts,
   tableFormattingMembers,
@@ -138,84 +141,6 @@ function page(
 }
 
 const layoutOf = (pages: readonly PageRecord[]): SemanticLayout => ({ ...initial, pages });
-
-/** The previous complete index, restated: the oracle every sparse read must match. */
-function oracle() {
-  const byPage = new WeakMap<PageRecord, Map<string, OracleEntry>>();
-  const byLayout = new WeakMap<
-    SemanticLayout,
-    { entries: Map<string, OracleEntry>; next: number }
-  >();
-  interface OracleEntry {
-    readonly fragment: ParagraphFragmentRecord;
-    readonly indent: { readonly indent: unknown; readonly inTable: boolean };
-    readonly emptyStyle: unknown;
-  }
-  const merge = (entries: Map<string, OracleEntry>, id: string, next: OracleEntry) => {
-    const previous = entries.get(id);
-    if (!previous) entries.set(id, next);
-    else if (!previous.emptyStyle && next.emptyStyle)
-      entries.set(id, { ...previous, emptyStyle: next.emptyStyle });
-  };
-  const pageEntries = (target: PageRecord) => {
-    const known = byPage.get(target);
-    if (known) return known;
-    const entries = new Map<string, OracleEntry>();
-    const walk = (blocks: readonly BlockFragmentRecord[], inTable: boolean): void => {
-      for (const block of blocks) {
-        if (block.kind === 'paragraph') {
-          const entry = {
-            fragment: block,
-            indent: { indent: block.indent, inTable },
-            emptyStyle: block.emptyParagraphStyle,
-          };
-          for (const id of fragmentParagraphs(block)) merge(entries, id, entry);
-          continue;
-        }
-        for (const row of block.rows) {
-          if (row.isHeaderRepeat) continue;
-          for (const cell of row.cells) walk(cell.blocks, true);
-        }
-      }
-    };
-    walk(target.fragments, false);
-    if (target.header) walk(target.header.fragments, false);
-    if (target.footer) walk(target.footer.fragments, false);
-    for (const area of [target.footnotes, target.endnotes]) {
-      if (!area) continue;
-      for (const note of area.notes) walk(note.fragments, false);
-    }
-    byPage.set(target, entries);
-    return entries;
-  };
-  return (layout: SemanticLayout, id: string, requireEmptyStyle = false) => {
-    let state = byLayout.get(layout);
-    if (!state) byLayout.set(layout, (state = { entries: new Map(), next: 0 }));
-    const ready = () => {
-      const entry = state.entries.get(id);
-      return entry && (!requireEmptyStyle || entry.emptyStyle) ? entry : undefined;
-    };
-    let entry = ready();
-    while (!entry && state.next < layout.pages.length) {
-      for (const [other, next] of pageEntries(layout.pages[state.next++]!))
-        merge(state.entries, other, next);
-      entry = ready();
-    }
-    return entry ?? state.entries.get(id);
-  };
-}
-
-const same = (actual: ReturnType<typeof paragraphFormattingEntry>, expected: unknown): void => {
-  const reference = expected as ReturnType<typeof paragraphFormattingEntry>;
-  if (reference === undefined) {
-    expect(actual).toBeUndefined();
-    return;
-  }
-  expect(actual).toBeDefined();
-  expect(actual!.fragment).toBe(reference.fragment);
-  expect(actual!.emptyStyle).toBe(reference.emptyStyle);
-  expect(actual!.indent).toEqual(reference.indent);
-};
 
 /** Pages covering every story, merges, drawings, range-only names, repeats and nesting. */
 function fixturePages(): PageRecord[] {
@@ -434,8 +359,8 @@ test('width-only sharing carries formatting members only when no paragraph draws
     expect(facts.membersComputed).toBe(2);
     const plainCopy = { ...plain } as TableFragmentRecord;
     const mixedCopy = { ...mixed } as TableFragmentRecord;
-    shareTableFragmentFacts(plain, plainCopy);
-    shareTableFragmentFacts(mixed, mixedCopy);
+    shareTableFragmentFacts(plain, plainCopy, true);
+    shareTableFragmentFacts(mixed, mixedCopy, true);
     expect(tableFormattingMembers(plainCopy)).toBe(plainMembers);
     expect(facts.membersComputed).toBe(2);
     // A fragment that draws another paragraph is computed again for its copy.

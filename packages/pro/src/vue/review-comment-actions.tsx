@@ -6,7 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 /** @jsxImportSource vue */
 import { defineComponent, nextTick, onBeforeUnmount, ref, watch, type PropType } from 'vue';
 import { useDocxEditor } from '@docx-editor.dev/vue';
-import { commentEditDrafts } from '../review/comment-edit-drafts.ts';
+import { commentEditDrafts, replyDraftKey } from '../review/comment-edit-drafts.ts';
 import {
   afterCommentDelete,
   restoreCommentActions,
@@ -39,17 +39,16 @@ export const ReviewCommentActions = defineComponent({
     let unsubscribe: (() => void) | undefined;
     let dismiss: (() => void) | undefined;
     watch(
-      // Two sources, compared one by one: `props.entry` is a new object on every review
+      // The sources are compared one by one: `props.entry` is a new object on every review
       // change, and a getter returning a fresh array would re-subscribe on each one.
-      [() => editor.value, () => props.entry.key] as const,
-      ([current, key]) => {
+      [() => editor.value, () => props.entry.key, () => replyDraftKey(props.entry)] as const,
+      ([current, key, comment]) => {
         unsubscribe?.();
         if (!current) return;
         const drafts = commentEditDrafts(current);
         const restore = () => {
           void nextTick(() => {
-            if (!drafts.get(key))
-              restoreCommentActions(trigger.value, key, () => drafts.takeFocus(key));
+            if (!drafts.get(key)) restoreCommentActions(trigger.value, key, comment, drafts);
           });
         };
         unsubscribe = drafts.subscribe(key, restore);

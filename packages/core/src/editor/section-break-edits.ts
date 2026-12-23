@@ -70,7 +70,8 @@ export const TABLE_JOIN_SUGGESTING_REFUSAL =
 
 /**
  * Changing how a section starts writes `w:type` on a paragraph the selection does not hold. The
- * tracked record for that change is `w:sectPrChange`, which this engine cannot propose.
+ * tracked record for that change is `w:sectPrChange` (§17.13.5.32). Suggesting mode writes it only
+ * together with an inserted break, so a type change on its own is refused.
  */
 export const SUGGESTED_SECTION_TYPE_REFUSAL =
   'a section break type cannot be changed while suggesting; turn off suggesting to change it';

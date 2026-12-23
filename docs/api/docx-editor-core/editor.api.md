@@ -4972,6 +4972,12 @@ export const PX_PER_INCH = 96;
 // @internal
 export function readAvailableWidth(bar: HTMLElement, style: CSSStyleDeclaration): number;
 
+// @internal
+export function readChartAppearance(editor: Editor | null, chart: SelectedChartState | null): {
+    readonly format: ChartFormat | null;
+    readonly seriesCount: number;
+};
+
 // @public
 export function readClipboardForPaste(owner: Node | null, options?: {
     readonly plainText?: boolean;
@@ -5236,6 +5242,7 @@ export interface ResolvedRevisionMarkup {
     readonly formatting: RevisionMarkupTextStyle;
     // (undocumented)
     readonly insertions: RevisionMarkupTextStyle;
+    readonly markRenumberedListItems: boolean;
     // (undocumented)
     readonly movedFrom: RevisionMarkupTextStyle<RevisionDeletionMark>;
     // (undocumented)

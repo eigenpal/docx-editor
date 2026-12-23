@@ -418,3 +418,19 @@ test('Vue background fields preserve draft state, external updates, reset, and a
   await nextTick();
   expect(state.saved[0]!.deletions.background).toBe('lightPurple');
 });
+
+test('the Vue dialog turns the marks of renumbered list items off', async () => {
+  const state = session();
+  const container = mount(() => h(Dialog, { session: state.session }));
+  await nextTick();
+  const box = container.querySelector<HTMLInputElement>(
+    '[data-docx-field="markRenumberedListItems"] input'
+  )!;
+  expect(box.checked).toBe(true);
+  box.click();
+  await nextTick();
+  expect(state.saved).toHaveLength(0);
+  container.querySelector<HTMLButtonElement>('[data-docx-part="apply"]')!.click();
+  await nextTick();
+  expect(state.saved[0]!.markRenumberedListItems).toBe(false);
+});

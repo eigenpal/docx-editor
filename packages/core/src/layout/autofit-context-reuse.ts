@@ -19,7 +19,8 @@ const contextScopes = new WeakMap<TableAutofitContext, object>();
  * moved. Each cached cell then also proves its own paragraphs' list tokens
  * (`table-autofit-cell-cache.ts`): turning one paragraph into a list item built a new list
  * map, and every table after it measured its cells again. The answer stays false, because the
- * section inputs did change.
+ * section inputs did change. Table widths compare no list token, so a change of the numbering
+ * definitions needs a new scope: it can move the indent of an unchanged paragraph.
  */
 export function carryAutofitScope(
   previous: object | null | undefined,

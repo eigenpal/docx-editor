@@ -8,6 +8,7 @@ import {
 import { semanticSelectionFromDom } from '../../packages/core/src/editor/dom-selection.ts';
 import { mountPaginatedSurface } from '../../packages/core/src/editor/paginated-surface.ts';
 import { caretAt } from '../../packages/core/src/layout/semantic-interaction.ts';
+import { checked, editorFrames } from './action-evidence.ts';
 import { reads } from './read-registry.ts';
 
 // A single w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) can wrap across pages.
@@ -81,11 +82,20 @@ export function checkCaretReads(words: number) {
       expect(spans.filter((span) => !line.contains(span)).length, label).toBe(0);
     }
 
+    // Take the stack where the paste handler hands the text to the surface.
+    const pasteRich = surface.pasteRich;
+    let frames: readonly string[] = [];
+    const pasted = spyOn(surface, 'pasteRich').mockImplementation((...args) => {
+      frames = editorFrames();
+      return pasteRich(...args);
+    });
     measure('paste', inserted, () => {
       const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
       root.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
     });
+    expect(pasted).toHaveBeenCalledTimes(1);
+    pasted.mockRestore();
     if (words === 2000) expect(surface.layout().pages.length).toBeGreaterThan(2);
     measure('next key', inserted + 'q', () => {
       surface.type('q');
@@ -106,6 +116,7 @@ export function checkCaretReads(words: number) {
     } finally {
       reopened.surface.destroy();
     }
+    checked('caret-' + words, ['handler:surface-input.ts:createClipboardHandlers'], frames);
   } finally {
     surface.destroy();
     document.getSelection()?.removeAllRanges();

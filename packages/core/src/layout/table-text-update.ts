@@ -51,7 +51,11 @@ export function updateTableText(
   pages: readonly PageRecord[];
   lineDelta: number;
   replacements: ReadonlyMap<BlockFragmentRecord, BlockFragmentRecord>;
-  paragraphPagesUnchanged?: true;
+  /**
+   * True when a new column width leaves the same paragraphs on every page, false when it does
+   * not. Undefined when the widths stay: that update does not compare the pages.
+   */
+  paragraphPagesUnchanged?: boolean;
   /** The structure the updated pages now come from, when only one row's text changed. */
   textStructure?: SemanticTableStructure;
 } | null {

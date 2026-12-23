@@ -10,6 +10,8 @@ interface Read {
   counters?: readonly string[];
   /** Action-level observations, separate from the isolated read trial. */
   actionCounters?: readonly string[];
+  /** Visits to the published page, order, and body block arrays during one editor action. */
+  pageCounters?: readonly string[];
   test: `${string}/__tests__/${string}.test.ts`;
 }
 
@@ -34,6 +36,34 @@ export const reads = {
     work: 'Child reads per point, including unsorted entries and duplicate indices',
     test: 'store/package/chart-edit/__tests__/chart-point-colors.test.ts',
   },
+  'store.blockScan': {
+    question: 'What do the save passes need to know about one paragraph or table row?',
+    owner: 'store/package/block-scan-summary.ts#blockScanSummary',
+    inputs: 'The immutable paragraph or row',
+    lifetime:
+      'While the block is reachable. A row around an edit gets a new scan, which can reuse the answers of nested blocks that the edit kept. Small plain blocks of one size share one answer, which stays: at most 4096, without nodes.',
+    // The cell save checks measure this read in two table shapes. The tests of 'the scan after an
+    // edit' cover the others.
+    work: 'Element child reads. After an edit, the edited block and each row around it are scanned again. Each scan can read 1024 nodes before it reuses nested paragraphs. It always reads its content outside nested blocks, and each mc:Fallback that it meets, in full. The total has no fixed limit.',
+    test: 'store/package/__tests__/block-scan-summary.test.ts',
+  },
+  'store.markup': {
+    question: 'What markup does one document part save as?',
+    owner: 'store/package/ooxml-serialize-steps.ts#serializeOoxmlPartSteps',
+    inputs: 'The part root, and the prefixes and bindings around each outermost paragraph or row',
+    lifetime:
+      'Each outermost paragraph or row keeps its bytes. An edit inside a row drops them all.',
+    work: 'Element visits by save step, namespace walks included',
+    test: 'store/package/__tests__/serialize-block-steps.test.ts',
+  },
+  'store.save': {
+    question: 'Which bytes does the package save as?',
+    owner: 'store/package/ooxml-package.ts#writeOoxmlPackageSteps',
+    inputs: 'The immutable package',
+    lifetime: 'One save. The read owners keep their own answers.',
+    work: 'All element visits of one save, and otherVisits outside store.blockScan and store.markup',
+    test: 'store/package/__tests__/serialize-block-steps.test.ts',
+  },
   'store.bookmarkPairs': {
     question: 'Which bookmark marker pairs does one part hold, including duplicate names?',
     owner: 'store/package/bookmark-list.ts#listBookmarkPairs',
@@ -43,6 +73,23 @@ export const reads = {
     work: 'Complete pair scans, counted by bookmarkPairScanTestRecorder',
     test: 'store/__tests__/bookmark-pair-removal.test.ts',
   },
+  'store.noteDefinitions': {
+    question: 'Which footnote or endnote does a reference in a copied or pasted fragment name?',
+    owner: 'store/store/clipboard-fragment-closure.ts#noteDefinitionLookup',
+    inputs: 'The notes parts of one immutable package, and the canonical note ID',
+    lifetime: 'One copy or paste. The first definition of a duplicate ID counts.',
+    work: 'At most one read of each definition ID. A lookup stops at its match. An ID with no definition reads the rest of the part.',
+    test: 'editor/__tests__/clipboard-copy-notes.test.ts',
+  },
+  'editor.copiedNoteDefinitions': {
+    question: 'Which footnotes or endnotes can the copied HTML show?',
+    owner: 'editor/clipboard-html-write-notes.ts#noteDefinitionsOf',
+    inputs: 'One notes part of the copied fragment',
+    lifetime:
+      'One HTML build. Unlike store.noteDefinitions, it takes only IDs from 1 to 2147483647 and skips separators.',
+    work: 'One scan of each notes part, including definitions with no reference',
+    test: 'editor/__tests__/clipboard-copy-notes.test.ts',
+  },
   'store.paragraphs': {
     question: 'Which paragraph nodes belong to this story root?',
     owner: 'store/package/story-blocks.ts#storyParagraphs',
@@ -51,6 +98,23 @@ export const reads = {
     work: 'Story walks and paragraphs returned, separate from visits to the cached list',
     actionCounters: ['storyWalks', 'walkedParagraphs'],
     test: 'binding/__tests__/document-search.test.ts',
+  },
+  'store.paragraphContentFlags': {
+    question: 'Can a paragraph contain fields, nested stories, or symbol characters?',
+    owner: 'store/package/paragraph-content-flags.ts#paragraphContentFlags',
+    inputs: 'The paragraph and its descendants, including generic elements',
+    lifetime: 'One immutable paragraph. An incomplete scan leaves all readers enabled.',
+    work: 'Child reads during LISTNUM, text box, and symbol font discovery after the flag scan',
+    test: 'editor/__tests__/content-flag-walk-skips.test.ts',
+  },
+  'store.relationship': {
+    question: 'Which external target or relationship record does this part declare for an ID?',
+    owner: 'store/package/relationship-reads.ts#externalTargetOf',
+    inputs: 'The external target list, the owner part, and the ID',
+    lifetime:
+      'From the second read of a list, by weak key. An edit replaces the list. External targets and relationship records each keep at most two generations of 50,000 entries, or of one longer list.',
+    work: 'Entries inspected for distinct, repeated, and missing IDs',
+    test: 'store/__tests__/relationship-reads.test.ts',
   },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
@@ -74,6 +138,7 @@ export const reads = {
     inputs: 'Published layout and ordered body fragments',
     lifetime: 'Per layout. Reuse page order when the paragraph sequence stays equal.',
     work: 'Pages checked and paragraph IDs combined',
+    pageCounters: ['displayIds'],
     test: 'editor/__tests__/document-order-reuse.test.ts',
   },
   'layout.bodyPages': {
@@ -108,7 +173,7 @@ export const reads = {
     inputs: 'Layout and paragraph ID',
     lifetime:
       'Per layout. A fragment keeps its paragraph owner by identity. Geometry stays with its placement.',
-    work: 'Page traversals and lines returned',
+    work: 'Page traversals and lines returned. An action check also limits the passes over the list after typing in one body paragraph.',
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
   'layout.noteMarkProjection': {
@@ -128,6 +193,34 @@ export const reads = {
     work: 'Paragraph fragments on the last page and reads of their line lists',
     counters: ['ownership.fragments', 'ownership.lineReads'],
     test: 'layout/__tests__/paragraph-lines.test.ts',
+  },
+  'layout.anchoredDrawings': {
+    question: 'Which floating drawings does this paragraph anchor?',
+    owner: 'layout/paragraph-anchored-drawings.ts#anchoredDrawingsOfParagraph',
+    inputs: 'Layout, paragraph ID, and whether placement found an anchor for each fragment',
+    lifetime:
+      'One index per layout, started when placement cannot rule out a drawing. It covers the pages up to the furthest answer.',
+    work: 'Pages that draw the paragraph, or its first page and the pages from the end of the index to the answer',
+    test: 'editor/__tests__/selected-floating-drawing.test.ts',
+  },
+  'layout.range': {
+    question: 'Which pages can contain part of this selection?',
+    owner: 'layout/selection-rects.ts#pagesHoldingRange',
+    inputs: 'Layout, ordered selection endpoints and paragraph order index',
+    lifetime:
+      'Per display order. The first read with another order looks up each paragraph on each page.',
+    work: 'Page visits while extending a selection on the last page. The first read with another order also looks up each paragraph on each page once. The page counter does not include those lookups.',
+    pageCounters: ['otherPageVisits'],
+    test: 'layout/__tests__/range-pages.test.ts',
+  },
+  'layout.vertical': {
+    question: 'Where does the caret land on the next line?',
+    owner: 'layout/semantic-caret-navigation.ts#moveVerticalCaret',
+    inputs: 'Layout, caret, direction and target horizontal position',
+    lifetime: 'A move can populate line and table indexes for this layout.',
+    work: 'Page visits on the first vertical move and on later moves',
+    pageCounters: ['otherPageVisits'],
+    test: 'layout/__tests__/caret-line-boundary-navigation.test.ts',
   },
   'layout.placement': {
     question: 'Which paragraphs have a line in any story, including text boxes?',
@@ -153,6 +246,16 @@ export const reads = {
     work: 'Automatic spacing checks inside and between words',
     test: 'layout/__tests__/table-cjk-automatic-spacing.test.ts',
   },
+  'layout.autofitParagraphWidths': {
+    question: 'How narrow and how wide can this cell paragraph be when the table fits its columns?',
+    owner: 'layout/table-autofit-paragraph-cache.ts#cachedParagraphWidths',
+    inputs:
+      'Paragraph, styles, cell style, revision view, author filter, list, field, and drawing inputs',
+    lifetime:
+      'The last widths per measurer and paragraph. All markup and the view that hides revisions keep separate widths.',
+    work: 'Unchanged cells measured after an edit in one cell, in each revision view',
+    test: 'layout/__tests__/table-autofit-view-reuse.test.ts',
+  },
   'layout.fieldInstructions': {
     question: 'Which paragraphs fall inside complex field instructions?',
     owner: 'layout/field-instruction-paragraphs.ts#scanFieldInstructionParagraphs',
@@ -160,6 +263,54 @@ export const reads = {
     lifetime: 'One scan. Each immutable paragraph keeps its marker sequence.',
     work: 'Paragraphs whose children the scan reads on first use, repeat, edit, and restoration',
     test: 'layout/__tests__/field-instruction-reuse.test.ts',
+  },
+  'layout.fieldCodes': {
+    question: 'Can complex field codes cross this block boundary during a jump?',
+    owner: 'layout/field-code-reach.ts#fieldCodesCanReach',
+    inputs:
+      'Flow blocks, position, projected part, styles, numbering, field mode, revisions and authors',
+    lifetime:
+      'Up to eight views per immutable flow. Reuse boundaries and cell positions across jumps.',
+    work: 'Blocks read through the target and field end.',
+    test: 'layout/__tests__/field-code-reach.test.ts',
+  },
+  'layout.fieldCodeHidden': {
+    question: 'Does layout leave this jump target out because it lies inside field codes?',
+    owner: 'layout/field-code-hidden-target.ts#insideFieldCodesProven',
+    inputs:
+      'Body or cell flow list, projected part, styles, numbering, field mode, revisions and authors',
+    lifetime:
+      'One id set per immutable flow list. Read only after field codes can reach the target.',
+    work: 'One field-code scan of the flow list with removed paragraphs put back.',
+    test: 'layout/__tests__/field-code-hidden-target.test.ts',
+  },
+  'layout.blocks': {
+    question: 'Which blocks of this story does layout place, in order?',
+    owner: 'layout/story-roots.ts#storyBlocks',
+    inputs: 'Part, revision view, author filter, styles and numbering',
+    lifetime: 'Per part and view. A local edit derives the next list from the previous one.',
+    work: 'Reads of each body paragraph after the displayed pages, for one text box key. Includes direct body reads by other owners.',
+    pageCounters: ['bodyVisits'],
+    test: 'layout/__tests__/story-blocks-carry.test.ts',
+  },
+  'layout.containerFlow': {
+    question:
+      'Which paragraphs in this container remain visible after a change to paragraph marks?',
+    owner: 'layout/container-flow.ts#containerFlow',
+    inputs: 'Child list, field mode, revision view, author filter and omitted revisions',
+    lifetime: 'At most eight views per immutable child list.',
+    work: 'Field navigation and caret placement share one block list for each view.',
+    actionCounters: ['containerFlowBuilds'],
+    test: 'layout/__tests__/field-code-reach.test.ts',
+  },
+  'layout.joinedParagraphs': {
+    question: 'Which paragraphs does a view show as one paragraph after it removes tracked marks?',
+    owner: 'layout/story-roots.ts#mergedFlowBlocks',
+    inputs: 'Child list, revision view, author filter, styles, numbering and excluded paragraphs',
+    lifetime:
+      'One weak node per last paragraph, reused for the same paragraphs in the same order. Outside the body, a group with a field in an absorbed paragraph gets a new node.',
+    work: 'Paragraphs broken into lines after typing in one group, with 4 and 16 groups and one editor',
+    test: 'editor/__tests__/resolved-view-merge-reuse.test.ts',
   },
   'layout.breaks': {
     question: 'Where should navigation land after leading breaks?',
@@ -210,6 +361,14 @@ export const reads = {
     work: 'Visits to each marker in the edited paragraph',
     test: 'binding/__tests__/review-patch-comment-ends.test.ts',
   },
+  'binding.changedControls': {
+    question: 'Did this edit change a content control in the paragraph?',
+    owner: 'binding/review-patch.ts#controlsChangedIn',
+    inputs: 'Edited paragraph, its position and node ID, and the previous package',
+    lifetime: 'One update of the local review queue',
+    work: 'Sibling blocks read on the way to the previous paragraph. A paragraph that moved, or an index that cannot tell that its IDs are unique, costs one index of the previous document.',
+    test: 'binding/__tests__/review-patch-controls.test.ts',
+  },
   'binding.search': {
     question: 'Which visible text matches the query?',
     owner: 'binding/document-search.ts#scanSearchParagraph',
@@ -254,6 +413,15 @@ export const reads = {
     work: 'Check the edited paragraph and its ancestors without searching body siblings or collecting note references again.',
     test: 'binding/__tests__/document-search-secondary-nested.test.ts',
   },
+  'editor.chartControls': {
+    question: 'Which values and permissions should chart controls show?',
+    owner: 'editor/selected-chart.ts#chartControlState',
+    inputs: 'Editor, selected chart, current content protection, and editing mode',
+    lifetime:
+      'Format controls share the selected chart and series count. Data fields, edits, and public queries read fresh data.',
+    work: 'Data and format queries for all controls, data edits, and formatting edits',
+    test: 'editor/__tests__/chart-commands.test.ts',
+  },
   'editor.order': {
     question:
       'Where is a paragraph in editable story order, including paragraphs absent from layout?',
@@ -262,7 +430,62 @@ export const reads = {
     lifetime: 'Recent body roots share order. Other stories enumerate on each call.',
     work: 'IDs copied by the session and indexed reads of the warm body order',
     actionCounters: ['warmOrderReads', 'paragraphIds', 'paragraphIdsIn', 'orderBuilds'],
+    pageCounters: ['modelIds'],
     test: 'editor/__tests__/paginated-surface.test.ts',
+  },
+  'editor.text': {
+    question: 'What text does a paragraph contain?',
+    owner: 'editor/paragraph-text-read.ts#createParagraphTextReads',
+    inputs: 'Block ID, story, revision and requested text options',
+    lifetime: 'Text depends on the paragraph and the requested projection.',
+    work: 'Page visits during a text read by block ID',
+    pageCounters: ['otherPageVisits'],
+    test: 'editor/__tests__/paragraph-text.test.ts',
+  },
+  'editor.page': {
+    question: 'Which page contains the caret?',
+    owner: 'editor/docx-editor-derive.ts#currentPage',
+    inputs: 'Surface and page mode',
+    lifetime: 'The caret can move within one layout.',
+    work: 'Page visits for the caret mode',
+    pageCounters: ['otherPageVisits'],
+    test: 'editor/__tests__/page-geometry.test.ts',
+  },
+  'editor.count': {
+    question: 'How many pages does the layout contain?',
+    owner: 'editor/docx-editor-derive.ts#totalPages',
+    inputs: 'Surface and published layout',
+    lifetime: 'One count per page list',
+    work: 'Page visits for the page count',
+    pageCounters: ['otherPageVisits'],
+    test: 'editor/__tests__/published-reads.test.ts',
+  },
+  'editor.geometry': {
+    question: 'What are the page and content boxes at 100% zoom?',
+    owner: 'editor/docx-editor-zoom.ts#zoomFacadeMembers',
+    inputs: 'Mounted surface and page boxes in layout points',
+    lifetime: 'Each call converts all page boxes to content pixels.',
+    work: 'One visit per requested page',
+    pageCounters: ['visitsPerPage'],
+    test: 'editor/__tests__/page-geometry.test.ts',
+  },
+  'editor.selection': {
+    question: 'What text range does the host see at the current selection?',
+    owner: 'editor/selection-range-read.ts#createSelectionRangeRead',
+    inputs: 'Surface, selection, active scope and drawing selection intent',
+    lifetime: 'A reused range can still require a check for a selected drawing.',
+    work: 'Page visits during host reads and notifications to selection listeners',
+    pageCounters: ['otherPageVisits'],
+    test: 'editor/__tests__/selection-range-read.test.ts',
+  },
+  'editor.paragraphFormatting': {
+    question: 'Which fragment supplies the formatting of this paragraph?',
+    owner: 'editor/surface-formatting-index.ts#paragraphFormattingEntry',
+    inputs:
+      'Layout, paragraph ID, and the page that opens it when the line read of the caller shows it',
+    lifetime: 'Per layout. The entry of a fragment and the reads of a page follow their records.',
+    work: 'Page visits from the page that opens the paragraph, or from the first page if unknown',
+    test: 'editor/__tests__/surface-formatting-first-page.test.ts',
   },
   'editor.bookmarks': {
     question: 'Which bookmarks exist, and which contain the selection start?',
@@ -291,6 +514,14 @@ export const reads = {
     work: 'Body blocks read to choose the next limit, including the caret lookup',
     test: 'editor/__tests__/opening-caret-page.test.ts',
   },
+  'editor.outsideCell': {
+    question: 'Can Tab or a table handle skip the cell lookup for this caret?',
+    owner: 'editor/caret-table-candidate.ts#paragraphMaybeInTableCell',
+    inputs: 'The part that holds the paragraph, its existing node index, and the paragraph ID',
+    lifetime: 'Each call reads at most 65 ancestors. It keeps no answer and builds no index.',
+    work: 'Page reads by the cell lookups on the first, repeated, and later Tab outside a table',
+    test: 'editor/__tests__/tab-cell-lookup-work.test.ts',
+  },
   'editor.toc': {
     question: 'Which covered tables of contents can the first deletion step remove?',
     owner: 'editor/range-toc-removal.ts#coveredTocRemoval',
@@ -308,6 +539,49 @@ export const reads = {
     lifetime: 'One selection write. Ambiguous positions use the complete search.',
     work: 'Text spans inspected after a paste and after the next key',
     test: 'editor/__tests__/painted-caret-reads.test.ts',
+  },
+  'editor.paragraphHighlights': {
+    question: 'Which mounted pages can show the highlighted paragraphs?',
+    owner: 'editor/paragraph-highlights.ts#createParagraphHighlights',
+    inputs: 'Current painted pages, published layout, and highlighted paragraph IDs',
+    lifetime: 'One repaint. No highlight means no search.',
+    work: 'Searches for page content and layout page reads for each selection move',
+    test: 'editor/__tests__/paragraph-highlight-pages.test.ts',
+  },
+  'editor.openingRange': {
+    question: 'Which selected paragraphs can supply their text before their pages appear?',
+    owner: 'editor/surface-pending-range.ts#pendingRangeTexts',
+    inputs: 'Body and styles roots, body order, visible prefix, and selection endpoints',
+    lifetime: 'One replacement command for the same body root and selection',
+    work: 'Order entries read after indexing, selected paragraph texts, and reuse within the command',
+    test: 'editor/__tests__/progressive-range-reads.test.ts',
+  },
+  'editor.openingCaret': {
+    question: 'Which character can the editor delete before the caret page appears?',
+    owner: 'editor/surface-pending-range.ts#pendingCaretText',
+    inputs: 'Body root, package revision, paragraph ID, and revision visibility',
+    lifetime: 'Up to 64 paragraphs per body selection while the inputs stay unchanged',
+    work: 'Run checks with indexed offsets, shared style checks, and repeated paragraph reads',
+    test: 'editor/__tests__/progressive-caret-reads.test.ts',
+  },
+  'editor.openingMotion': {
+    question: 'Can an arrow collapse this selection before the caret page appears?',
+    owner: 'editor/surface-pending-range.ts#pendingLeftToRight',
+    inputs: 'Body and styles roots, paragraph ID, and displayed text direction',
+    lifetime: 'One motion, with the style check shared by range and caret reads',
+    work: 'Style checks shared with earlier commands for the same styles root',
+    test: 'editor/__tests__/progressive-caret-reads.test.ts',
+  },
+  // Also run scripts/bench/read-opening-arrow.test.ts. It checks that both keys reach this
+  // owner. `check:reads` does not run it by default.
+  'editor.openingArrow': {
+    question: 'How far must the editor lay out the document before Left or Right can move?',
+    owner: 'editor/surface-progressive-open.ts#openThroughCaret',
+    inputs:
+      'Published body limit, the body block list of the layout session, the caret paragraph ID, and note layout',
+    lifetime: 'One arrow key while the document opens',
+    work: 'To choose the limit, in one opening step, read the body block list once from the last published block through the caret block, then the first block left out. Lay out the caret block and its successor. Visible notes, a caret in a later table, a caret near the end, and a step that already went farther can need the complete layout.',
+    test: 'editor/__tests__/opening-motion-limit.test.ts',
   },
   'editor.image': {
     question: 'Would the store refuse image insertion at the target?',

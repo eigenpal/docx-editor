@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The chart controls and pane repeat data and formatting queries.",
+  "after": "Formatting controls share the selected chart. Data fields read the workbook once.",
+  "reason": "The adapters only change local reads. All chart edits use existing commands and collaboration operations.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/chart-editing.test.ts",
+    "packages/react/test/action-drawing-selectors.test.tsx",
+    "packages/vue/test/action-drawing-selectors.test.ts"
+  ],
+  "changeset": "chart-control-appearance",
+  "migration": null
+}

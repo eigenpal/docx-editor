@@ -20,6 +20,7 @@ import { ancestorIdsOf, pathsToSparseTargets } from './node-ancestors.ts';
 import { paragraphMergeSources } from './revision-paragraph-merge.ts';
 import { preservedRevisionProperty } from './revision-property-records.ts';
 import { recordedProperties } from './tree-op-tracked-properties.ts';
+import { suggestedBreakStarts } from './suggested-section-break.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import { orphanDestinationGroups } from './revision-moved-marks.ts';
 import { emptiedMovedRows, movedRowGroups, orphanedArrivals } from './revision-table-moved-rows.ts';
@@ -490,11 +491,19 @@ function planRevisionBatchOnce(
   // removal is refused, this set stays conservative. Adding a removal
   // always repeats this walk before the next decision.
   const insideCandidate = new Set<string>();
+  // The record of the suggested break before a removed one goes back to the next section, so
+  // neither removal nor its group reaches that break (`suggested-section-break.ts`).
+  const breakStarts = suggestedBreakStarts(part.root);
+  const breaksBefore = new Set(breakStarts.map((start) => start.ended.id));
+  const returned = new Set(
+    breakStarts.flatMap(({ next, record }) => (breaksBefore.has(next.id) ? [record.id] : []))
+  );
   const visit = (node: OoxmlNode, ancestor?: number, inside = false): void => {
     if (reached && !reached.has(node.id)) return;
     const site = indices.get(node.id);
     if (inside && site !== undefined) insideCandidate.add(node.id);
     const owner = owners.get(node.id);
+    if (returned.has(node.id)) return;
     if (site !== undefined && owner !== undefined) join(owner, site);
     const own = site ?? owner;
     // A run's formatting record, and the properties its reject restores, neither remove nor
@@ -568,6 +577,7 @@ function planRevisionBatchOnce(
   // A change inside removed content, or emptied by it, goes with it in an explicit decision, so
   // it does not leave the group incomplete.
   const removedBySelection = (id: string): boolean => {
+    if (returned.has(id)) return false;
     if (!options?.explicit || !removedRoots.size) return false;
     const index = indices.get(id);
     if (!scopeRoot && index !== undefined && !insideCandidate.has(id))

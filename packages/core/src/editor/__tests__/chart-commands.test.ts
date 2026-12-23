@@ -7,6 +7,7 @@ import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { readOoxmlPackage } from '../../store/package/ooxml-package.ts';
 import { CHART_TYPES } from '../../store/package/chart-edit/type.ts';
 import { stubReviewModule } from './review-test-module.ts';
+import { toolbarCommandState } from '../toolbar-commands.ts';
 import { chartPaneAvailable, chartTypeIconPaths, listenPaneRequests } from '../chart-chrome.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -197,6 +198,29 @@ describe('chart commands', () => {
     expect(xml).toContain('127000');
   });
 
+  // c:chartSpace (CT_ChartSpace, ECMA-376 Part 1 §21.2.2.29) retains its
+  // version on reselection. Hosts can hold a result without owning the
+  // version's toolbar values, including c:title (CT_Title, §21.2.2.210).
+  test('chart controls survive reselection and stay independent of host query results', () => {
+    const editor = mount();
+    expect(editor.exec({ type: 'insertChart', chartType: 'columnClustered' }).ok).toBe(true);
+    expect(editor.exec({ type: 'setChartFormat', format: { title: 'Count' } }).ok).toBe(true);
+    const chart = editor.snapshot().chart!;
+    const read = editor.query({ type: 'chartFormat' });
+    if (!read.ok) throw new Error(read.reason);
+    if (!Object.isFrozen(read.format)) Object.assign(read.format, { title: 'Host' });
+    expect(toolbarCommandState(editor, 'chart.title').value).toBe('Count');
+    const surface = editor.surface!;
+    const paragraphId = surface.session.paragraphIds()[0]!;
+    const point = { paragraphId, offset: 0 };
+    surface.setSelection({ anchor: point, head: point });
+    expect(editor.snapshot().chart).toBeNull();
+    expect(toolbarCommandState(editor, 'chart.title').enabled).toBe(false);
+    surface.selectDrawing(chart.drawingNodeId, paragraphId);
+    expect(editor.snapshot().chart!.version).toBe(chart.version);
+    expect(toolbarCommandState(editor, 'chart.title').value).toBe('Count');
+  });
+
   test('undo of a chart edit selects the chart again, after a click away', () => {
     const editor = mount();
     editor.exec({ type: 'insertChart', chartType: 'columnClustered' });
@@ -276,6 +300,10 @@ for (const [properties, blocked] of [
       expect(drawingId).toBeDefined();
       surface.selectDrawing(drawingId, paragraphId);
       expect(editor.snapshot().chart).toMatchObject({ editable: !blocked, formattable: !blocked });
+      // Query current w:lock (CT_Lock, §17.5.2.23) and w:dataBinding
+      // (CT_DataBinding, §17.5.2.6) even when the chart data stays the same.
+      expect(toolbarCommandState(editor, 'chart.title').enabled).toBe(!blocked);
+      expect(toolbarCommandState(editor, 'chart.data').enabled).toBe(!blocked);
       if (blocked) {
         const before = surface.session.currentPackage();
         let called = false;

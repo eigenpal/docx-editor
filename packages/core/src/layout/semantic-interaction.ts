@@ -1,5 +1,9 @@
 import { spanBesideSymbol } from './symbol-run.ts';
-import { preferredLineCaret } from './semantic-caret-affinity.ts';
+import {
+  caretOnPlacedLine,
+  preferredLineCaret,
+  type CaretStory,
+} from './semantic-caret-affinity.ts';
 import {
   lineEdgeTarget,
   verticalLineEndTarget,
@@ -74,6 +78,7 @@ import {
   insideDeletedContent,
   paragraphDeletedRanges,
   paragraphLinesFor,
+  type PlacedLine,
 } from './paragraph-lines.ts';
 import { wordBoundary } from './semantic-word-navigation.ts';
 import { wordMotionBoundaries } from './word-navigation-boundaries.ts';
@@ -368,7 +373,16 @@ export function caretAt(
   position: SemanticPosition,
   measurerOrOptions?: TextMeasurer | CaretAtOptions
 ): CaretGeometry | null {
-  const options = resolveCaretAtOptions(measurerOrOptions);
+  return placeCaret(layout, position, resolveCaretAtOptions(measurerOrOptions));
+}
+
+/** @internal {@link caretAt}, which also tells `story` the box that the answer is measured from. */
+export function placeCaret(
+  layout: SemanticLayout,
+  position: SemanticPosition,
+  options: CaretAtOptions,
+  story?: CaretStory
+): CaretGeometry | null {
   const placed = paragraphLinesFor(layout, position.paragraphId) ?? [];
   const preferred = options.preferredPageIndex;
   const repeats =
@@ -376,7 +390,7 @@ export function caretAt(
   const seen = new Set(placed.map((entry) => entry.line.id));
   const extra = repeats.filter((entry) => !seen.has(entry.line.id));
   const catalog = extra.length > 0 ? [...placed, ...extra] : placed;
-  const lineCaret = preferredLineCaret(layout, position, catalog, options);
+  const lineCaret = preferredLineCaret(layout, position, catalog, options, story);
   if (lineCaret) return lineCaret;
   const ordered =
     preferred === undefined
@@ -391,8 +405,9 @@ export function caretAt(
   // BREAK that is the line the user just opened, and at a SOFT WRAP it is where the next
   // typed character lands. The end of the upper line is shown only for a caller that asks
   // for that line (`preferredLineId`: End, or a click past the line's end).
-  let afterBreak: { line: LineRecord; pageIndex: number; clipBox?: LayoutBox } | null = null;
-  for (const { line, pageIndex, clipBox } of ordered) {
+  let afterBreak: PlacedLine | null = null;
+  for (const candidate of ordered) {
+    const { line, pageIndex, clipBox } = candidate;
     // The part of the line this paragraph owns. On a merged line that is half of it, and the
     // other half counts its offsets in a different paragraph entirely.
     const segment = lineSegmentFor(line, position.paragraphId);
@@ -409,7 +424,7 @@ export function caretAt(
       // keeps a caret placed rather than lost if no such line was laid out — for the
       // drawing-only line, that fallback is exactly the picture-ends-its-paragraph case,
       // where the right edge of the picture IS the answer.
-      afterBreak ??= { line, pageIndex, clipBox };
+      afterBreak ??= candidate;
       continue;
     }
     if (
@@ -427,14 +442,7 @@ export function caretAt(
       clipBox
     );
     if (!box) continue;
-    return verticalCellCaretInLayout(layout, {
-      position,
-      x: box.x,
-      y: box.y,
-      height: box.height,
-      lineId: line.id,
-      pageIndex,
-    });
+    return caretOnPlacedLine(layout, position, box, candidate, story);
   }
   if (afterBreak) {
     const box = clipParagraphBox(
@@ -450,14 +458,7 @@ export function caretAt(
       afterBreak.clipBox
     );
     if (!box) return null;
-    return verticalCellCaretInLayout(layout, {
-      position,
-      x: box.x,
-      y: box.y,
-      height: box.height,
-      lineId: afterBreak.line.id,
-      pageIndex: afterBreak.pageIndex,
-    });
+    return caretOnPlacedLine(layout, position, box, afterBreak, story);
   }
   return null;
 }

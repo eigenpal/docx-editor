@@ -353,12 +353,12 @@ test('facts are shared only when already known, and never computed by sharing', 
   const recorder = tableFragmentFactsTestRecorder();
   disposeAfter = () => recorder.dispose();
   // Nothing known yet for `first`: sharing records nothing and walks nothing.
-  shareTableFragmentFacts(first!, copy);
+  shareTableFragmentFacts(first!, copy, true);
   expect(recorder.shared).toBe(0);
   expect(recorder.computed).toBe(0);
   const facts = tableFragmentFacts(first!);
   expect(recorder.computed).toBe(1);
-  shareTableFragmentFacts(first!, copy);
+  shareTableFragmentFacts(first!, copy, true);
   expect(recorder.shared).toBe(1);
   expect(tableFragmentFacts(copy)).toBe(facts);
   expect(recorder.computed).toBe(1);

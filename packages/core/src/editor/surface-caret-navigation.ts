@@ -32,7 +32,10 @@ interface MotionHost {
   measurer(): TextMeasurer;
   readonly atomicNavigation: boolean;
   readonly column: { x: number | null };
-  readonly bodySelection: Pick<ReturnType<typeof createBodySelection>, 'pending' | 'order'>;
+  readonly bodySelection: Pick<
+    ReturnType<typeof createBodySelection>,
+    'pending' | 'order' | 'unplacedEndpoint'
+  >;
   readonly formatBatch: Pick<
     ReturnType<typeof createFormatBatch>,
     'canMove' | 'preview' | 'moveInput' | 'editingInput'
@@ -40,6 +43,7 @@ interface MotionHost {
   editingLayout(): SemanticLayout;
   selection(): SemanticSelection;
   completeOpening(): void;
+  measureOpeningCaret(): void;
   flushPendingInputAndLayout(): void;
   paragraphOrder(): readonly string[];
   modelRange(): ReturnType<typeof orderedRangeOf>;
@@ -128,11 +132,20 @@ export function createCaretNavigation(host: MotionHost): PaginatedSurface['navig
         }
       }
     }
-    if (
-      command === 'documentEnd' ||
-      (bodySelection.pending() && !collapse && command !== 'documentStart')
-    )
-      host.completeOpening();
+    // A selection of the whole opening document can collapse to its start without layout.
+    // Other moves beyond the prefix need caret stops. Left and Right at a single caret
+    // can stop after its paragraph and its successor.
+    if (command === 'documentEnd') host.completeOpening();
+    else if (command !== 'documentStart') {
+      if (bodySelection.pending()) {
+        if (!collapse) host.completeOpening();
+      } else if (bodySelection.unplacedEndpoint(collapse)) {
+        if (command === 'left' || command === 'right') {
+          host.measureOpeningCaret();
+          if (bodySelection.unplacedEndpoint()) host.completeOpening();
+        } else host.completeOpening();
+      }
+    }
     // Arrow keys move from the caret AFTER the typed text, over the layout
     // that includes it.
     const moving = formatBatch.canMove();

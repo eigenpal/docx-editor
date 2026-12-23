@@ -165,10 +165,10 @@ export const ENDS_WITH_BREAKING_SPACE = /[^\S\u00a0\u2007\u202f\ufeff]$/;
 export const STARTS_WITH_BREAKING_SPACE = /^[^\S\u00a0\u2007\u202f\ufeff]/;
 
 /**
- * Whether one UTF-16 code unit is a breaking space: the class the two patterns above test at
- * a run's end or start, JavaScript `\s` less U+00A0, U+2007, U+202F and U+FEFF. The line
- * breaker asks it for every candidate, where a pattern match over the candidate costs more
- * than the answer. Not a unit (NaN, from an empty string) is no space, as the patterns say.
+ * Check one UTF-16 code unit for a breaking space at either end of a run.
+ * The test matches `\s` except for U+00A0, U+2007, U+202F, and U+FEFF.
+ * This avoids testing the full candidate string for each possible line break.
+ * For an empty string, `charCodeAt` returns `NaN`, which fails this test.
  */
 export function isBreakingSpaceUnit(unit: number): boolean {
   if (unit <= 0x20) return unit === 0x20 || (unit >= 0x09 && unit <= 0x0d);

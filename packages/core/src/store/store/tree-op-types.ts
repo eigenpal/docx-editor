@@ -559,15 +559,16 @@ export type TreeDocOp =
       readonly op: 'setSectionMark';
       readonly paragraphId: string;
       /**
-       * Where the section that STARTS after this mark begins — the Breaks menu.
-       *
-       * `w:type` states how a section starts relative to the previous one (§17.6.22), so it
-       * is written on the section FOLLOWING the mark, never on the minted one, which keeps
-       * the cloned type because it starts where the section it was cut from did. `'nextPage'`
-       * clears `w:type` (absent IS nextPage), so a next-page break inside a continuous
-       * section really starts a page. Omitted leaves the following section untouched.
+       * Where the section that STARTS after this mark begins: its `w:type` (§17.6.22), written
+       * on the section FOLLOWING the mark. The minted one keeps the cloned type. `'nextPage'`
+       * clears `w:type` (absent IS nextPage). Omitted leaves the following section untouched.
        */
       readonly breakType?: 'nextPage' | 'continuous';
+      /**
+       * Track the following section's change (`w:sectPrChange`, §17.13.5.32) under the address
+       * of the paragraph's own `w:rPr/w:ins`, which this author must have set first.
+       */
+      readonly revision?: RevisionAttributionInput;
     }
   | {
       /**

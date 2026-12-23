@@ -10,7 +10,7 @@
 // when `findMatches()` returns it, so a match array that is a revision old when the host sets
 // it is checked against the text it was found in, never against what now sits at its offsets.
 
-import { findNode, paragraphTextOf } from '@docx-editor.dev/core/store';
+import { findNode, type OoxmlNode, type OoxmlPart } from '@docx-editor.dev/core/store';
 import type {
   EditorHighlights,
   HighlightHit,
@@ -20,6 +20,9 @@ import type {
   HighlightResult,
 } from '../contracts/editor-highlights.ts';
 import type { PageRecord, SemanticLayout } from '../layout/semantic-records.ts';
+import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
+import { nodeAtParsedPath } from '../store/package/ooxml-index-storage.ts';
+import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 import {
   paragraphRangeRects,
   placedParagraphIds,
@@ -265,18 +268,32 @@ function expectedTextOf(range: HighlightRange, covered: string | null): string |
  */
 const nodeText = new WeakMap<object, string | null>();
 
+/**
+ * The node a range names. Each w:hdr and w:ftr (CT_HdrFtr, §17.10.4, §17.10.3) and each notes
+ * part (CT_Footnotes, §17.11.15; CT_Endnotes, §17.11.8) is a separate part, without a node
+ * index until something opens or edits its story. Reading a match there by its path keeps a
+ * search from indexing every node of a part that the reader never opens.
+ */
+function rangeNode(part: OoxmlPart, blockId: string): OoxmlNode | null {
+  return (
+    cachedUniqueNode(part.root, blockId) ??
+    nodeAtParsedPath(part.root, blockId) ??
+    findNode(part, blockId)
+  );
+}
+
 /** Model text per paragraph id, read once per check. */
 function textReader(surface: PaginatedSurface) {
   const texts = new Map<string, string | null>();
   return (blockId: string): string | null => {
     if (texts.has(blockId)) return texts.get(blockId)!;
     const part = partOfNodeId(surface.session, blockId);
-    const node = part ? findNode(part, blockId) : null;
+    const node = part ? rangeNode(part, blockId) : null;
     let text: string | null = null;
-    if (part && node) {
+    if (node) {
       if (nodeText.has(node)) text = nodeText.get(node)!;
       else {
-        text = paragraphTextOf(part, blockId);
+        text = node.kind === 'paragraph' ? paragraphModelTextOf(node) : null;
         nodeText.set(node, text);
       }
     }

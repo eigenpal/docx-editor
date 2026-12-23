@@ -1,29 +1,48 @@
 // Fast feedback for an agent changing an input or its consumers. Measure a real
 // synchronous editor action. Browser scheduling and adapter renders are separate.
 import { actionAttribution, duplicates, type WorkGroup } from './action-attribution.ts';
+import * as edit from '../../packages/core/src/store/package/ooxml-edit.ts';
 import * as blocks from '../../packages/core/src/store/package/story-blocks.ts';
 import * as incremental from '../../packages/core/src/binding/incremental-search.ts';
 import * as search from '../../packages/core/src/binding/document-search.ts';
 import * as frames from '../../packages/core/src/binding/document-search-frames.ts';
 import { currentFieldResultsMode } from '../../packages/core/src/store/package/field-result-mode.ts';
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { jumpSizes, jumpTitle, scanDocument, scanShapes, scanSize } from './action-shapes.ts';
+import type { TextMatch } from '../../packages/core/src/contracts/editor.ts';
+import { searchResultTruncated } from '../../packages/core/src/editor/document-search-result.ts';
+import { checkAttribution, workRows } from './action-report.ts';
+import {
+  captureProblems,
+  checkedProblem,
+  recordProblem,
+  sourceLocations,
+} from './action-triage.ts';
 import { checked } from './action-evidence.ts';
 import { expect, spyOn, test } from 'bun:test';
 import * as tree from '../../packages/core/src/binding/tree-session.ts';
+import * as stories from '../../packages/core/src/layout/story-roots.ts';
+import { mountPaginatedSurface } from '../../packages/core/src/editor/paginated-surface.ts';
+import type { PaginatedSurfaceRuntimeOptions } from '../../packages/core/src/editor/surface-runtime-options.ts';
+import { progressiveOpenPending } from '../../packages/core/src/editor/surface-progressive-open.ts';
 import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { CHROME_GROUPS, chromeSlotId } from '../../packages/core/src/editor/chrome-controls.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
 import { toolbarCommandState } from '../../packages/core/src/editor/toolbar-commands.ts';
-import {
-  findNode,
-  nodeIndexTestRecorder,
-} from '../../packages/core/src/store/package/ooxml-edit.ts';
+import type { OoxmlNode } from '../../packages/core/src/store/package/ooxml-tree.ts';
 import { checkCaretReads } from './action-caret.ts';
+import { checkLineReadMessages, checkLineReads } from './action-line-reads.ts';
 import { reads } from './read-registry.ts';
 import { checkSelectionFields } from './action-selection-fields.ts';
 import { observeStoryOrder } from './action-story-order.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { fixture as freshPart } from './read-scenarios.ts';
 import { checkPictureRange } from './action-picture-range.ts';
+import { verifyPageReads } from './action-pages.ts';
+import { verifyHighlightReads } from './action-highlight-pages.ts';
+import { verifyLookupWithoutBuild, verifyStoryJump } from './action-story-jump.ts';
+import { checkTextboxOpening } from './action-textbox-opening.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
 // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
@@ -41,6 +60,13 @@ for (const words of [51, 2000]) {
   test('native caret read limits after pasting ' + words + ' words', () => checkCaretReads(words));
 }
 
+test('line read limits report extra work and accept less work', checkLineReadMessages);
+
+// This test counts reads. The longer timeout keeps a busy machine from failing it.
+for (const words of [51, 2000]) {
+  test('line read limits after typing ' + words + ' words', () => checkLineReads(words), 60_000);
+}
+
 const slots = CHROME_GROUPS.flatMap((group) =>
   group.controls.map((control) => chromeSlotId(group, control))
 );
@@ -53,9 +79,12 @@ const owners = Object.entries(reads).flatMap(([id, read]) =>
 type Counter = (typeof owners)[number]['counter'];
 type Limits = Partial<Record<Counter, number>>;
 
-function observe(size: number, runs?: number) {
-  const index = nodeIndexTestRecorder();
+function observe(size: number, runs?: number, title?: string) {
+  const command = 'bun run check:reads' + (title ? ` -t '${title}'` : '');
+  const index = edit.nodeIndexTestRecorder();
   let active: Limits | undefined;
+  let listBuilds = 0;
+  let storyBuilds = 0;
   let trace: ReturnType<typeof actionAttribution> | undefined;
   let groups: WorkGroup[] = [];
   const advisories = new Map<string, string[]>();
@@ -80,14 +109,31 @@ function observe(size: number, runs?: number) {
     const sites = callers.get(key) ?? [];
     const limit = limits[key] ?? 0;
     if (sites.length >= 2 && !(previous <= limit && total > limit)) return;
-    const source = new Error().stack?.match(/packages\/core\/src\/[\w./-]+\.ts:\d+/)?.[0];
-    sites.push(source ?? key);
+    const source = sourceLocations([new Error().stack ?? ''])
+      .slice(0, 3)
+      .join(' via ');
+    sites.push(source || key);
     callers.set(key, sites);
   }
 
   // Count each array element the engine actually consumes. Both frame
   // discovery and matching walk the same cached paragraph array.
   function watchScans() {
+    const find = edit.findNode;
+    const lookup = spyOn(edit, 'findNode').mockImplementation((part, id) => {
+      const before = index.completeBuilds;
+      const previous = index.completeVisits;
+      const result = find(part, id);
+      const built = before !== index.completeBuilds;
+      const visits = index.completeVisits - previous;
+      // A lookup can also read nodes that an earlier build left out.
+      if (trace && (built || visits)) {
+        if (built) count('indexBuilds');
+        count('indexVisits', visits);
+        trace.record('store.node', [part.root], { built, visits });
+      }
+      return result;
+    });
     const enumerate = blocks.storyParagraphs;
     const walks = spyOn(blocks, 'storyParagraphs').mockImplementation((root) => {
       const nodes = enumerate(root);
@@ -134,6 +180,7 @@ function observe(size: number, runs?: number) {
       });
     });
     return () => {
+      lookup.mockRestore();
       visits.mockRestore();
       local.mockRestore();
       direct.mockRestore();
@@ -144,7 +191,7 @@ function observe(size: number, runs?: number) {
 
   // The surface copies session methods into its write gate at mount. Spying
   // on surface.session afterwards misses reads through that copy.
-  function mount(container: HTMLElement) {
+  function mount(container: HTMLElement, bytes = fixture(size, runs)) {
     const open = tree.openTreeSessionView;
     const intercept = spyOn(tree, 'openTreeSessionView').mockImplementation((...args) => {
       const result = open(...args);
@@ -211,6 +258,7 @@ function observe(size: number, runs?: number) {
         count('storyParts');
         const parts = storyParts();
         const built = produced(parts);
+        if (active && built) storyBuilds++;
         trace?.record('binding.stories', [session, session.packageRevision()], {
           built,
           copied: built ? parts.length : 0,
@@ -220,7 +268,7 @@ function observe(size: number, runs?: number) {
       return result;
     });
     try {
-      return createDocxEditor({ container, document: fixture(size, runs) });
+      return createDocxEditor({ container, document: bytes });
     } finally {
       intercept.mockRestore();
     }
@@ -231,7 +279,9 @@ function observe(size: number, runs?: number) {
     callers.clear();
     const { completeVisits, completeBuilds } = index;
     limits = budget;
+    const build = spyOn(stories, 'mergedFlowBlocks');
     active = {};
+    listBuilds = storyBuilds = 0;
     trace = actionAttribution();
     try {
       const result = run();
@@ -250,6 +300,7 @@ function observe(size: number, runs?: number) {
         paragraphIdsIn: active.paragraphIdsIn ?? 0,
         storyParts: active.storyParts ?? 0,
         lists: active.lists ?? 0,
+        containerFlowBuilds: build.mock.calls.length,
         indexBuilds: index.completeBuilds - completeBuilds,
         indexVisits: index.completeVisits - completeVisits,
       } satisfies Record<Counter, number>;
@@ -257,11 +308,29 @@ function observe(size: number, runs?: number) {
       trace.cancel();
       trace = undefined;
       active = undefined;
+      build.mockRestore();
     }
   }
-  function action(label: string, budget: Limits, run: () => unknown) {
+  function action(label: string, budget: Limits, run: () => unknown, emit = recordProblem) {
     const work = measure(run, budget);
     const problems: string[] = [];
+    const recorder = captureProblems(emit);
+    for (const group of groups) {
+      if (group.builds > 1)
+        recorder.add({
+          kind: 'duplicate',
+          action: label,
+          size,
+          unit: 'paragraphs',
+          runs: runs ?? 1,
+          read: group.read,
+          owner: group.owner,
+          counter: 'builds',
+          observed: group.builds,
+          limit: 1,
+          callers: Object.keys(group.callers),
+        });
+    }
     for (const warning of duplicates(groups)) {
       const labels = advisories.get(warning) ?? [];
       labels.push(label);
@@ -271,17 +340,39 @@ function observe(size: number, runs?: number) {
       const value = work[counter];
       const limit = budget[counter] ?? 0;
       if (Number.isSafeInteger(value) && value >= 0 && value <= limit) continue;
-      const sites = [...new Set(callers.get(counter))].join(', ') || label;
+      // Keep the call that exceeded the limit when the earlier stacks fill the sample.
+      const sources = [...new Set(callers.get(counter))].reverse();
+      recorder.add({
+        kind: 'limit',
+        action: label,
+        size,
+        unit: 'paragraphs',
+        runs: runs ?? 1,
+        read: id,
+        owner,
+        counter,
+        observed: value,
+        limit,
+        callers: sources,
+      });
+      const sites = sources.join(', ') || label;
       problems.push(`${id}.${counter} = ${value} (limit ${limit}) from ${sites}. See ${owner}.`);
     }
+    recorder.finish(problems);
     if (problems.length) {
       throw new Error(
         [
           `Unexpected work during ${label} (${size} paragraphs)`,
           ...problems,
-          'Reproduce with bun run check:reads. See bun run bench:reads --list.',
+          `Reproduce with ${command}. See bun run bench:reads --list.`,
         ].join('\n')
       );
+    }
+    checkAttribution(label, groups, { ...work, listBuilds, storyBuilds }, command);
+    const directory = process.env.ACTION_EVIDENCE_DIR;
+    if (directory && process.env.ACTION_WORK === '1') {
+      const rows = workRows(label, size, runs, groups);
+      if (rows.length) appendFileSync(join(directory, 'work'), JSON.stringify(rows) + '\n');
     }
     return work;
   }
@@ -301,6 +392,9 @@ function observe(size: number, runs?: number) {
   return {
     mount,
     action,
+    // These deliberate violations verify the detector itself.
+    negative: (label: string, budget: Limits, run: () => unknown) =>
+      action(label, budget, run, () => {}),
     measure,
     count,
     watchScans,
@@ -312,6 +406,7 @@ function observe(size: number, runs?: number) {
         count('lists');
         const rows = list();
         const built = produced(rows);
+        if (active && built) listBuilds++;
         trace?.record(
           'editor.bookmarks',
           [surface.session.packageRevision(), surface.state().selection, currentFieldResultsMode()],
@@ -323,9 +418,17 @@ function observe(size: number, runs?: number) {
   };
 }
 
+for (const pages of [2, 128]) {
+  test('selection and keyboard read limits with ' + pages + ' pages', () => verifyPageReads(pages));
+  test('paragraph highlight read limits with ' + pages + ' pages', () =>
+    verifyHighlightReads(pages)
+  );
+}
+
 for (const size of [8, 1024]) {
   test(`selection and bookmark read limits with ${size} paragraphs`, () => {
-    const { mount, action, count, watchLists, measure, watchScans, report, groups } = observe(size);
+    const { mount, action, negative, count, watchLists, measure, watchScans, report, groups } =
+      observe(size);
     const container = document.body.appendChild(document.createElement('div'));
     const editor = mount(container);
     const stop = watchScans();
@@ -409,7 +512,8 @@ for (const size of [8, 1024]) {
       // A detached recorder looks like a perfect result. Exercise each method directly.
       const part = freshPart(0, 0);
       const control = measure(() => {
-        findNode(part, part.root.id);
+        edit.findNode(part, part.root.id);
+        stories.mergedFlowBlocks(part.root.children, 'original');
         session.paragraphIds();
         session.paragraphIdsIn();
         session.storyParts();
@@ -420,13 +524,27 @@ for (const size of [8, 1024]) {
         paragraphIdsIn: size,
         storyParts: 1,
         indexBuilds: 1,
+        containerFlowBuilds: 1,
+      });
+      expect(groups().find((group) => group.read === 'store.node')).toMatchObject({
+        builds: 1,
+        visits: control.indexVisits,
       });
       expect(duplicates(groups()).join(' ')).toContain('editor.order');
       expect(control.indexVisits).toBeGreaterThan(0);
       expect(() => measure(() => Promise.resolve())).toThrow('deferred work');
       expect(() =>
-        action('unrequested list', {}, () => editor.query({ type: 'bookmarks' }))
+        negative('unrequested list', {}, () => editor.query({ type: 'bookmarks' }))
       ).toThrow('editor.bookmarks.lists = 1 (limit 0)');
+      // A malformed generated label must not replace the real work failure.
+      expect(() =>
+        action(
+          'unrequested list (probe)',
+          {},
+          () => editor.query({ type: 'bookmarks' }),
+          checkedProblem
+        )
+      ).toThrow(/editor\.bookmarks\.lists = 1 \(limit 0\)[\s\S]*Could not record/);
     } finally {
       stop();
       editor.destroy();
@@ -443,7 +561,7 @@ for (const [size, runs] of [
   [8, 32],
 ] as const) {
   test(`Find read limits (paragraphs = ${size}, runs per plain paragraph = ${runs})`, () => {
-    const { mount, action, watchScans, groups } = observe(size, runs);
+    const { mount, action, negative, watchScans, groups } = observe(size, runs);
     const container = document.body.appendChild(document.createElement('div'));
     const editor = mount(container);
     const stop = watchScans();
@@ -490,6 +608,14 @@ for (const [size, runs] of [
       expect(cold.storyWalks).toBe(1);
       expect(cold.walkedParagraphs).toBe(size);
       expect(cold.searchVisits).toBeGreaterThanOrEqual(size);
+      if (
+        size === 1024 &&
+        cold.searchVisits > size &&
+        process.env.npm_lifecycle_event === 'check:reads'
+      )
+        console.warn(
+          `[advisory] cold Find · binding.search · ${cold.searchVisits} paragraph visits (target ${size}). Check frame discovery and matching in ${reads['binding.search'].owner}. Run bun run check:reads.`
+        );
       action('warm Find', { searchCalls: 1 }, () =>
         expect(editor.findMatches('needle')).toEqual([])
       );
@@ -508,7 +634,7 @@ for (const [size, runs] of [
         expect(after.searchBuilds).toBe(command.type === 'insertText' ? 1 : 0);
       }
       expect(() =>
-        action('unrequested story walk', {}, () =>
+        negative('unrequested story walk', {}, () =>
           blocks.storyParagraphs(blocks.bodyStoryRoot(surface.session.part())!)
         )
       ).toThrow('store.paragraphs.walkedParagraphs');
@@ -519,11 +645,11 @@ for (const [size, runs] of [
         expect(read('Find after eviction', true).searchBuilds).toBe(1);
       }
       checked('find-' + size + '-' + runs, ['read:findMatches']);
-      expect(() => action('hidden Find', {}, () => editor.findMatches('hidden'))).toThrow(
+      expect(() => negative('hidden Find', {}, () => editor.findMatches('hidden'))).toThrow(
         'binding.search.searchVisits'
       );
       expect(() =>
-        action(
+        negative(
           'one extra visit',
           { ...scan, searchCalls: 1, searchVisits: cold.searchVisits - 1 },
           () => editor.findMatches('extra')
@@ -561,4 +687,260 @@ for (const size of [8, 1024]) {
   test('field selection read limits with ' + size + ' paragraphs', () =>
     checkSelectionFields(size)
   );
+}
+
+// A scan can visit each paragraph once for frame discovery and once for matching.
+// Vary only the unrelated structure. A second consumer must reuse the answer.
+for (const shape of scanShapes) {
+  test('Find read limits with generated ' + shape, () => {
+    const { mount, action, watchScans, groups } = observe(scanSize);
+    const container = document.body.appendChild(document.createElement('div'));
+    const editor = mount(container, scanDocument(shape));
+    const stop = watchScans();
+    try {
+      const surface = editor.surface!;
+      // Verify that the parser kept each generated feature before we count the reads.
+      const elements = new Map<string, number>();
+      function visit(node: OoxmlNode) {
+        if (node.kind === 'textValue') return;
+        if (node.localName === 'tbl') expect(node.kind).toBe('table');
+        if (node.localName === 'tr') expect(node.kind).toBe('tableRow');
+        if (node.localName === 'tc') expect(node.kind).toBe('tableCell');
+        elements.set(node.localName, (elements.get(node.localName) ?? 0) + 1);
+        for (const child of node.children) visit(child);
+      }
+      visit(surface.session.part().root);
+      for (const [tag, variant] of [
+        ['tr', 'rows'],
+        ['fldSimple', 'fields'],
+        ['ins', 'revisions'],
+        ['pageBreakBefore', 'pages'],
+      ] as const)
+        expect(elements.get(tag) ?? 0).toBe(variant === shape ? scanSize - 2 : 0);
+      expect(elements.get('tbl') ?? 0).toBe(shape === 'rows' ? 1 : 0);
+      expect(elements.get('tc') ?? 0).toBe(shape === 'rows' ? scanSize - 2 : 0);
+      expect(elements.get('sdt') ?? 0).toBe(shape === 'nesting' ? 6 : 0);
+      const body = surface.session.paragraphIds();
+      const header = shape === 'stories';
+      expect(body.length).toBe(scanSize - Number(header));
+      if (shape === 'pages') expect(surface.layout().pages.length).toBeGreaterThan(10);
+      const paragraphId = header
+        ? surface.session.paragraphIdsIn({ kind: 'headerFooter', rId: 'header' })[0]!
+        : body.at(-1)!;
+      const read = () => {
+        const matches = editor.findMatches('needle');
+        expect(matches).toHaveLength(1);
+        expect(searchResultTruncated(matches)).toBe(false);
+        expect(matches[0]).toMatchObject({
+          blockId: paragraphId,
+          start: 0,
+          length: 6,
+          runOffset: 0,
+          runIndex: 0,
+          paragraphIndex: header ? 0 : scanSize - 1,
+          text: 'needle',
+        });
+        expect(matches[0]!.scope).toEqual(
+          header ? { kind: 'headerFooter', rId: 'header' } : undefined
+        );
+      };
+      action('inactive Find in ' + shape, {}, () => {
+        const point = { paragraphId: body[0]!, offset: 1 };
+        surface.setSelection({ anchor: point, head: point });
+        expect(surface.state().selection.head).toEqual(point);
+      });
+      const roots = header ? 2 : 1;
+      const cold = action(
+        'cold Find ' + shape,
+        {
+          searchCalls: 2,
+          searchBuilds: 1,
+          storyWalks: roots,
+          walkedParagraphs: scanSize,
+          searchVisits: 2 * scanSize,
+          // Nothing indexed the header part. The highlight owner reads the
+          // matched paragraph by its path, so a search must not index it.
+          indexBuilds: 0,
+          indexVisits: 0,
+        },
+        () => {
+          read();
+          read();
+        }
+      );
+      expect(cold.storyWalks).toBe(roots);
+      expect(cold.walkedParagraphs).toBe(scanSize);
+      expect(cold.searchVisits).toBeGreaterThanOrEqual(scanSize);
+      expect(cold.searchBuilds).toBe(1);
+      expect(duplicates(groups())).toEqual([]);
+      action('warm Find ' + shape, { searchCalls: 1 }, read);
+      // Each filler must still contribute the same searchable text.
+      expect(editor.findMatches(shape === 'scripts' ? '漢字سЯ' : 'abcd')).toHaveLength(
+        scanSize - 2
+      );
+      checked('find-shape-' + shape, ['read:findMatches']);
+    } finally {
+      stop();
+      editor.destroy();
+      container.remove();
+    }
+  });
+}
+
+for (const [size, runs] of jumpSizes) {
+  const title = jumpTitle(size, runs);
+  test(title, () => verifyStoryJump(size, runs, observe(size, runs, title)));
+}
+test('header jump read limits name a lookup that builds no index', () =>
+  verifyLookupWithoutBuild((title) => observe(8, 1, title)));
+
+// A full result needs one more match to prove truncation. Do not visit
+// unrelated paragraphs after that proof. A second query may still need them.
+test('Find read limits at and around the result limit', () => {
+  const size = 16;
+  const limit = search.SEARCH_MATCH_LIMIT;
+  for (const delta of [-1, 0, 1]) {
+    const p = (s: string) => '<w:p><w:r><w:t>' + s + '</w:t></w:r></w:p>';
+    const bytes = docx(
+      p('z'.repeat(limit + Math.min(0, delta))) +
+        p(delta > 0 ? 'z' : 'x') +
+        p('x').repeat(size - 3) +
+        p('needle')
+    );
+    const { mount, action, watchScans } = observe(size);
+    const container = document.body.appendChild(document.createElement('div'));
+    const editor = mount(container, bytes);
+    const stop = watchScans();
+    try {
+      const body = editor.surface!.session.paragraphIds();
+      const check = (matches: readonly TextMatch[]) => {
+        expect(matches).toHaveLength(Math.min(limit, limit + delta));
+        expect(matches.at(-1)).toMatchObject({
+          blockId: body[0],
+          start: matches.length - 1,
+          length: 1,
+          text: 'z',
+        });
+        expect(searchResultTruncated(matches)).toBe(delta > 0);
+      };
+      action(
+        'truncation ' + delta,
+        {
+          searchCalls: 1,
+          searchBuilds: 1,
+          storyWalks: 1,
+          walkedParagraphs: size,
+          searchVisits: size + (delta > 0 ? 2 : size),
+        },
+        () => check(editor.findMatches('z'))
+      );
+      action(
+        'late batched match ' + delta,
+        { searchCalls: 1, searchBuilds: 1, searchVisits: 2 * size },
+        () => {
+          const [first, second] = editor.findMatches(['z', 'needle']);
+          check(first!);
+          expect(second).toHaveLength(1);
+          expect(second![0]).toMatchObject({ blockId: body.at(-1), start: 0, length: 6 });
+          expect(searchResultTruncated(second!)).toBe(false);
+        }
+      );
+    } finally {
+      stop();
+      editor.destroy();
+      container.remove();
+    }
+  }
+  checked('find-cap', ['read:findMatches']);
+});
+
+// Each w:ins on a paragraph mark (CT_TrackChange, §17.13.5.20) can change
+// the flow in a w:tc (CT_Tc, §17.4.65). Only one pass may resolve the
+// w:fldChar boundaries (CT_FldChar, §17.16.18) for this cell and view.
+for (const pairs of [8, 64]) {
+  test(`bookmark read limits in a cell with ${pairs} tracked fields`, () => {
+    const fld = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+    let id = 2;
+    const insert = () => `<w:ins w:id="${id++}" w:author="Writer" w:date="2026-01-01T00:00:00Z"`;
+    const entry = (xml: string) =>
+      '<w:p><w:pPr><w:rPr>' +
+      insert() +
+      '/></w:rPr></w:pPr>' +
+      insert() +
+      '>' +
+      xml +
+      '</w:ins><w:r><w:t>item</w:t></w:r></w:p>';
+    const rows = Array.from(
+      { length: pairs },
+      () =>
+        entry(fld('begin') + '<w:r><w:instrText> SEQ Item </w:instrText></w:r>') +
+        entry(fld('separate') + '<w:r><w:t>1</w:t></w:r>' + fld('end'))
+    ).join('');
+    const plain = '<w:p><w:r><w:t>Body</w:t></w:r></w:p>';
+    const bytes = docx(
+      plain.repeat(200) +
+        '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+        rows +
+        '<w:p><w:bookmarkStart w:id="1" w:name="End"/><w:r><w:t>Cell</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>' +
+        '</w:tc></w:tr></w:tbl>' +
+        plain.repeat(50)
+    );
+    const host = document.createElement('div');
+    host.className = 'docx-editor__scroll-container';
+    const options: PaginatedSurfaceRuntimeOptions = {
+      progressiveOpen: true,
+      revisionDisplayMode: 'original',
+    };
+    const mounted = mountPaginatedSurface(
+      host.appendChild(document.createElement('div')),
+      bytes,
+      options
+    );
+    if (!mounted.ok) throw Error(mounted.reason);
+    const surface = mounted.surface;
+    const { action } = observe(pairs * 2);
+    try {
+      expect(progressiveOpenPending(surface)).toBe(true);
+      for (const limit of [1, 0]) {
+        const work = action(
+          'bookmark in a cell with tracked fields',
+          { containerFlowBuilds: limit },
+          () => {
+            expect(surface.navigation.goToBookmark('End')).toBe(true);
+            expect(progressiveOpenPending(surface)).toBe(true);
+          }
+        );
+        expect(work.containerFlowBuilds).toBe(limit);
+      }
+      const target = 200 + 2 * pairs;
+      const cell = { paragraphId: surface.session.paragraphIds()[target]!, offset: 0 };
+      expect(surface.state().selection).toEqual({ anchor: cell, head: cell });
+      // The measured jump bypasses the command. Run the public command on the same
+      // document, fully open and in the default revision view. It has no limit here.
+      const container = document.createElement('div');
+      const editor = createDocxEditor({ container, document: bytes });
+      try {
+        expect(progressiveOpenPending(editor.surface!)).toBe(false);
+        expect(editor.exec({ type: 'goToBookmark', name: 'End' })).toEqual({
+          ok: true,
+          changed: false,
+        });
+        const paragraphId = editor.surface!.session.paragraphIds()[target]!;
+        expect(editor.surface!.state().selection).toEqual({
+          anchor: { paragraphId, offset: 0 },
+          head: { paragraphId, offset: 'Cell'.length },
+        });
+      } finally {
+        editor.destroy();
+      }
+      checked('bookmark-cell-' + pairs, ['command:goToBookmark']);
+    } finally {
+      surface.destroy();
+    }
+  });
+}
+
+for (const size of [40, 160]) {
+  test(`text box read limits during opening with ${size} later paragraphs`, () =>
+    checkTextboxOpening(size));
 }

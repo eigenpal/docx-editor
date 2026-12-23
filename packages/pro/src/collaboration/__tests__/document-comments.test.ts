@@ -15,6 +15,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // produced silently, which this suite refuses to treat as convergence.
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { interruptUndo } from './history-interruption.ts';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -957,3 +958,27 @@ test('comments-only protection permits journaled comment work and preserves prot
     })
   ).toMatchObject({ ok: false, reason: 'locked' });
 });
+
+// The w:comment (CT_Comment, §17.13.4.2) and its anchors must change together.
+// w:commentRangeStart and w:commentRangeEnd use CT_MarkupRange (§17.13.4.4 and
+// §17.13.4.3). The w:commentReference uses CT_Markup (§17.13.4.5).
+for (const at of [2, 3]) {
+  test(`comment and markers stay together after interrupted Undo at write ${at}`, async () => {
+    const { alice, bob } = await pair(WITH_COMMENTS);
+    const id = addCommentOn(alice, 0, 'remark', 'Alice');
+    expectCommentOnPeer(bob, id, 'remark');
+    interruptUndo(alice.ydoc, () => alice.room.session.undo(), at);
+    const late = await joinPeer(alice, 'late');
+    for (const peer of [alice, bob, late]) {
+      const pkg = packageOf(peer);
+      expect(commentTextOf(pkg, id)).toBeNull();
+      for (const name of ['commentRangeStart', 'commentRangeEnd', 'commentReference'] as const) {
+        expect(markerIds(pkg, name)).not.toContain(id);
+      }
+      expectConverged(alice, peer);
+    }
+    expect(alice.room.session.redo()).toBe(true);
+    expectCommentOnPeer(bob, id, 'remark');
+    expectConverged(alice, bob);
+  });
+}

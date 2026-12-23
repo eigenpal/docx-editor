@@ -52,7 +52,7 @@ export class HistorySelection {
       event.stackItem.meta.set(SELECTION_META, this.before);
     }
   };
-  private readonly onPopped = (event: { stackItem: { meta: Map<unknown, unknown> } }): void => {
+  readonly onPopped = (event: { stackItem: { meta: Map<unknown, unknown> } }): void => {
     const snapshot = event.stackItem.meta.get(SELECTION_META);
     this.restored = (snapshot as Snapshot | null | undefined) ?? null;
   };

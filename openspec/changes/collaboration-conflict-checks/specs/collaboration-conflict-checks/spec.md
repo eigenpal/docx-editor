@@ -42,6 +42,26 @@ Each covered rule SHALL specify independent expected content, placement, order, 
 - **WHEN** a participant sees X, deletes it explicitly, and joins the empty paragraph
 - **THEN** the check fails if a merge restores X
 
+#### Scenario: CC-27 Redo repeats the deletion that emptied a cell
+
+- **WHEN** Alice empties a cell and merges it with its neighbor in one undo group
+- **AND** Bob deletes a tab or line break and undoes that deletion offline or after Alice undoes the group
+- **THEN** after both undos and delivery, Alice can redo the group twice with an undo after each redo
+- **AND** each redo removes the original content and each undo restores it at its original position
+- **AND** the check also covers a deleted paragraph or nested table with a bookmark
+- **AND** each editor, a fresh session, and the reopened exports meet the expected result at each cycle
+
+#### Scenario: CC-29 Redo preserves typing in an omitted cell paragraph
+
+- **WHEN** Alice merges cells across columns or rows and undoes the merge
+- **AND** Bob types in a blank paragraph that the merge omitted from either cell
+- **AND** Alice receives the edit before redo, either before or after undo
+- **THEN** Alice cannot redo the merge and the shared state stays unchanged
+- **AND** both editors, a fresh session, and the reopened DOCX keep the typing in its original cell
+- **AND** once Bob undoes the typing, Alice can redo the merge
+- **AND** typing in a paragraph the merge keeps still permits redo
+- **AND** an explicit deletion in the same group may remove its original content but must preserve a replacement
+
 #### Scenario: CC-07 The destination changes between joins
 
 - **WHEN** two offline insertions occupy successive empty paragraphs
@@ -84,6 +104,111 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** Alice undoes and redoes ! before Bob undoes the join
 - **THEN** A stays on the left and X!Y returns with Z as `[A][X!YZ]` or `[A][ZX!Y]`
 - **AND** subsequent typing on each side stays in the selected paragraph on every reader
+
+#### Scenario: CC-28 Redo protects received text in a restored text box or note
+
+- **WHEN** Alice deletes a text box or note reference, directly or with its container, and undoes the deletion
+- **AND** Bob types in the restored content or changes equation text and Alice receives his edit
+- **THEN** Alice cannot redo the deletion, even when Bob replaced a letter with an identical letter
+- **AND** the shared document and history step remain unchanged
+- **AND** after Bob undoes his edit, Alice can redo the original deletion, including deliberate deletions in the same group
+- **AND** moving the box alone permits Redo, whether Alice receives the move before or after Undo
+- **AND** the check compares both editors, a fresh session, and reopened DOCX files
+
+#### Scenario: CC-30 Redo checks a restored part
+
+- **WHEN** Alice replaces a document, removes a header, footer, footnotes, or endnotes part, and undoes the replacement
+- **AND** Bob types in the restored part and Alice receives the edit
+- **THEN** Alice cannot redo the replacement and both editors keep the received text
+- **AND** after Bob undoes the typing, Alice can repeat the replacement
+- **AND** the replacement still works without a peer edit
+- **AND** an unrelated body edit does not repeat the search for new text in unchanged notes
+- **AND** an edit inside those notes makes the editor check their text again
+- **AND** the check includes both notes when the editors created the first footnotes concurrently
+- **AND** the check includes a paragraph that a peer added while Alice removed its surrounding content control
+- **AND** each saved and reopened document shows the received text once
+
+#### Scenario: CC-31 Redo follows the original note references
+
+- **WHEN** Alice deletes one of two references to a footnote and undoes the deletion
+- **AND** Bob converts the footnote to an endnote and edits it
+- **THEN** Alice can redo the deletion while the other reference still points to the edited endnote
+- **AND** both editors, a fresh session, and their reopened DOCX files keep the remaining reference and text
+- **AND** a surviving reference beyond the diagnostic scan limit still permits Redo
+- **AND** a grouped conversion can remove every link when the group also removes the note
+- **AND** after Undo, Redo can delete the field that contains a reference or repeat a control value change
+- **AND** two successive local conversions with a reference deletion can repeat after undoing both steps
+- **AND** deleting one reference between replacements preserves the other link in both editors and the saved document
+- **AND** Redo can repeat a replacement that assigns a different number to an existing reference
+- **AND** Redo can restore the original note text when a replacement reuses a converted note
+- **AND** one step can reassign a reference and convert its new target again after Undo
+
+#### Scenario: CC-43 A host listener interrupts undo recording
+
+- **WHEN** the receiving editor joins two pairs of paragraphs in one group
+- **AND** both joins reach the room, but a host listener throws before history records one join
+- **THEN** the host receives the exception and both joins stay in the document
+- **AND** Undo and Redo cannot apply a partial step or reach an older step
+- **AND** the blocked commands send no update
+- **AND** both participants, a fresh reader, and their reopened files retain every letter
+- **AND** when Yjs finishes delivery, the author can undo and redo a later edit separately
+- **AND** if history records the edit and delivery finishes, a later listener error leaves the step available
+- **AND** if a listener interrupts Undo or Redo, the next Undo after a separate replacement restores the original text
+- **AND** the next Undo after a separate join restores both paragraphs
+- **AND** Redo reapplies only that replacement or join
+- **AND** if a provider stops cleanup, the session refuses history commands immediately
+- **AND** at the next microtask, an unconfirmed delivery leaves the session in error and blocks further edits
+- **AND** the same checks apply if a provider interrupts an incoming update, Undo, or Redo during cleanup
+- **AND** a listener that leaves a transaction open before the session sees it cannot let Undo modify that transaction
+
+#### Scenario: CC-44 A listener stops a local edit before the shared write
+
+- **WHEN** an editor commits text and a host listener throws before Yjs can write it
+- **THEN** the host receives the exception and the session refuses further edits
+- **AND** the editor can still save its local text and reopen the file
+- **AND** a new participant sees the last shared text
+- **AND** reconnecting the transport does not overwrite the local draft
+
+#### Scenario: CC-45 A host reads history during delivery
+
+- **WHEN** a Yjs update listener reads the recorded Undo and Redo steps after an ordinary edit
+- **THEN** the host can show the same history buttons as it does after delivery
+- **AND** both history commands return false if the listener calls them during delivery
+
+#### Scenario: CC-46 A listener interrupts a history step that changes text
+
+- **WHEN** a participant types, deletes, or replaces text and a listener interrupts Undo or Redo after the pop
+- **THEN** the caller receives the error and every reader sees the complete result of the step
+- **AND** the next character appears at the selected position when delivery completes
+- **AND** an incomplete step cannot reach an older step after the undo manager restores the group boundary
+- **AND** an interruption before a replacement repair leaves the replacement in the full state and local DOCX
+- **AND** if delivery stops, the session blocks further edits and a fresh session can resume from that state
+
+#### Scenario: CC-47 An interrupted Undo restores editable content
+
+- **WHEN** a participant undoes a deletion and a listener throws after the repair writes a text box or note
+- **THEN** after delivery, a peer can type in the restored content
+- **AND** Redo leaves the full room state unchanged until the peer removes that edit
+- **AND** both participants, a new reader, and reopened files keep the peer's text
+- **AND** if delivery stops, a fresh session can recover the restored content from full state
+
+#### Scenario: CC-48 An interrupted Undo restores merged cells
+
+- **WHEN** a listener throws after the second or third write of Undo and a peer deletes the table
+- **THEN** Redo refuses the merge until the peer restores the table
+- **AND** the merged cells then cover the original grid in the saved document
+
+#### Scenario: CC-49 An interrupted Undo removes a comment
+
+- **WHEN** a listener throws after the second or third write of Undo on a comment
+- **THEN** the comment and its markers disappear together from each view and the reopened file
+- **AND** Redo restores the comment and its markers together
+
+#### Scenario: CC-50 A listener interrupts a cell edit or its Undo
+
+- **WHEN** a participant formats a cell and a host listener throws after the undo manager reverses the edit
+- **THEN** the session keeps the selected cell and Redo restores the selection
+- **AND** an Undo during delivery leaves the step available without blaming another participant
 
 #### Scenario: CC-13 A placement field changes alone
 
@@ -170,6 +295,8 @@ The check SHALL associate changed shared behavior with the existing collaboratio
 
 - **WHEN** released and candidate readers agree on corrected writes, ordinary mixed edits, and saved rooms
 - **THEN** the report supplies that evidence for compatibility review without requesting a format change
+- **AND** the two-writer check after undo verifies each seed, room creator, version assignment, and delivery order
+- **AND** a missing or repeated check prevents a passing report
 
 #### Scenario: CC-24 Equal shared state produces different content
 

@@ -42,7 +42,7 @@ The baseline checks for changes to [recorded failures](../../../scripts/collabor
 
 - [ ] 4.1 Route live edits, fresh reads, history, presence, and saved content through one placement implementation.
 - [ ] 4.2 Validate cold indexing, metadata-only changes, former owners, and new owners against independent full reads.
-- [ ] 4.3 Test empty, populated, repeated, and mixed content. Include empty runs, bookmarks, drawings, wrappers, and non-BMP text.
+- [ ] 4.3 Test empty, populated, repeated, and mixed content. Use the [equal text check](../collaboration-conflict-checks/paragraph-boundaries.md#check-which-author-owns-an-identical-letter) for PB-04. Include empty runs, bookmarks, drawings, wrappers, and non-BMP text.
 - [ ] 4.4 Exercise Backspace, forward deletion, Enter, range replacement, formatting, suggestions, single decisions, and bulk decisions.
 - [ ] 4.5 Exercise body, headers, footers, notes, tables, and cells. Test moves and intentional removal at each container edge.
 - [ ] 4.6 Vary participant IDs and deliveries independently. Include duplicate updates, reconnect, late join, and each author's undo in PB-03, PB-05, and PB-06.
@@ -51,6 +51,9 @@ The baseline checks for changes to [recorded failures](../../../scripts/collabor
 - [ ] 4.9 Block new failures, missing cases, and incomplete runs. Convert each reduced failure into a permanent test.
 - [ ] 4.10 Fix the existing PB-26 bold loss on undo with original or previously received text. Check the mark after redo and reopen.
 - [ ] 4.11 Extend PB-29 to clearing BC in `[A][BC]` with unseen x before, inside, and after BC. Check undo of both the join and the deletion. Also let two authors delete the same character. Check both undo orders.
+  - Clear A in `[A][D]`. Let a peer join D into the empty paragraph. Undo the deletion and expect `[AD]`.
+  - First join AB and xy in `[AB][xy][D]`. Clear ABxy and repeat. Expect `[ABxyD]`.
+  - Check removal of the entire empty paragraph separately. Restoring its text must leave `[D]` until the peer restores that paragraph.
 
 ## 5. Bound cost and failure
 

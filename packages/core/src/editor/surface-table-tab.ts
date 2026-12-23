@@ -12,14 +12,12 @@
 // cell adds nothing and reports the refusal (`surface-table-key-refusal.ts`).
 
 import { isApplePlatform } from '@docx-editor.dev/i18n';
-import {
-  cellAddressAt,
-  cellInTabOrder,
-  paragraphsInCells,
-} from '../layout/semantic-cell-selection.ts';
+import { cellAddressAt } from '../layout/semantic-cell-selection.ts';
+import { cellInTabOrder, paragraphsInTableCell } from '../layout/table-tab-order.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { paragraphLength } from '../store/store/tree-op-segments.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { paragraphMaybeInTableCell } from './caret-table-candidate.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import { planTableCommand, type TableCommandPlan } from './table-command-plan.ts';
@@ -45,8 +43,22 @@ export function tabTypesTabInCell(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey
   return event.altKey || event.ctrlKey;
 }
 
+/**
+ * Whether the selection head can sit in a table cell: false only when no w:tc (CT_Tc, ECMA-376
+ * Part 1 §17.4.65) holds its w:p (CT_P, §17.3.1.22) in the body, header, footer, or note. The
+ * ancestors answer that, so a key outside a table does not index every cell of the layout.
+ */
+function headMaybeInTableCell(surface: PaginatedSurface): boolean {
+  const { session } = surface;
+  const id = surface.state().selection.head.paragraphId;
+  // An id with no part name is looked up in the body only. Another story would build its index.
+  const part = (id.includes('#') && partOfNodeId(session, id)) || session.part();
+  return paragraphMaybeInTableCell(part, id);
+}
+
 /** Whether the selection head sits in a table cell. */
 export function selectionHeadInTableCell(surface: PaginatedSurface): boolean {
+  if (!headMaybeInTableCell(surface)) return false;
   return cellAddressAt(surface.layout(), surface.state().selection.head.paragraphId) !== null;
 }
 
@@ -59,13 +71,17 @@ export function moveByTabInTable(
   direction: 'next' | 'previous',
   report?: ReportTableKeyRefusal
 ): boolean {
+  if (!headMaybeInTableCell(surface)) return false;
   const { selection, cellSelection } = surface.state();
   const target = cellInTabOrder(surface.layout(), selection.head.paragraphId, direction);
   if (target === null) return false;
   const firstSelected =
     cellSelection && cellSelection.cellIds.length > 1 && cellSelection.cellIds[0];
   if (firstSelected) {
-    selectCellContent(surface, paragraphsInCells(surface.layout(), [firstSelected]));
+    selectCellContent(
+      surface,
+      paragraphsInTableCell(surface.layout(), cellSelection.tableId, firstSelected)
+    );
     return true;
   }
   if (target === 'end') {

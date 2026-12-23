@@ -55,8 +55,14 @@ const bodyJoin = {
       document + 'projected-merges.ts',
       document + 'split-text-recording.ts',
     ],
-    writer: [document + 'journal.ts', document + 'paragraph-text-apply.ts', document + 'schema.ts'],
+    writer: [
+      document + 'journal.ts',
+      document + 'paragraph-text-writer.ts',
+      document + 'paragraph-text-apply.ts',
+      document + 'schema.ts',
+    ],
     placement: [
+      document + 'materialize.ts',
       document + 'materialize-adoption.ts',
       document + 'materialize-split-projection.ts',
       document + 'split-dedup.ts',
@@ -71,6 +77,7 @@ const bodyJoin = {
       document + 'split-text-sources.ts',
       document + 'paragraph-text-identity.ts',
       document + 'paragraph-text-follow.ts',
+      document + 'paragraph-text-follow-chain.ts',
       document + 'paragraph-text-follow-reads.ts',
       document + 'paragraph-text-moves.ts',
       document + 'paragraph-text-split-diff.ts',
@@ -80,16 +87,31 @@ const bodyJoin = {
       document + 'registry.ts',
       document + 'registry-adoption.ts',
       document + 'registry-contested-placement.ts',
+      document + 'materialize-node-cache.ts',
       document + 'registry-dirty-paths.ts',
       document + 'paragraph-inline-index.ts',
     ],
     history: [
+      document + 'history-undone.ts',
+      document + 'history-group-capture.ts',
+      document + 'history-delivery.ts',
+      pro + 'document-history-selection.ts',
+      core + 'editor/surface-remote-caret.ts',
+      document + 'history-removed-content.ts',
+      document + 'paragraph-text-deletions.ts',
       document + 'tombstone-guard.ts',
+      document + 'history-cell-merge.ts',
+      document + 'history-deleted-inline.ts',
+      document + 'undo-delete-filter.ts',
       document + 'undo-kept-properties.ts',
       document + 'undo-stranded-copies.ts',
       document + 'undo-unlisted-text.ts',
     ],
-    fixtures: [pro + '__tests__/document-peer-support.ts', pro + '__tests__/document-support.ts'],
+    fixtures: [
+      pro + '__tests__/document-peer-support.ts',
+      pro + '__tests__/document-support.ts',
+      pro + '__tests__/history-interruption.ts',
+    ],
     readers: [
       pro + 'document-session.ts',
       pro + 'document-read.ts',
@@ -100,6 +122,9 @@ const bodyJoin = {
     compatibility: [
       pro + 'document-compatibility.ts',
       'scripts/collaboration/scenarios.mjs',
+      'scripts/collaboration/test.mjs',
+      'scripts/collaboration/peer.mjs',
+      'scripts/collaboration/mixed-coverage.mjs',
       'docs/architecture/collaboration-compatibility.md',
       'docs/api/docx-editor-core/collaboration-replication.api.md',
       'docs/site/content/pro/collaboration-versions.mdx',
@@ -111,6 +136,10 @@ const bodyJoin = {
     records + 'collab-undo-join-peer-typing.json',
     records + 'collab-follow-behind-deleted-anchor.json',
     records + 'collab-reject-break-in-joined-paragraph.json',
+    records + 'limit-joined-anchor-index.json',
+    records + 'refresh-text-after-delayed-undo.json',
+    records + 'preserve-restored-note-parts.json',
+    records + 'protect-interrupted-undo.json',
   ],
   examples: [
     'empty source',
@@ -125,16 +154,41 @@ const bodyJoin = {
     pro + '__tests__/format-1661-migration.test.ts',
     pro + '__tests__/read-collaboration-document.test.ts',
     pro + '__tests__/document-concurrent-joins.test.ts',
+    pro + '__tests__/document-remote-window-journals.test.ts',
+    pro + '__tests__/document-cell-selection-undo.test.ts',
+    pro + '__tests__/document-comments.test.ts',
     pro + '__tests__/document-join-concurrent-typing.test.ts',
     pro + '__tests__/document-join-adoption-edits.test.ts',
+    pro + '__tests__/document-restored-content-redo.test.ts',
+    pro + '__tests__/document-paragraph-changes-editors.test.ts',
+    pro + '__tests__/document-restored-note-targets.test.ts',
+    pro + '__tests__/document-search-secondary-peers.test.ts',
+    pro + '__tests__/document-undo-cross-paragraph-delete.test.ts',
+    pro + '__tests__/document-undo-inserted-paragraph.test.ts',
+    pro + '__tests__/document-undo-join-peer-typing.test.ts',
     pro + '__tests__/document-undo-rejoin-cycle-fuzz.test.ts',
+    pro + '__tests__/document-table-merge-split.test.ts',
+    pro + '__tests__/document-omitted-block-redo.test.ts',
+    pro + '__tests__/document-undo-split-editors.test.ts',
+    pro + '__tests__/document-undo-split-incremental.test.ts',
+    pro + '__tests__/document-undone-letter-follows-its-neighbor.test.ts',
+    pro + '__tests__/paragraph-text-follow-chain.test.ts',
     pro + '__tests__/document-cell-rectangle-typing.test.ts',
+    pro + '__tests__/document-blank-cell-history.test.ts',
+    pro + '__tests__/paragraph-text-placement.test.ts',
+    pro + '__tests__/document-delayed-undo.test.ts',
     pro + '__tests__/document-split-collaboration.test.ts',
+    'scripts/collaboration/mixed-coverage.test.ts',
     pilot + 'baseline.test.ts',
+    pilot + 'type-after-undo.test.ts',
+    pilot + 'check.test.mjs',
+    pilot + 'review-records.test.ts',
     pilot + 'readings.test.ts',
     pilot + 'sequence.test.ts',
     pilot + 'ownership.test.ts',
     pilot + 'editor.test.ts',
+    pilot + 'inside-undo.test.ts',
+    pilot + 'equal-text.test.ts',
     pilot + 'impact.test.ts',
   ],
 };
@@ -227,6 +281,8 @@ export function impact(
   for (const path of [...new Set(paths?.map((value) => value.replace(/^\.\//, '')))].sort()) {
     const role = owners.get(path);
     if (role) reasons.push({ path, role });
+    else if (path === 'bun.lock' || /^(?:packages\/(?:core|pro)\/)?package\.json$/.test(path))
+      reasons.push({ path, role: 'dependencies' });
     else if (path === inventory || path === core + 'store/store/collaboration-coverage-contract.ts')
       reasons.push({ path, role: 'operation coverage' });
     else if (path.startsWith(boundaryPlan)) reasons.push({ path, role: 'boundary plan' });
@@ -239,7 +295,7 @@ export function impact(
       path.startsWith('.collaboration/')
     ) {
       // Outside this pilot we still show every check, without blocking an
-      // unrelated engine edit. An unowned join dependency is a hard failure.
+      // unrelated engine edit. Report every unowned join dependency.
       const inScope =
         path.startsWith(document + 'split-') ||
         path.startsWith(core + 'store/store/split-') ||

@@ -76,9 +76,15 @@ export function tryUpdateTableSession(input: {
   inputsEqual: boolean;
   /**
    * Unchanged section inputs except list items and numbering: each rebuilt table key proves its
-   * own list and hosted-list tokens, and each cached cell its paragraphs' tokens.
+   * own list and hosted-list tokens.
    */
   rowInputsEqual?: boolean;
+  /**
+   * Unchanged section inputs except list items. A numbering change is excluded: w:ind (CT_Ind,
+   * ECMA-376 Part 1 §17.3.1.12) in the w:pPr of a level (§17.9.22) can indent the text of an
+   * AutoFit table (w:tblLayout, §17.4.52) whose nodes all stay the same.
+   */
+  widthInputsEqual?: boolean;
   eligible: boolean;
   /** Effective keys after the section mark's page-break rule. */
   flowKeys: string[];
@@ -105,7 +111,7 @@ export function tryUpdateTableSession(input: {
     prepass,
     input.inputsEqual,
     deps,
-    input.rowInputsEqual === true
+    input.widthInputsEqual === true
   );
   registerTableWidthReuseScope(deps, sameInputs);
   const rowInputsEqual =
@@ -181,8 +187,11 @@ export function tryUpdateTableSession(input: {
     { ...session.previous, revision, pages: update.pages },
     session.previous
   );
-  // updateTableText proves ordinary text edits and preserves all table occurrences.
-  carryTableCaretContexts(oldLayout, session.previous);
+  // updateTableText proves ordinary text edits and preserves all table occurrences. Only a known
+  // change of the drawn paragraphs drops these answers. An update that keeps the column widths
+  // does not compare the pages, and it leaves each paragraph in its row.
+  if (update.paragraphPagesUnchanged !== false)
+    carryTableCaretContexts(oldLayout, session.previous);
   // It replaces only the sheets that hold the table, and it adds no note sheet.
   carryBodyOnlyPages(oldLayout.pages, update.pages);
   if (update.paragraphPagesUnchanged) {

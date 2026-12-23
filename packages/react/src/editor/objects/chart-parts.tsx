@@ -24,7 +24,7 @@ import {
 import { useTranslation } from '../../i18n';
 import { useDocxEditor } from '../context';
 import { useChartTranslate } from '../charts/chart-fields';
-import { useSelectedChart } from '../charts/useSelectedChart';
+import { useChartAppearance } from '../charts/useSelectedChart';
 import { ColorPicker } from '../color/ColorPicker';
 import {
   ChoiceControl,
@@ -56,7 +56,7 @@ const MAX_COLOR_FIELDS = 100;
 function ChartType(props: ChartPartProps): ReactElement | null {
   const { t } = useTranslation();
   const translate = useChartTranslate();
-  const selected = useSelectedChart();
+  const selected = useChartAppearance();
   const variant = useObjectControlVariant(props.variant);
   const [note, setNote] = useState<{ id: string; key: string; before: ChartFormat } | null>(null);
   const id = selected.chart?.drawingNodeId ?? '';
@@ -67,7 +67,7 @@ function ChartType(props: ChartPartProps): ReactElement | null {
     format && variant !== 'compact'
       ? [
           note?.id === id ? changed : chartTypeHint(format),
-          chartSeriesNote(format, selected.data?.series.length ?? 0),
+          chartSeriesNote(format, selected.seriesCount),
         ].filter((key): key is NonNullable<typeof key> => key !== null)
       : [];
   return (
@@ -99,7 +99,7 @@ function ChartType(props: ChartPartProps): ReactElement | null {
 function ChartTitle(props: ChartPartProps): ReactElement | null {
   const { t } = useTranslation();
   const { control, apply } = useObjectSlot('chart.title');
-  const selected = useSelectedChart();
+  const selected = useChartAppearance();
   const reasonId = useId();
   const variant = useObjectControlVariant(props.variant);
   if (props.hidden) return null;
@@ -159,7 +159,7 @@ function ChartDataLabels(props: ChartTogglePartProps): ReactElement | null {
 }
 
 /** Whether the selected chart has axes; a pie or doughnut chart has none. */
-const useHasAxes = (): boolean => useSelectedChart().format?.axes !== null;
+const useHasAxes = (): boolean => useChartAppearance().format?.axes !== null;
 
 function ChartAxes(props: ChartTogglePartProps): ReactElement | null {
   return useHasAxes() ? <ToggleControl {...props} slotId="chart.axes" /> : null;
@@ -174,7 +174,7 @@ function AxisTitle(
   props: ChartPartProps & { slotId: 'chart.categoryAxisTitle' | 'chart.valueAxisTitle' }
 ): ReactElement | null {
   const { t } = useTranslation();
-  const selected = useSelectedChart();
+  const selected = useChartAppearance();
   const helpId = useId();
   const variant = useObjectControlVariant(props.variant);
   if (props.hidden || selected.format?.axes === null) return null;
@@ -216,7 +216,7 @@ function ChartSeriesColors(props: ChartSeriesColorsProps): ReactElement | null {
   const { t } = useTranslation();
   const translate = useChartTranslate();
   const editor = useDocxEditor();
-  const selected = useSelectedChart();
+  const selected = useChartAppearance();
   const { control, apply } = useObjectSlot('chart.seriesColor');
   const reasonId = useId();
   const [refusal, setRefusal] = useState<string | null>(null);

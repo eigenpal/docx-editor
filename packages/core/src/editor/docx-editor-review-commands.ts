@@ -19,7 +19,11 @@ import {
   type RevisionAuthorResult,
 } from '../store/store/revision-author-change.ts';
 import { commandProtectionRefusal } from './command-protection.ts';
-import { revisionSiteNodeIdsOf, reviewItemKey } from '../store/store/review-items.ts';
+import {
+  holdsStructuralChange,
+  revisionSiteNodeIdsOf,
+  reviewItemKey,
+} from '../store/store/review-items.ts';
 import type {
   CanResult,
   EditorCommand,
@@ -899,7 +903,9 @@ function resolutionOps(
   // A grouped row decision can remove later constituents. Resolve its sites
   // together, with the same dependency preflight as the bulk command.
   if (
-    item.revisionKind === 'structural' ||
+    // A structural decision, or text joined with a whole inserted or deleted table: its rows
+    // resolve with the text.
+    holdsStructuralChange(item) ||
     // A move and a paragraph mark can resolve with another site, such as a destination with no
     // source and its mark.
     item.revisionKind === 'moveFrom' ||

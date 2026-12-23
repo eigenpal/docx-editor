@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import {
   editSelectedChartData,
   execSelectedChart,
+  readChartAppearance,
   readSelectedChart,
   type ChartPaneChange,
   type ChartData,
@@ -53,6 +54,28 @@ export interface UseSelectedChartReturn {
 const selectChart = (snapshot: EditorSnapshot) => snapshot.chart;
 const selectEditable = (snapshot: EditorSnapshot) => snapshot.editable;
 const selectMode = (snapshot: EditorSnapshot) => snapshot.editingMode;
+
+export function useChartAppearance() {
+  const editor = useDocxEditor();
+  const chart = useEditorState(selectChart);
+  return useMemo(() => ({ chart, ...readChartAppearance(editor, chart) }), [editor, chart]);
+}
+
+export function useChartData() {
+  const editor = useDocxEditor();
+  const chart = useEditorState(selectChart);
+  const { t } = useTranslation();
+  const read = useMemo(() => {
+    if (!editor || !chart) return null;
+    const result = editor.query({ type: 'chartData', drawingNodeId: chart.drawingNodeId });
+    return result.ok ? { data: result.data, reason: null } : { data: null, reason: result.reason };
+  }, [editor, chart]);
+  return {
+    chart,
+    data: read?.data ?? null,
+    readReason: localizeDisabledReason(read?.reason ?? null, t),
+  };
+}
 
 /**
  * The selected chart, its data and format, whether each can change, and `execute` for the

@@ -1241,7 +1241,6 @@
     "bodyOnlySectionBreak": "Podziały sekcji wstawia się w treści głównej dokumentu.",
     "bodyOnlyToc": "Spis treści wstawia się w treści głównej dokumentu.",
     "furnitureOnlyPageField": "Otwórz nagłówek lub stopkę, aby wstawić numer strony.",
-    "suggestingSectionBreak": "Wyłącz sugerowanie, aby wstawić ten podział sekcji. Zmienia on początek następnej sekcji, czego nie można zasugerować.",
     "tableCellSectionBreak": "Podziały sekcji wstawia się poza tabelą.",
     "lockedSectionBreak": "Następna sekcja znajduje się w zablokowanej lub powiązanej kontrolce zawartości, więc ten podział nie może jej zmienić.",
     "lockedContentBreak": "Kontrolka zawartości blokuje ten tekst, więc nie można tutaj wstawić podziału sekcji.",
@@ -1377,7 +1376,8 @@
     "revisionUnsupported": "Ta edycja dotyczy śledzonej zmiany, której nie można tu zmienić. Zamiast tego edytuj tekst poza tą zmianą.",
     "deletedContentControl": "Ta kontrolka zawartości jest usunięta jako sugerowana zmiana. Zamiast tego wpisz tekst obok kontrolki.",
     "fieldBookmarkMissing": "Edytor nie może znaleźć zakładki. Zapisany wynik pozostaje bez zmian.",
-    "proofingSelectionChanged": "Edytor nie mógł zweryfikować zaznaczenia. Zaznacz tekst ponownie i spróbuj jeszcze raz."
+    "proofingSelectionChanged": "Edytor nie mógł zweryfikować zaznaczenia. Zaznacz tekst ponownie i spróbuj jeszcze raz.",
+    "pendingSectionChange": "Następna sekcja zawiera inną oczekującą zmianę. Zaakceptuj ją lub odrzuć, zanim zasugerujesz ten podział sekcji."
   },
   "equationPopup": {
     "apply": "Zastosuj",
@@ -1462,6 +1462,8 @@
     "title": "Opcje śledzenia zmian",
     "trackFormatting": "Śledź formatowanie",
     "trackFormattingNote": "Gdy ta opcja jest wyłączona, nowe zmiany formatowania nie są śledzone. Zmiany tekstu są nadal śledzone.",
+    "markRenumberedListItems": "Oznaczaj przenumerowane elementy listy",
+    "markRenumberedListItemsNote": "Gdy ta opcja jest wyłączona, elementy listy, w których zmienia się tylko numer, pokazują nowy numer bez oznaczeń.",
     "trackMoves": "Śledź przeniesienia",
     "trackMovesNote": "Gdy ta opcja jest wyłączona, przeniesienia są wyświetlane jako wstawienia i usunięcia. Edytor nie może tworzyć przeniesień.",
     "values": {
