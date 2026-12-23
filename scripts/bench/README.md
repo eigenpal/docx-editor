@@ -242,6 +242,18 @@ The [lifecycle checks](./action-lifecycle.test.ts) replace an edited document an
 
 The checks edit the replacement document, save twice, edit again, and reopen the saved bytes in a fresh editor. They verify the saved XML independently. A save reads no package and visits each saved element and text node once, plus one visit per paragraph. After one edit, the limit is two visits per paragraph plus eight. A repeated save without an edit visits no nodes. Negative controls bypass handlers and inject an extra parse or serialization.
 
+The [cell save checks](./action-save-scans.ts) edit one paragraph in a large table cell and save the package in steps. One document has a nested table with many rows. The other has many paragraphs in one cell. Both have unformatted text. The checks compare the saved body with the generated markup. They count element visits, not time or layout.
+
+In `bun run bench:actions --work`, look for these reads:
+
+- `store.blockScan`: Visits by the export checks in the first save step and in later steps. A first save scans each element at most once. After an edit, the limit is 64 visits with the nested table and 1,024 in the wide cell. A repeated save scans nothing. A scan that moves to a later step does not fail the check, but the report shows it above its target of zero. `repeatVisits` counts elements that one save scans again. The first location repeats the read, and the second one read the element first. Check both.
+- `store.markup`: Visits by the part serializer. A first save reads each element twice, and a save after an edit reads each one once.
+- `store.save`: All visits, and `otherVisits` outside both owners. More than 64 `otherVisits` fail the check, at every size.
+
+A loop that reads only the direct children counts as one visit. It counts as zero on an element that the edit replaced. Keep `node.children` in a variable, or a recursive loop counts the parent again.
+
+Lost reuse above a limit fails the check. Use `--triage --compare-work` to find scans that move to a later step. To repeat only these checks, run `bun run check:reads -t 'cell save read limits'`. To check them with injected faults, run `bun test ./scripts/bench/action-save-scans.test.ts`.
+
 Each step uses the [handler witness](./action-handler-witness.ts) to check which handlers ran. A capture identifies only the innermost handler. An outer handler needs a separate capture from its own code. Each check uses one capture from a step that verified its handler.
 
 The [page monitor](./action-gesture-pages.ts) counts reads of the target page, each other page, and the paragraph order. Composition steps also monitor layouts and orders that the step publishes. Counting starts at the first cache lookup for a layout and the cache insertion for an order. It excludes earlier reads inside layout. The monitor keeps the target page number across layouts. If a break moves text onto another page, the monitor counts those reads against that page's limit.
