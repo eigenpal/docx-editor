@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { checked } from './action-evidence.ts';
 import { VIEWING_WRITE_LOCK } from '../../packages/core/src/editor/write-lock.ts';
 import { hasEditorClipboardCopy } from '../../packages/core/src/editor/clipboard-editor-copy.ts';
@@ -7,8 +7,13 @@ import {
   clipboardEvent,
   clipboardLimits,
   expectFlavours,
+  expectNoteFlavours,
   expectViewingRefusal,
+  expectWrites,
+  lineText,
   mountClipboard,
+  noteFixture,
+  paintedPages,
   recordClipboard,
   transferFlavours,
 } from './action-clipboard-pages.ts';
@@ -377,3 +382,97 @@ test('large copy read limits and deferred HTML', async () => {
     close();
   }
 });
+
+// A paragraph with a note number does not take the fast text path. A search of the page list
+// for each such paragraph then grows with the notes times the pages. The last 40 paragraphs of
+// each fixture have a note, which is more than the 30 line lookups that the engine makes before
+// it builds a page index. The other paragraphs are plain. The fast path starts at 400 selected
+// paragraphs, so only the large copy uses it. In the small copy, a page search adds one read of
+// the first page for each of the 64 paragraphs. In the large copy, it adds one for each of the 40.
+const NOTE_COUNT = 40;
+// As in an application, the editor paints only the pages in its viewport of 800 px and the next
+// page: 0 and 1 of the layout. The selection adds the page of its end. Without a viewport, the
+// editor paints every page, and the test DOM walks them to move the selection.
+const mountNotes = (pageCount: number) =>
+  mountClipboard(pageCount, 'edit', noteFixture(NOTE_COUNT), 800);
+
+/** Copy the whole document two times. A `deferred` copy writes its HTML after the event. */
+async function verifyNoteCopies(
+  { editor, root, surface, size, at, measure }: ReturnType<typeof mountClipboard>,
+  name: string,
+  budgets: readonly [first: PageBudget, repeated: PageBudget],
+  deferred: boolean
+) {
+  const witness = handlerWitness(name);
+  const recorder = recordClipboard('rich');
+  const lastPage = size / 8 - 1;
+  try {
+    const start = { paragraphId: surface.session.paragraphIds()[0]!, offset: 0 };
+    const selection = { anchor: start, head: at(7, lineText(size).length + 1) };
+    expect(surface.publishedLayout().pages, 'pages in the layout').toHaveLength(lastPage + 1);
+    expect(surface.session.paragraphIds(), 'paragraphs in the model').toHaveLength(size);
+    expect(paintedPages(root), 'painted pages').toEqual([0, 1]);
+    editor.focus();
+    surface.setSelection(selection);
+    const painted = [0, 1, lastPage];
+    expect(paintedPages(root), 'painted pages with the selection').toEqual(painted);
+    const text = Array.from({ length: size }, (_, i) => {
+      const note = i + 1 - (size - NOTE_COUNT);
+      return lineText(i + 1) + (note > 0 ? note : '');
+    }).join('\n');
+    for (const [index, budget] of budgets.entries()) {
+      const label = ['first ', 'repeated '][index] + name;
+      const event = clipboardEvent('copy');
+      witness.capture(event, 'preventDefault');
+      witness.capture(event.clipboardData!, 'setData');
+      expect(document.activeElement, label + ': focus').toBe(root);
+      const writes = deferred ? index : 0;
+      expect(recorder.started(), label + ': clipboard writes before it').toBe(writes);
+      measure(label, budget, () => root.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(true);
+      witness.expect(label, [CLIPBOARD]);
+      let copied = transferFlavours(event);
+      if (deferred) {
+        expect(copied, label + ': event').toEqual({ text, html: null });
+        // Both copies write the same text. Only the count shows that each has its own write.
+        copied = await expectWrites(label, recorder, index + 1);
+      }
+      expectNoteFlavours(label, copied, size, NOTE_COUNT);
+      expect(await recorder.written(), label + ': clipboard writes').toHaveLength(
+        deferred ? index + 1 : 0
+      );
+      expect(surface.state().selection).toEqual(selection);
+      expect(paintedPages(root), label + ': painted pages').toEqual(painted);
+    }
+    witness.done();
+    return witness.proof(CLIPBOARD);
+  } finally {
+    witness.restore();
+    recorder.restore();
+  }
+}
+
+// The document of eight pages is small enough to name a page search even when the large copy
+// cannot start, so it runs first. In the large copy, 360 plain paragraphs bring the selection
+// to the 400 paragraphs that defer the HTML.
+for (const [pageCount, name, check, deferred] of [
+  [8, 'copy', 'clipboard-notes', false],
+  [50, 'large copy', 'clipboard-large-notes', true],
+] as const) {
+  describe(`notes on ${pageCount} pages`, () => {
+    // The layout is setup, and a hook has its own time limit.
+    let mounted: ReturnType<typeof mountNotes> | undefined;
+    beforeAll(() => {
+      mounted = mountNotes(pageCount);
+    });
+    afterAll(() => mounted?.close());
+
+    test(`${name} read limits with notes on ${pageCount} pages`, async () => {
+      const limits = clipboardLimits(mounted!.size);
+      const first = deferred ? limits.largeNoteCopy : limits.noteCopy;
+      const budgets = [first, limits.repeatedNoteCopy] as const;
+      const proof = await verifyNoteCopies(mounted!, name + ' with notes', budgets, deferred);
+      checked(check, [CLIPBOARD], proof);
+    });
+  });
+}

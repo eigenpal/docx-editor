@@ -5,6 +5,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, expect, test } from 'bun:test';
 import { strToU8, zipSync, unzipSync } from 'fflate';
+import { fieldResultTexts } from '../../layout/field-copy-text.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -117,7 +118,8 @@ test('a result that wraps onto the next line copies once, in order', () => {
   expect(editor.surface!.copyFlavours().text).toBe(long);
 });
 
-test('a repeated footer copies one field result occurrence', () => {
+/** Three pages that share one footer, with the first page number `start`. */
+function mountFooter(start = 1) {
   const body =
     '<w:p><w:r><w:t>One</w:t><w:br w:type="page"/>' +
     '<w:t>Two</w:t><w:br w:type="page"/><w:t>Three</w:t></w:r></w:p>';
@@ -133,7 +135,8 @@ test('a repeated footer copies one field result occurrence', () => {
   );
   entries['word/document.xml'] = strToU8(
     `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}` +
-      '<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/></w:sectPr>' +
+      '<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/>' +
+      `<w:pgNumType w:start="${start}"/></w:sectPr>` +
       '</w:body></w:document>'
   );
   entries['word/_rels/document.xml.rels'] = strToU8(
@@ -150,8 +153,37 @@ test('a repeated footer copies one field result occurrence', () => {
   mounted = { editor, container };
   const surface = editor.surface!;
   expect(surface.layout().pages).toHaveLength(3);
+  return surface;
+}
+
+test('a repeated footer copies one field result occurrence', () => {
+  const surface = mountFooter();
   expect(surface.enterHeaderFooter({ rId: 'rIdFooter', pageIndex: 0 })).toBe(true);
   surface.selectAll();
   expect(surface.copyFlavours().text).toBe('1 of 3');
   expect(surface.selectedText()).toBe('1 of 3');
+});
+
+// Each page paints its own PAGE result (ECMA-376 Part 1 §17.16.5.44) for the one w:p (CT_P,
+// §17.3.1.22) of a w:ftr (CT_HdrFtr, §17.10.3). The result is the one on the first page that
+// the layout holds, also when that page is not at its own index in the list.
+test('a repeated footer reads its field results from the first page of the layout', () => {
+  const results = (start: number, from: number) => {
+    const surface = mountFooter(start);
+    const { pages } = surface.layout();
+    const footer = pages[0]!.footer!.fragments[0]!;
+    if (footer.kind !== 'paragraph') throw new Error('The footer has no paragraph.');
+    const found = fieldResultTexts(
+      { ...surface.layout(), pages: pages.slice(from) },
+      footer.paragraphId
+    );
+    mounted!.editor.destroy();
+    mounted!.container.remove();
+    mounted = null;
+    return [...found];
+  };
+  expect(results(10, 0)).toEqual([[0, '10']]);
+  expect(results(10, 1)).toEqual([[0, '11']]);
+  // The paragraph text already spells a result of one character, here 9. The 10 is on page two.
+  expect(results(9, 0)).toEqual([]);
 });
