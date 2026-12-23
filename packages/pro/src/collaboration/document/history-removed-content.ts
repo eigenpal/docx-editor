@@ -8,8 +8,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * must account for the text the participants now see, including typing delivered
  * while the story was absent. Keep observations on the local history step only.
  */
+import type { CanonicalPrimitiveJournal } from '@docx-editor.dev/core/collaboration/replication';
+import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
 import * as Y from 'yjs';
-import { asLogicalId, parseClientClock, type LogicalId } from './identity.ts';
+import { asLogicalId, idOf, parseClientClock, type LogicalId } from './identity.ts';
 import type { PackageMaterializer } from './materialize.ts';
 import { withdrawnText, type DeletedRun } from './paragraph-text-deletions.ts';
 import type { DocumentRegistry } from './registry.ts';
@@ -18,6 +20,49 @@ import { awaitingUpdates, firstItem, mapEntry, structAt } from './yjs-items.ts';
 
 const REMOVED = Symbol('removed stories');
 const CHECKED = Symbol('checked stories');
+const REMOVED_STORY_PARTS = Symbol('removed story parts');
+interface RemovedParts {
+  readonly entries: Map<LogicalId, Y.ID>;
+  readonly view: PackageMaterializer;
+  readonly ready: boolean;
+}
+
+// Capture the directory item before the journal removes it. A replacement can
+// drop w:footnotes (CT_Footnotes, §17.11.15), w:endnotes (CT_Endnotes,
+// §17.11.8), w:hdr (§17.10.4) or w:ftr (§17.10.3), both CT_HdrFtr.
+export function removingStoryParts(
+  transaction: Y.Transaction,
+  registry: DocumentRegistry,
+  view: PackageMaterializer,
+  journal: CanonicalPrimitiveJournal
+): void {
+  let removed: RemovedParts | undefined;
+  for (const effect of journal.effects) {
+    if (effect.kind !== 'deleteXmlPart') continue;
+    const parts = registry.schema.parts;
+    const entry = parts.get(effect.name);
+    const id = entry instanceof Y.Map && entry.get('rootId');
+    if (typeof id !== 'string') continue;
+    const root = asLogicalId(id);
+    const node = registry.record(root);
+    if (
+      !node ||
+      isTextRecord(node) ||
+      node.namespaceUri !== WML_NAMESPACE_URI ||
+      !['footnotes', 'endnotes', 'hdr', 'ftr'].includes(node.localName)
+    )
+      continue;
+    const item = mapEntry(parts, effect.name);
+    if (!item || item.deleted) continue;
+    removed ??= {
+      entries: new Map(),
+      view,
+      ready: !registry.hasUnobservedWrites() && view.current().ok,
+    };
+    removed.entries.set(root, item.id);
+  }
+  if (removed) transaction.meta.set(REMOVED_STORY_PARTS, removed);
+}
 
 interface Edit {
   readonly deletions?: unknown;
@@ -71,7 +116,9 @@ function visitContent(
   roots: Iterable<LogicalId>,
   letter: (client: number, clock: number) => boolean,
   object: (id: string) => boolean,
-  value: (id: LogicalId, text: string) => boolean
+  value: (id: LogicalId, text: string) => boolean,
+  view?: PackageMaterializer,
+  detached?: Set<LogicalId>
 ): boolean {
   const stack = [...roots];
   const seen = new Set<LogicalId>();
@@ -100,8 +147,20 @@ function visitContent(
       if (!record || !isTextRecord(record) || !value(id, record.value)) return false;
       continue;
     }
-    for (const child of shape.children) stack.push(child);
     const text = registry.inline.textOf(id);
+    // The part can show an adopted note or an unwrapped paragraph that
+    // no live parent lists. Read the same children on capture and Redo.
+    // Inline text owns its embeds and letters, including moved letters.
+    const shown = !text && view?.builtNode(id);
+    if (view && shown && shown.kind !== 'textValue') {
+      for (const child of shown.children) {
+        const key = idOf(child);
+        stack.push(key);
+        if (detached && view.shownParentOf(key) !== id) detached.add(key);
+      }
+    } else {
+      for (const child of shape.children) stack.push(child);
+    }
     if (!text) continue;
     const { identities, hidden, incoming } = registry.inline.viewOf(id).shown(text);
     if (identities.items.length !== text.length) return false;
@@ -148,8 +207,10 @@ export function noteRemovedStories(
   kept: ReadonlySet<string>
 ): void {
   const { removed, reinserted, unlistedAtEnd } = plan;
-  if (!removed.length && !embedded.size && !before?.size) return;
+  const parts = transaction.meta.get(REMOVED_STORY_PARTS) as RemovedParts | undefined;
+  if (!parts && !removed.length && !embedded.size && !before?.size) return;
   const roots = new Map<LogicalId, LogicalId>();
+  if (parts) for (const id of parts.entries.keys()) roots.set(id, id);
   function take(key: string, owner?: LogicalId): void {
     if (kept.has(key)) return;
     const id = asLogicalId(key);
@@ -219,24 +280,27 @@ export function noteRemovedStories(
   // Reuse the numeric identities in the inline index.
   const letters: { client: number; from: number; to: number }[] = [];
   const objects = new Set<string>();
-  const complete = visitContent(
-    registry,
-    roots.keys(),
-    (client, clock) => {
-      const last = letters.at(-1);
-      if (last && last.client === client && last.to === clock) last.to++;
-      else letters.push({ client, from: clock, to: clock + 1 });
-      return true;
-    },
-    (id) => {
-      objects.add(id);
-      return true;
-    },
-    (id, text) => {
-      values.set(id, text);
-      return true;
-    }
-  );
+  const complete =
+    parts?.ready !== false &&
+    visitContent(
+      registry,
+      roots.keys(),
+      (client, clock) => {
+        const last = letters.at(-1);
+        if (last && last.client === client && last.to === clock) last.to++;
+        else letters.push({ client, from: clock, to: clock + 1 });
+        return true;
+      },
+      (id) => {
+        objects.add(id);
+        return true;
+      },
+      (id, text) => {
+        values.set(id, text);
+        return true;
+      },
+      parts?.view
+    );
   const content: Content = { roots, letters, objects, values, complete };
   transaction.meta.set(REMOVED, content);
 }
@@ -249,7 +313,10 @@ export function keepRemovedStories(
 ): boolean {
   const content = contentOf(transaction);
   if (!content) return false;
+  const parts = transaction.meta.get(REMOVED_STORY_PARTS) as RemovedParts | undefined;
   for (const [id, owner] of content.roots) {
+    const part = parts?.entries.get(id);
+    if (part && Y.isDeleted(step.deletions, part)) continue;
     const node = registry.schema.nodes.get(owner);
     const item = node && mapEntry(node, NODE_DELETED_FIELD);
     if (!item || item.deleted || !Y.isDeleted(step.insertions, item.id)) content.roots.delete(id);
@@ -293,7 +360,7 @@ export function canDeleteStories(
     !view.current().ok
   )
     return false;
-  let checked = step.meta.get(CHECKED) as WeakMap<ReadonlySet<LogicalId>, boolean> | undefined;
+  let checked = step.meta.get(CHECKED) as WeakMap<object, boolean> | undefined;
   const version = view.dirtyLogicalIds();
   const cached = checked?.get(version);
   if (cached !== undefined) return cached;
@@ -301,16 +368,37 @@ export function canDeleteStories(
   // This group can erase part of the story before deleting its root.
   // Undo restores both. Only the step's own deletion records authorize
   // the earlier characters. Identical typing from a peer has new clocks.
-  const removed = withdrawnText(registry.doc, step.deletions, content.letters);
+  let removed: ReturnType<typeof withdrawnText> | undefined;
   let objects: Set<string> | undefined;
   const removedObject = (id: string) => (objects ??= new Set(deletions)).has(id);
-  const allowed = visitContent(
-    registry,
-    content.roots.keys(),
-    removed,
-    (id) => content.objects.has(id) || removedObject(id),
-    (id, text) => content.values.get(id) === text
-  );
+  const inspect = (roots: Iterable<LogicalId>, detached?: Set<LogicalId>) =>
+    visitContent(
+      registry,
+      roots,
+      (removed ??= withdrawnText(registry.doc, step.deletions, content.letters)),
+      (id) => content.objects.has(id) || removedObject(id),
+      (id, text) => content.values.get(id) === text,
+      detached ? view : undefined,
+      detached
+    );
+  // Body edits leave the other parts intact. Recheck a whole restored
+  // part only when its own records change. Keep the document-wide
+  // check for stories inside a part, where a move can change the owner.
+  const nested: LogicalId[] = [];
+  for (const root of content.roots.keys()) {
+    const part = view.partVersions.of(root);
+    if (!part) {
+      nested.push(root);
+      continue;
+    }
+    let safe = checked.get(part);
+    if (safe === undefined) checked.set(part, (safe = inspect([root], part.detached)));
+    if (!safe) {
+      checked.set(version, false);
+      return false;
+    }
+  }
+  const allowed = nested.length === 0 || inspect(nested);
   checked.set(version, allowed);
   return allowed;
 }

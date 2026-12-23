@@ -98,3 +98,46 @@ export class NodeCache {
     return [...this.nodes.keys()];
   }
 }
+
+/**
+ * A peer can replace a letter with an identical one. The materializer can
+ * reuse the same node, but Redo must check the new letter's identity.
+ * Keep a token only for part roots a reader asked about. Drop it on the
+ * first change, even if the next read comes several deliveries later.
+ */
+export class PartVersions {
+  private readonly tokens = new Map<
+    LogicalId,
+    { root: OoxmlNode | undefined; detached: Set<LogicalId> }
+  >();
+  private roots: ReadonlySet<LogicalId> = new Set();
+
+  constructor(private readonly cache: NodeCache) {}
+
+  update(roots: ReadonlySet<LogicalId>, dirty: ReadonlySet<LogicalId>, reset: boolean): void {
+    this.roots = roots;
+    if (reset) return this.tokens.clear();
+    for (const [id, token] of this.tokens) {
+      if (dirty.has(id) || !roots.has(id)) this.tokens.delete(id);
+      // A change in an adopted note reaches the note, but the stored
+      // ancestor path can end before it reaches this part.
+      else if (token.detached.size) {
+        for (const changed of dirty) {
+          if (!token.detached.has(changed)) continue;
+          this.tokens.delete(id);
+          break;
+        }
+      }
+    }
+  }
+
+  of(id: LogicalId) {
+    if (!this.roots.has(id)) return;
+    const root = this.cache.get(id);
+    const token = this.tokens.get(id);
+    if (token && token.root === root) return token;
+    const next = { root, detached: new Set<LogicalId>() };
+    this.tokens.set(id, next);
+    return next;
+  }
+}

@@ -133,6 +133,27 @@ test('join entry points, adoption, split placement, and undo select their owners
   expect(run(dir + 'split-unowned.ts').status).toBe(1);
 });
 
+test('redo checks restored parts after a document replacement', () => {
+  const path =
+    'packages/pro/src/collaboration/__tests__/document-paragraph-changes-editors.test.ts';
+  const record = '.collaboration/changes/preserve-restored-note-parts.json';
+  const { status, result } = run(path, record);
+  expect(status).toBe(0);
+  expect(result.reasons).toContainEqual({ path, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-30')?.test).toBe(path);
+  const pro = 'packages/pro/src/collaboration/';
+  for (const file of [
+    'document-session',
+    'document/history-removed-content',
+    'document/journal',
+    'document/materialize',
+    'document/materialize-node-cache',
+  ]) {
+    expect(run(pro + file + '.ts').result.rule?.commands).toContain('bun test ./' + path);
+  }
+});
+
 test('redo checks the text inside restored text boxes and notes', () => {
   const pro = 'packages/pro/src/collaboration/';
   const history = pro + 'document/history-removed-content.ts';

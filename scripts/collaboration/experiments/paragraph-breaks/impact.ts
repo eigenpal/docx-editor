@@ -62,6 +62,7 @@ const bodyJoin = {
       document + 'schema.ts',
     ],
     placement: [
+      document + 'materialize.ts',
       document + 'materialize-adoption.ts',
       document + 'materialize-split-projection.ts',
       document + 'split-dedup.ts',
@@ -86,6 +87,7 @@ const bodyJoin = {
       document + 'registry.ts',
       document + 'registry-adoption.ts',
       document + 'registry-contested-placement.ts',
+      document + 'materialize-node-cache.ts',
       document + 'registry-dirty-paths.ts',
       document + 'paragraph-inline-index.ts',
     ],
@@ -128,6 +130,7 @@ const bodyJoin = {
     records + 'collab-reject-break-in-joined-paragraph.json',
     records + 'limit-joined-anchor-index.json',
     records + 'refresh-text-after-delayed-undo.json',
+    records + 'preserve-restored-note-parts.json',
   ],
   examples: [
     'empty source',
@@ -145,6 +148,7 @@ const bodyJoin = {
     pro + '__tests__/document-join-concurrent-typing.test.ts',
     pro + '__tests__/document-join-adoption-edits.test.ts',
     pro + '__tests__/document-restored-content-redo.test.ts',
+    pro + '__tests__/document-paragraph-changes-editors.test.ts',
     pro + '__tests__/document-search-secondary-peers.test.ts',
     pro + '__tests__/document-undo-cross-paragraph-delete.test.ts',
     pro + '__tests__/document-undo-inserted-paragraph.test.ts',
