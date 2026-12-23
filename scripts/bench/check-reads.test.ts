@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { splitWords } from './check-reads-contract.ts';
-import { ImportGraph, PRELOADS } from './check-reads-graph.ts';
+import { ImportGraph, PRELOADS, REGISTRY_CHECK } from './check-reads-graph.ts';
 import { CheckRunner, Fingerprints, counts, failedBatch } from './check-reads-run.ts';
 import { PASS, runner, type FakeRun } from './read-check-fixture.ts';
 import { checkBatches, parseArguments, watchInputs } from './check-reads.ts';
@@ -49,11 +49,13 @@ test('rerun only the adapter checks that load a changed bookmark hook', () => {
   expect(vue).toEqual(checks.filter((file) => file.startsWith('packages/vue/test/')));
   expect(react).toContain('packages/react/test/bookmark-dialog.test.tsx');
   expect(vue).toContain('packages/vue/test/bookmark-dialog.test.ts');
-  // A core editor file reaches the generated actions and both adapters.
+  // A core editor file reaches the generated actions and both adapters. No registered owner
+  // loads this one, so the registry check keeps its result.
   const core = selection.affected(['packages/core/src/editor/docx-editor.ts']);
   expect(core).toEqual(
     checks.filter(
       (file) =>
+        file !== REGISTRY_CHECK &&
         file !== 'scripts/bench/action-attribution.test.ts' &&
         file !== 'scripts/bench/action-selectors.test.ts'
     )

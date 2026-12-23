@@ -40,12 +40,15 @@ export interface TopLevelCode {
   text: string;
   /** Statements by the function or variable that they declare. Imports and types are not included. */
   declared: Map<string, string>;
+  /** Names in value export lists, with or without a source file. `*` is a whole other file. */
+  exported: Set<string>;
   /** A syntax error can hide a declaration. */
   damaged: boolean;
 }
 
 function topLevelCode(file: ts.SourceFile): TopLevelCode {
   const declared = new Map<string, string>();
+  const exported = new Set<string>();
   const texts = file.statements.map((statement) => {
     const text = statement.getText(file);
     const names: (ts.Node | undefined)[] = ts.isVariableStatement(statement)
@@ -56,11 +59,17 @@ function topLevelCode(file: ts.SourceFile): TopLevelCode {
     for (const name of names)
       if (name && ts.isIdentifier(name))
         declared.set(name.text, (declared.get(name.text) ?? '') + text);
+    if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
+      const list = statement.exportClause;
+      if (!list) exported.add('*');
+      else if (ts.isNamedExports(list))
+        for (const item of list.elements) if (!item.isTypeOnly) exported.add(item.name.text);
+    }
     return text;
   });
   // The parser records syntax errors, but its public types omit them.
   const { parseDiagnostics } = file as { parseDiagnostics?: readonly unknown[] };
-  return { text: texts.join('\n'), declared, damaged: !!parseDiagnostics?.length };
+  return { text: texts.join('\n'), declared, exported, damaged: !!parseDiagnostics?.length };
 }
 
 const registrations = new Set(['addEventListener', 'onWindow', 'onDocument']);
