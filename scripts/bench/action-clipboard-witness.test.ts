@@ -1,12 +1,14 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
-import { runCases } from './action-coverage.ts';
+import { missingResults, runCases } from './action-coverage.ts';
+import cases from './action-cases.json';
 import { editorFrames } from './action-evidence.ts';
 import {
   CLIPBOARD,
+  clipboardCommands,
   clipboardEvent,
   clipboardLimits,
   expectFlavours,
@@ -272,6 +274,148 @@ test('the coverage runner credits the clipboard handler only from its own frames
     rmSync(dir, { recursive: true, force: true });
     witness.restore();
     close();
+  }
+});
+
+test('only a successful clipboard command in a measured step gives its own route', () => {
+  const { editor, commands, surface, root, at, measure, close } = mountClipboard(2, 'edit');
+  const other = mountClipboard(2, 'edit');
+  const recorder = recordClipboard('rich');
+  const select = () => surface.setSelection({ anchor: at(3, 0), head: at(3, 4) });
+  try {
+    // The events and a direct command change the document, but give no route.
+    select();
+    commands.measured('events and a direct command', () => {
+      root.dispatchEvent(clipboardEvent('copy'));
+      root.dispatchEvent(clipboardEvent('cut'));
+      root.dispatchEvent(clipboardEvent('paste', 'abcd'));
+      surface.flushPendingInput();
+      expect(surface.session.bodyText()).toBe(Array<string>(16).fill(TEXT).join('\n'));
+      select();
+      expect(editor.exec({ type: 'cut' })).toMatchObject({ ok: true, changed: true });
+    });
+    // Refused: a collapsed caret has nothing to copy or cut.
+    commands.measured('refused commands', () => {
+      expect(commands.exec({ type: 'copy' }).ok).toBe(false);
+      expect(commands.exec({ type: 'cut' }).ok).toBe(false);
+    });
+    // Setup: the command works, but no step measures it.
+    expect(commands.exec({ type: 'paste', text: 'abcd' })).toMatchObject({ changed: true });
+    // A step that breaks its read limit gives no route, and setup after it gives none.
+    select();
+    expect(() => measure('no reads', {}, () => commands.exec({ type: 'copy' }))).toThrow(
+      'Unexpected work during no reads'
+    );
+    expect(commands.exec({ type: 'copy' }).ok).toBe(true);
+    // A command on another editor gives no route here. That editor measures no step.
+    other.surface.setSelection({ anchor: other.at(3, 0), head: other.at(3, 4) });
+    commands.measured('another editor', () =>
+      expect(other.commands.exec({ type: 'cut' })).toMatchObject({ ok: true, changed: true })
+    );
+    expect(other.commands.routes()).toEqual([]);
+    expect(commands.routes()).toEqual([]);
+
+    // A result that contradicts the command, a refusal, and an error give no route.
+    let answer = (): ReturnType<typeof editor.exec> => ({ ok: true, changed: false });
+    const stub = clipboardCommands({ exec: () => answer() });
+    stub.measured('wrong results', () => {
+      stub.exec({ type: 'cut' });
+      stub.exec({ type: 'paste', text: 'Q' });
+      answer = () => ({ ok: true, changed: true });
+      stub.exec({ type: 'copy' });
+      answer = () => ({ ok: false, code: 'locked', reason: 'refused' });
+      stub.exec({ type: 'cut' });
+    });
+    answer = () => ({ ok: true, changed: true });
+    const failed = () =>
+      stub.measured('failed step', () => {
+        stub.exec({ type: 'cut' });
+        throw new Error('failed assertion');
+      });
+    expect(failed).toThrow('failed assertion');
+    expect(stub.routes()).toEqual([]);
+
+    // A plain paste gives its own route only. It cannot replace the paste command.
+    commands.measured('cut', () => commands.exec({ type: 'cut' }));
+    commands.measured('plain', () =>
+      commands.exec({ type: 'pasteWithoutFormatting', text: 'abcd' })
+    );
+    expect(commands.routes()).toEqual(['command:cut', 'command:pasteWithoutFormatting']);
+    expect(commands.checks('command:paste', 2)).toEqual([]);
+    expect(commands.checks('command:cut', 2)).toEqual(['cut-2']);
+  } finally {
+    recorder.restore();
+    other.close();
+    close();
+  }
+});
+
+test('a missing command or paste step names its own size and mode in the coverage check', () => {
+  const recorder = recordClipboard('rich');
+  const dir = mkdtempSync(join(tmpdir(), 'clipboard-commands-'));
+  const all = ['copy command', 'cut command', 'paste command', 'paste cut HTML command'];
+  // Each step is a real command on its own editor. The name selects the command.
+  const run = (pageCount: number, mode: 'edit' | 'view', steps: string[]) => {
+    const { commands, surface, at, close } = mountClipboard(pageCount, mode);
+    try {
+      surface.setSelection({ anchor: at(3, 0), head: at(3, 4) });
+      for (const step of steps) {
+        const type = step.split(' ')[0] as 'copy' | 'cut' | 'paste';
+        commands.measured(mode + ' clipboard ' + step, () =>
+          commands.exec(type === 'paste' ? { type, text: 'XY' } : { type })
+        );
+      }
+      const action = 'clipboard-' + (mode === 'view' ? mode : pageCount);
+      const paste = ['command:paste'];
+      return [
+        { action, routes: [CLIPBOARD, ...commands.routes()] },
+        ...commands.checks(paste[0]!, pageCount).map((name) => ({ action: name, routes: paste })),
+      ];
+    } finally {
+      close();
+    }
+  };
+  let runs = 0;
+  // The required routes come from the manifest. The rows come from real editors.
+  const missing = (eight: string[], view = all) => {
+    const output = join(dir, String(++runs));
+    mkdirSync(output);
+    const rows = [...run(2, 'edit', all), ...run(8, 'edit', eight), ...run(2, 'view', view)];
+    const { claimed } = runCases(output, ['reads'], (_, path) =>
+      writeFileSync(join(path, 'results'), rows.map((row) => JSON.stringify(row)).join('\n'))
+    );
+    const { clipboard, clipboardPasteCommand, clipboardView } = cases.cases;
+    return missingResults({ clipboard, clipboardPasteCommand, clipboardView }, claimed);
+  };
+  const lost = (command: string, id = 'clipboard', check = 'clipboard-8') =>
+    'Missing result check: ' + id + ' command:' + command + '. No evidence from ' + check;
+  const without = (...names: string[]) => all.filter((step) => !names.includes(step));
+  const text = 'edit-clipboard-paste-command-8';
+  const html = 'edit-clipboard-paste-cut-HTML-command-8';
+  try {
+    // Viewing mode refuses cut and paste. Its case requires only the copy.
+    expect(missing(all)).toEqual([]);
+    // Two pages pass, but eight pages skip the cut.
+    expect(missing(without('cut command'))).toEqual([lost('cut')]);
+    expect(missing([])).toEqual([
+      lost('copy'),
+      lost('cut'),
+      lost('paste'),
+      lost('paste', 'clipboardPasteCommand', text + ', ' + html),
+    ]);
+    // One paste step cannot supply the evidence of the other.
+    expect(missing(without('paste command'))).toEqual([
+      lost('paste', 'clipboardPasteCommand', text),
+    ]);
+    expect(missing(without('paste cut HTML command'))).toEqual([
+      lost('paste', 'clipboardPasteCommand', html),
+    ]);
+    expect(missing(all, without('copy command'))).toEqual([
+      lost('copy', 'clipboardView', 'clipboard-view'),
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    recorder.restore();
   }
 });
 

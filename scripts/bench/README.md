@@ -204,6 +204,8 @@ A failure shows each source line over the limit and the calling handler when ava
 
 The [clipboard checks](./action-clipboard.test.ts) send copy, cut, and paste events to documents with two and eight pages. They exercise the same commands and verify the clipboard formats, selection, text, Undo, Redo, and the next edit. Both paste routes must use the HTML from a cut when the plain text differs. The read limits distinguish a caret that you place from the caret after an edit.
 
+Each size and mode claims only the commands that succeed through `commands.exec` in a measured step on its own editor. Setup outside a step and clipboard events do not count. If `bun run bench:actions --consumers` reports `Missing result check: clipboard command:cut. No evidence from clipboard-8`, restore the measured cut step for eight pages. The two paste steps have separate check names, so one step cannot hide the loss of the other.
+
 A copy of 400 paragraphs writes plain text immediately. The check counts reads during that event and waits for both clipboard formats. Other checks cover empty selections, empty pastes, viewing mode, a text-only clipboard, and write failures. Run `bun test ./scripts/bench/action-clipboard-witness.test.ts` to check the diagnostics with injected faults.
 
 The [text box check](./action-textbox-opening.ts) types the first key in a text box while the document is still opening. It counts reads of each body paragraph that is not displayed yet, from the body or from the block list that `storyBlocks` returns. A read counts with or without a cache lookup. Fixed lookups of the first and last of these paragraphs have no limit.

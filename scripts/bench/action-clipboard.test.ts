@@ -21,7 +21,10 @@ import { handlerWitness } from './action-handler-witness.ts';
 // same model. Each step checks its handlers, its page reads, and its result.
 
 async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
-  const { editor, surface, root, size, at, measure, close } = mountClipboard(pageCount, mode);
+  const { editor, commands, surface, root, size, at, measure, close } = mountClipboard(
+    pageCount,
+    mode
+  );
   const witness = handlerWitness(mode + ' clipboard');
   const advisory = otherPageAdvisory(mode + ' clipboard', pageCount);
   // The commands write the system clipboard through write and ClipboardItem, as in a browser.
@@ -128,7 +131,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
       act(
         'copy command',
         limits.copyCommand,
-        () => expect(editor.exec({ type: 'copy' })).toEqual({ ok: true, changed: false }),
+        () => expect(commands.exec({ type: 'copy' })).toEqual({ ok: true, changed: false }),
         []
       );
       const refused = { ok: false, code: 'locked', reason: VIEWING_WRITE_LOCK };
@@ -147,7 +150,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
       witness.expect('clipboard write', []);
       witness.done();
       advisory.report();
-      checked('clipboard-view', [CLIPBOARD, 'command:copy'], witness.proof(CLIPBOARD));
+      checked('clipboard-view', [CLIPBOARD, ...commands.routes()], witness.proof(CLIPBOARD));
       return;
     }
 
@@ -223,7 +226,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
     act(
       'copy command',
       limits.copyCommand,
-      () => expect(editor.exec({ type: 'copy' })).toEqual({ ok: true, changed: false }),
+      () => expect(commands.exec({ type: 'copy' })).toEqual({ ok: true, changed: false }),
       []
     );
     expect(revision()).toBe(start);
@@ -231,7 +234,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
     act(
       'cut command',
       limits.cutCommand,
-      () => expect(editor.exec({ type: 'cut' })).toMatchObject({ ok: true, changed: true }),
+      () => expect(commands.exec({ type: 'cut' })).toMatchObject({ ok: true, changed: true }),
       []
     );
     const cutByCommand = change(edited, 5, 'abcde');
@@ -241,7 +244,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
       'paste command',
       limits.pasteCommand,
       () =>
-        expect(editor.exec({ type: 'paste', text: 'Q' })).toMatchObject({
+        expect(commands.exec({ type: 'paste', text: 'Q' })).toMatchObject({
           ok: true,
           changed: true,
         }),
@@ -269,7 +272,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
       limits.fragmentCommand,
       () =>
         expect(
-          editor.exec({ type: 'paste', text: 'fallback', html: written[1]!.html! })
+          commands.exec({ type: 'paste', text: 'fallback', html: written[1]!.html! })
         ).toMatchObject({ ok: true, changed: true }),
       []
     );
@@ -285,11 +288,10 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
 
     witness.done();
     advisory.report();
-    checked(
-      'clipboard-' + pageCount,
-      [CLIPBOARD, 'command:copy', 'command:cut', 'command:paste'],
-      witness.proof(CLIPBOARD)
-    );
+    checked('clipboard-' + pageCount, [CLIPBOARD, ...commands.routes()], witness.proof(CLIPBOARD));
+    // Two steps run the paste command. Each one needs its own evidence.
+    for (const check of commands.checks('command:paste', pageCount))
+      checked(check, ['command:paste']);
   } finally {
     clipboard.restore();
     witness.restore();

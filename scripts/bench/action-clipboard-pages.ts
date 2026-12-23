@@ -1,6 +1,7 @@
 import { expect } from 'bun:test';
 import { fragmentFromHtml } from '../../packages/core/src/editor/clipboard-fragment-codec.ts';
 import { readXml, textContent } from '../../packages/core/src/store/package/xml-reader.ts';
+import type { EditorCommand } from '../../packages/core/src/contracts/editor.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { VIEWING_WRITE_LOCK } from '../../packages/core/src/editor/write-lock.ts';
@@ -159,6 +160,47 @@ export function clipboardEvent(type: 'copy' | 'cut' | 'paste', text?: string, ht
   return new ClipboardEvent(type, { clipboardData, bubbles: true, cancelable: true });
 }
 
+type ClipboardCommand = Extract<
+  EditorCommand,
+  { type: 'copy' | 'cut' | 'paste' | 'pasteWithoutFormatting' }
+>;
+
+/**
+ * Record the clipboard commands of one editor by measured step. A command counts
+ * only when it runs through `exec` in a step that passes, and it succeeds. A copy
+ * must change nothing. The other commands must change the document. Setup outside
+ * a step, a refusal, an error, and an event give no route.
+ */
+export function clipboardCommands(editor: Pick<ReturnType<typeof createDocxEditor>, 'exec'>) {
+  const steps = new Map<string, ReadonlySet<string>>();
+  let current: Set<string> | undefined;
+  return {
+    exec(command: ClipboardCommand) {
+      const result = editor.exec(command);
+      if (result.ok && result.changed === (command.type !== 'copy'))
+        current?.add('command:' + command.type);
+      return result;
+    },
+    /** Keep the commands of a step only when its limits and assertions pass. */
+    measured<T>(step: string, run: () => T): T {
+      const passed = (current = new Set<string>());
+      try {
+        const result = run();
+        steps.set(step, passed);
+        return result;
+      } finally {
+        current = undefined;
+      }
+    },
+    routes: () => [...new Set([...steps.values()].flatMap((passed) => [...passed]))],
+    /** One check name for each step that ran this command, so a lost step is not hidden. */
+    checks: (route: string, pageCount: number) =>
+      [...steps]
+        .filter(([, passed]) => passed.has(route))
+        .map(([step]) => step.replaceAll(' ', '-') + '-' + pageCount),
+  };
+}
+
 /** Mount the generated fixture and return the probes that the clipboard checks share. */
 export function mountClipboard(pageCount: number, mode: 'edit' | 'view') {
   const size = pageCount * 8;
@@ -179,6 +221,8 @@ export function mountClipboard(pageCount: number, mode: 'edit' | 'view') {
     model: modelOrder,
     modelKey: () => surface.session.part().root,
   };
+  // Each mounted editor has its own evidence. Another size or mode cannot supply it.
+  const commands = clipboardCommands(editor);
   /** Measure one step on the published layout and orders. */
   function measure<T>(
     label: string,
@@ -190,7 +234,9 @@ export function mountClipboard(pageCount: number, mode: 'edit' | 'view') {
     const watch = monitorPages(test, layout.pages, documentOrder(layout), modelOrder(), published);
     try {
       const maxOtherReads = budget.maxOtherReads ?? (budget.perOtherPage ?? 0) * (pageCount - 1);
-      return watch.measure(label, { targetPage: target, ...budget, maxOtherReads }, run);
+      return commands.measured(label, () =>
+        watch.measure(label, { targetPage: target, ...budget, maxOtherReads }, run)
+      );
     } finally {
       watch.close();
     }
@@ -199,5 +245,5 @@ export function mountClipboard(pageCount: number, mode: 'edit' | 'view') {
     editor.destroy();
     container.remove();
   };
-  return { editor, surface, root, size, id, at, measure, close };
+  return { editor, commands, surface, root, size, id, at, measure, close };
 }

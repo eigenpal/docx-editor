@@ -568,6 +568,19 @@
       ],
       "checks": ["clipboard-2", "clipboard-8"]
     },
+    "clipboardPasteCommand": {
+      "runner": "reads",
+      "fixture": "The clipboard documents after the cut command. Each name in checks is one paste step, on two or eight pages.",
+      "expected": "The first step inserts plain text at the cut. The second step uses the HTML from the cut and restores the text with its paragraph mark. A missing step fails even when the other step runs.",
+      "limits": "Each step has the page limits of a paste after an edit. The HTML step can read the model order once.",
+      "routes": ["command:paste"],
+      "checks": [
+        "edit-clipboard-paste-command-2",
+        "edit-clipboard-paste-cut-HTML-command-2",
+        "edit-clipboard-paste-command-8",
+        "edit-clipboard-paste-cut-HTML-command-8"
+      ]
+    },
     "clipboardLarge": {
       "runner": "reads",
       "fixture": "Select 400 paragraphs on 50 pages. The browser accepts the deferred HTML write.",
