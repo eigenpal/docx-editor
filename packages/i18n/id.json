@@ -1462,6 +1462,8 @@
     "title": "Opsi Lacak Perubahan",
     "trackFormatting": "Lacak pemformatan",
     "trackFormattingNote": "Jika dinonaktifkan, perubahan pemformatan baru tidak dilacak. Pengeditan teks tetap dilacak.",
+    "markRenumberedListItems": "Tandai item daftar yang dinomori ulang",
+    "markRenumberedListItemsNote": "Jika dinonaktifkan, item daftar yang hanya berubah nomornya menampilkan nomor baru tanpa tanda.",
     "trackMoves": "Lacak perpindahan",
     "trackMovesNote": "Jika dinonaktifkan, perpindahan ditampilkan sebagai penyisipan dan penghapusan. Editor tidak dapat membuat perpindahan.",
     "values": {

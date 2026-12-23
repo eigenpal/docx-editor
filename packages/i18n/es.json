@@ -1462,6 +1462,8 @@
     "title": "Opciones de control de cambios",
     "trackFormatting": "Controlar formato",
     "trackFormattingNote": "Si se desactiva, no se registran los nuevos cambios de formato. Los cambios de texto se siguen registrando.",
+    "markRenumberedListItems": "Marcar elementos de lista renumerados",
+    "markRenumberedListItemsNote": "Si se desactiva, los elementos de lista que solo cambian de número muestran el número nuevo sin marcas.",
     "trackMoves": "Controlar movimientos",
     "trackMovesNote": "Si se desactiva, los movimientos aparecen como inserciones y eliminaciones. El editor no puede crear movimientos.",
     "values": {
