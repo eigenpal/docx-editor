@@ -504,6 +504,10 @@
   },
   "exclusions": {},
   "reviews": {
-    "packages/core/src/editor/paginated-surface.ts@0f4d4cb1b79e305f254a1c4cdc150def0bfa772b": "onTocRowClick still handles Ctrl-click and Meta-click on unlinked rows. The editor now rejects targets in hidden field instructions."
+    "packages/core/src/editor/paginated-surface.ts@0f4d4cb1b79e305f254a1c4cdc150def0bfa772b": "onTocRowClick still handles Ctrl-click and Meta-click on unlinked rows. The editor now rejects targets in hidden field instructions.",
+    "packages/core/src/editor/surface-table-column-handle.ts@ca9e1b60c76aa66d78b55f7bf0657ec6a8034803": "onPointerMove now ignores a pointer over an overlay. The event routes stay the same. surface-table-hover-controls.test.ts checks both cases.",
+    "packages/core/src/editor/surface-table-row-handle.ts@8f62eebe6c8c39b095bd7297f07587742d1f6863": "onPointerMove now ignores a pointer over an overlay. The event routes stay the same. surface-table-hover-controls.test.ts checks both cases.",
+    "packages/core/src/editor/surface-table-select-handle.ts@52f5ff1bd835a40d0c3c31db28167d6d9aa42f75": "onPointerMove now ignores a pointer over an overlay. The event routes stay the same, and the table hover case still sends the pointer to the page.",
+    "packages/core/src/editor/surface-table-interaction.ts@8c3911626dc1e71e8300aa6aeb4a5733c267ada2": "onPointerMove calls the shared surface check that it had inline. The event routes stay the same."
   }
 }
