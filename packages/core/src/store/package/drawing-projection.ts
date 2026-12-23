@@ -15,6 +15,7 @@ import { freezeVectorShapeComponent } from './drawing-vector-freeze.ts';
 import { hostsTextboxStory, type GroupTextboxProjection } from './group-textbox-projection.ts';
 import { HYPERLINK_RELATIONSHIP_TYPE, type RelationshipTargetResolver } from './hyperlink.ts';
 import { resolveContentType } from './content-types.ts';
+import { externalTargetOf, relationshipOf } from './relationship-reads.ts';
 import { IMAGE_RELATIONSHIP_TYPE, resolveRelationship } from './relationships.ts';
 import { mergedDrawingLocks, shapeLocksOf } from './drawing-shape-locks.ts';
 import {
@@ -382,14 +383,18 @@ interface ProjectionContext {
   readonly resolveDiagramParts?: DiagramPartResolver;
 }
 
-/** Resolve a drawing's external hyperlink or embedded picture in its owning part. */
+/**
+ * Resolve a drawing's external hyperlink or embedded picture in its owning part. Every projected
+ * picture asks for its a:hlinkClick/@r:id (CT_Hyperlink, ECMA-376 Part 1 §21.1.2.3.5) and its
+ * a:blip/@r:embed, so neither relationship list is scanned per picture.
+ */
 export function createDrawingRelationshipResolver(
   pkg: OoxmlPackage,
   ownerPartName: string
 ): RelationshipTargetResolver {
   return (relationshipId: string) => {
-    for (const external of pkg.externalTargets) {
-      if (external.ownerPart !== ownerPartName || external.id !== relationshipId) continue;
+    const external = externalTargetOf(pkg, ownerPartName, relationshipId);
+    if (external) {
       if (external.type !== HYPERLINK_RELATIONSHIP_TYPE) return null;
       return {
         target: external.rawTarget,
@@ -397,31 +402,29 @@ export function createDrawingRelationshipResolver(
         sinkSafe: external.sinkSafe,
       };
     }
-    for (const record of pkg.relationships.get(ownerPartName) ?? []) {
-      if (record.id !== relationshipId) continue;
-      const resolved = resolveRelationship(record);
-      if (resolved.mode === 'External') {
-        if (record.type !== HYPERLINK_RELATIONSHIP_TYPE) return null;
-        return {
-          target: record.rawTarget,
-          external: true,
-          sinkSafe: resolved.sinkSafe.ok,
-        };
-      }
-      // a:blip/@r:embed (CT_Blip, ECMA-376 Part 1 §20.1.8.13) requires an
-      // Image Part (§15.2.14). A dangling target cannot replace a saved alternate.
-      if (record.type !== IMAGE_RELATIONSHIP_TYPE || !resolved.target.ok) return null;
-      const { partName } = resolved.target;
-      const content = resolveContentType(pkg.contentTypes, partName);
-      if (
-        !content.ok ||
-        !content.contentType.toLowerCase().startsWith('image/') ||
-        !pkg.partBytes.get(partName)?.byteLength
-      )
-        return null;
-      return { target: record.rawTarget, external: false };
+    const record = relationshipOf(pkg, ownerPartName, relationshipId);
+    if (!record) return null;
+    const resolved = resolveRelationship(record);
+    if (resolved.mode === 'External') {
+      if (record.type !== HYPERLINK_RELATIONSHIP_TYPE) return null;
+      return {
+        target: record.rawTarget,
+        external: true,
+        sinkSafe: resolved.sinkSafe.ok,
+      };
     }
-    return null;
+    // a:blip/@r:embed (CT_Blip, ECMA-376 Part 1 §20.1.8.13) requires an
+    // Image Part (§15.2.14). A dangling target cannot replace a saved alternate.
+    if (record.type !== IMAGE_RELATIONSHIP_TYPE || !resolved.target.ok) return null;
+    const { partName } = resolved.target;
+    const content = resolveContentType(pkg.contentTypes, partName);
+    if (
+      !content.ok ||
+      !content.contentType.toLowerCase().startsWith('image/') ||
+      !pkg.partBytes.get(partName)?.byteLength
+    )
+      return null;
+    return { target: record.rawTarget, external: false };
   };
 }
 
