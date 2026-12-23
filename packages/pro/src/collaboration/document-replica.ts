@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import type * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
-import { writeOoxmlPackageKeepingRevisionIds } from '@docx-editor.dev/core/store';
+import type { OoxmlPackage } from '@docx-editor.dev/core/store';
 import type { CollaborationIdentity } from '@docx-editor.dev/core/collaboration';
 import { DocumentRegistry, PackageMaterializer } from './document/index.ts';
 import { attachWatchdogDelay } from './document-session-watchdog.ts';
@@ -22,11 +22,14 @@ import {
 import { LogicalIdentityMap } from './document-identity.ts';
 import { sessionIdentity, validateDocumentId, validateIdentity } from './document-awareness.ts';
 import { CollaborationSchemaError } from './errors.ts';
-import type { CollaborationHandle } from './types.ts';
 import type { DocumentCollaborationSession } from './document-session-contract.ts';
 import type { CreateDocumentCollaborationOptions } from './document-session-options.ts';
 
-type DocumentCollaborationHandle = CollaborationHandle<DocumentCollaborationSession>;
+type Replica<T> = {
+  readonly document: T;
+  readonly session: DocumentCollaborationSession;
+  destroy(): void;
+};
 
 /** What a session is built from, once shared state forms a document. */
 export interface DocumentSessionParts {
@@ -47,10 +50,11 @@ export interface DocumentSessionParts {
 export type CreateDocumentSession = (parts: DocumentSessionParts) => DocumentCollaborationSession;
 
 /** See `createDocumentCollaboration`, which documents the refusals. */
-export async function createDocumentReplica(
+export async function createDocumentReplica<T>(
   options: CreateDocumentCollaborationOptions,
-  createSession: CreateDocumentSession
-): Promise<DocumentCollaborationHandle> {
+  createSession: CreateDocumentSession,
+  prepare: (pkg: OoxmlPackage) => T
+): Promise<Replica<T>> {
   const attachWatchdogMs = attachWatchdogDelay(options);
   const documentId = validateDocumentId(options.documentId);
   const sessionId = sessionIdentity(options.sessionId);
@@ -63,7 +67,8 @@ export async function createDocumentReplica(
     return await bootstrapDocumentReplica(
       options,
       { attachWatchdogMs, documentId, sessionId, identity, registry },
-      createSession
+      createSession,
+      prepare
     );
   } catch (error) {
     registry.destroy();
@@ -84,11 +89,12 @@ interface DocumentReplicaContext {
   readonly registry: DocumentRegistry;
 }
 
-async function bootstrapDocumentReplica(
+async function bootstrapDocumentReplica<T>(
   options: CreateDocumentCollaborationOptions,
   context: DocumentReplicaContext,
-  createSession: CreateDocumentSession
-): Promise<DocumentCollaborationHandle> {
+  createSession: CreateDocumentSession,
+  prepare: (pkg: OoxmlPackage) => T
+): Promise<Replica<T>> {
   const { attachWatchdogMs, documentId, sessionId, identity, registry } = context;
   // A run, text element or wrapper lives in its paragraph's shared text, not as a record.
   const identityMap = new LogicalIdentityMap(
@@ -118,10 +124,8 @@ async function bootstrapDocumentReplica(
       throw new CollaborationSchemaError(materialized.code);
     }
     await nextBootstrapTask(signalOf(options));
-    // Serialize before the session exists: a throw here must not orphan a live session
-    // whose registry and materializer the catch below is about to tear down. The replica
-    // loads these bytes as the shared document, so revision ids stay as shared state holds them.
-    const document = writeOoxmlPackageKeepingRevisionIds(materialized.package);
+    // Prepare before the session owns the observers. If preparation fails, clean up here.
+    const document = prepare(materialized.package);
     // The room can have changed during the tasks: refuse it as the admission did.
     refuseChangedRoom(registry, blobs, options.ydoc);
     const session = createSession({

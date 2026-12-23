@@ -26,6 +26,7 @@ import { transitionalRelationshipType } from './strict-identifiers.ts';
 import { resolvePackageLimits } from './package-limits.ts';
 import {
   readZip,
+  readReplicaEntries,
   writeZipSteps,
   strFromU8,
   type ZipLimits,
@@ -556,18 +557,39 @@ export function* readOoxmlPackageSteps(
   bytes: Uint8Array,
   limits: OoxmlPackageLimits = {}
 ): Generator<void, OoxmlPackageResult> {
+  return yield* readPackageSteps({ bytes }, limits);
+}
+
+/** Reopen a collaboration snapshot through the bounded OPC and XML readers. */
+export function readReplicaPackage(
+  pkg: OoxmlPackage,
+  limits: OoxmlPackageLimits
+): OoxmlPackageResult {
+  return runSteps(readPackageSteps({ pkg }, limits));
+}
+
+function* readPackageSteps(
+  source: { bytes: Uint8Array } | { pkg: OoxmlPackage },
+  limits: OoxmlPackageLimits
+): Generator<void, OoxmlPackageResult> {
   packageReadCount += 1;
   const budgets = resolvePackageLimits(limits);
   if (!budgets) return { ok: false, reason: 'invalid-limits' };
   // A compound file is not a ZIP package. Name it before the unzip reports it as damaged.
-  const compound = compoundFileKind(bytes);
+  const compound = 'bytes' in source ? compoundFileKind(source.bytes) : null;
   if (compound !== null) {
     return {
       ok: false,
       reason: compound === 'encrypted-package' ? 'password-protected' : 'legacy-binary-format',
     };
   }
-  const zip = readZip(bytes, budgets.zip);
+  const zip =
+    'bytes' in source
+      ? readZip(source.bytes, budgets.zip)
+      : readReplicaEntries(
+          yield* packageEntries(source.pkg, { keepRevisionIds: true }),
+          budgets.zip
+        );
   yield;
   if (!zip.ok)
     return {
@@ -830,7 +852,7 @@ export function writeOoxmlPackageKeepingRevisionIds(pkg: OoxmlPackage): Uint8Arr
   return runSteps(writeOoxmlPackageSteps(pkg, { keepRevisionIds: true }));
 }
 
-function runSteps(steps: Generator<void, Uint8Array>): Uint8Array {
+function runSteps<T>(steps: Generator<void, T>): T {
   for (;;) {
     const next = steps.next();
     if (next.done) return next.value;
@@ -852,6 +874,13 @@ export function* writeOoxmlPackageSteps(
   pkg: OoxmlPackage,
   options: { readonly keepRevisionIds?: boolean } = {}
 ): Generator<void, Uint8Array> {
+  return yield* writeZipSteps(yield* packageEntries(pkg, options));
+}
+
+function* packageEntries(
+  pkg: OoxmlPackage,
+  options: { readonly keepRevisionIds?: boolean }
+): Generator<void, ReadonlyMap<string, Uint8Array>> {
   // Concurrent note property writes can leave a repeated element in shared state; the saved
   // file keeps the first copy, which is the one every reader uses.
   // A room keeps its seeded [Content_Types].xml bytes; the saved file takes its content type
@@ -875,7 +904,7 @@ export function* writeOoxmlPackageSteps(
     entries.set(name, yield* serializeOoxmlPartSteps(part));
     yield;
   }
-  return yield* writeZipSteps(withStoredNames(entries, exported.storedPartNames));
+  return withStoredNames(entries, exported.storedPartNames);
 }
 
 /** A package holding exactly one part, for callers that never open a real one. */

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A server replica wrote its room to a DOCX archive and reopened that archive for automation.",
+  "after": "The server can pass the same serialized parts to the bounded reader and skip the archive.",
+  "reason": "Only the local transfer changes. The shared schema, revision IDs, operations, stored room and wire format stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/server-collaboration.test.ts",
+    "packages/core/src/store/__tests__/replica-entries.test.ts"
+  ],
+  "changeset": "server-collaboration-open",
+  "migration": null
+}

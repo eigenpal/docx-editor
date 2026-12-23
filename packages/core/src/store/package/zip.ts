@@ -7,7 +7,7 @@
 import { unzipSync } from 'fflate';
 import { hasCompoundFileSignature } from './compound-file.ts';
 import { normalizePartName, normalizeZipItemName, partNameKey } from './opc-names.ts';
-import { writeZipEntriesSteps } from './zip-write.ts';
+import { deflateInSlices, writeZipEntriesSteps } from './zip-write.ts';
 
 /**
  * Why a zip was refused at the trust boundary.
@@ -229,6 +229,10 @@ export function writeZip(entries: ReadonlyMap<string, Uint8Array>): Uint8Array {
 export function writeZipSteps(
   entries: ReadonlyMap<string, Uint8Array>
 ): Generator<void, Uint8Array> {
+  return writeZipEntriesSteps(zipNames(entries), FIXED_ENTRY_MTIME);
+}
+
+function zipNames(entries: ReadonlyMap<string, Uint8Array>): Map<string, Uint8Array> {
   const named = new Map<string, Uint8Array>();
   const seen = new Set<string>();
   for (const [partName, data] of entries) {
@@ -241,7 +245,53 @@ export function writeZipSteps(
     // Canonical part names carry a leading slash; ZIP entry names do not.
     named.set(norm.partName.replace(/^\//, ''), data);
   }
-  return writeZipEntriesSteps(named, FIXED_ENTRY_MTIME);
+  return named;
+}
+
+/**
+ * A server joins a room from parts already in memory. Use the same OPC names and
+ * give the reader its own bytes. ECMA-376 Part 2, 7.3 maps these parts to ZIP.
+ * Keep the archive path whenever a limit could depend on compressed sizes.
+ */
+export function readReplicaEntries(
+  entries: ReadonlyMap<string, Uint8Array>,
+  limits: ZipLimits
+): ZipReadResult {
+  const archive = () => readZip(writeZip(entries), limits);
+  // Custom ZIP limits require the exact archive. Large inputs also use that path.
+  if (
+    entries.size > DEFAULT_ZIP_LIMITS.maxEntries ||
+    limits.maxEntries !== DEFAULT_ZIP_LIMITS.maxEntries ||
+    limits.maxTotalBytes !== DEFAULT_ZIP_LIMITS.maxTotalBytes ||
+    limits.maxRatio !== DEFAULT_ZIP_LIMITS.maxRatio
+  )
+    return archive();
+  let total = 0;
+  let largest: Uint8Array | undefined;
+  for (const bytes of entries.values()) {
+    total += bytes.length;
+    if (!largest || bytes.length > largest.length) largest = bytes;
+  }
+  // Leave ample space for deflate overhead under the 512 MiB absolute cap.
+  if (total > DEFAULT_ZIP_LIMITS.maxTotalBytes / 4) return archive();
+  if (total > ZIP_RATIO_EXEMPT_BYTES / 2 && largest) {
+    // One compressed entry gives a lower bound on the archive length. The
+    // reader counts at most total + archive length, so this proves the ratio
+    // even for incompressible entries. Otherwise use the exact archive.
+    const steps = deflateInSlices(largest);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    if (total > step.value.length * ((limits.maxRatio ?? 200) - 1)) return archive();
+  }
+  const parts = new Map<string, Uint8Array>();
+  const encoder = new TextEncoder();
+  for (const [name, bytes] of zipNames(entries)) {
+    if (encoder.encode(name).length > 0xffff) return archive();
+    const normalized = normalizeZipItemName(name);
+    if (!normalized.ok || normalized.partName !== `/${name}`) return archive();
+    parts.set(normalized.partName, new Uint8Array(bytes));
+  }
+  return { ok: true, entries: parts };
 }
 
 export { strToU8, strFromU8 } from 'fflate';
