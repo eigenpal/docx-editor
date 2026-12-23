@@ -90,6 +90,7 @@ export const links: Record<string, Coverage> = {
   'CC-11': { test: cells, task: '3.4' },
   'CC-12': { cases: undo },
   'CC-28': { test: peer + 'document-restored-content-redo.test.ts' },
+  'CC-31': { test: peer + 'document-restored-note-targets.test.ts' },
   'CC-30': { test: peer + 'document-paragraph-changes-editors.test.ts' },
   'CC-13': { task: '2.3' },
   'CC-14': { cases: ['identical joins'], task: '2.4' },

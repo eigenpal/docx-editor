@@ -327,6 +327,21 @@ This check covers typing in a part that the replacement removed. A paragraph bre
 bun test ./packages/pro/src/collaboration/__tests__/document-paragraph-changes-editors.test.ts -t 'replacement|restored note'
 ```
 
+### Repeat an edit to a shared note
+
+1. Open a document with two references to the same footnote. Delete one reference and undo the deletion.
+2. In another editor, convert the footnote to an endnote and type `Review` at the start of its text.
+3. Redo the deletion in the first editor. Check that the remaining reference opens the edited endnote.
+4. Compare both editors, a fresh session, and the saved and reopened documents.
+
+Also move two references to different paragraphs during a document replacement. Delete one and replace the document again. Deliver only the author's updates. An update from the other editor can refresh the author's view and hide a stale reference. Check the remaining reference before the second replacement. Check both links after it, including after undo and redo.
+
+Also replace a document after converting a footnote and deleting a different endnote. Undo and redo the replacement twice. Check that each reference still opens the right text. Repeat with a single step that changes one reference number and converts the new target.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-restored-note-targets.test.ts
+```
+
 ### Redo a cell merge after a deletion
 
 1. Put text in each cell of a row. Merge the first two cells. Undo the merge.

@@ -128,6 +128,21 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** the check includes a paragraph that a peer added while Alice removed its surrounding content control
 - **AND** each saved and reopened document shows the received text once
 
+#### Scenario: CC-31 Redo follows the original note references
+
+- **WHEN** Alice deletes one of two references to a footnote and undoes the deletion
+- **AND** Bob converts the footnote to an endnote and edits it
+- **THEN** Alice can redo the deletion while the other reference still points to the edited endnote
+- **AND** both editors, a fresh session, and their reopened DOCX files keep the remaining reference and text
+- **AND** a surviving reference beyond the diagnostic scan limit still permits Redo
+- **AND** a grouped conversion can remove every link when the group also removes the note
+- **AND** after Undo, Redo can delete the field that contains a reference or repeat a control value change
+- **AND** two successive local conversions with a reference deletion can repeat after undoing both steps
+- **AND** deleting one reference between replacements preserves the other link in both editors and the saved document
+- **AND** Redo can repeat a replacement that assigns a different number to an existing reference
+- **AND** Redo can restore the original note text when a replacement reuses a converted note
+- **AND** one step can reassign a reference and convert its new target again after Undo
+
 #### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes

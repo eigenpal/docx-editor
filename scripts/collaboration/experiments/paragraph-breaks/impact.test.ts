@@ -133,6 +133,17 @@ test('join entry points, adoption, split placement, and undo select their owners
   expect(run(dir + 'split-unowned.ts').status).toBe(1);
 });
 
+test('edits to note references select the shared note history tests', () => {
+  const path = 'packages/pro/src/collaboration/__tests__/document-restored-note-targets.test.ts';
+  const { status, result } = run(path);
+  expect(status).toBe(0);
+  expect(result.reasons).toContainEqual({ path, role: 'regression' });
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-31')?.test).toBe(path);
+  const commands = run('packages/pro/src/collaboration/document/paragraph-inline-index.ts').result
+    .rule?.commands;
+  expect(commands).toContain('bun test ./' + path);
+});
+
 test('redo checks restored parts after a document replacement', () => {
   const path =
     'packages/pro/src/collaboration/__tests__/document-paragraph-changes-editors.test.ts';
