@@ -1,3 +1,5 @@
+import { commitDecision } from './surface-review-writes.ts';
+import { type RevisionDecisionNote } from '../automation/revision-decision-notes.ts';
 import {
   filterReviewItemsByAuthor,
   type RevisionAuthorVisibility,
@@ -326,6 +328,7 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
       .filter((key) => !silent.has(key))
       .map((key) => ({ key, reason: 'unknown-revision' }));
     const plans: { scope: StoryScope; part: OoxmlPart; ops: readonly TreeDocOp[] }[] = [];
+    const decisions: RevisionDecisionNote[] = [];
     let remaining = 0;
     for (const { scope, part, keys: selected } of scopes) {
       const keys = unfilteredDocument ? undefined : selected;
@@ -348,8 +351,9 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
       for (const entry of plan.result.skipped) if (!silent.has(entry.key)) skipped.push(entry);
       remaining += plan.result.remaining;
       plans.push({ scope, part, ops: plan.ops });
+      if (plan.ops.length) decisions.push(keys ?? 'all');
     }
-    return { ...routed(plans), result: { resolved, skipped, remaining } };
+    return { ...routed(plans), decisions, result: { resolved, skipped, remaining } };
   };
   /** The command's author, or the editor's own when the command names none. */
   const authorOf = (command: Extract<EditorCommand, { type: 'setReviewChangesAuthor' }>) =>
@@ -600,8 +604,9 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
       action
     );
     if (kept) return kept;
+    const decided = [resolutionKeysOf(item)];
     let applied: { committed: boolean; reason?: unknown } | undefined;
-    const refused = deps.surface()!.commitReviewOps((historyToken) => {
+    const refused = commitDecision(deps.surface()!, decided, (historyToken, capture) => {
       const session = deps.surface()!.session;
       const part = partOfNodeId(session, revisionSiteNodeIdsOf(item)[0]);
       if (part && outsideStories(part)) {
@@ -614,6 +619,7 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
         applied = session.applyTreeOpsAtomic([], {
           partOps: [{ partName: part.name, ops: outside.ops }],
           historyToken,
+          ...capture,
         });
         return applied;
       }
@@ -625,13 +631,12 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
         applied = { committed: false, reason: decision.refusal };
         return applied;
       }
-      applied = deps
-        .surface()!
-        .session.applyTreeOps(decision.ops, undefined, undefined, deps.scope(item), {
-          historyToken,
-        });
+      applied = session.applyTreeOps(decision.ops, undefined, undefined, deps.scope(item), {
+        historyToken,
+        ...capture,
+      });
       return applied;
-    }, 'revision-resolve');
+    });
     if (!applied?.committed)
       return reviewWriteRefusal(
         refused ?? (typeof applied?.reason === 'string' ? applied.reason : null),
@@ -705,12 +710,12 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
       return result;
     }
     if (command.type !== 'resolveAllReviewChanges') return null;
-    const { groups, partOps, result } = bulkPlan(command, true, checked);
+    const { groups, partOps, result, decisions } = bulkPlan(command, true, checked);
     let applied: { committed: boolean; reason?: unknown } | undefined;
-    const refused = surface.commitReviewOps((historyToken) => {
-      applied = surface.session.applyTreeOpsAtomic(groups, { partOps, historyToken });
+    const refused = commitDecision(surface, decisions, (historyToken, capture) => {
+      applied = surface.session.applyTreeOpsAtomic(groups, { partOps, historyToken, ...capture });
       return applied;
-    }, 'revision-resolve');
+    });
     if (!applied?.committed) return reviewWriteRefusal(refused, 'the revisions were refused');
     deps.activate(null);
     deps.resolved?.({

@@ -1,3 +1,4 @@
+import { stagedDecisions, type RevisionDecisionNote } from './revision-decision-notes.ts';
 // The one host implementation.
 //
 // INTERNAL composition factory. It is not exported from the lane's public surface, because a
@@ -273,6 +274,7 @@ export function createAutomationHost(composition: AutomationHostComposition): Au
      * the batch through. Holding a thunk per command keeps the ops in the order they were planned —
      * appending the late ones at the end would reorder a batch against itself.
      */
+    const decisions: RevisionDecisionNote[] = [];
     const stages: ((relate: (url: string) => string | null) => readonly TreeDocOp[] | null)[] = [];
     /** The one package-level op a batch may hold, which travels alone. See the planner. */
     let lifecycle: TreeDocOp | null = null;
@@ -355,6 +357,7 @@ export function createAutomationHost(composition: AutomationHostComposition): Au
             return relationshipId === null ? null : pending.ops(relationshipId);
           });
         } else {
+          if (step.decisionNote && step.ops.length) decisions.push(step.decisionNote);
           const { ops } = step;
           stages.push(() => ops);
         }
@@ -455,7 +458,7 @@ export function createAutomationHost(composition: AutomationHostComposition): Au
             if (ops === null) return null;
             built.push(...ops);
           }
-          return built;
+          return stagedDecisions(built, decisions);
         },
         planner.writeScope ?? { kind: 'body' },
         packageEdits,

@@ -361,7 +361,7 @@ export type DiagnosticPayload<T> = T extends unknown
 
 let sessionCounter = 0;
 
-function randomSessionId(): string {
+export function randomSessionId(): string {
   const crypto = (
     globalThis as {
       crypto?: { randomUUID?: () => string; getRandomValues?: (array: Uint8Array) => Uint8Array };

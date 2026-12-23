@@ -1,3 +1,4 @@
+import type { ResolutionOptions } from '../store/store/revision-resolution-effects.ts';
 // The surface's journaled write: the collaboration gate, the actor, and the history token on
 // every commit, plus document setup (see `markDocumentSetupEdit`).
 //
@@ -81,7 +82,8 @@ export function createJournaledApply(deps: JournaledApplyDeps) {
     selectionAfter?: Parameters<ApplyTreeOps>[2],
     scope: StoryScope = deps.defaultScope(),
     packageEdits?: PackageEdits,
-    tocChanges?: TocChanges
+    tocChanges?: TocChanges,
+    capture?: ResolutionOptions
   ): ReturnType<ApplyTreeOps> {
     const refusal =
       collaboration?.gateOperations(ops, scope) ??
@@ -99,13 +101,10 @@ export function createJournaledApply(deps: JournaledApplyDeps) {
     const before = session.currentPackage();
     // The group of the commit in flight travels with the transaction into local history and,
     // through the journal, to the collaboration undo authority.
-    const result = session.applyTreeOps(
-      ops,
-      selectionBefore,
-      selectionAfter,
-      scope,
-      optionsFor(rest?.length ? rest : undefined, deps.historyGroup())
-    );
+    const result = session.applyTreeOps(ops, selectionBefore, selectionAfter, scope, {
+      ...optionsFor(rest?.length ? rest : undefined, deps.historyGroup()),
+      ...capture,
+    });
     // A package edit can change anything, so it is never a format-only commit.
     if (result.committed) {
       deps.positions?.noteCommit(rest?.length ? [] : ops, before, session.currentPackage());

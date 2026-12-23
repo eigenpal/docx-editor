@@ -54,7 +54,8 @@ export class HistoryGroupCapture {
 
   constructor(
     private readonly undoManager: Y.UndoManager,
-    owner?: object
+    owner?: object,
+    identities?: { resolve(id: string): string }
   ) {
     const noteItem = (event: { stackItem: StackItem; type: 'undo' | 'redo' }): void => {
       if (this.capturing && event.type === 'undo') {
@@ -75,7 +76,13 @@ export class HistoryGroupCapture {
       }
     );
     noteStepStates(undoManager);
-    if (owner) bindHistoryPosition(owner, undoManager, () => this.reset());
+    if (owner)
+      bindHistoryPosition(
+        owner,
+        undoManager,
+        () => this.reset(),
+        identities?.resolve.bind(identities)
+      );
   }
 
   /**
@@ -179,21 +186,35 @@ export class HistoryGroupCapture {
 }
 
 /** Undo and redo create new CRDT stack items; keep their logical identities stable. */
-function bindHistoryPosition(owner: object, manager: Y.UndoManager, reset: () => void): void {
+function bindHistoryPosition(
+  owner: object,
+  manager: Y.UndoManager,
+  reset: () => void,
+  revisionIdentity?: (id: string) => string
+): void {
   const tokens = new WeakMap<StackItem, object>();
   const token = (item: StackItem): object => {
     let value = tokens.get(item);
     if (!value) tokens.set(item, (value = {}));
     return value;
   };
+  let stepped: object | null = null;
   manager.on('stack-item-popped', ({ stackItem, type }) => {
+    // Yjs passes over a step with nothing left to reverse, so this need not be the top one.
+    stepped = token(stackItem);
     const counterpart = (type === 'undo' ? manager.redoStack : manager.undoStack).at(-1);
     if (counterpart) tokens.set(counterpart, token(stackItem));
   });
   registerUndoHistoryPosition(owner, {
+    ...(revisionIdentity ? { revisionIdentity } : {}),
     current: () => {
       const top = manager.undoStack.at(-1);
       return top ? token(top) : null;
+    },
+    takeStepped: () => {
+      const moved = stepped;
+      stepped = null;
+      return moved;
     },
     split: () => {
       reset();

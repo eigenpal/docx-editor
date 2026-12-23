@@ -1,3 +1,8 @@
+import type { RevisionDecisionNote } from '../automation/revision-decision-notes.ts';
+import type { ResolutionOptions } from '../store/store/revision-resolution-effects.ts';
+import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import type { EditorCollaborationSession } from '../collaboration/index.ts';
+import type { StoryScope } from '../store/store/tree-package-store.ts';
 import type { ReviewWriteIntent } from './paginated-surface-contract.ts';
 
 /**
@@ -22,3 +27,36 @@ export const REPLICABLE_REVIEW_WRITES: ReadonlySet<ReviewWriteIntent> = new Set<
   'revision-resolve',
   'revision-attribution',
 ]);
+
+/** Review callbacks build their own ops, so check readiness before letting one run. */
+export function reviewWriteRefusal(
+  session: EditorCollaborationSession | undefined,
+  intent: ReviewWriteIntent | undefined,
+  scope: () => StoryScope
+) {
+  if (!session) return null;
+  if (!intent || !REPLICABLE_REVIEW_WRITES.has(intent))
+    return 'experimental-collaboration-body-text-only';
+  return session.gateOperations([], scope());
+}
+
+// Only the internal decision commands supply a request and consume resolver
+// effects. Keep both off the public surface and the serialized operations.
+type Write = Parameters<PaginatedSurface['commitReviewOps']>[0];
+type DecisionWrite = ((
+  token: symbol | undefined,
+  capture?: ResolutionOptions
+) => ReturnType<Write>) & {
+  readonly decisions?: readonly RevisionDecisionNote[];
+};
+export function commitDecision(
+  surface: Pick<PaginatedSurface, 'commitReviewOps'>,
+  decisions: readonly RevisionDecisionNote[],
+  run: DecisionWrite
+) {
+  return surface.commitReviewOps(Object.assign(run, { decisions }), 'revision-resolve');
+}
+
+export function decisionWrite(run: Write): DecisionWrite {
+  return run;
+}
