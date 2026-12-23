@@ -136,6 +136,22 @@ The 128-page check prints one advisory for each counter with work above its targ
 
 The advisory lists callers from all of its actions. To see the callers of one action, run `bun run bench:actions --work`. Find the row with that action and `size` 1024, the paragraph count of the 128-page document. This command keeps tail-call frames, so it can name a different line in the same call path. To repeat only this check, run `bun run check:reads -t 'keyboard read limits with 128 pages'`.
 
+### Check line reads after typing
+
+The [line check](./action-line-reads.ts) types 51 or 2,000 words into one paragraph, and then one key. It counts how often each caller reads the paragraph's line list. A caller that reads the complete list again makes the next key slower as the paragraph grows.
+
+Run `bun run check:reads -t 'line read limits'`. A failure names the action, the phase, the source file, the reader, both locations, the count, and the limit.
+
+- **A listed reader is above its limit:** remove the repeated pass. If one failure lists several locations, compare their counts with the limit.
+- **A reader is new:** reuse an answer that the action already has, such as the caret geometry. If the read is necessary, add the source file and the reader to `EACH_ACTION`, and explain why.
+- **A read is in `later tasks` or `geometry request`:** do the work once, in the edit. These phases have a limit of zero, so moving work to the next frame or a zero-delay timer doesn't pass the check. If the read must be later, give the phase its own limit, and explain why.
+- **An advisory says to lower a limit:** the reader does less work than its limit. The check passes. Lower the limit in the same change. The message gives the current `before` and `after` passes, or their sum if both lists have the same length.
+- **The probe saw no edit reads:** the edit no longer reads the new lines through `paragraphLinesFor`, or the spy misses the reads. Check the spy, or update the control.
+
+`EACH_ACTION` records existing work, including repeated passes. It isn't a target. For example, `surface-pages.ts` requests the caret position for both ends of the selection, even when they are the same. Limits add up for each source file and reader, so a removed pass can hide a new pass in the same file.
+
+The check covers synchronous reads through `paragraphLinesFor`, for one local user and one body paragraph in a viewport one page tall. It mounts the page surface without `createDocxEditor`. It doesn't limit reads in longer timers or idle callbacks, later reads for the public editor state, adapter renders, deferred layout, documents with following paragraphs, remote carets, or code that reads page fragments directly. It doesn't count characters, shaping, or a copy of the list that a caller reads again.
+
 ### Compare action work
 
 Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
