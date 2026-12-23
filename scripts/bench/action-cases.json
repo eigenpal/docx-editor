@@ -221,6 +221,14 @@
       "routes": ["handler:paginated-surface.ts:onBeforeInput"],
       "checks": ["keyboard-beforeinput-2", "keyboard-beforeinput-8", "keyboard-beforeinput-view"]
     },
+    "textboxOpening": {
+      "runner": "reads",
+      "fixture": "Two text boxes in the first 64 paragraphs, followed by 40 or 160 paragraphs that are not displayed yet. No REF or LISTNUM fields.",
+      "expected": "The first key changes the first text box and moves its caret. The document is still opening. The other text box and every body paragraph stay the same, also after saving and reopening.",
+      "limits": "Read each later paragraph at most 27 times from the body and the block list. The first and last ones have no limit, because fixed lookups can read them.",
+      "routes": ["handler:paginated-surface.ts:onBeforeInput"],
+      "checks": ["textbox-opening-40", "textbox-opening-160"]
+    },
     "keyboardDirection": {
       "runner": "reads",
       "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",

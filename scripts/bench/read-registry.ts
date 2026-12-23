@@ -10,7 +10,7 @@ interface Read {
   counters?: readonly string[];
   /** Action-level observations, separate from the isolated read trial. */
   actionCounters?: readonly string[];
-  /** Visits to the published page and order arrays during one editor action. */
+  /** Visits to the published page, order, and body block arrays during one editor action. */
   pageCounters?: readonly string[];
   test: `${string}/__tests__/${string}.test.ts`;
 }
@@ -254,6 +254,15 @@ export const reads = {
       'One id set per immutable flow list. Read only after field codes can reach the target.',
     work: 'One field-code scan of the flow list with removed paragraphs put back.',
     test: 'layout/__tests__/field-code-hidden-target.test.ts',
+  },
+  'layout.blocks': {
+    question: 'Which blocks of this story does layout place, in order?',
+    owner: 'layout/story-roots.ts#storyBlocks',
+    inputs: 'Part, revision view, author filter, styles and numbering',
+    lifetime: 'Per part and view. A local edit derives the next list from the previous one.',
+    work: 'Reads of each body paragraph after the displayed pages, for one text box key. Includes direct body reads by other owners.',
+    pageCounters: ['bodyVisits'],
+    test: 'layout/__tests__/story-blocks-carry.test.ts',
   },
   'layout.containerFlow': {
     question:
