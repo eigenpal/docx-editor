@@ -25,6 +25,12 @@ The triage command runs the read and formatting checks once. It writes one JSON 
 Add `--strict` to fail on all review items, including existing findings. A clean checkout can have these findings.
 
 - `changedConsumers` lists unverified calls by source location. Test each listener while inactive, active, and after removal.
+- `changedConsumers.total` counts new or changed query calls, `useEditorState` selectors, and `selectionChange` subscriptions. It also counts a subscription if the check can't read its event name. It doesn't count subscriptions to other named events.
+- `changedConsumers.files.inspected` counts the source files that differ from the base. `changedConsumers.files.withChangedConsumers` counts the files that contain those calls.
+- The inspected files are `.ts` and `.tsx` files in the core, React, and Vue `src` directories, including deleted and untracked files. A renamed file counts as two files. A file that Git lists as both deleted and untracked, such as after `git rm --cached`, counts once. The check skips tests, untracked files that Git ignores, and other packages.
+- A zero `total` with a nonzero `inspected` means that the check found no new or changed call in those files. It isn't evidence that a test covers them. Run the tests for the changed code.
+- If `inspected` is lower than you expect, check `base` in the report. It is the merge base of `HEAD` and the `--base` revision, so `--base HEAD` omits committed changes. To compare, run `git diff --no-renames --stat <base> -- packages/core/src packages/react/src packages/vue/src`. That list includes files that this check skips, such as tests, and it omits untracked files. Then pass an earlier revision to `--base`.
+- `changedConsumers` is `null` if the check stops before it inspects every file.
 - `observations` shows duplicate builds and violations of enforced limits. Check the owner and caller chain. A limit violation fails in either mode. One duplicate build can also exceed a work target. The two counts can overlap.
 - For bookmark dialogs, check the adapter, dialog state, and request count. The closed dialog allows zero requests on selection. After Ctrl+Shift+F5, the open dialog allows one request on the next selection. To repeat one check, run `bun test ./packages/react/test/bookmark-dialog.test.tsx -t 'bookmark read limits'` or `bun test ./packages/vue/test/bookmark-dialog.test.ts -t 'bookmark read limits'`.
 - `work.overBudget` lists measurements above advisory targets. Compare `peak` with `limit`. Unavailable sections are `null`.
