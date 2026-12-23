@@ -229,6 +229,14 @@
       "routes": ["handler:surface-direction-chord.ts:createDirectionChordHandler"],
       "checks": ["keyboard-direction-2", "keyboard-direction-8", "keyboard-direction-view"]
     },
+    "keyboardTableTab": {
+      "runner": "reads",
+      "fixture": "Four pages with a table on page two, and 12 pages with a table on page 11. The table has three rows of two cells.",
+      "expected": "Tab and Shift+Tab select the content of the next and previous cell. Right moves the caret to the end of the cell. Text typed after a Tab replaces the content of the cell.",
+      "limits": "Read the table page at most 19 times per key. Search all pages at most four times for the first Tab, three times for another new cell, once for a known cell, and five times for the first Tab after an edit. Right does no full search. Allow one more search that stops at the table. Read the block list of each other page at most four times for the first Tab, once for another new cell, and twice for the first Tab after an edit. Tab to a known cell and Right read none of these lists. Repeated walks of a held list do not count.",
+      "routes": ["handler:surface-input.ts:createKeyDownHandler"],
+      "checks": ["keyboard-table-tab-4", "keyboard-table-tab-12"]
+    },
     "pointerDown": {
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",

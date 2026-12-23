@@ -1,7 +1,14 @@
 import { expect, test } from 'bun:test';
+import { mountTestSurface } from '../../packages/core/src/editor/__tests__/large-surface-cleanup.ts';
+import {
+  docx,
+  paragraph,
+} from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
+import { mountPaginatedSurface } from '../../packages/core/src/editor/paginated-surface.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
+import { serializeOoxmlPart } from '../../packages/core/src/store/package/ooxml-serialize.ts';
 import { checked } from './action-evidence.ts';
 import {
   monitorPages,
@@ -230,3 +237,156 @@ for (const count of [2, 8])
     record(String(count), verify(count, 'edit'))
   );
 test('keyboard input read limits in viewing mode', () => record('view', verify(2, 'view')));
+
+// Each w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) with w:pageBreakBefore (CT_OnOff, §17.3.1.23) starts
+// a page. One page also has a w:tbl (CT_Tbl, §17.4.37) of three w:tr (CT_Row, §17.4.78) with two
+// w:tc (CT_Tc, §17.4.65) each. Every row fits on that page.
+function tablePages(pageCount: number, target: number) {
+  const cell = (text: string) =>
+    `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${paragraph(text)}</w:tc>`;
+  const table =
+    '<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+    [0, 1, 2].map((row) => `<w:tr>${cell(`r${row}c0`)}${cell(`r${row}c1`)}</w:tr>`).join('') +
+    '</w:tbl>';
+  const start = '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>page</w:t></w:r></w:p>';
+  const pages = Array.from({ length: pageCount }, (_, i) => (i ? start : paragraph('page')));
+  pages[target] += table + paragraph('below');
+  return docx(pages.join(''));
+}
+
+// The engine lines that led to a read, from the innermost call. Paths start at the project.
+function readerLines() {
+  const limit = Error.stackTraceLimit;
+  try {
+    Error.stackTraceLimit = 32;
+    const stack = new Error().stack?.replaceAll('\\', '/');
+    const frames = stack?.match(/packages\/core\/src\/[\w./-]+\.ts:\d+/g);
+    return frames?.slice(0, 3).join(' < ') ?? 'no line in packages/core/src';
+  } finally {
+    Error.stackTraceLimit = limit;
+  }
+}
+
+for (const [pageCount, target] of [
+  [4, 1],
+  [12, 10],
+] as const)
+  test(`table Tab read limits on page ${target + 1} of ${pageCount}`, () => {
+    const container = document.createElement('div');
+    using fixture = mountTestSurface(container, (own) => {
+      const mounted = mountPaginatedSurface(container, tablePages(pageCount, target), { scale: 1 });
+      if (!mounted.ok) throw new Error(mounted.reason);
+      own(mounted.surface);
+      return { surface: mounted.surface };
+    });
+    const { surface } = fixture;
+    const witness = handlerWitness('table Tab');
+    const advisory = otherPageAdvisory('table Tab', pageCount);
+    const root = container.querySelector<HTMLElement>('.docx-pages')!;
+    const ids = surface.session.paragraphIds();
+    const content = (cell: number, anchor = 0) => {
+      const paragraphId = ids[target + 1 + cell]!;
+      return { anchor: { paragraphId, offset: anchor }, head: { paragraphId, offset: 4 } };
+    };
+    // `scans` counts searches of every page. One more search stops at the table. `blocks` limits
+    // the reads of page.fragments on each other page. Lower a limit when a search goes away.
+    // The advisory keeps one result for each label, so a repeated key needs its own label.
+    function press(
+      key: string,
+      cell: number,
+      limits: [number, number, number],
+      anchor = 0,
+      label = `${key} to cell ${cell}`
+    ) {
+      const [scans, blocks, targetReads] = limits;
+      const layout = surface.layout();
+      const pages = [...layout.pages];
+      const reads = pages.map(() => 0);
+      const readers = pages.map(() => new Map<string, number>());
+      const saved = pages.map((page) => Object.getOwnPropertyDescriptor(page, 'fragments')!);
+      const watch = monitorPages('keyboard-input', layout.pages, [], []);
+      const event = new KeyboardEvent('keydown', {
+        key: key.replace('Shift+', ''),
+        shiftKey: key.startsWith('Shift+'),
+        bubbles: true,
+        cancelable: true,
+      });
+      try {
+        pages.forEach((page, i) => {
+          const { fragments } = page;
+          const get = () => {
+            reads[i]!++;
+            if (i !== target) {
+              const lines = readerLines();
+              readers[i]!.set(lines, (readers[i]!.get(lines) ?? 0) + 1);
+            }
+            return fragments;
+          };
+          Object.defineProperty(page, 'fragments', { configurable: true, enumerable: true, get });
+        });
+        const budget = {
+          targetPage: target,
+          targetReads,
+          perOtherPage: scans + 1,
+          maxOtherReads: scans * (pageCount - 1) + target,
+        };
+        const { hits, otherReads } = watch.measure(label, budget, () => {
+          root.dispatchEvent(event);
+          surface.flushPendingInput();
+        });
+        // If no handler acts on the key, it reads no page, and `hits` has no entry.
+        expect(
+          hits[target] ?? 0,
+          `${label} must read the table page, page[${target}]. Check that a handler acts on this key`
+        ).toBeGreaterThan(0);
+        advisory.add(label, otherReads, budget.maxOtherReads);
+      } finally {
+        pages.forEach((page, i) => Object.defineProperty(page, 'fragments', saved[i]!));
+        watch.close();
+      }
+      reads[target] = 0;
+      const most = Math.max(...reads);
+      const page = reads.indexOf(most);
+      const lines = [...readers[page]!].map(([line, count]) => `\n  ${count} × ${line}`).join('');
+      expect(
+        most,
+        `${label}: page[${page}].fragments = ${most} (limit ${blocks}, first page is 0). Reads by line:${lines}`
+      ).toBeLessThanOrEqual(blocks);
+      expect(event.defaultPrevented).toBe(true);
+      expect(surface.layout()).toBe(layout);
+      expect(surface.state().selection, `${label}: selection`).toEqual(content(cell, anchor));
+      witness.expect(label, [DISPATCH, KEY]);
+    }
+
+    expect(surface.layout().pages).toHaveLength(pageCount);
+    surface.focus();
+    surface.setSelection(content(0, 4));
+    // The first range on a layout builds the paragraph order. Its reads depend on the last order
+    // that any editor built, so build it before the counts.
+    documentOrder(surface.layout());
+    // Tab selects the next cell, and Right moves the caret. Each call comes from the callback that
+    // the listener dispatches to, so one frame names both handlers.
+    witness.capture(surface, 'setSelection');
+    witness.capture(surface, 'navigate');
+    press('Tab', 1, [4, 4, 18]);
+    press('Tab', 2, [3, 1, 17]);
+    press('Tab', 3, [3, 1, 17]);
+    press('Shift+Tab', 2, [1, 0, 15]);
+    press('Tab', 3, [1, 0, 15], 0, 'Tab back to cell 3');
+    press('ArrowRight', 3, [0, 0, 19], 4);
+    // An edit publishes a new layout, so the next Tab cannot use the earlier answers.
+    surface.type('x');
+    surface.flushPendingInput();
+    press('Tab', 4, [5, 2, 19], 0, 'Tab after edit to cell 4');
+    witness.done();
+    witness.restore();
+    surface.type('Z');
+    surface.flushPendingInput();
+    const texts = Array<string>(pageCount).fill('page');
+    texts.splice(target + 1, 0, 'r0c0', 'r0c1', 'r1c0', 'r1c1x', 'Z', 'r2c1', 'below');
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect([...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)</g)].map((match) => match[1])).toEqual(texts);
+    advisory.report();
+    checked(`keyboard-table-tab-${pageCount}`, [KEY], witness.proof(KEY));
+  });
