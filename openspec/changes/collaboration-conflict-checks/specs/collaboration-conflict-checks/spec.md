@@ -170,6 +170,8 @@ The check SHALL associate changed shared behavior with the existing collaboratio
 
 - **WHEN** released and candidate readers agree on corrected writes, ordinary mixed edits, and saved rooms
 - **THEN** the report supplies that evidence for compatibility review without requesting a format change
+- **AND** the two-writer check after undo verifies each seed, room creator, version assignment, and delivery order
+- **AND** a missing or repeated check prevents a passing report
 
 #### Scenario: CC-24 Equal shared state produces different content
 

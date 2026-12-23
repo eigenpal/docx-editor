@@ -54,6 +54,18 @@ test('a command change selects the writer and readers, history, tests, and curre
   expect(rule.coverage.find((r) => r.id === 'PB-26')?.cases).toHaveLength(72);
 });
 
+test('the mixed writer check and its runner select the same compatibility tests', () => {
+  const files = ['mixed-coverage', 'peer', 'scenarios', 'test'].map(
+    (name) => 'scripts/collaboration/' + name + '.mjs'
+  );
+  const { status, result } = run(...files);
+  expect(status).toBe(0);
+  expect(result.reasons).toEqual(files.map((path) => ({ path, role: 'compatibility' })));
+  expect(result.rule?.commands).toContain(
+    'bun test ./scripts/collaboration/mixed-coverage.test.ts'
+  );
+});
+
 test('both names of a rename select all cases and report an unowned destination', () => {
   const { status, result } = run(coreEdit, renamed, renamed);
   expect(status).toBe(1);
