@@ -286,7 +286,7 @@
       "runner": "reads",
       "fixture": "Two pages of eight single-line paragraphs, in editing mode.",
       "expected": "The start lands queued typing before the input method takes the page. A Ctrl+Enter during the composition waits for the commit. The typing, the composition, and the page break are three history steps for Undo and Redo. A capture witnesses only its innermost handler. Viewing mode refuses typing, so its captures prove only the selection handler.",
-      "limits": "A start that lands queued typing reads the target page at most 22 times and each other page at most 13 times. Ctrl+Enter reads no page or order. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
+      "limits": "A start that lands queued typing reads the target page at most 22 times and each other page at most 13 times. `passes` in action-composition.test.ts sets the exact net total for the other page. Each page limit leaves room above the reads. Ctrl+Enter reads no page or order. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
       "routes": ["handler:paginated-surface.ts:onCompositionStart", "command:undo", "command:redo"],
       "checks": ["composition-surface-start-2"]
     },
@@ -301,8 +301,8 @@
     "compositionSyncEnd": {
       "runner": "reads",
       "fixture": "Two pages of eight single-line paragraphs, in editing and viewing modes.",
-      "expected": "The end commits, cancels, or joins the composed text with the expected caret and one history step. Viewing mode refuses the text, Undo, and Redo, repaints the original text, and records the refusal.",
-      "limits": "Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout. A commit reads the target page at most 25 times and each other page at most 14 times. A cancel reads them at most 10 and 3 times. A join reads them at most 34 and 16 times, and at most 8 entries of the layout paragraph order. A refusal reads them at most 15 and 7 times.",
+      "expected": "The end commits, cancels, or joins the composed text with the expected caret, painted text, and one history step. Viewing mode refuses the text, Undo, and Redo, repaints the original text, and records the refusal.",
+      "limits": "Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout. A commit reads the target page at most 25 times and each other page at most 14 times. A cancel reads them at most 10 and 3 times. A join reads them at most 34 and 16 times, and at most 8 entries of the layout paragraph order. A refusal reads them at most 15 and 7 times. `passes` in action-composition.test.ts sets the exact net total for the other page. Each page limit leaves room above the reads. Reads in a later task don't count.",
       "routes": ["handler:surface-selection-sync.ts:onCompositionEnd"],
       "checks": ["composition-sync-end-2", "composition-sync-end-view"]
     },
@@ -310,7 +310,7 @@
       "runner": "reads",
       "fixture": "Two pages of eight single-line paragraphs, in editing mode.",
       "expected": "After the commit, the registered end callback inserts the page break that Ctrl+Enter queued. The break takes a paragraph of its own between the text and the tail, and the caret starts the tail. Without a queued break, the callback only calls the selection handler, so those captures prove only that handler.",
-      "limits": "A commit with a break reads the target page at most 39 times and each other page at most 28 times. It reads the other pages at most 50 times in total and the model paragraph order once. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
+      "limits": "A commit with a break reads the target page at most 39 times and each other page at most 28 times. `passes` and `addedPageReads` in action-composition.test.ts set the exact net total for the other pages. `addedPageReads` covers the page that the break adds. Each page limit leaves room above the reads. A commit with a break reads the model paragraph order once. Count a layout from its first cache lookup and an order from its cache insertion. Exclude earlier reads inside layout.",
       "routes": ["handler:paginated-surface.ts:onCompositionEndThenBreak"],
       "checks": ["composition-surface-end-2"]
     },
