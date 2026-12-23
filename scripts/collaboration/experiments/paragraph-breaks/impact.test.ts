@@ -116,6 +116,33 @@ test('join entry points, adoption, split placement, and undo select their owners
   expect(run(dir + 'split-unowned.ts').status).toBe(1);
 });
 
+test('paragraph undo maps its history and placement files to regression checks', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const history = pro + 'document/history-undone.ts';
+  const filter = pro + 'document/undo-delete-filter.ts';
+  const chain = pro + 'document/paragraph-text-follow-chain.ts';
+  const tests = [
+    'document-undo-cross-paragraph-delete',
+    'document-undo-inserted-paragraph',
+    'document-undo-join-peer-typing',
+    'document-undo-split-editors',
+    'document-undo-split-incremental',
+    'document-undone-letter-follows-its-neighbor',
+    'paragraph-text-follow-chain',
+  ].map((name) => pro + '__tests__/' + name + '.test.ts');
+  const { status, result } = run(history, filter, chain, ...tests);
+  expect(status).toBe(0);
+  expect(result.gaps).toEqual([]);
+  expect(result.unmapped).toEqual([]);
+  expect(result.reasons).toContainEqual({ path: history, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: filter, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: chain, role: 'placement' });
+  for (const path of tests) {
+    expect(result.reasons).toContainEqual({ path, role: 'regression' });
+    expect(result.rule?.commands).toContain('bun test ./' + path);
+  }
+});
+
 test('unmapped engine edits list every pilot case without claiming coverage or failing', () => {
   const path = 'packages/core/src/editor/chrome-controls.ts';
   const { status, result } = run(path);
