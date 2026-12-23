@@ -45,7 +45,11 @@ type Handlers = Record<string, string[]>;
 type Results = Map<string, Set<string>>;
 const runners: Record<string, string[]> = {
   reads: ['run', 'check:reads'],
-  format: ['test', './scripts/bench/whole-document-format-gates.test.ts'],
+  format: [
+    'test',
+    './scripts/bench/whole-document-format-gates.test.ts',
+    './scripts/bench/action-format-results.test.ts',
+  ],
   selection: [
     'x',
     'playwright',

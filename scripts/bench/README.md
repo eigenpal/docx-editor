@@ -212,6 +212,12 @@ The text box check counts the reads that make a private copy or index, but not l
 
 Only the browser drag and typing checks use visible results in place of handler frames. Their exceptions name both the check and the route. Key routes, including the editing keys, need no source frame. A different handler needs a mounted test. The coverage check ignores changes to spacing in case descriptions.
 
+The [format checks](./action-format-results.test.ts) run 13 commands and 19 toolbar slots on four characters in the second of three paragraphs. They compare the saved file, a reopened copy, the painted text, and the reported state with fixed values. They also check Undo, Redo, and a second press of each mark and list. Each second press records its own name, such as `second-press-list.bullet`. Separate checks verify that Viewing refuses each action and that the same action works in Editing.
+
+These checks call the toolbar functions and don't click a control. The font, size, color, highlight, line spacing, and style controls take a value and need separate checks. A second press of an alignment or direction slot isn't checked, and neither is a switch between two marks or list kinds. The checks don't prove the position of a paragraph on the page, and they set no limit on document reads. Undo keeps an unused list definition in the saved file. Run `bun test ./scripts/bench/action-format-results.test.ts` to see the command and the first difference. If a command refuses or throws, the output includes the reason.
+
+Coverage reports that each declared route has evidence. It doesn't measure how many values or documents a check tries, and it can't detect a removed assertion. When several steps share a route, record a name for each step, such as `format-color` and `invalid-color`, and list the names in `checks`. Give invalid values and unavailable actions their own cases, so a removed step or test prints `Missing result check`. Run `bun run bench:actions --coverage` to find these. `--consumers` runs only the read checks.
+
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
 
 ### Check visible typing and the next input

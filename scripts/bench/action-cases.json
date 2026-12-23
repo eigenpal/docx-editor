@@ -130,6 +130,186 @@
       "limits": "Allow four property reads per control or 16 per paragraph for writes.",
       "routes": ["command:selectAll", "command:toggleMark", "command:undo"]
     },
+    "formatResults": {
+      "runner": "format",
+      "fixture": "Three paragraphs. The selection is offsets 1 to 5 of the eight characters in the second paragraph.",
+      "expected": "Each command changes only the selected characters or their paragraph in the saved file, a reopened copy, the painted text, and the reported state. Undo restores the original document part. Redo restores the edited file. A second press turns off each mark and list.",
+      "limits": "The test checks selected values for each command. It sets no limit on reads. The toolbar routes call runToolbarCommand and click no control. The painted checks cover text and list markers, not paragraph positions.",
+      "routes": [
+        "command:adjustIndent",
+        "command:clearFormatting",
+        "command:decreaseFontSize",
+        "command:increaseFontSize",
+        "command:setAlignment",
+        "command:setIndent",
+        "command:setLineSpacing",
+        "command:setMarkAttr",
+        "command:setParagraphDirection",
+        "command:setParagraphFormat",
+        "command:setParagraphSpacing",
+        "command:setParagraphStyle",
+        "command:toggleList",
+        "toolbar:alignment.center:setAlignment",
+        "toolbar:alignment.justify:setAlignment",
+        "toolbar:alignment.left:setAlignment",
+        "toolbar:alignment.right:setAlignment",
+        "toolbar:direction.ltr:setParagraphDirection",
+        "toolbar:direction.rtl:setParagraphDirection",
+        "toolbar:format.clear:clearFormatting",
+        "toolbar:history.redo:redo",
+        "toolbar:history.undo:undo",
+        "toolbar:list.bullet:toggleList",
+        "toolbar:list.indent:adjustIndent",
+        "toolbar:list.numbered:toggleList",
+        "toolbar:list.outdent:adjustIndent",
+        "toolbar:script.sub:toggleMark",
+        "toolbar:script.super:toggleMark",
+        "toolbar:text.bold:toggleMark",
+        "toolbar:text.italic:toggleMark",
+        "toolbar:text.strike:toggleMark",
+        "toolbar:text.underline:toggleMark",
+        "read:getSelectionFormatting"
+      ]
+    },
+    "formatRefusals": {
+      "runner": "format",
+      "fixture": "The same paragraphs and selection, in Viewing and then in Editing.",
+      "expected": "Viewing refuses each command and disables each slot. The saved file, selection, revision, and history stay the same. The same action works after a return to Editing.",
+      "limits": "Allow no change event and no new revision during a refusal. Sets no limit for reads.",
+      "routes": [
+        "command:adjustIndent",
+        "command:clearFormatting",
+        "command:decreaseFontSize",
+        "command:increaseFontSize",
+        "command:setAlignment",
+        "command:setIndent",
+        "command:setLineSpacing",
+        "command:setMarkAttr",
+        "command:setParagraphDirection",
+        "command:setParagraphFormat",
+        "command:setParagraphSpacing",
+        "command:setParagraphStyle",
+        "command:toggleList",
+        "toolbar:alignment.center:setAlignment",
+        "toolbar:alignment.justify:setAlignment",
+        "toolbar:alignment.left:setAlignment",
+        "toolbar:alignment.right:setAlignment",
+        "toolbar:direction.ltr:setParagraphDirection",
+        "toolbar:direction.rtl:setParagraphDirection",
+        "toolbar:format.clear:clearFormatting",
+        "toolbar:history.redo:redo",
+        "toolbar:history.undo:undo",
+        "toolbar:list.bullet:toggleList",
+        "toolbar:list.indent:adjustIndent",
+        "toolbar:list.numbered:toggleList",
+        "toolbar:list.outdent:adjustIndent",
+        "toolbar:script.sub:toggleMark",
+        "toolbar:script.super:toggleMark",
+        "toolbar:text.bold:toggleMark",
+        "toolbar:text.italic:toggleMark",
+        "toolbar:text.strike:toggleMark",
+        "toolbar:text.underline:toggleMark"
+      ]
+    },
+    "formatMarkValues": {
+      "runner": "format",
+      "fixture": "The formatResults paragraphs. Each name in checks is one property: text color, highlight, font, or size.",
+      "expected": "Each property has its own result, Viewing refusal, and invalid value. A missing property fails even when the others run.",
+      "limits": "Calls exec with one valid and one invalid value for each property. It runs no toolbar control. It sets no limit for reads.",
+      "routes": ["command:setMarkAttr"],
+      "checks": [
+        "format-color",
+        "format-highlight",
+        "format-fontFamily",
+        "format-fontSize",
+        "viewing-color",
+        "viewing-highlight",
+        "viewing-fontFamily",
+        "viewing-fontSize",
+        "invalid-color",
+        "invalid-highlight",
+        "invalid-fontFamily",
+        "invalid-fontSize"
+      ]
+    },
+    "formatSecondMark": {
+      "runner": "format",
+      "fixture": "The formatResults paragraphs after the first press of bold, italic, underline, strikethrough, superscript, or subscript, and one Undo and Redo",
+      "expected": "A second press turns the mark off in the saved file, a reopened copy, the painted text, and the reported state. Two Undo commands restore the marked text and then the original text.",
+      "limits": "Presses the same slot twice. It checks no switch between superscript and subscript, and it sets no limit for reads.",
+      "routes": ["command:toggleMark"],
+      "checks": [
+        "second-press-text.bold",
+        "second-press-text.italic",
+        "second-press-text.underline",
+        "second-press-text.strike",
+        "second-press-script.super",
+        "second-press-script.sub"
+      ]
+    },
+    "formatSecondList": {
+      "runner": "format",
+      "fixture": "The formatResults paragraphs after the first press of a bulleted or numbered list, and one Undo and Redo",
+      "expected": "A second press removes the list from the paragraph. Two Undo commands restore the list and then the original paragraph.",
+      "limits": "Presses the same slot twice. It checks no switch between list kinds, and it sets no limit for reads.",
+      "routes": ["command:toggleList"],
+      "checks": ["second-press-list.bullet", "second-press-list.numbered"]
+    },
+    "formatIndent": {
+      "runner": "format",
+      "fixture": "A plain paragraph and a numbered paragraph at the first level",
+      "expected": "Indent moves the plain paragraph and lowers the numbered paragraph by one level. Viewing refuses both.",
+      "limits": "Runs one step for each kind of paragraph. It sets no limit for reads.",
+      "routes": ["command:adjustIndent", "toolbar:list.indent:adjustIndent"],
+      "checks": [
+        "format-indent-paragraph",
+        "format-indent-list",
+        "viewing-indent-paragraph",
+        "viewing-indent-list"
+      ]
+    },
+    "formatOutdent": {
+      "runner": "format",
+      "fixture": "An indented paragraph and a numbered paragraph at the second level",
+      "expected": "Outdent moves the indented paragraph and raises the numbered paragraph by one level. Viewing refuses both.",
+      "limits": "Runs one step for each kind of paragraph. It sets no limit for reads.",
+      "routes": ["command:adjustIndent", "toolbar:list.outdent:adjustIndent"],
+      "checks": [
+        "format-outdent-paragraph",
+        "format-outdent-list",
+        "viewing-outdent-paragraph",
+        "viewing-outdent-list"
+      ]
+    },
+    "formatInvalidValues": {
+      "runner": "format",
+      "fixture": "A plain paragraph in Editing and one invalid value for each command, or for each property of setMarkAttr",
+      "expected": "Each command refuses the value with its error code. The document, selection, revision, and history stay the same.",
+      "limits": "Allow no change event and no new revision. It checks one invalid value, not each boundary.",
+      "routes": [
+        "command:adjustIndent",
+        "command:setAlignment",
+        "command:setIndent",
+        "command:setLineSpacing",
+        "command:setMarkAttr",
+        "command:setParagraphDirection",
+        "command:setParagraphFormat",
+        "command:setParagraphSpacing",
+        "command:setParagraphStyle",
+        "command:toggleList"
+      ]
+    },
+    "formatUnavailable": {
+      "runner": "format",
+      "fixture": "A plain paragraph without an indent, in a document without an edit",
+      "expected": "Undo, Redo, and Outdent are disabled. Running them changes nothing.",
+      "limits": "Allow no change event and no new revision. It clicks no control.",
+      "routes": [
+        "toolbar:history.redo:redo",
+        "toolbar:history.undo:undo",
+        "toolbar:list.outdent:adjustIndent"
+      ]
+    },
     "drag": {
       "runner": "selection",
       "fixture": "1024 paragraphs and 6000 table rows",
