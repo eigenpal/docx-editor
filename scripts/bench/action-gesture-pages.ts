@@ -272,7 +272,22 @@ export function monitorPages(
           `Reproduce with bun test ./scripts/bench/action-${test}.test.ts`,
         ].join('\n')
       );
-    return { result, hits, ids, otherReads };
+    /** Page reads that start in one engine file, on the target page and on the other pages. */
+    const readsFrom = (file: string) => {
+      const reads = { target: 0, other: 0 };
+      const others = new Map<string, number>();
+      for (const [name, paths] of callers) {
+        if (!name.startsWith('page[')) continue;
+        const page = name === `page[${budget.targetPage}]` ? 'target' : 'other';
+        for (const [path, count] of paths)
+          if (path.startsWith(`packages/core/src/${file}:`)) {
+            reads[page] += count;
+            if (page === 'other') others.set(path, (others.get(path) ?? 0) + count);
+          }
+      }
+      return { ...reads, otherLines: readsByLine(others) };
+    };
+    return { result, hits, ids, otherReads, readsFrom };
   }
   return { measure, close };
 }

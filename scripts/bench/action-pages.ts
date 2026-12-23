@@ -303,8 +303,9 @@ function checkSelection(
       return { seen, stop };
     };
     const first = subscribe();
-    // The first move indexes paragraph formatting once. Later moves reuse that index.
-    action('one selection listener', { local: 17, perOtherPage: 1 }, () => caret(2));
+    // Formatting starts at the caret's page. The line read shows that no earlier page names the
+    // paragraph.
+    action('one selection listener', { local: 17 }, () => caret(2));
     expect(first.seen).toEqual([range(0, 2)]);
     const second = subscribe();
     action('two selection listeners', { local: 17 }, () => caret(3));
