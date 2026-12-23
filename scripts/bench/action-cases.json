@@ -425,6 +425,53 @@
       "routes": ["handler:surface-input.ts:createKeyDownHandler"],
       "checks": ["keyboard-table-tab-4", "keyboard-table-tab-12"]
     },
+    "reviewControlTyping": {
+      "runner": "reads",
+      "fixture": "The review module and one inline content control in the middle of 16 and 128 paragraphs, in one editor and in two connected editors. The review queue is empty, or it has one insertion beside the control and one in another paragraph.",
+      "expected": "Two characters inside the control and two beside it appear in each editor. The review list keeps its length.",
+      "limits": "Build no node index during the edit or its delivery, and leave none on the previous document. Read the complete review list at most once per editor for a key inside the control, and never for a key beside it.",
+      "routes": ["command:insertText", "read:getReviewItems"],
+      "checks": [
+        "review-control-typing-empty-1-16",
+        "review-control-typing-empty-1-128",
+        "review-control-typing-empty-2-16",
+        "review-control-typing-empty-2-128",
+        "review-control-typing-populated-1-128",
+        "review-control-typing-populated-2-16"
+      ]
+    },
+    "reviewControlAfterMerge": {
+      "runner": "reads",
+      "fixture": "The review module, a table with two rows of one cell, and one inline content control in the middle of 16 and 256 paragraphs in one editor.",
+      "expected": "Two characters beside the control appear after a vertical cell merge, after Redo of it, and after Undo of it. The review list stays empty.",
+      "limits": "Build at most one node index per key, and never read the complete review list.",
+      "routes": ["command:insertText", "read:getReviewItems"],
+      "checks": ["review-control-merge-16", "review-control-merge-256"]
+    },
+    "reviewControlAccept": {
+      "runner": "reads",
+      "fixture": "The review module and a tracked insertion after an inline content control, in the middle of 16 and 128 paragraphs in one editor, and of 16 paragraphs in two connected editors.",
+      "expected": "Accept keeps the inserted text and removes its review item in each editor. Undo restores the item, and Redo removes it again.",
+      "limits": "Build no node index to find the earlier controls. In one editor, build none for any reason and never read the complete review list.",
+      "routes": ["command:acceptRevision", "command:undo", "command:redo", "read:getReviewItems"],
+      "checks": [
+        "review-control-acceptRevision-1-16",
+        "review-control-acceptRevision-1-128",
+        "review-control-acceptRevision-2-16"
+      ]
+    },
+    "reviewControlReject": {
+      "runner": "reads",
+      "fixture": "The review module and a tracked insertion after an inline content control, in the middle of 16 and 128 paragraphs in one editor, and of 16 paragraphs in two connected editors.",
+      "expected": "Reject removes the inserted text and its review item in each editor. Undo restores both, and Redo removes them again.",
+      "limits": "Build no node index to find the earlier controls. In one editor, build none for any reason and never read the complete review list.",
+      "routes": ["command:rejectRevision", "command:undo", "command:redo", "read:getReviewItems"],
+      "checks": [
+        "review-control-rejectRevision-1-16",
+        "review-control-rejectRevision-1-128",
+        "review-control-rejectRevision-2-16"
+      ]
+    },
     "pointerDown": {
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",

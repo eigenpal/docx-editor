@@ -343,6 +343,14 @@ export const reads = {
     work: 'Visits to each marker in the edited paragraph',
     test: 'binding/__tests__/review-patch-comment-ends.test.ts',
   },
+  'binding.changedControls': {
+    question: 'Did this edit change a content control in the paragraph?',
+    owner: 'binding/review-patch.ts#controlsChangedIn',
+    inputs: 'Edited paragraph, its position and node ID, and the previous package',
+    lifetime: 'One update of the local review queue',
+    work: 'Sibling blocks read on the way to the previous paragraph. A paragraph that moved, or an index that cannot tell that its IDs are unique, costs one index of the previous document.',
+    test: 'binding/__tests__/review-patch-controls.test.ts',
+  },
   'binding.search': {
     question: 'Which visible text matches the query?',
     owner: 'binding/document-search.ts#scanSearchParagraph',
