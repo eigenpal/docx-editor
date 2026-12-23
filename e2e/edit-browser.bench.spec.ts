@@ -42,6 +42,7 @@ import {
   dispatchClipboard,
   runBurst,
 } from './edit-browser-burst.js';
+import { exerciseEditingKeys } from './edit-browser-typed-keys.js';
 
 const FIXTURE_SHA256 = createHash('sha256')
   .update(readFileSync(resolve(REPO_ROOT, 'e2e/fixtures', EDIT_BROWSER_FIXTURE)))
@@ -524,6 +525,13 @@ if (process.env.ACTION_EVIDENCE_DIR) {
     expect(report.processedEvents).toBeGreaterThan(0);
     assertNoUnexpectedRuntimeErrors(errors);
     checked('typing', ['handler:surface-input.ts:createBeforeInputHandler']);
+  });
+  // Keep the shared prefix. The coverage command selects the typing checks by this name.
+  test('check generated ordered typing coverage for editing keys', async ({ page }) => {
+    const errors = collectRuntimeErrors(page);
+    const routes = await exerciseEditingKeys(page);
+    assertNoUnexpectedRuntimeErrors(errors);
+    checked('typing-keys', routes);
   });
 }
 
