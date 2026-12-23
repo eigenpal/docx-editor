@@ -20,6 +20,7 @@
     "onCompositionEndThenBreak",
     "onTocRowClick"
   ],
+  "surface-table-interaction.ts": ["onPointerMove", "onDocumentPointerMove"],
   "surface-table-select-handle.ts": ["onPointerMove"],
   "surface-direction-chord.ts": ["createDirectionChordHandler"],
   "surface-selection-sync.ts": ["onCompositionStart", "onCompositionEnd", "onSelectionChange"],

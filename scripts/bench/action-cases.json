@@ -462,6 +462,22 @@
       "routes": ["handler:surface-pointer.ts:onPointerUp"],
       "checks": ["pointer-up-2", "pointer-up-8", "pointer-up-view"]
     },
+    "tableDivider": {
+      "runner": "reads",
+      "fixture": "Two lines of text and a two-column table with 3 rows, then with 60 rows, in editing mode.",
+      "expected": "A move from text to the column divider shows the resize handle, and a move back to text removes it. The handle also shows when the host stops the move above the pages. The selection and the document do not change.",
+      "limits": "Each move over the pages searches for a divider exactly once, from the listener on the pages. A move sent to the document does not search.",
+      "routes": ["handler:surface-table-interaction.ts:onPointerMove"],
+      "checks": ["table-divider-3", "table-divider-60"]
+    },
+    "tableDividerDocument": {
+      "runner": "reads",
+      "fixture": "Two lines of text and a two-column table with 3 rows, then with 60 rows, in editing mode.",
+      "expected": "The resize handle is beside the pages, so only the document hears a move over it. That move keeps the handle.",
+      "limits": "The document listener searches for a divider exactly once for a move over the handle. It does not search for a move that the pages already handled.",
+      "routes": ["handler:surface-table-interaction.ts:onDocumentPointerMove"],
+      "checks": ["table-divider-document-3", "table-divider-document-60"]
+    },
     "contextMenu": {
       "runner": "reads",
       "fixture": "Eight pages in editing mode. The last page has an inline text box with a field in its text.",
@@ -700,6 +716,7 @@
   },
   "exclusions": {},
   "reviews": {
-    "packages/core/src/editor/paginated-surface.ts@0f4d4cb1b79e305f254a1c4cdc150def0bfa772b": "onTocRowClick still handles Ctrl-click and Meta-click on unlinked rows. The editor now rejects targets in hidden field instructions."
+    "packages/core/src/editor/paginated-surface.ts@0f4d4cb1b79e305f254a1c4cdc150def0bfa772b": "onTocRowClick still handles Ctrl-click and Meta-click on unlinked rows. The editor now rejects targets in hidden field instructions.",
+    "packages/core/src/editor/surface-table-interaction.ts@86b107fffc9bca3239868dd795f0fed674e08740": "The document pointermove listener is now onDocumentPointerMove. It skips a move that the pages already handled. tableDivider checks the pages listener and a move that the host stops. tableDividerDocument checks a move over the resize handle."
   }
 }

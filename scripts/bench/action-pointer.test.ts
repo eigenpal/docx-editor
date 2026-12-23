@@ -3,9 +3,10 @@ import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts'
 import { semanticSelectionFromDom } from '../../packages/core/src/editor/dom-selection.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
+import * as tableSearch from '../../packages/core/src/layout/semantic-table-interaction.ts';
 import { paragraph } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { FIELD_BUDGET, mountFieldBox, PAGE_COUNT } from './action-context-menu.ts';
-import { checked } from './action-evidence.ts';
+import { checked, editorFrames } from './action-evidence.ts';
 import {
   monitorPages,
   otherPageAdvisory,
@@ -13,7 +14,7 @@ import {
   TEXT,
   type PageBudget,
 } from './action-gesture-pages.ts';
-import { handlerWitness } from './action-handler-witness.ts';
+import { handlerWitness, readHandler } from './action-handler-witness.ts';
 
 // The fixture is eight one-line w:p (CT_P, §17.3.1.22) per page, each with the
 // w:t (CT_Text, §17.3.3.31) "abcdefgh". The expected offsets and text come from
@@ -24,6 +25,9 @@ const POINTER = 'handler:surface-pointer.ts:';
 const DOWN = POINTER + 'onPointerDown';
 const MOVE = POINTER + 'onPointerMove';
 const TABLE_MOVE = 'handler:surface-table-select-handle.ts:onPointerMove';
+const DIVIDER_FILE = 'surface-table-interaction.ts';
+const DIVIDER = 'handler:' + DIVIDER_FILE + ':onPointerMove';
+const DIVIDER_DOCUMENT = 'handler:' + DIVIDER_FILE + ':onDocumentPointerMove';
 const HANDLE = '.docx-table-select-handle';
 const UP = POINTER + 'onPointerUp';
 const MENU = POINTER + 'onContextMenu';
@@ -471,6 +475,105 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
     container.remove();
   }
 });
+
+// A w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) with two w:gridCol (CT_TblGridCol, §17.4.16)
+// has one inner column divider.
+for (const rows of [3, 60]) {
+  test(`table divider read limits allow one search for each move with ${rows} rows`, () => {
+    const cell = '<w:tc>' + paragraph('cell') + '</w:tc>';
+    const table =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+      ('<w:tr>' + cell + cell + '</w:tr>').repeat(rows) +
+      '</w:tbl>';
+    const container = document.body.appendChild(document.createElement('div'));
+    const editor = createDocxEditor({
+      container,
+      document: pageFixture(2, table),
+      mode: 'edit',
+      fonts: [],
+    });
+    const witness = handlerWitness(rows + ' rows');
+    const root = container.querySelector<HTMLElement>('.docx-pages')!;
+    let moving: Event | undefined;
+    const searches: string[] = [];
+    const find = tableSearch.findTableInteractionAt;
+    // Count the search itself. The table select handle also searches, from another file, in a
+    // handler with the same name.
+    const search = spyOn(tableSearch, 'findTableInteractionAt').mockImplementation((...args) => {
+      if (readHandler(editorFrames())?.includes('/' + DIVIDER_FILE + ':'))
+        searches.push(moving?.currentTarget === root ? 'pages' : 'document');
+      return find(...args);
+    });
+    try {
+      const surface = editor.surface!;
+      const selection = surface.state().selection;
+      const revision = surface.session.packageRevision();
+      const page = surface.layout().pages[0]!;
+      const text = page.fragments[0]!;
+      const grid = page.fragments.find((fragment) => fragment.kind === 'table')!;
+      if (text.kind !== 'paragraph' || grid.kind !== 'table') throw new Error('Unexpected fixture');
+      const block = grid.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw new Error('Expected a paragraph in the cell');
+      const painted = (id: string) =>
+        [...root.querySelectorAll<HTMLElement>('[data-paragraph-id][data-start]')].find(
+          (element) => element.dataset.paragraphId === id
+        )!;
+      const handle = () => container.querySelector<HTMLElement>('.docx-table-divider-handle');
+      const overText = { x: text.box.x + 10, y: text.box.y + text.box.height / 2 };
+      const overDivider = {
+        x: grid.box.x + grid.columnEdges[1]!,
+        y: grid.box.y + grid.rows[0]!.box.height / 2,
+      };
+      const move = (
+        label: string,
+        target: EventTarget,
+        at: { x: number; y: number },
+        from: string[],
+        handlers: string[],
+        shown: boolean
+      ) => {
+        moving = new PointerEvent('pointermove', {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: (page.contentBox.x + at.x) * PX_PER_PT,
+          clientY: (page.contentBox.y + at.y) * PX_PER_PT,
+        });
+        // Each listener reads the path of the event, also when it does not search.
+        witness.capture(moving, 'composedPath');
+        searches.length = 0;
+        target.dispatchEvent(moving);
+        expect(searches, `${label}, ${rows} rows: divider searches by listener`).toEqual(from);
+        witness.expect(label, handlers);
+        expect(handle()?.style.cursor, label).toBe(shown ? 'col-resize' : undefined);
+      };
+      const both = [DIVIDER, DIVIDER_DOCUMENT];
+      const line = painted(text.paragraphId);
+      const inCell = painted(block.paragraphId);
+      move('text', line, overText, ['pages'], both, false);
+      move('divider', inCell, overDivider, ['pages'], both, true);
+      move('handle', handle()!, overDivider, ['document'], both, true);
+      move('back to text', line, overText, ['pages'], both, false);
+      container.addEventListener('pointermove', (event) => event.stopPropagation(), { once: true });
+      move('stopped by the host', inCell, overDivider, ['pages'], [DIVIDER], true);
+      move('document', document, overDivider, [], both, false);
+      expect(surface.state().selection).toEqual(selection);
+      expect(surface.session.packageRevision()).toBe(revision);
+      witness.done();
+      checked('table-divider-' + rows, [DIVIDER], witness.proof(DIVIDER));
+      checked(
+        'table-divider-document-' + rows,
+        [DIVIDER_DOCUMENT],
+        witness.proof(DIVIDER_DOCUMENT)
+      );
+    } finally {
+      search.mockRestore();
+      witness.restore();
+      editor.destroy();
+      container.remove();
+    }
+  });
+}
 
 test('context menu read limits on a field in a text box', () => {
   const box = mountFieldBox();
