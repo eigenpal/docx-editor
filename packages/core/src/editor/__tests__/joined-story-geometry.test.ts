@@ -60,6 +60,16 @@ function joined(story: Story, join: Join): string {
 const reference = (kind: 'footnote' | 'endnote', id: number) =>
   `<w:r><w:${kind}Reference w:id="${id}"/></w:r>`;
 
+/** Puts `content`, as it is, between the tags of the one `w:${tag}` element in a fixture part. */
+function fill(xml: string, tag: 'hdr' | 'ftr' | 'body', content: string): string {
+  const open = xml.indexOf(`<w:${tag}`);
+  const start = xml.indexOf('>', open) + 1;
+  const end = xml.lastIndexOf(`</w:${tag}>`);
+  expect(open).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
+  return xml.slice(0, start) + content + xml.slice(end);
+}
+
 function documentOf(parts: {
   readonly body: string;
   readonly header?: string;
@@ -82,19 +92,17 @@ function documentOf(parts: {
     ['header1', 'hdr', parts.header],
     ['footer1', 'ftr', parts.footer],
   ] as const)
-    if (story)
-      bytes = replacePart(bytes, `word/${name}.xml`, (xml) =>
-        xml.replace(new RegExp(`(<w:${tag}[^>]*>)[\\s\\S]*(</w:${tag}>)`), `$1${story}$2`)
-      );
+    if (story) bytes = replacePart(bytes, `word/${name}.xml`, (xml) => fill(xml, tag, story));
   return replacePart(bytes, 'word/document.xml', (xml) =>
-    xml.replace(
-      /<w:body>[\s\S]*<\/w:body>/,
-      `<w:body>${parts.body}<w:sectPr>` +
+    fill(
+      xml,
+      'body',
+      `${parts.body}<w:sectPr>` +
         `<w:headerReference w:type="default" r:id="${HEADER_R_ID}"/>` +
         `<w:footerReference w:type="default" r:id="${FOOTER_R_ID}"/>` +
         '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="1440" ' +
         'w:bottom="720" w:left="1440" w:header="360" w:footer="360" w:gutter="0"/>' +
-        '</w:sectPr></w:body>'
+        '</w:sectPr>'
     )
   );
 }
