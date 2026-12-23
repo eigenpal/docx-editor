@@ -14,6 +14,7 @@ import { captureInsertionBoundary } from './split-text-boundaries.ts';
 import { SplitTextSources, type SplitTextRange } from './split-text-sources.ts';
 import { SplitSiblingOrders } from './split-sibling-order.ts';
 import { NODE_SPLIT_POINTS_FIELD } from './split-points.ts';
+import { NODE_UNDONE_INTO_FIELD } from './undo-unlisted-text.ts';
 import * as Y from 'yjs';
 import type { CanonicalBinaryDescriptor } from '@docx-editor.dev/core/collaboration/replication';
 import { partNameKey } from '@docx-editor.dev/core/store';
@@ -857,11 +858,10 @@ export class DocumentRegistry {
         const id = keyId(event.path[0]!);
         const keys = event.changes.keys;
         if (keys.has(NODE_UNDONE_FIELD)) this.history.noteMarkChanged(id);
-        // Undo retains record containers. Redo restores scalar provenance on those existing
-        // maps, so a late joiner must index field changes as well as new map entries.
+        if (keys.has(NODE_UNDONE_INTO_FIELD)) this.inline.follow.undoTargetChanged(id);
+        // Late joiners also need split provenance that redo restores on existing maps.
         if (keys.has('splitFrom') || keys.has('splitLineage')) this.splitDedup.indexExisting(id);
-        // An undo or redo can name a paragraph's new listing entry in its split points after
-        // it listed the paragraph, so the order of each parent that lists it is read again.
+        // Reread parent order if undo or redo changes split points after listing the paragraph.
         if (keys.has(NODE_SPLIT_POINTS_FIELD))
           for (const parentId of this.listings.get(id) ?? []) this.splitSiblings.forget(parentId);
       }
