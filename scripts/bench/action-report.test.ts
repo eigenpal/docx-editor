@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateArgs } from './action-coverage.ts';
 import { actionAttribution } from './action-attribution.ts';
-import { checkAttribution, pageRow, workReport, workRows } from './action-report.ts';
+import { checkAttribution, expectedRows, pageRow, workReport, workRows } from './action-report.ts';
+import { jumpActions, jumpSizes, jumpTitle } from './action-shapes.ts';
 import { readWork, renderWork, workChanges } from './action-report-comment.mjs';
 
 const row = workRows('forward range', 8, 1, [])[0]!;
@@ -21,6 +22,78 @@ test('Find reports the same budget as the generated edit case', () => {
     expect(rows.find((row) => row.counter === 'visits')?.limit).toBe(visits);
     expect(rows.find((row) => row.counter === 'builds')?.limit).toBe(Number(visits > 0));
   }
+});
+
+test('header jump rows keep the query, first jump, repeat, and edit apart', () => {
+  const group = {
+    read: 'store.node',
+    owner: 'store/package/ooxml-edit.ts#findNode',
+    calls: 1,
+    builds: 1,
+    visits: 33,
+    copied: 0,
+    callers: { 'packages/core/src/editor/text-target.ts:1': 1 },
+    phases: ['input'],
+  } as Parameters<typeof workRows>[3][number];
+  const rows = jumpActions.flatMap((label) =>
+    workRows(label, 8, 1, label === 'first header jump' ? [group] : [])
+  );
+  expect(rows.map((r) => [r.action, r.counter, r.peak, r.limit])).toEqual([
+    ['header Find', 'builds', 0, 0],
+    ['header Find', 'visits', 0, 0],
+    ['first header jump', 'builds', 1, 1],
+    ['first header jump', 'visits', 33, 9],
+    ['repeated header jump', 'builds', 0, 0],
+    ['repeated header jump', 'visits', 0, 0],
+    ['edit after header jump', 'builds', 0, 0],
+    ['edit after header jump', 'visits', 0, 0],
+  ]);
+  // A report from before this case has no row, which is not a measured zero.
+  const head = { ...report, rows };
+  expect(workChanges(head, { ...report, rows: [row] })).toMatchObject({
+    changes: [],
+    unavailable: rows.length,
+  });
+  const jump = rows[3]!;
+  const base = { ...report, rows: [jump] };
+  const grown = { ...report, rows: [{ ...jump, peak: 34 }] };
+  expect(workChanges(grown, base).changes).toHaveLength(1);
+  expect(workChanges(base, grown).changes).toEqual([]);
+});
+
+test('a missing, renamed, or changed header jump row names its case and command', () => {
+  const complete = expectedRows();
+  expect(() => workReport(complete)).not.toThrow();
+  const error = (rows: typeof complete) => {
+    try {
+      workReport(rows);
+    } catch (thrown) {
+      return (thrown as Error).message;
+    }
+    throw new Error('The report accepted the rows');
+  };
+  for (const [size, runs] of jumpSizes)
+    for (const action of jumpActions)
+      for (const counter of ['builds', 'visits']) {
+        const at = complete.findIndex(
+          (r) => r.action === action && r.size === size && r.runs === runs && r.counter === counter
+        );
+        const key = (name: string) =>
+          JSON.stringify([name, size, runs, 'input', 'store.node', counter]);
+        const command = `\nRun bun run check:reads -t '${jumpTitle(size, runs)}'\nRun bun run bench:actions --work`;
+        expect(at).toBeGreaterThanOrEqual(0);
+        expect(error(complete.filter((_, i) => i !== at))).toBe(
+          'Missing measurements: ' + key(action) + command
+        );
+        const changed = (fields: Partial<typeof row>) =>
+          complete.map((r, i) => (i === at ? ({ ...r, ...fields } as typeof r) : r));
+        expect(error(changed({ action: 'renamed jump' }))).toBe(
+          'Unexpected measurement: ' + key('renamed jump') + '\nRun bun run bench:actions --work'
+        );
+        expect(error(changed({ limit: complete[at]!.limit + 1 }))).toBe(
+          'Invalid action measurement: ' + key(action) + command
+        );
+      }
 });
 
 test('existing and improved work stays quiet, new and increased warnings identify the caller', () => {
@@ -233,6 +306,8 @@ test('reader groups must cover the observed calls and visits', () => {
     searchVisits: 0,
     storyWalks: 0,
     walkedParagraphs: 0,
+    indexBuilds: 0,
+    indexVisits: 0,
   };
   expect(() => checkAttribution('selection', [], none)).not.toThrow();
   for (const [name, metric] of [
@@ -249,6 +324,12 @@ test('reader groups must cover the observed calls and visits', () => {
     ['walkedParagraphs', 'store.paragraphs.visits'],
   ])
     expect(() => checkAttribution('selection', [], { ...none, [name!]: 1 })).toThrow(metric);
+  for (const [name, metric] of [
+    ['indexBuilds', 'store.node.builds'],
+    ['indexVisits', 'store.node.visits'],
+  ])
+    for (const action of jumpActions)
+      expect(() => checkAttribution(action, [], { ...none, [name!]: 1 })).toThrow(metric);
   const trace = actionAttribution();
   trace.record('editor.bookmarks', [], { built: false });
   const groups = trace.finish();

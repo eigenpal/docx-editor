@@ -122,6 +122,8 @@ The [Find cases](./action-work.test.ts) count story walks separately from visits
 
 The [generated variants](./action-shapes.ts) keep 16 paragraphs and one result. Each variant changes pagination, table rows, nesting, scripts, fields, stories, or tracked insertions. A query must build no index, including the first header highlight. The truncation tests stop counting a single query after the first extra match. A second query in the batch can still reach the last paragraph.
 
+The [header jump check](./action-story-jump.ts) measures four actions separately: `header Find`, `first header jump`, `repeated header jump`, and `edit after header jump`. The first jump can index the whole header once. Its advisory target is one visit for the header and one for each paragraph. The other three actions must not read the index. Each jump must show and select the match and scroll to it. The edit is an `insertText` command, not a key press, and the check excludes the search refresh that follows it. A failure gives the command for its case, such as `bun run check:reads -t 'header jump read limits with 8 paragraphs and 1 runs in each'`.
+
 When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
 
 ### Check page visits during selection
@@ -214,7 +216,14 @@ Each step uses the [handler witness](./action-handler-witness.ts) to check which
 
 The [page monitor](./action-gesture-pages.ts) counts reads of the target page, each other page, and the paragraph order. Composition steps also monitor layouts and orders that the step publishes. Counting starts at the first cache lookup for a layout and the cache insertion for an order. It excludes earlier reads inside layout. The monitor keeps the target page number across layouts. If a break moves text onto another page, the monitor counts those reads against that page's limit.
 
-A failure shows each source line over the limit and the calling handler when available. The composition test also calls `flushPendingInput()` directly. Reads from this call have no event handler.
+A failure shows each source line over the limit and the calling handler when available. The composition test also calls `flushPendingInput()` directly. Reads from this call have no event handler. The [commit queue test](../../packages/core/src/editor/__tests__/composition-commit-queue.test.ts) checks that the editor commits composed text in a later task without this call. The totals exclude reads in that later task.
+
+Each composition step has an exact net total for the other pages. `passes` and `addedPageReads` in [action-composition.test.ts](./action-composition.test.ts) set it. More reads and fewer reads both fail `bun run check:reads`. Each page limit leaves room above the reads of the step, so it can miss one extra scan. It catches reads that collect on one page. An added read and a removed read can cancel out, so the total can hide an equal swap.
+
+- **If the reads increase:** Compare the reported lines with main, and remove the extra scan. To list the lines on main, set `passes` to `0` for that step there, and run the test.
+- **If the reads decrease:** Run `bun test ./scripts/bench/action-composition.test.ts` to include 128 pages. The drop on 128 pages shows whether to lower `passes` or `addedPageReads`.
+
+A control adds one scan to each step and checks that the total refuses it. The page limits don't apply to this control.
 
 `bun run check:reads` checks a press, drag, release, and selection change on two and eight pages. The pointer report shows actual reads outside the target page and the total limit, such as `3/4`. The eight-page fixture catches extra reads spread across pages even when no page exceeds its own limit. On page eight, the table check measures entry, movement between tables, movement back to text, and the hide timer. During composition, the total also covers the page that Ctrl+Enter adds. Run `bun test ./scripts/bench/action-pointer.test.ts ./scripts/bench/action-composition.test.ts` to include 128 pages. Run `bun test ./scripts/bench/action-gesture-witness.test.ts` to test the monitor with injected faults.
 

@@ -106,15 +106,16 @@ type Limits = Readonly<Record<string, Passes>>;
 // existing work, including repeated passes. It is not a target. Lower a limit in the change
 // that removes the work. A pair of source and reader without an entry has a limit of zero.
 //
-// `caretAt` reads all lines to collect their IDs. Then it reads from the first line up to the
-// line with the caret, which is the last line here. One call therefore makes two passes.
+// `caretAt` calls `placeCaret`, which reads all lines to collect their IDs. Then it reads from
+// the first line up to the line with the caret, which is the last line here. One call therefore
+// makes two passes.
 // `surface-pages` calls it for both ends of the selection, although a caret has one position.
 const TEXT_SOURCE = properTailCalls ? 'surface-pending-format-ops' : 'surface-range-edit';
 const EACH_ACTION: Limits = {
-  'editor/surface-pages.ts caretAt': { before: 8, after: 4 },
-  'editor/content-control-at-selection.ts caretAt': { after: 4 },
-  'editor/surface-caret.ts caretAt': { after: 2 },
-  'editor/surface-caret-follow.ts caretAt': { after: 2 },
+  'editor/surface-pages.ts placeCaret': { before: 8, after: 4 },
+  'editor/content-control-at-selection.ts placeCaret': { after: 4 },
+  'editor/surface-caret.ts placeCaret': { after: 2 },
+  'editor/surface-caret-follow.ts placeCaret': { after: 2 },
   'editor/surface-range-edit.ts paragraphDeletedRanges': { before: 1 },
   // `textOf` returns its call directly. A proper tail call removes its frame.
   [`editor/${TEXT_SOURCE}.ts contiguousParagraphText`]: { before: 1 },

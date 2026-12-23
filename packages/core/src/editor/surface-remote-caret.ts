@@ -423,7 +423,8 @@ export function createRemoteCaret(deps: RemoteCaretDeps): RemoteCaret {
     };
     // The same rules during opening, over the stored neighbours.
     // Each walk passes only removed paragraphs before it stops. When the body has no other
-    // paragraph left, the position stays, and the surface clamps it.
+    // paragraph left, the position stays, and `bodyReplaced` counts it.
+    let bodyReplaced = 0;
     const surviveOutside = (position: SemanticPosition, far: UnplacedBefore): SemanticPosition => {
       const previous = far.previous(exists);
       const previousText = previous === null ? '' : (textNow(previous) ?? '');
@@ -435,7 +436,9 @@ export function createRemoteCaret(deps: RemoteCaretDeps): RemoteCaret {
       }
       const next = far.next(exists);
       if (next !== null) return { paragraphId: next, offset: 0 };
-      return previous === null ? position : { paragraphId: previous, offset: previousText.length };
+      if (previous !== null) return { paragraphId: previous, offset: previousText.length };
+      bodyReplaced += 1;
+      return position;
     };
     // The text around the caret names its place only when the paragraphs themselves changed:
     // a split or a join the checks above missed. An edit inside one paragraph is the
@@ -454,7 +457,18 @@ export function createRemoteCaret(deps: RemoteCaretDeps): RemoteCaret {
     const collapsed =
       selection.anchor.paragraphId === selection.head.paragraphId &&
       selection.anchor.offset === selection.head.offset;
-    return { anchor, head: collapsed ? anchor : endpoint('head') };
+    const head = collapsed ? anchor : endpoint('head');
+    // The commit removed every paragraph of the old body, and both ends were in it. Nothing in
+    // the new body was selected, so the selection becomes one caret at its start. Placing each
+    // end by the text near it selected new text that the ends happened to match.
+    if (bodyReplaced === (collapsed ? 1 : 2)) {
+      const first = after[0];
+      if (first !== undefined && unplaced?.textOf(first) != null) {
+        const start = { paragraphId: first, offset: 0 };
+        return { anchor: start, head: start };
+      }
+    }
+    return { anchor, head };
   }
 }
 

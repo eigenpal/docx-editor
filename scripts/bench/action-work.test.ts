@@ -9,7 +9,7 @@ import * as frames from '../../packages/core/src/binding/document-search-frames.
 import { currentFieldResultsMode } from '../../packages/core/src/store/package/field-result-mode.ts';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { scanDocument, scanShapes, scanSize } from './action-shapes.ts';
+import { jumpSizes, jumpTitle, scanDocument, scanShapes, scanSize } from './action-shapes.ts';
 import type { TextMatch } from '../../packages/core/src/contracts/editor.ts';
 import { searchResultTruncated } from '../../packages/core/src/editor/document-search-result.ts';
 import { checkAttribution, workRows } from './action-report.ts';
@@ -41,6 +41,7 @@ import { fixture as freshPart } from './read-scenarios.ts';
 import { checkPictureRange } from './action-picture-range.ts';
 import { verifyPageReads } from './action-pages.ts';
 import { verifyHighlightReads } from './action-highlight-pages.ts';
+import { verifyLookupWithoutBuild, verifyStoryJump } from './action-story-jump.ts';
 import { checkTextboxOpening } from './action-textbox-opening.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
@@ -78,7 +79,8 @@ const owners = Object.entries(reads).flatMap(([id, read]) =>
 type Counter = (typeof owners)[number]['counter'];
 type Limits = Partial<Record<Counter, number>>;
 
-function observe(size: number, runs?: number) {
+function observe(size: number, runs?: number, title?: string) {
+  const command = 'bun run check:reads' + (title ? ` -t '${title}'` : '');
   const index = edit.nodeIndexTestRecorder();
   let active: Limits | undefined;
   let listBuilds = 0;
@@ -122,11 +124,13 @@ function observe(size: number, runs?: number) {
       const before = index.completeBuilds;
       const previous = index.completeVisits;
       const result = find(part, id);
-      if (trace && before !== index.completeBuilds) {
-        const visits = index.completeVisits - previous;
-        count('indexBuilds');
+      const built = before !== index.completeBuilds;
+      const visits = index.completeVisits - previous;
+      // A lookup can also read nodes that an earlier build left out.
+      if (trace && (built || visits)) {
+        if (built) count('indexBuilds');
         count('indexVisits', visits);
-        trace.record('store.node', [part.root], { built: true, visits });
+        trace.record('store.node', [part.root], { built, visits });
       }
       return result;
     });
@@ -360,11 +364,11 @@ function observe(size: number, runs?: number) {
         [
           `Unexpected work during ${label} (${size} paragraphs)`,
           ...problems,
-          'Reproduce with bun run check:reads. See bun run bench:reads --list.',
+          `Reproduce with ${command}. See bun run bench:reads --list.`,
         ].join('\n')
       );
     }
-    checkAttribution(label, groups, { ...work, listBuilds, storyBuilds });
+    checkAttribution(label, groups, { ...work, listBuilds, storyBuilds }, command);
     const directory = process.env.ACTION_EVIDENCE_DIR;
     if (directory && process.env.ACTION_WORK === '1') {
       const rows = workRows(label, size, runs, groups);
@@ -782,6 +786,13 @@ for (const shape of scanShapes) {
     }
   });
 }
+
+for (const [size, runs] of jumpSizes) {
+  const title = jumpTitle(size, runs);
+  test(title, () => verifyStoryJump(size, runs, observe(size, runs, title)));
+}
+test('header jump read limits name a lookup that builds no index', () =>
+  verifyLookupWithoutBuild((title) => observe(8, 1, title)));
 
 // A full result needs one more match to prove truncation. Do not visit
 // unrelated paragraphs after that proof. A second query may still need them.
