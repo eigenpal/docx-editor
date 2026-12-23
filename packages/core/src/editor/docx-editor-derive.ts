@@ -687,10 +687,8 @@ export function gateCommand(
         },
       };
     }
-    // Suggesting mode: a break that RETYPES the following section cannot be proposed. `w:type`
-    // lands on the section that starts at the mark, which hangs on a paragraph the break does
-    // not touch, and the record for that — `w:sectPrChange` — is one this engine refuses in
-    // accept and reject. Written untracked it would survive the reject that removes the split.
+    // Suggesting mode refuses a break that changes how the following section starts when that
+    // section already holds another pending change (`PENDING_SECTION_CHANGE_REFUSAL`).
     //
     // Asked of the SURFACE rather than answered here. The two inputs are both ones only it
     // holds: the LIVE editing mode — `mode` is the constructed one, and a file that declares

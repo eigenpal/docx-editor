@@ -68,7 +68,7 @@ import { LOCKED_PARAGRAPH_FORMAT_REASON } from './paragraph-format-lock-refusal.
 import {
   LOCKED_CONTENT_BREAK_REFUSAL,
   LOCKED_SECTION_BREAK_REFUSAL,
-  SUGGESTED_BREAK_REFUSAL,
+  PENDING_SECTION_CHANGE_REFUSAL,
   TABLE_CELL_BREAK_REFUSAL,
 } from './surface-section-breaks.ts';
 import { TABLE_JOIN_SUGGESTING_REFUSAL } from './section-break-edits.ts';
@@ -125,7 +125,7 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [PRO_COLLABORATION_REASON, 'edit.unsupported-content'],
   [COLLABORATION_FIELD_RESULTS_REFUSAL, 'edit.unsupported-story'],
   [FIELD_CODE_INPUT_REFUSAL, 'edit.field-structure'],
-  [SUGGESTED_BREAK_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [PENDING_SECTION_CHANGE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_DELETE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_HEADER_ROW_REFUSAL, 'edit.tracked-structure-unsupported'],

@@ -1241,7 +1241,6 @@
     "bodyOnlySectionBreak": "Abschnittsumbrüche werden im Haupttext des Dokuments eingefügt.",
     "bodyOnlyToc": "Ein Inhaltsverzeichnis wird im Haupttext des Dokuments eingefügt.",
     "furnitureOnlyPageField": "Öffnen Sie eine Kopf- oder Fußzeile, um eine Seitenzahl einzufügen.",
-    "suggestingSectionBreak": "Schalten Sie den Vorschlagsmodus aus, um diesen Abschnittsumbruch einzufügen. Er ändert den Beginn des nächsten Abschnitts. Diese Änderung kann nicht vorgeschlagen werden.",
     "tableCellSectionBreak": "Abschnittsumbrüche werden außerhalb einer Tabelle eingefügt.",
     "lockedSectionBreak": "Der nächste Abschnitt liegt in einem gesperrten oder verknüpften Inhaltssteuerelement. Dieser Umbruch kann ihn daher nicht ändern.",
     "lockedContentBreak": "Ein Inhaltssteuerelement sperrt diesen Text. Sie können hier keinen Abschnittsumbruch einfügen.",
@@ -1377,7 +1376,8 @@
     "revisionUnsupported": "Diese Bearbeitung betrifft eine nachverfolgte Änderung, die hier nicht geändert werden kann. Bearbeiten Sie stattdessen Text außerhalb dieser Änderung.",
     "deletedContentControl": "Dieses Inhaltssteuerelement ist als vorgeschlagene Änderung gelöscht. Geben Sie den Text stattdessen neben dem Steuerelement ein.",
     "fieldBookmarkMissing": "Der Editor kann die Textmarke nicht finden. Das gespeicherte Ergebnis bleibt unverändert.",
-    "proofingSelectionChanged": "Der Editor konnte die Auswahl nicht überprüfen. Wählen Sie den Text erneut aus und versuchen Sie es noch einmal."
+    "proofingSelectionChanged": "Der Editor konnte die Auswahl nicht überprüfen. Wählen Sie den Text erneut aus und versuchen Sie es noch einmal.",
+    "pendingSectionChange": "Der nächste Abschnitt enthält eine andere ausstehende Änderung. Nehmen Sie sie an oder lehnen Sie sie ab, bevor Sie diesen Abschnittsumbruch vorschlagen."
   },
   "equationPopup": {
     "apply": "Übernehmen",

@@ -26,6 +26,7 @@ import {
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import { createRecentRootCache } from '../store/store/recent-root-cache.ts';
+import { suggestedBreakStarts } from '../store/store/suggested-section-break.ts';
 import { parsePageBorders, type SectionPageBorders } from './page-borders.ts';
 import { DEFAULT_PAGE_GEOMETRY, type PageGeometry } from './semantic-records.ts';
 import { storyBlockChange, storyBlocks } from './story-roots.ts';
@@ -699,6 +700,30 @@ function carryDocumentSections(
   };
 }
 
+/**
+ * How sections start in a revision view that leaves out a suggested break before them.
+ *
+ * A suggested break records the following section's earlier `w:type` in `w:sectPrChange`
+ * (§17.13.5.32). A view without the break shows that section starting where the content before
+ * the break did, as rejecting the break leaves it. Keyed by the following `w:sectPr`'s id.
+ */
+function startsBehindHiddenBreaks(
+  part: OoxmlPart,
+  blocks: readonly OoxmlElement[]
+): ReadonlyMap<string, SectionBreakType> | undefined {
+  const links = suggestedBreakStarts(part.root);
+  if (links.length === 0) return undefined;
+  const shown = new Set<string>();
+  for (const block of blocks) {
+    const section = block.kind === 'paragraph' ? paragraphSectionNode(block) : undefined;
+    if (section) shown.add(section.id);
+  }
+  const starts = new Map<string, SectionBreakType>();
+  for (const { ended, next } of links)
+    if (!shown.has(ended.id)) starts.set(next.id, starts.get(ended.id) ?? breakTypeOf(ended));
+  return starts;
+}
+
 function enumerateSectionsUncached(
   part: OoxmlPart,
   blocks: readonly OoxmlElement[]
@@ -706,6 +731,12 @@ function enumerateSectionsUncached(
   const sections: DocumentSection[] = [];
   let blockStart = 0;
   let truncated = false;
+  const starts = startsBehindHiddenBreaks(part, blocks);
+  const propertiesOf = (sectPr: OoxmlNode | undefined): SectionProperties => {
+    const properties = parseSectionProperties(sectPr);
+    const breakType = sectPr && starts?.get(sectPr.id);
+    return breakType ? { ...properties, breakType } : properties;
+  };
 
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index]!;
@@ -718,7 +749,7 @@ function enumerateSectionsUncached(
     }
     sections.push({
       index: sections.length,
-      properties: parseSectionProperties(sectPr),
+      properties: propertiesOf(sectPr),
       blockStart,
       blockEndExclusive: index + 1,
     });
@@ -750,7 +781,7 @@ function enumerateSectionsUncached(
     }
     sections.push({
       index: sections.length,
-      properties: parseSectionProperties(bodySectPr),
+      properties: propertiesOf(bodySectPr),
       blockStart,
       blockEndExclusive: blocks.length,
     });
@@ -760,7 +791,7 @@ function enumerateSectionsUncached(
     }
     sections.push({
       index: sections.length,
-      properties: parseSectionProperties(bodySectPr),
+      properties: propertiesOf(bodySectPr),
       blockStart,
       blockEndExclusive: blocks.length,
     });

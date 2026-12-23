@@ -1241,7 +1241,6 @@
     "bodyOnlySectionBreak": "Bölüm sonları belgenin gövdesine eklenir.",
     "bodyOnlyToc": "İçindekiler tablosu belgenin gövdesine eklenir.",
     "furnitureOnlyPageField": "Sayfa numarası eklemek için bir üstbilgi veya altbilgi açın.",
-    "suggestingSectionBreak": "Bu bölüm sonunu eklemek için öneri modunu kapatın. Bu işlem sonraki bölümün başlangıcını değiştirir ve öneri olarak uygulanamaz.",
     "tableCellSectionBreak": "Bölüm sonları tablonun dışına eklenir.",
     "lockedSectionBreak": "Kilitli veya bağlantılı bir içerik denetimi sonraki bölümü içerdiği için bu bölüm sonu onu değiştiremez.",
     "lockedContentBreak": "Bir içerik denetimi bu metni kilitlediği için buraya bölüm sonu ekleyemezsiniz.",
@@ -1377,7 +1376,8 @@
     "revisionUnsupported": "Bu düzenleme, burada değiştirilemeyen izlenen bir değişikliğe dokunuyor. Bunun yerine o değişikliğin dışında düzenleme yapın.",
     "deletedContentControl": "Bu içerik denetimi önerilen bir değişiklik olarak silinmiş. Bunun yerine denetimin yanına yazın.",
     "fieldBookmarkMissing": "Düzenleyici yer işaretini bulamıyor. Kayıtlı sonuç değişmeden kalır.",
-    "proofingSelectionChanged": "Düzenleyici seçimi doğrulayamadı. Metni yeniden seçip tekrar deneyin."
+    "proofingSelectionChanged": "Düzenleyici seçimi doğrulayamadı. Metni yeniden seçip tekrar deneyin.",
+    "pendingSectionChange": "Sonraki bölümde bekleyen başka bir değişiklik var. Bu bölüm sonunu önermeden önce o değişikliği kabul edin veya reddedin."
   },
   "equationPopup": {
     "apply": "Uygula",

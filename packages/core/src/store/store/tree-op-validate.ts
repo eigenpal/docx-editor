@@ -76,6 +76,7 @@ const TEXT_VALUE_TYPES: ReadonlySet<ReturnType<typeof contentControlValueTypeOf>
   'combo',
   'date',
 ]);
+import { breakChangesSection } from './suggested-section-break.ts';
 import { scopedRevisionRoot } from './tree-op-revision-scope.ts';
 import {
   validateTableRowOp,
@@ -93,7 +94,6 @@ import {
   isTableNested,
   metricsOfSection,
   plannedSectionDimensions,
-  sectionBreakTypeOf,
   sectionChild,
   targetSectionNodes,
 } from './tree-op-section-address.ts';
@@ -918,10 +918,9 @@ export function validateTreeOp(
       // paragraph and no control can wrap it, so it needs no second check.
       if (op.breakType !== undefined) {
         const governing = targetSectionNodes(part, op.paragraphId)[0] ?? null;
-        const owner =
-          sectionBreakTypeOf(governing) === op.breakType
-            ? null
-            : governingSectionOwnerId(part, op.paragraphId);
+        const owner = breakChangesSection(part, governing, op.breakType)
+          ? governingSectionOwnerId(part, op.paragraphId)
+          : null;
         if (owner !== null) {
           if (isBoundAt(part, owner)) return 'bound';
           if (effectiveContentLockAt(part, owner).content) return 'locked';

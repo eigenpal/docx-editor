@@ -5840,6 +5840,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly breakType?: 'nextPage' | 'continuous';
     readonly op: 'setSectionMark';
     readonly paragraphId: string;
+    readonly revision?: RevisionAttributionInput;
 } | {
     readonly anchor?: string;
     readonly end: number;
