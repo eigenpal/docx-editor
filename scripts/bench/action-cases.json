@@ -123,6 +123,14 @@
         "find-cap"
       ]
     },
+    "find-jump": {
+      "runner": "reads",
+      "fixture": "One match in the body and one in a header. Vary header paragraphs and runs per paragraph separately.",
+      "expected": "Select, show, and scroll to the header match. Check the first jump, a repeated jump, and the edit after it.",
+      "limits": "Allow one complete header index on the first jump. Allow no index work for the query, a repeated jump, or the edit.",
+      "routes": ["read:findMatches"],
+      "checks": ["header-jump-8-1", "header-jump-8-8", "header-jump-16-1", "header-jump-lookup"]
+    },
     "format": {
       "runner": "format",
       "fixture": "Six proposal sections with controls",
