@@ -19,6 +19,10 @@ Each catalog entry SHALL identify the question, typed owner, inputs, lifetime, w
 - **AND** in watch mode, the registry check starts before every other waiting check, and never stops an active check
 - **AND** in watch mode, a change to the registry, an owner, or a module that an owner loads reruns the registry check
 - **AND** in watch mode, adding, deleting, or moving a registered test reruns only the registry check, and editing its content reruns nothing
+- **AND** with `--watch` or `--jobs`, a passing registry check counts only when the source that it loaded and the tests that it found match the saved files at the end of its process, even if a save restored a file during the run
+- **AND** a save with the same content, or a move away and back, does not rerun a passing registry check when the check recorded that source file or test
+- **AND** a save of a preload, `package.json`, or `tsconfig.json` during the run reruns the check, because the check has no record of these files
+- **AND** after three runs in total without a confirmed result, the check is not current and the summary fails
 - **AND** a passing registry check does not show that a registered test exercises its owner
 
 ### Requirement: Safe and bounded reuse

@@ -28,6 +28,11 @@ function isFile(path: string) {
   return !!statSync(path, { throwIfNoEntry: false })?.isFile();
 }
 
+/** Tell the `check:reads` runner that this process found a test. See `check-reads-loaded.ts`. */
+function found(path: string) {
+  (globalThis as { checkReadsFound?: (path: string) => void }).checkReadsFound?.(path);
+}
+
 /** Say why `owner` is not an exported function, or return undefined. */
 async function ownerProblem(owner: string, root: string) {
   const [file, name] = owner.split('#') as [string, string];
@@ -76,6 +81,7 @@ export async function registryProblems(
       problems.push(
         `${id}: ${SOURCE}${test} does not exist. Restore the test, or name the test that covers the owner.`
       );
+    else found(resolve(root, SOURCE + test));
   }
   return problems;
 }

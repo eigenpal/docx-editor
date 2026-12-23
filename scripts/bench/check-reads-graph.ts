@@ -27,6 +27,16 @@ export function changesConfiguration(paths: Iterable<string>) {
   return [...paths].some((path) => RUN_EVERYTHING.some((pattern) => pattern.test(path)));
 }
 
+/** The configuration files that can change which modules the imports in `inputs` load. */
+export function resolverConfiguration(inputs: Iterable<string>) {
+  const dirs = new Set(['.']);
+  for (const path of inputs)
+    for (let dir = posix.dirname(path); !dirs.has(dir); dir = posix.dirname(dir)) dirs.add(dir);
+  return [...dirs].flatMap((dir) =>
+    ['package.json', 'tsconfig.json'].map((name) => posix.join(dir, name))
+  );
+}
+
 /**
  * These modules can read files through imports or runtime APIs.
  * Each entry lists the files that the module reads. Any other potential file reader
@@ -43,8 +53,9 @@ export const KNOWN_READERS: Record<string, string> = {
   'scripts/bench/action-selectors.test.ts': 'its own evidence',
   // `readWork` reads a report for the CI comment. The checks call only `validMeasurement`.
   'scripts/bench/action-report-comment.mjs': 'a work report that the CI comment names',
-  // The runner preloads it into each check process. It writes the list of loaded modules.
-  'scripts/bench/check-reads-loaded.ts': 'nothing',
+  // The runner preloads it into each check process. It writes the list of loaded modules. For
+  // the registry check, it also reads each module to record the content that the process loads.
+  'scripts/bench/check-reads-loaded.ts': 'loaded modules',
   // These append evidence for `bench:actions` with `appendFileSync`. They read nothing.
   'scripts/bench/action-evidence.ts': 'nothing',
   'scripts/bench/action-pages.ts': 'nothing',
@@ -61,7 +72,7 @@ const MENU_SOURCES = [
 
 /** This check loads each registered owner and looks for each registered test. */
 export const REGISTRY_CHECK = 'scripts/bench/read-registry.test.ts';
-const REGISTRY = 'scripts/bench/read-registry.ts';
+export const REGISTRY = 'scripts/bench/read-registry.ts';
 /** Reads the registered files. The graph adds those files to `REGISTRY_CHECK` only. */
 const REGISTRY_READER = 'scripts/bench/read-registry-check.ts';
 /** An owner, such as `layout/a.ts#read`, or a test, such as `layout/__tests__/a.test.ts`. */
