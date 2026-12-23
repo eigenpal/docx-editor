@@ -142,6 +142,7 @@ test('paragraph undo maps its history and placement files to regression checks',
     'document-undo-cross-paragraph-delete',
     'document-undo-inserted-paragraph',
     'document-undo-join-peer-typing',
+    'document-blank-cell-history',
     'document-undo-split-editors',
     'document-undo-split-incremental',
     'document-undone-letter-follows-its-neighbor',
@@ -154,6 +155,9 @@ test('paragraph undo maps its history and placement files to regression checks',
   expect(result.reasons).toContainEqual({ path: history, role: 'history' });
   expect(result.reasons).toContainEqual({ path: filter, role: 'history' });
   expect(result.reasons).toContainEqual({ path: chain, role: 'placement' });
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-27')?.test).toBe(
+    pro + '__tests__/document-blank-cell-history.test.ts'
+  );
   for (const path of tests) {
     expect(result.reasons).toContainEqual({ path, role: 'regression' });
     expect(result.rule?.commands).toContain('bun test ./' + path);

@@ -42,6 +42,15 @@ Each covered rule SHALL specify independent expected content, placement, order, 
 - **WHEN** a participant sees X, deletes it explicitly, and joins the empty paragraph
 - **THEN** the check fails if a merge restores X
 
+#### Scenario: CC-27 Redo repeats the deletion that emptied a cell
+
+- **WHEN** Alice empties a cell and merges it with its neighbor in one undo group
+- **AND** Bob deletes a tab or line break and undoes that deletion offline or after Alice undoes the group
+- **THEN** after both undos and delivery, Alice can redo the group twice with an undo after each redo
+- **AND** each redo removes the original content and each undo restores it at its original position
+- **AND** the check also covers a deleted paragraph or nested table with a bookmark
+- **AND** each editor, a fresh session, and the reopened exports meet the expected result at each cycle
+
 #### Scenario: CC-07 The destination changes between joins
 
 - **WHEN** two offline insertions occupy successive empty paragraphs
