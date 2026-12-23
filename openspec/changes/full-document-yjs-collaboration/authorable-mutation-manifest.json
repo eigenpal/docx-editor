@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 43
+    "activeOpenSpecChanges": 44
   },
   "storyScopes": [
     {
@@ -2015,6 +2015,11 @@
       "name": "selected-chart-reads",
       "role": "independent",
       "notes": "Chart selection lookup adds no mutation kind."
+    },
+    {
+      "name": "range-page-reads",
+      "role": "independent",
+      "notes": "Selection page lookup adds no mutation kind."
     },
     {
       "name": "navigation-during-opening",
