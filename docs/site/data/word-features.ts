@@ -552,7 +552,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/customization/table-menus',
     notes:
-      'Drag thick borders and dividers between merged cells as soon as the resize cursor appears. Split rows have no height handle, and merges or repeating headers can limit moves and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
+      'After zooming, point again and drag thick borders or dividers between merged cells when the resize cursor appears. Split rows have no height handle, and merges or repeating headers can limit moves and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
   },
   {
     id: 'tables.borders-shading',

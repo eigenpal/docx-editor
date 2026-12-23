@@ -300,6 +300,7 @@ export function createSurfaceTableInteraction(
   let index: TableInteractionIndex | null = null;
   let indexedLayoutRevision: number | null = null;
   let indexedStoreRevision: number | null = null;
+  let paintedScale: number | null = null;
   let drag: DragState | null = null;
   let lastMoveClientX = 0;
   let lastMoveClientY = 0;
@@ -812,9 +813,16 @@ export function createSurfaceTableInteraction(
     cancelDrag();
   }
 
+  // A move over the pages bubbles on to the document. Search once, at the pages, so a host that
+  // stops the event there keeps the handles. Only the document hears a move over the sibling
+  // handles or outside the pages, including most of a captured drag.
+  function onDocumentPointerMove(event: PointerEvent): void {
+    if (!event.composedPath().includes(host.pagesLayer)) onPointerMove(event);
+  }
+
   host.pagesLayer.addEventListener('pointermove', onPointerMove);
   const unlisten = [
-    host.listeners.onDocument('pointermove', onPointerMove),
+    host.listeners.onDocument('pointermove', onDocumentPointerMove),
     host.listeners.onDocument('pointerup', onPointerUp),
     host.listeners.onDocument('pointerout', (event) => {
       if (!event.relatedTarget) dismissHover();
@@ -835,6 +843,9 @@ export function createSurfaceTableInteraction(
       const input = host.read();
       const previousLayoutRevision = indexedLayoutRevision;
       const previousStoreRevision = indexedStoreRevision;
+      const scale = host.scale();
+      const rescaled = paintedScale !== null && paintedScale !== scale;
+      paintedScale = scale;
       index = null;
       indexedLayoutRevision = input.layout.revision;
       indexedStoreRevision = input.storeRevision;
@@ -842,6 +853,10 @@ export function createSurfaceTableInteraction(
         cancelDrag();
         hoverHit = null;
         clearFurniture();
+      } else if (rescaled) {
+        // The pointer is over another point of the page now. A press must not resize a divider
+        // that moved away from it.
+        dismissHover();
       } else if (
         previousLayoutRevision !== null &&
         (previousLayoutRevision !== input.layout.revision ||
