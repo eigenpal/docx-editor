@@ -7,7 +7,7 @@
 
 import { directFormattingReader } from './review-direct-formatting.ts';
 import { parentNodeOf } from '../package/ooxml-edit.ts';
-import { FIELD, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
+import { CONTROL, FIELD, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import {
   WML_NAMESPACE_URI,
   type OoxmlElement,
@@ -130,6 +130,8 @@ function fieldPositions(paragraph: OoxmlElement): ReadonlyMap<string, string> | 
     }
   };
   for (const child of paragraph.children) visit(child, null, false);
+  // The mark sits in w:pPr before the runs, but it follows the last run in reading order.
+  if (any) positions.set(paragraph.id, String(count));
   const result = any ? positions : null;
   fieldPositionsByParagraph.set(paragraph, result);
   return result;
@@ -154,8 +156,13 @@ export function revisionSegments(
   ) => string;
   /** The segment of a paragraph mark site: its container, or the end of a block control. */
   readonly markSegmentOf: (nodeId: string, parent?: OoxmlElement | null) => string;
+  readonly mayContainControl: (nodeId: string) => boolean;
+  /** Unlike its position in w:pPr (CT_PPr, §17.3.1.26), the mark follows the final field character. */
+  readonly markPairSegment: (nodeId: string, container: string) => string;
   /** The container alone, for joins across paragraph marks. */
   readonly containerOf: (nodeId: string) => string;
+  /** Does an unchanged field character separate the site from this paragraph edge? */
+  readonly fieldBetween: (nodeId: string, edge: 'start' | 'end', mark: boolean) => boolean;
   /** The equation a node sits in, if any. */
   readonly equationOf: (nodeId: string, parent?: OoxmlElement | null) => string | undefined;
   /** The begin run of the outermost complex field a node sits in, if any. */
@@ -191,6 +198,23 @@ export function revisionSegments(
     paragraphAt(parentOf(id, parent));
   return {
     containerOf,
+    mayContainControl: (id) => {
+      const paragraph = paragraphOf(id);
+      return !paragraph || (paragraphContentFlags(paragraph) & CONTROL) !== 0;
+    },
+    markPairSegment: (id, container) => {
+      const paragraph = paragraphOf(id);
+      const edge = paragraph && fieldPositions(paragraph)?.get(paragraph.id);
+      return container + '\u0000' + (edge ?? '');
+    },
+    fieldBetween: (id, edge, mark) => {
+      const paragraph = paragraphOf(id);
+      if (!paragraph) return false;
+      const positions = fieldPositions(paragraph);
+      if (!positions) return false;
+      const end = positions.get(paragraph.id);
+      return (mark ? end : positions.get(id)) !== (edge === 'start' ? '0' : end);
+    },
     fieldOf: (id, parent) => {
       const paragraph = paragraphOf(id, parent);
       return paragraph && fieldPositions(paragraph) ? fieldOwners(paragraph).get(id) : undefined;
