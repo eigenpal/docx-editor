@@ -231,6 +231,42 @@ This is a reason to test retained breaks beyond the empty case. They let a delay
 
 [PR #2761](https://github.com/eigenpal/docx-editor/pull/2761) and [PR #2916](https://github.com/eigenpal/docx-editor/pull/2916) involve moving text across containers. A retained paragraph break alone cannot move text out of a deleted table. Record a move with its source range, destination, and stable operation identity. Ordinary paste creates independent content. Explicit deletion consumes only the content covered by the command's conflict rule. Require a separate decision for concurrent removal of a container and edits inside it.
 
+### Check where text goes after undo
+
+Find the tests for the history step, the deletion filter, and text placement.
+
+```sh
+bun run check:collaboration --list \
+  --path packages/pro/src/collaboration/document/history-undone.ts \
+  --path packages/pro/src/collaboration/document/undo-delete-filter.ts \
+  --path packages/pro/src/collaboration/document/paragraph-text-follow-chain.ts
+```
+
+Start with the seven undo and placement tests. Run the full list before you submit a change.
+
+```sh
+tests=./packages/pro/src/collaboration/__tests__
+bun test --timeout 120000 \
+  "$tests"/document-undo-cross-paragraph-delete.test.ts \
+  "$tests"/document-undo-inserted-paragraph.test.ts \
+  "$tests"/document-undo-join-peer-typing.test.ts \
+  "$tests"/document-undo-split-editors.test.ts \
+  "$tests"/document-undo-split-incremental.test.ts \
+  "$tests"/document-undone-letter-follows-its-neighbor.test.ts \
+  "$tests"/paragraph-text-follow-chain.test.ts
+```
+
+None of these tests covers peer typing followed by two separate undos. The following sequence exposes a known failure. In a test, call `stopCapturing()` after each Enter, as in [the two-editor split test](../../../packages/pro/src/collaboration/__tests__/document-undo-split-editors.test.ts).
+
+1. Start with `[AB][CD]`. Bob presses Enter twice after AB. Keep each Enter in a separate history step.
+2. Alice types xy in the second new paragraph. Expect `[AB][][xy][CD]`.
+3. Bob undoes once. Expect `[AB][xy][CD]`. He undoes again. Expect `[ABxy][CD]`.
+4. Connect a third editor. Expect `[ABxy][CD]`. Bob redoes each step. Expect `[AB][xy][CD]`, then `[AB][][xy][CD]`.
+
+Compare each live view with the expected text. Reopen each local DOCX and the room export separately. The second undo can give `[AB][CD]` on every reader. Agreement can hide this loss.
+
+Repeat with Alice offline. Disconnect her after both breaks arrive, before she types xy. Before reconnecting, expect `[AB][][xy][CD]` for Alice and `[AB][CD]` for Bob after both undos. Exchange all updates. Expect `[ABxy][CD]` on both editors. Repeat step 4.
+
 ## Conditions for a production trial
 
 1. **Preserve content.** Account for each accepted insertion once, at an allowed position. Explain every removal through a command or a documented conflict rule. Check equal characters before export. Refuse an unsupported operation before writing shared state.
