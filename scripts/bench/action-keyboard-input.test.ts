@@ -23,7 +23,7 @@ const ARROWS = [DOWN, DISPATCH, KEY];
 // Viewing can check the selected paragraph's format once without changing it.
 const directionLimits = {
   edit: { 2: [24, 14], 1: [23, 13] },
-  view: { 2: [7, 5], 1: [1, 0] },
+  view: { 2: [7, 3], 1: [1, 0] },
 } as const;
 type Witness = ReturnType<typeof handlerWitness>;
 
@@ -140,7 +140,7 @@ function verify(pageCount: number, mode: 'edit' | 'view') {
     expect(surface.state().selection).toEqual(selection(start));
 
     const right = arrow(witness, 'ArrowRight');
-    act('Shift+Right', { targetReads: edit ? 11 : 19, perOtherPage: 1 }, ARROWS, () => {
+    act('Shift+Right', { targetReads: edit ? 11 : 19 }, ARROWS, () => {
       root.dispatchEvent(right);
       expect(right.defaultPrevented).toBe(true);
     });
@@ -150,7 +150,7 @@ function verify(pageCount: number, mode: 'edit' | 'view') {
     const input = replacement(witness);
     act(
       'replace',
-      { targetReads: edit ? 24 : 6, perOtherPage: edit ? 13 : 4, displayIds: 1 },
+      { targetReads: edit ? 24 : 6, perOtherPage: edit ? 13 : 2, displayIds: 1 },
       [INPUT, TEXT_INPUT],
       () => {
         root.dispatchEvent(input);
