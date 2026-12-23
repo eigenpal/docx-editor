@@ -168,23 +168,36 @@ export function controlShowsBoundValue(control: OoxmlElement, value: string): bo
   return planned ? alreadyShows(control, properties, planned) : null;
 }
 
-/**
- * `current` with `control` showing `value`. `source` is the part the controls were found in,
- * which still answers where each sits; `nextId` is one allocator for the whole part.
- */
-function refreshControl(
-  current: OoxmlPart,
-  source: OoxmlPart,
+/** A control that does not show its store value yet, with what the rebuild needs. */
+interface PendingRefresh {
+  readonly control: OoxmlElement;
+  readonly planned: PlannedValue;
+  /** Whether the control sits in run content, as {@link isInlineControl} reads it. */
+  readonly inline: boolean;
+}
+
+/** What `control` needs to show `value`, or null when it shows it or cannot place it. */
+function pendingRefresh(
+  part: OoxmlPart,
   control: OoxmlElement,
-  value: string,
+  properties: ContentControlProperties,
+  value: string
+): PendingRefresh | null {
+  const planned = planFor(properties, value);
+  if (!planned || alreadyShows(control, properties, planned)) return null;
+  return { control, planned, inline: isInlineControl(part, control.id) };
+}
+
+/**
+ * `part` with the control rebuilt. Returns `part` itself when the control has no place for the
+ * content, or when the rebuilt part is not valid. `nextId` is one allocator for the whole part.
+ */
+function applyRefresh(
+  part: OoxmlPart,
+  { control, planned, inline }: PendingRefresh,
   nextId: () => string
 ): OoxmlPart {
-  const part = current;
-  const properties = contentControlSummaryOf(control);
-  const planned = planFor(properties, value);
-  if (!planned || alreadyShows(control, properties, planned)) return part;
   const content = contentControlContentOf(control);
-  const inline = isInlineControl(source, control.id);
   // A placeholder is left to the open's placeholder pass, which reads it from the glossary.
   const children = planned.showingPlaceholder
     ? []
@@ -224,15 +237,23 @@ export function refreshBoundContentControls(
   controls: readonly OoxmlElement[] = boundControls(part.root)
 ): OoxmlPart {
   if (stores.size === 0 || controls.length === 0) return part;
-  let current = part;
   let nextId: (() => string) | null = null;
+  // Read where every control sits before the first replacement. A control in run content holds
+  // CT_SdtContentRun (ECMA-376 Part 1, §17.5.2.36), and one at block level CT_SdtContentBlock
+  // (§17.5.2.34). A replacement moves the node index to the new root, so a later read of
+  // `part` would walk the whole part again.
+  const pending: PendingRefresh[] = [];
   for (const control of controls) {
-    const binding = contentControlSummaryOf(control).dataBinding!;
-    const value = boundValueOf(stores, binding);
+    const properties = contentControlSummaryOf(control);
+    const value = boundValueOf(stores, properties.dataBinding!);
     if (value === null) continue;
+    // The allocator and the placement reads share the index of `part`.
     nextId ??= createNodeIdAllocator(part, 'paste');
-    current = refreshControl(current, part, control, value, nextId);
+    const refresh = pendingRefresh(part, control, properties, value);
+    if (refresh) pending.push(refresh);
   }
+  let current = part;
+  for (const refresh of pending) current = applyRefresh(current, refresh, nextId!);
   return current;
 }
 
