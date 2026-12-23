@@ -1119,8 +1119,7 @@ export function mountPaginatedSurface(
       drawingTokenForParagraphForPart: (partName, paragraph) =>
         drawingBundle.drawingTokenForParagraph(paragraph, partName),
       linkProjectors,
-      // The registry's own function: a story keeps it, and a closure made here keeps this surface.
-      projectFieldLink: fieldLinks.project,
+      projectFieldLink: fieldLinks.project, // A story keeps it. A closure would keep this surface.
     } satisfies SurfaceFurnitureOptions & Record<keyof SurfaceFurnitureOptions, unknown>);
     furnitureFilters.record(source, authorFilter);
     return source;
@@ -5687,8 +5686,7 @@ export function mountPaginatedSurface(
         if (cancelDerivationPrewarm) cancelDerivationPrewarm();
         cancelDerivationPrewarm = null;
         drawingBundle.dispose();
-        // A kept page's projectors share this cache, so drop the line breaks of the body from it.
-        layoutCache.clear();
+        layoutCache.clear(); // A kept page's projectors share it. Drop the body's line breaks.
         detachDrawingUrlRegistry(pagesLayer);
         caret.destroy();
         unsubscribeRemoteSelections();
