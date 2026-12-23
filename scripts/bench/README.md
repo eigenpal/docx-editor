@@ -69,13 +69,23 @@ The first check reads the [registry](./read-registry.ts). It fails for each of t
 
 The watcher starts this check before the other checks that wait. It reruns the check after you change the registry, an owner, or a module that an owner imports. It also reruns the check after you add, delete, or move a registered test, but not after you edit one. On a small machine, this check stays out of the script group. To run only this check, use `bun test ./scripts/bench/read-registry.test.ts`.
 
+With `--watch` or `--jobs`, the registry check records the source that it loads and the tests that it finds. When a passing check ends, the runner compares this record with the saved files. If they differ, the check runs again, even if you restored the files while it ran. The check also runs again if you save a file without a record during the run, such as a preload, `package.json`, or `tsconfig.json`. The check runs at most three times in total. If the third run isn't confirmed, the summary lists the check as not current and fails.
+
+This comparison has limits:
+
+- The comparison happens when the check process ends. With `--watch`, a later save runs the affected checks again. With `--jobs` and without `--watch`, the runner doesn't see a later save. Run the command again after you save.
+- Every other check compares only the saved files before and after its run. If you change and restore a file during that run, restart the watcher or run the command again.
+- The runner can't see a `package.json` or `tsconfig.json` that exists only during the run. Without `--watch`, it also doesn't compare `bun.lock`, `bunfig.toml`, or `.bun-version`.
+- In both modes, the runner doesn't check `node_modules`. It can also miss a change in another file that a `tsconfig.json` extends. The watcher recognizes only names that match `tsconfig*.json`. Without `--watch`, the runner compares only files named `tsconfig.json`. After one of these changes, restart the watcher or run the command again.
+- `bun run check:reads` without these options, and a direct `bun test` command, don't compare files.
+
 If a file goes away and comes back while a check fails, only the registry check runs again. For any other check, or when a whole directory goes away and comes back, restart the watcher to clear the failure.
 
 The registry check doesn't run the registered tests, so it doesn't prove that a test exercises its owner. Run the test yourself after you change the owner. The check can't see a repeated read ID, because the last entry replaces the first. The CI test suite finds it with a [type check](./check-reads-registry.test.ts).
 
 The package script registers the files. A path in it that is not a test file fails the run. You can add files, directories, and test options after `bun run check:reads`. The rule above does not apply to the files that you add, or to any file when you add a `-t` filter. In a direct `bun scripts/bench/check-reads.ts` call, the words before the first option are the registered files. A direct call without `-t` runs every test and doesn't report skipped tests.
 
-The runtime reads the `check:reads` script at startup. When that script or a runner module changes, the runner stops and prints a restart command. Review the change before you restart. If the script uses shell syntax, add your original arguments to the printed command. Restart the watcher after you install dependencies.
+The runtime reads the `check:reads` script at startup. When that script or a runner module changes, the runner stops and prints a restart command. Review the change before you restart. If the script uses shell syntax, add your original arguments to the printed command. The runner doesn't stop when you edit [check-reads-loaded.ts](./check-reads-loaded.ts), because only the check processes load it. Restart the watcher after you edit that file or install dependencies.
 
 Other `package.json` fields and configuration changes rerun all checks. The watcher then follows the new import targets, such as a changed path alias. It recognizes `package.json`, `tsconfig*.json`, `bun.lock`, `bunfig.toml`, and `.bun-version`. Restart the watcher after you change `jsconfig.json` or another file that a `tsconfig.json` extends. Also restart it after you replace a directory that holds one of these files, or move in a directory above the target of a missing path alias. If a path alias has several targets, restart the watcher after you add a file at a target that takes priority over the current one. If a save temporarily breaks the JSON or removes a runner module, the watcher withholds the summary. It reports the result when it can read the original script and modules again. A direct `bun scripts/bench/check-reads.ts` call keeps its own file list.
 
