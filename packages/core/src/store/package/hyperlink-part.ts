@@ -218,7 +218,19 @@ export function relationshipTargetIn(
   readonly external: boolean;
   readonly sinkSafe?: boolean;
 } | null {
-  const external = externalTargetOf(pkg, ownerPart, relationshipId);
+  return relationshipTargetAmong(pkg, ownerPart, relationshipId);
+}
+
+/** The lists that {@link relationshipTargetIn} reads, for a caller that keeps no package. */
+export type RelationshipLists = Pick<OoxmlPackage, 'relationships' | 'externalTargets'>;
+
+/** @internal {@link relationshipTargetIn} over the two lists alone. */
+export function relationshipTargetAmong(
+  lists: RelationshipLists,
+  ownerPart: string,
+  relationshipId: string
+): ReturnType<typeof relationshipTargetIn> {
+  const external = externalTargetOf(lists, ownerPart, relationshipId);
   if (external) {
     // `sinkSafe` travels WITH the target. The package computed it at load
     // (`validateExternalTarget`: absolute URI, safe scheme) and it answers the question
@@ -227,7 +239,7 @@ export function relationshipTargetIn(
     // reach a live `href` resolving against the host application's origin.
     return { target: external.rawTarget, external: true, sinkSafe: external.sinkSafe };
   }
-  const internal = relationshipOf(pkg, ownerPart, relationshipId);
+  const internal = relationshipOf(lists, ownerPart, relationshipId);
   if (internal) return { target: internal.rawTarget, external: false };
   return null;
 }

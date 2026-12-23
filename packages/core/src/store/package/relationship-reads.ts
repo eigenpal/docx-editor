@@ -89,7 +89,7 @@ const recordIndexOf = indexedFromSecondRead((list: readonly RelationshipRecord[]
 
 /** The first external target `owner` declares as `id`. The target is never fetched. */
 export function externalTargetOf(
-  pkg: OoxmlPackage,
+  pkg: Pick<OoxmlPackage, 'externalTargets'>,
   owner: string,
   id: string
 ): OoxmlExternalTarget | undefined {
@@ -100,7 +100,7 @@ export function externalTargetOf(
 
 /** The first relationship `owner` declares as `id`, of any target mode. */
 export function relationshipOf(
-  pkg: OoxmlPackage,
+  pkg: Pick<OoxmlPackage, 'relationships'>,
   owner: string,
   id: string
 ): RelationshipRecord | undefined {
