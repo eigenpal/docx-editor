@@ -35,7 +35,7 @@ import type { OoxmlPackage } from './ooxml-package.ts';
 import { MC_NAMESPACE_URI, WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlAttribute, OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import { REVISION_ID_BEARING } from '../store/tree-op-revision-ids.ts';
-import { blockScanSummary, PAIRED_RANGE_FAMILIES } from './block-scan-summary.ts';
+import { blockScanSummary, PAIRED_RANGE_FAMILIES, visitRevisions } from './block-scan-summary.ts';
 
 interface PairedRange {
   readonly family: string;
@@ -344,18 +344,9 @@ class RevisionIdScan {
         this.textBoxes += summary.textBoxes;
         return;
       }
-      const elements = summary.revisionElements;
-      if (elements) {
+      if (summary.revisionElements) {
         // One story, nothing to skip: read the elements the summary found, in order.
-        if (summary.singleOnly) {
-          const values = summary.revisionValues!;
-          for (let index = 0; index < elements.length; index += 1) {
-            const value = values[index];
-            if (value !== undefined) this.claim(this.partName, elements[index]!, value);
-          }
-        } else {
-          for (const element of elements) this.element(element);
-        }
+        visitRevisions(summary, summary.singleOnly ? this.claimFound : this.elementFound);
         return;
       }
     }
@@ -409,6 +400,12 @@ class RevisionIdScan {
       quietSubtrees.set(node, this.textBoxes - textBoxes);
     }
   }
+
+  private readonly claimFound = (element: OoxmlElement, value: string | undefined): void => {
+    if (value !== undefined) this.claim(this.partName, element, value);
+  };
+
+  private readonly elementFound = (element: OoxmlElement): void => this.element(element);
 
   /** Claims the id of one revision id element: a single one, or a range start or end. */
   private element(node: OoxmlElement): void {
@@ -689,17 +686,16 @@ function singleIdsOf(block: OoxmlNode): number[] | null {
   if (block.kind !== 'paragraph') return null;
   const summary = blockScanSummary(block);
   if (!summary.revisionIds) return [];
-  if (!summary.revisionElements) return null;
+  if (!summary.revisionElements || !summary.singleOnly) return null;
   const ids: number[] = [];
-  for (const element of summary.revisionElements) {
-    if (WML_ROLES.get(element.localName) !== 'single') return null;
-    const value = revisionIdOf(element);
-    if (value === undefined) continue;
+  let inRange = true;
+  visitRevisions(summary, (_element, value) => {
+    if (value === undefined) return;
     const parsed = parseRevisionId(value);
-    if (parsed === null) return null;
-    ids.push(parsed);
-  }
-  return ids;
+    if (parsed === null) inRange = false;
+    else ids.push(parsed);
+  });
+  return inRange ? ids : null;
 }
 
 /** Whether `pkg` is a body edit of a quiet document that leaves it quiet; see `QuietDocument`. */
