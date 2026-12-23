@@ -289,6 +289,23 @@ Compare each live view with the expected text. Reopen each local DOCX and the ro
 
 Repeat with Alice offline. Disconnect her after both breaks arrive, before she types xy. Before reconnecting, expect `[AB][][xy][CD]` for Alice and `[AB][CD]` for Bob after both undos. Exchange all updates. Expect `[ABxy][CD]` on both editors. Repeat step 4.
 
+### Redo a cell merge after a deletion
+
+1. Put text in each cell of a row. Merge the first two cells. Undo the merge.
+2. Let a peer type in the second cell and delete the first column.
+3. Try to redo the merge. The second cell must keep the typed text.
+4. Restore the column with the peer's undo. Retry the merge. The merged cell must contain both paragraphs.
+
+If the peer deletes the second column instead, the text must stay deleted. Check both rows and columns, the whole table, and a deletion outside the merge. Also undo insertion of the destination row or column. Only the step that created a missing cell can restore it. A blocked redo must leave the entire group and the shared document unchanged. Check each live view, a fresh session, and the reopened DOCX.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-table-merge-split.test.ts
+```
+
+This check covers moves between cells and deletions that the client received before redo. Test deletions in transit and competing merges separately.
+
+Also start with a blank second cell. Merge the two cells, undo, and let a peer type XY into the second cell. Deliver XY before redo. Repeat with the first cell blank instead. Redo must keep XY visible or refuse the step without writing. A blank cell contributes no text to the original move. The check for moved text alone cannot protect these edits.
+
 ## Conditions for a production trial
 
 1. **Preserve content.** Account for each accepted insertion once, at an allowed position. Explain every removal through a command or a documented conflict rule. Check equal characters before export. Refuse an unsupported operation before writing shared state.

@@ -574,7 +574,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Merge rectangular cell selections or split cells into rows and columns. Suggesting mode permits these operations only inside your own pending table insertion. Concurrent merging can discard text that another participant types into a previously empty cell.',
+      'Merge or split cells, or suggest either change inside your own pending table insertion. Redo needs both cells when a merge moves text. A concurrent merge or a redo can discard text added to a previously blank cell.',
   },
   {
     id: 'tables.page-break',

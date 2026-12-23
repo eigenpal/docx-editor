@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Redo of a cell merge could hide text in a deleted cell or restore deliberately deleted text.",
+  "after": "When a merge moved text, redo needs its source and destination. Removing either blocks the whole step until the cell returns. This includes undo of a destination column or row insertion. The check does not protect later typing in a previously blank cell.",
+  "reason": "The decision uses only local undo history and the existing document tree. Refusal sends no update. Successful merges keep the same shared fields. Earlier clients can still redo an unsafe move.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-merge-split.test.ts"
+  ],
+  "changeset": "protect-cell-text-on-merge-redo",
+  "migration": null
+}
