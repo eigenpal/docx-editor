@@ -42,9 +42,27 @@ export const reads = {
     inputs: 'The immutable paragraph or row',
     lifetime:
       'While the block is reachable. A row around an edit gets a new scan, which can reuse the answers of nested blocks that the edit kept. Small plain blocks of one size share one answer, which stays: at most 4096, without nodes.',
-    // No generated action measures this read. The tests of 'the scan after an edit' guard it.
+    // The cell save checks measure this read in two table shapes. The tests of 'the scan after an
+    // edit' cover the others.
     work: 'Element child reads. After an edit, the edited block and each row around it are scanned again. Each scan can read 1024 nodes before it reuses nested paragraphs. It always reads its content outside nested blocks, and each mc:Fallback that it meets, in full. The total has no fixed limit.',
     test: 'store/package/__tests__/block-scan-summary.test.ts',
+  },
+  'store.markup': {
+    question: 'What markup does one document part save as?',
+    owner: 'store/package/ooxml-serialize-steps.ts#serializeOoxmlPartSteps',
+    inputs: 'The part root, and the prefixes and bindings around each outermost paragraph or row',
+    lifetime:
+      'Each outermost paragraph or row keeps its bytes. An edit inside a row drops them all.',
+    work: 'Element visits by save step, namespace walks included',
+    test: 'store/package/__tests__/serialize-block-steps.test.ts',
+  },
+  'store.save': {
+    question: 'Which bytes does the package save as?',
+    owner: 'store/package/ooxml-package.ts#writeOoxmlPackageSteps',
+    inputs: 'The immutable package',
+    lifetime: 'One save. The read owners keep their own answers.',
+    work: 'All element visits of one save, and otherVisits outside store.blockScan and store.markup',
+    test: 'store/package/__tests__/serialize-block-steps.test.ts',
   },
   'store.bookmarkPairs': {
     question: 'Which bookmark marker pairs does one part hold, including duplicate names?',
