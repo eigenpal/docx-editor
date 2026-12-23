@@ -173,7 +173,7 @@ The commit hook runs the same command when you stage files in `scripts/bench`, i
 
 The [keyboard checks](./action-keyboard-input.test.ts) send Left, Shift+Right, text input, and both Ctrl+Shift direction shortcuts to the painted pages. They check the selection, text, paragraph direction, Undo, and Redo. Viewing must preserve the document. Each handler needs a separate capture, including the key listener and the callback that it calls.
 
-Run `bun test ./scripts/bench/action-keyboard-input.test.ts` to check two and eight pages. A failure shows the action, the page or paragraph limit, and the lines that read it. Check the Ctrl+Shift advisory for repeated searches through the paragraph IDs.
+Run `bun test ./scripts/bench/action-keyboard-input.test.ts` to check two and eight pages. It also checks Tab and Shift+Tab between table cells on four and 12 pages. If a read exceeds its limit, the test shows the action, limit, and lines that read it. Check the Ctrl+Shift advisory for repeated searches through the paragraph IDs.
 
 The [editing key checks](../../e2e/edit-browser-typed-keys.ts) press Enter, Backspace, Delete, their Ctrl combinations, Shift+Enter, Ctrl+Z, and Ctrl+Y in Chromium. Run `bun run bench:actions --coverage --browser` to include them. They use a caret in plain body text with no queued formatting. Each edit must give the exact text, breaks, and caret. Undo must restore the original, and Redo must restore the edit. A reopened save must keep the text and breaks. Viewing must refuse each key.
 
