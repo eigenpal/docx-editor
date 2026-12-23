@@ -114,6 +114,26 @@ The editor copies the right paragraph's characters into the left paragraph. The 
 
 Two runs with fixed client IDs gave the same sizes. The editor includes document metadata. The model has only plain text, breaks, and join contributions. The measurement excludes network framing. It does not measure saved room size, memory, or input latency. The experimental reader still scans the entire sequence.
 
+### Check two writers after undo
+
+Run the [mixed scenario](../../../scripts/collaboration/scenarios.mjs) with the candidate and a release that uses the same format. For example, version `2.46.0` uses `docx-collaboration:1.6.6.2`.
+
+```sh
+bun run build:packages
+bun run notices:generate
+bun run collaboration:test --release 2.46.0
+```
+
+Carol presses Enter at the end of the first paragraph. Alice types `xy` in the empty paragraph. Carol undoes Enter. Deliver the undo in order. This check does not cover reordered undo updates. All three participants must see `xy` at the end of the original paragraph.
+
+Disconnect Alice and Bob. Alice types `!` between `x` and `y`. Bob types `?` after the first letter of the original paragraph. Check each local edit before reconnecting. Send each update twice. Check Carol’s editor and export after each edit. Replay the same updates in reverse writer order from her saved state. The first paragraph must start with `A?B` and end with `x!y`. Check the entire text in each editor, each exported file, and a fresh session.
+
+One writer can copy `xy` into the first paragraph while another edits the original text in place. This can move `!` after `y` even if both editors and the saved file agree. A test with one writer and several readers misses this conflict.
+
+In a mixed room, run one version on two peers and the other on the third peer. Rotate the third peer through all three roles. Exchange the versions and repeat. Each seed covers both delivery orders. The two default seeds vary client IDs.
+
+This check ends before redo. Redo must restore the second paragraph with `x!y` in it. Test that placement separately.
+
 ### A retained break alone changes undo
 
 Start with `[A][][D]`. Alice types XY offline. Bob removes the first break. Alice reconnects and edits the joined paragraph to read `[AX!Y][D]`. Bob undoes his join.
