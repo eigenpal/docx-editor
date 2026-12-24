@@ -270,6 +270,17 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** a later complete write in an interrupted group SHALL remain reversible without crossing the incomplete step
 - **AND** both sessions, a fresh session, and their reopened DOCX files SHALL agree at each checkpoint
 
+#### Scenario: CC-64 Undo restores the position of an edit after a withdrawn word
+
+- **GIVEN** Bob joins `[aa][bb]` while Carol independently types K between the two b characters
+- **AND** Alice sees `[aabKb]` and types ! after K
+- **WHEN** Bob receives Carol's Undo of K and Alice's typing, then undoes his join
+- **THEN** all writers, a fresh reader, and their reopened files SHALL show `[aa][b!b]`
+- **AND** Carol's Redo SHALL restore `[aa][bK!b]` and her next Undo SHALL remove only K
+- **AND** Bob's Redo SHALL restore `[aab!b]` and a second Undo SHALL restore `[aa][b!b]`
+- **AND** Alice SHALL retain control of ! through her own Undo and Redo
+- **AND** for KQ with ! between K and Q, Carol's Redo SHALL restore `[aa][bK!Qb]`
+
 #### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes

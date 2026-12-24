@@ -93,6 +93,7 @@ const bodyJoin = {
     ],
     history: [
       document + 'history-undone.ts',
+      document + 'history-withdrawn-anchor.ts',
       document + 'history-group-capture.ts',
       document + 'history-delivery.ts',
       pro + 'document-history-selection.ts',
@@ -140,6 +141,7 @@ const bodyJoin = {
     records + 'refresh-text-after-delayed-undo.json',
     records + 'preserve-restored-note-parts.json',
     records + 'protect-interrupted-undo.json',
+    records + 'withdrawn-anchor.json',
     records + 'refresh-listener-edits.json',
     records + 'queued-undo-groups.json',
     records + 'publish-listener-edits-together.json',
@@ -175,6 +177,7 @@ const bodyJoin = {
     pro + '__tests__/document-undo-cross-paragraph-delete.test.ts',
     pro + '__tests__/document-undo-inserted-paragraph.test.ts',
     pro + '__tests__/document-undo-join-peer-typing.test.ts',
+    pro + '__tests__/document-withdrawn-anchor.test.ts',
     pro + '__tests__/document-undo-rejoin-cycle-fuzz.test.ts',
     pro + '__tests__/document-table-merge-split.test.ts',
     pro + '__tests__/document-omitted-block-redo.test.ts',

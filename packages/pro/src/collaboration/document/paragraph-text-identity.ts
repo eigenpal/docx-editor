@@ -205,7 +205,7 @@ function walkLeftFrom(
 }
 
 /** How many characters before a deleted anchor its text can follow (`anchorsBehind`). */
-const MAX_BEHIND = 16;
+export const MAX_BEHIND = 16;
 
 /**
  * The characters the anchor `follow` itself was typed after, nearest first. A participant can

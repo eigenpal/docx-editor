@@ -38,6 +38,7 @@ import { textDeletionsOf, type DeletedRun } from './paragraph-text-deletions.ts'
 import { removeStrandedCopies, undoneTexts, type UndoneText } from './undo-stranded-copies.ts';
 import { deleteSetRuns, fieldOf, structAt } from './yjs-items.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
+import { withdrawnAnchor } from './history-withdrawn-anchor.ts';
 import { clearStaleRunProperties, INLINE_FIELD } from './paragraph-text.ts';
 import { whileSteppingReplaced, whileUndoingCreations } from './undo-delete-filter.ts';
 import { ownDeletedRecords, redoRefusedDeletes, restoreLostTombstones } from './tombstone-guard.ts';
@@ -284,9 +285,11 @@ export function unmarkCommentStep(
   if (!inGroup) item.meta.delete(GROUP_STEP);
 }
 
+type HistoryStep = Y.UndoManager['undoStack'][number];
+
 interface HistoryStack {
-  readonly undoStack: StackItemShape[];
-  readonly redoStack: StackItemShape[];
+  readonly undoStack: HistoryStep[];
+  readonly redoStack: HistoryStep[];
   currStackItem: Y.UndoManager['currStackItem'];
   /** The step Yjs reverted, or null. */
   undo(): unknown;
@@ -704,12 +707,13 @@ function changesOf(step: StackItemShape): number {
  */
 function copiesOf(
   registry: DocumentRegistry,
-  step: StackItemShape | undefined,
+  step: HistoryStep | undefined,
   /** Items that the undo leaves in place: their characters are not recorded. */
   kept: ((item: Y.Item) => boolean) | null = null
 ): DeletedRun[] {
   const follow = registry.inline.follow;
   const marks = textMarksOf(registry.doc);
+  let withdrawn: ReturnType<typeof Y.createDeleteSet> | undefined;
   const copied: { client: number; from: number; to: number }[] = (
     (runsOf(step, COPY_RUNS) as DeletedRun[] | undefined) ?? []
   ).map((run) => ({ ...run }));
@@ -718,7 +722,7 @@ function copiesOf(
     if (last && last.client === client && last.to === from) last.to = to;
     else copied.push({ client, from, to });
   };
-  for (const run of deleteSetRuns((step as { insertions?: unknown } | undefined)?.insertions)) {
+  for (const run of deleteSetRuns(step?.insertions)) {
     const runEnd = run.clock + run.length;
     for (let clock = run.clock; clock < runEnd;) {
       const item = structAt(registry.doc, { client: run.client, clock });
@@ -734,7 +738,24 @@ function copiesOf(
       if (item?.deleted || (item && !marks.origin('restore', run.client, clock))) {
         // A copy names only its own item, also when a redo wrote it again: the restore mark
         // of such a copy leads to the character it copies, which this undo puts back.
-        const spans = marks.origin('move', run.client, clock)
+        const move = marks.origin('move', run.client, clock);
+        if (
+          move &&
+          step &&
+          !item.deleted &&
+          item.content instanceof Y.ContentString &&
+          end === item.id.clock + item.length &&
+          inParagraphText(item)
+        ) {
+          const span = withdrawnAnchor(registry.doc, step, marks, item, move);
+          if (span) {
+            withdrawn ??= Y.createDeleteSet();
+            const ranges = withdrawn.clients.get(span.insertClient) ?? [];
+            ranges.push({ clock: span.firstClock, len: span.length });
+            withdrawn.clients.set(span.insertClient, ranges);
+          }
+        }
+        const spans = move
           ? [{ client: run.client, from: clock, to: end }]
           : identitySpans(marks, run.client, clock, end);
         // A peer can copy typed text this undo removes at the same time, as a join of its
@@ -758,6 +779,7 @@ function copiesOf(
       clock = end;
     }
   }
+  if (step && withdrawn) step.insertions = Y.mergeDeleteSets([step.insertions, withdrawn]);
   return copied;
 }
 
@@ -804,11 +826,12 @@ function runsOf<Value>(step: StackItemShape | undefined, key: string): Value[] |
 }
 
 /** A step for copies alone, which this module pops, never Yjs. */
-function pushCopiesOnly(stack: StackItemShape[]): StackItemShape {
-  const step: StackItemShape = {
+function pushCopiesOnly(stack: HistoryStep[]): HistoryStep {
+  const step: HistoryStep = {
     meta: new Map<unknown, unknown>([[COPIES_ONLY, true]]),
+    insertions: Y.createDeleteSet(),
+    deletions: Y.createDeleteSet(),
   };
-  Object.assign(step, { insertions: Y.createDeleteSet(), deletions: Y.createDeleteSet() });
   stack.push(step);
   return step;
 }
