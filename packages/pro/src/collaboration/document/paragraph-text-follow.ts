@@ -180,6 +180,11 @@ export class TextFollow {
   /** Which of two holders of one moved copy shows it (`copy-holder-order.ts`). */
   private readonly holders: CopyHolderOrder;
 
+  /** Check a removed destination before Redo writes any part of the step. */
+  canRedoJoin(source: LogicalId, edge: TextJoinTarget): boolean {
+    return this.joins.canPlace(source, edge, this, this.originalParagraph);
+  }
+
   /** The original join, before adoption redirects text to a visible copy. */
   joinOf(identity: Identity): TextJoinTarget | undefined {
     const source = this.originalParagraph(identity);

@@ -2,8 +2,7 @@
 
 ### Requirement: Safe repair is deterministic and bounded
 
-Every automatic collaboration repair SHALL be versioned, deterministic, idempotent,
-bounded, and equivalent on all replicas that observe the same shared state.
+Every automatic collaboration repair SHALL be versioned, deterministic, idempotent, bounded, and equivalent on all replicas that observe the same shared state.
 
 #### Scenario: Repairable invalid merge
 
@@ -27,8 +26,7 @@ bounded, and equivalent on all replicas that observe the same shared state.
 
 ### Requirement: Repair preserves authored semantics
 
-Automatic repair SHALL NOT choose between conflicting user text, invent missing
-review intent, or silently discard unknown content.
+Automatic repair SHALL NOT choose between conflicting user text, invent missing review intent, or silently discard unknown content.
 
 #### Scenario: Unambiguous structural normalization
 
@@ -42,8 +40,7 @@ review intent, or silently discard unknown content.
 
 ### Requirement: Registry structural issues have fixed outcomes
 
-Registry materialization SHALL report stable issue codes and SHALL never invent a
-parent for unreachable content.
+Registry materialization SHALL report stable issue codes and SHALL never invent a parent for unreachable content.
 
 #### Scenario: Reachable duplicate or cycle edge
 
@@ -62,8 +59,7 @@ parent for unreachable content.
 
 ### Requirement: Quarantine protects the last valid canonical revision
 
-An unrepairable shared state SHALL never replace a replica's last valid canonical
-package.
+An unrepairable shared state SHALL never replace a replica's last valid canonical package.
 
 #### Scenario: Remote unrepairable update
 
@@ -77,12 +73,9 @@ package.
 
 ### Requirement: Repair and quarantine are auditable
 
-The system SHALL publish structured audit facts for every repair, quarantine,
-restore, migration, and destructive reset without logging document content.
+The system SHALL publish structured audit facts for every repair, quarantine, restore, migration, and destructive reset without logging document content.
 
-Managed actor attribution SHALL come from authenticated receipts and the immutable
-client-ID registry. Yjs origin, awareness identity, and document author strings SHALL
-NOT serve as trusted audit identity.
+Managed actor attribution SHALL come from authenticated receipts and the immutable client-ID registry. Yjs origin, awareness identity, and document author strings SHALL NOT serve as trusted audit identity.
 
 #### Scenario: Automatic repair record
 
@@ -96,9 +89,7 @@ NOT serve as trusted audit identity.
 
 ### Requirement: Actor-scoped collaborative undo
 
-Collaborative sessions SHALL use actor-scoped shared undo for every admitted mutation
-and SHALL exclude remote, repair, migration, bootstrap, checkpoint, awareness, and
-projection origins.
+Collaborative sessions SHALL use actor-scoped shared undo for every admitted mutation and SHALL exclude remote, repair, migration, bootstrap, checkpoint, awareness, and projection origins.
 
 #### Scenario: Actor undoes compound edit
 
@@ -109,6 +100,27 @@ projection origins.
 
 - **WHEN** Alice's edit caused a deterministic repair
 - **THEN** Alice's undo SHALL NOT directly undo the repair origin or invalidate current shared structure
+
+#### Scenario: CC-73 Two participants redo the same paragraph join
+
+- **GIVEN** `[A][][D]` and an offline participant who types `XY` in the empty paragraph
+- **WHEN** two other participants independently remove the first break and then both undo the join
+- **THEN** delivery SHALL restore `[A][XY][D]`
+- **AND** redoing either join SHALL show `[AXY][D]`, including when the offline typing arrives after Redo
+- **AND** undoing only one of two active joins SHALL keep `[AXY][D]`
+- **AND** undoing the last join SHALL restore `[A][XY][D]` before further edits to the joined text
+- **AND** connected editors, a fresh participant, and reopened documents SHALL agree at each step after delivery
+
+#### Scenario: The destination of a pending join changes
+
+- **GIVEN** `[A][XY][D]` after Undo and a pending Redo that joins the first two paragraphs
+- **WHEN** another participant replaces `A` with `C`
+- **THEN** redoing the join SHALL show `[CXY][D]`
+- **AND** moving the destination SHALL keep the join with the surviving text or paragraph boundary
+- **AND** removing the destination without a surviving position SHALL disable Redo for the entire step
+- **AND** a refused Redo SHALL leave the shared state and history unchanged
+- **AND** a later edit that another participant superseded SHALL NOT let Undo or Redo skip the destination check
+- **AND** restoring the destination SHALL allow a retry of the entire step
 
 #### Scenario: Tracked revision content
 
@@ -122,8 +134,7 @@ projection origins.
 
 ### Requirement: Conformance proves canonical convergence
 
-Every admitted mutation class SHALL pass a maintained, finite multi-replica schedule
-corpus before it becomes supported.
+Every admitted mutation class SHALL pass a maintained, finite multi-replica schedule corpus before it becomes supported.
 
 #### Scenario: Delivery permutations
 
@@ -142,8 +153,7 @@ corpus before it becomes supported.
 
 ### Requirement: Shared input is untrusted
 
-The system SHALL treat every Yjs update, awareness value, checkpoint, blob, room
-identifier, authentication claim, and imported DOCX as attacker-controlled input.
+The system SHALL treat every Yjs update, awareness value, checkpoint, blob, room identifier, authentication claim, and imported DOCX as attacker-controlled input.
 
 #### Scenario: Oversized update
 
@@ -162,10 +172,7 @@ identifier, authentication claim, and imported DOCX as attacker-controlled input
 
 ### Requirement: Performance regressions block capability admission
 
-Collaboration performance gates SHALL run against the existing large-document
-fixtures and identity-sensitive layout caches. Deterministic work counters SHALL gate
-pull requests. Maintained benchmark runs SHALL gate hardware-sensitive timings and
-retained memory.
+Collaboration performance gates SHALL run against the existing large-document fixtures and identity-sensitive layout caches. Deterministic work counters SHALL gate pull requests. Maintained benchmark runs SHALL gate hardware-sensitive timings and retained memory.
 
 #### Scenario: Remote edit exceeds local ratio
 

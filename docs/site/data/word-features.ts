@@ -1388,6 +1388,7 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'collab.undo-redo',
     name: 'Undo / redo',
+    docsLink: '/docs/2.x/pro/collaboration-versions#redo-a-paragraph-join',
     category: 'collaboration',
     editing: 'full',
     rendering: 'full',

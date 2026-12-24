@@ -432,6 +432,12 @@ The join writes the optional `joinedAfter` field when either paragraph is empty.
 
 A server with [`collaborationServerExtension`](/docs/2.x/pro/collaboration#run-a-room-server) and room storage [upgrades each room on load](#rooms-upgrade-when-the-server-loads-them). For other rooms, export each room with 2.46.0 and [upgrade saved rooms](#upgrade-saved-rooms). Change the browser storage key, and upgrade clients, servers, export workers, and agents together.
 
+#### Redo a paragraph join
+
+If two people remove the same break before an empty paragraph, either person can undo and redo their join. One active join keeps the paragraphs together. Text typed offline in the empty paragraph stays visible, even if it arrives after Redo.
+
+If someone removes the destination paragraph, Redo stays unavailable until the join has a destination again. This also applies to other edits in the same undo group. If the other person restores the destination, you can retry Redo.
+
 ### Replace the experimental text collaboration API
 
 `createTextCollaboration` is removed. Use `createDocumentCollaboration`, which synchronizes the full document.
