@@ -1337,7 +1337,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs shares edits, cursors, and selections, saves listener edits after splits, and supports grouped server edits. Undo stops at incomplete steps and can preserve peer typing after queued joins or when another writer undoes a word. Upgrades pause editing and exclude incomplete rooms, file selection stays disabled, and joins during reconnection can lose concurrent formatting.',
+      'Yjs shares edits, cursors, and selections, supports grouped server edits, saves listener edits after splits, and can refuse early edits. Undo stops at incomplete steps and can preserve peer typing after queued joins or when another writer undoes a word. Upgrades pause editing and exclude incomplete rooms, file selection stays disabled, and joins during reconnection can lose concurrent formatting.',
   },
   {
     id: 'collab.find-replace',

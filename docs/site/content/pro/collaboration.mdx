@@ -925,7 +925,9 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 
 ## Recover from a Yjs listener error
 
-Catch errors inside provider and document listeners. Start edits after `beforeAllTransactions` returns. An earlier listener can run before the session sees the transaction. The session can reject an edit there.
+Catch errors inside provider and document listeners. Start edits after Yjs finishes delivering updates. An early callback can see an old paragraph or selection. The session can return `collaboration-session-not-ready` before the edit starts.
+
+Read the paragraph and selection again after delivery. Check that the edit still applies. For example, if a peer changes 25 to 125, the digit 2 moves one position. Reusing the old position would delete 1.
 
 If a listener throws, stop writing immediately. A missing update event does not prove the document stayed unchanged. An edit before the next microtask can reach only your local replica.
 

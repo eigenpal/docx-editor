@@ -376,13 +376,12 @@ class DocumentSession implements DocumentCollaborationSession {
     return admitsEdit(this.statusState.snapshot(), this.offlineEditing);
   }
 
-  /** Every authorable mutation replicates, so only session readiness gates a write. */
   gateOperations(ops: readonly TreeDocOp[], _scope: StoryScope): CollaborationFailureCode | null {
     if (this.destroyed) return 'collaboration-session-destroyed';
     if (!this.canWriteSharedState()) return 'collaboration-session-not-ready';
     if (!this.attached) return 'collaboration-session-not-attached';
-    // An edit that a held-back update would refuse after the commit waits for it instead.
-    if (this.editWait.refuses(ops)) return 'collaboration-session-not-ready';
+    const blocked = this.delivery.blocksEdit(ops, this.registry, this.identityMap);
+    if (blocked || this.editWait.refuses(ops)) return 'collaboration-session-not-ready';
     return this.textLimitFailure(ops);
   }
 

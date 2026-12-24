@@ -37,6 +37,7 @@
   - [x] [Check a listener during a join repair](paragraph-boundaries.md#check-a-listener-during-a-join-repair). Check typing, a selected deletion, and a deliberate prefix deletion.
   - [x] [Check edits during attachment](paragraph-boundaries.md#check-edits-during-attachment). Refuse edits until the journal observer is active. Bound synchronous refreshes.
   - [x] [Check the last edit from a store listener](paragraph-boundaries.md#check-the-last-edit-from-a-store-listener). Reopen the file after a local split triggers a join and a text edit.
+  - [x] [Check edits before a peer update appears](paragraph-boundaries.md#check-edits-before-a-peer-update-appears). Refuse a stale deletion or join. Check a fresh edit after delivery.
   - [ ] Keep the target and the writer's identity when another remote update arrives before a listener writes.
   - [ ] Edit the same paragraph after a join, split, or formatting change in one listener. Verify both writes and keep the work limits for repeated splits.
   - [x] [Check queued writes in an undo group](paragraph-boundaries.md#check-queued-writes-in-an-undo-group). Preserve explicit group boundaries and edits made after an interruption.
