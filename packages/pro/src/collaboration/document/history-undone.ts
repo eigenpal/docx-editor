@@ -90,7 +90,8 @@ export function markUndoneRecords(
   registry: DocumentRegistry,
   direction: 'undo' | 'redo',
   item: unknown,
-  unlisted: readonly LogicalId[]
+  unlisted: readonly LogicalId[],
+  repair: (write: () => void) => void
 ): void {
   const meta = (item as StackItemShape | undefined)?.meta;
   const marked =
@@ -111,13 +112,13 @@ export function markUndoneRecords(
   if (direction === 'undo') meta?.set(MARKED, marked);
   if (marked.length === 0 && cleared.length === 0) return;
   // The marks follow the history step; no undo stack tracks them.
-  registry.doc.transact(() => {
+  repair(() => {
     for (const id of marked) registry.schema.nodes.get(id)?.set(NODE_UNDONE_FIELD, true);
     for (const id of cleared) {
       const record = registry.schema.nodes.get(id);
       if (isNodeMap(record) && record.has(NODE_UNDONE_FIELD)) record.delete(NODE_UNDONE_FIELD);
     }
-  }, RESTORE_ORIGIN);
+  });
 }
 
 /** The deleted runs whose copies the undo of a step hides. */
@@ -286,6 +287,7 @@ export function unmarkCommentStep(
 interface HistoryStack {
   readonly undoStack: StackItemShape[];
   readonly redoStack: StackItemShape[];
+  currStackItem: Y.UndoManager['currStackItem'];
   /** The step Yjs reverted, or null. */
   undo(): unknown;
   redo(): unknown;
@@ -335,7 +337,8 @@ export function stepHistory(
    * for an undo of a step that holds a new comment and nothing else
    * (`undo-replied-comment.ts`). `since` holds each client's clock when the step was captured.
    */
-  repliedTo: (comments: ReadonlySet<string>, since: StepClocks) => boolean = () => false
+  repliedTo: (comments: ReadonlySet<string>, since: StepClocks) => boolean,
+  interruptedPop: (item: Y.UndoManager['undoStack'][number]) => void
 ): void {
   const stack = direction === 'undo' ? history.undoStack : history.redoStack;
   const opposite = direction === 'undo' ? history.redoStack : history.undoStack;
@@ -400,6 +403,7 @@ export function stepHistory(
   let deleted = runsOf<string>(popped, DELETED_PROPOSALS) ?? [];
   let formatted: ReadonlySet<Y.Text> = new Set();
   let stepped: unknown = null;
+  let interruption: { error: unknown } | undefined;
   if (copiesOnly || (runs.length > 0 && nothingElse(registry, popped))) {
     stack.pop();
   } else {
@@ -452,6 +456,18 @@ export function stepHistory(
           popped as YjsStep | undefined,
           () => (stepped = history.redo())
         );
+    } catch (error) {
+      // A listener can throw after the pop but before Yjs clears this field.
+      // The pop already changed the room. Finish its text repairs exactly once.
+      // Otherwise Redo can hide the replacement w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31)
+      // and the stale field makes Yjs skip the next pop.
+      if (!history.currStackItem) throw error;
+      const item = history.currStackItem;
+      history.currStackItem = null;
+      stepped = item;
+      // The manager skipped its popped event. Carry the selection and the local history position.
+      if (opposite.length > before) interruptedPop(item);
+      interruption = { error };
     } finally {
       if (below.length > 0) {
         const restored = below.concat(stack);
@@ -464,7 +480,7 @@ export function stepHistory(
   // The restore marks and the deletion records follow the history step in one transaction,
   // so each paragraph they touch reads its text again once, not once per write. No undo
   // stack tracks that transaction.
-  registry.doc.transact(() => {
+  repair(() => {
     const removed = removeProposalCopies(registry, copies);
     if (removed.length > 0) {
       pushed ??= pushCopiesOnly(opposite);
@@ -505,11 +521,10 @@ export function stepHistory(
         pushed.meta.set(HIDDEN_KEYS, textDeletionsOf(registry.doc).record(runs));
       }
     }
-  }, RESTORE_ORIGIN);
+  });
   // Once the restore marks are in, the characters the undo put back follow the text they
   // were typed after, unless a copy a later split left behind shows them.
-  if (texts.length > 0)
-    registry.doc.transact(() => removeStrandedCopies(registry, texts), RESTORE_ORIGIN);
+  if (texts.length > 0) repair(() => removeStrandedCopies(registry, texts));
   if (grouped) {
     // The step that undoes this undo is the group's step too, even when it changes nothing.
     pushed ??= pushCopiesOnly(opposite);
@@ -534,13 +549,41 @@ export function stepHistory(
     pushed.meta.set(COMMENT_STEP, true);
     pushed.meta.set(STEP_SINCE, since);
   }
-  markUndoneRecords(registry, direction, direction === 'redo' ? popped : pushed, [
-    ...registry.takeUnlisted(),
-    ...unlistedMembers,
-  ]);
+  markUndoneRecords(
+    registry,
+    direction,
+    direction === 'redo' ? popped : pushed,
+    [...registry.takeUnlisted(), ...unlistedMembers],
+    repair
+  );
   // The next edit is a step of its own. Yjs merges an edit made within its capture window into
   // the step on top, and a step this module pushed would take an edit it then never reverses.
   history.stopCapturing();
+  if (interruption) throw interruption.error;
+
+  // A listener can throw after a repair callback completed. Keep its first
+  // error for the caller and finish the remaining writes and safety metadata.
+  // Repeating a callback or publishing an unprotected Redo can lose peer edits.
+  function repair(write: () => void): void {
+    let entered = false;
+    let complete = false;
+    try {
+      registry.doc.transact(() => {
+        entered = true;
+        write();
+        complete = true;
+      }, RESTORE_ORIGIN);
+    } catch (error) {
+      if (!entered && registry.doc._transaction?.origin === RESTORE_ORIGIN) {
+        // A listener stopped the repair before its callback. Finish this same
+        // transaction once for full-state recovery. The provider may never send it.
+        write();
+      } else if (!complete) {
+        throw error;
+      }
+      interruption ??= { error };
+    }
+  }
 }
 
 /**

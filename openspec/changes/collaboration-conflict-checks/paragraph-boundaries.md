@@ -289,6 +289,41 @@ Compare each live view with the expected text. Reopen each local DOCX and the ro
 
 Repeat with Alice offline. Disconnect her after both breaks arrive, before she types xy. Before reconnecting, expect `[AB][][xy][CD]` for Alice and `[AB][CD]` for Bob after both undos. Exchange all updates. Expect `[ABxy][CD]` on both editors. Repeat step 4.
 
+### Check an interrupted undo group
+
+For CC-43, register a host listener on the receiving document before creating its session. Prepare six paragraphs with the text `Seed`, `A`, `B`, `C`, `D`, and `Tail`. Send an edit that puts `!` before `Seed`. In the receiving editor's change listener, join `A` with `B` and `C` with `D` in one group.
+
+Throw after the first or second join reaches the room. Test both `beforeObserverCalls` and `afterTransaction`. Catch the exception and deliver the changes. Undo must leave `!Seed`, `AB`, `CD`, and `Tail` in both editors, a fresh session, and reopened files. Check that neither history command sends an update. When delivery completes, verify that Undo and Redo affect only a later edit.
+
+Repeat with an `afterTransaction` listener registered after the session. If delivery completes, Undo must still work. Also throw from an earlier `afterAllTransactions` listener. When Yjs finishes cleanup and records both joins, verify the complete group after the next microtask.
+
+Interrupt Undo or Redo with an `afterTransaction` listener. Register the listener before and after the session in separate runs. Then replace one paragraph's text in a separate group. Undo once. Require the original text. Redo once. Require the replacement. Repeat with a join. Check the author, the peer, a fresh reader, and their reopened files.
+
+Throw from `update`, `updateV2`, or `afterTransactionCleanup`. These errors can prevent the session from confirming delivery. Compare the encoded state before and after the blocked commands. Missing update events alone cannot prove that the room stayed unchanged. After the next microtask, check the local view and the session error. Check that a fresh session can read the full text. Repeat the provider error during remote delivery, Undo, and Redo. Stop an incoming update in an earlier `beforeAllTransactions` listener. Undo must not join the open transaction.
+
+For CC-44, interrupt a single local edit with `beforeAllTransactions` or `beforeTransaction`. Register the host listener before and after the session in separate runs. Save the local draft. The draft must contain the edit. A new participant must see the previous room state. Reconnecting the transport must keep the error and the local draft.
+
+For CC-45, read `canUndo()` and `canRedo()` from the `update` listener without an interruption. Compare the results after typing, Undo, and Redo. Run the commands after delivery.
+
+For CC-46, start with `Tail`. Type `Z` at the end, delete `Ta`, or replace the word with `NEW`. Run each edit separately. Interrupt the first or second write during Undo and Redo. Register each listener before and after the session in separate runs. Compare both editors, a fresh reader, and reopened files. If delivery completes, type `!` at the end. Check the insertion position.
+
+Stop the second write of Redo from `beforeTransaction` or `beforeAllTransactions`. Also stop delivery from `update`. Require `NEW` in the saved file and full state. The session must report an error. Join with a fresh document and continue editing.
+
+For CC-47 through CC-50, interrupt the writes that follow the first history change. Keep the original exception. Check the next history step separately.
+
+- Delete a text box or note. Interrupt the second write of Undo. Type `XY` there from another editor. Redo must leave the room unchanged.
+- Undo a cell merge. Interrupt write two or three. Delete the table from the other editor. Redo must wait for the table.
+- Undo a comment with the same interruptions. Check the comment and all three markers together. Redo must restore them together.
+- Format a selected cell. Interrupt the first write of Undo. Check the selection after Redo. Also request Undo inside an update listener. The editor must keep the step without reporting a peer edit.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-remote-window-journals.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/document-restored-content-redo.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/document-table-merge-split.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/document-comments.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/document-cell-selection-undo.test.ts
+```
+
 ### Check a restored text box or note
 
 1. Delete a text box, footnote reference, or endnote reference. Undo the deletion.

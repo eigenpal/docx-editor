@@ -11,6 +11,7 @@ import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scop
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
 import { serializeOoxmlPart } from '../../packages/core/src/store/package/ooxml-serialize.ts';
 import { checked } from './action-evidence.ts';
+import { HISTORY_CASES, verifyHistoryRange } from './action-history-range.ts';
 import {
   monitorPages,
   otherPageAdvisory,
@@ -233,6 +234,11 @@ function record(suffix: string, witness: Witness) {
   }
 }
 
+for (const name of HISTORY_CASES)
+  test('history range read limits: ' + name, async () => {
+    await verifyHistoryRange(name);
+    checked('history-range-' + name, ['command:undo', 'command:redo']);
+  });
 for (const count of [2, 8])
   test('keyboard input read limits on ' + count + ' pages', () =>
     record(String(count), verify(count, 'edit'))

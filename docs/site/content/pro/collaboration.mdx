@@ -905,11 +905,13 @@ try {
 room.session.undo(); // Later: revert the operation, keep others' edits.
 ```
 
-- Every published local write joins the open group. The first write after `group.end()` starts a new step.
+- Local writes with complete history entries join the open group. The first write after `group.end()` starts a new step.
 - While a group is open, `undo()`, `redo()`, `canUndo()`, and `canRedo()` return `false`, and `session.undoGroupOpen` is `true`.
 - A refused write does not end the group. `group.end()` is safe to call twice. `room.destroy()` closes an open group.
 - Undo keeps others' edits. If others removed all the group wrote, undo changes nothing and never reverts an older step. Undo of an ungrouped step never reverts a group below it.
 - If others removed all an ungrouped step wrote, `undo()` changes nothing and returns `true`. The next `undo()` reverts the preceding group.
+- If an edit reaches the room without a complete history entry, Undo and Redo stop at that entry. This also applies inside a group. After delivery, you can undo and redo later edits, including later edits in the same group.
+- Read `canUndo()` and `canRedo()` in a Yjs `update` listener. An earlier `afterTransaction` listener can see `false` until history records the step. Call `undo()` and `redo()` after delivery. They return `false` during delivery.
 - Groups do not nest. Give each concurrent operation its own session.
 - Sessions with an attached editor refuse groups; use `editor.beginHistoryGroup()` there. A collaborative server runtime refuses `runtime.run({ historyGroup })` with `NotSupported`.
 
@@ -920,6 +922,22 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 | `undo-group-already-open` | The session has an open group. | End it, or use another session. |
 | `editor-attached` | An editor is attached. | Use `editor.beginHistoryGroup()`, or a separate agent session. |
 | `collaboration-session-destroyed` | The session was destroyed. | Join with a new session. |
+
+## Recover from a Yjs listener error
+
+Catch errors inside provider and document listeners. Start edits after `beforeAllTransactions` returns. An earlier listener can run before the session sees the transaction. The session can reject an edit there.
+
+If a listener throws, stop writing immediately. A missing update event does not prove the document stayed unchanged. An edit before the next microtask can reach only your local replica.
+
+A local write can fail after the editor accepts text. If the write throws before Yjs stores it, the session reports `remote-apply-failed` and stops accepting edits. The editor can hold the only copy of your text.
+
+When the session sees a delivery start, it checks for completion at the next microtask. If the session cannot confirm completion, it reports the same error. A listener can also throw after Yjs completes every write. The session keeps a fully recorded step available. If Undo restores a note or text box, Redo still protects another participant's edits there.
+
+An interrupted Redo can finish a replacement on the local document before the provider sends it. Recover the complete state before you resume editing.
+
+1. Save a local DOCX copy before you close the editor. Preserve the full Yjs state separately.
+2. Fix the listener and rejoin with a fresh `Y.Doc` and the complete room state.
+3. Compare the document with your local copy. Apply only the missing edits.
 
 ## Collaboration behavior and limits
 

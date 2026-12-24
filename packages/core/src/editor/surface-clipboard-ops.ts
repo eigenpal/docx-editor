@@ -1,4 +1,5 @@
 import { copyTextReader } from './surface-copy-text.ts';
+import type { SurfaceCommitOptions } from './surface-commit-state.ts';
 import { canDeferFragmentPreparation } from '../store/store/clipboard-object-policy.ts';
 import { promptsIn } from './surface-prompt-deletion.ts';
 import {
@@ -179,7 +180,8 @@ export interface SurfaceClipboardDeps {
   historyGroup(): HistoryGroup | undefined;
   commit(
     run: () => TreeApplyResult | boolean,
-    selectionAfter?: () => SemanticSelection | null
+    selectionAfter?: () => SemanticSelection | null,
+    options?: Pick<SurfaceCommitOptions, 'refusalKeepsCells'>
   ): void;
   /**
    * The selected drawing, when an object selection holds one, and whether a shape inside it is
@@ -524,7 +526,9 @@ export function createSurfaceClipboardOps(
               rejected: true,
               opCount: 0,
               reason: chart ? CHART_CLIPBOARD_REASON : 'unsupported-content',
-            }) as TreeApplyResult
+            }) as TreeApplyResult,
+          undefined,
+          { refusalKeepsCells: true }
         );
         return { text: '', html: null, reason: chart ? 'chart-content' : 'unsupported-content' };
       }

@@ -4,6 +4,7 @@ import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -16,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { checkBatches } from './check-reads.ts';
 import { ImportGraph, REGISTRY_CHECK } from './check-reads-graph.ts';
-import { runner, start } from './read-check-fixture.ts';
+import { PASS, runner, start } from './read-check-fixture.ts';
 import { checkRegistry, registryProblems } from './read-registry-check.ts';
 import { reads } from './read-registry.ts';
 
@@ -26,6 +27,7 @@ const CORE = 'packages/core/src/';
 const OWNER = CORE + 'layout/owner.ts';
 const DEPENDENCY = CORE + 'layout/dependency.ts';
 const TEST = CORE + 'layout/__tests__/owner.test.ts';
+const LATE_TEST = 'layout/__tests__/late.test.ts';
 const OTHER = 'scripts/bench/other.test.ts';
 const folders: string[] = [];
 
@@ -406,6 +408,216 @@ test.each([TEST, OWNER])('a failure while %s was away is not current', async (pa
   expect(runs).toHaveLength(4);
   expect(checks.results.get(REGISTRY_CHECK)!.code).toBe(0);
 });
+
+/** The record of a registry check that used the saved files, apart from `other`. */
+function record(dir: string, other: Record<string, string> = {}) {
+  const texts = Object.fromEntries(
+    [REGISTRY, OWNER, DEPENDENCY]
+      .filter((path) => existsSync(join(dir, path)))
+      .map((path) => [path, readFileSync(join(dir, path), 'utf8')])
+  );
+  const states = Object.entries({ ...texts, ...other }).map(([path, text]) => [
+    join(dir, path),
+    path === TEST ? 'present' : Bun.hash(text).toString(36),
+  ]);
+  return Object.fromEntries([[join(dir, TEST), 'present'], ...states]);
+}
+
+test('a record that cannot confirm a registry pass never counts, and the reruns stop', async () => {
+  const { dir } = project();
+  const { [join(dir, REGISTRY)]: _, ...partial } = record(dir);
+  const incomplete = `Cannot confirm the source that ${REGISTRY_CHECK} loaded.`;
+  for (const [sources, reason] of [
+    [{}, incomplete],
+    [partial, incomplete],
+    [
+      record(dir, { [OWNER]: 'export const read = 1;' }),
+      `${OWNER} changed while ${REGISTRY_CHECK} ran.`,
+    ],
+  ] as const) {
+    const { checks, runs, reports } = runner(dir, [REGISTRY_CHECK]);
+    checks.schedule([REGISTRY_CHECK]);
+    for (let index = 0; index < 5 && runs[index]; index++)
+      await runs[index]!.finish(0, PASS, [], sources);
+    // Three runs in total. The first two give the reason, and the summary reports the last one.
+    expect(runs).toHaveLength(3);
+    const rerun = `[check:reads] ${reason} Running it again.\n`;
+    expect(reports.filter((text) => text.includes('Running it again.'))).toEqual([rerun, rerun]);
+    expect(checks.summary(1, 0)).toMatchObject({
+      ok: false,
+      text: expect.stringContaining('not current: ' + REGISTRY_CHECK),
+    });
+  }
+});
+
+test('one event for a wrong, a correct and the same wrong owner does not keep a pass', async () => {
+  const wrong = 'function read() {} read();';
+  const { dir, write } = project({ [OWNER]: wrong });
+  const { checks, runs, reports } = runner(dir, [REGISTRY_CHECK]);
+  checks.schedule([REGISTRY_CHECK]);
+  write(OWNER, GOOD);
+  const loaded = record(dir);
+  write(OWNER, wrong);
+  // The watcher combined both saves, and the content is the one that the run started with.
+  expect(checks.affected([OWNER])).toEqual([]);
+  await runs[0]!.finish(0, PASS, [], loaded);
+  expect(reports.join('')).toContain(`${OWNER} changed while ${REGISTRY_CHECK} ran.`);
+  expect(runs).toHaveLength(2);
+  await runs[1]!.finish(1);
+  expect(runs).toHaveLength(2);
+  expect(checks.summary(1, 0).text).toContain('failed: ' + REGISTRY_CHECK);
+});
+
+/** Statements for a generated preload, which run in the check process. */
+const save = (path: string, text: string) =>
+  `fs.writeFileSync(${JSON.stringify(path)}, ${JSON.stringify(text)});`;
+const move = (from: string, to: string) =>
+  `fs.renameSync(${JSON.stringify(from)}, ${JSON.stringify(to)});`;
+const sameTimes = (path: string) =>
+  `fs.utimesSync(${JSON.stringify(path)}, new Date(1e12), new Date(1e12));`;
+const PRELOAD = 'packages/vue/test/bun-plugin-jsx.ts';
+const WRONG = 'function read() {} read();';
+/** This owner restores the files at the moment when the check loads it. */
+const RESTORES = 'globalThis.restore?.(); ' + GOOD;
+const CORE_PACKAGE = 'packages/core/package.json';
+const imports = (target: string) => JSON.stringify({ imports: { '#one': target } });
+const USES_PACKAGE = "import '#one'; " + RESTORES;
+const CORE_TSCONFIG = 'packages/core/tsconfig.json';
+const paths = (target: string) => JSON.stringify({ compilerOptions: { paths: { one: [target] } } });
+/** The preload imports this module, so it loads before the process records any source. */
+const PRELOAD_HELPER = 'packages/vue/test/preload-helper.ts';
+const FAILS = "throw new Error('broken preload');";
+
+/**
+ * Run the real check. Its first process runs `before`, and `restore` when it loads the owner.
+ * An undefined file does not exist at first.
+ */
+async function realRun(files: Record<string, string | undefined>, before: string, restore: string) {
+  const missing = Object.keys(files).filter((path) => files[path] === undefined);
+  const { dir } = project({
+    [PRELOAD]: `import * as fs from 'node:fs';
+if (!fs.existsSync('kept')) {
+  fs.mkdirSync('kept');
+  globalThis.restore = () => { globalThis.restore = undefined; ${restore} };
+  ${before}
+}
+await import('./preload-helper.ts');`,
+    [PRELOAD_HELPER]: '',
+    'scripts/test/preload-dom.ts': '',
+    'package.json': '{}',
+    'bunfig.toml': `[test]\npreload = ["./${PRELOAD}"]\n`,
+    ...(files as Record<string, string>),
+    ...Object.fromEntries(missing.map((path) => [path, ''])),
+  });
+  for (const path of missing) rmSync(join(dir, path));
+  const copied = /^(check-reads(-\w+)?|read-registry-check|read-registry\.test)\.ts$/;
+  for (const name of readdirSync(import.meta.dir))
+    if (copied.test(name))
+      copyFileSync(join(import.meta.dir, name), join(dir, dirname(REGISTRY), name));
+  const script = 'scripts/bench/check-reads.ts';
+  const run = start(dir, [script, './' + REGISTRY_CHECK, '-t', 'read limits', '-j', '1']);
+  const code = await run.exited();
+  // A new process on the saved files gives the expected result.
+  const saved = spawnSync(process.execPath, ['test', './' + REGISTRY_CHECK], { cwd: dir });
+  return { code, saved: saved.status, output: run.output() };
+}
+
+test.each([
+  ['an owner', OWNER, { [OWNER]: WRONG }, save(OWNER, RESTORES), save(OWNER, WRONG)],
+  [
+    'an owner with equal file times',
+    OWNER,
+    { [OWNER]: WRONG },
+    sameTimes(OWNER) + save(OWNER, RESTORES) + sameTimes(OWNER),
+    save(OWNER, WRONG) + sameTimes(OWNER),
+  ],
+  [
+    'an owner that moved away and back',
+    OWNER,
+    { [OWNER]: WRONG },
+    move(OWNER, 'kept/wrong') + save(OWNER, RESTORES),
+    move(OWNER, 'kept/correct') + move('kept/wrong', OWNER),
+  ],
+  [
+    'a module that the owner loads',
+    DEPENDENCY,
+    { [OWNER]: "export { read } from './dependency.ts';", [DEPENDENCY]: WRONG },
+    save(DEPENDENCY, RESTORES),
+    save(DEPENDENCY, WRONG),
+  ],
+  [
+    'a registered test',
+    TEST,
+    {
+      [REGISTRY]: registry([...VALID, ['layout.late', 'layout/late.ts#read', LATE_TEST]]),
+      [CORE + 'layout/late.ts']: RESTORES,
+      [CORE + LATE_TEST]: '',
+      [OWNER]: GOOD,
+      [TEST]: undefined,
+    },
+    save(TEST, ''),
+    move(TEST, 'kept/test'),
+  ],
+  [
+    'the package file of an owner',
+    CORE_PACKAGE,
+    { [OWNER]: USES_PACKAGE, [CORE_PACKAGE]: imports('./src/layout/gone.ts') },
+    save(CORE_PACKAGE, imports('./src/layout/dependency.ts')),
+    save(CORE_PACKAGE, imports('./src/layout/gone.ts')),
+  ],
+  [
+    'the path aliases of an owner',
+    CORE_TSCONFIG,
+    { [OWNER]: "import 'one'; " + RESTORES, [CORE_TSCONFIG]: paths('./src/layout/gone.ts') },
+    save(CORE_TSCONFIG, paths('./src/layout/dependency.ts')),
+    save(CORE_TSCONFIG, paths('./src/layout/gone.ts')),
+  ],
+  [
+    'a module that loads before the record starts',
+    PRELOAD_HELPER,
+    { [OWNER]: RESTORES, [PRELOAD_HELPER]: FAILS },
+    save(PRELOAD_HELPER, ''),
+    save(PRELOAD_HELPER, FAILS),
+  ],
+])(
+  'without a watcher, a pass runs again after it used a temporary state of %s',
+  async (...values) => {
+    const [, path, files, before, restore] = values;
+    const { code, saved, output } = await realRun(files, before, restore);
+    expect(output).toContain(`${path} changed while ${REGISTRY_CHECK} ran. Running it again.`);
+    expect([code, saved]).toEqual([1, 1]);
+    expect(output).toContain('failed: ' + REGISTRY_CHECK);
+  },
+  15_000
+);
+
+test('without a watcher, a save that keeps the used source keeps a registry pass', async () => {
+  const away = move(OWNER, 'kept/owner') + move('kept/owner', OWNER);
+  const { code, saved, output } = await realRun(
+    { [OWNER]: RESTORES, [REGISTRY]: registry(VALID) + "// 'layout/old.ts#read'\n" },
+    away,
+    [
+      save(OWNER, RESTORES),
+      away,
+      save('kept/copy', RESTORES) + move('kept/copy', OWNER),
+      save(TEST, 'export {};'),
+      save(CORE + 'layout/unrelated.ts', 'export {};'),
+      save(CORE + 'layout/owner.tmp', ''),
+    ].join('')
+  );
+  expect(output).not.toContain('Running it again.');
+  expect([code, saved]).toEqual([0, 0]);
+  expect(output).toContain('PASS: 1 of 1 files current. 1 pass, 0 fail');
+}, 15_000);
+
+test('without a watcher, a save of a file without a record reruns a registry pass once', async () => {
+  const same = imports('./src/layout/dependency.ts');
+  const files = { [OWNER]: USES_PACKAGE, [CORE_PACKAGE]: same };
+  const { code, saved, output } = await realRun(files, '', save(CORE_PACKAGE, same));
+  expect(output.split('Running it again.')).toHaveLength(2);
+  expect(output).toContain(`${CORE_PACKAGE} changed while ${REGISTRY_CHECK} ran.`);
+  expect([code, saved]).toEqual([0, 0]);
+}, 15_000);
 
 test('another check that uses the registry reader reruns on every change', () => {
   const reader = 'scripts/bench/read-registry-check.ts';

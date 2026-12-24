@@ -103,7 +103,12 @@ export function planBreakOperation(
             revision,
           }
         : { op: 'splitParagraph', paragraphId: point.paragraphId, offset: point.offset },
-      { op: 'setSectionMark', paragraphId: point.paragraphId, breakType: 'nextPage' }
+      {
+        op: 'setSectionMark',
+        paragraphId: point.paragraphId,
+        breakType: 'nextPage',
+        ...(revision ? { revision } : {}),
+      }
     );
   else
     ops.push({

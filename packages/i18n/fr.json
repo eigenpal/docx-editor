@@ -1241,7 +1241,6 @@
     "bodyOnlySectionBreak": "Les sauts de section s’insèrent dans le corps du document.",
     "bodyOnlyToc": "Une table des matières s’insère dans le corps du document.",
     "furnitureOnlyPageField": "Ouvrez un en-tête ou un pied de page pour insérer un numéro de page.",
-    "suggestingSectionBreak": "Désactivez le mode suggestion pour insérer ce saut de section. Il modifie le début de la section suivante, ce qui ne peut pas être suggéré.",
     "tableCellSectionBreak": "Les sauts de section s’insèrent en dehors des tableaux.",
     "lockedSectionBreak": "La section suivante se trouve dans un contrôle de contenu verrouillé ou lié. Ce saut ne peut donc pas la modifier.",
     "lockedContentBreak": "Un contrôle de contenu verrouille ce texte. Vous ne pouvez pas insérer de saut de section ici.",
@@ -1377,7 +1376,8 @@
     "revisionUnsupported": "Cette modification touche une modification suivie qui ne peut pas être changée ici. Modifiez plutôt le texte en dehors de cette modification.",
     "deletedContentControl": "Ce contrôle de contenu est supprimé en tant que modification suggérée. Saisissez plutôt le texte à côté du contrôle.",
     "fieldBookmarkMissing": "L’éditeur ne trouve pas le signet. Le résultat enregistré reste inchangé.",
-    "proofingSelectionChanged": "L’éditeur n’a pas pu vérifier la sélection. Sélectionnez à nouveau le texte et réessayez."
+    "proofingSelectionChanged": "L’éditeur n’a pas pu vérifier la sélection. Sélectionnez à nouveau le texte et réessayez.",
+    "pendingSectionChange": "La section suivante contient une autre modification en attente. Acceptez-la ou refusez-la avant de suggérer ce saut de section."
   },
   "equationPopup": {
     "apply": "Appliquer",

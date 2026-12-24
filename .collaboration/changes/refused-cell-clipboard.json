@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A refused copy or cut of table cells ended the local cell selection and sent the shorter selection to the other participants.",
+  "after": "A refused copy or cut keeps the local cell selection, and the other participants still see the same cells selected.",
+  "reason": "The refusal writes no shared document data. The selection message has the same fields and values as before.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/refused-cell-clipboard-editors.test.ts"
+  ],
+  "changeset": "refused-cell-clipboard",
+  "migration": null
+}

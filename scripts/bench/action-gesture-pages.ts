@@ -51,6 +51,11 @@ export interface PublishedOrders {
   model(): readonly string[];
   /** The cache key of the model order: the root of the body part. It must not flush. */
   modelKey(): object;
+  /**
+   * Model orders of trees that the step can return to, such as with Undo. These orders are
+   * already cached, so the step makes no cache entry. Their reads count from the start.
+   */
+  earlier?: readonly (readonly string[])[];
 }
 
 const isLayout = (key: unknown): key is Layout =>
@@ -137,6 +142,7 @@ export function monitorPages(
     watch('pages', pages);
     watch('displayIds', display);
     watch('modelIds', model);
+    for (const order of published?.earlier ?? []) watch('modelIds', order);
   } catch (error) {
     close();
     throw error;

@@ -32,6 +32,7 @@ import {
   ownsHistoryChange,
   whileMarkingRestores,
 } from './document/paragraph-text-restore.ts';
+import { HistoryDelivery } from './document/history-delivery.ts';
 import { HistoryGroupCapture } from './document/history-group-capture.ts';
 import * as Y from 'yjs';
 import { sharedClipboardMove } from './document/paragraph-text-cut-moves.ts';
@@ -124,6 +125,7 @@ class DocumentSession implements DocumentCollaborationSession {
   readonly anchorRetainedRange: CaretAnchors['retain'];
   private readonly editWait: EditWait;
   private readonly undoManager: Y.UndoManager;
+  private readonly delivery: HistoryDelivery;
   private port: CollaborationDocumentPort | null = null;
   private detachPort: (() => void) | null = null;
   private applyingRemote = false;
@@ -174,6 +176,17 @@ class DocumentSession implements DocumentCollaborationSession {
       deleteFilter: markingRestoresFirst(ydoc, registry.undoDeleteFilter()),
     });
     this.historyGroups = new HistoryGroupCapture(this.undoManager, this);
+    this.delivery = new HistoryDelivery(
+      this.undoManager,
+      this.historyGroups,
+      this.localOrigin,
+      (detail) => this.setStatus('error', 'remote-apply-failed', detail),
+      (local) => {
+        this.registry.rebuildDerivedIndexes();
+        if (this.port) this.publishSharedToPort(true, local);
+        else this.materializer.rebuildFull();
+      }
+    );
     this.undoGroups = new UndoGroups(this.historyGroups, () => this.flushPendingJournals());
     this.historySelections = new HistorySelection(
       this.undoManager,
@@ -314,12 +327,7 @@ class DocumentSession implements DocumentCollaborationSession {
       this.applyJournal(journal);
     });
     this.detachPort = () => {
-      // Detach runs from an unmount, which is a task boundary: a remote update can have landed
-      // since the last commit. While publication was deferred, that made this the second place
-      // a journal could reach shared state against a tree it was not diffed against. Commits
-      // now publish before `transact` returns, so there is nothing here to go stale. The drain
-      // stays for the one case that can still leave an item queued — a journal listener that
-      // transacts on the store it is publishing.
+      // Drain any reentrant commits before the editor detaches.
       this.flushPendingJournals();
       stopJournal();
       if (this.port === port) this.port = null;
@@ -365,7 +373,8 @@ class DocumentSession implements DocumentCollaborationSession {
   }
 
   private canWriteSharedState(): boolean {
-    if (this.destroyed || !this.hasCompatibleSharedSchema()) return false;
+    if (this.destroyed || this.delivery.missedStart() || !this.hasCompatibleSharedSchema())
+      return false;
     return admitsEdit(this.statusState.snapshot(), this.offlineEditing);
   }
 
@@ -402,7 +411,7 @@ class DocumentSession implements DocumentCollaborationSession {
     return (
       !this.undoGroups.isOpen &&
       this.canWriteSharedState() &&
-      ((this.port?.hasPendingJournals() ?? false) || this.undoManager.undoStack.length > 0)
+      ((this.port?.hasPendingJournals() ?? false) || this.delivery.hasStep('undo'))
     );
   }
 
@@ -410,6 +419,7 @@ class DocumentSession implements DocumentCollaborationSession {
     return (
       !this.undoGroups.isOpen &&
       this.canWriteSharedState() &&
+      this.delivery.hasStep('redo') &&
       canRedoStep(this.registry, this.undoManager, this.materializer)
     );
   }
@@ -439,42 +449,45 @@ class DocumentSession implements DocumentCollaborationSession {
   }
 
   private popHistory(direction: 'undo' | 'redo'): boolean {
-    if (this.undoGroups.isOpen || !this.canWriteSharedState()) return false;
+    if (this.undoGroups.isOpen || this.delivery.delivering || !this.canWriteSharedState())
+      return false;
     this.flushPendingJournals();
-    // The flush can refuse the queued journal and take this session to terminal `error`,
-    // so the gate re-checks: undo must not write a room the session just diverged from.
+    if (this.delivery.delivering) return false;
+    // A refused journal can stop the session. Check again after the flush.
     if (direction === 'redo') {
       if (!this.canRedo()) return false;
-    } else if (!this.canWriteSharedState() || !prepareUndoStep(this.registry, this.undoManager))
+    } else if (
+      !this.canWriteSharedState() ||
+      !this.delivery.hasStep('undo') ||
+      !prepareUndoStep(this.registry, this.undoManager)
+    )
       return false;
     this.historyGroups.reset();
     this.historySelections.noteBefore();
     this.historySelections.startPop();
     const from = Y.getState(this.ydoc.store, this.ydoc.clientID);
     this.registry.takeUnlisted();
-    whileMarkingRestores(this.undoManager, from, () =>
-      stepHistory(
-        this.registry,
-        this.undoManager,
-        direction,
-        (stepped) => repairRestored(this.registry, this.ydoc, from, stepped),
-        (comments, since) => {
-          const shown = this.materializer.current();
-          return shown.ok && hasReplyOfOthers(this.registry, shown.package, comments, since);
-        }
+    this.delivery.runStep(() =>
+      whileMarkingRestores(this.undoManager, from, () =>
+        stepHistory(
+          this.registry,
+          this.undoManager,
+          direction,
+          (stepped) => repairRestored(this.registry, this.ydoc, from, stepped),
+          (comments, since) => {
+            const shown = this.materializer.current();
+            return shown.ok && hasReplyOfOthers(this.registry, shown.package, comments, since);
+          },
+          (stackItem) => {
+            this.historySelections.onPopped({ stackItem });
+            this.historyGroups.onPopped?.({ stackItem, type: direction });
+          }
+        )
       )
     );
     return true;
   }
 
-  /**
-   * Drain anything still queued.
-   *
-   * A commit publishes before `transact` returns, so this is a no-op on the ordinary path. It
-   * stays public because headless hosts call it after every batch, and because a journal
-   * listener that transacts on the store it is publishing is the one case that can leave an
-   * item queued for a moment.
-   */
   flushPendingJournals(): void {
     this.port?.flushPendingJournals();
   }
@@ -577,6 +590,7 @@ class DocumentSession implements DocumentCollaborationSession {
     // Withdraw only this session's presence. The host owns the awareness and may keep its own
     // fields on it; a hook that owns it destroys it, which removes the whole state.
     this.awareness.setLocalStateField(AWARENESS_FIELD, null);
+    this.delivery.destroy();
     this.historySelections.destroy();
     this.undoManager.destroy();
     this.materializer.destroy();
@@ -633,7 +647,7 @@ class DocumentSession implements DocumentCollaborationSession {
     const orders = shownOrdersBefore(this.registry, shared);
     const listed = projected.listed ?? 0;
     const edit = listed > 0 ? { ...shared, effects: shared.effects.slice(listed) } : shared;
-    const publish = () => {
+    const publish = (written: () => void) => {
       // Split proposals go where they show first, outside undo (`ProjectedJournal.listed`):
       // an undo of this edit must not put them back after another participant edited them.
       // That listing is its own transaction, so it stays when the edit is then refused; it
@@ -680,13 +694,14 @@ class DocumentSession implements DocumentCollaborationSession {
             ...(result.detail ? { detail: result.detail } : {}),
           };
         }
+        written();
         return null;
       }, this.localOrigin);
       // The blocks the edit left show where the author saw them (`split-sibling-pin.ts`).
       if (failed === null) keepShownOrders(this.registry, this.ydoc, this.localOrigin, orders);
       return failed;
     };
-    const refusal = this.historyGroups.captureJournal(journal, this.localOrigin, publish);
+    const refusal = this.delivery.capture(journal, publish);
     if (refusal === null) {
       this.refusals.published();
       // Shared state can show this edit differently from the tree the editor computed: an ID
@@ -776,7 +791,7 @@ class DocumentSession implements DocumentCollaborationSession {
 
   private publishSharedToPort(full = false, ownChange = false): void {
     const port = this.port;
-    if (!port || this.applyingRemote) return;
+    if (!port || this.applyingRemote || this.delivery.holdsDraft) return;
     this.applyingRemote = true;
     try {
       if (!this.hasCompatibleSharedSchema()) return;
@@ -854,24 +869,8 @@ class DocumentSession implements DocumentCollaborationSession {
     }
   }
 
-  /**
-   * Apply the journals a `change` subscriber committed while the remote install ran.
-   *
-   * Their positions are sound: each was diffed against the tree AFTER
-   * `installAuthoritativePackageSnapshot`, and shared state equals that tree here because the
-   * whole `applyingRemote` window is synchronous — no other shared write can interleave.
-   * Draining after the `finally` also means `identityMap.reset()` has already run, and
-   * `applyJournal` translates at apply time, so freshly minted canonical ids map correctly.
-   * Re-entry is blocked by the `applyingRemote` guard, so the buffer never outlives the
-   * publish call that filled it.
-   *
-   * A refusal mid-drain realigns the store, which invalidates the rest of the buffer the
-   * same way it abandons the rest of a flush batch — those journals describe edits the
-   * realign just took back, so they are cleared, and the refusal status reports the loss.
-   * The re-entrancy guard is what makes that work: the realign's own publish ends before
-   * `realignedInBatch` is set, so an unguarded drain would consume the remaining buffer in
-   * that gap and push the very content the realign took back.
-   */
+  // The remote install reset the identity map. Apply subscriber edits in order now.
+  // A refusal realigns the store. Its nested publish must not drain the invalidated batch.
   private drainJournalsHeldDuringRemote(): void {
     if (this.drainingHeldJournals) return;
     this.drainingHeldJournals = true;

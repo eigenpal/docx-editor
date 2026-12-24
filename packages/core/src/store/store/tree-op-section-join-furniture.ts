@@ -27,10 +27,11 @@ import {
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import { collectSectionPropertyNodes } from '../package/hf-references.ts';
-import { findNode, insertChildren } from '../package/ooxml-edit.ts';
+import { findNode, insertChildren, parentNodeOf } from '../package/ooxml-edit.ts';
 import type { EditOptions } from '../package/ooxml-edit.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-types.ts';
 import { namedChild, paragraphPropertiesNodeOf } from './tree-op-nodes.ts';
+import { restoreSuggestedStarts } from './suggested-section-break.ts';
 import { bodyNodeOf } from './tree-op-section-address.ts';
 import { CONTENT_REMOVING_OPS, RESOLUTION_OPS } from './tree-op-removal-kinds.ts';
 
@@ -66,6 +67,15 @@ export function mayRemoveSectionBreak(part: OoxmlPart, op: TreeDocOp): boolean {
   if (op.op === 'deleteBlock') {
     const block = findNode(part, op.blockId);
     return block !== null && block !== undefined && holdsSectionProperties(block);
+  }
+  // In suggesting mode a join can take back the author's own suggested mark.
+  if (op.op === 'proposeParagraphMerge' || op.op === 'setParagraphMarkRevision') {
+    let mark: OoxmlNode | null | undefined = findNode(part, op.paragraphId);
+    if (op.op === 'proposeParagraphMerge') {
+      const siblings = parentNodeOf(part, op.paragraphId)?.children ?? [];
+      mark = siblings[siblings.findIndex((child) => child.id === op.paragraphId) - 1];
+    } else if (op.kind === 'ins') return false;
+    return mark?.kind === 'paragraph' && holdsSectionProperties(mark);
   }
   // Revision resolution and the ops that remove blocks without naming each one (a locked
   // control, a story replacement, a table of contents) can take a paragraph mark with them.
@@ -172,9 +182,10 @@ export function carryRemovedSectionReferences(
 }
 
 /**
- * The op's result, with the header and footer references a removed section break would strand
- * moved to the following section. Rejects the op when that move fails, so no edit commits that
- * drops the headers and footers its pages showed.
+ * The op's result, with what a removed section break leaves to the following section: the
+ * header and footer references it would strand, and, for a suggested break, the way that
+ * section started before it (`suggested-section-break.ts`). Rejects the op when either move
+ * fails, so no edit commits that drops the headers and footers its pages showed.
  *
  * `mayRemoveBreak` is {@link mayRemoveSectionBreak} of `before`, read BEFORE the op ran: the op
  * moves the part's lookup index to its result, so a lookup in `before` afterwards walks the
@@ -187,7 +198,11 @@ export function withRemovedSectionReferences(
   options?: EditOptions
 ): TreeOpResult {
   if (!result.ok || !mayRemoveBreak) return result;
-  const carried = carryRemovedSectionReferences(before, result.part, options);
+  const started = restoreSuggestedStarts(before, result.part, options);
+  if (started === null) {
+    return { ok: false, reason: 'tree-invariant', detail: 'section start not restored' };
+  }
+  const carried = carryRemovedSectionReferences(before, started, options);
   if (carried === null) {
     return { ok: false, reason: 'tree-invariant', detail: 'section references not carried' };
   }

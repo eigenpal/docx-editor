@@ -360,11 +360,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'insertNote requires body scope': 'disabledReason.bodyOnlyNote',
   'insertPageField requires an open header or footer scope':
     'disabledReason.furnitureOnlyPageField',
-  // Not a scope refusal: the story is right and the MODE is not. A section break's type
-  // lands on the section that follows it, and the saved record for that change is one this
-  // engine refuses to accept or reject — so it cannot be proposed.
-  'a section break that changes where the next section starts cannot be suggested; turn off suggesting to insert it':
-    'disabledReason.suggestingSectionBreak',
+  // A section holds one record of a pending change to its settings, so a suggested break that
+  // needs its own waits for that decision.
+  'a section break cannot be suggested before a section with another pending change; accept or reject that change first':
+    'disabledReason.pendingSectionChange',
   'a section break cannot be inserted inside a table cell': 'disabledReason.tableCellSectionBreak',
   // A page break below the first table row splits the table, which has no tracked form.
   'a page break below the first table row splits the table, which cannot be suggested; turn off suggesting to insert it':

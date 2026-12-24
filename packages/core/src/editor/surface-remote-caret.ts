@@ -21,6 +21,7 @@ import type {
   EditorCollaborationSession,
 } from '../collaboration/index.ts';
 import { mapOffsetAcrossText } from '../collaboration/offset-mapping.ts';
+import { undoHistoryPosition } from '../store/store/undo-history-position.ts';
 import { indexPositions, paragraphIndexIn } from '../layout/document-order.ts';
 
 /**
@@ -502,6 +503,10 @@ export function stepRoom(
   caret: Pick<RemoteCaret, 'expectHistory'>
 ): boolean {
   const could = direction === 'undo' && session.canUndo();
+  // A host can call Undo while the current edit is still being delivered.
+  // Only an unsafe step leaves the stack when the session refuses the Undo.
+  const position = could ? undoHistoryPosition(session) : undefined;
+  const before = position?.current();
   // The remote caret takes the commit this step makes for history, not a peer's.
   caret.expectHistory(true);
   let changed: boolean;
@@ -510,7 +515,8 @@ export function stepRoom(
   } finally {
     caret.expectHistory(false);
   }
-  if (!changed && could) refused(SHARED_HISTORY_REFUSAL);
+  if (!changed && could && (!position || before !== position.current()))
+    refused(SHARED_HISTORY_REFUSAL);
   return changed;
 }
 

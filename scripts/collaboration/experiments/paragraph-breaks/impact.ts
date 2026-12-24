@@ -93,6 +93,10 @@ const bodyJoin = {
     ],
     history: [
       document + 'history-undone.ts',
+      document + 'history-group-capture.ts',
+      document + 'history-delivery.ts',
+      pro + 'document-history-selection.ts',
+      core + 'editor/surface-remote-caret.ts',
       document + 'history-removed-content.ts',
       document + 'paragraph-text-deletions.ts',
       document + 'tombstone-guard.ts',
@@ -103,7 +107,11 @@ const bodyJoin = {
       document + 'undo-stranded-copies.ts',
       document + 'undo-unlisted-text.ts',
     ],
-    fixtures: [pro + '__tests__/document-peer-support.ts', pro + '__tests__/document-support.ts'],
+    fixtures: [
+      pro + '__tests__/document-peer-support.ts',
+      pro + '__tests__/document-support.ts',
+      pro + '__tests__/history-interruption.ts',
+    ],
     readers: [
       pro + 'document-session.ts',
       pro + 'document-read.ts',
@@ -131,6 +139,7 @@ const bodyJoin = {
     records + 'limit-joined-anchor-index.json',
     records + 'refresh-text-after-delayed-undo.json',
     records + 'preserve-restored-note-parts.json',
+    records + 'protect-interrupted-undo.json',
   ],
   examples: [
     'empty source',
@@ -145,6 +154,9 @@ const bodyJoin = {
     pro + '__tests__/format-1661-migration.test.ts',
     pro + '__tests__/read-collaboration-document.test.ts',
     pro + '__tests__/document-concurrent-joins.test.ts',
+    pro + '__tests__/document-remote-window-journals.test.ts',
+    pro + '__tests__/document-cell-selection-undo.test.ts',
+    pro + '__tests__/document-comments.test.ts',
     pro + '__tests__/document-join-concurrent-typing.test.ts',
     pro + '__tests__/document-join-adoption-edits.test.ts',
     pro + '__tests__/document-restored-content-redo.test.ts',

@@ -17,8 +17,10 @@ import { Directories, inputDirectories, type Listing } from './check-reads-dirs.
 import {
   changesConfiguration,
   ImportGraph,
+  REGISTRY,
   REGISTRY_CHECK,
   repoPath,
+  resolverConfiguration,
   stem,
   withinAny,
 } from './check-reads-graph.ts';
@@ -28,6 +30,11 @@ export interface Exit {
   stdout: string;
   stderr: string;
   loaded: string[];
+  /**
+   * The fingerprint of each module that the process loaded, and of each registered test that it
+   * found, by absolute path. Only for the registry check.
+   */
+  sources?: Readonly<Record<string, string>>;
 }
 
 export interface ChildRun {
@@ -88,6 +95,8 @@ const TIME_STEP_MS = 1000;
 const MISSING = 'missing';
 /** The fingerprint of a file that only has to exist. */
 const PRESENT = 'present';
+/** The registry check passed, but its process did not report the source that it loaded. */
+const NO_RECORD = 'no record';
 /** A file whose inputs change during each of these runs is reported, not run forever. */
 const MAX_STALE_RUNS = 3;
 
@@ -157,6 +166,7 @@ export class Fingerprints {
 
   /** Changes when a file is written, moved or replaced, even with the same content. See `of`. */
   version(path: string) {
+    this.of(path);
     const stamp = this.stamps.get(path);
     return stamp && stamp.ino + ':' + stamp.ctime;
   }
@@ -185,7 +195,10 @@ interface Running {
   inputs: Map<string, string>;
   /** The entries of the directories that hold the inputs, before the process started. */
   dirs: Map<string, Listing>;
-  /** The version of each input before the process started. Only for the registry check. */
+  /**
+   * The version of each input and of the configuration that resolves its imports, before the
+   * process started. Only for the registry check.
+   */
   versions?: Map<string, string | undefined>;
   started: number;
   stopped: boolean;
@@ -417,7 +430,12 @@ export class CheckRunner {
       inputs.set(path, this.fingerprints.presence(path));
     const versions =
       file === REGISTRY_CHECK
-        ? new Map([...inputs.keys()].map((path) => [path, this.fingerprints.version(path)]))
+        ? new Map(
+            [...inputs.keys(), ...resolverConfiguration(paths)].map((path) => [
+              path,
+              this.fingerprints.version(path),
+            ])
+          )
         : undefined;
     return { inputs, dirs, versions };
   }
@@ -525,21 +543,17 @@ export class CheckRunner {
       run.inputs.set(path, this.fingerprints.of(path));
     }
     stale ??= this.movedWhileRunning(file, run, loaded);
-    // The registry check can look for a file while it is away. The file then returns with the
-    // same content, so only its version shows that the failure can be wrong.
-    if (!stale && exit.code !== 0 && run.versions)
-      stale = [...run.versions].find(
-        ([path, version]) => this.fingerprints.version(path) !== version
-      )?.[0];
+    stale ??= this.unconfirmed(run, exit);
     if (stale) {
       const count = (this.staleRuns.get(file) ?? 0) + 1;
       this.staleRuns.set(file, count);
       if (count < MAX_STALE_RUNS) {
         this.results.delete(file);
-        this.report(
-          `[check:reads] ${stale} changed while ${file} ran. Running it again.\n`,
-          'stdout'
-        );
+        const reason =
+          stale === NO_RECORD
+            ? `Cannot confirm the source that ${file} loaded.`
+            : `${stale} changed while ${file} ran.`;
+        this.report(`[check:reads] ${reason} Running it again.\n`, 'stdout');
         this.queue.add(file);
         this.pump();
         return;
@@ -574,6 +588,35 @@ export class CheckRunner {
     // Only the part that the stream did not show. The launcher keeps the complete stderr.
     this.report(line(run.shown ? exit.stderr.slice(run.shown) : exit.stderr), 'stderr');
     this.pump();
+  }
+
+  /**
+   * A file that the registry check can have used in another state than the saved one, although
+   * its content is the same before and after the run. One watch event can report both saves.
+   *
+   * - A failure can come from a file that was away for a moment.
+   * - A pass can come from a correct owner that was restored to a wrong one. The record of the
+   *   process shows the state that it used. A file without a record, such as a preload or the
+   *   resolver configuration, must stay untouched during the run.
+   *
+   * This compares the files when the process ends. A later save needs a watch event.
+   */
+  private unconfirmed({ inputs, versions }: Running, { code, sources }: Exit) {
+    const used = new Map(
+      Object.entries((code === 0 && sources) || {}).map(([path, state]) => [
+        repoPath(this.options.root, path),
+        state,
+      ])
+    );
+    const touched = [...(versions ?? [])].find(
+      ([path, version]) =>
+        (code !== 0 || (sources && !used.has(path) && inputs.get(path) !== PRESENT)) &&
+        this.fingerprints.version(path) !== version
+    )?.[0];
+    if (touched || code !== 0 || !sources) return touched;
+    // The check always loads the registry, so a record without it is not complete.
+    if (!used.has(REGISTRY)) return NO_RECORD;
+    return [...used].find(([path, state]) => !this.fingerprints.matches(path, state, true))?.[0];
   }
 
   /**

@@ -167,6 +167,89 @@ export function pageAdvisories(rows: readonly PageRow[], pageCount: number) {
   });
 }
 
+// One save after an edit inside a large cell. Keep the first step apart from the
+// later ones: the first step runs before the page gets a turn. A scan that moves
+// to a later step stays visible, because its target there is zero.
+export type SaveAction = 'save after nested row edit' | 'save after wide cell edit';
+/** A first save has no answers. A changed save follows one edit. A repeated save follows no new text. */
+export type SaveKind = 'first' | 'changed' | 'repeated';
+/**
+ * The most visits outside both owners, at every size. A first save makes at most 50, and a later
+ * one at most 15. They read a few elements, such as the table properties and the grids. The rest
+ * is room for another fixed read. A reader that visits each row or paragraph makes at least 512,
+ * so it fails. The markup and total limits add the same allowance.
+ */
+export const SAVE_WRAPPERS = 64;
+
+/** Element visits, as [first step, later steps] where the step matters. */
+export interface SaveWork {
+  scan: [number, number];
+  repeats: number;
+  markup: [number, number];
+  other: number;
+  /** The callers of the scan, with the most visits first. The scan's calls to itself are not callers. */
+  scanCallers: [string[], string[]];
+  /** The caller that repeats the most reads, then the caller that read those elements first. */
+  repeatCallers: string[];
+  /** The lines with the most other visits. Empty within the allowance. */
+  otherCallers: string[];
+}
+
+/** Elements in the generated document part. */
+export function saveElements(action: SaveAction, size: number) {
+  return action === 'save after nested row edit' ? 6 * size + 19 : 3 * size + 12;
+}
+
+/** The most visits of each owner in one save. */
+export function saveLimits(action: SaveAction, size: number, kind: SaveKind) {
+  const elements = saveElements(action, size);
+  // A first save scans each element once. It reads each one twice for the markup: once to find
+  // the namespaces, and once to write it.
+  if (kind === 'first') return { scan: elements, markup: 2 * elements + SAVE_WRAPPERS };
+  if (kind === 'repeated') return { scan: 0, markup: SAVE_WRAPPERS };
+  // After an edit, the scan reuses the answers of the nested rows. A wide cell can visit up to
+  // 1,024 nodes before the scan reuses the answers of its paragraphs. The markup of the outer row
+  // is written again.
+  const scan = action === 'save after nested row edit' ? 64 : 1024;
+  return { scan, markup: elements + SAVE_WRAPPERS };
+}
+
+export function saveRows(action: SaveAction, size: number, work: SaveWork) {
+  const limits = saveLimits(action, size, 'changed');
+  function row(
+    read: 'store.blockScan' | 'store.markup' | 'store.save',
+    counter: 'visits' | 'repeatVisits' | 'otherVisits',
+    phase: 'first step' | 'later steps' | 'save',
+    peak: number,
+    limit: number,
+    callers: readonly string[] = []
+  ) {
+    return {
+      action,
+      size,
+      runs: 1,
+      phase,
+      read,
+      owner: reads[read].owner,
+      counter,
+      peak,
+      limit,
+      callers: peak > 0 ? callers.slice(0, 4) : [],
+    };
+  }
+  const { scan, repeats, markup, other, scanCallers, repeatCallers, otherCallers } = work;
+  const total = scan[0] + scan[1] + markup[0] + markup[1] + other;
+  return [
+    row('store.blockScan', 'visits', 'first step', scan[0], limits.scan, scanCallers[0]),
+    row('store.blockScan', 'visits', 'later steps', scan[1], 0, scanCallers[1]),
+    row('store.blockScan', 'repeatVisits', 'save', repeats, 0, repeatCallers),
+    row('store.markup', 'visits', 'first step', markup[0], 0),
+    row('store.markup', 'visits', 'later steps', markup[1], limits.markup),
+    row('store.save', 'otherVisits', 'save', other, SAVE_WRAPPERS, otherCallers),
+    row('store.save', 'visits', 'save', total, limits.scan + limits.markup + SAVE_WRAPPERS),
+  ];
+}
+
 // A missing trace group and a measured zero look the same in a peak.
 // Check the independent observations before reducing per-input groups.
 export function checkAttribution(
@@ -223,7 +306,7 @@ export function checkAttribution(
 }
 
 // A skipped action must not silently disappear from the head report.
-type Row = ReturnType<typeof workRows>[number] | PageRow;
+type Row = ReturnType<typeof workRows>[number] | PageRow | ReturnType<typeof saveRows>[number];
 export function expectedRows(): Row[] {
   return [
     ...scanActions.flatMap((label) => workRows(label, scanSize, 1, [])),
@@ -246,6 +329,21 @@ export function expectedRows(): Row[] {
     ),
     ...[16, 1024].flatMap((size) =>
       Object.keys(pageActions).map((label) => pageRow(label, size, 0, [])!)
+    ),
+    // List these cases here, apart from the tests that measure them. A shared list
+    // would let one deletion remove a case from both sides.
+    ...[512, 1024].flatMap((size) =>
+      (['save after nested row edit', 'save after wide cell edit'] as const).flatMap((label) =>
+        saveRows(label, size, {
+          scan: [0, 0],
+          repeats: 0,
+          markup: [0, 0],
+          other: 0,
+          scanCallers: [[], []],
+          repeatCallers: [],
+          otherCallers: [],
+        })
+      )
     ),
   ];
 }

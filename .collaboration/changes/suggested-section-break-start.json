@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Suggesting mode refuses a section break that changes how the following section starts.",
+  "after": "The break is suggested. The following section records its earlier settings in w:sectPrChange, with the id, author, and date of the break's inserted paragraph mark. Review lists both as one change. When the break goes, the following section takes back its earlier w:type and any record of the suggested break before it.",
+  "reason": "The record is an ordinary child of the shared w:sectPr, an element that released readers already load, show in schema order, and resolve. Shared nodes, identities, and operation kinds are unchanged. A released participant lists the break and the section change as two changes and can decide each one.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/suggested-section-break-peers.test.ts",
+    "packages/pro/src/__tests__/suggested-continuous-section-break.test.ts"
+  ],
+  "changeset": "suggested-section-break-start",
+  "migration": null
+}

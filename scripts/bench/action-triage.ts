@@ -129,7 +129,13 @@ export function captureProblems(emit: typeof recordProblem) {
 export interface Evidence {
   work?: ReturnType<typeof workReport>;
   routes?: { verified: string[]; gaps: string[] };
-  consumers?: { total: number; unverified: { kind: string; path: string; line: number }[] };
+  consumers?: {
+    /** Changed call sites, not files. */
+    total: number;
+    unverified: { kind: string; path: string; line: number }[];
+    /** Source files that differ from the base. A file without a changed site can still need tests. */
+    files: { inspected: number; withChangedConsumers: number };
+  };
   comparison?: ReturnType<typeof compareWork>;
 }
 
