@@ -63,6 +63,30 @@ test('a listener join selects immediate reads, history, and work limits', () => 
   }
 });
 
+test('changes to history or text marks select the peer typing check', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const file = pro + '__tests__/document-queued-text-history.test.ts';
+  const record = '.collaboration/changes/record-typing-undo.json';
+  const { result } = run(file, record);
+  expect(result.reasons).toContainEqual({ path: file, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const owner of [
+    'queued-text-history',
+    'history-undone',
+    'history-delivery',
+    'paragraph-text-marks',
+  ]) {
+    const report = run(pro + 'document/' + owner + '.ts');
+    expect(report.status).toBe(0);
+    const rule = report.result.rule;
+    expect(rule?.coverage.find((row) => row.id === 'CC-53')?.test).toBe(file);
+    expect(rule?.commands).toContain('bun test ./' + file);
+    expect(rule?.commands).toContain(
+      'bun test ./' + pro + '__tests__/paragraph-text-marks.test.ts'
+    );
+  }
+});
+
 test('a change to group capture selects the queued writes and the interruption checks', () => {
   const pro = 'packages/pro/src/collaboration/';
   const file = pro + '__tests__/document-queued-undo-groups.test.ts';

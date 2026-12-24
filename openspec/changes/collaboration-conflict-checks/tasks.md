@@ -33,6 +33,7 @@
 - [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
   - [x] [Check a join from a change listener](paragraph-boundaries.md#check-a-join-from-a-change-listener). Compare the first synchronous read with both saved documents and the next edit.
+  - [x] [Check peer typing during Undo recording](paragraph-boundaries.md#check-peer-typing-during-undo-recording). Preserve the peer's surviving letters after joins, Undo, and Redo.
   - [x] [Check a listener during a join repair](paragraph-boundaries.md#check-a-listener-during-a-join-repair). Check typing, a selected deletion, and a deliberate prefix deletion.
   - [x] [Check edits during attachment](paragraph-boundaries.md#check-edits-during-attachment). Refuse edits until the journal observer is active. Bound synchronous refreshes.
   - [x] [Check the last edit from a store listener](paragraph-boundaries.md#check-the-last-edit-from-a-store-listener). Reopen the file after a local split triggers a join and a text edit.

@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A peer could send text while the writer recorded two paragraph joins. Undo could then delete that text from every editor and saved file.",
+  "after": "Undo of those joins preserves the text that the peer inserted. The peer can still remove one or both identical letters.",
+  "reason": "The writer separates the pending peer edits in its local history. The room fields, update encoding, and reader rules stay the same. Released writers can still undo the wrong text.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-queued-text-history.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-queued-undo-groups.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-window-journals.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-marks.test.ts"
+  ],
+  "changeset": "record-typing-undo",
+  "migration": null
+}

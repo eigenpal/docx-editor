@@ -101,6 +101,7 @@ export const links: Record<string, Coverage> = {
   'CC-49': { test: peer + 'document-comments.test.ts' },
   'CC-50': { test: peer + 'document-cell-selection-undo.test.ts' },
   'CC-51': { test: peer + 'document-remote-listener-edits.test.ts' },
+  'CC-53': { test: peer + 'document-queued-text-history.test.ts' },
   'CC-55': { test: peer + 'document-remote-listener-edits.test.ts' },
   'CC-56': { test: peer + 'document-remote-listener-edits.test.ts' },
   'CC-57': { test: peer + 'document-remote-listener-edits.test.ts' },

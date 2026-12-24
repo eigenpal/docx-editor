@@ -944,6 +944,7 @@ An interrupted Redo can finish a replacement on the local document before the pr
 - A WebRTC room exists while one peer stays connected.
 - Wait for `session.attach(port)` to return before editing. A listener can run while the port installs its first view. At that point, `session.attached` is false and `gateOperations` returns `collaboration-session-not-attached`. Read the updated text before you try again.
 - Avoid sending another update on every change. If a listener requests more than 16 consecutive refreshes, the session stops the loop and refuses edits. Fix the listener and reopen the room to read the complete state.
+- A peer can send text while your listener joins paragraphs. When you undo the joins, the peer's text stays. Test simultaneous structural edits separately.
 - A local split can trigger a store listener that joins two paragraphs and edits their text. Save after the split returns to include both edits.
 - If a `change` or `paragraphsChange` listener joins two paragraphs during reconnect, both editors show the join when delivery returns. Before editing the same paragraph again, wait for delivery to finish. A second edit after a join, split, or formatting change can fail. Read the text again before choosing the next position.
 - One process or page can host many rooms, each with its own Yjs document, undo, and carets. Give each document its own room name, and each room its own awareness instance. On Hocuspocus, check the tenant of `documentName` in `onAuthenticate`.
