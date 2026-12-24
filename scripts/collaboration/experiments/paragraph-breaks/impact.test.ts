@@ -22,6 +22,31 @@ function run(...paths: string[]) {
   return { status: process.exitCode, result };
 }
 
+test('a listener join selects immediate reads, history, and work limits', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const record = '.collaboration/changes/refresh-listener-edits.json';
+  const file = pro + '__tests__/document-remote-listener-edits.test.ts';
+  const { result } = run(file, record);
+  expect(result.reasons).toContainEqual({ path: file, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const owner of ['document-session.ts', 'document/history-delivery.ts']) {
+    const report = run(pro + owner);
+    expect(report.status).toBe(0);
+    for (const id of ['CC-51', 'CC-55', 'CC-56', 'CC-57'])
+      expect(report.result.rule?.coverage.find((row) => row.id === id)?.test).toBe(file);
+    for (const name of [
+      'remote-listener-edits',
+      'held-edit-freshness',
+      'held-edit-work',
+      'remote-window-journals',
+    ]) {
+      expect(report.result.rule?.commands).toContain(
+        'bun test ./' + pro + '__tests__/document-' + name + '.test.ts'
+      );
+    }
+  }
+});
+
 test('a change to history recording selects the interrupted group test', () => {
   const pro = 'packages/pro/src/collaboration/';
   const testFile = pro + '__tests__/document-remote-window-journals.test.ts';
