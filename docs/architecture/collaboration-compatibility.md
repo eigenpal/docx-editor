@@ -348,7 +348,7 @@ The _compatibility matrix_ is the set of candidate-versus-release test combinati
 | --- | --- |
 | Candidate with itself | Exercise editing regressions even when its format differs from all published formats. |
 | Candidate with each release sharing its format | Create rooms in both directions. Use three participants to test concurrent edits, delayed, duplicate, and reordered updates, reconnects, undo/redo, and splits/joins. |
-| Saved room from each cataloged release | Inspect it without mutation. Export with compatible code, reseed a separate room, confirm empty undo history, and edit with two replacement clients. |
+| Saved room from each cataloged release | Inspect the state and export the DOCX with the released build. Call `migrateCollaborationRoom` with both inputs. Check the report, reopen the returned state in two clients, and verify the document before editing. If the formats match, expect `current` and test a separate DOCX import. |
 | Incompatible formats or room identities | Refuse updates before they enter the destination room. |
 
 _Convergence_ means replicas reach the same document state after exchanging updates. Convergence alone is insufficient: replicas could agree on a damaged document. Tests also check expected text, export structure, comments, tracked changes, tables, and binary assets.

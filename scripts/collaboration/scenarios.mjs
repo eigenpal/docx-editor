@@ -178,21 +178,53 @@ export async function savedRoomScenario(oldDirectory, candidateDirectory, fixtur
         'Candidate cannot restore published state'
       );
     }
-    // Rehearse export/reseed even before the first post-2.18 format change.
+    // A DOCX import alone never exercises the migration checks on saved records.
     const storage = new Map([['old-room', fixture.state]]);
-    await next.request('open', {
-      roomId: 'replacement-room',
-      actor: 'new',
+    const roomId = 'replacement-room';
+    const migration = await next.request('migrate', {
+      roomId,
+      state: fixture.state,
       document: exported.document,
     });
-    assert.deepEqual(await next.request('snapshot'), fixture.expected, 'Migration changed content');
-    assert.equal(await next.request('undo'), false, 'Migration retained old undo history');
-    storage.set('replacement-room', await next.request('state'));
-    await second.request('open', {
-      roomId: 'replacement-room',
-      actor: 'second',
-      state: storage.get('replacement-room'),
-    });
+    // Keep the separate import rehearsal, including when the formats match.
+    await next.request('open', { roomId, actor: 'new', document: exported.document });
+    assert.deepEqual(await next.request('snapshot'), fixture.expected, 'Import changed content');
+    assert.equal(await next.request('undo'), false, 'Import retained old undo history');
+    if (oldInfo.format === nextInfo.format) {
+      assert.deepEqual(migration, { ok: false, reason: 'current' });
+      storage.set(roomId, await next.request('state'));
+    } else {
+      assert.equal(
+        migration.ok,
+        true,
+        `Migration failed: ${migration.report?.failed.join(', ') || migration.reason}`
+      );
+      assert.equal(migration.report.ok, true);
+      assert.deepEqual(migration.report.failed, []);
+      assert.equal(migration.report.from, oldInfo.format);
+      assert.equal(migration.report.to, nextInfo.format);
+      assert.equal(migration.report.documentId, roomId);
+      assert.ok(migration.state, 'Missing replacement state');
+      storage.set(roomId, migration.state);
+      await next.request('open', { roomId, actor: 'migrated', state: storage.get(roomId) });
+      assert.equal(await next.request('undo'), false, 'Migration retained old undo history');
+    }
+    await second.request('open', { roomId, actor: 'second', state: storage.get(roomId) });
+    // Check the saved fixture before editing. Both clients can omit the same w:t
+    // (CT_Text, ECMA-376 Part 1 §17.3.3.31) in a w:r (CT_R, §17.3.2.25) or
+    // reorder w:p elements (CT_P, §17.3.1.22) in w:body (CT_Body, §17.2.2).
+    for (const peer of [next, second]) {
+      assert.deepEqual(
+        await peer.request('snapshot'),
+        fixture.expected,
+        `${peer.label}: restored content differs`
+      );
+      assert.deepEqual(
+        withoutDocument(await peer.request('export')),
+        fixture.expected,
+        `${peer.label}: restored export differs`
+      );
+    }
     const newBefore = await next.request('hash');
     await assert.rejects(
       next.request('apply', { roomId: 'old-room', format: oldInfo.format, update: fixture.state })
@@ -204,13 +236,13 @@ export async function savedRoomScenario(oldDirectory, candidateDirectory, fixtur
     );
     await assert.rejects(
       second.request('apply', {
-        roomId: 'replacement-room',
+        roomId,
         format: 'unknown-format',
         update: fixture.state,
       })
     );
     await edit(next, { op: 'insertText', offset: 0, text: 'new ' });
-    await synchronize([next, second], nextInfo.format, 2180, 'replacement-room');
+    await synchronize([next, second], nextInfo.format, 2180, roomId);
     await converged([next, second], 'new ' + TEXT);
     // Preserve new edits for reconciliation before an operator routes back to the old room.
     const recovery = await next.request('export');
