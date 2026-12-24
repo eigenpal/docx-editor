@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 44
+    "activeOpenSpecChanges": 45
   },
   "storyScopes": [
     {
@@ -2020,6 +2020,11 @@
       "name": "range-page-reads",
       "role": "independent",
       "notes": "Selection page lookup adds no mutation kind."
+    },
+    {
+      "name": "image-cleanup-reads",
+      "role": "independent",
+      "notes": "Image cleanup checks add no mutation kind."
     },
     {
       "name": "navigation-during-opening",

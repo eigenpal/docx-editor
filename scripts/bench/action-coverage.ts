@@ -373,7 +373,8 @@ export function pendingInputs(
   });
 }
 
-function inspect(
+// Export for tests with a small repository. The commands call it through main().
+export function inspect(
   base: string | undefined,
   prior: InputBaseline | null,
   manifest: Manifest,
@@ -400,6 +401,8 @@ function inspect(
   const listeners = listenerReport();
   const verified = verifiedHandlers(manifest.cases, results);
   let total = 0;
+  // Show whether a total of zero had files to inspect. An inspected file is not a tested file.
+  const files = { inspected: 0, withChangedConsumers: 0 };
   const errors: string[] = [];
   const unverified: { kind: string; path: string; line: number }[] = [];
   const expected = new Set(Object.values(manifest.cases).flatMap((c) => c.callers ?? []));
@@ -426,6 +429,8 @@ function inspect(
         handlers[name as keyof typeof handlers] ?? [],
         verified
       );
+    files.inspected++;
+    if (changes.consumers.length) files.withChangedConsumers++;
     total += changes.consumers.length;
     for (const site of unverifiedConsumers(path, changes.consumers, expected, callers)) {
       unverified.push({ kind: site.kind, path, line: site.line });
@@ -442,7 +447,7 @@ function inspect(
           review
       );
   }
-  return { errors, unverified, total, listeners };
+  return { errors, unverified, total, files, listeners };
 }
 
 export function validateArgs(args: string[]) {
@@ -523,13 +528,14 @@ export function main(args: string[], run = runScenario) {
       unverified,
       errors: missing,
       total,
+      files,
       listeners,
     } = inspect(base, prior, cases, callers, results);
     // compare() finds lost checks when it has the base manifest. Otherwise, use this evidence.
     const lost = prior ? [] : missingResults(cases.cases, claimed);
     const unknown = unknownResults(cases.cases, results);
     errors.push(...unwitnessed, ...lost, ...unknown, ...missing);
-    evidence.consumers = { total, unverified };
+    evidence.consumers = { total, unverified, files };
     if (!triage) {
       if (allConsumers)
         process.stdout.write(

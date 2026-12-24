@@ -35,7 +35,7 @@ import {
   type ResolvedRange,
 } from './spans.ts';
 import { storyKey } from './stories.ts';
-import { projectReviewedParagraphText } from './text-projection.ts';
+import { isTextProjection, projectReviewedParagraphText } from './text-projection.ts';
 import { planParagraphText } from './plan-paragraph-text.ts';
 
 type TextRangeOperation = Extract<
@@ -90,9 +90,9 @@ export function planTextRanges(
   }
   const marks = validMarks(operation.endingMarks);
   if (!marks) return refuse('unsupported-content', 'ending marks are not usable', 'endingMarks');
-  const projection = operation.projection ?? 'allMarkup';
-  if (projection !== 'allMarkup' && projection !== 'original' && projection !== 'model')
+  if (!isTextProjection(operation.projection))
     return refuse('unsupported-content', 'unknown text projection', 'projection');
+  const projection = operation.projection ?? 'allMarkup';
   return {
     ok: true,
     kind: 'query',

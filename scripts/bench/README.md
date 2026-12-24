@@ -25,6 +25,12 @@ The triage command runs the read and formatting checks once. It writes one JSON 
 Add `--strict` to fail on all review items, including existing findings. A clean checkout can have these findings.
 
 - `changedConsumers` lists unverified calls by source location. Test each listener while inactive, active, and after removal.
+- `changedConsumers.total` counts new or changed query calls, `useEditorState` selectors, and `selectionChange` subscriptions. It also counts a subscription if the check can't read its event name. It doesn't count subscriptions to other named events.
+- `changedConsumers.files.inspected` counts the source files that differ from the base. `changedConsumers.files.withChangedConsumers` counts the files that contain those calls.
+- The inspected files are `.ts` and `.tsx` files in the core, React, and Vue `src` directories, including deleted and untracked files. A renamed file counts as two files. A file that Git lists as both deleted and untracked, such as after `git rm --cached`, counts once. The check skips tests, untracked files that Git ignores, and other packages.
+- A zero `total` with a nonzero `inspected` means that the check found no new or changed call in those files. It isn't evidence that a test covers them. Run the tests for the changed code.
+- If `inspected` is lower than you expect, check `base` in the report. It is the merge base of `HEAD` and the `--base` revision, so `--base HEAD` omits committed changes. To compare, run `git diff --no-renames --stat <base> -- packages/core/src packages/react/src packages/vue/src`. That list includes files that this check skips, such as tests, and it omits untracked files. Then pass an earlier revision to `--base`.
+- `changedConsumers` is `null` if the check stops before it inspects every file.
 - `observations` shows duplicate builds and violations of enforced limits. Check the owner and caller chain. A limit violation fails in either mode. One duplicate build can also exceed a work target. The two counts can overlap.
 - For bookmark dialogs, check the adapter, dialog state, and request count. The closed dialog allows zero requests on selection. After Ctrl+Shift+F5, the open dialog allows one request on the next selection. To repeat one check, run `bun test ./packages/react/test/bookmark-dialog.test.tsx -t 'bookmark read limits'` or `bun test ./packages/vue/test/bookmark-dialog.test.ts -t 'bookmark read limits'`.
 - `work.overBudget` lists measurements above advisory targets. Compare `peak` with `limit`. Unavailable sections are `null`.
@@ -69,13 +75,23 @@ The first check reads the [registry](./read-registry.ts). It fails for each of t
 
 The watcher starts this check before the other checks that wait. It reruns the check after you change the registry, an owner, or a module that an owner imports. It also reruns the check after you add, delete, or move a registered test, but not after you edit one. On a small machine, this check stays out of the script group. To run only this check, use `bun test ./scripts/bench/read-registry.test.ts`.
 
+With `--watch` or `--jobs`, the registry check records the source that it loads and the tests that it finds. When a passing check ends, the runner compares this record with the saved files. If they differ, the check runs again, even if you restored the files while it ran. The check also runs again if you save a file without a record during the run, such as a preload, `package.json`, or `tsconfig.json`. The check runs at most three times in total. If the third run isn't confirmed, the summary lists the check as not current and fails.
+
+This comparison has limits:
+
+- The comparison happens when the check process ends. With `--watch`, a later save runs the affected checks again. With `--jobs` and without `--watch`, the runner doesn't see a later save. Run the command again after you save.
+- Every other check compares only the saved files before and after its run. If you change and restore a file during that run, restart the watcher or run the command again.
+- The runner can't see a `package.json` or `tsconfig.json` that exists only during the run. Without `--watch`, it also doesn't compare `bun.lock`, `bunfig.toml`, or `.bun-version`.
+- In both modes, the runner doesn't check `node_modules`. It can also miss a change in another file that a `tsconfig.json` extends. The watcher recognizes only names that match `tsconfig*.json`. Without `--watch`, the runner compares only files named `tsconfig.json`. After one of these changes, restart the watcher or run the command again.
+- `bun run check:reads` without these options, and a direct `bun test` command, don't compare files.
+
 If a file goes away and comes back while a check fails, only the registry check runs again. For any other check, or when a whole directory goes away and comes back, restart the watcher to clear the failure.
 
 The registry check doesn't run the registered tests, so it doesn't prove that a test exercises its owner. Run the test yourself after you change the owner. The check can't see a repeated read ID, because the last entry replaces the first. The CI test suite finds it with a [type check](./check-reads-registry.test.ts).
 
 The package script registers the files. A path in it that is not a test file fails the run. You can add files, directories, and test options after `bun run check:reads`. The rule above does not apply to the files that you add, or to any file when you add a `-t` filter. In a direct `bun scripts/bench/check-reads.ts` call, the words before the first option are the registered files. A direct call without `-t` runs every test and doesn't report skipped tests.
 
-The runtime reads the `check:reads` script at startup. When that script or a runner module changes, the runner stops and prints a restart command. Review the change before you restart. If the script uses shell syntax, add your original arguments to the printed command. Restart the watcher after you install dependencies.
+The runtime reads the `check:reads` script at startup. When that script or a runner module changes, the runner stops and prints a restart command. Review the change before you restart. If the script uses shell syntax, add your original arguments to the printed command. The runner doesn't stop when you edit [check-reads-loaded.ts](./check-reads-loaded.ts), because only the check processes load it. Restart the watcher after you edit that file or install dependencies.
 
 Other `package.json` fields and configuration changes rerun all checks. The watcher then follows the new import targets, such as a changed path alias. It recognizes `package.json`, `tsconfig*.json`, `bun.lock`, `bunfig.toml`, and `.bun-version`. Restart the watcher after you change `jsconfig.json` or another file that a `tsconfig.json` extends. Also restart it after you replace a directory that holds one of these files, or move in a directory above the target of a missing path alias. If a path alias has several targets, restart the watcher after you add a file at a target that takes priority over the current one. If a save temporarily breaks the JSON or removes a runner module, the watcher withholds the summary. It reports the result when it can read the original script and modules again. A direct `bun scripts/bench/check-reads.ts` call keeps its own file list.
 
@@ -136,6 +152,22 @@ The 128-page check prints one advisory for each counter with work above its targ
 
 The advisory lists callers from all of its actions. To see the callers of one action, run `bun run bench:actions --work`. Find the row with that action and `size` 1024, the paragraph count of the 128-page document. This command keeps tail-call frames, so it can name a different line in the same call path. To repeat only this check, run `bun run check:reads -t 'keyboard read limits with 128 pages'`.
 
+### Check line reads after typing
+
+The [line check](./action-line-reads.ts) types 51 or 2,000 words into one paragraph, and then one key. It counts how often each caller reads the paragraph's line list. A caller that reads the complete list again makes the next key slower as the paragraph grows.
+
+Run `bun run check:reads -t 'line read limits'`. A failure names the action, the phase, the source file, the reader, both locations, the count, and the limit.
+
+- **A listed reader is above its limit:** remove the repeated pass. If one failure lists several locations, compare their counts with the limit.
+- **A reader is new:** reuse an answer that the action already has, such as the caret geometry. If the read is necessary, add the source file and the reader to `EACH_ACTION`, and explain why.
+- **A read is in `later tasks` or `geometry request`:** do the work once, in the edit. These phases have a limit of zero, so moving work to the next frame or a zero-delay timer doesn't pass the check. If the read must be later, give the phase its own limit, and explain why.
+- **An advisory says to lower a limit:** the reader does less work than its limit. The check passes. Lower the limit in the same change. The message gives the current `before` and `after` passes, or their sum if both lists have the same length.
+- **The probe saw no edit reads:** the edit no longer reads the new lines through `paragraphLinesFor`, or the spy misses the reads. Check the spy, or update the control.
+
+`EACH_ACTION` records existing work, including repeated passes. It isn't a target. For example, `surface-pages.ts` requests the caret position for both ends of the selection, even when they are the same. Limits add up for each source file and reader, so a removed pass can hide a new pass in the same file.
+
+The check covers synchronous reads through `paragraphLinesFor`, for one local user and one body paragraph in a viewport one page tall. It mounts the page surface without `createDocxEditor`. It doesn't limit reads in longer timers or idle callbacks, later reads for the public editor state, adapter renders, deferred layout, documents with following paragraphs, remote carets, or code that reads page fragments directly. It doesn't count characters, shaping, or a copy of the list that a caller reads again.
+
 ### Compare action work
 
 Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
@@ -177,6 +209,20 @@ The [keyboard checks](./action-keyboard-input.test.ts) send Left, Shift+Right, t
 
 Run `bun test ./scripts/bench/action-keyboard-input.test.ts` to check two and eight pages. It also checks Tab and Shift+Tab between table cells on four and 12 pages. If a read exceeds its limit, the test shows the action, limit, and lines that read it. Check the Ctrl+Shift advisory for repeated searches through the paragraph IDs.
 
+The same file centers two paragraphs on the last page and checks two rounds of Undo and Redo, with and without a scroller. The caret moves to page one before each step, so the step must bring back the selected range. The [limits](./action-history-range.ts) count reads of each page in the old and new layouts. They do not count paragraphs or time. Each step also checks the saved alignment, the position of each line on the last page, and the scroll position. If a step reads less than its limit, it passes and prints an advisory with the lower number.
+
+The monitor reads the paragraph order before each step, which caches it. So only the first Undo returns to a tree without a cached order, and a later step cannot show that the engine builds this order again. The page limits do not count the work to build an order. Run `bun test ./scripts/bench/action-history-range.test.ts` to check that one more read of any page fails. These checks use one local editor. They do not cover collaboration.
+
+A failure lists every line that read a page, not only the line with the new read. To find the new read, get the same list from the base branch. On the base branch and on your branch, temporarily replace `verifyHistoryRange(name)` in `action-keyboard-input.test.ts` with this call:
+
+```ts
+verifyHistoryRange(name, ({ index, limit, run }) =>
+  run(index === 0 ? { target: 0, other: 0, total: 0 } : limit)
+);
+```
+
+Set `index` to the failing step: 0 for the first Undo, 1 for the first Redo, 2 for the second Undo, and 3 for the second Redo. Run the test on both branches and compare the counts by line. An added line is a new read. A higher count on the same line shows a repeated call of its function. Line numbers can differ between the branches. Then restore the call.
+
 The [editing key checks](../../e2e/edit-browser-typed-keys.ts) press Enter, Backspace, Delete, their Ctrl combinations, Shift+Enter, Ctrl+Z, and Ctrl+Y in Chromium. Run `bun run bench:actions --coverage --browser` to include them. They use a caret in plain body text with no queued formatting. Each edit must give the exact text, breaks, and caret. Undo must restore the original, and Redo must restore the edit. A reopened save must keep the text and breaks. Viewing must refuse each key.
 
 These checks observe the result of each key. They do not show that the `pendingBreak` hook ran. Test queued formatting, selections, tables, lists, and Meta or Alt combinations separately.
@@ -195,6 +241,18 @@ The [pointer checks](./action-pointer.test.ts) press, drag, cancel, and extend a
 The [lifecycle checks](./action-lifecycle.test.ts) replace an edited document and check the new text on the page. A load reads the package once. The counter includes `readOoxmlPackage` and the start of each stepped package read. It excludes other ZIP and XML operations. A main document part of at least 256 KiB defers opening until after a painted frame. The checks cover a save during that delay and a save after opening. Run `bun test ./scripts/bench/action-lifecycle-witness.test.ts` to check that bypassed handlers get no credit.
 
 The checks edit the replacement document, save twice, edit again, and reopen the saved bytes in a fresh editor. They verify the saved XML independently. A save reads no package and visits each saved element and text node once, plus one visit per paragraph. After one edit, the limit is two visits per paragraph plus eight. A repeated save without an edit visits no nodes. Negative controls bypass handlers and inject an extra parse or serialization.
+
+The [cell save checks](./action-save-scans.ts) edit one paragraph in a large table cell and save the package in steps. One document has a nested table with many rows. The other has many paragraphs in one cell. Both have unformatted text. The checks compare the saved body with the generated markup. They count element visits, not time or layout.
+
+In `bun run bench:actions --work`, look for these reads:
+
+- `store.blockScan`: Visits by the export checks in the first save step and in later steps. A first save scans each element at most once. After an edit, the limit is 64 visits with the nested table and 1,024 in the wide cell. A repeated save scans nothing. A scan that moves to a later step does not fail the check, but the report shows it above its target of zero. `repeatVisits` counts elements that one save scans again. The first location repeats the read, and the second one read the element first. Check both.
+- `store.markup`: Visits by the part serializer. A first save reads each element twice, and a save after an edit reads each one once.
+- `store.save`: All visits, and `otherVisits` outside both owners. More than 64 `otherVisits` fail the check, at every size.
+
+A loop that reads only the direct children counts as one visit. It counts as zero on an element that the edit replaced. Keep `node.children` in a variable, or a recursive loop counts the parent again.
+
+Lost reuse above a limit fails the check. Use `--triage --compare-work` to find scans that move to a later step. To repeat only these checks, run `bun run check:reads -t 'cell save read limits'`. To check them with injected faults, run `bun test ./scripts/bench/action-save-scans.test.ts`.
 
 Each step uses the [handler witness](./action-handler-witness.ts) to check which handlers ran. A capture identifies only the innermost handler. An outer handler needs a separate capture from its own code. Each check uses one capture from a step that verified its handler.
 
@@ -230,6 +288,12 @@ These checks call the toolbar functions and don't click a control. The font, siz
 Coverage reports that each declared route has evidence. It doesn't measure how many values or documents a check tries, and it can't detect a removed assertion. When several steps share a route, record a name for each step, such as `format-color` and `invalid-color`, and list the names in `checks`. Give invalid values and unavailable actions their own cases, so a removed step or test prints `Missing result check`. Run `bun run bench:actions --coverage` to find these. `--consumers` runs only the read checks.
 
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
+
+The [review control check](./action-review-controls.test.ts) mounts the review module, which other read checks leave out. It types inside and beside a content control, and it accepts and rejects a change beside the control. It covers one editor and two connected editors, with an empty and a populated review queue. Each decision also runs Undo and Redo.
+
+An edit moves the node index to the new document. A lookup by ID in the previous document builds a complete second index, so the limit is zero builds for the control question. After a vertical cell merge, the index can't tell that its IDs are unique. The limit is then one build per key, and the check fails if a key reads the complete review list instead. A key inside a control changes the control, so each editor can read that list once.
+
+A failure names the count, its limit, the source lines that asked, the owner, and the owner's test. The limits are upper limits, so an edit that costs less still passes. `check:reads` uses up to 256 paragraphs. Run `bun test ./scripts/bench/action-review-controls.test.ts` to include 1,024 paragraphs and the injected faults. To count the sibling blocks that one answer reads, run `bun test ./packages/core/src/binding/__tests__/review-patch-controls.test.ts`.
 
 ### Check visible typing and the next input
 

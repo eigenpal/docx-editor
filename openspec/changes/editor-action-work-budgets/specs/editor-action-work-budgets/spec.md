@@ -66,6 +66,18 @@
 - **THEN** the check verifies membership and counts copied IDs independently of cache hits
 - **AND** the check verifies that work stops after unsubscribe
 
+#### Scenario: Toolbar formatting follows the caret
+
+- **WHEN** a selection change places the caret in a paragraph of a long document
+- **AND** the same toolbar read searches every page for the lines of that paragraph
+- **AND** the first page that names the paragraph has its first line
+- **AND** fewer than 32 other paragraphs have used the lines or the formatting of that layout
+- **THEN** the formatting read visits no page before that page
+- **AND** it can visit later pages that another formatting read in that layout has reached
+- **AND** any other formatting read can start at the first page
+- **AND** every read gives the same answer as a read from the first page of the same layout, also while its last pages still show the previous layout
+- **AND** this limit does not include the search for lines
+
 #### Scenario: An action serves multiple consumers
 
 - **WHEN** a second subscriber reads bookmarks during the same selection change

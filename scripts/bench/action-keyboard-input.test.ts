@@ -6,10 +6,12 @@ import {
 } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
 import { mountPaginatedSurface } from '../../packages/core/src/editor/paginated-surface.ts';
+import { paragraphFormattingEntry } from '../../packages/core/src/editor/surface-formatting-index.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
 import { serializeOoxmlPart } from '../../packages/core/src/store/package/ooxml-serialize.ts';
 import { checked } from './action-evidence.ts';
+import { HISTORY_CASES, verifyHistoryRange } from './action-history-range.ts';
 import {
   monitorPages,
   otherPageAdvisory,
@@ -232,6 +234,11 @@ function record(suffix: string, witness: Witness) {
   }
 }
 
+for (const name of HISTORY_CASES)
+  test('history range read limits: ' + name, async () => {
+    await verifyHistoryRange(name);
+    checked('history-range-' + name, ['command:undo', 'command:redo']);
+  });
 for (const count of [2, 8])
   test('keyboard input read limits on ' + count + ' pages', () =>
     record(String(count), verify(count, 'edit'))
@@ -390,3 +397,119 @@ for (const [pageCount, target] of [
     advisory.report();
     checked(`keyboard-table-tab-${pageCount}`, [KEY], witness.proof(KEY));
   });
+
+// Each edit publishes a layout, so the toolbar finds the caret's w:pPr (CT_PPr, ECMA-376 Part 1
+// §17.3.1.26) again after each key. A deleted paragraph mark (w:del, CT_TrackChange, §17.13.5.15)
+// joins two paragraphs in the proposed view, and one fragment draws both.
+const LINES = ['opening', 'joins', 'joined'] as const;
+function formattingAfterEdit(
+  pageCount: number,
+  view: 'all-markup' | 'proposed',
+  line: (typeof LINES)[number],
+  subscriber: 'none' | 'toolbar' | 'scan'
+) {
+  const paragraph = (properties: string, value: string) =>
+    `<w:p><w:pPr>${properties}</w:pPr><w:r><w:t>${value}</w:t></w:r></w:p>`;
+  const bytes = docx(
+    Array.from(
+      { length: pageCount },
+      (_, page) =>
+        paragraph((page ? '<w:pageBreakBefore/>' : '') + '<w:jc w:val="center"/>', 'Opening') +
+        paragraph('<w:jc w:val="right"/><w:rPr><w:del w:id="1" w:author="A"/></w:rPr>', 'Joins') +
+        paragraph('<w:jc w:val="center"/>', 'Joined')
+    ).join('')
+  );
+  const container = document.body.appendChild(document.createElement('div'));
+  const editor = createDocxEditor({ container, document: bytes, fonts: [] });
+  const surface = editor.surface!;
+  let watch: ReturnType<typeof monitorPages> | undefined;
+  try {
+    surface.setRevisionDisplayMode(view);
+    editor.focus();
+    const target = pageCount - 1;
+    const index = target * LINES.length + LINES.indexOf(line);
+    const caret = { paragraphId: surface.session.paragraphIds()[index]!, offset: 0 };
+    surface.setSelection({ anchor: caret, head: caret });
+    expect(surface.layout().pages).toHaveLength(pageCount);
+    let calls = 0;
+    const read = () => {
+      calls += 1;
+      if (subscriber === 'scan')
+        paragraphFormattingEntry({ ...surface.publishedLayout() }, caret.paragraphId);
+      return editor.snapshot().formatting?.alignment;
+    };
+    if (subscriber !== 'none') editor.on('selectionChange', () => void read());
+    const key = (data: string) => {
+      const init = { bubbles: true, cancelable: true, inputType: 'insertText', data };
+      container.querySelector('.docx-pages')!.dispatchEvent(new InputEvent('beforeinput', init));
+      surface.flushPendingInput();
+      return subscriber === 'none' ? undefined : read();
+    };
+    key('x');
+    calls = 0;
+    const layout = surface.layout();
+    const model = () => storyParagraphOrder(surface.session, { kind: 'body' });
+    watch = monitorPages('keyboard-input', layout.pages, documentOrder(layout), model(), {
+      layout: () => surface.publishedLayout(),
+      display: (next: unknown) => documentOrder(next as typeof layout),
+      model,
+      modelKey: () => surface.session.part().root,
+    });
+    // Count every read. The caller checks the formatting reads alone.
+    const all = Number.MAX_SAFE_INTEGER;
+    const { result, readsFrom } = watch.measure(
+      `first key after an edit, ${line}`,
+      {
+        targetPage: target,
+        targetReads: all,
+        perOtherPage: all,
+        maxOtherReads: all,
+        displayIds: all,
+        modelIds: all,
+      },
+      () => key('y')
+    );
+    expect(surface.layout()).not.toBe(layout);
+    expect(surface.session.bodyText()).toContain('xy');
+    // The selection event reads the toolbar, and so does the read after the key.
+    if (subscriber !== 'none') expect(calls).toBeGreaterThan(1);
+    return { alignment: result, ...readsFrom('editor/surface-formatting-index.ts') };
+  } finally {
+    watch?.close();
+    editor.destroy();
+    container.remove();
+  }
+}
+
+for (const count of [2, 8])
+  test(
+    'formatting read limits on the first key after an edit on ' + count + ' pages',
+    () => {
+      for (const [view, line, alignment] of [
+        ['all-markup', 'opening', 'center'],
+        ['all-markup', 'joins', 'right'],
+        ['all-markup', 'joined', 'center'],
+        ['proposed', 'opening', 'center'],
+        ['proposed', 'joins', 'center'],
+        ['proposed', 'joined', 'center'],
+      ] as const) {
+        const label = [view, line];
+        const idle = formattingAfterEdit(count, view, line, 'none');
+        expect([...label, idle]).toEqual([
+          ...label,
+          { alignment: undefined, target: 0, other: 0, otherLines: [] },
+        ]);
+        const toolbar = formattingAfterEdit(count, view, line, 'toolbar');
+        // A failure lists the lines that read the other pages.
+        expect([...label, toolbar]).toEqual([
+          ...label,
+          { alignment, target: 1, other: 0, otherLines: [] },
+        ]);
+      }
+      // A subscriber that starts at page 1 exceeds the zero limit.
+      const scan = formattingAfterEdit(count, 'all-markup', 'opening', 'scan');
+      expect(scan.other).toBeGreaterThanOrEqual(count - 1);
+      expect(scan.otherLines.join('\n')).toContain('surface-formatting-index.ts');
+    },
+    30_000
+  );

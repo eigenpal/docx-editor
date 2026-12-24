@@ -104,7 +104,9 @@ export function clipboardLimits(size: number) {
     cut,
     pasteAtPlacedCaret,
     pasteAfterEdit,
-    // The rich paste reads the model order once to place the fragment.
+    // The rich paste scans the w14:paraId list (MS-DOCX §2.6.2.3) once, to mint unused IDs
+    // (store/package/para-id.ts). The engine caches that list under the body root, so the
+    // monitor counts it as modelIds.
     fragmentEvent: { ...pasteAtPlacedCaret, modelIds: size },
     fragmentCommand: { ...pasteAfterEdit, modelIds: size },
     copyCommand: { ...copy, displayIds: 4 },
@@ -116,6 +118,38 @@ export function clipboardLimits(size: number) {
     // A refused paste reads the target page and publishes the refusal.
     refusedPaste: { targetReads: 5, perOtherPage: 3, displayIds: 1 },
   } satisfies Record<string, PageBudget>;
+}
+
+// The undo steps that the `finally` block of the running check has not reached.
+const unfinished = new Set<() => void>();
+
+/** Run `undo` once, from the check's `finally` block or from closeUnfinished(). */
+function undoOnce(undo: () => void) {
+  const run = () => {
+    if (unfinished.delete(run)) undo();
+  };
+  unfinished.add(run);
+  return run;
+}
+
+/**
+ * Close what a timed-out check left open. The test runner can start the next test before the
+ * `finally` block of that check runs. Until then, its editor still handles each
+ * selectionchange of the shared document, and a later check records that handler.
+ * Try every step, newest first, and then report each failure.
+ */
+export function closeUnfinished() {
+  const errors: unknown[] = [];
+  for (const undo of [...unfinished].reverse()) {
+    try {
+      undo();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length === 1) throw errors[0];
+  // The test runner prints the message of an AggregateError, but not the errors in it.
+  if (errors.length) throw new AggregateError(errors, 'Cleanup failed: ' + errors.join('; '));
 }
 
 /** The flavours of one clipboard write. */
@@ -358,10 +392,10 @@ export function recordClipboard(lane: 'rich' | 'plain', refuse = false) {
       for (const count of itemCounts) expect(count, 'one ClipboardItem per write').toBe(1);
       return Promise.all(writes);
     },
-    restore() {
+    restore: undoOnce(() => {
       if (own) Object.defineProperty(navigator, 'clipboard', own);
       else delete (navigator as { clipboard?: unknown }).clipboard;
-    },
+    }),
   };
 }
 
@@ -474,9 +508,12 @@ export function mountClipboard(
       watch.close();
     }
   }
-  const close = () => {
-    editor.destroy();
-    scroller.remove();
-  };
+  const close = undoOnce(() => {
+    try {
+      editor.destroy();
+    } finally {
+      scroller.remove();
+    }
+  });
   return { editor, commands, surface, root, size, id, at, measure, close };
 }

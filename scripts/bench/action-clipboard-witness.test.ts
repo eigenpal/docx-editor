@@ -1,6 +1,6 @@
-import { expect, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fragmentFromHtml } from '../../packages/core/src/editor/clipboard-fragment-codec.ts';
@@ -13,6 +13,7 @@ import {
   clipboardCommands,
   clipboardEvent,
   clipboardLimits,
+  closeUnfinished,
   expectFlavours,
   expectNoteFlavours,
   expectViewingRefusal,
@@ -28,6 +29,9 @@ import { handlerWitness } from './action-handler-witness.ts';
 
 // Negative controls for the clipboard checks. Each one injects a fault into a
 // real editor run on the generated fixture and expects the check to fail.
+
+// A control that times out still fails. This only stops its editor and its clipboard recorder.
+afterEach(closeUnfinished);
 
 test('a copy fails on extra page reads and order scans inside the handler', () => {
   const { surface, root, size, at, measure, close } = mountClipboard(2, 'edit');
@@ -356,9 +360,8 @@ test('only a successful clipboard command in a measured step gives its own route
   }
 });
 
-test('a missing command or paste step names its own size and mode in the coverage check', () => {
-  const recorder = recordClipboard('rich');
-  const dir = mkdtempSync(join(tmpdir(), 'clipboard-commands-'));
+// Each case mounts three editors in its own test, so that no test does the work of all cases.
+{
   const all = ['copy command', 'cut command', 'paste command', 'paste cut HTML command'];
   // Each step is a real command on its own editor. The name selects the command.
   const run = (pageCount: number, mode: 'edit' | 'view', steps: string[]) => {
@@ -381,13 +384,10 @@ test('a missing command or paste step names its own size and mode in the coverag
       close();
     }
   };
-  let runs = 0;
   // The required routes come from the manifest. The rows come from real editors.
-  const missing = (eight: string[], view = all) => {
-    const output = join(dir, String(++runs));
-    mkdirSync(output);
+  const missing = (dir: string, eight: string[], view: string[]) => {
     const rows = [...run(2, 'edit', all), ...run(8, 'edit', eight), ...run(2, 'view', view)];
-    const { claimed } = runCases(output, ['reads'], (_, path) =>
+    const { claimed } = runCases(dir, ['reads'], (_, path) =>
       writeFileSync(join(path, 'results'), rows.map((row) => JSON.stringify(row)).join('\n'))
     );
     const { clipboard, clipboardPasteCommand, clipboardView } = cases.cases;
@@ -398,32 +398,53 @@ test('a missing command or paste step names its own size and mode in the coverag
   const without = (...names: string[]) => all.filter((step) => !names.includes(step));
   const text = 'edit-clipboard-paste-command-8';
   const html = 'edit-clipboard-paste-cut-HTML-command-8';
-  try {
+  for (const [name, eight, view, expected] of [
     // Viewing mode refuses cut and paste. Its case requires only the copy.
-    expect(missing(all)).toEqual([]);
+    ['every step', all, all, []],
     // Two pages pass, but eight pages skip the cut.
-    expect(missing(without('cut command'))).toEqual([lost('cut')]);
-    expect(missing([])).toEqual([
-      lost('copy'),
-      lost('cut'),
-      lost('paste'),
-      lost('paste', 'clipboardPasteCommand', text + ', ' + html),
-    ]);
+    ['no cut on eight pages', without('cut command'), all, [lost('cut')]],
+    [
+      'no command on eight pages',
+      [],
+      all,
+      [
+        lost('copy'),
+        lost('cut'),
+        lost('paste'),
+        lost('paste', 'clipboardPasteCommand', text + ', ' + html),
+      ],
+    ],
     // One paste step cannot supply the evidence of the other.
-    expect(missing(without('paste command'))).toEqual([
-      lost('paste', 'clipboardPasteCommand', text),
-    ]);
-    expect(missing(without('paste cut HTML command'))).toEqual([
-      lost('paste', 'clipboardPasteCommand', html),
-    ]);
-    expect(missing(all, without('copy command'))).toEqual([
-      lost('copy', 'clipboardView', 'clipboard-view'),
-    ]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-    recorder.restore();
-  }
-});
+    [
+      'no text paste on eight pages',
+      without('paste command'),
+      all,
+      [lost('paste', 'clipboardPasteCommand', text)],
+    ],
+    [
+      'no HTML paste on eight pages',
+      without('paste cut HTML command'),
+      all,
+      [lost('paste', 'clipboardPasteCommand', html)],
+    ],
+    [
+      'no copy in viewing mode',
+      all,
+      without('copy command'),
+      [lost('copy', 'clipboardView', 'clipboard-view')],
+    ],
+  ] satisfies [name: string, eight: string[], view: string[], expected: string[]][])
+    test(`the coverage check reports missing commands with ${name}`, () => {
+      const recorder = recordClipboard('rich');
+      const dir = mkdtempSync(join(tmpdir(), 'clipboard-commands-'));
+      try {
+        expect(missing(dir, eight, view)).toEqual(expected);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+        recorder.restore();
+      }
+    });
+}
 
 test('an invalid rich write reports its item count before the plain fallback', async () => {
   const recorder = recordClipboard('rich');

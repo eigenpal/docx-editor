@@ -139,7 +139,7 @@ function decidedParagraphs(
       holdsMarkRevision(previousPart, was) ||
       holdsMarkRevision(inputs.part, child) ||
       previousHoldsMarkRevision(inputs.part, child.id) ||
-      controlsChangedIn(cache.pkg, inputs.part, child) ||
+      controlsChangedIn(cache.pkg, inputs.part, child, was) ||
       insideCustomNode(inputs.part, child.id, cache.items)
     )
       return null;

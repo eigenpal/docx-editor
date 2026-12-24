@@ -20,6 +20,18 @@ export const LEFT_OUT: Record<string, Record<string, string>> = {
   'scripts/bench/action-composition.test.ts': {
     'composition page reads on 128 pages': 'Too slow for each save. The test suite runs it.',
   },
+  'scripts/bench/action-review-controls.test.ts': {
+    'typing near a control on 1024 paragraphs, empty queue':
+      'Too slow for each save. The test suite runs it.',
+    'typing near a control on 1024 paragraphs, populated queue':
+      'Too slow for each save. The test suite runs it.',
+    'acceptRevision near a control on 1024 paragraphs':
+      'Too slow for each save. The test suite runs it.',
+    'rejectRevision near a control on 1024 paragraphs':
+      'Too slow for each save. The test suite runs it.',
+    'the review control limits fail on extra work and name its source':
+      'Injects faults to check the limits.',
+  },
   'scripts/bench/action-clipboard.test.ts': {
     'clipboard commands keep the edit when the browser refuses the write':
       'Checks clipboard behavior and has no read limit.',

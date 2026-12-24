@@ -759,6 +759,14 @@ export function removeExternalImageTargetIfUnused(
   relationshipId: string
 ): OoxmlPackage {
   if (drawingReferencesRelationship(pkg, ownerPart, relationshipId)) return pkg;
+  return withoutExternalTarget(pkg, ownerPart, relationshipId);
+}
+
+function withoutExternalTarget(
+  pkg: OoxmlPackage,
+  ownerPart: string,
+  relationshipId: string
+): OoxmlPackage {
   const externalTargets = pkg.externalTargets.filter(
     (entry) => !(entry.ownerPart === ownerPart && entry.id === relationshipId)
   );
@@ -777,8 +785,11 @@ export function cleanupOrphanImageMedia(
   previousRelationshipId: string | null
 ): OoxmlPackage {
   let next = pkg;
+  const checkedRoot = pkg.parts.get(ownerPart)?.root;
+  let referenced = true;
   if (previousRelationshipId !== null) {
-    if (!drawingReferencesRelationship(next, ownerPart, previousRelationshipId)) {
+    referenced = drawingReferencesRelationship(next, ownerPart, previousRelationshipId);
+    if (!referenced) {
       const removed = removeOwnerRelationship(next, ownerPart, previousRelationshipId);
       if (removed !== null) next = removed;
     }
@@ -787,7 +798,10 @@ export function cleanupOrphanImageMedia(
     next = withoutUnreferencedImagePart(next, previousMediaPart);
   }
   if (previousRelationshipId !== null) {
-    next = removeExternalImageTargetIfUnused(next, ownerPart, previousRelationshipId);
+    // The first answer holds while the owner keeps its root. Check a replaced owner again.
+    if (next.parts.get(ownerPart)?.root !== checkedRoot)
+      next = removeExternalImageTargetIfUnused(next, ownerPart, previousRelationshipId);
+    else if (!referenced) next = withoutExternalTarget(next, ownerPart, previousRelationshipId);
   }
   return next;
 }

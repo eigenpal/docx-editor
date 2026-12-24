@@ -55,6 +55,16 @@ function mount(body: string, mode: 'edit' | 'suggesting' = 'edit'): DocxEditorIn
   return editor;
 }
 
+/** Another author's pending change to a section's settings (`w:sectPrChange`, §17.13.5.32). */
+const PENDING_CHANGE =
+  '<w:sectPrChange w:id="7" w:author="Grace Hopper"><w:sectPr><w:pgSz w:w="10000" w:h="15840"/>' +
+  '</w:sectPr></w:sectPrChange>';
+/** The body's own next-page section, with that change pending. */
+const PENDING_SECTION = `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>${PENDING_CHANGE}</w:sectPr>`;
+const PENDING_REASON =
+  'a section break cannot be suggested before a section with another pending change; ' +
+  'accept or reject that change first';
+
 /** Every `w:sectPr/w:type` value in the live part, in document order. */
 function sectionTypes(editor: DocxEditorInstance): string[] {
   const found: string[] = [];
@@ -153,13 +163,9 @@ describe('insertBreak section kinds', () => {
   });
 });
 
-describe('suggesting mode publishes the one break it cannot propose', () => {
+describe('suggesting mode publishes the one break it cannot propose, beside a pending section change', () => {
   // The reason has to reach `can`, not just `exec`: a gate the toolbar cannot see is a
   // button that lies. The row greys out and carries the engine's own words.
-  const SUGGESTED_REASON =
-    'a section break that changes where the next section starts cannot be suggested; ' +
-    'turn off suggesting to insert it';
-
   function caretIn(editor: DocxEditorInstance): void {
     const id = editor.surface!.session.paragraphIds()[0]!;
     editor.surface!.setSelection({
@@ -169,12 +175,12 @@ describe('suggesting mode publishes the one break it cannot propose', () => {
   }
 
   test('a continuous break reports the refusal through can, and changes nothing', () => {
-    const editor = mount(p('before after'), 'suggesting');
+    const editor = mount(p('before after') + PENDING_SECTION, 'suggesting');
     caretIn(editor);
     expect(editor.can({ type: 'insertBreak', kind: 'sectionContinuous' } as never)).toEqual({
       ok: false,
       code: 'unsupported',
-      reason: SUGGESTED_REASON,
+      reason: PENDING_REASON,
     });
     expect(editor.exec({ type: 'insertBreak', kind: 'sectionContinuous' } as never)).toMatchObject({
       ok: false,
@@ -186,19 +192,19 @@ describe('suggesting mode publishes the one break it cannot propose', () => {
   test('a next-page break that would REMOVE an authored type is refused with it', () => {
     const editor = mount(
       p('before after') +
-        '<w:sectPr><w:type w:val="oddPage"/><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>',
+        `<w:sectPr><w:type w:val="oddPage"/><w:pgSz w:w="12240" w:h="15840"/>${PENDING_CHANGE}</w:sectPr>`,
       'suggesting'
     );
     caretIn(editor);
     expect(editor.can({ type: 'insertBreak', kind: 'section' } as never)).toMatchObject({
       ok: false,
-      reason: SUGGESTED_REASON,
+      reason: PENDING_REASON,
     });
     expect(sectionTypes(editor)).toEqual(['oddPage']);
   });
 
   test('the ordinary next-page break is untouched: it retypes nothing', () => {
-    const editor = mount(p('before after'), 'suggesting');
+    const editor = mount(p('before after') + PENDING_SECTION, 'suggesting');
     caretIn(editor);
     expect(editor.can({ type: 'insertBreak', kind: 'section' } as never)).toEqual({ ok: true });
     expect(editor.exec({ type: 'insertBreak', kind: 'section' } as never)).toEqual({
@@ -210,15 +216,11 @@ describe('suggesting mode publishes the one break it cannot propose', () => {
 });
 
 describe('the gate and the write read ONE authority', () => {
-  const SUGGESTED_REASON =
-    'a section break that changes where the next section starts cannot be suggested; ' +
-    'turn off suggesting to insert it';
-
   test('the LIVE mode decides, not the one the editor was constructed with', () => {
     // The most common way into suggesting is a file that declares `w:trackRevisions` —
     // nobody passes a mode at all. Reading the constructed one left the gate silent there:
     // the row stayed enabled and the press did nothing.
-    const editor = mount(p('before after'), 'edit');
+    const editor = mount(p('before after') + PENDING_SECTION, 'edit');
     const id = editor.surface!.session.paragraphIds()[0]!;
     editor.surface!.setSelection({
       anchor: { paragraphId: id, offset: 6 },
@@ -232,7 +234,7 @@ describe('the gate and the write read ONE authority', () => {
     expect(editor.can({ type: 'insertBreak', kind: 'sectionContinuous' } as never)).toEqual({
       ok: false,
       code: 'unsupported',
-      reason: SUGGESTED_REASON,
+      reason: PENDING_REASON,
     });
     expect(editor.surface!.insertSectionBreak('continuous')).toBe(false);
 
@@ -294,7 +296,7 @@ describe('the break gate stays cheap enough to run on every toolbar derivation',
   });
 
   test('a suggesting range inside ONE section is answered without a plan either', () => {
-    const editor = mount(LONG, 'suggesting');
+    const editor = mount(LONG + PENDING_SECTION, 'suggesting');
     editor.surface!.selectAll();
     // Both ends resolve to the same governing section, so the landing cannot be anywhere
     // else and the exact answer needs no deletion plan.
@@ -442,9 +444,10 @@ describe('the gate bounds how far it will plan', () => {
   const LONG_MIXED =
     Array.from({ length: 600 }, (_, i) => p(`a ${i}`)).join('') +
     '<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/><w:pgSz w:w="12240" w:h="15840"/>' +
+    PENDING_CHANGE +
     '</w:sectPr></w:pPr><w:r><w:t>mid</w:t></w:r></w:p>' +
     Array.from({ length: 600 }, (_, i) => p(`b ${i}`)).join('') +
-    '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>';
+    PENDING_SECTION;
 
   test('a span past the bound stays enabled, and exec still refuses exactly', () => {
     const editor = mount(LONG_MIXED, 'suggesting');
@@ -455,9 +458,7 @@ describe('the gate bounds how far it will plan', () => {
     });
     expect(editor.exec({ type: 'insertBreak', kind: 'sectionContinuous' } as never)).toMatchObject({
       ok: false,
-      reason:
-        'a section break that changes where the next section starts cannot be suggested; ' +
-        'turn off suggesting to insert it',
+      reason: PENDING_REASON,
     });
   });
 
@@ -706,11 +707,9 @@ describe('the lock pre-check reads WML locks, not every element named lock', () 
   // gate its cheap exact answers: past the span bound it answered "allowed" for a break it
   // already knew would refuse, and ordering the selection flushed pending input on the way.
   // Long enough to be past the span bound, and UNIFORM, so the cheap short-circuits settle
-  // it: every section starts nextPage, a continuous break retypes, suggesting refuses.
+  // it: every section starts nextPage, a continuous break retypes, and a pending change refuses it.
   const LONG = (extra: string) =>
-    Array.from({ length: 200 }, (_, i) => p(`a ${i}`)).join('') +
-    extra +
-    '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>';
+    Array.from({ length: 200 }, (_, i) => p(`a ${i}`)).join('') + extra + PENDING_SECTION;
   const VML_SHAPE =
     '<w:p><w:r><w:pict><v:shapetype xmlns:v="urn:schemas-microsoft-com:vml" ' +
     'xmlns:o="urn:schemas-microsoft-com:office:office" id="_x0000_t75">' +
@@ -754,14 +753,15 @@ describe('the lock pre-check reads WML locks, not every element named lock', () 
   });
 });
 
-describe('locks are reported before suggesting', () => {
-  // "Turn off suggesting to insert it" is only worth saying when doing so would let the break
+describe('locks are reported before a pending change', () => {
+  // "Accept or reject that change first" is only worth saying when doing so would let the break
   // through. With a locked section owner it would not, so the lock is the honest answer.
-  test('a locked owner in suggesting mode names the lock, not the mode', () => {
+  test('a locked owner in suggesting mode names the lock, not the change', () => {
     const body =
       p('Alpha') +
       '<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>' +
       '<w:p><w:pPr><w:sectPr><w:type w:val="oddPage"/><w:pgSz w:w="12240" w:h="15840"/>' +
+      PENDING_CHANGE +
       '</w:sectPr></w:pPr><w:r><w:t>Inside</w:t></w:r></w:p>' +
       '</w:sdtContent></w:sdt>' +
       p('Beta') +
@@ -859,9 +859,9 @@ describe('the cheap answers survive a document that declares a real lock', () =>
     '<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>' +
     p('held') +
     '</w:sdtContent></w:sdt>' +
-    '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>';
+    PENDING_SECTION;
 
-  test('a select-all past the bound still refuses a continuous break', () => {
+  test('a select-all past the bound still refuses a continuous break with a pending change', () => {
     const editor = mount(LOCKED_SOMEWHERE, 'suggesting');
     editor.surface!.selectAll();
     expect(editor.can({ type: 'insertBreak', kind: 'sectionContinuous' } as never)).toMatchObject({
@@ -879,7 +879,7 @@ describe('the span bound is what decides when the gate stops planning', () => {
     '<w:p><w:pPr><w:sectPr><w:type w:val="continuous"/><w:pgSz w:w="12240" w:h="15840"/>' +
     '</w:sectPr></w:pPr><w:r><w:t>mid</w:t></w:r></w:p>' +
     Array.from({ length: count }, (_, i) => p(`b ${i}`)).join('') +
-    '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>';
+    PENDING_SECTION;
 
   test('MAX_GATED_BREAK_SPAN is the measured value, not a round number', () => {
     // Pinned exactly. `toBeLessThanOrEqual` passed at the value the measurement rejected, so

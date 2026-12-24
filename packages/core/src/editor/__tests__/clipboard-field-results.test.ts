@@ -118,8 +118,11 @@ test('a result that wraps onto the next line copies once, in order', () => {
   expect(editor.surface!.copyFlavours().text).toBe(long);
 });
 
-/** Three pages that share one footer, with the first page number `start`. */
-function mountFooter(start = 1) {
+/**
+ * Three pages that share one footer. Without `start`, the section has no w:pgNumType
+ * (CT_PageNumber, ECMA-376 Part 1, 17.6.12).
+ */
+function mountFooter(start?: number) {
   const body =
     '<w:p><w:r><w:t>One</w:t><w:br w:type="page"/>' +
     '<w:t>Two</w:t><w:br w:type="page"/><w:t>Three</w:t></w:r></w:p>';
@@ -136,7 +139,8 @@ function mountFooter(start = 1) {
   entries['word/document.xml'] = strToU8(
     `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}` +
       '<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/>' +
-      `<w:pgNumType w:start="${start}"/></w:sectPr>` +
+      (start === undefined ? '' : `<w:pgNumType w:start="${start}"/>`) +
+      '</w:sectPr>' +
       '</w:body></w:document>'
   );
   entries['word/_rels/document.xml.rels'] = strToU8(

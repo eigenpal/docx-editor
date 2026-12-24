@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { checked } from './action-evidence.ts';
 import { VIEWING_WRITE_LOCK } from '../../packages/core/src/editor/write-lock.ts';
 import { hasEditorClipboardCopy } from '../../packages/core/src/editor/clipboard-editor-copy.ts';
@@ -6,6 +6,7 @@ import {
   CLIPBOARD,
   clipboardEvent,
   clipboardLimits,
+  closeUnfinished,
   expectFlavours,
   expectNoteFlavours,
   expectViewingRefusal,
@@ -24,6 +25,9 @@ import { handlerWitness } from './action-handler-witness.ts';
 // runs from real copy, cut, and paste events on the generated fixture in
 // action-clipboard-pages.ts. The commands copy, cut, and paste act on the
 // same model. Each step checks its handlers, its page reads, and its result.
+
+// A check that times out still fails. This only stops its editor and its clipboard recorder.
+afterEach(closeUnfinished);
 
 async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
   const { editor, commands, surface, root, size, at, measure, close } = mountClipboard(

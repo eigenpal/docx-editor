@@ -23,6 +23,7 @@ import {
   mount,
   observe,
 } from './action-lifecycle-fixture.ts';
+import { verifySaveReads } from './action-save-scans.ts';
 
 // The large fixture has 80 runs in each w:p (CT_P, ECMA-376 Part 1, 17.3.1.22). It adds the editing-session ids
 // rsidR, rsidRDefault, rsidP, and rsidRPr to each w:p and w:r
@@ -367,6 +368,16 @@ test('save read limits during a deferred open', async () => {
     first.close();
   }
 });
+
+// The documents above have no table. These cells hold most of the document.
+for (const size of [512, 1024]) {
+  test('cell save read limits: nested table with ' + size + ' rows', () =>
+    verifySaveReads('save after nested row edit', size)
+  );
+  test('cell save read limits: one cell with ' + size + ' paragraphs', () =>
+    verifySaveReads('save after wide cell edit', size)
+  );
+}
 
 test('save read limits when no document is open', async () => {
   const { editor, close } = mount(undefined);

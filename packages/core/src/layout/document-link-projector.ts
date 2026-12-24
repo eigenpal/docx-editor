@@ -3,8 +3,14 @@
 import {
   hyperlinkTargetOf,
   relationshipTargetIn,
+  type DocumentProperties,
   type HeadlessDocumentView,
+  type OoxmlNode,
 } from '@docx-editor.dev/core/store';
+import {
+  relationshipTargetAmong,
+  type RelationshipLists,
+} from '../store/package/hyperlink-part.ts';
 import type { HyperlinkProjector } from './field-projection.ts';
 import {
   createStoryProjectionDependencies,
@@ -59,9 +65,88 @@ export function createDocumentLinkProjectors(view: HeadlessDocumentView): Docume
     }
     return created;
   };
-  return Object.freeze({
+  const dependencies = createStoryProjectionDependencies(view, projectLinkForPart);
+  const projectors: DocumentLinkProjectors = Object.freeze({
     projectLink,
     projectLinkForPart,
-    ...createStoryProjectionDependencies(view, projectLinkForPart),
+    ...dependencies,
   });
+  const settled = new Map<string, { readonly epoch: string; readonly part: PartProjection }>();
+  settledProjections.set(projectors, (partName) => {
+    const epoch = dependencies.epochForPart(partName);
+    const known = settled.get(partName);
+    if (known?.epoch === epoch) return known.part;
+    const { relationships, externalTargets } = view.currentPackage();
+    const own = new Map([[partName, relationships.get(partName) ?? []]]);
+    const part = partProjectionOver(
+      partName,
+      { relationships: own, externalTargets },
+      view.documentProperties()
+    );
+    if (known || settled.size < MAX_MEMOIZED_PART_PROJECTORS)
+      settled.set(partName, { epoch, part });
+    return part;
+  });
+  return projectors;
+}
+
+/** The link and property projection of one part. */
+export interface PartProjection {
+  readonly projectLink: HyperlinkProjector;
+  readonly tokenForParagraph: (paragraph: OoxmlNode) => string;
+  readonly tokenForTable: (table: OoxmlNode) => string;
+}
+
+const settledProjections = new WeakMap<
+  DocumentLinkProjectors,
+  (partName: string) => PartProjection
+>();
+
+/** Made at module level, so it keeps the part's relationships and properties and not the view. */
+function partProjectionOver(
+  partName: string,
+  lists: RelationshipLists,
+  properties: DocumentProperties
+): PartProjection {
+  const projectLink = projector((relationshipId) =>
+    relationshipTargetAmong(lists, partName, relationshipId)
+  );
+  return partProjectionFrom(partName, projectLink, {
+    ...createStoryProjectionDependencies(
+      {
+        packageRevision: () => 0,
+        currentPackage: () => lists,
+        documentProperties: () => properties,
+      },
+      () => projectLink
+    ),
+  });
+}
+
+function partProjectionFrom(
+  partName: string,
+  projectLink: HyperlinkProjector,
+  tokens: StoryProjectionDependencies
+): PartProjection {
+  return {
+    projectLink,
+    tokenForParagraph: (paragraph) => tokens.tokenForParagraphForPart(partName, paragraph),
+    tokenForTable: (table) => tokens.tokenForTableForPart(partName, table),
+  };
+}
+
+/**
+ * The projection of `partName` as its relationships and the document properties are now, without
+ * the view. It gives the same links and tokens as `projectors` until `epochForPart` moves. A
+ * header or footer story keeps it, because a story can be laid out for another page after its
+ * document closed. Projectors that a host made itself are used as they are.
+ */
+export function settledPartProjection(
+  projectors: DocumentLinkProjectors,
+  partName: string
+): PartProjection {
+  return (
+    settledProjections.get(projectors)?.(partName) ??
+    partProjectionFrom(partName, projectors.projectLinkForPart(partName), projectors)
+  );
 }

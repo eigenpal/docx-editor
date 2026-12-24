@@ -42,9 +42,27 @@ export const reads = {
     inputs: 'The immutable paragraph or row',
     lifetime:
       'While the block is reachable. A row around an edit gets a new scan, which can reuse the answers of nested blocks that the edit kept. Small plain blocks of one size share one answer, which stays: at most 4096, without nodes.',
-    // No generated action measures this read. The tests of 'the scan after an edit' guard it.
+    // The cell save checks measure this read in two table shapes. The tests of 'the scan after an
+    // edit' cover the others.
     work: 'Element child reads. After an edit, the edited block and each row around it are scanned again. Each scan can read 1024 nodes before it reuses nested paragraphs. It always reads its content outside nested blocks, and each mc:Fallback that it meets, in full. The total has no fixed limit.',
     test: 'store/package/__tests__/block-scan-summary.test.ts',
+  },
+  'store.markup': {
+    question: 'What markup does one document part save as?',
+    owner: 'store/package/ooxml-serialize-steps.ts#serializeOoxmlPartSteps',
+    inputs: 'The part root, and the prefixes and bindings around each outermost paragraph or row',
+    lifetime:
+      'Each outermost paragraph or row keeps its bytes. An edit inside a row drops them all.',
+    work: 'Element visits by save step, namespace walks included',
+    test: 'store/package/__tests__/serialize-block-steps.test.ts',
+  },
+  'store.save': {
+    question: 'Which bytes does the package save as?',
+    owner: 'store/package/ooxml-package.ts#writeOoxmlPackageSteps',
+    inputs: 'The immutable package',
+    lifetime: 'One save. The read owners keep their own answers.',
+    work: 'All element visits of one save, and otherVisits outside store.blockScan and store.markup',
+    test: 'store/package/__tests__/serialize-block-steps.test.ts',
   },
   'store.bookmarkPairs': {
     question: 'Which bookmark marker pairs does one part hold, including duplicate names?',
@@ -155,7 +173,7 @@ export const reads = {
     inputs: 'Layout and paragraph ID',
     lifetime:
       'Per layout. A fragment keeps its paragraph owner by identity. Geometry stays with its placement.',
-    work: 'Page traversals and lines returned',
+    work: 'Page traversals and lines returned. An action check also limits the passes over the list after typing in one body paragraph.',
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
   'layout.noteMarkProjection': {
@@ -343,6 +361,14 @@ export const reads = {
     work: 'Visits to each marker in the edited paragraph',
     test: 'binding/__tests__/review-patch-comment-ends.test.ts',
   },
+  'binding.changedControls': {
+    question: 'Did this edit change a content control in the paragraph?',
+    owner: 'binding/review-patch.ts#controlsChangedIn',
+    inputs: 'Edited paragraph, its position and node ID, and the previous package',
+    lifetime: 'One update of the local review queue',
+    work: 'Sibling blocks read on the way to the previous paragraph. A paragraph that moved, or an index that cannot tell that its IDs are unique, costs one index of the previous document.',
+    test: 'binding/__tests__/review-patch-controls.test.ts',
+  },
   'binding.search': {
     question: 'Which visible text matches the query?',
     owner: 'binding/document-search.ts#scanSearchParagraph',
@@ -451,6 +477,15 @@ export const reads = {
     work: 'Page visits during host reads and notifications to selection listeners',
     pageCounters: ['otherPageVisits'],
     test: 'editor/__tests__/selection-range-read.test.ts',
+  },
+  'editor.paragraphFormatting': {
+    question: 'Which fragment supplies the formatting of this paragraph?',
+    owner: 'editor/surface-formatting-index.ts#paragraphFormattingEntry',
+    inputs:
+      'Layout, paragraph ID, and the page that opens it when the line read of the caller shows it',
+    lifetime: 'Per layout. The entry of a fragment and the reads of a page follow their records.',
+    work: 'Page visits from the page that opens the paragraph, or from the first page if unknown',
+    test: 'editor/__tests__/surface-formatting-first-page.test.ts',
   },
   'editor.bookmarks': {
     question: 'Which bookmarks exist, and which contain the selection start?',

@@ -8,6 +8,7 @@ import { lineSegments } from './line-segments.ts';
 import {
   carryPageParagraphNames,
   hasSingleOwner,
+  pageMayNameParagraph,
   pageNamedParagraphs,
   paragraphFragmentsOnPage,
   storyBoxOfFragment,
@@ -72,6 +73,9 @@ export function paragraphLinesIndex(layout: SemanticLayout): Map<string, PlacedL
 }
 
 const requestedParagraphLines = new WeakMap<SemanticLayout, Map<string, readonly PlacedLine[]>>();
+
+/** The position in `layout.pages` that {@link paragraphOpeningPage} answers, per line answer. */
+const openingPages = new WeakMap<readonly PlacedLine[], number>();
 
 // Page membership can survive a width-only table update while line geometry changes.
 // Retain only page numbers, never line or page records from the previous layout.
@@ -159,14 +163,38 @@ export function paragraphLinesFor(
   }
   const result: PlacedLine[] = [];
   const route = paragraphPageRoutes.get(layout)?.get(paragraphId);
+  // A route skips pages, so it cannot show that the pages before the first line name nothing.
+  let mayOpen = !route;
+  let at = 0;
   for (const page of layout.pages) {
+    const position = at++;
     if (route && !route.has(page.index)) continue;
     pageTraversals += 1;
     const placed = pageLinesFor(page, paragraphId);
     if (placed) for (const line of placed) result.push(line);
+    if (mayOpen && (placed || pageMayNameParagraph(page, paragraphId))) {
+      mayOpen = false;
+      if (placed) openingPages.set(result, position);
+    }
   }
   requested.set(paragraphId, result);
   return rememberParagraphRoute(layout, paragraphId, result);
+}
+
+/**
+ * @internal The position in `layout.pages` of the first page that names w:p `paragraphId` (CT_P,
+ * ECMA-376 Part 1 §17.3.1.22), when its first line is also there. No earlier page draws the
+ * paragraph then: a page names every paragraph that it draws.
+ *
+ * The lines alone do not prove this. A view that joins paragraphs can draw an empty one without
+ * a line of its own, and a layout can end with pages of the previous one, so the first line can
+ * be on a later, older page. Undefined when the line read did not check every earlier page.
+ */
+export function paragraphOpeningPage(
+  layout: SemanticLayout,
+  paragraphId: string
+): number | undefined {
+  return openingPages.get(paragraphLinesFor(layout, paragraphId));
 }
 
 const requestedPageLines = new WeakMap<

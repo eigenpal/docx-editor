@@ -1120,7 +1120,7 @@ export function mountPaginatedSurface(
       drawingTokenForParagraphForPart: (partName, paragraph) =>
         drawingBundle.drawingTokenForParagraph(paragraph, partName),
       linkProjectors,
-      projectFieldLink: (spec) => fieldLinks.project(spec),
+      projectFieldLink: fieldLinks.project, // A story keeps it. A closure would keep this surface.
     } satisfies SurfaceFurnitureOptions & Record<keyof SurfaceFurnitureOptions, unknown>);
     furnitureFilters.record(source, authorFilter);
     return source;
@@ -3347,11 +3347,9 @@ export function mountPaginatedSurface(
     if (!typeBuffer.flushing() && !options.deleteDirection) typingHistory.end();
     typingContinuation.clear(options.deleteDirection ? selection : undefined); // Typing re-records.
     const finishSelectionHistory = documentSelectionHistory.begin();
-    // An edit invalidates the rectangle: its cells' content has changed, and the collapsed
-    // DOM selection it installed still points at the PRE-edit anchor. Left standing it kept
-    // painting a highlight over text that had moved, kept suppressing selection adoption, and
-    // kept feeding a stale cell list to the toolbar. Formatting is the one caller that
-    // legitimately keeps it — cells stay selected after Bold.
+    // An edit ends the rectangle, except as `SurfaceCommitOptions` says. A refused cut or copy
+    // puts it back before anything reports, unless the selection moved while the run decided.
+    const held = { cells: cellSelection, selection };
     if (!options?.keepCellSelection) cellSelection = null;
     // A committed edit retires the stored caret format unless the caller re-arms it below:
     // the consumers (`type()`, the IME readback) capture the properties BEFORE calling here,
@@ -3383,6 +3381,7 @@ export function mountPaginatedSurface(
       if (rejection) {
         const raw = String(rejection.reason ?? UNEXPLAINED_WRITE_REFUSAL);
         const said = writeRejectionReason(raw, session.settingsRoot(), rejection.detail);
+        if (options.refusalKeepsCells && selection === held.selection) cellSelection = held.cells;
         rejected = lastRejection = refuse(said, raw);
       } else {
         if (!options?.runOwnsRejection) lastRejection = null;
@@ -5390,7 +5389,8 @@ export function mountPaginatedSurface(
           removed = result.committed;
           return result;
         },
-        () => collapsedAt(plan.collapseTo)
+        () => collapsedAt(plan.collapseTo),
+        { refusalKeepsCells: options?.cut }
       );
       return options?.cut ? removed : true;
     },
@@ -5502,22 +5502,19 @@ export function mountPaginatedSurface(
       );
       try {
         const selectionBefore = selectionMark();
-        const adoptCaret = plan.selection.kind === 'adoptCommittedCaret';
+        const adopt = plan.selection.kind === 'adoptCommittedCaret' ? plan.selection : null;
         commit(
           () => applyOps(plan.ops, selectionBefore),
-          adoptCaret
+          adopt
             ? () => {
                 const caret = committedCaret.take();
-                const preferred =
-                  plan.selection.kind === 'adoptCommittedCaret'
-                    ? plan.selection.caretParagraphId
-                    : undefined;
+                const preferred = adopt.caretParagraphId;
                 if (preferred && paragraphOrder().includes(preferred))
                   return collapsedAt({ paragraphId: preferred, offset: 0 });
                 return caret ? collapsedAt(caret) : null;
               }
             : undefined,
-          plan.selection.kind === 'preserveSelection' ? { keepCellSelection: true } : undefined
+          adopt ? { refusalKeepsCells: adopt.refusalKeepsCells } : { keepCellSelection: true }
         );
       } finally {
         committedCaret.dispose();
@@ -5688,6 +5685,7 @@ export function mountPaginatedSurface(
         if (cancelDerivationPrewarm) cancelDerivationPrewarm();
         cancelDerivationPrewarm = null;
         drawingBundle.dispose();
+        layoutCache.clear(); // A kept page's projectors share it. Drop the body's line breaks.
         detachDrawingUrlRegistry(pagesLayer);
         caret.destroy();
         unsubscribeRemoteSelections();

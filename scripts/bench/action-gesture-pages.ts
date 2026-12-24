@@ -51,6 +51,11 @@ export interface PublishedOrders {
   model(): readonly string[];
   /** The cache key of the model order: the root of the body part. It must not flush. */
   modelKey(): object;
+  /**
+   * Model orders of trees that the step can return to, such as with Undo. These orders are
+   * already cached, so the step makes no cache entry. Their reads count from the start.
+   */
+  earlier?: readonly (readonly string[])[];
 }
 
 const isLayout = (key: unknown): key is Layout =>
@@ -137,6 +142,7 @@ export function monitorPages(
     watch('pages', pages);
     watch('displayIds', display);
     watch('modelIds', model);
+    for (const order of published?.earlier ?? []) watch('modelIds', order);
   } catch (error) {
     close();
     throw error;
@@ -272,7 +278,22 @@ export function monitorPages(
           `Reproduce with bun test ./scripts/bench/action-${test}.test.ts`,
         ].join('\n')
       );
-    return { result, hits, ids, otherReads };
+    /** Page reads that start in one engine file, on the target page and on the other pages. */
+    const readsFrom = (file: string) => {
+      const reads = { target: 0, other: 0 };
+      const others = new Map<string, number>();
+      for (const [name, paths] of callers) {
+        if (!name.startsWith('page[')) continue;
+        const page = name === `page[${budget.targetPage}]` ? 'target' : 'other';
+        for (const [path, count] of paths)
+          if (path.startsWith(`packages/core/src/${file}:`)) {
+            reads[page] += count;
+            if (page === 'other') others.set(path, (others.get(path) ?? 0) + count);
+          }
+      }
+      return { ...reads, otherLines: readsByLine(others) };
+    };
+    return { result, hits, ids, otherReads, readsFrom };
   }
   return { measure, close };
 }

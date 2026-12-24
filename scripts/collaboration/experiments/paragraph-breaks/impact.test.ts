@@ -22,6 +22,53 @@ function run(...paths: string[]) {
   return { status: process.exitCode, result };
 }
 
+test('a change to history recording selects the interrupted group test', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const testFile = pro + '__tests__/document-remote-window-journals.test.ts';
+  const record = '.collaboration/changes/protect-interrupted-undo.json';
+  const { status, result } = run(testFile, record);
+  expect(status).toBe(0);
+  expect(result.reasons).toContainEqual({ path: testFile, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const id of ['CC-43', 'CC-44', 'CC-45', 'CC-46']) {
+    expect(result.rule?.coverage.find((row) => row.id === id)?.test).toBe(testFile);
+  }
+  for (const file of [
+    'document-session.ts',
+    'document/history-group-capture.ts',
+    'document/history-delivery.ts',
+    'document/history-undone.ts',
+  ]) {
+    const report = run(pro + file);
+    expect(report.status).toBe(0);
+    expect(report.result.rule?.commands).toContain('bun test ./' + testFile);
+  }
+});
+
+test('interrupted history checks cover each protected part and the cell selection', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const checks = [
+    ['CC-47', 'document-restored-content-redo'],
+    ['CC-48', 'document-table-merge-split'],
+    ['CC-49', 'document-comments'],
+    ['CC-50', 'document-cell-selection-undo'],
+  ] as const;
+  for (const file of [
+    'packages/core/src/editor/surface-remote-caret.ts',
+    pro + 'document-history-selection.ts',
+    pro + '__tests__/history-interruption.ts',
+    pro + 'document/history-undone.ts',
+  ]) {
+    const { status, result } = run(file);
+    expect(status).toBe(0);
+    for (const [id, name] of checks) {
+      const path = pro + '__tests__/' + name + '.test.ts';
+      expect(result.rule?.coverage.find((row) => row.id === id)?.test).toBe(path);
+      expect(result.rule?.commands).toContain('bun test ./' + path);
+    }
+  }
+});
+
 test('a command change selects the writer and readers, history, tests, and current manifest entries', () => {
   const { status, result } = run('./' + coreEdit, input);
   expect(status).toBe(0);

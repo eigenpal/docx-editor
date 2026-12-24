@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "If a host listener interrupted one join in a group, Undo could remove text from the shared document.",
+  "after": "Undo and Redo stop at incomplete steps and refuse to run during delivery. An interrupted Redo keeps the replacement text in the full document state. After delivery, Redo still checks peer edits in restored text boxes, notes, and cells. Later edits start their own history. If a local write throws before Yjs accepts it, the editor keeps its draft and refuses more edits.",
+  "reason": "Only local history and recovery change. The room format, update encoding, and interpretation of stored content stay the same. Earlier writers can still undo an incomplete group.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-remote-window-journals.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-restored-content-redo.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-merge-split.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comments.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-cell-selection-undo.test.ts"
+  ],
+  "changeset": "protect-interrupted-undo",
+  "migration": null
+}

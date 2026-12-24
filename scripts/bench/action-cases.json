@@ -60,6 +60,14 @@
       "routes": ["handler:surface-input.ts:createClipboardHandlers"],
       "checks": ["caret-51", "caret-2000"]
     },
+    "typedLines": {
+      "runner": "reads",
+      "fixture": "Type 51 or 2,000 different words as one input before the text of the only body paragraph, then type one key. One local user types in a viewport one page tall. The larger text ends on a later page.",
+      "expected": "The text, the painted caret, and its line and page agree after the input, the next key, Undo, and Redo. A reopened copy has the same lines.",
+      "limits": "Count synchronous reads through paragraphLinesFor. Limit the passes of each source file and reader to the existing work, and allow no reader without an entry. Allow no reads in the next frame, in zero-delay timers, or in a geometry request. Longer timers, idle callbacks, later reads for the public editor state, adapter renders, deferred layout, following paragraphs, remote carets, and direct reads of page fragments have no limit here.",
+      "routes": ["handler:surface-input.ts:createBeforeInputHandler"],
+      "checks": ["line-reads-51", "line-reads-2000"]
+    },
     "pictureReplacement": {
       "runner": "reads",
       "fixture": "40 or 1,024 lines, then a caption with a sequence field and a closing line. Test the lines plain, formatted, bookmarked, and both formatted and bookmarked.",
@@ -377,6 +385,14 @@
       ],
       "checks": ["toc-ctrlKey", "toc-metaKey"]
     },
+    "historyRange": {
+      "runner": "reads",
+      "fixture": "Two and eight pages with a scroller and two without. Two paragraphs on the last page are centered. The caret moves to page one before each step.",
+      "expected": "Two rounds of Undo and Redo change the saved, laid out, and painted alignment and restore the selected range. The first round scrolls to the change. The second round keeps the view.",
+      "limits": "Read the last page at most 31 times on two pages, 48 on eight, and 20 without a scroller. Read one other page at most 29, 35, and 20 times, and all other pages together at most 29, 173, and 20 times. With a scroller, the second round has lower limits. Count reads of pages, not paragraphs or time.",
+      "routes": ["command:undo", "command:redo"],
+      "checks": ["history-range-2", "history-range-8", "history-range-headless"]
+    },
     "keyboardKeydown": {
       "runner": "reads",
       "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
@@ -432,6 +448,53 @@
       "limits": "Read the table page at most 19 times per key. Search all pages at most four times for the first Tab, three times for another new cell, once for a known cell, and five times for the first Tab after an edit. Right does no full search. Allow one more search that stops at the table. Read the block list of each other page at most four times for the first Tab, once for another new cell, and twice for the first Tab after an edit. Tab to a known cell and Right read none of these lists. Repeated walks of a held list do not count.",
       "routes": ["handler:surface-input.ts:createKeyDownHandler"],
       "checks": ["keyboard-table-tab-4", "keyboard-table-tab-12"]
+    },
+    "reviewControlTyping": {
+      "runner": "reads",
+      "fixture": "The review module and one inline content control in the middle of 16 and 128 paragraphs, in one editor and in two connected editors. The review queue is empty, or it has one insertion beside the control and one in another paragraph.",
+      "expected": "Two characters inside the control and two beside it appear in each editor. The review list keeps its length.",
+      "limits": "Build no node index during the edit or its delivery, and leave none on the previous document. Read the complete review list at most once per editor for a key inside the control, and never for a key beside it.",
+      "routes": ["command:insertText", "read:getReviewItems"],
+      "checks": [
+        "review-control-typing-empty-1-16",
+        "review-control-typing-empty-1-128",
+        "review-control-typing-empty-2-16",
+        "review-control-typing-empty-2-128",
+        "review-control-typing-populated-1-128",
+        "review-control-typing-populated-2-16"
+      ]
+    },
+    "reviewControlAfterMerge": {
+      "runner": "reads",
+      "fixture": "The review module, a table with two rows of one cell, and one inline content control in the middle of 16 and 256 paragraphs in one editor.",
+      "expected": "Two characters beside the control appear after a vertical cell merge, after Redo of it, and after Undo of it. The review list stays empty.",
+      "limits": "Build at most one node index per key, and never read the complete review list.",
+      "routes": ["command:insertText", "read:getReviewItems"],
+      "checks": ["review-control-merge-16", "review-control-merge-256"]
+    },
+    "reviewControlAccept": {
+      "runner": "reads",
+      "fixture": "The review module and a tracked insertion after an inline content control, in the middle of 16 and 128 paragraphs in one editor, and of 16 paragraphs in two connected editors.",
+      "expected": "Accept keeps the inserted text and removes its review item in each editor. Undo restores the item, and Redo removes it again.",
+      "limits": "Build no node index to find the earlier controls. In one editor, build none for any reason and never read the complete review list.",
+      "routes": ["command:acceptRevision", "command:undo", "command:redo", "read:getReviewItems"],
+      "checks": [
+        "review-control-acceptRevision-1-16",
+        "review-control-acceptRevision-1-128",
+        "review-control-acceptRevision-2-16"
+      ]
+    },
+    "reviewControlReject": {
+      "runner": "reads",
+      "fixture": "The review module and a tracked insertion after an inline content control, in the middle of 16 and 128 paragraphs in one editor, and of 16 paragraphs in two connected editors.",
+      "expected": "Reject removes the inserted text and its review item in each editor. Undo restores both, and Redo removes them again.",
+      "limits": "Build no node index to find the earlier controls. In one editor, build none for any reason and never read the complete review list.",
+      "routes": ["command:rejectRevision", "command:undo", "command:redo", "read:getReviewItems"],
+      "checks": [
+        "review-control-rejectRevision-1-16",
+        "review-control-rejectRevision-1-128",
+        "review-control-rejectRevision-2-16"
+      ]
     },
     "pointerDown": {
       "runner": "reads",
@@ -567,7 +630,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode. Each page has eight single-line paragraphs.",
       "expected": "Copy, cut, and paste events on the last page write the selected text as plain text and HTML, delete the cut text, and insert the pasted text at the caret. A collapsed copy and an empty paste change nothing. Undo, Redo, and the next edit act on the result. The commands copy and cut both formats through ClipboardItem. Both paste routes prefer the cut HTML to different plain text. A command paste at the cut mark adds a paragraph. Each step checks the handlers that it calls.",
-      "limits": "A copy reads no page. A collapsed copy reads the target page once. A cut reads the target page at most 15 times and each other page at most 5 times. A paste at a placed caret reads them at most 16 and 5 times. A paste at the caret of the previous edit reads them at most 15 and 5 times. A short copy or cut reads at most four paragraph IDs. A paste with a fragment can read the model order once. An empty paste reads nothing.",
+      "limits": "A copy reads no page. A collapsed copy reads the target page once. A cut reads the target page at most 15 times and each other page at most 5 times. A paste at a placed caret reads them at most 16 and 5 times. A paste at the caret of the previous edit reads them at most 15 and 5 times. A short copy or cut reads at most four paragraph IDs. A paste with a fragment can scan the w14:paraId list once. An empty paste reads nothing.",
       "routes": [
         "handler:surface-input.ts:createClipboardHandlers",
         "command:copy",
@@ -580,7 +643,7 @@
       "runner": "reads",
       "fixture": "The clipboard documents after the cut command. Each name in checks is one paste step, on two or eight pages.",
       "expected": "The first step inserts plain text at the cut. The second step uses the HTML from the cut and restores the text with its paragraph mark. A missing step fails even when the other step runs.",
-      "limits": "Each step has the page limits of a paste after an edit. The HTML step can read the model order once.",
+      "limits": "Each step has the page limits of a paste after an edit. The HTML step can scan the w14:paraId list once.",
       "routes": ["command:paste"],
       "checks": [
         "edit-clipboard-paste-command-2",

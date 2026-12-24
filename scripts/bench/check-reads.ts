@@ -151,16 +151,19 @@ const preload = join(import.meta.dir, 'check-reads-loaded.ts');
 function readRun(path: string, files: string[]) {
   let ran = new Set<string>();
   let loaded: string[] = [];
+  let sources: Exit['sources'];
   try {
-    const data = JSON.parse(readFileSync(path, 'utf8')) as { ran: string[]; loaded: string[] };
+    const data = JSON.parse(readFileSync(path, 'utf8')) as Pick<Exit, 'loaded' | 'sources'> & {
+      ran: string[];
+    };
     ran = new Set(data.ran);
-    loaded = data.loaded;
+    ({ loaded, sources } = data);
   } catch {
     // An early stop can leave no result. Never count that as a pass.
   } finally {
     rmSync(path, { force: true });
   }
-  return { loaded, missing: files.filter((name) => !ran.has(resolve(root, name))) };
+  return { loaded, sources, missing: files.filter((name) => !ran.has(resolve(root, name))) };
 }
 
 function missed(files: string[]) {
@@ -389,6 +392,7 @@ function launcher(
       ...process.env,
       CHECK_READS_LOADED: loadedFile,
       CHECK_READS_WATCH: '1',
+      CHECK_READS_SOURCES: file === REGISTRY_CHECK ? '1' : undefined,
     };
     if (process.stdout.isTTY && !process.env.NO_COLOR) env.FORCE_COLOR ??= '1';
     const members = batches.get(file) ?? [file];
@@ -416,7 +420,7 @@ function launcher(
         if (child.pid) live.delete(child.pid);
         clearTimeout(timer);
         try {
-          const { loaded, missing } = readRun(loadedFile, members);
+          const { loaded, sources, missing } = readRun(loadedFile, members);
           const { omitted, note } = report.finish(code, members, missing);
           stderr.push(note);
           if (code === 0 && (missing.length || omitted)) {
@@ -438,6 +442,7 @@ function launcher(
             stdout: output,
             stderr: stderr.join(''),
             loaded,
+            sources: file === REGISTRY_CHECK ? (sources ?? {}) : undefined,
           });
         } catch (error) {
           // The runner waits for every process, so a failure here must still end this one.
