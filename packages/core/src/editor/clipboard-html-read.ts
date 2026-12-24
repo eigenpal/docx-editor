@@ -76,8 +76,11 @@ import {
   PARAGRAPH_TAGS,
   domDepthOf,
   hasBlockChild,
+  isBlockWrapper,
+  isCopyEndBreak,
   isDesktopPageBreakBlock,
   isDesktopPageBreakSpacer,
+  isGoogleDocsEmptyParagraph,
   desktopBlockSdtNodes,
 } from './clipboard-html-desktop-structure.ts';
 
@@ -573,6 +576,7 @@ function projectFlow(
       break;
     }
     if (isElement(node)) {
+      if (isCopyEndBreak(node)) break;
       const tag = tagOf(node);
       const blockSdtNodes = tag === 'w:sdt' ? desktopBlockSdtNodes(node) : null;
       if (extractPageBreakBlocks && isDesktopPageBreakBlock(node)) {
@@ -619,7 +623,10 @@ function projectFlow(
         p.nodesLeft -= 1;
         continue;
       }
-      if (PARAGRAPH_TAGS.has(tag)) {
+      if (
+        PARAGRAPH_TAGS.has(tag) ||
+        (extractPageBreakBlocks && isFurnitureOnly(pending) && isGoogleDocsEmptyParagraph(node))
+      ) {
         flush();
         p.nodesLeft -= 1;
         if (pageBreak.pending && pageBreak.skipSpacer && isDesktopPageBreakSpacer(node)) {
@@ -672,13 +679,8 @@ function projectFlow(
         pageBreak.skipSpacer = false;
         continue;
       }
-      // A span wrapping block children behaves as a block container (browsers do the
-      // same for block-in-inline); flattened SDT wrappers rely on this transparency.
-      if (
-        CONTAINER_TAGS.has(tag) ||
-        blockSdtNodes !== null ||
-        (tag === 'span' && hasBlockChild(node))
-      ) {
+      // Flattened SDT wrappers rely on the transparency of a `span` over blocks.
+      if (CONTAINER_TAGS.has(tag) || blockSdtNodes !== null || isBlockWrapper(node)) {
         flush();
         p.nodesLeft -= 1;
         projectFlow(
