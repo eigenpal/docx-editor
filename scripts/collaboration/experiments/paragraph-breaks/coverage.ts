@@ -108,6 +108,7 @@ export const links: Record<string, Coverage> = {
   'CC-58': { test: peer + 'document-queued-undo-groups.test.ts' },
   'CC-60': { test: peer + 'document-queued-realignment.test.ts' },
   'CC-64': { test: peer + 'document-withdrawn-anchor.test.ts' },
+  'CC-65': { test: peer + 'document-unseen-peer-edits.test.ts' },
   'CC-13': { task: '2.3' },
   'CC-14': { cases: ['identical joins'], task: '2.4' },
   'CC-15': { ...model, task: '2.4' },
