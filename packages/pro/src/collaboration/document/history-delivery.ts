@@ -13,6 +13,7 @@ import { markGroupStep } from './history-undone.ts';
 import { TEXT_DECISIONS_KEY, textDecisionsOf } from './paragraph-text-decisions.ts';
 import { TEXT_DELETIONS_KEY, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { TEXT_MARKS_KEY, textMarksOf } from './paragraph-text-marks.ts';
+import { QueuedTextHistory } from './queued-text-history.ts';
 import { changedKeysOf } from './yjs-items.ts';
 
 type StackItem = Y.UndoManager['undoStack'][number];
@@ -28,6 +29,7 @@ const MAX_REFRESH_PASSES = 16;
  */
 export class HistoryDelivery {
   private readonly interrupted = new WeakSet<StackItem>();
+  private readonly typing = new QueuedTextHistory();
   private readonly pending = new Set<Y.Transaction>();
   private scheduled = false;
   private destroyed = false;
@@ -53,6 +55,8 @@ export class HistoryDelivery {
     manager.doc.on('beforeTransaction', this.start);
     manager.doc.on('afterTransaction', this.recorded);
     manager.doc.on('afterAllTransactions', this.finish);
+    manager.on('stack-item-added', this.recordTyping);
+    manager.on('stack-item-updated', this.recordTyping);
   }
 
   destroy(): void {
@@ -65,6 +69,8 @@ export class HistoryDelivery {
     this.manager.doc.off('beforeTransaction', this.start);
     this.manager.doc.off('afterTransaction', this.recorded);
     this.manager.doc.off('afterAllTransactions', this.finish);
+    this.manager.off('stack-item-added', this.recordTyping);
+    this.manager.off('stack-item-updated', this.recordTyping);
   }
 
   get installing(): boolean {
@@ -255,8 +261,19 @@ export class HistoryDelivery {
     this.pending.add(tx);
   };
 
+  private readonly recordTyping = ({
+    stackItem,
+    changedParentTypes,
+  }: {
+    stackItem: StackItem;
+    changedParentTypes: Y.Transaction['changedParentTypes'];
+  }): void => {
+    this.typing.capture(stackItem, this.pending, changedParentTypes, this.origin);
+  };
+
   private readonly recorded = (tx: Y.Transaction): void => {
     this.groups.finishCapture();
+    this.typing.recorded(tx);
     this.pending.delete(tx);
   };
 
