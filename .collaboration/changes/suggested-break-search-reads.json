@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Planning a decision on tracked changes searched the body for suggested section breaks, even with no section change to decide. An edit that can remove a section break listed the earlier sections once for section starts and again for headers and footers.",
+  "after": "Planning searches for suggested section breaks only when a change in its scope is a w:sectPrChange (ECMA-376 Part 1, 17.13.5.32). An edit lists the earlier sections once, uses that list for both steps, and skips both when there are fewer than two sections.",
+  "reason": "A suggested break links to the next section only through a w:sectPrChange, so the skipped search could not affect the decision. The reused list comes from the same immutable document. Decisions, operations, node identities, and shared state stay the same.",
+  "tests": [
+    "packages/core/src/store/__tests__/suggested-section-break-reads.test.ts",
+    "packages/pro/src/__tests__/suggested-continuous-section-break.test.ts",
+    "packages/pro/src/collaboration/__tests__/suggested-section-break-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/section-break-inherited-furniture-peers.test.ts"
+  ],
+  "changeset": "section-start-reads",
+  "migration": null
+}
