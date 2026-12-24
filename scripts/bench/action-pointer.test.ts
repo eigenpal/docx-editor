@@ -194,9 +194,11 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     expect(native()).toEqual(selection());
     witness.expect('read drag selection', []);
     // The text of a range finds both endpoints in the paragraph order
-    // (editor/surface-selection-ops.ts). Each search scans the order.
+    // (editor/surface-selection-ops.ts). Each search scans the order. One pass over
+    // the pages finds the lines of the middle paragraph (layout/paragraph-lines.ts).
+    // One more pass finds merged paragraphs (layout/line-segments.ts).
     const read: PageBudget = {
-      ...everyPage([5, 5]),
+      ...everyPage([2, 2]),
       displayIds: 2 * size,
     };
     const { result: text, otherReads } = watch.measure(mode + ' selected text', read, () =>

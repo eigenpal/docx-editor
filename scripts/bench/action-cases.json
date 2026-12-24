@@ -508,7 +508,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode, and two pages in viewing mode. Each page has eight single-line paragraphs.",
       "expected": "A drag selects three whole lines with the expected text. Another pointer and a move after pointercancel change nothing. Each step checks the handlers that it calls.",
-      "limits": "In editing mode, read the target page at most 21 times and each other page at most 5 times. On eight pages, read the seven other pages at most 19 times in total. In viewing mode, read the target page at most 17 times and the other page at most 3 times. The selected text reads the paragraph order at most twice.",
+      "limits": "In editing mode, read the target page at most 21 times and each other page at most 5 times. On eight pages, read the seven other pages at most 19 times in total. In viewing mode, read the target page at most 17 times and the other page at most 3 times. The selected text reads each page and the paragraph order at most twice.",
       "routes": ["handler:surface-pointer.ts:onPointerMove", "query:selectedText"],
       "checks": ["pointer-move-2", "pointer-move-8", "pointer-move-view"]
     },
@@ -630,7 +630,7 @@
       "runner": "reads",
       "fixture": "Two and eight pages in editing mode. Each page has eight single-line paragraphs.",
       "expected": "Copy, cut, and paste events on the last page write the selected text as plain text and HTML, delete the cut text, and insert the pasted text at the caret. A collapsed copy and an empty paste change nothing. Undo, Redo, and the next edit act on the result. The commands copy and cut both formats through ClipboardItem. Both paste routes prefer the cut HTML to different plain text. A command paste at the cut mark adds a paragraph. Each step checks the handlers that it calls.",
-      "limits": "A copy reads each page once. A collapsed copy reads each page at most three times. A cut reads the target page at most 16 times and each other page at most 6 times. A paste at a placed caret reads them at most 17 and 7 times. A paste at the caret of the previous edit reads them at most 15 and 5 times. A short copy or cut reads at most four paragraph IDs. A paste with a fragment can scan the w14:paraId list once. An empty paste reads nothing.",
+      "limits": "A copy reads no page. A collapsed copy reads the target page once. A cut reads the target page at most 15 times and each other page at most 5 times. A paste at a placed caret reads them at most 16 and 5 times. A paste at the caret of the previous edit reads them at most 15 and 5 times. A short copy or cut reads at most four paragraph IDs. A paste with a fragment can scan the w14:paraId list once. An empty paste reads nothing.",
       "routes": [
         "handler:surface-input.ts:createClipboardHandlers",
         "command:copy",
@@ -660,11 +660,27 @@
       "routes": ["handler:surface-input.ts:createClipboardHandlers"],
       "checks": ["clipboard-large"]
     },
+    "clipboardNotes": {
+      "runner": "reads",
+      "fixture": "Select 64 paragraphs on eight pages and copy them two times. The last 40 paragraphs have a footnote. The viewport paints the first two pages, and the selection adds the last page.",
+      "expected": "Each event writes the text with the note numbers, the HTML with each reference and note, and the editor fragment with each paragraph, page break, and note. The selection stays unchanged.",
+      "limits": "During each event, read at most 258 paragraph IDs. During the first event, read each page at most 32 times. During the second event, read no page.",
+      "routes": ["handler:surface-input.ts:createClipboardHandlers"],
+      "checks": ["clipboard-notes"]
+    },
+    "clipboardLargeNotes": {
+      "runner": "reads",
+      "fixture": "Select 400 paragraphs on 50 pages and copy them two times. The last 40 paragraphs have a footnote. The viewport paints the first two pages, and the selection adds the last page.",
+      "expected": "Each event writes the text with the note numbers. Within two rounds of the frame, message, and timer queues, it causes exactly one later write. Each write has the text, the HTML with each reference and note, and the editor fragment with each paragraph, page break, and note. The selection stays unchanged.",
+      "limits": "During each event, read at most 1,602 paragraph IDs. During the first event, read each page at most 33 times. During the second event, read no page. The check awaits the deferred formats without counting their page reads.",
+      "routes": ["handler:surface-input.ts:createClipboardHandlers"],
+      "checks": ["clipboard-large-notes"]
+    },
     "clipboardView": {
       "runner": "reads",
       "fixture": "Two pages of eight single-line paragraphs, in viewing mode.",
       "expected": "A copy event and the copy command write the selected text. Viewing mode refuses cut and paste events and commands, Undo, and the next edit. A refused paste and the refused commands publish the viewing reason. The model text does not change.",
-      "limits": "A copy reads each page once. A refused cut reads nothing. A refused paste reads the target page at most five times and the other page at most three times. It reads at most one paragraph ID.",
+      "limits": "A copy reads no page. A collapsed copy reads the target page once. A refused cut reads nothing. A refused paste reads the target page at most five times and the other page at most three times. It reads at most one paragraph ID.",
       "routes": ["handler:surface-input.ts:createClipboardHandlers", "command:copy"],
       "checks": ["clipboard-view"]
     },

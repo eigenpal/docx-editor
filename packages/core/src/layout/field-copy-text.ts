@@ -77,9 +77,13 @@ export function fieldResultTexts(
   const lines = new Set<object>();
   const placed = paragraphLinesFor(layout, paragraphId);
   const first = placed[0];
-  const page = first && layout.pages.find((page) => page.index === first.pageIndex);
-  // Page fields give each occurrence of shared furniture its own line objects. Read the
-  // first occurrence, as the base paragraph text does, rather than joining every page.
+  // Page fields give each occurrence of shared furniture (w:hdr and w:ftr, CT_HdrFtr, ECMA-376
+  // Part 1 §17.10.4, §17.10.3) its own line objects. Read the first occurrence, as the base
+  // paragraph text does, rather than joining every page. Lines on one page have one occurrence,
+  // so most paragraphs need no page.
+  const page = placed.some(({ pageIndex }) => pageIndex !== first!.pageIndex)
+    ? pageAt(layout, first!.pageIndex)
+    : undefined;
   const furniture =
     first &&
     [page?.header, page?.footer].some((story) =>
@@ -101,6 +105,12 @@ export function fieldResultTexts(
   }
   for (const [offset, text] of results) if (text.length <= 1) results.delete(offset);
   return results;
+}
+
+/** The page with this index. Its place in the list is only a hint, so check the index. */
+function pageAt(layout: SemanticLayout, index: number) {
+  const page = layout.pages[index];
+  return page?.index === index ? page : layout.pages.find((page) => page.index === index);
 }
 
 /** The readers one copy of `layout` needs to spell its field results. */

@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fragmentFromHtml } from '../../packages/core/src/editor/clipboard-fragment-codec.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
 import { missingResults, runCases } from './action-coverage.ts';
 import cases from './action-cases.json';
@@ -13,8 +15,12 @@ import {
   clipboardLimits,
   closeUnfinished,
   expectFlavours,
+  expectNoteFlavours,
   expectViewingRefusal,
+  expectWrites,
+  lineText,
   mountClipboard,
+  noteFixture,
   recordClipboard,
   transferFlavours,
 } from './action-clipboard-pages.ts';
@@ -56,19 +62,19 @@ test('a copy fails on extra page reads and order scans inside the handler', () =
     const pages = layout.pages;
     // Unrelated: the page before the target, read twice more.
     inject = () => void [pages[0], pages[0]];
-    const other = /page\[0\] = 3 \(limit 1\)\. Reads by line:/;
+    const other = /page\[0\] = 2 \(limit 0\)\. Reads by line:/;
     expect(() => copy('other page')).toThrow(other);
     // The report names the engine line that read and the handler that called it.
     expect(() => copy('other page')).toThrow(
       /\n {2}2 × packages\/core\/src\/editor\/surface-input\.ts:\d+ via packages\/core\/src\/editor\/surface-input\.ts:\d+\n/
     );
-    expect(() => copy('other page')).toThrow(/otherReads = 3 \(limit 1\)/);
+    expect(() => copy('other page')).toThrow(/otherReads = 2 \(limit 0\)/);
     expect(() => copy('other page')).toThrow(
       'bun test ./scripts/bench/action-clipboard-witness.test.ts'
     );
     // Duplicate: the target page.
     inject = () => void pages[1];
-    expect(() => copy('target page')).toThrow(/page\[1\] = 2 \(limit 1\)/);
+    expect(() => copy('target page')).toThrow(/page\[1\] = 1 \(limit 0\)/);
     // Order scan: two more full scans of the layout paragraph order.
     const order = documentOrder(layout);
     inject = () => void [Array.from(order), Array.from(order)];
@@ -446,6 +452,202 @@ test('an invalid rich write reports its item count before the plain fallback', a
     await navigator.clipboard.write([]);
     await navigator.clipboard.writeText('plain');
     await expect(recorder.written()).rejects.toThrow('one ClipboardItem per write');
+  } finally {
+    recorder.restore();
+  }
+});
+
+test('a copy with notes requires each paragraph, each reference, and its own note', () => {
+  // The first six paragraphs are plain. The other ten each have a note.
+  const { surface, root, size, at, close } = mountClipboard(2, 'edit', noteFixture(10));
+  const check = (label: string, flavours: ReturnType<typeof transferFlavours>) =>
+    expectNoteFlavours(label, flavours, size, 10);
+  try {
+    const start = { paragraphId: surface.session.paragraphIds()[0]!, offset: 0 };
+    const copy = (head: ReturnType<typeof at>) => {
+      surface.setSelection({ anchor: start, head });
+      const event = clipboardEvent('copy');
+      root.dispatchEvent(event);
+      return transferFlavours(event);
+    };
+    const whole = copy(at(7, lineText(size).length + 1));
+    check('control', whole);
+    const html = whole.html!;
+    const files = unzipSync(fragmentFromHtml(html)!.bytes);
+    /** The HTML with one change in a part of its editor fragment. */
+    const fragment = (name: string, change: (xml: string) => string) => {
+      const next = zipSync({ ...files, [name]: strToU8(change(strFromU8(files[name]!))) });
+      const encoded = Buffer.from(next).toString('base64');
+      return html.replace(/data-docx-fragment="[^"]*"/, `data-docx-fragment="${encoded}"`);
+    };
+    const [document, notes] = ['word/document.xml', 'word/footnotes.xml'];
+    const [rels, types] = ['word/_rels/document.xml.rels', '[Content_Types].xml'];
+    const paragraph = /<w:p\b(?:(?!<w:p\b).)*?<w:footnoteReference w:id="9"\/>.*?<\/w:p>/s;
+    const faults: Record<string, [string | null, RegExp]> = {
+      'no HTML': [null, /text\/html: expected one div/],
+      'empty HTML': ['', /text\/html: expected one div/],
+      'no visible HTML': [html.replace(/>.*$/s, '></div>'), /HTML paragraphs/],
+      'wrong number': [html.replace('>[9]<', '>[8]<'), /HTML paragraphs/],
+      'lost link': [html.replace('href="#_ftn9"', ''), /HTML paragraphs/],
+      'lost HTML paragraph': [html.replace(/<p\b.*?<\/p>/s, ''), /HTML paragraphs/],
+      'wrong HTML note': [html.replace('note 9<', 'note 8<'), /HTML notes/],
+      'second root': [html + '<div>more</div>', /text\/html: expected one div/],
+      'text beside the root': [html + 'more', /text\/html: expected one div/],
+      'extra text': [html.replace('</p><p', '</p>more<p'), /HTML paragraphs/],
+      'extra table': [html.replace('</p><p', '</p><table></table><p'), /HTML paragraphs/],
+      'content after the notes': [html.replace(/<\/div>$/, '<p>more</p></div>'), /HTML paragraphs/],
+      'extra content in the notes': [
+        html.replace(/<\/div><\/div>$/, '<p>more</p></div></div>'),
+        /HTML notes/,
+      ],
+      'no fragment': [html.replace('data-docx-fragment', 'data-other'), /no editor fragment/],
+      'no relationship to the notes': [
+        fragment(rels, (xml) => xml.replace(/<Relationship [^>]*footnotes\.xml"\/>/, '')),
+        /relationship to the notes/,
+      ],
+      'wrong relationship type': [
+        fragment(rels, (xml) => xml.replace('relationships/footnotes', 'relationships/endnotes')),
+        /relationship to the notes/,
+      ],
+      'wrong relationship target': [
+        fragment(rels, (xml) => xml.replace('"footnotes.xml"', '"styles.xml"')),
+        /relationship to the notes/,
+      ],
+      'no media type of the notes': [
+        fragment(types, (xml) => xml.replace(/<Override PartName="\/word\/footnotes[^>]*>/, '')),
+        /media type of the notes/,
+      ],
+      'wrong media type of the notes': [
+        fragment(types, (xml) => xml.replace('footnotes+xml', 'endnotes+xml')),
+        /media type of the notes/,
+      ],
+      'reference before the text': [
+        fragment(document, (xml) =>
+          xml.replace(
+            /(<w:r><w:t>[^<]*<\/w:t><\/w:r>)(<w:r><w:footnoteReference[^>]*><\/w:r>)/,
+            '$2$1'
+          )
+        ),
+        /their notes/,
+      ],
+      'extra fragment block': [
+        fragment(document, (xml) => xml.replace('</w:body>', '<w:tbl/></w:body>')),
+        /their notes/,
+      ],
+      'lost page break': [
+        fragment(document, (xml) => xml.replace('<w:pPr><w:pageBreakBefore/></w:pPr>', '')),
+        /fragment elements/,
+      ],
+      'extra drawing without text': [
+        fragment(document, (xml) => xml.replace('</w:p>', '<w:r><w:drawing/></w:r></w:p>')),
+        /fragment elements/,
+      ],
+      'extra note': [
+        fragment(notes, (xml) =>
+          xml.replace('</w:footnotes>', '<w:footnote w:id="99"/></w:footnotes>')
+        ),
+        /fragment notes/,
+      ],
+      'lost plain paragraph': [
+        fragment(document, (xml) => xml.replace(/<w:p\b.*?<\/w:p>/s, '')),
+        /their notes/,
+      ],
+      'moved plain paragraph': [
+        fragment(document, (xml) => xml.replace(/(<w:p\b.*?<\/w:p>)(<w:p\b.*?<\/w:p>)/s, '$2$1')),
+        /their notes/,
+      ],
+      'note on a plain paragraph': [
+        fragment(document, (xml) =>
+          xml.replace('</w:p>', '<w:r><w:footnoteReference w:id="1"/></w:r></w:p>')
+        ),
+        /their notes/,
+      ],
+      'lost paragraph': [fragment(document, (xml) => xml.replace(paragraph, '')), /their notes/],
+      'lost reference': [
+        fragment(document, (xml) => xml.replace('<w:footnoteReference w:id="9"/>', '')),
+        /their notes/,
+      ],
+      'wrong reference': [
+        fragment(document, (xml) => xml.replace('nce w:id="9"', 'nce w:id="8"')),
+        /their notes/,
+      ],
+      'empty note': [fragment(notes, (xml) => xml.replace('note 9<', '<')), /their notes/],
+      'repeated note': [
+        fragment(notes, (xml) => xml.replace(/<w:footnote\b.*?<\/w:footnote>/s, '$&$&')),
+        /their notes/,
+      ],
+      // The visible HTML is complete, but the fragment comes from a shorter copy.
+      'other fragment': [
+        html.replace(
+          /data-docx-fragment="[^"]*"/,
+          copy(at(6, lineText(size - 1).length + 1)).html!.match(/data-docx-fragment="[^"]*"/)![0]
+        ),
+        /their notes/,
+      ],
+    };
+    for (const [name, [changed, message]] of Object.entries(faults)) {
+      expect(changed, name + ' changes the HTML').not.toBe(html);
+      expect(() => check(name, { ...whole, html: changed }), name).toThrow(message);
+    }
+    const text = whole.text.replace('9', '8');
+    expect(() => check('text', { ...whole, text })).toThrow(/text\/plain/);
+  } finally {
+    close();
+  }
+});
+
+test('a copy requires exactly one clipboard write of its own', async () => {
+  const recorder = recordClipboard('rich');
+  const write = () =>
+    navigator.clipboard.write([
+      new ClipboardItem({ 'text/plain': new Blob(['a']), 'text/html': new Blob(['a']) }),
+    ]);
+  try {
+    await expect(expectWrites('no first', recorder, 1)).rejects.toThrow(
+      /no first: clipboard writes so far/
+    );
+    await write();
+    expect(await expectWrites('first', recorder, 1)).toEqual({ text: 'a', html: 'a' });
+    // The earlier write has the same content. It must not count for the second copy.
+    await expect(expectWrites('no second', recorder, 2)).rejects.toThrow(
+      /no second: clipboard writes so far/
+    );
+    await write();
+    await expectWrites('second', recorder, 2);
+    await write();
+    await expect(expectWrites('extra', recorder, 2)).rejects.toThrow(
+      /extra: clipboard writes so far/
+    );
+    expect(recorder.started()).toBe(3);
+    // An extra write that starts from a queue after the content of the counted one settles.
+    for (const [name, queue] of Object.entries({
+      timer: (run: () => void) => setTimeout(run, 0),
+      frame: (run: () => void) => requestAnimationFrame(run),
+      'frame and timer': (run: () => void) => requestAnimationFrame(() => setTimeout(run, 0)),
+    })) {
+      const count = recorder.started();
+      const queued = {
+        written: async () => {
+          const writes = await recorder.written();
+          if (writes.length === count) queue(() => void write());
+          return writes;
+        },
+      };
+      await expect(expectWrites(name, queued, count)).rejects.toThrow(
+        name + ': clipboard writes after it'
+      );
+    }
+    // An extra write that starts while the check waits for the content.
+    let read = 0;
+    const late = {
+      written: async () => {
+        if (read++) await write();
+        return recorder.written();
+      },
+    };
+    await expect(expectWrites('late', late, recorder.started())).rejects.toThrow(
+      /late: clipboard writes after it/
+    );
   } finally {
     recorder.restore();
   }
