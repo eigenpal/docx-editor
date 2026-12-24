@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A position or range lookup could scan the same paragraph again to check which moved characters Undo put back.",
+  "after": "Position and range lookups use indexed restore marks for unchanged paragraphs. A read during an edit checks the remaining moves once between writes.",
+  "reason": "The same moved characters yield to the same restored copies. The index is local. Writers, stored marks, document order, and synchronization do not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/paragraph-text-reput.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-identity-index.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-own-delete-joined.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-restored-text-view.test.ts"
+  ],
+  "changeset": "lookup-restored-moves",
+  "migration": null
+}

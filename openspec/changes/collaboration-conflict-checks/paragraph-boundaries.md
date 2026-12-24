@@ -372,6 +372,8 @@ CC-66 starts with `[cc][dd][ee][ff]`. Alice joins `cc` and `dd`. Carol joins `ee
 
 Run `bun test ./packages/pro/src/collaboration/__tests__/document-restored-text-view.test.ts ./packages/pro/src/collaboration/__tests__/paragraph-identity-index.test.ts`. Reverse Alice's and Carol's client order. Test both grouped and separate joins. When a restored copy changes which paragraph shows the text, refresh every overlapping holder. Keep consecutive character identities in one interval even when alternate letters come from Undo.
 
+Check the cost of looking up a moved character. Run `bun test ./packages/pro/src/collaboration/__tests__/paragraph-text-reput.test.ts`. Compare the paragraph that shows each character with the target of the next edit. After indexing, check restore marks without reopening an unchanged paragraph. Test range reads and position lookups. Delete one of two moves inside a transaction. Read the other paragraph before the transaction ends. The next read must use the remaining copy's priority. Repeat the lookup without reading the holder again. For 2,048 alternating letters, check two positions near the end with a bounded number of index reads.
+
 ### Check an interrupted undo group
 
 For CC-43, register a host listener on the receiving document before creating its session. Prepare six paragraphs with the text `Seed`, `A`, `B`, `C`, `D`, and `Tail`. Send an edit that puts `!` before `Seed`. In the receiving editor's change listener, join `A` with `B` and `C` with `D` in one group.
