@@ -20,6 +20,7 @@ import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import type { FollowingText } from './paragraph-text-follow.ts';
 import { compareJoinRanks } from './paragraph-text-follow-reads.ts';
+import { joinAnchors } from './paragraph-text-identity.ts';
 import { INLINE_FIELD } from './paragraph-text.ts';
 import { placeFollowingText, type FollowingPlacement } from './paragraph-text-placement.ts';
 import type { SplitCut } from './paragraph-text-split-diff.ts';
@@ -204,6 +205,50 @@ function joinBoundary(registry: DocumentRegistry, survivor: LogicalId): string |
   const previous = registry.inline.follow.joinOf(last);
   if (previous?.paragraph !== survivor) return last;
   return previous.atStart ? null : (previous.anchors?.[0] ?? last);
+}
+
+/** A deleted paragraph may have moved its last letter or passed its boundary to another join. */
+export function canRedoJoin(
+  registry: DocumentRegistry,
+  source: LogicalId,
+  survivor: LogicalId,
+  anchor: string
+): boolean {
+  const text = registry.inline.textOf(survivor);
+  if (!text) return false;
+  const [sequence, identity] = anchor.split('~');
+  return registry.inline.follow.canRedoJoin(source, {
+    paragraph: survivor,
+    atStart: !identity,
+    ...(identity ? { anchors: joinAnchors(text, identity) } : {}),
+    joinRank: joinRankOf(registry.schema.nodes.get(source), Number(sequence)),
+  });
+}
+
+/**
+ * Redo keeps the place of the break even if the last letter moved in a split.
+ * When the other writer replaced that letter (w:t, CT_Text, ECMA-376 Part 1
+ * §17.3.3.31), use the new end of the same paragraph. Leave shared boundaries
+ * alone. Their sequence orders text from several removed paragraphs.
+ */
+export function redoJoinAnchor(
+  registry: DocumentRegistry,
+  source: LogicalId,
+  survivor: LogicalId,
+  anchor: string
+): string {
+  const [sequence, identity] = anchor.split('~');
+  if (
+    !identity ||
+    registry.isTombstoned(source) ||
+    registry.isTombstoned(survivor) ||
+    registry.adoption.boundariesOf(survivor) ||
+    registry.inline.follow.holdersOf(identity).length
+  ) {
+    return anchor;
+  }
+  const last = lastShownCharacter(registry, survivor);
+  return last ? `${sequence}~${last}` : anchor;
 }
 
 /**
