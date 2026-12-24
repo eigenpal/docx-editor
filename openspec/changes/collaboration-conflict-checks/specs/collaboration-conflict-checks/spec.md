@@ -241,6 +241,15 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** typing X before the final d SHALL produce `[abcSeeXd][Red][BueGreenTail]`
 - **AND** when a listener splits Seed after See during a repair, the next change listener SHALL see `[See][d]` before typing
 
+#### Scenario: CC-60 A local split triggers a join and a text edit
+
+- **GIVEN** Bob splits the first paragraph in `[A1][B2][C3][D4]` after A
+- **WHEN** a store listener sees the shared paragraph IDs, joins B2 and C3, and types ! before B
+- **THEN** the editor and its saved document SHALL show `[A][1][!B2C3][D4]` when the split returns
+- **AND** deleting B instead of inserting ! SHALL produce `[A][1][2C3][D4]`
+- **AND** Undo SHALL restore all four original paragraphs and Redo SHALL restore the edited result
+- **AND** a peer, a fresh reader, and their reopened files SHALL match at each step
+
 #### Scenario: CC-56 A listener runs before the editor can publish edits
 
 - **GIVEN** a document port installs the first shared view before it observes local journals

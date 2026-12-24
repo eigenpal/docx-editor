@@ -3,7 +3,10 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import type { CanonicalPrimitiveJournal } from '@docx-editor.dev/core/collaboration/replication';
+import type {
+  CanonicalPrimitiveJournal,
+  CollaborationDocumentPort,
+} from '@docx-editor.dev/core/collaboration/replication';
 import type * as Y from 'yjs';
 import type { HistoryGroupCapture } from './history-group-capture.ts';
 import { markGroupStep } from './history-undone.ts';
@@ -31,6 +34,7 @@ export class HistoryDelivery {
   private active = false;
   private draft = false;
   private reading = false;
+  private realignPending = false;
   private flushing = false;
   private requested: { full: boolean; local: boolean; held: boolean } | null = null;
   private completions = 0;
@@ -93,6 +97,17 @@ export class HistoryDelivery {
     const stack = direction === 'undo' ? this.manager.undoStack : this.manager.redoStack;
     const step = stack.at(-1);
     return this.pending.size === 0 && step !== undefined && !this.interrupted.has(step);
+  }
+
+  // A listener can join w:p elements (CT_P, ECMA-376 Part 1 §17.3.1.22)
+  // and edit w:t (CT_Text, §17.3.3.31) while the store publishes another
+  // commit. The view already contains both edits. Reading the room between
+  // the two journals would overwrite the text. The last edit can be plain
+  // typing, which never asks for a read on its own.
+  takeRealignment(drift: boolean, port: CollaborationDocumentPort | null): boolean {
+    if (!drift && !this.realignPending) return false;
+    this.realignPending = port?.hasPendingJournals() ?? false;
+    return !this.realignPending;
   }
 
   // Keep the identities of a held edit through later listener calls in this
