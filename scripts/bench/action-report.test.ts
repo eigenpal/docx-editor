@@ -438,6 +438,28 @@ test('page visits compare the same action and exclude incidental data', () => {
   expect(workChanges(base, head).changes).toHaveLength(0);
 });
 
+test('the report needs one row for the first PageUp and PageDown at each size', () => {
+  const complete = expectedRows();
+  const keys = complete.filter((r) => r.action.includes('Page'));
+  expect(keys.map((r) => [r.action, r.size, r.read, r.counter, r.limit])).toEqual(
+    [16, 1024].flatMap((size) =>
+      ['first PageUp', 'first PageDown'].map((action) => [
+        action,
+        size,
+        'layout.lines',
+        'otherPageVisits',
+        0,
+      ])
+    )
+  );
+  for (const missing of keys)
+    expect(() => workReport(complete.filter((r) => r !== missing))).toThrow(
+      `Missing measurements: ["${missing.action}",${missing.size},`
+    );
+  // A repeated key has an enforced limit of zero and no row.
+  expect(pageRow('repeated PageUp', 1024, 1, [])).toBeUndefined();
+});
+
 test('the report includes approved actions, counters and relative caller paths only', () => {
   const trace = actionAttribution();
   trace.record('binding.stories', [{ content: 'private' }, 'private'], {

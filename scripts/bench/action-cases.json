@@ -27,6 +27,17 @@
       ],
       "checks": ["pages-2", "pages-128"]
     },
+    "pageKeys": {
+      "runner": "reads",
+      "fixture": "The documents of the pages case after an edit and Undo. The caret starts in the seventh paragraph of the last page.",
+      "expected": "PageUp puts the caret at the same paragraph and offset on the previous page. PageDown puts it back. The revision and the layout stay the same after each key. The text is the same after the four keys.",
+      "limits": "In these documents, the first key to a page reads every other page once for each paragraph of the target page whose lines are not known: eight times for PageUp and seven for PageDown. The documents stay below 32 lookups, so the check does not cover the index of all pages. This existing work grows with the page count. A repeated key reads only its start page and its target page. The limits cover synchronous reads of the page list and of the two paragraph orders.",
+      "routes": [
+        "key:edit:PageUp:navigate[\"pageUp\",false]",
+        "key:edit:PageDown:navigate[\"pageDown\",false]"
+      ],
+      "checks": ["page-keys-2", "page-keys-128"]
+    },
     "highlights": {
       "runner": "reads",
       "fixture": "Two and 128 pages with four paragraphs per page and one highlighted paragraph",
