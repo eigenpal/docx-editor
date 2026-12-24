@@ -267,7 +267,11 @@ export function fontResolutionReport(
       synthesizedStyle(face.substitution);
     const covering = standInFamilies.has(family.trim().toLowerCase())
       ? faces.filter((face) => face.via === 'direct').length
-      : faces.filter((face) => !synthesized(face)).length;
+      : faces.filter(
+          (face) =>
+            !synthesized(face) &&
+            !(face.substitution?.match === 'coverage' && !isScriptFallbackFace(face.sourceFamily))
+        ).length;
     return Object.freeze({
       family,
       coverage: covering === 4 ? 'complete' : covering > 0 ? 'partial' : 'none',
@@ -311,8 +315,14 @@ export function publishFontResolutionReport(
 export function enforceStrictFontPolicy(
   report: ExportFontResolutionReport,
   options: DocumentExportFontResolutionOptions,
-  glyphFallbacks: readonly FontRequest[] = []
+  glyphFallbacks: readonly FontRequest[] = [],
+  familyCount = report.requestedFamilies.length
 ): void {
+  if (options.fontPolicy === 'strict' && familyCount > report.requestedFamilies.length)
+    throw new ExportResourceError(
+      'layoutFailed',
+      'Strict font policy refused export: incomplete family report'
+    );
   const normalize = (family: string): string => family.trim().toLowerCase();
   const required = new Set([...report.requestedFamilies, report.defaultFamily].map(normalize));
   const optional = new Set(glyphFallbacks.map((face) => normalize(face.family)));

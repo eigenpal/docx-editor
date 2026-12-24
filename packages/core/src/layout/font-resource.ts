@@ -451,6 +451,21 @@ const createOwnedResolvedFont = (
   return font;
 };
 
+/** Reuse a validated face for a missing family without copying its bytes. @internal */
+export function substituteAdmittedFont(font: ResolvedFont, requested: FontRequest): ResolvedFont {
+  return createOwnedResolvedFont(
+    font,
+    trustedFontBytes(font),
+    trustedFontTableTags(font),
+    trustedFontVariationAxes(font),
+    {
+      requested,
+      resolved: font.request,
+      match: 'coverage',
+    }
+  );
+}
+
 /**
  * Read-only table inspection for w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26).
  * The public getter copies the entire face. Internal readers can inspect owned bytes in

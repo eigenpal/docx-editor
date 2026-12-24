@@ -25,7 +25,11 @@ import {
 import { prepareOwnedLayoutFontConfiguration } from '../layout/layout-shaping.ts';
 import { EXPORT_HARFBUZZ_SHAPER_POLICY } from '../layout/layout-shaper-policy.ts';
 import { fontShapingPolicy, type FontShapingOptions } from '../layout/font-shaping-policy.ts';
-import { HARD_MAX_AGGREGATE_FONT_BYTES, type FontRequest } from '../layout/font-resource.ts';
+import {
+  HARD_MAX_FONT_SOURCES,
+  HARD_MAX_AGGREGATE_FONT_BYTES,
+  type FontRequest,
+} from '../layout/font-resource.ts';
 import type { FontSubstituteMatch } from '../layout/font-substitution-table.ts';
 import {
   GLYPH_FALLBACK_FACES,
@@ -436,11 +440,9 @@ export async function acquireDocumentExportShaping(
     let result: DocumentExportShaping | undefined;
     try {
       const work = (async (): Promise<DocumentExportShaping | undefined> => {
-        // Family names are file-supplied, so the cap truncates rather than refuses the document.
-        // documentFontFamilies orders body before furniture before notes, which makes the cut
-        // safe: a hostile header cannot crowd the body's faces out. The editor caps the same way.
+        // Bound evidence separately from resolver work. Keep the body before other stories.
         const catalog = documentFontFamilies(view);
-        const families = catalog.families.slice(0, MAX_RESOLVER_FAMILIES);
+        const families = catalog.families.slice(0, HARD_MAX_FONT_SOURCES);
         // Keep explicit host lists intact. The default PDF list also contains the two
         // network-backed emoji families. A directly named family still enters through the catalog.
         const fallbacks =
@@ -449,7 +451,8 @@ export async function acquireDocumentExportShaping(
                 (face) => face.family !== 'Twemoji Mozilla' && face.family !== 'Noto Emoji'
               )
             : (options.glyphFallbacks ?? []);
-        const documentFonts = documentFontSubstitutionPlan(view, families);
+        const planned = families.slice(0, MAX_RESOLVER_FAMILIES);
+        const documentFonts = documentFontSubstitutionPlan(view, planned);
         const originFailures: FontOriginFailure[] = [];
         const embeddedFontDiagnostics: DocumentEmbeddedFontDiagnostics = { dropped: [] };
         const embeddedOrigin = documentEmbeddedFontOrigin(view, embeddedFontDiagnostics);
@@ -458,14 +461,13 @@ export async function acquireDocumentExportShaping(
           ...(embeddedOrigin ? [embeddedOrigin] : []),
           ...(options.lastResortFonts ?? []),
         ];
+        const requested = [
+          ...new Set([...fallbacks.map((face) => face.family), ...documentFonts.families]),
+        ].slice(0, MAX_RESOLVER_FAMILIES);
         const resolved = await composePreparedFontOrigins(
           resolvedOrigins,
           {
-            // Explicit fallback requests must reach demand-driven resolvers. Reserve their
-            // bounded slots before the body-first document catalog; keep the total cap.
-            families: [
-              ...new Set([...fallbacks.map((face) => face.family), ...documentFonts.families]),
-            ].slice(0, MAX_RESOLVER_FAMILIES),
+            families: requested,
             defaultFamily: DEFAULT_FONT.family,
             signal: controller.signal,
           },
@@ -523,7 +525,12 @@ export async function acquireDocumentExportShaping(
           undefined,
           options.glyphFallbacks,
           options.documentLigatures,
-          { maxFontBytes: executionPolicy.maxFontBytes }
+          { maxFontBytes: executionPolicy.maxFontBytes },
+          // Four variants can exhaust the substitution budget even for a requested family.
+          requested.length === MAX_RESOLVER_FAMILIES ||
+            configuration.substitutions?.length === HARD_MAX_FONT_SOURCES
+            ? catalog.names
+            : undefined
         );
         throwIfAborted(controller.signal);
         const report = fontResolutionReport(
@@ -536,7 +543,7 @@ export async function acquireDocumentExportShaping(
           synthesized
         );
         publishFontResolutionReport(report, options);
-        enforceStrictFontPolicy(report, options, options.glyphFallbacks);
+        enforceStrictFontPolicy(report, options, options.glyphFallbacks, catalog.families.length);
         return Object.freeze({ ...shaping, dispose: fontByteLease.release });
       })();
       result = await Promise.race([work, abortFailure(controller.signal)]);
@@ -655,7 +662,7 @@ function documentFontFamilies(view: HeadlessDocumentView) {
   }
   appendStoryTier(furnitureRoots, 'furniture');
   appendStoryTier(noteRoots, 'note');
-  return { families: [...byFold.values()], emoji };
+  return { families: [...byFold.values()], names: byFold, emoji };
 }
 
 const OMML_NAMESPACE_URI = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
