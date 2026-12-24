@@ -72,6 +72,7 @@ import { holdsDiagramGraphic, holdsShapeGraphic } from '../package/diagram-frame
 import { mergedDrawingLocks, shapeLocksOf } from '../package/drawing-shape-locks.ts';
 import { holdsChartGraphic } from '../package/mc-fallback-projection.ts';
 import { applyShapeFormat, validateShapeFormat } from './tree-op-shape-format.ts';
+import { applyDeleteDrawingMember, validateDeleteDrawingMember } from './tree-op-group-member.ts';
 import {
   applyLegacyVmlGeometryOp,
   legacyVmlDrawingOp,
@@ -508,6 +509,8 @@ export function validateDrawingOp(part: OoxmlPart, op: DrawingTreeDocOp): TreeOp
     }
     case 'setShapeFormat':
       return validateShapeFormat(part, op);
+    case 'deleteDrawingMember':
+      return validateDeleteDrawingMember(part, op);
     default: {
       const _exhaustive: never = op;
       void _exhaustive;
@@ -1280,7 +1283,7 @@ function buildAnchoredRoot(
   } as OoxmlElement;
 }
 
-function buildInlineRoot(anchor: OoxmlElement, nextId: () => string): OoxmlElement {
+export function buildInlineRoot(anchor: OoxmlElement, nextId: () => string): OoxmlElement {
   const shared = sharedAnchorChildren(anchor);
   const inlineDistances = readRootDistanceTexts(anchor);
   return {
@@ -1619,6 +1622,8 @@ export function applyDrawingOp(
     }
     case 'setShapeFormat':
       return applyShapeFormat(part, op, options);
+    case 'deleteDrawingMember':
+      return applyDeleteDrawingMember(part, op, options);
     default: {
       const _exhaustive: never = op;
       void _exhaustive;

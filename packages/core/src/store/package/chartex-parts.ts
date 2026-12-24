@@ -30,7 +30,9 @@ export const CHARTEX_NAMESPACE_URI = 'http://schemas.microsoft.com/office/drawin
 export const CHART_STYLE_NAMESPACE_URI =
   'http://schemas.microsoft.com/office/drawing/2012/chartStyle';
 
-const CHARTEX_RELATIONSHIP_TYPE = 'http://schemas.microsoft.com/office/2014/relationships/chartEx';
+/** @internal */
+export const CHARTEX_RELATIONSHIP_TYPE =
+  'http://schemas.microsoft.com/office/2014/relationships/chartEx';
 const STYLE_RELATIONSHIP_TYPE = 'http://schemas.microsoft.com/office/2011/relationships/chartStyle';
 const COLORS_RELATIONSHIP_TYPE =
   'http://schemas.microsoft.com/office/2011/relationships/chartColorStyle';

@@ -1,7 +1,4 @@
-// The context menu's Paste row while a drawing is selected. Where a paste goes depends on what
-// the clipboard holds, so the row stays live on a shape that refuses text: a copied drawing
-// still lands before the shape's anchor, and text refuses after the clipboard read.
-
+// A shape without a text body accepts text and drawings before its anchor through Paste.
 // MUST be first: happy-dom registration happens on import.
 import './dom-setup.ts';
 
@@ -10,13 +7,11 @@ import './dom-setup.ts';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { strFromU8, unzipSync } from 'fflate';
-import { en } from '@docx-editor.dev/i18n';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot.tsx';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
 import { ContextMenu } from '../src/editor/contextmenu/index.ts';
-import { SHAPE_PASTE_TEXT_REASON } from '../../core/src/editor/surface-drawing-clipboard.ts';
 import {
   EMU,
   LINE,
@@ -167,10 +162,9 @@ describe('Paste in the context menu with a shape that has no text selected', () 
     expect(document.querySelector('[data-docx-dialog="imageInsertError"]')).toBeNull();
   });
 
-  test('refuses pasted text after the read, and the row stays live afterwards', async () => {
+  test('pastes text before the shape and keeps Paste available', async () => {
     const { view, editor } = await mount();
     clipboard = { text: 'ZULU', html: null };
-    const before = await firstParagraphXml(editor);
     selectDrawing(editor, 0);
     const row = pasteRow(view);
     expect(row.getAttribute('aria-disabled')).toBeNull();
@@ -178,17 +172,11 @@ describe('Paste in the context menu with a shape that has no text selected', () 
       fireEvent.click(row);
     });
     for (let attempt = 0; attempt < 20; attempt++) await settle();
-    expect(await firstParagraphXml(editor)).toBe(before);
-    expect(editor.snapshot().lastRejection).toBe(SHAPE_PASTE_TEXT_REASON);
-    // The reason shows once, translated, in the dialog a keyboard paste shows.
-    const shown = document.querySelectorAll('[data-docx-dialog="imageInsertError"]');
-    expect(shown).toHaveLength(1);
-    expect(shown[0]!.getAttribute('aria-label')).toBe(en.clipboard.errors.pasteTitle);
-    expect(shown[0]!.textContent).toContain(en.disabledReason.shapePasteText);
-    act(() => {
-      fireEvent.click(shown[0]!.querySelector('button')!);
-    });
-    // A refused payload does not disable Paste: the next clipboard may hold a drawing.
+    const first = await firstParagraphXml(editor);
+    expect(first).toContain('ZULU');
+    expect(first.indexOf('ZULU')).toBeLessThan(first.indexOf('name="Plain"'));
+    expect(first.match(/<w:drawing[\s>]/g)).toHaveLength(1);
+    expect(document.querySelector('[data-docx-dialog="imageInsertError"]')).toBeNull();
     selectDrawing(editor, 0);
     expect(pasteRow(view).getAttribute('aria-disabled')).toBeNull();
   });

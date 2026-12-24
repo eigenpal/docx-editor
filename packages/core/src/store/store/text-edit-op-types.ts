@@ -70,4 +70,11 @@ export type DeleteTextOp = {
    */
   readonly continuesBefore?: boolean;
   readonly continuesAfter?: boolean;
+  /**
+   * Positional tabs (`w:ptab`, `CT_PTab`, ECMA-376 Part 1 §17.3.3.23) of the paragraph that go
+   * with this deletion, by node id. A positional tab takes no offset. One strictly inside
+   * `start`..`end` always goes; one at an edge goes only when it is named here, because the
+   * offsets cannot tell which side of the edge it is on. With names, `start` may equal `end`.
+   */
+  readonly positionalTabIds?: readonly string[];
 };

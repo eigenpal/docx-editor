@@ -434,6 +434,7 @@ import { createHeaderFooterOps } from './surface-hf-ops.ts';
 import { createImageOps } from './surface-image-ops.ts';
 import { withPart } from '../store/package/ooxml-package.ts';
 import { createBodySelection } from './surface-body-selection.ts';
+import { groupMemberHooks } from './group-member-delete.ts';
 import { pictureInsertHooks } from './picture-insert-caret.ts';
 import { createChartOps } from './surface-chart-ops.ts';
 import {
@@ -4350,7 +4351,7 @@ export function mountPaginatedSurface(
     orderReplacement,
     retainPromptBoundary,
     insertOwner: () => insertOwnerOf(contentControlAtCaret(), session),
-    richPasteAllowed: () => !textboxEditing?.active(),
+    inTextBox: () => Boolean(textboxEditing?.active()),
     paragraphIds: editingParagraphIds,
     layout: editingLayout,
     cellSelection: () => cellSelection,
@@ -5585,6 +5586,7 @@ export function mountPaginatedSurface(
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
       ...pictureInsertHooks(() => surface, documentSelectionHistory),
+      ...groupMemberHooks(() => surface),
       ...pictureSelectionReplacement({
         storeOrderedEdit: bodySelection.storeOrderedEdit,
         selection: () => selection,

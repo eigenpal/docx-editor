@@ -55,6 +55,7 @@ const PLAIN_RUN_CONTENT = new Set([
   't',
   'delText',
   'tab',
+  'ptab',
   'br',
   'cr',
   'noBreakHyphen',
@@ -72,8 +73,8 @@ const BOOKMARK_MARKERS = new Set(['bookmarkStart', 'bookmarkEnd']);
 /**
  * Whether the paragraphs can go as whole blocks, with nothing outside them left broken.
  *
- * A paragraph qualifies when it holds only properties, runs of text, tabs, breaks, symbols, and
- * pictures, and bookmarks (`bookmarkStart`, §17.13.6.2, `bookmarkEnd`, §17.13.6.1, `CT_Bookmark`)
+ * A paragraph qualifies when it holds only properties, runs of text, tabs (`tab`, §17.3.3.32,
+ * `ptab`, §17.3.3.23), breaks, symbols, and pictures, and bookmarks (`bookmarkStart`, §17.13.6.2, `bookmarkEnd`, §17.13.6.1, `CT_Bookmark`)
  * that start and end inside the paragraphs. A section mark (`sectPr`, §17.6.18, `CT_SectPr`), a
  * comment range, a note reference, an incomplete field, or a content control does not qualify: removing its
  * paragraph would break a section, a comment, a note, or a field. The planner then joins the

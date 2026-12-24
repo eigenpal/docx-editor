@@ -75,7 +75,12 @@ The drawing operations `resizeDrawing`, `positionDrawing`, `setDrawingWrap`, and
 
 Select a chart, then use **Copy** or **Cut** in its context menu. Keyboard shortcuts also work. Pasting replaces selected text and selects an independent chart copy with its own parts and embedded workbook.
 
-The `copy`, `cut`, and `paste` commands provide the same behavior. Chart clipboard data works only between editors on the same browser page. Copying a chart together with other content is unsupported. Chart paste refuses in viewing and suggesting modes.
+The `copy`, `cut`, and `paste` commands provide the same behavior. You can also copy a chart with the content around it, such as with **Select all**, and paste it in another tab, a header, a footer, or a note. In suggesting mode, the paste becomes a tracked change.
+
+A pasted chart always keeps its saved values. Its workbook stays behind in these cases:
+
+- The chart links to an external workbook, or its workbook is missing from the document.
+- You paste in another tab, and the workbook has macros or is not a workbook file.
 
 ## Show the Chart pane
 

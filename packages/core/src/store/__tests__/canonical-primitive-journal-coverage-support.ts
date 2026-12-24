@@ -1,5 +1,6 @@
 // Shared helpers for journal completeness coverage (tasks 3.6 and 3.8).
 
+import { shapeFormatTargets } from '../package/shape-format.ts';
 import { strToU8, zipSync } from 'fflate';
 import {
   observeCanonicalPrimitiveJournal,
@@ -383,4 +384,14 @@ export function pasteTableRowsCoverageFixture(): JournalCoverageFixture {
       return result.ok ? { ok: true } : { ok: false, reason: result.reason };
     },
   };
+}
+
+/** The first shape of the group drawing. */
+export function firstShapeId(store: TreePackageStore): string {
+  const targets = shapeFormatTargets(
+    store.bodyStore().part,
+    findKind(store.bodyStore().part, 'drawing').id
+  );
+  if (typeof targets === 'string') throw new Error(targets);
+  return targets.shapes[0]!.id;
 }

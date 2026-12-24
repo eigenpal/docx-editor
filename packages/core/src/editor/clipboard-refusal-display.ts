@@ -1,7 +1,8 @@
-// The copy, cut and paste refusals that adapters show to the reader.
+// The cut and paste refusals that adapters show to the reader. A copy never refuses because of
+// what it holds, so no copy has a refusal to show.
 //
 // The engine refuses a clipboard action on a drawing or a chart with a sentence that names
-// what to do instead, such as "this shape has no text to paste into". The refusal goes to
+// what to do instead, such as an uneditable text box. The refusal goes to
 // `snapshot().lastRejection` only, so a keyboard paste on a selected shape did nothing visible.
 // Adapters show these refusals in the same dialog as a refused picture insert.
 //
@@ -13,18 +14,17 @@
 import type { EditorCommand } from '../contracts/editor.ts';
 import type { ExecResult } from '../contracts/types.ts';
 import { CHART_CLIPBOARD_STALE_REASON } from './chart-clipboard.ts';
-import { CHART_CLIPBOARD_REASON } from './clipboard-object-selection.ts';
 import type { DocxEditorInstance } from './docx-editor-types.ts';
 import { hostWindowOf, type HostWindow } from './host-realm.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { DRAWING_CLIPBOARD_REASONS } from './surface-drawing-clipboard.ts';
 
 /**
- * A clipboard action. A paste without formatting is a `paste`.
+ * A clipboard action that can refuse. A copy never does. A paste without formatting is a `paste`.
  *
  * @internal
  */
-export type ClipboardAction = 'copy' | 'cut' | 'paste';
+export type ClipboardAction = 'cut' | 'paste';
 
 /**
  * A refused clipboard action to show: the action, and the engine's reason. Translate the
@@ -39,12 +39,11 @@ export interface ClipboardRefusal {
   readonly reason: string;
 }
 
-const CLIPBOARD_ACTIONS: readonly ClipboardAction[] = ['copy', 'cut', 'paste'];
+const CLIPBOARD_ACTIONS: readonly ClipboardAction[] = ['cut', 'paste'];
 
 /** The clipboard refusals that a reader sees. Each one has a translation key. */
 const SHOWN_REASONS: ReadonlySet<string> = new Set([
   ...DRAWING_CLIPBOARD_REASONS,
-  CHART_CLIPBOARD_REASON,
   CHART_CLIPBOARD_STALE_REASON,
 ]);
 
@@ -59,7 +58,6 @@ export function shownClipboardRefusal(reason: string | null | undefined): string
 
 function clipboardActionOf(command: EditorCommand): ClipboardAction | null {
   switch (command.type) {
-    case 'copy':
     case 'cut':
     case 'paste':
       return command.type;
@@ -71,7 +69,7 @@ function clipboardActionOf(command: EditorCommand): ClipboardAction | null {
 }
 
 /**
- * The refusal to show for a copy, cut or paste command that `exec` refused, such as a
+ * The refusal to show for a cut or paste command that `exec` refused, such as a
  * context-menu Paste. Null for a command that succeeded, for any other command, and for a
  * refusal that adapters do not show (see {@link shownClipboardRefusal}).
  *
@@ -95,7 +93,7 @@ interface PendingAction {
 }
 
 /**
- * Show the refusals of the copy, cut and paste events that reach `element` or its
+ * Show the refusals of the cut and paste events that reach `element` or its
  * descendants. Bind the element that holds the painted pages and the drawing selection
  * overlay. The editor runs each event; this reads only the refusal that the event itself
  * published, and calls `show` once for it when adapters show it

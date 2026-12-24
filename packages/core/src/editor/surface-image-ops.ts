@@ -3,6 +3,7 @@
 // Routes drawing tree ops and package image intents through the same applyOps / commit path
 // as keystrokes — viewing refusal, suggesting attribution, and layout/paint refresh.
 
+import { proposeGroupMemberDeletion, type ProposedGroupEnd } from './group-member-delete.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { StoryScope } from '@docx-editor.dev/core/store';
@@ -130,6 +131,10 @@ export function createImageOps(deps: {
   } | null;
   /** End a cell rectangle selection after a picture replaced its first cell. */
   clearCellSelection?: () => void;
+  /** The shape selected inside the group drawing `drawingNodeId`, or null (`groupMemberHooks`). */
+  selectedMember?: (drawingNodeId: string) => string | null;
+  /** Select a group copy that a proposal inserted, which ends at this position. */
+  selectProposedGroup?: (end: ProposedGroupEnd) => void;
   /** Why collaboration cannot carry these ops, or null. */
   collaborationGate?: (ops: readonly TreeDocOp[], scope: StoryScope) => string | null;
 }): SurfaceEmbeddedObjectOps & {
@@ -277,13 +282,30 @@ export function createImageOps(deps: {
         return { ok: false, reason: 'invalidArgs', detail: TRACKED_AUTHOR_REFUSAL };
       }
       let result: ImageIntentResult = { ok: false, reason: 'invalidArgs' };
+      let end: ProposedGroupEnd | undefined;
+      // A shape selected inside a group goes alone, and the group stays.
+      const memberNodeId = deps.selectedMember?.(drawingNodeId) ?? undefined;
       deps.commit(() => {
-        result = tracked
-          ? deps.session.deleteImageTracked(deps.storyScope(), drawingNodeId, {
-              author: author!,
-              date: deps.trackedDate(),
-            })
-          : deps.session.deleteImage(deps.storyScope(), drawingNodeId);
+        const scope = deps.storyScope();
+        if (tracked) {
+          const revision = { author: author!, date: deps.trackedDate() };
+          const proposal = memberNodeId
+            ? proposeGroupMemberDeletion(
+                deps.session,
+                scope,
+                { drawingNodeId, memberNodeId },
+                {
+                  revision,
+                  actorId: deps.actorId(),
+                  historyGroup: deps.historyGroup?.(),
+                  gate: (ops) => deps.collaborationGate?.(ops, scope) ?? null,
+                }
+              )
+            : 'last-member';
+          if (proposal === 'last-member')
+            result = deps.session.deleteImageTracked(scope, drawingNodeId, revision);
+          else ({ result, end } = proposal);
+        } else result = deps.session.deleteImage(scope, drawingNodeId, memberNodeId);
         return {
           committed: result.ok,
           rejected: !result.ok,
@@ -291,6 +313,7 @@ export function createImageOps(deps: {
           ...(result.ok ? {} : { reason: result.detail ?? result.reason }),
         };
       });
+      if (end) deps.selectProposedGroup?.(end);
       return result;
     },
 

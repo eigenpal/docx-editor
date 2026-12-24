@@ -318,7 +318,6 @@ export const ToolbarImageInsert = Object.assign(ImageInsertTrigger, {
 
 /** The dialog title for each refused clipboard action. */
 const CLIPBOARD_TITLE_KEYS = {
-  copy: 'clipboard.errors.copyTitle',
   cut: 'clipboard.errors.cutTitle',
   paste: 'clipboard.errors.pasteTitle',
 } as const satisfies Record<ClipboardRefusal['action'], TranslationKey>;

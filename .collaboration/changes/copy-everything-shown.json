@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A copy or cut that contained a chart, a diagram, an embedded object, or a linked text box was refused, and a pasted range left its comments behind.",
+  "after": "A paste adds the objects with their package parts and relationships, and adds the comments of the range as new comments with their own ids.",
+  "reason": "The paste writes nodes, parts, relationships, and comments in the shapes that released participants already read from a seeded document, a replaced chart, or an added comment. New comment ids use the existing per-participant allocation. No shared field, message, or conflict rule changes. Cutting a group member uses existing subtree changes. A copy writes no shared data.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/nested-group-member-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/chart-range-paste.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-objects-comments.test.ts",
+    "packages/pro/src/collaboration/__tests__/refused-cell-clipboard-editors.test.ts"
+  ],
+  "changeset": "copy-everything-shown",
+  "migration": null
+}

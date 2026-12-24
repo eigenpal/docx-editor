@@ -1,4 +1,20 @@
-import { containsClipboardObject, needsClipboardScan } from './clipboard-object-policy.ts';
+import { needsClipboardScan } from './clipboard-deferral-policy.ts';
+import { addDiagramDrawingIds, travelPartsOf, type TravelPart } from './clipboard-travel-parts.ts';
+import {
+  copiedComments,
+  isLeftBehindCommentMark,
+  type CopiedComments,
+} from './clipboard-fragment-comments.ts';
+import {
+  COMMENTS_EXTENDED_PART,
+  COMMENTS_EXTENDED_REL,
+  COMMENTS_EXTENDED_TYPE,
+  COMMENTS_PART,
+  COMMENTS_REL,
+  COMMENTS_TYPE,
+} from './comment-part-names.ts';
+import { withoutDanglingReferences } from './clipboard-dangling-references.ts';
+import { placeholderDrawing } from './clipboard-standalone-drawing.ts';
 // Clipboard fragment extraction: a semantic range becomes a minimal, valid
 // WordprocessingML package (rich-clipboard-fidelity tasks 1.2-1.6).
 //
@@ -15,10 +31,15 @@ import {
   type OoxmlNode,
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
+import { parentNodeOf } from '../package/ooxml-edit.ts';
 import type { OoxmlExternalTarget, OoxmlPackage } from '../package/ooxml-package.ts';
 import { standardImageType, type ContentTypeIndex } from '../package/content-types.ts';
 import { resolveContentTypeOf, relationshipsOf } from '../package/package-edit.ts';
-import { resolveInternalTarget, validateExternalTarget } from '../package/opc-names.ts';
+import {
+  partNameKey,
+  resolveInternalTarget,
+  validateExternalTarget,
+} from '../package/opc-names.ts';
 import type { RelationshipRecord } from '../package/relationships.ts';
 import { escapeXmlAttribute } from '../package/sinks.ts';
 import { resolveNotesPart } from '../package/note-references.ts';
@@ -109,7 +130,12 @@ export interface FragmentCoverage {
 }
 
 export type FragmentExtractRejection =
-  'unknown-part' | 'empty-range' | 'trim-refused' | 'resource-limit' | 'unsupported-content';
+  | 'unknown-part'
+  | 'empty-range'
+  | 'trim-refused'
+  | 'resource-limit'
+  /** No longer returned: a copy keeps every object. Kept so that callers still compile. */
+  | 'unsupported-content';
 
 export type FragmentExtractResult =
   | {
@@ -179,6 +205,13 @@ function storyContainerOf(part: OoxmlPart): OoxmlElement | null {
   return isElementNode(part.root) ? part.root : null;
 }
 
+/** The text box (`w:txbxContent`, ECMA-376 Part 1 §20.4.2.38) that holds a paragraph, or null. */
+export function textBoxOf(part: OoxmlPart, paragraphId: string): OoxmlElement | null {
+  for (let node = parentNodeOf(part, paragraphId); node; node = parentNodeOf(part, node.id))
+    if (isWmlElement(node, 'txbxContent')) return node;
+  return null;
+}
+
 /**
  * Collect the travelling blocks. Yields inside a table (`w:tbl`, CT_Tbl, ECMA-376 Part 1
  * §17.4.37) and between the blocks of a control (`w:sdt`, CT_SdtBlock, §17.5.2.29).
@@ -230,27 +263,31 @@ function* collectBlocksSteps(
 // Strip + balance passes
 // ---------------------------------------------------------------------------
 
-const COMMENT_MARKER_LOCAL_NAMES = new Set(['commentRangeStart', 'commentRangeEnd']);
-
-function isCommentReferenceRun(node: OoxmlNode): boolean {
-  return node.kind === 'run' && node.children.some((child) => child.kind === 'commentReference');
-}
-
 /**
- * Strip what never travels: comment markers and references, and every `w:sectPr` — the
- * target keeps its own page setup (design D3).
+ * The number at the start of a note (w:footnoteRef and w:endnoteRef, CT_Empty,
+ * ECMA-376 Part 1 §§17.11.13 and 17.11.6) applies only in that note.
+ * Keep other content in the same run, including text beside a comment reference.
  */
-const withoutExcluded: NodeRewrite = (node) =>
-  !needsClipboardScan(node)
-    ? undefined
-    : (COMMENT_MARKER_LOCAL_NAMES.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) ||
-        isCommentReferenceRun(node) ||
-        isWmlElement(node, 'sectPr')
-      ? null
-      : node;
+const withoutExcluded = (comments: ReadonlySet<string>, inNotes = false): NodeRewrite => {
+  const excluded = (node: OoxmlNode) =>
+    isLeftBehindCommentMark(node, comments) ||
+    isWmlElement(node, 'sectPr') ||
+    (inNotes && (isWmlElement(node, 'footnoteRef') || isWmlElement(node, 'endnoteRef')));
+  return (node) => {
+    if (!inNotes && !needsClipboardScan(node)) return undefined;
+    if (excluded(node)) return null;
+    if (
+      node.kind === 'run' &&
+      node.children.some(excluded) &&
+      node.children.every((child) => child.kind === 'runProperties' || excluded(child))
+    )
+      return null;
+    return node;
+  };
+};
 
 function stripExcluded(node: OoxmlNode): OoxmlNode | null {
-  return completeClipboardSteps(rewriteNodesSteps([node], withoutExcluded))[0]!;
+  return completeClipboardSteps(rewriteNodesSteps([node], withoutExcluded(new Set())))[0]!;
 }
 
 // ---------------------------------------------------------------------------
@@ -259,7 +296,7 @@ function stripExcluded(node: OoxmlNode): OoxmlNode | null {
 
 /**
  * A covered range cut to its travelling blocks and note bodies, before the closure and the zip.
- * The cheap half of {@link extractFragmentPackage}: it is also where an object refuses the copy.
+ * The cheap half of {@link extractFragmentPackage}.
  */
 export interface PreparedFragment {
   readonly pkg: OoxmlPackage;
@@ -271,6 +308,7 @@ export interface PreparedFragment {
   readonly endnotesPart: OoxmlPart | null;
   readonly footnotes: readonly OoxmlElement[];
   readonly endnotes: readonly OoxmlElement[];
+  readonly comments: CopiedComments;
 }
 
 /**
@@ -278,7 +316,7 @@ export interface PreparedFragment {
  *
  * Pure over its inputs: the package and the coverage description. The blocks travel with
  * their dependency closure (styles, numbering, media, hyperlink rels, referenced note
- * bodies) and without headers/footers, `w:sectPr`, comments, settings, docDefaults (beyond
+ * bodies, comments) and without headers/footers, `w:sectPr`, settings, docDefaults (beyond
  * the materialized copy in the fragment styles part), or theme.
  */
 export function extractFragmentPackage(
@@ -299,7 +337,7 @@ type Preparation =
 
 /**
  * The first half of {@link extractFragmentPackage}: trim the edges, collect and balance the
- * blocks, find the note bodies, and refuse an object. A large copy runs this half in the copy
+ * blocks, and find the note bodies. A large copy runs this half in the copy
  * event and {@link finishFragmentExtraction} later.
  */
 export function prepareFragmentExtraction(
@@ -322,7 +360,7 @@ export function* prepareFragmentSteps(
 
   const range = yield* trimRangeEdgesSteps(sourcePart, coverage);
   if (!range.ok) return range;
-  const { part, preTrimSdtLengths, ancestors } = range;
+  const { part, preTrimSdtLengths, cutComments, ancestors } = range;
   const container = storyContainerOf(part);
   if (!container) return { ok: false, reason: 'unknown-part' };
 
@@ -338,15 +376,22 @@ export function* prepareFragmentSteps(
     const block = yield* cellBlockTableSteps(container, coverage.cellBlock, budget);
     if (block) rawBlocks.push(block);
   } else yield* collectBlocksSteps(container.children, ctx, rawBlocks, budget);
+  // The text of a text box is inside a run, where the walk over blocks does not go.
+  const textBox = rawBlocks.length === 0 ? textBoxOf(part, firstId) : null;
+  if (textBox) yield* collectBlocksSteps(textBox.children, ctx, rawBlocks, budget);
   if (rawBlocks.length === 0) return { ok: false, reason: 'empty-range' };
   if (rawBlocks.length > MAX_FRAGMENT_BLOCKS) return { ok: false, reason: 'resource-limit' };
 
   yield;
   // Strip, resolve edge SDTs, balance fields and bookmarks.
-  let blocks = (yield* rewriteBlocksSteps(rawBlocks, withoutExcluded)).map((block) =>
-    block.kind === 'paragraph' && (block.id === firstId || block.id === lastId)
-      ? resolveEdgeInlineSdts(block, preTrimSdtLengths)
-      : block
+  const inNotes =
+    sourcePart.root.localName === 'footnotes' || sourcePart.root.localName === 'endnotes';
+  const comments = copiedComments(pkg, sourcePart.name, rawBlocks, cutComments);
+  let blocks = (yield* rewriteBlocksSteps(rawBlocks, withoutExcluded(comments.ids, inNotes))).map(
+    (block) =>
+      block.kind === 'paragraph' && (block.id === firstId || block.id === lastId)
+        ? resolveEdgeInlineSdts(block, preTrimSdtLengths)
+        : block
   );
   // One scan answers every question below while the blocks stay the same objects. A pass that
   // rebuilds a block makes the scan stale, so the next question reads the new blocks.
@@ -405,12 +450,7 @@ export function* prepareFragmentSteps(
   };
   const footnotes = includedNotes(footnotesPart, 'footnote', footnoteIds);
   const endnotes = includedNotes(endnotesPart, 'endnote', endnoteIds);
-  const noteBodies: OoxmlNode[] = [...footnotes, ...endnotes];
 
-  yield;
-  if (scan.hasObject || containsClipboardObject(noteBodies)) {
-    return { ok: false, reason: 'unsupported-content' };
-  }
   return {
     ok: true,
     fragment: {
@@ -423,6 +463,7 @@ export function* prepareFragmentSteps(
       endnotesPart,
       footnotes,
       endnotes,
+      comments,
     },
   };
 }
@@ -440,11 +481,12 @@ export function finishFragmentExtraction(
 
 export function* finishFragmentSteps(
   fragment: PreparedFragment,
-  options?: { readonly omitMedia?: boolean }
+  options?: { readonly omitMedia?: boolean; readonly distinguishCopy?: boolean }
 ): Generator<void, FragmentExtractResult> {
   const { pkg, coverage, sourcePart, part, footnotesPart, endnotesPart, footnotes, endnotes } =
     fragment;
-  const noteBodies: OoxmlNode[] = [...footnotes, ...endnotes];
+  const { comments } = fragment;
+  const noteBodies: OoxmlNode[] = [...footnotes, ...endnotes, ...comments.comments];
 
   // Closure inputs: blocks plus note bodies. The blocks' relationship ids come from the same
   // walk: the theme pass below changes WordprocessingML attributes only.
@@ -461,6 +503,7 @@ export function* finishFragmentSteps(
     },
     fonts
   );
+  addDiagramDrawingIds(pkg, sourcePart.name, usedDocRels);
   yield* collectReferencesSteps(noteBodies, { styleIds, numIds });
   const stylesIndex = stylesIndexOf(pkg, pkg.mainDocumentPart);
   yield;
@@ -520,15 +563,30 @@ export function* finishFragmentSteps(
   );
 
   // Media: internal image targets travel byte-identical under their ORIGINAL names, so no
-  // target rewriting is needed. Charts and embedded objects refused the whole transfer above
-  // (`containsClipboardObject`); any other drawing pointing at a non-media internal part is
-  // dropped rather than shipped dangling (review finding 13).
+  // target rewriting is needed. So does every other object with each part it reaches: a chart,
+  // a diagram, an embedded object. What a reference cannot bring along degrades as
+  // `clipboard-dangling-references.ts` says, rather than shipping dangling (review finding 13).
   // Droppable rel ids are tracked PER OWNER PART: rel-id namespaces are per part, and a
   // shared set let a dropped document rel id filter a valid footnote rel out of the zip.
   const mediaEntries = new Map<string, Uint8Array>();
+  const objectParts = new Map<string, TravelPart>();
   let mediaBytes = 0;
-  const resolveMedia = (records: readonly RelationshipRecord[]): Set<string> => {
-    const droppable = new Set<string>();
+  const lean = options?.omitMedia === true;
+  /** `nodes` without the references in `droppable`; a picture that was already lost stays. */
+  const settled = (nodes: readonly OoxmlNode[], droppable: ReadonlySet<string>): OoxmlNode[] =>
+    withoutDanglingReferences(
+      nodes,
+      droppable,
+      // Without its media, a copy has room for text only.
+      lean ? {} : { standIn: (drawing) => placeholderDrawing(drawing, droppable) }
+    );
+  const resolveMedia = (
+    records: readonly RelationshipRecord[],
+    used: ReadonlySet<string>
+  ): Set<string> => {
+    // An id with no relationship behind it names nothing.
+    const known = new Set(records.map(({ id }) => id));
+    const droppable = new Set([...used].filter((id) => !known.has(id)));
     for (const record of records) {
       if (record.targetMode === 'External') continue;
       const resolved = resolveInternalTarget(record.ownerPart, record.rawTarget);
@@ -536,8 +594,13 @@ export function* finishFragmentSteps(
         droppable.add(record.id);
         continue;
       }
+      const travelling = travelPartsOf(pkg, record, 'own', lean);
+      if (travelling) {
+        for (const objectPart of travelling) objectParts.set(objectPart.name, objectPart);
+        continue;
+      }
       const contentType = resolveContentTypeOf(pkg, resolved.partName) ?? '';
-      if (contentType.toLowerCase().startsWith('image/') && options?.omitMedia !== true) {
+      if (contentType.toLowerCase().startsWith('image/') && !lean) {
         const bytes =
           pkg.partBytes.get(resolved.partName) ??
           pkg.partBytes.get(resolved.partName.replace(/^\//, ''));
@@ -555,27 +618,16 @@ export function* finishFragmentSteps(
     }
     return droppable;
   };
-  const docDroppable = resolveMedia(docRecords);
+  const docDroppable = resolveMedia(docRecords, usedDocRels);
 
-  const withoutDanglingDrawings =
-    (droppable: ReadonlySet<string>): NodeRewrite =>
-    (node) => {
-      // An embedded object's part never travels, so the object drops as a whole.
-      if (
-        node.kind !== 'drawing' &&
-        (node.namespaceUri !== WML_NAMESPACE_URI ||
-          (node.localName !== 'pict' && node.localName !== 'object'))
-      )
-        return node;
-      const ids = new Set<string>();
-      collectRelationshipIds([node], ids);
-      for (const id of ids) if (droppable.has(id)) return null;
-      return undefined;
-    };
-  const dropDanglingDrawings = (node: OoxmlNode, droppable: ReadonlySet<string>) =>
-    completeClipboardSteps(rewriteNodesSteps([node], withoutDanglingDrawings(droppable)))[0]!;
-  if (docDroppable.size > 0)
-    blocks = yield* rewriteBlocksSteps(blocks, withoutDanglingDrawings(docDroppable));
+  if (docDroppable.size > 0) {
+    const kept: OoxmlNode[] = [];
+    for (const block of blocks) {
+      kept.push(...settled([block], docDroppable));
+      yield;
+    }
+    blocks = kept;
+  }
   const keptDocRecords = docRecords.filter((record) => !docDroppable.has(record.id));
 
   // Note-part rels (images/links inside note bodies), each with its own droppable set —
@@ -587,18 +639,23 @@ export function* finishFragmentSteps(
     if (!notesPart) return [];
     const used = new Set<string>();
     collectRelationshipIds(notes, used);
+    addDiagramDrawingIds(pkg, notesPart.name, used);
     const records = relationshipsOf(pkg, notesPart.name).filter((record) => used.has(record.id));
-    const droppable = resolveMedia(records);
+    const droppable = resolveMedia(records, used);
     if (droppable.size > 0) {
       for (let index = 0; index < notes.length; index += 1) {
-        const kept = dropDanglingDrawings(notes[index]!, droppable);
-        if (kept !== null) notes[index] = kept as OoxmlElement;
+        const [kept] = settled([notes[index]!], droppable);
+        if (kept) notes[index] = kept as OoxmlElement;
       }
     }
     return records.filter((record) => !droppable.has(record.id));
   };
   const footnoteRels = noteRelRecords(footnotesPart, literalFootnotes);
   const endnoteRels = noteRelRecords(endnotesPart, literalEndnotes);
+  const literalComments = comments.comments.map(
+    (comment) => literalizeThemeReferences(comment, fonts) as OoxmlElement
+  );
+  const commentRels = noteRelRecords(comments.part, literalComments);
 
   // ------------------------------------------------------------------
   // Assemble the zip.
@@ -608,6 +665,7 @@ export function* finishFragmentSteps(
   // The same parts, kept as trees: the ok result carries them as an assembled
   // package so the copy path never re-parses its own zip.
   const fragmentParts = new Map<string, OoxmlPart>();
+  const objectRelationships = new Map<string, readonly RelationshipRecord[]>();
 
   // Use the save path's resumable serializer and compressor. A single
   // w:tbl (CT_Tbl, §17.4.37) can hold thousands of rows.
@@ -643,6 +701,7 @@ export function* finishFragmentSteps(
   );
   const fragmentFootnoteRels = rehomedRecords(footnoteRels, '/word/footnotes.xml');
   const fragmentEndnoteRels = rehomedRecords(endnoteRels, '/word/endnotes.xml');
+  const fragmentCommentRels = rehomedRecords(commentRels, COMMENTS_PART);
   const usedIds = new Set(fragmentDocRels.map((record) => record.id));
   let relHint = 9001;
   const addFragmentRel = (type: string, target: string): void => {
@@ -707,6 +766,42 @@ export function* finishFragmentSteps(
     }
   }
 
+  // comments, with the thread records that say which one answers which
+  if (comments.part && literalComments.length > 0) {
+    yield* addXmlPart(
+      COMMENTS_PART,
+      COMMENTS_TYPE,
+      withChildren(comments.part.root as OoxmlElement, literalComments)
+    );
+    addFragmentRel(COMMENTS_REL, 'comments.xml');
+    if (fragmentCommentRels.length > 0)
+      entries.set('word/_rels/comments.xml.rels', strToU8(relationshipXml(fragmentCommentRels)));
+    if (comments.extended) {
+      yield* addXmlPart(COMMENTS_EXTENDED_PART, COMMENTS_EXTENDED_TYPE, comments.extended);
+      addFragmentRel(COMMENTS_EXTENDED_REL, 'commentsExtended.xml');
+    }
+  }
+
+  // Object parts keep their names, so the relationships between them stay as they are.
+  for (const { name, contentType, content, relationships } of objectParts.values()) {
+    if (content instanceof Uint8Array) {
+      entries.set(name.slice(1), content);
+      overrides.push([name, contentType]);
+      mediaBytes += content.byteLength;
+      continue;
+    }
+    entries.set(name.slice(1), yield* serializeOoxmlPartSteps(content));
+    overrides.push([name, contentType]);
+    fragmentParts.set(name, content);
+    if (relationships.length === 0) continue;
+    objectRelationships.set(name, relationships);
+    const slash = name.lastIndexOf('/');
+    entries.set(
+      `${name.slice(0, slash)}/_rels${name.slice(slash)}.rels`.slice(1),
+      strToU8(relationshipXml(relationships))
+    );
+  }
+
   // media
   const mediaExtensions = new Map<string, string>();
   for (const [name, bytes] of mediaEntries) {
@@ -749,9 +844,20 @@ export function* finishFragmentSteps(
         `<Override PartName="${escapeXmlAttribute(name)}" ContentType="${escapeXmlAttribute(type)}"/>`
     )
     .join('');
+  // Two selections that differ only by their media produce identical reduced packages.
+  // Distinguish them before compression and the final size check. A generated XML comment
+  // leaves Types (CT_Types, ECMA-376 Part 2 §7.2.3.2.3) and its declarations unchanged.
+  const copyId =
+    lean && options?.distinguishCopy
+      ? '<!--' +
+        Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+          byte.toString(16).padStart(2, '0')
+        ).join('') +
+        '-->'
+      : '';
   entries.set(
     '[Content_Types].xml',
-    strToU8(`<Types xmlns="${CT_XMLNS}">${defaults}${overrideRows}</Types>`)
+    strToU8(`${copyId}<Types xmlns="${CT_XMLNS}">${defaults}${overrideRows}</Types>`)
   );
 
   // The in-memory twin of the zip, from the SAME parts, rels and bytes — never a
@@ -765,6 +871,10 @@ export function* finishFragmentSteps(
   if (fragmentEndnoteRels.length > 0) {
     fragmentRelationships.set('/word/endnotes.xml', fragmentEndnoteRels);
   }
+  if (fragmentCommentRels.length > 0) {
+    fragmentRelationships.set(COMMENTS_PART, fragmentCommentRels);
+  }
+  for (const [name, records] of objectRelationships) fragmentRelationships.set(name, records);
   const externalTargets: OoxmlExternalTarget[] = [];
   for (const records of fragmentRelationships.values()) {
     for (const record of records) {
@@ -786,9 +896,7 @@ export function* finishFragmentSteps(
   for (const [ext, type] of mediaExtensions) contentTypeDefaults.set(ext, type);
   const contentTypes: ContentTypeIndex = {
     defaults: contentTypeDefaults,
-    // Fragment part names are lowercase ASCII constants, so they are their own
-    // case-folded keys.
-    overrides: new Map(overrides),
+    overrides: new Map(overrides.map(([name, type]) => [partNameKey(name), type])),
   };
   const fragmentPartBytes = new Map<string, Uint8Array>();
   for (const [name, bytes] of entries) {

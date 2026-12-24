@@ -38,7 +38,8 @@
     "noContentControl": "No content control is selected",
     "noCopiedFormatting": "Copy formatting from somewhere first",
     "noDrawing": "No image is selected",
-    "groupMemberMove": "A shape inside a group does not move, resize, or delete on its own. Press Escape to select the group.",
+    "groupMemberReference": "This suggestion could break a text box link, bookmark, or comment. The group has not changed.",
+    "groupMemberMove": "A shape inside a group does not move or resize on its own. Press Escape to select the group.",
     "groupMemberProperties": "A shape inside a group takes its wrap, alt text, and properties from the group. Press Escape to select the group.",
     "drawingLocked": "This image is locked",
     "turnedShapeResize": "A turned shape cannot be resized",
@@ -138,16 +139,16 @@
     "chartClipboard": "A chart can be copied, cut, or pasted only on its own, not with other content.",
     "chartClipboardStale": "The copied chart is no longer available. Copy the chart again.",
     "drawingClipboardStory": "Drawings can be copied, cut, or pasted only in the body text, not in a header, footer, note, or text box.",
-    "groupMemberClipboard": "A shape inside a group is copied or cut with its group. Press Escape to select the group.",
-    "drawingClipboardParts": "This drawing links to data that can't be copied, such as a diagram or an embedded object.",
+    "groupMemberClipboard": "A shape inside a group is cut with its group. Press Escape to select the group.",
+    "drawingClipboardParts": "This drawing links to data that is missing from the document.",
     "linkedTextBoxClipboard": "A linked text box can't be copied.",
-    "drawingClipboardSize": "This drawing is too large to copy.",
+    "drawingClipboardSize": "This drawing is too large to paste outside the tab that copied it.",
     "drawingPasteCells": "Place the caret in the text to paste a drawing.",
     "shapePasteText": "This shape has no text to paste into. Place the caret in the text to paste.",
     "textBoxPaste": "The text in this text box can't be edited. Place the caret in the text to paste.",
     "groupMemberPaste": "Text can't be pasted into a shape inside a group. Press Escape to select the group.",
     "linkedTextBoxPaste": "Text can't be pasted into a linked text box. Place the caret in the text to paste.",
-    "textBoxPicturePaste": "A text box takes only text. Paste without formatting to paste the text alone.",
+    "textBoxPicturePaste": "This object cannot go inside a text box. Paste it in the document body.",
     "invalidValue": "This value is not valid for the command",
     "unavailable": "This command is unavailable",
     "bodyOnlySectionBreak": "Section breaks go in the document body.",
@@ -1087,7 +1088,6 @@
   },
   "clipboard": {
     "errors": {
-      "copyTitle": "Cannot copy",
       "cutTitle": "Cannot cut",
       "pasteTitle": "Cannot paste"
     }

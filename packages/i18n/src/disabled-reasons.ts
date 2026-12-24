@@ -81,7 +81,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'no drawing is selected': 'disabledReason.noDrawing',
   // Keyed on `GROUP_MEMBER_REASON` and `GROUP_MEMBER_PROPERTIES_REASON` in the engine's
   // `group-member-selection.ts`; the sentences must stay the same.
-  'a shape inside a group does not move, resize, or delete on its own; press Escape to select the group':
+  'a shape inside a group does not move or resize on its own; press Escape to select the group':
     'disabledReason.groupMemberMove',
   'a shape inside a group takes its wrap, alt text, and properties from the group; press Escape to select the group':
     'disabledReason.groupMemberProperties',
@@ -311,8 +311,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // Keyed on `DIAGRAM_RESCALE_REFUSAL` in the engine's diagram lane (`tree-op-diagram-drawing.ts`).
   'this diagram cannot be resized: its saved drawing is shared or cannot scale to that size':
     'disabledReason.diagramRescale',
-  // Keyed on `CHART_CLIPBOARD_REASON` in the engine's clipboard lane
-  // (`clipboard-object-selection.ts`).
+  // The engine no longer gives this reason, nor the three below about a drawing outside the body
+  // text, a linked text box and a drawing with missing data. The keys stay for hosts that translate them.
   'a chart can be copied, cut or pasted only on its own, not with other content':
     'disabledReason.chartClipboard',
   // Keyed on `CHART_CLIPBOARD_STALE_REASON` in the engine's chart clipboard
@@ -324,12 +324,13 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // (`surface-drawing-clipboard.ts`).
   'a drawing can be copied, cut, or pasted only in the body text':
     'disabledReason.drawingClipboardStory',
-  'a shape inside a group is copied or cut with its group; press Escape to select the group':
+  'a shape inside a group is cut with its group; press Escape to select the group':
     'disabledReason.groupMemberClipboard',
   'a linked text box cannot be copied': 'disabledReason.linkedTextBoxClipboard',
-  'this drawing links to data that cannot be copied, such as a diagram or an embedded object':
+  'this drawing links to data that is missing from the document':
     'disabledReason.drawingClipboardParts',
-  'this drawing is too large to copy': 'disabledReason.drawingClipboardSize',
+  'this drawing is too large to paste outside the tab that copied it':
+    'disabledReason.drawingClipboardSize',
   'place the caret in the text to paste a drawing': 'disabledReason.drawingPasteCells',
   // Keyed on the paste-target reasons in the engine's drawing clipboard lane.
   'this shape has no text to paste into; place the caret in the text to paste':
@@ -340,7 +341,9 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.groupMemberPaste',
   'text cannot be pasted into a linked text box; place the caret in the text to paste':
     'disabledReason.linkedTextBoxPaste',
-  'a text box takes only text; paste without formatting to paste the text alone':
+  'deleting this shape as a suggestion would break a text box link or reference':
+    'disabledReason.groupMemberReference',
+  'this object cannot go inside a text box; paste it in the document body':
     'disabledReason.textBoxPicturePaste',
   'invalid table chrome value': 'disabledReason.invalidValue',
   'invalid value for toolbar command': 'disabledReason.invalidValue',

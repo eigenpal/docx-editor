@@ -9,6 +9,7 @@ import {
   loadPackage,
   fullBodyCoverage,
 } from '../../store/__tests__/clipboard-fragment-fixtures.ts';
+import { forgetOwnCopies, fragmentToPaste } from '../../store/store/clipboard-own-fragment.ts';
 import { readZip, writeZip } from '../../store/package/zip.ts';
 import { ZIP_WRITE_SLICE_BYTES } from '../../store/package/zip-write.ts';
 import {
@@ -43,7 +44,7 @@ const picture =
   '<pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rImage"/></pic:blipFill><pic:spPr/>' +
   '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
 
-function input(lines: number): CopyFlavourInput {
+function input(lines: number, image = IMAGE): CopyFlavourInput {
   const pkg = loadPackage(
     zipSync({
       '[Content_Types].xml': strToU8(
@@ -60,7 +61,7 @@ function input(lines: number): CopyFlavourInput {
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
           `<Relationship Id="rImage" Type="${R}/image" Target="media/image1.png"/></Relationships>`
       ),
-      [MEDIA]: IMAGE,
+      [MEDIA]: image,
       'word/document.xml': strToU8(
         `<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}">` +
           `<w:body>${line.repeat(lines)}${picture}${line}</w:body></w:document>`
@@ -122,9 +123,35 @@ test('a deferred copy applies the same limit', async () => {
     const later = buildCopyFlavours({ ...copy, maxFragmentBytes, deferHtml: async () => {} });
     expect(later.html).toBeNull();
     const html = await later.pendingHtml;
-    expect(html === now.html).toBe(true);
+    if (image) expect(html).toBe(now.html);
+    else {
+      const read = (source: string) =>
+        unzipSync(fragmentFromHtml(source)!.bytes)['word/document.xml'];
+      expect(read(html!)).toEqual(read(now.html!));
+      expect(html).not.toBe(now.html);
+    }
     expect(copiedImage(html)).toEqual(image);
   }
+});
+
+test('replaying a reduced copy restores its own picture even when the text matches', () => {
+  const secondImage = IMAGE.slice();
+  secondImage[0] ^= 1;
+  const budget = 4000;
+  const reduced = (image: Uint8Array) => {
+    const copy = buildCopyFlavours({ ...input(2, image), maxFragmentBytes: budget });
+    const { bytes } = fragmentFromHtml(copy.html!)!;
+    expect(bytes.length).toBeLessThanOrEqual(budget);
+    expect(unzipSync(bytes)[MEDIA]).toBeUndefined();
+    return bytes;
+  };
+  const first = reduced(IMAGE);
+  const second = reduced(secondImage);
+  expect(first).not.toEqual(second);
+  expect(unzipSync(fragmentToPaste(first))[MEDIA]).toEqual(IMAGE);
+  expect(unzipSync(fragmentToPaste(second))[MEDIA]).toEqual(secondImage);
+  forgetOwnCopies();
+  expect(unzipSync(fragmentToPaste(first))[MEDIA]).toBeUndefined();
 });
 
 test('a long fragment encodes in short steps, to the same base64', () => {

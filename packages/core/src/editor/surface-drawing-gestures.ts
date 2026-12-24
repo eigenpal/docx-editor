@@ -334,17 +334,16 @@ export function createDrawingGestures(deps: {
           (event.inputType === 'deleteContentBackward' ||
             event.inputType === 'deleteContentForward'));
       if (deleteKey && deps.intent().kind === 'pointer') {
-        // A shape inside a group does not delete on its own (`groupMemberRefusal`).
-        if (selected.kind === 'pointer' && selected.memberNodeId) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          return;
-        }
         const target = resolveSelectedDrawingRecord(deps.surface);
         if (target !== null) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          deps.setIntent({ kind: 'none' });
+          // Deleting a shape inside a group selects the group. A key held down stops there, so
+          // it does not go on to delete the group.
+          if (isKeyboardEvent(event) && event.repeat) return;
+          // A shape inside a group goes alone (`deleteImage`), and its group stays selected.
+          if (selectedGroupMember(deps.surface, target.drawingNodeId) === null)
+            deps.setIntent({ kind: 'none' });
           deps.surface.deleteImage(target.drawingNodeId);
           return;
         }

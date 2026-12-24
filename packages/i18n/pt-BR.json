@@ -1148,7 +1148,6 @@
   },
   "clipboard": {
     "errors": {
-      "copyTitle": "Não é possível copiar",
       "cutTitle": "Não é possível recortar",
       "pasteTitle": "Não é possível colar"
     }
@@ -1265,17 +1264,17 @@
     "cellsCannotShift": "Não é possível deslocar estas células porque uma célula mesclada ou uma linha irregular impede.",
     "suggestingCellShift": "O modo de sugestão não pode deslocar células. Saia dele para deslocá-las ou exclua linhas ou colunas inteiras.",
     "sharedUndoRefused": "Outro participante editou este conteúdo, por isso não é possível desfazê-lo.",
-    "groupMemberMove": "Uma forma dentro de um grupo não se move, não muda de tamanho nem é excluída sozinha. Pressione Esc para selecionar o grupo.",
+    "groupMemberMove": "Uma forma dentro de um grupo não se move nem muda de tamanho sozinha. Pressione Esc para selecionar o grupo.",
     "groupMemberProperties": "Uma forma dentro de um grupo usa a quebra, o texto alternativo e as propriedades do grupo. Pressione Esc para selecionar o grupo.",
-    "drawingClipboardParts": "Este desenho está vinculado a dados que não podem ser copiados, como um diagrama ou um objeto inserido.",
+    "drawingClipboardParts": "Este desenho está vinculado a dados que não estão no documento.",
     "linkedTextBoxClipboard": "Não é possível copiar uma caixa de texto vinculada.",
     "drawingClipboardStory": "Desenhos só podem ser copiados, recortados ou colados no corpo do documento, não em um cabeçalho, rodapé, nota ou caixa de texto.",
-    "groupMemberClipboard": "Uma forma dentro de um grupo é copiada ou recortada com o grupo. Pressione Esc para selecionar o grupo.",
-    "drawingClipboardSize": "Este desenho é grande demais para ser copiado.",
+    "groupMemberClipboard": "Uma forma dentro de um grupo é recortada com o grupo. Pressione Esc para selecionar o grupo.",
+    "drawingClipboardSize": "Este desenho é grande demais para ser colado fora da guia em que foi copiado.",
     "drawingPasteCells": "Coloque o cursor no texto para colar um desenho.",
     "groupMemberPaste": "Não é possível colar texto em uma forma dentro de um grupo. Pressione Escape para selecionar o grupo.",
     "linkedTextBoxPaste": "Não é possível colar texto em uma caixa de texto vinculada. Coloque o cursor no texto para colar.",
-    "textBoxPicturePaste": "Uma caixa de texto aceita apenas texto. Cole sem formatação para colar apenas o texto.",
+    "textBoxPicturePaste": "Não é possível inserir este objeto em uma caixa de texto. Cole-o no corpo do documento.",
     "shapePasteText": "Esta forma não tem texto para colar. Coloque o cursor no texto para colar.",
     "textBoxPaste": "O texto desta caixa de texto não pode ser editado. Coloque o cursor no texto para colar.",
     "equationMatrix": "Não é possível editar esta matriz em matemática linear, porque as configurações de alinhamento, espaçamento ou espaço reservado não têm forma linear.",
@@ -1377,7 +1376,8 @@
     "deletedContentControl": "Este controle de conteúdo foi excluído como uma alteração sugerida. Em vez disso, digite ao lado do controle.",
     "fieldBookmarkMissing": "O editor não encontrou o indicador. O resultado salvo permanece inalterado.",
     "proofingSelectionChanged": "O editor não pôde verificar a seleção. Selecione o texto novamente e tente outra vez.",
-    "pendingSectionChange": "A próxima seção tem outra alteração pendente. Aceite-a ou rejeite-a antes de sugerir esta quebra de seção."
+    "pendingSectionChange": "A próxima seção tem outra alteração pendente. Aceite-a ou rejeite-a antes de sugerir esta quebra de seção.",
+    "groupMemberReference": "Esta sugestão pode danificar um vínculo entre caixas de texto, um indicador ou um comentário. O grupo permanece inalterado."
   },
   "equationPopup": {
     "apply": "Aplicar",

@@ -31,6 +31,7 @@ import {
   strikesWholeControl,
   wholeStrikeExceedsDepth,
 } from './tree-op-control-strike.ts';
+import { positionalTabsDeleted } from './positional-tab-deletion.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { TEXT_DEPS, fromEdit } from './tree-op-nodes.ts';
 import { paragraphOffsetIndex, type ParagraphOffsetIndex } from './tree-op-segments.ts';
@@ -64,7 +65,11 @@ export function applyDeleteTracked(
   revision: RevisionAttributionInput,
   options?: EditOptions,
   /** The deletion goes on across the paragraph mark before `start` / after `end`. */
-  continues: { readonly continuesBefore?: boolean; readonly continuesAfter?: boolean } = {}
+  continues: {
+    readonly continuesBefore?: boolean;
+    readonly continuesAfter?: boolean;
+    readonly positionalTabIds?: readonly string[];
+  } = {}
 ): TreeOpResult {
   const mint = createNodeIdAllocator(part);
   // The transaction's bookkeeping when it lends any: the insertion half of a replacement
@@ -107,7 +112,10 @@ export function applyDeleteTracked(
   // one addressable unit, so it goes whole: striking a field's `begin` and leaving its
   // instruction, separator, result and `end` standing wrote a field no reader can resolve, and
   // accepting that deletion removed the `begin` and orphaned the rest of it in the file.
-  const struck = new Set<string>();
+  // A positional tab (`w:ptab`, CT_PTab, §17.3.3.23) measures nothing and goes by identity too.
+  const struck = new Set<string>(
+    positionalTabsDeleted(part, paragraph, start, end, continues.positionalTabIds)
+  );
   for (const segment of offsets.segments) {
     if (!segment.removeNodeIds || segment.removeNodeIds.length === 0) continue;
     if (segment.start < start || segment.end > end) continue;
@@ -131,6 +139,12 @@ export function applyDeleteTracked(
   /** A run carrying part of a struck atom, whether or not it carries the offset itself. */
   const carriesStruckAtom = (node: OoxmlNode): boolean =>
     node.kind !== 'textValue' && contentOf(node).some((child) => struck.has(child.id));
+  /** A control or another wrapper with no offset of its own that holds a struck tab. */
+  const holdsStruckTab = (node: OoxmlNode): boolean =>
+    struck.size > 0 &&
+    node.kind !== 'textValue' &&
+    node.kind !== 'run' &&
+    node.children.some((child) => carriesStruckAtom(child) || holdsStruckTab(child));
 
   let exceedsDepth = false;
   // A wholly struck control that holds a revision: a `w:del` (CT_RunTrackChange, ECMA-376
@@ -190,7 +204,11 @@ export function applyDeleteTracked(
         continue;
       }
 
-      if ((to <= start || from >= end || length === 0) && !carriesStruckAtom(node)) {
+      if (
+        (to <= start || from >= end || length === 0) &&
+        !carriesStruckAtom(node) &&
+        !(length === 0 && holdsStruckTab(node))
+      ) {
         cursor.offset = to;
         out.push(node);
         continue;

@@ -1,5 +1,5 @@
-// A refused copy or cut keeps the selected cells (w:tc, CT_Tc, ECMA-376 Part 1 §17.4.65), as it
-// keeps the document. The next command then acts on the cells that the reader still sees.
+// A refused cut keeps the selected cells (w:tc, CT_Tc, ECMA-376 Part 1 §17.4.65), as it keeps
+// the document. A copy never refuses because of what the cells hold. The next command then acts on the cells that the reader still sees.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
@@ -8,7 +8,6 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { EditorCollaborationSession } from '../../collaboration/index.ts';
 import type { CellSelection } from '../../layout/semantic-cell-selection.ts';
 import { chartexDocx, classicBarChartSpace } from '../../store/__tests__/chartex-fixture.ts';
-import { CHART_CLIPBOARD_REASON } from '../clipboard-object-selection.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { stubCollaborationSession } from './collaboration-test-module.ts';
@@ -39,7 +38,7 @@ const p = (content: string) => `<w:p>${content}</w:p>`;
 const tc = (content: string) =>
   `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${content}</w:tc>`;
 const PLAIN = p(run('A1'));
-/** An embedded object (w:object, CT_Object, §17.3.3.19). Its parts cannot travel in a copy. */
+/** An embedded object (w:object, CT_Object, §17.3.3.19). It travels in a copy. */
 const OBJECT = p(
   run('Object') +
     '<w:r><w:object w:dxaOrig="2000" w:dyaOrig="570"><v:shape xmlns:v="urn:schemas-microsoft-com:vml" ' +
@@ -120,77 +119,48 @@ const content = (surface: PaginatedSurface) => ({
 const select = (surface: PaginatedSurface, row: number, column: number) =>
   selectCellRectangle(surface, { row: 0, column: 0 }, { row, column });
 
-describe('a copy or cut of content that cannot travel', () => {
+describe('a copy or cut of cells with an object or a chart', () => {
   // Two of three cells, and a whole row, which a cut removes from the table.
   for (const column of [1, 2])
-    for (const type of ['copy', 'cut'] as const)
-      test(`a refused ${type} of ${column + 1} cells with an object keeps the cells`, () => {
-        const { surface, states, pages, highlights } = mount(OBJECT);
-        select(surface, 0, column);
-        const before = content(surface);
-        const shown = highlights();
-        expect(before.cells?.cellIds).toHaveLength(column + 1);
-        expect(shown).toBe(column + 1);
-        states.length = 0;
-        expect(transfer(pages, type).size).toBe(0);
-        expect(surface.state().lastRejection).toBe('unsupported-content');
-        expect(content(surface)).toEqual(before);
-        expect(highlights()).toBe(shown);
-        // No state report shows the selection go and come back.
-        expect(states.filter((cells) => cells === null)).toEqual([]);
-        expect(states.length).toBeGreaterThan(0);
+    test(`a copy of ${column + 1} cells keeps the cells, and a cut takes them`, () => {
+      const { surface, states, pages, highlights } = mount(OBJECT);
+      select(surface, 0, column);
+      const before = content(surface);
+      const shown = highlights();
+      expect(shown).toBe(column + 1);
+      states.length = 0;
+      const copied = transfer(pages, 'copy');
+      expect(copied.get('text/plain')).toContain('Object');
+      expect(copied.get('text/html')).toContain('data-docx-fragment');
+      expect(surface.state().lastRejection).toBeNull();
+      expect(content(surface)).toEqual(before);
+      expect(highlights()).toBe(shown);
+      expect(states.filter((cells) => cells === null)).toEqual([]);
 
-        // The next command acts on the cells, and one undo step restores them.
-        surface.deleteSelection();
-        expect(documentXml(surface)).not.toContain('Object');
-        expect(documentXml(surface)).not.toContain('B1');
-        surface.undo();
-        expect(documentXml(surface)).toBe(before.xml);
+      expect(transfer(pages, 'cut').get('text/html')).toContain('data-docx-fragment');
+      expect(surface.state().cellSelection).toBeNull();
+      expect(documentXml(surface)).not.toContain('Object');
+      expect(documentXml(surface)).not.toContain('B1');
+      surface.undo();
+      expect(documentXml(surface)).toBe(before.xml);
+    });
+
+  test('the copy command keeps the cells and reports no reason', () => {
+    for (const bytes of [docx(bodyWith(OBJECT)), chartInTable()]) {
+      const editor = createDocxEditor({
+        container: document.createElement('div'),
+        document: bytes,
       });
-
-  for (const type of ['copy', 'cut'] as const)
-    test(`the ${type} command keeps the cells and names the reason`, () => {
-      for (const [bytes, reason] of [
-        [docx(bodyWith(OBJECT)), 'unsupported-content'],
-        [chartInTable(), CHART_CLIPBOARD_REASON],
-      ] as const) {
-        const editor = createDocxEditor({
-          container: document.createElement('div'),
-          document: bytes,
-        });
-        cleanup.push(() => editor.destroy());
-        const surface = editor.surface!;
-        select(surface, 0, 1);
-        const before = content(surface);
-        expect(before.cells?.cellIds).toHaveLength(2);
-        expect(editor.exec({ type })).toEqual({ ok: false, code: 'unsupported', reason });
-        expect(editor.snapshot().lastRejection).toBe(reason);
-        expect(content(surface)).toEqual(before);
-      }
-      expect(written).toEqual([]);
-    });
-
-  test('a refused copy of text in one cell keeps the text selection', () => {
-    const { surface, pages } = mount(OBJECT);
-    const paragraphId = surface.session.paragraphIds()[1]!;
-    surface.setSelection({
-      anchor: { paragraphId, offset: 0 },
-      head: { paragraphId, offset: 'Object'.length + 1 },
-    });
-    const before = content(surface);
-    expect(before.cells).toBeNull();
-    expect(transfer(pages, 'copy').size).toBe(0);
-    expect(content(surface)).toEqual(before);
-  });
-
-  test('a refused cut writes no clipboard data later, also after the editor closes', async () => {
-    const { surface, pages } = mount(OBJECT);
-    select(surface, 0, 1);
-    const data = transfer(pages, 'cut');
-    surface.destroy();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(data.size).toBe(0);
-    expect(written).toEqual([]);
+      cleanup.push(() => editor.destroy());
+      const surface = editor.surface!;
+      select(surface, 0, 1);
+      const before = content(surface);
+      expect(before.cells?.cellIds).toHaveLength(2);
+      expect(editor.exec({ type: 'copy' })).toEqual({ ok: true, changed: false });
+      expect(editor.snapshot().lastRejection).toBeNull();
+      expect(content(surface)).toEqual(before);
+    }
+    expect(written).toHaveLength(2);
   });
 });
 
@@ -246,7 +216,6 @@ describe('a cut whose removal is refused', () => {
 describe('a listener that hears the refusal', () => {
   const REFUSE = () => 'collaboration-session-not-ready' as const;
   for (const [name, cell, column, type, gate] of [
-    ['copy', OBJECT, 1, 'copy', undefined],
     ['cut of two cells', LOCKED, 1, 'cut', undefined],
     ['cut of a whole row', PLAIN, 2, 'cut', REFUSE],
   ] as const) {

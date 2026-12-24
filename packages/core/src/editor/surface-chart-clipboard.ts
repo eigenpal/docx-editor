@@ -3,8 +3,8 @@
 // range selection in the same undo unit, then selects the new chart.
 //
 // The paste follows the chart insert's rules: viewing refuses it, and so does suggesting,
-// because a chart part has no tracked form. A token that is not the latest copy refuses too,
-// rather than pasting the chart's name as text.
+// because this lane has no tracked form. When the copy is no longer in memory, or the paste is a
+// suggestion, the fragment that the clipboard holds beside the token pastes instead.
 
 import type { TreeApplyResult } from '@docx-editor.dev/core/binding';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
@@ -16,7 +16,11 @@ import {
   chartCopySourceOf,
 } from './chart-clipboard.ts';
 import { CHART_SUGGESTING_REFUSAL, CHART_VIEWING_REFUSAL } from './surface-chart-ops.ts';
-import type { CopyFlavours } from './clipboard-copy-payload.ts';
+import { buildCopyFlavours, type CopyFlavours } from './clipboard-copy-payload.ts';
+import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
+import { findNode } from '../store/package/ooxml-edit.ts';
+import { withDrawing } from '../store/store/clipboard-standalone-drawing.ts';
+import { drawingCoverage } from './surface-drawing-clipboard.ts';
 import { collapsedAt, type RangeDeletionPlan } from './surface-selection-ops.ts';
 import type { SurfaceClipboardDeps } from './surface-clipboard-ops.ts';
 
@@ -36,8 +40,25 @@ export function chartCopyFlavours(deps: SurfaceClipboardDeps): CopyFlavours | nu
     drawing.drawingNodeId
   );
   if (!source) return null;
+  // The clipboard also holds the chart as a fragment, for a paste where the page's own copy
+  // cannot answer: another tab, a suggestion, or after a newer copy.
+  const part = source.pkg.parts.get(drawing.ownerPartName);
+  const held = part && findNode(part, drawing.drawingNodeId);
+  const isolated =
+    held &&
+    held.kind !== 'textValue' &&
+    withDrawing(source.pkg, part.name, drawing.drawingNodeId, held);
+  const pkg = isolated || source.pkg;
+  const fragment = buildCopyFlavours({
+    text: '',
+    cellRectangle: false,
+    coverage: drawingCoverage(pkg, drawing),
+    pkg,
+    requireFullFragment: true,
+    interopHtml: () => '',
+  }).html;
   return {
-    ...chartClipboardFlavours(source),
+    ...chartClipboardFlavours(source, fragment),
     chartDrawingNodeId: drawing.drawingNodeId,
     drawingNodeId: drawing.drawingNodeId,
   };
@@ -50,16 +71,23 @@ export function chartCopyFlavours(deps: SurfaceClipboardDeps): CopyFlavours | nu
 export function pasteCopiedChart(deps: SurfaceClipboardDeps, html: string | null): boolean | null {
   const token = chartClipboardToken(html);
   if (token === null) return null;
-  if (deps.richPasteAllowed?.() === false) return null;
+  const needsFragment = deps.inTextBox?.() || deps.cellSelection();
   const source = chartCopyFor(token);
   const mode = deps.editingMode();
-  const refused = !source
-    ? CHART_CLIPBOARD_STALE_REASON
-    : mode === 'view'
-      ? CHART_VIEWING_REFUSAL
-      : mode === 'suggest'
-        ? CHART_SUGGESTING_REFUSAL
-        : null;
+  if (
+    (needsFragment || !source || mode === 'suggest') &&
+    mode !== 'view' &&
+    fragmentFromHtml(html!)
+  )
+    return null;
+  const refused =
+    !source || needsFragment
+      ? CHART_CLIPBOARD_STALE_REASON
+      : mode === 'view'
+        ? CHART_VIEWING_REFUSAL
+        : mode === 'suggest'
+          ? CHART_SUGGESTING_REFUSAL
+          : null;
   if (refused || !source) {
     deps.commit(() => refusal(refused ?? CHART_CLIPBOARD_STALE_REASON));
     return false;

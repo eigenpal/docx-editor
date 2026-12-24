@@ -51,7 +51,7 @@ import { gateImageCommand, resolveSelectedDrawingRecord } from './docx-editor-im
 import { gateShapeFormatCommand } from './shape-format-commands.ts';
 import { chartTargetIn } from '../store/store/tree-package-charts.ts';
 import { chartCommandContentRefusal } from './chart-commands.ts';
-import { clipboardSelectedDrawing, drawingCopyRefusal } from './surface-drawing-clipboard.ts';
+import { clipboardSelectedDrawing } from './surface-drawing-clipboard.ts';
 
 /** Whether a command may run, and the engine's own refusal when it may not. */
 export type CommandGate =
@@ -497,10 +497,6 @@ export function gateCommand(
   // One selected drawing copies whole; a cut also deletes it, so it asks the delete's gate.
   if (command.type === 'copy' || command.type === 'cut') {
     const drawing = selectedChartOf(surface) ? null : clipboardSelectedDrawing(surface);
-    const reason = drawing
-      ? drawingCopyRefusal(surface.session, surface.storyScope(), drawing)
-      : null;
-    if (reason) return { ok: false, refusal: { ok: false, code: 'unsupported', reason } };
     if (drawing || selectedChartOf(surface)) {
       if (command.type === 'copy') return { ok: true };
       const refusal = gateImageCommand({ type: 'deleteImage' }, surface);

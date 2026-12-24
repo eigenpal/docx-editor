@@ -137,6 +137,21 @@ export function ensureHyperlinkRelationship(
   );
   if (reusable) return { pkg, relationshipId: reusable.id };
 
+  return withExternalRelationship(pkg, owner, HYPERLINK_RELATIONSHIP_TYPE, target, true);
+}
+
+/**
+ * Add an external relationship of `type` to the part `owner`. The target is stored and never
+ * opened here: `sinkSafe` says whether a reader may use it as a link. A caller checks where
+ * the target came from first. Null when it cannot be written.
+ */
+export function withExternalRelationship(
+  pkg: OoxmlPackage,
+  owner: string,
+  type: string,
+  target: string,
+  sinkSafe: boolean
+): EnsuredHyperlinkRelationship | null {
   const relsName = relsPartNameFor(owner);
   const prepared = withRelationshipsPartFor(pkg, owner);
   const existing = prepared.parts.get(relsName);
@@ -149,7 +164,7 @@ export function ensureHyperlinkRelationship(
   const authored = readOoxmlPart(
     `<Relationships xmlns="${REL}">` +
       `<Relationship Id="${escapeXmlChecked(id, 'relationship id')}"` +
-      ` Type="${HYPERLINK_RELATIONSHIP_TYPE}"` +
+      ` Type="${escapeXmlChecked(type, 'relationship type')}"` +
       ` Target="${escapeXmlChecked(target, 'relationship target')}"` +
       ' TargetMode="External"/>' +
       '</Relationships>',
@@ -166,9 +181,9 @@ export function ensureHyperlinkRelationship(
     {
       ownerPart: owner,
       id,
-      type: HYPERLINK_RELATIONSHIP_TYPE,
+      type,
       rawTarget: target,
-      sinkSafe: true,
+      sinkSafe,
     },
   ];
   const node = authored.part.root.children[0];
@@ -183,7 +198,7 @@ export function ensureHyperlinkRelationship(
   const record = {
     ownerPart: owner,
     id,
-    type: HYPERLINK_RELATIONSHIP_TYPE,
+    type,
     rawTarget: target,
     targetMode: 'External' as const,
     order,

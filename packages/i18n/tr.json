@@ -1148,7 +1148,6 @@
   },
   "clipboard": {
     "errors": {
-      "copyTitle": "Kopyalanamıyor",
       "cutTitle": "Kesilemiyor",
       "pasteTitle": "Yapıştırılamıyor"
     }
@@ -1265,17 +1264,17 @@
     "cellsCannotShift": "Birleştirilmiş bir hücre veya düzensiz bir satır engel olduğu için bu hücreler kaydırılamaz.",
     "suggestingCellShift": "Öneri modu hücreleri kaydıramaz. Kaydırmak için öneri modundan çıkın veya satırların ya da sütunların tamamını silin.",
     "sharedUndoRefused": "Başka bir katılımcı bu içeriği düzenlediği için geri alınamaz.",
-    "groupMemberMove": "Grup içindeki bir şekil tek başına taşınamaz, yeniden boyutlandırılamaz veya silinemez. Grubu seçmek için Esc tuşuna basın.",
+    "groupMemberMove": "Grup içindeki bir şekil tek başına taşınamaz veya yeniden boyutlandırılamaz. Grubu seçmek için Esc tuşuna basın.",
     "groupMemberProperties": "Grup içindeki bir şekil kaydırma, alternatif metin ve özelliklerini gruptan alır. Grubu seçmek için Esc tuşuna basın.",
-    "drawingClipboardParts": "Bu çizim, diyagram veya katıştırılmış nesne gibi kopyalanamayan verilere bağlı.",
+    "drawingClipboardParts": "Bu çizim, belgede bulunmayan verilere bağlı.",
     "linkedTextBoxClipboard": "Bağlantılı bir metin kutusu kopyalanamaz.",
     "drawingClipboardStory": "Çizimler yalnızca belge gövdesinde kopyalanabilir, kesilebilir veya yapıştırılabilir; üst bilgi, alt bilgi, not veya metin kutusunda yapılamaz.",
-    "groupMemberClipboard": "Bir grup içindeki şekil, grubuyla birlikte kopyalanır veya kesilir. Grubu seçmek için Escape tuşuna basın.",
-    "drawingClipboardSize": "Bu çizim kopyalanamayacak kadar büyük.",
+    "groupMemberClipboard": "Bir grup içindeki şekil, grubuyla birlikte kesilir. Grubu seçmek için Escape tuşuna basın.",
+    "drawingClipboardSize": "Bu çizim, kopyalandığı sekmenin dışına yapıştırılamayacak kadar büyük.",
     "drawingPasteCells": "Çizim yapıştırmak için imleci metne yerleştirin.",
     "groupMemberPaste": "Grup içindeki bir şekle metin yapıştırılamaz. Grubu seçmek için Escape tuşuna basın.",
     "linkedTextBoxPaste": "Bağlantılı bir metin kutusuna metin yapıştırılamaz. Yapıştırmak için imleci metne yerleştirin.",
-    "textBoxPicturePaste": "Metin kutusu yalnızca metin alır. Yalnızca metni yapıştırmak için biçimlendirmeden yapıştırın.",
+    "textBoxPicturePaste": "Bu nesne bir metin kutusuna eklenemez. Nesneyi belgenin gövdesine yapıştırın.",
     "shapePasteText": "Bu şeklin yapıştırılacak metni yok. Yapıştırmak için imleci metne yerleştirin.",
     "textBoxPaste": "Bu metin kutusundaki metin düzenlenemez. Yapıştırmak için imleci metne yerleştirin.",
     "equationMatrix": "Bu matrisi doğrusal matematikte düzenleyemezsiniz, çünkü hizalama, aralık veya yer tutucu ayarlarının doğrusal biçimi yok.",
@@ -1377,7 +1376,8 @@
     "deletedContentControl": "Bu içerik denetimi önerilen bir değişiklik olarak silinmiş. Bunun yerine denetimin yanına yazın.",
     "fieldBookmarkMissing": "Düzenleyici yer işaretini bulamıyor. Kayıtlı sonuç değişmeden kalır.",
     "proofingSelectionChanged": "Düzenleyici seçimi doğrulayamadı. Metni yeniden seçip tekrar deneyin.",
-    "pendingSectionChange": "Sonraki bölümde bekleyen başka bir değişiklik var. Bu bölüm sonunu önermeden önce o değişikliği kabul edin veya reddedin."
+    "pendingSectionChange": "Sonraki bölümde bekleyen başka bir değişiklik var. Bu bölüm sonunu önermeden önce o değişikliği kabul edin veya reddedin.",
+    "groupMemberReference": "Bu öneri bir metin kutusu bağlantısını, yer işaretini veya yorumu bozabilir. Grup değişmedi."
   },
   "equationPopup": {
     "apply": "Uygula",

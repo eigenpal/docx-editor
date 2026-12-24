@@ -820,7 +820,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/guides/charts',
     notes:
-      'Insert charts and edit their data, format, size, position, and wrapping through commands or the Chart pane. The drawing module paints charts and requires the EigenPal Pro License. Content locks and data bindings prevent chart edits; clipboard transfer stays within one browser page.',
+      'Insert charts and edit their data, format, size, position, and wrapping through commands or the Chart pane. The drawing module paints charts and requires the EigenPal Pro License. Content locks and data bindings prevent chart edits.',
   },
   {
     id: 'images.newer-charts',
@@ -1311,7 +1311,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'The editor displays supported previews without running object content. You can resize inline VML object previews in editing mode and list, read, or replace objects through the API. Linked objects stay read-only, and clipboard operations refuse object content.',
+      'The editor displays supported previews without running object content. You can resize inline VML object previews in editing mode and list, read, or replace objects through the API. Linked objects stay read-only, and an object pasted in another browser tab becomes its preview picture.',
   },
   {
     id: 'structure.protection',
@@ -1383,7 +1383,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Rich paste includes formatting, tables, images, notes, equations, fields, and tracked changes but omits sections, headers, footers, and comments. Selected body drawings copy whole and accept pastes before their anchors or in their text boxes. Paste uses plain text outside the body and can fall back to plain text for large transfers between editors.',
+      'Copy and paste keep formatting, tables, drawings, charts, diagrams, equations, fields, and body comments. You can cut individual group shapes and paste formatted text and pictures into editable text boxes. Body selections exclude page settings, and large transfers between tabs can lose pictures or formatting.',
   },
   {
     id: 'collab.undo-redo',

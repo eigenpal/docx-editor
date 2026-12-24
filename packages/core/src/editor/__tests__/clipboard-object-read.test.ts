@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlNode } from '../../store/package/ooxml-tree.ts';
+import { readOoxmlPackage } from '../../store/package/ooxml-package.ts';
+import { serializeOoxmlPart } from '../../store/package/ooxml-serialize.ts';
+import { fragmentFromHtml } from '../clipboard-fragment-codec.ts';
 import { createSurfaceClipboardOps, type SurfaceClipboardDeps } from '../surface-clipboard-ops.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -29,7 +32,7 @@ function paragraphId(node: OoxmlNode): string {
 }
 
 for (const selectedObject of [true, false]) {
-  test(`header clipboard preflight reads its own part without opening a store: object=${selectedObject}`, () => {
+  test(`a header copy reads its own part without opening a store: object=${selectedObject}`, () => {
     const header = part('/word/header1.xml', 'hdr', selectedObject ? object : '<w:t>Safe</w:t>');
     const body = part(
       '/word/document.xml',
@@ -47,6 +50,11 @@ for (const selectedObject of [true, false]) {
             [body.name, body],
             [header.name, header],
           ]),
+          partBytes: new Map(),
+          relationships: new Map(),
+          externalTargets: [],
+          contentTypes: { defaults: new Map(), overrides: new Map() },
+          mainDocumentPart: body.name,
         }),
         partFor: () => {
           opened++;
@@ -64,17 +72,19 @@ for (const selectedObject of [true, false]) {
       paragraphOrder: () => [id],
       storyScope: () => ({ kind: 'headerFooter', rId: 'header' }),
       layout: () => ({ pages: [] }),
+      editingMode: () => 'edit',
       commit: (run: () => unknown) => {
         results.push(run());
       },
     } as unknown as SurfaceClipboardDeps;
     const result = createSurfaceClipboardOps(deps).copyFlavoursNow();
     expect(opened).toBe(0);
-    expect(result).toEqual(
-      selectedObject
-        ? { text: '', html: null, reason: 'unsupported-content' }
-        : { text: '', html: null }
-    );
-    expect(results).toHaveLength(selectedObject ? 1 : 0);
+    expect(result.reason).toBeUndefined();
+    const fragment = readOoxmlPackage(fragmentFromHtml(result.html!)!.bytes);
+    if (!fragment.ok) throw new Error(fragment.reason);
+    const copied = serializeOoxmlPart(fragment.package.parts.get('/word/document.xml')!);
+    // The preview of this object names no part, so only the text of the header travels.
+    expect(copied.includes('>S<')).toBe(!selectedObject);
+    expect(results).toHaveLength(0);
   });
 }

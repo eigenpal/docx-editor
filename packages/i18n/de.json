@@ -1148,7 +1148,6 @@
   },
   "clipboard": {
     "errors": {
-      "copyTitle": "Kopieren nicht möglich",
       "cutTitle": "Ausschneiden nicht möglich",
       "pasteTitle": "Einfügen nicht möglich"
     }
@@ -1265,17 +1264,17 @@
     "cellsCannotShift": "Diese Zellen können nicht verschoben werden, weil eine verbundene Zelle oder eine ungleiche Zeile im Weg ist.",
     "suggestingCellShift": "Im Vorschlagsmodus können Zellen nicht verschoben werden. Beenden Sie den Vorschlagsmodus, oder löschen Sie ganze Zeilen oder Spalten.",
     "sharedUndoRefused": "Ein anderer Teilnehmer hat diesen Inhalt bearbeitet, daher kann er nicht rückgängig gemacht werden.",
-    "groupMemberMove": "Eine Form in einer Gruppe lässt sich nicht einzeln verschieben, skalieren oder löschen. Drücken Sie Esc, um die Gruppe auszuwählen.",
+    "groupMemberMove": "Eine Form in einer Gruppe lässt sich nicht einzeln verschieben oder skalieren. Drücken Sie Esc, um die Gruppe auszuwählen.",
     "groupMemberProperties": "Eine Form in einer Gruppe übernimmt Umbruch, Alternativtext und Eigenschaften von der Gruppe. Drücken Sie Esc, um die Gruppe auszuwählen.",
-    "drawingClipboardParts": "Diese Zeichnung ist mit Daten verknüpft, die nicht kopiert werden können, etwa einem Diagramm oder einem eingebetteten Objekt.",
+    "drawingClipboardParts": "Diese Zeichnung ist mit Daten verknüpft, die im Dokument fehlen.",
     "linkedTextBoxClipboard": "Ein verknüpftes Textfeld kann nicht kopiert werden.",
     "drawingClipboardStory": "Zeichnungen können nur im Textkörper kopiert, ausgeschnitten oder eingefügt werden, nicht in einer Kopfzeile, Fußzeile, Notiz oder einem Textfeld.",
-    "groupMemberClipboard": "Eine Form in einer Gruppe wird mit ihrer Gruppe kopiert oder ausgeschnitten. Drücken Sie Escape, um die Gruppe auszuwählen.",
-    "drawingClipboardSize": "Diese Zeichnung ist zu groß zum Kopieren.",
+    "groupMemberClipboard": "Eine Form in einer Gruppe wird mit ihrer Gruppe ausgeschnitten. Drücken Sie Escape, um die Gruppe auszuwählen.",
+    "drawingClipboardSize": "Diese Zeichnung ist zu groß, um sie außerhalb des Tabs einzufügen, in dem sie kopiert wurde.",
     "drawingPasteCells": "Setzen Sie den Cursor in den Text, um eine Zeichnung einzufügen.",
     "groupMemberPaste": "Text kann nicht in eine Form innerhalb einer Gruppe eingefügt werden. Drücken Sie Escape, um die Gruppe auszuwählen.",
     "linkedTextBoxPaste": "Text kann nicht in ein verknüpftes Textfeld eingefügt werden. Setzen Sie den Cursor in den Text, um einzufügen.",
-    "textBoxPicturePaste": "Ein Textfeld nimmt nur Text auf. Fügen Sie ohne Formatierung ein, um nur den Text einzufügen.",
+    "textBoxPicturePaste": "Dieses Objekt kann nicht in ein Textfeld eingefügt werden. Fügen Sie es im Dokumenttext ein.",
     "shapePasteText": "Diese Form enthält keinen Text zum Einfügen. Setzen Sie den Cursor in den Text, um einzufügen.",
     "textBoxPaste": "Der Text in diesem Textfeld kann nicht bearbeitet werden. Setzen Sie den Cursor in den Text, um einzufügen.",
     "equationMatrix": "Diese Matrix kann nicht in linearer Form bearbeitet werden, da ihre Ausrichtungs-, Abstands- oder Platzhaltereinstellungen keine lineare Form haben.",
@@ -1377,7 +1376,8 @@
     "deletedContentControl": "Dieses Inhaltssteuerelement ist als vorgeschlagene Änderung gelöscht. Geben Sie den Text stattdessen neben dem Steuerelement ein.",
     "fieldBookmarkMissing": "Der Editor kann die Textmarke nicht finden. Das gespeicherte Ergebnis bleibt unverändert.",
     "proofingSelectionChanged": "Der Editor konnte die Auswahl nicht überprüfen. Wählen Sie den Text erneut aus und versuchen Sie es noch einmal.",
-    "pendingSectionChange": "Der nächste Abschnitt enthält eine andere ausstehende Änderung. Nehmen Sie sie an oder lehnen Sie sie ab, bevor Sie diesen Abschnittsumbruch vorschlagen."
+    "pendingSectionChange": "Der nächste Abschnitt enthält eine andere ausstehende Änderung. Nehmen Sie sie an oder lehnen Sie sie ab, bevor Sie diesen Abschnittsumbruch vorschlagen.",
+    "groupMemberReference": "Dieser Vorschlag könnte eine Textfeldverknüpfung, eine Textmarke oder einen Kommentar beschädigen. Die Gruppe bleibt unverändert."
   },
   "equationPopup": {
     "apply": "Übernehmen",

@@ -210,11 +210,7 @@ function moveInOneWrite(
   const surface = host.surface as Partial<ScaleMutableSurface> & PaginatedSurface;
   if (!surface.copyFragment || !surface.moveFragment || !surface.takesDrop?.(!copy)) return null;
   const dragged = surface.state().selection;
-  const before = surface.refusalCount();
   const flavours = surface.copyFragment();
-  if (flavours.reason) {
-    return { ok: false, reason: surface.refusalSince(before) ?? flavours.reason };
-  }
   if (flavours.oversized) return refuse(surface, TEXT_DRAG_TOO_LARGE_REASON);
   // The copy grows a selection over the whole prompt it holds part of; the move takes that.
   const selection = surface.state().selection;
@@ -300,9 +296,6 @@ function moveThroughLanes(
   const { compare, inside, known } = move;
   const before = surface.refusalCount();
   const flavours = host.copy();
-  if (flavours.reason) {
-    return { ok: false, reason: surface.refusalSince(before) ?? flavours.reason };
-  }
   const fragment = flavours.html ? fragmentFromHtml(flavours.html) : null;
   if (!fragment) {
     return refuse(

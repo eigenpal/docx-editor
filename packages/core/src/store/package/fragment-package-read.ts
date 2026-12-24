@@ -14,7 +14,10 @@ export const FRAGMENT_PACKAGE_LIMITS = Object.freeze({
   maxRelationships: 10_000,
 });
 
-/** Read fragment `bytes` through the package trust boundary with the fragment budgets. */
-export function readFragmentPackage(bytes: Uint8Array): OoxmlPackageResult {
-  return readOoxmlPackage(bytes, FRAGMENT_PACKAGE_LIMITS);
+/**
+ * Read fragment `bytes` through the package trust boundary with the fragment budgets. A copy
+ * that this page made itself (`own`) came from an open document, so it reads as one.
+ */
+export function readFragmentPackage(bytes: Uint8Array, own = false): OoxmlPackageResult {
+  return readOoxmlPackage(bytes, own ? {} : FRAGMENT_PACKAGE_LIMITS);
 }

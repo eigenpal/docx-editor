@@ -1,12 +1,13 @@
 // Where a paste goes while a drawing is selected. Content replaces a selected inline drawing,
 // and goes in immediately before a floating drawing's anchor run; text pasted while a text box
-// is selected replaces the text box's text; a shape with no text refuses text with a reason. A
+// is selected replaces the text box's text; text goes beside a shape without text. A
 // picture file goes in before either kind. Every paste lane asks the same question.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { resetChartClipboard } from '../chart-clipboard.ts';
 import { selectedDrawingOverlayTargetOf } from '../drawing-overlay-target.ts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
@@ -16,9 +17,7 @@ import { findNode } from '../../store/package/ooxml-edit.ts';
 import { drawingPasteTarget, selectTextBoxForPaste } from '../drawing-paste-target.ts';
 import { wrapInteropHtml } from '../clipboard-fragment-codec.ts';
 import {
-  GROUP_MEMBER_PASTE_REASON,
   LINKED_TEXT_BOX_PASTE_REASON,
-  SHAPE_PASTE_TEXT_REASON,
   TEXT_BOX_PASTE_REASON,
   TEXT_BOX_PICTURE_PASTE_REASON,
 } from '../surface-drawing-clipboard.ts';
@@ -359,7 +358,7 @@ describe('a text box selected', () => {
     const box = selectFirstDrawing(editor);
     const before = await saved(editor);
     expect(surface.pasteRich('AZ', html)).toBe(false);
-    expect(surface.state().lastRejection).toBe('unsupported-content');
+    expect(surface.state().lastRejection).toBe(TEXT_BOX_PICTURE_PASTE_REASON);
     expect(await saved(editor)).toBe(before);
     // The box's text is not left selected, so the next key cannot replace it.
     const { anchor: at, head } = surface.state().selection;
@@ -371,19 +370,23 @@ describe('a text box selected', () => {
 });
 
 describe('a shape with no text selected', () => {
-  test('text refuses with a reason from every lane, and nothing changes', async () => {
-    const { editor, surface } = await open(body(SHAPE));
-    selectFirstDrawing(editor);
-    const before = await saved(editor);
-    const refused = { ok: false, code: 'unsupported', reason: SHAPE_PASTE_TEXT_REASON };
-    expect(editor.exec({ type: 'paste', text: 'ZULU' })).toEqual(refused);
-    expect(editor.exec({ type: 'paste', text: 'ZULU', html: '<p>ZULU</p>' })).toEqual(refused);
-    expect(editor.exec({ type: 'pasteWithoutFormatting', text: 'ZULU' })).toEqual(refused);
-    expect(surface.pasteRich('ZULU', null)).toBe(false);
-    expect(await saved(editor)).toBe(before);
-    // The shape stays selected, so the reader sees what refused.
-    expect(editor.snapshot().image).not.toBeNull();
-  });
+  for (const payload of [
+    { type: 'paste', text: 'ZULU' },
+    { type: 'paste', text: 'ZULU', html: '<p>ZULU</p>' },
+    { type: 'pasteWithoutFormatting', text: 'ZULU' },
+    { type: 'paste', text: ' ' },
+    { type: 'paste', text: '', html: '<p>ZULU</p>' },
+  ] as const)
+    test(`paste at the shape anchor: ${JSON.stringify(payload)}`, async () => {
+      const { editor } = await open(body(SHAPE));
+      selectFirstDrawing(editor);
+      const before = await saved(editor);
+      expect(editor.can(payload)).toEqual({ ok: true });
+      expect(editor.exec(payload)).toMatchObject({ ok: true, changed: true });
+      expect(bodyText(editor)[0]).toBe(`Alpha head${payload.text || 'ZULU'}${OBJ}Alpha tail.`);
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      expect(await saved(editor)).toBe(before);
+    });
 
   test('a picture file and a copied drawing still go in before the anchor run', async () => {
     const { editor, surface } = await open(body(SHAPE));
@@ -403,7 +406,7 @@ describe('a shape with no text selected', () => {
     expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}${OBJ}${OBJ}Alpha tail.`);
   });
 
-  test('a shape selected inside a group refuses text with its reason', async () => {
+  test('text lands beside the group when one shape is selected', async () => {
     const { editor, surface } = await open(body(GROUP));
     const group = selectFirstDrawing(editor);
     const shapes: string[] = [];
@@ -414,13 +417,9 @@ describe('a shape with no text selected', () => {
     };
     visit(findNode(surface.session.part(), group)!);
     expect(surface.selectDrawingMember(shapes[0]!)).toBe(true);
-    const before = await saved(editor);
-    expect(editor.exec({ type: 'paste', text: 'ZULU' })).toEqual({
-      ok: false,
-      code: 'unsupported',
-      reason: GROUP_MEMBER_PASTE_REASON,
-    });
-    expect(await saved(editor)).toBe(before);
+    expect(editor.exec({ type: 'paste', text: 'ZULU' })).toMatchObject({ ok: true, changed: true });
+    expect(bodyText(editor)[0]).toBe(`Alpha headZULU${OBJ}Alpha tail.`);
+    expect(await saved(editor)).toContain('<wpg:wgp>');
   });
 
   test('a copied drawing replaces an inline group, but not for a shape selected in it', async () => {
@@ -459,18 +458,6 @@ describe('what a paste carries', () => {
     }
   });
 
-  test('a space on a shape with no text refuses, as other text does', async () => {
-    const { editor } = await open(body(SHAPE));
-    selectFirstDrawing(editor);
-    const before = await saved(editor);
-    expect(editor.exec({ type: 'paste', text: ' ' })).toEqual({
-      ok: false,
-      code: 'unsupported',
-      reason: SHAPE_PASTE_TEXT_REASON,
-    });
-    expect(await saved(editor)).toBe(before);
-  });
-
   test('HTML with a picture and only a line break of text goes before the anchor', async () => {
     const { editor } = await open(body(TEXT_BOX));
     selectFirstDrawing(editor);
@@ -480,25 +467,42 @@ describe('what a paste carries', () => {
     expect(bodyText(editor)[0]).toBe(`Alpha head${OBJ}${OBJ}Alpha tail.`);
   });
 
-  test('HTML with text and a picture refuses on a text box, and the box keeps its text', async () => {
+  test('a text box keeps text formatting and an inline picture through save and undo', async () => {
     const { editor, surface } = await open(body(TEXT_BOX));
-    const box = selectFirstDrawing(editor);
+    selectFirstDrawing(editor);
     const before = await saved(editor);
-    const html = `<p>ZULU <img src="${PNG_SRC}" width="10" height="10"></p>`;
-    const refused = { ok: false, code: 'unsupported', reason: TEXT_BOX_PICTURE_PASTE_REASON };
-    expect(editor.can({ type: 'paste', text: 'ZULU', html })).toEqual(refused);
-    expect(editor.exec({ type: 'paste', text: 'ZULU', html })).toEqual(refused);
-    expect(await saved(editor)).toBe(before);
-    expect(editor.snapshot().image?.id).toBe(box);
-    // Paste without formatting takes the text alone.
-    expect(editor.exec({ type: 'pasteWithoutFormatting', text: 'ZULU' })).toMatchObject({
-      ok: true,
-    });
-    expect(boxText(editor)).toEqual(['ZULU']);
+    const html = `<p><b>ZULU</b><img src="${PNG_SRC}" width="10" height="10"></p>`;
+    const command = { type: 'paste', text: 'ZULU', html } as const;
+    expect(editor.can(command)).toEqual({ ok: true });
+    expect(editor.exec(command)).toMatchObject({ ok: true, changed: true });
     expect(surface.activeScope().kind).toBe('frame');
+    expect(boxText(editor)).toEqual([`ZULU${OBJ}`]);
+    const reopened = createDocxEditor({
+      container: document.createElement('div'),
+      document: new Uint8Array(await editor.save()),
+    });
+    editors.push(reopened);
+    expect(boxText(reopened)).toEqual([`ZULU${OBJ}`]);
+    const box = (await saved(reopened)).split('<w:txbxContent>')[1]!.split('</w:txbxContent>')[0]!;
+    expect(box).toContain('<w:b');
+    expect(box).toContain('<wp:inline');
+    expect(box).toContain('r:embed=');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(await saved(editor)).toBe(before);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(boxText(editor)).toEqual([`ZULU${OBJ}`]);
   });
 
-  test('an editor fragment that holds a picture refuses on a text box too', async () => {
+  test('a table with a picture cannot silently replace a text box with plain text', async () => {
+    const { editor } = await open(body(TEXT_BOX));
+    selectFirstDrawing(editor);
+    const before = await saved(editor);
+    const html = `<table><tr><td>Test<img src="${PNG_SRC}" width="10" height="10"></td></tr></table>`;
+    expect(editor.exec({ type: 'paste', text: 'Test', html }).ok).toBe(false);
+    expect(await saved(editor)).toBe(before);
+  });
+
+  test('a floating picture pastes inline with its text in a box', async () => {
     const { surface } = await open(body(PICTURE));
     // Copy the picture's anchor with the text after it, "Alpha".
     const [first] = surface.session.paragraphIds();
@@ -510,9 +514,9 @@ describe('what a paste carries', () => {
     expect(copied.html).toContain('data-docx-fragment=');
     const other = await open(body(TEXT_BOX));
     selectFirstDrawing(other.editor);
-    expect(other.surface.pasteRich(copied.text, copied.html)).toBe(false);
-    expect(other.surface.state().lastRejection).toBe(TEXT_BOX_PICTURE_PASTE_REASON);
-    expect(boxText(other.editor)).toEqual(['Box one.', 'Box two.']);
+    expect(other.surface.pasteRich(copied.text, copied.html)).toBe(true);
+    expect(boxText(other.editor)).toEqual([`${OBJ}Alpha`]);
+    expect((await saved(other.editor)).split('<w:txbxContent>')[1]).toContain('<wp:inline');
   });
 });
 
@@ -546,9 +550,9 @@ describe('the Paste control while a drawing is selected', () => {
   });
 
   test('a known payload refuses in can with the reason the paste gives', async () => {
-    const { editor, surface } = await open(body(SHAPE));
+    const { editor, surface } = await open(body(VML_BOX));
     selectFirstDrawing(editor);
-    const refused = { ok: false, code: 'unsupported', reason: SHAPE_PASTE_TEXT_REASON };
+    const refused = { ok: false, code: 'unsupported', reason: TEXT_BOX_PASTE_REASON };
     expect(editor.can({ type: 'paste', text: 'ZULU' })).toEqual(refused);
     expect(editor.can({ type: 'pasteWithoutFormatting', text: 'ZULU' })).toEqual(refused);
     // A copied drawing is a known payload that lands, so it stays live.
@@ -571,18 +575,6 @@ describe('the paste payload flavours', () => {
     });
     expect(boxText(editor)).toEqual(['Hello there']);
     expect(surface.activeScope().kind).toBe('frame');
-  });
-
-  test('HTML with visible text and no plain text refuses on a shape with no text', async () => {
-    const { editor } = await open(body(SHAPE));
-    selectFirstDrawing(editor);
-    const before = await saved(editor);
-    expect(editor.exec({ type: 'paste', text: '', html: '<p>Hello</p>' })).toEqual({
-      ok: false,
-      code: 'unsupported',
-      reason: SHAPE_PASTE_TEXT_REASON,
-    });
-    expect(await saved(editor)).toBe(before);
   });
 
   test('paste without formatting with empty text refuses and keeps the selection text', async () => {
@@ -899,12 +891,12 @@ describe('an earlier paste refusal', () => {
   ]) {
     test(`is not reported for a later paste that lands nothing: ${JSON.stringify(payload)}`, async () => {
       const { editor, surface } = await open(
-        body(SHAPE) + p(text('x') + INLINE_PICTURE + text('y'))
+        body(VML_BOX) + p(text('x') + INLINE_PICTURE + text('y'))
       );
       selectFirstDrawing(editor);
       expect(editor.exec({ type: 'paste', text: 'abc' })).toMatchObject({
         ok: false,
-        reason: SHAPE_PASTE_TEXT_REASON,
+        reason: TEXT_BOX_PASTE_REASON,
       });
       // The caret after the inline picture: the paste moves it before the picture.
       const paragraphId = surface.session.paragraphIds().at(-1)!;
@@ -966,4 +958,37 @@ describe('a selected inline picture with the caret after it', () => {
     expect(drawingNames(first)[1]).toBe('Photo');
     expect(first.indexOf('Alpha head')).toBeLessThan(first.indexOf('<w:drawing'));
   });
+});
+
+for (const mode of ['edit', 'cross-tab', 'suggest'] as const) {
+  test(`a chart pastes before a selected text box without replacing its text (${mode})`, async () => {
+    const { editor, surface } = await open(body(TEXT_BOX));
+    const at = { paragraphId: surface.session.paragraphIds().at(-1)!, offset: 0 };
+    surface.setSelection({ anchor: at, head: at });
+    expect(editor.exec({ type: 'insertChart', chartType: 'columnClustered' }).ok).toBe(true);
+    const copied = surface.copyFlavours();
+    expect(copied.html).toContain('data-docx-editor-chart=');
+    if (mode === 'cross-tab') resetChartClipboard();
+    if (mode === 'suggest') surface.setEditingMode('suggest');
+    selectFirstDrawing(editor);
+    expect(editor.exec({ type: 'paste', text: copied.text, html: copied.html! }).ok).toBe(true);
+    const xml = await saved(editor);
+    expect(xml.match(/<c:chart\b/g)).toHaveLength(2);
+    expect(xml.indexOf('c:chart')).toBeLessThan(xml.indexOf('name="Box"'));
+    expect(xml).toContain('Box one.');
+    expect(xml).toContain('Box two.');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect((await saved(editor)).match(/<c:chart\b/g)).toHaveLength(1);
+  });
+}
+
+test('a chart without its fragment cannot replace text in an active box with its name', async () => {
+  const { editor, surface } = await open(body(TEXT_BOX));
+  selectFirstDrawing(editor);
+  expect(editor.exec({ type: 'paste', text: 'Keep this' }).ok).toBe(true);
+  expect(surface.activeScope().kind).toBe('frame');
+  const before = await saved(editor);
+  const html = '<span data-docx-editor-chart="1234567890abcdef1234567890abcdef">Chart</span>';
+  expect(surface.pasteRich('Chart', html)).toBe(false);
+  expect(await saved(editor)).toBe(before);
 });

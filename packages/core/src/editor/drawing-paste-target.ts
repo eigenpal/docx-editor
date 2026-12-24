@@ -11,17 +11,8 @@
 // (`drawingReplacedByInsert`) and goes before a floating one (`drawingPastePoint`).
 //
 // Text pasted while a shape that can hold text is selected goes into the shape instead, and
-// replaces the text it holds. The editor writes it into the shape's text box story. A shape
-// with no text box story, a text box whose text cannot take a caret, a linked text box, and a
-// shape selected inside a group refuse with a reason, so the text never lands somewhere the
-// reader did not choose. Pasted content that holds a picture refuses on a text box, which
-// takes only text, instead of dropping the picture.
-//
-// A shape with no text box story refuses, and gets no new text body: no released tree
-// operation adds a `wps:txbx` or a `v:textbox` to an existing shape. Deleting the shape and
-// inserting a copy with a text body would change its identity under a collaborator's edits,
-// and a tracked drawing deletion is refused. The automation API refuses the same write
-// (`empty-text-frame.ts`).
+// replaces the text it holds. Where no text body exists, paste follows typing at the anchor.
+// A box whose text cannot take a caret stays protected.
 
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import type { CanResult, EditorCommand } from '../contracts/editor.ts';
@@ -49,11 +40,8 @@ import { partOfNodeId } from './surface-scope.ts';
 import type { createTextboxEditing } from './surface-textbox-editing.ts';
 import type { SurfaceClipboardDeps } from './surface-clipboard-ops.ts';
 import {
-  GROUP_MEMBER_PASTE_REASON,
   LINKED_TEXT_BOX_PASTE_REASON,
-  SHAPE_PASTE_TEXT_REASON,
   TEXT_BOX_PASTE_REASON,
-  TEXT_BOX_PICTURE_PASTE_REASON,
   clipboardSelectedDrawing,
   isDrawingCopyHtml,
   selectPastedDrawing,
@@ -226,14 +214,12 @@ export function drawingPasteTarget(
   const atAnchor: DrawingPasteTarget = { kind: replaces ? 'replace' : 'anchor', ...selected.point };
   if (content === 'drawing') return atAnchor;
   const kind = drawing ? drawingTextKind(drawing) : 'other';
-  if (kind === 'group' && selectedGroupMember(surface, record.drawingNodeId) !== null)
-    return { kind: 'refused', reason: GROUP_MEMBER_PASTE_REASON };
   if (kind === 'linked') return { kind: 'refused', reason: LINKED_TEXT_BOX_PASTE_REASON };
   if (kind !== 'shape') return atAnchor;
   const story = textboxStoriesInPart(part).find(
     (candidate) => candidate.drawingNodeId === record.drawingNodeId
   );
-  if (!story) return { kind: 'refused', reason: SHAPE_PASTE_TEXT_REASON };
+  if (!story) return { kind: 'anchor', ...selected.point };
   if (!textboxTakesCaret(part, story.root.id, record))
     return { kind: 'refused', reason: TEXT_BOX_PASTE_REASON };
   return { kind: 'textBox', drawingNodeId: record.drawingNodeId };
@@ -292,14 +278,15 @@ export function pasteContentOf(
 function isDrawingNode(node: OoxmlNode): boolean {
   if (node.kind === 'drawing') return true;
   const element = node as OoxmlElement;
-  return element.namespaceUri === WML_NAMESPACE_URI && element.localName === 'pict';
+  return (
+    element.namespaceUri === WML_NAMESPACE_URI &&
+    (element.localName === 'pict' || element.localName === 'object')
+  );
 }
 
 /**
  * Whether pasted HTML carries a picture or a drawing: an editor fragment that holds one, or
- * external HTML whose projection keeps an image. A text box takes only text, so such a paste
- * refuses there rather than drop the picture. An embedded object (`w:object`) is not counted:
- * the paste router refuses it on every lane already.
+ * external HTML whose projection keeps an image.
  */
 export function pasteHtmlHoldsDrawing(html: string | null): boolean {
   if (!html) return false;
@@ -322,7 +309,7 @@ export function pasteHtmlHoldsDrawing(html: string | null): boolean {
 
 /**
  * Where one paste payload goes while a drawing is selected, or null when none is selected.
- * `html` is null for a plain paste. A text box refuses HTML that holds a picture.
+ * `html` is null for a plain paste.
  */
 export function pasteTargetOf(
   surface: PaginatedSurface,
@@ -332,10 +319,7 @@ export function pasteTargetOf(
 ): DrawingPasteTarget | null {
   // No drawing selected: no payload work at all.
   if (!selectedDrawingAt(surface)) return null;
-  const target = drawingPasteTarget(surface, pasteContentOf(text, html, drawingCopy));
-  return target?.kind === 'textBox' && pasteHtmlHoldsDrawing(html)
-    ? { kind: 'refused', reason: TEXT_BOX_PICTURE_PASTE_REASON }
-    : target;
+  return drawingPasteTarget(surface, pasteContentOf(text, html, drawingCopy));
 }
 
 /**

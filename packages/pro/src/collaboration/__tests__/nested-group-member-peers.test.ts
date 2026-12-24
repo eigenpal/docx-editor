@@ -208,3 +208,36 @@ test('two editors converge on an edit to a shape inside a nested group', async (
     b.destroy();
   }
 });
+
+test('cutting a nested shape preserves a concurrent fill on the remaining shape', async () => {
+  const a = await peer('Alice');
+  const b = await peer('Bob', a);
+  try {
+    selectGroup(a);
+    selectGroup(b);
+    expect(a.editor.surface!.selectDrawingMember(nestedMemberId(a))).toBe(true);
+    const copy = a.editor.surface!.copyFlavours();
+    expect(a.editor.exec({ type: 'cut' })).toMatchObject({ ok: true, changed: true });
+    expect(b.editor.exec({ type: 'setShapeFill', color: '00B050' }).ok).toBe(true);
+    sync(a, b);
+    expect(await converged(a, b)).not.toContain('<wpg:grpSp>');
+    expect(fills(a)).toEqual(['00B050']);
+    expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+    sync(a, b);
+    expect(await converged(a, b)).toContain('<wpg:grpSp>');
+    expect(fills(a)).toHaveLength(2);
+    expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+    sync(a, b);
+    expect(await converged(a, b)).not.toContain('<wpg:grpSp>');
+    const at = { paragraphId: a.editor.surface!.session.paragraphIds()[0]!, offset: 0 };
+    a.editor.surface!.setSelection({ anchor: at, head: at });
+    expect(a.editor.surface!.pasteRich(copy.text, copy.html)).toBe(true);
+    sync(a, b);
+    const xml = await converged(a, b);
+    expect(xml.match(/<w:drawing\b/g)).toHaveLength(2);
+    expect(xml).toContain('D9E2F3');
+  } finally {
+    a.destroy();
+    b.destroy();
+  }
+});
