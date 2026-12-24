@@ -426,7 +426,11 @@ The concurrent text follows the preceding paragraph, even when its last characte
 
 Undo restores the text to its own paragraph unless someone edited the joined paragraph first. That edit keeps the text visible at the time of the edit in the joined paragraph. Text that arrives later can return to its own paragraph. When two participants make the same join, undoing one join leaves the other in effect.
 
-This rule applies to one join per destination in an edit. It excludes whole paragraph deletions, joins across several paragraphs, and paragraphs that contain only empty runs or bookmarks. Clearing or replacing a table cell discards text in its removed paragraphs. When both paragraphs already contain text, a join can still reorder concurrent typing. Deleted characters and long chains of joins can limit recovery of the original position. An upgrade cannot recover text that the earlier room export omitted.
+The editor also keeps one copy of a letter after two people edit text across adjacent joins. For example, two people change “12 samples” to “1024 samples” by inserting 0 and 4. One person undoes and redoes an insertion. When another person undoes the second join, the digits and the word “samples” stay visible. They can still appear on the wrong side of the restored break. An explicit deletion still removes the selected characters.
+
+The earlier format can omit those characters from the saved DOCX. Before upgrading, keep the original room state and check its export. If text is missing, stop the upgrade and keep the room for recovery. A matching digest alone cannot confirm that the export contains the text.
+
+The empty paragraph rule applies to one join per destination in an edit. It excludes whole paragraph deletions, joins across several paragraphs, and paragraphs that contain only empty runs or bookmarks. Clearing or replacing a table cell discards text in its removed paragraphs. When both paragraphs already contain text, a join can still reorder concurrent typing. Deleted characters and long chains of joins can limit recovery of the original position. An upgrade cannot recover text that the earlier room export omitted.
 
 The join writes the optional `joinedAfter` field when either paragraph is empty. A later join can carry this position with the paragraph. The shared schema version stays at 6. The repair version increases to 7 because the two formats display different text for the same shared state. Each format refuses rooms from the other format.
 

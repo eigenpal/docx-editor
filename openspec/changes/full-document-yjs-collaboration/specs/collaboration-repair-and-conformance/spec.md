@@ -2,8 +2,7 @@
 
 ### Requirement: Safe repair is deterministic and bounded
 
-Every automatic collaboration repair SHALL be versioned, deterministic, idempotent,
-bounded, and equivalent on all replicas that observe the same shared state.
+Every automatic collaboration repair SHALL be versioned, deterministic, idempotent, bounded, and equivalent on all replicas that observe the same shared state.
 
 #### Scenario: Repairable invalid merge
 
@@ -27,8 +26,7 @@ bounded, and equivalent on all replicas that observe the same shared state.
 
 ### Requirement: Repair preserves authored semantics
 
-Automatic repair SHALL NOT choose between conflicting user text, invent missing
-review intent, or silently discard unknown content.
+Automatic repair SHALL NOT choose between conflicting user text, invent missing review intent, or silently discard unknown content.
 
 #### Scenario: Unambiguous structural normalization
 
@@ -42,8 +40,7 @@ review intent, or silently discard unknown content.
 
 ### Requirement: Registry structural issues have fixed outcomes
 
-Registry materialization SHALL report stable issue codes and SHALL never invent a
-parent for unreachable content.
+Registry materialization SHALL report stable issue codes and SHALL never invent a parent for unreachable content.
 
 #### Scenario: Reachable duplicate or cycle edge
 
@@ -62,8 +59,7 @@ parent for unreachable content.
 
 ### Requirement: Quarantine protects the last valid canonical revision
 
-An unrepairable shared state SHALL never replace a replica's last valid canonical
-package.
+An unrepairable shared state SHALL never replace a replica's last valid canonical package.
 
 #### Scenario: Remote unrepairable update
 
@@ -77,12 +73,9 @@ package.
 
 ### Requirement: Repair and quarantine are auditable
 
-The system SHALL publish structured audit facts for every repair, quarantine,
-restore, migration, and destructive reset without logging document content.
+The system SHALL publish structured audit facts for every repair, quarantine, restore, migration, and destructive reset without logging document content.
 
-Managed actor attribution SHALL come from authenticated receipts and the immutable
-client-ID registry. Yjs origin, awareness identity, and document author strings SHALL
-NOT serve as trusted audit identity.
+Managed actor attribution SHALL come from authenticated receipts and the immutable client-ID registry. Yjs origin, awareness identity, and document author strings SHALL NOT serve as trusted audit identity.
 
 #### Scenario: Automatic repair record
 
@@ -96,9 +89,7 @@ NOT serve as trusted audit identity.
 
 ### Requirement: Actor-scoped collaborative undo
 
-Collaborative sessions SHALL use actor-scoped shared undo for every admitted mutation
-and SHALL exclude remote, repair, migration, bootstrap, checkpoint, awareness, and
-projection origins.
+Collaborative sessions SHALL use actor-scoped shared undo for every admitted mutation and SHALL exclude remote, repair, migration, bootstrap, checkpoint, awareness, and projection origins.
 
 #### Scenario: Actor undoes compound edit
 
@@ -115,6 +106,15 @@ projection origins.
 - **WHEN** an actor undoes creation of a tracked revision
 - **THEN** undo SHALL reverse that actor's shared transaction and SHALL NOT accept, reject, or alter another actor's revision
 
+#### Scenario: CC-67 A restored character has several copies in one paragraph
+
+- **WHEN** two writers edit the same moved text after adjacent joins and a participant undoes a join
+- **AND** one writer undoes and redoes an edit before or after the join update arrives
+- **THEN** the identity lookup and the displayed text SHALL select the same paragraph for each surviving character
+- **AND** the paragraph SHALL use the priority of all its live copies and display the character once at the first copy
+- **AND** an explicit character deletion SHALL hide every copy until the author undoes the deletion
+- **AND** live editors, fresh readers, and reopened files SHALL preserve the surviving characters in order
+
 #### Scenario: Replica is rebuilt
 
 - **WHEN** checkpoint restore, generation replacement, or NACK recovery creates a new `Y.Doc`
@@ -122,8 +122,7 @@ projection origins.
 
 ### Requirement: Conformance proves canonical convergence
 
-Every admitted mutation class SHALL pass a maintained, finite multi-replica schedule
-corpus before it becomes supported.
+Every admitted mutation class SHALL pass a maintained, finite multi-replica schedule corpus before it becomes supported.
 
 #### Scenario: Delivery permutations
 
@@ -142,8 +141,7 @@ corpus before it becomes supported.
 
 ### Requirement: Shared input is untrusted
 
-The system SHALL treat every Yjs update, awareness value, checkpoint, blob, room
-identifier, authentication claim, and imported DOCX as attacker-controlled input.
+The system SHALL treat every Yjs update, awareness value, checkpoint, blob, room identifier, authentication claim, and imported DOCX as attacker-controlled input.
 
 #### Scenario: Oversized update
 
@@ -162,10 +160,7 @@ identifier, authentication claim, and imported DOCX as attacker-controlled input
 
 ### Requirement: Performance regressions block capability admission
 
-Collaboration performance gates SHALL run against the existing large-document
-fixtures and identity-sensitive layout caches. Deterministic work counters SHALL gate
-pull requests. Maintained benchmark runs SHALL gate hardware-sensitive timings and
-retained memory.
+Collaboration performance gates SHALL run against the existing large-document fixtures and identity-sensitive layout caches. Deterministic work counters SHALL gate pull requests. Maintained benchmark runs SHALL gate hardware-sensitive timings and retained memory.
 
 #### Scenario: Remote edit exceeds local ratio
 

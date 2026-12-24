@@ -1,0 +1,15 @@
+{
+  "impact": "migration-required",
+  "fields": [
+    "repairVersion"
+  ],
+  "before": "After two joins and simultaneous edits, Undo and Redo could leave a paragraph with several copies of one letter. The index selected that paragraph, but every editor and saved file could omit the letter.",
+  "after": "Each paragraph uses the priority of all its live copies and shows the winning letter once at the first copy. A deliberate deletion still hides every copy. Text can still appear on the wrong side of a restored paragraph break.",
+  "reason": "Released readers can hide text when a restored copy precedes another move in the same paragraph. Changing only the writer does not correct saved state. Readers disagree about the same state. This decision shares repair version 7 in the unreleased format 1.6.7.2. The shared schema, writer, and public API stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-join-duplicate-redo.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-copy-priority.test.ts"
+  ],
+  "changeset": "keep-joined-text-on-redo",
+  "migration": "upgrade-rooms-to-format-1672"
+}
