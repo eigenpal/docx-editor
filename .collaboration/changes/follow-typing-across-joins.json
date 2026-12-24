@@ -1,0 +1,15 @@
+{
+  "impact": "migration-required",
+  "fields": [
+    "repairVersion"
+  ],
+  "before": "Two people can join adjacent empty paragraphs while offline. If the second join names a letter in the removed middle paragraph, readers can omit text from the last paragraph.",
+  "after": "Follow the recorded joins to the surviving paragraph. Keep the nearest visible letter as the insertion point. Undo restores the corresponding break. A replacement can still appear on the wrong side of incoming text.",
+  "reason": "Readers can produce different paragraphs from identical room data. Changing the writer cannot recover existing joins. Use repair version 7 in the unreleased format 1.6.7.2. Keep the shared schema, writer, and public API. Upgrades cannot recover text missing from an earlier export.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-join-through-empty-paragraphs.test.ts",
+    "packages/pro/src/collaboration/__tests__/joined-after-field.test.ts"
+  ],
+  "changeset": "follow-typing-across-joins",
+  "migration": "upgrade-rooms-to-format-1672"
+}

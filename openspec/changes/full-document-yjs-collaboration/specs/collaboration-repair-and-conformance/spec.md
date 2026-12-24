@@ -2,8 +2,7 @@
 
 ### Requirement: Safe repair is deterministic and bounded
 
-Every automatic collaboration repair SHALL be versioned, deterministic, idempotent,
-bounded, and equivalent on all replicas that observe the same shared state.
+Every automatic collaboration repair SHALL be versioned, deterministic, idempotent, bounded, and equivalent on all replicas that observe the same shared state.
 
 #### Scenario: Repairable invalid merge
 
@@ -27,8 +26,7 @@ bounded, and equivalent on all replicas that observe the same shared state.
 
 ### Requirement: Repair preserves authored semantics
 
-Automatic repair SHALL NOT choose between conflicting user text, invent missing
-review intent, or silently discard unknown content.
+Automatic repair SHALL NOT choose between conflicting user text, invent missing review intent, or silently discard unknown content.
 
 #### Scenario: Unambiguous structural normalization
 
@@ -42,8 +40,7 @@ review intent, or silently discard unknown content.
 
 ### Requirement: Registry structural issues have fixed outcomes
 
-Registry materialization SHALL report stable issue codes and SHALL never invent a
-parent for unreachable content.
+Registry materialization SHALL report stable issue codes and SHALL never invent a parent for unreachable content.
 
 #### Scenario: Reachable duplicate or cycle edge
 
@@ -62,8 +59,7 @@ parent for unreachable content.
 
 ### Requirement: Quarantine protects the last valid canonical revision
 
-An unrepairable shared state SHALL never replace a replica's last valid canonical
-package.
+An unrepairable shared state SHALL never replace a replica's last valid canonical package.
 
 #### Scenario: Remote unrepairable update
 
@@ -77,12 +73,9 @@ package.
 
 ### Requirement: Repair and quarantine are auditable
 
-The system SHALL publish structured audit facts for every repair, quarantine,
-restore, migration, and destructive reset without logging document content.
+The system SHALL publish structured audit facts for every repair, quarantine, restore, migration, and destructive reset without logging document content.
 
-Managed actor attribution SHALL come from authenticated receipts and the immutable
-client-ID registry. Yjs origin, awareness identity, and document author strings SHALL
-NOT serve as trusted audit identity.
+Managed actor attribution SHALL come from authenticated receipts and the immutable client-ID registry. Yjs origin, awareness identity, and document author strings SHALL NOT serve as trusted audit identity.
 
 #### Scenario: Automatic repair record
 
@@ -96,9 +89,7 @@ NOT serve as trusted audit identity.
 
 ### Requirement: Actor-scoped collaborative undo
 
-Collaborative sessions SHALL use actor-scoped shared undo for every admitted mutation
-and SHALL exclude remote, repair, migration, bootstrap, checkpoint, awareness, and
-projection origins.
+Collaborative sessions SHALL use actor-scoped shared undo for every admitted mutation and SHALL exclude remote, repair, migration, bootstrap, checkpoint, awareness, and projection origins.
 
 #### Scenario: Actor undoes compound edit
 
@@ -122,8 +113,7 @@ projection origins.
 
 ### Requirement: Conformance proves canonical convergence
 
-Every admitted mutation class SHALL pass a maintained, finite multi-replica schedule
-corpus before it becomes supported.
+Every admitted mutation class SHALL pass a maintained, finite multi-replica schedule corpus before it becomes supported.
 
 #### Scenario: Delivery permutations
 
@@ -142,8 +132,7 @@ corpus before it becomes supported.
 
 ### Requirement: Shared input is untrusted
 
-The system SHALL treat every Yjs update, awareness value, checkpoint, blob, room
-identifier, authentication claim, and imported DOCX as attacker-controlled input.
+The system SHALL treat every Yjs update, awareness value, checkpoint, blob, room identifier, authentication claim, and imported DOCX as attacker-controlled input.
 
 #### Scenario: Oversized update
 
@@ -162,10 +151,7 @@ identifier, authentication claim, and imported DOCX as attacker-controlled input
 
 ### Requirement: Performance regressions block capability admission
 
-Collaboration performance gates SHALL run against the existing large-document
-fixtures and identity-sensitive layout caches. Deterministic work counters SHALL gate
-pull requests. Maintained benchmark runs SHALL gate hardware-sensitive timings and
-retained memory.
+Collaboration performance gates SHALL run against the existing large-document fixtures and identity-sensitive layout caches. Deterministic work counters SHALL gate pull requests. Maintained benchmark runs SHALL gate hardware-sensitive timings and retained memory.
 
 #### Scenario: Remote edit exceeds local ratio
 
@@ -176,3 +162,33 @@ retained memory.
 
 - **WHEN** a duplicate or already-applied update produces no semantic change
 - **THEN** the canonical revision, layout pages, and unaffected cache references SHALL remain unchanged
+
+### Requirement: Typing follows recorded paragraph joins
+
+If two participants remove adjacent breaks around an empty paragraph, the reader SHALL preserve concurrent typing in paragraph order. It SHALL prefer the nearest surviving character and follow only recorded joins. A deletion alone SHALL NOT redirect text. Reconstruction SHALL stop on cycles and at the existing depth limit.
+
+#### Scenario: CC-72 A join targets a paragraph that another participant joins
+
+- **GIVEN** paragraphs `[A][][][D]` and two disconnected participants
+- **WHEN** one types `7` in the third paragraph and joins the first two
+- **AND** the other types `0x` in the second paragraph and joins the second and third
+- **THEN** both editors, a new participant, and reopened DOCX files SHALL show `[A0x7][D]` in either delivery order
+- **AND** undoing the first join alone SHALL restore `[A][0x7][D]`
+- **AND** undoing the second join alone SHALL restore `[A0x][7][D]`
+- **AND** redoing either join SHALL restore `[A0x7][D]` without duplicates
+
+#### Scenario: A third participant reconnects after a split
+
+- **GIVEN** `[A][][][D]` and a third participant who types `7` in the third paragraph while offline
+- **WHEN** the other participants type `XY` in the middle paragraph and remove both adjacent breaks
+- **AND** one participant splits `AXY` after `X` before the third participant reconnects
+- **THEN** the readers SHALL show `[AX][Y7][D]` after delivery
+- **AND** undoing the split SHALL show `[AXY7][D]`
+- **AND** redoing the split SHALL show `[AX][Y7][D]`
+
+#### Scenario: A participant continues typing or deliberately deletes text
+
+- **WHEN** the second participant adds `Q` after `0x` before reconnecting
+- **THEN** the readers SHALL show `[A0xQ7][D]`
+- **WHEN** the participant instead deletes `x` before reconnecting
+- **THEN** the readers SHALL show `[A07][D]` and restore `x` only on Undo

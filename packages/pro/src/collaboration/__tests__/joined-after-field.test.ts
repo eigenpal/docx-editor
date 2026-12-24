@@ -77,6 +77,54 @@ test('a cycle of empty joins stops and an updated chain drops obsolete dependenc
   expect(joins.sourcesOf(c)).toBeUndefined();
 });
 
+test('a named join follows only recorded joins and drops old destinations on undo', () => {
+  const input = asLogicalId('input');
+  const middle = asLogicalId('middle');
+  const survivor = asLogicalId('survivor');
+  const near = { paragraph: middle, anchors: ['1:2'], atStart: false, joinRank: [1, 2, 3] };
+  const far = { paragraph: survivor, anchors: ['4:5'], atStart: false, joinRank: [2, 3, 4] };
+  const records = new Map([[input, near]]);
+  const joins = new TextJoinTargets(
+    (id) => records.get(id) ?? null,
+    (id) => id !== survivor
+  );
+  // Without a second join, a live copy of the original letter can still name its location.
+  expect(joins.update(input, true)).toEqual(near);
+  records.set(middle, { ...far, joinRank: [0, 3, 4] });
+  expect(joins.update(input, true)).toEqual(near);
+  records.set(middle, far);
+  expect(joins.update(input, true)).toEqual({
+    paragraph: survivor,
+    anchors: ['1:2', '4:5'],
+    atStart: false,
+    joinRank: [2, 3, 4, 1, 2, 3],
+  });
+  expect(joins.sourcesOf(survivor)?.has(input)).toBe(true);
+  records.delete(middle);
+  expect(joins.update(input, true)).toEqual(near);
+  expect(joins.sourcesOf(survivor)).toBeUndefined();
+  records.set(middle, { ...far, paragraph: input });
+  expect(joins.update(input, true)).toBeNull();
+});
+
+test('a long chain of named joins stops at the same limit as empty joins', () => {
+  let reads = 0;
+  const joins = new TextJoinTargets(
+    () => {
+      reads++;
+      return {
+        paragraph: asLogicalId('p' + reads),
+        atStart: false,
+        anchors: ['1:2'],
+        joinRank: [1, 2, 3],
+      };
+    },
+    () => true
+  );
+  expect(joins.update(asLogicalId('source'), true)).toBeNull();
+  expect(reads).toBeLessThanOrEqual(65);
+});
+
 test('indexing empty paragraph joins reads each record a bounded number of times', () => {
   const doc = new Y.Doc();
   const nodes = doc.getMap<Y.Map<unknown>>('nodes');

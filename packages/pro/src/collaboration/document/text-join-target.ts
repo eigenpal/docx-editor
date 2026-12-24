@@ -94,7 +94,8 @@ export class TextJoinTargets {
     if (!edge) return null;
     const seen = new Set<LogicalId>();
     if (track) this.inputs.set(source, seen);
-    const ranks: number[][] = [];
+    const ranks: (readonly number[])[] = [];
+    let anchors: string[] | undefined;
     while (edge && seen.size < MAX_JOIN_DEPTH) {
       const id: LogicalId = edge.paragraph;
       if (id === source || seen.has(id)) return null;
@@ -104,13 +105,27 @@ export class TextJoinTargets {
         sources.add(source);
         this.dependents.set(id, sources);
       }
-      if (!edge.joinRank || !edge.atStart || !this.deleted(id)) {
-        if (!ranks.length) return edge;
-        if (!edge.joinRank) return null;
-        return { ...edge, joinRank: [...edge.joinRank, ...ranks.reverse().flat()] };
+      if (edge.joinRank && (edge.atStart || edge.anchors?.length) && this.deleted(id)) {
+        // A peer can type into an empty w:p (CT_P, ECMA-376 §17.3.1.22)
+        // before joining the next paragraph. Its w:t (CT_Text, §17.3.3.31)
+        // now names a letter in a paragraph another peer also removed.
+        // Keep that letter first if it has a live copy. Otherwise follow the
+        // recorded joins in order. A deletion alone supplies no destination.
+        const parent: TextJoinTarget | null = this.direct(id);
+        if (edge.atStart || (edge.joinRank[0] && parent?.joinRank?.[0])) {
+          if (edge.anchors?.length) (anchors ??= []).push(...edge.anchors);
+          ranks.push(edge.joinRank);
+          edge = parent;
+          continue;
+        }
       }
-      ranks.push([...edge.joinRank]);
-      edge = this.direct(id);
+      if (!ranks.length) return edge;
+      if (!edge.joinRank) return null;
+      // Lookup starts with the closest character. Paragraph order starts
+      // with the outermost join, so the left word and its continuation stay together.
+      const joinRank = [...edge.joinRank, ...ranks.reverse().flat()];
+      if (!anchors) return { ...edge, joinRank };
+      return { ...edge, anchors: anchors.concat(edge.anchors ?? []), joinRank };
     }
     return null;
   }
