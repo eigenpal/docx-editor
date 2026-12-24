@@ -306,6 +306,16 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** all editors, a fresh reader, and their reopened files SHALL agree at each checkpoint
 - **AND** a listener that sees the installed prefix with no other pending update SHALL be able to edit it immediately
 
+#### Scenario: CC-66 A peer receives Undo and Redo together after two joins
+
+- **GIVEN** four paragraphs `[cc][dd][ee][ff]` and three writers
+- **AND** Alice joins the first pair while Carol joins the last pair and then joins that text to `dd`
+- **AND** Bob sees `[ccddeeff]` and types `X` between the two `e` letters before he receives Carol's undo of her joins
+- **WHEN** Bob undoes his typing and then redoes it
+- **THEN** readers of the undo show `[ccdd][ee][ff]`
+- **AND** readers of the redo show `[ccdd][eXe][ff]` even if both updates arrive together
+- **AND** typing `!` between the final letters gives `[ccdd][eXe][f!f]` on each peer, in a fresh room reader, and after reopening each DOCX
+
 #### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes
