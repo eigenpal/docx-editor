@@ -34,6 +34,7 @@ import { DEFAULT_DOCUMENT_LIMITS } from './document/limits.ts';
 import type { SharedBlobStore } from './shared-blob-store.ts';
 import { CollaborationSchemaError } from './errors.ts';
 import { PACKAGE_META_KEY, packageVersionFailure } from './document/schema.ts';
+import { COLLABORATION_FORMAT_VERSION, readCollaborationFormatVersion } from './document-format.ts';
 import { limitFailure } from './resource-pressure.ts';
 import type { CreateDocumentCollaborationOptions } from './document-session.ts';
 
@@ -403,6 +404,30 @@ export function admitSharedState(
   const versionFailure = packageVersionFailure(registry.schema.meta);
   if (versionFailure)
     throw new CollaborationSchemaError(versionFailure.code, versionFailure.detail);
+  indexVerifiedRoom(registry, blobs, ydoc);
+}
+
+/** Only this pair shares all storage fields and differs only in paragraph repair. */
+export function canComparePreviousExport(format: string | null): boolean {
+  return (
+    COLLABORATION_FORMAT_VERSION === 'docx-collaboration:1.6.7.2' &&
+    format === 'docx-collaboration:1.6.6.2'
+  );
+}
+
+/** Migration checks a disposable document. Normal reads and joins always use admitSharedState. */
+export function indexPreviousRoomForComparison(
+  registry: DocumentRegistry,
+  blobs: SharedBlobStore,
+  ydoc: Y.Doc
+): void {
+  if (!canComparePreviousExport(readCollaborationFormatVersion(ydoc))) {
+    throw new CollaborationSchemaError('collaboration-format-mismatch');
+  }
+  indexVerifiedRoom(registry, blobs, ydoc);
+}
+
+function indexVerifiedRoom(registry: DocumentRegistry, blobs: SharedBlobStore, ydoc: Y.Doc): void {
   registry.rebuildDerivedIndexes();
   refuseUnusableRoom(registry, blobs, ydoc);
 }

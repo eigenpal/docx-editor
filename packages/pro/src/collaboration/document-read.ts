@@ -14,7 +14,11 @@ import {
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
 import { DocumentRegistry, PackageMaterializer } from './document/index.ts';
-import { admitSharedState } from './document-bootstrap.ts';
+import {
+  admitSharedState,
+  canComparePreviousExport,
+  indexPreviousRoomForComparison,
+} from './document-bootstrap.ts';
 import { SHARED_BLOBS_KEY, SharedBlobStore } from './shared-blob-store.ts';
 import { CollaborationSchemaError } from './errors.ts';
 import { droppedContentDetail } from './document/schema.ts';
@@ -63,7 +67,21 @@ export function readCollaborationDocumentKeepingRevisionIds(ydoc: Y.Doc): Uint8A
   return readRoomDocument(ydoc, writeOoxmlPackageKeepingRevisionIds);
 }
 
-function readRoomDocument(ydoc: Y.Doc, write: (pkg: OoxmlPackage) => Uint8Array): Uint8Array {
+/**
+ * Compare an earlier export with this build's view of the same records.
+ * Never seed a replacement with the comparison bytes or admit a session from them.
+ * @internal
+ */
+export function previousExportForComparison(ydoc: Y.Doc, format: string | null): Uint8Array | null {
+  if (!canComparePreviousExport(format)) return null;
+  return readRoomDocument(ydoc, writeOoxmlPackage, indexPreviousRoomForComparison);
+}
+
+function readRoomDocument(
+  ydoc: Y.Doc,
+  write: (pkg: OoxmlPackage) => Uint8Array,
+  check = admitSharedState
+): Uint8Array {
   const registry = new DocumentRegistry(ydoc);
   let materializer: PackageMaterializer | null = null;
   // Owned here, so released here — whether the read succeeded or refused. This runs once per
@@ -76,9 +94,8 @@ function readRoomDocument(ydoc: Y.Doc, write: (pkg: OoxmlPackage) => Uint8Array)
     ) {
       throw new CollaborationSchemaError('not-initialized');
     }
-    // An export reads the room as a joining peer does.
     const blobs = new SharedBlobStore(ydoc.getMap<Uint8Array>(SHARED_BLOBS_KEY));
-    admitSharedState(registry, blobs, ydoc);
+    check(registry, blobs, ydoc);
     materializer = new PackageMaterializer(registry, blobs);
     const materialized = materializer.current();
     const poisoned = blobs.poisonedDigest();
