@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
@@ -20,7 +20,7 @@ import {
 } from './action-clipboard-pages.ts';
 import { TEXT, type PageBudget } from './action-gesture-pages.ts';
 import { handlerAttribution } from './action-handler-frames.ts';
-import { handlerWitness } from './action-handler-witness.ts';
+import { editorSource, handlerWitness } from './action-handler-witness.ts';
 import handlers from './action-handlers.json';
 
 // Negative controls for the clipboard checks. Each one injects a fault into a
@@ -363,10 +363,11 @@ test('copy and cut events each prove only their own callback', () => {
 
     // One function under two names proves the factory, but neither name.
     const members = [CLIPBOARD, COPY, CUT, CLIPBOARD + '.onPaste'];
-    const read = (name: string) => readFileSync('packages/core/src/editor/' + name, 'utf8');
     const attribution = (source: string) =>
-      handlerAttribution(handlers, (name) => (name === 'surface-input.ts' ? source : read(name)));
-    const source = read('surface-input.ts');
+      handlerAttribution(handlers, (name) =>
+        name === 'surface-input.ts' ? source : editorSource(name)
+      );
+    const source = editorSource('surface-input.ts');
     const shared = source.replace(
       '{ onCopy, onCut, onPaste }',
       '{ onCopy: onCut, onCut, onPaste }'
