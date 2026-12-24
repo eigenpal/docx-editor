@@ -83,6 +83,7 @@ export const links: Record<string, Coverage> = {
   'CC-04': discovery,
   'CC-05': { cases: ['empty source'] },
   'CC-06': { cases: ['observed deletion'] },
+  'CC-61': { test: peer + 'document-join-restored-side.test.ts' },
   'CC-07': { ...model, task: '2.4' },
   'CC-08': { task: '2.1' },
   'CC-09': { ...model, task: '2.4' },

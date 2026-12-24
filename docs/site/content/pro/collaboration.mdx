@@ -952,6 +952,8 @@ An interrupted Redo can finish a replacement on the local document before the pr
 - A merge can omit a blank paragraph from either cell. After undo, a participant can type in that paragraph. If you receive that text, redo stops before it can hide the text. You can retry after the participant undoes that edit. A group can repeat its own text deletion.
 - Redo also stops if the cell is missing. Restore the cell before you retry.
 - Text can still disappear if it arrives after the merge or redo. An earlier client can also redo the merge without this check.
+- Two participants can join the same paragraphs and one can choose Undo. A paragraph can briefly look empty because its text appears in the preceding paragraph. If you join that paragraph to the next one, the next paragraph's text follows the original text.
+- Wait for the participants to reconnect before you keep editing that paragraph. If it started empty or you type before the changes arrive, text can still disappear. Older editors can lose text when they make the join.
 - An incomplete update pauses edits only in affected paragraphs, with `collaboration-session-not-ready`.
 - When your host restores the current caret, pending typing follows the caret through a peer's edits. To place the caret at absolute document offsets, call `surface.setSelection(range, { flushPendingInput: true })`. This commits pending typing before applying the range.
 - Participants converge on one document, and carets stay beside the same characters. Two concurrent cases can surprise users:

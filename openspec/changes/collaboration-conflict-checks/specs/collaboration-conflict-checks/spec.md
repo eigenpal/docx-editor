@@ -42,6 +42,16 @@ Each covered rule SHALL specify independent expected content, placement, order, 
 - **WHEN** a participant sees X, deletes it explicitly, and joins the empty paragraph
 - **THEN** the check fails if a merge restores X
 
+#### Scenario: CC-61 A join uses a paragraph that a peer's Undo restores
+
+- **GIVEN** Alice and Carol independently join A and B in `[A][B][C][Z]`
+- **AND** Bob receives Alice's join and Carol's Undo before Alice restores her deletion
+- **WHEN** Bob joins C to the preceding paragraph and all participants exchange their updates
+- **THEN** each editor, a fresh reader, and their saved files SHALL show `[ABC][Z]` with each original character once
+- **AND** Bob's Undo SHALL give `[AB][C][Z]` and his Redo SHALL give `[ABC][Z]`
+- **AND** bold B SHALL leave plain C unchanged
+- **AND** deleting C instead of joining SHALL give `[AB][][Z]` after delivery and Redo
+
 #### Scenario: CC-27 Redo repeats the deletion that emptied a cell
 
 - **WHEN** Alice empties a cell and merges it with its neighbor in one undo group
