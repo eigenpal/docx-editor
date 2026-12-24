@@ -14,6 +14,10 @@ import { changedKeysOf } from './yjs-items.ts';
 
 type StackItem = Y.UndoManager['undoStack'][number];
 
+// Bound feedback when every change listener invocation starts another delivery.
+// One pass covers any number of edits made during the previous read.
+const MAX_REFRESH_PASSES = 16;
+
 /**
  * A host listener can throw between a shared write and its history entry.
  * Undoing half a join can erase w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31).
@@ -26,6 +30,9 @@ export class HistoryDelivery {
   private destroyed = false;
   private active = false;
   private draft = false;
+  private reading = false;
+  private flushing = false;
+  private requested: { full: boolean; local: boolean; held: boolean } | null = null;
   private completions = 0;
   private gaps = 0;
 
@@ -34,6 +41,7 @@ export class HistoryDelivery {
     private readonly groups: HistoryGroupCapture,
     private readonly origin: unknown,
     private readonly stop: (detail: string) => void,
+    private readonly publish: (full: boolean, local: boolean) => void,
     private readonly refresh: (local: boolean) => void
   ) {
     // The manager registered its own afterTransaction listener first.
@@ -47,6 +55,7 @@ export class HistoryDelivery {
     if (this.destroyed) return;
     this.destroyed = true;
     this.active = false;
+    this.requested = null;
     this.pending.clear();
     this.manager.doc.off('beforeAllTransactions', this.begin);
     this.manager.doc.off('beforeTransaction', this.start);
@@ -54,8 +63,28 @@ export class HistoryDelivery {
     this.manager.doc.off('afterAllTransactions', this.finish);
   }
 
-  get holdsDraft(): boolean {
-    return this.draft;
+  get installing(): boolean {
+    return this.reading;
+  }
+
+  beginInstall(full: boolean, local: boolean): boolean {
+    if (this.draft) return false;
+    if (this.reading) {
+      // A listener delivered another update. Preserve a full rebuild request
+      // and treat a batch with any remote changes as a remote edit.
+      this.requestRefresh(full, local);
+      return false;
+    }
+    // A queued repair can publish the pre-edit view while a later local
+    // transaction still waits for its observers. Keep the first read synchronous
+    // for provider callbacks and refresh once after all indexes catch up.
+    if (this.pending.size > 0) this.requestRefresh();
+    this.reading = true;
+    return true;
+  }
+
+  endInstall(): void {
+    this.reading = false;
   }
 
   // An update listener can already read a recorded step. Executing it must wait
@@ -66,8 +95,58 @@ export class HistoryDelivery {
     return this.pending.size === 0 && step !== undefined && !this.interrupted.has(step);
   }
 
+  // Keep the identities of a held edit through later listener calls in this
+  // delivery. Ordinary writes still need their new paragraph IDs immediately.
+  deferRealignment(held: boolean): boolean {
+    return (held || this.requested?.held === true) && this.requestRefresh(false, true, true);
+  }
+
+  // A queued deletion repair can restore the view from before the held edit.
+  // Keep the visible edit until its observers run. Never delay a peer update.
+  deferRepair(): boolean {
+    return (
+      this.requested?.held === true && this.pending.size > 0 && this.requestRefresh(false, false)
+    );
+  }
+
+  /**
+   * A listener can join two w:p elements (CT_P, ECMA-376 Part 1 §17.3.1.22)
+   * during a remote install. The writer already committed the w:t text
+   * (CT_Text, §17.3.3.31), but the indexes still show the old paragraphs.
+   * Request one incremental read when all transactions finish. Never delay a write.
+   */
+  private requestRefresh(full = false, local = true, held = false): boolean {
+    if (!this.delivering || this.destroyed) return false;
+    if (this.requested) {
+      this.requested.full ||= full;
+      this.requested.local &&= local;
+      this.requested.held ||= held;
+    } else this.requested = { full, local, held };
+    return true;
+  }
+
   get delivering(): boolean {
-    return this.active;
+    return this.active || this.reading || this.flushing;
+  }
+
+  // A refresh can notify a listener again. Only the outer reader drains
+  // requests, after it has applied the edits from the previous notification.
+  flushReads(): void {
+    if (!this.requested || this.delivering) return;
+    this.flushing = true;
+    try {
+      for (let pass = 0; this.requested && !this.active && !this.destroyed; pass++) {
+        const { full, local } = this.requested;
+        this.requested = null;
+        if (pass === MAX_REFRESH_PASSES) {
+          this.stop('A change listener kept updating the document. Reopen the room.');
+          return;
+        }
+        this.publish(full, local);
+      }
+    } finally {
+      this.flushing = false;
+    }
   }
 
   runStep(pop: () => void): void {
@@ -136,6 +215,7 @@ export class HistoryDelivery {
     // recorded. Refresh the view once, then allow the complete step.
     const doc = this.manager.doc;
     if (!doc._transaction && doc._transactionCleanups.length === 0 && this.pending.size === 0) {
+      this.requested = null; // The full recovery below includes the queued edit.
       this.finish();
       this.refresh(true);
       return;
@@ -166,7 +246,12 @@ export class HistoryDelivery {
   private readonly finish = (): void => {
     this.completions++;
     this.active = false;
-    if (this.pending.size === 0 || this.draft) return;
+    if (this.draft || this.destroyed) return;
+    if (this.pending.size === 0) {
+      this.flushReads();
+      return;
+    }
+    this.requested = null;
     let local = false;
     for (const tx of this.pending) {
       if (tx.origin === this.origin || tx.origin === this.manager) local = true;

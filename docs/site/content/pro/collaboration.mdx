@@ -942,6 +942,9 @@ An interrupted Redo can finish a replacement on the local document before the pr
 ## Collaboration behavior and limits
 
 - A WebRTC room exists while one peer stays connected.
+- Wait for `session.attach(port)` to return before editing. A listener can run while the port installs its first view. At that point, `session.attached` is false and `gateOperations` returns `collaboration-session-not-attached`. Read the updated text before you try again.
+- Avoid sending another update on every change. If a listener requests more than 16 consecutive refreshes, the session stops the loop and refuses edits. Fix the listener and reopen the room to read the complete state.
+- If a `change` or `paragraphsChange` listener joins two paragraphs during reconnect, both editors show the join when delivery returns. Before editing the same paragraph again, wait for delivery to finish. A second edit after a join, split, or formatting change can fail. Read the text again before choosing the next position.
 - One process or page can host many rooms, each with its own Yjs document, undo, and carets. Give each document its own room name, and each room its own awareness instance. On Hocuspocus, check the tenant of `documentName` in `onAuthenticate`.
 - Replicas synchronize comments, tracked-change decisions, tables of contents, and custom nodes through named review actions. They reject an edited ProseMirror document and review writes without a named intent.
 - Edits are refused when the session is destroyed, not ready, or not attached. An outage pauses editing only with `offlineEditing: false`.
@@ -1049,7 +1052,7 @@ Recovery types: **Refused edit** (status unchanged), **Thrown** (no session exis
 | Code | Cause | Recovery | Action |
 | --- | --- | --- | --- |
 | `collaboration-session-not-ready` | Status is `initializing`, `error`, or `disconnected` with `offlineEditing: false`, or an update waits for a dependency. | Refused edit | Wait for `ready`. |
-| `collaboration-session-not-attached` | No editor attached its port. | Refused edit | Remount with the room's `modules`. |
+| `collaboration-session-not-attached` | The editor has no active journal observer. | Refused edit | Wait for attachment to finish or remount with the room's `modules`. |
 | `collaboration-session-destroyed` | The session was destroyed. | Refused edit | Mount a new session. |
 | `collaboration-text-limit` | One insert exceeds the shared text limit. | Refused edit | Insert smaller pieces. |
 | `experimental-collaboration-body-text-only` | A review write has no named intent. | Refused edit | Use a named review command. |
