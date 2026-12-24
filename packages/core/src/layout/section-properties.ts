@@ -731,12 +731,13 @@ function enumerateSectionsUncached(
   const sections: DocumentSection[] = [];
   let blockStart = 0;
   let truncated = false;
-  // The search for suggested breaks reads the whole body. A break that changes how the next
-  // section starts leaves a record there: `w:sectPrChange` (CT_SectPrChange, §17.13.5.32).
-  // Only a section that holds this record needs the search.
   let starts: ReadonlyMap<string, SectionBreakType> | undefined;
   const propertiesOf = (sectPr: OoxmlNode | undefined): SectionProperties => {
     const properties = parseSectionProperties(sectPr);
+    // Only a w:sectPr (CT_SectPr, ECMA-376 Part 1 §17.6.17, §17.6.18)
+    // with a w:sectPrChange (CT_SectPrChange, §17.13.5.32) can record
+    // an earlier w:type (CT_SectType, §17.6.22). Search for the matching
+    // paragraph marks once, only when a displayed section needs them.
     if (!sectPr || !childNamed(sectPr, 'sectPrChange')) return properties;
     starts ??= startsBehindHiddenBreaks(part, blocks);
     const breakType = starts.get(sectPr.id);
