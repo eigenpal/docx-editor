@@ -2304,6 +2304,9 @@ export interface DeleteCellsSession {
     readonly unavailable: Readonly<Partial<Record<DeleteCellsOption, string>>>;
 }
 
+// @internal
+export function dialogDecimalText(value: number | null, locale?: string): string;
+
 // @public
 export function disposeLayoutShaping(shaping: LayoutShapingOptions): void;
 
@@ -4990,6 +4993,9 @@ export function readClipboardForPaste(owner: Node | null, options?: {
 export function readColumnGap(style: CSSStyleDeclaration): number;
 
 // @internal
+export function readDialogNumber(text: string): number | null;
+
+// @internal
 export function readInlineMargins(style: CSSStyleDeclaration): {
     readonly end: number;
     readonly start: number;
@@ -6060,6 +6066,9 @@ export interface SplitCellLimits {
     // (undocumented)
     readonly maxRows: number;
 }
+
+// @internal
+export function stepDialogNumber(field: Pick<HTMLInputElement, 'value' | 'step' | 'min' | 'max' | 'readOnly'>, key: string): number | null;
 
 // @public
 export function storyLabelTop(storyRect: {

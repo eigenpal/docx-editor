@@ -24,15 +24,9 @@ import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
 import { DocxEditorParagraphDialog } from '../src/editor/DocxEditorParagraphDialog';
 import { DocxEditorPageSetupDialog } from '../src/editor/DocxEditorPageSetup';
-import {
-  DocxEditorHorizontalRuler,
-  DocxEditorVerticalRuler,
-} from '../src/editor/DocxEditorRulers';
+import { DocxEditorHorizontalRuler, DocxEditorVerticalRuler } from '../src/editor/DocxEditorRulers';
 import { HorizontalRuler } from '../src/components/ui/HorizontalRuler';
-import {
-  MeasurementUnitContext,
-  useMeasurementUnit,
-} from '../src/editor/measurement-unit-context';
+import { MeasurementUnitContext, useMeasurementUnit } from '../src/editor/measurement-unit-context';
 import { MeasurementInput, type MeasurementInputProps } from '../src/editor/MeasurementInput';
 import { LocaleProvider } from '../src/i18n';
 import { de, type PartialLocaleStrings } from '@docx-editor.dev/i18n';
@@ -173,7 +167,7 @@ describe('the Vue measurement unit', () => {
     const view = mount({ locale: 'de' });
     await openAndChooseFirstLine(view);
     expect(probe()).toBe('cm');
-    expect(field('By').value).toBe('1.27');
+    expect(field('By').value).toBe('1,27');
     expect(unitOf('By')).toBe('cm');
   });
 
@@ -212,8 +206,7 @@ describe('the Vue measurement unit', () => {
   test('ruler text uses the Root locale, Latin digits, and the translated unit symbol', async () => {
     const view = mount({ catalog: de, locale: 'de-DE' });
     await flush();
-    const top = () =>
-      view.container.querySelector('.docx-ruler-marker-topMargin') as HTMLElement;
+    const top = () => view.container.querySelector('.docx-ruler-marker-topMargin') as HTMLElement;
     expect(top().getAttribute('aria-valuetext')).toBe('2,54 cm');
     view.settings.locale = 'ar-EG';
     await flush();
@@ -279,19 +272,28 @@ describe('the Vue measurement unit', () => {
     expect(localeProbe()).toBe('en-US');
   });
 
-  test('display text uses the Root locale; number inputs keep a dot', async () => {
+  test('display text and decimal fields use the Root locale', async () => {
     const view = mount({ locale: 'de-DE' });
     await openAndChooseFirstLine(view);
     expect(document.body.textContent).toContain('1,27 cm');
     expect(field('Clear the tab stop at 1,27 centimeters')).not.toBeNull();
-    expect(field('By').value).toBe('1.27');
+    expect(field('At').getAttribute('inputmode')).toBe('decimal');
+    await setValue('At', '1,5', 'input');
+    field('At').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    await flush();
+    expect(field('At').value).toBe('1,51');
+    await setValue('At', '1.5', 'input');
+    field('At').dispatchEvent(new Event('blur'));
+    await flush();
+    expect(field('At').value).toBe('1,5');
+    expect(field('By').value).toBe('1,27');
     document.body.innerHTML = '';
     const setup = mount({ locale: 'de-DE' }, 'pageSetup');
     await flush();
     setup.open.value = true;
     await flush();
     expect((field('Size') as HTMLSelectElement).options[1]!.textContent).toBe('A4 (21 × 29,7 cm)');
-    expect(field('Top').value).toBe('2.54');
+    expect(field('Top').value).toBe('2,54');
   });
 
   test('a cleared length field keeps its last length', async () => {
