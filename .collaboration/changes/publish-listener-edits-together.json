@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A local split could trigger a listener that joined paragraphs and edited the text. The room kept both edits, but the saved document could omit the second edit.",
+  "after": "After the store delivers the last edit, the editor shows and saves the edited paragraph.",
+  "reason": "The store reports whether more committed edits await delivery. The editor uses the same shared operations and refreshes its local view after the batch. Older writers can still save the earlier view.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-queued-realignment.test.ts",
+    "packages/core/src/store/__tests__/canonical-primitive-publish.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-window-journals.test.ts",
+    "packages/pro/src/collaboration/__tests__/queued-journal-staleness.test.ts"
+  ],
+  "changeset": "publish-listener-edits-together",
+  "migration": null
+}

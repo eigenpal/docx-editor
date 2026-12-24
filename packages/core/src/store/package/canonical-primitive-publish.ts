@@ -39,7 +39,9 @@ interface PendingJournal {
 type JournalListener = (journal: CanonicalPrimitiveJournal) => void;
 
 const pending: PendingJournal[] = [];
-const publishingStores = new Set<object>();
+// A key guards reentry. Its value says whether a later journal from the
+// same batch still waits for notification outside the pending queue.
+const publishingStores = new Map<object, boolean>();
 let listenersOf: (store: object) => ReadonlySet<JournalListener> | undefined = () => undefined;
 
 export function bindCanonicalPrimitiveJournalListeners(
@@ -78,7 +80,7 @@ function takePending(store?: object): PendingJournal[] {
  * that can still leave an item here for a moment.
  */
 export function storeHasPendingCanonicalJournals(store: object): boolean {
-  return pending.some((item) => item.store === store);
+  return publishingStores.get(store) === true || pending.some((item) => item.store === store);
 }
 
 /** How many journals wait in the FIFO. Tests use this to watch for unbounded growth. */
@@ -123,12 +125,14 @@ function distinctPendingStores(): object[] {
  */
 function publishStore(store: object): void {
   if (publishingStores.has(store)) return;
-  publishingStores.add(store);
+  publishingStores.set(store, false);
   try {
     for (;;) {
       const taken = takePending(store);
       if (taken.length === 0) return;
-      for (const item of taken) {
+      for (let index = 0; index < taken.length; index++) {
+        const item = taken[index]!;
+        if (taken.length > 1) publishingStores.set(store, index + 1 < taken.length);
         notifyStore(
           store,
           freezeCanonicalPrimitiveJournal(

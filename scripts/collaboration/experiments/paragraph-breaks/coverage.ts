@@ -105,6 +105,7 @@ export const links: Record<string, Coverage> = {
   'CC-56': { test: peer + 'document-remote-listener-edits.test.ts' },
   'CC-57': { test: peer + 'document-remote-listener-edits.test.ts' },
   'CC-58': { test: peer + 'document-queued-undo-groups.test.ts' },
+  'CC-60': { test: peer + 'document-queued-realignment.test.ts' },
   'CC-13': { task: '2.3' },
   'CC-14': { cases: ['identical joins'], task: '2.4' },
   'CC-15': { ...model, task: '2.4' },
