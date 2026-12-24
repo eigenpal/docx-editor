@@ -214,7 +214,6 @@ export function canRedoJoin(
   survivor: LogicalId,
   anchor: string
 ): boolean {
-  if (!registry.isTombstoned(survivor) && registry.parentOf(survivor)) return true;
   const text = registry.inline.textOf(survivor);
   if (!text) return false;
   const [sequence, identity] = anchor.split('~');

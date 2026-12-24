@@ -35,7 +35,8 @@ export class TextJoinTargets {
 
   constructor(
     private readonly direct: (id: LogicalId) => TextJoinTarget | null,
-    private readonly deleted: (id: LogicalId) => boolean
+    private readonly deleted: (id: LogicalId) => boolean,
+    private readonly gone: (id: LogicalId) => boolean = deleted
   ) {}
 
   sourcesOf(id: LogicalId): ReadonlySet<LogicalId> | undefined {
@@ -101,7 +102,9 @@ export class TextJoinTargets {
     if (!into) return false;
     const anchored = joinTarget(into.anchors, follow, original, this.deleted);
     const target = anchored?.target ?? into.paragraph;
-    return target !== source && !this.deleted(target);
+    // A paragraph can still belong to a cell in a removed table. Check the
+    // ancestors of the resolved target before any part of the group runs.
+    return target !== source && !this.gone(target);
   }
 
   read(source: LogicalId, track = false, edge = this.direct(source)): TextJoinTarget | null {

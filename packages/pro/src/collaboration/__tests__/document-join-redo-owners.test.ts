@@ -5,6 +5,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, setSystemTime, test } from 'bun:test';
 import * as Y from 'yjs';
+import { asLogicalId } from '../document/identity.ts';
+import { isOutOfDocument } from '../document/paragraph-inline-index.ts';
+import { DocumentRegistry } from '../document/registry.ts';
 import {
   ORDERS,
   type Order,
@@ -150,68 +153,84 @@ for (const order of Object.keys(ORDERS) as Order[]) {
   });
 }
 
-test('a missing destination blocks the entire group and keeps it available for Redo', async () => {
-  const h = createPeerHarness('redo-join', { offlineEditing: true }, ORDERS['Alice first']);
-  try {
-    const { alice, bob, pause, resume } = await h.pair(zipDocument(paragraphs(['A', '', 'D'])));
-    const session = alice.room.session;
-    const verify = async (expected: string[]) => {
-      const late = await h.joinDetached(alice, 'carol');
-      h.expectConverged(alice, bob);
-      h.expectConverged(alice, late);
-      const text: string[] = [];
-      walk(late.store.bodyStore().part.root, (node) => {
-        if (node.kind === 'paragraph') text.push(nodeText(node));
-      });
-      expect(text).toEqual(expected);
-    };
-    pause();
-    const group = session.beginUndoGroup();
+for (const removeTable of [false, true]) {
+  test(`a missing destination keeps the whole Redo group available, table=${removeTable}`, async () => {
+    const h = createPeerHarness('redo-join', { offlineEditing: true }, ORDERS['Alice first']);
     try {
-      h.apply(alice, [
-        { op: 'insertText', paragraphId: h.paragraphIdAt(alice, 2), offset: 0, text: '!' },
+      // A table can disappear while the paragraph still has a parent cell
+      // (w:tbl, CT_Tbl, ECMA-376 Part 1 §17.4.37 and w:tc, CT_Tc, §17.4.65).
+      const body = removeTable
+        ? '<w:tbl><w:tblGrid><w:gridCol w:w="3200"/></w:tblGrid><w:tr><w:tc>' +
+          paragraphs(['A', '']) +
+          '</w:tc></w:tr></w:tbl>' +
+          paragraphs(['D'])
+        : paragraphs(['A', '', 'D']);
+      const { alice, bob, pause, resume } = await h.pair(zipDocument(body));
+      const session = alice.room.session;
+      const verify = async (expected: string[]) => {
+        const late = await h.joinDetached(alice, 'carol');
+        h.expectConverged(alice, bob);
+        h.expectConverged(alice, late);
+        const text: string[] = [];
+        walk(late.store.bodyStore().part.root, (node) => {
+          if (node.kind === 'paragraph') text.push(nodeText(node));
+        });
+        expect(text).toEqual(expected);
+      };
+      pause();
+      const group = session.beginUndoGroup();
+      try {
+        h.apply(alice, [
+          { op: 'insertText', paragraphId: h.paragraphIdAt(alice, 2), offset: 0, text: '!' },
+        ]);
+        h.apply(alice, [
+          {
+            op: 'joinParagraphs',
+            firstId: h.paragraphIdAt(alice, 0),
+            secondId: h.paragraphIdAt(alice, 1),
+          },
+        ]);
+      } finally {
+        group.end();
+      }
+      h.apply(bob, [
+        { op: 'insertText', paragraphId: h.paragraphIdAt(bob, 1), offset: 0, text: 'XY' },
       ]);
-      h.apply(alice, [
-        {
-          op: 'joinParagraphs',
-          firstId: h.paragraphIdAt(alice, 0),
-          secondId: h.paragraphIdAt(alice, 1),
-        },
-      ]);
+      resume();
+      await verify(['AXY', '!D']);
+      expect(session.undo()).toBe(true);
+      await verify(['A', 'XY', 'D']);
+      // Bob must undo just the removal, even when both edits share a capture window.
+      const removal = bob.room.session.beginUndoGroup();
+      try {
+        let blockId = h.paragraphIdAt(bob, 0);
+        if (removeTable) {
+          walk(bob.store.bodyStore().part.root, (node) => {
+            if (node.kind === 'table') blockId = node.id;
+          });
+        }
+        h.apply(bob, [{ op: 'deleteBlock', blockId }]);
+      } finally {
+        removal.end();
+      }
+      await verify(removeTable ? ['D'] : ['XY', 'D']);
+      const before = Y.encodeStateAsUpdate(alice.ydoc);
+      expect(session.canRedo()).toBe(false);
+      expect(session.redo()).toBe(false);
+      expect(Y.encodeStateAsUpdate(alice.ydoc)).toEqual(before);
+      await verify(removeTable ? ['D'] : ['XY', 'D']);
+      expect(bob.room.session.undo()).toBe(true);
+      await verify(['A', 'XY', 'D']);
+      expect(session.canRedo()).toBe(true);
+      expect(session.redo()).toBe(true);
+      await verify(['AXY', '!D']);
+      expect(session.undo()).toBe(true);
+      await verify(['A', 'XY', 'D']);
     } finally {
-      group.end();
+      h.cleanup();
     }
-    h.apply(bob, [
-      { op: 'insertText', paragraphId: h.paragraphIdAt(bob, 1), offset: 0, text: 'XY' },
-    ]);
-    resume();
-    await verify(['AXY', '!D']);
-    expect(session.undo()).toBe(true);
-    await verify(['A', 'XY', 'D']);
-    // Bob must undo just the removal, even when both edits share a capture window.
-    const removal = bob.room.session.beginUndoGroup();
-    try {
-      h.apply(bob, [{ op: 'deleteBlock', blockId: h.paragraphIdAt(bob, 0) }]);
-    } finally {
-      removal.end();
-    }
-    await verify(['XY', 'D']);
-    const before = Y.encodeStateAsUpdate(alice.ydoc);
-    expect(session.canRedo()).toBe(false);
-    expect(session.redo()).toBe(false);
-    expect(Y.encodeStateAsUpdate(alice.ydoc)).toEqual(before);
-    await verify(['XY', 'D']);
-    expect(bob.room.session.undo()).toBe(true);
-    await verify(['A', 'XY', 'D']);
-    expect(session.canRedo()).toBe(true);
-    expect(session.redo()).toBe(true);
-    await verify(['AXY', '!D']);
-    expect(session.undo()).toBe(true);
-    await verify(['A', 'XY', 'D']);
-  } finally {
-    h.cleanup();
-  }
-});
+  });
+}
 
 for (const direction of ['undo', 'redo'] as const) {
   test(`a superseded margin edit cannot skip a join during ${direction}`, async () => {
@@ -273,3 +292,36 @@ for (const direction of ['undo', 'redo'] as const) {
     }
   });
 }
+
+test('check the current part root without sorting the directory for each Redo check', () => {
+  const doc = new Y.Doc();
+  const registry = new DocumentRegistry(doc);
+  try {
+    // A parsed main part starts at w:document (CT_Document, ECMA-376 Part 1 §17.2.3).
+    const name = '/word/document.xml';
+    const root = asLogicalId(name + '#0');
+    const part = { name, id: 'part:' + name, rootLogicalId: root, contentType: 'application/xml' };
+    registry.putXmlPart(part);
+    let scans = 0;
+    const placement = {
+      schema: registry.schema,
+      limits: registry.limits,
+      isTombstoned: () => false,
+      parentOf: () => null,
+      partEntries: () => {
+        scans += 1;
+        return registry.partEntries();
+      },
+    };
+    for (let i = 0; i < 16; i++) expect(isOutOfDocument(placement, root)).toBe(false);
+    expect(scans).toBe(0);
+    // A matching path cannot make a different root visible. A moved root is still live.
+    registry.putXmlPart({ ...part, rootLogicalId: asLogicalId('replacement') });
+    expect(isOutOfDocument(placement, root)).toBe(true);
+    registry.putXmlPart({ ...part, name: '/word/renamed.xml' });
+    expect(isOutOfDocument(placement, root)).toBe(false);
+  } finally {
+    registry.destroy();
+    doc.destroy();
+  }
+});

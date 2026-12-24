@@ -118,6 +118,7 @@ Collaborative sessions SHALL use actor-scoped shared undo for every admitted mut
 - **THEN** redoing the join SHALL show `[CXY][D]`
 - **AND** moving the destination SHALL keep the join with the surviving text or paragraph boundary
 - **AND** removing the destination without a surviving position SHALL disable Redo for the entire step
+- **AND** removing a table that contains the destination SHALL also disable the entire step until the table returns
 - **AND** a refused Redo SHALL leave the shared state and history unchanged
 - **AND** a later edit that another participant superseded SHALL NOT let Undo or Redo skip the destination check
 - **AND** restoring the destination SHALL allow a retry of the entire step

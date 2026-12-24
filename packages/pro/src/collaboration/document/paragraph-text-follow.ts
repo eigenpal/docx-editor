@@ -173,7 +173,7 @@ export class TextFollow {
     private readonly isGone: (paragraphId: LogicalId) => boolean = isDeleted,
     private readonly boundariesOf: (id: LogicalId) => JoinBoundaries | undefined = () => undefined
   ) {
-    this.joins = new TextJoinTargets(joinInto, isDeleted);
+    this.joins = new TextJoinTargets(joinInto, isDeleted, isGone);
     this.holders = new CopyHolderOrder(textOf, order);
   }
 
