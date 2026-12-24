@@ -41,6 +41,34 @@ Passing `zoom` without `zoomMode` selects fixed mode. Fit modes update when the 
 
 Under a fit mode, the navigation pane moves the page aside. If the widest page does not fit beside the pane at the mode's `minZoom`, the pane covers the page instead.
 
+## Match the host interface scale
+
+Set `--doc-ui-scale` to a positive number on a shared ancestor of the toolbar, menus, popovers, and dialogs. It defaults to `1`. For controls in a portal, set it on an ancestor of the portal as well.
+
+```css
+:root {
+  --ui-scale: 1.5;
+  --doc-ui-scale: var(--ui-scale);
+  font-size: calc(16px * var(--ui-scale));
+}
+```
+
+Use `1.25`, `1.5`, or `2` for 125%, 150%, or 200%. The variable changes control sizes and spacing. The page and its pointer coordinates stay independent of this setting. Custom controls need their own sizing rules.
+
+To enlarge the page too, set `baseScale` on the fit mode. This example multiplies the automatic fit by 1.5.
+
+```ts
+const zoomMode = {
+  type: 'fit',
+  fit: 'pageWidth',
+  minZoom: 0.5,
+  maxZoom: 1,
+  baseScale: 1.5,
+} as const;
+```
+
+Pass this object as `zoomMode` in React or `:zoom-mode` in Vue. The editor multiplies the fitted zoom after applying the fit limits. It then limits the displayed zoom to 10% through 500%. A multiplier above 1 can require horizontal scrolling. Omit `baseScale` to keep the original fit. For a larger upper limit without multiplying the fitted page width, set only `maxZoom`.
+
 ## Read small text with a browser minimum font size
 
 Your browser’s minimum font size still applies to editor controls. On the page, the editor preserves document font sizes at the selected zoom. This keeps line breaks, table cells, and the caret aligned.

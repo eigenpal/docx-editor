@@ -1182,7 +1182,7 @@ a.docx-hyperlink:focus-visible,
 }
 .docx-toc-dialog {
   box-sizing: border-box;
-  width: min(568px, calc(100vw - 24px));
+  width: min(calc(568px * var(--doc-ui-scale, 1)), calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   margin: auto;
   padding: 0;
@@ -1194,7 +1194,7 @@ a.docx-hyperlink:focus-visible,
   background: var(--doc-surface);
   color: var(--doc-text);
   box-shadow: var(--doc-shadow-lg);
-  font: 13px/1.45 var(--doc-font-ui, system-ui, sans-serif);
+  font: calc(13px * var(--doc-ui-scale, 1))/1.45 var(--doc-font-ui, system-ui, sans-serif);
   pointer-events: auto;
 }
 .docx-toc-dialog::backdrop {
@@ -1207,12 +1207,12 @@ a.docx-hyperlink:focus-visible,
 }
 .docx-toc-dialog h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: calc(18px * var(--doc-ui-scale, 1));
   font-weight: 600;
   color: inherit;
 }
 .docx-toc-dialog p {
-  margin: 6px 0 16px;
+  margin: calc(6px * var(--doc-ui-scale, 1)) 0 calc(16px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
   text-wrap: pretty;
 }
@@ -1222,14 +1222,14 @@ a.docx-hyperlink:focus-visible,
 .docx-toc-grid {
   display: grid;
   align-items: end;
-  gap: 12px;
-  margin-block-end: 14px;
+  gap: calc(12px * var(--doc-ui-scale, 1));
+  margin-block-end: calc(14px * var(--doc-ui-scale, 1));
 }
 .docx-toc-grid label {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  font-size: 12px;
+  gap: calc(5px * var(--doc-ui-scale, 1));
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   font-weight: 500;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1237,7 +1237,7 @@ a.docx-hyperlink:focus-visible,
 .docx-toc-scope {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   background: var(--doc-bg);
-  padding: 12px 14px;
+  padding: calc(12px * var(--doc-ui-scale, 1)) calc(14px * var(--doc-ui-scale, 1));
   border-radius: 10px;
 }
 .docx-toc-scope label:only-child {
@@ -1263,14 +1263,14 @@ a.docx-hyperlink:focus-visible,
   border: 1px solid var(--doc-border-input);
   border-radius: 7px;
   background: var(--doc-surface);
-  min-height: 34px;
+  min-height: calc(34px * var(--doc-ui-scale, 1));
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 calc(8px * var(--doc-ui-scale, 1));
   margin: 0;
 }
 .docx-toc-dialog :is(input, select) {
   width: 100%;
-  height: 34px;
+  height: calc(34px * var(--doc-ui-scale, 1));
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
@@ -1282,8 +1282,8 @@ a.docx-hyperlink:focus-visible,
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 2px 4px;
-  font-size: 12px;
+  padding: calc(2px * var(--doc-ui-scale, 1)) calc(4px * var(--doc-ui-scale, 1));
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   cursor: pointer;
 }
 .docx-toc-text label:has([name='bold']) {
@@ -1308,7 +1308,7 @@ a.docx-hyperlink:focus-visible,
   background: var(--doc-bg);
 }
 .docx-toc-dialog input[type='color'] {
-  padding: 3px 6px;
+  padding: calc(3px * var(--doc-ui-scale, 1)) calc(6px * var(--doc-ui-scale, 1));
 }
 .docx-toc-dialog input[type='color'][data-mixed] {
   background: linear-gradient(135deg, var(--doc-surface) 49%, var(--doc-text-muted) 51%);
@@ -1328,17 +1328,17 @@ a.docx-hyperlink:focus-visible,
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
   position: sticky;
   inset-block-end: 0;
-  margin-block-start: 20px;
-  padding-block: 14px;
+  margin-block-start: calc(20px * var(--doc-ui-scale, 1));
+  padding-block: calc(14px * var(--doc-ui-scale, 1));
   border-block-start: 1px solid var(--doc-border);
   background: var(--doc-surface);
 }
 .docx-toc-dialog button {
   cursor: pointer;
-  padding: 6px 14px;
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(14px * var(--doc-ui-scale, 1));
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -1370,7 +1370,7 @@ a.docx-hyperlink:focus-visible,
     --toc-inset: 16px;
   }
   .docx-toc-grid {
-    gap: 8px;
+    gap: calc(8px * var(--doc-ui-scale, 1));
   }
   .docx-toc-layout {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1385,7 +1385,7 @@ a.docx-hyperlink:focus-visible,
     grid-column: span 4;
   }
   .docx-toc-dialog button {
-    padding-inline: 10px;
+    padding-inline: calc(10px * var(--doc-ui-scale, 1));
   }
 }
 @media (max-width: 420px) {
@@ -1616,7 +1616,8 @@ a.docx-hyperlink:focus-visible,
   min-width: 0;
   width: 17rem;
   box-sizing: border-box;
-  font: var(--doc-dialog-font-size, 13px) / 1.5 var(--doc-font-ui, system-ui, sans-serif);
+  font: var(--doc-dialog-font-size, calc(13px * var(--doc-ui-scale, 1))) / 1.5
+    var(--doc-font-ui, system-ui, sans-serif);
   color: var(--doc-text);
   max-width: 18rem;
   max-height: 16rem;
@@ -1661,7 +1662,7 @@ a.docx-hyperlink:focus-visible,
   box-sizing: border-box;
   max-width: 100%;
   max-height: none;
-  padding: 6px;
+  padding: calc(6px * var(--doc-ui-scale, 1));
   border-radius: 12px;
 }
 
@@ -1702,7 +1703,7 @@ a.docx-hyperlink:focus-visible,
   grid-template-columns: 2rem 1fr 2rem;
   align-items: center;
   gap: 0.35rem;
-  margin-bottom: 4px;
+  margin-bottom: calc(4px * var(--doc-ui-scale, 1));
 }
 
 .docx-content-control-calendar-title {
@@ -1732,7 +1733,7 @@ a.docx-hyperlink:focus-visible,
 .docx-content-control-calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
 }
 
 .docx-content-control-calendar-weekdays {
@@ -1749,7 +1750,7 @@ a.docx-hyperlink:focus-visible,
 
 .docx-content-control-calendar-day {
   width: 2rem;
-  height: 28px;
+  height: calc(28px * var(--doc-ui-scale, 1));
   border-radius: 7px;
 }
 
@@ -1774,7 +1775,7 @@ a.docx-hyperlink:focus-visible,
 
 .docx-content-control-calendar-navigation {
   display: flex;
-  gap: 4px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
   min-width: 0;
 }
 .docx-content-control-calendar-month,
@@ -1817,21 +1818,21 @@ a.docx-hyperlink:focus-visible,
 .docx-content-control-calendar-entry {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px;
-  margin-top: 6px;
+  gap: calc(6px * var(--doc-ui-scale, 1));
+  margin-top: calc(6px * var(--doc-ui-scale, 1));
 }
 .docx-content-control-calendar-entry .docx-content-control-menu-input {
   margin: 0;
-  height: 32px;
-  padding: 0 8px;
+  height: calc(32px * var(--doc-ui-scale, 1));
+  padding: 0 calc(8px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-content-control-calendar .docx-dialog__footer {
-  margin-top: 6px;
+  margin-top: calc(6px * var(--doc-ui-scale, 1));
   padding: 0;
 }
 .docx-content-control-calendar .docx-dialog__button {
-  min-height: 32px;
-  padding: 4px 10px;
+  min-height: calc(32px * var(--doc-ui-scale, 1));
+  padding: calc(4px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
 }
 .docx-content-control-calendar-day {
   width: 100%;
@@ -2260,8 +2261,8 @@ a.docx-hyperlink:focus-visible,
   z-index: 1;
   display: flex;
   flex-direction: column;
-  min-width: 180px;
-  padding: 4px;
+  min-width: calc(180px * var(--doc-ui-scale, 1));
+  padding: calc(4px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 8px;
   background: var(--doc-popover-bg);
@@ -2273,22 +2274,22 @@ a.docx-hyperlink:focus-visible,
 .docx-table-handle-menu__item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
+  padding: calc(5px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   text-align: start;
   cursor: pointer;
 }
 
 .docx-table-handle-menu__item svg {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: calc(16px * var(--doc-ui-scale, 1));
+  height: calc(16px * var(--doc-ui-scale, 1));
   fill: currentColor;
 }
 
@@ -2310,7 +2311,7 @@ a.docx-hyperlink:focus-visible,
 
 .docx-table-handle-menu__separator {
   height: 1px;
-  margin: 4px 0;
+  margin: calc(4px * var(--doc-ui-scale, 1)) 0;
   background: var(--doc-border);
 }
 
@@ -2318,7 +2319,7 @@ a.docx-hyperlink:focus-visible,
 .docx-table-chrome {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
   flex-wrap: wrap;
 }
 
@@ -2327,12 +2328,12 @@ a.docx-hyperlink:focus-visible,
   z-index: var(--doc-z-chrome);
   top: calc(100% + 6px);
   inset-inline-end: 0;
-  min-width: 150px;
+  min-width: calc(150px * var(--doc-ui-scale, 1));
   background: var(--doc-surface);
   border: 1px solid var(--doc-border);
   border-radius: 8px;
   box-shadow: 0 4px 16px var(--doc-shadow);
-  padding: 6px;
+  padding: calc(6px * var(--doc-ui-scale, 1));
 }
 
 /* The border color and cell fill popups are also colour popups (`.docx-toolbar__swatch-popup`,
@@ -2349,7 +2350,7 @@ a.docx-hyperlink:focus-visible,
 .docx-table-chrome__target-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
 }
 
 .docx-table-chrome__option,
@@ -2357,8 +2358,8 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: calc(32px * var(--doc-ui-scale, 1));
+  height: calc(32px * var(--doc-ui-scale, 1));
   padding: 0;
   border: 1px solid transparent;
   border-radius: 4px;
@@ -2396,13 +2397,13 @@ a.docx-hyperlink:focus-visible,
 .docx-table-chrome__width-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: calc(10px * var(--doc-ui-scale, 1));
   width: 100%;
-  padding: 6px 12px;
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(12px * var(--doc-ui-scale, 1));
   border: none;
   background: transparent;
   color: var(--doc-text);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   cursor: pointer;
   text-align: start;
 }
@@ -2423,8 +2424,8 @@ a.docx-hyperlink:focus-visible,
 
 .docx-table-chrome__swatch {
   display: inline-block;
-  width: 16px;
-  height: 16px;
+  width: calc(16px * var(--doc-ui-scale, 1));
+  height: calc(16px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border-dark);
   border-radius: 2px;
   background: var(--doc-surface);
@@ -2491,7 +2492,7 @@ a.docx-hyperlink:focus-visible,
   }
 
   .docx-table-chrome__target-grid {
-    grid-template-columns: repeat(4, minmax(28px, 1fr));
+    grid-template-columns: repeat(4, minmax(calc(28px * var(--doc-ui-scale, 1)), 1fr));
   }
 }
 
@@ -3556,7 +3557,7 @@ a.docx-hyperlink:focus-visible,
 .docx-editor-toolbar__group {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
 }
 
 /* Visually hidden but present for assistive technology: a parity-only picker has no
@@ -3576,7 +3577,7 @@ a.docx-hyperlink:focus-visible,
 .docx-editor-toolbar__separator {
   width: 1px;
   align-self: stretch;
-  margin: 4px 6px;
+  margin: calc(4px * var(--doc-ui-scale, 1)) calc(6px * var(--doc-ui-scale, 1));
   background: var(--doc-border);
 }
 
@@ -3639,18 +3640,18 @@ a.docx-hyperlink:focus-visible,
 .docx-editor__menu-bar {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px 10px 0;
+  gap: calc(2px * var(--doc-ui-scale, 1));
+  padding: calc(2px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1)) 0;
   flex-shrink: 0;
 }
 
 .docx-editor__menu-item {
-  padding: 3px 8px;
+  padding: calc(3px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--doc-text-subtle);
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   cursor: default;
 }
 
@@ -5089,11 +5090,19 @@ a.docx-hyperlink:focus-visible,
  * through the token overrides above — no rules are repeated per theme.
  * ======================================================================== */
 
+/* Hosts set --doc-ui-scale on an ancestor. Size the controls in layout pixels
+ * so popup anchors and page hit testing stay in viewport coordinates.
+ * Keep the viewport insets in pixels to match the placement calculations. */
+:where(.docx-toolbar, .docx-menubar, .docx-contextmenu, .docx-dialog) svg[width='18'][height='18'] {
+  width: calc(18px * var(--doc-ui-scale, 1));
+  height: calc(18px * var(--doc-ui-scale, 1));
+}
+
 .docx-toolbar {
   display: flex;
   align-items: center;
   min-inline-size: 0;
-  margin: 8px 12px;
+  margin: calc(8px * var(--doc-ui-scale, 1)) calc(12px * var(--doc-ui-scale, 1));
   border: 0;
   /* NOT overflow-scroll like the chrome spec's pill: this toolbar hosts LIVE popups
    * (font menu, swatch grids) positioned absolutely inside their parts, and any
@@ -5102,9 +5111,9 @@ a.docx-hyperlink:focus-visible,
    * "⋯" menu and stays on one row (`[data-overflow]` below). */
   flex-wrap: wrap;
   flex-shrink: 0;
-  gap: 2px;
-  min-height: 36px;
-  padding: 4px 8px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
+  min-height: calc(36px * var(--doc-ui-scale, 1));
+  padding: calc(4px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   /* The bar fill is the spec's `bg-muted` — hsl(210 40% 96.1%),
    * a faint blue-gray, NOT the neutral #f1f3f4 hover gray. The --muted bridge var
    * is defined in this sheet for light and dark, so this tracks dark mode too. */
@@ -5112,7 +5121,7 @@ a.docx-hyperlink:focus-visible,
   border-radius: 9999px;
   color: var(--doc-text);
   font:
-    400 13px/1 -apple-system,
+    400 calc(13px * var(--doc-ui-scale, 1))/1 -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
     Roboto,
@@ -5124,8 +5133,8 @@ a.docx-hyperlink:focus-visible,
   align-items: center;
   justify-content: center;
   position: relative;
-  width: 28px;
-  height: 28px;
+  width: calc(28px * var(--doc-ui-scale, 1));
+  height: calc(28px * var(--doc-ui-scale, 1));
   flex: none;
   padding: 0;
   border: none;
@@ -5177,7 +5186,7 @@ a.docx-hyperlink:focus-visible,
   left: 5px;
   right: 5px;
   bottom: 3px;
-  height: 2px;
+  height: calc(2px * var(--doc-ui-scale, 1));
   border-radius: 1px;
   background: currentColor;
 }
@@ -5240,7 +5249,7 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   flex: none;
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
 }
 
 /* The collapse unit: one control of a group. Its own gap matches the group's, so a part
@@ -5264,7 +5273,7 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   flex: none;
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
 }
 
 .docx-toolbar__contextual:empty {
@@ -5278,18 +5287,18 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   flex: none;
-  gap: 4px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
   /* At the end of the row in either direction, before the More trigger. */
   margin-inline-start: auto;
   /* Keep translated labels short (about 25 characters); a longer one is cut with an ellipsis
    * and is read in full from the tooltip and by assistive technology. */
-  max-width: 220px;
-  padding: 2px 8px;
+  max-width: calc(220px * var(--doc-ui-scale, 1));
+  padding: calc(2px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 999px;
   color: var(--doc-text-muted);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
+  line-height: calc(18px * var(--doc-ui-scale, 1));
   white-space: nowrap;
 }
 
@@ -5300,8 +5309,8 @@ a.docx-hyperlink:focus-visible,
 
 .docx-toolbar__write-lock > svg {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: calc(14px * var(--doc-ui-scale, 1));
+  height: calc(14px * var(--doc-ui-scale, 1));
   fill: currentColor;
 }
 
@@ -5328,12 +5337,12 @@ a.docx-hyperlink:focus-visible,
   inset-inline-end: 0;
   z-index: var(--doc-z-overlay);
   box-sizing: border-box;
-  inline-size: min(340px, calc(100vw - 16px));
-  min-inline-size: min(260px, calc(100vw - 16px));
-  max-inline-size: min(340px, calc(100vw - 16px));
-  max-height: min(72vh, 560px);
+  inline-size: min(calc(340px * var(--doc-ui-scale, 1)), calc(100vw - 16px));
+  min-inline-size: min(calc(260px * var(--doc-ui-scale, 1)), calc(100vw - 16px));
+  max-inline-size: min(calc(340px * var(--doc-ui-scale, 1)), calc(100vw - 16px));
+  max-height: min(72vh, calc(560px * var(--doc-ui-scale, 1)));
   overflow-y: auto;
-  padding: 6px;
+  padding: calc(6px * var(--doc-ui-scale, 1));
   background: var(--doc-surface);
   border: 1px solid var(--doc-border);
   border-radius: 8px;
@@ -5399,15 +5408,16 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-toolbar__more-section + .docx-toolbar__more-section {
-  margin-top: 4px;
-  padding-top: 4px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
+  padding-top: calc(4px * var(--doc-ui-scale, 1));
   border-top: 1px solid var(--doc-border-light);
 }
 
 .docx-toolbar__more-heading {
   display: block;
-  padding: 6px 10px 2px;
-  font-size: 11px;
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1))
+    calc(2px * var(--doc-ui-scale, 1));
+  font-size: calc(11px * var(--doc-ui-scale, 1));
   font-weight: 600;
   color: var(--doc-text-muted);
   user-select: none;
@@ -5417,16 +5427,17 @@ a.docx-hyperlink:focus-visible,
 .docx-toolbar__more-control {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 2px 6px 2px 10px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
+  min-height: calc(32px * var(--doc-ui-scale, 1));
+  padding: calc(2px * var(--doc-ui-scale, 1)) calc(6px * var(--doc-ui-scale, 1))
+    calc(2px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
 }
 
 .docx-toolbar__more-control-label {
   flex: 1 1 auto;
   overflow: hidden;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
+  line-height: calc(18px * var(--doc-ui-scale, 1));
   color: var(--doc-text);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -5436,17 +5447,17 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   flex: none;
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
 }
 
 /* One command row in the overflow dialog: ordinary button, shared chrome vocabulary. */
 .docx-toolbar__more-command {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
   width: 100%;
-  min-height: 32px;
-  padding: 4px 10px;
+  min-height: calc(32px * var(--doc-ui-scale, 1));
+  padding: calc(4px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
   border: none;
   border-radius: 4px;
   background: transparent;
@@ -5476,16 +5487,16 @@ a.docx-hyperlink:focus-visible,
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--doc-ui-scale, 1));
+  height: calc(18px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
 }
 
 .docx-toolbar__more-command-label {
   flex: 1 1 auto;
   overflow: hidden;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
+  line-height: calc(18px * var(--doc-ui-scale, 1));
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -5496,13 +5507,14 @@ a.docx-hyperlink:focus-visible,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
-  padding: 2px 6px 2px 10px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
+  padding: calc(2px * var(--doc-ui-scale, 1)) calc(6px * var(--doc-ui-scale, 1))
+    calc(2px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
 }
 
 .docx-toolbar__more-host > .docx-toolbar__more-command {
   flex: 1 0 100%;
-  margin-inline-start: -4px;
+  margin-inline-start: calc(-4px * var(--doc-ui-scale, 1));
 }
 
 /* Insert Table: the size grid opens under its button. */
@@ -5517,7 +5529,7 @@ a.docx-hyperlink:focus-visible,
   top: 100%;
   inset-inline-start: 0;
   z-index: var(--doc-z-overlay);
-  margin-top: 4px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
 }
 
 /* In the "⋯" panel the grid is panel content: it opens in the flow under its row, so the
@@ -5534,9 +5546,9 @@ a.docx-hyperlink:focus-visible,
 /* Separator: `w-px h-6 bg-border mx-1.5`. */
 .docx-toolbar__separator {
   width: 1px;
-  height: 24px;
+  height: calc(24px * var(--doc-ui-scale, 1));
   flex: none;
-  margin: 0 6px;
+  margin: 0 calc(6px * var(--doc-ui-scale, 1));
   background: var(--doc-border);
 }
 
@@ -5546,9 +5558,9 @@ a.docx-hyperlink:focus-visible,
 .docx-toolbar__picker {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 8px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
+  height: calc(32px * var(--doc-ui-scale, 1));
+  padding: 0 calc(8px * var(--doc-ui-scale, 1));
   flex: none;
   border: none;
   border-radius: 4px;
@@ -5565,7 +5577,7 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-toolbar__picker-caret {
-  font-size: 10px;
+  font-size: calc(10px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
 }
 
@@ -5584,7 +5596,7 @@ a.docx-hyperlink:focus-visible,
  * shunts the whole toolbar sideways as the user clicks around the document. So the box keeps a
  * constant width and ellipsises the label. */
 .docx-toolbar__style-trigger {
-  width: 132px;
+  width: calc(132px * var(--doc-ui-scale, 1));
   flex: none;
 }
 
@@ -5608,11 +5620,11 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  height: 32px;
-  min-width: 64px;
-  max-width: 180px;
-  padding: 0 8px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
+  height: calc(32px * var(--doc-ui-scale, 1));
+  min-width: calc(64px * var(--doc-ui-scale, 1));
+  max-width: calc(180px * var(--doc-ui-scale, 1));
+  padding: 0 calc(8px * var(--doc-ui-scale, 1));
   border: none;
   border-radius: 4px;
   background: transparent;
@@ -5627,13 +5639,13 @@ a.docx-hyperlink:focus-visible,
 
 /* Shared font picker appearance for default toolbars and composed hosts. */
 .docx-toolbar__font-family-trigger {
-  min-width: 150px;
-  height: 30px;
-  padding: 0 10px;
+  min-width: calc(150px * var(--doc-ui-scale, 1));
+  height: calc(30px * var(--doc-ui-scale, 1));
+  padding: 0 calc(10px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 6px;
   background: var(--doc-surface);
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   transition: background 0.15s;
 }
 
@@ -5649,7 +5661,7 @@ a.docx-hyperlink:focus-visible,
 .docx-toolbar__font-family-trigger::after,
 .docx-toolbar__style-trigger::after {
   content: '▾';
-  font-size: 10px;
+  font-size: calc(10px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
 }
 
@@ -5672,24 +5684,24 @@ a.docx-hyperlink:focus-visible,
   border: 1px solid var(--doc-border);
   border-radius: 8px;
   box-shadow: var(--doc-shadow-lg);
-  padding: 4px;
+  padding: calc(4px * var(--doc-ui-scale, 1));
   color: var(--doc-text);
 }
 
 .docx-toolbar__menu-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
   width: 100%;
-  min-width: 112px;
+  min-width: calc(112px * var(--doc-ui-scale, 1));
   text-align: start;
-  padding: 7px 10px;
+  padding: calc(7px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--doc-text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
+  line-height: calc(18px * var(--doc-ui-scale, 1));
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.1s ease;
@@ -5713,8 +5725,9 @@ a.docx-hyperlink:focus-visible,
 
 /* Group heading: small gray semibold. */
 .docx-toolbar__menu-label {
-  padding: 8px 10px 4px;
-  font-size: 11px;
+  padding: calc(8px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1))
+    calc(4px * var(--doc-ui-scale, 1));
+  font-size: calc(11px * var(--doc-ui-scale, 1));
   font-weight: 600;
   color: var(--doc-text-muted);
   user-select: none;
@@ -5722,15 +5735,15 @@ a.docx-hyperlink:focus-visible,
 
 .docx-toolbar__menu-separator {
   height: 1px;
-  margin: 4px 0;
+  margin: calc(4px * var(--doc-ui-scale, 1)) 0;
   background: var(--doc-border);
 }
 
 /* The selected row's ✓, pushed to the right edge. */
 .docx-toolbar__menu-check {
   margin-inline-start: auto;
-  padding-inline-start: 16px;
-  font-size: 12px;
+  padding-inline-start: calc(16px * var(--doc-ui-scale, 1));
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   color: var(--doc-text);
 }
 
@@ -5743,29 +5756,29 @@ a.docx-hyperlink:focus-visible,
   top: 100%;
   inset-inline-start: 0;
   z-index: var(--doc-z-overlay);
-  margin-top: 4px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
   min-width: 100%;
-  max-height: 300px;
+  max-height: calc(300px * var(--doc-ui-scale, 1));
   overflow-y: auto;
 }
 
 .docx-toolbar__font-family-content {
-  min-width: 220px;
+  min-width: calc(220px * var(--doc-ui-scale, 1));
 }
 
 .docx-toolbar__font-family-content:has(> .docx-toolbar__font-search) {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  min-width: 220px;
+  min-width: calc(220px * var(--doc-ui-scale, 1));
 }
 
 .docx-toolbar__font-search {
   flex: none;
   box-sizing: border-box;
-  width: calc(100% - 12px);
-  margin: 6px;
-  padding: 7px 8px;
+  width: calc(100% - 12px * var(--doc-ui-scale, 1));
+  margin: calc(6px * var(--doc-ui-scale, 1));
+  padding: calc(7px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 4px;
   background: var(--doc-bg);
@@ -5784,13 +5797,13 @@ a.docx-hyperlink:focus-visible,
   align-items: center;
   width: 100%;
   text-align: start;
-  padding: 7px 10px;
+  padding: calc(7px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--doc-text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
+  line-height: calc(18px * var(--doc-ui-scale, 1));
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.1s ease;
@@ -5808,7 +5821,7 @@ a.docx-hyperlink:focus-visible,
 .docx-toolbar__stepper {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  height: calc(28px * var(--doc-ui-scale, 1));
   flex: none;
 }
 
@@ -5816,14 +5829,14 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: calc(28px * var(--doc-ui-scale, 1));
+  height: calc(28px * var(--doc-ui-scale, 1));
   padding: 0;
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--doc-text-muted);
-  font-size: 14px;
+  font-size: calc(14px * var(--doc-ui-scale, 1));
   line-height: 1;
   cursor: pointer;
   transition: background-color 0.12s ease;
@@ -5840,7 +5853,7 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-toolbar__stepper-value {
-  min-width: 34px;
+  min-width: calc(34px * var(--doc-ui-scale, 1));
   text-align: center;
   color: var(--doc-text);
   font-variant-numeric: tabular-nums;
@@ -5852,13 +5865,13 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  min-width: 40px;
-  height: 28px;
+  width: calc(40px * var(--doc-ui-scale, 1));
+  min-width: calc(40px * var(--doc-ui-scale, 1));
+  height: calc(28px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 0;
   background: var(--doc-surface);
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
 }
 
 /* The font-size box is a COMBOBOX: typed as readily as picked, so it is an input
@@ -5872,7 +5885,7 @@ a.docx-hyperlink:focus-visible,
 .docx-toolbar__font-size-input {
   padding: 0;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   cursor: text;
 }
 
@@ -5891,14 +5904,14 @@ a.docx-hyperlink:focus-visible,
   top: 100%;
   inset-inline-start: 0;
   z-index: var(--doc-z-overlay);
-  margin-top: 4px;
-  min-width: 72px;
-  max-height: 280px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
+  min-width: calc(72px * var(--doc-ui-scale, 1));
+  max-height: calc(280px * var(--doc-ui-scale, 1));
   overflow-y: auto;
 }
 
 .docx-toolbar__font-size-menu .docx-toolbar__menu-item {
-  min-width: 64px;
+  min-width: calc(64px * var(--doc-ui-scale, 1));
   justify-content: flex-start;
   font-variant-numeric: tabular-nums;
 }
@@ -5912,9 +5925,9 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-toolbar__line-spacing-trigger {
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
   width: auto;
-  padding: 0 4px;
+  padding: 0 calc(4px * var(--doc-ui-scale, 1));
 }
 
 .docx-toolbar__line-spacing-menu {
@@ -5922,8 +5935,8 @@ a.docx-hyperlink:focus-visible,
   top: 100%;
   inset-inline-start: 0;
   z-index: var(--doc-z-overlay);
-  margin-top: 4px;
-  min-width: 232px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
+  min-width: calc(232px * var(--doc-ui-scale, 1));
 }
 
 /* The zoom middle: transparent "%" trigger with a caret. */
@@ -5931,15 +5944,15 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-width: 52px;
-  height: 28px;
-  padding: 0 4px;
+  gap: calc(3px * var(--doc-ui-scale, 1));
+  min-width: calc(52px * var(--doc-ui-scale, 1));
+  height: calc(28px * var(--doc-ui-scale, 1));
+  padding: 0 calc(4px * var(--doc-ui-scale, 1));
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--doc-text);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   cursor: pointer;
   transition: background-color 0.12s ease;
 }
@@ -5959,9 +5972,9 @@ a.docx-hyperlink:focus-visible,
   top: 100%;
   inset-inline-start: 0;
   z-index: var(--doc-z-overlay);
-  margin-top: 4px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
   /* Wide enough for "Automatic" above the percentages, which are narrower. */
-  min-width: 132px;
+  min-width: calc(132px * var(--doc-ui-scale, 1));
 }
 
 /* The merged alignment dropdown: current-alignment icon + caret; the popup is
@@ -5974,7 +5987,7 @@ a.docx-hyperlink:focus-visible,
 
 .docx-toolbar__alignment-trigger {
   width: auto;
-  padding: 0 3px 0 5px;
+  padding: 0 calc(3px * var(--doc-ui-scale, 1)) 0 calc(5px * var(--doc-ui-scale, 1));
   gap: 1px;
 }
 
@@ -5983,15 +5996,15 @@ a.docx-hyperlink:focus-visible,
   top: 100%;
   inset-inline-start: 0;
   z-index: var(--doc-z-overlay);
-  margin-top: 4px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
   display: flex;
-  gap: 2px;
-  padding: 6px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
+  padding: calc(6px * var(--doc-ui-scale, 1));
 }
 
 .docx-toolbar__alignment-option {
-  width: 32px;
-  height: 32px;
+  width: calc(32px * var(--doc-ui-scale, 1));
+  height: calc(32px * var(--doc-ui-scale, 1));
   color: var(--doc-text);
 }
 
@@ -6005,9 +6018,9 @@ a.docx-hyperlink:focus-visible,
 /* Alt text has no glyph, so the bar shows its label: one line, sized to the text. */
 .docx-toolbar__button.docx-toolbar__alt-text-trigger {
   width: auto;
-  padding: 0 8px;
+  padding: 0 calc(8px * var(--doc-ui-scale, 1));
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   white-space: nowrap;
 }
 
@@ -6018,7 +6031,7 @@ a.docx-hyperlink:focus-visible,
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
   flex: none;
 }
 
@@ -6028,9 +6041,9 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-toolbar__colorsplit-bar {
-  width: 16px;
-  height: 4px;
-  margin-top: -2px;
+  width: calc(16px * var(--doc-ui-scale, 1));
+  height: calc(4px * var(--doc-ui-scale, 1));
+  margin-top: calc(-2px * var(--doc-ui-scale, 1));
   border-radius: 1px;
   pointer-events: none;
 }
@@ -6039,14 +6052,14 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 28px;
+  width: calc(18px * var(--doc-ui-scale, 1));
+  height: calc(28px * var(--doc-ui-scale, 1));
   padding: 0;
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--doc-text-muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--doc-ui-scale, 1));
   cursor: pointer;
   transition: background-color 0.12s ease;
 }
@@ -6067,11 +6080,11 @@ a.docx-hyperlink:focus-visible,
   top: 100%;
   inset-inline-start: 0;
   z-index: var(--doc-z-overlay);
-  margin-top: 4px;
-  padding: 10px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
+  padding: calc(10px * var(--doc-ui-scale, 1));
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
   background: var(--doc-surface);
   border: 1px solid var(--doc-border);
   border-radius: 8px;
@@ -6081,11 +6094,11 @@ a.docx-hyperlink:focus-visible,
 .docx-toolbar__swatch-section {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
 }
 
 .docx-toolbar__swatch-heading {
-  font-size: 11px;
+  font-size: calc(11px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
   user-select: none;
   white-space: nowrap;
@@ -6093,30 +6106,30 @@ a.docx-hyperlink:focus-visible,
 
 .docx-toolbar__swatch-grid {
   display: grid;
-  grid-template-columns: repeat(10, 18px);
-  gap: 3px;
+  grid-template-columns: repeat(10, calc(18px * var(--doc-ui-scale, 1)));
+  gap: calc(3px * var(--doc-ui-scale, 1));
 }
 
 /* Base row breathes before the tint/shade block, to separate them. */
 .docx-toolbar__swatch-grid--theme > .docx-toolbar__swatch:nth-child(10) {
-  margin-bottom: 3px;
+  margin-bottom: calc(3px * var(--doc-ui-scale, 1));
 }
 
 /* The highlighter is five colours per row. */
 .docx-toolbar__swatch-grid--highlight {
-  grid-template-columns: repeat(5, 18px);
+  grid-template-columns: repeat(5, calc(18px * var(--doc-ui-scale, 1)));
 }
 
 .docx-toolbar__swatch-clear {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
+  padding: calc(4px * var(--doc-ui-scale, 1)) calc(6px * var(--doc-ui-scale, 1));
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--doc-text);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   cursor: pointer;
   white-space: nowrap;
 }
@@ -6126,8 +6139,8 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-toolbar__swatch-clear-chip {
-  width: 14px;
-  height: 14px;
+  width: calc(14px * var(--doc-ui-scale, 1));
+  height: calc(14px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border-dark);
   border-radius: 2px;
   background: #000000;
@@ -6147,8 +6160,8 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-toolbar__swatch {
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--doc-ui-scale, 1));
+  height: calc(18px * var(--doc-ui-scale, 1));
   padding: 0;
   border: none;
   border-radius: 2px;
@@ -6175,12 +6188,12 @@ a.docx-hyperlink:focus-visible,
 .docx-toolbar__swatch-custom {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
 }
 
 .docx-toolbar__swatch-hash {
   color: var(--doc-text-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   user-select: none;
 }
 
@@ -6195,25 +6208,25 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-toolbar__swatch-hex {
-  width: 72px;
-  height: 24px;
-  padding: 0 6px;
+  width: calc(72px * var(--doc-ui-scale, 1));
+  height: calc(24px * var(--doc-ui-scale, 1));
+  padding: 0 calc(6px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border-dark);
   border-radius: 4px;
   background: var(--doc-surface);
   color: var(--doc-text);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   font-family: inherit;
 }
 
 .docx-toolbar__swatch-apply {
-  height: 24px;
-  padding: 0 8px;
+  height: calc(24px * var(--doc-ui-scale, 1));
+  padding: 0 calc(8px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border-dark);
   border-radius: 4px;
   background: transparent;
   color: var(--doc-text);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   cursor: pointer;
 }
 
@@ -6240,15 +6253,15 @@ a.docx-hyperlink:focus-visible,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 24px;
+  gap: calc(12px * var(--doc-ui-scale, 1));
+  min-height: calc(24px * var(--doc-ui-scale, 1));
   box-sizing: border-box;
-  padding: 0 2px 5px;
+  padding: 0 calc(2px * var(--doc-ui-scale, 1)) calc(5px * var(--doc-ui-scale, 1));
   color: var(--doc-primary);
   background: var(--doc-page-bg-rendered);
   border: 0;
   border-bottom: 1px dashed var(--doc-primary);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   white-space: nowrap;
   pointer-events: none;
 }
@@ -6257,7 +6270,7 @@ a.docx-hyperlink:focus-visible,
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
 }
 
 .docx-context-bar__title {
@@ -6268,16 +6281,17 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-context-bar__status {
-  max-width: 150px;
+  max-width: calc(150px * var(--doc-ui-scale, 1));
   overflow: hidden;
   color: var(--doc-text-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--doc-ui-scale, 1));
   font-weight: 400;
   text-overflow: ellipsis;
 }
 
 .docx-context-bar__options-trigger {
-  padding: 2px 0 2px 8px;
+  padding: calc(2px * var(--doc-ui-scale, 1)) 0 calc(2px * var(--doc-ui-scale, 1))
+    calc(8px * var(--doc-ui-scale, 1));
   font: inherit;
   font-weight: 500;
   color: var(--doc-primary);
@@ -6288,7 +6302,7 @@ a.docx-hyperlink:focus-visible,
 
 .docx-context-bar__options-trigger::after {
   content: ' ▾';
-  font-size: 9px;
+  font-size: calc(9px * var(--doc-ui-scale, 1));
 }
 
 .docx-context-bar__options-trigger:hover {
@@ -6309,8 +6323,8 @@ a.docx-hyperlink:focus-visible,
   position: absolute;
   top: calc(100% + 4px);
   inset-inline-end: 0;
-  min-width: 260px;
-  padding: 6px 0;
+  min-width: calc(260px * var(--doc-ui-scale, 1));
+  padding: calc(6px * var(--doc-ui-scale, 1)) 0;
   background: var(--doc-surface);
   border: 1px solid var(--doc-border);
   border-radius: 6px;
@@ -6327,9 +6341,9 @@ a.docx-hyperlink:focus-visible,
 .docx-hf-chrome__menu-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 6px 12px;
-  font-size: 13px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(12px * var(--doc-ui-scale, 1));
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   color: var(--doc-text);
   cursor: pointer;
 }
@@ -6339,14 +6353,14 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-hf-chrome__menu-row input[type='checkbox'] {
-  margin-top: 2px;
+  margin-top: calc(2px * var(--doc-ui-scale, 1));
   flex: none;
 }
 
 .docx-hf-chrome__menu-row input[type='number'] {
-  width: 64px;
-  padding: 4px 6px;
-  font-size: 13px;
+  width: calc(64px * var(--doc-ui-scale, 1));
+  padding: calc(4px * var(--doc-ui-scale, 1)) calc(6px * var(--doc-ui-scale, 1));
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border-input);
   border-radius: 4px;
   background: var(--doc-surface);
@@ -6355,16 +6369,16 @@ a.docx-hyperlink:focus-visible,
 
 .docx-hf-chrome__menu-hint {
   display: block;
-  font-size: 11px;
+  font-size: calc(11px * var(--doc-ui-scale, 1));
   color: var(--doc-text-subtle);
 }
 
 .docx-hf-chrome__menu-item {
   display: block;
   width: 100%;
-  padding: 6px 12px;
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(12px * var(--doc-ui-scale, 1));
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   text-align: start;
   color: var(--doc-text);
   background: transparent;
@@ -6383,16 +6397,16 @@ a.docx-hyperlink:focus-visible,
 
 .docx-hf-chrome__menu-separator {
   height: 1px;
-  margin: 4px 0;
+  margin: calc(4px * var(--doc-ui-scale, 1)) 0;
   background: var(--doc-border);
 }
 
 /* The note context menu opens at the pointer; its position is set inline. */
 .docx-notes-menu {
   position: fixed;
-  min-width: 220px;
+  min-width: calc(220px * var(--doc-ui-scale, 1));
   max-width: calc(100vw - 16px);
-  padding: 6px 0;
+  padding: calc(6px * var(--doc-ui-scale, 1)) 0;
   overflow-y: auto;
   background: var(--doc-popover-bg);
   border: 1px solid var(--doc-border);
@@ -6401,7 +6415,7 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-hf-chrome__unit {
-  font-size: 11px;
+  font-size: calc(11px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
 }
 
@@ -6416,7 +6430,7 @@ a.docx-hyperlink:focus-visible,
 }
 
 .docx-note-properties__panel {
-  width: min(620px, 100%);
+  width: min(calc(620px * var(--doc-ui-scale, 1)), 100%);
   max-height: calc(100vh - 40px);
   overflow: auto;
   color: var(--doc-text);
@@ -6428,8 +6442,9 @@ a.docx-hyperlink:focus-visible,
 
 .docx-note-properties__title {
   margin: 0;
-  padding: 18px 20px 14px;
-  font-size: 16px;
+  padding: calc(18px * var(--doc-ui-scale, 1)) calc(20px * var(--doc-ui-scale, 1))
+    calc(14px * var(--doc-ui-scale, 1));
+  font-size: calc(16px * var(--doc-ui-scale, 1));
   font-weight: 600;
   border-bottom: 1px solid var(--doc-border);
 }
@@ -6437,23 +6452,24 @@ a.docx-hyperlink:focus-visible,
 .docx-note-properties__body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 18px 20px;
+  gap: calc(16px * var(--doc-ui-scale, 1));
+  padding: calc(18px * var(--doc-ui-scale, 1)) calc(20px * var(--doc-ui-scale, 1));
 }
 
 .docx-note-properties__scope {
   display: grid;
-  grid-template-columns: 130px minmax(0, 1fr);
+  grid-template-columns: calc(130px * var(--doc-ui-scale, 1)) minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
-  font-size: 13px;
+  gap: calc(12px * var(--doc-ui-scale, 1));
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   font-weight: 500;
 }
 
 .docx-note-properties__section {
   min-width: 0;
   margin: 0;
-  padding: 14px 16px 16px;
+  padding: calc(14px * var(--doc-ui-scale, 1)) calc(16px * var(--doc-ui-scale, 1))
+    calc(16px * var(--doc-ui-scale, 1));
   background: var(--doc-bg-subtle);
   border: 1px solid var(--doc-border);
   border-radius: 8px;
@@ -6462,15 +6478,15 @@ a.docx-hyperlink:focus-visible,
 .docx-note-properties__legend {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 5px;
-  font-size: 13px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
+  padding: 0 calc(5px * var(--doc-ui-scale, 1));
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   font-weight: 600;
 }
 
 .docx-note-properties__badge {
-  padding: 2px 7px;
-  font-size: 10px;
+  padding: calc(2px * var(--doc-ui-scale, 1)) calc(7px * var(--doc-ui-scale, 1));
+  font-size: calc(10px * var(--doc-ui-scale, 1));
   font-weight: 500;
   color: var(--doc-text-muted);
   background: var(--doc-surface);
@@ -6481,25 +6497,26 @@ a.docx-hyperlink:focus-visible,
 .docx-note-properties__fields {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: calc(12px * var(--doc-ui-scale, 1));
 }
 
 .docx-note-properties__field {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
+  gap: calc(6px * var(--doc-ui-scale, 1));
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
 }
 
 .docx-note-properties__select {
   width: 100%;
-  min-height: 34px;
+  min-height: calc(34px * var(--doc-ui-scale, 1));
   box-sizing: border-box;
-  padding: 6px 30px 6px 9px;
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(30px * var(--doc-ui-scale, 1))
+    calc(6px * var(--doc-ui-scale, 1)) calc(9px * var(--doc-ui-scale, 1));
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   color: var(--doc-text);
   background: var(--doc-surface);
   border: 1px solid var(--doc-border-input);
@@ -6515,16 +6532,17 @@ a.docx-hyperlink:focus-visible,
 .docx-note-properties__footer {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 20px 16px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
+  padding: calc(12px * var(--doc-ui-scale, 1)) calc(20px * var(--doc-ui-scale, 1))
+    calc(16px * var(--doc-ui-scale, 1));
   border-top: 1px solid var(--doc-border);
 }
 
 .docx-note-properties__button {
-  min-height: 32px;
-  padding: 6px 14px;
+  min-height: calc(32px * var(--doc-ui-scale, 1));
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(14px * var(--doc-ui-scale, 1));
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   color: var(--doc-text);
   background: var(--doc-surface);
   border: 1px solid var(--doc-border);
@@ -6557,7 +6575,7 @@ a.docx-hyperlink:focus-visible,
   }
 
   .docx-note-properties {
-    padding: 12px;
+    padding: calc(12px * var(--doc-ui-scale, 1));
   }
 
   .docx-note-properties__panel {
@@ -6581,7 +6599,7 @@ a.docx-hyperlink:focus-visible,
 .docx-editor-toolbar__stepper {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  height: calc(28px * var(--doc-ui-scale, 1));
   flex: none;
 }
 
@@ -6593,15 +6611,15 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 28px;
+  width: calc(24px * var(--doc-ui-scale, 1));
+  height: calc(28px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
-  font-size: 14px;
+  font-size: calc(14px * var(--doc-ui-scale, 1));
   user-select: none;
 }
 
 .docx-editor-toolbar__stepper-value {
-  min-width: 34px;
+  min-width: calc(34px * var(--doc-ui-scale, 1));
   text-align: center;
   font-variant-numeric: tabular-nums;
   user-select: none;
@@ -6617,10 +6635,10 @@ a.docx-hyperlink:focus-visible,
   top: 100%;
   inset-inline-start: 0;
   z-index: var(--doc-z-overlay);
-  margin-top: 4px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
   display: flex;
-  gap: 2px;
-  padding: 6px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
+  padding: calc(6px * var(--doc-ui-scale, 1));
   background: var(--doc-surface);
   border: 1px solid var(--doc-border);
   border-radius: 8px;
@@ -6771,24 +6789,24 @@ a.docx-hyperlink:focus-visible,
   z-index: var(--doc-z-overlay);
   display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: 420px;
-  padding: 6px 8px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
+  max-width: calc(420px * var(--doc-ui-scale, 1));
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 8px;
   background: var(--doc-surface);
   color: var(--doc-text);
   box-shadow: 0 2px 10px var(--doc-shadow);
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   /* Offset from the clicked line so the panel sits UNDER it rather than over the words. */
-  margin-top: 4px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
 }
 
 .docx-hyperlink-popup[data-mode='editing'] {
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
-  min-width: 280px;
+  gap: calc(6px * var(--doc-ui-scale, 1));
+  min-width: calc(280px * var(--doc-ui-scale, 1));
 }
 
 /* The target readout. Truncates rather than wrapping: a long URL must not make the panel
@@ -6796,10 +6814,10 @@ a.docx-hyperlink:focus-visible,
 .docx-hyperlink-popup__url {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  max-width: 260px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
+  max-width: calc(260px * var(--doc-ui-scale, 1));
   overflow: hidden;
-  padding: 2px 4px;
+  padding: calc(2px * var(--doc-ui-scale, 1)) calc(4px * var(--doc-ui-scale, 1));
   border: none;
   border-radius: 4px;
   background: transparent;
@@ -6824,7 +6842,7 @@ a.docx-hyperlink:focus-visible,
 .docx-hyperlink-popup__actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
   flex: none;
 }
 
@@ -6832,8 +6850,8 @@ a.docx-hyperlink:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: calc(26px * var(--doc-ui-scale, 1));
+  height: calc(26px * var(--doc-ui-scale, 1));
   padding: 0;
   border: none;
   border-radius: 4px;
@@ -6843,6 +6861,11 @@ a.docx-hyperlink:focus-visible,
   transition:
     background-color 0.12s ease,
     color 0.12s ease;
+}
+
+.docx-hyperlink-popup__action svg[width='16'][height='16'] {
+  width: calc(16px * var(--doc-ui-scale, 1));
+  height: calc(16px * var(--doc-ui-scale, 1));
 }
 
 .docx-hyperlink-popup__action:hover {
@@ -6857,12 +6880,12 @@ a.docx-hyperlink:focus-visible,
 .docx-hyperlink-popup__fields {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
 }
 
 .docx-hyperlink-popup__input {
   width: 100%;
-  padding: 4px 6px;
+  padding: calc(4px * var(--doc-ui-scale, 1)) calc(6px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border-input);
   border-radius: 4px;
   background: var(--doc-bg-input);
@@ -6877,7 +6900,7 @@ a.docx-hyperlink:focus-visible,
 
 .docx-hyperlink-popup__apply,
 .docx-hyperlink-popup__cancel {
-  padding: 4px 10px;
+  padding: calc(4px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border-input);
   border-radius: 4px;
   background: var(--doc-bg-input);
@@ -6893,14 +6916,14 @@ a.docx-hyperlink:focus-visible,
 
 .docx-hyperlink-popup[data-mode='editing'] .docx-hyperlink-popup__actions {
   justify-content: flex-end;
-  gap: 6px;
+  gap: calc(6px * var(--doc-ui-scale, 1));
 }
 
 /* Why the last Apply was refused. A panel that stays open saying nothing is worse than
  * either closing or explaining. */
 .docx-hyperlink-popup__error {
   color: var(--doc-error);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   line-height: 1.35;
 }
 
@@ -6911,21 +6934,21 @@ a.docx-hyperlink:focus-visible,
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
-  width: min(340px, calc(100% - 16px));
-  margin-top: 4px;
-  padding: 6px 8px;
+  gap: calc(6px * var(--doc-ui-scale, 1));
+  width: min(calc(340px * var(--doc-ui-scale, 1)), calc(100% - 16px * var(--doc-ui-scale, 1)));
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 8px;
   background: var(--doc-surface);
   color: var(--doc-text);
   box-shadow: 0 2px 10px var(--doc-shadow);
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
 }
 
 .docx-equation-popup__input {
   width: 100%;
-  padding: 4px 6px;
+  padding: calc(4px * var(--doc-ui-scale, 1)) calc(6px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border-input);
   border-radius: 4px;
   background: var(--doc-bg-input);
@@ -6945,19 +6968,19 @@ a.docx-hyperlink:focus-visible,
 
 .docx-equation-popup__error {
   color: var(--doc-error);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
   line-height: 1.35;
 }
 
 .docx-equation-popup__actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: calc(6px * var(--doc-ui-scale, 1));
 }
 
 .docx-equation-popup__apply,
 .docx-equation-popup__delete {
-  padding: 4px 10px;
+  padding: calc(4px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border-input);
   border-radius: 4px;
   background: var(--doc-bg-input);
@@ -8682,9 +8705,9 @@ p.docx-review__refused {
   inset-inline-end: 0;
   z-index: var(--doc-z-overlay);
   display: flex;
-  min-width: 260px;
+  min-width: calc(260px * var(--doc-ui-scale, 1));
   flex-direction: column;
-  padding: 6px;
+  padding: calc(6px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border, #e3e5e8);
   border-radius: 10px;
   background: var(--doc-surface, #fff);
@@ -8694,8 +8717,8 @@ p.docx-review__refused {
 .docx-toolbar__mode-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
+  gap: calc(12px * var(--doc-ui-scale, 1));
+  padding: calc(8px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -8722,12 +8745,12 @@ p.docx-review__refused {
 
 .docx-toolbar__mode-hint {
   color: var(--doc-text-muted, #8a8f98);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
 }
 
 .docx-toolbar__mode-check {
   display: inline-flex;
-  width: 18px;
+  width: calc(18px * var(--doc-ui-scale, 1));
   flex: 0 0 auto;
   color: var(--doc-accent, #1a73e8);
 }
@@ -8744,13 +8767,13 @@ p.docx-review__refused {
   inset-inline-end: 0;
   z-index: var(--doc-z-overlay);
   display: flex;
-  min-width: 220px;
-  max-width: min(320px, calc(100vw - 24px));
-  max-height: min(420px, calc(100vh - 24px));
+  min-width: calc(220px * var(--doc-ui-scale, 1));
+  max-width: min(calc(320px * var(--doc-ui-scale, 1)), calc(100vw - 24px));
+  max-height: min(calc(420px * var(--doc-ui-scale, 1)), calc(100vh - 24px));
   overflow-y: auto;
   overscroll-behavior: contain;
   flex-direction: column;
-  padding: 6px;
+  padding: calc(6px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 10px;
   background: var(--doc-surface);
@@ -8761,8 +8784,8 @@ p.docx-review__refused {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
-  padding: 7px 9px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
+  padding: calc(7px * var(--doc-ui-scale, 1)) calc(9px * var(--doc-ui-scale, 1));
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -8778,8 +8801,8 @@ p.docx-review__refused {
 }
 
 .docx-toolbar__reviewer-swatch {
-  width: 8px;
-  height: 8px;
+  width: calc(8px * var(--doc-ui-scale, 1));
+  height: calc(8px * var(--doc-ui-scale, 1));
   flex: 0 0 auto;
   border-radius: 50%;
 }
@@ -9155,10 +9178,10 @@ p.docx-review__refused {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
   color: var(--doc-text);
   font:
-    400 13px/1 -apple-system,
+    400 calc(13px * var(--doc-ui-scale, 1))/1 -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
     Roboto,
@@ -9170,13 +9193,13 @@ p.docx-review__refused {
 }
 
 .docx-editor .docx-menubar__trigger {
-  padding: 4px 8px;
+  padding: calc(4px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--doc-text);
   font: inherit;
-  line-height: 18px;
+  line-height: calc(18px * var(--doc-ui-scale, 1));
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.12s ease;
@@ -9188,7 +9211,7 @@ p.docx-review__refused {
 .docx-editor .docx-menubar__trigger-icon {
   display: inline-flex;
   align-items: center;
-  margin-inline-end: 5px;
+  margin-inline-end: calc(5px * var(--doc-ui-scale, 1));
   vertical-align: -2px;
   color: inherit;
 }
@@ -9234,14 +9257,14 @@ p.docx-review__refused {
   top: 100%;
   inset-inline-start: 0;
   z-index: var(--doc-z-overlay);
-  margin-top: 4px;
-  min-width: 220px;
+  margin-top: calc(4px * var(--doc-ui-scale, 1));
+  min-width: calc(220px * var(--doc-ui-scale, 1));
 }
 
 /* The row grid: icon | label | shortcut. The icon column is reserved even on a row with
  * no glyph, so nothing shifts between rows. */
 .docx-editor .docx-menubar__item {
-  gap: 12px;
+  gap: calc(12px * var(--doc-ui-scale, 1));
 }
 
 .docx-editor .docx-menubar__item-icon {
@@ -9249,8 +9272,8 @@ p.docx-review__refused {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--doc-ui-scale, 1));
+  height: calc(18px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
 }
 
@@ -9262,14 +9285,14 @@ p.docx-review__refused {
 .docx-editor .docx-menubar__item-shortcut,
 .docx-editor .docx-menubar__item-caret {
   flex: none;
-  margin-inline-start: 24px;
+  margin-inline-start: calc(24px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
 }
 
 .docx-editor .docx-menubar__item-caret {
-  margin-inline-start: 16px;
-  font-size: 14px;
+  margin-inline-start: calc(16px * var(--doc-ui-scale, 1));
+  font-size: calc(14px * var(--doc-ui-scale, 1));
 }
 
 /* Key combinations read left to right in every interface language, so `⌘O` keeps its
@@ -9326,21 +9349,21 @@ p.docx-review__refused {
    * wrapper's mouseleave, and close the submenu the user was moving toward. Visual
    * separation comes from the card's own border and shadow. */
   margin-inline-start: 0;
-  min-width: min(240px, calc(100vw - 16px));
+  min-width: min(calc(240px * var(--doc-ui-scale, 1)), calc(100vw - 16px));
   max-width: calc(100vw - 16px);
 }
 
 /* The third-level reviewer list can be long. Keep the hierarchy anchored to its source,
  * but let only the roster scroll instead of pushing the whole Review menu off-screen. */
 .docx-editor .docx-menubar__reviewers-submenu > .docx-menubar__submenu-panel {
-  max-height: min(420px, calc(100vh - 24px));
+  max-height: min(calc(420px * var(--doc-ui-scale, 1)), calc(100vh - 24px));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .docx-editor .docx-menubar__reviewer-check {
   display: inline-flex;
-  width: 18px;
+  width: calc(18px * var(--doc-ui-scale, 1));
   justify-content: center;
 }
 
@@ -9357,9 +9380,10 @@ p.docx-review__refused {
 /* A named section of rows. The heading is decoration (the group carries the accessible name),
    so it is sized to read as a label rather than as a row. */
 .docx-editor .docx-menubar__group-label {
-  padding: 8px 12px 4px;
+  padding: calc(8px * var(--doc-ui-scale, 1)) calc(12px * var(--doc-ui-scale, 1))
+    calc(4px * var(--doc-ui-scale, 1));
   color: var(--doc-text-subtle, #8a8f98);
-  font-size: 10px;
+  font-size: calc(10px * var(--doc-ui-scale, 1));
   font-weight: 650;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -9367,12 +9391,12 @@ p.docx-review__refused {
 
 /* No leading gap on the first group: the panel's own padding is already there. */
 .docx-editor .docx-menubar__group:first-child > .docx-menubar__group-label {
-  padding-top: 2px;
+  padding-top: calc(2px * var(--doc-ui-scale, 1));
 }
 
 /* ── The insert-table size grid ────────────────────────────────────────────────────── */
 .docx-editor .docx-menubar__grid {
-  padding: 8px;
+  padding: calc(8px * var(--doc-ui-scale, 1));
 }
 
 /* Rows are real elements now (`role="row"`), so the cells lay out per row rather than as
@@ -9380,17 +9404,17 @@ p.docx-review__refused {
 .docx-editor .docx-menubar__grid-cells {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: calc(3px * var(--doc-ui-scale, 1));
 }
 
 .docx-editor .docx-menubar__grid-row {
   display: flex;
-  gap: 3px;
+  gap: calc(3px * var(--doc-ui-scale, 1));
 }
 
 .docx-editor .docx-menubar__grid-cell {
-  width: 22px;
-  height: 22px;
+  width: calc(22px * var(--doc-ui-scale, 1));
+  height: calc(22px * var(--doc-ui-scale, 1));
   padding: 0;
   border: 1px solid var(--doc-border);
   border-radius: 2px;
@@ -9407,11 +9431,11 @@ p.docx-review__refused {
 }
 
 .docx-editor .docx-menubar__grid-caption {
-  min-height: 18px;
-  padding-top: 6px;
+  min-height: calc(18px * var(--doc-ui-scale, 1));
+  padding-top: calc(6px * var(--doc-ui-scale, 1));
   text-align: center;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
+  line-height: calc(18px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
 }
 
@@ -9451,7 +9475,7 @@ p.docx-review__refused {
   z-index: var(--doc-z-context);
   /* Never wider than the window less both insets: a narrow window keeps the right edge in
    * view. The component sets the exact cap from the window it measured. */
-  min-width: min(240px, calc(100vw - 16px));
+  min-width: min(calc(240px * var(--doc-ui-scale, 1)), calc(100vw - 16px));
   max-width: calc(100vw - 16px);
   /* A menu longer than the window scrolls rather than overflowing it. The component sets
    * the exact cap from the window it measured; this is the value before it does. */
@@ -9479,7 +9503,7 @@ p.docx-review__refused {
 /* Rows inside the context menu carry the menu bar's grid without the menu bar's class
  * being present on an ancestor, so the icon and shortcut columns are restated here. */
 .docx-contextmenu .docx-menubar__item {
-  gap: 12px;
+  gap: calc(12px * var(--doc-ui-scale, 1));
   width: 100%;
 }
 
@@ -9493,29 +9517,30 @@ p.docx-review__refused {
 }
 
 .docx-contextmenu__table-align {
-  padding: 6px 12px 8px;
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(12px * var(--doc-ui-scale, 1))
+    calc(8px * var(--doc-ui-scale, 1));
 }
 
 .docx-contextmenu__table-align-label {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: calc(6px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
+  line-height: calc(16px * var(--doc-ui-scale, 1));
 }
 
 .docx-contextmenu__table-align-buttons {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
 }
 
 .docx-contextmenu__table-align-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: calc(32px * var(--doc-ui-scale, 1));
+  height: calc(32px * var(--doc-ui-scale, 1));
   padding: 0;
   border: 1px solid var(--doc-border);
   border-radius: 4px;
@@ -9545,23 +9570,24 @@ p.docx-review__refused {
 .docx-contextmenu__custom-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  max-width: 280px;
-  padding: 6px 12px 8px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
+  max-width: calc(280px * var(--doc-ui-scale, 1));
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(12px * var(--doc-ui-scale, 1))
+    calc(8px * var(--doc-ui-scale, 1));
 }
 
 .docx-contextmenu__custom-title {
   color: var(--doc-text);
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   font-weight: 600;
-  line-height: 18px;
+  line-height: calc(18px * var(--doc-ui-scale, 1));
   overflow-wrap: anywhere;
 }
 
 .docx-contextmenu__custom-detail {
   color: var(--doc-text-muted);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
+  line-height: calc(16px * var(--doc-ui-scale, 1));
   overflow-wrap: anywhere;
 }
 
@@ -9591,8 +9617,8 @@ p.docx-review__refused {
   top: calc(100% + 4px);
   inset-inline-start: 0;
   z-index: var(--doc-z-overlay);
-  min-width: 220px;
-  padding: 4px 0;
+  min-width: calc(220px * var(--doc-ui-scale, 1));
+  padding: calc(4px * var(--doc-ui-scale, 1)) 0;
   background: var(--doc-surface);
   border: 1px solid var(--doc-border);
   border-radius: 6px;
@@ -9603,7 +9629,7 @@ p.docx-review__refused {
 .docx-toolbar__image-wrap-item {
   display: block;
   width: 100%;
-  padding: 8px 12px;
+  padding: calc(8px * var(--doc-ui-scale, 1)) calc(12px * var(--doc-ui-scale, 1));
   border: 0;
   background: transparent;
   color: var(--doc-text);
@@ -9636,8 +9662,8 @@ p.docx-review__refused {
   top: calc(100% + 4px);
   inset-inline-end: 0;
   z-index: var(--doc-z-overlay);
-  width: 280px;
-  padding: 12px;
+  width: calc(280px * var(--doc-ui-scale, 1));
+  padding: calc(12px * var(--doc-ui-scale, 1));
   background: var(--doc-surface);
   border: 1px solid var(--doc-border);
   border-radius: 6px;
@@ -9743,7 +9769,7 @@ p.docx-review__refused {
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(480px, calc(100vw - 40px));
+  width: min(calc(480px * var(--doc-ui-scale, 1)), calc(100vw - 40px));
   max-width: calc(100vw - 40px);
   max-height: 90dvh;
   padding: 0;
@@ -9752,7 +9778,7 @@ p.docx-review__refused {
   color: var(--doc-text);
   background: var(--doc-surface);
   box-shadow: 0 4px 20px var(--doc-shadow);
-  font: 13px/1.5 var(--doc-font-ui, system-ui, sans-serif);
+  font: calc(13px * var(--doc-ui-scale, 1))/1.5 var(--doc-font-ui, system-ui, sans-serif);
   overflow: hidden;
 }
 .docx-text-form-dialog[open] {
@@ -9764,24 +9790,25 @@ p.docx-review__refused {
 }
 .docx-text-form-dialog__header {
   margin: 0;
-  padding: 16px 20px 12px;
+  padding: calc(16px * var(--doc-ui-scale, 1)) calc(20px * var(--doc-ui-scale, 1))
+    calc(12px * var(--doc-ui-scale, 1));
   border-bottom: 1px solid var(--doc-border);
   flex-shrink: 0;
-  font-size: 16px;
+  font-size: calc(16px * var(--doc-ui-scale, 1));
   font-weight: 600;
 }
 .docx-text-form-dialog__body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px 20px;
+  gap: calc(14px * var(--doc-ui-scale, 1));
+  padding: calc(16px * var(--doc-ui-scale, 1)) calc(20px * var(--doc-ui-scale, 1));
   min-height: 0;
   overflow-y: auto;
 }
 .docx-text-form-dialog__row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: calc(12px * var(--doc-ui-scale, 1));
 }
 .docx-text-form-dialog__label {
   flex: 0 0 132px;
@@ -9790,7 +9817,7 @@ p.docx-review__refused {
 .docx-text-form-dialog__input {
   flex: 1;
   min-width: 0;
-  padding: 6px 8px;
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 4px;
   background: var(--doc-surface);
@@ -9800,7 +9827,7 @@ p.docx-review__refused {
 .docx-text-form-dialog__checkbox-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
 }
 .docx-text-form-dialog__checkbox-row input {
   accent-color: var(--doc-primary);
@@ -9808,13 +9835,14 @@ p.docx-review__refused {
 .docx-text-form-dialog__footer {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 20px 16px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
+  padding: calc(12px * var(--doc-ui-scale, 1)) calc(20px * var(--doc-ui-scale, 1))
+    calc(16px * var(--doc-ui-scale, 1));
   border-top: 1px solid var(--doc-border);
   flex-shrink: 0;
 }
 .docx-text-form-dialog__button {
-  padding: 6px 16px;
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(16px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 4px;
   background: var(--doc-surface);
@@ -9840,7 +9868,7 @@ p.docx-review__refused {
 .docx-text-form-dialog__error {
   margin: 0;
   color: var(--doc-danger);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
 }
 .docx-text-form-dialog__error:empty {
   display: none;
@@ -9849,7 +9877,7 @@ p.docx-review__refused {
   .docx-text-form-dialog__row {
     flex-direction: column;
     align-items: stretch;
-    gap: 6px;
+    gap: calc(6px * var(--doc-ui-scale, 1));
   }
   .docx-text-form-dialog__label {
     flex-basis: auto;
@@ -9912,7 +9940,7 @@ p.docx-review__refused {
   margin: auto;
   box-sizing: border-box;
   width: calc(100vw - 40px);
-  max-width: 480px;
+  max-width: calc(480px * var(--doc-ui-scale, 1));
   max-height: 90dvh;
   padding: 0;
   overflow: hidden;
@@ -9923,7 +9951,7 @@ p.docx-review__refused {
   box-shadow:
     0 12px 32px var(--doc-shadow),
     0 2px 6px var(--doc-shadow-subtle);
-  font: var(--doc-dialog-font-size, 13px) / 1.5
+  font: var(--doc-dialog-font-size, calc(13px * var(--doc-ui-scale, 1))) / 1.5
     var(--doc-dialog-font-family, var(--doc-font-ui, system-ui, sans-serif));
 }
 .docx-editor .docx-dialog[open],
@@ -9937,40 +9965,40 @@ p.docx-review__refused {
 }
 .docx-editor .docx-dialog:where([data-docx-dialog='paragraph']),
 .docx-editor.docx-dialog:where([data-docx-dialog='paragraph']) {
-  max-width: 720px;
+  max-width: calc(720px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-dialog:where([data-docx-dialog='textFormField']),
 .docx-editor.docx-dialog:where([data-docx-dialog='textFormField']) {
-  max-width: 520px;
+  max-width: calc(520px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-dialog:where([data-docx-dialog='watermark']),
 .docx-editor.docx-dialog:where([data-docx-dialog='watermark']) {
-  max-width: 520px;
+  max-width: calc(520px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-dialog:where([data-docx-dialog='deleteCells']),
 .docx-editor.docx-dialog:where([data-docx-dialog='deleteCells']) {
-  max-width: 320px;
+  max-width: calc(320px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-dialog:where([data-docx-dialog='numberingValue']),
 .docx-editor.docx-dialog:where([data-docx-dialog='numberingValue']) {
-  max-width: 360px;
+  max-width: calc(360px * var(--doc-ui-scale, 1));
 }
 /* Watermark: each choice's controls sit indented under its radio. */
 .docx-editor .docx-dialog__section--indented {
-  padding-inline-start: 24px;
+  padding-inline-start: calc(24px * var(--doc-ui-scale, 1));
 }
 /* Watermark: the page preview beside the choices; it wraps above them in a narrow dialog. */
 .docx-editor .docx-dialog__watermark-layout {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 16px 20px;
+  gap: calc(16px * var(--doc-ui-scale, 1)) calc(20px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-dialog__fieldset {
   display: flex;
   flex: 1 1 280px;
   flex-direction: column;
-  gap: var(--doc-dialog-gap, 12px);
+  gap: var(--doc-dialog-gap, calc(12px * var(--doc-ui-scale, 1)));
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -9989,12 +10017,12 @@ p.docx-review__refused {
 .docx-editor .docx-dialog__fieldset > legend.docx-dialog__label {
   width: auto;
   padding: 0;
-  margin-bottom: 4px;
+  margin-bottom: calc(4px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-dialog__preview {
   position: relative;
   flex: 0 0 auto;
-  width: 120px;
+  width: calc(120px * var(--doc-ui-scale, 1));
   margin-inline: auto;
   overflow: hidden;
   border: 1px solid var(--doc-border);
@@ -10015,8 +10043,8 @@ p.docx-review__refused {
 }
 .docx-editor .docx-dialog__checkbox-row :where(input[type='radio']) {
   flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
+  width: calc(16px * var(--doc-ui-scale, 1));
+  height: calc(16px * var(--doc-ui-scale, 1));
   margin: 1px 0 0;
   accent-color: var(--doc-primary);
   cursor: pointer;
@@ -10028,13 +10056,13 @@ p.docx-review__refused {
 }
 .docx-editor .docx-dialog__input--narrow {
   flex: 0 0 64px;
-  width: 64px;
+  width: calc(64px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-dialog__color {
   flex: 0 0 auto;
-  width: 48px;
-  height: 32px;
-  padding: 2px;
+  width: calc(48px * var(--doc-ui-scale, 1));
+  height: calc(32px * var(--doc-ui-scale, 1));
+  padding: calc(2px * var(--doc-ui-scale, 1));
   background: var(--doc-surface);
   border: 1px solid var(--doc-border-input);
   border-radius: var(--doc-dialog-control-radius, 4px);
@@ -10068,8 +10096,8 @@ p.docx-review__refused {
 /* Header and title */
 .docx-editor .docx-dialog__header {
   flex-shrink: 0;
-  padding-block: 20px 4px;
-  padding-inline: var(--doc-dialog-padding, 24px);
+  padding-block: calc(20px * var(--doc-ui-scale, 1)) calc(4px * var(--doc-ui-scale, 1));
+  padding-inline: var(--doc-dialog-padding, calc(24px * var(--doc-ui-scale, 1)));
   color: var(--doc-text);
 }
 .docx-editor .docx-dialog__title {
@@ -10089,10 +10117,10 @@ p.docx-review__refused {
 .docx-editor .docx-dialog__body {
   display: flex;
   flex-direction: column;
-  gap: var(--doc-dialog-gap, 12px);
+  gap: var(--doc-dialog-gap, calc(12px * var(--doc-ui-scale, 1)));
   min-height: 0;
-  padding-block: 12px 8px;
-  padding-inline: var(--doc-dialog-padding, 24px);
+  padding-block: calc(12px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
+  padding-inline: var(--doc-dialog-padding, calc(24px * var(--doc-ui-scale, 1)));
   overflow-y: auto;
 }
 /* The open-failure dialog: its message and the error code a person can quote. */
@@ -10108,18 +10136,21 @@ p.docx-review__refused {
 }
 .docx-editor .docx-dialog__columns {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 32px;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, calc(264px * var(--doc-ui-scale, 1))), 1fr)
+  );
+  gap: calc(8px * var(--doc-ui-scale, 1)) calc(32px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-dialog__column,
 .docx-editor .docx-dialog__section {
   display: flex;
   flex-direction: column;
-  gap: var(--doc-dialog-gap, 12px);
+  gap: var(--doc-dialog-gap, calc(12px * var(--doc-ui-scale, 1)));
   min-width: 0;
 }
 .docx-editor .docx-dialog__section-label {
-  margin-top: 8px;
+  margin-top: calc(8px * var(--doc-ui-scale, 1));
   font-size: 0.85em;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -10130,36 +10161,36 @@ p.docx-review__refused {
   margin-top: 0;
 }
 .docx-editor .docx-dialog__section-label--spaced {
-  margin-top: 8px;
+  margin-top: calc(8px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-dialog [data-docx-field='tabStops'] {
   display: flex;
   flex-direction: column;
-  gap: var(--doc-dialog-gap, 12px);
+  gap: var(--doc-dialog-gap, calc(12px * var(--doc-ui-scale, 1)));
 }
 
 /* Rows and labels */
 .docx-editor .docx-dialog__row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: calc(10px * var(--doc-ui-scale, 1));
   min-width: 0;
 }
 .docx-editor .docx-dialog__row--actions {
   justify-content: flex-end;
-  padding-top: 4px;
+  padding-top: calc(4px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-dialog__label,
 .docx-editor .docx-dialog__field-label {
   flex: 0 0 auto;
-  width: 96px;
+  width: calc(96px * var(--doc-ui-scale, 1));
   font-size: 1em;
   line-height: 1.3;
   color: var(--doc-text);
 }
 .docx-editor .docx-dialog:where([data-docx-dialog='textFormField']) .docx-dialog__label,
 .docx-editor.docx-dialog:where([data-docx-dialog='textFormField']) .docx-dialog__label {
-  width: 132px;
+  width: calc(132px * var(--doc-ui-scale, 1));
 }
 /* Outside a row the label stacks above its control, so it sizes to its text. */
 .docx-editor .docx-dialog__section > .docx-dialog__label,
@@ -10168,7 +10199,7 @@ p.docx-review__refused {
 }
 .docx-editor .docx-dialog__unit {
   flex: 0 0 auto;
-  min-width: 20px;
+  min-width: calc(20px * var(--doc-ui-scale, 1));
   font-size: 0.92em;
   color: var(--doc-text-muted);
 }
@@ -10219,11 +10250,11 @@ p.docx-review__refused {
   flex: 1 1 auto;
   box-sizing: border-box;
   min-width: 0;
-  height: 32px;
+  height: calc(32px * var(--doc-ui-scale, 1));
   margin: 0;
-  padding: 0 8px;
+  padding: 0 calc(8px * var(--doc-ui-scale, 1));
   font: inherit;
-  line-height: 30px;
+  line-height: calc(30px * var(--doc-ui-scale, 1));
   color: var(--doc-text);
   background: var(--doc-surface);
   border: 1px solid var(--doc-border-input);
@@ -10239,7 +10270,7 @@ p.docx-review__refused {
    image. A list box (`multiple` or `size` above 1) keeps the platform look. */
 .docx-editor .docx-dialog__select {
   --docx-dialog-select-chevron: var(--doc-text-muted);
-  padding-inline-end: 28px;
+  padding-inline-end: calc(28px * var(--doc-ui-scale, 1));
   cursor: pointer;
 }
 .docx-editor .docx-dialog__select:where(:not([multiple], [size]:not([size='1']))) {
@@ -10248,15 +10279,15 @@ p.docx-review__refused {
     linear-gradient(45deg, transparent 50%, var(--docx-dialog-select-chevron) 50%),
     linear-gradient(135deg, var(--docx-dialog-select-chevron) 50%, transparent 50%);
   background-position:
-    right 15px center,
-    right 10px center;
-  background-size: 5px 5px;
+    right calc(15px * var(--doc-ui-scale, 1)) center,
+    right calc(10px * var(--doc-ui-scale, 1)) center;
+  background-size: calc(5px * var(--doc-ui-scale, 1)) calc(5px * var(--doc-ui-scale, 1));
   background-repeat: no-repeat;
 }
 .docx-editor .docx-dialog__select:where(:not([multiple], [size]:not([size='1'])):dir(rtl)) {
   background-position:
-    left 10px center,
-    left 15px center;
+    left calc(10px * var(--doc-ui-scale, 1)) center,
+    left calc(15px * var(--doc-ui-scale, 1)) center;
 }
 .docx-editor .docx-dialog__select:where(:disabled) {
   --docx-dialog-select-chevron: var(--doc-text-subtle);
@@ -10265,13 +10296,13 @@ p.docx-review__refused {
 @media (forced-colors: active) {
   .docx-editor .docx-dialog__select {
     appearance: auto;
-    padding-inline-end: 4px;
+    padding-inline-end: calc(4px * var(--doc-ui-scale, 1));
   }
 }
 .docx-editor .docx-dialog__textarea {
   height: auto;
-  min-height: 72px;
-  padding: 6px 8px;
+  min-height: calc(72px * var(--doc-ui-scale, 1));
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   line-height: 1.5;
   resize: vertical;
 }
@@ -10283,11 +10314,11 @@ p.docx-review__refused {
 .docx-editor .docx-bookmark-dialog__list {
   height: auto;
   min-height: 10em;
-  padding: 2px;
+  padding: calc(2px * var(--doc-ui-scale, 1));
 }
 .docx-editor.docx-dialog:where([data-docx-dialog='bookmark']) .docx-dialog__label,
 .docx-editor .docx-dialog:where([data-docx-dialog='bookmark']) .docx-dialog__label {
-  width: 120px;
+  width: calc(120px * var(--doc-ui-scale, 1));
 }
 /* One line kept free, so the dialog does not jump when a note appears. */
 .docx-editor .docx-bookmark-dialog__status {
@@ -10328,7 +10359,7 @@ p.docx-review__refused {
 .docx-editor .docx-dialog__checkbox-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
   font-size: 1em;
   line-height: 1.4;
   color: var(--doc-text);
@@ -10339,15 +10370,15 @@ p.docx-review__refused {
    the fields after a row label. A longer translated choice wraps, as a row label does. */
 .docx-editor .docx-dialog__checkbox-row--field {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-columns: calc(96px * var(--doc-ui-scale, 1)) minmax(0, 1fr);
   align-items: center;
-  column-gap: 10px;
+  column-gap: calc(10px * var(--doc-ui-scale, 1));
   cursor: default;
 }
 .docx-editor .docx-dialog__checkbox-choice {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
   min-width: 0;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -10362,8 +10393,8 @@ p.docx-review__refused {
 }
 .docx-editor .docx-dialog__checkbox-row :where(input[type='checkbox']) {
   flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
+  width: calc(16px * var(--doc-ui-scale, 1));
+  height: calc(16px * var(--doc-ui-scale, 1));
   margin: 1px 0 0;
   accent-color: var(--doc-primary);
   cursor: pointer;
@@ -10375,9 +10406,9 @@ p.docx-review__refused {
   flex-shrink: 0;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding-block: 12px 20px;
-  padding-inline: var(--doc-dialog-padding, 24px);
+  gap: calc(8px * var(--doc-ui-scale, 1));
+  padding-block: calc(12px * var(--doc-ui-scale, 1)) calc(20px * var(--doc-ui-scale, 1));
+  padding-inline: var(--doc-dialog-padding, calc(24px * var(--doc-ui-scale, 1)));
 }
 .docx-editor .docx-dialog__error {
   margin: 0 auto 0 0;
@@ -10393,10 +10424,10 @@ p.docx-review__refused {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  height: 32px;
-  min-width: 72px;
+  height: calc(32px * var(--doc-ui-scale, 1));
+  min-width: calc(72px * var(--doc-ui-scale, 1));
   margin: 0;
-  padding: 0 16px;
+  padding: 0 calc(16px * var(--doc-ui-scale, 1));
   font: inherit;
   font-weight: 500;
   line-height: 1;
@@ -10446,9 +10477,9 @@ p.docx-review__refused {
 .docx-editor :where([data-docx-dialog='openFailure']) .docx-dialog__button,
 .docx-editor:where([data-docx-dialog='openFailure']) .docx-dialog__button {
   height: auto;
-  min-height: 32px;
+  min-height: calc(32px * var(--doc-ui-scale, 1));
   max-width: 100%;
-  padding-block: 6px;
+  padding-block: calc(6px * var(--doc-ui-scale, 1));
   white-space: normal;
   text-align: center;
   line-height: 1.3;
@@ -10456,9 +10487,9 @@ p.docx-review__refused {
 .docx-editor .docx-dialog__link-button {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  height: calc(28px * var(--doc-ui-scale, 1));
   margin: 0;
-  padding: 0 8px;
+  padding: 0 calc(8px * var(--doc-ui-scale, 1));
   font: inherit;
   font-weight: 500;
   color: var(--doc-primary);
@@ -10494,11 +10525,11 @@ p.docx-review__refused {
   position: absolute;
   z-index: 20;
   display: grid;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
   min-width: 0;
   overflow: auto;
   box-sizing: border-box;
-  padding: 12px;
+  padding: calc(12px * var(--doc-ui-scale, 1));
   color: var(--doc-text);
   background: var(--doc-popover-bg, white);
   border: 1px solid var(--doc-border);
@@ -10506,15 +10537,15 @@ p.docx-review__refused {
   box-shadow:
     0 8px 24px var(--doc-shadow),
     0 1px 3px var(--doc-shadow-subtle);
-  font: var(--doc-dialog-font-size, 13px) / 1.5
+  font: var(--doc-dialog-font-size, calc(13px * var(--doc-ui-scale, 1))) / 1.5
     var(--doc-dialog-font-family, var(--doc-font-ui, system-ui, sans-serif));
 }
 .docx-editor .docx-content-control-widget-popup > :where(input, select) {
   box-sizing: border-box;
   width: 100%;
-  height: 32px;
+  height: calc(32px * var(--doc-ui-scale, 1));
   margin: 0;
-  padding: 0 8px;
+  padding: 0 calc(8px * var(--doc-ui-scale, 1));
   font: inherit;
   color: var(--doc-text);
   background: var(--doc-surface);
@@ -10528,7 +10559,7 @@ p.docx-review__refused {
 }
 .docx-editor .docx-content-control-widget-popup > :where(button) {
   margin: 0;
-  padding: 6px 8px;
+  padding: calc(6px * var(--doc-ui-scale, 1)) calc(8px * var(--doc-ui-scale, 1));
   font: inherit;
   text-align: start;
   color: var(--doc-text);
@@ -10546,7 +10577,7 @@ p.docx-review__refused {
   color: var(--doc-danger);
 }
 .docx-editor .docx-content-control-widget-popup .docx-dialog__footer {
-  padding: 4px 0 0;
+  padding: calc(4px * var(--doc-ui-scale, 1)) 0 0;
 }
 .docx-editor .docx-content-control-widget-popup[data-kind='date'] {
   padding: 0;
@@ -10563,13 +10594,13 @@ p.docx-review__refused {
 .docx-editor .docx-toolbar__alt-text-panel > .docx-dialog__label {
   display: block;
   width: auto;
-  margin-bottom: 6px;
+  margin-bottom: calc(6px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-toolbar__alt-text-panel .docx-dialog__textarea {
   width: 100%;
 }
 .docx-editor .docx-toolbar__alt-text-panel .docx-dialog__footer {
-  padding: 12px 0 0;
+  padding: calc(12px * var(--doc-ui-scale, 1)) 0 0;
 }
 
 /* The native dropdown is transparent; focus belongs to the painted field value. */
@@ -10585,12 +10616,12 @@ p.docx-review__refused {
 
 .docx-editor .docx-export-dialog,
 .docx-editor.docx-export-dialog {
-  max-width: 380px;
+  max-width: calc(380px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-export-dialog__progress {
   display: flex;
   justify-content: center;
-  margin: 4px 0 16px;
+  margin: calc(4px * var(--doc-ui-scale, 1)) 0 calc(16px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-export-dialog--pending,
 .docx-editor.docx-export-dialog--pending {
@@ -10608,7 +10639,7 @@ p.docx-review__refused {
 .docx-editor.docx-print-dialog .docx-dialog__fieldset {
   /* The settings body is one column: the column basis would become a fixed height. */
   flex: none;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-print-dialog__open {
   margin-inline-end: auto;
@@ -10621,8 +10652,8 @@ p.docx-review__refused {
 }
 .docx-editor .docx-export-dialog__spinner {
   flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
+  width: calc(28px * var(--doc-ui-scale, 1));
+  height: calc(28px * var(--doc-ui-scale, 1));
   box-sizing: border-box;
   border: 2px solid var(--doc-border);
   border-top-color: var(--doc-primary);
@@ -10702,7 +10733,7 @@ p.docx-review__refused {
   border-radius: var(--doc-dialog-radius, 0.75rem);
   color: var(--doc-text);
   background: var(--doc-bg);
-  font: var(--doc-dialog-font-size, 13px) / 1.5
+  font: var(--doc-dialog-font-size, calc(13px * var(--doc-ui-scale, 1))) / 1.5
     var(--doc-dialog-font-family, var(--doc-font-ui, system-ui, sans-serif));
 }
 .docx-compare-documents-dialog h2 {
@@ -10924,7 +10955,7 @@ p.docx-review__refused {
   border-radius: var(--doc-dialog-radius, 0.75rem);
   color: var(--doc-text);
   background: var(--doc-bg);
-  font: var(--doc-dialog-font-size, 13px) / 1.5
+  font: var(--doc-dialog-font-size, calc(13px * var(--doc-ui-scale, 1))) / 1.5
     var(--doc-dialog-font-family, var(--doc-font-ui, system-ui, sans-serif));
 }
 .docx-revision-markup-dialog > [data-docx-part='header'] {
@@ -11150,18 +11181,18 @@ p.docx-review__refused {
 }
 .docx-editor .docx-toolbar__chart-insert-menu,
 .docx-toolbar__chart-insert-menu {
-  min-width: 180px;
+  min-width: calc(180px * var(--doc-ui-scale, 1));
 }
 /* Each chart type with its icon, as in the Insert > Chart submenu. */
 .docx-editor .docx-toolbar__chart-insert-menu .docx-toolbar__image-wrap-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: calc(10px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-toolbar__chart-insert-menu .docx-toolbar__image-wrap-item svg {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--doc-ui-scale, 1));
+  height: calc(18px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
 }
 
@@ -11292,9 +11323,9 @@ p.docx-review__refused {
 .docx-editor .docx-chart-pane :where(.docx-dialog__input, .docx-dialog__select) {
   box-sizing: border-box;
   width: 100%;
-  height: 36px;
+  height: calc(36px * var(--doc-ui-scale, 1));
   min-width: 0;
-  padding: 0 10px;
+  padding: 0 calc(10px * var(--doc-ui-scale, 1));
   font: inherit;
   color: var(--doc-text);
   background-color: var(--doc-bg-input, var(--doc-surface));
@@ -11303,7 +11334,7 @@ p.docx-review__refused {
 }
 /* The pane's padding resets the list's room for its chevron. */
 .docx-editor .docx-chart-pane :where(.docx-dialog__select) {
-  padding-inline-end: 28px;
+  padding-inline-end: calc(28px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-chart-pane :where(.docx-dialog__input, .docx-dialog__select):focus-visible {
   outline: 2px solid var(--doc-focus-ring);
@@ -11321,14 +11352,14 @@ p.docx-review__refused {
 .docx-editor .docx-chart-pane :where(.docx-dialog__checkbox-row) {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 24px;
-  font-size: 14px;
+  gap: calc(10px * var(--doc-ui-scale, 1));
+  min-height: calc(24px * var(--doc-ui-scale, 1));
+  font-size: calc(14px * var(--doc-ui-scale, 1));
   cursor: pointer;
 }
 .docx-editor .docx-chart-pane :where(.docx-dialog__checkbox-row) input {
-  width: 16px;
-  height: 16px;
+  width: calc(16px * var(--doc-ui-scale, 1));
+  height: calc(16px * var(--doc-ui-scale, 1));
   margin: 0;
   accent-color: var(--doc-primary);
 }
@@ -11409,10 +11440,10 @@ p.docx-review__refused {
 }
 .docx-editor .docx-chart-pane :where(.docx-dialog__button) {
   align-self: flex-start;
-  height: 32px;
-  padding: 0 12px;
+  height: calc(32px * var(--doc-ui-scale, 1));
+  padding: 0 calc(12px * var(--doc-ui-scale, 1));
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   font-weight: 500;
   color: var(--doc-text);
   background: var(--doc-surface);
@@ -11693,9 +11724,9 @@ p.docx-review__refused {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 4px;
+  width: calc(28px * var(--doc-ui-scale, 1));
+  height: calc(28px * var(--doc-ui-scale, 1));
+  padding: calc(4px * var(--doc-ui-scale, 1));
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -11715,8 +11746,8 @@ p.docx-review__refused {
   inset-inline-end: 0;
   top: calc(100% + 4px);
   z-index: var(--doc-z-overlay);
-  min-width: 150px;
-  padding: 4px;
+  min-width: calc(150px * var(--doc-ui-scale, 1));
+  padding: calc(4px * var(--doc-ui-scale, 1));
   border: 1px solid var(--doc-border);
   border-radius: 8px;
   background: var(--doc-surface);
@@ -11727,10 +11758,10 @@ p.docx-review__refused {
   width: 100%;
   border: 0;
   border-radius: 4px;
-  padding: 8px 10px;
+  padding: calc(8px * var(--doc-ui-scale, 1)) calc(10px * var(--doc-ui-scale, 1));
   text-align: start;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   background: transparent;
   color: var(--doc-text);
   white-space: nowrap;
@@ -11770,7 +11801,7 @@ p.docx-review__refused {
 /* A grid in a host container carries the scope class itself. */
 .docx-editor.docx-color-picker__content {
   font-family: var(--doc-font-ui, system-ui, sans-serif);
-  font-size: 14px;
+  font-size: calc(14px * var(--doc-ui-scale, 1));
   line-height: 1.4;
   color: var(--doc-text);
 }
@@ -11778,12 +11809,12 @@ p.docx-review__refused {
 .docx-editor.docx-color-picker__content--inline {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: calc(8px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-color-picker__hex {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-color-picker__hex .docx-dialog__input {
   width: 100%;
@@ -11792,30 +11823,30 @@ p.docx-review__refused {
    element also matches that element. */
 :is(.docx-editor .docx-object-control, .docx-editor.docx-object-control) {
   font-family: var(--doc-font-ui, system-ui, sans-serif);
-  font-size: 14px;
+  font-size: calc(14px * var(--doc-ui-scale, 1));
   line-height: 1.4;
   color: var(--doc-text);
 }
 :is(.docx-editor .docx-object-control--field, .docx-editor.docx-object-control--field) {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: calc(6px * var(--doc-ui-scale, 1));
 }
 :is(.docx-editor .docx-object-control--compact, .docx-editor.docx-object-control--compact) {
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: calc(4px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-object-control--compact .docx-chart-pane__field {
   position: relative;
   gap: 0;
 }
 .docx-editor .docx-object-control--compact .docx-dialog__input {
-  height: 28px;
+  height: calc(28px * var(--doc-ui-scale, 1));
   min-width: 0;
-  max-width: 160px;
-  font-size: 13px;
+  max-width: calc(160px * var(--doc-ui-scale, 1));
+  font-size: calc(13px * var(--doc-ui-scale, 1));
 }
 /* In a toolbar a list reads as the toolbar's own pickers (the style picker): no box, a muted
    chevron, the hover slab. The native list still opens, so the keyboard and screen readers keep
@@ -11825,11 +11856,11 @@ p.docx-review__refused {
   flex: none;
   width: auto;
   min-width: 0;
-  max-width: 160px;
-  height: 28px;
-  padding: 0 20px 0 8px;
-  font-size: 13px;
-  line-height: 28px;
+  max-width: calc(160px * var(--doc-ui-scale, 1));
+  height: calc(28px * var(--doc-ui-scale, 1));
+  padding: 0 calc(20px * var(--doc-ui-scale, 1)) 0 calc(8px * var(--doc-ui-scale, 1));
+  font-size: calc(13px * var(--doc-ui-scale, 1));
+  line-height: calc(28px * var(--doc-ui-scale, 1));
   background: transparent;
   border: none;
   border-radius: 4px;
@@ -11842,7 +11873,7 @@ p.docx-review__refused {
   position: absolute;
   top: 50%;
   right: 7px;
-  font-size: 10px;
+  font-size: calc(10px * var(--doc-ui-scale, 1));
   line-height: 1;
   color: var(--doc-text-muted);
   transform: translateY(-50%);
@@ -11852,10 +11883,10 @@ p.docx-review__refused {
   text-overflow: ellipsis;
 }
 .docx-editor .docx-object-control--compact[data-slot='shape.outlineWidth'] .docx-dialog__select {
-  width: 72px;
+  width: calc(72px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-object-control--compact[data-slot='shape.outlineDash'] .docx-dialog__select {
-  width: 120px;
+  width: calc(120px * var(--doc-ui-scale, 1));
 }
 .docx-editor .docx-object-control--compact .docx-dialog__select:where(:hover:not(:disabled)) {
   background: var(--doc-border);
@@ -11874,11 +11905,11 @@ p.docx-review__refused {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
   width: auto;
   min-height: 0;
-  height: 28px;
-  padding: 0 4px 0 5px;
+  height: calc(28px * var(--doc-ui-scale, 1));
+  padding: 0 calc(4px * var(--doc-ui-scale, 1)) 0 calc(5px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
   background: transparent;
   border: none;
@@ -11889,7 +11920,7 @@ p.docx-review__refused {
 }
 .docx-editor .docx-object-control--compact .docx-color-picker__trigger::after {
   content: '▾';
-  font-size: 10px;
+  font-size: calc(10px * var(--doc-ui-scale, 1));
   line-height: 1;
   color: var(--doc-text-muted);
 }
@@ -11911,8 +11942,8 @@ p.docx-review__refused {
   position: absolute;
   top: 20px;
   left: 6px;
-  width: 16px;
-  height: 4px;
+  width: calc(16px * var(--doc-ui-scale, 1));
+  height: calc(4px * var(--doc-ui-scale, 1));
   border: none;
   border-radius: 1px;
   pointer-events: none;
@@ -11932,15 +11963,15 @@ p.docx-review__refused {
   display: none;
 }
 .docx-editor .docx-object-control__icon svg {
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--doc-ui-scale, 1));
+  height: calc(18px * var(--doc-ui-scale, 1));
   fill: currentColor;
 }
 
 /* The Language picker marks the languages that hyphenate automatically with a muted word,
    in the menu bar row and in the toolbar menu alike. */
 .docx-editor .docx-language__hint {
-  margin-inline-start: 8px;
+  margin-inline-start: calc(8px * var(--doc-ui-scale, 1));
   color: var(--doc-text-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--doc-ui-scale, 1));
 }

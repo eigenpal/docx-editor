@@ -89,6 +89,8 @@ export function resolveZoomMode(mode: ZoomMode | 'auto'): ZoomMode | null {
   if (!mode || typeof mode !== 'object') return null;
   if (mode.type === 'fixed') return FIXED_ZOOM_MODE;
   if (mode.type === 'fit' && mode.fit === 'pageWidth') {
+    if (mode.baseScale !== undefined && !(Number.isFinite(mode.baseScale) && mode.baseScale > 0))
+      return null;
     // The canonical fit gets the shared object back, so a host writing the long form of
     // `'auto'` is reference-equal to `'auto'`.
     return sameZoomMode(mode, AUTO_ZOOM_MODE) ? AUTO_ZOOM_MODE : mode;
@@ -114,7 +116,12 @@ export function sameZoomMode(a: ZoomMode, b: ZoomMode): boolean {
   // nothing in `cap` — is not equal to itself under `===`, so an unchanged prop reported as a
   // change on every render and took the observer, the refit and every consumer's re-render
   // with it. `fitZoom` treats a non-finite bound as absent, so the two really are one mode.
-  return a.fit === b.fit && Object.is(a.minZoom, b.minZoom) && Object.is(a.maxZoom, b.maxZoom);
+  return (
+    a.fit === b.fit &&
+    (a.baseScale ?? 1) === (b.baseScale ?? 1) &&
+    Object.is(a.minZoom, b.minZoom) &&
+    Object.is(a.maxZoom, b.maxZoom)
+  );
 }
 
 /**
@@ -147,9 +154,10 @@ export function reviewPaneEntitledZoom(
   if (overflow === 'shrinkPage') {
     // The fit's lower bound. `fitZoom` lets that bound win when it exceeds the cap, so the
     // entitlement is the lower bound in every case.
-    return fitZoomBounds(mode.minZoom, mode.maxZoom).lower;
+    return scaledFitBounds(mode).lower;
   }
-  return mode.maxZoom !== undefined && mode.maxZoom < ZOOM_MAX ? mode.maxZoom : null;
+  const { upper } = scaledFitBounds(mode);
+  return upper < ZOOM_MAX ? upper : null;
 }
 
 /** Whether a mode makes the engine track the viewport rather than hold a number. */
@@ -165,6 +173,7 @@ export interface FitZoomInput {
   readonly pageWidthPx: number;
   /** Room to leave per side; defaults to {@link FIT_GUTTER_PX}. */
   readonly gutterPx?: number;
+  readonly baseScale?: number;
   readonly minZoom?: number;
   readonly maxZoom?: number;
 }
@@ -190,6 +199,7 @@ export function fitZoom({
   availableWidthPx,
   pageWidthPx,
   gutterPx = FIT_GUTTER_PX,
+  baseScale = 1,
   minZoom = ZOOM_MIN,
   maxZoom = ZOOM_MAX,
 }: FitZoomInput): number | null {
@@ -208,7 +218,9 @@ export function fitZoom({
   // floors down for x = 29, 57, 113, 201 and others, so a caller asking for `minZoom: 0.29`
   // was handed 0.28 — a silent one-percent violation of a bound it stated.
   const quantized = Math.floor((usable / pageWidthPx) * 100) / 100;
-  return Math.min(Math.max(quantized, lower), upper);
+  // Host magnification follows the bounded fit. Keep w:pgSz (CT_PageSz,
+  // ECMA-376 Part 1 §17.6.13) and w:zoom (CT_Zoom, §17.15.1.94) unchanged.
+  return clampToRange(Math.min(Math.max(quantized, lower), upper) * baseScale);
 }
 
 /**
@@ -231,6 +243,13 @@ function fitZoomBounds(
   return { lower, upper: Math.max(upper, lower) };
 }
 
+/** Pane decisions use the same displayed limits as the page. */
+function scaledFitBounds(mode: Extract<ZoomMode, { type: 'fit' }>) {
+  const { lower, upper } = fitZoomBounds(mode.minZoom, mode.maxZoom);
+  const scale = mode.baseScale ?? 1;
+  return { lower: clampToRange(lower * scale), upper: clampToRange(upper * scale) };
+}
+
 /**
  * Whether a fit mode is below the largest scale it may take, so the page width follows the
  * room it is given. `false` for a fixed mode and for a fit resting at its cap.
@@ -246,7 +265,7 @@ function fitZoomBounds(
  */
 export function fitBelowCap(mode: ZoomMode | undefined, zoom: number): boolean {
   if (mode?.type !== 'fit') return false;
-  return zoom < fitZoomBounds(mode.minZoom, mode.maxZoom).upper;
+  return zoom < scaledFitBounds(mode).upper;
 }
 
 /**
@@ -259,7 +278,7 @@ export function fitBelowCap(mode: ZoomMode | undefined, zoom: number): boolean {
  */
 export function fitZoomFloor(mode: ZoomMode | undefined): number | null {
   if (mode?.type !== 'fit') return null;
-  return fitZoomBounds(mode.minZoom, mode.maxZoom).lower;
+  return scaledFitBounds(mode).lower;
 }
 
 function clampToRange(zoom: number): number {

@@ -11,22 +11,19 @@ export type ZoomFitTarget = 'pageWidth';
 /**
  * Where the display scale comes from.
  *
- * `fixed` is a number the engine holds until someone changes it. `fit` is a number the engine
- * recomputes whenever the room beside the page changes — a resized window, an opened comments
- * rail, a docked navigation pane — bounded by `minZoom`/`maxZoom`.
- *
- * The bounds are what make one mode serve both cases. The default, `'auto'`, is this fit
- * bounded at both ends: it leaves a page that fits at 100%, shrinks one that does not, and
- * stops at 50% — past which it would be trading a scrollbar nobody minds for a page nobody
- * can read.
+ * The editor keeps a fixed zoom until you change it. A fit mode follows the available page width.
+ * The editor applies `minZoom` and `maxZoom` before `baseScale`.
+ * The default `'auto'` mode fits the page between 50% and 100%.
  */
 export type ZoomMode =
   | { readonly type: 'fixed' }
   | {
       readonly type: 'fit';
       readonly fit: ZoomFitTarget;
-      /** Never shrink past this. Defaults to the contract floor, 0.1. */
+      /** Positive multiplier for the bounded fit. Defaults to 1. Values above 1 can cause horizontal scrolling. */
+      readonly baseScale?: number;
+      /** Lower fit limit before scaling. Defaults to 0.1. */
       readonly minZoom?: number;
-      /** Never grow past this. `1` is the "shrink only" rule. Defaults to the ceiling, 5. */
+      /** Upper fit limit before scaling. Use 1 to shrink only. Defaults to 5. */
       readonly maxZoom?: number;
     };

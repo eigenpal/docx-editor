@@ -195,6 +195,11 @@ test.describe('external link activation', () => {
     await expect(popup.getByTestId('hyperlink-popup-copy')).toBeVisible();
     await expect(popup.getByTestId('hyperlink-popup-edit')).toBeVisible();
     await expect(popup.getByTestId('hyperlink-popup-unlink')).toBeVisible();
+    await page.evaluate(() => document.documentElement.style.setProperty('--doc-ui-scale', '1.5'));
+    const copy = popup.getByTestId('hyperlink-popup-copy');
+    await expect(copy).toHaveCSS('height', '39px');
+    await expect(copy.locator('svg')).toHaveCSS('width', '24px');
+    await expect(popup).toBeInViewport({ ratio: 0.99 });
   });
 
   test('popover dismisses on Escape and on clicking elsewhere', async ({ page }) => {
