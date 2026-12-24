@@ -16,6 +16,7 @@
 - [x] 1.4 Link the [pilot](design.md#try-the-local-pilot) from AGENTS.md. Separate regression tests from diagnostic comparisons.
 - [x] 1.5 Promote the paragraph pilot to `check:collaboration`. Update AGENTS.md and the [collaboration guide](../../../docs/architecture/collaboration-compatibility.md#replay-a-collaboration-conflict).
 - [ ] 1.6 Extend CC-03 owner checks beyond recognized paragraph dependencies. Report other unmapped paths separately until then.
+  - [x] [Trace typing through a projected paragraph](design.md#trace-typing-through-a-projected-paragraph). Check visible positions, shared writes, text identity, and the reader. Report missing projection owners.
 
 ## 2. Establish independent expectations
 
