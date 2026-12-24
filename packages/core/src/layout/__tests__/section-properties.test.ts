@@ -4,7 +4,8 @@
 // about what is REFUSED as about what is read: a page size is a loop bound for pagination,
 // and a document claiming a page a mile tall must not be able to make the engine try.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import * as breaks from '../../store/store/suggested-section-break.ts';
 import { zipSync, strToU8, strFromU8, unzipSync } from 'fflate';
 import {
   readOoxmlPackage,
@@ -252,6 +253,48 @@ describe('section properties become the geometry layout paginates against', () =
 });
 
 describe('multi-section documents enumerate every sectPr', () => {
+  test('section layout skips the search for suggested breaks without a section change', () => {
+    const part = load(
+      '<w:p><w:pPr><w:sectPr><w:type w:val="nextPage"/></w:sectPr></w:pPr></w:p>' +
+        '<w:p/><w:sectPr><w:type w:val="continuous"/></w:sectPr>'
+    );
+    const search = spyOn(breaks, 'suggestedBreakStarts');
+    try {
+      expect(enumerateDocumentSections(part).map((s) => s.properties.breakType)).toEqual([
+        'nextPage',
+        'continuous',
+      ]);
+      expect(search).not.toHaveBeenCalled();
+    } finally {
+      search.mockRestore();
+    }
+  });
+
+  // An inserted paragraph mark (w:ins, CT_TrackChange, ECMA-376 Part 1
+  // §17.13.5.20) and the matching w:sectPrChange (CT_SectPrChange,
+  // §17.13.5.32) can end either at a paragraph or at the body.
+  for (const final of [false, true]) {
+    test(`the original view keeps the earlier start when a break is hidden, final=${final}`, () => {
+      const change = 'w:id="7" w:author="Ada"';
+      const next =
+        '<w:sectPr><w:type w:val="continuous"/>' +
+        `<w:sectPrChange ${change}><w:sectPr><w:type w:val="nextPage"/></w:sectPr></w:sectPrChange></w:sectPr>`;
+      const part = load(
+        `<w:p><w:pPr><w:rPr><w:ins ${change}/></w:rPr><w:sectPr><w:type w:val="nextPage"/></w:sectPr></w:pPr>` +
+          '<w:r><w:t>One</w:t></w:r></w:p>' +
+          (final
+            ? `<w:p><w:r><w:t>Two</w:t></w:r></w:p>${next}`
+            : `<w:p><w:pPr>${next}</w:pPr><w:r><w:t>Two</w:t></w:r></w:p><w:p/><w:sectPr/>`)
+      );
+      const rest = final ? [] : ['nextPage'];
+      for (const mode of ['original', 'proposed', 'all-markup'] as const) {
+        expect(enumerateDocumentSections(part, mode).map((s) => s.properties.breakType)).toEqual(
+          mode === 'original' ? ['nextPage', ...rest] : ['nextPage', 'continuous', ...rest]
+        );
+      }
+    });
+  }
+
   test('a paragraph-level sectPr ends the preceding section; absent type is nextPage', () => {
     const part = load(
       '<w:p><w:r><w:t>cover</w:t></w:r></w:p>' +
