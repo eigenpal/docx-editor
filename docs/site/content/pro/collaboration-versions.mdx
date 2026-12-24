@@ -424,6 +424,10 @@ Format `docx-collaboration:1.6.7.2` preserves concurrent typing when a participa
 
 The concurrent text follows the preceding paragraph, even when its last character moves. If two people type on opposite sides of the break, the first paragraph's text appears first. This order also applies when both paragraphs start empty. A later join appends its content after the concurrent text. Successive empty paragraph joins keep words together when only part of a word arrives before the next join. All participants use the same order for simultaneous joins.
 
+Two people can also join adjacent empty paragraphs while offline. For example, one person types “250” and the other types “ L” in the next paragraph. Each person removes a different paragraph break. After they reconnect, the document shows “250 L”. Each person can undo and redo their own join.
+
+If someone replaces the last letter before another edit arrives, the replacement can appear after the incoming text.
+
 Undo restores the text to its own paragraph unless someone edited the joined paragraph first. That edit keeps the text visible at the time of the edit in the joined paragraph. Text that arrives later can return to its own paragraph. When two participants make the same join, undoing one join leaves the other in effect.
 
 This rule applies to one join per destination in an edit. It excludes whole paragraph deletions, joins across several paragraphs, and paragraphs that contain only empty runs or bookmarks. Clearing or replacing a table cell discards text in its removed paragraphs. When both paragraphs already contain text, a join can still reorder concurrent typing. Deleted characters and long chains of joins can limit recovery of the original position. An upgrade cannot recover text that the earlier room export omitted.
