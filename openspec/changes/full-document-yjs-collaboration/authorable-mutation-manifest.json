@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 31
+    "activeOpenSpecChanges": 32
   },
   "storyScopes": [
     {
@@ -1990,6 +1990,11 @@
       "name": "collaboration-room-compaction",
       "role": "collaboration-packaging",
       "notes": "Compacts a live room's stored history. Adds no TreeDocOp kind, so the freeze holds."
+    },
+    {
+      "name": "check-previous-room-export",
+      "role": "collaboration-packaging",
+      "notes": "Checks saved records before room migration. Adds no TreeDocOp kind."
     }
   ],
   "remainingAmbiguity": [
