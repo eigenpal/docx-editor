@@ -141,6 +141,7 @@ const bodyJoin = {
     records + 'preserve-restored-note-parts.json',
     records + 'protect-interrupted-undo.json',
     records + 'refresh-listener-edits.json',
+    records + 'queued-undo-groups.json',
   ],
   examples: [
     'empty source',
@@ -157,6 +158,7 @@ const bodyJoin = {
     pro + '__tests__/document-concurrent-joins.test.ts',
     pro + '__tests__/document-remote-window-journals.test.ts',
     pro + '__tests__/document-remote-listener-edits.test.ts',
+    pro + '__tests__/document-queued-undo-groups.test.ts',
     pro + '__tests__/document-held-edit-freshness.test.ts',
     pro + '__tests__/document-held-edit-work.test.ts',
     pro + '__tests__/document-cell-selection-undo.test.ts',

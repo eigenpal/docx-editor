@@ -905,7 +905,7 @@ try {
 room.session.undo(); // Later: revert the operation, keep others' edits.
 ```
 
-- Local writes with complete history entries join the open group. The first write after `group.end()` starts a new step.
+- Local writes with complete history entries join the group open when you commit them. This includes writes in a delivery listener. The first write after `group.end()` starts a new step.
 - While a group is open, `undo()`, `redo()`, `canUndo()`, and `canRedo()` return `false`, and `session.undoGroupOpen` is `true`.
 - A refused write does not end the group. `group.end()` is safe to call twice. `room.destroy()` closes an open group.
 - Undo keeps others' edits. If others removed all the group wrote, undo changes nothing and never reverts an older step. Undo of an ungrouped step never reverts a group below it.

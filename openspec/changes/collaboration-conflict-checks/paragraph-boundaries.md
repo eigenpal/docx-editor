@@ -317,6 +317,18 @@ Both calls must return `collaboration-session-not-attached` before Bob commits a
 
 Repeat with a listener that sends a new update on every refresh. Check that the session stops the loop, refuses edits, and preserves all delivered updates for a fresh reader.
 
+### Check queued writes in an undo group
+
+For CC-58, start two sessions with `[Seed][Red][Blue][Green][Tail]`. Bob types P before Seed. Alice types ! before Red. In a server session, open an undo group before receiving Alice's update. Type A before P in the update listener. After delivery, wait longer than the typing window. Type B before A, close the group, and type C before B.
+
+Undo C, then undo the group. Check `[PSeed][!Red][Blue][Green][Tail]` in both sessions, a fresh session, and their reopened files. Redo the group and C. Repeat with separate groups that close inside a change listener. If a write interrupts delivery, verify that a later write can still start a separate step inside the open group.
+
+Run the focused tests from the repository root.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-queued-undo-groups.test.ts
+```
+
 ### Check an interrupted undo group
 
 For CC-43, register a host listener on the receiving document before creating its session. Prepare six paragraphs with the text `Seed`, `A`, `B`, `C`, `D`, and `Tail`. Send an edit that puts `!` before `Seed`. In the receiving editor's change listener, join `A` with `B` and `C` with `D` in one group.

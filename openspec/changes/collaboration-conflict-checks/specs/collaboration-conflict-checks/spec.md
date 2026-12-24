@@ -250,6 +250,17 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** Undo and Redo SHALL change only the accepted deletion
 - **AND** if a listener sends another update on every refresh, the session SHALL bound synchronous work, stop edits, and retain the delivered updates in the room
 
+#### Scenario: CC-58 Explicit groups include writes queued during delivery
+
+- **GIVEN** Bob types P before Seed and receives Alice's edit to a different paragraph
+- **WHEN** Bob types A before P in a delivery listener and B before A after the typing window in one server group
+- **THEN** one Undo SHALL restore PSeed and keep Alice's edit
+- **AND** Redo SHALL restore BAPSeed, leaving later ungrouped typing in its own step
+- **AND** two groups closed inside one change listener SHALL remain separate from each other and adjacent typing
+- **AND** one group containing a split during a join repair and typing after delivery SHALL undo both together
+- **AND** a later complete write in an interrupted group SHALL remain reversible without crossing the incomplete step
+- **AND** both sessions, a fresh session, and their reopened DOCX files SHALL agree at each checkpoint
+
 #### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes
