@@ -66,15 +66,16 @@ function replacement(witness: Witness) {
   return event;
 }
 
-function shift(type: 'keydown' | 'keyup', location: 1 | 2) {
+// The chord calls nothing when a key goes down, but it reads which Shift key it is. Capture that
+// read, because no other keyboard listener reads the location of a key.
+function shift(type: 'keydown' | 'keyup', location: 1 | 2, press?: Witness) {
   const event = new KeyboardEvent(type, { bubbles: true, cancelable: true, key: 'Shift' });
   // The test DOM omits some KeyboardEventInit fields.
-  for (const [name, value] of Object.entries({
-    ctrlKey: true,
-    location,
-    shiftKey: type === 'keydown',
-  }))
+  for (const [name, value] of Object.entries({ ctrlKey: true, shiftKey: type === 'keydown' }))
     Object.defineProperty(event, name, { value, configurable: true });
+  const side = { read: () => location };
+  press?.capture(side, 'read');
+  Object.defineProperty(event, 'location', { get: () => side.read() });
   return event;
 }
 
@@ -87,6 +88,8 @@ function verify(pageCount: number, mode: 'edit' | 'view') {
   const container = document.body.appendChild(document.createElement('div'));
   const editor = createDocxEditor({ container, document: bytes, mode, fonts: [] });
   const witness = handlerWitness(mode + ' keyboard');
+  // Both chord callbacks have the route of one factory. Keep their captures apart.
+  const press = handlerWitness(mode + ' keyboard press');
   const advisory = otherPageAdvisory(mode + ' keyboard', pageCount);
   const surface = editor.surface!;
   const root = container.querySelector<HTMLElement>('.docx-pages')!;
@@ -179,11 +182,13 @@ function verify(pageCount: number, mode: 'edit' | 'view') {
       // Two searches through the endpoint and two single-ID slices.
       // An indexed lookup needs only the two slices.
       const budget = { targetReads, perOtherPage, displayIds: 2 * (index + 1) + 2 };
-      act(rtl ? 'Ctrl+Right Shift' : 'Ctrl+Left Shift', budget, [CHORD], () => {
-        root.dispatchEvent(shift('keydown', location));
+      const label = rtl ? 'Ctrl+Right Shift' : 'Ctrl+Left Shift';
+      act(label, budget, [CHORD], () => {
+        root.dispatchEvent(shift('keydown', location, press));
         root.dispatchEvent(shift('keyup', location));
         surface.flushPendingInput();
       });
+      press.expect(label, [CHORD]);
       expect(editor.snapshot().formatting?.direction).toBe(edit && rtl ? 'rtl' : 'ltr');
       expect(surface.state().selection).toEqual(finalSelection);
       expect(body()).toBe(after);
@@ -203,6 +208,7 @@ function verify(pageCount: number, mode: 'edit' | 'view') {
       }
     } else expect(surface.session.revisionFor({ kind: 'body' })).toBe(revision);
     witness.done();
+    press.done();
     advisory.report();
     if (maxIdReads > 2 && process.env.npm_lifecycle_event === 'check:reads')
       console.warn(
@@ -216,13 +222,14 @@ function verify(pageCount: number, mode: 'edit' | 'view') {
       );
   } finally {
     witness.restore();
+    press.restore();
     editor.destroy();
     container.remove();
   }
-  return witness;
+  return { witness, press };
 }
 
-function record(suffix: string, witness: Witness) {
+function record(suffix: string, { witness, press }: ReturnType<typeof verify>) {
   for (const [name, route, ...members] of [
     ['keydown', DOWN],
     ['dispatch', DISPATCH],
@@ -233,6 +240,8 @@ function record(suffix: string, witness: Witness) {
   ] as const) {
     checked('keyboard-' + name + '-' + suffix, [route, ...members], witness.proof(route));
   }
+  const pressed = [CHORD, CHORD + '.keydown'];
+  checked('keyboard-direction-press-' + suffix, pressed, press.proof(CHORD));
 }
 
 for (const name of HISTORY_CASES)

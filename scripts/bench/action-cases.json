@@ -458,6 +458,21 @@
       ],
       "checks": ["keyboard-direction-2", "keyboard-direction-8", "keyboard-direction-view"]
     },
+    "keyboardDirectionPress": {
+      "runner": "reads",
+      "fixture": "The key press in the keyboardDirection documents, on two and eight pages in Editing and on two in Viewing.",
+      "expected": "The side of the pressed Shift key selects the direction that the release applies. Viewing keeps the document unchanged.",
+      "limits": "The press and its release together stay within the limits of keyboardDirection.",
+      "routes": [
+        "handler:surface-direction-chord.ts:createDirectionChordHandler",
+        "handler:surface-direction-chord.ts:createDirectionChordHandler.keydown"
+      ],
+      "checks": [
+        "keyboard-direction-press-2",
+        "keyboard-direction-press-8",
+        "keyboard-direction-press-view"
+      ]
+    },
     "keyboardTableTab": {
       "runner": "reads",
       "fixture": "Four pages with a table on page two, and 12 pages with a table on page 11. The table has three rows of two cells.",
