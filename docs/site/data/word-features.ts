@@ -1337,7 +1337,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs synchronizes supported edits, cursors, and selections with separate undo history. Hocuspocus pauses editing during planned upgrades, and a shared session disables the default file picker. Concurrent typing follows moved tables, rows, paragraphs, and single empty paragraph joins, but moved text can lose concurrent formatting.',
+      'Yjs synchronizes supported edits, cursors, and selections with separate undo history. Hocuspocus pauses editing during planned upgrades, and a shared session disables the default file picker. Typing follows moved tables, rows, and paragraphs, but concurrent joins can still misplace text or change formatting.',
   },
   {
     id: 'collab.find-replace',
