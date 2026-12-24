@@ -170,7 +170,9 @@ The check covers synchronous reads through `paragraphLinesFor`, for one local us
 
 ### Compare action work
 
-Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
+Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings and changed targets. Each list shows at most five measurements and counts the rest. A missing head case fails the run.
+
+If measurements have no baseline, the comment gives the reason. If the read check failed on the base commit, run the same command on the commit that the comment names. It can pass on the head. For a pull request from a fork, check the workflow annotations or `comment.md` in the `edit-bench-report` artifact.
 
 Keep the advisory target separate from the enforced test limit. For example, Find can visit each paragraph twice. The target is one visit per paragraph. Register each reported action in [action-report.ts](./action-report.ts). Change the fixture version when you change its content or interpretation. Reports contain relative caller paths and counters. They exclude document text, queries, and object identities.
 

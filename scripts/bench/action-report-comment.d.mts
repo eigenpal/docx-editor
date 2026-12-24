@@ -29,4 +29,9 @@ export declare function workChanges(
   changes: { row: Row; previous: number }[];
   unavailable: number;
 };
-export declare function renderWork(head?: Report, base?: Report): string[];
+/** Why no base report exists, and the full ID of the base commit. Throws on any other value. */
+export interface BaseSource {
+  missing?: 'failed' | 'unreadable' | 'no-tool' | 'no-commit';
+  commit?: string;
+}
+export declare function renderWork(head?: Report, base?: Report, source?: BaseSource): string[];
