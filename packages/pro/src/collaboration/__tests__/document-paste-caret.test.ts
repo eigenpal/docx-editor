@@ -166,3 +166,58 @@ test('a paste with a table in the middle ends after its last line on both partic
   expect(text(r.alice)).toBe('helloone\na\nb\ntwoXworld');
   expect(text(r.bob)).toBe(text(r.alice));
 });
+
+test('plain pastes survive undo and redo after the peer edits the same paragraph', async () => {
+  const r = await room();
+  r.pair.pause();
+  caretAt(r.alice, 5);
+  surfaceOf(r.alice).pasteRich('ext', null);
+  surfaceOf(r.alice).type('X');
+  // The peer deletes the text on both sides of the caret before the paste arrives.
+  const bobSurface = surfaceOf(r.bob);
+  const paragraphId = bobSurface.session.paragraphIds()[0]!;
+  bobSurface.setSelection({ anchor: { paragraphId, offset: 3 }, head: { paragraphId, offset: 7 } });
+  bobSurface.deleteSelection();
+  const both = (expected: string) => {
+    r.sync();
+    expect(text(r.alice)).toBe(expected);
+    expect(text(r.bob)).toBe(expected);
+  };
+  r.sync();
+  r.pair.resume();
+  both('helextXrld');
+
+  // This paste starts at the caret that the first one left. Its line break starts a paragraph
+  // (`w:p`, CT_P, ECMA-376 Part 1, 17.3.1.22), and the caret follows its last line.
+  surfaceOf(r.alice).pasteRich('1\r\n2', null);
+  surfaceOf(r.alice).type('Y');
+  both('helextX1\n2Yrld');
+
+  // Undo and redo go past the peer's edits, and keep them.
+  caretAt(r.bob, 0);
+  surfaceOf(r.bob).type('Bob ');
+  both('Bob helextX1\n2Yrld');
+  for (const expected of ['helextX1\n2rld', 'helextXrld', 'helextrld', 'helrld']) {
+    expect(r.alice.exec({ type: 'undo' }).ok).toBe(true);
+    both('Bob ' + expected);
+  }
+  surfaceOf(r.bob).type('and ');
+  both('Bob and helrld');
+  for (const expected of ['helextrld', 'helextXrld', 'helextX1\n2rld', 'helextX1\n2Yrld']) {
+    expect(r.alice.exec({ type: 'redo' }).ok).toBe(true);
+    both('Bob and ' + expected);
+  }
+
+  for (const editor of [r.alice, r.bob]) {
+    const saved = new Uint8Array(await editor.save());
+    const container = globalThis.document.body.appendChild(
+      globalThis.document.createElement('div')
+    );
+    const again = createDocxEditor({ container, document: saved });
+    cleanups.push(() => {
+      again.destroy();
+      container.remove();
+    });
+    expect(text(again)).toBe('Bob and helextX1\n2Yrld');
+  }
+});
