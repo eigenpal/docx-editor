@@ -295,25 +295,33 @@ test('redo checks the text inside restored text boxes and notes', () => {
 test('paragraph undo maps its history and placement files to regression checks', () => {
   const pro = 'packages/pro/src/collaboration/';
   const history = pro + 'document/history-undone.ts';
+  const anchor = pro + 'document/history-withdrawn-anchor.ts';
+  const record = '.collaboration/changes/withdrawn-anchor.json';
   const filter = pro + 'document/undo-delete-filter.ts';
   const chain = pro + 'document/paragraph-text-follow-chain.ts';
   const tests = [
     'document-undo-cross-paragraph-delete',
     'document-undo-inserted-paragraph',
     'document-undo-join-peer-typing',
+    'document-withdrawn-anchor',
     'document-blank-cell-history',
     'document-undo-split-editors',
     'document-undo-split-incremental',
     'document-undone-letter-follows-its-neighbor',
     'paragraph-text-follow-chain',
   ].map((name) => pro + '__tests__/' + name + '.test.ts');
-  const { status, result } = run(history, filter, chain, ...tests);
+  const { status, result } = run(history, filter, chain, anchor, record, ...tests);
   expect(status).toBe(0);
   expect(result.gaps).toEqual([]);
   expect(result.unmapped).toEqual([]);
   expect(result.reasons).toContainEqual({ path: history, role: 'history' });
   expect(result.reasons).toContainEqual({ path: filter, role: 'history' });
   expect(result.reasons).toContainEqual({ path: chain, role: 'placement' });
+  expect(result.reasons).toContainEqual({ path: anchor, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-64')?.test).toBe(
+    pro + '__tests__/document-withdrawn-anchor.test.ts'
+  );
   expect(result.rule?.coverage.find((row) => row.id === 'CC-27')?.test).toBe(
     pro + '__tests__/document-blank-cell-history.test.ts'
   );
