@@ -16,6 +16,7 @@ import {
   resolveContentType,
   type ContentTypeIndex,
 } from './content-types.ts';
+import { inheritedRelationshipCheck } from './added-package-issues.ts';
 import { insertChildren, replaceChildren } from './ooxml-edit.ts';
 import { normalizePartName, partNameKey, resolveInternalTarget } from './opc-names.ts';
 import {
@@ -927,13 +928,27 @@ function targetPartName(record: RelationshipRecord): string | null {
  * as long as nothing can observe it.
  */
 export function validatePackageInvariants(pkg: OoxmlPackage): PackageInvariantResult {
+  return validateEditedPackage(pkg, undefined);
+}
+
+/** At commit, distinguish existing missing targets from broken relationships the edit creates. */
+export function validateEditedPackage(
+  pkg: OoxmlPackage,
+  before: OoxmlPackage | undefined,
+  direction: 'forward' | 'undo' = 'forward'
+): PackageInvariantResult {
   const issues: PackageInvariantIssue[] = [];
+  let inherited: ReturnType<typeof inheritedRelationshipCheck> | undefined;
 
   for (const [ownerPart, records] of pkg.relationships) {
     for (const record of records) {
       const target = targetPartName(record);
       if (target === null) continue;
       if (pkg.parts.has(target) || pkg.partBytes.has(target)) continue;
+      if (before) {
+        inherited ??= inheritedRelationshipCheck(before, pkg, direction === 'forward');
+        if (inherited(ownerPart, record, target)) continue;
+      }
       issues.push({ code: 'dangling-relationship', partName: target, ownerPart });
     }
   }

@@ -12,6 +12,7 @@ import {
 import { resolveContentType } from './content-types.ts';
 import { VML, vmlShapeNumber } from './legacy-vml-values.ts';
 import { removeNode } from './ooxml-edit.ts';
+import { missingInternalTarget } from './added-package-issues.ts';
 import { normalizePartName, partNameKey, resolveInternalTarget } from './opc-names.ts';
 import {
   sniffImageMime,
@@ -709,7 +710,7 @@ export function removeOwnerRelationship(
 ): OoxmlPackage | null {
   const owned = pkg.relationships.get(ownerPart) ?? [];
   const record = owned.find((entry) => entry.id === relationshipId);
-  if (!record) return pkg;
+  if (!record || missingInternalTarget(pkg, record)) return pkg;
   const next = runWithoutJournalCapture(() =>
     dropOwnerRelationship(pkg, ownerPart, relationshipId)
   );

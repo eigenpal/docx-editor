@@ -141,6 +141,12 @@ Pass `loadingIndicator` in React, or fill the `#loadingIndicator` slot in Vue. T
 - Include screen reader text, such as a `role="status"` element.
 - The indicator needs the packaged chrome. With `chrome={false}`, see [Custom loading screen](/docs/2.x/react/composition#custom-loading-screen).
 
+## Missing parts
+
+A document can refer to a part that the file does not contain, such as an image. You can edit the surrounding text, undo changes, and save the document. The editor preserves the original reference. To restore the image, replace it with a copy of the original file.
+
+During collaboration, you cannot remove the last reference to a header or footer that contains a broken relationship. Remove that header or footer in a separate copy outside the session.
+
 ## Replace the open document
 
 Call `load()` on the ref to replace the document without remounting:
