@@ -223,14 +223,15 @@ function verify(pageCount: number, mode: 'edit' | 'view') {
 }
 
 function record(suffix: string, witness: Witness) {
-  for (const [name, route] of [
+  for (const [name, route, ...members] of [
     ['keydown', DOWN],
     ['dispatch', DISPATCH],
     ['arrow', KEY],
     ['beforeinput', INPUT],
-    ['direction', CHORD],
+    // The capture comes from the write on release. It proves neither keydown nor disarm.
+    ['direction', CHORD, CHORD + '.keyup'],
   ] as const) {
-    checked('keyboard-' + name + '-' + suffix, [route], witness.proof(route));
+    checked('keyboard-' + name + '-' + suffix, [route, ...members], witness.proof(route));
   }
 }
 

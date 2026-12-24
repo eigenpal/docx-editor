@@ -68,7 +68,10 @@
       "fixture": "Paste 51 or 2,000 words before the text of one paragraph. The larger paste fills more than two pages.",
       "expected": "The browser caret and the model caret agree after the paste, the next key, two Undo steps, and two Redo steps. A reopened copy has the same text.",
       "limits": "The paste and the next key each look up every text span on the caret line once and no span on another line.",
-      "routes": ["handler:surface-input.ts:createClipboardHandlers"],
+      "routes": [
+        "handler:surface-input.ts:createClipboardHandlers",
+        "handler:surface-input.ts:createClipboardHandlers.onPaste"
+      ],
       "checks": ["caret-51", "caret-2000"]
     },
     "typedLines": {
@@ -449,7 +452,10 @@
       "fixture": "Two and eight pages in Editing and two in Viewing. The last paragraph has right-to-left direction.",
       "expected": "Ctrl with right and left Shift changes paragraph direction only in Editing. Undo and Redo restore text and direction.",
       "limits": "Read the target at most 24 times and each other page at most 14 times. Bound the total page and paragraph reads.",
-      "routes": ["handler:surface-direction-chord.ts:createDirectionChordHandler"],
+      "routes": [
+        "handler:surface-direction-chord.ts:createDirectionChordHandler",
+        "handler:surface-direction-chord.ts:createDirectionChordHandler.keyup"
+      ],
       "checks": ["keyboard-direction-2", "keyboard-direction-8", "keyboard-direction-view"]
     },
     "keyboardTableTab": {
@@ -644,11 +650,23 @@
       "limits": "A copy reads each page once. A collapsed copy reads each page at most three times. A cut reads the target page at most 16 times and each other page at most 6 times. A paste at a placed caret reads them at most 17 and 7 times. A paste at the caret of the previous edit reads them at most 15 and 5 times. A short copy or cut reads at most four paragraph IDs. A paste with a fragment can scan the w14:paraId list once. An empty paste reads nothing.",
       "routes": [
         "handler:surface-input.ts:createClipboardHandlers",
+        "handler:surface-input.ts:createClipboardHandlers.onCopy",
         "command:copy",
         "command:cut",
         "command:paste"
       ],
       "checks": ["clipboard-2", "clipboard-8"]
+    },
+    "clipboardCut": {
+      "runner": "reads",
+      "fixture": "The cut event in the clipboard documents, on two and eight pages.",
+      "expected": "The event writes the selected text as plain text and HTML, deletes it, and leaves the caret at the cut. Undo and Redo restore both states. The copy event cannot supply this evidence.",
+      "limits": "The cut reads the target page at most 16 times, each other page at most 6 times, and at most four paragraph IDs.",
+      "routes": [
+        "handler:surface-input.ts:createClipboardHandlers",
+        "handler:surface-input.ts:createClipboardHandlers.onCut"
+      ],
+      "checks": ["clipboard-cut-2", "clipboard-cut-8"]
     },
     "clipboardPasteCommand": {
       "runner": "reads",

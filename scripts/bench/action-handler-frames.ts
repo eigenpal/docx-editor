@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { returnedCallbacks } from './action-handler-members.ts';
 
 type Handlers = Record<string, readonly string[]>;
 const surface = 'paginated-surface.ts';
@@ -21,37 +22,11 @@ const callbacks = [
 
 type Range = { route: string; start: number; end: number };
 
-// Record callback bodies, never the setup that constructs the callbacks.
-// The clipboard returns named callbacks, and the direction chord returns methods.
-function returnedBodies(body: ts.Block) {
-  const values = new Map<string, ts.Node>();
-  const result: ts.Node[] = [];
-  for (const statement of body.statements) {
-    if (ts.isVariableStatement(statement)) {
-      for (const decl of statement.declarationList.declarations) {
-        const value = decl.initializer;
-        if (value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value)))
-          values.set(decl.name.getText(), value.body);
-      }
-    }
-    if (!ts.isReturnStatement(statement) || !statement.expression) continue;
-    const value = statement.expression;
-    if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) result.push(value.body);
-    if (!ts.isObjectLiteralExpression(value)) continue;
-    for (const property of value.properties) {
-      if (ts.isMethodDeclaration(property) && property.body) result.push(property.body);
-      if (ts.isShorthandPropertyAssignment(property)) {
-        const target = values.get(property.name.text);
-        if (target) result.push(target);
-      }
-    }
-  }
-  return result;
-}
-
 function handlerRanges(name: string, text: string, handlers: Handlers) {
   const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
   const ranges: Range[] = [];
+  // Exact callback bodies by member route. An unresolved or repeated route has no range.
+  const members = new Map<string, Range | undefined>();
   const bindings = new Map<string, string>();
   function add(route: string, node: ts.Node) {
     ranges.push({ route, start: node.getStart(file), end: node.getEnd() });
@@ -66,9 +41,20 @@ function handlerRanges(name: string, text: string, handlers: Handlers) {
       const symbol = node.name?.getText(file);
       if (symbol && handlers[name]?.includes(symbol)) {
         const route = 'handler:' + name + ':' + symbol;
+        const factory = symbol.startsWith('create');
+        if (factory) {
+          // Record callback bodies, never the setup that constructs the callbacks.
+          const returned = returnedCallbacks(node);
+          for (const callback of returned.functions) if (callback.body) add(route, callback.body);
+          for (const member of returned.members) {
+            const id = route + '.' + member.name;
+            const body = members.has(id) ? undefined : member.callback?.body;
+            members.set(id, body && { route: id, start: body.getStart(file), end: body.getEnd() });
+          }
+        }
         if (ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) {
           const value = node.initializer;
-          if (value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value)))
+          if (!factory && value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value)))
             add(route, value);
           if (value && ts.isCallExpression(value)) {
             const target = value.expression;
@@ -77,17 +63,13 @@ function handlerRanges(name: string, text: string, handlers: Handlers) {
               (ts.isPropertyAccessExpression(target) ? target.name : target).getText(file)
             );
           }
-        } else if (node.body) {
-          if (symbol.startsWith('create')) {
-            for (const body of returnedBodies(node.body)) add(route, body);
-          } else add(route, node.body);
-        }
+        } else if (!factory && node.body) add(route, node.body);
       }
       if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.body) {
         const alias = callbacks.find((c) => c.file === name && c.factory === symbol);
         if (alias && handlers[surface]?.includes(alias.binding)) {
-          for (const body of returnedBodies(node.body))
-            add('handler:' + surface + ':' + alias.binding, body);
+          for (const { body } of returnedCallbacks(node).functions)
+            if (body) add('handler:' + surface + ':' + alias.binding, body);
         }
       }
     }
@@ -101,7 +83,7 @@ function handlerRanges(name: string, text: string, handlers: Handlers) {
       Number(a.route.startsWith('handler:' + name + ':')) -
         Number(b.route.startsWith('handler:' + name + ':'))
   );
-  return { ranges, bindings, starts: file.getLineStarts(), end: file.end };
+  return { ranges, members, bindings, starts: file.getLineStarts(), end: file.end };
 }
 
 // Match the innermost declaration by file, line, and column. The returned
@@ -116,24 +98,30 @@ export function handlerAttribution(handlers: Handlers, source: (name: string) =>
     }
     return file;
   }
+  function locate(frame: string) {
+    const match = /^packages\/core\/src\/editor\/([\w./-]+\.ts):(\d+):(\d+)$/.exec(frame);
+    return match && { name: match[1]!, line: Number(match[2]) - 1, column: Number(match[3]) - 1 };
+  }
+  // The innermost registered body at a frame, and the frame's offset in the file.
+  function position(file: ReturnType<typeof handlerRanges>, line: number, column: number) {
+    const start = file.starts[line];
+    if (start === undefined || column < 0) return undefined;
+    const at = start + column;
+    if (at >= (file.starts[line + 1] ?? file.end)) return undefined;
+    return { at, inner: file.ranges.find((range) => range.start <= at && at < range.end) };
+  }
   function witnessedHandlers(frames: readonly string[]) {
     const witnessed = new Set<string>();
     for (const frame of frames) {
-      const match = /^packages\/core\/src\/editor\/([\w./-]+\.ts):(\d+):(\d+)$/.exec(frame);
-      if (!match) continue;
-      const name = match[1]!;
+      const site = locate(frame);
+      if (!site) continue;
+      const { name } = site;
       const alias = callbacks.find(
         (c) => c.file === name && handlers[surface]?.includes(c.binding)
       );
       if (!alias && !Object.hasOwn(handlers, name)) continue;
       const file = read(name);
-      const line = Number(match[2]) - 1;
-      const column = Number(match[3]) - 1;
-      const start = file.starts[line];
-      if (start === undefined || column < 0) continue;
-      const at = start + column;
-      if (at >= (file.starts[line + 1] ?? file.end)) continue;
-      const inner = file.ranges.find((range) => range.start <= at && at < range.end);
+      const inner = position(file, site.line, site.column)?.inner;
       if (!inner) continue;
       if (inner.route.startsWith('handler:' + name + ':')) {
         witnessed.add(inner.route);
@@ -145,10 +133,30 @@ export function handlerAttribution(handlers: Handlers, source: (name: string) =>
     }
     return witnessed;
   }
+  // A factory frame never proves a member. The frame must be inside that member's own body,
+  // and not inside a smaller registered handler.
+  function witnessedMember(route: string, frames: readonly string[]) {
+    const [, name, factory] = /^handler:([\w./-]+\.ts):(\w+)\../.exec(route) ?? [];
+    if (!name || !Object.hasOwn(handlers, name) || !handlers[name]!.includes(factory!))
+      return false;
+    const file = read(name);
+    const member = file.members.get(route);
+    if (!member) return false;
+    return frames.some((frame) => {
+      const site = locate(frame);
+      const found = site?.name === name && position(file, site.line, site.column);
+      if (!found || found.at < member.start || found.at >= member.end) return false;
+      const { inner } = found;
+      return !inner || inner.end - inner.start >= member.end - member.start;
+    });
+  }
   function witnessedRoutes(routes: readonly string[], frames: readonly string[]) {
     if (!routes.some((route) => route.startsWith('handler:'))) return [...routes];
     const witnessed = witnessedHandlers(frames);
-    return routes.filter((route) => !route.startsWith('handler:') || witnessed.has(route));
+    return routes.filter(
+      (route) =>
+        !route.startsWith('handler:') || witnessed.has(route) || witnessedMember(route, frames)
+    );
   }
   return { witnessedHandlers, witnessedRoutes };
 }

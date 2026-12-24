@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
@@ -19,13 +19,42 @@ import {
   transferFlavours,
 } from './action-clipboard-pages.ts';
 import { TEXT, type PageBudget } from './action-gesture-pages.ts';
+import { handlerAttribution } from './action-handler-frames.ts';
 import { handlerWitness } from './action-handler-witness.ts';
+import handlers from './action-handlers.json';
 
 // Negative controls for the clipboard checks. Each one injects a fault into a
 // real editor run on the generated fixture and expects the check to fail.
 
+const COPY = CLIPBOARD + '.onCopy';
+const CUT = CLIPBOARD + '.onCut';
+
 // A control that times out still fails. This only stops its editor and its clipboard recorder.
 afterEach(closeUnfinished);
+
+/**
+ * Send a real copy or cut of "abcd" and check its result. Return the frames of its handler.
+ * A refused event writes nothing, changes nothing, and returns no frames.
+ */
+function sendEvent(
+  type: 'copy' | 'cut',
+  { surface, root, at }: Pick<ReturnType<typeof mountClipboard>, 'surface' | 'root' | 'at'>
+) {
+  const witness = handlerWitness();
+  const lines = surface.session.bodyText().split('\n');
+  const event = clipboardEvent(type);
+  surface.setSelection({ anchor: at(4, 0), head: at(4, 4) });
+  witness.capture(event, 'preventDefault');
+  root.dispatchEvent(event);
+  surface.flushPendingInput();
+  witness.expect(type + ' event', [CLIPBOARD]);
+  const written = event.clipboardData!.types.length > 0;
+  if (written) expectFlavours(type + ' event', transferFlavours(event), 'abcd');
+  // The paragraph is the fifth of the eight on the last page.
+  if (written && type === 'cut') lines[lines.length - 4] = 'efgh';
+  expect(surface.session.bodyText(), type + ' event: document text').toBe(lines.join('\n'));
+  return written ? witness.proof(CLIPBOARD) : undefined;
+}
 
 test('a copy fails on extra page reads and order scans inside the handler', () => {
   const { surface, root, size, at, measure, close } = mountClipboard(2, 'edit');
@@ -281,6 +310,86 @@ test('the coverage runner credits the clipboard handler only from its own frames
   }
 });
 
+test('copy and cut events each prove only their own callback', () => {
+  const mounted = mountClipboard(2, 'edit');
+  const { surface, root, at, close } = mounted;
+  const dir = mkdtempSync(join(tmpdir(), 'clipboard-callbacks-'));
+  try {
+    // Missing: a listener stops the cut before the pages receive it.
+    const stop = (event: Event) => event.stopPropagation();
+    root.parentElement!.addEventListener('cut', stop, { capture: true });
+    expect(() => sendEvent('cut', mounted)).toThrow('cut event');
+    root.parentElement!.removeEventListener('cut', stop, { capture: true });
+    // Wrong: the handler runs and writes the clipboard, but the text stays.
+    const remove = surface.deleteSelection;
+    surface.deleteSelection = () => false;
+    try {
+      expect(() => sendEvent('cut', mounted)).toThrow('cut event: document text');
+    } finally {
+      surface.deleteSelection = remove;
+    }
+
+    const copied = sendEvent('copy', mounted)!;
+    const cut = sendEvent('cut', mounted)!;
+    const { results, missing } = runCases(dir, ['reads'], (_, output) =>
+      writeFileSync(
+        join(output, 'results'),
+        [
+          { action: 'copy', routes: [COPY], frames: copied },
+          { action: 'cut', routes: [CUT], frames: cut },
+          // The sibling runs in the same factory, but in another body.
+          { action: 'cut-from-copy', routes: [CUT], frames: copied },
+          { action: 'copy-from-cut', routes: [COPY], frames: cut },
+          { action: 'cut-without-frames', routes: [CUT] },
+        ]
+          .map((row) => JSON.stringify(row))
+          .join('\n')
+      )
+    );
+    expect([...results.get('reads')!].map(([check, routes]) => [check, ...routes])).toEqual([
+      ['copy', COPY],
+      ['cut', CUT],
+      ['cut-from-copy'],
+      ['copy-from-cut'],
+      ['cut-without-frames'],
+    ]);
+    const rejected = (route: string, check: string) =>
+      `No frame for ${route} in reads check ${check}. Pass editorFrames() from a spy reached by this handler to checked(). A frame counts only if one named function in the factory supplies this callback.`;
+    expect(missing).toEqual([
+      rejected(CUT, 'cut-from-copy'),
+      rejected(COPY, 'copy-from-cut'),
+      rejected(CUT, 'cut-without-frames'),
+    ]);
+
+    // One function under two names proves the factory, but neither name.
+    const members = [CLIPBOARD, COPY, CUT, CLIPBOARD + '.onPaste'];
+    const read = (name: string) => readFileSync('packages/core/src/editor/' + name, 'utf8');
+    const attribution = (source: string) =>
+      handlerAttribution(handlers, (name) => (name === 'surface-input.ts' ? source : read(name)));
+    const source = read('surface-input.ts');
+    const shared = source.replace(
+      '{ onCopy, onCut, onPaste }',
+      '{ onCopy: onCut, onCut, onPaste }'
+    );
+    expect(shared).not.toBe(source);
+    expect(attribution(shared).witnessedRoutes(members, cut)).toEqual([CLIPBOARD]);
+    expect(attribution(source).witnessedRoutes(members, cut)).toEqual([CLIPBOARD, CUT]);
+
+    // A copy that starts inside a cut runs both callbacks, and its frames prove both.
+    const outer = clipboardEvent('cut');
+    const inner = clipboardEvent('copy');
+    let nested: readonly string[] = [];
+    outer.preventDefault = () => void root.dispatchEvent(inner);
+    inner.preventDefault = () => void (nested = editorFrames());
+    surface.setSelection({ anchor: at(5, 0), head: at(5, 4) });
+    root.dispatchEvent(outer);
+    expect(attribution(source).witnessedRoutes(members, nested)).toEqual([CLIPBOARD, COPY, CUT]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    close();
+  }
+});
+
 test('only a successful clipboard command in a measured step gives its own route', () => {
   const { editor, commands, surface, root, at, measure, close } = mountClipboard(2, 'edit');
   const other = mountClipboard(2, 'edit');
@@ -356,13 +465,19 @@ test('only a successful clipboard command in a measured step gives its own route
 
 // Each case mounts three editors in its own test, so that no test does the work of all cases.
 {
-  const all = ['copy command', 'cut command', 'paste command', 'paste cut HTML command'];
-  // Each step is a real command on its own editor. The name selects the command.
+  const events = ['copy event', 'cut event'];
+  const all = [...events, 'copy command', 'cut command', 'paste command', 'paste cut HTML command'];
+  // Each step is a real event or command on its own editor. The name selects the action.
   const run = (pageCount: number, mode: 'edit' | 'view', steps: string[]) => {
-    const { commands, surface, at, close } = mountClipboard(pageCount, mode);
+    const mounted = mountClipboard(pageCount, mode);
+    const { commands, surface, at, close } = mounted;
     try {
+      const [copied, cut] = (['copy', 'cut'] as const).map((type) =>
+        steps.includes(type + ' event') ? sendEvent(type, mounted) : undefined
+      );
       surface.setSelection({ anchor: at(3, 0), head: at(3, 4) });
       for (const step of steps) {
+        if (events.includes(step)) continue;
         const type = step.split(' ')[0] as 'copy' | 'cut' | 'paste';
         commands.measured(mode + ' clipboard ' + step, () =>
           commands.exec(type === 'paste' ? { type, text: 'XY' } : { type })
@@ -370,8 +485,13 @@ test('only a successful clipboard command in a measured step gives its own route
       }
       const action = 'clipboard-' + (mode === 'view' ? mode : pageCount);
       const paste = ['command:paste'];
+      // A row claims a handler only with the frames of its own event.
+      const copy = !copied ? [] : mode === 'edit' ? [CLIPBOARD, COPY] : [CLIPBOARD];
       return [
-        { action, routes: [CLIPBOARD, ...commands.routes()] },
+        { action, routes: [...copy, ...commands.routes()], frames: copied },
+        ...(cut
+          ? [{ action: 'clipboard-cut-' + pageCount, routes: [CLIPBOARD, CUT], frames: cut }]
+          : []),
         ...commands.checks(paste[0]!, pageCount).map((name) => ({ action: name, routes: paste })),
       ];
     } finally {
@@ -381,14 +501,22 @@ test('only a successful clipboard command in a measured step gives its own route
   // The required routes come from the manifest. The rows come from real editors.
   const missing = (dir: string, eight: string[], view: string[]) => {
     const rows = [...run(2, 'edit', all), ...run(8, 'edit', eight), ...run(2, 'view', view)];
-    const { claimed } = runCases(dir, ['reads'], (_, path) =>
+    const checks = runCases(dir, ['reads'], (_, path) =>
       writeFileSync(join(path, 'results'), rows.map((row) => JSON.stringify(row)).join('\n'))
     );
-    const { clipboard, clipboardPasteCommand, clipboardView } = cases.cases;
-    return missingResults({ clipboard, clipboardPasteCommand, clipboardView }, claimed);
+    // Every claimed handler has its own frames, so the claims and the verified results agree.
+    expect(checks.missing).toEqual([]);
+    expect(checks.results).toEqual(checks.claimed);
+    const { clipboard, clipboardCut, clipboardPasteCommand, clipboardView } = cases.cases;
+    return missingResults(
+      { clipboard, clipboardCut, clipboardPasteCommand, clipboardView },
+      checks.claimed
+    );
   };
-  const lost = (command: string, id = 'clipboard', check = 'clipboard-8') =>
-    'Missing result check: ' + id + ' command:' + command + '. No evidence from ' + check;
+  const lostRoute = (route: string, id = 'clipboard', check = 'clipboard-8') =>
+    'Missing result check: ' + id + ' ' + route + '. No evidence from ' + check;
+  const lost = (command: string, id?: string, check?: string) =>
+    lostRoute('command:' + command, id, check);
   const without = (...names: string[]) => all.filter((step) => !names.includes(step));
   const text = 'edit-clipboard-paste-command-8';
   const html = 'edit-clipboard-paste-cut-HTML-command-8';
@@ -399,7 +527,7 @@ test('only a successful clipboard command in a measured step gives its own route
     ['no cut on eight pages', without('cut command'), all, [lost('cut')]],
     [
       'no command on eight pages',
-      [],
+      events,
       all,
       [
         lost('copy'),
@@ -407,6 +535,19 @@ test('only a successful clipboard command in a measured step gives its own route
         lost('paste'),
         lost('paste', 'clipboardPasteCommand', text + ', ' + html),
       ],
+    ],
+    // A command cannot supply the evidence of the event with the same name.
+    [
+      'no copy event on eight pages',
+      without('copy event'),
+      all,
+      [lostRoute(CLIPBOARD), lostRoute(COPY)],
+    ],
+    [
+      'no cut event on eight pages',
+      without('cut event'),
+      all,
+      [CLIPBOARD, CUT].map((route) => lostRoute(route, 'clipboardCut', 'clipboard-cut-8')),
     ],
     // One paste step cannot supply the evidence of the other.
     [

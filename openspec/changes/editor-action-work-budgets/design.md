@@ -31,7 +31,7 @@ Add `bun run bench:actions --coverage`. Discover routes independently of benchma
 
 - Enumerate [diagnosticCommands](../../../packages/core/src/editor/diagnostic-commands.ts), [CHROME_GROUPS and menu slots](../../../packages/core/src/editor/chrome-controls.ts), and public reads from [Editor and EditorQueries](../../../docs/api/docx-editor-core/contracts-editor.api.md).
 - Exercise the [keymap](../../../packages/core/src/editor/surface-input.ts) with generated keys and modifiers against a recording surface. Record the dispatched action for each binding and context.
-- List procedural routes such as gestures, composition, opening, and Save by handler in a separate test inventory. Check changes to input handlers and registrations against the base. Require an inventory update or a reviewed reason for unchanged routes. Apply this check to keymap changes too.
+- List procedural routes such as gestures, composition, opening, and Save by handler in a separate test inventory. Check changes to input handlers and registrations against the base. Require an inventory update or a reviewed reason for unchanged routes. Apply this check to keymap changes too. A handler factory can return several callbacks. List each one as its own route, and accept only a stack frame from inside that callback.
 
 Match this inventory to a manifest in `scripts/bench`. Each entry names a generated case, runner, expected result, and work limits. Compare both lists on base and head. Report existing gaps. Fail on new gaps, stale entries, or lost coverage. Require a reason for each exclusion. Only a passing run for this revision and case verifies a route.
 
