@@ -1,4 +1,4 @@
-import { containsClipboardObject } from './clipboard-object-policy.ts';
+import { containsClipboardObject, needsClipboardScan } from './clipboard-object-policy.ts';
 // Clipboard fragment extraction: a semantic range becomes a minimal, valid
 // WordprocessingML package (rich-clipboard-fidelity tasks 1.2-1.6).
 //
@@ -241,11 +241,13 @@ function isCommentReferenceRun(node: OoxmlNode): boolean {
  * target keeps its own page setup (design D3).
  */
 const withoutExcluded: NodeRewrite = (node) =>
-  (COMMENT_MARKER_LOCAL_NAMES.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) ||
-  isCommentReferenceRun(node) ||
-  isWmlElement(node, 'sectPr')
-    ? null
-    : node;
+  !needsClipboardScan(node)
+    ? undefined
+    : (COMMENT_MARKER_LOCAL_NAMES.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) ||
+        isCommentReferenceRun(node) ||
+        isWmlElement(node, 'sectPr')
+      ? null
+      : node;
 
 function stripExcluded(node: OoxmlNode): OoxmlNode | null {
   return completeClipboardSteps(rewriteNodesSteps([node], withoutExcluded))[0]!;

@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Select All and repeated formatted copies run faster in large documents. The editor shows the end of a long paste sooner.
+Select All, formatted copies, and saves run faster in large documents with tables. The editor shows the end of a long paste sooner.

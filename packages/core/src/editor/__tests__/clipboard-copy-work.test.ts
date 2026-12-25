@@ -143,3 +143,25 @@ test('adjacent cells reuse equal properties and keep different direct formatting
   expect(html).toMatch(/text-align:right[^>]*>.*font-style:italic[^>]*>Last/);
   expect(html).toMatch(/First.*Next.*Last/);
 });
+
+test('repeated cell styles keep border edges, direct shading, and cell content', () => {
+  const edges = ['top', 'insideH', 'bottom']
+    .map((edge, i) => `<w:${edge} w:val="single" w:sz="8" w:color="AA000${i}"/>`)
+    .join('');
+  const properties = `<w:tblPr><w:tblBorders>${edges}</w:tblBorders></w:tblPr>`;
+  const rows = ['111111', '111111', '111111', '222222', '222222'].map(
+    (fill, i) =>
+      `<w:tr><w:tc><w:tcPr><w:shd w:fill="${fill}"/></w:tcPr><w:p>${run(String(i))}</w:p></w:tc></w:tr>`
+  );
+  const html = interopHtmlFromFragmentPackage(
+    buildPackage(`<w:tbl>${properties}${rows.join('')}</w:tbl>`)
+  );
+  const cells = [...html.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((match) => match[0]!.toLowerCase());
+  expect(cells).toHaveLength(5);
+  for (const [index, cell] of cells.entries()) {
+    expect(cell).toContain(`>${index}<`);
+    expect(cell).toContain(index < 3 ? '#111111' : '#222222');
+    expect(cell).toContain(index === 0 ? '#aa0000' : '#aa0001');
+    expect(cell).toContain(index === 4 ? '#aa0002' : '#aa0001');
+  }
+});

@@ -8,7 +8,7 @@ import {
   rewriteNodesSteps,
   walkNodesSteps,
 } from './clipboard-fragment-walk.ts';
-import { isClipboardObject } from './clipboard-object-policy.ts';
+import { isClipboardObject, needsClipboardScan } from './clipboard-object-policy.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
 
 function withChildren(node: OoxmlElement, children: readonly OoxmlNode[]): OoxmlElement {
@@ -54,6 +54,7 @@ export function* scanFragmentSteps(blocks: readonly OoxmlNode[]): Generator<void
   let runDepth = Infinity;
   yield* walkNodesSteps(blocks, (node, depth) => {
     if (node.kind === 'textValue') return;
+    if (!needsClipboardScan(node)) return 'skip';
     if (depth <= runDepth) runDepth = Infinity;
     if (node.kind === 'run' && runDepth === Infinity) {
       runDepth = depth;
@@ -189,6 +190,7 @@ export function* balanceBookmarksSteps(
   if (balanced.size === bookmarkStarts.size && balanced.size === bookmarkEnds.size) return blocks;
 
   const kept = yield* rewriteNodesSteps(blocks, (node) => {
+    if (!needsClipboardScan(node)) return undefined;
     if (node.kind !== 'bookmarkStart' && node.kind !== 'bookmarkEnd') return node;
     const id = attributeValueOf(node, 'id');
     return id !== undefined && balanced.has(id) ? undefined : null;

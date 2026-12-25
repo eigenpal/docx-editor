@@ -1926,7 +1926,10 @@ export function mountPaginatedSurface(
           scope.revision,
           timedLayout(scope),
           initial,
-          scope.paragraphIds.size
+          scope.paragraphIds.size,
+          !scope.structural && scope.impact === 'text-local' && scope.paragraphIds.size === 1
+            ? scope.paragraphIds.values().next().value
+            : undefined
         );
       if (!first) openingBlockLimit = bodyBlockLimitAfter(layoutSession, openingBlockLimit);
       lastLayoutMs = now() - began;

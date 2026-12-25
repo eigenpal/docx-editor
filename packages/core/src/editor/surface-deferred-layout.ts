@@ -22,6 +22,7 @@ import { authorSlotsOf } from '../output/revision-presentation.ts';
 import { drainLayoutSteps, type LayoutProgress, type LayoutSteps } from '../layout/layout-steps.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import { OPENING_FIRST_SCREEN_PAGES } from './surface-progressive-open.ts';
+import { tablePreviewPages } from './surface-table-preview.ts';
 import { joinPreviewPages } from './surface-format-preview.ts';
 
 /** The foreground budget before a pass may hand its later pages to the background. */
@@ -87,7 +88,8 @@ export interface DeferredLayout {
     revision: number,
     timed?: boolean,
     initial?: SemanticLayout,
-    changedParagraphs?: number
+    changedParagraphs?: number,
+    editedParagraph?: string
   ): SemanticLayout;
   /** Finish a deferred pass now. Its layout is published only if still current. */
   finish(): void;
@@ -256,7 +258,7 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
   };
 
   return {
-    run(steps, revision, timed = true, initial, changedParagraphs = 0) {
+    run(steps, revision, timed = true, initial, changedParagraphs = 0, editedParagraph) {
       const restore = host.snapshot();
       const began = host.now();
       // Only the report takes the replaced passes' time; the budget below starts now, so
@@ -324,12 +326,28 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
         if (
           after === undefined ||
           !progress?.finalize ||
-          (!openingTable && progress.pages.length <= after) ||
-          host.now() < (openingTable || progress.settled ? shortDeadline : deadline) ||
           !previous ||
-          (!partial &&
-            !progress.settled &&
-            previous.pages.length - progress.pages.length < MIN_DEFERRED_PAGES)
+          host.now() < (openingTable || progress.settled ? shortDeadline : deadline)
+        )
+          continue;
+        const selection = editedParagraph ? host.selection?.() : undefined;
+        const shiftedTable =
+          next.value &&
+          selection &&
+          !partial &&
+          !progress.settled &&
+          progress.restorable !== false &&
+          previous.pages.length - after >= MIN_DEFERRED_PAGES &&
+          Math.abs(progress.pages.length - after) >= MIN_DEFERRED_PAGES &&
+          selection.head.paragraphId === editedParagraph
+            ? tablePreviewPages(previous.pages, progress.pages, after, selection)
+            : undefined;
+        if (
+          !shiftedTable &&
+          ((!openingTable && progress.pages.length <= after) ||
+            (!partial &&
+              !progress.settled &&
+              previous.pages.length - progress.pages.length < MIN_DEFERRED_PAGES))
         )
           continue;
         // Spend at most one extra slice on the caret. A very long paragraph
@@ -342,11 +360,13 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
         // A synchronous format can precede a keyboard gesture. Preserve
         // its full selection, just as on the first screen of a staged edit.
         // Joining by page number can omit or repeat entire paragraphs.
-        const pages = progress.settled
-          ? progress.pages
-          : !partial && changedParagraphs > 128 && host.stablePositions?.()
-            ? joinPreviewPages(previous, progress.pages).pages
-            : [...progress.pages, ...previous.pages.slice(progress.pages.length)];
+        const pages =
+          shiftedTable ??
+          (progress.settled
+            ? progress.pages
+            : !partial && changedParagraphs > 128 && host.stablePositions?.()
+              ? joinPreviewPages(previous, progress.pages).pages
+              : [...progress.pages, ...previous.pages.slice(progress.pages.length)]);
         setPaused({
           steps,
           revision,
