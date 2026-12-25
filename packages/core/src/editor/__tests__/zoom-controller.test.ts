@@ -546,3 +546,21 @@ describe('lifecycle', () => {
     expect(observerCallbacks).toHaveLength(0);
   });
 });
+
+test('a scaled fit tracks resizing and a change to only the host scale', async () => {
+  const fit = { type: 'fit', fit: 'pageWidth', minZoom: 0.5, maxZoom: 1 } as const;
+  const harness = mount({ zoomMode: { ...fit, baseScale: 1.25 } });
+  expect(harness.editor.getZoom()).toBe(1.25);
+  for (const baseScale of [1.5, 2]) {
+    expect(harness.editor.setZoomMode({ ...fit, baseScale })).toEqual({ ok: true, changed: true });
+    expect(harness.editor.getZoom()).toBe(baseScale);
+  }
+  harness.resize(300);
+  await harness.settle();
+  expect(harness.editor.getZoom()).toBe(1);
+  expect(harness.editor.setZoomMode({ ...fit, baseScale: 0 })).toMatchObject({
+    ok: false,
+    code: 'invalidArgs',
+  });
+  expect(harness.editor.getZoom()).toBe(1);
+});

@@ -185,6 +185,7 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
     const next = fitZoom({
       availableWidthPx: width,
       pageWidthPx,
+      ...(mode.baseScale !== undefined ? { baseScale: mode.baseScale } : {}),
       ...(mode.minZoom !== undefined ? { minZoom: mode.minZoom } : {}),
       ...(mode.maxZoom !== undefined ? { maxZoom: mode.maxZoom } : {}),
     });
