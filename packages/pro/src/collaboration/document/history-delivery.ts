@@ -236,10 +236,12 @@ export class HistoryDelivery {
   };
 
   private readonly start = (tx: Y.Transaction): void => {
+    if (tx.origin === this.origin) this.groups.noteWrite(tx);
     this.pending.add(tx);
   };
 
   private readonly recorded = (tx: Y.Transaction): void => {
+    this.groups.finishCapture();
     this.pending.delete(tx);
   };
 

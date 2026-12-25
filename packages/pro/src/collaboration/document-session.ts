@@ -173,6 +173,7 @@ class DocumentSession implements DocumentCollaborationSession {
     this.undoManager = new Y.UndoManager([...registry.trackedTypes()], {
       trackedOrigins: new Set([this.localOrigin]),
       captureTimeout: UNDO_CAPTURE_TIMEOUT_MS,
+      captureTransaction: (tx) => this.historyGroups.prepareCapture(tx),
       deleteFilter: markingRestoresFirst(ydoc, registry.undoDeleteFilter()),
     });
     this.historyGroups = new HistoryGroupCapture(this.undoManager, this);
@@ -314,6 +315,7 @@ class DocumentSession implements DocumentCollaborationSession {
       // A change subscriber can commit during a remote install. Keep its journal
       // until the install resets the identity map, then write in commit order.
       if (this.delivery.installing) {
+        this.historyGroups.hold(journal);
         this.journalsHeldDuringRemote.push(journal);
         return;
       }
