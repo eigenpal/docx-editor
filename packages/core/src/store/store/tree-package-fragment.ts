@@ -240,7 +240,7 @@ export function applyFragmentPaste(
   // The insert budgets, applied BEFORE the merge: `insertFragment` would refuse an
   // oversized fragment anyway, but only after the merge had already walked the whole
   // decompressed envelope a dozen times. One bounded pass here rejects it first.
-  if (!withinFragmentBudget(fragment, own ? 'own' : 'foreign')) {
+  if (!withinFragmentBudget(fragment, own ? 'own' : 'foreign', expanded?.chartCells)) {
     return { ok: false, reason: 'invalidArgs', detail: 'fragment-over-budget' };
   }
 
@@ -317,6 +317,7 @@ export function applyFragmentPaste(
             const packageApplied = ctx.applyPackage((current) => {
               const cutId = own ? currentPasteOfCut() : null;
               merged = mergePasteResources(current, fragment, story.partName, {
+                chartCells: expanded?.chartCells,
                 cut: cutId ? { id: cutId, bytes: input.fragmentBytes } : undefined,
                 inTextBox,
                 copiedStyles:

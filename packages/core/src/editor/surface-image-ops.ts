@@ -287,7 +287,7 @@ export function createImageOps(deps: {
       const memberNodeId = deps.selectedMember?.(drawingNodeId) ?? undefined;
       // Deleting even one member changes the parent w:drawing (CT_Drawing,
       // ECMA-376 Part 1 §17.3.3.9). Check the room before the package edit.
-      if (!tracked && memberNodeId) {
+      if (memberNodeId) {
         const gate = deps.collaborationGate?.(
           [{ op: 'deleteDrawing', drawingNodeId }],
           deps.storyScope()

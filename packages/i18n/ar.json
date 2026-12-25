@@ -1088,6 +1088,7 @@
   },
   "clipboard": {
     "errors": {
+      "copyTitle": "تتعذر عملية النسخ",
       "cutTitle": "تتعذر عملية القص",
       "pasteTitle": "تتعذر عملية اللصق"
     }

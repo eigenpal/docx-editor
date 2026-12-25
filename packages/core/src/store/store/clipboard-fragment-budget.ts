@@ -4,6 +4,7 @@
 // fragment that any page can write can name one part from many objects, so its zip size says
 // little about that work. One early-exit pass here counts what the merge would write.
 
+import type { RelationshipRecord } from '../package/relationships.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import { relationshipsOf } from '../package/package-edit.ts';
@@ -46,7 +47,11 @@ const RESOURCE_PART = /\/(styles|numbering|footnotes|endnotes|comments|commentsE
  * and depth of its body, the nodes of the parts the merge walks (styles, numbering, notes,
  * comments), and the parts, nodes and bytes of every object copy.
  */
-export function withinFragmentBudget(fragment: OoxmlPackage, trust: FragmentTrust): boolean {
+export function withinFragmentBudget(
+  fragment: OoxmlPackage,
+  trust: FragmentTrust,
+  chartCells?: ReadonlyMap<RelationshipRecord, number>
+): boolean {
   const doc = fragment.parts.get(fragment.mainDocumentPart);
   if (!doc || doc.root.kind !== 'document') return false;
   const body = doc.root.children.find((child) => child.kind === 'body');
@@ -87,7 +92,7 @@ export function withinFragmentBudget(fragment: OoxmlPackage, trust: FragmentTrus
       if (record.targetMode === 'External') continue;
       const target = resolveInternalTarget(owner, record.rawTarget);
       if (!target.ok) continue;
-      const key = travelTargetKey(record.type, target.partName);
+      const key = travelTargetKey(record.type, target.partName, chartCells?.get(record));
       if (counted.has(key)) continue;
       counted.add(key);
       for (const { content } of travelPartsOf(fragment, record, trust) ?? []) {

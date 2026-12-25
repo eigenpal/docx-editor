@@ -415,3 +415,24 @@ function findDrawing(node: import('../../store/package/ooxml-tree.ts').OoxmlNode
   }
   return null;
 }
+
+test('the selection lock protects the group and each member', async () => {
+  const locked = GROUP.replace(
+    '<wp:cNvGraphicFramePr/>',
+    '<wp:cNvGraphicFramePr><a:graphicFrameLocks noSelect="1"/></wp:cNvGraphicFramePr>'
+  );
+  const { editor } = await open(documentBytes(p(locked + text('Body'))));
+  const session = editor.surface!.session;
+  const drawing = findDrawing(session.part().root)!;
+  const { shapeFormatTargets } = await import('../../store/package/shape-format.ts');
+  const targets = shapeFormatTargets(session.part(), drawing);
+  if (typeof targets === 'string') throw new Error(targets);
+  const before = session.currentPackage();
+  for (const member of [undefined, targets.shapes[0]!.id]) {
+    expect(session.deleteImage({ kind: 'body' }, drawing, member)).toMatchObject({
+      ok: false,
+      reason: 'drawing-locked',
+    });
+    expect(session.currentPackage()).toBe(before);
+  }
+});

@@ -11,6 +11,7 @@ import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import { markOwnFragment } from '../store/store/clipboard-own-fragment.ts';
 import { withDrawing } from '../store/store/clipboard-standalone-drawing.ts';
 import type { HistoryGroup } from '../store/store/history-group.ts';
+import { validateDrawingOp } from '../store/store/tree-op-drawings.ts';
 import { withoutGroupMember } from '../store/store/tree-op-group-member.ts';
 import type { RevisionAttributionInput, TreeDocOp } from '../store/store/tree-op-types.ts';
 import { replacedDrawingPlan, type ImageIntentResult } from '../store/store/tree-package-images.ts';
@@ -57,6 +58,8 @@ export function proposeGroupMemberDeletion(
   const { drawingNodeId, memberNodeId } = target;
   const { revision, actorId, historyGroup } = options;
   const part = partOfNodeId(session, drawingNodeId) ?? session.part();
+  const blockedDrawing = validateDrawingOp(part, { op: 'deleteDrawing', drawingNodeId });
+  if (blockedDrawing) return { result: refused(blockedDrawing) };
   if (groupHasReferences(part, drawingNodeId))
     return { result: refused(GROUP_MEMBER_REFERENCE_REASON) };
   const pkg = session.currentPackage();

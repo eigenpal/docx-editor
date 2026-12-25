@@ -1148,6 +1148,7 @@
   },
   "clipboard": {
     "errors": {
+      "copyTitle": "Kopyalanamıyor",
       "cutTitle": "Kesilemiyor",
       "pasteTitle": "Yapıştırılamıyor"
     }

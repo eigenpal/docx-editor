@@ -2,6 +2,10 @@
 // thousands of drawings, and each copy of the chart costs all of its nodes.
 
 import { expect, test } from 'bun:test';
+import { readFragmentPackage } from '../package/fragment-package-read.ts';
+import { withinFragmentBudget } from '../store/clipboard-fragment-budget.ts';
+import { expandedForCells } from '../store/fragment-cell-source.ts';
+import { MAX_FRAGMENT_NODES } from '../store/tree-op-fragment.ts';
 import { markOwnFragment } from '../store/clipboard-own-fragment.ts';
 import { TreePackageStore } from '../store/tree-package-store.ts';
 import { classicBarChartSpace } from './chartex-fixture.ts';
@@ -69,3 +73,13 @@ test('objects over the node budget paste only in the page that copied them', () 
   markOwnFragment(bytes);
   expect(paste().ok).toBe(true);
 }, 30_000);
+
+test('the budget charges the chart data for each cell before the paste allocates it', () => {
+  const doc = readFragmentPackage(chartFragment(1, 1, 2000), false);
+  if (!doc.ok) throw new Error(doc.reason);
+  const cells = Array.from({ length: 100 }, (_, column) => ({ row: 0, column }));
+  const expanded = expandedForCells(doc.package, cells, MAX_FRAGMENT_NODES);
+  if (!expanded || expanded === 'over-budget') throw new Error('expected the cell bodies to fit');
+  expect(withinFragmentBudget(doc.package, 'foreign')).toBe(true);
+  expect(withinFragmentBudget(expanded.pkg, 'foreign', expanded.chartCells)).toBe(false);
+});

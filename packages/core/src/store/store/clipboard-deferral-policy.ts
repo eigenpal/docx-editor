@@ -39,6 +39,9 @@ export function needsClipboardScan(node: OoxmlNode): boolean {
 // codes (CT_FldChar, §17.16.18 and CT_Text, §17.16.23) need the normal
 // range checks. The existing object check also rejects note references.
 const markers = new Set([
+  // Cut must identify w:del (CT_RunTrackChange, §17.13.5.14) in
+  // fully covered tables too, even when the table itself goes away.
+  'del',
   'sectPr',
   'commentRangeStart',
   'commentRangeEnd',

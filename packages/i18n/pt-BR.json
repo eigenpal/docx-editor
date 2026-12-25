@@ -1148,6 +1148,7 @@
   },
   "clipboard": {
     "errors": {
+      "copyTitle": "Não é possível copiar",
       "cutTitle": "Não é possível recortar",
       "pasteTitle": "Não é possível colar"
     }

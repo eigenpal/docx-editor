@@ -314,3 +314,27 @@ function chartInTable(): Uint8Array {
   files['word/document.xml'] = strToU8(xml.slice(0, start) + bodyWith(chart) + xml.slice(end));
   return zipSync(files);
 }
+
+test('filling two cells with a chart gives each cell its own chart part', () => {
+  const editor = createDocxEditor({
+    container: document.createElement('div'),
+    document: chartInTable(),
+  });
+  cleanup.push(() => editor.destroy());
+  const surface = editor.surface!;
+  select(surface, 0, 0);
+  const copy = surface.copyFlavours();
+  selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+  expect(surface.pasteRich(copy.text, copy.html)).toBe(true);
+  const chartParts = () =>
+    Object.keys(unzipSync(new Uint8Array(surface.session.save()))).filter((name) =>
+      /^word\/charts\/chart[0-9]+\.xml$/.test(name)
+    );
+  const xml = documentXml(surface);
+  expect(xml.match(/<c:chart\b/g)).toHaveLength(3);
+  expect(chartParts()).toHaveLength(3);
+  surface.undo();
+  expect(documentXml(surface).match(/<c:chart\b/g)).toHaveLength(1);
+  surface.redo();
+  expect(chartParts()).toHaveLength(3);
+});

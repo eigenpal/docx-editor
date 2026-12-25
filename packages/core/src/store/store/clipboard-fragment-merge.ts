@@ -195,6 +195,7 @@ export function mergeFragmentIntoPackage(
 
 /** What a paste knows about its fragment. */
 export interface PasteOrigin {
+  readonly chartCells?: ReadonlyMap<RelationshipRecord, number>;
   readonly cut?: { readonly bytes: Uint8Array; readonly id: string };
   /** The target's style definitions, when the fragment is a copy from this same document. */
   readonly copiedStyles?: OoxmlElement;
@@ -208,7 +209,7 @@ export function mergePasteResources(
   target: OoxmlPackage,
   fragment: OoxmlPackage,
   ownerPartName: string,
-  { copiedStyles, trust = 'foreign', inTextBox = false, cut }: PasteOrigin = {}
+  { copiedStyles, trust = 'foreign', inTextBox = false, cut, chartCells }: PasteOrigin = {}
 ): FragmentMergeResult {
   const fragmentDoc = fragment.parts.get(fragment.mainDocumentPart);
   if (!fragmentDoc) return { ok: false, reason: 'no-fragment-document' };
@@ -497,7 +498,7 @@ export function mergePasteResources(
       }
       const parts = travelPartsOf(fragment, record, trust);
       if (parts) {
-        const key = travelTargetKey(record.type, parts[0]!.name);
+        const key = travelTargetKey(record.type, parts[0]!.name, chartCells?.get(record));
         const firstId = objectKeys.get(key);
         if (firstId !== undefined) sharedObjects.get(firstId)!.push(record.id);
         else {

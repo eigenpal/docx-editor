@@ -1088,6 +1088,7 @@
   },
   "clipboard": {
     "errors": {
+      "copyTitle": "コピーできません",
       "cutTitle": "切り取りできません",
       "pasteTitle": "貼り付けできません"
     }

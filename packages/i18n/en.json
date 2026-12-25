@@ -1088,6 +1088,7 @@
   },
   "clipboard": {
     "errors": {
+      "copyTitle": "Cannot copy",
       "cutTitle": "Cannot cut",
       "pasteTitle": "Cannot paste"
     }

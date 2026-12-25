@@ -281,8 +281,8 @@ function collectParts(
 const travelling = new WeakMap<OoxmlPackage, Map<string, readonly TravelPart[] | null>>();
 
 /** Names an object: two relationships of one part with the same key share one copy of it. */
-export const travelTargetKey = (type: string, partName: string): string =>
-  `${type}\0${partNameKey(partName)}`;
+export const travelTargetKey = (type: string, partName: string, cell = 0): string =>
+  `${cell}\0${type}\0${partNameKey(partName)}`;
 
 /**
  * Every part of the object that `record`, a relationship of a story part, names, the named part

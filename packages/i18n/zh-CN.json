@@ -1148,6 +1148,7 @@
   },
   "clipboard": {
     "errors": {
+      "copyTitle": "无法复制",
       "cutTitle": "无法剪切",
       "pasteTitle": "无法粘贴"
     }

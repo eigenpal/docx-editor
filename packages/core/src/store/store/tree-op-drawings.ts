@@ -510,7 +510,12 @@ export function validateDrawingOp(part: OoxmlPart, op: DrawingTreeDocOp): TreeOp
     case 'setShapeFormat':
       return validateShapeFormat(part, op);
     case 'deleteDrawingMember':
-      return validateDeleteDrawingMember(part, op);
+      // a:graphicFrameLocks/@noSelect (CT_GraphicalObjectFrameLocking,
+      // ECMA-376 Part 1 §20.1.2.2.19) protects the frame and its children.
+      return (
+        validateDrawingOp(part, { op: 'deleteDrawing', drawingNodeId: op.drawingNodeId }) ??
+        validateDeleteDrawingMember(part, op)
+      );
     default: {
       const _exhaustive: never = op;
       void _exhaustive;
