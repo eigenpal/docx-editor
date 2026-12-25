@@ -14,7 +14,8 @@
 //
 // Usage: bun scripts/bench/edit-bench-comment.mjs --head head-1.json [--head head-2.json]
 //          [--base base-1.json ...] [--head-ux browser-1.json ...] [--base-ux ...]
-//          [--head-work work.json] [--base-work base-work.json] --out comment.md
+//          [--head-work work.json] [--base-work base-work.json] [--base-commit <full ID>]
+//          [--missing-base-work failed|no-tool|no-commit] --out comment.md
 
 import { readWork, renderWork } from './action-report-comment.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -65,7 +66,7 @@ function parseArgs(argv) {
   const base = [];
   const headUx = [];
   const baseUx = [];
-  let out, headWork, baseWork;
+  let out, headWork, baseWork, missingBaseWork, baseCommit;
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
     if (value === '--head') head.push(argv[++index]);
@@ -74,12 +75,14 @@ function parseArgs(argv) {
     else if (value === '--base-ux') baseUx.push(argv[++index]);
     else if (value === '--head-work') headWork = argv[++index];
     else if (value === '--base-work') baseWork = argv[++index];
+    else if (value === '--missing-base-work') missingBaseWork = argv[++index] ?? '';
+    else if (value === '--base-commit') baseCommit = argv[++index] ?? '';
     else if (value === '--out') out = argv[++index];
     else throw new Error(`unknown argument: ${value}`);
   }
   if (head.length === 0) throw new Error('--head <report.json> is required');
   if (!out) throw new Error('--out <comment.md> is required');
-  return { head, base, headUx, baseUx, headWork, baseWork, out };
+  return { head, base, headUx, baseUx, headWork, baseWork, missingBaseWork, baseCommit, out };
 }
 
 // Rounds are matched by scenario name, so a repeated name would hide a scenario.
@@ -650,7 +653,7 @@ export function renderComment(head, base, ux = {}) {
   const lines = [COMMENT_MARKER, '## Performance benchmark', ''];
   const note = comparisonNote(head, base);
   const comparable = note === null;
-  lines.push(...renderWork(ux.headWork, ux.baseWork));
+  lines.push(...renderWork(ux.headWork, ux.baseWork, ux.baseSource));
   lines.push(...renderUxSection(ux.headUx, ux.baseUx));
   const hasBrowser = Boolean(ux.headUx || ux.baseUx);
   if (hasBrowser) lines.push('### Engine layout (headless)', '');
@@ -745,7 +748,14 @@ function main() {
   const baseWork = args.baseWork
     ? readAll([args.baseWork], readWork, 'action baseline')[0]
     : undefined;
-  writeFileSync(args.out, renderComment(head, base, { headUx, baseUx, headWork, baseWork }));
+  const baseSource = {
+    missing: args.baseWork && !baseWork ? 'unreadable' : args.missingBaseWork,
+    commit: args.baseCommit,
+  };
+  writeFileSync(
+    args.out,
+    renderComment(head, base, { headUx, baseUx, headWork, baseWork, baseSource })
+  );
 }
 
 const invokedDirectly =

@@ -175,6 +175,21 @@ The benchmark SHALL attribute work to the initiating action. CI SHALL fail on mi
 - **WHEN** visits exceed a scenario limit
 - **THEN** the work check fails regardless of elapsed time
 
+#### Scenario: A change moves an advisory target
+
+- **WHEN** a comparable measurement has a different advisory target from its baseline
+- **THEN** the pull request comment reports the change, even without a new warning
+- **AND** each listed change shows its previous and current peaks and targets
+- **AND** the comment gives no all-clear message
+- **AND** a measurement with a new or increased warning appears only in the warning list
+
+#### Scenario: A comment list exceeds its limit
+
+- **WHEN** a comparison has more than five new or increased warnings, or more than five other target changes
+- **THEN** the comment shows five entries of that list and counts the rest
+- **AND** the warning count includes how many hidden warnings have a changed target
+- **AND** the target change count includes how many hidden changes have a higher peak
+
 ### Requirement: Complete action timing
 
 A controlled browser run SHALL check each visible result against the 200 ms ceiling and any stricter applicable budget.

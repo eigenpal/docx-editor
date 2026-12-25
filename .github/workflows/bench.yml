@@ -149,6 +149,7 @@ jobs:
           fi
           echo "baseline commit: $BASE"
           git worktree add "$RUNNER_TEMP/base" "$BASE"
+          echo "commit=$BASE" >> "$GITHUB_OUTPUT"
           if [ -f "$RUNNER_TEMP/base/scripts/bench/edit-bench.ts" ] && \
              [ -f "$RUNNER_TEMP/base/e2e/fixtures/synthetic-long-edit.docx" ]; then
             cd "$RUNNER_TEMP/base"
@@ -276,17 +277,37 @@ jobs:
           done
 
       - name: Measure editor reads
+        id: reads
+        env:
+          BASE_COMMIT: ${{ steps.baseline.outputs.commit }}
         run: |
           bun run bench:actions --work > bench-out/head-work.json
-          if [ -f "$RUNNER_TEMP/base/scripts/bench/action-report.ts" ]; then
-            (cd "$RUNNER_TEMP/base" && bun run bench:actions --work) > bench-out/base-work.json \
-              || { rm -f bench-out/base-work.json; echo "Action baseline unavailable"; }
+          # The base can fail when the head passes. Keep the reason, or the comment can only say
+          # that there is no baseline. The error stays in this log.
+          MISSING=""
+          if [ -z "$BASE_COMMIT" ]; then
+            MISSING=no-commit
+          elif [ ! -f "$RUNNER_TEMP/base/scripts/bench/action-report.ts" ]; then
+            MISSING=no-tool
+          elif ! (cd "$RUNNER_TEMP/base" && bun run bench:actions --work) > bench-out/base-work.json; then
+            MISSING=failed
+            rm -f bench-out/base-work.json
+            echo "::warning title=Editor reads not compared::The read check failed on base commit $BASE_COMMIT. The error is in the Measure editor reads step."
           fi
+          echo "missing=$MISSING" >> "$GITHUB_OUTPUT"
 
       - name: Render comment
+        env:
+          BASE_COMMIT: ${{ steps.baseline.outputs.commit }}
+          MISSING_BASE_WORK: ${{ steps.reads.outputs.missing }}
         run: |
           ARGS=(--out bench-out/comment.md --head-work bench-out/head-work.json)
-          if [ -f bench-out/base-work.json ]; then ARGS+=(--base-work bench-out/base-work.json); fi
+          if [ -n "$BASE_COMMIT" ]; then ARGS+=(--base-commit "$BASE_COMMIT"); fi
+          if [ -n "$MISSING_BASE_WORK" ]; then
+            ARGS+=(--missing-base-work "$MISSING_BASE_WORK")
+          else
+            ARGS+=(--base-work bench-out/base-work.json)
+          fi
           for f in bench-out/head-[0-9]*.json; do
             [ -f "$f" ] && ARGS+=(--head "$f")
           done
