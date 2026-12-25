@@ -1,5 +1,22 @@
 # @docx-editor.dev/pro
 
+## 2.47.0
+
+### Patch Changes
+
+- f52450f: Prevent redo from deleting text another participant added to a restored text box, footnote, or endnote. This includes equation text.
+- d098393: Compaction keeps the original room when updates are missing. The server refuses upgrades, and `migrateCollaborationRoom` throws `remote-apply-failed` until those updates arrive.
+- 517750a: The editor does less work when placing text from long paragraphs after a shared edit.
+- 9c76581: Keep another participant's typing when you redo a document replacement that removed a header, footer, footnotes, or endnotes part.
+- f519315: Prevent redo of a cell merge from hiding text received in a previously blank cell.
+- 6106b5e: Block redo when a cell merge would move text to or from a cell that another participant removed.
+- a0675a3: Keep text when a listener interrupts collaborative Undo or Redo. Keep the local draft available if a listener stops a write before it reaches the room.
+- e4b0900: Keep a collaborator’s text visible when updates for undoing a paragraph break arrive out of order.
+- 75f819e: Review cards for later pages wait for their text while a large document opens. The active card stays visible.
+- 5601b9f: Comment controls do fewer button lookups when a thread opens and when a comment is deleted. After a comment edit closes, focus stays in the document if you move there before the comment's actions button gets focus.
+- 15e326c: Undo in a collaborative document no longer leaves a tracked paragraph mark on the paragraph above when the undone edit inserted tracked paragraphs and deleted the empty paragraph after them, or inserted a tracked table. Fixes #3076
+- Updated dependencies: @docx-editor.dev/core@2.47.0, @docx-editor.dev/react@2.47.0, @docx-editor.dev/vue@2.47.0
+
 ## 2.46.0
 
 ### Minor Changes

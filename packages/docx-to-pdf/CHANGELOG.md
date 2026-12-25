@@ -1,5 +1,14 @@
 # @docx-editor.dev/docx-to-pdf
 
+## 2.47.0
+
+### Patch Changes
+
+- 84522b1: PDF export converts a repeated GIF once per image object. Different picture effects can require separate conversions.
+- 8ce9f23: If the `signal` passed to `openDocumentForExport` aborts while `exportPdfFrom` still needs pictures, the export now throws `ExportResourceError` with the code `aborted`, or `disposed` if you dispose the session. It no longer returns a PDF without those pictures or reports them as unsupported.
+- 8ce9f23: PDF export releases the drawing commands of each finished page during the export, not at the end. Pages with drawings and documents with comment balloons keep their joined text until those parts are painted.
+- Updated dependencies: @docx-editor.dev/core@2.47.0, @docx-editor.dev/fonts-cjk@2.47.0, @docx-editor.dev/fonts@2.47.0, @docx-editor.dev/pro@2.47.0
+
 ## 2.46.0
 
 ### Patch Changes
