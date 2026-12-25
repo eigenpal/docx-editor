@@ -587,7 +587,7 @@ export function createSurfaceClipboardOps(
       const atCaret = rows
         ? pasteTableOverRows(bytes, rows, suggestion, ownCopy, from)
         : 'not-a-table';
-      if (atCaret !== 'not-a-table') return atCaret === 'landed' ? true : 'refused';
+      if (atCaret !== 'not-a-table') return atCaret;
     }
     // Rows (`w:tr`, `CT_Row`, ECMA-376 Part 1 §17.4.78) pasted over rows selected as rows
     // (`CellSelection.selectedAsRows`) land above them (`pasteTableOverRows`). The copy must
@@ -606,7 +606,9 @@ export function createSurfaceClipboardOps(
       const part = storyPartOf(paragraphsInCells(deps.layout(), selectedCells.cellIds)[0]);
       const rows = selectedRowsTarget(part, selectedCells);
       const overRows = rows ? pasteTableOverRows(bytes, rows, suggestion, ownCopy) : 'not-a-table';
-      if (overRows !== 'not-a-table') return overRows === 'landed';
+      // A refusal must reach the router unchanged. Returning false would
+      // retry the same rows as HTML without their charts or tracked moves.
+      if (overRows !== 'not-a-table') return overRows;
       // The attempt committed nothing, but a commit clears the rectangle: put it back.
       if (rows) deps.setCellSelection?.(selectedCells);
     }
@@ -781,7 +783,7 @@ export function createSurfaceClipboardOps(
     suggestion: ReturnType<NonNullable<SurfaceClipboardDeps['suggestion']>> | undefined,
     ownCopy: boolean,
     caret: SemanticPosition = { paragraphId: rows.caretParagraphId, offset: 0 }
-  ): 'landed' | 'refused' | 'not-a-table' {
+  ): true | 'refused' | 'not-a-table' {
     const scope = deps.storyScope();
     let landed = false;
     let notTable = false;
@@ -844,7 +846,7 @@ export function createSurfaceClipboardOps(
       () => collapsedAt(caret),
       { refusalKeepsCells: true }
     );
-    if (landed) return 'landed';
+    if (landed) return true;
     return notTable ? 'not-a-table' : 'refused';
   }
 

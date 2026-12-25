@@ -21,6 +21,7 @@ import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import { shownClipboardRefusal } from '../clipboard-refusal-display.ts';
 import { fragmentFromHtml } from '../clipboard-fragment-codec.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import { selectCellRectangle } from './paginated-surface-fixtures.ts';
 import { stubReviewModule } from './review-test-module.ts';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -268,6 +269,55 @@ describe('Select All with a chart', () => {
       expect(target.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
       expect(target.exec({ type: 'paste', text, html }).ok).toBe(true);
       expect(charts(await saved(target))).toHaveLength(2);
+    });
+  }
+
+  for (const targetKind of ['selected row', 'cell caret', 'selected cells'] as const) {
+    test(`a tracked move and chart stay together when pasted into the table (${targetKind})`, async () => {
+      const files = unzipSync(chartDocument('classic'));
+      const main = 'word/document.xml';
+      const contents = strFromU8(files[main]!).split('<w:body>')[1]!.split('</w:body>')[0]!;
+      const move = '<w:moveTo w:id="5" w:author="Reviewer"><w:r><w:t>Moved</w:t></w:r></w:moveTo>';
+      function table(inner: string) {
+        const cell = '<w:tc><w:tcPr><w:tcW w:w="4200" w:type="dxa"/></w:tcPr>';
+        const row = '<w:tr>' + cell + inner + '</w:tc>' + cell + '<w:p/></w:tc></w:tr>';
+        const body =
+          '<w:tbl><w:tblGrid><w:gridCol w:w="4200"/><w:gridCol w:w="4200"/></w:tblGrid>' +
+          row +
+          '</w:tbl><w:p/>';
+        const xml = strFromU8(files[main]!).replace(contents, body);
+        return mount(zipSync({ ...files, [main]: strToU8(xml) }));
+      }
+      const source = table(contents.replace('<w:p>', '<w:p>' + move));
+      const target = table('<w:p><w:r><w:t>Target</w:t></w:r></w:p>');
+      const at = { row: 0, column: 0 },
+        last = { row: 0, column: 1 };
+      selectCellRectangle(source.surface!, at, last, { asRows: true });
+      const { text, html } = source.surface!.copyFlavours();
+      expect(fragmentFromHtml(html!)?.rows).toBe('rows');
+      expect(target.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
+      const select = () => {
+        if (targetKind === 'cell caret') {
+          const pos = { paragraphId: target.surface!.session.paragraphIds()[0]!, offset: 1 };
+          target.surface!.setSelection({ anchor: pos, head: pos });
+        } else
+          selectCellRectangle(target.surface!, at, last, { asRows: targetKind === 'selected row' });
+      };
+      select();
+      const before = packageOf(target);
+      const cells = target.surface!.state().cellSelection;
+      expect(target.surface!.pasteRich(text, html)).toBe(false);
+      expect(target.snapshot().lastRejection).toBe(
+        'this selection cannot be pasted as a tracked change'
+      );
+      expect(packageOf(target)).toBe(before);
+      expect(target.surface!.state().cellSelection).toEqual(cells);
+      expect(target.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
+      select();
+      expect(target.surface!.pasteRich(text, html)).toBe(true);
+      expect(charts(await saved(target))).toHaveLength(1);
+      const xml = strFromU8(unzipSync(new Uint8Array(await target.save()))[main]!);
+      expect(xml).toContain('<w:moveTo ');
     });
   }
 
