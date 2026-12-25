@@ -295,6 +295,44 @@ test('a changed input handler needs a review and is not a consumer', () => {
   );
 });
 
+test('an edit outside a factory needs one review when its callback has no single function', () => {
+  const list = { 'surface-input.ts': ['createKeys'] };
+  const keys = (count: number, member = 'a: run') =>
+    `let run; run = () => ${count};\nfunction createKeys() { return { ${member} }; }\n`;
+  inRepository(
+    (base) => {
+      const errors = (reviews = {}) => {
+        const current = { cases: {}, exclusions: {}, reviews };
+        const prior = { handlers: list, manifest };
+        return inspect(base, prior, current, new Set(), new Map()).errors;
+      };
+      write(KEYS, keys(2));
+      const review = KEYS + '@' + git('hash-object', KEYS);
+      expect(errors()).toEqual([
+        'Review input changes: createKeys.a. No one named function in the factory supplies createKeys.a, so any edit to this file needs a reason. Test changed handlers and registrations. Explain removed or unchanged routes in action-cases.json reviews under ' +
+          review,
+      ]);
+      expect(errors({ [review]: 'The new number has a check.' })).toEqual([]);
+      // Another edit makes the reason old.
+      write(KEYS, keys(3));
+      expect(errors({ [review]: 'The new number has a check.' })).toHaveLength(1);
+      // The tool reads the base without its last line breaks, so they are not an edit.
+      write(KEYS, keys(1) + '\n');
+      expect(count(base).inspected).toBe(1);
+      expect(errors()).toEqual([]);
+    },
+    { [KEYS]: keys(1) }
+  );
+  inRepository(
+    (base) => {
+      write(KEYS, keys(2, 'a() {}'));
+      const prior = { handlers: list, manifest };
+      expect(inspect(base, prior, manifest, new Set(), new Map()).errors).toEqual([]);
+    },
+    { [KEYS]: keys(1, 'a() {}') }
+  );
+});
+
 /** Run the triage command with checks that record nothing. The report is incomplete on purpose. */
 function triage(base: string) {
   const output = spyOn(process.stdout, 'write').mockImplementation(() => true);

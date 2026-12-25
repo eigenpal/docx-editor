@@ -137,6 +137,15 @@ The development report SHALL identify uncovered routes. CI SHALL reject lost cov
 - **WHEN** a change adds or modifies a gesture handler or its registration
 - **THEN** CI requires an inventory update or a reviewed reason why the routes remain unchanged
 
+#### Scenario: A handler factory returns several callbacks
+
+- **WHEN** a check runs one callback that a registered factory returns
+- **THEN** the report verifies the factory and that callback, and lists every other returned callback as unverified
+- **AND** a callback that is absent from the base fails the coverage check until a case runs it or an exclusion gives a reason
+- **AND** a changed callback needs its own evidence or a reviewed reason, even if a check runs another callback from the factory
+- **AND** a callback stays unverified if no single function in the factory supplies it, or if two names share one function
+- **AND** any edit to the file of the factory asks for a review of each callback that no single function in the factory supplies
+
 #### Scenario: An input listener has no action evidence
 
 - **WHEN** an agent lists editor input consumers

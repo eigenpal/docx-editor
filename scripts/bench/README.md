@@ -211,8 +211,27 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
 3. Call `observeCaller(kind)` from the adapter test spy. Use `observeCaller(kind, source)` for a specific core source path. List the source path and query or subscription in `callers`.
 4. For each changed input handler, update [action-handlers.json](./action-handlers.json) and its case in [action-cases.json](./action-cases.json). For unchanged routes, add the reported file key and reason to `reviews`.
-5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name.
+5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name. For a `create…` factory that returns an object, also claim the callback that ran, as in [Check a callback from a factory](#check-a-callback-from-a-factory).
 6. List each size and variant separately in `checks`, such as `picture-40` and `picture-1024`.
+
+#### Check a callback from a factory
+
+A registered factory such as `createDirectionChordHandler` returns several callbacks. Its own route means that at least one of them ran. Each callback also has a route with its name, such as `handler:surface-direction-chord.ts:createDirectionChordHandler.keyup`. Only a frame inside that callback verifies the route.
+
+Coverage and triage count a callback without evidence as unverified. To list the names, run `bun run bench:actions --coverage --list`. Both commands fail with `New gap` when you add a callback, even if a check runs another callback from the same factory. When you change a callback, they ask for its own evidence or a reason in `reviews`. `--consumers` doesn't make this comparison.
+
+To verify a callback, pass its route, the route of its factory, and a frame from the callback to `checked`. Add both routes to the case, because a change to a callback also changes its factory. A read of an event property can also supply the frame. For example, `keydown` of the direction shortcut reads `event.location`, so its check puts a getter on that property of the dispatched event. Check the result of the action too, because the read shows only that the callback ran. If the callback makes no call and no read that a test can spy on, leave the gap and check its result in a separate test. For example, `disarm` only clears a variable. The [direction tests](../../packages/core/src/editor/__tests__/paragraph-direction.test.ts) check that a pointer press and a loss of focus cancel the shortcut.
+
+A frame can verify a callback only if one named function in the factory supplies it. Use a method, a function in the property, a `const` function, or a function declaration that nothing reassigns. A callback stays unverified in these cases:
+
+- `let` declares it, or the code assigns it again.
+- A spread, a computed name, an accessor, or a wrapper such as `debounce(onKey)` supplies it.
+- One function has two names, or two `return` statements supply one name.
+- The function is outside the factory, or the factory returns the object through a variable.
+
+A part of the object without a readable name gets a name such as `[unknown 1]`. No frame can verify any of these forms. Return one named function, or add a reason in `exclusions`. The number follows the order in the object, so an exclusion for `[unknown 1]` can pass to a different part. Check that exclusion again when you change the object. When you change a file that has such a callback, coverage and triage ask for a reason in `reviews`. Any edit to the file counts, even a comment, because any code there can supply the callback. The comparison doesn't follow imports.
+
+A route shows that the callback ran. It doesn't show which event or branch ran. If a callback sends another event, a frame from the inner callback verifies both, because both are running. A change to a helper in the factory asks for evidence of the factory only, and a case for any callback can supply it. Test each callback that uses the helper.
 
 `bun run check:reads` can miss a deleted check or a size that is absent from a table. Run `bun run bench:actions --consumers` to find these. It prints `Missing result check` with the case, the route, and each lost check, such as `picture-1024`. The command runs `bun run check:reads` first. If a read check fails, the command stops with that error. Fix the check, and then run the command again.
 
@@ -286,7 +305,7 @@ A control adds one scan to each step and checks that the total refuses it. The p
 
 The [clipboard checks](./action-clipboard.test.ts) send copy, cut, and paste events to documents with two and eight pages. They exercise the same commands and verify the clipboard formats, selection, text, Undo, Redo, and the next edit. Both paste routes must use the HTML from a cut when the plain text differs. The read limits distinguish a caret that you place from the caret after an edit.
 
-Each size and mode claims only the commands that succeed through `commands.exec` in a measured step on its own editor. Setup outside a step and clipboard events do not count. If `bun run bench:actions --consumers` reports `Missing result check: clipboard command:cut. No evidence from clipboard-8`, restore the measured cut step for eight pages. The two paste steps have separate check names, so one step cannot hide the loss of the other.
+Each size and mode claims only the commands that succeed through `commands.exec` in a measured step on its own editor. Setup outside a step and clipboard events do not count. If `bun run bench:actions --consumers` reports `Missing result check: clipboard command:cut. No evidence from clipboard-8`, restore the measured cut step for eight pages. The two paste steps have separate check names, so one step cannot hide the loss of the other. The cut event also has its own check names, such as `clipboard-cut-8`, because a copy event doesn't verify `onCut`.
 
 A copy of 400 paragraphs writes plain text immediately. The check counts reads during that event and waits for both clipboard formats. Two more checks copy a document two times, with a footnote in each of its last 40 paragraphs. One has 64 paragraphs on eight pages. The other has 400 paragraphs on 50 pages, so its HTML follows the event in one clipboard write. The viewport paints the first two pages, and the selection adds the last page. The second copy reads no page. The check doesn't see a clipboard write that starts after two rounds of the browser queues. Other checks cover empty selections, empty pastes, viewing mode, a text-only clipboard, and write failures. Run `bun test ./scripts/bench/action-clipboard-witness.test.ts` to check the diagnostics with injected faults.
 
