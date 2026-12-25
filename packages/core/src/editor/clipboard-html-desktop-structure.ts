@@ -102,6 +102,41 @@ export function hasBlockChild(element: Element): boolean {
   return false;
 }
 
+// Without the `style` that Google Docs writes, the `<b>` is bold text and stays inline.
+const GOOGLE_DOCS_WRAPPER = 'b[id^="docs-internal-guid-"][style*="normal"]';
+
+/**
+ * True when an inline element over block flow behaves as a block container, as in browsers:
+ * a `span`, or the `<b style="font-weight:normal">` that Google Docs puts around a copy. The id
+ * alone is not enough, because web pages written in Google Docs keep it on inline text.
+ */
+export function isBlockWrapper(element: Element): boolean {
+  return (
+    (tagOf(element) === 'span' || element.matches(GOOGLE_DOCS_WRAPPER)) && hasBlockChild(element)
+  );
+}
+
+/**
+ * Google Docs writes an empty paragraph as a bare `<br>` beside its blocks. It maps to an empty
+ * `w:p` (`CT_P`, ECMA-376 Part 1 §17.3.1.22), not to a `w:br` (`CT_Br`, §17.3.3.1).
+ */
+export function isGoogleDocsEmptyParagraph(element: Element): boolean {
+  return tagOf(element) === 'br' && element.closest(GOOGLE_DOCS_WRAPPER) !== null;
+}
+
+/** Match the `<br>` Chrome appends to a whole-line copy: a mark, not content. */
+export function isCopyEndBreak(element: Element): boolean {
+  if (tagOf(element) !== 'br' || !element.classList.contains('Apple-interchange-newline')) {
+    return false;
+  }
+  // At the start of a copy the same element is a real break, so nothing visible may follow it.
+  for (let next = element.nextSibling; next !== null; next = next.nextSibling) {
+    if (next.nodeType === 1) return false;
+    if (next.nodeType === 3 && /[^ \t\r\n\f]/.test(next.nodeValue ?? '')) return false;
+  }
+  return true;
+}
+
 const SDT_BLOCK_TAGS = new Set([
   'p',
   'div',
