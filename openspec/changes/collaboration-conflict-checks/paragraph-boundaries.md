@@ -309,6 +309,12 @@ Run `bun test ./packages/pro/src/collaboration/__tests__/document-remote-listene
 
 Test overlapping remote updates separately. Another writer can still change the target before a second listener edits it.
 
+### Check the last edit from a store listener
+
+For CC-60, split A1 in `[A1][B2][C3][D4]`. When the store assigns shared IDs, join B2 and C3 from a listener. Then insert ! before B or delete B. The local view and saved document must show `!B2C3` or `2C3` when the split returns. A matching room alone can hide a stale file.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-queued-realignment.test.ts ./packages/core/src/store/__tests__/canonical-primitive-publish.test.ts`. Check Undo, Redo, and typing at offset 1. Test edits during a remote update separately.
+
 ### Check edits during attachment
 
 For CC-56, detach Bob's port. Alice types `!` after Seed in `[Seed][Red][Blue][Tail]`. Attach Bob's port again. In the first change listener, have Alice insert `XY` before Red. Ask Bob's operation gate to delete the first two letters in each callback.

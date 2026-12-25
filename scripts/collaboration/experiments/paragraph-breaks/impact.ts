@@ -142,6 +142,7 @@ const bodyJoin = {
     records + 'protect-interrupted-undo.json',
     records + 'refresh-listener-edits.json',
     records + 'queued-undo-groups.json',
+    records + 'publish-listener-edits-together.json',
   ],
   examples: [
     'empty source',
@@ -152,6 +153,7 @@ const bodyJoin = {
   ],
   tests: [
     core + 'store/__tests__/split-cut-tracker.test.ts',
+    core + 'store/__tests__/canonical-primitive-publish.test.ts',
     core + 'store/__tests__/split-cut-package-edit.test.ts',
     pro + '__tests__/format-1661-migration.test.ts',
     pro + '__tests__/read-collaboration-document.test.ts',
@@ -159,6 +161,7 @@ const bodyJoin = {
     pro + '__tests__/document-remote-window-journals.test.ts',
     pro + '__tests__/document-remote-listener-edits.test.ts',
     pro + '__tests__/document-queued-undo-groups.test.ts',
+    pro + '__tests__/document-queued-realignment.test.ts',
     pro + '__tests__/document-held-edit-freshness.test.ts',
     pro + '__tests__/document-held-edit-work.test.ts',
     pro + '__tests__/document-cell-selection-undo.test.ts',
