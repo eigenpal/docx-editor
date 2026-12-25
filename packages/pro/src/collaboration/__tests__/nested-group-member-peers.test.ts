@@ -85,7 +85,7 @@ function fixture(): Uint8Array {
 }
 const FIXTURE = fixture();
 
-async function peer(name: string, host?: { ydoc: Y.Doc }) {
+async function peer(name: string, host?: { ydoc: Y.Doc }, offlineEditing = true) {
   const ydoc = new Y.Doc(),
     awareness = new Awareness(ydoc);
   if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc));
@@ -93,6 +93,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }) {
     ydoc,
     awareness,
     documentId: 'nested-group-member',
+    offlineEditing,
     identity: { actorId: name, name },
     bootstrap: host ? { kind: 'join' } : { kind: 'create', document: FIXTURE },
   });
@@ -106,6 +107,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }) {
   return {
     ydoc,
     editor,
+    session: room.session,
     destroy() {
       editor.destroy();
       container.remove();
@@ -241,3 +243,20 @@ test('cutting a nested shape preserves a concurrent fill on the remaining shape'
     b.destroy();
   }
 });
+
+for (const type of ['cut', 'deleteImage'] as const) {
+  test(`a disconnected editor without offline editing cannot ${type} a group member`, async () => {
+    const a = await peer('Alice', undefined, false);
+    try {
+      selectGroup(a);
+      expect(a.editor.surface!.selectDrawingMember(nestedMemberId(a))).toBe(true);
+      const before = await saved(a);
+      a.session.setTransportStatus('disconnected', 'transport-disconnected', 'test-drop');
+      a.editor.exec({ type });
+      expect(fills(a)).toHaveLength(2);
+      expect(await saved(a)).toEqual(before);
+    } finally {
+      a.destroy();
+    }
+  });
+}

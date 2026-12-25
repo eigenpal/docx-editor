@@ -285,6 +285,15 @@ export function createImageOps(deps: {
       let end: ProposedGroupEnd | undefined;
       // A shape selected inside a group goes alone, and the group stays.
       const memberNodeId = deps.selectedMember?.(drawingNodeId) ?? undefined;
+      // Deleting even one member changes the parent w:drawing (CT_Drawing,
+      // ECMA-376 Part 1 §17.3.3.9). Check the room before the package edit.
+      if (!tracked && memberNodeId) {
+        const gate = deps.collaborationGate?.(
+          [{ op: 'deleteDrawing', drawingNodeId }],
+          deps.storyScope()
+        );
+        if (gate) return { ok: false, reason: 'invalidArgs', detail: gate };
+      }
       deps.commit(() => {
         const scope = deps.storyScope();
         if (tracked) {

@@ -2,7 +2,10 @@ import {
   currentFieldResultsMode,
   withFieldResultsMode,
 } from '../store/package/field-result-mode.ts';
-import { canDeferFragmentPreparation } from '../store/store/clipboard-deferral-policy.ts';
+import {
+  canDeferFragmentPreparation,
+  mayHaveRemovedMarks,
+} from '../store/store/clipboard-deferral-policy.ts';
 // Copy flavour assembly (rich-clipboard-fidelity tasks 3.3 and 3.5).
 //
 // One builder feeds both clipboard lanes — the DOM `copy`/`cut` event and the command
@@ -70,7 +73,7 @@ export interface CopyFlavourInput {
   /**
    * Waits for the next task. When present, a selection of at least
    * {@link DEFERRED_COPY_PARAGRAPHS} paragraphs answers `html: null` and `pendingHtml`, which
-   * builds the HTML in later tasks.
+   * builds the HTML in later tasks. Drawings and note references need both flavors immediately.
    */
   readonly deferHtml?: () => Promise<void>;
   /**
@@ -270,19 +273,25 @@ export function buildCopyFlavours(
     return { text: input.text, html: null, fragment };
   }
   const sourceParagraphIds = linkedParagraphIds(input.coverage);
-  if (later) {
+  // A plain fallback cannot restore a w:drawing (CT_Drawing, §17.3.3.9).
+  // Finish object and note copies in the event, before Cut removes the source.
+  if (later && !prepared) {
     const mode = currentFieldResultsMode();
     const pendingHtml = (async () => {
       await defer();
       // Keep the captured package and field mode. Yield between blocks,
       // XML chunks and compressed slices, even within a page-spanning table.
       const build = function* (): Generator<void, string | null> {
-        const ready = prepared ?? (yield* prepareFragmentSteps(pkg, coverage));
+        const ready = yield* prepareFragmentSteps(pkg, coverage);
         if (!ready.ok) return null;
         const full = yield* finishFragmentSteps(ready.fragment);
         if (!full.ok) return null;
         const result = yield* htmlSteps(input, ready.fragment, full);
-        if (result.html && !result.degraded) completed?.(result.html);
+        // A tracked deletion (w:del, CT_RunTrackChange, §17.13.5.14)
+        // binds this extraction to its own paragraph list. A repeated Cut
+        // must bind a fresh extraction to its new list.
+        if (result.html && !result.degraded && part && !mayHaveRemovedMarks(part.root))
+          completed?.(result.html);
         return result.html;
       };
       const steps = build();
