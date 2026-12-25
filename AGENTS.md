@@ -26,7 +26,7 @@ In user-facing text, always use the name `EigenPal Pro License`. Do not rename t
 
 ## Performance
 
-Make every change as efficient as possible. Keep every user action under 200 ms from input to visible result.
+For efficiency, [read only what each action needs](openspec/changes/editor-action-work-budgets/design.md#decide-what-an-action-needs) and reuse the result. Keep every user action under 200 ms from input to visible result.
 
 Run `bun run check:reads` before and after editor changes. Check `bun run bench:reads --list` and the owner before adding scans or caches. Test new consumers.
 
