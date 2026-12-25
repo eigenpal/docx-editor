@@ -90,6 +90,21 @@ For one exact ID, `--trace` records the paragraph text and any direct bold check
 
 Reuse [changedPaths and relevant](../../../scripts/collaboration/policy.mjs) for implementation files, including core editing paths. Include both sides of renames, staged, unstaged, and untracked changes. In CI, use the pull request base and head. Include catalog, rule, fixture, manifest, and test changes explicitly. A test import graph alone misses these dependencies. Use the [coverage contract](../../../packages/core/src/store/store/collaboration-coverage-contract.ts) for unsupported operations and variants. Check new manifest entries for a rule or an explicit coverage gap. A replay fixture alone proves no conflict outcome. Report the changed path and reason for each selection. Follow dependencies from shared inputs to all readers. Select all rules for common infrastructure or uncertain dependencies. Report an unmatched collaboration path as a gap, even if the full run passes. Distinguish a known gap, an unsupported operation, and an unrelated change. Keep `collaboration:check` responsible for release policy and `collaboration:test` responsible for testing released packages.
 
+### Trace typing through a projected paragraph
+
+A visible text offset can point into a different shared paragraph after a join or split. Trace the edit before checking Undo.
+
+```sh
+bun run check:collaboration --list --path packages/pro/src/collaboration/document/projected-journal.ts
+```
+
+1. Check which text and offset the writer receives. Run the projected journal tests for split text and reordered inserts.
+2. Compare direct typing with the full journal. Check each effect against the changes that precede it.
+3. Check the original character identities when a peer copies or restores text. Equal letters can hide a wrong target.
+4. Compare the visible text with a fresh session and a reopened file after Undo and Redo.
+
+The report lists the tests for each step. A new `projected-*` or `journal-projection*` file in the collaboration document directory needs an owner. Other unmapped files still need separate review.
+
 ### First rule and owners
 
 Use the paragraph break as the unit of intent. Map `joinParagraphs` and `rejectRevision` to the same join outcome where applicable. Include `insertText`, `deleteText`, and `splitParagraph` as interacting operations. Test command paths separately. A direct journal test cannot prove that a command captured the join.

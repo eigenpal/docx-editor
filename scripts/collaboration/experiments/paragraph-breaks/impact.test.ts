@@ -278,6 +278,54 @@ test('redo checks cover omitted cell paragraphs and deleted blocks', () => {
   }
 });
 
+test('typing through a projected paragraph selects the source, view, and history checks', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  for (const [name, role, tests] of [
+    [
+      'projected-journal',
+      'capture',
+      ['document-projected-journal', 'document-projected-journal-order'],
+    ],
+    [
+      'projected-text-target',
+      'capture',
+      ['document-projected-journal', 'document-split-deleted-anchor'],
+    ],
+    ['journal-projection', 'writer', ['document-journal']],
+    ['paragraph-text-typing', 'writer', ['paragraph-text-typing']],
+    ['paragraph-text-marks', 'placement', ['paragraph-text-marks', 'paragraph-text-restored-hops']],
+    [
+      'paragraph-text-view',
+      'readers',
+      ['document-join-adoption-edits', 'document-undo-join-peer-typing'],
+    ],
+  ] as const) {
+    const path = pro + 'document/' + name + '.ts';
+    const result = impact([path], () => false);
+    expect(result.reasons).toEqual([{ path, role }]);
+    for (const check of tests) {
+      const file = pro + '__tests__/' + check + '.test.ts';
+      expect(result.rule?.commands).toContain('bun test ./' + file);
+      expect(impact([file], () => false).reasons).toEqual([{ path: file, role: 'regression' }]);
+    }
+  }
+});
+
+test('an unknown projection reports a missing owner and keeps the replay commands', () => {
+  const dir = 'packages/pro/src/collaboration/document/';
+  const paths = [dir + 'journal-projection-typing.ts', dir + 'projected-paragraph-positions.ts'];
+  const { status, result } = run(...paths);
+  expect(status).toBe(1);
+  expect(result.gaps).toEqual(paths);
+  expect(result.unmapped).toEqual([]);
+  expect(result.selection).toBe('all pilot cases with gaps');
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-03')).toMatchObject({
+    status: 'partial',
+    task: '1.6',
+  });
+  expect(result.rule?.commands).toEqual(run(input).result.rule?.commands);
+});
+
 test('unmapped engine edits list every pilot case without claiming coverage or failing', () => {
   const path = 'packages/core/src/editor/chrome-controls.ts';
   const { status, result } = run(path);
