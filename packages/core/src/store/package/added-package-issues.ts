@@ -3,6 +3,7 @@
 // unrelated edits or remote updates. Compare the complete relationship identity against
 // the previous package, so reusing a missing target does not authorize a new relationship.
 
+import { resolveContentType } from './content-types.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import type { RelationshipRecord } from './relationships.ts';
 import { partNameKey, resolveInternalTarget } from './opc-names.ts';
@@ -23,7 +24,10 @@ function key(owner: string, record: RelationshipRecord, target: string): string 
 function storyType(pkg: OoxmlPackage, owner: string): string | undefined {
   const part = pkg.parts.get(owner);
   if (!part || (part.root.localName !== 'hdr' && part.root.localName !== 'ftr')) return;
-  return part.contentType;
+  // A replayed XML tree can have a generic content type. Use the package
+  // override for w:hdr and w:ftr (CT_HdrFtr, ECMA-376 §§17.10.4, 17.10.3).
+  const resolved = resolveContentType(pkg.contentTypes, owner);
+  return resolved.ok ? part.root.localName + ':' + resolved.contentType : undefined;
 }
 
 /** Build the index only after finding a dangling relationship in the candidate package. */
@@ -65,7 +69,7 @@ export function missingInternalTarget(pkg: OoxmlPackage, record: RelationshipRec
 // A new part must not supply unrelated content to a missing Relationship/@Target
 // (CT_Relationship, ECMA-376 Part 2 §6.5.3.4). Compare all owners using the
 // ASCII case-insensitive part name rule (§6.2.2.3), including header images.
-export function reservedTargetNames(pkg: OoxmlPackage): ReadonlySet<string> {
+export function reservedTargetCheck(pkg: OoxmlPackage): (name: string) => boolean {
   const names = new Set<string>();
   for (const records of pkg.relationships.values()) {
     for (const record of records) {
@@ -74,5 +78,5 @@ export function reservedTargetNames(pkg: OoxmlPackage): ReadonlySet<string> {
       if (target.ok) names.add(partNameKey(target.partName));
     }
   }
-  return names;
+  return (name) => names.has(partNameKey(name));
 }

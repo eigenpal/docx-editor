@@ -6,6 +6,7 @@
 // checked for a compound-file or ZIP signature, and never parsed or run. A linked object's target is
 // an external relationship, which is never resolved or fetched.
 
+import { reservedTargetCheck } from './added-package-issues.ts';
 import { partNumberCandidates } from './actor-scoped-ids.ts';
 import { canonicalMediaReferenceCount } from './canonical-media-references.ts';
 import {
@@ -277,10 +278,12 @@ export function withEmbeddedObjectData(
       ? like.data.mime
       : PACKAGE_FALLBACK_CONTENT_TYPE
     : OLE_OBJECT_CONTENT_TYPE;
+  // Preserve missing targets of w:object (CT_Object, §17.3.3.19).
+  const reserved = reservedTargetCheck(pkg);
   let canonical: string | null = null;
   for (const index of partNumberCandidates(1_000_000)) {
     const candidate = `/word/embeddings/${stem}${index}.${extension}`;
-    if (!partPresent(pkg, candidate)) {
+    if (!reserved(candidate) && !partPresent(pkg, candidate)) {
       canonical = candidate;
       break;
     }

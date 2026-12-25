@@ -6,6 +6,8 @@
 
 import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { withEmbeddedObjectData } from '../package/embedded-object-package.ts';
+import { freePartName } from '../package/chart-edit/package.ts';
 import { ORIGIN_IDS } from '../registry/frozen-ids.ts';
 import { paragraphTextOf } from '../store/tree-ops.ts';
 import { TreePackageStore, type StoryScope } from '../store/tree-package-store.ts';
@@ -173,6 +175,49 @@ describe('a document whose relationships name parts that are not in the package'
     expect(targets(reopened.currentPackage(), HEADER)).toEqual(['rId1 NULL']);
     expect(type(reopened, BODY, 'More ').ok).toBe(true);
     expect(textOf(reopened, BODY)).toBe('More New Hello');
+  });
+
+  test('new headers and embedded objects skip missing targets named by another part', () => {
+    const files = unzipSync(damagedBytes());
+    files['word/_rels/header1.xml.rels'] = strToU8(
+      relationships(
+        ['rId1', `${R}/header`, 'header2.xml'],
+        ['rId2', `${R}/package`, 'embeddings/embeddedPackage1.bin']
+      )
+    );
+    const store = open(zipSync(files));
+    const pkg = store.currentPackage();
+    expect(
+      withEmbeddedObjectData(pkg, MAIN, zipSync({ 'sample.txt': strToU8('one') }), {
+        data: null,
+        dataKind: 'package',
+      })
+    ).toMatchObject({ ok: true, partName: '/word/embeddings/embeddedPackage2.bin' });
+    expect(
+      store.applyLifecycleOp({
+        op: 'createHeaderFooter',
+        sectionIndex: 0,
+        kind: 'header',
+        variant: 'first',
+      }).ok
+    ).toBe(true);
+    expect(store.currentPackage().parts.has('/word/header2.xml')).toBe(false);
+    expect(store.currentPackage().parts.has('/word/header3.xml')).toBe(true);
+  });
+
+  test('a new chart and workbook skip missing parts named by existing relationships', () => {
+    const files = unzipSync(damagedBytes());
+    files['word/_rels/header1.xml.rels'] = strToU8(
+      relationships(
+        ['rId1', `${R}/chart`, 'charts/CHART1.xml'],
+        ['rId2', `${R}/package`, 'embeddings/Workbook1.xlsx']
+      )
+    );
+    const pkg = read(zipSync(files));
+    expect(freePartName(pkg, '/word/charts/chart', '.xml')).toBe('/word/charts/chart2.xml');
+    expect(freePartName(pkg, '/word/embeddings/Workbook', '.xlsx')).toBe(
+      '/word/embeddings/Workbook2.xlsx'
+    );
   });
 
   test('gives a section its own copy of a header with a missing picture', () => {

@@ -88,6 +88,8 @@ test('inserting or pasting an image reserves missing targets across case variant
   const bytes = pictureSource('image/png', 'PNG', ONE_PIXEL_PNG);
   const entries = unzipSync(bytes);
   delete entries['word/media/image1.PNG'];
+  // An unrelated name beyond the safe integer range cannot seed a counter.
+  entries['word/media/image9007199254740992.png'] = Uint8Array.of(1);
   const target = loadPackage(zipSync(entries));
   const inserted = withEmbeddedImage(target, target.mainDocumentPart, {
     bytes: ONE_PIXEL_PNG,
@@ -105,9 +107,8 @@ test('inserting or pasting an image reserves missing targets across case variant
   );
   expect(pasted.ok).toBe(true);
   const pkg = store.currentPackage();
-  expect([...pkg.partBytes.keys()].filter((name) => name.includes('/media/'))).toEqual([
-    '/word/media/image2.png',
-  ]);
+  expect(pkg.partBytes.has('/word/media/image1.png')).toBe(false);
+  expect(pkg.partBytes.get('/word/media/image2.png')).toEqual(ONE_PIXEL_PNG);
 });
 
 describe('clipboard media with an extension-style content type', () => {

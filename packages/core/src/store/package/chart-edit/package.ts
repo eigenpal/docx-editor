@@ -11,6 +11,7 @@ import { createNodeIdAllocator, replaceNode } from '../ooxml-edit.ts';
 import { withNewPart, withRelationship, withRelationshipsPartFor } from '../package-edit.ts';
 import { withBinaryPart } from '../drawing-package-edit.ts';
 import { normalizePartName, partNameKey } from '../opc-names.ts';
+import { reservedTargetCheck } from '../added-package-issues.ts';
 import { partNumberCandidates } from '../actor-scoped-ids.ts';
 import {
   DRAWINGML_MAIN_NAMESPACE_URI,
@@ -104,11 +105,15 @@ export function freePartName(
   actorId?: string,
   reserved?: ReadonlySet<string>
 ): string {
+  // Keep existing c:chartSpace and c:externalData targets unavailable
+  // even if their parts are missing (CT_ChartSpace and CT_ExternalData,
+  // ECMA-376 Part 1 §§21.2.2.29, 21.2.2.63).
+  const referenced = reservedTargetCheck(pkg);
   const present = presentPartKeys(pkg);
   for (const n of partNumberCandidates(Number.MAX_SAFE_INTEGER, actorId)) {
     const name = `${stem}${n}${ext}`;
     const key = partNameKey(name);
-    if (!reserved?.has(key) && !present.has(key)) return name;
+    if (!reserved?.has(key) && !present.has(key) && !referenced(name)) return name;
   }
   throw new ChartRefusal('chart.errors.unsupported', 'partName');
 }

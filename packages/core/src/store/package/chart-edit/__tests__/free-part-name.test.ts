@@ -5,7 +5,7 @@ import { freePartName } from '../package.ts';
 /** A package stand-in with only the part maps that the name search reads. */
 function packageWithParts(names: readonly string[]): OoxmlPackage {
   const parts = new Map(names.map((name) => [name, {}]));
-  return { parts, partBytes: new Map() } as unknown as OoxmlPackage;
+  return { parts, partBytes: new Map(), relationships: new Map() } as unknown as OoxmlPackage;
 }
 
 describe('freePartName', () => {

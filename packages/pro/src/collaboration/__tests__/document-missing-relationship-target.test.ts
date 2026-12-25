@@ -213,6 +213,43 @@ test('a participant who joins after picture deletion receives undo and redo', as
   await expectSame(peers, editors, 'Alpha\n\nBravo', ALL);
 });
 
+test('a shared header clone keeps a missing image through late join, undo and redo', async () => {
+  const bytes = zipDocument(
+    '<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr></w:pPr>' +
+      '<w:r><w:t>One</w:t></w:r></w:p><w:p><w:r><w:t>Two</w:t></w:r></w:p><w:sectPr/>',
+    {
+      documentRels: `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/header" Target="header1.xml"/></Relationships>`,
+      overrides: `<Override PartName="${HEADER}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>`,
+      extraXml: {
+        'word/header1.xml': `<w:hdr xmlns:w="${W}"><w:p><w:r><w:t>Header</w:t></w:r></w:p></w:hdr>`,
+        'word/_rels/header1.xml.rels': `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/image" Target="NULL"/></Relationships>`,
+      },
+    }
+  );
+  const pair = await harness.pair(bytes);
+  const alice = open(pair.alice);
+  const bob = open(pair.bob);
+  expect(
+    alice.exec({ type: 'unlinkHeaderFooterFromPrevious', position: 'header', sectionIndex: 1 }).ok
+  ).toBe(true);
+  pair.alice.room.session.flushPendingJournals();
+  const copy = [...packageOf(alice).parts.keys()].find((name) =>
+    /header(?!1\.)\d+\.xml$/.test(name)
+  )!;
+  expect(copy).toBeDefined();
+  expect(targets(packageOf(bob), copy)).toEqual(['NULL']);
+  const carol = await harness.join(pair.alice, 'carol');
+  const peers = [pair.alice, pair.bob, carol];
+  const editors = [alice, bob, open(carol)];
+  const all = targets(packageOf(alice), MAIN);
+  await expectSame(peers, editors, 'One\nTwo', all);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  await expectSame(peers, editors, 'One\nTwo', ['header1.xml']);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  await expectSame(peers, editors, 'One\nTwo', all);
+  for (const editor of editors) expect(targets(packageOf(editor), copy)).toEqual(['NULL']);
+});
+
 test('a broken shared header stays intact if removing it would make undo invalid', async () => {
   const pair = await harness.pair(source());
   const alice = open(pair.alice);

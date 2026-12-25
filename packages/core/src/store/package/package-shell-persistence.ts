@@ -118,7 +118,7 @@ export function pruneUnreachableHyperlinkShell(
 ): OoxmlPackage {
   const dropOwners = new Set<string>();
   // Only the session can park a relationship. An imported Relationships
-  // part (CT_Relationships, ECMA-376 Part 2 §6.5.2.3) can lack its source
+  // part (CT_Relationships, ECMA-376 Part 2 §§6.5.2.3, 6.5.3.3) can lack its source
   // part on open. A text edit must not collect that part as a parked link.
   for (const entry of shellHyperlinks) {
     if (entry.ownerPart === pkg.mainDocumentPart) continue;
