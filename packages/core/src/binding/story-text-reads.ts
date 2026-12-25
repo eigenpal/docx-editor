@@ -3,6 +3,7 @@
 // Both walk a story tree and answer one question about all of it, and both are on the
 // `snapshot()` path — which is why each carries its own note about what a naive version cost.
 
+import { forReadBlocks, readOmitsElements } from '../store/package/ooxml-read-metadata.ts';
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { keepsSubtreeMemo } from '../store/package/subtree-memo-policy.ts';
@@ -53,6 +54,15 @@ export function storyCarriesCommentAnchor(node: OoxmlElement, depth = 0): boolea
   if (depth > MAX_ANCHOR_WALK_DEPTH) return false;
   const cached = commentAnchorPresenceCache.get(node);
   if (cached !== undefined) return cached;
+  // w:commentRangeStart (CT_MarkupRange, ECMA-376 Part 1 §17.13.4.4)
+  // and w:commentReference (CT_Markup, §17.13.4.5) are the two anchor sites.
+  if (!depth && readOmitsElements(node, ['commentRangeStart', 'commentReference'])) {
+    forReadBlocks(node, (block) => {
+      if (keepsSubtreeMemo(block)) commentAnchorPresenceCache.set(block, false);
+    });
+    commentAnchorPresenceCache.set(node, false);
+    return false;
+  }
   let present = false;
   for (const child of node.children as readonly OoxmlNode[]) {
     if (child.kind === 'textValue') continue;

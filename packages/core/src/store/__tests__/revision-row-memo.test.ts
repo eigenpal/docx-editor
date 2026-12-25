@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { containsRangeCache, subtreeSitesCache } from '../store/revision-subtree-cache.ts';
 import { readOoxmlPart, type OoxmlElement } from '../index.ts';
 import { collectRevisionSites, collectRevisionSitesTransient } from '../store/tree-op-revisions.ts';
 import { applyTreeOp } from '../store/tree-ops.ts';
@@ -34,4 +35,35 @@ test('row revision memos preserve classifications across edits and history', () 
   if (!edited.ok) throw Error(edited.reason);
   for (const part of [edited.part, before, edited.part])
     expect(collectRevisionSites(part)).toEqual(collectRevisionSitesTransient(part));
+});
+
+test('an empty revision read prepares unchanged rows for the first edit', () => {
+  const row = '<w:tr><w:tc><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:tc></w:tr>';
+  const read = (extra: string) => {
+    const result = readOoxmlPart(
+      `<w:document xmlns:w="${W}"><w:body><w:tbl>${row}${row}</w:tbl><w:p>${extra}</w:p></w:body></w:document>`,
+      { name: '/word/document.xml', contentType: 'app/xml' }
+    );
+    if (!result.ok) throw Error(result.reason);
+    return result.part;
+  };
+  const plain = read('');
+  const body = plain.root.children.find((n) => n.kind === 'body')!;
+  const table = body.children.find((n) => n.kind === 'table')!;
+  const rows = table.children.filter((n) => n.kind === 'tableRow');
+  expect(rows.length).toBe(2);
+  expect(collectRevisionSitesTransient(plain)).toEqual([]);
+  expect(subtreeSitesCache.has(table)).toBe(false);
+  expect(collectRevisionSites(plain)).toEqual([]);
+  for (const node of [table, ...rows]) {
+    expect(subtreeSitesCache.get(node)).toEqual([]);
+    expect(containsRangeCache.get(node)).toBe(false);
+  }
+  const marked = read('<w:ins w:id="1" w:author="A"><w:r><w:t>x</w:t></w:r></w:ins>');
+  const paragraph = marked.root.children.find((n) => n.kind === 'body')!.children.at(-1)!;
+  const changed = { ...body, children: [table, paragraph] };
+  const root = { ...plain.root, children: [changed] } as OoxmlElement;
+  expect(collectRevisionSites({ ...plain, root })).toEqual(collectRevisionSites(marked));
+  expect(collectRevisionSites(marked)).toHaveLength(1);
+  expect(collectRevisionSites(plain)).toEqual([]);
 });

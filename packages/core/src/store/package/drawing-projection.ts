@@ -1,3 +1,4 @@
+import { readOmitsElements } from './ooxml-read-metadata.ts';
 import type { VectorShapePoint } from './drawing-vector-point.ts';
 import { stylesPartOf } from './ooxml-indexes.ts';
 import type { DrawingChartSummary } from './chart-summary.ts';
@@ -1634,6 +1635,9 @@ function collectDrawingsInPartBounded(
   out: DrawingProjection[],
   atomIndex?: Map<string, DrawingProjection>
 ): void {
+  // No w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9), legacy
+  // picture, w:object (CT_Object, §17.3.3.19) or alternate branch.
+  if (readOmitsElements(root, ['drawing', 'pict', 'object', 'AlternateContent'])) return;
   const stack: PartCollectFrame[] = [
     { node: root, namespaceScope: emptyNamespaceScope(), depth: 0, storyDepth: 0 },
   ];

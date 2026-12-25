@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { cachedUniqueNode, findNode, parentNodeOf } from '../package/ooxml-edit.ts';
-import { hasParsedPaths, readWithoutDirtyFields } from '../package/ooxml-read-metadata.ts';
+import {
+  hasParsedPaths,
+  readOmitsElements,
+  readWithoutDirtyFields,
+} from '../package/ooxml-read-metadata.ts';
 import { normalizeParagraphIdentity } from '../package/para-id.ts';
 import { readOoxmlPartSteps, setSteppedPartReadForTest } from '../package/ooxml-part-steps.ts';
 import {
@@ -133,6 +137,11 @@ test('both readers preserve path ids through attribute normalization but not str
         const normalized = normalizeParagraphIdentity(part);
         expect(hasParsedPaths(normalized.root)).toBe(!repaired);
         expect(hasParsedPaths({ ...normalized.root })).toBe(false);
+        for (const root of [part.root, normalized.root]) {
+          expect(readOmitsElements(root, ['drawing', 'ins'])).toBe(!repaired);
+          expect(readOmitsElements(root, ['drawing', 't'])).toBe(false);
+          expect(readOmitsElements({ ...root }, ['drawing'])).toBe(false);
+        }
         const body = normalized.root.children.find((n) => n.kind === 'body')!;
         const last = body.children.at(-1)!;
         expect(last.kind).toBe('paragraph');
@@ -156,5 +165,19 @@ test('field update flags survive paragraph normalization and never follow a copi
     expect(readWithoutDirtyFields(part.root)).toBe(!flag);
     expect(readWithoutDirtyFields(normalized.root)).toBe(!flag);
     expect(readWithoutDirtyFields({ ...normalized.root })).toBe(false);
+  }
+});
+
+test('unknown namespaces and excessive vocabularies cannot prove absence', () => {
+  const foreign = read('<root xmlns:x="urn:foreign"><x:ins/></root>');
+  expect(readOmitsElements(foreign.root, ['ins'])).toBe(false);
+  expect(readOmitsElements(foreign.root, ['del'])).toBe(true);
+  for (const tags of [
+    Array.from({ length: 257 }, (_, i) => `<n${i}/>`).join(''),
+    `<${'x'.repeat(129)}/>`,
+  ]) {
+    const part = read(`<root>${tags}<drawing/></root>`);
+    expect(readOmitsElements(part.root, ['drawing'])).toBe(false);
+    expect(readOmitsElements(part.root, ['del'])).toBe(false);
   }
 });

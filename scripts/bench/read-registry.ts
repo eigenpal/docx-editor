@@ -18,6 +18,15 @@ interface Read {
 // Paths start at packages/core/src. This inventory describes the existing engine.
 // The read benchmark and the action checks use distinct counter scopes.
 export const reads = {
+  'store.elementNames': {
+    question: 'Can a parsed part contain any of the requested elements?',
+    owner: 'store/package/ooxml-read-metadata.ts#readOmitsElements',
+    inputs: 'A complete part read and the requested local names across all namespaces',
+    lifetime:
+      'The frozen root, including paragraph ID normalization. Repairs and edits need a new search.',
+    work: 'Up to 256 names per part. Check the requested names before searching for drawings, comment anchors, or revisions.',
+    test: 'store/__tests__/validation-path-ids.test.ts',
+  },
   'store.node': {
     question: 'Where is a node in one part?',
     owner: 'store/package/ooxml-edit.ts#findNode',

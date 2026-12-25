@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor searches parsed parts again for comments, revisions, and drawings.",
+  "after": "The editor skips a search when the XML reader can prove the relevant elements are absent.",
+  "reason": "Only local reads change. Shared edits and saved content stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-accept-all-revisions.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-comments.test.ts"
+  ],
+  "changeset": "reuse-element-names",
+  "migration": null
+}

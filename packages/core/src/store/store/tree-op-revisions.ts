@@ -1,3 +1,8 @@
+import {
+  MARK_MOVE_NAMES,
+  PROPERTY_CHANGE_NAMES,
+  readWithoutRevisions,
+} from './revision-elements.ts';
 import { subtreeSitesCache } from './revision-subtree-cache.ts';
 import { DESCENDANT_ID, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { revisionSiteRefusal, type RevisionSiteRefusal } from './revision-site-refusal.ts';
@@ -81,7 +86,6 @@ import {
 import { namedMoveRanges } from './revision-named-move-ranges.ts';
 import { orphanMoveDestinationSites } from './revision-orphan-move-destinations.ts';
 import {
-  REVISION_PROPERTY_CONTAINERS,
   preservedRevisionProperty,
   validRevisionPropertyRecord,
   restoredSectionProperties,
@@ -97,30 +101,9 @@ import type { TreeOpEffect, TreeOpRejection } from './tree-op-validate.ts';
 
 export { namedMoveRanges, orphanMoveDestinationSites };
 
-/** What resolving does to one wrapper. */
+export { isPotentialRevisionElement } from './revision-elements.ts';
 
-/** The shared property-history vocabulary prevents read/write classification drift. */
-const PROPERTY_CHANGE_NAMES: ReadonlySet<string> = new Set(REVISION_PROPERTY_CONTAINERS.keys());
 const MATH_NAMESPACE = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
-
-/** The two members of `EG_ParaRPrTrackChanges` that record a MOVE of the paragraph mark. */
-const MARK_MOVE_NAMES: ReadonlySet<string> = new Set(['moveFrom', 'moveTo']);
-
-/** Cheap canonical preflight for an element that may produce a review revision item. @internal */
-export function isPotentialRevisionElement(node: OoxmlNode): boolean {
-  return (
-    node.kind !== 'textValue' &&
-    node.namespaceUri === WML_NAMESPACE_URI &&
-    (isContentRevisionKind(node.kind) ||
-      MARK_MOVE_NAMES.has(node.localName) ||
-      CELL_REVISION_NAMES.has(node.localName) ||
-      PROPERTY_CHANGE_NAMES.has(node.localName) ||
-      node.localName === 'ins' ||
-      node.localName === 'del' ||
-      node.kind === 'moveFromRangeStart' ||
-      node.kind === 'moveToRangeStart')
-  );
-}
 
 /**
  * Parents that make a `w:ins`/`w:del` a STRUCTURAL revision rather than a content one.
@@ -177,6 +160,7 @@ function collectRevisionSitesIn(
   retainAcrossReads = true,
   presenceOnly = false
 ): RevisionSite[] {
+  if (readWithoutRevisions(part.root, retainAcrossReads)) return [];
   const sites: RevisionSite[] = [];
   const visit = (
     node: OoxmlNode,
