@@ -84,8 +84,7 @@ export class OoxmlReadMetadata {
   // foreign element with the same local name keeps the ordinary walk.
   noteElement(name: string): void {
     if (!this.names) return;
-    if (name.length > 128 || this.names.size >= 256) this.names = undefined;
-    else this.names.add(name);
+    if (name.length > 128 || this.names.add(name).size > 256) this.names = undefined;
   }
 
   pathsIntact = true;
@@ -212,18 +211,29 @@ export function namesParent(id: string, parent: string): boolean {
   return hash >= 0 && hash < dot && id.lastIndexOf('.') === dot;
 }
 
-// Keep negative answers for unchanged blocks after the first edit. Visit
-// direct blocks of w:body (CT_Body, ECMA-376 Part 1 §17.2.2) or another
-// story. Stop at w:p (CT_P, §17.3.1.22) and w:tr (CT_Row, §17.4.78).
-// One edited row need not invalidate its siblings in w:tbl (CT_Tbl, §17.4.37).
+// Keep negative answers for unchanged blocks after the first edit. Start at
+// w:body (CT_Body, ECMA-376 Part 1 §17.2.2) or another story. Stop at w:p
+// (CT_P, §17.3.1.22) and w:tr (CT_Row, §17.4.78) inside w:tbl (CT_Tbl, §17.4.37).
+// A block or row can sit inside w:sdt (CT_SdtBlock/CT_SdtRow, §§17.5.2.29,
+// 17.5.2.30), w:sdtContent (CT_SdtContentBlock/CT_SdtContentRow, §§17.5.2.34,
+// 17.5.2.35) or w:customXml (CT_CustomXmlRow/CT_CustomXmlBlock, §§17.5.1.5,
+// 17.5.1.6). Visit w:endnote and w:footnote (CT_FtnEdn, §§17.11.2, 17.11.10) too.
 export function forReadBlocks(root: OoxmlElement, note: (block: OoxmlElement) => void): void {
-  const story =
-    root.kind === 'document' ? root.children.find((node) => node.kind === 'body') : root;
-  if (!story) return;
-  for (const block of story.children) {
-    if (block.kind === 'paragraph' || block.kind === 'table') note(block);
-    if (block.kind === 'table') {
-      for (const row of block.children) if (row.kind === 'tableRow') note(row);
+  const pending = [root];
+  while (pending.length) {
+    for (const child of pending.pop()!.children) {
+      if (child.kind === 'textValue') continue;
+      if (child.kind === 'paragraph' || child.kind === 'table' || child.kind === 'tableRow')
+        note(child);
+      if (
+        child.kind === 'body' ||
+        child.kind === 'table' ||
+        child.kind === 'note' ||
+        child.localName === 'sdt' ||
+        child.localName === 'sdtContent' ||
+        child.localName === 'customXml'
+      )
+        pending.push(child);
     }
   }
 }

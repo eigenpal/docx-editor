@@ -172,6 +172,10 @@ test('unknown namespaces and excessive vocabularies cannot prove absence', () =>
   const foreign = read('<root xmlns:x="urn:foreign"><x:ins/></root>');
   expect(readOmitsElements(foreign.root, ['ins'])).toBe(false);
   expect(readOmitsElements(foreign.root, ['del'])).toBe(true);
+  const full = Array.from({ length: 255 }, (_, i) => `<n${i}/>`).join('');
+  expect(readOmitsElements(read(`<root>${full}<n0 value="again"/></root>`).root, ['ins'])).toBe(
+    true
+  );
   for (const tags of [
     Array.from({ length: 257 }, (_, i) => `<n${i}/>`).join(''),
     `<${'x'.repeat(129)}/>`,

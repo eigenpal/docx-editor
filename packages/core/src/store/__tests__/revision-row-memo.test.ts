@@ -67,3 +67,37 @@ test('an empty revision read prepares unchanged rows for the first edit', () => 
   expect(collectRevisionSites(marked)).toHaveLength(1);
   expect(collectRevisionSites(plain)).toEqual([]);
 });
+
+test('a wrapped table retains its row checks across the first edit outside the control', () => {
+  const row = '<w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr>';
+  const control = (xml: string) => `<w:sdt><w:sdtPr/><w:sdtContent>${xml}</w:sdtContent></w:sdt>`;
+  const wrapped = control(`<w:tbl>${row}${control(row)}</w:tbl>`);
+  const parsed = readOoxmlPart(
+    `<w:document xmlns:w="${W}"><w:body>${wrapped}<w:p/></w:body></w:document>`,
+    { name: '/word/document.xml', contentType: 'app/xml' }
+  );
+  if (!parsed.ok) throw Error(parsed.reason);
+  const part = parsed.part;
+  const body = part.root.children.find((n) => n.kind === 'body')!;
+  const paragraph = body.children.find((n) => n.kind === 'paragraph')!;
+  const blocks: OoxmlElement[] = [];
+  function inspect(node: OoxmlElement) {
+    if (node.kind === 'table' || node.kind === 'tableRow') blocks.push(node);
+    for (const child of node.children) if (child.kind !== 'textValue') inspect(child);
+  }
+  inspect(part.root);
+  expect(blocks.map((n) => n.kind)).toEqual(['table', 'tableRow', 'tableRow']);
+  expect(collectRevisionSites(part)).toEqual([]);
+  for (const node of blocks) {
+    expect(subtreeSitesCache.get(node)).toEqual([]);
+    expect(containsRangeCache.get(node)).toBe(false);
+  }
+  const edited = applyTreeOp(part, {
+    op: 'insertText',
+    paragraphId: paragraph.id,
+    offset: 0,
+    text: 'a',
+  });
+  if (!edited.ok) throw Error(edited.reason);
+  expect(collectRevisionSites(edited.part)).toEqual([]);
+});
