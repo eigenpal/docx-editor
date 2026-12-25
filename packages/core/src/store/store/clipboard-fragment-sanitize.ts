@@ -20,6 +20,11 @@
 
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { MC_NAMESPACE_URI } from '../package/ooxml-shared.ts';
+import { emptyNamespaceScope, namespaceScopeForNode } from '../package/drawing-projection-walk.ts';
+import {
+  isMcPrefixListAttribute,
+  isQNameValuedAttribute,
+} from '../package/ooxml-serialize-namespaces.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
 import { authorableHyperlinkTarget } from '../package/hyperlink-part.ts';
 import { VML } from '../package/legacy-vml-values.ts';
@@ -180,10 +185,34 @@ function isUnsafeVmlAttribute(
 }
 
 interface Rules {
+  readonly scope?: ReadonlyMap<string, string>;
   /** The nodes of dangerous complex fields, or null when fields and links stay as they are. */
   readonly dropFields: ReadonlySet<string> | null;
   /** The comments that come along. */
   readonly comments: ReadonlySet<string>;
+}
+
+// A prefix in mc:Choice/@Requires can occur only in the attribute value.
+// Keep its source meaning even when the target binds that prefix differently.
+// ECMA-376 Part 3 §§7.2–7.6 also defines prefix lists and qualified names
+// on the elements surrounding the choice.
+function bindAttributeValues(node: OoxmlElement, scope: ReadonlyMap<string, string>): OoxmlElement {
+  let prefixes: Set<string> | undefined;
+  for (const attribute of node.attributes) {
+    const list = isMcPrefixListAttribute(attribute, node);
+    if (!list && !isQNameValuedAttribute(attribute)) continue;
+    for (const token of attribute.value.trim().split(/\s+/)) {
+      const separator = token.indexOf(':');
+      if (!list && separator < 0) continue;
+      const prefix = list ? token : token.slice(0, separator);
+      if (prefix && scope.has(prefix)) (prefixes ??= new Set()).add(prefix);
+    }
+  }
+  if (!prefixes) return node;
+  for (const binding of node.namespaceBindings) prefixes.delete(binding.prefix);
+  if (!prefixes.size) return node;
+  const inherited = [...prefixes].map((prefix) => ({ prefix, namespaceUri: scope.get(prefix)! }));
+  return { ...node, namespaceBindings: [...node.namespaceBindings, ...inherited] };
 }
 
 /** One tree rewrite: drop the marked field nodes, strip structural elements, splice simple fields. */
@@ -197,6 +226,12 @@ function rewrite(node: OoxmlNode, rules: Rules): OoxmlNode | 'drop' | OoxmlNode[
   }
   if (isLeftBehindCommentMark(node, rules.comments)) return 'drop';
   if (rules.dropFields?.has(node.id)) return 'drop';
+
+  if (rules.scope) {
+    const scope = namespaceScopeForNode(rules.scope, node);
+    if (scope !== rules.scope) rules = { ...rules, scope };
+    if (node.attributes.length) node = bindAttributeValues(node, scope);
+  }
 
   // A simple dangerous field unlinks to its result runs, spliced into the parent.
   if (
@@ -254,9 +289,11 @@ function rewriteChildren(children: readonly OoxmlNode[], rules: Rules): OoxmlNod
 export function sanitizeFragmentBlocks(
   blocks: readonly OoxmlNode[],
   keepFields = false,
-  comments: ReadonlySet<string> = new Set()
+  comments: ReadonlySet<string> = new Set(),
+  parents?: readonly OoxmlElement[]
 ): OoxmlNode[] {
   return rewriteChildren(blocks, {
+    scope: parents?.reduce(namespaceScopeForNode, emptyNamespaceScope()),
     dropFields: keepFields ? null : dangerousComplexFieldNodeIds(blocks),
     comments,
   });

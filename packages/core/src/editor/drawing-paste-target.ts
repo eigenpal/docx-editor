@@ -16,6 +16,7 @@
 
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import type { CanResult, EditorCommand } from '../contracts/editor.ts';
+import { isClipboardDrawing } from '../store/store/clipboard-deferral-policy.ts';
 import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
 import { projectExternalHtml } from './clipboard-html-read.ts';
@@ -274,16 +275,6 @@ export function pasteContentOf(
   return pasteHtmlHoldsDrawing(html) ? 'drawing' : 'text';
 }
 
-/** A run-level drawing in a fragment: DrawingML, or a legacy VML picture or shape. */
-function isDrawingNode(node: OoxmlNode): boolean {
-  if (node.kind === 'drawing') return true;
-  const element = node as OoxmlElement;
-  return (
-    element.namespaceUri === WML_NAMESPACE_URI &&
-    (element.localName === 'pict' || element.localName === 'object')
-  );
-}
-
 /**
  * Whether pasted HTML carries a picture or a drawing: an editor fragment that holds one, or
  * external HTML whose projection keeps an image.
@@ -301,7 +292,7 @@ export function pasteHtmlHoldsDrawing(html: string | null): boolean {
   while (pending.length) {
     const node = pending.pop()!;
     if (node.kind === 'textValue') continue;
-    if (isDrawingNode(node)) return true;
+    if (isClipboardDrawing(node)) return true;
     pending.push(...node.children);
   }
   return false;

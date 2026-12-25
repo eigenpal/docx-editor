@@ -145,6 +145,7 @@
     "drawingClipboardSize": "This drawing is too large to paste outside the tab that copied it.",
     "untrackablePaste": "This selection cannot be pasted as a tracked change. Paste in Editing mode.",
     "drawingPasteCells": "Place the caret in the text to paste a drawing.",
+    "drawingPasteFailed": "This drawing can't be pasted here. Choose another position and paste again.",
     "shapePasteText": "This shape has no text to paste into. Place the caret in the text to paste.",
     "textBoxPaste": "The text in this text box can't be edited. Place the caret in the text to paste.",
     "groupMemberPaste": "Text can't be pasted into a shape inside a group. Press Escape to select the group.",

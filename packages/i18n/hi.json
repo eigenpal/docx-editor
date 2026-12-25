@@ -1379,7 +1379,8 @@
     "proofingSelectionChanged": "एडिटर चयन की पुष्टि नहीं कर सका। टेक्स्ट फिर से चुनें और दोबारा कोशिश करें।",
     "pendingSectionChange": "अगले अनुभाग में एक और लंबित परिवर्तन है। इस अनुभाग विराम का सुझाव देने से पहले उसे स्वीकार या अस्वीकार करें।",
     "groupMemberReference": "इस सुझाव से टेक्स्ट बॉक्स का लिंक, बुकमार्क या टिप्पणी क्षतिग्रस्त हो सकती है। समूह नहीं बदला है।",
-    "untrackablePaste": null
+    "untrackablePaste": null,
+    "drawingPasteFailed": null
   },
   "equationPopup": {
     "apply": "लागू करें",

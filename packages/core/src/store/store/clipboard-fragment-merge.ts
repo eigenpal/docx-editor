@@ -92,6 +92,7 @@ import {
   noteDefinitionLookup,
   noteReferenceClosure,
   withoutDanglingNoteReferences,
+  withoutStoryNotes,
 } from './clipboard-fragment-closure.ts';
 import {
   fragmentCommentsPart,
@@ -114,7 +115,7 @@ export type FragmentMergeRejection =
   | 'no-fragment-document'
   | 'no-target-part'
   | 'merge-refused'
-  /** The target text box cannot contain this drawing. */
+  /** The target story cannot contain this drawing. */
   | 'unsupported-content';
 
 export type FragmentMergeResult =
@@ -240,13 +241,15 @@ export function mergePasteResources(
         child.kind === 'paragraph' || child.kind === 'table' || child.kind === 'contentControl'
     ),
     keepFields,
-    commentIds
+    commentIds,
+    [fragmentDoc.root, fragmentBody]
   );
   if (blocks.length === 0) return { ok: false, reason: 'no-fragment-document' };
-  // Only the main story holds note references (`w:footnoteReference`, CT_FtnEdnRef, ECMA-376
-  // Part 1 §17.11.14).
-  if (!inBody)
-    blocks = blocks.map((block) => withoutDanglingNoteReferences(block, new Map(), new Map()));
+  if (!inBody) {
+    const stripped = withoutStoryNotes(fragment, blocks);
+    if (!stripped) return { ok: false, reason: 'unsupported-content' };
+    blocks = stripped;
+  }
   if (inTextBox) {
     const inline = textBoxBlocks(blocks);
     if (inline === 'plain') return { ok: false, reason: 'merge-refused' };
@@ -711,7 +714,7 @@ export function mergePasteResources(
       transplants.push({
         fragmentPartName: fragmentNotes.name,
         targetPartName: targetNotes.name,
-        bodies: sanitizeFragmentBlocks(bodies, keepFields),
+        bodies: sanitizeFragmentBlocks(bodies, keepFields, undefined, [fragmentNotes.root]),
       });
     }
   }
@@ -720,10 +723,11 @@ export function mergePasteResources(
   const comments = planCommentImport(pkg, ownerPartName, fragment, commentIds);
   if (comments) {
     pkg = comments.pkg;
+    const source = fragmentCommentsPart(fragment)!;
     transplants.push({
-      fragmentPartName: fragmentCommentsPart(fragment)!.name,
+      fragmentPartName: source.name,
       targetPartName: comments.partName,
-      bodies: sanitizeFragmentBlocks(comments.bodies, keepFields),
+      bodies: sanitizeFragmentBlocks(comments.bodies, keepFields, undefined, [source.root]),
     });
   } else if (commentIds.size > 0) {
     blocks = sanitizeFragmentBlocks(blocks, true);

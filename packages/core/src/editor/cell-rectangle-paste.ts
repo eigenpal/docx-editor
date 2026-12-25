@@ -97,6 +97,20 @@ export function fragmentCellShape(bytes: Uint8Array): FragmentCellFill['shape'] 
 export function fragmentCellLayout(
   bytes: Uint8Array
 ): { shape: FragmentCellFill['shape'] | null; columns: number; hasDrawing: boolean } | null {
+  const content = fragmentContent(bytes);
+  if (!content) return null;
+  const { blocks, onceOnly, hasDrawing } = content;
+  const fill = onceOnly ? null : fragmentCellFill(blocks);
+  if (!fill && !hasDrawing) return null;
+  return { shape: fill?.shape ?? null, columns: fill?.columns ?? 0, hasDrawing };
+}
+
+/** Only a failed rich paste needs to check whether a fallback would lose a drawing. */
+export function fragmentHasDrawing(bytes: Uint8Array): boolean {
+  return fragmentContent(bytes)?.hasDrawing === true;
+}
+
+function fragmentContent(bytes: Uint8Array) {
   // Use the same limits as the paste itself. Only the editor's retained
   // bytes qualify for the larger limit, never an incoming HTML attribute.
   const own = isOwnFragment(bytes);
@@ -110,10 +124,7 @@ export function fragmentCellLayout(
   const blocks = body.children.filter(
     (child) => child.kind !== 'generic' || child.localName !== 'sectPr'
   );
-  const { onceOnly, hasDrawing } = cellContent(pkg, blocks);
-  const fill = onceOnly ? null : fragmentCellFill(blocks);
-  if (!fill && !hasDrawing) return null;
-  return { shape: fill?.shape ?? null, columns: fill?.columns ?? 0, hasDrawing };
+  return { blocks, ...cellContent(pkg, blocks) };
 }
 
 /** The widest row of pasted plain text, in columns (`pastedTextGrid`). */

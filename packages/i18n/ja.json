@@ -207,7 +207,8 @@
     "proofingSelectionChanged": "エディターで選択範囲を確認できませんでした。テキストを選択し直して、もう一度お試しください。",
     "pendingSectionChange": "次のセクションには、未処理の変更がほかにあります。このセクション区切りを提案する前に、その変更を承諾するか元に戻してください。",
     "groupMemberReference": "この提案によりテキスト ボックスのリンク、ブックマーク、コメントが破損する可能性があります。グループは変更されていません。",
-    "untrackablePaste": null
+    "untrackablePaste": null,
+    "drawingPasteFailed": null
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",

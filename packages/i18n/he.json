@@ -1380,7 +1380,8 @@
     "proofingSelectionChanged": "העורך לא הצליח לאמת את הבחירה. יש לבחור שוב את הטקסט ולנסות שוב.",
     "pendingSectionChange": "במקטע הבא יש שינוי אחר שממתין להחלטה. קבלו או דחו אותו לפני שתציעו את מעבר המקטע הזה.",
     "groupMemberReference": "הצעה זו עלולה לפגוע בקישור בין תיבות טקסט, בסימנייה או בהערה. הקבוצה לא השתנתה.",
-    "untrackablePaste": null
+    "untrackablePaste": null,
+    "drawingPasteFailed": null
   },
   "equationPopup": {
     "apply": "החלה",

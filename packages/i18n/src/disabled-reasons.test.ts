@@ -131,6 +131,7 @@ test.each([
   ['this drawing is too large to paste outside the tab that copied it', 'drawingClipboardSize'],
   ['this selection cannot be pasted as a tracked change', 'untrackablePaste'],
   ['place the caret in the text to paste a drawing', 'drawingPasteCells'],
+  ['this drawing cannot be pasted here', 'drawingPasteFailed'],
   ['this shape has no text to paste into; place the caret in the text to paste', 'shapePasteText'],
   [
     'the text in this text box cannot be edited; place the caret in the text to paste',

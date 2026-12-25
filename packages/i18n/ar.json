@@ -207,7 +207,8 @@
     "proofingSelectionChanged": "تعذّر على المحرر التحقق من التحديد. حدّد النص مرة أخرى وأعد المحاولة.",
     "pendingSectionChange": "يحتوي المقطع التالي على تغيير آخر معلّق. اقبله أو ارفضه قبل اقتراح فاصل المقطع هذا.",
     "groupMemberReference": "قد يؤدي هذا الاقتراح إلى إتلاف رابط مربع نص أو إشارة مرجعية أو تعليق. لم تتغير المجموعة.",
-    "untrackablePaste": null
+    "untrackablePaste": null,
+    "drawingPasteFailed": null
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",

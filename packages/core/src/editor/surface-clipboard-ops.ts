@@ -12,6 +12,7 @@ import {
   isDrawingOfAnotherPage,
   DRAWING_PASTE_VIEWING_REASON,
   DRAWING_PASTE_CELLS_REASON,
+  DRAWING_PASTE_FAILED_REASON,
   TEXT_BOX_PASTE_REASON,
   TEXT_BOX_PICTURE_PASTE_REASON,
 } from './surface-drawing-clipboard.ts';
@@ -77,6 +78,7 @@ import {
 import {
   cellRectanglePasteOps,
   fragmentCellLayout,
+  fragmentHasDrawing,
   pastedTextColumns,
   pastedTextGrid,
 } from './cell-rectangle-paste.ts';
@@ -708,7 +710,11 @@ export function createSurfaceClipboardOps(
             committed: false,
             rejected: true,
             opCount: 0,
-            reason: untrackable ? UNTRACKABLE_PASTE_REASON : TEXT_BOX_PICTURE_PASTE_REASON,
+            reason: untrackable
+              ? UNTRACKABLE_PASTE_REASON
+              : deps.inTextBox?.()
+                ? TEXT_BOX_PICTURE_PASTE_REASON
+                : DRAWING_PASTE_FAILED_REASON,
           } as TreeApplyResult;
         landed = result.ok;
         if (result.ok) end = result.end;
@@ -746,6 +752,12 @@ export function createSurfaceClipboardOps(
       { refusalKeepsCells: !!suggestion || cellLayout?.hasDrawing === true }
     );
     if (incompatible || (!landed && cellLayout?.hasDrawing)) return 'refused';
+    // The HTML projection can keep the text while dropping w:drawing
+    // (CT_Drawing, ECMA-376 Part 1 §17.3.3.9). Only check on failure.
+    if (!landed && ownCopy && !selectedCells && fragmentHasDrawing(bytes)) {
+      refuse(DRAWING_PASTE_FAILED_REASON);
+      return 'refused';
+    }
     // A table pasted over cells leaves the rectangle selected, so it can be formatted, copied,
     // or pasted over again at once.
     if (landed && rectangle && shape === 'table') {

@@ -5,7 +5,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
@@ -19,9 +19,13 @@ import type { OoxmlElement, OoxmlNode } from '../../store/package/ooxml-tree.ts'
 import { resolveRelationship } from '../../store/package/relationships.ts';
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import { shownClipboardRefusal } from '../clipboard-refusal-display.ts';
+import { pasteHtmlHoldsDrawing } from '../drawing-paste-target.ts';
 import { fragmentFromHtml } from '../clipboard-fragment-codec.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
-import { TEXT_BOX_PICTURE_PASTE_REASON } from '../surface-drawing-clipboard.ts';
+import {
+  DRAWING_PASTE_FAILED_REASON,
+  TEXT_BOX_PICTURE_PASTE_REASON,
+} from '../surface-drawing-clipboard.ts';
 import { savedDocumentXml } from './drawing-image-paste-fixture.ts';
 import { body, bytesOf, selectFirstDrawing, TEXT_BOX } from './drawing-paste-fixture.ts';
 import { selectCellRectangle } from './paginated-surface-fixtures.ts';
@@ -146,6 +150,71 @@ async function saved(editor: DocxEditorInstance): Promise<OoxmlPackage> {
 }
 
 describe('Select All with a chart', () => {
+  for (const destination of ['body', 'text box']) {
+    test(`cut and paste keeps a wrapped chart in a ${destination} without its source prefixes`, async () => {
+      const source = mount(chartDocument('chartex with a fallback'));
+      const { text, html } = copyAll(source);
+      expect(pasteHtmlHoldsDrawing(html)).toBe(true);
+      source.surface!.deleteBackward();
+      expect(charts(packageOf(source))).toHaveLength(0);
+
+      const target = mount(bytesOf(body(destination === 'body' ? '' : TEXT_BOX)));
+      expect(await savedDocumentXml(target)).not.toContain('xmlns:cx1=');
+      if (destination === 'body') caretAtEnd(target);
+      else selectFirstDrawing(target);
+      expect(target.surface!.pasteRich(text, html)).toBe(true);
+      expect(charts(packageOf(target))).toHaveLength(1);
+      expect(charts(await saved(target))).toHaveLength(1);
+      const xml = await savedDocumentXml(target);
+      expect(xml).toContain('http://schemas.microsoft.com/office/drawing/2015/9/8/chartex');
+      expect(xml).toContain('Requires=');
+      expect(xml).toContain('Before');
+      expect(xml).toContain('After');
+    });
+  }
+
+  test('a chart keeps its choice when the target uses its prefix for another namespace', async () => {
+    const { text, html } = copyAll(mount(chartDocument('chartex with a fallback')));
+    const files = unzipSync(bytesOf(body('')));
+    const main = 'word/document.xml';
+    files[main] = strToU8(
+      strFromU8(files[main]!).replace('<w:document ', '<w:document xmlns:cx1="urn:target" ')
+    );
+    const target = mount(zipSync(files));
+    caretAtEnd(target);
+    expect(target.surface!.pasteRich(text, html)).toBe(true);
+    const xml = await savedDocumentXml(target);
+    const prefix = xml.match(/Requires="([^"]+)"/)?.[1];
+    expect(prefix).toBeDefined();
+    expect(xml).toContain(
+      `xmlns:${prefix}="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex"`
+    );
+    expect(charts(await saved(target))).toHaveLength(1);
+  });
+
+  test('a failed chart paste never retries the selection as HTML or plain text', async () => {
+    const { text, html } = copyAll(mount(chartDocument('chartex with a fallback')));
+    const target = mount(bytesOf(body('')));
+    selectAll(target);
+    const before = await savedDocumentXml(target);
+    const surface = target.surface!;
+    const selection = surface.state().selection;
+    const paste = spyOn(surface.session, 'applyFragmentPaste').mockReturnValueOnce({
+      ok: false,
+      reason: 'invalidArgs',
+      detail: 'invalid-qname',
+    });
+    try {
+      expect(surface.pasteRich(text, html)).toBe(false);
+      expect(paste).toHaveBeenCalledTimes(1);
+      expect(surface.state().lastRejection).toBe(DRAWING_PASTE_FAILED_REASON);
+      expect(surface.state().selection).toEqual(selection);
+      expect(await savedDocumentXml(target)).toBe(before);
+    } finally {
+      paste.mockRestore();
+    }
+  });
+
   for (const shape of SHAPES) {
     test(`a cut table with a chart cannot replace selected box text: ${shape}`, async () => {
       const files = unzipSync(chartDocument(shape));

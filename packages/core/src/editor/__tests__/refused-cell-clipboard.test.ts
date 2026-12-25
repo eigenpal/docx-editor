@@ -16,6 +16,7 @@ import {
 import { createDocxEditor } from '../docx-editor.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { stubCollaborationSession } from './collaboration-test-module.ts';
+import { body, bytesOf, selectFirstDrawing, TEXT_BOX } from './drawing-paste-fixture.ts';
 import { docx, selectCellRectangle } from './paginated-surface-fixtures.ts';
 
 const cleanup: (() => void)[] = [];
@@ -445,6 +446,20 @@ test('a cut chart with a bookmark cannot replace selected cells with its text al
 });
 
 for (const kind of ['footnote', 'endnote'] as const) {
+  test(`a chart in a cut ${kind} cannot disappear when pasting into a text box`, () => {
+    const { text, html } = cutMarkedChart(kind);
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: bytesOf(body(TEXT_BOX)),
+    });
+    cleanup.push(() => editor.destroy());
+    const box = selectFirstDrawing(editor);
+    const before = documentXml(editor.surface!);
+    expect(editor.surface!.pasteRich(text, html)).toBe(false);
+    expect(editor.snapshot().image?.id).toBe(box);
+    expect(documentXml(editor.surface!)).toBe(before);
+  });
+
   test(`a chart in a cut ${kind} refuses a cell fill but pastes at a caret`, () => {
     const { text, html } = cutMarkedChart(kind);
     const { surface } = mount(PLAIN);
