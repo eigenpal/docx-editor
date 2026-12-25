@@ -16,7 +16,7 @@ import { withPart } from '../store/package/ooxml-package.ts';
 import { copyTextReader } from './surface-copy-text.ts';
 import { firstTablePages, planInteriorDeletion, prepareInterior } from './surface-body-interior.ts';
 import {
-  wholeBodyPictureScope,
+  wholeBodyBlockRemoval,
   wholeBodyRemoval,
   wholeBodyReplacement,
 } from '../store/store/whole-body-removal.ts';
@@ -202,7 +202,7 @@ export function createBodySelection(host: BodySelectionHost) {
       return;
     if (!batch.canMove()) host.flush();
     if (host.limit() !== null && !host.shared && host.directBody()) {
-      const whole = wholeBodyRemoval(session.part());
+      const whole = wholeBodyBlockRemoval(session.part());
       if (whole) {
         opening = { anchor: { paragraphId: whole.first.id, offset: 0 }, head: whole.end };
         host.select(opening);
@@ -499,7 +499,7 @@ export function createBodySelection(host: BodySelectionHost) {
 
   function remove(replace = false, cut = false): RangeDeletionPlan | null {
     if (!host.directBody() || (replace && host.shared)) return null;
-    const plan = replace ? wholeBodyReplacement : wholeBodyRemoval;
+    const plan = replace ? wholeBodyReplacement : wholeBodyBlockRemoval;
     const whole = plan(session.part(), host.selection());
     if (host.shared) return whole;
     if (!whole) return partialRemoval(replace, cut);
@@ -596,7 +596,7 @@ export function createBodySelection(host: BodySelectionHost) {
         part === session.part() &&
         host.directBody() &&
         cachedUniqueNode(part.root, part.root.id) &&
-        withFieldResultsMode(mode, () => wholeBodyPictureScope(part))
+        withFieldResultsMode(mode, () => wholeBodyBlockRemoval(part))
       )
         warmClipboard(part, host.layout());
     });

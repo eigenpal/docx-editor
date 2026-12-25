@@ -102,6 +102,39 @@ function converged(alice: Editor, bob: Editor, peers: { alice: Peer; bob: Peer }
 const xmlOf = (editor: Editor) =>
   JSON.stringify(editor.surface!.session.part().root).includes('"anchor"');
 
+test('one deletion clears the numbered paragraph after a bookmark in both editors', async () => {
+  const peers = await harness.pair(
+    zipDocument(
+      para('<w:bookmarkStart w:id="1" w:name="intro"/>' + run('Title')) +
+        '<w:bookmarkEnd w:id="1"/>' +
+        para('<w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr>' + run('Item')) +
+        para('<w:r><w:br w:type="page"/></w:r>' + run('More')) +
+        '<w:p/><w:sectPr/>'
+    )
+  );
+  const alice = open(peers.alice);
+  const bob = open(peers.bob);
+  const cleared = () => {
+    converged(alice, bob, peers);
+    for (const editor of [alice, bob]) {
+      expect(editor.surface!.session.paragraphIds()).toHaveLength(1);
+      expect(editor.surface!.session.bodyText()).toBe('');
+      expect(JSON.stringify(editor.surface!.session.part().root)).not.toContain('"numPr"');
+    }
+  };
+  const original = bob.surface!.session.bodyText();
+  peers.pause();
+  alice.surface!.selectAll();
+  alice.surface!.deleteBackward();
+  peers.resume();
+  cleared();
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converged(alice, bob, peers);
+  expect(bob.surface!.session.bodyText()).toBe(original);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  cleared();
+});
+
 test('Select All then Delete removes a TOC, a merged table, and an anchored shape in both editors', async () => {
   const peers = await harness.pair(
     zipDocument(

@@ -71,6 +71,25 @@ test('the native echo and a later paint keep unplaced paragraphs in Select All',
   expect(surface.session.bodyText()).toBe('');
 });
 
+test('Select All removes an unplaced bookmark and break while pages are opening', () => {
+  const selection = open(
+    'Tail',
+    '<w:p><w:bookmarkStart w:id="1" w:name="section"/><w:r><w:t>Title</w:t></w:r></w:p>' +
+      '<w:bookmarkEnd w:id="1"/><w:p><w:r><w:t>First</w:t><w:br/><w:t>Second</w:t></w:r></w:p>'
+  );
+  const before = serializeOoxmlPart(surface.session.part());
+  surface.deleteForward();
+  expect(surface.session.paragraphIds()).toEqual([selection.head.paragraphId!]);
+  expect(surface.session.bodyText()).toBe('');
+  surface.undo();
+  expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+  expect(surface.state().selection).toEqual(selection);
+  const copy = surface.copyFlavours();
+  expect(copy.text).toContain('First');
+  expect(copy.text).toContain('Second');
+  expect(copy.text).toEndWith('Tail');
+});
+
 test('Select All includes the unplaced text of a nonempty last paragraph', () => {
   const selection = open('Last line 😀');
   const before = serializeOoxmlPart(surface.session.part());
