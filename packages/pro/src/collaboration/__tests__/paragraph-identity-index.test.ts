@@ -7,14 +7,93 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // copy shows from it, so an entry it fails to remove hides text on one replica only.
 
 import { describe, expect, test } from 'bun:test';
+import * as Y from 'yjs';
 import { asLogicalId } from '../document/identity.ts';
-import { IdentityIndex, type IdentityRun } from '../document/paragraph-identity-index.ts';
+import {
+  IdentityIndex,
+  identityRuns,
+  type IdentityRun,
+} from '../document/paragraph-identity-index.ts';
+import { textIdentities } from '../document/paragraph-text-identity.ts';
+import { splitReputCopies } from '../document/paragraph-text-reput.ts';
 
 const P = asLogicalId('p');
 const Q = asLogicalId('q');
 const copy: IdentityRun = { client: 7, start: 10, end: 12, kind: 'move' };
 
 describe('identity index', () => {
+  // CC-66. A w:t (CT_Text, ECMA-376 §17.3.3.31) can move between w:p
+  // elements (CT_P, §17.3.1.22) without changing the original character IDs.
+  function movedText(reput: boolean[]) {
+    const doc = new Y.Doc();
+    try {
+      doc.clientID = 7;
+      const text = doc.getText('moved');
+      text.insert(0, 'x'.repeat(reput.length));
+      return { ...textIdentities(text), moved: reput.map(() => true), reput };
+    } finally {
+      doc.destroy();
+    }
+  }
+
+  test('Undo and Redo refresh other holders even when only the restored part changes', () => {
+    const index = new IdentityIndex();
+    const runs = (flags: boolean[]) => identityRuns(movedText(flags));
+    index.update(Q, runs([false, false]));
+    index.update(asLogicalId('elsewhere'), [copy]);
+    index.update(P, runs([false, false]));
+    for (const flags of [
+      [false, true],
+      [true, false],
+      [true, true],
+      [false, false],
+    ]) {
+      const changed = index.update(P, runs(flags));
+      expect([...changed.affected]).toEqual([Q]);
+      expect(changed.changed).toHaveLength(2);
+      expect(index.update(P, runs(flags))).toEqual({ affected: new Set(), changed: [] });
+    }
+  });
+
+  test('removing a move keeps a restored copy with the same clocks in the same paragraph', () => {
+    const index = new IdentityIndex();
+    const original = identityRuns(movedText([false, false]));
+    const restored = identityRuns(movedText([true, false]));
+    expect(restored).not.toEqual(original);
+    index.update(P, [...original, ...restored]);
+    index.update(P, restored);
+    expect(index.hasCopies(7)).toBe(true);
+    expect(index.overlapping('move', 7, 0, 2).map(({ run }) => run)).toEqual(restored);
+    index.update(P, []);
+    expect(index.hasCopies(7)).toBe(false);
+  });
+
+  test('the last restored copy removes the client from the index', () => {
+    const index = new IdentityIndex();
+    index.update(P, [copy]);
+    index.update(Q, [{ ...copy, kind: 'restore' }]);
+    index.update(P, []);
+    expect(index.hasCopies(7)).toBe(true);
+    index.update(Q, []);
+    expect(index.hasCopies(7)).toBe(false);
+  });
+
+  test('alternating restored letters need only one index entry and one paragraph read', () => {
+    const index = new IdentityIndex();
+    const text = movedText(Array.from({ length: 2048 }, (_, i) => i % 2 === 1));
+    index.update(P, identityRuns(text));
+    const entries = index.overlapping('move', 7, 0, 2048);
+    expect(entries).toHaveLength(1);
+    let reads = 0;
+    const split = splitReputCopies(entries, () => {
+      reads++;
+      return text;
+    });
+    expect(reads).toBe(1);
+    expect(split.moved).toHaveLength(1024);
+    expect(split.reput).toHaveLength(1024);
+  });
+
   test('a paragraph that holds one copy twice and then none holds nothing', () => {
     const index = new IdentityIndex();
     index.update(P, [copy, copy]);

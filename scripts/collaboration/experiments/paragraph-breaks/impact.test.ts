@@ -301,6 +301,29 @@ test('edits to note references select the shared note history tests', () => {
   expect(commands).toContain('bun test ./' + path);
 });
 
+test('restored text checks cover the identity index and the rules for showing a moved copy', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const file = pro + '__tests__/document-restored-text-view.test.ts';
+  const index = pro + '__tests__/paragraph-identity-index.test.ts';
+  const record = '.collaboration/changes/refresh-restored-paragraphs.json';
+  for (const owner of [
+    'paragraph-identity-index',
+    'paragraph-text-identity',
+    'paragraph-text-reput',
+    'paragraph-text-follow',
+  ]) {
+    const { status, result } = run(pro + 'document/' + owner + '.ts');
+    expect(status).toBe(0);
+    expect(result.unmapped).toEqual([]);
+    expect(result.rule?.coverage.find((row) => row.id === 'CC-66')?.test).toBe(file);
+    for (const path of [file, index]) expect(result.rule?.commands).toContain('bun test ./' + path);
+  }
+  const { result } = run(file, index, record);
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const path of [file, index])
+    expect(result.reasons).toContainEqual({ path, role: 'regression' });
+});
+
 test('redo checks restored parts after a document replacement', () => {
   const path =
     'packages/pro/src/collaboration/__tests__/document-paragraph-changes-editors.test.ts';

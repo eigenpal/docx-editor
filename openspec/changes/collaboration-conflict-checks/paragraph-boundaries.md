@@ -361,6 +361,17 @@ Run the focused tests from the repository root.
 bun test ./packages/pro/src/collaboration/__tests__/document-queued-undo-groups.test.ts
 ```
 
+### Check a restored paragraph after combined updates
+
+CC-66 starts with `[cc][dd][ee][ff]`. Alice joins `cc` and `dd`. Carol joins `ee` and `ff`, then joins that text to `dd`. Bob sees `[ccddeeff]` and types `X` between the two `e` letters. Carol undoes both joins before she sees Bob's edit.
+
+1. Deliver all edits. Check that all letters remain in order across three paragraphs. The intended result is `[ccdd][eXe][ff]`. Readers can still place the text in the first paragraph at this step. Keep this placement check open.
+2. Undo Bob's typing. Check `[ccdd][ee][ff]` for each participant who received that update.
+3. Redo Bob's typing. Deliver Undo and Redo separately, then repeat with a single delivery. Both cases must give `[ccdd][eXe][ff]`. Compare each live view, a fresh reader, and each reopened DOCX. A room can still contain `ff` when an open editor omits it from the file.
+4. Type `!` between the last two letters. Check `[ccdd][eXe][f!f]` in all views.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-restored-text-view.test.ts ./packages/pro/src/collaboration/__tests__/paragraph-identity-index.test.ts`. Reverse Alice's and Carol's client order. Test both grouped and separate joins. When a restored copy changes which paragraph shows the text, refresh every overlapping holder. Keep consecutive character identities in one interval even when alternate letters come from Undo.
+
 ### Check an interrupted undo group
 
 For CC-43, register a host listener on the receiving document before creating its session. Prepare six paragraphs with the text `Seed`, `A`, `B`, `C`, `D`, and `Tail`. Send an edit that puts `!` before `Seed`. In the receiving editor's change listener, join `A` with `B` and `C` with `D` in one group.

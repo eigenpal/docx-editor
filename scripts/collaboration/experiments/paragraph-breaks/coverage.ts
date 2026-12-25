@@ -91,6 +91,7 @@ export const links: Record<string, Coverage> = {
   'CC-12': { cases: undo },
   'CC-28': { test: peer + 'document-restored-content-redo.test.ts' },
   'CC-31': { test: peer + 'document-restored-note-targets.test.ts' },
+  'CC-66': { test: peer + 'document-restored-text-view.test.ts' },
   'CC-30': { test: peer + 'document-paragraph-changes-editors.test.ts' },
   'CC-43': { test: peer + 'document-remote-window-journals.test.ts' },
   'CC-44': { test: peer + 'document-remote-window-journals.test.ts' },
