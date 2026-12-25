@@ -12,7 +12,8 @@ import {
   continueProgressiveOpen,
   progressiveOpenPending,
 } from '../surface-progressive-open.ts';
-import { docx } from './paginated-surface-fixtures.ts';
+import { docx, formatDefaultsDocx } from './paginated-surface-fixtures.ts';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 let surface: PaginatedSurface;
 let scroller: HTMLElement;
@@ -69,6 +70,82 @@ test('the native echo and a later paint keep unplaced paragraphs in Select All',
   expect(surface.selectedText()).toContain('Line 127');
   surface.redo();
   expect(surface.session.bodyText()).toBe('');
+});
+
+for (const duringOpen of [true, false]) {
+  for (const edge of ['start', 'end'])
+    test(
+      'Select All protects hidden text at the ' +
+        edge +
+        ' ' +
+        (duringOpen ? 'during' : 'after') +
+        ' opening',
+      () => {
+        scroller = document.createElement('div');
+        scroller.className = 'docx-editor__scroll-container';
+        const container = scroller.appendChild(document.createElement('div'));
+        document.body.append(scroller);
+        const first =
+          '<w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr>' +
+          '<w:r><w:rPr><w:vanish/></w:rPr><w:t>secret</w:t></w:r></w:p>';
+        const last =
+          '<w:p><w:r><w:t>Tail</w:t></w:r>' +
+          '<w:r><w:rPr><w:rStyle w:val="Hidden"/></w:rPr><w:t>secret</w:t></w:r></w:p>';
+        const files = unzipSync(
+          formatDefaultsDocx(
+            (edge === 'start' ? first : '') +
+              '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Line</w:t></w:r></w:p>'.repeat(
+                128
+              ) +
+              '<w:p><w:r><w:br/></w:r></w:p>' +
+              (edge === 'end' ? last : '<w:p/>') +
+              '<w:sectPr/>'
+          )
+        );
+        files['word/styles.xml'] = strToU8(
+          strFromU8(files['word/styles.xml']!).replace(
+            '</w:styles>',
+            '<w:style w:type="character" w:styleId="Hidden"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>'
+          )
+        );
+        const mounted = mountPaginatedSurface(container, zipSync(files), {
+          progressiveOpen: true,
+        } as Parameters<typeof mountPaginatedSurface>[2]);
+        if (!mounted.ok) throw new Error(mounted.reason);
+        surface = mounted.surface;
+        expect(progressiveOpenPending(surface)).toBe(true);
+        if (!duringOpen) completeProgressiveOpen(surface);
+        surface.selectAll();
+        expect(surface.state().selection.head.offset).toBe(edge === 'end' ? 4 : 0);
+        if (edge === 'start')
+          expect(surface.state().selection.anchor.paragraphId).toBe(
+            surface.session.paragraphIds()[1]!
+          );
+        surface.deleteBackward();
+        const xml = serializeOoxmlPart(surface.session.part());
+        expect(xml).toContain('secret');
+        expect(xml).not.toContain('Tail');
+      }
+    );
+}
+
+test('Select All removes an unplaced bookmark and break while pages are opening', () => {
+  const selection = open(
+    'Tail',
+    '<w:p><w:bookmarkStart w:id="1" w:name="section"/><w:r><w:t>Title</w:t></w:r></w:p>' +
+      '<w:bookmarkEnd w:id="1"/><w:p><w:r><w:t>First</w:t><w:br/><w:t>Second</w:t></w:r></w:p>'
+  );
+  const before = serializeOoxmlPart(surface.session.part());
+  surface.deleteForward();
+  expect(surface.session.paragraphIds()).toEqual([selection.head.paragraphId!]);
+  expect(surface.session.bodyText()).toBe('');
+  surface.undo();
+  expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+  expect(surface.state().selection).toEqual(selection);
+  const copy = surface.copyFlavours();
+  expect(copy.text).toContain('First');
+  expect(copy.text).toContain('Second');
+  expect(copy.text).toEndWith('Tail');
 });
 
 test('Select All includes the unplaced text of a nonempty last paragraph', () => {

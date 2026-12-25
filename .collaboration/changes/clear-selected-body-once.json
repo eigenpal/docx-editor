@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Deleting a selection with a manual break and a bookmark ending between paragraphs can leave empty numbered paragraphs.",
+  "after": "Editors remove enclosed bookmarks and delete the covered paragraphs as blocks in the same edit.",
+  "reason": "The editor uses existing deleteBookmark and deleteBlock operations. Their fields and replay rules stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/range-delete-covered-content-editors.test.ts",
+    "packages/core/src/editor/__tests__/range-delete-covered-content.test.ts",
+    "packages/core/src/editor/__tests__/progressive-select-all.test.ts",
+    "packages/core/src/store/__tests__/whole-body-removal.test.ts"
+  ],
+  "changeset": "clear-selected-body-once",
+  "migration": null
+}
