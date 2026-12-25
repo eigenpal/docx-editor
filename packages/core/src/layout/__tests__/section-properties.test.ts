@@ -11,6 +11,7 @@ import {
   readOoxmlPackage,
   readOoxmlPart,
   writeOoxmlPackage,
+  type OoxmlElement,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import {
@@ -19,6 +20,7 @@ import {
   geometryOfSection,
   readSectionProperties,
   storyBlocks,
+  type SectionBreakType,
 } from '../index.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -448,6 +450,93 @@ describe('w:pgNumType authored vs default', () => {
     const xml = strFromU8(reopened['word/document.xml']!);
     expect(xml).toMatch(/<w:pgNumType\s*\/>/);
     expect(xml).not.toMatch(/<w:pgNumType[^>]+\w+=/);
+  });
+});
+
+// A suggested break is an inserted paragraph mark (ECMA-376 Part 1 §17.13.5.20). Only a break that
+// changes how the next section starts leaves a record there: `w:sectPrChange` (CT_SectPrChange,
+// §17.13.5.32).
+describe('sections after a suggested break', () => {
+  const stamp = (id: number) => `w:id="${id}" w:author="Ada" w:date="2026-01-01T00:00:00Z"`;
+  const section = (type: string, change?: { id: number; was: string }) =>
+    `<w:sectPr><w:type w:val="${type}"/>` +
+    (change
+      ? `<w:sectPrChange ${stamp(change.id)}><w:sectPr><w:type w:val="${change.was}"/></w:sectPr></w:sectPrChange>`
+      : '') +
+    '</w:sectPr>';
+  const text = (value: string) => `<w:r><w:t>${value}</w:t></w:r>`;
+  const closing = (value: string, sectPr: string, suggestion?: number) =>
+    `<w:p><w:pPr>${suggestion ? `<w:rPr><w:ins ${stamp(suggestion)}/></w:rPr>` : ''}${sectPr}</w:pPr>${text(value)}</w:p>`;
+  const starts = (part: OoxmlPart, mode?: 'original' | 'proposed') =>
+    enumerateDocumentSections(part, mode).map(({ properties }) => properties.breakType);
+
+  test('the original view starts each section as before the hidden breaks', () => {
+    const kept = closing('Zero', section('evenPage'));
+    const first = closing('One', section('oddPage'), 5);
+    const two = section('continuous', { id: 5, was: 'oddPage' });
+    const both = load(
+      kept +
+        first +
+        closing('Two', two, 6) +
+        `<w:p>${text('Three')}</w:p>` +
+        section('nextPage', { id: 6, was: 'oddPage' })
+    );
+    const all: SectionBreakType[] = ['evenPage', 'oddPage', 'continuous', 'nextPage'];
+    expect(starts(both)).toEqual(all);
+    expect(starts(both, 'proposed')).toEqual(all);
+    // Both breaks are hidden, so the last section starts where the first of them did.
+    expect(starts(both, 'original')).toEqual(['evenPage', 'oddPage']);
+
+    // The second break stays. Its paragraph holds the record of the hidden first break.
+    const one = load(
+      kept + first + closing('Two', two) + `<w:p>${text('Three')}</w:p>` + section('nextPage')
+    );
+    expect(starts(one)).toEqual(all);
+    expect(starts(one, 'original')).toEqual(['evenPage', 'oddPage', 'nextPage']);
+  });
+
+  /** Reads of the second body child, a plain paragraph, while layout lists the sections. */
+  const reads = (blocks: string, mode: 'all-markup' | 'original') => {
+    const source = load(blocks);
+    const body = source.root.children[0] as OoxmlElement;
+    let count = 0;
+    const children = [...body.children];
+    const watched = children[1]!;
+    Object.defineProperty(children, 1, { enumerable: true, get: () => (count++, watched) });
+    const part = {
+      ...source,
+      root: { ...source.root, children: [{ ...body, children }] } as OoxmlElement,
+    };
+    expect(storyBlocks(part, mode)[1]).toBe(watched as OoxmlElement);
+    count = 0;
+    enumerateDocumentSections(part, mode);
+    return count;
+  };
+  const start = closing('Zero', section('continuous')) + `<w:p>${text('Plain')}</w:p>`;
+
+  test('sections without recorded changes start no search for suggested breaks', () => {
+    for (const mode of ['all-markup', 'original'] as const) {
+      // The lookup of the body-level `w:sectPr` (§17.6.17) is the only pass.
+      expect(reads(start + section('oddPage'), mode)).toBe(1);
+      const recorded = section('oddPage', { id: 5, was: 'nextPage' });
+      expect(reads(start + recorded, mode)).toBeGreaterThan(1);
+    }
+  });
+
+  test('a record in a hidden section changes no start in the original view', () => {
+    // Both breaks are suggested. Only the first one changed how the section after it starts, and
+    // that section ends at the second one, so the original view shows no section with a record.
+    const blocks =
+      start +
+      closing('One', section('nextPage'), 5) +
+      closing('Two', section('evenPage', { id: 5, was: 'nextPage' }), 6) +
+      `<w:p>${text('Three')}</w:p>` +
+      section('oddPage');
+    const part = load(blocks);
+    expect(starts(part)).toEqual(['continuous', 'nextPage', 'evenPage', 'oddPage']);
+    expect(starts(part, 'original')).toEqual(['continuous', 'oddPage']);
+    expect(reads(blocks, 'all-markup')).toBeGreaterThan(1);
+    expect(reads(blocks, 'original')).toBe(1);
   });
 });
 

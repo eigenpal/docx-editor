@@ -74,23 +74,33 @@ function insertedMarkOf(paragraph: OoxmlNode): OoxmlElement | undefined {
   return elementNamed(namedChild(paragraphPropertiesNodeOf(paragraph), 'rPr'), 'ins');
 }
 
+/** A part's `w:sectPr` nodes in section order, from `collectSectionPropertyNodes`. */
+export type SectionNodes = readonly (OoxmlElement | null)[];
+
 const NONE: readonly SuggestedBreakStart[] = Object.freeze([]);
 const startsByRoot = new WeakMap<OoxmlNode, readonly SuggestedBreakStart[]>();
 
 /**
  * Every suggested break in the body that recorded a change to the section after it, in order.
- * A document with no `w:sectPrChange` answers from the memoized section list.
+ * A document with no `w:sectPrChange` needs only its section list, which reads the whole body.
+ * A caller that already has the list passes it as `sections`. It must be the result of
+ * `collectSectionPropertyNodes` for this same `root`, because the answer is kept for `root`.
  */
-export function suggestedBreakStarts(root: OoxmlNode): readonly SuggestedBreakStart[] {
+export function suggestedBreakStarts(
+  root: OoxmlNode,
+  sections?: SectionNodes
+): readonly SuggestedBreakStart[] {
   const known = startsByRoot.get(root);
   if (known) return known;
-  const found = readSuggestedBreakStarts(root);
+  const found = readSuggestedBreakStarts(root, sections ?? collectSectionPropertyNodes(root));
   startsByRoot.set(root, found);
   return found;
 }
 
-function readSuggestedBreakStarts(root: OoxmlNode): readonly SuggestedBreakStart[] {
-  const sections = collectSectionPropertyNodes(root);
+function readSuggestedBreakStarts(
+  root: OoxmlNode,
+  sections: SectionNodes
+): readonly SuggestedBreakStart[] {
   const candidates = new Map<string, { ended: OoxmlElement; next: OoxmlElement }>();
   for (let index = 1; index < sections.length; index += 1) {
     const ended = sections[index - 1];
@@ -143,8 +153,9 @@ export function breakChangesSection(
 
 /** {@link holdsOtherSectionChange} for any section of the part. */
 export function anyOtherSectionChange(part: OoxmlPart): boolean {
-  const linked = new Set(suggestedBreakStarts(part.root).map((start) => start.record.id));
-  return collectSectionPropertyNodes(part.root).some((section) => {
+  const sections = collectSectionPropertyNodes(part.root);
+  const linked = new Set(suggestedBreakStarts(part.root, sections).map(({ record }) => record.id));
+  return sections.some((section) => {
     const record = recordOf(section);
     return record !== undefined && !linked.has(record.id);
   });
@@ -197,14 +208,16 @@ export function withoutSectionChange(children: readonly OoxmlNode[]): OoxmlNode[
 /**
  * `after` with the start of each section put back when the suggested break before it is gone:
  * rejected, taken back by its author, or deleted. Only `w:type` and its record go back, so page
- * settings changed since the suggestion stay. Null when a write failed.
+ * settings changed since the suggestion stay. `sections` are the section nodes of `before`.
+ * Null when a write failed.
  */
 export function restoreSuggestedStarts(
   before: OoxmlPart,
+  sections: SectionNodes,
   after: OoxmlPart,
   options?: EditOptions
 ): OoxmlPart | null {
-  const links = suggestedBreakStarts(before.root);
+  const links = suggestedBreakStarts(before.root, sections);
   if (links.length === 0) return after;
   const kept = new Map<string, OoxmlElement>();
   for (const section of collectSectionPropertyNodes(after.root))
