@@ -20,7 +20,12 @@ import { buildCopyFlavours, type CopyFlavours } from './clipboard-copy-payload.t
 import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { withDrawing } from '../store/store/clipboard-standalone-drawing.ts';
-import { drawingCoverage } from './surface-drawing-clipboard.ts';
+import {
+  drawingCoverage,
+  KEPT_IN_PAGE_ATTRIBUTE,
+  isDrawingOfAnotherPage,
+  DRAWING_CLIPBOARD_SIZE_REASON,
+} from './surface-drawing-clipboard.ts';
 import { collapsedAt, type RangeDeletionPlan } from './surface-selection-ops.ts';
 import type { SurfaceClipboardDeps } from './surface-clipboard-ops.ts';
 
@@ -49,14 +54,19 @@ export function chartCopyFlavours(deps: SurfaceClipboardDeps): CopyFlavours | nu
     held.kind !== 'textValue' &&
     withDrawing(source.pkg, part.name, drawing.drawingNodeId, held);
   const pkg = isolated || source.pkg;
-  const fragment = buildCopyFlavours({
+  // c:chart (CT_RelId, ECMA-376 Part 1 §21.2.2.26) needs its full
+  // fragment when filling cells, even if the workbook stays in this tab.
+  const flavours = buildCopyFlavours({
     text: '',
     cellRectangle: false,
     coverage: drawingCoverage(pkg, drawing),
     pkg,
-    requireFullFragment: true,
+    keepOversized: true,
     interopHtml: () => '',
-  }).html;
+  });
+  const fragment = flavours.oversized
+    ? (flavours.html?.replace(/^<div /, `<div ${KEPT_IN_PAGE_ATTRIBUTE}="1" `) ?? null)
+    : flavours.html;
   return {
     ...chartClipboardFlavours(source, fragment),
     chartDrawingNodeId: drawing.drawingNodeId,
@@ -74,12 +84,13 @@ export function pasteCopiedChart(deps: SurfaceClipboardDeps, html: string | null
   const needsFragment = deps.inTextBox?.() || deps.cellSelection();
   const source = chartCopyFor(token);
   const mode = deps.editingMode();
-  if (
-    (needsFragment || !source || mode === 'suggest') &&
-    mode !== 'view' &&
-    fragmentFromHtml(html!)
-  )
-    return null;
+  if ((needsFragment || !source || mode === 'suggest') && mode !== 'view') {
+    if (isDrawingOfAnotherPage(html)) {
+      deps.commit(() => refusal(DRAWING_CLIPBOARD_SIZE_REASON));
+      return false;
+    }
+    if (fragmentFromHtml(html!)) return null;
+  }
   const refused =
     !source || needsFragment
       ? CHART_CLIPBOARD_STALE_REASON

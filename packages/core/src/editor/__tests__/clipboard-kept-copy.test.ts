@@ -13,8 +13,10 @@ import {
   relationshipsXml,
   text,
 } from '../../store/__tests__/clipboard-round-trip-fixture.ts';
+import { MAX_FRAGMENT_DECODED_BYTES } from '../../store/store/tree-package-fragment.ts';
 import { forgetOwnCopies } from '../../store/store/clipboard-own-fragment.ts';
 import { MAX_COPY_FRAGMENT_BYTES } from '../clipboard-copy-payload.ts';
+import { selectCellRectangle } from './paginated-surface-fixtures.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 
 const editors: DocxEditorInstance[] = [];
@@ -44,7 +46,7 @@ function noise(size: number): Uint8Array {
 }
 
 const WORKBOOK = zipSync(
-  { 'xl/workbook.xml': noise(MAX_COPY_FRAGMENT_BYTES + 1024) },
+  { 'xl/workbook.xml': noise(MAX_FRAGMENT_DECODED_BYTES + 1024) },
   { level: 0 }
 );
 const CHART =
@@ -127,3 +129,37 @@ test('a name that this page does not know pastes the text with no refusal', () =
   expect(landed).toContain('One');
   expect(landed).toContain('Two');
 });
+
+test('a selected chart over the clipboard limit fills two cells in the same tab', async () => {
+  const editor = open(source());
+  expect(editor.exec({ type: 'selectAll' }).ok).toBe(true);
+  const surface = editor.surface!;
+  const drawing = surface
+    .layout()
+    .pages[0]!.fragments.flatMap((fragment) =>
+      'lines' in fragment ? fragment.lines.flatMap((line) => line.drawings ?? []) : []
+    )[0]!;
+  expect(surface.selectDrawing(drawing.drawingNodeId, surface.session.paragraphIds()[1]!)).toBe(
+    true
+  );
+  const copy = surface.copyFlavours();
+  expect(copy.chartDrawingNodeId).toBe(drawing.drawingNodeId);
+  const cell = '<w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc>';
+  const body =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>' +
+    cell +
+    cell +
+    '</w:tr></w:tbl><w:p/>';
+  const target = open(docBytes({ body }));
+  expect(target.exec({ type: 'selectAll' }).ok).toBe(true);
+  selectCellRectangle(target.surface!, { row: 0, column: 0 }, { row: 0, column: 1 });
+  expect(target.surface!.pasteRich(copy.text, copy.html)).toBe(true);
+  expect(charts(target)).toBe(2);
+  expect(await workbooks(target)).toEqual([WORKBOOK.byteLength, WORKBOOK.byteLength]);
+  // An expired fragment must not overwrite the chart cells with the label.
+  forgetOwnCopies();
+  selectCellRectangle(target.surface!, { row: 0, column: 0 }, { row: 0, column: 1 });
+  const before = target.surface!.session.part().root;
+  expect(target.surface!.pasteRich(copy.text, copy.html)).toBe(false);
+  expect(target.surface!.session.part().root).toBe(before);
+}, 60000);

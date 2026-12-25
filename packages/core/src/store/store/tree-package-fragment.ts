@@ -48,7 +48,7 @@ import { tryBodyRemoval } from './prepared-body-ops.ts';
 export const MAX_FRAGMENT_DECODED_BYTES = 16 * 1024 * 1024;
 
 /** The same cap for a fragment that this page copied itself and still holds in memory. */
-const MAX_OWN_FRAGMENT_BYTES = 256 * 1024 * 1024;
+export const MAX_OWN_FRAGMENT_BYTES = 256 * 1024 * 1024;
 
 // Only the freshly decoded bytes of a verified in-editor copy get this
 // hint. The normal size, parsing, sanitization and merge checks still run.

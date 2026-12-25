@@ -126,6 +126,44 @@ describe('a diagram', () => {
   });
 });
 
+test('a picture in the document cannot redirect a diagram drawing owned by its data part', () => {
+  const files = unzipSync(
+    diagramDocx({
+      drawingRelationship: 'data',
+      shapes: [{ off: [0, 0], ext: [9, 9], txBody: simpleTextBody('Label A') }],
+    })
+  );
+  const rels = 'word/_rels/document.xml.rels';
+  const link = '<Relationship Id="rId20" Type="' + R + '/image" Target="media/image1.png"/>';
+  files[rels] = strToU8(
+    strFromU8(files[rels]!).replace('</Relationships>', link + '</Relationships>')
+  );
+  files['word/media/image1.png'] = PNG;
+  files['[Content_Types].xml'] = strToU8(
+    strFromU8(files['[Content_Types].xml']!).replace(
+      '</Types>',
+      '<Default Extension="png" ContentType="image/png"/></Types>'
+    )
+  );
+  const image = '<w:p ' + NS + '>' + picture('<a:blip r:embed="rId20"/>') + '</w:p>';
+  files['word/document.xml'] = strToU8(
+    strFromU8(files['word/document.xml']!).replace('<w:body>', '<w:body>' + image)
+  );
+  const target = doc({
+    body: para(''),
+    rels: [['rId1', 'image', 'media/first.png']],
+    files: { 'word/media/first.png': new Uint8Array([1]) },
+  });
+  const { pkg, blocks } = pasteInto(target, copyBody(loadPackage(zipSync(files))), 'own');
+  expect(all(blocks, 'blip')).toHaveLength(1);
+  const id = attr(all(blocks, 'relIds')[0]!, 'dm')!;
+  const data = pkg.parts.get(targetOf(pkg, id)!)!;
+  const saved = attr(all([data.root], 'dataModelExt')[0]!, 'relId')!;
+  const drawing = targetOf(pkg, saved, data.name);
+  expect(drawing).toBeTruthy();
+  expect(JSON.stringify(pkg.parts.get(drawing!)!.root)).toContain('Label A');
+});
+
 test('diagrams that name one saved drawing by different ids all keep it', () => {
   const files = unzipSync(
     diagramDocx({ shapes: [{ off: [0, 0], ext: [9, 9], txBody: simpleTextBody('Label A') }] })

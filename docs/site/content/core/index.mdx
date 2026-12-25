@@ -198,6 +198,8 @@ In the Editing API, use [`revisionTextView` and `getReviewedText()`](/docs/2.x/e
 
 After a large cut, paste immediately in the same unshared document to keep tables.
 
+Paste a large chart in the same tab to retain its embedded workbook. When you fill several cells, each cell receives a separate chart. If the copied text contains a comment, filling multiple cells pastes only plain text.
+
 When Cut joins paragraphs, some tracked deletions can stay at the cut location. Paste the whole paragraphs back into the same document before another edit to avoid duplicating those deletions. Copy includes the tracked deletions.
 
 When you cut whole words in the body or a table, the editor removes one adjoining space if needed. Paste at the caret in the same editor to restore word spacing. Use `pasteWithoutFormatting` to insert the exact clipboard text.

@@ -20,7 +20,11 @@ import type { CellLanding } from './surface-range-edit.ts';
 import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
-import { MAX_FRAGMENT_DECODED_BYTES } from '../store/store/tree-package-fragment.ts';
+import { isOwnFragment } from '../store/store/clipboard-own-fragment.ts';
+import {
+  MAX_FRAGMENT_DECODED_BYTES,
+  MAX_OWN_FRAGMENT_BYTES,
+} from '../store/store/tree-package-fragment.ts';
 import { fragmentCellFill, type FragmentCellFill } from '../store/store/fragment-cell-source.ts';
 
 /**
@@ -68,8 +72,11 @@ export function fragmentCellShape(bytes: Uint8Array): FragmentCellFill['shape'] 
 export function fragmentCellLayout(
   bytes: Uint8Array
 ): Pick<FragmentCellFill, 'shape' | 'columns'> | null {
-  if (bytes.byteLength > MAX_FRAGMENT_DECODED_BYTES) return null;
-  const read = readFragmentPackage(bytes);
+  // Use the same limits as the paste itself. Only the editor's retained
+  // bytes qualify for the larger limit, never an incoming HTML attribute.
+  const own = isOwnFragment(bytes);
+  if (bytes.byteLength > (own ? MAX_OWN_FRAGMENT_BYTES : MAX_FRAGMENT_DECODED_BYTES)) return null;
+  const read = readFragmentPackage(bytes, own);
   if (!read.ok) return null;
   const pkg = withoutStoryEndParagraph(read.package);
   const root = pkg.parts.get(pkg.mainDocumentPart)?.root;

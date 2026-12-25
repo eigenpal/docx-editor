@@ -605,6 +605,10 @@ export function mergePasteResources(
         Number(isDiagramDrawingRelationship(b.record)) -
         Number(isDiagramDrawingRelationship(a.record))
     );
+    // A diagram data part named by dgm:relIds (CT_RelIds, ECMA-376 Part 1
+    // §21.4.2.22) can use the same local id as a picture in the document.
+    // Only a saved drawing relationship can resolve its drawing there.
+    const diagramDrawings = new Map<string, string>();
     for (const { record, parts } of objects) {
       try {
         const copy = withDuplicatedChart(
@@ -614,12 +618,14 @@ export function mergePasteResources(
           parts[0]!.name,
           resolveAllocationActor(),
           record.type,
-          relIdMap
+          diagramDrawings
         );
         pkg = copy.pkg;
         // The ids that share the copy map now: the next object can name this one by any of them.
-        for (const id of [record.id, ...sharedObjects.get(record.id)!])
+        for (const id of [record.id, ...sharedObjects.get(record.id)!]) {
           relIdMap.set(id, copy.relationshipId);
+          if (isDiagramDrawingRelationship(record)) diagramDrawings.set(id, copy.relationshipId);
+        }
       } catch (error) {
         // No free part name or relationship: the object stays behind like a part that is gone.
         if (!(error instanceof ChartRefusal)) throw error;

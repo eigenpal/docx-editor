@@ -1,4 +1,4 @@
-import { needsClipboardScan } from './clipboard-deferral-policy.ts';
+import { isClipboardDrawing, needsClipboardScan } from './clipboard-deferral-policy.ts';
 import { noteCopiedDeletions } from './clipboard-cut-deletions.ts';
 import { addDiagramDrawingIds, travelPartsOf, type TravelPart } from './clipboard-travel-parts.ts';
 import {
@@ -292,10 +292,6 @@ const withoutExcluded = (
   };
 };
 
-function stripExcluded(node: OoxmlNode): OoxmlNode | null {
-  return completeClipboardSteps(rewriteNodesSteps([node], withoutExcluded(new Set())))[0]!;
-}
-
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -437,6 +433,15 @@ export function* prepareFragmentSteps(
   if (footnoteIds.size === 0) footnotesPart = null;
   if (endnoteIds.size === 0) endnotesPart = null;
 
+  // w:footnoteReference and w:endnoteReference (CT_FtnEdnRef, ECMA-376 Part 1
+  // §§17.11.14, 17.11.7) also carry their note bodies. Check for drawings
+  // while stripping excluded marks so that these copies finish in the event.
+  let hasDrawing = scan.hasDrawing;
+  const strip = withoutExcluded(new Set());
+  const stripNote: NodeRewrite = (node) => {
+    hasDrawing ||= isClipboardDrawing(node);
+    return strip(node);
+  };
   const includedNotes = (
     notesPart: OoxmlPart | null,
     kind: 'footnote' | 'endnote',
@@ -453,7 +458,7 @@ export function* prepareFragmentSteps(
         continue;
       }
       if (id !== undefined && ids.has(canonicalNoteId(id))) {
-        const stripped = stripExcluded(child);
+        const stripped = completeClipboardSteps(rewriteNodesSteps([child], stripNote))[0];
         if (stripped && isElementNode(stripped)) notes.push(stripped);
       }
     }
@@ -465,7 +470,7 @@ export function* prepareFragmentSteps(
   return {
     ok: true,
     fragment: {
-      hasDrawing: scan.hasDrawing,
+      hasDrawing,
       pkg,
       coverage,
       sourcePart,

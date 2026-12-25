@@ -89,7 +89,7 @@ export function isDrawingCopyHtml(html: string | null): boolean {
 }
 
 /** The attribute that marks a copied drawing whose fragment stayed in the page's memory. */
-const KEPT_IN_PAGE_ATTRIBUTE = 'data-docx-editor-drawing-kept';
+export const KEPT_IN_PAGE_ATTRIBUTE = 'data-docx-editor-drawing-kept';
 
 /** Whether `html` names a copied drawing that only the page that copied it can paste. */
 export function isDrawingOfAnotherPage(html: string | null): boolean {
