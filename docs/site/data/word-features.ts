@@ -1337,7 +1337,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs sessions share supported edits, cursors, and selections, keep separate undo histories, and disable the default file picker. Undo stops at incomplete steps, and Hocuspocus refuses upgrades of incomplete rooms and pauses editing during planned upgrades. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
+      'Yjs shares supported edits, cursors, and selections, separates undo histories, and disables the default file picker. Undo stops at incomplete steps, and Hocuspocus checks saves, retains pending updates, blocks incomplete upgrades, and pauses editing during upgrades. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
   },
   {
     id: 'collab.find-replace',

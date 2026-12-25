@@ -53,7 +53,23 @@ export type CollaborationMigrationNeed = 'current' | 'earlier-format' | 'later-f
  * @public
  */
 export function collaborationMigrationNeed(state: Uint8Array): CollaborationMigrationNeed {
-  return withRoom(state, (room) => needOf(formatOf(room)));
+  return storedRoomNeed(state).need;
+}
+
+/**
+ * {@link collaborationMigrationNeed}, and whether the state waits for updates that it does
+ * not hold, from one read of the state.
+ *
+ * @internal
+ */
+export function storedRoomNeed(state: Uint8Array): {
+  readonly need: CollaborationMigrationNeed;
+  readonly awaiting: boolean;
+} {
+  return withRoom(state, (room) => ({
+    need: needOf(formatOf(room)),
+    awaiting: awaitingUpdates(room),
+  }));
 }
 
 /**
@@ -228,7 +244,8 @@ export async function migrateCollaborationRoom(
   if (earlier.awaiting) {
     throw new CollaborationSchemaError(
       'remote-apply-failed',
-      'The room is missing earlier updates. Reconnect with the previous client and server builds. ' +
+      'The room is missing earlier updates. Stop all writers. Back up the room and its last complete export. ' +
+        'Recover the missing updates on an isolated copy with a compatible server that preserves pending edits. ' +
         'Export the complete room again before retrying migration.'
     );
   }

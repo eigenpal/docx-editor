@@ -59,8 +59,9 @@ export interface StoredCollaborationRoom {
   /** The room state: one Yjs update. */
   readonly state: Uint8Array;
   /**
-   * The export of `state`. In `save`, `null` means that this store has no new export: keep
-   * the export that storage already holds. In `load`, `null` means that storage holds none.
+   * In `save`, the export of `state`, or `null` to keep the previous export and digest.
+   * In `load`, the last stored export, or `null` if none exists. It can describe an
+   * earlier state. Check for pending updates even when the digest matches.
    */
   readonly export: CollaborationRoomExport | null;
   /** In `load`, the holder that `hold` last recorded, or `null`. Not used in `save`. */
@@ -72,8 +73,9 @@ export interface StoredCollaborationRoom {
  * storage.
  *
  * Write `state` and `export` in one atomic operation where storage allows. If it does not,
- * write the state first, and the export and its digest together. The digest then protects
- * an upgrade: an export of another state is never used, and the next load replaces it.
+ * write the state first, and the export and its digest together. An upgrade requires
+ * a complete room and a matching digest. A same-format load can replace a stale
+ * export once the room is complete.
  *
  * @public
  */
@@ -109,9 +111,9 @@ export interface CollaborationRoomStorage {
     owner?: string | null
   ): Promise<void | boolean> | void | boolean;
   /**
-   * The names of all stored rooms. With it, the server gives a current `.docx` export to
-   * each room that has none, in the background, so that every room can upgrade when a later
-   * format loads it. Implement it only together with the `save` condition.
+   * The names of all stored rooms. The server uses these names to refresh missing
+   * or stale exports of complete rooms in its format. It skips rooms that wait for
+   * updates. Implement this only together with the `save` condition.
    */
   list?(): AsyncIterable<string> | Iterable<string>;
   /**
@@ -224,8 +226,10 @@ export type CollaborationServerEvent =
     }
   | {
       /**
-       * The room does not export as a document, so the server did not store it. Storage
-       * keeps the last room that exported.
+       * The server could not export the document. This attempt left the stored
+       * state and export unchanged. A failed live save of a seeded document
+       * blocks unload until a retry succeeds, even before its first write.
+       * A background export can also fail without a live document.
        */
       readonly type: 'room-export-failed';
       readonly roomName: string;
@@ -243,8 +247,9 @@ export interface CreateCollaborationRoomRequest {
 /** Options for {@link collaborationServerExtension}. @public */
 export interface CollaborationServerOptions {
   /**
-   * Where rooms are kept. With it, the server loads each room from storage, checks it, and
-   * stores it with a `.docx` export. Without it, load and store the room in your own hooks.
+   * The server loads, checks, and saves rooms here. It supplies a `.docx` export
+   * only for complete rooms. Keep the last export when a save supplies none.
+   * Without storage, load and store the room in your own hooks.
    */
   readonly storage?: CollaborationRoomStorage;
   /**
@@ -271,24 +276,30 @@ export interface CollaborationServerOptions {
    */
   readonly maxUpgradeStateBytes?: number;
   /**
-   * Compact a stored room when the server loads it, with `compactCollaborationState`, and
-   * store the result. Default `false`. Pass options to set the gain that makes a compaction
-   * worth it. A compacted room is a new generation: a replica of the room before it is
-   * refused with `room-generation-changed`, and rejoins.
+   * Compact a complete room on load with `compactCollaborationState` and store the result.
+   * Skip rooms that wait for updates. Default `false`. Pass options to set the minimum
+   * gain. Compaction starts a new generation. A replica of the previous generation
+   * receives `room-generation-changed` and rejoins.
    */
   readonly compactOnLoad?: boolean | CompactCollaborationStateOptions;
   /**
-   * The shortest time, in milliseconds, between two exports of one room while people are
-   * connected. Default 0: every store exports, so every stored state is one that exports.
-   * An export runs on the server's thread: on a laptop, 0.2 seconds for a 75 KB document
-   * and 2 seconds for a 521-page document. Raise this for large documents.
+   * The interval in milliseconds between routine exports while people are connected.
+   * Default 0 publishes each complete save. All stores check whether the applied
+   * state can export. The server always checks the last store on unload.
    *
-   * A store inside the interval writes a state that the server did not check, and leaves
-   * the stored export stale. A room always exports before it unloads. If the server stops
-   * before that, the next load in the same format replaces the export; a load in a later
-   * format refuses the room. If an unchecked state does not export, every later load
-   * refuses it with `invalid-saved-room`, and the stored export holds the last document
-   * that exported.
+   * Inside the interval the server saves valid state and keeps the previous export.
+   * Unload or a same-format load refreshes a stale export of a complete room.
+   * A later format refuses a stale export. Validation runs on the server thread.
+   * Unchanged records can be reused for typing in the main document. Reader
+   * eviction and large rooms can require a full check even inside the interval.
+   *
+   * While Yjs waits for missing updates, the server checks the applied package and
+   * keeps the previous export. This can last indefinitely. Each new pending
+   * insertion, paragraph split, or header edit can require another full read,
+   * even inside the interval. The last store and the unload check can each
+   * read the full room, even when the second check writes nothing.
+   * The first store after recovery checks and exports the complete room even
+   * inside the interval.
    */
   readonly exportIntervalMs?: number;
   /**
@@ -316,8 +327,9 @@ export interface CollaborationServerOptions {
    */
   readonly drainOnStop?: boolean;
   /**
-   * Give each stored room without a current export one, in the background, when the server
-   * starts. Default `true`. Used only when storage has `list`.
+   * Refresh missing or stale exports of complete rooms in the background at startup.
+   * Rooms that wait for updates keep their previous export, if any.
+   * Default `true`. Used only when storage has `list`.
    */
   readonly backfillExports?: boolean;
   /** Called for each event. Errors it throws are ignored. Events hold no document text. */
@@ -342,7 +354,10 @@ export interface CollaborationBackfillResult {
   readonly exported: number;
   /** Rooms whose export was current already. */
   readonly current: number;
-  /** Rooms left alone: open, held by another server, or of another format. */
+  /**
+   * Rooms left alone: open, held by another server, of another format, or waiting for
+   * updates that their state does not hold.
+   */
   readonly skipped: number;
   /** Rooms that do not form a document. */
   readonly failed: number;
@@ -405,7 +420,7 @@ export interface CollaborationServerStore {
 export interface CollaborationServerExtension {
   /** The extension's name in Hocuspocus. */
   readonly extensionName: string;
-  /** High, so the extension runs before the other extensions and your own hooks. */
+  /** High, so admission and load checks run before your other hooks. */
   readonly priority: number;
   /** Refuses a client of another collaboration format. */
   onAuthenticate(connection: CollaborationServerConnection): Promise<void>;
@@ -415,13 +430,16 @@ export interface CollaborationServerExtension {
   afterLoadDocument(payload: CollaborationServerLoad): Promise<void>;
   /** Refuses a replica of an earlier room generation. */
   beforeHandleMessage(payload: CollaborationRoomGatePayload): Promise<void>;
-  /** Stores a room whose last store wrote no export or failed, before the room unloads. */
+  /** Arranges the final save after configured unload hooks. A direct caller must run this last. */
   beforeUnloadDocument(payload: CollaborationServerStore): Promise<void>;
   /** Forgets when the room was last exported. */
   afterUnloadDocument(payload: { readonly documentName: string }): Promise<void>;
-  /** Stores the room with its export. Present only with `storage`. */
+  /**
+   * Saves state with `storage`. Deferred exports and missing updates leave the
+   * previous export in place.
+   */
   onStoreDocument?(payload: CollaborationServerStore): Promise<void>;
-  /** Keeps the server instance, and starts the export backfill. */
+  /** Keeps the server instance and starts the export backfill when enabled. */
   onConfigure(payload: { readonly instance: CollaborationServerInstance }): Promise<void>;
   /** Makes the Hocuspocus `Server` drain before it stops. */
   onListen(payload: { readonly instance: CollaborationServerInstance }): Promise<void>;
@@ -435,7 +453,7 @@ export interface CollaborationServerExtension {
     readonly documentName: string;
     readonly payload: string;
   }): Promise<void>;
-  /** Stops the hold renewal. */
+  /** Stops hold renewal and closes validation readers. Queued saves can still finish. */
   onDestroy(): Promise<void>;
   /**
    * Ask connected clients to stop editing and send pending edits. Wait for compatible
@@ -447,8 +465,9 @@ export interface CollaborationServerExtension {
    */
   drain(options?: { readonly timeoutMs?: number }): Promise<CollaborationDrainResult>;
   /**
-   * Give each stored room without a current export one. Runs by itself when the server
-   * starts and storage has `list`. Resolves with zero counts without `list`.
+   * Refresh missing or stale exports of complete rooms in this format. The result
+   * counts rooms waiting for updates in `skipped`, even when their digest matches.
+   * Runs at startup by default with `list`. Resolves with zero counts without `list`.
    */
   backfillExports(): Promise<CollaborationBackfillResult>;
 }

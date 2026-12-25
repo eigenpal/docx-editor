@@ -107,7 +107,7 @@ For the full component, see [Connect to a Hocuspocus server](/docs/2.x/pro/colla
 | `createCollaborationState` for a room that storage does not hold | Move to the `createRoom` option. |
 | `compactCollaborationState` on load | Replace with `compactOnLoad: true`. |
 
-Stored rooms need no conversion. A room gets its export when the server first loads or stores it. For rooms that nobody opens, run [Export existing rooms once](/docs/2.x/pro/collaboration-versions#export-existing-rooms-once).
+Stored rooms in the same format need no conversion. The server exports a complete room on its first load or store. A room that [waits for updates](#rooms-that-wait-for-updates) keeps its previous export, if any. For closed rooms, run [Export existing rooms once](/docs/2.x/pro/collaboration-versions#export-existing-rooms-once).
 
 ## Prepare for a room upgrade
 
@@ -115,7 +115,7 @@ Deploy the upgrade protocol to clients and servers while they still use the same
 
 - Implement `hold(roomName, holder, owner)` as an atomic operation. Include rooms without stored state. When `owner` is null, acquire only an unowned or expired room. For renewal or release, match the live owner. A null holder releases the room. Return `false` on conflict. Give each process a unique `serverId`.
 - Return the holder from `load`. In `save`, compare `condition.replaces` with the stored state digest. Check `condition.serverId` against the live owner when present. Check both conditions and write in one transaction. Return `false` without writing if either check fails.
-- Implement `list` to backfill exports on startup. Check the failure count and [check each room for missing updates](#detect-a-waiting-room) before changing formats. A successful export alone cannot establish that the room is complete.
+- Implement `list` to backfill exports on startup. The server counts rooms waiting for updates in `skipped`. Review both `skipped` and `failed` in the result of `backfillExports()`. [Check each room for missing updates](#detect-a-waiting-room) before changing formats.
 - Stop routing new connections before shutdown. Hocuspocus `Server.destroy()` requests a drain. For a custom server, await `drain()`, close connections, and flush pending stores. Compare `answered` with `asked` in `rooms-drained`. Only clients with the upgrade protocol can answer.
 
 A drain waits up to 2,000 ms by default. Automatic shutdown continues after a timeout. To control the deadline, set `drainOnStop: false` and call `await extension.drain({ timeoutMs: 10000 })` before shutdown. Stop new connections first. Keep the previous format if a participant cannot confirm the drain. Check the final save before you switch.
@@ -132,15 +132,49 @@ The [Hocuspocus example](https://github.com/eigenpal/docx-editor/tree/main/examp
 
 The SQLite example supports one previous format per recovery run. If the database has several pending formats, restore each with its matching build before you continue.
 
+[Protect waiting rooms](#protect-waiting-rooms-during-rollout-and-rollback) before the replacement starts the previous server. The SQLite example lists rooms at startup. The previous server can overwrite exports before the first reconnect. If you cannot isolate waiting rooms, stop automatic recovery.
+
 Recovery runs in the previous installation. To use the longer drain, update its `server/recover-rooms.ts` before deployment. The script supports the `2.45.0` and `2.45.1` bridges. Keep the bridge SDK and its room format. Updating only the replacement leaves the original drain behavior in place.
 
 The example waits up to 90 seconds for reconnects. It allows 10 seconds for replies and retries once if replies are missing. A different connection count, an unsupported client, or another incomplete drain stops recovery. The parent stops the recovery server after 120 seconds.
 
-If a participant is missing, keep the room on its previous format. Route the original tab back to that build and retry recovery with the same database. Verify the participant records, final save, and export before switching. An expired lock does not prove that the edits arrived. If the tab cannot reconnect, save its local DOCX and reconcile it with the stored copy before migration. Never replay updates into a different room generation.
+If a participant is missing, keep the room on its previous format. [Check for missing updates](#detect-a-waiting-room) before you retry with the original tab and database. For a waiting room, [recover on a separate copy](#get-the-missing-update). Verify the participant records, final save, and export before switching. An expired lock does not prove that the edits arrived. If the tab cannot reconnect, save its local DOCX and reconcile it with the stored copy before migration. Never replay updates into a different room generation.
+
+## Protect waiting rooms during rollout and rollback
+
+A protected server preserves both pending edits and the last complete export. Deploy both safeguards together. Releases through `2.46.0` lack this combination. Check later releases and custom builds too. Neither the version nor the room format proves protection. Compaction can discard pending edits. Unloading can drop a pending deletion even with compaction off.
+
+**Check the server build.** Use the exact source revision of the deployed server. From the repository root, use the Bun version in `.bun-version` and run the following commands.
+
+```bash
+bun install --frozen-lockfile
+bun test ./packages/pro/src/collaboration/__tests__/room-pending-updates.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/room-save-order.test.ts
+```
+
+The tests control delivery. They send a join or undo before the insertion of X. They unload the room and open the saved bytes with a fresh server extension. The last complete export must stay unchanged. After X arrives, the recovered DOCX must contain one paragraph with `AXD` for the join. Undo must leave two paragraphs with `A` and `D`. The suite also checks startup backfill and a real client disconnect. Treat the build as unverified if these tests are absent, skipped, or failing.
+
+The reconnect tests delay storage or another unload hook while a participant joins and leaves. When that participant supplies X, the saved room and DOCX must both contain `AXY`. When the participant supplies only a pending deletion, the saved room must retain it. After the missing insertion arrives, the deleted text must stay absent.
+
+Register all hooks before you accept connections. You can add hooks in `onConfigure`. Admission and load checks run first. With `storage`, the extension saves last, after the other `beforeUnloadDocument` hooks finish. Do not wait for that save inside a hook.
+
+Keep the hook order stable while rooms are active. If the server detects a change during unload, it stops that attempt and restores the save hook to last place. Keep the server running. Retry the unload and verify the stored room before you stop the server.
+
+**Check storage separately.** The server tests use memory storage. [Test your storage implementation](#check-your-storage-implementation) with disposable data. Verify that a save with `export: null` preserves both the previous DOCX and its digest after restart. Resolve the save promise only after the write finishes. Use one owner per room and conditional writes across servers.
+
+**Protect storage before you start any older server.** Back up each room and its last complete DOCX separately. With `storage.list`, the startup export job can replace an unloaded room's complete DOCX without a client connection.
+
+- Block access to waiting rooms from older servers and their jobs. Exclude those rooms from their storage listings as well.
+- For unverified builds with automatic backfill, including `2.45.0` through `2.46.0`, set `compactOnLoad: false`, `upgradeOnLoad: false`, and `backfillExports: false` before startup. Calling `backfillExports()` directly still runs the job.
+- For `2.40.0` through `2.44.0`, disable compaction and upgrades with the first two options. These releases have no automatic backfill.
+- Earlier releases lack this storage extension. Check custom hooks and export jobs on every version. A custom `onStoreDocument` hook must preserve pending updates and the last complete export. Never publish the applied part as a complete DOCX. Do not combine custom load or store hooks with the extension's `storage` option.
+- Check each room separately before rollback. Stop new connections, drain participants, and verify the final save. Stop other writers. [Check that `exportIsCurrent` returns `true`](#detect-a-waiting-room) for the saved state and export digest. This check also requires empty pending queues.
+- If an update is missing, keep the room on the protected server and [recover the update](#get-the-missing-update). If it never arrives, keep the room there or [fork as a last resort](#fork-a-room-as-a-last-resort).
+- New updates can arrive out of order after rollback. Monitor saved rooms with `roomWaits`. These settings and checks cannot prevent an older server from dropping pending edits on unload. Keep editing on the protected server if you cannot accept that risk.
 
 ## Deploy a release that changes the format
 
-Most releases keep the collaboration format, and you deploy them as any other release. To know before you deploy, compare `format` for the two releases in the [release data](/docs/2.x/pro/collaboration-versions#read-the-release-table-as-data).
+Before you deploy, compare `format` for the two releases in the [release data](/docs/2.x/pro/collaboration-versions#read-the-release-table-as-data). [Protect waiting rooms](#protect-waiting-rooms-during-rollout-and-rollback) even if the formats match.
 
 ### Upgrade with the bridge
 
@@ -212,7 +246,7 @@ export function onEvent(event: CollaborationServerEvent): void {
 | `room-export-backfilled` | The server created a missing or outdated export. | [Check for missing updates](#detect-a-waiting-room) before using the export. |
 | `room-upgrade-refused` | The server did not upgrade a room of an earlier format. | See the next table. |
 | `room-load-refused` | The stored room is of a later format, or it forms no document. | Serve it with the release that wrote it, or restore it. |
-| `room-export-failed` | The room does not export, so the server did not store it. | Check `code`. Storage keeps the last room that exported. |
+| `room-export-failed` | The server could not export the document. This attempt left storage unchanged. | Check `code` and the source of the event. For a live save, see [Keep a room that stays loaded](#keep-a-room-that-stays-loaded). A background export can fail without a live room. |
 | `room-compaction-failed` | A compaction on load failed. The room loaded as stored. | Check `code`. |
 
 A refused upgrade leaves the room unchanged in storage. `reason` says why:
@@ -235,28 +269,45 @@ Yjs can receive updates out of order. It applies the parts it can resolve and sa
 - An insertion whose earlier items are missing. Yjs keeps it in `doc.store.pendingStructs`.
 - A deletion of items that the state does not hold yet. Yjs keeps it in `doc.store.pendingDs`.
 
-A DOCX shows only the edits that Yjs applied. It can lack text that a waiting edit moved. Keep the original generation until Yjs can apply every update. Compaction returns `null` while the room waits. An upgrade can return `no-export` or `stale-export`. Even with a matching digest, the server refuses an upgrade with `reason: error` and `code: remote-apply-failed`.
+A DOCX shows only applied edits. It can lack text that a waiting edit moved. The extension protects the stored room.
 
-The server can still save a partial export. An update that starts no store can also be lost on unload. Back up the live Yjs state before you stop a room that waits for updates.
+- It saves the state, with the waiting updates, and `export: null`. Storage keeps the last complete DOCX and its digest.
+- It checks for waiting updates when the last client leaves, even if no edit started a store.
+- It orders saves for each live document. If an update arrives during the last save, the server checks the room again before unload. Other rooms can save independently.
+- It checks the applied package before each save. If that fails, it reports `room-export-failed` and preserves storage. It stops unload if the room still fails the check.
+- `compactOnLoad` keeps the room generation. `backfillExports()` counts the room in `skipped`.
+- An upgrade can return `no-export` or `stale-export`. Even with a matching digest, it refuses the upgrade with `reason: error` and `code: remote-apply-failed`.
+
+#### Effect on other edits
+
+The wait has no time limit. A peer can send an update that refers to an edit that never arrives. Each successful state save includes other participants’ edits. The stored DOCX can lack all those edits. Do not serve or index it as current. The first successful store after recovery refreshes the DOCX, even inside `exportIntervalMs`.
 
 #### Detect a waiting room
 
-The server sends no event when the wait starts. Check stored rooms before you deploy the target build. This lets users reconnect while the previous server still runs. Alert when a room waits longer than your reconnect window.
+The server sends no event when the wait starts. Check stored rooms before deployment. After a successful `storage.save` with `export: null`, queue the room ID for a background check. A routine delayed export also sends `null`. Read the latest state in the job and check both queues. Combine repeated checks for the same room. Alert when a room waits longer than your reconnect window.
 
 For file storage, [run the example exporter in check mode](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#migrate-saved-rooms). It reports the room ID without changing any files. For other storage, check both Yjs queues in a job. Test these Yjs fields when you update Yjs.
 
 ```ts
 import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
-import { prepareCollaborationServerDocument } from '@docx-editor.dev/pro/collaboration';
+import * as collaboration from '@docx-editor.dev/pro/collaboration';
 
 export function roomWaits(state: Uint8Array): boolean {
   const room = new Y.Doc();
+  let stop: (() => void) | undefined;
   try {
-    prepareCollaborationServerDocument(room);
+    // Releases before 2.28.0 lack the server preparation helper.
+    if (
+      'prepareCollaborationServerDocument' in collaboration &&
+      typeof collaboration.prepareCollaborationServerDocument === 'function'
+    ) {
+      stop = collaboration.prepareCollaborationServerDocument(room);
+    }
     Y.applyUpdate(room, state);
     return room.store.pendingStructs !== null || room.store.pendingDs !== null;
   } finally {
+    stop?.();
     room.destroy();
   }
 }
@@ -266,7 +317,9 @@ export function exportIsCurrent(state: Uint8Array, stateDigest: string | undefin
 }
 ```
 
-A matching digest alone cannot prove that the export contains all the edits. In `onEvent`, check for `room-upgrade-refused` with `reason: error` and `code: remote-apply-failed`. Alert the operator. Other operations can use that code for a different failure.
+A matching digest alone cannot prove that the export contains all the edits. In `onEvent`, check for `room-upgrade-refused` with `reason: error` and `code: remote-apply-failed`. Other operations can use that code for a different failure. Earlier builds could save a partial export with a matching digest.
+
+Alert the operator on that refusal and on `room-export-failed`. [Check rooms that stay loaded](#keep-a-room-that-stays-loaded) after a store failure.
 
 The client receives only `saved-room-unavailable`. [Help users preserve their edits](/docs/2.x/pro/collaboration-versions#help-users-recover). The server does not schedule another attempt.
 
@@ -275,10 +328,24 @@ The client receives only `saved-room-unavailable`. [Help users preserve their ed
 Only the participant that made the edit, or a replica that received it, holds the missing update. A DOCX cannot restore it.
 
 1. Find the participants who edited the room while offline or during a disconnection.
-2. Back up the room and the last complete export separately. Isolate one server from the previous deployment that reads the saved format. Disable compaction and upgrades.
-3. Use the previous client build with that server. Ask participants to reconnect with their original replicas without clearing browser storage. Synchronization can supply missing updates that their replicas still hold.
-4. Stop other writers. Check that `roomWaits` returns `false` on the saved state. Export again with the previous build. Check the digest with `exportIsCurrent`.
-5. Retry the upgrade with the target build. For a same-format room, you can enable compaction again.
+2. Stop other writers. Back up the room and its last complete export separately. Record the original state digest. Use an isolated copy with a [protected server](#protect-waiting-rooms-during-rollout-and-rollback) that reads the saved format. Disable compaction, upgrades, and export jobs. If no such build exists, keep the originals and the participants' local copies. Stop until you can protect that format.
+3. Use a matching client build with that server. Ask participants to reconnect with their original replicas without clearing browser storage. Synchronization can supply missing updates that their replicas still hold.
+4. Drain the room and check the final save. Check that `roomWaits` returns `false` before exporting again. Verify the export with `exportIsCurrent`. If either check fails, keep the backups and stop.
+5. Stop all writers. Use storage that [checks the save condition](#prepare-for-a-room-upgrade) atomically. Save the verified copy under the original key with `await storage.save(name, { state, export: recoveredExport }, condition)`. Set `condition.replaces` to the original state digest. If storage uses holds, acquire a live hold and set `condition.serverId` to its owner. Never copy the recovery server's hold. If the save returns `false` or throws, stop and reconcile both copies. Reload the destination and verify the state and export before reopening. Keep the backups.
+6. Retry the upgrade with the target build. For a same-format room, enable compaction again only on a server that protects pending updates.
+
+#### Keep a room that stays loaded
+
+A failed unload keeps the live room and can keep its storage lock. Hocuspocus might never retry unload. A process failure can lose edits since the last successful save.
+
+If a live save reports `room-export-failed`, the next store rechecks the room even inside `exportIntervalMs`. This also applies when a participant creates the document before its first save. The server refuses unload with `invalid-saved-room` if the check still fails. An empty room without a previous save, failed write, or pending update can close.
+
+The server can also report this event while preparing an export for an unopened room. Check the stored state and its backups in that case. The event alone does not establish that a live copy exists.
+
+Preserve the live room during repair. Another participant can type after the failed export. Replacing the live document from the previous DOCX would discard that typing. Remove only the invalid change. Retry the save and verify the saved state and DOCX before you close the room.
+
+- Keep the process running. Route reconnecting participants to it. Verify the next successful save and unload before you move the room.
+- Before a restart, store `Y.encodeStateAsUpdate(document)` under a separate backup key. It keeps the waiting updates. Never write it over the room key.
 
 #### Fork a room as a last resort
 
@@ -314,10 +381,10 @@ The [example app](https://github.com/eigenpal/docx-editor/tree/main/examples/col
 - **Route each room to one server process.** Two processes that load one earlier-format room each create a room.
 - **Validate `documentName`** in `onAuthenticate`. It is client input, and it reaches your storage.
 - **Implement `backUp`**, and keep the earlier state until you accept an upgrade.
-- **Plan for blocking work.** An export and an upgrade run on the server's thread: 0.2 and 0.5 seconds for a 75 KB document, 2 and 7 seconds for a 521-page document. For long documents, set `exportIntervalMs`. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
+- **Plan for blocking work.** Every store checks the applied document on the server thread. A positive `exportIntervalMs` reduces published exports. A full check can still block other rooms. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
 - **Compress stored state.** A room state is about five times its uncompressed XML, and gzip reduces it about eight times.
 - **Plan for many joins at once.** Each join encodes the whole room on the server's thread: about 30 ms for a 75 KB document. When 100 participants join within seconds, edits wait up to 0.6 seconds, and memory peaks near 1 GB. The process keeps that peak after the joins end, so size memory for it. Leave WebSocket compression off: it compresses each update again for each participant and multiplies server CPU. To measure your own documents, run the [load benchmark](https://github.com/eigenpal/docx-editor/tree/main/benchmarks/collaboration-server).
-- **Alert on `room-upgrade-refused` and `room-export-failed`.**
+- **Alert on `room-upgrade-refused` and `room-export-failed`.** Also alert on stored rooms that [wait for updates](#detect-a-waiting-room).
 
 ## Try an upgrade
 
