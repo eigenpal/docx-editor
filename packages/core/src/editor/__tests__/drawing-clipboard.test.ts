@@ -193,7 +193,7 @@ test('the cut and paste events carry a shape through the clipboard', async () =>
   expect(copy.defaultPrevented).toBe(false);
 });
 
-test('a copied inline picture carries its image part and keeps the caret after it', async () => {
+function inlinePictureFiles() {
   const PNG = Uint8Array.from(
     atob(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -226,6 +226,10 @@ test('a copied inline picture carries its image part and keeps the caret after i
     )
   );
   files['word/media/p.png'] = PNG;
+  return { files, PNG };
+}
+
+function selectInlinePicture(files: Record<string, Uint8Array>) {
   const editor = createDocxEditor({
     container: document.createElement('div'),
     document: zipSync(files),
@@ -239,6 +243,38 @@ test('a copied inline picture carries its image part and keeps the caret after i
       'lines' in fragment ? fragment.lines.flatMap((line) => line.drawings ?? []) : []
     )[0]!;
   expect(surface.selectDrawing(drawing.drawingNodeId, first!)).toBe(true);
+  return { editor, surface, drawing, second };
+}
+
+test('a cut cannot discard an image under a second spelling when another image is missing', async () => {
+  const { files, PNG } = inlinePictureFiles();
+  const rels = 'word/_rels/document.xml.rels';
+  const type = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+  files[rels] = strToU8(
+    strFromU8(files[rels]!)
+      .replace('media/p.png', 'media/p.PNG')
+      .replace(
+        '</Relationships>',
+        '<Relationship Id="rIdP2" Type="' +
+          type +
+          '" Target="media/p.png"/>' +
+          '<Relationship Id="rIdAbsent" Type="' +
+          type +
+          '" Target="media/absent.png"/></Relationships>'
+      )
+  );
+  const { editor, surface } = selectInlinePicture(files);
+  const before = surface.session.currentPackage();
+  expect(editor.exec({ type: 'cut' }).ok).toBe(false);
+  expect(surface.session.currentPackage()).toBe(before);
+  const out = unzipSync(new Uint8Array(await editor.save()));
+  expect(strFromU8(out['word/document.xml']!)).toContain('r:embed="rIdP"');
+  expect(out['word/media/p.png']).toEqual(PNG);
+});
+
+test('a copied inline picture carries its image part and keeps the caret after it', async () => {
+  const { files, PNG } = inlinePictureFiles();
+  const { editor, surface, drawing, second } = selectInlinePicture(files);
   const flavours = surface.copyFlavours();
   expect(flavours.drawingNodeId).toBe(drawing.drawingNodeId);
   surface.setSelection({

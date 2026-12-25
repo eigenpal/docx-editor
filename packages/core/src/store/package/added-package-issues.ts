@@ -117,12 +117,9 @@ export function inheritedRelationshipCheck(
 export function missingInternalTarget(pkg: OoxmlPackage, record: RelationshipRecord): boolean {
   if (record.targetMode !== 'Internal') return false;
   const target = resolveInternalTarget(record.ownerPart, record.rawTarget);
-  return (
-    target.ok &&
-    !pkg.parts.has(target.partName) &&
-    !pkg.partBytes.has(target.partName) &&
-    !storedPartKeys(pkg).has(partNameKey(target.partName))
-  );
+  // Keep an unresolved spelling too. Removing it would bypass the commit
+  // check when Cut could not read the drawing under that spelling.
+  return target.ok && !pkg.parts.has(target.partName) && !pkg.partBytes.has(target.partName);
 }
 
 // A new part must not supply unrelated content to a missing Relationship/@Target
