@@ -294,6 +294,18 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** Alice SHALL retain control of ! through her own Undo and Redo
 - **AND** for KQ with ! between K and Q, Carol's Redo SHALL restore `[aa][bK!Qb]`
 
+#### Scenario: CC-65 An edit needs the result of a queued update
+
+- **GIVEN** Bob sees `25 samples` and Alice prefixes 1
+- **WHEN** Bob tries to remove 2 before his editor shows the incoming prefix
+- **THEN** the session SHALL return `collaboration-session-not-ready` before it changes the document or records an Undo step
+- **AND** Bob SHALL see `125 samples` after delivery
+- **AND** a fresh deletion of 2 SHALL leave `15 samples`, Undo SHALL restore 125, and Redo SHALL restore 15
+- **AND** the same rule SHALL protect a prefix typed in the original paragraph before Bob's join reaches its author
+- **AND** if a queued Undo restores a break before CD, a listener SHALL wait before joining CD to E
+- **AND** all editors, a fresh reader, and their reopened files SHALL agree at each checkpoint
+- **AND** a listener that sees the installed prefix with no other pending update SHALL be able to edit it immediately
+
 #### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes

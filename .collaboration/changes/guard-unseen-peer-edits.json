@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A listener could edit an old view while a peer's update was in the room. Removing one digit could remove a different one in every saved file.",
+  "after": "The session can refuse the edit before changing the document. The caller can read the updated text after delivery and choose the intended digit.",
+  "reason": "Only local edit admission changes. Existing rooms, update encoding, and reader rules stay the same. Earlier writers can still apply stale offsets.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-unseen-peer-edits.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-identity-index.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-queued-text-history.test.ts"
+  ],
+  "changeset": "guard-unseen-peer-edits",
+  "migration": null
+}

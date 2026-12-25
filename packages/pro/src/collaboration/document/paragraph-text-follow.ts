@@ -136,24 +136,16 @@ export class TextFollow {
   private readonly followingIdsOf = new Map<LogicalId, ReadonlySet<Identity>>();
   /** For each paragraph an undo joins text into, the sources whose placement read it. */
   private readonly joinedFrom = new Map<LogicalId, Set<LogicalId>>();
-  /**
-   * `typedSources`, kept per source: a source's entries change only with its own text, so a
-   * change reads that source again and nothing else. Every keystroke in a document with a
-   * source that reads others places that source again, and building the map from every
-   * source each time cost the whole document per keystroke.
-   */
+  // Only a source's own text changes its entries. Rebuilding all
+  // `typedSources` on placement would read the document on each key.
   private readonly typedAnchored = new Map<Identity, TypedOriginal[]>();
   /** The identities each source has entries for in `typedAnchored`. */
   private readonly typedOf = new Map<LogicalId, Identity[]>();
   /** Sources whose entries are out of date; every source until the first read. */
   private readonly typedStale = new Set<LogicalId>();
   private typedBuilt = false;
-  /**
-   * Identities as the last read left them. A read happens when a paragraph changes, and a
-   * writer that changes a text inside a transaction drops its entry (`invalidate`). An entry
-   * holds several values for each character, and a cold build reads every paragraph, so only
-   * the sources and the paragraphs read last keep theirs (`touch`).
-   */
+  // Each identity cache entry stores several values per character. Keep only
+  // sources and recent reads (`touch`). Writers invalidate entries within a transaction.
   private readonly identities = new Map<LogicalId, { text: Y.Text; identities: TextIdentities }>();
   /** The cached paragraphs that are not sources, read last at the end. */
   private readonly recent = new Set<LogicalId>();
@@ -242,6 +234,18 @@ export class TextFollow {
     for (const source of own)
       for (const target of this.targetsOf.get(source) ?? []) changed.add(target);
     if (changed.size > 0) this.viewsChanged(changed);
+  }
+
+  /** A queued edit can follow a moved w:t (CT_Text, ECMA-376 §17.3.3.31) before placement. */
+  dependsOnOtherText(id: LogicalId): boolean {
+    return (
+      this.pending.size > 0 ||
+      this.sources.has(id) ||
+      this.incomingOf.has(id) ||
+      this.targetsOf.has(id) ||
+      this.joinedFrom.has(id) ||
+      this.index.holdsCopies(id)
+    );
   }
 
   /** A paragraph can show text whose items a different paragraph holds. */
@@ -496,11 +500,7 @@ export class TextFollow {
     return this.targetsOf.get(source) ?? EMPTY;
   }
 
-  /**
-   * The paragraphs that showed some of a source's following text when sources were last
-   * placed. It does not place waiting sources: a placement that moves text reports its new
-   * targets itself (`settle`).
-   */
+  /** Last placement only. `settle` reports any targets that change later. */
   placedTargetsFor(source: LogicalId): ReadonlySet<LogicalId> {
     return this.targetsOf.get(source) ?? EMPTY;
   }

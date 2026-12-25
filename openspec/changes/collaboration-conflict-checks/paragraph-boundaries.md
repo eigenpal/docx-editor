@@ -325,6 +325,14 @@ For CC-60, split A1 in `[A1][B2][C3][D4]`. When the store assigns shared IDs, jo
 
 Run `bun test ./packages/pro/src/collaboration/__tests__/document-queued-realignment.test.ts ./packages/core/src/store/__tests__/canonical-primitive-publish.test.ts`. Check Undo, Redo, and typing at offset 1. Test edits during a remote update separately.
 
+### Check edits before a peer update appears
+
+For CC-65, start with `25 samples`. Let Alice prefix 1. In Bob's Yjs callback, try to delete the 2. If the editor still shows 25, expect `collaboration-session-not-ready` and no Undo entry. After delivery, find the 2 in 125. Delete it and check 15, 125, and 15 after the edit, Undo, and Redo.
+
+Repeat with the prefix in a paragraph that Bob joined to A. Check the original paragraph as well as the visible one. An edit can follow moved text before the editor places it. Also restore the break between A and B before Bob joins CD to E. Find CD again after delivery. Check `[A][B][CDE]` and the unchanged following paragraphs.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-unseen-peer-edits.test.ts`. Check the live views, a fresh reader, and reopened DOCX files. Keep the independent edit in [the queued history check](#check-peer-typing-during-undo-recording) working.
+
 ### Check a withdrawn word after a join
 
 For CC-64, start with `[aa][bb][cc]`. Bob joins the first two paragraphs. Carol types K between the two b characters before she receives the join. Deliver both edits. Alice sees `[aabKb][cc]` and types ! after K. Carol undoes K before or after receiving !. Deliver both edits to Bob before he undoes his join.
