@@ -1,3 +1,4 @@
+import { knownOpeningRow } from '../store/package/opening-row.ts';
 // The internal seam a large open uses to finish its first layout in slices.
 //
 // The surface mounts with a layout of only the first body blocks and takes input from then
@@ -213,7 +214,9 @@ export function bodyBlockWeight(block: unknown): number {
   const stack: unknown[] = [block];
   while (stack.length > 0) {
     const node = stack.pop() as { kind?: string; value?: string; children?: readonly unknown[] };
-    if (node.kind === 'textValue') weight += node.value?.length ?? 0;
+    const row = node.kind === 'tableRow' && knownOpeningRow(node);
+    if (row) weight += row.textLength;
+    else if (node.kind === 'textValue') weight += node.value?.length ?? 0;
     else if (node.children) for (const child of node.children) stack.push(child);
   }
   blockWeights.set(block, weight);

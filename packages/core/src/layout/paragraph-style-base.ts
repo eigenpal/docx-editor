@@ -8,7 +8,13 @@ import { cascadedParagraphBorders, type ParagraphBorders } from './paragraph-sty
 import { cascadedTabStops, tabStopsFingerprint, type ResolvedTabStops } from './paragraph-tabs.ts';
 import { applyLigatureCompatibility } from './run-ligatures.ts';
 import { paragraphStyleChain, styleIdFromProps } from './style-chain.ts';
-import { findRunProperties, isElement, type StyleDefinition } from './style-definition-reader.ts';
+import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
+import {
+  findRunProperties,
+  isElement,
+  isValidStyleId,
+  type StyleDefinition,
+} from './style-definition-reader.ts';
 import type {
   CascadedParagraphFormatting,
   StyleCascadeTable,
@@ -119,6 +125,31 @@ export function paragraphStyleBase(
   };
   byStyle.set(key, base);
   return base;
+}
+
+// w:pStyle (CT_String, ECMA-376 Part 1 §17.3.1.27) names the same
+// paragraph style for spacing, list membership and font discovery.
+// Table formatting affects the inherited properties, never the style id.
+export function paragraphStyleReference(table: StyleCascadeTable, pPr: OoxmlNode | undefined) {
+  // As in propertiesOf and styleIdFromProps, the last qualified
+  // property and attribute win, even when the last id is invalid.
+  let value: string | undefined;
+  if (pPr && isElement(pPr)) {
+    for (const child of pPr.children) {
+      if (
+        !isElement(child) ||
+        child.localName !== 'pStyle' ||
+        child.namespaceUri !== WML_NAMESPACE_URI
+      )
+        continue;
+      value = undefined;
+      for (const attr of child.attributes)
+        if (attr.localName === 'val' && attr.namespaceUri === WML_NAMESPACE_URI) value = attr.value;
+    }
+  }
+  const requested = isValidStyleId(value) ? value : table.defaultParagraphStyleId;
+  const base = paragraphStyleBase(table, requested);
+  return { base, styleId: base.chain.at(-1)?.styleId ?? requested };
 }
 
 /** A body paragraph's cascade and the style levels it reuses. */

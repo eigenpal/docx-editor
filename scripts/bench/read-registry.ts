@@ -24,8 +24,25 @@ export const reads = {
     inputs: 'A complete part read and the requested local names across all namespaces',
     lifetime:
       'The frozen root, including paragraph ID normalization. Repairs and edits need a new search.',
-    work: 'Up to 256 names per part. Check the requested names before searching for drawings, comment anchors, or revisions.',
+    work: 'Up to 256 names per part. Check the requested names before searching for drawings, comment anchors, bound controls, or revisions.',
     test: 'store/__tests__/validation-path-ids.test.ts',
+  },
+  'store.openingRow': {
+    question: 'Which row data can opening passes read together?',
+    owner: 'store/package/opening-row.ts#openingRow',
+    inputs: 'One immutable table row',
+    lifetime: 'The row owns the answer. An edit replaces it, even if its ID stays the same.',
+    work: 'At most 4096 nodes. Nested tables, symbols and incomplete reads use the original walks.',
+    test: 'editor/__tests__/opening-row.test.ts',
+  },
+  'layout.paragraphStyleReference': {
+    question: 'Which style applies to this paragraph before direct formatting?',
+    owner: 'layout/paragraph-style-base.ts#paragraphStyleReference',
+    inputs: 'Paragraph properties and the style cascade',
+    lifetime:
+      'The cascade owns the style base. Unresolved references retain their requested ID when there is no default.',
+    work: 'Read direct style references. Reuse inherited list state per defined style and the last content fonts per cell context.',
+    test: 'layout/__tests__/paragraph-style-base.test.ts',
   },
   'store.node': {
     question: 'Where is a node in one part?',

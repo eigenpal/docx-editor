@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Opening a document reads each table row separately for fonts, paragraph IDs, notes, and numbering.",
+  "after": "Opening reuses row data and paragraph styles across local layout passes.",
+  "reason": "The change preserves shared edits, node IDs, and saved content.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-list-indent-table-widths.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-footnote-layout-history.test.ts"
+  ],
+  "changeset": "share-table-opening-reads",
+  "migration": null
+}

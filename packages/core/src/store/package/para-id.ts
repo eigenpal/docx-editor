@@ -1,3 +1,4 @@
+import { openingRow } from './opening-row.ts';
 import { mintStates } from './ooxml-index-storage.ts';
 import { carryReadFacts, hasParsedPaths, isReaderTree } from './ooxml-read-metadata.ts';
 // `w14:paraId` — the stable paragraph identity.
@@ -124,6 +125,14 @@ function subtreeParaIds(node: OoxmlNode): readonly string[] {
   if (node.kind === 'textValue') return EMPTY_PARA_IDS;
   const cached = subtreeParaIdsCache.get(node);
   if (cached) return cached;
+  if (node.kind === 'tableRow') {
+    const row = openingRow(node);
+    if (row) {
+      const ids = row.ids.filter(isValidParaId).map((value) => value.toUpperCase());
+      subtreeParaIdsCache.set(node, ids, ids.length);
+      return ids;
+    }
+  }
   let found: string[] | null = null;
   const value = paraIdOf(node);
   if (value !== null && isValidParaId(value)) (found ??= []).push(value.toUpperCase());
