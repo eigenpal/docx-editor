@@ -207,8 +207,10 @@ export function createBodySelection(host: BodySelectionHost) {
       // A w:rStyle (CT_String, ECMA-376 Part 1 §17.3.2.29) can supply
       // w:vanish (CT_OnOff, §17.3.2.41). Ask layout for the visible
       // endpoint if a style could hide part of the last paragraph.
+      // The first visible paragraph can follow a hidden paragraph mark.
       if (
         whole &&
+        host.order()[0] === whole.first.id &&
         (whole.end.offset === 0 ||
           hidingStylesOf(stylesPartOf(session.currentPackage())?.root ?? null) === NO_HIDING_STYLES)
       ) {
