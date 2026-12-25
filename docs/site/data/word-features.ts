@@ -100,7 +100,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'none',
     tier: 'premium',
     notes:
-      'PDF export requires a menu.exporters.pdf handler and the EigenPal Pro License. Missing handlers show a setup error. Exports preserve list gaps, cell symbols, indents, borders, small capitals, scaling, frame offsets, font metrics, markup, and table reading order.',
+      'PDF export requires a menu.exporters.pdf handler and the EigenPal Pro License. Missing handlers show a setup error. Export preserves list gaps, cell symbols, and table reading order and tries loaded substitutes beyond the font request limit.',
     docsLink: '/docs/2.x/guides/export',
   },
   {
