@@ -297,6 +297,16 @@ Read Bob's editor as soon as delivery returns, before any promise resolves. Both
 
 Run `bun test ./packages/pro/src/collaboration/__tests__/document-remote-listener-edits.test.ts`. Repeat with three joins in one listener. Count incremental reads and full rebuilds. An unchanged room can still leave one editor behind. Run CC-43 through CC-46 to check interrupted writes separately.
 
+### Check peer typing during Undo recording
+
+For CC-53, start with `[Seed][A][B][C][D][Tail]`. Alice types ! before Seed. Bob receives her update. A listener joins A with B and C with D. Deliver Carol's prefix K before the second join enters Bob's history. Undo must keep `K!Seed`. Redo must show it once.
+
+Repeat with KK before A. Move the joined text again. Have Carol remove the first K, the second K, or both. Check that Bob's Undo respects each deletion. Also let Carol undo her deletion. Compare the three writers, a fresh session, and each reopened file. Compare identical letters by editing them separately.
+
+Also prefix B with K. In one group, have Bob join A with B, C with D, and !Seed with AKB. Undo must give `[!Seed][A][KB][C][D][Tail]`. Repeat after Carol undoes K. Bob's Undo must keep B without K.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-queued-text-history.test.ts`. Test a peer's join or split during the same callback separately. A move can copy an existing character. Treating every later insertion as new typing can duplicate that character.
+
 ### Check a listener during a join repair
 
 For CC-55, both participants join Red and Blue while offline in `[Seed][Red][Blue][Tail]`. Use client IDs 5000 for Alice and 2000 for Bob. Alice undoes the join and adds `##` before Seed. Deliver Alice's state as one update. Bob's Yjs `update` listener finds and deletes Se. Expect `[##ed][RedBlue][Tail]`. Repeat with an intentional deletion of the prefix, then with an insert at the end.

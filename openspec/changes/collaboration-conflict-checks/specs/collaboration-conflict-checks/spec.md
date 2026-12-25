@@ -221,6 +221,19 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **AND** a subsequent update listener SHALL still see the join after formatting a different paragraph
 - **AND** three independent joins in one listener SHALL require no full rebuild and at most five incremental passes across both sessions
 
+#### Scenario: CC-53 Undo keeps a peer's typing during local history capture
+
+- **GIVEN** Alice types ! before Seed in `[Seed][A][B][C][D][Tail]`
+- **AND** Bob joins A with B and C with D while receiving Alice's edit
+- **WHEN** Carol's K arrives before Bob records the second join
+- **THEN** Bob's Undo SHALL restore both breaks and keep `[K!Seed][A][B][C][D][Tail]`
+- **AND** Redo SHALL give `[K!Seed][AB][CD][Tail]` without repeating K
+- **AND** if Carol inserts KK before A and removes one K, Undo SHALL keep exactly one K
+- **AND** an Undo SHALL preserve the identity of the surviving letter even after another local join moves it
+- **AND** if Carol prefixes B with K and Bob joins Seed and AKB in the group, Undo SHALL restore `[!Seed][A][KB][C][D][Tail]`
+- **AND** if Carol undoes that K first, Bob's Undo SHALL keep B without K
+- **AND** all editors, a fresh room reader, and the reopened files SHALL agree at each step
+
 #### Scenario: CC-55 An update listener edits a paragraph during a join repair
 
 - **GIVEN** Alice and Bob each join Red and Blue offline in `[Seed][Red][Blue][Tail]`
