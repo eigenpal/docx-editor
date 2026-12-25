@@ -1,4 +1,5 @@
 import { isClipboardDrawing, needsClipboardScan } from './clipboard-deferral-policy.ts';
+import { bindAttributeValues } from './clipboard-fragment-namespaces.ts';
 import { noteCopiedDeletions } from './clipboard-cut-deletions.ts';
 import { addDiagramDrawingIds, travelPartsOf, type TravelPart } from './clipboard-travel-parts.ts';
 import {
@@ -270,6 +271,7 @@ function* collectBlocksSteps(
  * Keep other content in the same run, including text beside a comment reference.
  */
 const withoutExcluded = (
+  source: OoxmlPart | null,
   comments: ReadonlySet<string>,
   inNotes = false,
   deletions?: WeakRef<OoxmlElement>[]
@@ -288,7 +290,7 @@ const withoutExcluded = (
       node.children.every((child) => child.kind === 'runProperties' || excluded(child))
     )
       return null;
-    return node;
+    return source && node.attributes.length ? bindAttributeValues(node, source) : node;
   };
 };
 
@@ -394,7 +396,7 @@ export function* prepareFragmentSteps(
   const deletions: WeakRef<OoxmlElement>[] = [];
   let blocks = (yield* rewriteBlocksSteps(
     rawBlocks,
-    withoutExcluded(comments.ids, inNotes, deletions)
+    withoutExcluded(sourcePart, comments.ids, inNotes, deletions)
   )).map((block) =>
     block.kind === 'paragraph' && (block.id === firstId || block.id === lastId)
       ? resolveEdgeInlineSdts(block, preTrimSdtLengths)
@@ -437,7 +439,7 @@ export function* prepareFragmentSteps(
   // §§17.11.14, 17.11.7) also carry their note bodies. Check for drawings
   // while stripping excluded marks so that these copies finish in the event.
   let hasDrawing = scan.hasDrawing;
-  const strip = withoutExcluded(new Set());
+  const strip = withoutExcluded(null, new Set());
   const stripNote: NodeRewrite = (node) => {
     hasDrawing ||= isClipboardDrawing(node);
     return strip(node);

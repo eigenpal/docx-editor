@@ -150,6 +150,49 @@ async function saved(editor: DocxEditorInstance): Promise<OoxmlPackage> {
 }
 
 describe('Select All with a chart', () => {
+  for (const owner of ['tbl', 'tc', 'sdt']) {
+    test(`a partial cut keeps the chart prefix inherited from w:${owner}`, async () => {
+      const files = unzipSync(chartDocument('chartex with a fallback'));
+      const main = 'word/document.xml';
+      const xml = strFromU8(files[main]!);
+      const binding = xml.match(/xmlns:cx1="[^"]+"/)![0];
+      const [start, end] =
+        owner === 'sdt'
+          ? ['<w:sdt><w:sdtPr/><w:sdtContent>', '</w:sdtContent></w:sdt>']
+          : [
+              '<w:tbl><w:tblGrid><w:gridCol w:w="8400"/></w:tblGrid><w:tr><w:tc>',
+              '</w:tc></w:tr></w:tbl>',
+            ];
+      files[main] = strToU8(
+        xml
+          .replace(binding, '')
+          .replace(
+            '<w:body>',
+            '<w:body>' + start.replace(`<w:${owner}>`, `<w:${owner} ${binding}>`)
+          )
+          .replace('</w:body>', end + '<w:p/></w:body>')
+      );
+      const source = mount(zipSync(files));
+      const surface = source.surface!;
+      const paragraphId = surface.session.paragraphIds()[1]!;
+      surface.setSelection({
+        anchor: { paragraphId, offset: 1 },
+        head: { paragraphId, offset: 2 },
+      });
+      expect(source.exec({ type: 'copy' }).ok).toBe(true);
+      const { text, html } = surface.copyFlavours();
+      expect(source.exec({ type: 'cut' }).ok).toBe(true);
+      expect(charts(packageOf(source))).toHaveLength(0);
+      const target = mount(bytesOf(body('')));
+      caretAtEnd(target);
+      expect(target.surface!.pasteRich(text, html)).toBe(true);
+      expect(charts(await saved(target))).toHaveLength(1);
+      expect(await savedDocumentXml(target)).toContain('2015/9/8/chartex');
+      surface.undo();
+      expect(charts(packageOf(source))).toHaveLength(1);
+    });
+  }
+
   for (const destination of ['body', 'text box']) {
     test(`cut and paste keeps a wrapped chart in a ${destination} without its source prefixes`, async () => {
       const source = mount(chartDocument('chartex with a fallback'));

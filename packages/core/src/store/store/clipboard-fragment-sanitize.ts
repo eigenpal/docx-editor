@@ -21,10 +21,7 @@
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { MC_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import { emptyNamespaceScope, namespaceScopeForNode } from '../package/drawing-projection-walk.ts';
-import {
-  isMcPrefixListAttribute,
-  isQNameValuedAttribute,
-} from '../package/ooxml-serialize-namespaces.ts';
+import { bindAttributeValues } from './clipboard-fragment-namespaces.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
 import { authorableHyperlinkTarget } from '../package/hyperlink-part.ts';
 import { VML } from '../package/legacy-vml-values.ts';
@@ -190,29 +187,6 @@ interface Rules {
   readonly dropFields: ReadonlySet<string> | null;
   /** The comments that come along. */
   readonly comments: ReadonlySet<string>;
-}
-
-// A prefix in mc:Choice/@Requires can occur only in the attribute value.
-// Keep its source meaning even when the target binds that prefix differently.
-// ECMA-376 Part 3 §§7.2–7.6 also defines prefix lists and qualified names
-// on the elements surrounding the choice.
-function bindAttributeValues(node: OoxmlElement, scope: ReadonlyMap<string, string>): OoxmlElement {
-  let prefixes: Set<string> | undefined;
-  for (const attribute of node.attributes) {
-    const list = isMcPrefixListAttribute(attribute, node);
-    if (!list && !isQNameValuedAttribute(attribute)) continue;
-    for (const token of attribute.value.trim().split(/\s+/)) {
-      const separator = token.indexOf(':');
-      if (!list && separator < 0) continue;
-      const prefix = list ? token : token.slice(0, separator);
-      if (prefix && scope.has(prefix)) (prefixes ??= new Set()).add(prefix);
-    }
-  }
-  if (!prefixes) return node;
-  for (const binding of node.namespaceBindings) prefixes.delete(binding.prefix);
-  if (!prefixes.size) return node;
-  const inherited = [...prefixes].map((prefix) => ({ prefix, namespaceUri: scope.get(prefix)! }));
-  return { ...node, namespaceBindings: [...node.namespaceBindings, ...inherited] };
 }
 
 /** One tree rewrite: drop the marked field nodes, strip structural elements, splice simple fields. */

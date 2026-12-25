@@ -2034,7 +2034,7 @@ export interface FragmentLanding {
 
 // @public (undocumented)
 export type FragmentMergeRejection = 'no-fragment-document' | 'no-target-part' | 'merge-refused'
-/** The target text box cannot contain this drawing. */
+/** The target story cannot contain this drawing. */
 | 'unsupported-content';
 
 // @public (undocumented)
