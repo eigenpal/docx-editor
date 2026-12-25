@@ -315,6 +315,14 @@ For CC-60, split A1 in `[A1][B2][C3][D4]`. When the store assigns shared IDs, jo
 
 Run `bun test ./packages/pro/src/collaboration/__tests__/document-queued-realignment.test.ts ./packages/core/src/store/__tests__/canonical-primitive-publish.test.ts`. Check Undo, Redo, and typing at offset 1. Test edits during a remote update separately.
 
+### Check a withdrawn word after a join
+
+For CC-64, start with `[aa][bb][cc]`. Bob joins the first two paragraphs. Carol types K between the two b characters before she receives the join. Deliver both edits. Alice sees `[aabKb][cc]` and types ! after K. Carol undoes K before or after receiving !. Deliver both edits to Bob before he undoes his join.
+
+Check `[aa][b!b][cc]`. Repeat with KQ and insert ! between the two letters. Redo Carol's typing and check `[aa][bK!Qb][cc]`. Repeat with two identical letters and a group that also joins the last paragraph. Check both client orders and reopen each saved file.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-withdrawn-anchor.test.ts`. The control for explicit deletion checks where the word returns after recovery. Placement while that deletion stands remains open. Also check delivery after Undo, partial deletions, the start of a paragraph, and anchors beyond the reader's 16-character search.
+
 ### Check edits during attachment
 
 For CC-56, detach Bob's port. Alice types `!` after Seed in `[Seed][Red][Blue][Tail]`. Attach Bob's port again. In the first change listener, have Alice insert `XY` before Red. Ask Bob's operation gate to delete the first two letters in each callback.

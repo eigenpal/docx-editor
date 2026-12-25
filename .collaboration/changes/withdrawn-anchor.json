@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Undoing a join could move typing into the wrong paragraph after another participant undid a word.",
+  "after": "Undo keeps the later edit beside its original neighbor when the writer receives the withdrawal before undoing the join.",
+  "reason": "The writer can remove an invisible copy with the join. Readers use the existing text identities and deletion ranges. Earlier writers can still place the later edit in the wrong paragraph. The room fields and encoding stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-withdrawn-anchor.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-join-peer-typing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-join-adoption-edits.test.ts"
+  ],
+  "changeset": "withdrawn-anchor",
+  "migration": null
+}
