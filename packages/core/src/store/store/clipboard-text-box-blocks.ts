@@ -7,6 +7,7 @@
 import { VML } from '../package/legacy-vml-values.ts';
 import { WML_NAMESPACE_URI, WP_NAMESPACE_URI, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { buildInlineRoot } from './tree-op-drawings.ts';
+import { isClipboardDrawing } from './clipboard-deferral-policy.ts';
 import { completeClipboardSteps, rewriteBlocksSteps } from './clipboard-fragment-walk.ts';
 
 /** Called only on a bounded fragment. A refusal leaves the target selection intact. */
@@ -17,9 +18,9 @@ export function textBoxBlocks(blocks: readonly OoxmlNode[]): OoxmlNode[] | 'plai
   const result = completeClipboardSteps(
     rewriteBlocksSteps(blocks, (node) => {
       table ||= node.kind === 'table';
-      drawing ||=
-        node.kind === 'drawing' ||
-        (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'object');
+      // A w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) can remain generic
+      // inside a compatibility branch. Keep it out of the plain text fallback.
+      drawing ||= isClipboardDrawing(node);
       if (
         node.namespaceUri === VML ||
         ((node.namespaceUri === WML_NAMESPACE_URI || node.namespaceUri === WP_NAMESPACE_URI) &&

@@ -21,6 +21,9 @@ import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import { shownClipboardRefusal } from '../clipboard-refusal-display.ts';
 import { fragmentFromHtml } from '../clipboard-fragment-codec.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import { TEXT_BOX_PICTURE_PASTE_REASON } from '../surface-drawing-clipboard.ts';
+import { savedDocumentXml } from './drawing-image-paste-fixture.ts';
+import { body, bytesOf, selectFirstDrawing, TEXT_BOX } from './drawing-paste-fixture.ts';
 import { selectCellRectangle } from './paginated-surface-fixtures.ts';
 import { stubReviewModule } from './review-test-module.ts';
 
@@ -144,6 +147,35 @@ async function saved(editor: DocxEditorInstance): Promise<OoxmlPackage> {
 
 describe('Select All with a chart', () => {
   for (const shape of SHAPES) {
+    test(`a cut table with a chart cannot replace selected box text: ${shape}`, async () => {
+      const files = unzipSync(chartDocument(shape));
+      const main = 'word/document.xml';
+      const xml = strFromU8(files[main]!);
+      files[main] = strToU8(
+        xml
+          .replace(
+            '<w:body>',
+            '<w:body><w:tbl><w:tblGrid><w:gridCol w:w="8400"/></w:tblGrid><w:tr><w:tc>'
+          )
+          .replace('</w:body>', '</w:tc></w:tr></w:tbl><w:p/></w:body>')
+      );
+      const source = mount(zipSync(files));
+      const { text, html } = copyAll(source);
+      expect(text).toContain('Before');
+      source.surface!.deleteBackward();
+      expect(charts(packageOf(source))).toHaveLength(0);
+
+      const target = mount(bytesOf(body(TEXT_BOX)));
+      const box = selectFirstDrawing(target);
+      const before = await savedDocumentXml(target);
+      const selection = target.surface!.state().selection;
+      expect(target.surface!.pasteRich(text, html)).toBe(false);
+      expect(target.surface!.state().lastRejection).toBe(TEXT_BOX_PICTURE_PASTE_REASON);
+      expect(target.snapshot().image?.id).toBe(box);
+      expect(target.surface!.state().selection).toEqual(selection);
+      expect(await savedDocumentXml(target)).toBe(before);
+    });
+
     test(`copies the chart and the text into another document: ${shape}`, async () => {
       const source = mount(chartDocument(shape));
       const { text, html } = copyAll(source);
