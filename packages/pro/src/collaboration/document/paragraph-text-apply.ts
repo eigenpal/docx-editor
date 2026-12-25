@@ -236,6 +236,7 @@ function writeParagraphText(
   after: readonly Token[],
   steps: readonly Step[],
   identities: TextIdentities | null,
+  joinIntoEmpty: boolean,
   hasShownCopy: (identity: string) => boolean,
   /** `wanted` written over `have`: `rebaseRevisions` for this paragraph. */
   rebase: (have: InlineAttributes, wanted: InlineAttributes, inserted: boolean) => InlineAttributes
@@ -335,6 +336,18 @@ function writeParagraphText(
     // Characters with equal attributes are one insert; each embed is its own.
     let embeds = 0;
     let left = leftOf(position);
+    // An undo can restore a w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) whose
+    // w:t (CT_Text, §17.3.3.31) still shows in a peer's joined paragraph.
+    // Put the moved text after the hidden original. If the peer restores
+    // its deletion, readers follow that original to the surviving copy.
+    // Keep the visible formatting above. The hidden run contributes none.
+    if (joinIntoEmpty && inserted[0]?.attributes[ORIGIN_KEY] && identities) {
+      const last = text.length - 1;
+      const id = identities.ids[last];
+      if (id && identities.restored[last] && !identities.deleted[last] && hasShownCopy(id)) {
+        position = text.length;
+      }
+    }
     for (const group of groups(inserted, (token) =>
       typeof token.insert === 'string' ? `c${attributeSignature(token.attributes)}` : `e${embeds++}`
     )) {
@@ -911,6 +924,15 @@ export function applyInlinePlan(
       : markPastedCut(registry, pastedCut.id, writes, pastedCut.landed);
   if (pastedCopies && pastedCopies.copied.size > 0) registry.inline.noteDrift();
   recordSplitPoints(writes);
+  const cut = cuts.length === 1 && !pastedCut ? cuts[0] : undefined;
+  const joined =
+    cut &&
+    !cut.products.length &&
+    !cut.deleted.length &&
+    cut.joined.length === 1 &&
+    removedHere.has(cut.joined[0]!.paragraphId)
+      ? cut.paragraphId
+      : null;
   for (const write of writes) {
     const text = write.text ?? writeInlineText(write.record, []);
     writeParagraphText(
@@ -919,6 +941,7 @@ export function applyInlinePlan(
       write.after,
       write.steps,
       write.shownIdentities,
+      write.id === joined && !write.before.length && write.hidden.has(text.length - 1),
       // A copy in this paragraph counts too: a later split can move it, and the typed text
       // must stay where its author saw it, not follow the deleted character it sits behind.
       (identity) => registry.inline.follow.shownCopy(identity) !== null,
