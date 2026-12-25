@@ -152,6 +152,19 @@ The 128-page check prints one advisory for each counter with work above its targ
 
 The advisory lists callers from all of its actions. To see the callers of one action, run `bun run bench:actions --work`. Find the row with that action and `size` 1024, the paragraph count of the 128-page document. This command keeps tail-call frames, so it can name a different line in the same call path. To repeat only this check, run `bun run check:reads -t 'keyboard read limits with 128 pages'`.
 
+The same test then edits the document, undoes the edit, and sends PageUp and PageDown twice. It checks the exact paragraph and offset after each key. In a new layout, the first key to a page looks up each paragraph on the target page whose lines the layout doesn't know. PageUp looks up eight paragraphs. PageDown looks up seven, because the layout knows the paragraph where the caret started. In these generated documents, each of these lookups needs a search of every page. A layout can use one index of all pages after 32 lookups. These documents stay below 32 lookups, so the check doesn't cover the index. The searches grow with the page count. The enforced limits record that existing work, and the advisory target stays zero. For these keys, `otherPageVisits` excludes both the start page and the target page. A repeated key must not read any other page.
+
+When a page or a paragraph order passes its limit, the line after `from` made that read. It can be an existing reader, and several features can share one reader. The message therefore groups the listed reads of that page or order by call path and gives a count for each path. A path starts at the reader, and the line after each `<` is its caller. A caller in the same file shows only its line number. If the list has more than one path and all paths end with the same outer callers, the last line gives those callers one time. Look for a path or a caller that your change adds. If a change removes a search, lower the limit in that change.
+
+The paths are evidence and don't always identify the cause:
+
+- The message describes only the first page or order that passes its limit.
+- The list ends at the first read above the limit. Its heading compares the number of listed reads with all reads of that page or order. Later reads aren't in the list. With a limit of zero, the list has one read. PageUp and PageDown have that limit for both orders. After you fix the read, run the check again to find the next one.
+- If an existing line repeats a read, only the count of its path changes. To see the normal counts, remove your change, lower that limit by one, and run the check again. When the limit equals the normal number of reads, the list then shows all of them.
+- The runtime can remove a function that ends in a call from the stack. The command in the message sets `BUN_JSC_useTailCalls=0` to keep such a function.
+
+These checks count synchronous reads of the page list and the two paragraph orders. They don't count walks of the document tree, scans of the painted page, reads of cached page records, or work that runs after the event returns.
+
 ### Check line reads after typing
 
 The [line check](./action-line-reads.ts) types 51 or 2,000 words into one paragraph, and then one key. It counts how often each caller reads the paragraph's line list. A caller that reads the complete list again makes the next key slower as the paragraph grows.

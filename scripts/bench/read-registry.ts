@@ -173,7 +173,8 @@ export const reads = {
     inputs: 'Layout and paragraph ID',
     lifetime:
       'Per layout. A fragment keeps its paragraph owner by identity. Geometry stays with its placement.',
-    work: 'Page traversals and lines returned. An action check also limits the passes over the list after typing in one body paragraph.',
+    work: 'Page traversals and lines returned. An action check also limits the passes over the list after typing in one body paragraph. The page counter covers the first PageUp and PageDown in a layout.',
+    pageCounters: ['otherPageVisits'],
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
   'layout.noteMarkProjection': {
