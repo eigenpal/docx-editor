@@ -3,6 +3,7 @@
 // unrelated edits or remote updates. Compare the complete relationship identity against
 // the previous package, so reusing a missing target does not authorize a new relationship.
 
+import { relsOwnerOf } from './package-part-case.ts';
 import { resolveContentType } from './content-types.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import type { RelationshipRecord } from './relationships.ts';
@@ -30,31 +31,75 @@ function storyType(pkg: OoxmlPackage, owner: string): string | undefined {
   return resolved.ok ? part.root.localName + ':' + resolved.contentType : undefined;
 }
 
+// A second relationship may spell an existing name differently (§6.2.2.3).
+// Only build this index if the direct lookup fails.
+export function storedPartKeys(pkg: OoxmlPackage): Set<string> {
+  const keys = new Set<string>();
+  for (const map of [pkg.parts, pkg.partBytes]) {
+    for (const name of map.keys()) {
+      const normalized = normalizePartName(name);
+      if (normalized.ok) keys.add(partNameKey(normalized.partName));
+    }
+  }
+  return keys;
+}
+
+// Unlink copies the missing references of ONE source story. Compare the
+// complete set independently of record order, including original ids.
+function storyKey(
+  pkg: OoxmlPackage,
+  owner: string,
+  stored: ReadonlySet<string>
+): string | undefined {
+  const type = storyType(pkg, owner);
+  if (!type) return;
+  const missing: string[] = [];
+  for (const record of pkg.relationships.get(owner) ?? []) {
+    if (record.targetMode !== 'Internal') continue;
+    if (record.ownerPart !== owner) return;
+    const target = resolveInternalTarget(owner, record.rawTarget);
+    if (target.ok && !stored.has(partNameKey(target.partName)))
+      missing.push(key(type, record, target.partName));
+  }
+  return missing.length ? JSON.stringify(missing.sort()) : undefined;
+}
+
 /** Build the index only after finding a dangling relationship in the candidate package. */
 export function inheritedRelationshipCheck(
   before: OoxmlPackage,
   next: OoxmlPackage,
-  allowStoryClone: boolean
+  allowStoryClone: boolean,
+  nextParts: ReadonlySet<string>
 ) {
   const original = new Set<string>();
-  const stories = new Set<string>();
+  const stored = storedPartKeys(before);
   for (const [owner, records] of before.relationships) {
     for (const record of records) {
       if (record.targetMode !== 'Internal' || record.ownerPart !== owner) continue;
       const target = resolveInternalTarget(owner, record.rawTarget);
-      if (!target.ok || before.parts.has(target.partName) || before.partBytes.has(target.partName))
-        continue;
-      original.add(key(owner, record, target.partName));
-      const type = allowStoryClone && storyType(before, owner);
-      if (type) stories.add(key(type, record, target.partName));
+      if (target.ok && !stored.has(partNameKey(target.partName)))
+        original.add(key(owner, record, target.partName));
     }
   }
+  let stories: Set<string> | undefined;
+  const clones = new Map<string, boolean>();
   return (owner: string, record: RelationshipRecord, target: string): boolean => {
     if (owner !== record.ownerPart) return false;
     if (original.has(key(owner, record, target))) return true;
-    if (!allowStoryClone || before.parts.has(owner)) return false;
-    const type = storyType(next, owner);
-    return type !== undefined && stories.has(key(type, record, target));
+    if (!allowStoryClone || stored.has(partNameKey(owner))) return false;
+    const known = clones.get(owner);
+    if (known !== undefined) return known;
+    const candidate = storyKey(next, owner, nextParts);
+    if (!stories) {
+      stories = new Set();
+      for (const source of before.relationships.keys()) {
+        const signature = storyKey(before, source, stored);
+        if (signature) stories.add(signature);
+      }
+    }
+    const match = candidate !== undefined && stories.has(candidate);
+    clones.set(owner, match);
+    return match;
   };
 }
 
@@ -63,21 +108,24 @@ export function inheritedRelationshipCheck(
 export function missingInternalTarget(pkg: OoxmlPackage, record: RelationshipRecord): boolean {
   if (record.targetMode !== 'Internal') return false;
   const target = resolveInternalTarget(record.ownerPart, record.rawTarget);
-  return target.ok && !pkg.parts.has(target.partName) && !pkg.partBytes.has(target.partName);
+  return (
+    target.ok &&
+    !pkg.parts.has(target.partName) &&
+    !pkg.partBytes.has(target.partName) &&
+    !storedPartKeys(pkg).has(partNameKey(target.partName))
+  );
 }
 
 // A new part must not supply unrelated content to a missing Relationship/@Target
 // (CT_Relationship, ECMA-376 Part 2 §6.5.3.4). Compare all owners using the
 // ASCII case-insensitive part name rule (§6.2.2.3), including header images.
 export function reservedTargetCheck(pkg: OoxmlPackage): (name: string) => boolean {
-  const names = new Set<string>();
-  // An unreferenced part can still occupy the name. Include raw binary
-  // entries and XML trees, and avoid adopting orphan relationships.
-  for (const map of [pkg.parts, pkg.partBytes]) {
-    for (const name of map.keys()) {
-      const normalized = normalizePartName(name.startsWith('/') ? name : '/' + name);
-      if (normalized.ok) names.add(partNameKey(normalized.partName));
-    }
+  const names = storedPartKeys(pkg);
+  // Even an empty Relationships part (CT_Relationships, §6.5.3.3)
+  // reserves its owner. A new story may write its own relationships.
+  for (const name of names) {
+    const owner = relsOwnerOf(name);
+    if (owner) names.add(owner);
   }
   for (const [owner, records] of pkg.relationships) {
     names.add(partNameKey(owner));

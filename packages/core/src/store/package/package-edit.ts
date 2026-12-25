@@ -16,7 +16,7 @@ import {
   resolveContentType,
   type ContentTypeIndex,
 } from './content-types.ts';
-import { inheritedRelationshipCheck } from './added-package-issues.ts';
+import { inheritedRelationshipCheck, storedPartKeys } from './added-package-issues.ts';
 import { insertChildren, replaceChildren } from './ooxml-edit.ts';
 import { normalizePartName, partNameKey, resolveInternalTarget } from './opc-names.ts';
 import {
@@ -938,6 +938,7 @@ export function validateEditedPackage(
   direction: 'forward' | 'undo' = 'forward'
 ): PackageInvariantResult {
   const issues: PackageInvariantIssue[] = [];
+  let stored: ReadonlySet<string> | undefined;
   let inherited: ReturnType<typeof inheritedRelationshipCheck> | undefined;
 
   for (const [ownerPart, records] of pkg.relationships) {
@@ -945,8 +946,10 @@ export function validateEditedPackage(
       const target = targetPartName(record);
       if (target === null) continue;
       if (pkg.parts.has(target) || pkg.partBytes.has(target)) continue;
+      stored ??= storedPartKeys(pkg);
+      if (stored.has(partNameKey(target))) continue;
       if (before) {
-        inherited ??= inheritedRelationshipCheck(before, pkg, direction === 'forward');
+        inherited ??= inheritedRelationshipCheck(before, pkg, direction === 'forward', stored);
         if (inherited(ownerPart, record, target)) continue;
       }
       issues.push({ code: 'dangling-relationship', partName: target, ownerPart });

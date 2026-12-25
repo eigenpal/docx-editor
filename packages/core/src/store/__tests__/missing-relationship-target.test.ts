@@ -247,6 +247,8 @@ describe('a document whose relationships name parts that are not in the package'
           '<w:sectPr/></w:body>'
         )
     );
+    // An empty relationship part has no records to reserve its owner.
+    files['word/_rels/HEADER2.XML.rels'] = strToU8(relationships());
     const store = open(zipSync(files));
     const unlinked = store.applyLifecycleOp({
       op: 'unlinkFromPrevious',
@@ -257,7 +259,8 @@ describe('a document whose relationships name parts that are not in the package'
     expect(unlinked).toMatchObject({ ok: true });
     const pkg = store.currentPackage();
     const copy = [...pkg.parts.keys()].find((name) => /header(?!1)\d+\.xml$/.test(name))!;
-    expect(targets(pkg, copy)).toEqual(['rId1 NULL']);
+    expect(copy).toBe('/word/header3.xml');
+    expect(targets(read(writeOoxmlPackage(pkg)), copy)).toEqual(['rId1 NULL']);
   });
 
   test('refuses a relationship to another missing part and changes nothing', () => {
@@ -286,6 +289,64 @@ describe('a document whose relationships name parts that are not in the package'
       });
     });
     expect(result).toMatchObject({ ok: false, reason: 'package-invariant' });
+  });
+
+  test('an image with another spelling still has a reference after the first relationship leaves', () => {
+    const files = unzipSync(damagedBytes());
+    files['word/media/a.png'] = new Uint8Array([42]);
+    files['[Content_Types].xml'] = strToU8(
+      strFromU8(files['[Content_Types].xml']!).replace(
+        '</Types>',
+        '<Default Extension="png" ContentType="image/png"/></Types>'
+      )
+    );
+    files['word/_rels/header1.xml.rels'] = strToU8(
+      relationships(['rId1', R + '/image', 'media/a.png'], ['rId2', R + '/image', 'media/a.PNG'])
+    );
+    const store = open(zipSync(files));
+    expect(type(store, BODY, 'Edit ').ok).toBe(true);
+    const before = store.currentPackage();
+    const partBytes = new Map(before.partBytes);
+    expect(partBytes.delete('/word/media/a.png')).toBe(true);
+    const after = { ...withoutRelationship(before, HEADER, 'rId1'), partBytes };
+    expect(
+      store.transact(BODY, (context) => {
+        context.applyPackage(() => after);
+      })
+    ).toMatchObject({ ok: false, reason: 'package-invariant' });
+    expect(store.publishRemotePackage(after, REMOTE)).toMatchObject({
+      ok: false,
+      reason: 'package-invariant',
+    });
+    expect(store.currentPackage()).toBe(before);
+  });
+
+  test('a remote header cannot combine broken references from two different source headers', () => {
+    const files = unzipSync(damagedBytes());
+    const extra = (i: number, rels: string) => {
+      files['word/header' + i + '.xml'] = strToU8(
+        '<w:hdr xmlns:w="' + W + '">' + paragraph('Header ' + i) + '</w:hdr>'
+      );
+      files['word/_rels/header' + i + '.xml.rels'] = strToU8(rels);
+      files['[Content_Types].xml'] = strToU8(
+        strFromU8(files['[Content_Types].xml']!).replace(
+          '</Types>',
+          '<Override PartName="/word/header' +
+            i +
+            '.xml" ContentType="' +
+            WML +
+            '.header+xml"/></Types>'
+        )
+      );
+    };
+    extra(2, relationships(['rId2', R + '/image', 'media/b.png']));
+    const store = open(zipSync(files));
+    extra(3, relationships(['rId1', R + '/image', 'NULL'], ['rId2', R + '/image', 'media/b.png']));
+    expect(store.publishRemotePackage(read(zipSync(files)), REMOTE)).toMatchObject({
+      ok: false,
+      reason: 'package-invariant',
+      detail: 'dangling-relationship',
+    });
   });
 
   test('refuses the relationship again after an edit removed it', () => {
