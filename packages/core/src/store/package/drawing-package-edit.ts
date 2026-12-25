@@ -12,7 +12,7 @@ import {
 import { resolveContentType } from './content-types.ts';
 import { VML, vmlShapeNumber } from './legacy-vml-values.ts';
 import { removeNode } from './ooxml-edit.ts';
-import { missingInternalTarget } from './added-package-issues.ts';
+import { missingInternalTarget, reservedTargetNames } from './added-package-issues.ts';
 import { normalizePartName, partNameKey, resolveInternalTarget } from './opc-names.ts';
 import {
   sniffImageMime,
@@ -309,9 +309,11 @@ export async function validateEmbeddedImageForCommit(
 }
 
 function allocateMediaPartName(pkg: OoxmlPackage, ext: string): string | null {
+  const reserved = reservedTargetNames(pkg);
   for (const index of partNumberCandidates(Number.MAX_SAFE_INTEGER)) {
     const canonical = `/word/media/image${index}.${ext}`;
-    if (!partPresent(pkg, canonical)) return storagePartName(canonical, pkg);
+    if (!reserved.has(partNameKey(canonical)) && !partPresent(pkg, canonical))
+      return storagePartName(canonical, pkg);
   }
   return null;
 }

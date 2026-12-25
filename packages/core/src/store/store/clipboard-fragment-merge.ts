@@ -36,7 +36,8 @@ import { sniffImageMime, type SupportedImageMime } from '../package/image-resour
 import { ensureHyperlinkRelationship } from '../package/hyperlink-part.ts';
 import { ensureNotesPart } from '../package/note-lifecycle.ts';
 import { resolveNotesPart } from '../package/note-references.ts';
-import { resolveInternalTarget } from '../package/opc-names.ts';
+import { reservedTargetNames } from '../package/added-package-issues.ts';
+import { partNameKey, resolveInternalTarget } from '../package/opc-names.ts';
 import { readOoxmlPart } from '../package/ooxml-tree.ts';
 import { vmlShapeNumber } from '../package/legacy-vml-values.ts';
 import {
@@ -421,6 +422,7 @@ export function mergePasteResources(
   // pay for hashing every `/word/media/*` part in the target (linear in the target's image
   // bytes — expensive on an image-heavy host, useless when nothing dedupes against it).
   let targetMediaByHash: Map<string, string> | null = null;
+  let reserved: ReadonlySet<string> | undefined;
   let nextMediaIndex = 1;
   const stripedMedia =
     resolveAllocationActor() === undefined ? null : partNumberCandidates(Number.MAX_SAFE_INTEGER);
@@ -532,7 +534,8 @@ export function mergePasteResources(
           pkg.partBytes.has(candidate) ||
           pkg.partBytes.has(candidate.slice(1)) ||
           pkg.parts.has(candidate) ||
-          pendingPartNames.has(candidate);
+          pendingPartNames.has(candidate) ||
+          (reserved ??= reservedTargetNames(pkg)).has(partNameKey(candidate));
         let candidate: string;
         if (stripedMedia) {
           // A collaborator takes numbers from its own stripe, so two people pasting images

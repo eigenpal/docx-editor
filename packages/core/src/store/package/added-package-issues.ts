@@ -5,7 +5,7 @@
 
 import type { OoxmlPackage } from './ooxml-package.ts';
 import type { RelationshipRecord } from './relationships.ts';
-import { resolveInternalTarget } from './opc-names.ts';
+import { partNameKey, resolveInternalTarget } from './opc-names.ts';
 
 function key(owner: string, record: RelationshipRecord, target: string): string {
   return JSON.stringify([
@@ -60,4 +60,19 @@ export function missingInternalTarget(pkg: OoxmlPackage, record: RelationshipRec
   if (record.targetMode !== 'Internal') return false;
   const target = resolveInternalTarget(record.ownerPart, record.rawTarget);
   return target.ok && !pkg.parts.has(target.partName) && !pkg.partBytes.has(target.partName);
+}
+
+// A new part must not supply unrelated content to a missing Relationship/@Target
+// (CT_Relationship, ECMA-376 Part 2 §6.5.3.4). Compare all owners using the
+// ASCII case-insensitive part name rule (§6.2.2.3), including header images.
+export function reservedTargetNames(pkg: OoxmlPackage): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const records of pkg.relationships.values()) {
+    for (const record of records) {
+      if (record.targetMode !== 'Internal') continue;
+      const target = resolveInternalTarget(record.ownerPart, record.rawTarget);
+      if (target.ok) names.add(partNameKey(target.partName));
+    }
+  }
+  return names;
 }

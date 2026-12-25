@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { withEmbeddedImage } from '../package/drawing-package-edit.ts';
 import { serializeOoxmlPart } from '../package/ooxml-tree.ts';
 import { extractFragmentPackage } from '../store/clipboard-fragment-extract.ts';
 import {
@@ -82,6 +83,32 @@ function copyAndPaste(declaredType: string, extension = 'PNG', bytes = ONE_PIXEL
     media: [...after.partBytes.keys()].filter((name) => name.includes('/media/')),
   };
 }
+
+test('inserting or pasting an image reserves missing targets across case variants', () => {
+  const bytes = pictureSource('image/png', 'PNG', ONE_PIXEL_PNG);
+  const entries = unzipSync(bytes);
+  delete entries['word/media/image1.PNG'];
+  const target = loadPackage(zipSync(entries));
+  const inserted = withEmbeddedImage(target, target.mainDocumentPart, {
+    bytes: ONE_PIXEL_PNG,
+    mime: 'image/png',
+  });
+  expect(inserted).toMatchObject({ ok: true, partName: '/word/media/image2.png' });
+  const source = loadPackage(bytes);
+  const extracted = extractFragmentPackage(source, fullBodyCoverage(source));
+  if (!extracted.ok) throw new Error('extraction failed');
+  const store = openStore(target);
+  const paragraphId = paragraphIdsUnder(bodyOf(target.parts.get(target.mainDocumentPart)!))[0]!;
+  const pasted = store.applyFragmentPaste(
+    { kind: 'body' },
+    { paragraphId, offset: 0, fragmentBytes: extracted.bytes, lastMarkCovered: true }
+  );
+  expect(pasted.ok).toBe(true);
+  const pkg = store.currentPackage();
+  expect([...pkg.partBytes.keys()].filter((name) => name.includes('/media/'))).toEqual([
+    '/word/media/image2.png',
+  ]);
+});
 
 describe('clipboard media with an extension-style content type', () => {
   test.each(['image/png', 'image/.png', 'image/.PNG'])(

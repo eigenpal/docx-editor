@@ -113,28 +113,17 @@ export function mergePersistentPackageShell(
  */
 export function pruneUnreachableHyperlinkShell(
   pkg: OoxmlPackage,
-  retainedOwnerParts: ReadonlySet<string>
+  retainedOwnerParts: ReadonlySet<string>,
+  shellHyperlinks: readonly OoxmlExternalTarget[]
 ): OoxmlPackage {
   const dropOwners = new Set<string>();
-  for (const entry of pkg.externalTargets) {
-    if (entry.type !== HYPERLINK_RELATIONSHIP_TYPE) continue;
+  // Only the session can park a relationship. An imported Relationships
+  // part (CT_Relationships, ECMA-376 Part 2 §6.5.2.3) can lack its source
+  // part on open. A text edit must not collect that part as a parked link.
+  for (const entry of shellHyperlinks) {
     if (entry.ownerPart === pkg.mainDocumentPart) continue;
-    if (pkg.parts.has(entry.ownerPart)) continue;
-    if (retainedOwnerParts.has(entry.ownerPart)) continue;
+    if (pkg.parts.has(entry.ownerPart) || retainedOwnerParts.has(entry.ownerPart)) continue;
     dropOwners.add(entry.ownerPart);
-  }
-  // Orphan `.rels` left from a prior park with no remaining external index row. A part the
-  // reader kept as bytes because it could not be read (`unreadParts`) is still in the package
-  // and saves back unchanged, so its Part Relationships part (`Relationships`, ECMA-376
-  // Part 2, 6.5.2.3) is not an orphan: a custom XML data part keeps the link to its properties.
-  const unread = new Set((pkg.unreadParts ?? []).map((part) => part.partName));
-  for (const name of pkg.parts.keys()) {
-    const owner = ownerPartForRelsName(name);
-    if (!owner || owner === pkg.mainDocumentPart) continue;
-    if (pkg.parts.has(owner) || unread.has(owner)) continue;
-    if (retainedOwnerParts.has(owner)) continue;
-    if (pkg.externalTargets.some((entry) => entry.ownerPart === owner)) continue;
-    dropOwners.add(owner);
   }
   if (dropOwners.size === 0) return pkg;
 
@@ -394,16 +383,6 @@ function withFreshIds(node: OoxmlNode, nextId: () => string): OoxmlNode {
 function relsPartNameFor(partName: string): string {
   const slash = partName.lastIndexOf('/');
   return `${partName.slice(0, slash)}/_rels/${partName.slice(slash + 1)}.rels`;
-}
-
-/** `/word/_rels/header1.xml.rels` → `/word/header1.xml`; non-rels names → null. */
-function ownerPartForRelsName(partName: string): string | null {
-  const match = /^(.*)\/_rels\/([^/]+)\.rels$/.exec(partName);
-  if (!match) return null;
-  const folder = match[1]!;
-  const base = match[2]!;
-  if (folder === '' || base === '') return null;
-  return `${folder}/${base}`;
 }
 
 /** Drop hyperlink externals + `.rels` for one parked owner without touching other parts. */

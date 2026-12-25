@@ -142,6 +142,24 @@ describe('a document whose relationships name parts that are not in the package'
     }
   });
 
+  test('editing does not remove a relationships part whose owner was missing on open', () => {
+    const files = unzipSync(damagedBytes());
+    delete files['word/header1.xml'];
+    const store = open(zipSync(files));
+    const check = () => {
+      expect(targets(store.currentPackage(), HEADER)).toEqual(['rId1 NULL']);
+      const saved = writeOoxmlPackage(store.currentPackage());
+      expect(targets(read(saved), HEADER)).toEqual(['rId1 NULL']);
+    };
+    check();
+    expect(type(store, BODY, 'New ').ok).toBe(true);
+    check();
+    store.undo();
+    check();
+    store.redo();
+    check();
+  });
+
   test('keeps every relationship through an edit, a save, and a reopen', () => {
     const store = open();
     expect(type(store, BODY, 'New ').ok).toBe(true);

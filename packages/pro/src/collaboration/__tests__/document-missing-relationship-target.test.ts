@@ -40,7 +40,7 @@ const picture =
   '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData>' +
   '</a:graphic></wp:inline></w:drawing></w:r>';
 
-const source = () =>
+const source = (omitHeader = false) =>
   zipDocument(
     '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p>' +
       `<w:p>${picture}</w:p><w:p><w:r><w:t>Bravo</w:t></w:r></w:p>` +
@@ -52,7 +52,11 @@ const source = () =>
         `<Relationship Id="rId2" Type="${R}/image" Target="media/missing.png"/></Relationships>`,
       overrides: `<Override PartName="${HEADER}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>`,
       extraXml: {
-        'word/header1.xml': `<w:hdr xmlns:w="${W}"><w:p><w:r><w:t>Header</w:t></w:r></w:p></w:hdr>`,
+        ...(omitHeader
+          ? {}
+          : {
+              'word/header1.xml': `<w:hdr xmlns:w="${W}"><w:p><w:r><w:t>Header</w:t></w:r></w:p></w:hdr>`,
+            }),
         'word/_rels/header1.xml.rels': `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/image" Target="NULL"/></Relationships>`,
       },
     }
@@ -133,6 +137,19 @@ async function expectSame(
 }
 
 const ALL = ['header1.xml', 'media/missing.png'];
+
+test('history preserves a relationships part whose owner was absent when the room opened', async () => {
+  const pair = await harness.pair(source(true));
+  const peers = [pair.alice, pair.bob];
+  const alice = open(pair.alice);
+  const editors = [alice, open(pair.bob)];
+  type(alice, 0, 5, '1');
+  await expectSame(peers, editors, 'Alpha1\n\uFFFC\nBravo', ALL);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  await expectSame(peers, editors, 'Alpha\n\uFFFC\nBravo', ALL);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  await expectSame(peers, editors, 'Alpha1\n\uFFFC\nBravo', ALL);
+});
 
 test('concurrent edits, undo, redo, reconnect, and a late participant converge', async () => {
   const pair = await harness.pair(source());
