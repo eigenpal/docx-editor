@@ -979,3 +979,15 @@ describe('fix round 3 — docPr hyperlink semantics', () => {
     ).toBe('https://scoped.example');
   });
 });
+
+test('a drawing inserted after a plain part read remains visible', () => {
+  const plain = parse(
+    `<w:document xmlns:w="${WML_NAMESPACE_URI}"><w:body><w:p/></w:body></w:document>`
+  );
+  expect(projectDrawingsInPart(plain)).toEqual([]);
+  const picture = parse(inlinePictureDrawing());
+  const edited = { ...plain, root: { ...picture.root } };
+  expect(projectDrawingsInPart(edited)).toEqual(projectDrawingsInPart(picture));
+  expect(projectDrawingsInPart(edited)).toHaveLength(1);
+  expect(projectDrawingsInPart(plain)).toEqual([]);
+});
