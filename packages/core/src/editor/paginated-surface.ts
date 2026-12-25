@@ -434,8 +434,7 @@ import { createHeaderFooterOps } from './surface-hf-ops.ts';
 import { createImageOps } from './surface-image-ops.ts';
 import { withPart } from '../store/package/ooxml-package.ts';
 import { createBodySelection } from './surface-body-selection.ts';
-import { groupMemberHooks } from './group-member-delete.ts';
-import { pictureInsertHooks } from './picture-insert-caret.ts';
+import { pictureEditingHooks } from './picture-insert-caret.ts';
 import { createChartOps } from './surface-chart-ops.ts';
 import {
   createHeaderFooterScopeController,
@@ -5585,8 +5584,7 @@ export function mountPaginatedSurface(
       actorId: () => collaborationSession?.identity.actorId,
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
-      ...pictureInsertHooks(() => surface, documentSelectionHistory),
-      ...groupMemberHooks(() => surface),
+      ...pictureEditingHooks(() => surface, documentSelectionHistory),
       ...pictureSelectionReplacement({
         storeOrderedEdit: bodySelection.storeOrderedEdit,
         selection: () => selection,

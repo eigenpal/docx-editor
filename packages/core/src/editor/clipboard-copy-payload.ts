@@ -73,7 +73,7 @@ export interface CopyFlavourInput {
   /**
    * Waits for the next task. When present, a selection of at least
    * {@link DEFERRED_COPY_PARAGRAPHS} paragraphs answers `html: null` and `pendingHtml`, which
-   * builds the HTML in later tasks. Drawings and note references need both flavors immediately.
+   * builds the HTML in later tasks. Drawings need both flavors immediately.
    */
   readonly deferHtml?: () => Promise<void>;
   /**
@@ -274,15 +274,15 @@ export function buildCopyFlavours(
   }
   const sourceParagraphIds = linkedParagraphIds(input.coverage);
   // A plain fallback cannot restore a w:drawing (CT_Drawing, §17.3.3.9).
-  // Finish object and note copies in the event, before Cut removes the source.
-  if (later && !prepared) {
+  // Finish copies with drawings in the event, before Cut removes the source.
+  if (later && !prepared?.fragment.hasDrawing) {
     const mode = currentFieldResultsMode();
     const pendingHtml = (async () => {
       await defer();
       // Keep the captured package and field mode. Yield between blocks,
       // XML chunks and compressed slices, even within a page-spanning table.
       const build = function* (): Generator<void, string | null> {
-        const ready = yield* prepareFragmentSteps(pkg, coverage);
+        const ready = prepared ?? (yield* prepareFragmentSteps(pkg, coverage));
         if (!ready.ok) return null;
         const full = yield* finishFragmentSteps(ready.fragment);
         if (!full.ok) return null;

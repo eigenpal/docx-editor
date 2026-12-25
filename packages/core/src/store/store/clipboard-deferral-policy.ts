@@ -77,14 +77,7 @@ export function* clipboardPolicySteps(root: OoxmlElement): Generator<void, boole
       boundary = pending.length;
     } else if (table && markers.has(node.localName)) table = undefined;
     if (node.localName === 'del' || node.localName === 'moveFrom') revisions = true;
-    if (
-      node.kind === 'noteReference' ||
-      node.kind === 'drawing' ||
-      node.localName === 'drawing' ||
-      node.localName === 'AlternateContent' ||
-      node.localName === 'object' ||
-      node.localName === 'pict'
-    ) {
+    if (node.kind === 'noteReference' || isClipboardDrawing(node)) {
       simpleRoots.set(root, false);
       return false;
     }
@@ -94,4 +87,16 @@ export function* clipboardPolicySteps(root: OoxmlElement): Generator<void, boole
   if (!revisions) noRemovedMarks.add(root);
   simpleRoots.set(root, true);
   return true;
+}
+
+// A w:drawing or w:object (CT_Drawing and CT_Object, ECMA-376 Part 1
+// §§17.3.3.9, 17.3.3.19) needs its relationships before the event ends.
+export function isClipboardDrawing(node: OoxmlElement): boolean {
+  return (
+    node.kind === 'drawing' ||
+    node.localName === 'drawing' ||
+    node.localName === 'AlternateContent' ||
+    node.localName === 'object' ||
+    node.localName === 'pict'
+  );
 }

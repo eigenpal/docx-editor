@@ -305,6 +305,7 @@ function stripExcluded(node: OoxmlNode): OoxmlNode | null {
  * The cheap half of {@link extractFragmentPackage}.
  */
 export interface PreparedFragment {
+  readonly hasDrawing: boolean;
   readonly pkg: OoxmlPackage;
   readonly coverage: FragmentCoverage;
   readonly sourcePart: OoxmlPart;
@@ -464,6 +465,7 @@ export function* prepareFragmentSteps(
   return {
     ok: true,
     fragment: {
+      hasDrawing: scan.hasDrawing,
       pkg,
       coverage,
       sourcePart,

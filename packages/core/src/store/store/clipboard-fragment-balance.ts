@@ -8,7 +8,7 @@ import {
   rewriteNodesSteps,
   walkNodesSteps,
 } from './clipboard-fragment-walk.ts';
-import { needsClipboardScan } from './clipboard-deferral-policy.ts';
+import { isClipboardDrawing, needsClipboardScan } from './clipboard-deferral-policy.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
 
 function withChildren(node: OoxmlElement, children: readonly OoxmlNode[]): OoxmlElement {
@@ -29,6 +29,7 @@ interface FieldRun {
  * from: blocks that a pass rebuilt need a new scan.
  */
 export interface FragmentScan {
+  readonly hasDrawing: boolean;
   /** Complex-field characters and instructions (`w:fldChar`, CT_FldChar, ECMA-376 Part 1
    *  §17.16.18; `w:instrText`, CT_Text, §17.16.23) of the outermost runs, in document order. */
   readonly fields: readonly FieldRun[];
@@ -42,6 +43,7 @@ export interface FragmentScan {
 
 /** Read `blocks` for the balance rules and the note closure. */
 export function* scanFragmentSteps(blocks: readonly OoxmlNode[]): Generator<void, FragmentScan> {
+  let hasDrawing = false;
   const fields: FieldRun[] = [];
   const bookmarkStarts = new Set<string>();
   const bookmarkEnds = new Set<string>();
@@ -52,6 +54,7 @@ export function* scanFragmentSteps(blocks: readonly OoxmlNode[]): Generator<void
   yield* walkNodesSteps(blocks, (node, depth) => {
     if (node.kind === 'textValue') return;
     if (!needsClipboardScan(node)) return 'skip';
+    hasDrawing ||= isClipboardDrawing(node);
     if (depth <= runDepth) runDepth = Infinity;
     if (node.kind === 'run' && runDepth === Infinity) {
       runDepth = depth;
@@ -75,7 +78,7 @@ export function* scanFragmentSteps(blocks: readonly OoxmlNode[]): Generator<void
     }
     if (node.kind === 'noteReference') noteReferences.push(node);
   });
-  return { fields, bookmarkStarts, bookmarkEnds, noteReferences };
+  return { fields, bookmarkStarts, bookmarkEnds, noteReferences, hasDrawing };
 }
 
 /**

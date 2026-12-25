@@ -112,7 +112,7 @@ test('a picture travels at the size limit and stays behind one byte under it', (
   expect(refused.fragment).toBeUndefined();
 });
 
-test('a deferred copy applies the same limit', async () => {
+test('a large picture selection applies the same limit before the copy event ends', () => {
   const copy = input(DEFERRED_COPY_PARAGRAPHS);
   const size = archiveSize(copy);
   for (const [maxFragmentBytes, image] of [
@@ -121,8 +121,8 @@ test('a deferred copy applies the same limit', async () => {
   ] as const) {
     const now = buildCopyFlavours({ ...copy, maxFragmentBytes });
     const later = buildCopyFlavours({ ...copy, maxFragmentBytes, deferHtml: async () => {} });
-    expect(later.html).toBeNull();
-    const html = await later.pendingHtml;
+    expect(later.pendingHtml).toBeUndefined();
+    const html = later.html;
     if (image) expect(html).toBe(now.html);
     else {
       const read = (source: string) =>
