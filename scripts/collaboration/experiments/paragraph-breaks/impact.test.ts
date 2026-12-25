@@ -305,7 +305,16 @@ test('restored text checks cover the identity index and the rules for showing a 
   const pro = 'packages/pro/src/collaboration/';
   const file = pro + '__tests__/document-restored-text-view.test.ts';
   const index = pro + '__tests__/paragraph-identity-index.test.ts';
-  const record = '.collaboration/changes/refresh-restored-paragraphs.json';
+  const files = [
+    file,
+    index,
+    pro + '__tests__/paragraph-text-reput.test.ts',
+    pro + '__tests__/document-undo-own-delete-joined.test.ts',
+  ];
+  const records = [
+    '.collaboration/changes/refresh-restored-paragraphs.json',
+    '.collaboration/changes/lookup-restored-moves.json',
+  ];
   for (const owner of [
     'paragraph-identity-index',
     'paragraph-text-identity',
@@ -316,12 +325,13 @@ test('restored text checks cover the identity index and the rules for showing a 
     expect(status).toBe(0);
     expect(result.unmapped).toEqual([]);
     expect(result.rule?.coverage.find((row) => row.id === 'CC-66')?.test).toBe(file);
-    for (const path of [file, index]) expect(result.rule?.commands).toContain('bun test ./' + path);
+    for (const path of files) expect(result.rule?.commands).toContain('bun test ./' + path);
   }
-  const { result } = run(file, index, record);
-  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
-  for (const path of [file, index])
-    expect(result.reasons).toContainEqual({ path, role: 'regression' });
+  const { status, result } = run(...files, ...records);
+  expect(status).toBe(0);
+  for (const path of records)
+    expect(result.reasons).toContainEqual({ path, role: 'compatibility decision' });
+  for (const path of files) expect(result.reasons).toContainEqual({ path, role: 'regression' });
 });
 
 test('redo checks restored parts after a document replacement', () => {

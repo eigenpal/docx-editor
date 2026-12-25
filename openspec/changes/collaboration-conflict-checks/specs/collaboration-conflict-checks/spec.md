@@ -315,6 +315,9 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **THEN** readers of the undo show `[ccdd][ee][ff]`
 - **AND** readers of the redo show `[ccdd][eXe][ff]` even if both updates arrive together
 - **AND** typing `!` between the final letters gives `[ccdd][eXe][f!f]` on each peer, in a fresh room reader, and after reopening each DOCX
+- **AND** a lookup SHALL check indexed restore marks without scanning an unchanged paragraph again
+- **AND** a later operation in the same transaction SHALL use the marks that remain after an earlier edit
+- **AND** reading a short range SHALL skip earlier changes of priority in logarithmic time
 
 #### Scenario: CC-13 A placement field changes alone
 
