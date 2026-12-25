@@ -304,7 +304,9 @@ describe('a document whose relationships name parts that are not in the package'
       relationships(['rId1', R + '/image', 'media/a.png'], ['rId2', R + '/image', 'media/a.PNG'])
     );
     const store = open(zipSync(files));
-    expect(type(store, BODY, 'Edit ').ok).toBe(true);
+    // A target present under a different spelling is not a missing part.
+    // Keep the original refusal while consumers still use exact lookups.
+    expect(type(store, BODY, 'Edit ')).toMatchObject({ ok: false, reason: 'package-invariant' });
     const before = store.currentPackage();
     const partBytes = new Map(before.partBytes);
     expect(partBytes.delete('/word/media/a.png')).toBe(true);
@@ -320,6 +322,39 @@ describe('a document whose relationships name parts that are not in the package'
     });
     expect(store.currentPackage()).toBe(before);
   });
+
+  for (const [ns, contentType] of [
+    ['urn:other', WML + '.header+xml'],
+    [W, 'application/xml'],
+  ] as const) {
+    test('unrelated hdr elements cannot inherit missing references: ' + ns, () => {
+      const files = unzipSync(damagedBytes());
+      const add = (i: number) => {
+        files['word/other' + i + '.xml'] = strToU8('<x:hdr xmlns:x="' + ns + '"/>');
+        files['word/_rels/other' + i + '.xml.rels'] = strToU8(
+          relationships(['rId7', R + '/image', 'absent.png'])
+        );
+        files['[Content_Types].xml'] = strToU8(
+          strFromU8(files['[Content_Types].xml']!).replace(
+            '</Types>',
+            '<Override PartName="/word/other' +
+              i +
+              '.xml" ContentType="' +
+              contentType +
+              '"/></Types>'
+          )
+        );
+      };
+      add(1);
+      const store = open(zipSync(files));
+      add(2);
+      expect(store.publishRemotePackage(read(zipSync(files)), REMOTE)).toMatchObject({
+        ok: false,
+        reason: 'package-invariant',
+        detail: 'dangling-relationship',
+      });
+    });
+  }
 
   test('a remote header cannot combine broken references from two different source headers', () => {
     const files = unzipSync(damagedBytes());

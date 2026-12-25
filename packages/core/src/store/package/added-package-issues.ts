@@ -3,6 +3,7 @@
 // unrelated edits or remote updates. Compare the complete relationship identity against
 // the previous package, so reusing a missing target does not authorize a new relationship.
 
+import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import { relsOwnerOf } from './package-part-case.ts';
 import { resolveContentType } from './content-types.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
@@ -24,16 +25,22 @@ function key(owner: string, record: RelationshipRecord, target: string): string 
 // Only a new story of the same kind can inherit those relationships.
 function storyType(pkg: OoxmlPackage, owner: string): string | undefined {
   const part = pkg.parts.get(owner);
-  if (!part || (part.root.localName !== 'hdr' && part.root.localName !== 'ftr')) return;
+  if (part?.root.namespaceUri !== WML_NAMESPACE_URI) return;
+  const kind =
+    part.root.localName === 'hdr' ? 'header' : part.root.localName === 'ftr' ? 'footer' : null;
+  if (!kind) return;
   // A replayed XML tree can have a generic content type. Use the package
   // override for w:hdr and w:ftr (CT_HdrFtr, ECMA-376 §§17.10.4, 17.10.3).
   const resolved = resolveContentType(pkg.contentTypes, owner);
-  return resolved.ok ? part.root.localName + ':' + resolved.contentType : undefined;
+  // Part 1 §§11.3.9 and 11.3.6 require both the namespace and media type.
+  const expected =
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.' + kind + '+xml';
+  return resolved.ok && resolved.contentType === expected ? kind : undefined;
 }
 
 // A second relationship may spell an existing name differently (§6.2.2.3).
 // Only build this index if the direct lookup fails.
-export function storedPartKeys(pkg: OoxmlPackage): Set<string> {
+function storedPartKeys(pkg: OoxmlPackage): Set<string> {
   const keys = new Set<string>();
   for (const map of [pkg.parts, pkg.partBytes]) {
     for (const name of map.keys()) {
@@ -68,11 +75,11 @@ function storyKey(
 export function inheritedRelationshipCheck(
   before: OoxmlPackage,
   next: OoxmlPackage,
-  allowStoryClone: boolean,
-  nextParts: ReadonlySet<string>
+  allowStoryClone: boolean
 ) {
   const original = new Set<string>();
   const stored = storedPartKeys(before);
+  const nextParts = storedPartKeys(next);
   for (const [owner, records] of before.relationships) {
     for (const record of records) {
       if (record.targetMode !== 'Internal' || record.ownerPart !== owner) continue;
@@ -84,7 +91,9 @@ export function inheritedRelationshipCheck(
   let stories: Set<string> | undefined;
   const clones = new Map<string, boolean>();
   return (owner: string, record: RelationshipRecord, target: string): boolean => {
-    if (owner !== record.ownerPart) return false;
+    // A part with two spellings is present (§6.2.2.3), even if an
+    // exact-name reader cannot copy it. Keep the normal refusal in that case.
+    if (owner !== record.ownerPart || nextParts.has(partNameKey(target))) return false;
     if (original.has(key(owner, record, target))) return true;
     if (!allowStoryClone || stored.has(partNameKey(owner))) return false;
     const known = clones.get(owner);

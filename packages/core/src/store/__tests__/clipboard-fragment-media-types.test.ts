@@ -145,3 +145,32 @@ describe('clipboard media with an extension-style content type', () => {
     expect(media).toEqual([]);
   });
 });
+
+test('a missing part cannot authorize cutting an image under two spellings', () => {
+  const files = unzipSync(pictureSource('image/png', 'png', ONE_PIXEL_PNG));
+  const rels = 'word/_rels/document.xml.rels';
+  files[rels] = strToU8(
+    strFromU8(files[rels]!)
+      .replace('image1.png', 'image1.PNG')
+      .replace(
+        '</Relationships>',
+        '<Relationship Id="rId8" Type="' +
+          R +
+          '/image" Target="media/image1.png"/>' +
+          '<Relationship Id="rId9" Type="' +
+          R +
+          '/image" Target="media/absent.png"/></Relationships>'
+      )
+  );
+  const source = loadPackage(zipSync(files));
+  const store = openStore(source);
+  const part = source.parts.get(source.mainDocumentPart)!;
+  const paragraphId = paragraphIdsUnder(bodyOf(part))[0]!;
+  const before = store.currentPackage();
+  expect(
+    store.transact({ kind: 'body' }, (ctx) => {
+      ctx.apply({ op: 'deleteText', paragraphId, start: 0, end: 7 });
+    })
+  ).toMatchObject({ ok: false, reason: 'package-invariant' });
+  expect(store.currentPackage()).toBe(before);
+});
