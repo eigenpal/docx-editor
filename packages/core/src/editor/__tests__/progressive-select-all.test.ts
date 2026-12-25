@@ -12,7 +12,8 @@ import {
   continueProgressiveOpen,
   progressiveOpenPending,
 } from '../surface-progressive-open.ts';
-import { docx } from './paginated-surface-fixtures.ts';
+import { docx, formatDefaultsDocx } from './paginated-surface-fixtures.ts';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 let surface: PaginatedSurface;
 let scroller: HTMLElement;
@@ -70,6 +71,44 @@ test('the native echo and a later paint keep unplaced paragraphs in Select All',
   surface.redo();
   expect(surface.session.bodyText()).toBe('');
 });
+
+for (const duringOpen of [true, false]) {
+  test(
+    'Select All protects a hidden tail ' + (duringOpen ? 'during' : 'after') + ' opening',
+    () => {
+      scroller = document.createElement('div');
+      scroller.className = 'docx-editor__scroll-container';
+      const container = scroller.appendChild(document.createElement('div'));
+      document.body.append(scroller);
+      const files = unzipSync(
+        formatDefaultsDocx(
+          '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Line</w:t></w:r></w:p>'.repeat(128) +
+            '<w:p><w:r><w:br/></w:r></w:p><w:p><w:r><w:t>Tail</w:t></w:r>' +
+            '<w:r><w:rPr><w:rStyle w:val="Hidden"/></w:rPr><w:t>secret</w:t></w:r></w:p><w:sectPr/>'
+        )
+      );
+      files['word/styles.xml'] = strToU8(
+        strFromU8(files['word/styles.xml']!).replace(
+          '</w:styles>',
+          '<w:style w:type="character" w:styleId="Hidden"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>'
+        )
+      );
+      const mounted = mountPaginatedSurface(container, zipSync(files), {
+        progressiveOpen: true,
+      } as Parameters<typeof mountPaginatedSurface>[2]);
+      if (!mounted.ok) throw new Error(mounted.reason);
+      surface = mounted.surface;
+      expect(progressiveOpenPending(surface)).toBe(true);
+      if (!duringOpen) completeProgressiveOpen(surface);
+      surface.selectAll();
+      expect(surface.state().selection.head.offset).toBe(4);
+      surface.deleteBackward();
+      const xml = serializeOoxmlPart(surface.session.part());
+      expect(xml).toContain('secret');
+      expect(xml).not.toContain('Tail');
+    }
+  );
+}
 
 test('Select All removes an unplaced bookmark and break while pages are opening', () => {
   const selection = open(

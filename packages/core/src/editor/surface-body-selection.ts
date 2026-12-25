@@ -31,6 +31,7 @@ import {
   withFieldResultsMode,
 } from '../store/package/field-result-mode.ts';
 import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
+import { hidingStylesOf, NO_HIDING_STYLES } from '../store/package/hiding-styles.ts';
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
 import { openingCopyText } from '../layout/opening-copy-text.ts';
 import type { LayoutSession } from '../layout/layout-session.ts';
@@ -203,7 +204,14 @@ export function createBodySelection(host: BodySelectionHost) {
     if (!batch.canMove()) host.flush();
     if (host.limit() !== null && !host.shared && host.directBody()) {
       const whole = wholeBodyBlockRemoval(session.part());
-      if (whole) {
+      // A w:rStyle (CT_String, ECMA-376 Part 1 §17.3.2.29) can supply
+      // w:vanish (CT_OnOff, §17.3.2.41). Ask layout for the visible
+      // endpoint if a style could hide part of the last paragraph.
+      if (
+        whole &&
+        (whole.end.offset === 0 ||
+          hidingStylesOf(stylesPartOf(session.currentPackage())?.root ?? null) === NO_HIDING_STYLES)
+      ) {
         opening = { anchor: { paragraphId: whole.first.id, offset: 0 }, head: whole.end };
         host.select(opening);
         return;
