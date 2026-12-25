@@ -198,7 +198,7 @@ In the Editing API, use [`revisionTextView` and `getReviewedText()`](/docs/2.x/e
 
 After a large cut, paste immediately in the same unshared document to keep tables.
 
-Paste a large chart in the same tab to retain its embedded workbook. When you fill several cells, each cell receives a separate chart. If the copied text contains a comment, filling multiple cells pastes only plain text.
+Paste a large chart in the same tab to retain its embedded workbook. When you fill several cells, each cell receives a separate chart. The editor omits comments when you paste a paragraph into several selected cells.
 
 When Cut joins paragraphs, some tracked deletions can stay at the cut location. Paste the whole paragraphs back into the same document before another edit to avoid duplicating those deletions. Copy includes the tracked deletions.
 
