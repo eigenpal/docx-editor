@@ -1,3 +1,4 @@
+import { paragraphStyleReference, type ParagraphStyleBase } from './paragraph-style-base.ts';
 // Resolve language-selected font needs through the same cascade and slots as layout.
 import {
   NESTED_PARAGRAPH,
@@ -90,6 +91,28 @@ function fontTable(table: OoxmlElement, context: ScanContext): FontTable | undef
   return result;
 }
 
+// Only the paragraph style and w:tblStylePr (CT_TblStylePr, §17.7.6.6)
+// contribute inherited content fonts. A mark's w:rPr (CT_ParaRPr, §17.3.1.29) only formats the mark.
+// Each cell context keeps the most recent style, and no document nodes.
+const lastRuns = new WeakMap<
+  ScanContext,
+  {
+    base: ParagraphStyleBase;
+    runs: ParagraphStyleBase['runProperties'];
+  }
+>();
+
+function inheritedRuns(node: OoxmlElement, context: ScanContext) {
+  const pPr = node.children.find((child) => child.kind === 'paragraphProperties');
+  const { base } = paragraphStyleReference(context.styles, pPr);
+  if (!context.cellStyle) return base.runProperties;
+  const known = lastRuns.get(context);
+  if (known?.base === base) return known.runs;
+  const runs = cascadeParagraphFormatting(context.styles, pPr, context.cellStyle).runProperties;
+  lastRuns.set(context, { base, runs });
+  return runs;
+}
+
 function inspectFontNode(node: OoxmlElement, context: ScanContext) {
   const { styles, theme, supplementalFamilies, depth } = context;
   if (node.kind === 'table') {
@@ -114,8 +137,7 @@ function inspectFontNode(node: OoxmlElement, context: ScanContext) {
     )
       return { children };
     const families = new Set<string>();
-    const pPr = node.children.find((child) => child.kind === 'paragraphProperties');
-    const inherited = cascadeParagraphFormatting(styles, pPr, context.cellStyle).runProperties;
+    const inherited = inheritedRuns(node, context);
     for (const piece of piecesOfParagraph(
       node,
       inherited,

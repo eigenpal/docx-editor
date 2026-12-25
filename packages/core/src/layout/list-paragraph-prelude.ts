@@ -1,3 +1,4 @@
+import { paragraphStyleReference, type ParagraphStyleBase } from './paragraph-style-base.ts';
 // Per-paragraph list inputs for the story walk: the `w:numPr` a paragraph resolves to, its
 // cascaded property tiers, and its outline level.
 
@@ -129,6 +130,38 @@ export interface ParagraphListPrelude {
   >;
 }
 const paragraphListPreludes = new WeakMap<OoxmlElement, ParagraphListPrelude>();
+
+// A body paragraph with no w:numPr (CT_NumPr, §17.3.1.19) or
+// w:outlineLvl (CT_DecimalNumber, §17.3.1.20) can still inherit either.
+// Cache only the answer for a defined style. An undefined style id can
+// itself be a built-in heading, even when it shares the empty base.
+const ordinaryStyles = new WeakMap<ParagraphStyleBase, boolean>();
+
+export function listWalkPrelude(
+  paragraph: OoxmlElement,
+  styles: StyleCascadeTable | undefined
+): ParagraphListPrelude | undefined {
+  const cached = paragraphListPreludes.get(paragraph);
+  if (cached && cached.styleCascade === styles) return cached;
+  if (!styles) return paragraphListPrelude(paragraph, styles);
+  const pPr = paragraph.children.find((child) => child.kind === 'paragraphProperties');
+  if (pPr && isElement(pPr)) {
+    for (const child of pPr.children) {
+      if (isElement(child) && (child.localName === 'numPr' || child.localName === 'outlineLvl'))
+        return paragraphListPrelude(paragraph, styles);
+    }
+  }
+  const { base, styleId } = paragraphStyleReference(styles, pPr);
+  const defined = base.chain.length > 0;
+  let ordinary = defined ? ordinaryStyles.get(base) : undefined;
+  if (ordinary === undefined) {
+    ordinary =
+      !readNumPr(base.paragraphPropertyNodes) &&
+      resolveParagraphOutlineLevel(base.inheritedParagraphProperties, styles, styleId) === null;
+    if (defined) ordinaryStyles.set(base, ordinary);
+  }
+  return ordinary ? undefined : paragraphListPrelude(paragraph, styles);
+}
 
 export function paragraphListPrelude(
   paragraph: OoxmlElement,

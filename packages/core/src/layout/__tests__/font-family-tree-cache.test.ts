@@ -93,7 +93,9 @@ test('font discovery uses the table header style across row and cell controls', 
   );
   if (!style.ok) throw new Error('Invalid style');
   const wrap = (value: string) => `<w:sdt><w:sdtContent>${value}</w:sdtContent></w:sdt>`;
-  const cell = '<w:tc><w:p><w:r><w:t>東京</w:t></w:r></w:p></w:tc>';
+  const text = '<w:p><w:r><w:t>東京</w:t></w:r></w:p>';
+  const mark = '<w:pPr><w:rPr><w:rFonts w:eastAsia="MarkOnly"/></w:rPr></w:pPr>';
+  const cell = '<w:tc>' + text + text.replace('<w:p>', '<w:p>' + mark) + '</w:tc>';
   const body = root(
     '<w:tbl><w:tblPr><w:tblStyle w:val="Labels"/><w:tblLook w:firstRow="1"/></w:tblPr>' +
       '<w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +

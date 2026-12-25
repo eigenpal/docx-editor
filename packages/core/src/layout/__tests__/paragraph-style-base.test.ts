@@ -3,6 +3,8 @@
 // own `w:pPr` (`CT_PPr`, 17.3.1.26), `w:tabs` (`CT_Tabs`, 17.3.1.38) and `w:pBdr` (`CT_PBdr`,
 // 17.3.1.24) still apply on top.
 import { describe, expect, test } from 'bun:test';
+import { neighbourParagraphStyle } from '../contextual-paragraph-spacing.ts';
+import { listWalkPrelude, paragraphListPrelude } from '../list-paragraph-prelude.ts';
 import { readOoxmlPart, type OoxmlElement } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer } from '../fixed-measurer.ts';
 import { paragraphMarkStyles } from '../paragraph-mark-styles.ts';
@@ -258,4 +260,42 @@ test('shared paragraph properties match all levels across numbering resets and d
       full.runProperties === full.markRunProperties
     );
   }
+});
+
+test('spacing and list classification agree with the complete cascade', () => {
+  const table = styles(
+    '<w:style w:type="paragraph" w:styleId="Numbered"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Numbered"/></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Title"><w:pPr><w:outlineLvl w:val="3"/></w:pPr></w:style>'
+  );
+  for (const properties of [
+    '',
+    '<w:pStyle w:val="Boxed"/>',
+    '<w:pStyle w:val="Child"/>',
+    '<w:pStyle w:val="Title"/>',
+    '<w:pStyle w:val="Missing"/>',
+    '<w:pStyle w:val="Mark"/>',
+    '<w:pStyle w:val="Heading 2"/>',
+    '<w:pStyle w:val="Numbered"/><w:numPr><w:numId w:val="0"/></w:numPr>',
+    '<w:numPr><w:numId w:val="1"/></w:numPr>',
+    '<w:outlineLvl w:val="2"/>',
+    '<x:pStyle w:val="Numbered"/>',
+    '<w:pStyle x:val="Numbered"/>',
+    '<w:pStyle w:val="Boxed"/><w:pStyle w:val=""/>',
+  ]) {
+    const [p] = paragraphs(`<w:p xmlns:x="urn:extra"><w:pPr>${properties}</w:pPr></w:p>`);
+    const walk = listWalkPrelude(p!, table);
+    const full = paragraphListPrelude(p!, table);
+    expect(walk?.numPr ?? null).toEqual(full.numPr);
+    expect(walk?.outlineLevel ?? null).toEqual(full.outlineLevel);
+    expect(neighbourParagraphStyle(p, table)).toBe(
+      cascadeParagraphFormatting(table, p!.children[0]).styleId
+    );
+  }
+  const plain = paragraphs('<w:p><w:pPr><w:jc w:val="center"/></w:pPr></w:p>')[0]!;
+  expect(listWalkPrelude(plain, table)).toBeUndefined();
+  const empty = buildStyleCascadeTable(null);
+  expect(listWalkPrelude(plain, empty)).toBeUndefined();
+  const [heading] = paragraphs('<w:p><w:pPr><w:pStyle w:val="Heading 3"/></w:pPr></w:p>');
+  expect(listWalkPrelude(heading!, empty)?.outlineLevel).toBe(2);
 });
