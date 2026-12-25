@@ -11,6 +11,10 @@ import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import {
+  docx,
+  selectCellRectangle,
+} from '../../../../core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { diagramDocx } from '../../../../core/src/store/__tests__/diagram-fixture.ts';
 import { createDocumentCollaboration } from '../document-session.ts';
 import { collaborationModule } from '../collaboration-module.ts';
@@ -64,7 +68,7 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-async function peer(name: string, host?: { ydoc: Y.Doc }) {
+async function peer(name: string, host?: { ydoc: Y.Doc }, initial?: Uint8Array) {
   const ydoc = new Y.Doc();
   const awareness = new Awareness(ydoc);
   if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc));
@@ -73,7 +77,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }) {
     awareness,
     documentId: 'paste-objects-comments',
     identity: { actorId: name, name },
-    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: fixture() },
+    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: initial ?? fixture() },
   });
   const container = document.createElement('div');
   document.body.append(container);
@@ -207,4 +211,31 @@ test('a paste stays whole while the peer deletes the content it was copied from'
   const { comments, diagrams } = await converged(a, b);
   expectThreads(comments, 1);
   expect(diagrams).toHaveLength(1);
+});
+
+test('a repeated paragraph keeps its comment thread once across peers and undo', async () => {
+  const source = await peer('Source');
+  const paragraphId = source.surface.session.paragraphIds()[1]!;
+  source.surface.setSelection({
+    anchor: { paragraphId, offset: 0 },
+    head: { paragraphId, offset: 6 },
+  });
+  const { text, html } = source.surface.copyFlavours();
+  const cell = '<w:tc><w:p><w:r><w:t>Target</w:t></w:r></w:p></w:tc>';
+  const table =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>' +
+    cell +
+    cell +
+    '</w:tr></w:tbl><w:p/>';
+  const a = await peer('Alice', undefined, docx(table));
+  const b = await peer('Bob', a);
+  selectCellRectangle(a.surface, { row: 0, column: 0 }, { row: 0, column: 1 });
+  expect(a.surface.pasteRich(text, html)).toBe(true);
+  const pasted = await converged(a, b);
+  expect(pasted.text.match(/Remark/g)).toHaveLength(2);
+  expectThreads(pasted.comments, 1);
+  a.surface.undo();
+  expectThreads((await converged(a, b)).comments, 0);
+  a.surface.redo();
+  expectThreads((await converged(a, b)).comments, 1);
 });

@@ -160,6 +160,8 @@ test('a selected chart over the clipboard limit fills two cells in the same tab'
   forgetOwnCopies();
   selectCellRectangle(target.surface!, { row: 0, column: 0 }, { row: 0, column: 1 });
   const before = target.surface!.session.part().root;
+  const cells = target.surface!.state().cellSelection;
   expect(target.surface!.pasteRich(copy.text, copy.html)).toBe(false);
   expect(target.surface!.session.part().root).toBe(before);
+  expect(target.surface!.state().cellSelection).toEqual(cells);
 }, 60000);

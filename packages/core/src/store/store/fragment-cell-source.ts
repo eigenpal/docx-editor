@@ -24,6 +24,7 @@ import { createNodeIdAllocator } from '../package/ooxml-edit.ts';
 import { CHART_RELATIONSHIP_TYPE } from '../package/chart-edit/data.ts';
 import { CHARTEX_RELATIONSHIP_TYPE } from '../package/chartex-parts.ts';
 import type { RelationshipRecord } from '../package/relationships.ts';
+import { commentMarkerId, fragmentCommentsPart } from './clipboard-fragment-comments.ts';
 import { relationshipIdsIn, R_NS } from './clipboard-fragment-closure.ts';
 import { withRewrittenAttribute } from './clipboard-fragment-identifiers.ts';
 import { completeClipboardSteps, rewriteBlocksSteps } from './clipboard-fragment-walk.ts';
@@ -174,7 +175,7 @@ export interface CellExpandedFragment {
 // c:chart/@r:id (CT_RelId, ECMA-376 Part 1 §21.2.2.26) names
 // editable chart data. Reuse references within a cell, but give each
 // additional cell its own relationship. Copy no parts before the budget check.
-function cellCharts(pkg: OoxmlPackage, body: readonly OoxmlNode[]) {
+function cellResources(pkg: OoxmlPackage, body: readonly OoxmlNode[]) {
   const records = pkg.relationships.get(pkg.mainDocumentPart) ?? [];
   const charts = new Map(
     records
@@ -185,15 +186,24 @@ function cellCharts(pkg: OoxmlPackage, body: readonly OoxmlNode[]) {
       )
       .map((r) => [r.id, r])
   );
+  // Keep the original w:commentRangeStart, w:commentRangeEnd (CT_MarkupRange,
+  // ECMA-376 Part 1 §§17.13.4.4, 17.13.4.3) and w:commentReference (CT_Markup,
+  // §17.13.4.5) together once. Repetition reuses the same source nodes. Two
+  // distinct markers with equal ids must still go through whole-range validation.
+  const copiedMarks = fragmentCommentsPart(pkg) ? new WeakSet<OoxmlNode>() : null;
   const chartCells = new Map<RelationshipRecord, number>();
   const added: RelationshipRecord[] = [];
   let used: Set<string> | undefined;
   let hint = 1;
   function copy(source: readonly OoxmlNode[], cell: number) {
-    if (!charts.size) return source;
+    if (!charts.size && !copiedMarks) return source;
     const aliases = new Map<string, string>();
     return completeClipboardSteps(
       rewriteBlocksSteps(source, (node) => {
+        if (copiedMarks && commentMarkerId(node) !== null) {
+          if (copiedMarks.has(node)) return null;
+          copiedMarks.add(node);
+        }
         if (node.localName !== 'chart') return node;
         const id = node.attributes.find(
           (a) => a.namespaceUri === R_NS && a.localName === 'id'
@@ -261,12 +271,12 @@ export function expandedForCells(
     }
   }
   const nextId = createNodeIdAllocator(part, 'paste');
-  const charts = cellCharts(pkg, body.children);
+  const resources = cellResources(pkg, body.children);
   const copies: OoxmlNode[] = [];
   const counts: number[] = [];
   for (const cell of cells) {
     const source = fill.source(cell.row, cell.column ?? 0);
-    for (const block of charts.copy(source, counts.length))
+    for (const block of resources.copy(source, counts.length))
       copies.push(withFreshIds(block, nextId));
     counts.push(source.length);
   }
@@ -278,9 +288,9 @@ export function expandedForCells(
   const parts = new Map(pkg.parts);
   parts.set(pkg.mainDocumentPart, { ...part, root: nextRoot } as OoxmlPart);
   return {
-    pkg: { ...pkg, parts, relationships: charts.relationships() },
+    pkg: { ...pkg, parts, relationships: resources.relationships() },
     counts,
-    chartCells: charts.chartCells,
+    chartCells: resources.chartCells,
   };
 }
 

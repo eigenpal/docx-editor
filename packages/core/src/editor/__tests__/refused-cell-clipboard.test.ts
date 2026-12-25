@@ -8,6 +8,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { EditorCollaborationSession } from '../../collaboration/index.ts';
 import type { CellSelection } from '../../layout/semantic-cell-selection.ts';
 import { chartexDocx, classicBarChartSpace } from '../../store/__tests__/chartex-fixture.ts';
+import { docBytes, NS } from '../../store/__tests__/clipboard-round-trip-fixture.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { stubCollaborationSession } from './collaboration-test-module.ts';
@@ -337,4 +338,86 @@ test('filling two cells with a chart gives each cell its own chart part', () => 
   expect(documentXml(surface).match(/<c:chart\b/g)).toHaveLength(1);
   surface.redo();
   expect(chartParts()).toHaveLength(3);
+});
+
+// A paragraph holds an editable PAGE field, a chart, and either a comment or a bookmark.
+function cutMarkedChart(kind: 'comment' | 'bookmark') {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const chart =
+    '<w:r><w:drawing><wp:inline><wp:extent cx="914400" cy="914400"/><wp:docPr id="1" name="Totals"/>' +
+    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
+    '<c:chart r:id="rChart"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+  const label =
+    kind === 'comment'
+      ? '<w:commentRangeStart w:id="4"/>' +
+        run('Sales') +
+        '<w:commentRangeEnd w:id="4"/><w:r><w:commentReference w:id="4"/></w:r>'
+      : '<w:bookmarkStart w:id="4" w:name="Totals"/>' + run('Sales') + '<w:bookmarkEnd w:id="4"/>';
+  const field =
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+    run('1') +
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  const source = createDocxEditor({
+    container,
+    document: docBytes({
+      body: p(label + field + chart),
+      rels: [
+        ['rChart', 'chart', 'charts/chart1.xml'],
+        ['rComments', 'comments', 'comments.xml'],
+      ],
+      files: {
+        'word/charts/chart1.xml': classicBarChartSpace(),
+        'word/comments.xml': `<w:comments ${NS}><w:comment w:id="4" w:author="Reviewer">${p(run('Check totals'))}</w:comment></w:comments>`,
+      },
+      types: {
+        '/word/comments.xml':
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml',
+        '/word/charts/chart1.xml':
+          'application/vnd.openxmlformats-officedocument.drawingml.chart+xml',
+      },
+    }),
+  });
+  cleanup.push(() => {
+    source.destroy();
+    container.remove();
+  });
+  expect(source.exec({ type: 'selectAll' }).ok).toBe(true);
+  const data = transfer(container.querySelector<HTMLElement>('.docx-pages')!, 'cut');
+  expect(data.get('text/html')).toContain('data-docx-fragment');
+  expect(documentXml(source.surface!)).not.toContain('<c:chart');
+  return { html: data.get('text/html')!, text: data.get('text/plain')! };
+}
+
+test('a cut chart with a comment fills two cells without flattening the field or repeating the thread', () => {
+  const { text, html } = cutMarkedChart('comment');
+  const { surface } = mount(PLAIN);
+  select(surface, 0, 1);
+  expect(surface.pasteRich(text, html)).toBe(true);
+  const xml = documentXml(surface);
+  expect(xml.match(/<c:chart\b/g)).toHaveLength(2);
+  expect(xml.match(/<w:instrText\b/g)).toHaveLength(2);
+  expect(xml.match(/<w:commentReference\b/g)).toHaveLength(1);
+  expect(xml.match(/<w:commentRangeStart\b/g)).toHaveLength(1);
+  expect(xml.match(/<w:commentRangeEnd\b/g)).toHaveLength(1);
+  const saved = unzipSync(new Uint8Array(surface.session.save()));
+  expect(strFromU8(saved['word/comments.xml']!).match(/Check totals/g)).toHaveLength(1);
+  expect(
+    Object.keys(saved).filter((name) => /^word\/charts\/chart[0-9]+\.xml$/.test(name))
+  ).toHaveLength(2);
+  surface.undo();
+  expect(documentXml(surface)).not.toContain('<c:chart');
+  surface.redo();
+  expect(documentXml(surface).match(/<c:chart\b/g)).toHaveLength(2);
+});
+
+test('a cut chart with a bookmark cannot replace selected cells with its text alone', () => {
+  const { text, html } = cutMarkedChart('bookmark');
+  const { surface } = mount(PLAIN);
+  select(surface, 0, 1);
+  const before = content(surface);
+  expect(surface.pasteRich(text, html)).toBe(false);
+  expect(surface.state().lastRejection).toBe('place the caret in the text to paste a drawing');
+  expect(content(surface)).toEqual(before);
 });

@@ -1383,7 +1383,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Copy and paste keep formatting, tables, drawings, charts, diagrams, equations, fields, and body comments outside multi-cell fills. You can cut individual group shapes and paste formatted text and pictures into editable text boxes. Body selections exclude page settings, and large transfers between tabs can lose pictures or formatting.',
+      'Copy and paste keep formatting, tables, drawings, charts, diagrams, equations, fields, and body comments. You can cut individual group shapes and paste formatted text and pictures into editable text boxes. Body selections exclude page settings, and large transfers between tabs can lose pictures or formatting.',
   },
   {
     id: 'collab.undo-redo',

@@ -52,6 +52,8 @@ import { GROUP_MEMBER_REFERENCE_REASON, selectedGroupMember } from './group-memb
 export const DRAWING_CLIPBOARD_SIZE_REASON =
   'this drawing is too large to paste outside the tab that copied it';
 
+export const DRAWING_PASTE_CELLS_REASON = 'place the caret in the text to paste a drawing';
+
 /** Why a copied drawing refuses to paste while the document is open for viewing. Shared. */
 export const DRAWING_PASTE_VIEWING_REASON = 'the document is open for viewing';
 
@@ -72,6 +74,7 @@ export const DRAWING_CLIPBOARD_REASONS: ReadonlySet<string> = new Set([
   GROUP_MEMBER_REFERENCE_REASON,
   DRAWING_CLIPBOARD_SIZE_REASON,
   DRAWING_PASTE_VIEWING_REASON,
+  DRAWING_PASTE_CELLS_REASON,
   TEXT_BOX_PASTE_REASON,
   LINKED_TEXT_BOX_PASTE_REASON,
   TEXT_BOX_PICTURE_PASTE_REASON,

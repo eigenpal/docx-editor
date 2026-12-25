@@ -11,6 +11,7 @@ import {
   isDrawingCopyHtml,
   isDrawingOfAnotherPage,
   DRAWING_PASTE_VIEWING_REASON,
+  DRAWING_PASTE_CELLS_REASON,
   TEXT_BOX_PASTE_REASON,
   TEXT_BOX_PICTURE_PASTE_REASON,
 } from './surface-drawing-clipboard.ts';
@@ -175,7 +176,8 @@ export interface SurfaceClipboardDeps {
   historyGroup(): HistoryGroup | undefined;
   commit(
     run: () => TreeApplyResult | boolean,
-    selectionAfter?: () => SemanticSelection | null
+    selectionAfter?: () => SemanticSelection | null,
+    options?: { readonly refusalKeepsCells?: boolean }
   ): void;
   /**
    * The selected drawing, when an object selection holds one, and the shape inside it that is
@@ -263,7 +265,9 @@ export function createSurfaceClipboardOps(
 
   const refuse = (reason: string): void =>
     deps.commit(
-      () => ({ committed: false, rejected: true, opCount: 0, reason }) as TreeApplyResult
+      () => ({ committed: false, rejected: true, opCount: 0, reason }) as TreeApplyResult,
+      undefined,
+      { refusalKeepsCells: true }
     );
 
   /**
@@ -612,8 +616,14 @@ export function createSurfaceClipboardOps(
     // with a plain grid fills cell by cell, with each source cell's formatting.
     const rectangle = deps.cellSelection();
     const shape = rectangle ? (cellLayout?.shape ?? null) : null;
-    // Another block over cells pastes as text, through the next lane.
-    if (rectangle && !shape) return false;
+    // A w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) has no text
+    // equivalent. Refuse an unsupported fill before HTML drops the drawing.
+    const noFill = (): false | 'refused' => {
+      if (!cellLayout?.hasDrawing) return false;
+      refuse(DRAWING_PASTE_CELLS_REASON);
+      return 'refused';
+    };
+    if (rectangle && !shape) return noFill();
     // HTML white space can turn the tabs of the copied text into spaces. When the plain text
     // is a tab grid and the pasted paragraphs hold no tab, the plain text fills the cells.
     // This editor's own copy keeps its tabs, and a tab inside a field splits nothing.
@@ -635,7 +645,7 @@ export function createSurfaceClipboardOps(
     const cells = rectangle
       ? plan.cellLandings?.map((cell) => ({ ...cell.landing, row: cell.row, column: cell.column }))
       : undefined;
-    if (rectangle && (cells === undefined || cells.length === 0)) return false;
+    if (rectangle && (cells === undefined || cells.length === 0)) return noFill();
     // Suggesting: the selection is struck, not removed, and the paste is one proposal.
     const priorOps = suggestion
       ? (deps.trackedOps?.(plan.ops, suggestion.date) ?? plan.ops)
@@ -726,9 +736,10 @@ export function createSurfaceClipboardOps(
         // The caret lands at the END of the pasted content, as the plain lane does.
         // The landing paragraph is created inside the transaction, so the store reports it.
         return collapsedAt(end ?? target);
-      }
+      },
+      { refusalKeepsCells: cellLayout?.hasDrawing === true }
     );
-    if (incompatible) return 'refused';
+    if (incompatible || (!landed && cellLayout?.hasDrawing)) return 'refused';
     // A table pasted over cells leaves the rectangle selected, so it can be formatted, copied,
     // or pasted over again at once.
     if (landed && rectangle && shape === 'table') {

@@ -86,7 +86,9 @@ export function pasteCopiedChart(deps: SurfaceClipboardDeps, html: string | null
   const mode = deps.editingMode();
   if ((needsFragment || !source || mode === 'suggest') && mode !== 'view') {
     if (isDrawingOfAnotherPage(html)) {
-      deps.commit(() => refusal(DRAWING_CLIPBOARD_SIZE_REASON));
+      deps.commit(() => refusal(DRAWING_CLIPBOARD_SIZE_REASON), undefined, {
+        refusalKeepsCells: true,
+      });
       return false;
     }
     if (fragmentFromHtml(html!)) return null;
@@ -100,7 +102,9 @@ export function pasteCopiedChart(deps: SurfaceClipboardDeps, html: string | null
           ? CHART_SUGGESTING_REFUSAL
           : null;
   if (refused || !source) {
-    deps.commit(() => refusal(refused ?? CHART_CLIPBOARD_STALE_REASON));
+    deps.commit(() => refusal(refused ?? CHART_CLIPBOARD_STALE_REASON), undefined, {
+      refusalKeepsCells: true,
+    });
     return false;
   }
   deps.flushPendingInputAndLayout();
