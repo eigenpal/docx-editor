@@ -286,3 +286,25 @@ describe('formatted text between the ends of a picture replacement', () => {
     }
   });
 });
+
+test('Select All with a break and a table skips the deletion preview and still accepts the picture', async () => {
+  const cell = '<w:tc>' + p(run('Cell')) + '</w:tc>';
+  const body =
+    p(run('Start') + '<w:r><w:br w:type="page"/></w:r>') +
+    '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' +
+    ('<w:tr>' + cell + '</w:tr>').repeat(40) +
+    '</w:tbl>' +
+    p(run('End'));
+  const { fast, full } = editors(body);
+  const ops = spyOn(preview, 'previewRangeDeletion');
+  cleanups.push(() => ops.mockRestore());
+  fast.surface!.selectAll();
+  const answer = fast.canExecuteImageCommand(insert);
+  expect(answer).toEqual({ ok: true });
+  expect(ops).not.toHaveBeenCalled();
+  full.surface!.selectAll();
+  expect(await full.executeImageCommand(insert)).toMatchObject({ ok: true, changed: true });
+  expect(ids(full)).toHaveLength(1);
+  expect(full.exec({ type: 'undo' }).ok).toBe(true);
+  expect(ids(full)).toEqual(ids(fast));
+});

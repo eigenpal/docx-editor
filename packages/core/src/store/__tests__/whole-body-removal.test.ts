@@ -9,6 +9,7 @@ import {
   interiorOpCount,
   preparedBodyRemoval,
   removeBodyInterior,
+  wholeBodyPictureScope,
   wholeBodyRemoval,
   wholeBodyReplacement,
 } from '../store/whole-body-removal.ts';
@@ -196,6 +197,31 @@ describe('whole body removal', () => {
     );
     expect(store.canUndo).toBe(false);
     expect(shared.canUndo).toBe(false);
+  });
+
+  test('only the picture preview accepts interior breaks across a table', () => {
+    for (const type of ['page', 'column', 'textWrapping']) {
+      const br = `<w:r><w:br w:type="${type}"/></w:r>`;
+      const body = `${content}<w:p>${text}${br}${text}</w:p>`;
+      const source = documentPart(body);
+      const scope = wholeBodyPictureScope(source)!;
+      expect(scope).toBeTruthy();
+      expect('ops' in scope).toBe(false);
+      expect(serializeOoxmlPart(scope.remaining)).toBe(serializeOoxmlPart(documentPart('')));
+      const first = source.root.children.find((n) => n.kind === 'body')!.children[0]!;
+      const anchor = { paragraphId: first.id, offset: 0 };
+      const head = scope.end;
+      expect(wholeBodyPictureScope(source, { anchor: head, head: anchor })).toBe(scope);
+      expect(wholeBodyPictureScope(source, { anchor: { ...anchor, offset: 1 }, head })).toBeNull();
+      expect(wholeBodyRemoval(source)).toBeNull();
+      expect(wholeBodyReplacement(source, { anchor, head })).toBeNull();
+      expect(wholeBodyPictureScope(documentPart(`<w:p>${br}</w:p>${body}`))).toBeNull();
+      expect(wholeBodyPictureScope(documentPart(body, `<w:p>${br}</w:p>`))).toBeNull();
+      expect(wholeBodyPictureScope(documentPart(body + `<w:p>${start}</w:p>`))).toBeNull();
+      expect(
+        wholeBodyPictureScope(documentPart(body + '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>'))
+      ).toBeNull();
+    }
   });
 
   test('leaves other stories, unmatched markers, sections and non-text content to their usual planners', () => {

@@ -52,6 +52,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import {
   buildCopyFlavours,
+  createRangeCopyBuilder,
   DEFERRED_COPY_PARAGRAPHS,
   cellBlockCoverage,
   type CopyFlavours,
@@ -251,6 +252,7 @@ export function createSurfaceClipboardOps(
   typedDirectionOps?: TypedDirectionOps
 ): SurfaceClipboardOps {
   const { session } = deps;
+  const copyRange = createRangeCopyBuilder();
 
   /**
    * Armed by Cmd+Shift+V; the next paste routes plain. Deadline-bound: when no paste
@@ -480,7 +482,7 @@ export function createSurfaceClipboardOps(
     deps.flushPendingInputAndLayout();
     const rectangle = deps.cellSelection();
     const opening = !rectangle && deps.openingCopy?.();
-    if (opening) return buildCopyFlavours({ ...opening, deferHtml, ...options });
+    if (opening) return copyRange({ ...opening, deferHtml, ...options });
     // One selected chart copies whole, through the in-memory chart clipboard.
     const chartCopy = chartCopyFlavours(deps);
     if (chartCopy) return chartCopy;
@@ -573,7 +575,7 @@ export function createSurfaceClipboardOps(
       order,
       deps.editingMode() === 'suggest'
     );
-    return buildCopyFlavours({
+    return copyRange({
       text,
       cellRectangle: false,
       coverage,

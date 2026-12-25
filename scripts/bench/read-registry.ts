@@ -81,10 +81,20 @@ export const reads = {
     work: 'At most one read of each definition ID. A lookup stops at its match. An ID with no definition reads the rest of the part.',
     test: 'editor/__tests__/clipboard-copy-notes.test.ts',
   },
+  'editor.copiedRange': {
+    question: 'Does the last formatted range still describe the selection?',
+    owner: 'editor/clipboard-copy-payload.ts#createRangeCopyBuilder',
+    inputs:
+      'Immutable package, field result mode, paragraph and block coverage, offsets and final mark',
+    lifetime: 'One completed large range per surface, up to 33,554,432 UTF-16 units',
+    work: 'A repeat serializes no XML. A different range or package builds a fresh fragment.',
+    test: 'editor/__tests__/clipboard-copy-work.test.ts',
+  },
   'editor.copiedRunStyles': {
     question: 'Which formatting does a copied run inherit from its paragraph style?',
     owner: 'editor/clipboard-html-write.ts#interopHtmlSteps',
-    inputs: 'Fragment styles and paragraph style ID, without table or direct run properties',
+    inputs:
+      'Fragment styles, paragraph style ID, and exact ordered properties outside table style overrides',
     lifetime: 'One HTML build',
     work: 'Inherited run property reads stay constant as the number of runs grows.',
     test: 'editor/__tests__/clipboard-copy-work.test.ts',

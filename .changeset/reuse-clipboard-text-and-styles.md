@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Large selections with tracked deletions and repeated paragraph styles copy faster.
+Select All and repeated formatted copies run faster in large documents. The editor shows the end of a long paste sooner.

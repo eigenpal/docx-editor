@@ -15,7 +15,11 @@ import { bodyCopyTextSteps } from '../layout/field-copy-text.ts';
 import { withPart } from '../store/package/ooxml-package.ts';
 import { copyTextReader } from './surface-copy-text.ts';
 import { firstTablePages, planInteriorDeletion, prepareInterior } from './surface-body-interior.ts';
-import { wholeBodyRemoval, wholeBodyReplacement } from '../store/store/whole-body-removal.ts';
+import {
+  wholeBodyPictureScope,
+  wholeBodyRemoval,
+  wholeBodyReplacement,
+} from '../store/store/whole-body-removal.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { hostWindowOf } from './host-realm.ts';
 import {
@@ -592,7 +596,7 @@ export function createBodySelection(host: BodySelectionHost) {
         part === session.part() &&
         host.directBody() &&
         cachedUniqueNode(part.root, part.root.id) &&
-        withFieldResultsMode(mode, () => wholeBodyRemoval(part))
+        withFieldResultsMode(mode, () => wholeBodyPictureScope(part))
       )
         warmClipboard(part, host.layout());
     });

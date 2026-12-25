@@ -156,8 +156,85 @@ export function linkedParagraphIds(coverage: FragmentCoverage) {
     : undefined;
 }
 
+interface CompletedCopy {
+  readonly coverage: FragmentCoverage;
+  readonly mode: ReturnType<typeof currentFieldResultsMode>;
+  readonly html: string;
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  return a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
+}
+
+// A selection can cross w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) or end
+// before the mark of its last w:p (CT_P, §17.3.1.22). Match actual coverage,
+// including hidden paragraphs, rather than display text or endpoints alone.
+function sameRange(a: FragmentCoverage, b: FragmentCoverage): boolean {
+  return (
+    a.partName === b.partName &&
+    a.startOffset === b.startOffset &&
+    a.endOffset === b.endOffset &&
+    a.lastMarkCovered === b.lastMarkCovered &&
+    sameIds(a.paragraphIds, b.paragraphIds) &&
+    sameIds(a.coveredParagraphIds, b.coveredParagraphIds) &&
+    sameIds(a.fullyCoveredBlockIds, b.fullyCoveredBlockIds)
+  );
+}
+
+// One completed range per surface. Undo history must not retain one HTML
+// string per revision. Keep the package weak and bound the retained string.
+// A repeat still makes a new cancellable write with fresh text and cut identity.
+export function createRangeCopyBuilder() {
+  let last = new WeakMap<OoxmlPackage, CompletedCopy>();
+  return (input: CopyFlavourInput): CopyFlavours => {
+    const { pkg, coverage, deferHtml } = input;
+    if (
+      !pkg ||
+      !coverage ||
+      !deferHtml ||
+      input.cellRectangle ||
+      coverage.cellBlock ||
+      input.rows ||
+      input.fragmentOnly ||
+      input.requireFullFragment ||
+      input.interopHtml ||
+      input.maxFragmentBytes !== undefined ||
+      coverage.paragraphIds.length < DEFERRED_COPY_PARAGRAPHS
+    )
+      return buildCopyFlavours(input);
+    const mode = currentFieldResultsMode();
+    const previous = last.get(pkg);
+    if (previous && previous.mode === mode && sameRange(previous.coverage, coverage))
+      return {
+        text: input.text,
+        html: null,
+        sourceParagraphIds: linkedParagraphIds(coverage),
+        pendingHtml: (async () => {
+          await deferHtml();
+          return previous.html;
+        })().catch(handleCopyError),
+      };
+    const current = new WeakMap<OoxmlPackage, CompletedCopy>();
+    last = current;
+    return buildCopyFlavours(input, (html) => {
+      if (last === current && html.length <= 32 * 1024 * 1024)
+        current.set(pkg, { coverage, mode, html });
+    });
+  };
+}
+
+function handleCopyError(error: unknown): null {
+  // A newer clipboard action stopped the build (clipboard-deferred-write.ts).
+  if ((error as { name?: unknown } | null)?.name !== 'CancelledCopyError')
+    console.error('docx-editor: copy HTML flavour failed to build', error);
+  return null;
+}
+
 /** Assemble the clipboard flavours for the current selection. */
-export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
+export function buildCopyFlavours(
+  input: CopyFlavourInput,
+  completed?: (html: string) => void
+): CopyFlavours {
   if (input.cellRectangle) return { text: input.text, html: gridHtmlOf(input.text) };
   if (!input.coverage || !input.pkg) return { text: input.text, html: null };
 
@@ -196,7 +273,9 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
         if (!ready.ok) return null;
         const full = yield* finishFragmentSteps(ready.fragment);
         if (!full.ok) return null;
-        return (yield* htmlSteps(input, ready.fragment, full)).html;
+        const result = yield* htmlSteps(input, ready.fragment, full);
+        if (result.html && !result.degraded) completed?.(result.html);
+        return result.html;
       };
       const steps = build();
       for (;;) {
@@ -211,12 +290,7 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
         if (next) return next.value;
         await defer();
       }
-    })().catch((error: unknown) => {
-      // A newer clipboard action stopped the build (`clipboard-deferred-write.ts`).
-      if ((error as { name?: unknown } | null)?.name !== 'CancelledCopyError')
-        console.error('docx-editor: copy HTML flavour failed to build', error);
-      return null;
-    });
+    })().catch(handleCopyError);
     return {
       text: input.text,
       html: null,
@@ -238,7 +312,10 @@ function* htmlSteps(
   input: CopyFlavourInput,
   fragment: PreparedFragment,
   full: Extract<FragmentExtractResult, { ok: true }>
-): Generator<void, { readonly html: string | null; readonly oversized?: true }> {
+): Generator<
+  void,
+  { readonly html: string | null; readonly oversized?: true; readonly degraded?: boolean }
+> {
   const budget = input.maxFragmentBytes ?? MAX_COPY_FRAGMENT_BYTES;
   let fragmentBytes: Uint8Array | null = full.bytes;
   if (full.bytes.byteLength > budget && input.requireFullFragment)
@@ -256,11 +333,13 @@ function* htmlSteps(
   // the bytes would just rethrow the same deterministic bug after paying a
   // synchronous inflate + parse inside the copy handler.
   let inner: string;
+  let degraded = false;
   try {
     inner = yield* interopHtmlSteps(full.package);
   } catch (error) {
     console.error('docx-editor: copy HTML flavour failed to render', error);
     inner = '';
+    degraded = true;
   }
   const html = yield* wrapInteropHtmlSteps(
     input.interopHtml ? input.interopHtml(inner) : inner,
@@ -272,5 +351,5 @@ function* htmlSteps(
         }
       : null
   );
-  return { html };
+  return { html, degraded };
 }

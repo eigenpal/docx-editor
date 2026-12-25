@@ -1,7 +1,14 @@
+import { createRangeCopyBuilder, DEFERRED_COPY_PARAGRAPHS } from '../clipboard-copy-payload.ts';
+import { canonicalSerializeNodeVisits } from '../../store/package/ooxml-serialize.ts';
+import { withFieldResultsMode } from '../../store/package/field-result-mode.ts';
 import { expect, test } from 'bun:test';
 import { bodyCopyText, REMOVED_COPY_UNIT } from '../../layout/field-copy-text.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '@docx-editor.dev/core/layout';
-import { buildPackage, W } from '../../store/__tests__/clipboard-fragment-fixtures.ts';
+import {
+  buildPackage,
+  fullBodyCoverage,
+  W,
+} from '../../store/__tests__/clipboard-fragment-fixtures.ts';
 import { interopHtmlFromFragmentPackage } from '../clipboard-html-write.ts';
 import { withPart } from '../../store/package/ooxml-package.ts';
 import { wmlChild } from '../clipboard-html-write-tree.ts';
@@ -70,4 +77,69 @@ test('a large copy keeps deleted offsets without reading the paragraph again', (
     expect(copy.range(part, from, to, [paragraphId], true)).toBe(full);
     if (proposed) expect(full).toBe('𝄞' + middle + 'e');
   }
+});
+
+test('only a completed copy with identical coverage and package can skip serialization', async () => {
+  const make = (t: string) => buildPackage(`<w:p>${run(t)}</w:p>`.repeat(DEFERRED_COPY_PARAGRAPHS));
+  const pkg = make('original');
+  const coverage = fullBodyCoverage(pkg);
+  const copy = createRangeCopyBuilder();
+  let waits = 0;
+  const input = {
+    pkg,
+    coverage,
+    cellRectangle: false,
+    text: 'plain',
+    deferHtml: async () => {
+      waits++;
+    },
+  };
+  const first = copy(input);
+  const html = await first.pendingHtml;
+  expect(html).toContain('original');
+  const visits = canonicalSerializeNodeVisits();
+  waits = 0;
+  const repeat = copy({ ...input, text: 'current', coverage: fullBodyCoverage(pkg) });
+  expect(repeat.pendingHtml).not.toBe(first.pendingHtml);
+  expect(repeat.text).toBe('current');
+  expect(await repeat.pendingHtml).toBe(html);
+  expect(waits).toBe(1);
+  expect(canonicalSerializeNodeVisits()).toBe(visits);
+  const cancelled = copy({
+    ...input,
+    deferHtml: async () => {
+      throw Object.assign(new Error(), { name: 'CancelledCopyError' });
+    },
+  });
+  expect(await cancelled.pendingHtml).toBeNull();
+  await withFieldResultsMode('editable', () => copy(input)).pendingHtml;
+  expect(canonicalSerializeNodeVisits()).toBeGreaterThan(visits);
+  expect(await copy(input).pendingHtml).toBe(html);
+  const changed = copy({ ...input, coverage: { ...coverage, lastMarkCovered: false } });
+  expect(await changed.pendingHtml).not.toBe(html);
+  expect(await copy({ ...input, coverage: { ...coverage, startOffset: 2 } }).pendingHtml).not.toBe(
+    html
+  );
+  const other = make('modified');
+  expect(
+    await copy({ ...input, pkg: other, coverage: fullBodyCoverage(other) }).pendingHtml
+  ).toContain('modified');
+  expect(await copy({ ...input, interopHtml: () => 'custom' }).pendingHtml).toContain('custom');
+});
+
+test('adjacent cells reuse equal properties and keep different direct formatting', () => {
+  const cell = (text: string, align: string, format: string) =>
+    `<w:tc><w:p><w:pPr><w:jc w:val="${align}"/></w:pPr><w:r><w:rPr><w:${format}/></w:rPr><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const pkg = buildPackage(
+    '<w:tbl><w:tr>' +
+      cell('First', 'center', 'b') +
+      cell('Next', 'center', 'b') +
+      cell('Last', 'right', 'i') +
+      '</w:tr></w:tbl><w:p/>'
+  );
+  const html = interopHtmlFromFragmentPackage(pkg);
+  expect(html.match(/font-weight:bold/g)).toHaveLength(2);
+  expect(html.match(/text-align:center/g)).toHaveLength(2);
+  expect(html).toMatch(/text-align:right[^>]*>.*font-style:italic[^>]*>Last/);
+  expect(html).toMatch(/First.*Next.*Last/);
 });

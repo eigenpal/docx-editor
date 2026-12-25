@@ -16,7 +16,7 @@ import { resolveInternalTarget } from '../package/opc-names.ts';
 import type { RelationshipRecord } from '../package/relationships.ts';
 import { escapeXmlAttribute } from '../package/sinks.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
-import { walkNodesSteps } from './clipboard-fragment-walk.ts';
+import { walkNodesSteps, rewriteBlocksSteps } from './clipboard-fragment-walk.ts';
 import {
   defaultParagraphStyleIdOfElements,
   MAX_DEFAULT_STYLE_CANDIDATES,
@@ -105,14 +105,26 @@ export function* collectReferencesSteps(
     readonly styleIds: Set<string>;
     readonly numIds: Set<string>;
     readonly relationshipIds?: Set<string>;
-  }
-): Generator<void, void> {
-  yield* walkNodesSteps(nodes, (node) => {
-    if (node.kind === 'textValue') return;
+  },
+  fonts?: ThemeFonts
+): Generator<void, readonly OoxmlNode[]> {
+  const collect = (node: OoxmlElement) => {
     addStyleId(node, out.styleIds);
     addNumId(node, out.numIds);
     if (out.relationshipIds) addRelationshipIds(node, out.relationshipIds);
+  };
+  // Resolve w:rFonts (CT_Fonts, §17.3.2.26) and w:color (CT_Color,
+  // §17.3.2.6) while visiting the same nodes. Read the source attributes
+  // before replacing theme references. Note bodies have their own owners.
+  if (fonts)
+    return yield* rewriteBlocksSteps(nodes, (node) => {
+      collect(node);
+      return withLiteralThemeAttributes(node, fonts);
+    });
+  yield* walkNodesSteps(nodes, (node) => {
+    if (node.kind !== 'textValue') collect(node);
   });
+  return nodes;
 }
 
 /** Every `r:*` relationship id referenced anywhere under the nodes. */

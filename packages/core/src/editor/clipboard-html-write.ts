@@ -1,3 +1,4 @@
+import { sameOrderedNode } from '../store/package/same-ordered-children.ts';
 import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.ts';
 // Serializes a clipboard fragment package — the miniature WordprocessingML OPC zip the copy
 // lane produces — into the visible half of the `text/html` flavour. Structure comes from the
@@ -326,6 +327,10 @@ function paragraphCssOf(
 export interface RenderContext {
   readonly pkg: OoxmlPackage;
   readonly styles: StyleIndex;
+  readonly recent: {
+    run?: { styleId: string | undefined; properties: OoxmlElement; css: RunCss };
+    paragraph?: { properties: OoxmlElement; start: string; end: string };
+  };
   readonly inheritedRunCss: Map<string | undefined, RunCss>;
   readonly numbering: HtmlNumberingIndex;
   readonly docRels: readonly RelationshipRecord[];
@@ -498,9 +503,16 @@ function renderDrawing(ctx: RenderContext, drawing: OoxmlElement): string {
 // determines inherited run formatting unless a table contributes properties.
 // A w:rPr (CT_RPr, §17.3.2.28) can change the result for one run only.
 function runStyle(ctx: RenderContext, pPr: OoxmlElement | null, rPr: OoxmlElement | null): RunCss {
-  if (rPr || ctx.tableRPr?.length)
-    return runCssOf(runPropertyLayers(ctx.styles, pPr, rPr, ctx.tableRPr));
+  if (ctx.tableRPr?.length) return runCssOf(runPropertyLayers(ctx.styles, pPr, rPr, ctx.tableRPr));
   const id = wmlVal(wmlChild(pPr, 'pStyle'));
+  if (rPr) {
+    const previous = ctx.recent.run;
+    if (previous && previous.styleId === id && sameOrderedNode(previous.properties, rPr))
+      return previous.css;
+    const css = runCssOf(runPropertyLayers(ctx.styles, pPr, rPr));
+    ctx.recent.run = { styleId: id, properties: rPr, css };
+    return css;
+  }
   const known = ctx.inheritedRunCss.get(id);
   if (known) return known;
   const style = runCssOf(runPropertyLayers(ctx.styles, pPr, null));
@@ -708,6 +720,13 @@ function renderParagraph(
 ): string {
   const pPrNode = paragraph.children.find((child) => child.kind === 'paragraphProperties');
   const pPr = pPrNode && isElement(pPrNode) ? pPrNode : null;
+  // Adjacent w:tc (CT_Tc, ECMA-376 Part 1 §17.4.65) can repeat the
+  // same w:pPr (CT_PPr, §17.3.1.26). Reuse only the enclosing tags.
+  // Process every run so fields still advance across the paragraph.
+  const reusable = pPr && !options.asListItem && !ctx.tablePPr?.length;
+  const previous = ctx.recent.paragraph;
+  if (reusable && previous && sameOrderedNode(previous.properties, pPr))
+    return previous.start + renderInline(ctx, paragraph.children, pPr, fields) + previous.end;
   const sources = paragraphPropertySources(ctx.styles, pPr, ctx.tablePPr);
   const rtl = toggleOn(sources, 'bidi');
   const css = paragraphCssOf(sources, options.asListItem, rtl);
@@ -734,7 +753,10 @@ function renderParagraph(
       : heading.fromStyle
         ? ` class="Heading${heading.level}"`
         : ' class="docx-outline"';
-  return `<${tag}${headingAttr}${dirAttr}${styleAttr}>${inner}</${tag}>`;
+  const start = `<${tag}${headingAttr}${dirAttr}${styleAttr}>`;
+  const end = `</${tag}>`;
+  if (reusable) ctx.recent.paragraph = { properties: pPr, start, end };
+  return start + inner + end;
 }
 
 /** Injected into the extracted table renderer, so the runtime dependency stays one-way. */
@@ -929,6 +951,7 @@ export function* interopHtmlSteps(
     pkg,
     styles: styleIndexOf(pkg),
     inheritedRunCss: new Map(),
+    recent: {},
     numbering: htmlNumberingIndexOf(relatedPart(pkg, NUMBERING_REL, '/word/numbering.xml')),
     docRels: relationshipsOf(pkg, pkg.mainDocumentPart),
     maxImageBytes: options?.maxImageBytes ?? DEFAULT_MAX_IMAGE_BYTES,

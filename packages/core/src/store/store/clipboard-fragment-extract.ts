@@ -47,7 +47,6 @@ import {
   freshRelationshipId,
   isNoteShaped,
   literalizeThemeReferences,
-  withLiteralThemeAttributes,
   mediaExtensionOf,
   noteDefinitionLookup,
   noteReferenceClosure,
@@ -450,11 +449,16 @@ export function* finishFragmentSteps(
   const styleIds = new Set<string>();
   const numIds = new Set<string>();
   const usedDocRels = new Set<string>();
-  yield* collectReferencesSteps(fragment.blocks, {
-    styleIds,
-    numIds,
-    relationshipIds: usedDocRels,
-  });
+  const fonts = themeFontsOf(pkg, pkg.mainDocumentPart);
+  let blocks = yield* collectReferencesSteps(
+    fragment.blocks,
+    {
+      styleIds,
+      numIds,
+      relationshipIds: usedDocRels,
+    },
+    fonts
+  );
   yield* collectReferencesSteps(noteBodies, { styleIds, numIds });
   const stylesIndex = stylesIndexOf(pkg, pkg.mainDocumentPart);
   yield;
@@ -486,7 +490,6 @@ export function* finishFragmentSteps(
   }
 
   // Theme literalization for everything the fragment ships.
-  const fonts = themeFontsOf(pkg, pkg.mainDocumentPart);
   const literalStyles = styles.map(
     (style) => literalizeThemeReferences(style, fonts) as OoxmlElement
   );
@@ -502,9 +505,6 @@ export function* finishFragmentSteps(
   const literalDocDefaults = docDefaults
     ? (literalizeThemeReferences(docDefaults, fonts) as OoxmlElement)
     : null;
-  let blocks = yield* rewriteBlocksSteps(fragment.blocks, (node) =>
-    withLiteralThemeAttributes(node, fonts)
-  );
   const literalFootnotes = footnotes.map(
     (note) => literalizeThemeReferences(note, fonts) as OoxmlElement
   );

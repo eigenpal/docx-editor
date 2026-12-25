@@ -341,6 +341,51 @@ describe('pages after the screen finish in the background', () => {
 });
 
 describe('layout timing never changes when a pass defers', () => {
+  test('a paste near a page boundary gets one bounded slice to expose the caret', () => {
+    function deferredAt(offset: number, anchorOffset = offset) {
+      let time = 0;
+      const previous = { pages: Array.from({ length: 100 }, () => ({})) } as SemanticLayout;
+      const position = (offset: number) => ({ paragraphId: 'p', offset });
+      const deferred = createDeferredLayout({
+        now: () => time,
+        pageAfterView: () => 1,
+        current: () => previous,
+        revision: () => 1,
+        selection: () => ({ anchor: position(anchorOffset), head: position(offset) }),
+        publish: () => {},
+        snapshot: () => () => {},
+      });
+      function* steps() {
+        const pages: SemanticLayout['pages'][number][] = [];
+        for (let i = 1; i <= 12; i++) {
+          time += 10;
+          pages.push({
+            fragments: [
+              {
+                kind: 'paragraph',
+                paragraphId: 'p',
+                lines: [{ range: { paragraphId: 'p', start: (i - 1) * 100, end: i * 100 } }],
+              },
+            ],
+          } as unknown as SemanticLayout['pages'][number]);
+          yield { pages, finalize: () => previous };
+        }
+        return previous;
+      }
+      try {
+        deferred.run(steps(), 1);
+        return time;
+      } finally {
+        deferred.cancel();
+      }
+    }
+    expect(deferredAt(399)).toBe(40);
+    expect(deferredAt(400)).toBe(50);
+    expect(deferredAt(450)).toBe(50);
+    expect(deferredAt(450, 0)).toBe(40);
+    expect(deferredAt(50000)).toBe(60);
+  });
+
   test('a pass after a replaced one keeps its full foreground budget', () => {
     const restore = setDeferredLayoutForTest(1, 40);
     let time = 0;
