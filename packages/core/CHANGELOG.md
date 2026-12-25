@@ -1,5 +1,130 @@
 # @docx-editor.dev/core
 
+## 2.47.0
+
+### Minor Changes
+
+- b4a934c: Automation text reads and `search` accept the `noMarkup` projection, which shows pending insertions and hides pending deletions. A match in this view answers a model span, which can cover a hidden deletion. `getNoteText`, `getFieldResult`, and `getContentControlText` now refuse an unknown projection, as the other reads do.
+- 8d168bb: Chart controls in both adapters reuse the selected chart's appearance. The chart pane reads the workbook once for the data fields.
+- ce1416a: Set `markRenumberedListItems: false` in `revisionMarkup` to show only the new number, without marks, on list items that a tracked change elsewhere renumbers. The Track changes options dialog has a matching checkbox. Fixes #3082
+- b0b9e94: The `getTableCellProperties` automation operation returns `gridColumn` and `gridSpan`, so you can find a table cell's grid column without a selection, including in rows that skip leading columns. Fixes #2928
+
+### Patch Changes
+
+- b7c83ea: Some cell edits in AutoFit tables with tracked changes repeat fewer width measurements in views that hide revisions. If one layout update changes a list indent and edits another cell in the same table, the list column now uses the new indent.
+- b5b6fc1: Go To checks a bookmark name without rebuilding the bookmark list. Panels that read the same selection share the results.
+- 01215c8: Typing in a long document with data-bound content controls reads less of the document on each key. Some edits, such as typing in one of several controls that share a value, can still read all of it.
+- 5344abb: A pointer press checks only the page under the pointer. A header or note clipped by its page cannot take a click on another page.
+- a71977b: Large documents request fonts for the first pages sooner. The editor requests symbol fonts for later pages before it lays out those pages.
+- ec066fb: Moving the caret or typing inside comment replies takes less time in documents with many comments.
+- 0c898a8: Backspace and Delete now remove the correct character while a large document opens.
+- e0b7937: After some edits, a toolbar formatting lookup can start on the paragraph's first page instead of the document's first page.
+- 94e79c0: The editor keeps the caret in view when comments extend above the first page. Bookmark jumps and Undo also account for this space.
+- e53ed9b: The editor avoids repeated table checks when an edit moves content to another page. This also applies to headers, footers, notes, and text boxes.
+- de199e9: Text wraps more consistently around floating pictures when you edit a paragraph or change the picture position.
+- 4f5d431: Keep document text aligned with the page and caret when the browser sets a minimum font size. Fixes #2946
+- 665cbcb: The editor spends less time positioning review cards when you open a long document with tracked changes.
+- 825bfe2: The editor skips repeated checks for fields, text boxes, and symbol characters when it opens documents.
+- 04f943e: When a document opens, the editor uses continued list numbers to select fonts for each list marker.
+- bf4631f: Copying a large selection does less work before its formatting reaches the clipboard, and divides that work into shorter steps. This includes long tables and content controls.
+- cf88c4a: Copying text with many footnotes or endnotes takes less work. The clipboard gets the same notes, text, and formatting.
+- 7cf0fb7: Long documents with repeated paragraphs open faster.
+- 0526bf8: The editor checks long selections that include tables of contents faster, including after Undo and Redo.
+- c5c6856: Dialog drop-down lists keep space between the chevron and the border, and share the `docx-dialog__select` class. The page numbers "Start at" field lines up with the other fields. Fixes #2943
+- f8cdd69: Line breaking does less work for each character in paragraphs with East Asian text or an East Asian language. Line breaks stay the same.
+- 37a8815: The text shaper no longer keeps each finished document's copy of the font data after export.
+- 3000c9e: Deleting, cutting, or replacing text that contains many bookmarks takes less time during local editing.
+- af85ede: Large documents with many repeated XML elements use fewer temporary objects during opening.
+- f7c493c: The editor checks fewer rows when you open a long table.
+- e940da2: Large documents open faster when the editor fills in missing paragraph IDs or replaces duplicate IDs.
+- 505dc43: Large documents with long paragraphs open and reflow faster. Line breaks, widths, and text offsets stay the same.
+- c4e04ce: The editor avoids repeated measurements when it places rows with tracked text or sizes columns with Latin text.
+- 632b583: The editor skips unnecessary property checks when it opens documents with many cross-references.
+- 11c101d: The toolbar checks for fields faster when you move or extend a selection across ordinary paragraphs.
+- 969288c: Find can show matches you add or remove before you stop typing in documents with headers, footers, or notes.
+- eadd419: Find can show matches you add or remove before you stop typing. This applies to documents without headers, footers, or notes.
+- e2e7bf4: Find updates matches sooner when you type in or after a table or content control.
+- a03418f: The first search with a match in a header, footer, or note does less work, especially in documents with many notes.
+- 91c6c0a: Documents with many footnotes use less memory after opening and during export.
+- 2688fd4: Formatting, list commands, Undo, and Redo locate selected paragraphs faster in long documents.
+- 6102bd3: The editor spends less time checking for text frames and floating tables when opening or editing large documents.
+- 1bab165: Moving the caret and scrolling do less work in long documents while a paragraph highlight is visible.
+- aaa110d: The editor does less work when you delete or replace a picture in a long document.
+- 402ca75: Find updates results faster when you type in one body paragraph, including in documents with headers, footers, or notes. Undo and Redo can restore recent matches.
+- a168554: The editor avoids repeated font checks when you open large documents with East Asian text or SYMBOL fields.
+- e0065f3: The editor opens long comment threads faster when many replies refer to the same text.
+- d280a0b: Jumps, Undo, and Redo show the correct position when header, footer, or note paragraphs join in the displayed text. Bookmark marks show for each joined paragraph in a footnote or endnote.
+- fb52ea6: The caret and arrow keys work correctly when typing in a table changes a column width and moves text of a joined paragraph to another page. Paragraphs join when the view hides a tracked paragraph mark, such as a deleted or moved one.
+- 020249c: Find and `scrollToBlock` scroll to the correct height for a paragraph in a header, footer, footnote, or endnote. The view no longer stops above or below the target.
+- dda77fc: In the Original and No Markup views, text typed in joined table paragraphs goes to the correct paragraph after a row moves or a column width changes. Without collaboration, typing in joined paragraphs no longer lays out other joined groups in the body again.
+- 16d94f0: Typing in text with many comments or tracked changes updates the highlights with less work.
+- 0b1d4de: Page numbers in headers and footers no longer keep a closed document in memory when your app keeps its pages. Drawings in headers and footers, and picture bullets anywhere in the document, can still keep it.
+- 639ecab: The editor repeats fewer row checks when you delete or cut many table rows in suggesting mode. The suggested deletions are unchanged.
+- 965b737: Reduce the work for the first edit in a text box while a document opens.
+- de6ec3d: Repeated lookups of link and picture relationships in long lists use an index instead of searching the list each time. Targets and safety checks stay the same.
+- c1b74ac: Changing the indent of a list level, for example with `List.setLevelIndents()`, now updates the column widths of AutoFit tables that contain the list. Previously, a table could keep its old widths until its next edit.
+- 291dc7f: Edits in All Markup take less time in long documents with lists when no tracked change moves a list number.
+- 85c900b: The editor checks fewer paragraphs when you type in a document with numbered lists or contextual spacing.
+- f45f9f4: The editor does less work when you type near the end of a long paragraph, including after Undo.
+- 50c8fcf: Documents with repeated long paragraphs open faster. The editor reuses their line breaks when text, formatting, and layout match.
+- c295004: Left and Right respond sooner when the caret moves to a page that the editor has not yet shown.
+- 50240cf: Opening a document takes less work for text that mixes Latin with other scripts of independent characters, such as Greek, Cyrillic, Chinese, Japanese, and Korean. Text with combining marks behaves as before.
+- 278b273: Arrow keys move the caret before the next edit even when the editor has not yet shown the page.
+- e2a4d82: The editor can reuse unchanged pages when an edit adds or removes a page before them.
+- 8833903: Documents with long chains of comment replies or circular reply links open faster.
+- 39b9b82: Copying text with footnotes, endnotes, or fields needs fewer page searches.
+- dadacc2: Pasting one line of plain text no longer copies every paragraph ID to find the last new paragraph.
+- f7361dd: Start editing the first page sooner in large documents with a long table after the opening text.
+- de23a95: The editor shows the first pages of a long table while the rest of the document loads.
+- 38d7082: Undo and Redo keep your caret at the selected bookmark while a document opens. If another editor removes that paragraph, the caret moves to the next paragraph or the end of the preceding one.
+- f6de205: The first edit near the end of a document is faster when footnote numbering restarts on each page.
+- 171019a: The editor skips unnecessary table and image searches when you edit text.
+- 9a49529: The editor locates the caret with fewer text reads after you paste a long paragraph.
+- 2827e95: In suggesting mode, a pasted paragraph and table form one review item. One rejection removes both and keeps the original text. Fixes #2944
+- 8d5d44e: The picture command responds faster when you select many paragraphs of plain text.
+- e8ddd29: Placing the caret in ordinary text no longer searches every page for a selected floating drawing. Selection listeners do less work in long documents.
+- 126c345: The picture command responds faster when you select many bookmarked paragraphs.
+- bac39ba: The picture command responds faster when you select many paragraphs with styles, numbering, or direct text formatting.
+- bfa5d35: Copying, replacing, and moving selected text takes less work near the end of long documents. Arrow keys also reuse paragraph positions in right-to-left text.
+- c26b1c1: Typing, deleting, or inserting a picture now replaces the whole selection while a large document opens.
+- e9c521d: The editor does less work when you extend a selection in a long document.
+- b5df8c9: Selecting a pie or doughnut chart with many custom slice colors takes less time.
+- 066dddd: The editor reads long comment threads with less work. Large conversations on a tracked change no longer exceed the browser's argument limit.
+- 54f131e: The editor rejects hyperlink targets that contain vertical tabs or form feeds, including at either end.
+- 818af84: When the editor refuses to copy or cut selected table cells or rows, they stay selected.
+- 54f131e: Document export releases its font memory allowance before it reports a timeout or cancellation. You can retry immediately.
+- 7e0172a: Opening a document can take less work when at least two data-bound content controls in the same part show outdated values. Typing can too, when an edit updates at least two other data-bound controls in one part.
+- b544fe7: Documents with repeated tracked changes open faster. Each paragraph keeps its own review history.
+- 314c810: Internal links keep keyboard focus and place the caret after leading page and column breaks while a document opens. Scrolling to a bookmark preserves the selected range.
+- 14440e5: Bookmark and heading jumps stop reading pages when the editor finds the destination. Repeated jumps reuse the same results.
+- db56ca6: An edit near the end of a long document no longer reads every earlier page to check for note-only sheets before layout resumes.
+- a9b57d2: Select All, formatted copies, and saves run faster in large documents with tables. The editor shows the end of a long paste sooner.
+- a907df7: Large documents open faster when they contain no comments, tracked changes, or drawings.
+- e325ecd: After a large paste, the editor locates the caret without checking every text run on moved pages.
+- 208616b: After an edit in a large table cell, Save reuses earlier checks of unchanged nested rows and paragraphs. Other parts of Save still read them.
+- ed649a5: Documents with many footnotes open faster when the editor can reuse the space it reserved for each note.
+- 85e7443: Typing in a paragraph that has a content control reads less of a long document when tracked changes and comments are on. Accepting or rejecting a change beside a content control also reads less.
+- b2a1599: Typing in text with many comments updates the review queue faster. Edits keep comments in order and update replies when comment ranges change.
+- cce6f64: Reduce the work to accept or reject tracked changes and to remove a section break. Suggested section breaks keep their behavior.
+- fb71678: Chart toolbar controls reuse the selected chart’s settings. Opening the controls skips repeated reads of the embedded workbook.
+- 197118f: Saving or copying a table cell that holds a long nested table or thousands of paragraphs no longer writes that cell in one uninterrupted step.
+- ea16a1f: Bookmark and heading jumps can proceed during opening after a tracked table of contents or an unclosed field. Editing and automation preserve field codes across block-level custom XML.
+- 69d420e: Documents with large tables open faster and finish laying out all pages sooner.
+- 0b52047: The editor reuses style settings when you open a document with many paragraphs of the same style.
+- 41998f8: The editor allocates fewer text spans when you open a document with repeated paragraphs.
+- cceb3af: The editor does less work when it opens documents with numbered lists and many paragraph styles.
+- 76e2cbb: When you edit a later paragraph while a large document opens, the editor can show the caret page sooner.
+- 67eb3e6: Typing in a long document without content controls no longer checks every page for content-control boundaries after each edit.
+- 5670833: `setSelection` returns `notFound` for a range that names a removed paragraph, and the selection does not move. While a large document opens, page updates no longer move one missing end of a selection to the document start.
+- 21677be: Suggesting mode inserts continuous section breaks, and next-page breaks in sections that start another way. The break and the change to the following section are one tracked change. Reject removes the break and restores how that section started. Fixes #3087
+- c135677: Pressing Tab in body text outside a table usually skips a search through every table cell.
+- e4d3ef2: Pressing Tab or Shift+Tab repeatedly in a table no longer searches the cells of the other tables in the document.
+- f0cf6c9: Typing or moving through body text skips unrelated table handle checks.
+- b0b4d3f: Changing the zoom hides the resize handle so a drag cannot resize the wrong table column. Each pointer move over a page now searches for a divider once.
+- 69e9e70: Selecting text skips repeated paragraph searches. Moving the pointer over a page without tables skips checks for tables on other pages.
+- f632966: Two text wrapping caches no longer hold a reference to the drawing provider of a closed document.
+- Updated dependencies: @docx-editor.dev/i18n@2.47.0
+
 ## 2.46.0
 
 ### Minor Changes
