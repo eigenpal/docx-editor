@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Copy reads tracked paragraphs again and resolves inherited formatting for every run.",
+  "after": "Copy reuses text from the selected layout and inherited formatting within each fragment.",
+  "reason": "Copy only reads the local selection. The clipboard formats, shared operations, and room data stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-large-copy-paste.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-copy-notes.test.ts"
+  ],
+  "changeset": "reuse-clipboard-text-and-styles",
+  "migration": null
+}

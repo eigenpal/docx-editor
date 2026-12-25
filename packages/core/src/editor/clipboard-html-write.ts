@@ -326,6 +326,7 @@ function paragraphCssOf(
 export interface RenderContext {
   readonly pkg: OoxmlPackage;
   readonly styles: StyleIndex;
+  readonly inheritedRunCss: Map<string | undefined, RunCss>;
   readonly numbering: HtmlNumberingIndex;
   readonly docRels: readonly RelationshipRecord[];
   readonly maxImageBytes: number;
@@ -493,6 +494,21 @@ function renderDrawing(ctx: RenderContext, drawing: OoxmlElement): string {
   return `<img src="${dataUri}"${size}>`;
 }
 
+// Within one fragment, w:pStyle (CT_String, ECMA-376 Part 1 §17.3.1.27)
+// determines inherited run formatting unless a table contributes properties.
+// A w:rPr (CT_RPr, §17.3.2.28) can change the result for one run only.
+function runStyle(ctx: RenderContext, pPr: OoxmlElement | null, rPr: OoxmlElement | null): RunCss {
+  if (rPr || ctx.tableRPr?.length)
+    return runCssOf(runPropertyLayers(ctx.styles, pPr, rPr, ctx.tableRPr));
+  const id = wmlVal(wmlChild(pPr, 'pStyle'));
+  const known = ctx.inheritedRunCss.get(id);
+  if (known) return known;
+  const style = runCssOf(runPropertyLayers(ctx.styles, pPr, null));
+  // Keep at most one entry per indexed style plus the default.
+  if (id === undefined || ctx.styles.byId.has(id)) ctx.inheritedRunCss.set(id, style);
+  return style;
+}
+
 function renderRun(
   ctx: RenderContext,
   run: OoxmlElement,
@@ -500,13 +516,7 @@ function renderRun(
   fields: FieldState
 ): string {
   const rPr = run.children.find((child) => child.kind === 'runProperties');
-  const layers = runPropertyLayers(
-    ctx.styles,
-    paragraphPPr,
-    rPr && isElement(rPr) ? rPr : null,
-    ctx.tableRPr
-  );
-  const style = runCssOf(layers);
+  const style = runStyle(ctx, paragraphPPr, rPr && isElement(rPr) ? rPr : null);
 
   let inner = '';
   for (const child of run.children) {
@@ -699,10 +709,11 @@ function renderParagraph(
   const pPrNode = paragraph.children.find((child) => child.kind === 'paragraphProperties');
   const pPr = pPrNode && isElement(pPrNode) ? pPrNode : null;
   const sources = paragraphPropertySources(ctx.styles, pPr, ctx.tablePPr);
-  const css = paragraphCssOf(sources, options.asListItem, toggleOn(sources, 'bidi'));
+  const rtl = toggleOn(sources, 'bidi');
+  const css = paragraphCssOf(sources, options.asListItem, rtl);
   const inner = renderInline(ctx, paragraph.children, pPr, fields);
   const styleAttr = css === '' ? '' : ` style="${escapeAttr(css)}"`;
-  const dirAttr = toggleOn(sources, 'bidi') ? ' dir="rtl"' : '';
+  const dirAttr = rtl ? ' dir="rtl"' : '';
   const desktopClass = paragraphClassOf(ctx, pPr);
   const classAttr = desktopClass === null ? '' : ` class="${desktopClass}"`;
   const heading = headingLevelOf(ctx, pPr);
@@ -917,6 +928,7 @@ export function* interopHtmlSteps(
   const ctx: RenderContext = {
     pkg,
     styles: styleIndexOf(pkg),
+    inheritedRunCss: new Map(),
     numbering: htmlNumberingIndexOf(relatedPart(pkg, NUMBERING_REL, '/word/numbering.xml')),
     docRels: relationshipsOf(pkg, pkg.mainDocumentPart),
     maxImageBytes: options?.maxImageBytes ?? DEFAULT_MAX_IMAGE_BYTES,

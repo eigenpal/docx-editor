@@ -81,6 +81,22 @@ export const reads = {
     work: 'At most one read of each definition ID. A lookup stops at its match. An ID with no definition reads the rest of the part.',
     test: 'editor/__tests__/clipboard-copy-notes.test.ts',
   },
+  'editor.copiedRunStyles': {
+    question: 'Which formatting does a copied run inherit from its paragraph style?',
+    owner: 'editor/clipboard-html-write.ts#interopHtmlSteps',
+    inputs: 'Fragment styles and paragraph style ID, without table or direct run properties',
+    lifetime: 'One HTML build',
+    work: 'Inherited run property reads stay constant as the number of runs grows.',
+    test: 'editor/__tests__/clipboard-copy-work.test.ts',
+  },
+  'layout.bodyCopyText': {
+    question: 'Which body text can a large copy read directly from the layout?',
+    owner: 'layout/field-copy-text.ts#bodyCopyText',
+    inputs: 'Layout, paragraph ID, and whether to omit tracked deletions',
+    lifetime: 'One layout. Only the proposed text can use deletion markers.',
+    work: 'No fallback for contiguous text with line-local deletions',
+    test: 'editor/__tests__/clipboard-copy-work.test.ts',
+  },
   'editor.copiedNoteDefinitions': {
     question: 'Which footnotes or endnotes can the copied HTML show?',
     owner: 'editor/clipboard-html-write-notes.ts#noteDefinitionsOf',
