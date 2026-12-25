@@ -1,8 +1,10 @@
+import { TreeDocumentStore } from '../../store/store/tree-store.ts';
 import { expect, test } from 'bun:test';
 import { collectDocumentFonts } from '../../binding/document-catalog.ts';
 import { documentFontSubstitutionPlan } from '../../layout/document-font-substitution.ts';
 import { bodyOf, buildPackage } from '../../store/__tests__/clipboard-fragment-fixtures.ts';
 import {
+  budgetedNoteScanMemoStats,
   collectNoteReferences,
   createNoteReferenceScanBudget,
 } from '../../store/package/note-references.ts';
@@ -93,4 +95,38 @@ test('nested, oversized and symbol rows retain their independent walks', () => {
     expect(collectDocumentFonts([part.root])).toEqual(['Last']);
     expect(bodyBlockWeight(table)).toBe(5);
   }
+});
+
+test('ordinary typing keeps the uncharged note result inside and after a table', () => {
+  const { part, row } = sample(
+    cell(run('Body', 'Cell')),
+    '<w:p><w:r><w:t>After</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>Note</w:t><w:footnoteReference w:id="9"/></w:r></w:p>'
+  );
+  const store = new TreeDocumentStore(part);
+  expect(openingRow(row)?.hasNote).toBe(false);
+  const body = bodyOf(part);
+  const first = collectNoteReferences(store.part);
+  expect(first.map((hit) => hit.noteId)).toEqual([9]);
+  const insert = (paragraphId: string) => {
+    expect(
+      store.transact((tx) => {
+        tx.apply({ op: 'insertText', paragraphId, offset: 1, text: 'XY' });
+      }).ok
+    ).toBe(true);
+  };
+  for (const paragraph of [body.children[1]!, row.children[0]!.children[0]!]) {
+    insert(paragraph.id);
+    const before = budgetedNoteScanMemoStats.budgetFreeRootReuses;
+    expect(collectNoteReferences(store.part)).toEqual(first);
+    expect(budgetedNoteScanMemoStats.budgetFreeRootReuses).toBe(before + 1);
+  }
+  insert(body.children[2]!.id);
+  expect(collectNoteReferences(store.part)[0]!.atomOffset).toBe(first[0]!.atomOffset + 2);
+  const warm = createNoteReferenceScanBudget();
+  const cold = createNoteReferenceScanBudget();
+  expect(collectNoteReferences(store.part, { budget: warm })).toEqual(
+    collectNoteReferences(structuredClone(store.part), { budget: cold })
+  );
+  expect(warm).toEqual(cold);
 });

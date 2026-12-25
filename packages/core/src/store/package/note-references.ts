@@ -295,9 +295,9 @@ export function carryNoteReferencesAcrossTextEdit(
   tail?: OoxmlParagraphNode
 ): void {
   const scan = budgetedNoteScanMemos.get(before.root);
-  if (!scan || scan.depth !== 0 || scan.partName !== after.name) return;
-  const previous = budgetedNoteScanMemos.get(paragraph);
-  if (!previous || previous.hits.length || previous.partName !== after.name) return;
+  const uncharged = scan ? undefined : unchargedRoots.get(before.root);
+  const result = scan ?? uncharged;
+  if (!result || result.depth !== 0 || result.partName !== after.name) return;
   const next = cachedUniqueNode(after.root, paragraph.id);
   if (next?.kind !== 'paragraph') return;
   // A scan stops at the outermost paragraph, including for nested text boxes.
@@ -306,6 +306,18 @@ export function carryNoteReferencesAcrossTextEdit(
     if (depth >= 64 || ancestor.kind === 'paragraph') return;
     ancestor = parentNodeOf(after, ancestor.id);
   }
+  if (uncharged) {
+    // A skipped row supplied no paragraph entries. Check just the
+    // edited paragraphs, before and after. This proves that offsets
+    // stay unchanged but says nothing about the visit count.
+    const hasNote = (p: OoxmlParagraphNode) =>
+      segmentsOf(p).some((segment) => segment.node.kind === 'noteReference');
+    if (!hasNote(paragraph) && !hasNote(next) && (!tail || !hasNote(tail)))
+      unchargedRoots.set(after.root, uncharged);
+    return;
+  }
+  const previous = budgetedNoteScanMemos.get(paragraph);
+  if (!scan || !previous || previous.hits.length || previous.partName !== after.name) return;
   const segments = segmentsOf(next);
   if (tail) {
     const rest = segmentsOf(tail);
