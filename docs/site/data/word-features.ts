@@ -1270,6 +1270,18 @@ export const wordFeatures: WordFeature[] = [
       'The editor, PDF export, and document comparison open documents saved in the Strict conformance class. A saved document or a comparison redline uses the Transitional class with the same content. A comparison with no changes returns the original document.',
   },
   {
+    id: 'structure.missing-parts',
+    name: 'References to missing parts',
+    category: 'structure',
+    editing: 'partial',
+    rendering: 'partial',
+    roundTrip: 'preserved',
+    tier: 'community',
+    notes:
+      'You can edit text when the document refers to a missing part. Saving preserves unresolved references but cannot recover missing content.',
+    docsLink: '/docs/2.x/guides/loading-and-saving#missing-parts',
+  },
+  {
     id: 'structure.misplaced-breaks',
     name: 'Breaks outside runs (w:br, w:cr)',
     category: 'structure',

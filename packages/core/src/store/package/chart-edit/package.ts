@@ -10,7 +10,8 @@ import { readOoxmlPart } from '../ooxml-tree.ts';
 import { createNodeIdAllocator, replaceNode } from '../ooxml-edit.ts';
 import { withNewPart, withRelationship, withRelationshipsPartFor } from '../package-edit.ts';
 import { withBinaryPart } from '../drawing-package-edit.ts';
-import { normalizePartName, partNameKey } from '../opc-names.ts';
+import { partNameKey } from '../opc-names.ts';
+import { reservedTargetCheck } from '../added-package-issues.ts';
 import { partNumberCandidates } from '../actor-scoped-ids.ts';
 import {
   DRAWINGML_MAIN_NAMESPACE_URI,
@@ -81,18 +82,6 @@ export const withChartWorkbook = (
   bytes: Uint8Array
 ): OoxmlPackage => withBinaryPart(pkg, part, bytes, XLSX_CONTENT_TYPE);
 
-/** The OPC-equivalent keys of every part name in the package, built once per name search. */
-function presentPartKeys(pkg: OoxmlPackage): Set<string> {
-  const keys = new Set<string>();
-  for (const map of [pkg.parts, pkg.partBytes]) {
-    for (const stored of map.keys()) {
-      const normalized = normalizePartName(stored.startsWith('/') ? stored : `/${stored}`);
-      if (normalized.ok) keys.add(partNameKey(normalized.partName));
-    }
-  }
-  return keys;
-}
-
 /**
  * The first free part name `${stem}N${ext}`, in the actor's stripe under collaboration. A name
  * in `reserved` counts as taken, for parts that a write names before it adds them.
@@ -104,11 +93,14 @@ export function freePartName(
   actorId?: string,
   reserved?: ReadonlySet<string>
 ): string {
-  const present = presentPartKeys(pkg);
+  // Keep existing c:chartSpace and c:externalData targets unavailable
+  // even if their parts are missing (CT_ChartSpace and CT_ExternalData,
+  // ECMA-376 Part 1 §§21.2.2.29, 21.2.2.63).
+  const referenced = reservedTargetCheck(pkg);
   for (const n of partNumberCandidates(Number.MAX_SAFE_INTEGER, actorId)) {
     const name = `${stem}${n}${ext}`;
     const key = partNameKey(name);
-    if (!reserved?.has(key) && !present.has(key)) return name;
+    if (!reserved?.has(key) && !referenced(name)) return name;
   }
   throw new ChartRefusal('chart.errors.unsupported', 'partName');
 }
