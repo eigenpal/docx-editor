@@ -142,6 +142,7 @@ export {
 } from './ruler-ticks.ts';
 // Display units for lengths in the chrome; every export is public.
 export * from './measurement-unit.ts';
+export * from './dialog-decimal.ts';
 export {
   dragIndent,
   handlePosition,

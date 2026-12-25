@@ -117,8 +117,8 @@ const SUFFIX_UNIT: Readonly<Record<string, MeasurementUnit | 'mm' | 'pt'>> = {
  * are the same length, and an unsuffixed exponent (`1e2`), which a `type="number"` input can
  * report, reads as JavaScript does. A single `,` is always the decimal separator, so `1,234`
  * is 1.234, not a thousands-separated number. A unit suffix overrides `unit`: `2 cm`, `1"`,
- * `1 in`, `10 mm`, and `36 pt` all work in either unit. Suffixes matter for a text input of
- * your own: the built-in fields are `type="number"` inputs, which accept digits only. Empty
+ * `1 in`, `10 mm`, and `36 pt` all work in either unit. Custom fields can accept suffixes.
+ * The built-in fields use the selected unit and accept numbers without a suffix. Empty
  * text, more than one separator (`1,234.5`), and other text give `null`, so a field that is
  * cleared to retype can keep its last length. A negative length is returned as typed; the caller decides whether it
  * is allowed.

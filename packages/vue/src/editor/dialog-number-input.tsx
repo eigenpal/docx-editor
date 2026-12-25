@@ -1,4 +1,4 @@
-// A `type="number"` dialog field for a plain number, such as spacing in points or a line
+// A decimal dialog field for a plain number, such as spacing in points or a line
 // spacing multiple. The empty-field rules of `MeasurementInput`, without a unit conversion.
 //
 // A re-render writes the numeric value back into the field, so a field cleared to retype
@@ -7,6 +7,12 @@
 // Blur shows the stored number again, and so does a `value` that the typed text does not give
 // (a clamp). Other attributes (`class`, `min`, `aria-label`, …) fall through to the input.
 
+import {
+  dialogDecimalText,
+  stepDialogNumber,
+  readDialogNumber,
+} from '@docx-editor.dev/core/editor';
+import { useMeasurementUnit } from './measurement-unit-context';
 import {
   defineComponent,
   ref,
@@ -22,14 +28,6 @@ interface Draft {
   readonly value: number | null;
 }
 
-/** The number in a `type="number"` value, or `null` for an empty or unusable value. */
-export function readDialogNumber(text: string): number | null {
-  const trimmed = text.trim();
-  if (trimmed === '') return null;
-  const value = Number(trimmed);
-  return Number.isFinite(value) ? value : null;
-}
-
 const DialogNumberInputImpl = defineComponent({
   name: 'DocxDialogNumberInput',
   props: {
@@ -40,8 +38,12 @@ const DialogNumberInputImpl = defineComponent({
     valueChange: (_value: number) => true,
     empty: () => true,
   },
-  setup(props, { emit }) {
+  setup(props, { emit, attrs }) {
+    const { locale } = useMeasurementUnit();
     const draft = ref<Draft | null>(null);
+    watch(locale, () => {
+      draft.value = null;
+    });
     // A number that the typed text does not give replaces the text.
     watch(
       () => props.value,
@@ -55,16 +57,29 @@ const DialogNumberInputImpl = defineComponent({
       // Read `draft` itself: a host that keeps the same `value` after a reported number
       // changes no computed value, and the field must show the stored number again.
       const current = currentDraft();
+      const number = props.value;
+      const edit = (text: string) => {
+        const typed = readDialogNumber(text);
+        draft.value = { text, value: typed ?? props.value };
+        if (typed !== null) emit('valueChange', typed);
+        else if (text.trim() === '') emit('empty');
+      };
       return (
         <input
-          type="number"
-          value={current?.text ?? (props.value === null ? '' : props.value)}
-          onInput={(event) => {
-            const text = (event.target as HTMLInputElement).value;
-            const typed = readDialogNumber(text);
-            draft.value = { text, value: typed ?? props.value };
-            if (typed !== null) emit('valueChange', typed);
-            else if (text.trim() === '') emit('empty');
+          type="text"
+          inputmode="decimal"
+          role="spinbutton"
+          aria-valuenow={number ?? undefined}
+          aria-valuemin={attrs.min === undefined ? undefined : Number(attrs.min)}
+          aria-valuemax={attrs.max === undefined ? undefined : Number(attrs.max)}
+          value={current?.text ?? dialogDecimalText(number, locale.value)}
+          onInput={(event) => edit((event.target as HTMLInputElement).value)}
+          onKeydown={(event) => {
+            if (event.defaultPrevented || event.isComposing) return;
+            const next = stepDialogNumber(event.currentTarget as HTMLInputElement, event.key);
+            if (next === null) return;
+            event.preventDefault();
+            edit(dialogDecimalText(next, locale.value));
           }}
           onBlur={() => {
             draft.value = null;
@@ -84,7 +99,7 @@ export interface DialogNumberInputProps extends Omit<
   readonly value: number | null;
   /** Each typed text that is a number. Empty and partial text report nothing. */
   readonly onValueChange?: (value: number) => void;
-  /** The field value is empty: a cleared field, or partial text such as `-`. */
+  /** Called when the user clears the field. */
   readonly onEmpty?: () => void;
 }
 

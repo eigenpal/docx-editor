@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The browser chose the decimal separator in dialog fields. Labels used the editor locale.",
+  "after": "Fields and labels use the editor locale. Fields accept either a comma or a period.",
+  "reason": "Only local input and display change. Existing commands send the same numeric values and units to other participants.",
+  "tests": [
+    "packages/core/src/editor/__tests__/measurement-unit.test.ts",
+    "packages/react/test/measurement-unit.test.tsx",
+    "packages/vue/test/measurement-unit.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-line-spacing-rule.test.ts"
+  ],
+  "changeset": "dialog-decimals",
+  "migration": null
+}

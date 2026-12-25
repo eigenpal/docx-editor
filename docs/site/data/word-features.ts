@@ -378,7 +378,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose single, multiple, minimum, or exact line spacing, including fractional paragraph gaps for exact lines in PDF export. Contextual spacing suppresses a paragraph’s own gap between matching styles and preserves independent fixed gaps. For automatic spacing, the last space or tab sets a wrapped blank line’s height.',
+      'Set single, multiple, minimum, or exact spacing with either decimal separator. Contextual spacing suppresses matching style gaps and preserves independent fixed gaps. The last space or tab sets a wrapped blank line’s height with automatic spacing.',
   },
   {
     id: 'paragraphs.pagination',
