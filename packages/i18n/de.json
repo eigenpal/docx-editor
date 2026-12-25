@@ -1378,7 +1378,8 @@
     "fieldBookmarkMissing": "Der Editor kann die Textmarke nicht finden. Das gespeicherte Ergebnis bleibt unverändert.",
     "proofingSelectionChanged": "Der Editor konnte die Auswahl nicht überprüfen. Wählen Sie den Text erneut aus und versuchen Sie es noch einmal.",
     "pendingSectionChange": "Der nächste Abschnitt enthält eine andere ausstehende Änderung. Nehmen Sie sie an oder lehnen Sie sie ab, bevor Sie diesen Abschnittsumbruch vorschlagen.",
-    "groupMemberReference": "Dieser Vorschlag könnte eine Textfeldverknüpfung, eine Textmarke oder einen Kommentar beschädigen. Die Gruppe bleibt unverändert."
+    "groupMemberReference": "Dieser Vorschlag könnte eine Textfeldverknüpfung, eine Textmarke oder einen Kommentar beschädigen. Die Gruppe bleibt unverändert.",
+    "untrackablePaste": null
   },
   "equationPopup": {
     "apply": "Übernehmen",

@@ -1378,7 +1378,8 @@
     "fieldBookmarkMissing": "Düzenleyici yer işaretini bulamıyor. Kayıtlı sonuç değişmeden kalır.",
     "proofingSelectionChanged": "Düzenleyici seçimi doğrulayamadı. Metni yeniden seçip tekrar deneyin.",
     "pendingSectionChange": "Sonraki bölümde bekleyen başka bir değişiklik var. Bu bölüm sonunu önermeden önce o değişikliği kabul edin veya reddedin.",
-    "groupMemberReference": "Bu öneri bir metin kutusu bağlantısını, yer işaretini veya yorumu bozabilir. Grup değişmedi."
+    "groupMemberReference": "Bu öneri bir metin kutusu bağlantısını, yer işaretini veya yorumu bozabilir. Grup değişmedi.",
+    "untrackablePaste": null
   },
   "equationPopup": {
     "apply": "Uygula",

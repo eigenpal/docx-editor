@@ -129,6 +129,7 @@ test.each([
   ['a linked text box cannot be copied', 'linkedTextBoxClipboard'],
   ['this drawing links to data that is missing from the document', 'drawingClipboardParts'],
   ['this drawing is too large to paste outside the tab that copied it', 'drawingClipboardSize'],
+  ['this selection cannot be pasted as a tracked change', 'untrackablePaste'],
   ['place the caret in the text to paste a drawing', 'drawingPasteCells'],
   ['this shape has no text to paste into; place the caret in the text to paste', 'shapePasteText'],
   [

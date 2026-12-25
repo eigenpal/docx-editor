@@ -1378,7 +1378,8 @@
     "fieldBookmarkMissing": "L’éditeur ne trouve pas le signet. Le résultat enregistré reste inchangé.",
     "proofingSelectionChanged": "L’éditeur n’a pas pu vérifier la sélection. Sélectionnez à nouveau le texte et réessayez.",
     "pendingSectionChange": "La section suivante contient une autre modification en attente. Acceptez-la ou refusez-la avant de suggérer ce saut de section.",
-    "groupMemberReference": "Cette suggestion risque de rompre un lien entre zones de texte, un signet ou un commentaire. Le groupe reste inchangé."
+    "groupMemberReference": "Cette suggestion risque de rompre un lien entre zones de texte, un signet ou un commentaire. Le groupe reste inchangé.",
+    "untrackablePaste": null
   },
   "equationPopup": {
     "apply": "Appliquer",

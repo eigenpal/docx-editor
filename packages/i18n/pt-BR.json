@@ -1378,7 +1378,8 @@
     "fieldBookmarkMissing": "O editor não encontrou o indicador. O resultado salvo permanece inalterado.",
     "proofingSelectionChanged": "O editor não pôde verificar a seleção. Selecione o texto novamente e tente outra vez.",
     "pendingSectionChange": "A próxima seção tem outra alteração pendente. Aceite-a ou rejeite-a antes de sugerir esta quebra de seção.",
-    "groupMemberReference": "Esta sugestão pode danificar um vínculo entre caixas de texto, um indicador ou um comentário. O grupo permanece inalterado."
+    "groupMemberReference": "Esta sugestão pode danificar um vínculo entre caixas de texto, um indicador ou um comentário. O grupo permanece inalterado.",
+    "untrackablePaste": null
   },
   "equationPopup": {
     "apply": "Aplicar",

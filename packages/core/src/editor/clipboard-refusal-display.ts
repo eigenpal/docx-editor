@@ -13,6 +13,7 @@
 
 import type { EditorCommand } from '../contracts/editor.ts';
 import type { ExecResult } from '../contracts/types.ts';
+import { UNTRACKABLE_PASTE_REASON } from './clipboard-paste-router.ts';
 import { CHART_CLIPBOARD_STALE_REASON } from './chart-clipboard.ts';
 import type { DocxEditorInstance } from './docx-editor-types.ts';
 import { hostWindowOf, type HostWindow } from './host-realm.ts';
@@ -45,6 +46,7 @@ const CLIPBOARD_ACTIONS: readonly ClipboardAction[] = ['cut', 'paste'];
 const SHOWN_REASONS: ReadonlySet<string> = new Set([
   ...DRAWING_CLIPBOARD_REASONS,
   CHART_CLIPBOARD_STALE_REASON,
+  UNTRACKABLE_PASTE_REASON,
 ]);
 
 /**

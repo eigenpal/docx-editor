@@ -11,6 +11,11 @@
 import { fragmentFromHtml, type FragmentRows } from './clipboard-fragment-codec.ts';
 import { projectExternalHtml } from './clipboard-html-read.ts';
 
+// w:moveFrom and w:moveTo (CT_RunTrackChange, ECMA-376 Part 1
+// §§17.13.5.22, 17.13.5.25) cannot become nested suggestions. Replacing
+// the selection with projected HTML would lose the move and any chart.
+export const UNTRACKABLE_PASTE_REASON = 'this selection cannot be pasted as a tracked change';
+
 export interface PasteRouteTarget {
   /** True when the destination accepts rich content in editing or suggesting mode. */
   readonly richLaneOpen: boolean;

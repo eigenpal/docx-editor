@@ -1378,7 +1378,8 @@
     "fieldBookmarkMissing": "Edytor nie może znaleźć zakładki. Zapisany wynik pozostaje bez zmian.",
     "proofingSelectionChanged": "Edytor nie mógł zweryfikować zaznaczenia. Zaznacz tekst ponownie i spróbuj jeszcze raz.",
     "pendingSectionChange": "Następna sekcja zawiera inną oczekującą zmianę. Zaakceptuj ją lub odrzuć, zanim zasugerujesz ten podział sekcji.",
-    "groupMemberReference": "Ta sugestia może uszkodzić łącze między polami tekstowymi, zakładkę lub komentarz. Grupa pozostaje bez zmian."
+    "groupMemberReference": "Ta sugestia może uszkodzić łącze między polami tekstowymi, zakładkę lub komentarz. Grupa pozostaje bez zmian.",
+    "untrackablePaste": null
   },
   "equationPopup": {
     "apply": "Zastosuj",

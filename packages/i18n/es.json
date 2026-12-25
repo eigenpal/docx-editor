@@ -206,7 +206,8 @@
     "fieldBookmarkMissing": "El editor no encuentra el marcador. El resultado guardado se mantiene sin cambios.",
     "proofingSelectionChanged": "El editor no pudo verificar la selección. Vuelve a seleccionar el texto e inténtalo de nuevo.",
     "pendingSectionChange": "La sección siguiente tiene otro cambio pendiente. Acéptalo o recházalo antes de sugerir este salto de sección.",
-    "groupMemberReference": "Esta sugerencia podría dañar un vínculo entre cuadros de texto, un marcador o un comentario. El grupo no ha cambiado."
+    "groupMemberReference": "Esta sugerencia podría dañar un vínculo entre cuadros de texto, un marcador o un comentario. El grupo no ha cambiado.",
+    "untrackablePaste": null
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

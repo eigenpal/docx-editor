@@ -52,7 +52,7 @@ import {
   cellBlockCoverage,
   type CopyFlavours,
 } from './clipboard-copy-payload.ts';
-import { routePaste } from './clipboard-paste-router.ts';
+import { routePaste, UNTRACKABLE_PASTE_REASON } from './clipboard-paste-router.ts';
 import { leadingControlAt, leadingEdgePasteOps } from './clipboard-leading-edge-paste.ts';
 import type { createTypedDirectionOps } from './surface-typed-direction.ts';
 import {
@@ -696,13 +696,17 @@ export function createSurfaceClipboardOps(
             ...(cells ? { cells } : {}),
           })
         );
-        incompatible = !result.ok && result.detail === 'fragment-merge:unsupported-content';
+        // Keep an unsupported suggestion atomic. A retry as HTML or text
+        // could succeed after dropping the field, move or drawing.
+        const untrackable = !result.ok && result.detail === 'fragment-untrackable';
+        incompatible =
+          untrackable || (!result.ok && result.detail === 'fragment-merge:unsupported-content');
         if (incompatible)
           return {
             committed: false,
             rejected: true,
             opCount: 0,
-            reason: TEXT_BOX_PICTURE_PASTE_REASON,
+            reason: untrackable ? UNTRACKABLE_PASTE_REASON : TEXT_BOX_PICTURE_PASTE_REASON,
           } as TreeApplyResult;
         landed = result.ok;
         if (result.ok) end = result.end;
@@ -737,7 +741,7 @@ export function createSurfaceClipboardOps(
         // The landing paragraph is created inside the transaction, so the store reports it.
         return collapsedAt(end ?? target);
       },
-      { refusalKeepsCells: cellLayout?.hasDrawing === true }
+      { refusalKeepsCells: !!suggestion || cellLayout?.hasDrawing === true }
     );
     if (incompatible || (!landed && cellLayout?.hasDrawing)) return 'refused';
     // A table pasted over cells leaves the rectangle selected, so it can be formatted, copied,
@@ -827,10 +831,18 @@ export function createSurfaceClipboardOps(
           committed: result.ok,
           rejected: !result.ok,
           opCount: result.ok ? 1 : 0,
-          ...(result.ok ? {} : { reason: result.detail ?? result.reason }),
+          ...(result.ok
+            ? {}
+            : {
+                reason:
+                  result.detail === 'fragment-untrackable'
+                    ? UNTRACKABLE_PASTE_REASON
+                    : (result.detail ?? result.reason),
+              }),
         } as unknown as TreeApplyResult;
       },
-      () => collapsedAt(caret)
+      () => collapsedAt(caret),
+      { refusalKeepsCells: true }
     );
     if (landed) return 'landed';
     return notTable ? 'not-a-table' : 'refused';

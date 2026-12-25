@@ -143,6 +143,7 @@
     "drawingClipboardParts": "This drawing links to data that is missing from the document.",
     "linkedTextBoxClipboard": "A linked text box can't be copied.",
     "drawingClipboardSize": "This drawing is too large to paste outside the tab that copied it.",
+    "untrackablePaste": "This selection cannot be pasted as a tracked change. Paste in Editing mode.",
     "drawingPasteCells": "Place the caret in the text to paste a drawing.",
     "shapePasteText": "This shape has no text to paste into. Place the caret in the text to paste.",
     "textBoxPaste": "The text in this text box can't be edited. Place the caret in the text to paste.",

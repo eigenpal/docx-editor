@@ -206,7 +206,8 @@
     "fieldBookmarkMissing": "L’editor non trova il segnalibro. Il risultato salvato rimane invariato.",
     "proofingSelectionChanged": "L’editor non ha potuto verificare la selezione. Seleziona di nuovo il testo e riprova.",
     "pendingSectionChange": "La sezione successiva contiene un'altra modifica in sospeso. Accettala o rifiutala prima di suggerire questa interruzione di sezione.",
-    "groupMemberReference": "Questo suggerimento potrebbe danneggiare un collegamento tra caselle di testo, un segnalibro o un commento. Il gruppo resta invariato."
+    "groupMemberReference": "Questo suggerimento potrebbe danneggiare un collegamento tra caselle di testo, un segnalibro o un commento. Il gruppo resta invariato.",
+    "untrackablePaste": null
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

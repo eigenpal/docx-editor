@@ -18,6 +18,7 @@ import { readOoxmlPackage, type OoxmlPackage } from '../../store/package/ooxml-p
 import type { OoxmlElement, OoxmlNode } from '../../store/package/ooxml-tree.ts';
 import { resolveRelationship } from '../../store/package/relationships.ts';
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
+import { shownClipboardRefusal } from '../clipboard-refusal-display.ts';
 import { fragmentFromHtml } from '../clipboard-fragment-codec.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { stubReviewModule } from './review-test-module.ts';
@@ -239,6 +240,36 @@ describe('Select All with a chart', () => {
     expect(editor.exec({ type: 'rejectAllRevisions' }).ok).toBe(true);
     expect(charts(packageOf(editor))).toHaveLength(1);
   });
+
+  for (const kind of ['moveFrom', 'moveTo'] as const) {
+    test(`a chart beside ${kind} cannot fall back to a text-only suggestion`, async () => {
+      const files = unzipSync(chartDocument('classic'));
+      const main = 'word/document.xml';
+      const moved = `<w:${kind} w:id="6" w:author="Reviewer"><w:r><w:t>Moved</w:t></w:r></w:${kind}>`;
+      files[main] = strToU8(strFromU8(files[main]!).replace('<w:p>', '<w:p>' + moved));
+      const source = mount(zipSync(files));
+      const { text, html } = copyAll(source);
+      source.surface!.deleteBackward();
+      expect(charts(packageOf(source))).toHaveLength(0);
+      const target = mount(chartDocument('classic'));
+      expect(target.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
+      caretAtEnd(target);
+      const before = packageOf(target);
+      const selection = target.surface!.state().selection;
+      const result = target.exec({ type: 'paste', text, html });
+      expect(result.ok).toBe(false);
+      expect(shownClipboardRefusal(target.snapshot().lastRejection)).toBe(
+        'this selection cannot be pasted as a tracked change'
+      );
+      expect(packageOf(target)).toBe(before);
+      expect(target.surface!.state().selection).toEqual(selection);
+      expect(target.snapshot().editingMode).toBe('suggesting');
+      expect(charts(await saved(target))).toHaveLength(1);
+      expect(target.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
+      expect(target.exec({ type: 'paste', text, html }).ok).toBe(true);
+      expect(charts(await saved(target))).toHaveLength(2);
+    });
+  }
 
   test('the sample document copies with both charts', async () => {
     const bytes = readFileSync(

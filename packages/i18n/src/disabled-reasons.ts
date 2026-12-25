@@ -331,6 +331,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.drawingClipboardParts',
   'this drawing is too large to paste outside the tab that copied it':
     'disabledReason.drawingClipboardSize',
+  'this selection cannot be pasted as a tracked change': 'disabledReason.untrackablePaste',
   'place the caret in the text to paste a drawing': 'disabledReason.drawingPasteCells',
   // Keyed on the paste-target reasons in the engine's drawing clipboard lane.
   'this shape has no text to paste into; place the caret in the text to paste':
