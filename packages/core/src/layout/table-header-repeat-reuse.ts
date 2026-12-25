@@ -146,6 +146,24 @@ function restamped(
   return { ...record, cells };
 }
 
+// When a text edit moves a complete page boundary inside one table,
+// repeated w:tblHeader rows (CT_OnOff, ECMA-376 Part 1 §17.4.49)
+// in the remaining fragments need distinct section-local occurrences.
+export function shiftedHeaderRepeat(row: TableRowFragmentRecord, pages: number) {
+  for (const cell of row.cells) {
+    for (const block of cell.blocks) {
+      if (block.kind !== 'paragraph') return undefined;
+      const line = block.lines[0];
+      if (!line) continue;
+      const from = /:occ:(\d+)$/.exec(line.id)?.[1];
+      if (!from || !Number.isSafeInteger(Number(from) + pages) || Number(from) + pages < 0)
+        return undefined;
+      return restamped(row, from, String(Number(from) + pages));
+    }
+  }
+  return row;
+}
+
 let observer: { reused: number; placed: number; disabled: boolean } | null = null;
 
 /**

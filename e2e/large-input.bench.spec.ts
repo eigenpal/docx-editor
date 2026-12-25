@@ -382,3 +382,63 @@ test('opening needs a visible list number and its paragraph', async ({ page }) =
     await paint.dispose();
   }
 });
+
+test('large copy delivers the selected text and formatted clipboard data', async ({
+  page,
+  browser,
+}) => {
+  await openGenerated(page);
+  const samples = await page.evaluate(async () => {
+    const editor = window.__DOCX_EDITOR_E2E__!;
+    const selection = editor.prepareClipboardBenchmark(0, 1);
+    const pages = document.querySelector('.docx-pages');
+    if (!pages || !selection) throw new Error('Missing copy selection');
+    const expected = selection.expectedText;
+    const samples = [];
+    for (let index = 0; index < 5; index++) {
+      // Capture the actual ClipboardItem promises. Never read or write the system clipboard.
+      const written = new Promise<[Blob, Blob]>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Missing formatted copy')), 10_000);
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            async write([item]: ClipboardItem[]) {
+              const data = Promise.all([item!.getType('text/plain'), item!.getType('text/html')]);
+              data.then(resolve, reject).finally(() => clearTimeout(timer));
+              await data;
+            },
+          },
+        });
+      });
+      const transfer = new DataTransfer();
+      const event = new ClipboardEvent('copy', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: transfer,
+      });
+      const start = performance.now();
+      pages.dispatchEvent(event);
+      const eventMs = performance.now() - start;
+      if (!event.defaultPrevented) throw new Error('The editor did not handle copy');
+      const [text, html] = await written;
+      const formattedMs = performance.now() - start;
+      const markup = await html.text();
+      if (
+        transfer.getData('text/plain') !== expected ||
+        (await text.text()) !== expected ||
+        !markup.includes('data-docx-fragment=') ||
+        !markup.includes('<li')
+      )
+        throw new Error('Missing selected text, embedded fragment, or list formatting');
+      samples.push({ eventMs, formattedMs });
+    }
+    return samples;
+  });
+  const issues = samples.filter(({ formattedMs }) => formattedMs >= 200);
+  process.stdout.write(
+    JSON.stringify({ scenario: 'copy-formatted', browser: browser.version(), samples, issues }) +
+      '\n'
+  );
+  expect(await page.pageErrors()).toEqual([]);
+  if (process.env.ACTION_CONTROLLED === '1') expect(issues).toEqual([]);
+});

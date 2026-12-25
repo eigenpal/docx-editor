@@ -47,7 +47,7 @@ export function copyTextReader(layout: SemanticLayout, proposed: boolean) {
           to,
           order,
           (id, offset) => fields.resultAt(id, offset) ?? equationPlainText(textPart, id, offset),
-          largeBody ? bodyCopyText(layout, fields.markedText) : fields.markedText,
+          largeBody ? bodyCopyText(layout, fields.markedText, proposed) : fields.markedText,
           proposed && mayHaveRemovedMarks(textPart.root)
             ? (id) => markDeletedIn(textPart, id)
             : undefined

@@ -4,6 +4,7 @@ import {
   canDeferFragmentPreparation,
   clipboardPolicySteps,
   mayHaveRemovedMarks,
+  needsClipboardScan,
 } from '../store/clipboard-object-policy.ts';
 
 function rootWithFirstParagraph(first: string) {
@@ -38,5 +39,47 @@ test('clipboard text keeps deleted paragraph mark handling until a complete scan
     expect(mayHaveRemovedMarks(root)).toBe(true);
     expect(scan.next()).toEqual({ done: true, value: true });
     expect(mayHaveRemovedMarks(root)).toBe(!!first);
+  }
+});
+
+function tableDocument(contents: string[]) {
+  const tables = contents
+    .map((content) => `<w:tbl><w:tr><w:tc><w:p>${content}</w:p></w:tc></w:tr></w:tbl>`)
+    .join('');
+  const doc = readOoxmlPart(
+    `<w:document xmlns:w="${WML_NAMESPACE_URI}"><w:body>${tables}</w:body></w:document>`,
+    { name: '/word/document.xml', contentType: 'application/xml' }
+  );
+  if (!doc.ok) throw new Error(doc.reason);
+  const body = doc.part.root.children.find((child) => child.kind === 'body')!;
+  return { root: doc.part.root, tables: body.children.filter((child) => child.kind === 'table') };
+}
+
+test('only complete tables without markers can skip clipboard walks', () => {
+  const text = '<w:r><w:t>ok</w:t></w:r>';
+  const marked = [
+    '<w:pPr><w:sectPr/></w:pPr>',
+    '<w:bookmarkStart w:id="1" w:name="here"/>',
+    '<w:bookmarkEnd w:id="1"/>',
+    '<w:commentRangeStart w:id="1"/>',
+    '<w:commentRangeEnd w:id="1"/>',
+    '<w:r><w:commentReference w:id="1"/></w:r>',
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r>',
+    '<w:r><w:instrText>PAGE</w:instrText></w:r>',
+  ];
+  const { root, tables } = tableDocument([text, ...marked, text.repeat(6000)]);
+  const scan = clipboardPolicySteps(root);
+  expect(scan.next().done).toBe(false);
+  expect(tables.every(needsClipboardScan)).toBe(true);
+  expect(scan.next()).toEqual({ done: true, value: true });
+  expect(tables.map(needsClipboardScan)).toEqual([false, ...marked.map(() => true), false]);
+  expect(needsClipboardScan({ ...tables[0]!, children: [] })).toBe(true);
+});
+
+test('a refused table cannot suppress the object and note checks', () => {
+  for (const item of ['object', 'drawing', 'pict', 'footnoteReference', 'endnoteReference']) {
+    const { root, tables } = tableDocument([`<w:r><w:${item} w:id="1"/></w:r>`]);
+    expect(canDeferFragmentPreparation(root)).toBe(false);
+    expect(needsClipboardScan(tables[0]!)).toBe(true);
   }
 });

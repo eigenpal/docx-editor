@@ -7,6 +7,7 @@ import {
   type OoxmlElement,
   type OoxmlNode,
 } from '../store/package/ooxml-tree.ts';
+import { needsClipboardScan } from '../store/store/clipboard-object-policy.ts';
 import { isFldSimple } from '../store/package/field-nodes.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
@@ -97,6 +98,7 @@ export function* fieldsUnbalancedSteps(blocks: readonly OoxmlNode[]): Generator<
   const probe: FieldState = { stack: [], inert: false };
   const budget: WalkBudget = { visited: 0 };
   for (const block of blocks)
-    if (isElement(block)) yield* advanceFieldStateSteps(block, probe, 0, budget);
+    if (isElement(block) && needsClipboardScan(block))
+      yield* advanceFieldStateSteps(block, probe, 0, budget);
   return probe.stack.length > 0;
 }

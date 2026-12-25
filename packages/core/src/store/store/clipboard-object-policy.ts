@@ -90,6 +90,30 @@ export function canDeferFragmentPreparation(root: OoxmlElement): boolean {
   }
 }
 
+// A fully inspected w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) with no
+// objects, notes or markers needs no stripping or balancing. Keep only
+// the table identity. Trimming a cell or changing a row invalidates it.
+const markerFreeTables = new WeakSet<OoxmlElement>();
+export function needsClipboardScan(node: OoxmlNode): boolean {
+  return node.kind !== 'table' || !markerFreeTables.has(node);
+}
+
+// w:sectPr (CT_SectPr, §17.6.18), comment anchors (CT_MarkupRange,
+// §§17.13.4.3, 17.13.4.4 and CT_Markup, §17.13.4.5), bookmark pairs
+// (CT_Bookmark, §17.13.6.2 and CT_MarkupRange, §17.13.6.1) and field
+// codes (CT_FldChar, §17.16.18 and CT_Text, §17.16.23) need the normal
+// range checks. The existing object check also rejects note references.
+const markers = new Set([
+  'sectPr',
+  'commentRangeStart',
+  'commentRangeEnd',
+  'commentReference',
+  'bookmarkStart',
+  'bookmarkEnd',
+  'fldChar',
+  'instrText',
+]);
+
 // Only cache a complete answer. A Cut arriving during this scan runs
 // its own synchronous check before it is allowed to remove any text.
 export function* clipboardPolicySteps(root: OoxmlElement): Generator<void, boolean> {
@@ -97,6 +121,8 @@ export function* clipboardPolicySteps(root: OoxmlElement): Generator<void, boole
   if (known !== undefined) return known;
   const pending: OoxmlNode[] = [root];
   let revisions = false;
+  let table: OoxmlElement | undefined;
+  let boundary = 0;
   let visited = 0;
   while (pending.length) {
     if (++visited === 16384) {
@@ -105,8 +131,16 @@ export function* clipboardPolicySteps(root: OoxmlElement): Generator<void, boole
       const completed = simpleRoots.get(root);
       if (completed !== undefined) return completed;
     }
+    if (table && pending.length === boundary) {
+      markerFreeTables.add(table);
+      table = undefined;
+    }
     const node = pending.pop()!;
     if (node.kind === 'textValue') continue;
+    if (!table && node.kind === 'table') {
+      table = node;
+      boundary = pending.length;
+    } else if (table && markers.has(node.localName)) table = undefined;
     if (node.localName === 'del' || node.localName === 'moveFrom') revisions = true;
     if (
       node.kind === 'noteReference' ||
@@ -121,6 +155,7 @@ export function* clipboardPolicySteps(root: OoxmlElement): Generator<void, boole
     }
     for (const child of node.children) pending.push(child);
   }
+  if (table) markerFreeTables.add(table);
   if (!revisions) noRemovedMarks.add(root);
   simpleRoots.set(root, true);
   return true;

@@ -1,4 +1,4 @@
-import { containsClipboardObject } from './clipboard-object-policy.ts';
+import { containsClipboardObject, needsClipboardScan } from './clipboard-object-policy.ts';
 // Clipboard fragment extraction: a semantic range becomes a minimal, valid
 // WordprocessingML package (rich-clipboard-fidelity tasks 1.2-1.6).
 //
@@ -47,7 +47,6 @@ import {
   freshRelationshipId,
   isNoteShaped,
   literalizeThemeReferences,
-  withLiteralThemeAttributes,
   mediaExtensionOf,
   noteDefinitionLookup,
   noteReferenceClosure,
@@ -242,11 +241,13 @@ function isCommentReferenceRun(node: OoxmlNode): boolean {
  * target keeps its own page setup (design D3).
  */
 const withoutExcluded: NodeRewrite = (node) =>
-  (COMMENT_MARKER_LOCAL_NAMES.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) ||
-  isCommentReferenceRun(node) ||
-  isWmlElement(node, 'sectPr')
-    ? null
-    : node;
+  !needsClipboardScan(node)
+    ? undefined
+    : (COMMENT_MARKER_LOCAL_NAMES.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) ||
+        isCommentReferenceRun(node) ||
+        isWmlElement(node, 'sectPr')
+      ? null
+      : node;
 
 function stripExcluded(node: OoxmlNode): OoxmlNode | null {
   return completeClipboardSteps(rewriteNodesSteps([node], withoutExcluded))[0]!;
@@ -450,11 +451,16 @@ export function* finishFragmentSteps(
   const styleIds = new Set<string>();
   const numIds = new Set<string>();
   const usedDocRels = new Set<string>();
-  yield* collectReferencesSteps(fragment.blocks, {
-    styleIds,
-    numIds,
-    relationshipIds: usedDocRels,
-  });
+  const fonts = themeFontsOf(pkg, pkg.mainDocumentPart);
+  let blocks = yield* collectReferencesSteps(
+    fragment.blocks,
+    {
+      styleIds,
+      numIds,
+      relationshipIds: usedDocRels,
+    },
+    fonts
+  );
   yield* collectReferencesSteps(noteBodies, { styleIds, numIds });
   const stylesIndex = stylesIndexOf(pkg, pkg.mainDocumentPart);
   yield;
@@ -486,7 +492,6 @@ export function* finishFragmentSteps(
   }
 
   // Theme literalization for everything the fragment ships.
-  const fonts = themeFontsOf(pkg, pkg.mainDocumentPart);
   const literalStyles = styles.map(
     (style) => literalizeThemeReferences(style, fonts) as OoxmlElement
   );
@@ -502,9 +507,6 @@ export function* finishFragmentSteps(
   const literalDocDefaults = docDefaults
     ? (literalizeThemeReferences(docDefaults, fonts) as OoxmlElement)
     : null;
-  let blocks = yield* rewriteBlocksSteps(fragment.blocks, (node) =>
-    withLiteralThemeAttributes(node, fonts)
-  );
   const literalFootnotes = footnotes.map(
     (note) => literalizeThemeReferences(note, fonts) as OoxmlElement
   );
