@@ -860,6 +860,8 @@
   },
   "exclusions": {},
   "reviews": {
+    "packages/core/src/editor/surface-input.ts@986bb3580dfab02ffdc2a5b7d2d5e020a0bf121d": "Copy, cut, and paste keep the same handlers. Chart selections now reach the clipboard writer. Chart range tests cover the keyboard events and undo.",
+    "packages/core/src/editor/clipboard-refusal-display.ts@f1c8acbfb6ab0152aa356bf0a983fc7bebab0247": "Cut and paste keep their refusal listeners. Copy no longer has a refusal dialog. Paste reports unsupported tracked changes through the same listener. Tests cover commands and keyboard events.",
     "packages/core/src/editor/paginated-surface.ts@0f4d4cb1b79e305f254a1c4cdc150def0bfa772b": "onTocRowClick still handles Ctrl-click and Meta-click on unlinked rows. The editor now rejects targets in hidden field instructions.",
     "packages/core/src/editor/surface-table-interaction.ts@86b107fffc9bca3239868dd795f0fed674e08740": "The document pointermove listener is now onDocumentPointerMove. It skips a move that the pages already handled. tableDivider checks the pages listener and a move that the host stops. tableDividerDocument checks a move over the resize handle."
   }

@@ -1,12 +1,10 @@
-// Copy, cut and paste of ONE selected chart. A chart is a set of package parts, not text, so
-// the clipboard cannot carry it as an interop fragment. The copy keeps the chart in memory
-// instead: the package as it was at the copy, and the chart drawing in it, under a random
-// token. The clipboard gets the chart's name as plain text and an inert HTML element that
-// names the token. A paste that brings the token back copies the chart into the document.
-//
-// Only the latest copy is kept, and only in this page: a token from an older copy, another
-// page or another browser refuses rather than pasting something else. Any editor in the page
-// can paste the copy, as the source package is plain data.
+// Copy, cut and paste of one selected chart. A random token refers to the original
+// package and drawing. A paste in the same page can duplicate the chart directly.
+
+// Only the latest copy is kept, and only in this page. Beside the token the clipboard holds the
+// chart as an ordinary fragment, which a paste in another tab or after a newer copy takes. A
+// chart too large for that refuses there. Any editor in the page can paste the copy, as the
+// source package is plain data.
 
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
@@ -70,9 +68,13 @@ export function chartCopySourceOf(
 
 /**
  * Keep `source` as the latest copied chart and return its clipboard flavours: the chart's name
- * as plain text, and an inert element that names the copy.
+ * as plain text, and an inert element that names the copy. `fragment` is the HTML that carries
+ * the chart itself, for a paste that cannot reach this page's memory.
  */
-export function chartClipboardFlavours(source: ChartCopySource): {
+export function chartClipboardFlavours(
+  source: ChartCopySource,
+  fragment: string | null = null
+): {
   readonly text: string;
   readonly html: string;
 } {
@@ -81,7 +83,7 @@ export function chartClipboardFlavours(source: ChartCopySource): {
   const text = drawingName(source.drawing);
   return {
     text,
-    html: `<meta charset="utf-8"><span ${CHART_CLIPBOARD_ATTRIBUTE}="${token}">${escapeHtml(text)}</span>`,
+    html: `<meta charset="utf-8"><span ${CHART_CLIPBOARD_ATTRIBUTE}="${token}">${escapeHtml(text)}</span>${fragment ?? ''}`,
   };
 }
 

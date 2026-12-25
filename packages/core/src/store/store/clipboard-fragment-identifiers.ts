@@ -66,6 +66,7 @@ export interface RewriteMaps {
   readonly footnoteIds?: ReadonlyMap<string, string>;
   readonly endnoteIds?: ReadonlyMap<string, string>;
   readonly bookmarkIds?: ReadonlyMap<string, string>;
+  readonly commentIds?: ReadonlyMap<string, string>;
   readonly sdtIds?: ReadonlyMap<string, string>;
   readonly revisionIds?: ReadonlyMap<string, string>;
   readonly docPrIds?: ReadonlyMap<string, string>;
@@ -82,6 +83,7 @@ export function rewriteIdentifiers(node: OoxmlNode, maps: RewriteMaps): OoxmlNod
   const footnoteIds = maps.footnoteIds ?? EMPTY_MAP;
   const endnoteIds = maps.endnoteIds ?? EMPTY_MAP;
   const bookmarkIds = maps.bookmarkIds ?? EMPTY_MAP;
+  const commentIds = maps.commentIds ?? EMPTY_MAP;
   const sdtIds = maps.sdtIds ?? EMPTY_MAP;
   const revisionIds = maps.revisionIds ?? EMPTY_MAP;
   const docPrIds = maps.docPrIds ?? EMPTY_MAP;
@@ -119,6 +121,14 @@ export function rewriteIdentifiers(node: OoxmlNode, maps: RewriteMaps): OoxmlNod
       if (mapped !== undefined)
         next = withRewrittenAttribute(next, WML_NAMESPACE_URI, 'id', mapped);
     }
+    if (
+      commentIds.size > 0 &&
+      ['commentRangeStart', 'commentRangeEnd', 'commentReference'].some((n) => isWml(current, n))
+    ) {
+      const mapped = commentIds.get(attributeValueOf(current, 'id') ?? '');
+      if (mapped !== undefined)
+        next = withRewrittenAttribute(next, WML_NAMESPACE_URI, 'id', mapped);
+    }
     // `w:id` rewrites ONLY under `w:sdtPr` — an unrelated `w:id` element elsewhere with a
     // colliding value must stay untouched.
     if (isWml(current, 'id') && parentLocal === 'sdtPr') {
@@ -134,10 +144,7 @@ export function rewriteIdentifiers(node: OoxmlNode, maps: RewriteMaps): OoxmlNod
         next = withRewrittenAttribute(next, WML_NAMESPACE_URI, 'id', mapped);
     }
     if (current.kind === 'drawingDocPr') {
-      const value = current.attributes.find(
-        (attribute) => attribute.localName === 'id' && attribute.namespaceUri === ''
-      )?.value;
-      const mapped = value !== undefined ? docPrIds.get(value) : undefined;
+      const mapped = docPrIds.get(current.id);
       if (mapped !== undefined) next = withRewrittenAttribute(next, '', 'id', mapped);
     }
     // A legacy VML shape's number, in `o:spid` and in an `id` that spells it. An author's own
@@ -155,6 +162,21 @@ export function rewriteIdentifiers(node: OoxmlNode, maps: RewriteMaps): OoxmlNod
         )?.value;
         const fresh = raw === undefined ? null : withVmlShapeNumber(raw, freshNumber);
         if (fresh !== null) next = withRewrittenAttribute(next, namespaceUri, localName, fresh);
+      }
+    }
+    // An embedded object or a control names its preview shape (`o:OLEObject/@ShapeID`,
+    // CT_OLEObject, ECMA-376 Part 4 §19.2.2.20; `w:control/@w:shapeid`, CT_Control, Part 1
+    // §17.3.3.3).
+    if (vmlShapeIds.size > 0) {
+      for (const [element, localName, namespaceUri] of [
+        [current.namespaceUri === OFFICE && current.localName === 'OLEObject', 'ShapeID', ''],
+        [isWml(current, 'control'), 'shapeid', WML_NAMESPACE_URI],
+      ] as const) {
+        const raw = element ? attributeValueOf(current, localName, namespaceUri) : undefined;
+        const digits = raw?.match(/^_x0000_[a-z](\d{1,10})$/i)?.[1];
+        const fresh = digits === undefined ? undefined : vmlShapeIds.get(String(Number(digits)));
+        const renamed = fresh === undefined ? null : withVmlShapeNumber(raw!, fresh);
+        if (renamed !== null) next = withRewrittenAttribute(next, namespaceUri, localName, renamed);
       }
     }
     // A legacy text box chain names its next box by shape id; a renumbered box keeps its link.

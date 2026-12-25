@@ -529,6 +529,7 @@ const TREE_OP_REACH: {
   setDrawingLocks: (op) => whole(op.drawingNodeId),
   transformDrawing: (op) => whole(op.drawingNodeId),
   setShapeFormat: (op) => whole(op.drawingNodeId),
+  deleteDrawingMember: (op) => whole(op.drawingNodeId),
   // A TOC is inserted BESIDE the named paragraph, in the body: the controls that matter are the
   // ones enclosing that paragraph, plus the headings the op writes bookmarks into.
   // With `splitAt`, the TOC also splits its anchor there, so it is asked as that split is.

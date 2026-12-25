@@ -369,6 +369,69 @@ describe('the copy command over a large selection', () => {
     stub.restore();
   });
 
+  // The join across w:sectPr (CT_SectPr, ECMA-376 Part 1 §17.6.18)
+  // keeps w:del (CT_RunTrackChange, §17.13.5.14) after the visible text.
+  for (const mode of ['pending', 'rich', 'refused', 'cached', 'table'] as const) {
+    test(`Cut keeps one tracked deletion when the HTML write is ${mode}`, async () => {
+      const text = '<w:p><w:r><w:t>Line</w:t></w:r></w:p>';
+      const body =
+        '<w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:t>First</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:t>Next</w:t></w:r><w:del w:id="3" w:author="Reviewer">' +
+        '<w:r><w:delText>Old</w:delText></w:r></w:del></w:p>' +
+        (mode === 'table'
+          ? '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r>' +
+            '<w:del w:id="4" w:author="Reviewer"><w:r><w:delText>Other</w:delText></w:r></w:del>' +
+            '</w:p></w:tc></w:tr></w:tbl>'
+          : '') +
+        text.repeat(DEFERRED_COPY_PARAGRAPHS - 2);
+      open(mode === 'refused', docxOf(body));
+      if (mode === 'cached') {
+        expect(editor.exec({ type: 'copy' }).ok).toBe(true);
+        await stub.written[0]!.result;
+        await settle();
+      }
+      expect(editor.exec({ type: 'cut' }).ok).toBe(true);
+      const plain = stub.plain[0]!;
+      expect(plain).toContain('Next');
+      const written = stub.written.at(-1)!.result;
+      const html =
+        mode === 'rich' || mode === 'cached' || mode === 'table'
+          ? (await written)['text/html']
+          : undefined;
+      if (mode === 'refused') {
+        await written;
+        await settle();
+      }
+      if (mode === 'rich' || mode === 'cached' || mode === 'table')
+        expect(html).toContain('data-docx-fragment');
+      expect(editor.exec({ type: 'paste', text: plain, html }).ok).toBe(true);
+      const saved = unzipSync(new Uint8Array(await editor.save()));
+      const xml = strFromU8(saved['word/document.xml']!);
+      expect(xml).toContain('First');
+      if (mode === 'table') expect(xml.match(/<w:delText>Other<\/w:delText>/g)).toHaveLength(1);
+      expect(xml.match(/<w:delText>Old<\/w:delText>/g)).toHaveLength(1);
+      await written;
+    });
+  }
+
+  test('a large cut with a chart writes rich data in the event before an immediate paste', async () => {
+    open();
+    const surface = editor.surface!;
+    const at = { paragraphId: surface.session.paragraphIds()[0]!, offset: 0 };
+    surface.setSelection({ anchor: at, head: at });
+    expect(editor.exec({ type: 'insertChart', chartType: 'columnClustered' }).ok).toBe(true);
+    surface.selectAll();
+    const { event, data } = copyEvent(host);
+    Object.defineProperty(event, 'type', { value: 'cut' });
+    createClipboardHandlers(surface).onCut(event);
+    expect(data.get('text/html')).toContain('data-docx-fragment');
+    expect(surface.session.bodyText()).toBe('');
+    expect(surface.pasteRich(data.get('text/plain')!, data.get('text/html')!)).toBe(true);
+    const saved = unzipSync(new Uint8Array(await editor.save()));
+    expect(strFromU8(saved['word/document.xml']!)).toContain('w:drawing');
+    expect(Object.keys(saved).some((name) => name.startsWith('word/charts/chart'))).toBe(true);
+  });
+
   for (const action of ['copy', 'cut'] as const) {
     for (const type of ['pasteWithoutFormatting', 'paste'] as const) {
       test(`text-only ${type} after a ${action} event ignores pending rich data`, async () => {

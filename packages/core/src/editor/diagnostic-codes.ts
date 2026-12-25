@@ -56,9 +56,7 @@ import {
   REPLACE_POSITION_REASON,
 } from './image-byte-command-gates.ts';
 import {
-  GROUP_MEMBER_PASTE_REASON,
   LINKED_TEXT_BOX_PASTE_REASON,
-  SHAPE_PASTE_TEXT_REASON,
   TEXT_BOX_PASTE_REASON,
   TEXT_BOX_PICTURE_PASTE_REASON,
 } from './surface-drawing-clipboard.ts';
@@ -158,10 +156,8 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [INSERT_PROMPT_REASON, 'edit.indivisible-content'],
   [PICTURE_SELECTED_INSERT_REASON, 'edit.picture-selected'],
   // A paste while a drawing is selected that has no place in that drawing.
-  [SHAPE_PASTE_TEXT_REASON, 'edit.unsupported-content'],
   [TEXT_BOX_PASTE_REASON, 'edit.unsupported-content'],
   [LINKED_TEXT_BOX_PASTE_REASON, 'edit.unsupported-content'],
-  [GROUP_MEMBER_PASTE_REASON, 'edit.unsupported-content'],
   [TEXT_BOX_PICTURE_PASTE_REASON, 'edit.unsupported-content'],
   [READ_ONLY_REVISION_REASON, 'edit.revision-unsupported'],
   ['note not found', 'edit.stale-target'],

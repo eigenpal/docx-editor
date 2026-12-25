@@ -10,6 +10,7 @@ import {
   parentNodeOf,
 } from '../package/ooxml-edit.ts';
 import { textishLength } from './clipboard-fragment-balance.ts';
+import { commentsCutBy } from './clipboard-fragment-comments.ts';
 import type { FragmentCoverage } from './clipboard-fragment-extract.ts';
 import { completeClipboardSteps, walkNodesSteps } from './clipboard-fragment-walk.ts';
 import { applyTreeOp } from './tree-op-apply.ts';
@@ -112,6 +113,8 @@ export interface TrimmedRange {
   readonly part: OoxmlPart;
   /** Text lengths of the edge paragraphs' inline controls before the trim, by control id. */
   readonly preTrimSdtLengths: ReadonlyMap<string, number>;
+  /** The comments whose range reaches out of the copied range, before the trim closed it. */
+  readonly cutComments: ReadonlySet<string>;
   /** Every element that holds a selected paragraph, when a short copy can tell. */
   readonly ancestors?: ReadonlySet<string>;
 }
@@ -150,6 +153,7 @@ export function* trimRangeEdgesSteps(
   // small drag in a large doc.
   const lastLength = paragraphLength(last as never);
   if (startOffset > 0 || endOffset < lastLength) yield* indexSteps(root);
+  const cutComments = commentsCutBy(first, startOffset, last, endOffset);
   // From here to the return there is no yield: the trim borrows the source's id index, and an
   // edit between steps must find it in its place.
   const ancestors = copyAncestors(sourcePart, paragraphIds);
@@ -169,5 +173,5 @@ export function* trimRangeEdgesSteps(
     // The preview borrows the id index. Return it before cut or the next keystroke.
     if (part !== sourcePart) carryIndexToHistoryRoot(part.root, sourcePart.root);
   }
-  return { ok: true, part, preTrimSdtLengths, ...(ancestors ? { ancestors } : {}) };
+  return { ok: true, part, preTrimSdtLengths, cutComments, ...(ancestors ? { ancestors } : {}) };
 }

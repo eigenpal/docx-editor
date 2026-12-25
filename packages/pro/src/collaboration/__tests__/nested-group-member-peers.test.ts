@@ -17,6 +17,7 @@ import {
   serializeOoxmlPart,
 } from '@docx-editor.dev/core/store';
 import { createDocumentCollaboration } from '../document-session.ts';
+import { reviewModule } from '../../review/review-module.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -62,11 +63,11 @@ const GROUP =
   NESTED +
   '</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing>';
 
-function fixture(): Uint8Array {
+function fixture(drawing = GROUP): Uint8Array {
   const document =
     `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>` +
     '<w:p><w:r><w:t>Alpha paragraph</w:t></w:r></w:p>' +
-    `<w:p><w:r>${GROUP}<w:t>after</w:t></w:r></w:p>` +
+    `<w:p><w:r>${drawing}<w:t>after</w:t></w:r></w:p>` +
     '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>' +
     '</w:body></w:document>';
   return zipSync({
@@ -85,7 +86,12 @@ function fixture(): Uint8Array {
 }
 const FIXTURE = fixture();
 
-async function peer(name: string, host?: { ydoc: Y.Doc }) {
+async function peer(
+  name: string,
+  host?: { ydoc: Y.Doc },
+  offlineEditing = true,
+  documentBytes = FIXTURE
+) {
   const ydoc = new Y.Doc(),
     awareness = new Awareness(ydoc);
   if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc));
@@ -93,19 +99,22 @@ async function peer(name: string, host?: { ydoc: Y.Doc }) {
     ydoc,
     awareness,
     documentId: 'nested-group-member',
+    offlineEditing,
     identity: { actorId: name, name },
-    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: FIXTURE },
+    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: documentBytes },
   });
   const container = document.createElement('div');
   document.body.append(container);
   const editor = createDocxEditor({
     container,
     document: room.document,
-    modules: [collaborationModule({ session: room.session })],
+    author: name,
+    modules: [reviewModule(), collaborationModule({ session: room.session })],
   });
   return {
     ydoc,
     editor,
+    session: room.session,
     destroy() {
       editor.destroy();
       container.remove();
@@ -144,7 +153,7 @@ function nestedMemberId(client: Peer): string {
     for (const child of element.children ?? []) walk(child);
   };
   walk(client.editor.surface!.session.part().root);
-  return members[1]!;
+  return members.at(-1)!;
 }
 
 /** The fill colours both shapes paint, in paint order. */
@@ -206,5 +215,71 @@ test('two editors converge on an edit to a shape inside a nested group', async (
   } finally {
     a.destroy();
     b.destroy();
+  }
+});
+
+test('cutting a nested shape preserves a concurrent fill on the remaining shape', async () => {
+  const a = await peer('Alice');
+  const b = await peer('Bob', a);
+  try {
+    selectGroup(a);
+    selectGroup(b);
+    expect(a.editor.surface!.selectDrawingMember(nestedMemberId(a))).toBe(true);
+    const copy = a.editor.surface!.copyFlavours();
+    expect(a.editor.exec({ type: 'cut' })).toMatchObject({ ok: true, changed: true });
+    expect(b.editor.exec({ type: 'setShapeFill', color: '00B050' }).ok).toBe(true);
+    sync(a, b);
+    expect(await converged(a, b)).not.toContain('<wpg:grpSp>');
+    expect(fills(a)).toEqual(['00B050']);
+    expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+    sync(a, b);
+    expect(await converged(a, b)).toContain('<wpg:grpSp>');
+    expect(fills(a)).toHaveLength(2);
+    expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+    sync(a, b);
+    expect(await converged(a, b)).not.toContain('<wpg:grpSp>');
+    const at = { paragraphId: a.editor.surface!.session.paragraphIds()[0]!, offset: 0 };
+    a.editor.surface!.setSelection({ anchor: at, head: at });
+    expect(a.editor.surface!.pasteRich(copy.text, copy.html)).toBe(true);
+    sync(a, b);
+    const xml = await converged(a, b);
+    expect(xml.match(/<w:drawing\b/g)).toHaveLength(2);
+    expect(xml).toContain('D9E2F3');
+  } finally {
+    a.destroy();
+    b.destroy();
+  }
+});
+
+for (const type of ['cut', 'deleteImage'] as const) {
+  test(`a disconnected editor without offline editing cannot ${type} a group member`, async () => {
+    const a = await peer('Alice', undefined, false);
+    try {
+      selectGroup(a);
+      expect(a.editor.surface!.selectDrawingMember(nestedMemberId(a))).toBe(true);
+      const before = await saved(a);
+      a.session.setTransportStatus('disconnected', 'transport-disconnected', 'test-drop');
+      a.editor.exec({ type });
+      expect(fills(a)).toHaveLength(2);
+      expect(await saved(a)).toEqual(before);
+    } finally {
+      a.destroy();
+    }
+  });
+}
+
+test('a disconnected editor cannot suggest removing the last group member', async () => {
+  const single = GROUP.replace(member(11, 0, '1F3864'), '');
+  const a = await peer('Alice', undefined, false, fixture(single));
+  try {
+    expect(a.editor.setEditingMode('suggesting').ok).toBe(true);
+    selectGroup(a);
+    expect(a.editor.surface!.selectDrawingMember(nestedMemberId(a))).toBe(true);
+    const before = await saved(a);
+    a.session.setTransportStatus('disconnected', 'transport-disconnected', 'test-drop');
+    a.editor.exec({ type: 'deleteImage' });
+    expect(await saved(a)).toEqual(before);
+  } finally {
+    a.destroy();
   }
 });

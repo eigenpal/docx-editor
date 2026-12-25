@@ -9,18 +9,18 @@
 // never saw the blocks or the imported parts.
 
 import {
+  currentPasteOfCut,
   packageTransactionPublished,
   runObservedStoreTransaction,
 } from '../package/canonical-primitive-capture.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import { readFragmentPackage } from '../package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../package/ooxml-story-end-repair.ts';
+import { textBoxOf } from './clipboard-fragment-extract.ts';
+import { isOwnFragment } from './clipboard-own-fragment.ts';
+import { withinFragmentBudget } from './clipboard-fragment-budget.ts';
 import { mergePasteResources, type FragmentMergeResult } from './clipboard-fragment-merge.ts';
-import {
-  MAX_FRAGMENT_DEPTH,
-  MAX_FRAGMENT_INSERT_BLOCKS,
-  MAX_FRAGMENT_NODES,
-} from './tree-op-fragment.ts';
+import { MAX_FRAGMENT_NODES } from './tree-op-fragment.ts';
 import type {
   OoxmlElement,
   OoxmlNode,
@@ -34,6 +34,10 @@ import { storyParagraphs, storyRootsOf } from '../package/story-blocks.ts';
 import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree-package-store.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
 import type { RevisionAttributionInput } from './tree-op-validate.ts';
+import { fragmentCommentsPart } from './clipboard-fragment-comments.ts';
+import { runWithRetiredCommentIds } from './comment-id-mint.ts';
+import { seenCommentIds } from './comment-id-history.ts';
+import { discardSharedCommentParts, prepareSharedCommentParts } from './comment-part-setup.ts';
 import { trackedFragment } from './clipboard-fragment-tracked.ts';
 import { expandedForCells } from './fragment-cell-source.ts';
 import type { HistoryGroup } from './history-group.ts';
@@ -42,6 +46,9 @@ import { tryBodyRemoval } from './prepared-body-ops.ts';
 
 /** Decoded fragment payloads above this cap are refused before any package work. */
 export const MAX_FRAGMENT_DECODED_BYTES = 16 * 1024 * 1024;
+
+/** The same cap for a fragment that this page copied itself and still holds in memory. */
+export const MAX_OWN_FRAGMENT_BYTES = 256 * 1024 * 1024;
 
 // Only the freshly decoded bytes of a verified in-editor copy get this
 // hint. The normal size, parsing, sanitization and merge checks still run.
@@ -56,6 +63,8 @@ export interface FragmentPasteInput {
   /** The fragment package zip (from the clipboard codec or the HTML projection). */
   readonly fragmentBytes: Uint8Array;
   readonly lastMarkCovered: boolean;
+  /** Pin a suggested replacement to the original drawing, before adjacent range ends. @internal */
+  readonly afterNodeId?: string;
   /** Ops that clear the current selection first (the surface's deleteSelectionPlan). */
   readonly priorOps?: readonly TreeDocOp[];
   /**
@@ -194,45 +203,6 @@ export type FragmentPasteResult =
   | Extract<PackageTransactResult, { ok: false }>;
 
 /**
- * One early-exit walk over the fragment against the insertFragment budgets.
- *
- * Bounds the BODY blocks/nodes/depth AND the total node count across the resource parts
- * (styles, numbering, notes) the merge walks and re-serializes. A body-only budget let a
- * fragment ship a near-max styles.xml under a one-block body — the merge then paid a
- * multi-second linear pass no cap rejected.
- */
-function withinFragmentBudget(fragment: OoxmlPackage): boolean {
-  const doc = fragment.parts.get(fragment.mainDocumentPart);
-  if (!doc || doc.root.kind !== 'document') return false;
-  const body = doc.root.children.find((child) => child.kind === 'body');
-  if (!body || body.kind !== 'body') return false;
-  if (body.children.length > MAX_FRAGMENT_INSERT_BLOCKS) return false;
-
-  let total = 0;
-  const walk = (node: OoxmlNode, depth: number, maxDepth: number): boolean => {
-    if (depth > maxDepth) return false;
-    total += 1;
-    if (total > MAX_FRAGMENT_NODES) return false;
-    if (node.kind === 'textValue') return true;
-    for (const child of node.children) {
-      if (!walk(child, depth + 1, maxDepth)) return false;
-    }
-    return true;
-  };
-  for (const block of body.children) {
-    if (!walk(block, 1, MAX_FRAGMENT_DEPTH)) return false;
-  }
-  // The resource parts share the same total-node budget (a deeper structural cap since a
-  // styles/numbering tree is legitimately deeper than body blocks).
-  for (const [name, part] of fragment.parts) {
-    if (name === fragment.mainDocumentPart) continue;
-    if (!/\/(styles|numbering|footnotes|endnotes)\.xml$/.test(name)) continue;
-    if (!walk(part.root, 1, MAX_FRAGMENT_DEPTH * 4)) return false;
-  }
-  return true;
-}
-
-/**
  * Read the fragment through the bounded file-open trust boundary, merge its resources,
  * and land its blocks — all inside one transaction. Any refusal leaves the document
  * exactly as it was; the caller (the paste router) degrades to the next flavour.
@@ -242,10 +212,14 @@ export function applyFragmentPaste(
   scope: StoryScope,
   input: FragmentPasteInput
 ): FragmentPasteResult {
-  if (input.fragmentBytes.byteLength > MAX_FRAGMENT_DECODED_BYTES) {
+  // The page's own copy can hold pictures that the clipboard had no room for.
+  const own = isOwnFragment(input.fragmentBytes);
+  if (
+    input.fragmentBytes.byteLength > (own ? MAX_OWN_FRAGMENT_BYTES : MAX_FRAGMENT_DECODED_BYTES)
+  ) {
     return { ok: false, reason: 'invalidArgs', detail: 'fragment-too-large' };
   }
-  const read = readFragmentPackage(input.fragmentBytes);
+  const read = readFragmentPackage(input.fragmentBytes, own);
   if (!read.ok) {
     return { ok: false, reason: 'invalidArgs', detail: `fragment-read:${read.reason}` };
   }
@@ -266,7 +240,7 @@ export function applyFragmentPaste(
   // The insert budgets, applied BEFORE the merge: `insertFragment` would refuse an
   // oversized fragment anyway, but only after the merge had already walked the whole
   // decompressed envelope a dozen times. One bounded pass here rejects it first.
-  if (!withinFragmentBudget(fragment)) {
+  if (!withinFragmentBudget(fragment, own ? 'own' : 'foreign', expanded?.chartCells)) {
     return { ok: false, reason: 'invalidArgs', detail: 'fragment-over-budget' };
   }
 
@@ -283,6 +257,17 @@ export function applyFragmentPaste(
     return { ok: false, reason: 'invalidArgs', detail: 'ime-composition-active' };
   }
 
+  // In a session the comment parts commit first, outside shared undo (`comment-part-setup.ts`).
+  const inTextBox = textBoxOf(storyStore.part, input.paragraphId) !== null;
+  const bringsComments =
+    !inTextBox && scope.kind === 'body' && fragmentCommentsPart(fragment) !== null;
+  const setup = bringsComments
+    ? prepareSharedCommentParts(store, storyStore, story.partName, {
+        comments: true,
+        extended: true,
+      })
+    : { ok: true as const, created: [] };
+  if (!setup.ok) return { ok: false, reason: setup.reason };
   const beforePackage = store.currentPackage();
   const checkpoint = storyStore.checkpoint();
   // The working package starts at the coordinator's truth, as `transact` does: shell writes
@@ -298,159 +283,173 @@ export function applyFragmentPaste(
     offset: input.offset,
   };
 
-  const outcome: FragmentPasteResult = runObservedStoreTransaction(
-    store,
-    () => {
-      const result = storyStore.transact(
-        (ctx) => {
-          if (input.priorOps && (scope.kind !== 'body' || !tryBodyRemoval(ctx, input.priorOps))) {
-            for (const op of input.priorOps) if (!ctx.apply(op)) return;
-          }
-          if (input.landing) {
-            const landing = input.landing(transactionStoryPart(storyStore));
-            if (!landing) {
-              refusalDetail = 'fragment-landing:stale';
-              ctx.apply({
-                op: 'insertText',
-                paragraphId: '\0fragment-abort',
-                offset: 0,
-                text: 'x',
+  const paste = (): FragmentPasteResult =>
+    runObservedStoreTransaction(
+      store,
+      () => {
+        const result = storyStore.transact(
+          (ctx) => {
+            if (input.priorOps && (scope.kind !== 'body' || !tryBodyRemoval(ctx, input.priorOps))) {
+              for (const op of input.priorOps) if (!ctx.apply(op)) return;
+            }
+            if (input.landing) {
+              const landing = input.landing(transactionStoryPart(storyStore));
+              if (!landing) {
+                refusalDetail = 'fragment-landing:stale';
+                ctx.apply({
+                  op: 'insertText',
+                  paragraphId: '\0fragment-abort',
+                  offset: 0,
+                  text: 'x',
+                });
+                return;
+              }
+              for (const op of landing.ops) {
+                if (!ctx.apply(op)) return;
+              }
+              at = { paragraphId: landing.paragraphId, offset: landing.offset };
+            }
+            // The merge MUST run against the transaction's WORKING package — the one the
+            // selection-clearing ops above just edited. Merging from `store.currentPackage()`
+            // (the pre-transaction snapshot) and replacing the working package wholesale threw
+            // those deletions away, so a rich paste over a selection kept the old content.
+            let merged: FragmentMergeResult | null = null;
+            const packageApplied = ctx.applyPackage((current) => {
+              const cutId = own ? currentPasteOfCut() : null;
+              merged = mergePasteResources(current, fragment, story.partName, {
+                chartCells: expanded?.chartCells,
+                cut: cutId ? { id: cutId, bytes: input.fragmentBytes } : undefined,
+                inTextBox,
+                copiedStyles:
+                  input.actorId || input.revision
+                    ? undefined
+                    : copiedStyles.get(input.fragmentBytes),
+                trust: own ? 'own' : 'foreign',
               });
-              return;
-            }
-            for (const op of landing.ops) {
-              if (!ctx.apply(op)) return;
-            }
-            at = { paragraphId: landing.paragraphId, offset: landing.offset };
-          }
-          // The merge MUST run against the transaction's WORKING package — the one the
-          // selection-clearing ops above just edited. Merging from `store.currentPackage()`
-          // (the pre-transaction snapshot) and replacing the working package wholesale threw
-          // those deletions away, so a rich paste over a selection kept the old content.
-          let merged: FragmentMergeResult | null = null;
-          const packageApplied = ctx.applyPackage((current) => {
-            merged = mergePasteResources(
-              current,
-              fragment,
-              story.partName,
-              input.actorId || input.revision ? undefined : copiedStyles.get(input.fragmentBytes)
-            );
-            return merged.ok ? merged.pkg : current;
-          });
-          const landed = merged as FragmentMergeResult | null;
-          if (!landed || !landed.ok) {
-            refusalDetail = `fragment-merge:${landed ? landed.reason : 'no-merge'}`;
-            // Poison the transaction so nothing commits.
-            ctx.apply({ op: 'insertText', paragraphId: '\0fragment-abort', offset: 0, text: 'x' });
-            return;
-          }
-          if (!packageApplied) return;
-          blockCount = landed.blocks.length;
-          if (input.tableRows) {
-            const blocks = tableRowBlocks(landed.blocks);
-            if (!blocks) {
-              refusalDetail = 'fragment-not-a-table';
-              ctx.apply({
-                op: 'insertText',
-                paragraphId: '\0fragment-abort',
-                offset: 0,
-                text: 'x',
-              });
-              return;
-            }
-            ctx.apply({ op: 'pasteTableRows', ...input.tableRows, blocks });
-            return;
-          }
-          if (expanded && input.cells) {
-            // The copies landed in target order: each cell takes its own run of blocks.
-            // Without its last mark, the last paragraph joins the cell paragraph as runs, and
-            // the cell keeps that paragraph's properties.
-            const planned = expanded.counts.reduce((sum, count) => sum + count, 0);
-            if (landed.blocks.length !== planned) {
-              refusalDetail = 'fragment-cells:blocks';
-              ctx.apply({
-                op: 'insertText',
-                paragraphId: '\0fragment-abort',
-                offset: 0,
-                text: 'x',
-              });
-              return;
-            }
-            let next = 0;
-            for (const [index, cell] of input.cells.entries()) {
-              const count = expanded.counts[index] ?? 0;
-              const applied = ctx.apply({
-                op: 'insertFragment',
-                paragraphId: cell.paragraphId,
-                offset: cell.offset,
-                blocks: landed.blocks.slice(next, next + count),
-                lastMarkCovered: false,
-              });
-              next += count;
-              if (!applied) return;
-            }
-            return;
-          }
-          if (
-            !ctx.apply({
-              op: 'insertFragment',
-              paragraphId: at.paragraphId,
-              offset: at.offset,
-              blocks: landed.blocks,
-              lastMarkCovered: input.lastMarkCovered,
-            })
-          ) {
-            return;
-          }
-          // A fragment that opens with a table (or another block) splits the host paragraph,
-          // and the head keeps a copy of the host mark: a NEW mark, which a suggested paste
-          // proposes like its own. Opening with a paragraph, the head takes that one's mark.
-          if (input.revision && landed.blocks[0]?.kind !== 'paragraph') {
-            ctx.apply({
-              op: 'setParagraphMarkRevision',
-              paragraphId: at.paragraphId,
-              kind: 'ins',
-              revision: input.revision,
+              return merged.ok ? merged.pkg : current;
             });
+            const landed = merged as FragmentMergeResult | null;
+            if (!landed || !landed.ok) {
+              refusalDetail = `fragment-merge:${landed ? landed.reason : 'no-merge'}`;
+              // Poison the transaction so nothing commits.
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
+            if (!packageApplied) return;
+            blockCount = landed.blocks.length;
+            if (input.tableRows) {
+              const blocks = tableRowBlocks(landed.blocks);
+              if (!blocks) {
+                refusalDetail = 'fragment-not-a-table';
+                ctx.apply({
+                  op: 'insertText',
+                  paragraphId: '\0fragment-abort',
+                  offset: 0,
+                  text: 'x',
+                });
+                return;
+              }
+              ctx.apply({ op: 'pasteTableRows', ...input.tableRows, blocks });
+              return;
+            }
+            if (expanded && input.cells) {
+              // The copies landed in target order: each cell takes its own run of blocks.
+              // Without its last mark, the last paragraph joins the cell paragraph as runs, and
+              // the cell keeps that paragraph's properties.
+              const planned = expanded.counts.reduce((sum, count) => sum + count, 0);
+              if (landed.blocks.length !== planned) {
+                refusalDetail = 'fragment-cells:blocks';
+                ctx.apply({
+                  op: 'insertText',
+                  paragraphId: '\0fragment-abort',
+                  offset: 0,
+                  text: 'x',
+                });
+                return;
+              }
+              let next = 0;
+              for (const [index, cell] of input.cells.entries()) {
+                const count = expanded.counts[index] ?? 0;
+                const applied = ctx.apply({
+                  op: 'insertFragment',
+                  paragraphId: cell.paragraphId,
+                  offset: cell.offset,
+                  blocks: landed.blocks.slice(next, next + count),
+                  lastMarkCovered: false,
+                });
+                next += count;
+                if (!applied) return;
+              }
+              return;
+            }
+            if (
+              !ctx.apply({
+                op: 'insertFragment',
+                paragraphId: at.paragraphId,
+                offset: at.offset,
+                blocks: landed.blocks,
+                lastMarkCovered: input.lastMarkCovered,
+                ...(input.afterNodeId ? { afterNodeId: input.afterNodeId } : {}),
+              })
+            ) {
+              return;
+            }
+            // A fragment that opens with a table (or another block) splits the host paragraph,
+            // and the head keeps a copy of the host mark: a NEW mark, which a suggested paste
+            // proposes like its own. Opening with a paragraph, the head takes that one's mark.
+            if (input.revision && landed.blocks[0]?.kind !== 'paragraph') {
+              ctx.apply({
+                op: 'setParagraphMarkRevision',
+                paragraphId: at.paragraphId,
+                kind: 'ins',
+                revision: input.revision,
+              });
+            }
+          },
+          {
+            story,
+            // THE BINDING THAT REACHES THE MINT. `transact` wraps the whole synchronous build in
+            // `runWithTransactionActor`, and the build is where the merge takes its bookmark,
+            // revision and `docPr` ids.
+            ...(input.actorId ? { actorId: input.actorId } : {}),
           }
-        },
-        {
-          story,
-          // THE BINDING THAT REACHES THE MINT. `transact` wraps the whole synchronous build in
-          // `runWithTransactionActor`, and the build is where the merge takes its bookmark,
-          // revision and `docPr` ids.
-          ...(input.actorId ? { actorId: input.actorId } : {}),
+        );
+
+        if (refusalDetail.length > 0) {
+          return { ok: false as const, reason: 'invalidArgs' as const, detail: refusalDetail };
         }
-      );
+        if (!result.ok) {
+          return {
+            ok: false as const,
+            reason: result.reason,
+            ...(result.detail ? { detail: result.detail } : {}),
+          };
+        }
+        if (!result.change) return { ok: true as const, change: null, blockCount };
 
-      if (refusalDetail.length > 0) {
-        return { ok: false as const, reason: 'invalidArgs' as const, detail: refusalDetail };
-      }
-      if (!result.ok) {
-        return {
-          ok: false as const,
-          reason: result.reason,
-          ...(result.detail ? { detail: result.detail } : {}),
-        };
-      }
-      if (!result.change) return { ok: true as const, change: null, blockCount };
-
-      // `insertFragment` commits the paste end as the story change's caret. The package
-      // unit below publishes a synthetic change without one, so it travels on the result.
-      const caret = result.change.caret;
-      const end = caret ? { paragraphId: caret.paragraphId, offset: caret.start } : undefined;
-      if (end) tailDistance = paragraphDistance(storyStore.part, at.paragraphId, end.paragraphId);
-      const change = store.promoteGroupedStoryTransaction(
-        beforePackage,
-        storyStore,
-        checkpoint,
-        input.historyGroup
-      );
-      return { ok: true as const, change, blockCount, ...(end ? { end } : {}) };
-    },
-    (outcome) => packageTransactionPublished(outcome),
-    input.historyGroup
-  );
+        // `insertFragment` commits the paste end as the story change's caret. The package
+        // unit below publishes a synthetic change without one, so it travels on the result.
+        const caret = result.change.caret;
+        const end = caret ? { paragraphId: caret.paragraphId, offset: caret.start } : undefined;
+        if (end) tailDistance = paragraphDistance(storyStore.part, at.paragraphId, end.paragraphId);
+        const change = store.promoteGroupedStoryTransaction(
+          beforePackage,
+          storyStore,
+          checkpoint,
+          input.historyGroup
+        );
+        return { ok: true as const, change, blockCount, ...(end ? { end } : {}) };
+      },
+      (outcome) => packageTransactionPublished(outcome),
+      input.historyGroup
+    );
+  const outcome = bringsComments ? runWithRetiredCommentIds(seenCommentIds(store), paste) : paste();
+  if (!outcome.ok) discardSharedCommentParts(store, storyStore, setup.created);
   if (!outcome.ok || !outcome.end) return outcome;
   const { end: transactionEnd, ...rest } = outcome;
   // Resolved again: a collaboration publish can install a new story store for the part.

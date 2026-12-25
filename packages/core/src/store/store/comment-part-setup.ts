@@ -198,6 +198,15 @@ export function resolveNeedsThreadPart(
   return indexed.ok && indexed.extendedPartName === null;
 }
 
+/** `pkg` with the comment parts that a write on `storyPartName` needs. */
+export function withCommentParts(
+  pkg: OoxmlPackage,
+  storyPartName: string,
+  needs: CommentPartNeeds
+): OoxmlPackage {
+  return missingPartsEdit(pkg, storyPartName, needs)?.(pkg) ?? pkg;
+}
+
 /** The package edit that adds the missing parts, or null when nothing is missing. */
 function missingPartsEdit(
   pkg: OoxmlPackage,

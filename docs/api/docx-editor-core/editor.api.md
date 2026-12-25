@@ -6812,7 +6812,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
         readonly commentId: string;
         readonly parentCommentId?: string;
     }[], scope?: StoryScope, noteId?: number, options?: PackageWriteOptions): boolean;
-    deleteImage(scope: StoryScope, drawingNodeId: string): ImageIntentResult;
+    deleteImage(scope: StoryScope, drawingNodeId: string, memberNodeId?: string): ImageIntentResult;
     deleteImageTracked(scope: StoryScope, drawingNodeId: string, revision: RevisionAttributionInput): ImageIntentResult;
     documentFonts(): readonly string[];
     documentOutline(): readonly DocumentOutlineEntry[];

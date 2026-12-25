@@ -1,23 +1,27 @@
-import { fragmentContainsClipboardObject } from './clipboard-object-selection.ts';
 // Paste flavour routing (rich-clipboard-fidelity task 4.1).
 //
 // Fidelity order: internal fragment, then external `text/html`, then `text/plain` — and
 // the degrade is CONTINUOUS: a payload that fails decoding, fails the bounded package
 // read, or has a recoverable apply refusal falls to the next flavour. Unsupported object
 // content refuses without fallback. Other failures do not leave a no-op
-// paste. Non-body stories force the plain lane. Suggesting mode with an author lands the rich
+// paste. Text boxes take tables as text. Suggesting mode with an author lands the rich
 // lanes as one tracked insertion; without an author it falls to the plain lane, which refuses.
 // A drop from another application routes through here when it carries `text/html`.
 
 import { fragmentFromHtml, type FragmentRows } from './clipboard-fragment-codec.ts';
 import { projectExternalHtml } from './clipboard-html-read.ts';
 
+// w:moveFrom and w:moveTo (CT_RunTrackChange, ECMA-376 Part 1
+// §§17.13.5.22, 17.13.5.25) cannot become nested suggestions. Replacing
+// the selection with projected HTML would lose the move and any chart.
+export const UNTRACKABLE_PASTE_REASON = 'this selection cannot be pasted as a tracked change';
+
 export interface PasteRouteTarget {
-  /** True when a fragment landing is even possible: body story, editing or suggesting. */
+  /** True when the destination accepts rich content in editing or suggesting mode. */
   readonly richLaneOpen: boolean;
   /**
-   * False permits fallback; unsupported-content refuses the complete paste; refused stops the
-   * routing after the target published its reason. `rows` says what a copy from a cell
+   * Return false to allow fallback or 'refused' to stop after reporting the reason.
+   * Return true when the paste succeeds. `rows` says what a copy from a cell
    * selection holds ({@link FragmentRows}), and is absent for any other copy. `ownCopy` is
    * true for the fragment this editor embedded, false for projected HTML.
    */
@@ -26,7 +30,7 @@ export interface PasteRouteTarget {
     lastMarkCovered: boolean,
     rows?: FragmentRows,
     ownCopy?: boolean
-  ): boolean | 'unsupported-content' | 'refused';
+  ): boolean | 'refused';
   insertPlainText(text: string): void;
 }
 
@@ -37,8 +41,7 @@ export interface PasteRouteInput {
   readonly forcePlain: boolean;
 }
 
-export type PasteRouteLane =
-  'fragment' | 'external-html' | 'plain' | 'none' | 'unsupported-content';
+export type PasteRouteLane = 'fragment' | 'external-html' | 'plain' | 'none';
 
 /** Route one paste payload; reports the lane that actually landed. */
 export function routePaste(target: PasteRouteTarget, input: PasteRouteInput): PasteRouteLane {
@@ -57,13 +60,9 @@ export function routePaste(target: PasteRouteTarget, input: PasteRouteInput): Pa
   // The projection of the same HTML pastes as cells when the copy held no row ends, so it
   // replaces selected cells too. Only the fragment carries whole rows into a table at a caret.
   const projectedRows = rows === 'cells' || rows === 'row-cells' ? 'cells' : undefined;
-  if (!target.richLaneOpen) {
-    if (embedded && fragmentContainsClipboardObject(embedded.bytes)) return 'unsupported-content';
-    return plain();
-  }
+  if (!target.richLaneOpen) return plain();
   if (embedded) {
     const result = target.pasteFragment(embedded.bytes, embedded.lastMarkCovered, rows, true);
-    if (result === 'unsupported-content') return 'unsupported-content';
     // Copied rows that the table refused do not land as a nested table instead.
     if (result === 'refused') return 'none';
     if (result) return 'fragment';
@@ -78,7 +77,6 @@ export function routePaste(target: PasteRouteTarget, input: PasteRouteInput): Pa
       projectedRows,
       false
     );
-    if (result === 'unsupported-content') return 'unsupported-content';
     if (result === 'refused') return 'none';
     if (result) return 'external-html';
   }

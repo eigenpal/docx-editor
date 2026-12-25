@@ -5,7 +5,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
-  extractFragmentPackage,
   readOoxmlPackage,
   type FragmentCoverage,
   type OoxmlPackage,
@@ -17,6 +16,7 @@ import {
   paragraphIdsUnder,
 } from '../../store/__tests__/clipboard-fragment-fixtures.ts';
 import { paragraphLength } from '../../store/store/tree-op-segments.ts';
+import { fragmentToPaste } from '../../store/store/clipboard-own-fragment.ts';
 import { buildCopyFlavours } from '../clipboard-copy-payload.ts';
 import { fragmentFromHtml } from '../clipboard-fragment-codec.ts';
 
@@ -100,11 +100,14 @@ describe('copy degrade tiers', () => {
     expect([...read.package.partBytes.keys()].some((name) => name.includes('/media/'))).toBe(false);
   });
 
-  test('tier 2: still over budget, the fragment drops and the HTML ships anyway', () => {
+  test('tier 2: still over budget, the HTML ships and only names the copy this page keeps', () => {
     const flavours = buildCopyFlavours({ ...input, maxFragmentBytes: 16 });
     expect(flavours.text).toBe('whole document');
     expect(flavours.html).not.toBeNull();
-    expect(fragmentFromHtml(flavours.html!)).toBeNull();
+    const name = fragmentFromHtml(flavours.html!)!.bytes;
+    expect(name.byteLength).toBe(32);
+    expect(readOoxmlPackage(name).ok).toBe(false);
+    expect(readOoxmlPackage(fragmentToPaste(name)).ok).toBe(true);
     expect(flavours.html).toContain('<table');
     expect(flavours.html).toContain('<ol');
     expect(flavours.html).toContain('font-weight:bold');
@@ -181,7 +184,7 @@ test('copying part of a paragraph beside a content-locked control keeps the frag
   expect(flavours.html).toContain('font-weight:bold');
 });
 
-test('the drawing showcase reports unsupported content instead of silently omitting its charts', () => {
+test('the drawing showcase copies with the parts of its charts', () => {
   const loaded = readOoxmlPackage(
     new Uint8Array(
       readFileSync(`${import.meta.dir}/../../../../../examples/vite/public/sample.docx`)
@@ -190,15 +193,14 @@ test('the drawing showcase reports unsupported content instead of silently omitt
   if (!loaded.ok) throw new Error(loaded.reason);
   const pkg = loaded.package;
   const coverage = fullBodyCoverage(pkg);
-  expect(extractFragmentPackage(pkg, coverage)).toEqual({
-    ok: false,
-    reason: 'unsupported-content',
-  });
-  expect(buildCopyFlavours({ pkg, coverage, text: 'selected text', cellRectangle: false })).toEqual(
-    {
-      text: 'selected text',
-      html: null,
-      reason: 'unsupported-content',
-    }
-  );
+  const flavours = buildCopyFlavours({ pkg, coverage, text: 'text', cellRectangle: false });
+  expect(flavours.reason).toBeUndefined();
+  const read = readOoxmlPackage(fragmentFromHtml(flavours.html)!.bytes);
+  if (!read.ok) throw new Error(read.reason);
+  for (const name of ['combo', 'doughnut']) {
+    expect(read.package.parts.has(`/word/charts/${name}.xml`)).toBe(true);
+    expect(read.package.partBytes.get(`/word/embeddings/${name}.xlsx`)).toEqual(
+      pkg.partBytes.get(`/word/embeddings/${name}.xlsx`)!
+    );
+  }
 });

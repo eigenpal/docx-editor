@@ -18,6 +18,7 @@ import {
   createNodeIdAllocator,
   findNode,
   insertChildren,
+  parentNodeOf,
   replaceChildren,
   type EditOptions,
 } from '../package/ooxml-edit.ts';
@@ -35,6 +36,7 @@ import {
   paragraphLength,
   splitsSurrogate,
 } from './tree-op-segments.ts';
+import { anchoredInsertRejection, insertAnchorOf } from './tree-op-embedded-object.ts';
 import { rejectContentEdit } from './tree-op-validate-controls.ts';
 import { applyTreeOp } from './tree-op-apply.ts';
 import { equationsOfAtom, isOmmlDisplay } from '../package/omml-display.ts';
@@ -95,6 +97,16 @@ export function validateInsertFragment(
     }
     const refused = fragmentShape(block, 1, budget);
     if (refused) return refused;
+  }
+  if (op.afterNodeId !== undefined) {
+    const first = op.blocks[0]!;
+    if (op.lastMarkCovered || op.blocks.length !== 1 || first.kind !== 'paragraph')
+      return 'fragment-invalid-block';
+    const inline = inlineChildrenOf(first);
+    if (inline.length !== 1 || inline[0]?.kind !== 'revisionInsert')
+      return 'fragment-invalid-block';
+    const refusal = anchoredInsertRejection(part, op.paragraphId, op.offset, op.afterNodeId);
+    if (refusal) return refusal;
   }
   return rejectContentEdit(part, paragraph as OoxmlParagraphNode, op.offset, op.offset);
 }
@@ -274,6 +286,29 @@ export function applyInsertFragment(
     blocks.length === 1 && first.kind === 'paragraph' && op.lastMarkCovered !== true;
 
   if (inlineOnly) {
+    // Keep the replacement w:ins (CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.18)
+    // inside the same bookmark and comment boundaries as the original drawing.
+    if (op.afterNodeId !== undefined) {
+      const anchor = insertAnchorOf(part, op.afterNodeId);
+      const parent = anchor && parentNodeOf(part, anchor);
+      if (!anchor || !parent) return { ok: false, reason: 'invalid-range' };
+      const index = parent.children.findIndex((node) => node.id === anchor);
+      const inline = inlineChildrenOf(first);
+      const edit = insertChildren(part, parent.id, index + 1, inline, options);
+      if (!edit.ok) return { ok: false, reason: 'tree-invariant' };
+      return {
+        ok: true,
+        part: edit.part,
+        effect: {
+          dirty: [host.id],
+          created: inline.map((node) => node.id),
+          deleted: [],
+          caret: { paragraphId: host.id, offset: op.offset + paragraphLength(first) },
+          dependencyKeys: TEXT_DEPS,
+          impact: 'flow-structural',
+        },
+      };
+    }
     // Pure inline splice: split, append the fragment's inline content to the head, join.
     // Reusing split+join keeps every offset/atom/wrapper rule identical to typing lanes.
     const split = applyTreeOp(

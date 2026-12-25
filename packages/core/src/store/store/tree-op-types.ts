@@ -28,6 +28,7 @@ import type {
 import type { ParagraphTabStop } from '../../contracts/types.ts';
 import type { ContentControlLock } from '../package/content-control-nodes.ts';
 import type { OoxmlDrawingNode, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type { DeleteDrawingMemberOp } from './tree-op-group-member.ts';
 import type { InsertEmbeddedObjectOp } from './tree-op-embedded-object.ts';
 import type {
   DrawingLocksInput,
@@ -1074,16 +1075,10 @@ export type TreeDocOp =
       };
     }
   | {
-      /**
-       * Insert clipboard-fragment blocks at a paragraph position, atomically.
-       *
-       * Blocks only — resources (styles, numbering, media, rels, note parts) merge through
-       * the package-edit path in the same transaction, and the whole commit is promoted to
-       * a package undo unit. A merged edge paragraph takes the properties of the paragraph
-       * mark that ends it: the fragment's first mark leading, the host's original mark
-       * trailing. Nodes receive fresh ids at apply.
-       */
+      /** Insert clipboard blocks. Their resources merge in the same package transaction. */
       readonly op: 'insertFragment';
+      /** Insert a proposed run directly after the struck drawing. @internal */
+      readonly afterNodeId?: string;
       readonly paragraphId: string;
       readonly offset: number;
       readonly blocks: readonly OoxmlNode[];
@@ -1173,6 +1168,7 @@ export type TreeDocOp =
       readonly fill?: ShapeFillInput;
       readonly outline?: ShapeOutlineInput;
     }
+  | DeleteDrawingMemberOp
   | {
       /**
        * Replace a detected TOC field's cached result paragraphs and ensure heading bookmarks.
@@ -1244,6 +1240,7 @@ export type DrawingTreeDocOp = Extract<
       | 'insertEmbeddedObject'
       | 'replaceDrawingResource'
       | 'deleteDrawing'
+      | 'deleteDrawingMember'
       | 'resizeDrawing'
       | 'cropDrawing'
       | 'positionDrawing'

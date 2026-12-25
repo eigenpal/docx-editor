@@ -198,6 +198,10 @@ In the Editing API, use [`revisionTextView` and `getReviewedText()`](/docs/2.x/e
 
 After a large cut, paste immediately in the same unshared document to keep tables.
 
+Paste a large chart in the same tab to retain its embedded workbook. When you fill several cells, each cell receives a separate chart. If you repeat a paragraph across selected cells, its comment thread stays on the first copy. To paste a drawing in a footnote or endnote, place the caret in the text before you paste.
+
+When Cut joins paragraphs, some tracked deletions can stay at the cut location. Paste the whole paragraphs back into the same document before another edit to avoid duplicating those deletions. Copy includes the tracked deletions.
+
 When you cut whole words in the body or a table, the editor removes one adjoining space if needed. Paste at the caret in the same editor to restore word spacing. Use `pasteWithoutFormatting` to insert the exact clipboard text.
 
 In editing mode, press Shift+End, or Command+Shift+Right on macOS, to select to the visual line end. The selection includes the paragraph mark when another sibling paragraph follows. At the end of a cell, the shortcut selects that cell. In suggesting and viewing modes, the selection stops before the mark.
@@ -336,7 +340,7 @@ try {
 
 If a later command fails, the commands before it stay applied as one undo step. Call `exec({ type: 'undo' })` after `end()` to take them back.
 
-A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. Outside the body and table cells, HTML pastes as plain text, except a copied chart. A paste that lands nothing leaves the group open.
+A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. In an editable text box, you can paste formatted text and pictures. A paste that lands nothing leaves the group open.
 
 When the selection holds every cell of one or more table rows, such as after `selectTableRegion` with `region: 'table'` or a drag across whole rows, a pasted table adds its rows above the first selected row. The two tables share one grid, and the pasted table's properties apply. The pasted rows take the direction of the selected table, so rows from a left-to-right table join a right-to-left table. A table with a different table style splits the selected table, and the pasted table goes between the two parts.
 

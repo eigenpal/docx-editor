@@ -293,44 +293,31 @@ describe('paste', () => {
   });
 });
 
-describe('embedded object clipboard refusal', () => {
+describe('embedded objects on the clipboard', () => {
+  // The preview names no relationship of the document, as in a damaged file.
   const object =
     '<w:object xmlns:v="urn:schemas-microsoft-com:vml" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><v:shape type="#_x0000_t75" style="width:10pt;height:12pt"><v:imagedata r:id="preview"/></v:shape></w:object>';
-  test('copy and cut refuse object-only and mixed selections without changing text', () => {
-    for (const [start, end] of [
-      [1, 2],
-      [0, 3],
-    ]) {
+  test('copy and cut take an object with the text around it', () => {
+    for (const type of ['copy', 'cut'] as const) {
       const { editor } = mount(`<w:p><w:r><w:t>A</w:t>${object}<w:t>Z</w:t></w:r></w:p>`);
       try {
-        selectInFirst(editor, start!, end!);
-        for (const type of ['copy', 'cut'] as const) {
-          expect(editor.exec({ type })).toEqual({
-            ok: false,
-            code: 'unsupported',
-            reason: 'unsupported-content',
-          });
-          expect(texts(editor)).toEqual(['A\uFFFCZ']);
-        }
-        expect(written).toEqual([]);
+        selectInFirst(editor, 0, 3);
+        expect(editor.exec({ type }).ok).toBe(true);
+        expect(texts(editor)).toEqual([type === 'cut' ? '' : 'A\uFFFCZ']);
       } finally {
         editor.destroy();
       }
     }
   });
-  test('rich paste refuses objects and preserves the selected target text', async () => {
+  test('an object with nothing behind it goes, and the text around it pastes', async () => {
     const { wrapInteropHtml } = await import('../clipboard-fragment-codec.ts');
     const bytes = docx(`<w:p><w:r><w:t>A</w:t>${object}<w:t>Z</w:t></w:r></w:p>`);
     const html = wrapInteropHtml('<p>AZ</p>', { bytes, lastMarkCovered: true });
     const { editor } = mount(p('target'));
     try {
       selectInFirst(editor, 0, 6);
-      expect(editor.exec({ type: 'paste', html, text: 'AZ' })).toEqual({
-        ok: false,
-        code: 'unsupported',
-        reason: 'unsupported-content',
-      });
-      expect(texts(editor)).toEqual(['target']);
+      expect(editor.exec({ type: 'paste', html, text: 'AZ' }).ok).toBe(true);
+      expect(texts(editor)[0]).toBe('AZ');
     } finally {
       editor.destroy();
     }

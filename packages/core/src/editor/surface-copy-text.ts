@@ -9,7 +9,7 @@ import { cellSelectionText, type CellSelection } from '../layout/semantic-cell-s
 import type { SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { mayHaveRemovedMarks } from '../store/store/clipboard-object-policy.ts';
+import { mayHaveRemovedMarks } from '../store/store/clipboard-deferral-policy.ts';
 import { equationPlainText } from './surface-equations.ts';
 import { selectedTextIn } from './surface-selection-ops.ts';
 import {

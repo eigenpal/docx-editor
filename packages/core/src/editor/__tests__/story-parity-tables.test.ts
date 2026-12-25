@@ -124,6 +124,25 @@ describe('a table is a table in every story', () => {
       }
     });
 
+    test(`selected cells copy and paste as a table in the ${story}`, async () => {
+      const open = openInCell(story);
+      try {
+        expect(open.editor.exec({ type: 'selectTableRegion', region: 'column' }).ok).toBe(true);
+        const surface = open.editor.surface!;
+        const { text, html } = surface.copyFlavours();
+        expect(text).toBe('A1\nA2');
+        expect(html).toContain('data-docx-fragment');
+        const paragraphId = surface.session.paragraphIdsIn(SCOPE[story]).at(-1)!;
+        const at = { paragraphId, offset: 0 };
+        surface.setSelection({ anchor: at, head: at });
+        expect(surface.pasteRich(text, html!)).toBe(true);
+        const xml = (await partsOf(open)).get(PART[story])!;
+        expect(xml.match(/<w:tbl>/g)).toHaveLength(2);
+      } finally {
+        open.destroy();
+      }
+    });
+
     test(`insertRow is offered and applies in the ${story}`, async () => {
       const open = openInCell(story);
       try {

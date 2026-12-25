@@ -51,7 +51,7 @@ export interface DocumentStyleEntry {
 
 // @public
 export type DrawingTreeDocOp = Extract<TreeDocOp, {
-    readonly op: 'moveInlineDrawing' | 'insertDrawing' | 'insertEmbeddedObject' | 'replaceDrawingResource' | 'deleteDrawing' | 'resizeDrawing' | 'cropDrawing' | 'positionDrawing' | 'setDrawingWrap' | 'setDrawingMetadata' | 'setDrawingLocks' | 'transformDrawing' | 'setShapeFormat';
+    readonly op: 'moveInlineDrawing' | 'insertDrawing' | 'insertEmbeddedObject' | 'replaceDrawingResource' | 'deleteDrawing' | 'deleteDrawingMember' | 'resizeDrawing' | 'cropDrawing' | 'positionDrawing' | 'setDrawingWrap' | 'setDrawingMetadata' | 'setDrawingLocks' | 'transformDrawing' | 'setShapeFormat';
 }>;
 
 // @public
@@ -241,7 +241,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
         readonly commentId: string;
         readonly parentCommentId?: string;
     }[], scope?: StoryScope, noteId?: number, options?: PackageWriteOptions): boolean;
-    deleteImage(scope: StoryScope, drawingNodeId: string): ImageIntentResult;
+    deleteImage(scope: StoryScope, drawingNodeId: string, memberNodeId?: string): ImageIntentResult;
     deleteImageTracked(scope: StoryScope, drawingNodeId: string, revision: RevisionAttributionInput): ImageIntentResult;
     documentFonts(): readonly string[];
     documentOutline(): readonly DocumentOutlineEntry[];

@@ -643,6 +643,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     }
     const selection = planSelection();
     if (
+      !(removal && selection.head.offset === 0) && // The leaders of a paragraph with no text go.
       selection.anchor.paragraphId === selection.head.paragraphId &&
       selection.anchor.offset === selection.head.offset
     ) {

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Deleting a selection left the positional tabs in it in the shared paragraph.",
+  "after": "The deletion also removes the positional tabs in the selection. With change tracking, it marks them as deleted.",
+  "reason": "The deleteText operation runs only at the participant that deletes. The other participants receive the removal or the deletion mark of an existing inline node, as they do for other inline content. No shared field, message, or conflict rule changes.",
+  "tests": [
+    "packages/core/src/editor/__tests__/positional-tab-deletion.test.ts",
+    "packages/pro/src/collaboration/__tests__/chart-range-paste.test.ts"
+  ],
+  "changeset": "delete-positional-tabs",
+  "migration": null
+}

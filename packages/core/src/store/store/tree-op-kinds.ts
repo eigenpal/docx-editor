@@ -101,6 +101,7 @@ export const TREE_DOC_OP_KINDS = [
   'setDrawingLocks',
   'transformDrawing',
   'setShapeFormat',
+  'deleteDrawingMember',
   'insertToc',
   'replaceTocResult',
   'removeToc',

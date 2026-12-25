@@ -91,6 +91,11 @@ let cutInScope: CanonicalCutSource | null = null;
 /** The id of the cut whose copy the transactions running now paste (`runAsPasteOfCut`). */
 let pasteInScope: string | null = null;
 
+/** The local cut whose fragment the session is inserting. @internal */
+export function currentPasteOfCut(): string | null {
+  return pasteInScope;
+}
+
 /**
  * Run `body`, the delete of a cut, so that each journal it publishes names the cut: its id,
  * which the clipboard copy carries, and the paragraphs of the copied range. A collaboration

@@ -1,6 +1,6 @@
 // A second press on a selected group selects the shape under the pointer: its own frame, its
 // own fill and outline, shape commands on it alone, Escape back to the group, and refused
-// moves, resizes, and deletes while it is selected.
+// moves and resizes while it is selected. `group-member-delete.test.ts` covers its deletion.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -92,16 +92,13 @@ test('a second press on a group selects the shape under the pointer, and Escape 
     expect(xml).toContain('<a:srgbClr val="A9D18E"/>');
     expect(xml.match(/<a:ln w="38100">/g)).toHaveLength(1);
 
-    // Moves, resizes, and deletes refuse with a typed reason; Delete keeps the group.
+    // Moves and resizes refuse with a typed reason.
     const refused = { ok: false, code: 'unsupported', reason: GROUP_MEMBER_REASON };
-    expect(editor.can({ type: 'deleteImage' })).toMatchObject(refused);
-    expect(editor.exec({ type: 'deleteImage' })).toMatchObject(refused);
+    expect(editor.can({ type: 'setImageProperties', widthEmu: 12700 * 50 })).toMatchObject(refused);
     expect(editor.exec({ type: 'setImageProperties', widthEmu: 12700 * 50 })).toMatchObject(
       refused
     );
-    key(container, 'Delete');
     expect(editor.snapshot().image?.memberId).toBe(member.memberId);
-    expect(await saved(editor)).toContain('<wpg:wgp>');
 
     // A press on the other rectangle moves to it; Escape selects the group again.
     pressGroupAt(container, editor, drawingNamed(editor, 3), 0.75);

@@ -27,7 +27,6 @@ import {
   type OoxmlNode,
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
-import { containsClipboardObject } from '../store/clipboard-object-policy.ts';
 import { expectRefused } from './legacy-vml-refusal.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -255,11 +254,6 @@ describe('a picture with an embedded object beside it', () => {
     const reopened = saved.package.parts.get(saved.package.mainDocumentPart)!;
     expect(canonicalOoxmlFingerprint(reopened.root)).toBe(canonicalOoxmlFingerprint(main.root));
     expect(saved.package.partBytes.get('/word/embeddings/oleObject1.bin')).toEqual(OLE_BYTES);
-  });
-
-  test('cannot travel in a clipboard fragment', () => {
-    expect(containsClipboardObject([parse(picture()).root])).toBe(true);
-    expect(containsClipboardObject([parse(picture({ ole: '' })).root])).toBe(false);
   });
 
   test('keeps unsupported objects opaque', () => {

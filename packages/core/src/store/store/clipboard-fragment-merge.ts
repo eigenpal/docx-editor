@@ -1,4 +1,20 @@
-import { containsClipboardObject } from './clipboard-object-policy.ts';
+import {
+  addDiagramDrawingIds,
+  isDiagramDrawingRelationship,
+  packageOfTravelParts,
+  travelTargetKey,
+  travelPartsOf,
+  type FragmentTrust,
+  type TravelPart,
+} from './clipboard-travel-parts.ts';
+import {
+  withoutDanglingReferences,
+  type DanglingReferenceRules,
+} from './clipboard-dangling-references.ts';
+import { textBoxBlocks } from './clipboard-text-box-blocks.ts';
+import { admittedMediaMime } from './clipboard-media.ts';
+import { withDuplicatedChart } from '../package/chart-edit/duplicate.ts';
+import { ChartRefusal } from '../package/chart-edit/tree.ts';
 // Clipboard fragment merge: a read-back fragment package lands in a target package
 // (rich-clipboard-fidelity tasks 2.2-2.4).
 //
@@ -19,7 +35,6 @@ import {
 } from '../package/ooxml-tree.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import { linkCharacterStyleIds } from '../package/hyperlink-style-edit.ts';
-import { withoutCharacterStyles } from './hyperlink-run-style.ts';
 import { partNumberCandidates, resolveAllocationActor } from '../package/actor-scoped-ids.ts';
 import { withPart } from '../package/ooxml-package.ts';
 import {
@@ -30,13 +45,15 @@ import {
   withRelationships,
   withRelationshipsPartFor,
 } from '../package/package-edit.ts';
-import { withBinaryParts, validateEmbeddedImageBytes } from '../package/drawing-package-edit.ts';
-import { standardImageType } from '../package/content-types.ts';
-import { sniffImageMime, type SupportedImageMime } from '../package/image-resources.ts';
-import { ensureHyperlinkRelationship } from '../package/hyperlink-part.ts';
+import { withBinaryParts } from '../package/drawing-package-edit.ts';
+import {
+  ensureHyperlinkRelationship,
+  withExternalRelationship,
+} from '../package/hyperlink-part.ts';
 import { ensureNotesPart } from '../package/note-lifecycle.ts';
 import { resolveNotesPart } from '../package/note-references.ts';
-import { resolveInternalTarget } from '../package/opc-names.ts';
+import { resolveInternalTarget, validateExternalTarget } from '../package/opc-names.ts';
+import type { RelationshipRecord } from '../package/relationships.ts';
 import { readOoxmlPart } from '../package/ooxml-tree.ts';
 import { vmlShapeNumber } from '../package/legacy-vml-values.ts';
 import {
@@ -56,7 +73,8 @@ import {
   stylesInfoOf,
   walkAll,
 } from './clipboard-fragment-defaults.ts';
-import { withParentBindings, withRequiredNamespaceBindings } from './tree-op-fragment.ts';
+import { withRequiredNamespaceBindings } from './tree-op-fragment.ts';
+import { withoutRetainedDeletions } from './clipboard-cut-deletions.ts';
 import { sanitizeFragmentBlocks } from './clipboard-fragment-sanitize.ts';
 import {
   carriesPastedRevisionId,
@@ -74,7 +92,14 @@ import {
   noteDefinitionLookup,
   noteReferenceClosure,
   withoutDanglingNoteReferences,
+  withoutStoryNotes,
 } from './clipboard-fragment-closure.ts';
+import {
+  fragmentCommentsPart,
+  pastedCommentIds,
+  planCommentImport,
+} from './clipboard-fragment-comments.ts';
+import { withFreshTextBoxChains } from './clipboard-text-box-chains.ts';
 import { mintFragmentUniqueIds } from './clipboard-fragment-unique-ids.ts';
 import { planNumberingImport } from './clipboard-fragment-numbering.ts';
 
@@ -87,7 +112,11 @@ const NUMBERING_CT = 'application/vnd.openxmlformats-officedocument.wordprocessi
 const STYLES_CT = 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml';
 
 export type FragmentMergeRejection =
-  'no-fragment-document' | 'no-target-part' | 'merge-refused' | 'unsupported-content';
+  | 'no-fragment-document'
+  | 'no-target-part'
+  | 'merge-refused'
+  /** The target story cannot contain this drawing. */
+  | 'unsupported-content';
 
 export type FragmentMergeResult =
   | {
@@ -148,98 +177,6 @@ function appendToPart(
   return withPart(pkg, inserted.part);
 }
 
-/**
- * Resolve references to relationships that could not merge: a drawing whose media rel was
- * dropped is removed; a `w:hyperlink` whose `r:id` was dropped (a refused `javascript:`
- * target, say) is UNWRAPPED to its runs, so the text survives without a dangling — or
- * worse, accidentally re-resolving — relationship id.
- */
-function withoutDanglingDrawings(
-  nodes: readonly OoxmlNode[],
-  dropRelIds: ReadonlySet<string>,
-  linkStyleIds: ReadonlySet<string>
-): OoxmlNode[] {
-  if (dropRelIds.size === 0) return [...nodes];
-  const rewrite = (node: OoxmlNode): OoxmlNode | OoxmlNode[] | null => {
-    if (node.kind === 'textValue') return node;
-    if (node.kind === 'drawing' || isWml(node, 'pict') || isWml(node, 'object')) {
-      let dangling = false;
-      walkAll([node], (inner) => {
-        if (inner.kind === 'textValue') return;
-        for (const attribute of inner.attributes) {
-          if (attribute.namespaceUri === R_NS && dropRelIds.has(attribute.value)) dangling = true;
-        }
-      });
-      return dangling ? null : node;
-    }
-    if (node.kind === 'hyperlink') {
-      const relId = node.attributes.find((attribute) => attribute.namespaceUri === R_NS)?.value;
-      if (relId !== undefined && dropRelIds.has(relId)) {
-        // Unwrap: lift the link's (rewritten) children into the parent, drop the wrapper.
-        // The text is no longer a link, so it loses the link character style too
-        // (`w:rStyle`, ECMA-376 §17.3.2.29).
-        return rewriteChildren(node.children).map((child) =>
-          withParentBindings(withoutCharacterStyles(child, linkStyleIds), node)
-        );
-      }
-    }
-    const children = rewriteChildren(node.children);
-    return children.length === node.children.length &&
-      children.every((child, index) => child === node.children[index])
-      ? node
-      : ({ ...node, children } as OoxmlNode);
-  };
-  function rewriteChildren(children: readonly OoxmlNode[]): OoxmlNode[] {
-    const out: OoxmlNode[] = [];
-    for (const child of children) {
-      const kept = rewrite(child);
-      if (kept === null) continue;
-      if (Array.isArray(kept)) out.push(...kept);
-      else out.push(kept);
-    }
-    return out;
-  }
-  return rewriteChildren(nodes);
-}
-
-const SUPPORTED_RASTER_MIMES: ReadonlySet<string> = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/bmp',
-  'image/webp',
-]);
-
-/** Aliases OPC files legitimately declare for the same signature class. */
-const DECLARED_MIME_ALIASES: Readonly<Record<string, string>> = {
-  'image/jpg': 'image/jpeg',
-  'image/x-ms-bmp': 'image/bmp',
-  'image/x-bmp': 'image/bmp',
-};
-
-/**
- * The content type fragment media is admitted under, or null to drop it.
- *
- * Signature over claim: the sniffed mime must agree with the declared class, and a
- * supported raster must additionally pass the same header + dimension gate the
- * insert-image lane applies (`validateEmbeddedImageBytes`). Vector and preserved formats
- * (SVG, TIFF, EMF, WMF) travel signature-checked; the paint lane re-validates and renders
- * them inert.
- */
-function admittedMediaMime(bytes: Uint8Array, declaredType: string): string | null {
-  const sniffed = sniffImageMime(bytes);
-  if (sniffed === 'unknown') return null;
-  const declared = standardImageType(declaredType);
-  const normalizedDeclared = Object.hasOwn(DECLARED_MIME_ALIASES, declared)
-    ? DECLARED_MIME_ALIASES[declared]!
-    : declared;
-  if (normalizedDeclared !== sniffed) return null;
-  if (SUPPORTED_RASTER_MIMES.has(sniffed)) {
-    if (!validateEmbeddedImageBytes(bytes, sniffed as SupportedImageMime)) return null;
-  }
-  return sniffed;
-}
-
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -257,15 +194,24 @@ export function mergeFragmentIntoPackage(
   return mergePasteResources(target, fragment, ownerPartName);
 }
 
+/** What a paste knows about its fragment. */
+export interface PasteOrigin {
+  readonly chartCells?: ReadonlyMap<RelationshipRecord, number>;
+  readonly cut?: { readonly bytes: Uint8Array; readonly id: string };
+  /** The target's style definitions, when the fragment is a copy from this same document. */
+  readonly copiedStyles?: OoxmlElement;
+  /** `own` for a fragment that this page wrote (`clipboard-own-fragment.ts`). */
+  readonly trust?: FragmentTrust;
+  /** The target paragraph belongs to a text box in the owner part. */
+  readonly inTextBox?: boolean;
+}
+
 export function mergePasteResources(
   target: OoxmlPackage,
   fragment: OoxmlPackage,
   ownerPartName: string,
-  copiedStyles?: OoxmlElement
+  { copiedStyles, trust = 'foreign', inTextBox = false, cut, chartCells }: PasteOrigin = {}
 ): FragmentMergeResult {
-  for (const part of fragment.parts.values()) {
-    if (containsClipboardObject([part.root])) return { ok: false, reason: 'unsupported-content' };
-  }
   const fragmentDoc = fragment.parts.get(fragment.mainDocumentPart);
   if (!fragmentDoc) return { ok: false, reason: 'no-fragment-document' };
   if (!target.parts.has(ownerPartName)) return { ok: false, reason: 'no-target-part' };
@@ -280,14 +226,39 @@ export function mergePasteResources(
   // Sanitize at the trust boundary: a crafted `data-docx-fragment` reaches here without
   // passing through the extractor, so sections, comments, external-content imports, and
   // dangerous field instructions (DDE/INCLUDE*) are neutralized regardless of who authored
-  // the fragment. Idempotent on our own extractor-cleaned payloads.
+  // the fragment. Idempotent on our own extractor-cleaned payloads. The page's own copy keeps
+  // its fields: they were in an open document already, and a cut and paste must not unlink one.
+  const keepFields = trust === 'own';
+  const inBody = !inTextBox && ownerPartName === target.mainDocumentPart;
+  const children =
+    keepFields && cut
+      ? withoutRetainedDeletions(fragmentBody.children, target, cut.bytes, cut.id)
+      : fragmentBody.children;
+  const commentIds = inBody ? pastedCommentIds(fragment, children) : new Set<string>();
   let blocks: OoxmlNode[] = sanitizeFragmentBlocks(
-    fragmentBody.children.filter(
+    children.filter(
       (child) =>
         child.kind === 'paragraph' || child.kind === 'table' || child.kind === 'contentControl'
-    )
+    ),
+    keepFields,
+    commentIds,
+    [fragmentDoc.root, fragmentBody]
   );
   if (blocks.length === 0) return { ok: false, reason: 'no-fragment-document' };
+  if (!inBody) {
+    const stripped = withoutStoryNotes(fragment, blocks);
+    if (!stripped) return { ok: false, reason: 'unsupported-content' };
+    blocks = stripped;
+  }
+  if (inTextBox) {
+    const inline = textBoxBlocks(blocks);
+    if (inline === 'plain') return { ok: false, reason: 'merge-refused' };
+    if (!inline) return { ok: false, reason: 'unsupported-content' };
+    blocks = inline;
+  }
+  const renumbered = withFreshTextBoxChains(blocks, target);
+  if (!renumbered) return { ok: false, reason: 'unsupported-content' };
+  blocks = [...renumbered];
 
   let pkg = target;
 
@@ -482,7 +453,14 @@ export function mergePasteResources(
     const pendingRelMediaParts: string[] = [];
     const pendingRelByMediaPart = new Map<string, number>();
     const recordPending: Array<{ recordId: string; index: number }> = [];
+    const objects: Array<{ record: RelationshipRecord; parts: readonly TravelPart[] }> = [];
+    /** The first relationship to each object: the ones after it share its copy. */
+    const objectKeys = new Map<string, string>();
+    const sharedObjects = new Map<string, string[]>();
     const records = fragment.relationships.get(fragmentOwner) ?? [];
+    // An id with no relationship behind it would name whatever holds that id in the target.
+    const known = new Set(records.map((record) => record.id));
+    for (const id of usedIds) if (!known.has(id)) dropRelIds.add(id);
     for (const record of records) {
       if (!usedIds.has(record.id)) continue;
       if (record.targetMode === 'External') {
@@ -495,13 +473,42 @@ export function mergePasteResources(
             dropRelIds.add(record.id);
           }
         } else {
-          dropRelIds.add(record.id);
+          // A picture or an object linked to another file. A foreign one would make a reader of
+          // the saved file fetch it, so only a link that this page copied itself comes along.
+          const linked =
+            trust === 'own'
+              ? withExternalRelationship(
+                  pkg,
+                  targetOwner,
+                  record.type,
+                  record.rawTarget,
+                  validateExternalTarget(record.rawTarget).ok
+                )
+              : null;
+          if (linked) {
+            pkg = linked.pkg;
+            relIdMap.set(record.id, linked.relationshipId);
+          } else {
+            dropRelIds.add(record.id);
+          }
         }
         continue;
       }
       const resolved = resolveInternalTarget(record.ownerPart, record.rawTarget);
       if (!resolved.ok) {
         dropRelIds.add(record.id);
+        continue;
+      }
+      const parts = travelPartsOf(fragment, record, trust);
+      if (parts) {
+        const key = travelTargetKey(record.type, parts[0]!.name, chartCells?.get(record));
+        const firstId = objectKeys.get(key);
+        if (firstId !== undefined) sharedObjects.get(firstId)!.push(record.id);
+        else {
+          sharedObjects.set(record.id, []);
+          objectKeys.set(key, record.id);
+          objects.push({ record, parts });
+        }
         continue;
       }
       const bytes =
@@ -516,8 +523,10 @@ export function mergePasteResources(
       // [Content_Types].xml; the signature sniff is authoritative, same as the insert-image
       // lane. A mismatch, an unknown signature, or a raster that fails the header and
       // dimension caps drops the relationship (and with it the drawing) instead of copying
-      // spoofed bytes into the target package under an image/* type.
-      const mediaMime = admittedMediaMime(bytes, declaredType);
+      // spoofed bytes into the target package under an image/* type. The page's own copy keeps
+      // a picture that this editor cannot show, such as one in another format.
+      const mediaMime =
+        admittedMediaMime(bytes, declaredType) ?? (trust === 'own' ? declaredType : null);
       if (mediaMime === null) {
         dropRelIds.add(record.id);
         continue;
@@ -591,13 +600,60 @@ export function mergePasteResources(
         }
       }
     }
+    // Each object lands as a copy that shares no part with another one. After the flush, so a
+    // picture in a chart takes a name that no pasted picture holds. The saved drawing of a
+    // diagram goes first, because the diagram's data part names it.
+    objects.sort(
+      (a, b) =>
+        Number(isDiagramDrawingRelationship(b.record)) -
+        Number(isDiagramDrawingRelationship(a.record))
+    );
+    // A diagram data part named by dgm:relIds (CT_RelIds, ECMA-376 Part 1
+    // §21.4.2.22) can use the same local id as a picture in the document.
+    // Only a saved drawing relationship can resolve its drawing there.
+    const diagramDrawings = new Map<string, string>();
+    for (const { record, parts } of objects) {
+      try {
+        const copy = withDuplicatedChart(
+          pkg,
+          targetOwner,
+          packageOfTravelParts(fragment, parts),
+          parts[0]!.name,
+          resolveAllocationActor(),
+          record.type,
+          diagramDrawings
+        );
+        pkg = copy.pkg;
+        // The ids that share the copy map now: the next object can name this one by any of them.
+        for (const id of [record.id, ...sharedObjects.get(record.id)!]) {
+          relIdMap.set(id, copy.relationshipId);
+          if (isDiagramDrawingRelationship(record)) diagramDrawings.set(id, copy.relationshipId);
+        }
+      } catch (error) {
+        // No free part name or relationship: the object stays behind like a part that is gone.
+        if (!(error instanceof ChartRefusal)) throw error;
+        for (const id of [record.id, ...sharedObjects.get(record.id)!]) dropRelIds.add(id);
+      }
+    }
     return { relIdMap, dropRelIds };
   };
 
-  const docRels = mergeRels(fragment.mainDocumentPart, ownerPartName, relationshipIdsIn(blocks));
+  /** Every relationship id that `nodes` of the fragment part `owner` need, diagrams included. */
+  const usedIdsOf = (owner: string, nodes: readonly OoxmlNode[]): ReadonlySet<string> => {
+    const ids = relationshipIdsIn(nodes);
+    addDiagramDrawingIds(fragment, owner, ids);
+    return ids;
+  };
+  const docRels = mergeRels(
+    fragment.mainDocumentPart,
+    ownerPartName,
+    usedIdsOf(fragment.mainDocumentPart, blocks)
+  );
   // The blocks still name the fragment's style ids here: they are remapped below.
   const linkStyleIds = new Set(linkCharacterStyleIds(fragment));
-  blocks = withoutDanglingDrawings(blocks, docRels.dropRelIds, linkStyleIds);
+  const danglingRules: DanglingReferenceRules =
+    trust === 'own' ? { linkStyleIds } : { linkStyleIds, namelessObjectData: 'drop' };
+  blocks = withoutDanglingReferences(blocks, docRels.dropRelIds, danglingRules);
 
   // ------------------------------------------------------------------
   // Note bodies: collect and remap ids per KIND before any rewriting, so cross-references
@@ -606,8 +662,8 @@ export function mergePasteResources(
   const footnoteIdMap = new Map<string, string>();
   const endnoteIdMap = new Map<string, string>();
   interface NoteTransplant {
-    readonly kind: 'footnote' | 'endnote';
     readonly fragmentPartName: string;
+    readonly targetPartName: string;
     bodies: OoxmlNode[];
   }
   const transplants: NoteTransplant[] = [];
@@ -656,11 +712,25 @@ export function mergePasteResources(
     if (bodies.length > 0) {
       // Note bodies are crafted-fragment content too: sanitize before transplant.
       transplants.push({
-        kind: noteKind,
         fragmentPartName: fragmentNotes.name,
-        bodies: sanitizeFragmentBlocks(bodies),
+        targetPartName: targetNotes.name,
+        bodies: sanitizeFragmentBlocks(bodies, keepFields, undefined, [fragmentNotes.root]),
       });
     }
+  }
+
+  // Comments land beside the notes: bodies in a part of their own, with fresh ids.
+  const comments = planCommentImport(pkg, ownerPartName, fragment, commentIds);
+  if (comments) {
+    pkg = comments.pkg;
+    const source = fragmentCommentsPart(fragment)!;
+    transplants.push({
+      fragmentPartName: source.name,
+      targetPartName: comments.partName,
+      bodies: sanitizeFragmentBlocks(comments.bodies, keepFields, undefined, [source.root]),
+    });
+  } else if (commentIds.size > 0) {
+    blocks = sanitizeFragmentBlocks(blocks, true);
   }
 
   // ------------------------------------------------------------------
@@ -721,8 +791,8 @@ export function mergePasteResources(
     pkg,
     ownerPart,
     notesParts: transplants
-      .map((transplant) => resolveNotesPart(pkg, transplant.kind))
-      .filter((part): part is OoxmlPart => part !== null),
+      .map((transplant) => pkg.parts.get(transplant.targetPartName))
+      .filter((part) => part !== undefined),
     travelling: allTravelling,
     fragmentBookmarkIds,
     hasRevision: fragmentHasRevision,
@@ -785,14 +855,14 @@ export function mergePasteResources(
 
   for (const transplant of transplants) {
     transplant.bodies = transplant.bodies.map(scrubDanglingNoteRefs);
-    const targetNotes = resolveNotesPart(pkg, transplant.kind);
+    const targetNotes = pkg.parts.get(transplant.targetPartName);
     if (!targetNotes) return { ok: false, reason: 'merge-refused' };
     const noteRels = mergeRels(
       transplant.fragmentPartName,
       targetNotes.name,
-      relationshipIdsIn(transplant.bodies)
+      usedIdsOf(transplant.fragmentPartName, transplant.bodies)
     );
-    let bodies = withoutDanglingDrawings(transplant.bodies, noteRels.dropRelIds, linkStyleIds);
+    let bodies = withoutDanglingReferences(transplant.bodies, noteRels.dropRelIds, danglingRules);
     // Materialize before the rewrite — same original-id reason as the blocks below.
     bodies = [...materializeDefaults(bodies, fragmentStyles, targetStyles)];
     bodies = bodies.map((body) =>
@@ -812,6 +882,13 @@ export function mergePasteResources(
     const appendedPkg = appendToPart(pkg, pkg.parts.get(targetNotes.name)!, bodies);
     if (!appendedPkg) return { ok: false, reason: 'merge-refused' };
     pkg = appendedPkg;
+  }
+
+  if (comments && comments.records.length > 0) {
+    const threads = pkg.parts.get(comments.extendedPartName);
+    const appended = threads && appendToPart(pkg, threads, comments.records);
+    if (!appended) return { ok: false, reason: 'merge-refused' };
+    pkg = appended;
   }
 
   // ------------------------------------------------------------------
@@ -906,6 +983,7 @@ export function mergePasteResources(
       footnoteIds: footnoteIdMap,
       endnoteIds: endnoteIdMap,
       bookmarkIds: bookmarkIdMap,
+      ...(comments ? { commentIds: comments.ids } : {}),
       sdtIds: sdtIdMap,
       revisionIds: revisionIdMap,
       docPrIds: docPrIdMap,

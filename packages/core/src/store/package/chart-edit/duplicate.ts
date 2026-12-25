@@ -1,4 +1,5 @@
-// A copy of a chart for a paste: the chart part and the parts it reaches through internal
+// A copy of a chart for a paste, or of another object that is a graph of parts, such as a
+// diagram or an embedded object: the chart part and the parts it reaches through internal
 // relationships (the embedded workbook, the style and color parts, a drawing of shapes on the
 // chart), each under a free name, and a drawing that names the copy. The copy shares nothing
 // with its source, so an edit of one never changes the other. Binary parts copy byte for byte;
@@ -25,14 +26,17 @@ import {
   WP_NAMESPACE_URI,
 } from '../ooxml-shared.ts';
 import { CHART_NAMESPACE_URI } from '../chart-parts.ts';
+import { DIAGRAM_DRAWING_NAMESPACE_URI } from '../diagram-parts.ts';
+import { HYPERLINK_RELATIONSHIP_TYPE } from '../hyperlink.ts';
+import { authorableHyperlinkTarget, withExternalRelationship } from '../hyperlink-part.ts';
 import { binaryPartBytes, chartElementOf, CHART_RELATIONSHIP_TYPE } from './data.ts';
 import { freePartName, relativeTarget } from './package.ts';
 import { ChartRefusal } from './tree.ts';
 
-/** The most parts one chart copy writes: the chart part and what it reaches. */
-export const MAX_CHART_COPY_PARTS = 16;
-/** How many relationship steps from the chart part a copy follows. */
-const MAX_CHART_COPY_DEPTH = 3;
+/** The most parts one object's copy writes: the chart or diagram part and what it reaches. */
+export const MAX_CHART_COPY_PARTS = 512;
+/** How many relationship steps from the chart or diagram part a copy follows. @internal */
+export const MAX_CHART_COPY_DEPTH = 3;
 
 /** A copied chart in the package, before its drawing goes into the story. */
 export interface DuplicatedChart {
@@ -88,11 +92,24 @@ function xmlPartOf(pkg: OoxmlPackage, name: string) {
 function withRelationshipIds(
   root: OoxmlElement,
   ids: ReadonlyMap<string, string>,
-  dropped: ReadonlySet<string>
+  dropped: ReadonlySet<string>,
+  ownerIds: ReadonlyMap<string, string>
 ): OoxmlElement {
   const walk = (node: OoxmlElement): OoxmlElement | null => {
     let changed = false;
-    const attributes = node.attributes.map((attribute) => {
+    const attributes = node.attributes.flatMap((attribute) => {
+      // The data part of a diagram names the saved drawing by a plain attribute, in the
+      // relationships of the story or of the data part. An id that did not come along goes, so
+      // it cannot name another diagram's drawing. The diagram then draws from its layout.
+      if (
+        node.localName === 'dataModelExt' &&
+        node.namespaceUri === DIAGRAM_DRAWING_NAMESPACE_URI &&
+        attribute.localName === 'relId'
+      ) {
+        changed = true;
+        const next = ownerIds.get(attribute.value) ?? ids.get(attribute.value);
+        return next === undefined ? [] : [{ ...attribute, value: next }];
+      }
       if (attribute.namespaceUri !== RELATIONSHIPS_NAMESPACE_URI) return attribute;
       const next = ids.get(attribute.value);
       if (next !== undefined) {
@@ -106,6 +123,11 @@ function withRelationshipIds(
     );
     if (unresolved) {
       if (node.namespaceUri === CHART_NAMESPACE_URI && node.localName === 'externalData')
+        return null;
+      if (
+        node.namespaceUri === DRAWINGML_MAIN_NAMESPACE_URI &&
+        (node.localName === 'hlinkClick' || node.localName === 'hlinkHover')
+      )
         return null;
       throw new ChartRefusal('chart.errors.unsupported', 'externalRelationship');
     }
@@ -126,17 +148,29 @@ function withRelationshipIds(
   return next;
 }
 
+/** A hyperlink of the part `owner`, through the gate for link targets. Null when it is unsafe. */
+function withHyperlinkOf(pkg: OoxmlPackage, owner: string, rawTarget: string) {
+  const target = authorableHyperlinkTarget(rawTarget);
+  return target === null
+    ? null
+    : withExternalRelationship(pkg, owner, HYPERLINK_RELATIONSHIP_TYPE, target, true);
+}
+
 /**
  * The package `target` with a copy of the chart part that `sourceChartPart` of `source` names,
  * and of each part it reaches, and a relationship from the story part `owner` to the copy.
- * Throws `ChartRefusal`.
+ * `relationshipType` names another kind of part, such as chartex, a diagram's data, or an
+ * embedded object. `ownerIds` maps the story's relationship ids that the part itself names, as
+ * the data part of a diagram does. Throws `ChartRefusal`.
  */
 export function withDuplicatedChart(
   target: OoxmlPackage,
   owner: string,
   source: OoxmlPackage,
   sourceChartPart: string,
-  actorId?: string
+  actorId?: string,
+  relationshipType: string = CHART_RELATIONSHIP_TYPE,
+  ownerIds: ReadonlyMap<string, string> = new Map()
 ): DuplicatedChart {
   let next = target;
   const copies = new Map<string, string>();
@@ -168,6 +202,14 @@ export function withDuplicatedChart(
     const ids = new Map<string, string>();
     const dropped = new Set<string>();
     for (const record of relationships) {
+      if (record.targetMode === 'External' && record.type === HYPERLINK_RELATIONSHIP_TYPE) {
+        const link = withHyperlinkOf(next, copy, record.rawTarget);
+        if (link) {
+          next = link.pkg;
+          ids.set(record.id, link.relationshipId);
+          continue;
+        }
+      }
       const resolved = internalTargetOf(source, name, record.id);
       if (resolved === 'external' || resolved === null) {
         dropped.add(record.id);
@@ -187,7 +229,7 @@ export function withDuplicatedChart(
     // Read again under the new name, so the copy's nodes are the new part's own.
     const read = readOoxmlPart(serializeOoxmlPart(part), { name: copy, contentType });
     if (!read.ok) throw new ChartRefusal('chart.errors.unsupported', 'part');
-    const root = withRelationshipIds(read.part.root, ids, dropped);
+    const root = withRelationshipIds(read.part.root, ids, dropped, ownerIds);
     const added = withNewPart(next, copy, root, contentType);
     if (added === next) throw new ChartRefusal('chart.errors.unsupported', 'partName');
     next = added;
@@ -198,7 +240,7 @@ export function withDuplicatedChart(
   const linked = withRelationship(
     withRelationshipsPartFor(next, owner),
     owner,
-    CHART_RELATIONSHIP_TYPE,
+    relationshipType,
     relativeTarget(owner, chartPart)
   );
   if (!linked.ok) throw new ChartRefusal('chart.errors.unsupported', 'relationship');

@@ -2,17 +2,26 @@ import {
   currentFieldResultsMode,
   withFieldResultsMode,
 } from '../store/package/field-result-mode.ts';
-import { canDeferFragmentPreparation } from '../store/store/clipboard-object-policy.ts';
+import {
+  canDeferFragmentPreparation,
+  mayHaveRemovedMarks,
+} from '../store/store/clipboard-deferral-policy.ts';
 // Copy flavour assembly (rich-clipboard-fidelity tasks 3.3 and 3.5).
 //
 // One builder feeds both clipboard lanes — the DOM `copy`/`cut` event and the command
 // lane — so they can never drift. Degrade is tiered when the payload outgrows its budget:
-// first the media leaves the fragment, then the fragment attribute drops entirely; the
-// interop HTML and plain text always ship. A main-story cell rectangle copies as grid text
-// plus a fragment of one table of its cells; elsewhere it copies as grid text plus a
-// flattened HTML table, with no fragment (design D8).
+// first the media and embedded data leave the fragment, then only a name of the copy stands in
+// the attribute; the interop HTML and plain text always ship. Either way this page remembers the
+// full fragment for a paste on the same page. A cell selection with fragment coverage
+// carries the selected cells in one table. Without coverage, copy sends grid text
+// and a plain HTML table.
 
 import type { FragmentCoverage, OoxmlPackage } from '@docx-editor.dev/core/store';
+import {
+  markOwnFragment,
+  rememberKeptCopy,
+  rememberOwnCopy,
+} from '../store/store/clipboard-own-fragment.ts';
 import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.ts';
 import {
   prepareFragmentSteps,
@@ -25,7 +34,7 @@ import {
 import { interopHtmlSteps } from './clipboard-html-write.ts';
 import { wrapInteropHtmlSteps, type FragmentRows } from './clipboard-fragment-codec.ts';
 
-/** Fragment zips above this stay off the clipboard attribute (base64 grows them 4/3). */
+/** Fragment zips above this stay off the clipboard (base64 grows them 4/3). */
 export const MAX_COPY_FRAGMENT_BYTES = 12 * 1024 * 1024;
 
 /**
@@ -51,15 +60,20 @@ export interface CopyFlavourInput {
   readonly maxFragmentBytes?: number;
   /**
    * Answer no HTML at all, with `oversized`, rather than a fragment without its media or no
-   * fragment. One copied drawing is nothing without its image.
+   * fragment. A dragged range moves whole or not at all.
    */
   readonly requireFullFragment?: boolean;
+  /**
+   * Never write a fragment without its media: over the budget, the HTML only names the copy that
+   * this page keeps. The answer has `oversized`. One copied drawing is nothing without its image.
+   */
+  readonly keepOversized?: boolean;
   /** Replace the rendered interop HTML, the clipboard's HTML flavor. */
   readonly interopHtml?: (rendered: string) => string;
   /**
    * Waits for the next task. When present, a selection of at least
    * {@link DEFERRED_COPY_PARAGRAPHS} paragraphs answers `html: null` and `pendingHtml`, which
-   * builds the HTML in later tasks. The object check still runs now, so a refusal is the same.
+   * builds the HTML in later tasks. Drawings need both flavors immediately.
    */
   readonly deferHtml?: () => Promise<void>;
   /**
@@ -77,6 +91,7 @@ export interface CopiedFragment {
 }
 
 export interface CopyFlavours {
+  /** @deprecated A copy no longer refuses, so this is never set. */
   readonly reason?: 'unsupported-content' | 'chart-content';
   readonly text: string;
   /** The `text/html` flavour, or null when only plain text should be written. */
@@ -88,7 +103,7 @@ export interface CopyFlavours {
    * chart included. A cut deletes it.
    */
   readonly drawingNodeId?: string;
-  /** True when the fragment was over budget and `requireFullFragment` dropped the HTML. */
+  /** True when the fragment was over budget: `requireFullFragment` or `keepOversized` applied. */
   readonly oversized?: boolean;
   /**
    * The HTML flavor of a large copy, built after the copy event (`deferHtml`), or null when it
@@ -246,23 +261,21 @@ export function buildCopyFlavours(
     part && canDeferFragmentPreparation(part.root)
       ? null
       : prepareFragmentExtraction(pkg, coverage);
-  if (prepared && !prepared.ok)
-    return {
-      text: input.text,
-      html: null,
-      ...(prepared.reason === 'unsupported-content' ? { reason: prepared.reason } : {}),
-    };
+  if (prepared && !prepared.ok) return { text: input.text, html: null };
   if (input.fragmentOnly && prepared) {
     const full = finishFragmentExtraction(prepared.fragment);
     if (!full.ok) return { text: input.text, html: null };
     if (full.bytes.byteLength > (input.maxFragmentBytes ?? MAX_COPY_FRAGMENT_BYTES)) {
       return { text: input.text, html: null, oversized: true };
     }
+    markOwnFragment(full.bytes);
     const fragment = { bytes: full.bytes, lastMarkCovered: full.lastMarkCovered };
     return { text: input.text, html: null, fragment };
   }
   const sourceParagraphIds = linkedParagraphIds(input.coverage);
-  if (later) {
+  // A plain fallback cannot restore a w:drawing (CT_Drawing, §17.3.3.9).
+  // Finish copies with drawings in the event, before Cut removes the source.
+  if (later && !prepared?.fragment.hasDrawing) {
     const mode = currentFieldResultsMode();
     const pendingHtml = (async () => {
       await defer();
@@ -274,7 +287,11 @@ export function buildCopyFlavours(
         const full = yield* finishFragmentSteps(ready.fragment);
         if (!full.ok) return null;
         const result = yield* htmlSteps(input, ready.fragment, full);
-        if (result.html && !result.degraded) completed?.(result.html);
+        // A tracked deletion (w:del, CT_RunTrackChange, §17.13.5.14)
+        // binds this extraction to its own paragraph list. A repeated Cut
+        // must bind a fresh extraction to its new list.
+        if (result.html && !result.degraded && part && !mayHaveRemovedMarks(part.root))
+          completed?.(result.html);
         return result.html;
       };
       const steps = build();
@@ -303,7 +320,7 @@ export function buildCopyFlavours(
   if (!full.ok) return { text: input.text, html: null };
   const built = completeClipboardSteps(htmlSteps(input, prepared.fragment, full));
   return built.oversized
-    ? { text: input.text, html: null, oversized: true }
+    ? { text: input.text, html: built.html, oversized: true }
     : { text: input.text, html: built.html, sourceParagraphIds };
 }
 
@@ -317,13 +334,21 @@ function* htmlSteps(
   { readonly html: string | null; readonly oversized?: true; readonly degraded?: boolean }
 > {
   const budget = input.maxFragmentBytes ?? MAX_COPY_FRAGMENT_BYTES;
-  let fragmentBytes: Uint8Array | null = full.bytes;
+  let fragmentBytes = full.bytes;
   if (full.bytes.byteLength > budget && input.requireFullFragment)
     return { html: null, oversized: true };
-  if (full.bytes.byteLength > budget) {
-    // Tier 1: media stays home. Tier 2: no fragment at all; the interop HTML still ships.
-    const lean = yield* finishFragmentSteps(fragment, { omitMedia: true });
-    fragmentBytes = lean.ok && lean.bytes.byteLength <= budget ? lean.bytes : null;
+  const kept = full.bytes.byteLength > budget && input.keepOversized === true;
+  if (full.bytes.byteLength <= budget) rememberOwnCopy(full.bytes, full.bytes);
+  else {
+    // Tier 1: media stays home. Tier 2: a name only. Another page then pastes the interop HTML.
+    const lean = kept
+      ? null
+      : yield* finishFragmentSteps(fragment, { omitMedia: true, distinguishCopy: true });
+    if (lean?.ok && lean.bytes.byteLength <= budget) {
+      fragmentBytes = lean.bytes;
+      // A paste in this page takes the full fragment back, with its pictures.
+      rememberOwnCopy(fragmentBytes, full.bytes);
+    } else fragmentBytes = rememberKeptCopy(full.bytes);
   }
 
   // The HTML half renders from the extraction's own in-memory package — copy is
@@ -341,15 +366,10 @@ function* htmlSteps(
     inner = '';
     degraded = true;
   }
-  const html = yield* wrapInteropHtmlSteps(
-    input.interopHtml ? input.interopHtml(inner) : inner,
-    fragmentBytes
-      ? {
-          bytes: fragmentBytes,
-          lastMarkCovered: full.lastMarkCovered,
-          ...(input.rows !== undefined ? { rows: input.rows } : {}),
-        }
-      : null
-  );
-  return { html, degraded };
+  const html = yield* wrapInteropHtmlSteps(input.interopHtml ? input.interopHtml(inner) : inner, {
+    bytes: fragmentBytes,
+    lastMarkCovered: full.lastMarkCovered,
+    ...(input.rows !== undefined ? { rows: input.rows } : {}),
+  });
+  return { html, degraded, ...(kept ? { oversized: true as const } : {}) };
 }

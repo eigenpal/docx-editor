@@ -29,7 +29,8 @@ import {
   openStore,
   paragraphIdsUnder,
 } from '../../store/__tests__/clipboard-fragment-fixtures.ts';
-import { buildCopyFlavours } from '../clipboard-copy-payload.ts';
+import { buildCopyFlavours, DEFERRED_COPY_PARAGRAPHS } from '../clipboard-copy-payload.ts';
+import { fragmentCellLayout } from '../cell-rectangle-paste.ts';
 import { fragmentFromHtml } from '../clipboard-fragment-codec.ts';
 import { interopHtmlSteps } from '../clipboard-html-write.ts';
 import { noteDefinitionsOf } from '../clipboard-html-write-notes.ts';
@@ -500,4 +501,35 @@ describe('pasted notes', () => {
     expect(textsIn('footnote')).toEqual(['mine', 'first']);
     expect(textsIn('endnote')).toEqual(['mine too', 'two']);
   });
+});
+
+for (const kind of KINDS) {
+  test('a long copy finishes a drawing in its referenced ' + kind + ' during the event', () => {
+    const body = p(run('Body')).repeat(DEFERRED_COPY_PARAGRAPHS) + p(ref(kind, 1));
+    const picture =
+      '<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
+      '<wp:extent cx="914400" cy="914400"/><wp:docPr id="1" name="Note drawing"/></wp:inline></w:drawing></w:r>';
+    const note = def(kind, 1, 'In note', picture);
+    const pkg = kind === 'footnote' ? open(body, note) : open(body, '', note);
+    const copy = buildCopyFlavours({
+      text: 'Body',
+      cellRectangle: false,
+      pkg,
+      coverage: fullBodyCoverage(pkg),
+      deferHtml: async () => {},
+    });
+    expect(copy.pendingHtml).toBeUndefined();
+    const bytes = fragmentFromHtml(copy.html!)!.bytes;
+    expect(strFromU8(unzipSync(bytes)['word/' + kind + 's.xml']!)).toContain('Note drawing');
+  });
+}
+
+test('cell paste follows only referenced note drawings and stops at cycles', () => {
+  const body = p(ref('footnote', 1) + ref('footnote', 1));
+  const foot = def('footnote', 1, 'First', ref('endnote', 2));
+  const drawing = '<w:r><w:drawing/></w:r>';
+  const end = (extra: string) => def('endnote', 2, 'Second', ref('footnote', 1) + extra);
+  const layout = (other: string) => fragmentCellLayout(writeOoxmlPackage(open(body, foot, other)));
+  expect(layout(end('') + def('endnote', 3, 'Unused', drawing))).toBeNull();
+  expect(layout(end(drawing))).toMatchObject({ shape: null, hasDrawing: true });
 });
