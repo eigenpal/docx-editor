@@ -8,7 +8,11 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { EditorCollaborationSession } from '../../collaboration/index.ts';
 import type { CellSelection } from '../../layout/semantic-cell-selection.ts';
 import { chartexDocx, classicBarChartSpace } from '../../store/__tests__/chartex-fixture.ts';
-import { docBytes, NS } from '../../store/__tests__/clipboard-round-trip-fixture.ts';
+import {
+  docBytes,
+  NS,
+  relationshipsXml,
+} from '../../store/__tests__/clipboard-round-trip-fixture.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { stubCollaborationSession } from './collaboration-test-module.ts';
@@ -340,8 +344,8 @@ test('filling two cells with a chart gives each cell its own chart part', () => 
   expect(chartParts()).toHaveLength(3);
 });
 
-// A paragraph holds an editable PAGE field, a chart, and either a comment or a bookmark.
-function cutMarkedChart(kind: 'comment' | 'bookmark') {
+// The chart is in the paragraph itself or in a note that it references.
+function cutMarkedChart(kind: 'comment' | 'bookmark' | 'footnote' | 'endnote') {
   const container = document.createElement('div');
   document.body.append(container);
   const chart =
@@ -359,26 +363,44 @@ function cutMarkedChart(kind: 'comment' | 'bookmark') {
     '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
     run('1') +
     '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
-  const source = createDocxEditor({
-    container,
-    document: docBytes({
-      body: p(label + field + chart),
-      rels: [
-        ['rChart', 'chart', 'charts/chart1.xml'],
-        ['rComments', 'comments', 'comments.xml'],
-      ],
-      files: {
-        'word/charts/chart1.xml': classicBarChartSpace(),
-        'word/comments.xml': `<w:comments ${NS}><w:comment w:id="4" w:author="Reviewer">${p(run('Check totals'))}</w:comment></w:comments>`,
-      },
-      types: {
-        '/word/comments.xml':
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml',
-        '/word/charts/chart1.xml':
-          'application/vnd.openxmlformats-officedocument.drawingml.chart+xml',
-      },
-    }),
-  });
+  const dataPart = { 'word/charts/chart1.xml': classicBarChartSpace() };
+  const chartType = {
+    '/word/charts/chart1.xml': 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml',
+  };
+  const documentBytes =
+    kind === 'footnote' || kind === 'endnote'
+      ? docBytes({
+          body: p(run('Sales') + field + `<w:r><w:${kind}Reference w:id="4"/></w:r>`),
+          rels: [['rNote', kind + 's', kind + 's.xml']],
+          files: {
+            ...dataPart,
+            [`word/${kind}s.xml`]: `<w:${kind}s ${NS}><w:${kind} w:id="4">${p(run('Totals') + chart)}</w:${kind}></w:${kind}s>`,
+            [`word/_rels/${kind}s.xml.rels`]: relationshipsXml([
+              ['rChart', 'chart', 'charts/chart1.xml'],
+            ]),
+          },
+          types: {
+            ...chartType,
+            [`/word/${kind}s.xml`]: `application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}s+xml`,
+          },
+        })
+      : docBytes({
+          body: p(label + field + chart),
+          rels: [
+            ['rChart', 'chart', 'charts/chart1.xml'],
+            ['rComments', 'comments', 'comments.xml'],
+          ],
+          files: {
+            ...dataPart,
+            'word/comments.xml': `<w:comments ${NS}><w:comment w:id="4" w:author="Reviewer">${p(run('Check totals'))}</w:comment></w:comments>`,
+          },
+          types: {
+            ...chartType,
+            '/word/comments.xml':
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml',
+          },
+        });
+  const source = createDocxEditor({ container, document: documentBytes });
   cleanup.push(() => {
     source.destroy();
     container.remove();
@@ -421,3 +443,26 @@ test('a cut chart with a bookmark cannot replace selected cells with its text al
   expect(surface.state().lastRejection).toBe('place the caret in the text to paste a drawing');
   expect(content(surface)).toEqual(before);
 });
+
+for (const kind of ['footnote', 'endnote'] as const) {
+  test(`a chart in a cut ${kind} refuses a cell fill but pastes at a caret`, () => {
+    const { text, html } = cutMarkedChart(kind);
+    const { surface } = mount(PLAIN);
+    select(surface, 0, 1);
+    const before = content(surface);
+    expect(surface.pasteRich(text, html)).toBe(false);
+    expect(surface.state().lastRejection).toBe('place the caret in the text to paste a drawing');
+    expect(content(surface)).toEqual(before);
+    const at = { paragraphId: surface.session.paragraphIds()[0]!, offset: 0 };
+    surface.setSelection({ anchor: at, head: at });
+    expect(surface.pasteRich(text, html)).toBe(true);
+    const files = unzipSync(new Uint8Array(surface.session.save()));
+    const xml = strFromU8(files['word/document.xml']!);
+    expect(xml).toContain('<w:instrText');
+    expect(xml).toContain(`<w:${kind}Reference`);
+    expect(strFromU8(files[`word/${kind}s.xml`]!)).toContain('<c:chart');
+    expect(
+      Object.keys(files).filter((name) => /^word\/charts\/chart[0-9]+\.xml$/.test(name))
+    ).toHaveLength(1);
+  });
+}

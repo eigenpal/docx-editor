@@ -30,6 +30,7 @@ import {
   paragraphIdsUnder,
 } from '../../store/__tests__/clipboard-fragment-fixtures.ts';
 import { buildCopyFlavours, DEFERRED_COPY_PARAGRAPHS } from '../clipboard-copy-payload.ts';
+import { fragmentCellLayout } from '../cell-rectangle-paste.ts';
 import { fragmentFromHtml } from '../clipboard-fragment-codec.ts';
 import { interopHtmlSteps } from '../clipboard-html-write.ts';
 import { noteDefinitionsOf } from '../clipboard-html-write-notes.ts';
@@ -522,3 +523,13 @@ for (const kind of KINDS) {
     expect(strFromU8(unzipSync(bytes)['word/' + kind + 's.xml']!)).toContain('Note drawing');
   });
 }
+
+test('cell paste follows only referenced note drawings and stops at cycles', () => {
+  const body = p(ref('footnote', 1) + ref('footnote', 1));
+  const foot = def('footnote', 1, 'First', ref('endnote', 2));
+  const drawing = '<w:r><w:drawing/></w:r>';
+  const end = (extra: string) => def('endnote', 2, 'Second', ref('footnote', 1) + extra);
+  const layout = (other: string) => fragmentCellLayout(writeOoxmlPackage(open(body, foot, other)));
+  expect(layout(end('') + def('endnote', 3, 'Unused', drawing))).toBeNull();
+  expect(layout(end(drawing))).toMatchObject({ shape: null, hasDrawing: true });
+});

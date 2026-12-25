@@ -17,6 +17,13 @@
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import type { CellLanding } from './surface-range-edit.ts';
+import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
+import { resolveNotesPart } from '../store/package/note-references.ts';
+import {
+  canonicalNoteId,
+  noteDefinitionLookup,
+} from '../store/store/clipboard-fragment-closure.ts';
+import { attributeValueOf } from '../store/store/tree-op-nodes.ts';
 import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
@@ -45,7 +52,12 @@ const ONCE_ONLY = new Set([
 
 // A w:drawing or w:object (CT_Drawing and CT_Object, ECMA-376 Part 1
 // §§17.3.3.9, 17.3.3.19) cannot fall back to its label after a cut.
-function cellContent(blocks: readonly OoxmlNode[]) {
+function cellContent(pkg: OoxmlPackage, blocks: readonly OoxmlNode[]) {
+  // A w:footnoteReference or w:endnoteReference (CT_FtnEdnRef, ECMA-376
+  // Part 1 §§17.11.14, 17.11.7) can be the only path to a drawing. Follow
+  // each cited definition once, including nested and circular references.
+  const noteBody = noteDefinitionLookup((kind) => resolveNotesPart(pkg, kind));
+  const visited = new Set<OoxmlNode>();
   let onceOnly = false;
   let hasDrawing = false;
   const pending = [...blocks];
@@ -55,6 +67,15 @@ function cellContent(blocks: readonly OoxmlNode[]) {
     onceOnly ||= ONCE_ONLY.has(next.localName);
     hasDrawing ||= isClipboardDrawing(next);
     if (onceOnly && hasDrawing) break;
+    if (next.kind === 'noteReference') {
+      const kind = next.localName === 'footnoteReference' ? 'footnote' : 'endnote';
+      const id = attributeValueOf(next, 'id');
+      const note = id !== undefined && noteBody(kind, canonicalNoteId(id));
+      if (note && !visited.has(note)) {
+        visited.add(note);
+        pending.push(note);
+      }
+    }
     for (const child of next.children) pending.push(child);
   }
   return { onceOnly, hasDrawing };
@@ -89,7 +110,7 @@ export function fragmentCellLayout(
   const blocks = body.children.filter(
     (child) => child.kind !== 'generic' || child.localName !== 'sectPr'
   );
-  const { onceOnly, hasDrawing } = cellContent(blocks);
+  const { onceOnly, hasDrawing } = cellContent(pkg, blocks);
   const fill = onceOnly ? null : fragmentCellFill(blocks);
   if (!fill && !hasDrawing) return null;
   return { shape: fill?.shape ?? null, columns: fill?.columns ?? 0, hasDrawing };
