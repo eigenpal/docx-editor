@@ -499,7 +499,7 @@ function allocateStoryPart(pkg: OoxmlPackage, kind: HeaderFooterKind): Allocated
   let next = MAX_PART_NUMBER + 1;
   for (const candidate of partNumberCandidates(MAX_PART_NUMBER)) {
     const partName = `/word/${prefix}${candidate}.xml`;
-    if (!reserved(partName) && !pkg.parts.has(partName) && !pkg.partBytes.has(partName)) {
+    if (!reserved(partName)) {
       next = candidate;
       break;
     }

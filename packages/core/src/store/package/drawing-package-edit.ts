@@ -312,8 +312,7 @@ function allocateMediaPartName(pkg: OoxmlPackage, ext: string): string | null {
   const reserved = reservedTargetCheck(pkg);
   for (const index of partNumberCandidates(Number.MAX_SAFE_INTEGER)) {
     const canonical = `/word/media/image${index}.${ext}`;
-    if (!reserved(canonical) && !partPresent(pkg, canonical))
-      return storagePartName(canonical, pkg);
+    if (!reserved(canonical)) return storagePartName(canonical, pkg);
   }
   return null;
 }

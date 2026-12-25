@@ -283,7 +283,7 @@ export function withEmbeddedObjectData(
   let canonical: string | null = null;
   for (const index of partNumberCandidates(1_000_000)) {
     const candidate = `/word/embeddings/${stem}${index}.${extension}`;
-    if (!reserved(candidate) && !partPresent(pkg, candidate)) {
+    if (!reserved(candidate)) {
       canonical = candidate;
       break;
     }

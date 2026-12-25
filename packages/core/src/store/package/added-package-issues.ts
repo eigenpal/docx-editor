@@ -6,7 +6,7 @@
 import { resolveContentType } from './content-types.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import type { RelationshipRecord } from './relationships.ts';
-import { partNameKey, resolveInternalTarget } from './opc-names.ts';
+import { normalizePartName, partNameKey, resolveInternalTarget } from './opc-names.ts';
 
 function key(owner: string, record: RelationshipRecord, target: string): string {
   return JSON.stringify([
@@ -71,7 +71,16 @@ export function missingInternalTarget(pkg: OoxmlPackage, record: RelationshipRec
 // ASCII case-insensitive part name rule (§6.2.2.3), including header images.
 export function reservedTargetCheck(pkg: OoxmlPackage): (name: string) => boolean {
   const names = new Set<string>();
-  for (const records of pkg.relationships.values()) {
+  // An unreferenced part can still occupy the name. Include raw binary
+  // entries and XML trees, and avoid adopting orphan relationships.
+  for (const map of [pkg.parts, pkg.partBytes]) {
+    for (const name of map.keys()) {
+      const normalized = normalizePartName(name.startsWith('/') ? name : '/' + name);
+      if (normalized.ok) names.add(partNameKey(normalized.partName));
+    }
+  }
+  for (const [owner, records] of pkg.relationships) {
+    names.add(partNameKey(owner));
     for (const record of records) {
       if (record.targetMode !== 'Internal') continue;
       const target = resolveInternalTarget(record.ownerPart, record.rawTarget);

@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { withEmbeddedObjectData } from '../package/embedded-object-package.ts';
+import { withCustomXmlDataPart } from '../package/custom-xml-part.ts';
 import { freePartName } from '../package/chart-edit/package.ts';
 import { ORIGIN_IDS } from '../registry/frozen-ids.ts';
 import { paragraphTextOf } from '../store/tree-ops.ts';
@@ -179,6 +180,7 @@ describe('a document whose relationships name parts that are not in the package'
 
   test('new headers and embedded objects skip missing targets named by another part', () => {
     const files = unzipSync(damagedBytes());
+    files['word/HEADER3.XML'] = strToU8(`<w:hdr xmlns:w="${W}"><w:p/></w:hdr>`);
     files['word/_rels/header1.xml.rels'] = strToU8(
       relationships(
         ['rId1', `${R}/header`, 'header2.xml'],
@@ -202,7 +204,20 @@ describe('a document whose relationships name parts that are not in the package'
       }).ok
     ).toBe(true);
     expect(store.currentPackage().parts.has('/word/header2.xml')).toBe(false);
-    expect(store.currentPackage().parts.has('/word/header3.xml')).toBe(true);
+    expect(store.currentPackage().parts.has('/word/header4.xml')).toBe(true);
+    expect(() => writeOoxmlPackage(store.currentPackage())).not.toThrow();
+  });
+
+  test('a new custom XML store reserves both missing data and missing properties', () => {
+    const files = unzipSync(damagedBytes());
+    files['word/_rels/header1.xml.rels'] = strToU8(
+      relationships(['rId1', `${R}/customXmlProps`, '../customXml/itemProps2.xml'])
+    );
+    const pkg = read(zipSync(files));
+    const result = withCustomXmlDataPart(pkg, MAIN, 'urn:sample', 'data');
+    expect(result.part?.partName).toBe('/customXml/item3.xml');
+    const reopened = read(writeOoxmlPackage(result.pkg));
+    expect(reopened.parts.has('/customXml/itemProps2.xml')).toBe(false);
   });
 
   test('a new chart and workbook skip missing parts named by existing relationships', () => {
