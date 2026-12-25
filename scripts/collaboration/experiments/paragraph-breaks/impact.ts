@@ -140,6 +140,7 @@ const bodyJoin = {
     records + 'refresh-text-after-delayed-undo.json',
     records + 'preserve-restored-note-parts.json',
     records + 'protect-interrupted-undo.json',
+    records + 'refresh-listener-edits.json',
   ],
   examples: [
     'empty source',
@@ -155,6 +156,9 @@ const bodyJoin = {
     pro + '__tests__/read-collaboration-document.test.ts',
     pro + '__tests__/document-concurrent-joins.test.ts',
     pro + '__tests__/document-remote-window-journals.test.ts',
+    pro + '__tests__/document-remote-listener-edits.test.ts',
+    pro + '__tests__/document-held-edit-freshness.test.ts',
+    pro + '__tests__/document-held-edit-work.test.ts',
     pro + '__tests__/document-cell-selection-undo.test.ts',
     pro + '__tests__/document-comments.test.ts',
     pro + '__tests__/document-join-concurrent-typing.test.ts',

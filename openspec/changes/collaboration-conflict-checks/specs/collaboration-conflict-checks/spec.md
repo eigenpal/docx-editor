@@ -210,6 +210,46 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **THEN** the session keeps the selected cell and Redo restores the selection
 - **AND** an Undo during delivery leaves the step available without blaming another participant
 
+#### Scenario: CC-51 A listener joins paragraphs during a remote update
+
+- **GIVEN** Alice and Bob disconnect with `[Seed][Red][Blue][Tail]` and Alice types `!` after Seed
+- **WHEN** Bob joins Red and Blue in a change listener while receiving Alice's update
+- **THEN** both editors SHALL show `[Seed!][RedBlue][Tail]` when delivery returns, before the next microtask
+- **AND** a fresh reader and both reopened DOCX files SHALL show the same paragraphs after delivery, Undo, and Redo
+- **AND** a later insert in the same listener SHALL preserve the join
+- **AND** the next edit at offset 5 in RedBlue SHALL affect the joined paragraph
+- **AND** a subsequent update listener SHALL still see the join after formatting a different paragraph
+- **AND** three independent joins in one listener SHALL require no full rebuild and at most five incremental passes across both sessions
+
+#### Scenario: CC-55 An update listener edits a paragraph during a join repair
+
+- **GIVEN** Alice and Bob each join Red and Blue offline in `[Seed][Red][Blue][Tail]`
+- **AND** Alice undoes her join and inserts `##` before Seed
+- **WHEN** Bob receives Alice's state in one update and deletes Se in his update listener
+- **THEN** the listener SHALL see `##Seed` and both editors SHALL show `[##ed][RedBlue][Tail]` after delivery
+- **AND** deleting the prefix instead SHALL leave `[Seed][RedBlue][Tail]`
+- **AND** appending Z instead SHALL produce `[##SeedZ][RedBlue][Tail]`
+- **AND** Undo SHALL restore `[##Seed][RedBlue][Tail]` and Redo SHALL restore only the edit Bob chose
+- **AND** a fresh session and both reopened files SHALL match both editors at each step
+
+#### Scenario: CC-57 A queued repair finishes after typing in a change listener
+
+- **GIVEN** both participants join Green and Tail in `[Seed][Red][Blue][Green][Tail]`
+- **AND** Alice undoes her join, deletes the second letter of Blue, and joins Bue and Green
+- **WHEN** Bob receives the update and types abc before Seed from a change listener
+- **THEN** both editors and their saved files SHALL show `[abcSeed][Red][BueGreenTail]`
+- **AND** typing X before the final d SHALL produce `[abcSeeXd][Red][BueGreenTail]`
+- **AND** when a listener splits Seed after See during a repair, the next change listener SHALL see `[See][d]` before typing
+
+#### Scenario: CC-56 A listener runs before the editor can publish edits
+
+- **GIVEN** a document port installs the first shared view before it observes local journals
+- **WHEN** a change listener tries to edit that view or a second view from a nested update
+- **THEN** the session SHALL report `attached === false` and refuse the edit with `collaboration-session-not-attached`
+- **AND** after attachment, a deletion at the updated position SHALL reach both editors, a fresh session, and reopened files
+- **AND** Undo and Redo SHALL change only the accepted deletion
+- **AND** if a listener sends another update on every refresh, the session SHALL bound synchronous work, stop edits, and retain the delivered updates in the room
+
 #### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes
