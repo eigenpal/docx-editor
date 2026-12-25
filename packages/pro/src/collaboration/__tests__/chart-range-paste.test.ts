@@ -68,7 +68,7 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-async function peer(name: string, host?: { ydoc: Y.Doc }) {
+async function peer(name: string, host?: { ydoc: Y.Doc }, bytes?: Uint8Array) {
   const ydoc = new Y.Doc();
   const awareness = new Awareness(ydoc);
   if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc));
@@ -77,7 +77,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }) {
     awareness,
     documentId: 'chart-range-paste',
     identity: { actorId: name, name },
-    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: fixture() },
+    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: bytes ?? fixture() },
   });
   const container = document.createElement('div');
   document.body.append(container);
@@ -93,7 +93,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }) {
     awareness.destroy();
     ydoc.destroy();
   });
-  return { ydoc, editor, surface: editor.surface! };
+  return { ydoc, editor, surface: editor.surface!, container };
 }
 type Peer = Awaited<ReturnType<typeof peer>>;
 
@@ -202,4 +202,47 @@ test('Select All and Delete removes the tabs in both editors, and keeps typed te
   expect(undone.tabs).toBe(1);
   expect(undone.charts).toHaveLength(1);
   expect(undone.text).toContain('Entry7');
+});
+
+// w:del (CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.14) can survive the
+// paragraph join when the selection includes a section break.
+test('a cut beside a chart keeps one copy of a retained deletion on both peers', async () => {
+  const files = unzipSync(fixture());
+  const xml = strFromU8(files['word/document.xml']!)
+    .replace('<w:p>', '<w:p><w:pPr><w:sectPr/></w:pPr>')
+    .replace(
+      '<w:t>7</w:t></w:r>',
+      '<w:t>7</w:t></w:r><w:del w:id="3" w:author="Reviewer"><w:r><w:delText>Old</w:delText></w:r></w:del>'
+    );
+  files['word/document.xml'] = strToU8(xml);
+  const a = await peer('Alice', undefined, zipSync(files));
+  const b = await peer('Bob', a);
+  const pages = a.container.querySelector('.docx-pages')!;
+  const data = new Map<string, string>();
+  function transfer(type: 'cut' | 'paste') {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        setData: (kind: string, value: string) => data.set(kind, value),
+        getData: (kind: string) => data.get(kind) ?? '',
+        get types() {
+          return [...data.keys()];
+        },
+        items: [],
+      },
+    });
+    pages.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  }
+  expect(a.editor.exec({ type: 'selectAll' }).ok).toBe(true);
+  transfer('cut');
+  expect((await converged(a, b)).text).toBe('Old');
+  transfer('paste');
+  const pasted = await converged(a, b);
+  expect(pasted.text.match(/Old/g)).toHaveLength(1);
+  expect(pasted.charts).toHaveLength(1);
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect((await converged(a, b)).text).toBe('Old');
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  expect((await converged(a, b)).text).toBe(pasted.text);
 });

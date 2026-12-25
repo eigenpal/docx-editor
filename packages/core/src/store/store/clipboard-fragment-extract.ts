@@ -1,4 +1,5 @@
 import { needsClipboardScan } from './clipboard-deferral-policy.ts';
+import { noteCopiedDeletions } from './clipboard-cut-deletions.ts';
 import { addDiagramDrawingIds, travelPartsOf, type TravelPart } from './clipboard-travel-parts.ts';
 import {
   copiedComments,
@@ -268,7 +269,11 @@ function* collectBlocksSteps(
  * ECMA-376 Part 1 §§17.11.13 and 17.11.6) applies only in that note.
  * Keep other content in the same run, including text beside a comment reference.
  */
-const withoutExcluded = (comments: ReadonlySet<string>, inNotes = false): NodeRewrite => {
+const withoutExcluded = (
+  comments: ReadonlySet<string>,
+  inNotes = false,
+  deletions?: WeakRef<OoxmlElement>[]
+): NodeRewrite => {
   const excluded = (node: OoxmlNode) =>
     isLeftBehindCommentMark(node, comments) ||
     isWmlElement(node, 'sectPr') ||
@@ -276,6 +281,7 @@ const withoutExcluded = (comments: ReadonlySet<string>, inNotes = false): NodeRe
   return (node) => {
     if (!inNotes && !needsClipboardScan(node)) return undefined;
     if (excluded(node)) return null;
+    if (node.kind === 'revisionDelete') deletions?.push(new WeakRef(node));
     if (
       node.kind === 'run' &&
       node.children.some(excluded) &&
@@ -309,6 +315,7 @@ export interface PreparedFragment {
   readonly footnotes: readonly OoxmlElement[];
   readonly endnotes: readonly OoxmlElement[];
   readonly comments: CopiedComments;
+  readonly deletions: readonly WeakRef<OoxmlElement>[];
 }
 
 /**
@@ -387,11 +394,14 @@ export function* prepareFragmentSteps(
   const inNotes =
     sourcePart.root.localName === 'footnotes' || sourcePart.root.localName === 'endnotes';
   const comments = copiedComments(pkg, sourcePart.name, rawBlocks, cutComments);
-  let blocks = (yield* rewriteBlocksSteps(rawBlocks, withoutExcluded(comments.ids, inNotes))).map(
-    (block) =>
-      block.kind === 'paragraph' && (block.id === firstId || block.id === lastId)
-        ? resolveEdgeInlineSdts(block, preTrimSdtLengths)
-        : block
+  const deletions: WeakRef<OoxmlElement>[] = [];
+  let blocks = (yield* rewriteBlocksSteps(
+    rawBlocks,
+    withoutExcluded(comments.ids, inNotes, deletions)
+  )).map((block) =>
+    block.kind === 'paragraph' && (block.id === firstId || block.id === lastId)
+      ? resolveEdgeInlineSdts(block, preTrimSdtLengths)
+      : block
   );
   // One scan answers every question below while the blocks stay the same objects. A pass that
   // rebuilds a block makes the scan stale, so the next question reads the new blocks.
@@ -464,6 +474,7 @@ export function* prepareFragmentSteps(
       footnotes,
       endnotes,
       comments,
+      deletions,
     },
   };
 }
@@ -902,9 +913,11 @@ export function* finishFragmentSteps(
   for (const [name, bytes] of entries) {
     fragmentPartBytes.set(name.startsWith('/') ? name : `/${name}`, bytes);
   }
+  const bytes = yield* writeZipSteps(entries);
+  if (!lean) noteCopiedDeletions(bytes, coverage.paragraphIds, sourcePart.name, fragment.deletions);
   return {
     ok: true,
-    bytes: yield* writeZipSteps(entries),
+    bytes,
     // partBytes mirrors the reader exactly: EVERY entry uses its canonical
     // leading-slash name, including [Content_Types].xml and relationship parts.
     // `writeOoxmlPackage(result.package)` emits a zip the reader accepts.

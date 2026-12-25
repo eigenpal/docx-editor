@@ -9,6 +9,7 @@
 // never saw the blocks or the imported parts.
 
 import {
+  currentPasteOfCut,
   packageTransactionPublished,
   runObservedStoreTransaction,
 } from '../package/canonical-primitive-capture.ts';
@@ -314,7 +315,9 @@ export function applyFragmentPaste(
             // those deletions away, so a rich paste over a selection kept the old content.
             let merged: FragmentMergeResult | null = null;
             const packageApplied = ctx.applyPackage((current) => {
+              const cutId = own ? currentPasteOfCut() : null;
               merged = mergePasteResources(current, fragment, story.partName, {
+                cut: cutId ? { id: cutId, bytes: input.fragmentBytes } : undefined,
                 inTextBox,
                 copiedStyles:
                   input.actorId || input.revision

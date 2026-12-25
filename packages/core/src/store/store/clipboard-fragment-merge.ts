@@ -74,6 +74,7 @@ import {
   walkAll,
 } from './clipboard-fragment-defaults.ts';
 import { withRequiredNamespaceBindings } from './tree-op-fragment.ts';
+import { withoutRetainedDeletions } from './clipboard-cut-deletions.ts';
 import { sanitizeFragmentBlocks } from './clipboard-fragment-sanitize.ts';
 import {
   carriesPastedRevisionId,
@@ -194,6 +195,7 @@ export function mergeFragmentIntoPackage(
 
 /** What a paste knows about its fragment. */
 export interface PasteOrigin {
+  readonly cut?: { readonly bytes: Uint8Array; readonly id: string };
   /** The target's style definitions, when the fragment is a copy from this same document. */
   readonly copiedStyles?: OoxmlElement;
   /** `own` for a fragment that this page wrote (`clipboard-own-fragment.ts`). */
@@ -206,7 +208,7 @@ export function mergePasteResources(
   target: OoxmlPackage,
   fragment: OoxmlPackage,
   ownerPartName: string,
-  { copiedStyles, trust = 'foreign', inTextBox = false }: PasteOrigin = {}
+  { copiedStyles, trust = 'foreign', inTextBox = false, cut }: PasteOrigin = {}
 ): FragmentMergeResult {
   const fragmentDoc = fragment.parts.get(fragment.mainDocumentPart);
   if (!fragmentDoc) return { ok: false, reason: 'no-fragment-document' };
@@ -226,9 +228,13 @@ export function mergePasteResources(
   // its fields: they were in an open document already, and a cut and paste must not unlink one.
   const keepFields = trust === 'own';
   const inBody = !inTextBox && ownerPartName === target.mainDocumentPart;
-  const commentIds = inBody ? pastedCommentIds(fragment, fragmentBody.children) : new Set<string>();
+  const children =
+    keepFields && cut
+      ? withoutRetainedDeletions(fragmentBody.children, target, cut.bytes, cut.id)
+      : fragmentBody.children;
+  const commentIds = inBody ? pastedCommentIds(fragment, children) : new Set<string>();
   let blocks: OoxmlNode[] = sanitizeFragmentBlocks(
-    fragmentBody.children.filter(
+    children.filter(
       (child) =>
         child.kind === 'paragraph' || child.kind === 'table' || child.kind === 'contentControl'
     ),

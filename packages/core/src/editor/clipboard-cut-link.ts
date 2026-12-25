@@ -21,6 +21,7 @@ import {
   runAsCut,
   runAsPasteOfCut,
 } from '../store/package/canonical-primitive-capture.ts';
+import { noteCompletedCut } from '../store/store/clipboard-cut-deletions.ts';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
@@ -85,7 +86,15 @@ export function linkSurfaceCut(surface: PaginatedSurface, flavours: CopyFlavours
   const session = surface.session;
   const word =
     flavours.html && !flavours.sourceParagraphIds?.length && wordCutRange(surface, flavours.text);
-  if (!word) return linkCut(session, flavours);
+  if (!word)
+    return linkCut(session, flavours, (ids, id) => {
+      // The large copy may finish after another edit. Check the immutable
+      // result of this cut as soon as its fragment is available.
+      const after = session.currentPackage();
+      const remember = () => noteCompletedCut(ids, id, after);
+      if (flavours.pendingHtml) void flavours.pendingHtml.then(remember, () => {});
+      else remember();
+    });
   const id = newCutId();
   const html = withCutId(flavours.html!, id);
   if (cutIdFromHtml(html) !== id) return linkCut(session, flavours);
@@ -136,7 +145,11 @@ export interface LinkedCut {
  * Mark the flavours of a text cut with a new cut id. A copy of one drawing has no text
  * fragment to link, and its flavours return unchanged.
  */
-export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
+export function linkCut(
+  session: object,
+  flavours: CopyFlavours,
+  completed?: (paragraphs: readonly string[], id: string) => void
+): LinkedCut {
   if (
     !flavours.sourceParagraphIds?.length ||
     flavours.drawingNodeId ||
@@ -162,7 +175,10 @@ export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
     remove: (removal) => {
       const remove = () => runAsClipboardMove({ kind: 'cut', id }, removal);
       const removed = runAsCut({ cutId: id, paragraphIds }, remove);
-      if (removed) lastCutOf.set(session, id);
+      if (removed) {
+        lastCutOf.set(session, id);
+        completed?.(paragraphIds, id);
+      }
       return removed;
     },
   };

@@ -369,6 +369,36 @@ describe('the copy command over a large selection', () => {
     stub.restore();
   });
 
+  // The join across w:sectPr (CT_SectPr, ECMA-376 Part 1 §17.6.18)
+  // keeps w:del (CT_RunTrackChange, §17.13.5.14) after the visible text.
+  for (const mode of ['pending', 'rich', 'refused'] as const) {
+    test(`Cut keeps one tracked deletion when the HTML write is ${mode}`, async () => {
+      const text = '<w:p><w:r><w:t>Line</w:t></w:r></w:p>';
+      const body =
+        '<w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:t>First</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:t>Next</w:t></w:r><w:del w:id="3" w:author="Reviewer">' +
+        '<w:r><w:delText>Old</w:delText></w:r></w:del></w:p>' +
+        text.repeat(DEFERRED_COPY_PARAGRAPHS - 2);
+      open(mode === 'refused', docxOf(body));
+      expect(editor.exec({ type: 'cut' }).ok).toBe(true);
+      const plain = stub.plain[0]!;
+      expect(plain).toContain('Next');
+      const written = stub.written[0]!.result;
+      const html = mode === 'rich' ? (await written)['text/html'] : undefined;
+      if (mode === 'refused') {
+        await written;
+        await settle();
+      }
+      if (mode === 'rich') expect(html).toContain('data-docx-fragment');
+      expect(editor.exec({ type: 'paste', text: plain, html }).ok).toBe(true);
+      const saved = unzipSync(new Uint8Array(await editor.save()));
+      const xml = strFromU8(saved['word/document.xml']!);
+      expect(xml).toContain('First');
+      expect(xml.match(/<w:delText>Old<\/w:delText>/g)).toHaveLength(1);
+      await written;
+    });
+  }
+
   for (const action of ['copy', 'cut'] as const) {
     for (const type of ['pasteWithoutFormatting', 'paste'] as const) {
       test(`text-only ${type} after a ${action} event ignores pending rich data`, async () => {
