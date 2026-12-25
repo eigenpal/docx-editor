@@ -20,8 +20,8 @@ export interface PasteRouteTarget {
   /** True when the destination accepts rich content in editing or suggesting mode. */
   readonly richLaneOpen: boolean;
   /**
-   * False permits fallback; unsupported-content refuses the complete paste; refused stops the
-   * routing after the target published its reason. `rows` says what a copy from a cell
+   * Return false to allow fallback or 'refused' to stop after reporting the reason.
+   * Return true when the paste succeeds. `rows` says what a copy from a cell
    * selection holds ({@link FragmentRows}), and is absent for any other copy. `ownCopy` is
    * true for the fragment this editor embedded, false for projected HTML.
    */

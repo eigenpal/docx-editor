@@ -12,9 +12,9 @@ import {
 // lane — so they can never drift. Degrade is tiered when the payload outgrows its budget:
 // first the media and embedded data leave the fragment, then only a name of the copy stands in
 // the attribute; the interop HTML and plain text always ship. Either way this page remembers the
-// full fragment, so a cut and paste in one page loses nothing. A main-story cell rectangle copies as grid text
-// plus a fragment of one table of its cells; elsewhere it copies as grid text plus a
-// flattened HTML table, with no fragment (design D8).
+// full fragment for a paste on the same page. A cell selection with fragment coverage
+// carries the selected cells in one table. Without coverage, copy sends grid text
+// and a plain HTML table.
 
 import type { FragmentCoverage, OoxmlPackage } from '@docx-editor.dev/core/store';
 import {
