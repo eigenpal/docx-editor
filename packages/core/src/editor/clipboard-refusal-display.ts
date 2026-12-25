@@ -20,11 +20,11 @@ import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { DRAWING_CLIPBOARD_REASONS } from './surface-drawing-clipboard.ts';
 
 /**
- * A clipboard action that can refuse. A copy never does. A paste without formatting is a `paste`.
+ * Keep `copy` for existing callers. The editor reports only Cut and Paste refusals.
  *
  * @internal
  */
-export type ClipboardAction = 'cut' | 'paste';
+export type ClipboardAction = 'copy' | 'cut' | 'paste';
 
 /**
  * A refused clipboard action to show: the action, and the engine's reason. Translate the

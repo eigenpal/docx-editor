@@ -1764,7 +1764,7 @@ export interface ClearAnchorHighlightOptions {
 export type ClearRefreshHighlightsOptions = ClearAnchorHighlightOptions;
 
 // @internal
-export type ClipboardAction = 'cut' | 'paste';
+export type ClipboardAction = 'copy' | 'cut' | 'paste';
 
 // @internal
 export function clipboardCommandRefusal(command: EditorCommand, result: ExecResult | undefined): ClipboardRefusal | null;
