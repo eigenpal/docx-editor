@@ -144,6 +144,7 @@ export interface LoadDefaultFontsOptions {
     readonly families?: readonly DefaultFontFamily[];
     readonly fetcher?: typeof fetch;
     readonly signal?: AbortSignal;
+    readonly source?: string | URL;
 }
 
 // @public
@@ -168,6 +169,7 @@ export interface PackagedFontsOptions {
     readonly install?: boolean;
     readonly loading?: FontLoading;
     readonly onFailure?: (failure: DefaultFontLoadFailure) => void;
+    readonly source?: string | URL;
 }
 
 // @public

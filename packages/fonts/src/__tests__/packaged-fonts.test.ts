@@ -479,4 +479,26 @@ describe('packagedFonts under the own names of its faces', () => {
     });
     expect(requested).toEqual([]);
   });
+
+  test('a local source serves both packaged substitutes and glyph fallback faces from that directory', async () => {
+    const { fetcher, requested } = countingFetcher();
+    const fragment = await packagedFonts({
+      fetcher,
+      source: '/fonts/packaged/',
+      loading: 'lazy',
+    })({
+      families: ['Arial', 'Noto Sans Arabic'],
+      defaultFamily: 'No Such Family',
+      faces: [{ family: 'Arial', weight: 400, style: 'normal' }],
+    });
+    expect(requested.sort()).toEqual([
+      '/fonts/packaged/LiberationSans-Regular.ttf',
+      '/fonts/packaged/NotoSansArabic-Regular.ttf',
+    ]);
+    expect(fragment.failures).toEqual([]);
+    expect(fragment.sources.map((source) => source.request.family).sort()).toEqual([
+      'Liberation Sans',
+      'Noto Sans Arabic',
+    ]);
+  });
 });

@@ -65,6 +65,24 @@ export interface DefaultFontSubstitution {
 }
 
 // @public
+export interface EmojiFontFile {
+    readonly byteLength: number;
+    readonly family: 'Twemoji Mozilla' | 'Noto Emoji';
+    readonly hash: string;
+    readonly key: string;
+    readonly style: 'normal';
+    readonly weight: 400;
+}
+
+// @public
+export function emojiFontFiles(options?: EmojiFontFilesOptions): readonly EmojiFontFile[];
+
+// @public
+export interface EmojiFontFilesOptions {
+    readonly families?: readonly ('Twemoji Mozilla' | 'Noto Emoji')[];
+}
+
+// @public
 export function emojiFonts(options?: EmojiFontsOptions): EmojiFontsResolver;
 
 // @public
