@@ -29,6 +29,10 @@ export {
   type DocumentCollaborationSession,
 } from './document-session.ts';
 export {
+  createServerCollaboration,
+  type ServerCollaborationResult,
+} from './server-collaboration.ts';
+export {
   createCollaborationState,
   prepareCollaborationServerDocument,
   type CreateCollaborationStateOptions,

@@ -39,6 +39,7 @@ import { sharedClipboardMove } from './document/paragraph-text-cut-moves.ts';
 import type { Awareness } from 'y-protocols/awareness';
 import {
   ORIGIN_IDS,
+  writeOoxmlPackageKeepingRevisionIds,
   type OoxmlPackage,
   type StoryScope,
   type TreeDocOp,
@@ -95,7 +96,7 @@ import { UndoGroups, type CollaborationUndoGroup } from './document-undo-group.t
 import { collapseRepeatedResults } from './document/field-result-copies.ts';
 import { keepShownOrders, shownOrdersBefore } from './document/split-sibling-pin.ts';
 import type { CreateDocumentCollaborationOptions } from './document-session-options.ts';
-import { createDocumentReplica } from './document-replica.ts';
+import { createDocumentReplica, type DocumentSessionParts } from './document-replica.ts';
 
 /**
  * Local journals inside this window share one actor undo item: one typing run, not the whole
@@ -979,21 +980,21 @@ export { readCollaborationDocument } from './document-read.ts';
 export async function createDocumentCollaboration(
   options: CreateDocumentCollaborationOptions
 ): Promise<DocumentCollaborationHandle> {
-  return createDocumentReplica(
-    options,
-    (parts) =>
-      new DocumentSession(
-        parts.ydoc,
-        parts.awareness,
-        parts.documentId,
-        parts.sessionId,
-        parts.identity,
-        parts.registry,
-        parts.materializer,
-        parts.identityMap,
-        parts.blobs,
-        parts.attachWatchdogMs,
-        parts.offlineEditing
-      )
+  return createDocumentReplica(options, createSession, writeOoxmlPackageKeepingRevisionIds);
+}
+
+export function createSession(parts: DocumentSessionParts): DocumentCollaborationSession {
+  return new DocumentSession(
+    parts.ydoc,
+    parts.awareness,
+    parts.documentId,
+    parts.sessionId,
+    parts.identity,
+    parts.registry,
+    parts.materializer,
+    parts.identityMap,
+    parts.blobs,
+    parts.attachWatchdogMs,
+    parts.offlineEditing
   );
 }

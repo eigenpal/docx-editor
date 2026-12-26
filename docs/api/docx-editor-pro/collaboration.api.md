@@ -438,6 +438,9 @@ export interface CreateDocumentCollaborationOptions {
     readonly ydoc: Y.Doc;
 }
 
+// @public
+export function createServerCollaboration(options: CreateDocumentCollaborationOptions, hostOptions?: Omit<ServerAutomationHostOptions, 'collaborationModel'>): Promise<ServerCollaborationResult>;
+
 // @public @deprecated
 export const DOCUMENT_COLLABORATION_VERSIONS: DocumentCollaborationVersions;
 
@@ -495,6 +498,16 @@ export function readCollaborationRoomGeneration(document: Y.Doc): string;
 
 // @public @deprecated
 export const SCHEMA_VERSION = 1;
+
+// @public
+export type ServerCollaborationResult = {
+    readonly ok: true;
+    readonly host: AutomationHost;
+    readonly session: DocumentCollaborationSession;
+    destroy(): void;
+} | Extract<ServerAutomationHostResult, {
+    ok: false;
+}>;
 
 // @public
 export interface StoredCollaborationRoom {
