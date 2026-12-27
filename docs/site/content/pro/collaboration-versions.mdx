@@ -461,6 +461,10 @@ A build that supports a room's recorded format exports a DOCX. The target build 
 
 Rehearse on copies in a test deployment. Collaboration undo history starts afresh.
 
+When you upgrade from `1.6.6.2` to `1.6.7.2`, the target build also reads the stored records for comparison. This extra read takes time on large rooms. A matching state digest cannot prove that the earlier reader exported every letter.
+
+If the two documents differ, migration stops before it creates a replacement. Automatic upgrade reports `room-upgrade-refused` with code `invalid-baseline`. Keep the original state, export, and backup. Compare the documents on copies and ask the author to verify the text. Keep the earlier deployment available until you resolve the difference.
+
 ### Migrate rooms on a server
 
 The new build provides two byte-in, byte-out functions in `@docx-editor.dev/pro/collaboration`:
@@ -585,7 +589,8 @@ You can rerun the migration after an interruption.
 | --- | --- | --- |
 | `not-initialized` | No openable document. | Keep it backed up, and drop it from the set. |
 | `invalid-document-id` | No usable document ID. | Pass the clients' ID as `documentId`. |
-| `invalid-baseline` | Not room state, or the export is not a DOCX. | Read both again, then contact support. |
+| `invalid-baseline` | Invalid state, invalid DOCX, or different documents in the upgrade from `1.6.6.2` to `1.6.7.2`. | Keep both inputs. Verify the document before you retry. |
+| `remote-apply-failed` | The room waits for missing updates. | Reconnect the participants on the earlier deployment. Export the complete room again. |
 | A limit code, such as `too-many-nodes` | Export too large for a room. | Contact support with the code. |
 
 | Report field | Meaning |
