@@ -1394,7 +1394,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Undo and redo restore edits and their selections. They preserve independent paragraph and section properties that collaborators wrote. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
+      'Undo and redo restore edits and selections while preserving independent paragraph and section changes. Undoing either of two adjacent empty paragraph joins keeps concurrent typing visible, but replacements can move. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
   },
   {
     id: 'collab.mount-modes',

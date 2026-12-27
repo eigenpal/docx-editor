@@ -171,3 +171,33 @@ Collaboration performance gates SHALL run against the existing large-document fi
 
 - **WHEN** a duplicate or already-applied update produces no semantic change
 - **THEN** the canonical revision, layout pages, and unaffected cache references SHALL remain unchanged
+
+### Requirement: Typing follows recorded paragraph joins
+
+If two participants remove adjacent breaks around an empty paragraph, the reader SHALL preserve concurrent typing in paragraph order. It SHALL prefer the nearest surviving character and follow only recorded joins. A deletion alone SHALL NOT redirect text. Reconstruction SHALL stop on cycles and at the existing depth limit.
+
+#### Scenario: CC-72 A join targets a paragraph that another participant joins
+
+- **GIVEN** paragraphs `[A][][][D]` and two disconnected participants
+- **WHEN** one types `7` in the third paragraph and joins the first two
+- **AND** the other types `0x` in the second paragraph and joins the second and third
+- **THEN** both editors, a new participant, and reopened DOCX files SHALL show `[A0x7][D]` in either delivery order
+- **AND** undoing the first join alone SHALL restore `[A][0x7][D]`
+- **AND** undoing the second join alone SHALL restore `[A0x][7][D]`
+- **AND** redoing either join SHALL restore `[A0x7][D]` without duplicates
+
+#### Scenario: A third participant reconnects after a split
+
+- **GIVEN** `[A][][][D]` and a third participant who types `7` in the third paragraph while offline
+- **WHEN** the other participants type `XY` in the middle paragraph and remove both adjacent breaks
+- **AND** one participant splits `AXY` after `X` before the third participant reconnects
+- **THEN** the readers SHALL show `[AX][Y7][D]` after delivery
+- **AND** undoing the split SHALL show `[AXY7][D]`
+- **AND** redoing the split SHALL show `[AX][Y7][D]`
+
+#### Scenario: A participant continues typing or deliberately deletes text
+
+- **WHEN** the second participant adds `Q` after `0x` before reconnecting
+- **THEN** the readers SHALL show `[A0xQ7][D]`
+- **WHEN** the participant instead deletes `x` before reconnecting
+- **THEN** the readers SHALL show `[A07][D]` and restore `x` only on Undo
