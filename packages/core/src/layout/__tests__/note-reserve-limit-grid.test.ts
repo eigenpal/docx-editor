@@ -1,7 +1,9 @@
-// A round of the footnote reserve search lays out the blocks before a limit on a grid. A pass
-// that keeps state for a later pass uses a step of about a quarter of the limit. A byte export
-// runs one pass and keeps the finest step, so each round places fewer blocks past its target.
-// The rounds start at each `w:footnoteReference` (CT_FtnEdnRef, ECMA-376 Part 1, 17.11.14).
+// A round of the footnote reserve search ends at a page (`note-round-page-stop.ts`). The first
+// round, and each round of a section that cannot end at a page, lays out the blocks before a
+// limit on a grid instead. A pass that keeps state for a later pass uses a step of about a
+// quarter of the limit. A byte export runs one pass and keeps the finest step, so each round
+// places fewer blocks past its target. The rounds start at each `w:footnoteReference`
+// (CT_FtnEdnRef, ECMA-376 Part 1, 17.11.14).
 
 import { describe, expect, test } from 'bun:test';
 import { openDocumentForExport } from '../../export/export-session.ts';
@@ -42,10 +44,10 @@ describe('the block limit grid of the footnote reserve search', () => {
     expect(onLimitGrid(1030, 10_000)).toBe(1280);
   });
 
-  test('a byte export places fewer body lines than the coarse grid would', async () => {
+  test('a byte export places fewer body lines than a cut of the blocks would', async () => {
     // 1100 body blocks: past 512 blocks the coarse step is 128 or more. On this document the
-    // coarse grid places about 14.6 lines for each line on the pages, and the fixed step
-    // about 12.5. The counts are deterministic.
+    // coarse grid places about 14.6 lines for each line on the pages, the fixed step about
+    // 12.5, and rounds that end at a page about 10.5. The counts are deterministic.
     const opened = openDocumentForExport(longFootnoteDocx(1100, 4, 5));
     if (!opened.ok) throw new Error(String(opened.reason));
     const recorder = bodyLinePlacementTestRecorder();
@@ -58,7 +60,7 @@ describe('the block limit grid of the footnote reserve search', () => {
         }
       }
       expect(lines).toBeGreaterThan(3000);
-      expect(recorder.placed).toBeLessThanOrEqual(13 * lines);
+      expect(recorder.placed).toBeLessThanOrEqual(11 * lines);
     } finally {
       recorder.dispose();
       opened.session.dispose();

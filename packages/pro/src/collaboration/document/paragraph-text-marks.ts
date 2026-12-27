@@ -102,6 +102,11 @@ function keyOf(kind: MarkKind, client: number, firstClock: number): string {
   return `${PREFIX[kind]}${client}:${firstClock}`;
 }
 
+/** An Undo can restore ordinary text without moving it to another paragraph. */
+export function isRestoreMarkKey(key: string | null): boolean {
+  return typeof key === 'string' && key.startsWith(PREFIX.restore) && KEY.test(key);
+}
+
 function safe(value: string): number | null {
   const number = Number(value);
   return Number.isSafeInteger(number) ? number : null;

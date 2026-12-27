@@ -220,6 +220,115 @@ The check SHALL use real collaboration sessions and compare live, freshly joined
 - **THEN** the session keeps the selected cell and Redo restores the selection
 - **AND** an Undo during delivery leaves the step available without blaming another participant
 
+#### Scenario: CC-51 A listener joins paragraphs during a remote update
+
+- **GIVEN** Alice and Bob disconnect with `[Seed][Red][Blue][Tail]` and Alice types `!` after Seed
+- **WHEN** Bob joins Red and Blue in a change listener while receiving Alice's update
+- **THEN** both editors SHALL show `[Seed!][RedBlue][Tail]` when delivery returns, before the next microtask
+- **AND** a fresh reader and both reopened DOCX files SHALL show the same paragraphs after delivery, Undo, and Redo
+- **AND** a later insert in the same listener SHALL preserve the join
+- **AND** the next edit at offset 5 in RedBlue SHALL affect the joined paragraph
+- **AND** a subsequent update listener SHALL still see the join after formatting a different paragraph
+- **AND** three independent joins in one listener SHALL require no full rebuild and at most five incremental passes across both sessions
+
+#### Scenario: CC-53 Undo keeps a peer's typing during local history capture
+
+- **GIVEN** Alice types ! before Seed in `[Seed][A][B][C][D][Tail]`
+- **AND** Bob joins A with B and C with D while receiving Alice's edit
+- **WHEN** Carol's K arrives before Bob records the second join
+- **THEN** Bob's Undo SHALL restore both breaks and keep `[K!Seed][A][B][C][D][Tail]`
+- **AND** Redo SHALL give `[K!Seed][AB][CD][Tail]` without repeating K
+- **AND** if Carol inserts KK before A and removes one K, Undo SHALL keep exactly one K
+- **AND** an Undo SHALL preserve the identity of the surviving letter even after another local join moves it
+- **AND** if Carol prefixes B with K and Bob joins Seed and AKB in the group, Undo SHALL restore `[!Seed][A][KB][C][D][Tail]`
+- **AND** if Carol undoes that K first, Bob's Undo SHALL keep B without K
+- **AND** all editors, a fresh room reader, and the reopened files SHALL agree at each step
+
+#### Scenario: CC-55 An update listener edits a paragraph during a join repair
+
+- **GIVEN** Alice and Bob each join Red and Blue offline in `[Seed][Red][Blue][Tail]`
+- **AND** Alice undoes her join and inserts `##` before Seed
+- **WHEN** Bob receives Alice's state in one update and deletes Se in his update listener
+- **THEN** the listener SHALL see `##Seed` and both editors SHALL show `[##ed][RedBlue][Tail]` after delivery
+- **AND** deleting the prefix instead SHALL leave `[Seed][RedBlue][Tail]`
+- **AND** appending Z instead SHALL produce `[##SeedZ][RedBlue][Tail]`
+- **AND** Undo SHALL restore `[##Seed][RedBlue][Tail]` and Redo SHALL restore only the edit Bob chose
+- **AND** a fresh session and both reopened files SHALL match both editors at each step
+
+#### Scenario: CC-57 A queued repair finishes after typing in a change listener
+
+- **GIVEN** both participants join Green and Tail in `[Seed][Red][Blue][Green][Tail]`
+- **AND** Alice undoes her join, deletes the second letter of Blue, and joins Bue and Green
+- **WHEN** Bob receives the update and types abc before Seed from a change listener
+- **THEN** both editors and their saved files SHALL show `[abcSeed][Red][BueGreenTail]`
+- **AND** typing X before the final d SHALL produce `[abcSeeXd][Red][BueGreenTail]`
+- **AND** when a listener splits Seed after See during a repair, the next change listener SHALL see `[See][d]` before typing
+
+#### Scenario: CC-60 A local split triggers a join and a text edit
+
+- **GIVEN** Bob splits the first paragraph in `[A1][B2][C3][D4]` after A
+- **WHEN** a store listener sees the shared paragraph IDs, joins B2 and C3, and types ! before B
+- **THEN** the editor and its saved document SHALL show `[A][1][!B2C3][D4]` when the split returns
+- **AND** deleting B instead of inserting ! SHALL produce `[A][1][2C3][D4]`
+- **AND** Undo SHALL restore all four original paragraphs and Redo SHALL restore the edited result
+- **AND** a peer, a fresh reader, and their reopened files SHALL match at each step
+
+#### Scenario: CC-56 A listener runs before the editor can publish edits
+
+- **GIVEN** a document port installs the first shared view before it observes local journals
+- **WHEN** a change listener tries to edit that view or a second view from a nested update
+- **THEN** the session SHALL report `attached === false` and refuse the edit with `collaboration-session-not-attached`
+- **AND** after attachment, a deletion at the updated position SHALL reach both editors, a fresh session, and reopened files
+- **AND** Undo and Redo SHALL change only the accepted deletion
+- **AND** if a listener sends another update on every refresh, the session SHALL bound synchronous work, stop edits, and retain the delivered updates in the room
+
+#### Scenario: CC-58 Explicit groups include writes queued during delivery
+
+- **GIVEN** Bob types P before Seed and receives Alice's edit to a different paragraph
+- **WHEN** Bob types A before P in a delivery listener and B before A after the typing window in one server group
+- **THEN** one Undo SHALL restore PSeed and keep Alice's edit
+- **AND** Redo SHALL restore BAPSeed, leaving later ungrouped typing in its own step
+- **AND** two groups closed inside one change listener SHALL remain separate from each other and adjacent typing
+- **AND** one group containing a split during a join repair and typing after delivery SHALL undo both together
+- **AND** a later complete write in an interrupted group SHALL remain reversible without crossing the incomplete step
+- **AND** both sessions, a fresh session, and their reopened DOCX files SHALL agree at each checkpoint
+
+#### Scenario: CC-64 Undo restores the position of an edit after a withdrawn word
+
+- **GIVEN** Bob joins `[aa][bb]` while Carol independently types K between the two b characters
+- **AND** Alice sees `[aabKb]` and types ! after K
+- **WHEN** Bob receives Carol's Undo of K and Alice's typing, then undoes his join
+- **THEN** all writers, a fresh reader, and their reopened files SHALL show `[aa][b!b]`
+- **AND** Carol's Redo SHALL restore `[aa][bK!b]` and her next Undo SHALL remove only K
+- **AND** Bob's Redo SHALL restore `[aab!b]` and a second Undo SHALL restore `[aa][b!b]`
+- **AND** Alice SHALL retain control of ! through her own Undo and Redo
+- **AND** for KQ with ! between K and Q, Carol's Redo SHALL restore `[aa][bK!Qb]`
+
+#### Scenario: CC-65 An edit needs the result of a queued update
+
+- **GIVEN** Bob sees `25 samples` and Alice prefixes 1
+- **WHEN** Bob tries to remove 2 before his editor shows the incoming prefix
+- **THEN** the session SHALL return `collaboration-session-not-ready` before it changes the document or records an Undo step
+- **AND** Bob SHALL see `125 samples` after delivery
+- **AND** a fresh deletion of 2 SHALL leave `15 samples`, Undo SHALL restore 125, and Redo SHALL restore 15
+- **AND** the same rule SHALL protect a prefix typed in the original paragraph before Bob's join reaches its author
+- **AND** if a queued Undo restores a break before CD, a listener SHALL wait before joining CD to E
+- **AND** all editors, a fresh reader, and their reopened files SHALL agree at each checkpoint
+- **AND** a listener that sees the installed prefix with no other pending update SHALL be able to edit it immediately
+
+#### Scenario: CC-66 A peer receives Undo and Redo together after two joins
+
+- **GIVEN** four paragraphs `[cc][dd][ee][ff]` and three writers
+- **AND** Alice joins the first pair while Carol joins the last pair and then joins that text to `dd`
+- **AND** Bob sees `[ccddeeff]` and types `X` between the two `e` letters before he receives Carol's undo of her joins
+- **WHEN** Bob undoes his typing and then redoes it
+- **THEN** readers of the undo show `[ccdd][ee][ff]`
+- **AND** readers of the redo show `[ccdd][eXe][ff]` even if both updates arrive together
+- **AND** typing `!` between the final letters gives `[ccdd][eXe][f!f]` on each peer, in a fresh room reader, and after reopening each DOCX
+- **AND** a lookup SHALL check indexed restore marks without scanning an unchanged paragraph again
+- **AND** a later operation in the same transaction SHALL use the marks that remain after an earlier edit
+- **AND** reading a short range SHALL skip earlier changes of priority in logarithmic time
+
 #### Scenario: CC-13 A placement field changes alone
 
 - **WHEN** only placement metadata changes

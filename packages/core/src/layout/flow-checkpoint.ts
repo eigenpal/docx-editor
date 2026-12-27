@@ -57,6 +57,8 @@ export interface FlowCheckpointPlacement {
   lineCounter: number;
   previousSpaceAfter: number;
   flowColumnIndex: number;
+  /** A trailing page break kept the section mark, the next block, on the open sheet. */
+  markOnBreakSheet: boolean;
 }
 
 interface FlowCheckpointDependencies {
@@ -85,6 +87,7 @@ export class FlowCheckpointOwner {
     const heldTablePages = textCarry.checkpoint();
     return {
       ...(heldTablePages ? { heldTablePages } : {}),
+      ...(state.markOnBreakSheet ? { markOnBreakSheet: true as const } : {}),
       pageCount: state.pageCount,
       pageFragments: [...state.pageFragments],
       pendingAnchoredDrawings: [...state.pendingAnchoredDrawings],
@@ -128,6 +131,7 @@ export class FlowCheckpointOwner {
       lineCounter: checkpoint.lineCounter,
       previousSpaceAfter: checkpoint.previousSpaceAfter,
       flowColumnIndex: checkpoint.flowColumnIndex,
+      markOnBreakSheet: checkpoint.markOnBreakSheet === true,
     };
   }
 }
@@ -142,6 +146,7 @@ export function flowCheckpointsMatch(mark: FlowCheckpoint, current: FlowCheckpoi
     mark.cursorY === current.cursorY &&
     mark.previousSpaceAfter === current.previousSpaceAfter &&
     mark.flowColumnIndex === current.flowColumnIndex &&
+    mark.markOnBreakSheet === current.markOnBreakSheet &&
     sameFragments(mark.pageFragments, current.pageFragments) &&
     samePendingParagraphFrames(mark.pendingParagraphFrames, current.pendingParagraphFrames) &&
     sameAnchoredDrawings(mark.pendingAnchoredDrawings, current.pendingAnchoredDrawings) &&

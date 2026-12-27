@@ -185,13 +185,13 @@ export class TextDeletions {
     return () => this.listeners.delete(listener);
   }
 
-  /** Whether a participant deleted the identity `client:clock`. */
-  isDeleted(client: number, clock: number): boolean {
+  /** Whether deleted identities cover every clock in [clock, until). */
+  isDeleted(client: number, clock: number, until = clock + 1): boolean {
     if (this.stale.has(client)) {
       this.stale.delete(client);
       this.reindex(client);
     }
-    return this.characters.get(client)?.has(clock) ?? false;
+    return this.characters.get(client)?.has(clock, until) ?? false;
   }
 
   /** Record deleted identities, as runs, in this replica's own records. Returns their keys. */

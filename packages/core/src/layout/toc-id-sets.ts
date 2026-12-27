@@ -6,11 +6,22 @@
  * paragraph's raw membership feeds `tocFieldFlowKeys` in `pagination-keeps.ts`.
  */
 
+import type { BlockLayoutOptions } from './semantic-layout-options.ts';
+
 /** The three TOC id sets {@link tocFieldFlowKeys} folds, as one argument. */
 export interface TocIdSets {
   readonly chrome: ReadonlySet<string> | undefined;
   readonly placeholder: ReadonlySet<string> | undefined;
   readonly suppressed: ReadonlySet<string> | undefined;
+}
+
+/** The TOC id sets of one pass. */
+export function tocIdSetsOf(options: BlockLayoutOptions): TocIdSets {
+  return {
+    chrome: options.tocFieldChromeParagraphIds,
+    placeholder: options.emptyTocPlaceholderParagraphIds,
+    suppressed: options.emptyTocSuppressedResultParagraphIds,
+  };
 }
 
 /**

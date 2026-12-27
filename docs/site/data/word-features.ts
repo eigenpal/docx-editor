@@ -1361,7 +1361,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs sessions share supported edits, cursors, and selections, keep separate undo histories, and disable the default file picker. Undo stops at incomplete steps, and Hocuspocus refuses upgrades of incomplete rooms and pauses editing during planned upgrades. Typing follows moved tables and rows, but paragraph joins during reconnection can still lose concurrent text or formatting.',
+      'Yjs shares edits, cursors, and selections, supports grouped server edits, saves listener edits after splits, and can refuse early edits. Undo stops at incomplete steps and can preserve peer typing after queued joins or when another writer undoes a word. Upgrades pause editing and exclude incomplete rooms, file selection stays disabled, and joins during reconnection can lose text or formatting.',
   },
   {
     id: 'collab.find-replace',
@@ -1418,7 +1418,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Undo and redo restore edits and selections while preserving independent paragraph and section changes. Redo protects received text and equations in restored text boxes, notes, and whole header and footer parts. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
+      'Undo and redo restore edits and selections, preserve independent paragraph and section changes, and refresh restored text after combined updates. Redo protects received text and equations in restored text boxes, notes, and whole header and footer parts. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
   },
   {
     id: 'collab.mount-modes',

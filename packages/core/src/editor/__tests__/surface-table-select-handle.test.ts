@@ -60,9 +60,13 @@ function outerTable(surface: PaginatedSurface) {
   return table;
 }
 
-function moveTo(surface: PaginatedSurface, contentX: number, contentY: number): void {
+function moveTo(
+  { surface, pages }: { surface: PaginatedSurface; pages: HTMLElement },
+  contentX: number,
+  contentY: number
+): void {
   const page = surface.layout().pages[0]!;
-  document.dispatchEvent(
+  pages.dispatchEvent(
     new PointerEvent('pointermove', {
       bubbles: true,
       pointerId: 1,
@@ -109,13 +113,13 @@ describe('table select handle', () => {
   });
 
   test('shows on hover and hides after the pointer leaves the table', async () => {
-    const { surface, handle, caretAtText } = mount(`${p('before')}${TABLE}${p('after')}`);
+    const { surface, pages, handle, caretAtText } = mount(`${p('before')}${TABLE}${p('after')}`);
     caretAtText('before');
     const table = outerTable(surface);
-    moveTo(surface, table.box.x + 20, table.box.y + 5);
+    moveTo({ surface, pages }, table.box.x + 20, table.box.y + 5);
     expect(handle()?.dataset.tableId).toBe(table.tableId);
 
-    moveTo(surface, table.box.x + 20, table.box.y + table.box.height + 60);
+    moveTo({ surface, pages }, table.box.x + 20, table.box.y + table.box.height + 60);
     expect(handle()).not.toBeNull();
     await sleep(200);
     expect(handle()).toBeNull();
@@ -229,7 +233,7 @@ describe('table select handle hover on pages without a table', () => {
     const counter = countTableReads(surface);
     try {
       pages.dispatchEvent(pointerAt(surface, 'pointerdown', last, 1, lineMiddle(surface, last, 0)));
-      document.dispatchEvent(
+      pages.dispatchEvent(
         pointerAt(surface, 'pointermove', last, 300, lineMiddle(surface, last, 2))
       );
       // Only the hovered page, never the table on page 0 or the pages between.
@@ -249,12 +253,12 @@ describe('table select handle hover on pages without a table', () => {
   });
 
   test('hover still finds the table on its page after a pass over pages without one', () => {
-    const { surface, handle, caretAtText } = mount(tableThenText(3));
+    const { surface, pages, handle, caretAtText } = mount(tableThenText(3));
     caretAtText('first');
     const table = outerTable(surface);
-    document.dispatchEvent(pointerAt(surface, 'pointermove', 2, 20, lineMiddle(surface, 2, 0)));
+    pages.dispatchEvent(pointerAt(surface, 'pointermove', 2, 20, lineMiddle(surface, 2, 0)));
     expect(handle()).toBeNull();
-    document.dispatchEvent(pointerAt(surface, 'pointermove', 0, table.box.x + 20, table.box.y + 5));
+    pages.dispatchEvent(pointerAt(surface, 'pointermove', 0, table.box.x + 20, table.box.y + 5));
     expect(handle()?.dataset.tableId).toBe(table.tableId);
   });
 
@@ -283,7 +287,7 @@ describe('table select handle hover on pages without a table', () => {
           '<w:sectPr><w:headerReference w:type="default" r:id="rId10"/></w:sectPr></w:body></w:document>'
       ),
     });
-    const { surface, handle } = mount(bytes);
+    const { surface, pages, handle } = mount(bytes);
     const occ = tableInteractionIndex(surface.layout()).occurrences.find(
       (candidate) => candidate.pageIndex === 1
     )!;
@@ -297,7 +301,7 @@ describe('table select handle hover on pages without a table', () => {
     const caretTop = parseFloat(handle()!.style.top);
     const page = surface.layout().pages[1]!;
     // The header story has its own origin, not the page content box.
-    document.dispatchEvent(
+    pages.dispatchEvent(
       new PointerEvent('pointermove', {
         bubbles: true,
         pointerId: 1,
@@ -316,16 +320,18 @@ describe('table select handle hover on pages without a table', () => {
   });
 
   test('a pointer above a text page skips the table on the next page', () => {
-    const { surface, handle, caretAtText } = mount(p('first') + textPage('second') + TABLE);
+    const { surface, pages, handle, caretAtText } = mount(p('first') + textPage('second') + TABLE);
     caretAtText('first');
     expect(surface.layout().pages).toHaveLength(2);
     const counter = countTableReads(surface);
     try {
-      document.dispatchEvent(
+      pages.dispatchEvent(
         new PointerEvent('pointermove', {
           bubbles: true,
           pointerId: 1,
           pointerType: 'mouse',
+          // A text drag, so the resize guide stays idle and adds no reads.
+          buttons: 1,
           clientX: 10,
           clientY: -500,
         })

@@ -13,7 +13,8 @@ import { sectionBlockSlice } from './section-prepass-inputs.ts';
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { finalizePageFieldProjection, withPageFieldSources } from './field-projection.ts';
 import { recordMovedSeedReserves } from './note-reserves.ts';
-import { sectionReadCollector } from './note-reserve-resume.ts';
+import { movedSectionSeed, sectionReadCollector } from './note-reserve-resume.ts';
+import { isPartialRound, stopsAfterSection } from './note-round-page-stop.ts';
 import {
   rememberSectionRound,
   replayedSectionRound,
@@ -91,6 +92,8 @@ export interface SectionLayoutResult {
   readonly endSpaceAfter: number;
   /** Whether the last page is still open, or was closed by a trailing page break. */
   readonly endsOpenPage: boolean;
+  /** The section ended at a page and left out the blocks after it (`note-round-page-stop.ts`). */
+  readonly stopped?: true;
   /** The shell a sheet minted at a DOCUMENT index resolves to under this section's variants. */
   readonly overflowShellAt: (
     documentPageIndex: number,
@@ -429,10 +432,6 @@ export function* layoutMultiSectionDocumentSteps(
   layoutSectionSteps: LayoutSectionStepsFn
 ): LayoutSteps<SemanticLayout> {
   const { session, ...rest } = options;
-  // A prefix pass of a sliced open, or a round of the footnote reserve walk: page fields
-  // finalize again when the full pass runs.
-  const provisional =
-    options.bodyBlockLimit !== undefined || options.noteRoundBlockLimit !== undefined;
   const multi = ensureMultiState(session, multiSectionKeys(sections, options));
   // One retention pass over the UNION of every section's live keys. Retaining inside each
   // section's pass evicted every other section's entries — the multi-section break cache
@@ -874,7 +873,12 @@ export function* layoutMultiSectionDocumentSteps(
     } else {
       runningAfter.delete(pages.length - 1);
     }
+    if (stopsAfterSection(options, laid, pages.length, sectionIndex === sections.length - 1)) break;
   }
+
+  // A prefix pass of a sliced open, or a round of the footnote reserve walk that left out
+  // blocks: page fields finalize again when the full pass runs.
+  const provisional = options.bodyBlockLimit !== undefined || isPartialRound(options);
 
   if (pages.length === 0) {
     const geometry = geometryOfSection(
@@ -974,27 +978,4 @@ export function* layoutMultiSectionDocumentSteps(
 
   retainOnce();
   return finalized;
-}
-
-/**
- * One section's seed entries: the reserves of the pages it had in the previous pass, moved to
- * where its pages start now. Also adds them to `moved`, the map the whole pass used.
- */
-function movedSectionSeed(
-  seed: ReadonlyMap<number, number>,
-  previous: SectionStackSpan,
-  startIndex: number,
-  pageIndexStart: number,
-  moved: Map<number, number>
-): ReadonlyMap<number, number> {
-  const shift = startIndex - previous.startIndex;
-  const previousStart = pageIndexStart - shift;
-  const previousEnd = previousStart + previous.sourcePages.length;
-  const own = new Map<number, number>();
-  for (const [pageIndex, height] of seed) {
-    if (pageIndex < previousStart || pageIndex >= previousEnd) continue;
-    own.set(pageIndex + shift, height);
-    moved.set(pageIndex + shift, height);
-  }
-  return own;
 }

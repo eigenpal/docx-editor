@@ -33,9 +33,22 @@
 - [ ] 3.2 Reduce failures while preserving valid commands and dependencies. Test replay of the first differing checkpoint.
 - [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
+  - [x] [Check a join from a change listener](paragraph-boundaries.md#check-a-join-from-a-change-listener). Compare the first synchronous read with both saved documents and the next edit.
+  - [x] [Check peer typing during Undo recording](paragraph-boundaries.md#check-peer-typing-during-undo-recording). Preserve the peer's surviving letters after joins, Undo, and Redo.
+  - [x] [Check a listener during a join repair](paragraph-boundaries.md#check-a-listener-during-a-join-repair). Check typing, a selected deletion, and a deliberate prefix deletion.
+  - [x] [Check edits during attachment](paragraph-boundaries.md#check-edits-during-attachment). Refuse edits until the journal observer is active. Bound synchronous refreshes.
+  - [x] [Check the last edit from a store listener](paragraph-boundaries.md#check-the-last-edit-from-a-store-listener). Reopen the file after a local split triggers a join and a text edit.
+  - [x] [Check edits before a peer update appears](paragraph-boundaries.md#check-edits-before-a-peer-update-appears). Refuse a stale deletion or join. Check a fresh edit after delivery.
+  - [ ] Keep the target and the writer's identity when another remote update arrives before a listener writes.
+  - [ ] Edit the same paragraph after a join, split, or formatting change in one listener. Verify both writes and keep the work limits for repeated splits.
+  - [x] [Check queued writes in an undo group](paragraph-boundaries.md#check-queued-writes-in-an-undo-group). Preserve explicit group boundaries and edits made after an interruption.
   - [x] [Join into a paragraph that Undo restores](paragraph-boundaries.md#join-into-a-paragraph-that-undo-restores). Check the next paragraph, its formatting, and an explicit deletion.
   - [ ] Check an empty original, typing before delivery, and the first author's Undo after the second join. Compare fresh and released readers.
   - [x] [Check an interrupted undo group](paragraph-boundaries.md#check-an-interrupted-undo-group). Protect joined text when delivery stops. Preserve the local draft if its write never starts.
+  - [x] [Check a withdrawn word after a join](paragraph-boundaries.md#check-a-withdrawn-word-after-a-join). Keep a later edit in the restored paragraph when the author undoes the word first.
+  - [ ] Check longer words, partial or explicit deletion, and withdrawal after the join's Undo. Keep the position when the original word returns.
+  - [x] [Check a restored paragraph after combined updates](paragraph-boundaries.md#check-a-restored-paragraph-after-combined-updates). Compare live views, fresh reads, reopened files, and the next edit after Undo and Redo.
+  - [ ] Check paragraph placement immediately after Carol undoes two joins in CC-66. Keep Bob's later history steps separate.
   - [x] [Check a restored text box or note](paragraph-boundaries.md#check-a-restored-text-box-or-note). Protect received typing and equation text. Allow a retry after the other participant undoes the edit.
   - [x] [Redo a replacement that removed a part](paragraph-boundaries.md#redo-a-replacement-that-removed-a-part). Keep typing in restored header, footer, and note parts. Skip unchanged parts when checking redo.
   - [x] [Repeat an edit to a shared note](paragraph-boundaries.md#repeat-an-edit-to-a-shared-note). Keep valid deletions, conversions, and replacements available after Undo.

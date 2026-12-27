@@ -2,6 +2,7 @@ import type { LayoutSteps } from './layout-steps.ts';
 import type { SemanticLayout } from './semantic-records.ts';
 import type { NoteMarkContext } from './note-projection.ts';
 import type { NotesLayoutInput } from './note-pagination.ts';
+import type { NoteRoundPageStop } from './note-round-page-stop.ts';
 
 /** The options a notes pass reads from its caller's body options. */
 export type NotesBodyOptions = Pick<NotesLayoutInput, 'styleCascade' | 'numberingIndex'> & {
@@ -10,6 +11,7 @@ export type NotesBodyOptions = Pick<NotesLayoutInput, 'styleCascade' | 'numberin
   pageBottomReservesFromPreviousPass?: boolean;
   pageBottomReservesFollowFlow?: boolean;
   noteRoundBlockLimit?: number;
+  noteRoundPageStop?: NoteRoundPageStop;
   session?: {
     previous: SemanticLayout | null;
     multi: unknown;

@@ -4,6 +4,7 @@
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
 import { finalizePageFieldProjection, withPageFieldSources } from './field-projection.ts';
 import { withContentControlMetadata } from './content-control-boundary-layout.ts';
+import { isPartialRound } from './note-round-page-stop.ts';
 import { registerOverflowPageShell } from './page-furniture-insets.ts';
 import type { BlockLayoutResult } from './column-balance-layout.ts';
 import type { SemanticLayoutOptions } from './semantic-layout-options.ts';
@@ -16,6 +17,7 @@ export function publishSingleSectionLayout(
   numbering: SectionPageNumbering | undefined,
   opts: SemanticLayoutOptions
 ): SemanticLayout {
+  if (opts.noteRoundPageStop) opts.noteRoundPageStop.stopped = laid.stopped === true;
   // Carry boundary metadata through field annotation so a no-change resume still early-exits
   // in `attachContentControlBoundaries` instead of allocating a fresh `pages` array.
   const annotated: SemanticLayout = withContentControlMetadata(
@@ -31,7 +33,7 @@ export function publishSingleSectionLayout(
     laid.layout
   );
   const finalized = finalizePageFieldProjection(annotated, {
-    provisional: opts.bodyBlockLimit !== undefined || opts.noteRoundBlockLimit !== undefined,
+    provisional: opts.bodyBlockLimit !== undefined || isPartialRound(opts),
   });
   carryLayoutReadCaches(laid.layout, finalized);
   // The notes pass mints overflow sheets from this layout; publish what index they land at.

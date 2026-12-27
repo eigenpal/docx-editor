@@ -396,11 +396,13 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
     const move = (label: keyof typeof limits, fragment: typeof text) => {
       // In the test DOM, the unstyled rectangle starts at (0, 0).
       measure(label, limits[label], () =>
-        document.dispatchEvent(
+        root.dispatchEvent(
           new PointerEvent('pointermove', {
             bubbles: true,
             pointerId: 1,
             pointerType: 'mouse',
+            // A held button keeps the resize guide idle, so only the handles are counted.
+            buttons: 1,
             clientX: (page.contentBox.x + fragment.box.x + 10) * PX_PER_PT,
             clientY: (page.contentBox.y + fragment.box.y + 5) * PX_PER_PT,
           })
@@ -549,7 +551,12 @@ for (const rows of [3, 60]) {
         witness.expect(label, handlers);
         expect(handle()?.style.cursor, label).toBe(shown ? 'col-resize' : undefined);
       };
-      const both = [DIVIDER, DIVIDER_DOCUMENT];
+      // The select handle reads the path too: it ignores a move that starts outside the surface.
+      const both = [
+        DIVIDER,
+        DIVIDER_DOCUMENT,
+        'handler:surface-table-select-handle.ts:onPointerMove',
+      ];
       const line = painted(text.paragraphId);
       const inCell = painted(block.paragraphId);
       move('text', line, overText, ['pages'], both, false);

@@ -41,6 +41,7 @@ import { createTableRowHandle } from './surface-table-row-handle.ts';
 import { icon } from './surface-table-handle-menu.ts';
 import { createTableGripMenu } from './surface-table-grip-menu.ts';
 import type { TableMenuRequests } from './table-menu-chrome.ts';
+import { pointerOnSurface } from './surface-table-pointer.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { sameStoryPart } from './surface-scope.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
@@ -334,7 +335,7 @@ export function createSurfaceTableSelectHandle(
     const scale = host.scale();
     const x = (event.clientX - rect.left) / scale;
     const y = (event.clientY - rect.top) / scale;
-    const pageIndex = pageAtY(layout, y);
+    const pageIndex = pointerOnSurface(host.pagesLayer, event) ? pageAtY(layout, y) : -1;
     // Only a w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) on the hovered page can be hit: in its
     // body, or in its w:hdr or w:ftr (CT_HdrFtr, §17.10.4, §17.10.3). A page without one
     // skips the document-wide index, so a text drag over such pages reads no other page.

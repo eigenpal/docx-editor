@@ -45,7 +45,7 @@ function mount(body = BODY) {
   caretIn('cell');
   const handle = () => container.querySelector<HTMLButtonElement>('.docx-table-select-handle')!;
   const indicator = () => container.querySelector('.docx-table-drop-indicator');
-  return { surface, handle, indicator, paragraphWith, caretIn };
+  return { surface, pages, handle, indicator, paragraphWith, caretIn };
 }
 
 /** Body-level blocks, tables as `[T]`. */
@@ -355,7 +355,7 @@ describe('dragging a table by its handle', () => {
 
   test('still shows for the caret after the table moves to another page', async () => {
     const pageBreak = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
-    const { surface, handle, paragraphWith, caretIn } = mount(
+    const { surface, pages, handle, paragraphWith, caretIn } = mount(
       p('one') + table() + p('two') + pageBreak + p('three')
     );
     const pageOf = (text: string) =>
@@ -379,7 +379,7 @@ describe('dragging a table by its handle', () => {
     // The pointer crosses the table on page 1 to reach the handle, and rests there.
     const page = surface.layout().pages[0]!;
     const tableBox = page.fragments.find((fragment) => fragment.kind === 'table')!.box;
-    document.dispatchEvent(
+    pages.dispatchEvent(
       new PointerEvent('pointermove', {
         bubbles: true,
         clientX: page.contentBox.x + tableBox.x + 5,
@@ -408,12 +408,10 @@ describe('dragging a table by its handle', () => {
     // Hover tracking resumes: the pointer leaves for empty space and the caret moves out of the
     // table, then a hover over the moved table shows its handle again.
     caretIn('one');
-    document.dispatchEvent(
-      new PointerEvent('pointermove', { bubbles: true, clientX: 2, clientY: 2 })
-    );
+    pages.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 2, clientY: 2 }));
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(handle()).toBeNull();
-    document.dispatchEvent(
+    pages.dispatchEvent(
       new PointerEvent('pointermove', {
         bubbles: true,
         clientX: moved.contentBox.x + movedTable!.box.x + 5,

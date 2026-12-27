@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A group could split or merge with adjacent typing when a server session wrote from an update listener.",
+  "after": "Undo and Redo keep complete listener writes in the server group open when the session accepted them.",
+  "reason": "Group identity lives only in local history. Other writers receive the same edits and can still group their own writes differently. Shared types, IDs, and update encoding stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-queued-undo-groups.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-window-journals.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-groups.test.ts",
+    "packages/pro/src/collaboration/__tests__/history-group-capture.test.ts"
+  ],
+  "changeset": "queued-undo-groups",
+  "migration": null
+}

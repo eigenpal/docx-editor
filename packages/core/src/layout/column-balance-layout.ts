@@ -30,6 +30,8 @@ export interface BlockLayoutResult {
   readonly endSpaceAfter: number;
   /** Whether the last page is the one the flow was still filling. */
   readonly endsOpenPage: boolean;
+  /** The pass ended at a page and left out the blocks after it (`note-round-page-stop.ts`). */
+  readonly stopped?: true;
   /** Resolve the content box and furniture for a note-overflow sheet at this document index. */
   readonly overflowShellAt: (
     documentPageIndex: number,

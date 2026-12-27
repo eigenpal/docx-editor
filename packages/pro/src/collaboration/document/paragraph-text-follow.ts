@@ -45,7 +45,7 @@ import {
   distinctIncoming,
   positionsNow,
 } from './paragraph-text-follow-reads.ts';
-import { holdsOnlyReput, splitReputCopies } from './paragraph-text-reput.ts';
+import { MovePriorities, splitReputCopies } from './paragraph-text-reput.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
 
@@ -110,6 +110,10 @@ export interface ShownText {
 
 export class TextFollow {
   private readonly index = new IdentityIndex();
+  private readonly priorities = new MovePriorities((id) => {
+    const text = this.textOf(id);
+    return text ? this.identitiesOf(id, text) : null;
+  });
   /** Deleted paragraphs with text and live paragraphs with typing after moved text. */
   private readonly sources = new Set<LogicalId>();
   /** For each live source, the characters of its text that show in another paragraph. */
@@ -136,24 +140,16 @@ export class TextFollow {
   private readonly followingIdsOf = new Map<LogicalId, ReadonlySet<Identity>>();
   /** For each paragraph an undo joins text into, the sources whose placement read it. */
   private readonly joinedFrom = new Map<LogicalId, Set<LogicalId>>();
-  /**
-   * `typedSources`, kept per source: a source's entries change only with its own text, so a
-   * change reads that source again and nothing else. Every keystroke in a document with a
-   * source that reads others places that source again, and building the map from every
-   * source each time cost the whole document per keystroke.
-   */
+  // Only a source's own text changes its entries. Rebuilding all
+  // `typedSources` on placement would read the document on each key.
   private readonly typedAnchored = new Map<Identity, TypedOriginal[]>();
   /** The identities each source has entries for in `typedAnchored`. */
   private readonly typedOf = new Map<LogicalId, Identity[]>();
   /** Sources whose entries are out of date; every source until the first read. */
   private readonly typedStale = new Set<LogicalId>();
   private typedBuilt = false;
-  /**
-   * Identities as the last read left them. A read happens when a paragraph changes, and a
-   * writer that changes a text inside a transaction drops its entry (`invalidate`). An entry
-   * holds several values for each character, and a cold build reads every paragraph, so only
-   * the sources and the paragraphs read last keep theirs (`touch`).
-   */
+  // Each identity cache entry stores several values per character. Keep only
+  // sources and recent reads (`touch`). Writers invalidate entries within a transaction.
   private readonly identities = new Map<LogicalId, { text: Y.Text; identities: TextIdentities }>();
   /** The cached paragraphs that are not sources, read last at the end. */
   private readonly recent = new Set<LogicalId>();
@@ -184,12 +180,13 @@ export class TextFollow {
   paragraphChanged(paragraphId: LogicalId): Set<LogicalId> {
     const text = this.textOf(paragraphId);
     const deleted = this.isDeleted(paragraphId);
-    this.invalidate(paragraphId);
+    this.forgetIdentities(paragraphId);
     const identities = text ? this.identitiesOf(paragraphId, text) : null;
     const { affected, changed } = this.index.update(
       paragraphId,
       identities && !deleted ? identityRuns(identities) : []
     );
+    this.priorities.indexed(paragraphId);
     const wasSource = this.sources.has(paragraphId);
     // Text typed in front of a character also follows out of a paragraph that a deleted table
     // holds (`leadingAnchor`).
@@ -244,6 +241,18 @@ export class TextFollow {
     if (changed.size > 0) this.viewsChanged(changed);
   }
 
+  /** A queued edit can follow a moved w:t (CT_Text, ECMA-376 §17.3.3.31) before placement. */
+  dependsOnOtherText(id: LogicalId): boolean {
+    return (
+      this.pending.size > 0 ||
+      this.sources.has(id) ||
+      this.incomingOf.has(id) ||
+      this.targetsOf.has(id) ||
+      this.joinedFrom.has(id) ||
+      this.index.holdsCopies(id)
+    );
+  }
+
   /** A paragraph can show text whose items a different paragraph holds. */
   hasIncoming(paragraphId: LogicalId): boolean {
     this.settle();
@@ -286,6 +295,7 @@ export class TextFollow {
         const restores = others('restore');
         if (moves.length > 0 || restores.length > 0 || isCopy) {
           const from = clocks[start]!;
+          const length = end - start;
           // Which holder comes later decides only for a copy.
           const self = isCopy ? paragraphId : null;
           // With no copy a move wrote itself, a moved copy an undo put back and an undo's copy
@@ -293,9 +303,8 @@ export class TextFollow {
           const reput = identities.reput[start] === true;
           const split =
             moves.length > 0 && (identities.restored[start] || (reput && restores.length > 0))
-              ? splitReputCopies(moves, (other) => this.readIdentities(other))
+              ? splitReputCopies(moves, from, from + length, this.priorities)
               : null;
-          const length = end - start;
           const move = this.coverage('move', moves, client, from, length, self);
           const restore = this.coverage('restore', restores, client, from, length, self);
           const own = split ? this.coverage('move', split.moved, client, from, length, null) : move;
@@ -453,20 +462,7 @@ export class TextFollow {
     const { client, clock } = parsed;
     // Typing asks this of every character it was typed after; most clients have no copies.
     if (!this.index.hasCopies(client)) return null;
-    const moved = this.index.holdersOf('move', client, clock);
-    const restored = this.index.holdersOf('restore', client, clock);
-    // As `shown` reads it: with no copy a move wrote itself, a moved copy an undo put back
-    // and an undo's copy show in the later holder (`paragraph-text-reput.ts`).
-    if (moved.length > 0 && restored.length > 0) {
-      const reput = moved.filter((holder) => holdsOnlyReput(this.readIdentities(holder), identity));
-      if (reput.length === moved.length) {
-        const last = this.holders.lastOf(reput, identity, true)!;
-        return this.holders.lastOf([last, ...restored], identity, false);
-      }
-    }
-    return (
-      this.holders.lastOf(moved, identity, true) ?? this.holders.lastOf(restored, identity, false)
-    );
+    return this.priorities.shownCopy(this.index, this.holders, identity, client, clock);
   }
 
   /**
@@ -496,27 +492,22 @@ export class TextFollow {
     return this.targetsOf.get(source) ?? EMPTY;
   }
 
-  /**
-   * The paragraphs that showed some of a source's following text when sources were last
-   * placed. It does not place waiting sources: a placement that moves text reports its new
-   * targets itself (`settle`).
-   */
+  /** Last placement only. `settle` reports any targets that change later. */
   placedTargetsFor(source: LogicalId): ReadonlySet<LogicalId> {
     return this.targetsOf.get(source) ?? EMPTY;
   }
 
   /** Forget a text's identities: a writer changed it inside a transaction. */
   invalidate(paragraphId: LogicalId): void {
+    if (this.index.holdsCopies(paragraphId)) this.priorities.invalidate(paragraphId);
+    this.forgetIdentities(paragraphId);
+  }
+
+  private forgetIdentities(paragraphId: LogicalId): void {
     this.identities.delete(paragraphId);
     this.holders.forget(paragraphId);
     this.recent.delete(paragraphId);
     this.typedStale.add(paragraphId);
-  }
-
-  /** The identities of another paragraph's text, or null when it has none. */
-  private readIdentities(paragraphId: LogicalId): TextIdentities | null {
-    const text = this.textOf(paragraphId);
-    return text ? this.identitiesOf(paragraphId, text) : null;
   }
 
   private identitiesOf(paragraphId: LogicalId, text: Y.Text): TextIdentities {
@@ -550,6 +541,7 @@ export class TextFollow {
     this.holders.clear();
     this.recent.clear();
     this.index.clear();
+    this.priorities.clear();
     this.sources.clear();
     this.outgoingOf.clear();
     this.incomingOf.clear();

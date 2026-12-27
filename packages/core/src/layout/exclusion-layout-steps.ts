@@ -40,6 +40,7 @@ import {
 import { refusalRetriesWithoutHiddenFurniture } from './furniture-drawing-exclusion.ts';
 import { createLayoutSession, replaceLayoutSession, type LayoutSession } from './layout-session.ts';
 import type { LayoutSteps } from './layout-steps.ts';
+import { withoutPageStop } from './note-round-page-stop.ts';
 import * as frameWrap from './paragraph-frame-exclusion.ts';
 import { DEFAULT_REVISION_DISPLAY_MODE } from './revision-projection.ts';
 import type { PageRecord } from './semantic-records.ts';
@@ -280,19 +281,22 @@ function* settleExclusionLayout(
   // A drawing provider is shared across sections. A drawing-free section
   // can still wrap around w:framePr (CT_FramePr, ECMA-376 Part 1
   // §17.3.1.11) or w:tblpPr (CT_TblPPr, §17.4.57).
-  if (
-    (!options.inlineDrawingLayout || knownDrawingFreeBlocks(bodies)) &&
-    !frameWrap.hasParagraphFrames(bodies, options.styleCascade) &&
-    !(yield* tableWrap.hasFloatingTablesSteps(
-      bodies,
-      contentWidthForReflow,
-      options.styleCascade,
-      options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE,
-      options.revisionAuthorFilter,
-      options.compatibilityMode
-    ))
-  )
-    return null;
+  const hasDrawings = options.inlineDrawingLayout !== undefined && !knownDrawingFreeBlocks(bodies);
+  if (!hasDrawings || options.noteRoundPageStop) {
+    const framesOrTables =
+      frameWrap.hasParagraphFrames(bodies, options.styleCascade) ||
+      (yield* tableWrap.hasFloatingTablesSteps(
+        bodies,
+        contentWidthForReflow,
+        options.styleCascade,
+        options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE,
+        options.revisionAuthorFilter,
+        options.compatibilityMode
+      ));
+    if (!hasDrawings && !framesOrTables) return null;
+    // Only a section whose drawings wrap no text can end at a page: no pass moves a zone then.
+    if (framesOrTables) options = withoutPageStop(options);
+  }
   const exclusionColumnLayout = exclusionColumnLayoutOf(columns, contentWidthForReflow);
   const collectZones = (pages: readonly PageRecord[], memoized = false) =>
     collectFlowZones(pages, options, exclusionColumnLayout, memoized);
@@ -382,6 +386,11 @@ function* settleExclusionLayout(
       moveFollowingZones,
       limits,
     });
+  /** A pass that ended at a page met wrapped text: its zones cover the first pages only. */
+  const settleWhole = (): LayoutSteps<BlockLayoutResult | null> => {
+    options = withoutPageStop(options);
+    return settleFresh();
+  };
   const provenSeed = options.session && settledCheckpoints.has(options.session.checkpoints);
   const splitTables = options.session && splitTableCheckpoints.has(options.session.checkpoints);
   function settled(value: BlockLayoutResult): BlockLayoutResult {
@@ -508,6 +517,7 @@ function* settleExclusionLayout(
     // An unsettled layout is no fixed point to seed from (`unsettled-exclusion-layout.ts`).
     if (previousUnsettled || splitTables) return yield* settleFresh();
     const nextZones = collectZones(result.pages, true);
+    if (result.stopped && nextZones.size > 0) return yield* settleWhole();
     const seededHolds = exclusionMapsEqual(zonesByPage, nextZones);
     const changedOffsets =
       !seededHolds && provenSeed && onlyAnchorOffsetsMoved(zonesByPage, nextZones);
@@ -645,6 +655,7 @@ function* settleExclusionLayout(
       }
       return yield* publishConverged(nextZones);
     }
+    if (result.stopped) return yield* settleWhole();
     if (followingTops && movingPassesLeft === 0 && movingWindows < MAX_MOVING_WINDOWS) {
       const drift = followingDrift(zonesByPage, nextZones);
       if (

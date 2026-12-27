@@ -66,6 +66,24 @@ describe('canonical primitive journal publication', () => {
     expect(seen).toEqual(['first', 'second']);
   });
 
+  test('a store reports later journals from the same notification batch', () => {
+    const host = {};
+    const other = {};
+    const pending: boolean[] = [];
+    observeCanonicalPrimitiveJournal(host, (journal) => {
+      const effect = journal.effects[0];
+      if (effect?.kind === 'moveNode' && effect.logicalId === 'first') {
+        commit(host, 'second');
+        commit(host, 'third');
+      }
+      pending.push(storeHasPendingCanonicalJournals(host));
+      expect(storeHasPendingCanonicalJournals(other)).toBe(false);
+    });
+    commit(host, 'first');
+    expect(pending).toEqual([true, true, false]);
+    expect(storeHasPendingCanonicalJournals(host)).toBe(false);
+  });
+
   test('a listener that edits the store it is publishing keeps its own journal', () => {
     // The nested commit cannot publish from inside the outer notify, so it waits in the FIFO.
     // Stranding it there would drop an edit with no error, which is what the drain loop in
