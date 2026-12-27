@@ -49,6 +49,7 @@ import {
   pendingLineExclusionSkipAtPlacement,
   type PendingLine,
 } from './pending-line.ts';
+import { paragraphMergeGroupOf } from './story-roots.ts';
 import type { SemanticTableRow } from './semantic-table.ts';
 import { MIN_CELL_BOX_PT, sumCols, type TableFlowDeps } from './semantic-table-layout.ts';
 import type { ParagraphLayoutInputs } from './style-cascade.ts';
@@ -209,6 +210,10 @@ export function rememberCellLine(
     key === undefined ||
     !deps.cache ||
     !lines.length ||
+    // A move writes this paragraph's id, but joined text keeps the id of its own paragraph. Tracked
+    // marks (CT_TrackChange, ECMA-376 Part 1 §§17.13.5.15, 17.13.5.20, 17.13.5.21, 17.13.5.26)
+    // join paragraphs.
+    paragraphMergeGroupOf(paragraph) ||
     (lines.length !== 1 && !numericWidthProofOf(lines))
   )
     return false;

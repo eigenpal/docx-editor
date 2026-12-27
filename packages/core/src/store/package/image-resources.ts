@@ -10,6 +10,7 @@ import {
   type ValidatedImageBytesHandle,
 } from './validated-image-bytes.ts';
 import { resolveContentType } from './content-types.ts';
+import { relationshipOf } from './relationship-reads.ts';
 import {
   IMAGE_RELATIONSHIP_TYPE,
   resolveImageRelationship,
@@ -650,11 +651,8 @@ function resolveEmbeddedPartName(
   ownerPartName: string,
   relationshipId: string
 ): ImageRelationshipResolution {
-  return resolveImageRelationship(
-    pkg.relationships.get(ownerPartName) ?? [],
-    ownerPartName,
-    relationshipId
-  );
+  const record = relationshipOf(pkg, ownerPartName, relationshipId);
+  return resolveImageRelationship(record && [record], ownerPartName, relationshipId);
 }
 
 interface CachedLookupEntry {

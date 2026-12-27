@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "All Markup shows two numbers on every list item that a tracked change renumbers.",
+  "after": "Each viewer can show only the new number, without marks, on those items.",
+  "reason": "The setting is a local viewer preference that layout reads. It writes no document operation, room state, or protocol field.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-list-number-changes.test.ts",
+    "packages/pro/src/__tests__/revision-markup-dialog.test.ts"
+  ],
+  "changeset": "plain-renumbered-list-items",
+  "migration": null
+}

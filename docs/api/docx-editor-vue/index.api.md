@@ -8951,6 +8951,10 @@ export const DocxEditorRevisionMarkup: vue.DefineComponent<{
     deletions: PropType<RevisionMarkupOptions['deletions']>;
     formatting: PropType<RevisionMarkupOptions['formatting']>;
     insertions: PropType<RevisionMarkupOptions['insertions']>;
+    markRenumberedListItems: {
+        default: undefined;
+        type: BooleanConstructor;
+    };
     movedFrom: PropType<RevisionMarkupOptions['movedFrom']>;
     movedTo: PropType<RevisionMarkupOptions['movedTo']>;
     trackFormatting: {
@@ -8969,6 +8973,10 @@ export const DocxEditorRevisionMarkup: vue.DefineComponent<{
     deletions: PropType<RevisionMarkupOptions['deletions']>;
     formatting: PropType<RevisionMarkupOptions['formatting']>;
     insertions: PropType<RevisionMarkupOptions['insertions']>;
+    markRenumberedListItems: {
+        default: undefined;
+        type: BooleanConstructor;
+    };
     movedFrom: PropType<RevisionMarkupOptions['movedFrom']>;
     movedTo: PropType<RevisionMarkupOptions['movedTo']>;
     trackFormatting: {
@@ -8982,6 +8990,7 @@ export const DocxEditorRevisionMarkup: vue.DefineComponent<{
 }>> & {
     onRevisionMarkupChange?: ((_settings: ResolvedRevisionMarkup) => any) | undefined;
 }, {
+    markRenumberedListItems: boolean;
     trackFormatting: boolean;
     trackMoves: boolean;
 }, {}>;

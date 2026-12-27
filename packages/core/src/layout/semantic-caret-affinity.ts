@@ -4,18 +4,48 @@ import { clipParagraphBox } from './paragraph-frame-clip.ts';
 import { caretBoxOnLine } from './semantic-hit-test.ts';
 import { verticalCellCaretInLayout } from './table-cell-text-direction.ts';
 import type { PlacedLine } from './paragraph-lines.ts';
-import type { SemanticLayout } from './semantic-records.ts';
+import type { LayoutBox, SemanticLayout } from './semantic-records.ts';
 import type { CaretAtOptions, CaretGeometry, SemanticPosition } from './semantic-interaction.ts';
+
+/**
+ * Receives the box that a caret is measured from, for a reader that places it on the sheet.
+ * Placement knows the story that draws the chosen line; the published geometry does not say it.
+ */
+export interface CaretStory {
+  /** The box of the header, footer or note that draws the line. Undefined for a body line. */
+  storyBox?: LayoutBox;
+}
+
+/** The caret at `box` on a line that placement chose. */
+export function caretOnPlacedLine(
+  layout: SemanticLayout,
+  position: SemanticPosition,
+  box: LayoutBox,
+  placed: PlacedLine,
+  story: CaretStory | undefined
+): CaretGeometry {
+  if (story) story.storyBox = placed.storyBox;
+  return verticalCellCaretInLayout(layout, {
+    position,
+    x: box.x,
+    y: box.y,
+    height: box.height,
+    lineId: placed.line.id,
+    pageIndex: placed.pageIndex,
+  });
+}
 
 /** Resolve a local visual preference without changing the model boundary. */
 export function preferredLineCaret(
   layout: SemanticLayout,
   position: SemanticPosition,
   catalog: readonly PlacedLine[],
-  options: CaretAtOptions
+  options: CaretAtOptions,
+  story?: CaretStory
 ): CaretGeometry | null {
   if (options.preferredLineId === undefined) return null;
-  for (const { line, pageIndex, clipBox } of catalog) {
+  for (const placed of catalog) {
+    const { line, pageIndex, clipBox } = placed;
     if (
       line.id !== options.preferredLineId ||
       (options.preferredPageIndex !== undefined && pageIndex !== options.preferredPageIndex)
@@ -35,14 +65,7 @@ export function preferredLineCaret(
       clipBox
     );
     if (!box) continue;
-    return verticalCellCaretInLayout(layout, {
-      position,
-      x: box.x,
-      y: box.y,
-      height: box.height,
-      lineId: line.id,
-      pageIndex,
-    });
+    return caretOnPlacedLine(layout, position, box, placed, story);
   }
   return null;
 }

@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { expression, returnedCallbacks } from './action-handler-members.ts';
 
 export interface ListenerSite {
   line: number;
@@ -17,22 +18,46 @@ export interface Site {
   duplicate?: boolean;
 }
 
-function expression(node?: ts.Expression) {
-  while (
-    node &&
-    (ts.isParenthesizedExpression(node) ||
-      ts.isAsExpression(node) ||
-      ts.isSatisfiesExpression(node) ||
-      ts.isNonNullExpression(node) ||
-      ts.isTypeAssertionExpression(node))
-  )
-    node = node.expression;
-  return node;
-}
-
 function literal(arg?: ts.Expression) {
   const node = expression(arg);
   return node && ts.isStringLiteralLike(node) ? node.text : undefined;
+}
+
+/** The code of one file, without the comments between its top-level statements. */
+export interface TopLevelCode {
+  text: string;
+  /** Statements by the function or variable that they declare. Imports and types are not included. */
+  declared: Map<string, string>;
+  /** Names in value export lists, with or without a source file. `*` is a whole other file. */
+  exported: Set<string>;
+  /** A syntax error can hide a declaration. */
+  damaged: boolean;
+}
+
+function topLevelCode(file: ts.SourceFile): TopLevelCode {
+  const declared = new Map<string, string>();
+  const exported = new Set<string>();
+  const texts = file.statements.map((statement) => {
+    const text = statement.getText(file);
+    const names: (ts.Node | undefined)[] = ts.isVariableStatement(statement)
+      ? statement.declarationList.declarations.map((item) => item.name)
+      : ts.isFunctionDeclaration(statement) && statement.body
+        ? [statement.name]
+        : [];
+    for (const name of names)
+      if (name && ts.isIdentifier(name))
+        declared.set(name.text, (declared.get(name.text) ?? '') + text);
+    if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
+      const list = statement.exportClause;
+      if (!list) exported.add('*');
+      else if (ts.isNamedExports(list))
+        for (const item of list.elements) if (!item.isTypeOnly) exported.add(item.name.text);
+    }
+    return text;
+  });
+  // The parser records syntax errors, but its public types omit them.
+  const { parseDiagnostics } = file as { parseDiagnostics?: readonly unknown[] };
+  return { text: texts.join('\n'), declared, exported, damaged: !!parseDiagnostics?.length };
 }
 
 const registrations = new Set(['addEventListener', 'onWindow', 'onDocument']);
@@ -90,7 +115,8 @@ export function sites(
   path: string,
   text: string,
   handlers: string[] = [],
-  collections?: ReadonlySet<string>
+  collections?: ReadonlySet<string>,
+  withCode = false
 ) {
   const observes = (name: string) => methods.has(name) || collections?.has(name);
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
@@ -391,6 +417,8 @@ export function sites(
     inputs.set(name, [...(inputs.get(name) ?? []), text]);
     return text;
   }
+  // Inputs without text of their own. changedSites() compares the whole file for these.
+  const unresolved = new Set<string>();
   const calls: { node: ts.CallExpression; scope: string }[] = [];
   function visit(node: ts.Node, scope: string): void {
     if ((ts.isParameter(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name))
@@ -411,7 +439,18 @@ export function sites(
           handlers.includes(name))
       )
         declarations.set(name, (declarations.get(name) ?? 0) + 1);
-      if (name && handlers.includes(name)) input(name, node);
+      if (name && handlers.includes(name)) {
+        input(name, node);
+        if (name.startsWith('create'))
+          for (const member of returnedCallbacks(node).members) {
+            const id = name + '.' + member.name;
+            if (member.callback) input(id, member.callback);
+            else {
+              inputs.set(id, inputs.get(id) ?? []);
+              unresolved.add(id);
+            }
+          }
+      }
       if (name && !ts.isPropertyAssignment(node)) scope += '/' + name;
     }
     if (ts.isCallExpression(node)) calls.push({ node, scope });
@@ -617,7 +656,8 @@ export function sites(
     )
       site.dynamic = true;
   }
-  return { consumers, inputs, listeners };
+  const code = withCode ? topLevelCode(file) : undefined;
+  return { consumers, inputs, unresolved, listeners, code };
 }
 
 // An inserted copy can precede the original. Check each occurrence
@@ -634,16 +674,25 @@ export function changedSites(
   before: string,
   after: string,
   handlers: string[] = [],
-  collections?: ReadonlySet<string>
+  collections?: ReadonlySet<string>,
+  withCode = false
 ) {
-  const base = sites(path, before, handlers, collections);
-  const head = sites(path, after, handlers, collections);
+  const base = sites(path, before, handlers, collections, withCode);
+  const head = sites(path, after, handlers, collections, withCode);
   const consumers = addedSites(base.consumers, head.consumers);
   const listeners = addedSites(base.listeners, head.listeners);
+  // Any code in the file can supply an unresolved callback, so any edit can change it. Git output
+  // can lack the last line break, which is not an edit.
+  const uncertain = new Set([...base.unresolved, ...head.unresolved]);
+  const edited = uncertain.size > 0 && before.trimEnd() !== after.trimEnd();
   const inputs = [...new Set([...base.inputs.keys(), ...head.inputs.keys()])].filter(
-    (key) => JSON.stringify(base.inputs.get(key)) !== JSON.stringify(head.inputs.get(key))
+    (key) =>
+      (edited && uncertain.has(key)) ||
+      JSON.stringify(base.inputs.get(key)) !== JSON.stringify(head.inputs.get(key))
   );
-  return { consumers, inputs, listeners };
+  const unresolved = inputs.filter((key) => head.unresolved.has(key));
+  const code = base.code && head.code && { before: base.code, after: head.code };
+  return { consumers, inputs, unresolved, listeners, code };
 }
 
 export function exercised(path: string, site: Site, evidence: Set<string>) {

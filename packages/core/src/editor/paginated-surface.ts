@@ -361,7 +361,8 @@ import {
 } from '../layout/document-layout-coordinator.ts';
 import { applyPagesEditableChrome } from './surface-view-mode.ts';
 import { createSurfaceCaret } from './surface-caret.ts';
-import { createSurfaceBookmarks, storyContentBox } from './surface-bookmarks.ts';
+import { createSurfaceBookmarks } from './surface-bookmarks.ts';
+import { storyCaretAt, storyCaretTop } from './surface-story-geometry.ts';
 import { historySelectionIn, storyCaretBand, type HistoryMark } from './surface-history-reveal.ts';
 import { createUnplacedParagraphs } from './surface-unplaced-paragraph.ts';
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
@@ -434,7 +435,7 @@ import { createHeaderFooterOps } from './surface-hf-ops.ts';
 import { createImageOps } from './surface-image-ops.ts';
 import { withPart } from '../store/package/ooxml-package.ts';
 import { createBodySelection } from './surface-body-selection.ts';
-import { pictureInsertHooks } from './picture-insert-caret.ts';
+import { pictureEditingHooks } from './picture-insert-caret.ts';
 import { createChartOps } from './surface-chart-ops.ts';
 import {
   createHeaderFooterScopeController,
@@ -960,7 +961,7 @@ export function mountPaginatedSurface(
     return order.indexOf(a.paragraphId) - order.indexOf(b.paragraphId);
   }
   const bodyOpening = () => openingBlockLimit !== null && storyScope().kind === 'body';
-  const far = createUnplacedParagraphs(session, bodyOpening, paragraphOrder, editingLayout);
+  const far = createUnplacedParagraphs(session, bodyOpening);
   const remotePositions = {
     textOf: (id: string) => textOf(id),
     order: paragraphOrder,
@@ -1123,7 +1124,7 @@ export function mountPaginatedSurface(
       drawingTokenForParagraphForPart: (partName, paragraph) =>
         drawingBundle.drawingTokenForParagraph(paragraph, partName),
       linkProjectors,
-      projectFieldLink: (spec) => fieldLinks.project(spec),
+      projectFieldLink: fieldLinks.project, // A story keeps it. A closure would keep this surface.
     } satisfies SurfaceFurnitureOptions & Record<keyof SurfaceFurnitureOptions, unknown>);
     furnitureFilters.record(source, authorFilter);
     return source;
@@ -1929,7 +1930,10 @@ export function mountPaginatedSurface(
           scope.revision,
           timedLayout(scope),
           initial,
-          scope.paragraphIds.size
+          scope.paragraphIds.size,
+          !scope.structural && scope.impact === 'text-local' && scope.paragraphIds.size === 1
+            ? scope.paragraphIds.values().next().value
+            : undefined
         );
       if (!first) openingBlockLimit = bodyBlockLimitAfter(layoutSession, openingBlockLimit);
       lastLayoutMs = now() - began;
@@ -1958,7 +1962,9 @@ export function mountPaginatedSurface(
     stablePositions.noteLayout(layout, !deferredLayout.pending() && openingBlockLimit === null);
     // A peer's edit can delete selected cells: the rectangle keeps the cells left, or ends.
     cellSelection = remapCellSelection(layout, cellSelection);
-    const mapped = far.placed(remoteCaret.map(selection));
+    // An end that names no paragraph stays as it is. Moving that end alone to another paragraph
+    // makes a range that nobody selected, and the next key replaces that range.
+    const mapped = remoteCaret.map(selection);
     selectionPins.publish();
     const carried = cellSelection?.text ?? mapped;
     // Peers see this caret move too, or they keep painting it at the old offset. It is a model
@@ -3351,11 +3357,9 @@ export function mountPaginatedSurface(
     if (!typeBuffer.flushing() && !options.deleteDirection) typingHistory.end();
     typingContinuation.clear(options.deleteDirection ? selection : undefined); // Typing re-records.
     const finishHistoryEntry = historyStep.beginHistoryEntry();
-    // An edit invalidates the rectangle: its cells' content has changed, and the collapsed
-    // DOM selection it installed still points at the PRE-edit anchor. Left standing it kept
-    // painting a highlight over text that had moved, kept suppressing selection adoption, and
-    // kept feeding a stale cell list to the toolbar. Formatting is the one caller that
-    // legitimately keeps it — cells stay selected after Bold.
+    // An edit ends the rectangle, except as `SurfaceCommitOptions` says. A refused cut or copy
+    // puts it back before anything reports, unless the selection moved while the run decided.
+    const held = { cells: cellSelection, selection };
     if (!options?.keepCellSelection) cellSelection = null;
     // A committed edit retires the stored caret format unless the caller re-arms it below:
     // the consumers (`type()`, the IME readback) capture the properties BEFORE calling here,
@@ -3387,6 +3391,7 @@ export function mountPaginatedSurface(
       if (rejection) {
         const raw = String(rejection.reason ?? UNEXPLAINED_WRITE_REFUSAL);
         const said = writeRejectionReason(raw, session.settingsRoot(), rejection.detail);
+        if (options.refusalKeepsCells && selection === held.selection) cellSelection = held.cells;
         rejected = lastRejection = refuse(said, raw);
       } else {
         if (!options?.runOwnsRejection) lastRejection = null;
@@ -4352,7 +4357,7 @@ export function mountPaginatedSurface(
     orderReplacement,
     retainPromptBoundary,
     insertOwner: () => insertOwnerOf(contentControlAtCaret(), session),
-    richPasteAllowed: () => !textboxEditing?.active(),
+    inTextBox: () => Boolean(textboxEditing?.active()),
     paragraphIds: editingParagraphIds,
     layout: editingLayout,
     cellSelection: () => cellSelection,
@@ -4888,31 +4893,30 @@ export function mountPaginatedSurface(
       // break at the bottom of the page before: the heading is what the caller asked to see.
       const start = navigationTarget(surface, editingLayout(), { paragraphId, offset: 0 });
       if (!start) return false;
-      const caret = caretAt(editingLayout(), start);
-      if (!caret && laterOnOpening(start, () => surface.revealParagraph(paragraphId, options)))
+      const at = storyCaretAt(editingLayout(), start);
+      if (!at && laterOnOpening(start, () => surface.revealParagraph(paragraphId, options)))
         return true;
-      if (!caret) return false;
-      const page = currentLayout.pages.find((entry) => entry.index === caret.pageIndex);
+      if (!at) return false;
+      const page = currentLayout.pages.find((entry) => entry.index === at.caret.pageIndex);
       if (!page) return false;
-      // `contentBox`, not `box`: caret geometry is CONTENT-BOX relative — the painter parents
-      // the caret into `.docx-page-content`, which starts one top margin down the sheet.
-      // Against `box.y` every reveal undershot by exactly that margin (72pt on a 1" page), so
-      // the target landed just under the fold and the reader had to scroll to see what they
-      // had just jumped to.
-      return scrollToContentY(page.contentBox.y + caret.y, caret.height, options);
+      // Caret geometry measures from the box of the story that holds the line, never from the
+      // sheet: the body's content box, or the box of a header, footer or note (w:hdr and w:ftr,
+      // CT_HdrFtr, ECMA-376 Part 1 §17.10.4 and §17.10.3; w:footnote and w:endnote, CT_FtnEdn,
+      // §17.11.10 and §17.11.2).
+      return scrollToContentY(storyCaretTop(page, at), at.caret.height, options);
     },
 
     revealPosition(position, options) {
       beginReveal();
-      const caret = caretAt(editingLayout(), position);
-      if (!caret && laterOnOpening(position, () => surface.revealPosition(position, options)))
+      const at = storyCaretAt(editingLayout(), position);
+      if (!at && laterOnOpening(position, () => surface.revealPosition(position, options)))
         return true;
-      if (!caret) return false;
-      const page = currentLayout.pages.find((entry) => entry.index === caret.pageIndex);
+      if (!at) return false;
+      const page = currentLayout.pages.find((entry) => entry.index === at.caret.pageIndex);
       if (!page) return false;
       // 'nearest' by default; a header, footer or note line measures from its own story box.
-      const y = storyContentBox(page, position.paragraphId).y + caret.y;
-      return scrollToContentY(y, caret.height, { block: 'nearest', ...options });
+      const top = storyCaretTop(page, at);
+      return scrollToContentY(top, at.caret.height, { block: 'nearest', ...options });
     },
 
     setEditable(editable) {
@@ -5375,7 +5379,8 @@ export function mountPaginatedSurface(
           removed = result.committed;
           return result;
         },
-        () => collapsedAt(plan.collapseTo)
+        () => collapsedAt(plan.collapseTo),
+        { refusalKeepsCells: options?.cut }
       );
       return options?.cut ? removed : true;
     },
@@ -5487,22 +5492,19 @@ export function mountPaginatedSurface(
       );
       try {
         const selectionBefore = selectionMark();
-        const adoptCaret = plan.selection.kind === 'adoptCommittedCaret';
+        const adopt = plan.selection.kind === 'adoptCommittedCaret' ? plan.selection : null;
         commit(
           () => applyOps(plan.ops, selectionBefore),
-          adoptCaret
+          adopt
             ? () => {
                 const caret = committedCaret.take();
-                const preferred =
-                  plan.selection.kind === 'adoptCommittedCaret'
-                    ? plan.selection.caretParagraphId
-                    : undefined;
+                const preferred = adopt.caretParagraphId;
                 if (preferred && paragraphOrder().includes(preferred))
                   return collapsedAt({ paragraphId: preferred, offset: 0 });
                 return caret ? collapsedAt(caret) : null;
               }
             : undefined,
-          plan.selection.kind === 'preserveSelection' ? { keepCellSelection: true } : undefined
+          adopt ? { refusalKeepsCells: adopt.refusalKeepsCells } : { keepCellSelection: true }
         );
       } finally {
         committedCaret.dispose();
@@ -5569,7 +5571,7 @@ export function mountPaginatedSurface(
       actorId: () => collaborationSession?.identity.actorId,
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
-      ...pictureInsertHooks(() => surface, documentSelectionHistory),
+      ...pictureEditingHooks(() => surface, documentSelectionHistory),
       ...pictureSelectionReplacement({
         storeOrderedEdit: bodySelection.storeOrderedEdit,
         selection: () => selection,
@@ -5673,6 +5675,7 @@ export function mountPaginatedSurface(
         if (cancelDerivationPrewarm) cancelDerivationPrewarm();
         cancelDerivationPrewarm = null;
         drawingBundle.dispose();
+        layoutCache.clear(); // A kept page's projectors share it. Drop the body's line breaks.
         detachDrawingUrlRegistry(pagesLayer);
         caret.destroy();
         unsubscribeRemoteSelections();

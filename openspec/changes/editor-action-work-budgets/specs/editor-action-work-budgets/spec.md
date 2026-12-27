@@ -17,6 +17,15 @@
 - **AND** the preview cannot verify a consumer or replace a measured work check
 - **AND** a missing preview cannot change the exit status of the generated tests
 
+#### Scenario: An agent changes a registered read owner during a watch run
+
+- **WHEN** an agent saves code in a file that the read registry names for an owner
+- **THEN** the preview names the owner, says whether its declaration changed, and prints the command for its registered test
+- **AND** if the file exports the owner from another declaration, the preview prints one command for the registry check and the registered test
+- **AND** if the file has only an `export *` that might supply the owner, the preview prints the same command and does not claim that another file defines the owner
+- **AND** if the file no longer declares or exports the owner, the preview names the registry and the registry check instead of a registered test
+- **AND** the preview neither runs that test nor treats the suggestion as evidence for the owner or its callers
+
 #### Scenario: A registered script check stops matching the filter
 
 - **WHEN** a rename or a skip leaves out a check while other tests in its script file pass
@@ -31,6 +40,20 @@
 - **AND** cases for runners that did not start, such as browser cases, cause no failure
 - **AND** the coverage check against the base reports a check that the manifest also loses
 
+#### Scenario: A commit changes only a registered adapter test
+
+- **WHEN** an agent stages a change, a deletion, or a rename of an adapter test that the `check:reads` script names
+- **THEN** the commit hook runs the consumer check once, before the slower gates
+- **AND** a commit without such a test, `scripts/bench`, or editor source does not start the consumer check
+- **AND** if the hook cannot read the registered names, it runs the consumer check
+
+#### Scenario: A read check records a name that no case declares
+
+- **WHEN** an agent adds a size or mistypes a check name, and no case for that runner declares the name
+- **THEN** the consumer, coverage, and triage commands fail and name the check, its runner, and the correction
+- **AND** a declared name that the run lost keeps its own error
+- **AND** the commands use the evidence from the same run
+
 #### Scenario: An inactive consumer requests a list
 
 - **WHEN** selection changes with no bookmark consumer
@@ -42,6 +65,18 @@
 - **WHEN** the caret moves inside and outside one bookmark in two documents of different lengths
 - **THEN** the check verifies membership and counts copied IDs independently of cache hits
 - **AND** the check verifies that work stops after unsubscribe
+
+#### Scenario: Toolbar formatting follows the caret
+
+- **WHEN** a selection change places the caret in a paragraph of a long document
+- **AND** the same toolbar read searches every page for the lines of that paragraph
+- **AND** the first page that names the paragraph has its first line
+- **AND** fewer than 32 other paragraphs have used the lines or the formatting of that layout
+- **THEN** the formatting read visits no page before that page
+- **AND** it can visit later pages that another formatting read in that layout has reached
+- **AND** any other formatting read can start at the first page
+- **AND** every read gives the same answer as a read from the first page of the same layout, also while its last pages still show the previous layout
+- **AND** this limit does not include the search for lines
 
 #### Scenario: An action serves multiple consumers
 
@@ -102,6 +137,15 @@ The development report SHALL identify uncovered routes. CI SHALL reject lost cov
 - **WHEN** a change adds or modifies a gesture handler or its registration
 - **THEN** CI requires an inventory update or a reviewed reason why the routes remain unchanged
 
+#### Scenario: A handler factory returns several callbacks
+
+- **WHEN** a check runs one callback that a registered factory returns
+- **THEN** the report verifies the factory and that callback, and lists every other returned callback as unverified
+- **AND** a callback that is absent from the base fails the coverage check until a case runs it or an exclusion gives a reason
+- **AND** a changed callback needs its own evidence or a reviewed reason, even if a check runs another callback from the factory
+- **AND** a callback stays unverified if no single function in the factory supplies it, or if two names share one function
+- **AND** any edit to the file of the factory asks for a review of each callback that no single function in the factory supplies
+
 #### Scenario: An input listener has no action evidence
 
 - **WHEN** an agent lists editor input consumers
@@ -139,6 +183,21 @@ The benchmark SHALL attribute work to the initiating action. CI SHALL fail on mi
 
 - **WHEN** visits exceed a scenario limit
 - **THEN** the work check fails regardless of elapsed time
+
+#### Scenario: A change moves an advisory target
+
+- **WHEN** a comparable measurement has a different advisory target from its baseline
+- **THEN** the pull request comment reports the change, even without a new warning
+- **AND** each listed change shows its previous and current peaks and targets
+- **AND** the comment gives no all-clear message
+- **AND** a measurement with a new or increased warning appears only in the warning list
+
+#### Scenario: A comment list exceeds its limit
+
+- **WHEN** a comparison has more than five new or increased warnings, or more than five other target changes
+- **THEN** the comment shows five entries of that list and counts the rest
+- **AND** the warning count includes how many hidden warnings have a changed target
+- **AND** the target change count includes how many hidden changes have a higher peak
 
 ### Requirement: Complete action timing
 

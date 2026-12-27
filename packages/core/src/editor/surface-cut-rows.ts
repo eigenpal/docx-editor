@@ -35,11 +35,14 @@ export function selectionCutsRows(surface: CutRowsSurface): boolean {
   );
 }
 
-/** The `deleteRow` plan that a cut of the selection runs, or null when the cut clears cells. */
+/**
+ * The `deleteRow` plan that a cut of the selection runs, or null when the cut clears cells. When
+ * the commit is refused, by the collaboration gate for example, the cells stay selected.
+ */
 export function cutRowsPlan(surface: CutRowsSurface): TableCommandPlan | null {
   const { selection, cellSelection } = surface.state();
   if (!cellSelection || !selectionCutsRows(surface)) return null;
-  return planTableCommand({
+  const plan = planTableCommand({
     command: { type: 'deleteRow' },
     part: surface.session.part(),
     layout: surface.layout(),
@@ -51,4 +54,7 @@ export function cutRowsPlan(surface: CutRowsSurface): TableCommandPlan | null {
     viewing: surface.editingMode() === 'view',
     ...suggestingAuthorOf(surface),
   });
+  return plan.ok && plan.selection.kind === 'adoptCommittedCaret'
+    ? { ...plan, selection: { ...plan.selection, refusalKeepsCells: true } }
+    : plan;
 }

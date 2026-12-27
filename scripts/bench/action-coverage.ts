@@ -45,7 +45,11 @@ type Handlers = Record<string, string[]>;
 type Results = Map<string, Set<string>>;
 const runners: Record<string, string[]> = {
   reads: ['run', 'check:reads'],
-  format: ['test', './scripts/bench/whole-document-format-gates.test.ts'],
+  format: [
+    'test',
+    './scripts/bench/whole-document-format-gates.test.ts',
+    './scripts/bench/action-format-results.test.ts',
+  ],
   selection: [
     'x',
     'playwright',
@@ -80,6 +84,23 @@ export function missingResults(cases: Manifest['cases'], results: Map<string, Re
       .map((route) => missingResult(id, route, checks, run));
   });
 }
+// Compare this run with the manifest. A new size, or a name with a typo, must not
+// pass without a case that requires it. A name counts only for its own runner.
+export function unknownResults(cases: Manifest['cases'], results: Map<string, Results>) {
+  return [...results].flatMap(([runner, run]) => {
+    const declared = new Set(
+      Object.entries(cases).flatMap(([id, { runner: owner, checks = [id] }]) =>
+        owner === runner ? checks : []
+      )
+    );
+    return [...run.keys()]
+      .filter((check) => !declared.has(check))
+      .map(
+        (check) =>
+          `Unknown result check ${JSON.stringify(check)} from ${runner}. Add the name to checks in a ${runner} case in scripts/bench/action-cases.json, or correct the name passed to checked().`
+      );
+  });
+}
 export function verifiedHandlers(cases: Manifest['cases'], results: Map<string, Results>) {
   const verified = new Set<string>();
   for (const [id, scenario] of Object.entries(cases)) {
@@ -90,6 +111,33 @@ export function verifiedHandlers(cases: Manifest['cases'], results: Map<string, 
     }
   }
   return verified;
+}
+
+// Name the fix for a callback that a factory returns. Its sibling can have a passing check.
+function newGap(route: string) {
+  const [, factory, member] = /^handler:[^:]+:(\w+)\.(.+)$/.exec(route) ?? [];
+  if (!factory) return 'New gap: ' + route;
+  if (member!.startsWith('[unknown'))
+    return (
+      'New gap: ' +
+      route +
+      '. No frame can verify this part of the object from ' +
+      factory +
+      '. Return each callback as one named function, or give a reason in exclusions.'
+    );
+  return (
+    'New gap: ' +
+    route +
+    '. A check of another callback from ' +
+    factory +
+    ' does not cover ' +
+    member +
+    '. Add this route to a case in scripts/bench/action-cases.json with a frame from ' +
+    member +
+    ', or give a reason in exclusions. A frame counts only if one named function supplies ' +
+    member +
+    '.'
+  );
 }
 
 export function compare(
@@ -145,7 +193,7 @@ export function compare(
     if (verified.has(route) || Object.hasOwn(current.exclusions, route)) continue;
     gaps.push(route);
     if (!old.has(route) || (Object.hasOwn(prior.exclusions, route) && !declared.has(route)))
-      errors.push('New gap: ' + route);
+      errors.push(newGap(route));
   }
   return { errors, gaps, verified: [...verified] };
 }
@@ -182,9 +230,11 @@ export function lostRegistrations(
 function procedural(root: string, entries: Handlers) {
   return Object.entries(entries).flatMap(([name, symbols]) => {
     const inputs = sites(name, file(join(root, editor, name)), symbols).inputs;
-    return symbols.map((symbol) => {
+    return symbols.flatMap((symbol) => {
       if (!inputs.has(symbol)) throw new Error('Missing input handler ' + name + ':' + symbol);
-      return 'handler:' + name + ':' + symbol;
+      // Each callback that a factory returns is a separate route, on the base and the head.
+      const members = [...inputs.keys()].filter((input) => input.startsWith(symbol + '.'));
+      return [symbol, ...members].map((id) => 'handler:' + name + ':' + id);
     });
   });
 }
@@ -296,7 +346,10 @@ export function runCases(dir: string, names: string[], run = runScenario, collec
               name +
               ' check ' +
               action +
-              '. Pass editorFrames() from a spy reached by this handler to checked().'
+              '. Pass editorFrames() from a spy reached by this handler to checked().' +
+              (/^handler:[^:]+:\w+\./.test(route)
+                ? ' A frame counts only if one named function in the factory supplies this callback.'
+                : '')
           );
       }
       data.set(action, new Set(kept));
@@ -339,12 +392,14 @@ export function pendingInputs(
 ) {
   return changes.filter((input) => {
     const symbol = input.replace(/^callback:/, '');
-    if (!current.handlers[name]?.includes(symbol)) return true;
+    // A returned callback, such as createKeys.onDown, uses the registration of its factory.
+    const [owner] = symbol.split('.') as [string];
+    if (!current.handlers[name]?.includes(owner)) return true;
     const route = 'handler:' + name + ':' + symbol;
     return !Object.entries(current.manifest.cases).some(([id, scenario]) => {
       if (!scenario.routes.includes(route)) return false;
       const previous = prior.manifest.cases[id];
-      if (prior.handlers[name]?.includes(symbol) && sameCase(previous, scenario)) return false;
+      if (prior.handlers[name]?.includes(owner) && sameCase(previous, scenario)) return false;
       const run = results.get(scenario.runner);
       const checks = scenario.checks ?? [id];
       return checks.length > 0 && checks.every((check) => run?.get(check)?.has(route));
@@ -352,7 +407,8 @@ export function pendingInputs(
   });
 }
 
-function inspect(
+// Export for tests with a small repository. The commands call it through main().
+export function inspect(
   base: string | undefined,
   prior: InputBaseline | null,
   manifest: Manifest,
@@ -379,6 +435,8 @@ function inspect(
   const listeners = listenerReport();
   const verified = verifiedHandlers(manifest.cases, results);
   let total = 0;
+  // Show whether a total of zero had files to inspect. An inspected file is not a tested file.
+  const files = { inspected: 0, withChangedConsumers: 0 };
   const errors: string[] = [];
   const unverified: { kind: string; path: string; line: number }[] = [];
   const expected = new Set(Object.values(manifest.cases).flatMap((c) => c.callers ?? []));
@@ -405,6 +463,8 @@ function inspect(
         handlers[name as keyof typeof handlers] ?? [],
         verified
       );
+    files.inspected++;
+    if (changes.consumers.length) files.withChangedConsumers++;
     total += changes.consumers.length;
     for (const site of unverifiedConsumers(path, changes.consumers, expected, callers)) {
       unverified.push({ kind: site.kind, path, line: site.line });
@@ -413,15 +473,21 @@ function inspect(
     const remaining = pendingInputs(name, changes.inputs, prior, { handlers, manifest }, results);
     if (!remaining.length) continue;
     const review = path + '@' + (after ? git('hash-object', path) : 'deleted');
+    const unresolved = remaining.filter((id) => changes.unresolved.includes(id));
     if (!manifest.reviews[review]?.trim())
       errors.push(
         'Review input changes: ' +
           [...new Set(remaining.map((id) => id.replace(/^callback:/, '')))].join(', ') +
+          (unresolved.length
+            ? '. No one named function in the factory supplies ' +
+              unresolved.join(', ') +
+              ', so any edit to this file needs a reason'
+            : '') +
           '. Test changed handlers and registrations. Explain removed or unchanged routes in action-cases.json reviews under ' +
           review
       );
   }
-  return { errors, unverified, total, listeners };
+  return { errors, unverified, total, files, listeners };
 }
 
 export function validateArgs(args: string[]) {
@@ -502,12 +568,14 @@ export function main(args: string[], run = runScenario) {
       unverified,
       errors: missing,
       total,
+      files,
       listeners,
     } = inspect(base, prior, cases, callers, results);
     // compare() finds lost checks when it has the base manifest. Otherwise, use this evidence.
     const lost = prior ? [] : missingResults(cases.cases, claimed);
-    errors.push(...unwitnessed, ...lost, ...missing);
-    evidence.consumers = { total, unverified };
+    const unknown = unknownResults(cases.cases, results);
+    errors.push(...unwitnessed, ...lost, ...unknown, ...missing);
+    evidence.consumers = { total, unverified, files };
     if (!triage) {
       if (allConsumers)
         process.stdout.write(

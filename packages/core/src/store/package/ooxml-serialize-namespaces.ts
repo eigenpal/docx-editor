@@ -16,41 +16,62 @@ import {
   isMemoizedBlock,
   memoizedNamespaceSummary,
   memoizedNonEmptyPrefixUris,
+  recordNodeCount,
 } from './ooxml-serialize-cache.ts';
 import type { OoxmlAttribute, OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 
+/** Collect what `node` and its subtree name. Returns the number of nodes in the subtree. */
 export function collectNamespacesAndAliases(
   node: OoxmlNode,
   namespaceUris: Set<string>,
   aliasUris: Map<string, Set<string>>
-): void {
-  if (node.kind === 'textValue') return;
+): number {
+  if (node.kind === 'textValue') return 1;
   if (isMemoizedBlock(node)) {
     const summary = memoizedNamespaceSummary(node, () => {
       const ownUris = new Set<string>();
       const ownAliases = new Map<string, Set<string>>();
-      collectOwnNamespacesAndAliases(node, ownUris, ownAliases);
+      const nodeCount = collectOwnNamespacesAndAliases(node, ownUris, ownAliases);
       return {
         namespaceUris: [...ownUris],
         aliases: [...ownAliases].flatMap(([prefix, uris]) =>
           [...uris].map((uri) => [prefix, uri] as const)
         ),
+        nodeCount,
       };
     });
     for (const namespaceUri of summary.namespaceUris) namespaceUris.add(namespaceUri);
     for (const [prefix, namespaceUri] of summary.aliases) addAlias(aliasUris, prefix, namespaceUri);
-    return;
+    return summary.nodeCount;
   }
-  collectOwnNamespacesAndAliases(node, namespaceUris, aliasUris);
+  return collectOwnNamespacesAndAliases(node, namespaceUris, aliasUris);
 }
 
-function addAlias(aliasUris: Map<string, Set<string>>, prefix: string, namespaceUri: string): void {
+export function addAlias(
+  aliasUris: Map<string, Set<string>>,
+  prefix: string,
+  namespaceUri: string
+): void {
   const uris = aliasUris.get(prefix) ?? new Set<string>();
   uris.add(namespaceUri);
   aliasUris.set(prefix, uris);
 }
 
 function collectOwnNamespacesAndAliases(
+  node: OoxmlElement,
+  namespaceUris: Set<string>,
+  aliasUris: Map<string, Set<string>>
+): number {
+  addElementNamespaces(node, namespaceUris, aliasUris);
+  let nodeCount = 1;
+  for (const child of node.children)
+    nodeCount += collectNamespacesAndAliases(child, namespaceUris, aliasUris);
+  recordNodeCount(node, nodeCount);
+  return nodeCount;
+}
+
+/** The namespaces and aliases `node` itself names, without its children. */
+export function addElementNamespaces(
   node: OoxmlElement,
   namespaceUris: Set<string>,
   aliasUris: Map<string, Set<string>>
@@ -62,7 +83,6 @@ function collectOwnNamespacesAndAliases(
     if (binding.namespaceUri !== '') namespaceUris.add(binding.namespaceUri);
     addAlias(aliasUris, binding.prefix, binding.namespaceUri);
   }
-  for (const child of node.children) collectNamespacesAndAliases(child, namespaceUris, aliasUris);
 }
 
 export function isMcPrefixListAttribute(attribute: OoxmlAttribute, owner: OoxmlElement): boolean {
@@ -116,6 +136,19 @@ function collectOwnNonEmptyPrefixUris(
     for (const binding of node.namespaceBindings) own.set(binding.prefix, binding.namespaceUri);
     bindings = own;
   }
+  addElementNonEmptyPrefixUris(node, bindings, uris);
+  for (const child of node.children) collectNonEmptyPrefixUris(child, bindings, uris);
+}
+
+/**
+ * The namespaces that need a non-empty prefix because of `node`'s own attributes. `bindings`
+ * includes the ones `node` declares.
+ */
+export function addElementNonEmptyPrefixUris(
+  node: OoxmlElement,
+  bindings: ReadonlyMap<string, string>,
+  uris: Set<string>
+): void {
   for (const attribute of node.attributes) {
     if (attribute.namespaceUri !== '') uris.add(attribute.namespaceUri);
     if (typeof attribute.value !== 'string') continue;
@@ -133,5 +166,4 @@ function collectOwnNonEmptyPrefixUris(
       // Undeclared / invalid tokens fail closed later during validate/serialize.
     }
   }
-  for (const child of node.children) collectNonEmptyPrefixUris(child, bindings, uris);
 }

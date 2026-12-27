@@ -82,6 +82,150 @@ describe('edits joined through a tracked paragraph mark', () => {
   });
 });
 
+describe('changes beside a tracked table', () => {
+  const cell = (content: string) => `<w:tc>${content}</w:tc>`;
+  const trackedRow = (cells: string, kind: 'ins' | 'del') =>
+    `<w:tr><w:trPr><w:${kind} w:id="${nextId++}" w:author="Ada"/></w:trPr>${cells}</w:tr>`;
+  const row = (label: string, kind: 'ins' | 'del') => trackedRow(cell(paragraph(run(label))), kind);
+  const table = (rows: string) =>
+    '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' + rows + '</w:tbl>';
+  const field = (result: string) =>
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+    '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+    result +
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  const control = (content: string, properties = '<w:lock w:val="sdtContentLocked"/>') =>
+    `<w:sdt><w:sdtPr><w:id w:val="1000"/>${properties}</w:sdtPr>` +
+    `<w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+
+  test('a change after the field end can still join the mark and the table', () => {
+    const source = part(
+      paragraph(
+        field(ins('Ada', FIRST, '1')) + ins('Ada', FIRST, 'Suffix'),
+        mark('ins', 'Ada', FIRST)
+      ),
+      table(row('Cell', 'ins')),
+      paragraph(run('After'))
+    );
+    expect(revisionItemsOf(source).map((item) => item.text)).toEqual(['1', 'Suffix\nCell']);
+  });
+
+  test('the mark before an unchanged field start stays separate from the result', () => {
+    const source = part(
+      table(row('Cell', 'ins')),
+      paragraph(ins('Ada', FIRST, 'Suffix'), mark('ins', 'Ada', FIRST)),
+      paragraph(field(ins('Ada', FIRST, '1')))
+    );
+    expect(revisionItemsOf(source).map((item) => item.text)).toEqual(['Cell\nSuffix\n', '1']);
+  });
+
+  test('an unlocked inline control in a cell permits a table decision with the next text', () => {
+    const source = part(
+      table(trackedRow(cell(paragraph(control(run('Cell'), ''))), 'ins')),
+      paragraph(ins('Ada', FIRST, 'After'))
+    );
+    expect(revisionItemsOf(source).map((item) => item.text)).toEqual(['Cell\nAfter']);
+  });
+
+  for (const kind of ['ins', 'del'] as const) {
+    const change = kind === 'ins' ? ins : del;
+    const remove = kind === 'ins' ? 'reject' : 'accept';
+    test(`${remove} the table and its mark without changing the preceding field result`, () => {
+      const source = part(
+        paragraph(run('A') + field(change('Ada', FIRST, '1')), mark(kind, 'Ada', FIRST)),
+        table(row('Cell', kind)),
+        paragraph(run('After'))
+      );
+      const items = revisionItemsOf(source);
+      const decision = items.find((item) => item.structuralChanges)!;
+      expect(decision.addresses).toHaveLength(2);
+      const plan = planRevisionBatch(source, remove, [reviewItemKey(decision)]);
+      expect(plan.result.skipped).toEqual([]);
+      expect(plan.ops).toHaveLength(1);
+      const result = applyTreeOp(source, plan.ops[0]!);
+      if (!result.ok) throw new Error(result.reason);
+      const xml = serializeOoxmlPart(result.part);
+      expect(xml).toContain('PAGE');
+      expect(xml).toContain('After');
+      expect(xml).not.toContain('Cell');
+      expect(revisionItemsOf(result.part).map((item) => item.text)).toEqual(['1']);
+    });
+
+    for (const side of ['before', 'after'])
+      for (const position of ['first', 'last'])
+        test(`${remove} a table with a locked ${position} change ${side} it`, () => {
+          const locked =
+            kind === 'ins' ? run('Protected') : '<w:r><w:delText>Protected</w:delText></w:r>';
+          const guarded = `<w:${kind} w:id="${nextId++}" w:author="Ada">${control(locked)}</w:${kind}>`;
+          const plain = change('Ada', FIRST, 'Plain');
+          const changes = position === 'first' ? guarded + plain : plain + guarded;
+          const rows = table(row('Cell', kind));
+          const source =
+            side === 'before'
+              ? part(paragraph(changes, mark(kind, 'Ada', FIRST)), rows, paragraph(''))
+              : part(paragraph(''), rows, paragraph(changes));
+          const decision = revisionItemsOf(source).find((item) => item.structuralChanges)!;
+          const plan = planRevisionBatch(source, remove, [reviewItemKey(decision)]);
+          expect(plan.result.skipped).toEqual([]);
+          expect(plan.ops).toHaveLength(1);
+          const result = applyTreeOp(source, plan.ops[0]!);
+          if (!result.ok) throw new Error(result.reason);
+          const xml = serializeOoxmlPart(result.part);
+          expect(xml).not.toContain('Cell');
+          expect(xml).toContain('Protected');
+          expect(xml).toContain('Plain');
+          expect(xml).toContain('sdtContentLocked');
+        });
+
+    const text = run('Protected');
+    const nested = table(`<w:tr>${cell(paragraph(text))}</w:tr>`);
+    const protectedRow = {
+      'locked row': () => control(row('Protected', kind)),
+      'locked cell': () => trackedRow(control(cell(paragraph(text))), kind),
+      'locked paragraph': () => trackedRow(cell(control(paragraph(text))), kind),
+      'locked run': () => trackedRow(cell(paragraph(control(text))), kind),
+      'bound run': () =>
+        trackedRow(
+          cell(
+            paragraph(
+              control(
+                text,
+                '<w:dataBinding w:xpath="/entry" w:storeItemID="{00000000-0000-0000-0000-000000000001}"/>'
+              )
+            )
+          ),
+          kind
+        ),
+      'retained nested table': () =>
+        trackedRow(cell(paragraph(run('Start')) + nested + paragraph(run('End'))), kind),
+    };
+    for (const [label, create] of Object.entries(protectedRow))
+      for (const position of ['first', 'last'])
+        test(`${remove} text after a table with a ${label} in the ${position} row`, () => {
+          const plain = row('Plain', kind);
+          const protectedPart = create();
+          const source = part(
+            paragraph(''),
+            table(position === 'first' ? protectedPart + plain : plain + protectedPart),
+            paragraph(change('Ada', FIRST, 'After'))
+          );
+          const items = revisionItemsOf(source);
+          expect(items).toHaveLength(2);
+          const plan = planRevisionBatch(source, remove, [reviewItemKey(items[1]!)]);
+          expect(plan.result.skipped).toEqual([]);
+          expect(plan.ops).toHaveLength(1);
+          const result = applyTreeOp(source, plan.ops[0]!);
+          if (!result.ok) throw new Error(result.reason);
+          const xml = serializeOoxmlPart(result.part);
+          expect(xml).not.toContain('After');
+          expect(xml).toContain('Plain');
+          expect(xml).toContain('Protected');
+          expect(revisionItemsOf(result.part)[0]!.addresses).toHaveLength(2);
+        });
+  }
+});
+
 describe('paragraph-property changes on consecutive paragraphs', () => {
   test('one decision for the same change by one author, whatever the dates', () => {
     const items = revisionItemsOf(

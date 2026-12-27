@@ -6,9 +6,8 @@
 // The counts below do not depend on the document's length. The results are checked against a
 // plain walk of both trees that shares no code with the pass.
 //
-// Two cases still read the whole document, and the tests only bound them at one read per edit:
-// showing a new value in two or more other controls, and any edit after a cell move that left
-// the node index marked as holding repeated ids.
+// One case below still reads the whole document, and the test only bounds it at one read per
+// edit: any edit after a cell move that left the node index marked as holding repeated ids.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPackage, writeOoxmlPackage, type OoxmlPackage } from '../index.ts';
@@ -350,8 +349,8 @@ describe('the lookup of earlier controls', () => {
   });
 });
 
-describe('edits that can still read the whole document', () => {
-  test.each([1, 2, 3, 21])('%p controls bound to one node all show the typed value', (count) => {
+describe('typing in one of several controls bound to one node', () => {
+  test.each([1, 2, 3, 21])('%p controls all show the typed value', (count) => {
     const store = openStore(
       packageOf(
         long(
@@ -361,23 +360,23 @@ describe('edits that can still read the whole document', () => {
         { a: 'one' }
       )
     );
-    const nodes = walk(store.part.root).length;
-    const at = 100;
-    const paragraphId = paragraphsOf(store.part)[at]!.id;
+    const paragraphId = paragraphsOf(store.part)[100]!.id;
     for (const [offset, value] of [
       [1, 'oxne'],
       [2, 'oxxne'],
     ] as const) {
       const read = visits(() => apply(store, { op: 'insertText', paragraphId, offset, text: 'x' }));
-      // Finding the edited control reads nothing. Refreshing two or more other controls can
-      // still index the document once, so this is a limit and not the count to keep.
-      expect(read).toBeLessThanOrEqual(count > 2 ? nodes + 10 * count : 0);
+      // The search for the edited control and the refresh of the others share the index that the
+      // document already has. The cost of the refresh itself is in bound-control-copies.test.ts.
+      expect(read).toBe(0);
       expect(storeValues(store.package)).toEqual({ a: value });
       const shown = boundControls(store.part).map(([, node]) => valueOf(node));
       expect(shown).toEqual(Array.from({ length: count }, () => value));
     }
   });
+});
 
+describe('edits that can still read the whole document', () => {
   test('typing after a vertical cell merge keeps every value, and undo ends the extra read', () => {
     const cell = (text: string) => `<w:tc>${paragraph(run(text))}</w:tc>`;
     const table =

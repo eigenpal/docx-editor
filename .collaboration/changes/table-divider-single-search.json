@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each pointer move over the pages searched for a table divider twice. After a zoom, the resize handle stayed at its old place, and a drag on it changed the shared column widths of a divider away from the pointer.",
+  "after": "Each pointer move searches once. A zoom removes the resize handle until the pointer moves again. A drag writes the same shared column widths as before.",
+  "reason": "Pointer position, hover handles, and zoom are local to each participant. Shared data, operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-divider-drag.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-span-resize.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-divider-zoom.test.ts"
+  ],
+  "changeset": "table-divider-single-search",
+  "migration": null
+}

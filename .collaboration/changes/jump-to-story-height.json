@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A jump to a paragraph in a header, footer, footnote, or endnote measured its height from the body, so the view stopped above or below it.",
+  "after": "The jump measures the height from the header, footer, or note that holds the paragraph. Jumps in the body stay the same.",
+  "reason": "Only the scroll position of the person who jumps changes. The selection, shared operations, stored data, and saved packages stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/search-jump-stories.test.ts",
+    "packages/core/src/editor/__tests__/scroll-to-anchor-stories.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-search-story-index-peers.test.ts"
+  ],
+  "changeset": "jump-to-story-height",
+  "migration": null
+}

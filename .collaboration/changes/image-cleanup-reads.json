@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Deleting or replacing a picture read its unchanged part twice to check one image relationship.",
+  "after": "The cleanup checks the previous relationship once and checks it again only when the part changed. A shared relationship, or a second relationship to the same media, can require more reads of the part.",
+  "reason": "The cleanup removes the same relationships, external targets, and media, and publishes the same changes. Shared nodes, offsets, operations, and the collaboration format stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-image-cleanup.test.ts",
+    "packages/core/src/store/__tests__/image-cleanup-reads.test.ts"
+  ],
+  "changeset": "image-cleanup-reads",
+  "migration": null
+}

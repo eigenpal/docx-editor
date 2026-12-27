@@ -106,6 +106,20 @@ test('a configured revision color applies to a number that only moved', async ()
   expect(drawn(added, '0061002e0020> >> BDC').slice(0, 2)).toEqual(['0 0 1', '0 0 1 rule']);
 });
 
+test('a renumbered item draws only its new number when its marks are off', async () => {
+  const { bytes } = await exportPdf(input, {
+    useSystemFonts: false,
+    revisionMarkup: { markRenumberedListItems: false },
+  });
+  const stream = await commands(bytes);
+  const author = '0.443137 0.376471 0.909804';
+  expect(drawn(stream, '0061002e0020> >> BDC').slice(0, 2)).toEqual([author, `${author} rule`]);
+  // The kept item draws `a.` in the level's own green, without the Original `b.` or a rule.
+  expect(stream).not.toContain('/ActualText <FEFF0062002e');
+  expect(stream).toMatch(/^0 1 0 rg$/m);
+  expect(stream).not.toMatch(/^0 1 0 rg .* re f$/m);
+});
+
 test('a deleted item that spans pages strikes its number in the author color', async () => {
   // The marker is on the first page, and the mark's revisions belong to the last fragment.
   const spanning = docx(

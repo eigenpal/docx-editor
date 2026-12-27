@@ -51,6 +51,9 @@ The baseline checks for changes to [recorded failures](../../../scripts/collabor
 - [ ] 4.9 Block new failures, missing cases, and incomplete runs. Convert each reduced failure into a permanent test.
 - [ ] 4.10 Fix the existing PB-26 bold loss on undo with original or previously received text. Check the mark after redo and reopen.
 - [ ] 4.11 Extend PB-29 to clearing BC in `[A][BC]` with unseen x before, inside, and after BC. Check undo of both the join and the deletion. Also let two authors delete the same character. Check both undo orders.
+  - Clear A in `[A][D]`. Let a peer join D into the empty paragraph. Undo the deletion and expect `[AD]`.
+  - First join AB and xy in `[AB][xy][D]`. Clear ABxy and repeat. Expect `[ABxyD]`.
+  - Check removal of the entire empty paragraph separately. Restoring its text must leave `[D]` until the peer restores that paragraph.
 
 ## 5. Bound cost and failure
 

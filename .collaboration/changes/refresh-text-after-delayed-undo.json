@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A peer could hide text after undo removed a paragraph before the update that identified its destination.",
+  "after": "The peer checks text placement again when the undo destination arrives, even if the text itself did not change.",
+  "reason": "The writer, shared fields, and placement rules stay the same. The live editor now matches a fresh read. Earlier editors can still miss this refresh when updates arrive in reverse order.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-delayed-undo.test.ts"
+  ],
+  "changeset": "refresh-text-after-delayed-undo",
+  "migration": null
+}

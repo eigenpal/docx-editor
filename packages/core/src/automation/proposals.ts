@@ -6,6 +6,7 @@ import type { AutomationOperation } from './operations.ts';
 import type { AutomationError, AutomationErrorCode } from './protocol.ts';
 import type { AutomationStoryReads } from './reads.ts';
 import { revisionItemsOf } from '../store/store/review-reads.ts';
+import { joinedMembersOf } from '../store/store/review-table-boundaries.ts';
 import { isValidXmlText } from '../store/package/sinks.ts';
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { namedChild } from '../store/store/tree-op-nodes.ts';
@@ -66,7 +67,10 @@ export function proposalRevisionError(
 ): AutomationError | null {
   // Shared note parts can group one revision identity across several stories. Check the
   // individual sites and ranges, rather than discarding a group that spans note boundaries.
-  const items = revisionItemsOf(story.part);
+  // A joined decision (`review-table-boundaries.ts`) keeps each member's own rule: a paragraph
+  // mark stays a mark (w:rPr/w:ins or w:del, ECMA-376 Part 1 §§17.13.5.20, 17.13.5.15) and
+  // table rows stay rows (w:trPr, §§17.13.5.17, 17.13.5.12).
+  const items = revisionItemsOf(story.part).flatMap((item) => joinedMembersOf(item) ?? [item]);
   const ancestors = new Set<string>();
   if (items.some((item) => item.revisionKind === 'structural')) {
     for (

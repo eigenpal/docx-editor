@@ -5,9 +5,9 @@
 // through the extractor. So the merge sanitizes every fragment before it lands, exactly
 // as the extractor sanitizes what it packs — the guarantee cannot depend on who authored
 // the payload. Matching CLAUDE.md ("Field codes / OLE — never execute or auto-resolve
-// field instructions … Render inert"; sections/comments are clipboard non-goals):
+// field instructions … Render inert"; sections are a clipboard non-goal):
 //
-//   1. Structural strip: `w:sectPr`, comment range markers and references, and the
+//   1. Structural strip: `w:sectPr`, the marks of comments that do not come along, and the
 //      external-content import elements `w:altChunk` / `w:subDoc`.
 //   2. Dangerous field neutralization: a `w:fldSimple` or a complex field whose
 //      instruction names a remote-fetch or command verb (DDE, INCLUDE*, …) is unlinked to
@@ -19,7 +19,13 @@
 // per sibling list.
 
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
+import { MC_NAMESPACE_URI } from '../package/ooxml-shared.ts';
+import { emptyNamespaceScope, namespaceScopeForNode } from '../package/drawing-projection-walk.ts';
+import { bindAttributeValues } from './clipboard-fragment-namespaces.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
+import { authorableHyperlinkTarget } from '../package/hyperlink-part.ts';
+import { VML } from '../package/legacy-vml-values.ts';
+import { isLeftBehindCommentMark } from './clipboard-fragment-comments.ts';
 
 function withChildren(node: OoxmlElement, children: readonly OoxmlNode[]): OoxmlElement {
   return { ...node, children } as OoxmlElement;
@@ -33,12 +39,7 @@ function isWml(node: OoxmlNode, localName: string): boolean {
   );
 }
 
-const COMMENT_MARKER_LOCAL_NAMES = new Set(['commentRangeStart', 'commentRangeEnd']);
 const IMPORT_LOCAL_NAMES = new Set(['altChunk', 'subDoc']);
-
-function isCommentReferenceRun(node: OoxmlNode): boolean {
-  return node.kind === 'run' && node.children.some((child) => child.kind === 'commentReference');
-}
 
 /**
  * Field verbs that fetch remote content or invoke a command, matched case-insensitively on
@@ -65,129 +66,174 @@ const DANGEROUS_FIELD_VERBS = new Set([
 
 function isDangerousInstruction(instruction: string | undefined): boolean {
   if (instruction === undefined) return false;
-  const token = instruction.trim().replace(/^"+/, '').split(/\s+/, 1)[0] ?? '';
-  return DANGEROUS_FIELD_VERBS.has(token.toUpperCase());
+  // The verb is the letters alone: `INCLUDEPICTURE"…"` needs no space before its argument.
+  const [, verb] = /^[\s"]*([a-z]+)/i.exec(instruction) ?? [];
+  return verb !== undefined && DANGEROUS_FIELD_VERBS.has(verb.toUpperCase());
 }
 
-function fldCharTypeOf(run: OoxmlNode): 'begin' | 'separate' | 'end' | null {
-  if (run.kind !== 'run') return null;
-  for (const child of run.children) {
-    if (child.kind === 'fldChar') {
-      const type = attributeValueOf(child, 'fldCharType');
-      return type === 'separate' || type === 'end' ? type : 'begin';
-    }
-  }
-  return null;
+/** Whether the verb can still grow: a nested field here writes all or a part of it. */
+function lacksWholeVerb(instruction: string): boolean {
+  return /^[\s"]*[a-z]*$/i.test(instruction);
 }
 
-function instrTextOf(run: OoxmlNode): string | null {
-  if (run.kind !== 'run') return null;
-  let text = '';
-  let found = false;
-  for (const child of run.children) {
-    if (child.kind !== 'instrText') continue;
-    found = true;
-    for (const grand of child.children) {
-      if (grand.kind === 'textValue') text += grand.value;
-    }
-  }
-  return found ? text : null;
+/** The text of a `w:instrText`: a field code can lie in any number of pieces. */
+function textIn(node: OoxmlElement): string {
+  return node.children.map((child) => (child.kind === 'textValue' ? child.value : '')).join('');
 }
 
 /**
- * Node ids of runs to DROP: the machinery, instruction, and pre-result content of every
- * dangerous complex field, scanned globally so a multi-paragraph field is one span.
+ * The ids of the nodes to DROP: the marks (`w:fldChar`), the instruction, and the content before
+ * the result of every dangerous complex field. The scan is global, so a multi-paragraph field is
+ * one span. It reads marks and not runs: one run can hold several marks, and one instruction can
+ * lie in several runs. The cached result stays.
  */
-function dangerousComplexFieldRunIds(blocks: readonly OoxmlNode[]): Set<string> {
+function dangerousComplexFieldNodeIds(blocks: readonly OoxmlNode[]): Set<string> {
   interface Frame {
-    dangerous: boolean;
+    /** The instruction without its deleted text (`w:delInstrText`). */
+    live: string;
+    /** The instruction with its deleted text, which a rejected change brings back. */
+    all: string;
+    /**
+     * One piece alone is dangerous, the pieces lie in alternatives that a reader picks from, or
+     * the result of a nested field is the verb.
+     */
+    suspect: boolean;
     afterSeparate: boolean;
-    machinery: string[];
-    instr: string[];
-    preResult: string[];
+    readonly machinery: string[];
   }
-  const stack: Frame[] = [];
   const drop = new Set<string>();
-  const commit = (frame: Frame): void => {
-    if (!frame.dangerous) return;
-    for (const id of frame.machinery) drop.add(id);
-    for (const id of frame.instr) drop.add(id);
-    for (const id of frame.preResult) drop.add(id);
-  };
 
-  const visit = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue') return;
-    if (node.kind === 'run') {
-      const type = fldCharTypeOf(node);
-      if (type === 'begin') {
+  /** A text box holds a story of its own, and a field does not cross from one to another. */
+  const scanStory = (nodes: readonly OoxmlNode[]): void => {
+    const stack: Frame[] = [];
+    const close = (frame: Frame, dangerous: boolean): void => {
+      if (dangerous) for (const id of frame.machinery) drop.add(id);
+    };
+    const visit = (node: OoxmlNode, inRun: boolean, inChoice: boolean): void => {
+      if (node.kind === 'textValue') return;
+      if (isWml(node, 'txbxContent')) return scanStory(node.children);
+      const frame = stack[stack.length - 1];
+      if (isWml(node, 'fldChar')) {
+        const type = attributeValueOf(node, 'fldCharType');
+        if (type === 'separate' || type === 'end') {
+          if (!frame) return;
+          frame.machinery.push(node.id);
+          if (type === 'separate') frame.afterSeparate = true;
+          else
+            close(
+              stack.pop()!,
+              frame.suspect ||
+                isDangerousInstruction(frame.live) ||
+                isDangerousInstruction(frame.all)
+            );
+          return;
+        }
+        if (frame && !frame.afterSeparate && lacksWholeVerb(frame.live)) frame.suspect = true;
         stack.push({
-          dangerous: false,
+          live: '',
+          all: '',
+          suspect: inChoice,
           afterSeparate: false,
           machinery: [node.id],
-          instr: [],
-          preResult: [],
         });
         return;
       }
-      const frame = stack[stack.length - 1];
-      if (frame) {
-        if (type === 'separate') {
-          frame.afterSeparate = true;
-          frame.machinery.push(node.id);
-          return;
-        }
-        if (type === 'end') {
-          frame.machinery.push(node.id);
-          stack.pop();
-          commit(frame);
-          return;
-        }
-        const instr = instrTextOf(node);
-        if (instr !== null) {
-          frame.instr.push(node.id);
-          if (isDangerousInstruction(instr)) frame.dangerous = true;
-          return;
-        }
-        if (!frame.afterSeparate) frame.preResult.push(node.id);
-        // Post-separate content (the cached result) is kept even for dangerous fields.
+      if (frame && (isWml(node, 'instrText') || isWml(node, 'delInstrText'))) {
+        const piece = textIn(node);
+        frame.all += piece;
+        if (isWml(node, 'instrText')) frame.live += piece;
+        if (inChoice || isDangerousInstruction(piece)) frame.suspect = true;
+        frame.machinery.push(node.id);
         return;
       }
-      return; // a run outside any field
-    }
-    for (const child of node.children) visit(child);
+      if (isWml(node, 'fldSimple') && frame && !frame.afterSeparate && lacksWholeVerb(frame.live))
+        frame.suspect = true;
+      if (inRun && frame && !frame.afterSeparate && node.kind !== 'runProperties')
+        frame.machinery.push(node.id);
+      const choice =
+        inChoice ||
+        (node.localName === 'AlternateContent' && node.namespaceUri === MC_NAMESPACE_URI);
+      for (const child of node.children) visit(child, inRun || node.kind === 'run', choice);
+    };
+    for (const node of nodes) visit(node, false, false);
+    // An unbalanced field (crafted, never closed) drops all its machinery so nothing leaks.
+    for (const frame of stack) close(frame, true);
   };
-  for (const block of blocks) visit(block);
-  // An unbalanced field (crafted, never closed) drops all its machinery so nothing leaks.
-  while (stack.length > 0) {
-    const frame = stack.pop()!;
-    frame.dangerous = true;
-    commit(frame);
-  }
+  scanStory(blocks);
   return drop;
 }
 
-/** One tree rewrite: drop the marked run ids, strip structural elements, splice simple fields. */
-function rewrite(node: OoxmlNode, dropIds: ReadonlySet<string>): OoxmlNode | 'drop' | OoxmlNode[] {
+const VML_IMAGES: ReadonlySet<string> = new Set(['imagedata', 'fill', 'stroke']);
+
+/** An attribute of a VML element that names a file elsewhere, or a link that is not safe. */
+function isUnsafeVmlAttribute(
+  owner: OoxmlElement,
+  { localName, value }: OoxmlElement['attributes'][number]
+): boolean {
+  // The picture of a saved shape is a relationship, not one of these.
+  if (localName === 'src' || localName === 'althref') return value !== '';
+  if (localName !== 'href' || value === '') return false;
+  // On a picture, a fill or a line, `o:href` names the file of its image. On a shape it is a link.
+  if (VML_IMAGES.has(owner.localName)) return true;
+  // A link inside the document, or to a file beside it, names no scheme and no server.
+  const target = value.replace(/[\u0000-\u0020]/g, '');
+  const reachesOut = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i.test(target);
+  return reachesOut && authorableHyperlinkTarget(value) === null;
+}
+
+interface Rules {
+  readonly scope?: ReadonlyMap<string, string>;
+  /** The nodes of dangerous complex fields, or null when fields and links stay as they are. */
+  readonly dropFields: ReadonlySet<string> | null;
+  /** The comments that come along. */
+  readonly comments: ReadonlySet<string>;
+}
+
+/** One tree rewrite: drop the marked field nodes, strip structural elements, splice simple fields. */
+function rewrite(node: OoxmlNode, rules: Rules): OoxmlNode | 'drop' | OoxmlNode[] {
   if (node.kind === 'textValue') return node;
 
   if (node.namespaceUri === WML_NAMESPACE_URI) {
-    if (
-      COMMENT_MARKER_LOCAL_NAMES.has(node.localName) ||
-      node.localName === 'sectPr' ||
-      IMPORT_LOCAL_NAMES.has(node.localName)
-    ) {
+    if (node.localName === 'sectPr' || IMPORT_LOCAL_NAMES.has(node.localName)) {
       return 'drop';
     }
   }
-  if (isCommentReferenceRun(node)) return 'drop';
-  if (dropIds.has(node.id)) return 'drop';
+  if (isLeftBehindCommentMark(node, rules.comments)) return 'drop';
+  if (rules.dropFields?.has(node.id)) return 'drop';
 
-  // A simple dangerous field unlinks to its result runs, spliced into the parent.
-  if (isWml(node, 'fldSimple') && isDangerousInstruction(attributeValueOf(node, 'instr'))) {
-    return rewriteChildren(node.children, dropIds);
+  if (rules.scope) {
+    const scope = namespaceScopeForNode(rules.scope, node);
+    if (scope !== rules.scope) rules = { ...rules, scope };
+    if (node.attributes.length) node = bindAttributeValues(node, scope);
   }
 
-  const children = rewriteChildren(node.children, dropIds);
+  // A simple dangerous field unlinks to its result runs, spliced into the parent.
+  if (
+    rules.dropFields &&
+    isWml(node, 'fldSimple') &&
+    isDangerousInstruction(attributeValueOf(node, 'instr'))
+  ) {
+    return rewriteChildren(node.children, rules);
+  }
+
+  const children = rewriteChildren(node.children, rules);
+  // A run that held nothing but field marks goes with them.
+  if (
+    node.kind === 'run' &&
+    children.length < node.children.length &&
+    children.every((child) => child.kind === 'runProperties')
+  )
+    return 'drop';
+  if (
+    rules.dropFields &&
+    node.namespaceUri === VML &&
+    node.attributes.some((attribute) => isUnsafeVmlAttribute(node, attribute))
+  ) {
+    const attributes = node.attributes.filter(
+      (attribute) => !isUnsafeVmlAttribute(node, attribute)
+    );
+    return { ...node, attributes, children } as OoxmlElement;
+  }
   if (
     children.length === node.children.length &&
     children.every((child, index) => child === node.children[index])
@@ -197,13 +243,10 @@ function rewrite(node: OoxmlNode, dropIds: ReadonlySet<string>): OoxmlNode | 'dr
   return withChildren(node, children);
 }
 
-function rewriteChildren(
-  children: readonly OoxmlNode[],
-  dropIds: ReadonlySet<string>
-): OoxmlNode[] {
+function rewriteChildren(children: readonly OoxmlNode[], rules: Rules): OoxmlNode[] {
   const out: OoxmlNode[] = [];
   for (const child of children) {
-    const result = rewrite(child, dropIds);
+    const result = rewrite(child, rules);
     if (result === 'drop') continue;
     if (Array.isArray(result)) out.push(...result);
     else out.push(result);
@@ -213,9 +256,19 @@ function rewriteChildren(
 
 /**
  * Sanitize fragment blocks at the merge trust boundary. Idempotent on content the
- * extractor already cleaned, neutralizing on a crafted payload.
+ * extractor already cleaned, neutralizing on a crafted payload. `keepFields` leaves every
+ * field as it is, for a fragment that this page copied from an open document. `comments` names
+ * the comments that come along; every other comment mark goes.
  */
-export function sanitizeFragmentBlocks(blocks: readonly OoxmlNode[]): OoxmlNode[] {
-  const dropIds = dangerousComplexFieldRunIds(blocks);
-  return rewriteChildren(blocks, dropIds);
+export function sanitizeFragmentBlocks(
+  blocks: readonly OoxmlNode[],
+  keepFields = false,
+  comments: ReadonlySet<string> = new Set(),
+  parents?: readonly OoxmlElement[]
+): OoxmlNode[] {
+  return rewriteChildren(blocks, {
+    scope: parents?.reduce(namespaceScopeForNode, emptyNamespaceScope()),
+    dropFields: keepFields ? null : dangerousComplexFieldNodeIds(blocks),
+    comments,
+  });
 }

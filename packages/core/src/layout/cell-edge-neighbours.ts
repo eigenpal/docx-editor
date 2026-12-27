@@ -21,7 +21,7 @@ import { rowEndMarkStyle } from './row-end-mark-style.ts';
 import { extendedFlowKey } from './flow-key-intern.ts';
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
 import type { PreparedBlock } from './section-prepass-types.ts';
-import type { StyleCascadeTable, TableCellStyleFormatting } from './style-cascade.ts';
+import type { StyleCascadeTable } from './style-cascade.ts';
 import { tableOpening } from './table-opening.ts';
 
 /** What a cell edge or a table edge compares with; `style: undefined` never matches. */
@@ -108,15 +108,14 @@ export function withNestedTableLead<T extends NestedLeadDeps>(
   deps: T,
   blocks: readonly OoxmlElement[],
   index: number,
-  inTableCell: boolean,
-  cellStyle?: TableCellStyleFormatting
+  inTableCell: boolean
 ): T {
   const table = blocks[index]!;
   const id = tableOpening(table, deps).rowId;
   if (id === undefined) return deps;
   const lead: EdgeNeighbour =
     index > 0
-      ? { style: neighbourBlockStyle(blocks[index - 1], -1, deps, cellStyle) }
+      ? { style: neighbourBlockStyle(blocks[index - 1], -1, deps) }
       : ((inTableCell ? deps.cellEdges?.get(table.id)?.previous : undefined) ?? NONE);
   // One object per table and lead, so readers that key on the deps identity keep their state.
   let known = nestedDeps.get(deps);
@@ -163,12 +162,7 @@ export function cellEdgeNeighbours(
   const rowEnd: EdgeNeighbour = { style: rowEndMarkStyle(styles) };
   // The cell before ends at its last block, and the cell after opens at its first block.
   const styleOf = (cell: SemanticTableCell, side: -1 | 1): EdgeNeighbour => ({
-    style: neighbourBlockStyle(
-      side < 0 ? cell.blocks.at(-1) : cell.blocks[0],
-      side,
-      flow,
-      cell.styleFormatting
-    ),
+    style: neighbourBlockStyle(side < 0 ? cell.blocks.at(-1) : cell.blocks[0], side, flow),
   });
   const edges = new Map<string, CellEdgeNeighbours>();
   row.cells.forEach((cell, index) => {

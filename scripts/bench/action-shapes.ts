@@ -1,6 +1,7 @@
-// Fixed search result and paragraph count. Each variant changes one property
-// of the plain document. All values come from this generator.
-import { strToU8, zipSync } from 'fflate';
+// Fixed search result and paragraph count. Each scan variant changes one property
+// of the plain document. The header jump cases change the header paragraphs or the runs in each
+// one. All values come from this generator.
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 export const scanShapes = [
   'plain',
@@ -84,4 +85,51 @@ export function scanDocument(shape: ScanShape) {
         }
       : {}),
   });
+}
+
+// Change one factor of the first case at a time: the runs in each header paragraph, then the
+// paragraphs. A header holds at most half the sheet height, so a taller one would hide the match.
+export const jumpSizes = [
+  [8, 1],
+  [8, 8],
+  [16, 1],
+] as const;
+export const jumpActions = [
+  'header Find',
+  'first header jump',
+  'repeated header jump',
+  'edit after header jump',
+];
+/** The name of the test for one case. A failure repeats it in its command. */
+export const jumpTitle = (size: number, runs: number) =>
+  `header jump read limits with ${size} paragraphs and ${runs} runs in each`;
+
+// A complete walk reads w:hdr, and each w:p, w:r, w:t, and text value in it. The first jump can
+// make one walk, and the edit after it none. `target` is the advisory for the first jump: only
+// the root and its w:p children are necessary to find a paragraph.
+export function jumpWork(size: number, runs: number) {
+  const walk = 1 + size * (1 + 3 * runs);
+  return { walk, jump: walk, edit: 0, target: 1 + size };
+}
+
+/** The offset of the match in the middle header paragraph. */
+export const jumpMatchStart = (runs: number) => runs - 1 + 'a '.length;
+
+// One match in w:body (CT_Body, ECMA-376 Part 1 §17.2.2), then one in w:hdr (CT_HdrFtr, §17.10.4).
+export function jumpDocument(size: number, runs: number) {
+  const run = (text: string) => '<w:r><w:t>' + text + '</w:t></w:r>';
+  const parts = unzipSync(scanDocument('stories'));
+  const replace = (name: string, pattern: RegExp, value: string) => {
+    const xml = strFromU8(parts[name]!);
+    if (!pattern.test(xml)) throw new Error('Unexpected part ' + name);
+    parts[name] = strToU8(xml.replace(pattern, value));
+  };
+  const story = Array.from(
+    { length: size },
+    (_, i) =>
+      '<w:p>' + run('x').repeat(runs - 1) + run(i === size / 2 ? 'a needle' : 'line') + '</w:p>'
+  );
+  replace('word/header1.xml', /<w:p>.*<\/w:p>/, story.join(''));
+  replace('word/document.xml', /<w:p>.*<\/w:p>/, '<w:p>' + run('body needle') + '</w:p>');
+  return zipSync(parts);
 }

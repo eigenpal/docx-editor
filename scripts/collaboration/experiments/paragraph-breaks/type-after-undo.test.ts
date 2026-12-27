@@ -254,6 +254,64 @@ for (const ids of orders) {
     }
   }
 
+  // PB-29. Delete all text from the first w:p (CT_P, ECMA-376 Part 1
+  // §17.3.1.22). A w:r (CT_R, §17.3.2.25) from the second paragraph
+  // still supplies visible w:t (CT_Text, §17.3.3.31).
+  for (const [first, middle, last, prefix] of [
+    ['A', 'B', 'C', 'A'],
+    ['One ', 'two ', 'three', 'One '],
+    ['AB', 'BC', 'D', 'ABB'],
+  ] as const) {
+    for (const undoFirst of ['deletion', 'second join']) {
+      const name = `PB-29 Alice=${ids.alice}, Bob=${ids.bob}, delete ${JSON.stringify(prefix)}, undo ${undoFirst} first`;
+      test(
+        name,
+        async () => {
+          await play(ids, [first, middle, last], async (alice, bob, read) => {
+            const joined = first + middle;
+            expect(joined.slice(0, prefix.length), 'selected text').toBe(prefix);
+            const remaining = joined.slice(prefix.length);
+            expect(remaining.length, 'text before the second join').toBeGreaterThan(0);
+            apply(alice, ['join', 1]);
+            await read('first join', [joined, last]);
+            step();
+            const surface = bob.surface!;
+            const paragraphId = surface.session.paragraphIds()[0]!;
+            surface.setSelection({
+              anchor: { paragraphId, offset: 0 },
+              head: { paragraphId, offset: prefix.length },
+            });
+            expect(bob.exec({ type: 'deleteText' }).ok).toBe(true);
+            await read('delete prefix', [remaining, last]);
+            step();
+            apply(alice, ['join', 1]);
+            await read('second join', [remaining + last]);
+
+            if (undoFirst === 'deletion') {
+              history(bob, 'undo', 'Bob undoes the deletion');
+              await read('restore prefix', [joined + last]);
+              history(alice, 'undo', 'Alice undoes the second join');
+              await read('restore break', [joined, last]);
+              history(alice, 'redo', 'Alice redoes the second join');
+              await read('remove break', [joined + last]);
+              history(bob, 'redo', 'Bob redoes the deletion');
+            } else {
+              history(alice, 'undo', 'Alice undoes the second join');
+              await read('restore break', [remaining, last]);
+              history(bob, 'undo', 'Bob undoes the deletion');
+              await read('restore prefix', [joined, last]);
+              history(bob, 'redo', 'Bob redoes the deletion');
+              await read('delete prefix again', [remaining, last]);
+              history(alice, 'redo', 'Alice redoes the second join');
+            }
+            await read('both redone', [remaining + last]);
+          });
+        },
+        60000
+      );
+    }
+  }
+
   test(`${label}, join the last break first, undo around a peer's word`, async () => {
     await play(ids, ['One ', 'two ', 'three'], async (alice, bob, read) => {
       apply(bob, ['join', 2]);

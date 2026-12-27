@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Jumps, undo, and redo could use the wrong story box when a header, footer, or note line shows joined paragraphs. Bookmark marks could be missing in joined notes.",
+  "after": "Jumps, undo, and redo use the box of the header, footer, or note that draws the line. Bookmark marks in notes use the same box.",
+  "reason": "The change reads the local page layout. It writes no document operations and no room data.",
+  "tests": [
+    "packages/core/src/editor/__tests__/joined-story-geometry.test.ts",
+    "packages/core/src/editor/__tests__/scroll-to-anchor-stories.test.ts"
+  ],
+  "changeset": "joined-story-positions",
+  "migration": null
+}

@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each link and picture lookup scans the relationships of the package from the start.",
+  "after": "Repeated link and picture lookups in a long relationship list use an index of that list.",
+  "reason": "Only local reads change. The index is never shared, and each edit writes the same relationships and operations as before.",
+  "tests": [
+    "packages/core/src/store/__tests__/relationship-reads.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-many-links.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-header-unlink-relationships.test.ts"
+  ],
+  "changeset": "linear-link-target-lookup",
+  "migration": null
+}

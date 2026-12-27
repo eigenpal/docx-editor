@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Redo could remove a restored header, footer, or note part after another participant typed in it.",
+  "after": "Redo checks the received text before removing the part and leaves the step available for retry.",
+  "reason": "The check uses local history and existing part records. A refusal writes no room data. Earlier clients can still remove the text.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-paragraph-changes-editors.test.ts"
+  ],
+  "changeset": "preserve-restored-note-parts",
+  "migration": null
+}

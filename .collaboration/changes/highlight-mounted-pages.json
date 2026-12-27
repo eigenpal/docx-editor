@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A visible paragraph highlight searches the container once for each page when it repaints.",
+  "after": "A repaint finds the mounted pages with one search and places the same highlights.",
+  "reason": "Highlights are local overlays. The editor sends the same document operations and shared data.",
+  "tests": [
+    "packages/core/src/editor/__tests__/paragraph-highlight-pages.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-highlight-peers.test.ts"
+  ],
+  "changeset": "highlight-mounted-pages",
+  "migration": null
+}

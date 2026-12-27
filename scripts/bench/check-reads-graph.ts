@@ -27,6 +27,16 @@ export function changesConfiguration(paths: Iterable<string>) {
   return [...paths].some((path) => RUN_EVERYTHING.some((pattern) => pattern.test(path)));
 }
 
+/** The configuration files that can change which modules the imports in `inputs` load. */
+export function resolverConfiguration(inputs: Iterable<string>) {
+  const dirs = new Set(['.']);
+  for (const path of inputs)
+    for (let dir = posix.dirname(path); !dirs.has(dir); dir = posix.dirname(dir)) dirs.add(dir);
+  return [...dirs].flatMap((dir) =>
+    ['package.json', 'tsconfig.json'].map((name) => posix.join(dir, name))
+  );
+}
+
 /**
  * These modules can read files through imports or runtime APIs.
  * Each entry lists the files that the module reads. Any other potential file reader
@@ -43,11 +53,13 @@ export const KNOWN_READERS: Record<string, string> = {
   'scripts/bench/action-selectors.test.ts': 'its own evidence',
   // `readWork` reads a report for the CI comment. The checks call only `validMeasurement`.
   'scripts/bench/action-report-comment.mjs': 'a work report that the CI comment names',
-  // The runner preloads it into each check process. It writes the list of loaded modules.
-  'scripts/bench/check-reads-loaded.ts': 'nothing',
+  // The runner preloads it into each check process. It writes the list of loaded modules. For
+  // the registry check, it also reads each module to record the content that the process loads.
+  'scripts/bench/check-reads-loaded.ts': 'loaded modules',
   // These append evidence for `bench:actions` with `appendFileSync`. They read nothing.
   'scripts/bench/action-evidence.ts': 'nothing',
   'scripts/bench/action-pages.ts': 'nothing',
+  'scripts/bench/action-save-scans.ts': 'nothing',
   'scripts/bench/action-work.test.ts': 'nothing',
 };
 
@@ -58,6 +70,14 @@ const MENU_SOURCES = [
   ['packages/react/test/action-list-table.test.tsx', 'packages/react/src/editor'],
   ['packages/vue/test/action-list-table.test.ts', 'packages/vue/src/editor'],
 ] as const;
+
+/** This check loads each registered owner and looks for each registered test. */
+export const REGISTRY_CHECK = 'scripts/bench/read-registry.test.ts';
+export const REGISTRY = 'scripts/bench/read-registry.ts';
+/** Reads the registered files. The graph adds those files to `REGISTRY_CHECK` only. */
+const REGISTRY_READER = 'scripts/bench/read-registry-check.ts';
+/** An owner, such as `layout/a.ts#read`, or a test, such as `layout/__tests__/a.test.ts`. */
+const REGISTERED = /['"`]([\w./-]+\.ts)(#[\w$]+)?['"`]/g;
 
 /** Built-in modules that can read files or run a program that reads them, such as `git show`. */
 const FILE_MODULES = /^(node:)?(fs|fs\/promises|child_process)$/;
@@ -325,6 +345,8 @@ export class ImportGraph {
     // reads each one again and finds the module that a new process loads.
     if (changesConfiguration(paths)) paths = new Set(this.nodes.keys());
     const inside = withinAny(paths);
+    // The registry check loads other owners after an edit to the registry.
+    if (inside(REGISTRY)) this.closures.delete(REGISTRY_CHECK);
     for (const [name, node] of this.nodes) {
       if (!inside(name)) continue;
       if (this.saved) this.closures.clear();
@@ -561,6 +583,7 @@ export class ImportGraph {
     if (known) return known;
     const files = new Set<string>();
     const stack = [check, ...PRELOADS];
+    if (check === REGISTRY_CHECK) stack.push(...this.registered().owners);
     while (stack.length) {
       const path = stack.pop()!;
       if (files.has(path)) continue;
@@ -569,6 +592,30 @@ export class ImportGraph {
     }
     this.closures.set(check, files);
     return files;
+  }
+
+  /**
+   * The files that the saved registry names. The registry holds each path as one string. Read
+   * the saved text, because the source preview can hold an older copy of the module.
+   */
+  private registered() {
+    const owners = new Set<string>();
+    const tests = new Set<string>();
+    let text = '';
+    try {
+      text = this.read(REGISTRY);
+    } catch {
+      // The registry is an input of the check, so the check runs again when it returns.
+    }
+    for (const [, path, name] of text.matchAll(REGISTERED))
+      (name ? owners : tests).add('packages/core/src/' + path);
+    return { owners, tests };
+  }
+
+  /** Test files that the registry check looks for but does not load. */
+  registeredTests(inputs: ReadonlySet<string>) {
+    if (!inputs.has(REGISTRY_CHECK)) return [];
+    return [...this.registered().tests].filter((path) => !inputs.has(path));
   }
 
   /** Source files that a menu check reads without importing them. */
@@ -597,6 +644,8 @@ export class ImportGraph {
     const inputs = [...files];
     return inputs.filter((path) => {
       if (!this.node(path)?.readsFiles || KNOWN_READERS[path]) return false;
+      // Another check can pass its own entries, and the graph does not know those files.
+      if (path === REGISTRY_READER) return !inputs.includes(REGISTRY_CHECK);
       // Outside these two checks we do not know which adapter the helper reads.
       if (path === MENU_READER) return !MENU_SOURCES.some(([check]) => inputs.includes(check));
       // The witness reads the editor sources from captured stack frames and imports

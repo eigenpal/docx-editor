@@ -1,4 +1,5 @@
 import { paragraphIndexIn } from '../layout/document-order.ts';
+import { paragraphOpeningPage } from '../layout/paragraph-lines.ts';
 import { revisionMarkupStyleForEditing } from '../layout/revision-markup-style.ts';
 import { layoutDerivedSpacingStyleForEditing } from '../layout/layout-derived-spacing.ts';
 import {
@@ -72,9 +73,10 @@ export interface SurfaceProperty {
 /** A paragraph's first published empty-line style, including editable furniture. */
 function emptyParagraphStyleOf(
   layout: SemanticLayout,
-  paragraphId: string
+  paragraphId: string,
+  openingPage?: number
 ): ResolvedRunStyle | undefined {
-  return paragraphFormattingEntry(layout, paragraphId, true)?.emptyStyle;
+  return paragraphFormattingEntry(layout, paragraphId, true, openingPage)?.emptyStyle;
 }
 
 /**
@@ -87,10 +89,12 @@ const UNPUBLISHED_PARAGRAPH_PROPERTIES: readonly SurfaceProperty[] = Object.free
 /** Cascaded paragraph properties from its first published fragment. */
 export function paragraphPropertiesOf(
   layout: SemanticLayout,
-  paragraphId: string
+  paragraphId: string,
+  /** See {@link paragraphFormattingEntry}. */
+  openingPage?: number
 ): readonly SurfaceProperty[] {
   return (
-    paragraphFormattingEntry(layout, paragraphId)?.fragment.props ??
+    paragraphFormattingEntry(layout, paragraphId, false, openingPage)?.fragment.props ??
     UNPUBLISHED_PARAGRAPH_PROPERTIES
   );
 }
@@ -595,10 +599,18 @@ export function formattingAt(
   const spans = caretSpan
     ? selectionSpans(layout, selection, cells, paragraphOrder, readOnly, body?.spans)
     : [];
+  // These reads have already found the lines of each paragraph below. Start its formatting read
+  // at the page that opens it. Any other read would search for the lines first, so it gets none.
+  const linesRead =
+    caretSpan &&
+    !cells?.length &&
+    (spans.length > 0 || selection.anchor.paragraphId === selection.head.paragraphId);
+  const openingPage = (id: string): number | undefined =>
+    linesRead ? paragraphOpeningPage(layout, id) : undefined;
   const emptyStyles =
     spans.length === 0
       ? paragraphsTouched(layout, selection, cells, paragraphOrder)
-          .map((id) => emptyParagraphStyleOf(layout, id))
+          .map((id) => emptyParagraphStyleOf(layout, id, openingPage(id)))
           .filter((style): style is ResolvedRunStyle => style !== undefined)
       : [];
   const styles = emptyStyles.length > 0 ? emptyStyles : spans.map((span) => span.style);
@@ -687,7 +699,7 @@ export function formattingAt(
   // Fetch it once per paragraph and stop each comparison at the first difference.
   const paragraphProps = body
     ? body.fragments.map((f) => f.props ?? UNPUBLISHED_PARAGRAPH_PROPERTIES)
-    : touchedParagraphs.map((id) => paragraphPropertiesOf(layout, id));
+    : touchedParagraphs.map((id) => paragraphPropertiesOf(layout, id, openingPage(id)));
   const paragraphValue = <T>(read: (properties: readonly SurfaceProperty[]) => T): T | null =>
     agreedOver(paragraphProps, read);
   const tabStops = body

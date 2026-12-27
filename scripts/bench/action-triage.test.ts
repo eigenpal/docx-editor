@@ -20,7 +20,7 @@ const row = workRows('forward range', 8, 1, [])[0]!;
 const complete = {
   work: { schema: 1, fixture: 'generated', runtime: 'test', rows: [row] },
   routes: { verified: ['query:bookmarks'], gaps: ['query:styles'] },
-  consumers: { total: 1, unverified: [] },
+  consumers: { total: 1, unverified: [], files: { inspected: 1, withChangedConsumers: 1 } },
 };
 const duplicate = {
   kind: 'duplicate' as const,
@@ -44,9 +44,29 @@ test('triage distinguishes existing gaps from unverified changes and requires br
   expect(report.browser.interaction).toBe('bun run bench:edit:browser');
   expect(report.reproduce.routes).toContain('--base abcdef');
   const site = { kind: 'query:bookmarks', path: 'packages/react/src/Panel.tsx', line: 9 };
-  const changed = { ...complete, consumers: { total: 1, unverified: [site] } };
+  const changed = { ...complete, consumers: { ...complete.consumers, unverified: [site] } };
   expect(triageReport('abcdef', false, [], [], changed).status).toBe('review');
   expect(triageReport('abcdef', true, [], [], changed).status).toBe('failed');
+});
+
+test('inspected files without a changed consumer add context and no finding', () => {
+  const report = (inspected: number, strict: boolean) =>
+    triageReport('a', strict, [], [], {
+      ...complete,
+      consumers: { total: 0, unverified: [], files: { inspected, withChangedConsumers: 0 } },
+    });
+  for (const strict of [false, true]) {
+    const { changedConsumers, ...rest } = report(9, strict);
+    expect(changedConsumers).toEqual({
+      total: 0,
+      unverified: [],
+      files: { inspected: 9, withChangedConsumers: 0 },
+    });
+    const { changedConsumers: empty, ...unchanged } = report(0, strict);
+    expect(empty?.files.inspected).toBe(0);
+    expect(rest).toEqual(unchanged);
+    expect(rest.status).toBe('passed');
+  }
 });
 
 test('excess work and duplicate builds identify the measured owner without exposing a stack', () => {
@@ -242,6 +262,7 @@ test('measurement failures preserve caller and route evidence and report no work
     consumers: {
       total: 1,
       unverified: [{ kind: 'query:bookmarks', path: 'packages/react/src/Panel.tsx', line: 9 }],
+      files: { inspected: 3, withChangedConsumers: 1 },
     },
   };
   const report = failedTriage(undefined, 'a', false, 'Missing measurements.', partial, [

@@ -385,9 +385,9 @@ test('open Find in headers, footers, and notes follows two connected peers', asy
     expect(alice.editor.exec({ type: 'setEditingMode', mode: 'editing' }).ok).toBe(true);
     await both('editing again');
 
-    // Bob deletes the reference of footnote 3 while Alice types in that note. The note leaves
-    // both searches; Alice's typing lands nowhere.
-    const withNote = clone(model);
+    // Bob deletes the reference to footnote 3 while Alice types in that note.
+    // Both searches hide the note until Bob restores the reference.
+    const beforeTyping = clone(model);
     enterFootnote(alice, 3, 0);
     peers.pause();
     selectBody(bob, 3, model.body![3]!.length, model.body![3]!.length + 1);
@@ -399,9 +399,22 @@ test('open Find in headers, footers, and notes follows two connected peers', asy
     await both('reference deletion beside note typing');
     expect(alice.editor.surface!.activeScope()).toEqual({ kind: 'body' });
     // Undo restores the note with the text that Alice typed into it concurrently, on both peers.
+    const withNote = clone(beforeTyping);
     withNote[NOTE_3]![0] = `Clause ${withNote[NOTE_3]![0]}`;
     expect(bob.editor.exec({ type: 'undo' }).ok).toBe(true);
     await both('reference deletion undo', withNote);
+
+    // Redo must keep the note searchable until Alice withdraws her typing.
+    expect(bob.editor.snapshot().canRedo).toBe(false);
+    expect(bob.editor.exec({ type: 'redo' })).toMatchObject({
+      ok: false,
+      code: 'unsupported',
+      reason: 'nothing to redo',
+    });
+    await both('reference deletion redo blocked', withNote);
+    expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+    await both('note typing withdrawn', beforeTyping);
+    expect(bob.editor.snapshot().canRedo).toBe(true);
     expect(bob.editor.exec({ type: 'redo' }).ok).toBe(true);
     await both('reference deletion redo');
 

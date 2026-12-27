@@ -28,6 +28,7 @@ import type {
 import type { ParagraphTabStop } from '../../contracts/types.ts';
 import type { ContentControlLock } from '../package/content-control-nodes.ts';
 import type { OoxmlDrawingNode, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type { DeleteDrawingMemberOp } from './tree-op-group-member.ts';
 import type { InsertEmbeddedObjectOp } from './tree-op-embedded-object.ts';
 import type {
   DrawingLocksInput,
@@ -559,15 +560,16 @@ export type TreeDocOp =
       readonly op: 'setSectionMark';
       readonly paragraphId: string;
       /**
-       * Where the section that STARTS after this mark begins — the Breaks menu.
-       *
-       * `w:type` states how a section starts relative to the previous one (§17.6.22), so it
-       * is written on the section FOLLOWING the mark, never on the minted one, which keeps
-       * the cloned type because it starts where the section it was cut from did. `'nextPage'`
-       * clears `w:type` (absent IS nextPage), so a next-page break inside a continuous
-       * section really starts a page. Omitted leaves the following section untouched.
+       * Where the section that STARTS after this mark begins: its `w:type` (§17.6.22), written
+       * on the section FOLLOWING the mark. The minted one keeps the cloned type. `'nextPage'`
+       * clears `w:type` (absent IS nextPage). Omitted leaves the following section untouched.
        */
       readonly breakType?: 'nextPage' | 'continuous';
+      /**
+       * Track the following section's change (`w:sectPrChange`, §17.13.5.32) under the address
+       * of the paragraph's own `w:rPr/w:ins`, which this author must have set first.
+       */
+      readonly revision?: RevisionAttributionInput;
     }
   | {
       /**
@@ -1073,16 +1075,10 @@ export type TreeDocOp =
       };
     }
   | {
-      /**
-       * Insert clipboard-fragment blocks at a paragraph position, atomically.
-       *
-       * Blocks only — resources (styles, numbering, media, rels, note parts) merge through
-       * the package-edit path in the same transaction, and the whole commit is promoted to
-       * a package undo unit. A merged edge paragraph takes the properties of the paragraph
-       * mark that ends it: the fragment's first mark leading, the host's original mark
-       * trailing. Nodes receive fresh ids at apply.
-       */
+      /** Insert clipboard blocks. Their resources merge in the same package transaction. */
       readonly op: 'insertFragment';
+      /** Insert a proposed run directly after the struck drawing. @internal */
+      readonly afterNodeId?: string;
       readonly paragraphId: string;
       readonly offset: number;
       readonly blocks: readonly OoxmlNode[];
@@ -1172,6 +1168,7 @@ export type TreeDocOp =
       readonly fill?: ShapeFillInput;
       readonly outline?: ShapeOutlineInput;
     }
+  | DeleteDrawingMemberOp
   | {
       /**
        * Replace a detected TOC field's cached result paragraphs and ensure heading bookmarks.
@@ -1243,6 +1240,7 @@ export type DrawingTreeDocOp = Extract<
       | 'insertEmbeddedObject'
       | 'replaceDrawingResource'
       | 'deleteDrawing'
+      | 'deleteDrawingMember'
       | 'resizeDrawing'
       | 'cropDrawing'
       | 'positionDrawing'

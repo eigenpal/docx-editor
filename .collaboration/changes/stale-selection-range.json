@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "While a document opened, a page update moved a missing selection end to the first paragraph. The next local edit could replace all text up to the other end. The session then shared that edit.",
+  "after": "A page update leaves the missing end as it is, and typed text is refused. If only the anchor is missing, Backspace or Delete can edit at the head or join paragraphs. If a peer replaces every paragraph, the selection normally becomes one caret at the start of the new body. If the pages were behind and the session carried no selection, the missing ends stay. A comment draft follows the same rules. If its range becomes a caret, the comment is refused.",
+  "reason": "Only local selection repair and the local command check change. The collaboration format, shared operations, and stored selections stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/stale-selection-range.test.ts",
+    "packages/pro/src/collaboration/__tests__/stale-selection-range-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/navigation-during-opening-editors.test.ts"
+  ],
+  "changeset": "stale-selection-range",
+  "migration": null
+}

@@ -8,6 +8,7 @@
 // a live one, is worse than a slower keystroke.
 
 import {
+  holdsStructuralChange,
   registerRevisionSiteNodeIds,
   revisionSiteNodeIdsOf,
   reviewItemKey,
@@ -21,12 +22,20 @@ import { carryBodyRevisionItems, commentSpanKey } from '../store/store/review-re
 import { commentMarkersOfParagraph } from '../store/store/comment-reads.ts';
 import { paragraphNestsParagraphs } from '../store/store/review-paragraph-order.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
+import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
+import { MAX_XML_DEPTH } from '../store/package/xml-reader.ts';
+import {
+  adjacentTableEdges,
+  tableEdgesOf,
+  patchTableMember,
+} from '../store/store/review-table-boundaries.ts';
 import {
   findNode,
   parentNodeOf,
   collectRevisionSites,
   contentControlsIn,
   linkRevisionReplies,
+  type OoxmlElement,
   type OoxmlNode,
   type OoxmlPackage,
   type OoxmlPart,
@@ -89,6 +98,12 @@ export function canApplyLocalReviewPatch(
   dirtyParagraphId: string,
   part: OoxmlPart
 ): boolean {
+  const paragraph = findNode(part, dirtyParagraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return false;
+  // An edit can expose a new leading change. Use the complete local decision here:
+  // even a later site can hold a locked control. Two tables can own opposite edges.
+  let leadingOwned = false;
+  let markOwned = false;
   for (const local of localRevisions) {
     if (local.ranges.length === 0) return false;
   }
@@ -106,6 +121,12 @@ export function canApplyLocalReviewPatch(
   // removed is simply gone; one that still exists elsewhere needs the whole derivation.
   const localSites = new Set(localRevisions.flatMap((item) => revisionSiteNodeIdsOf(item)));
   for (const item of cached) {
+    if (item.kind === 'revision' && revisionAnchoredOutsideParagraph(item, dirtyParagraphId)) {
+      const edges = tableEdgesOf(item, paragraph);
+      if (!edges || (edges.leading && leadingOwned) || (edges.mark && markOwned)) return false;
+      leadingOwned ||= edges.leading;
+      markOwned ||= edges.mark;
+    }
     if (
       item.kind === 'revision' &&
       isRevisionWhollyInParagraph(item, dirtyParagraphId) &&
@@ -114,7 +135,8 @@ export function canApplyLocalReviewPatch(
       return false;
     }
   }
-  return true;
+  const edges = adjacentTableEdges(part, paragraph, localRevisions);
+  return leadingOwned === edges.leading && markOwned === edges.mark;
 }
 
 /**
@@ -149,12 +171,9 @@ export function patchLocalReviewItems(
   }
 
   const patched: ReviewItem[] = [];
-  const { groups, absorbed } = absorbedIntoGroups(
-    cached,
-    paragraphOrder,
-    dirtyParagraphId,
-    localRevisions
-  );
+  const patch = absorbedIntoGroups(cached, paragraphOrder, dirtyParagraphId, localRevisions);
+  if (!patch) return null;
+  const { groups, absorbed } = patch;
   const local = filterLocal(
     absorbed.size > 0 ? localRevisions.filter((item) => !absorbed.has(item)) : localRevisions
   );
@@ -378,7 +397,7 @@ function isParagraphPropertyGroup(item: ReviewRevisionItem): boolean {
 }
 
 /**
- * The cached paragraph-property groups that cross the dirty paragraph, each rebuilt with that
+ * The cached table and paragraph-property groups that cross the dirty paragraph, with that
  * paragraph's fresh ranges, and the local items they take in. A paragraph walk sees only its
  * own part of such a group, as an item of its own; the cached group already holds it.
  */
@@ -390,11 +409,18 @@ function absorbedIntoGroups(
 ): {
   readonly groups: ReadonlyMap<ReviewRevisionItem, ReviewRevisionItem>;
   readonly absorbed: ReadonlySet<ReviewRevisionItem>;
-} {
+} | null {
   const groups = new Map<ReviewRevisionItem, ReviewRevisionItem>();
   const absorbed = new Set<ReviewRevisionItem>();
   const groupOfSite = new Map<string, ReviewRevisionItem>();
   for (const item of cached) {
+    if (item.kind === 'revision' && revisionAnchoredOutsideParagraph(item, dirtyParagraphId)) {
+      const patch = patchTableMember(item, localRevisions, dirtyParagraphId, paragraphOrder);
+      if (!patch || absorbed.has(patch.member)) return null;
+      absorbed.add(patch.member);
+      groups.set(item, patch.group);
+      continue;
+    }
     if (
       item.kind === 'revision' &&
       isParagraphPropertyGroup(item) &&
@@ -446,7 +472,7 @@ export function revisionAnchoredOutsideParagraph(
   paragraphId: string
 ): boolean {
   return (
-    item.revisionKind === 'structural' &&
+    holdsStructuralChange(item) &&
     item.ranges.some(
       (range) => range.start.paragraphId === paragraphId || range.end.paragraphId === paragraphId
     )
@@ -549,8 +575,23 @@ const isBlockChild = (node: OoxmlNode): boolean =>
   node.kind === 'table' ||
   (node.kind === 'generic' && (node.localName === 'sdt' || node.localName === 'customXml'));
 
-/** Whether the paragraph a formatting change in `paragraphId` continues from holds a mark revision. */
+/**
+ * Whether an edit in `paragraphId` can join a decision before it: the paragraph a formatting
+ * change continues from holds a mark revision, or the paragraph follows a table with a tracked
+ * row (w:trPr/w:ins or w:del, CT_TrackChange, ECMA-376 Part 1 §§17.13.5.17, 17.13.5.12). A whole
+ * tracked table joins the edit that starts the next paragraph (`review-table-boundaries.ts`).
+ */
 export function previousHoldsMarkRevision(part: OoxmlPart, paragraphId: string): boolean {
+  const paragraph = findNode(part, paragraphId);
+  return (
+    !paragraph ||
+    paragraph.kind !== 'paragraph' ||
+    adjacentTableEdges(part, paragraph).leading ||
+    followsTrackedMark(part, paragraphId)
+  );
+}
+
+function followsTrackedMark(part: OoxmlPart, paragraphId: string): boolean {
   const previous = formattingPredecessor(part, paragraphId);
   return (
     previous !== undefined &&
@@ -628,16 +669,62 @@ function reviewQueueKeptByStructure(
   return true;
 }
 
-/** Whether the paragraph holds a control that is not the same object it was in `before`. */
+/**
+ * Where `node` sits among `siblings`, or -1. A parsed id ends with the position at the open, so
+ * the search moves outward from there and reads about twice the blocks added or removed before
+ * the node since then. An id with no position, such as a split's, costs at most one pass.
+ */
+function siblingIndex(siblings: readonly OoxmlNode[], node: OoxmlNode): number {
+  const named = Number(node.id.slice(node.id.lastIndexOf('.') + 1));
+  let after = Number.isInteger(named) ? Math.min(Math.max(named, 0), siblings.length) : 0;
+  let before = after - 1;
+  while (after < siblings.length || before >= 0) {
+    if (after < siblings.length && siblings[after++] === node) return after - 1;
+    if (before >= 0 && siblings[before--] === node) return before + 1;
+  }
+  return -1;
+}
+
+/**
+ * The node at `node`'s place in the previous tree, when each step there has the same id. The
+ * edit moved the node index to `part`, so a lookup by id in the previous tree indexes all of it.
+ */
+function previousAtSamePlace(
+  previousRoot: OoxmlElement,
+  part: OoxmlPart,
+  node: OoxmlNode,
+  depth = 0
+): OoxmlNode | undefined {
+  if (node === part.root) return previousRoot.id === node.id ? previousRoot : undefined;
+  const parent = depth < MAX_XML_DEPTH ? parentNodeOf(part, node.id) : null;
+  const previous = parent && previousAtSamePlace(previousRoot, part, parent, depth + 1);
+  if (!parent || !previous || previous.kind === 'textValue') return undefined;
+  const child = previous.children[siblingIndex(parent.children, node)];
+  return child?.id === node.id ? child : undefined;
+}
+
+/**
+ * Whether the paragraph holds a control (inline `w:sdt`, `CT_SdtRun`, ECMA-376 Part 1
+ * §17.5.2.31) that is not the same object it was in `before`. A caller that already holds the
+ * previous paragraph passes it.
+ */
 export function controlsChangedIn(
   before: OoxmlPackage,
   part: OoxmlPart,
-  paragraph: OoxmlNode
+  paragraph: OoxmlNode,
+  known?: OoxmlNode
 ): boolean {
   const now = contentControlsIn(paragraph);
   if (now.length === 0) return false;
   const previousPart = before.parts.get(part.name);
-  const previous = previousPart ? findNode(previousPart, paragraph.id) : null;
+  if (!previousPart) return true;
+  // The index can lose its mark that IDs are unique, as after a vertical cell merge. Then, and
+  // for a paragraph that moved, look the ID up. That indexes the previous tree once, which can
+  // cost less than the complete review list that the answer "changed" asks for.
+  const previous =
+    (cachedUniqueNode(part.root, paragraph.id) === paragraph &&
+      (known ?? previousAtSamePlace(previousPart.root, part, paragraph))) ||
+    findNode(previousPart, paragraph.id);
   if (!previous) return true;
   const kept = new Set(contentControlsIn(previous).map((entry) => entry.node));
   return now.some((entry) => !kept.has(entry.node));
@@ -700,8 +787,8 @@ export function localReviewPatchParagraphId(
 
   // A local edit can CREATE a cross-paragraph group. The cached queue cannot prove
   // that boundary safe: before typing after Enter, only the preceding mark exists.
-  if (previousHoldsMarkRevision(part, paragraphId)) return null;
-
+  // Check table membership in canApplyLocalReviewPatch after reading the paragraph.
+  if (followsTrackedMark(part, paragraphId)) return null;
   for (const item of items) {
     if (item.kind === 'comment') {
       // Typing moves a comment's ends within the paragraph; the patch reads them again from
@@ -715,9 +802,12 @@ export function localReviewPatchParagraphId(
       if (item.range?.start.paragraphId === paragraphId) return null;
       continue;
     }
-    // Full derivation, not the fast path: the paragraph walk cannot see this item's markup,
-    // so patching would delete a decision the document still holds.
-    if (revisionAnchoredOutsideParagraph(item, paragraphId)) return null;
+    // A row marker itself is outside the paragraph walk. Only the table's existing
+    // text member can be refreshed here, when all of its boundaries still hold.
+    if (revisionAnchoredOutsideParagraph(item, paragraphId)) {
+      if (change.impact !== 'text-local') return null;
+      continue;
+    }
     if (
       revisionCrossesParagraphBoundary(item, paragraphId) &&
       !(change.impact === 'text-local' && isParagraphPropertyGroup(item))

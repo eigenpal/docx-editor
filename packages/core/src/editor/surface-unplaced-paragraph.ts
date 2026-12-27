@@ -11,11 +11,8 @@ import type { OoxmlElement, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { bodyBlockIndexOf, bodyBlocksOf } from './resolver-glyph-font-families.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import { MAX_TABLE_NESTING } from '../layout/semantic-table.ts';
-import { paragraphIndexIn } from '../layout/document-order.ts';
-import type { SemanticSelection } from '../layout/semantic-interaction.ts';
-import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { UnplacedParagraphs } from './surface-remote-caret.ts';
-import { clampedToDocument, type UnplacedParagraphLength } from './surface-selection-ops.ts';
+import type { UnplacedParagraphLength } from './surface-selection-ops.ts';
 
 // Each block control adds two wrappers. Each nested table adds w:tbl,
 // w:tr, and w:tc (CT_Tbl, CT_Row, CT_Tc, §§17.4.37, 17.4.78, 17.4.65).
@@ -114,10 +111,7 @@ function walkFrom(part: OoxmlPart, paragraphId: string): BodyParagraphWalk {
 export function createUnplacedParagraphs(
   session: Pick<TreeDocxSessionView, 'part'>,
   /** A progressive opening is pending and the body is the story being edited. */
-  active: () => boolean,
-  /** The laid-out paragraph order of the story being edited. */
-  order: () => readonly string[],
-  layout: () => SemanticLayout
+  active: () => boolean
 ) {
   // The body as the last commit left it: a remote commit reads its caret's neighbours there.
   let priorBody: OoxmlPart | null = session.part();
@@ -147,23 +141,6 @@ export function createUnplacedParagraphs(
     /** Keep the previous body only while the opening needs it. */
     rememberBody(opening: boolean): void {
       priorBody = opening ? session.part() : null;
-    },
-    /**
-     * A last guard: a caret outside the laid-out prefix that names no paragraph of the store
-     * goes to the story clamp, as after any other edit, never to a removed paragraph. The
-     * remote carry already moves a caret off a removed paragraph to a paragraph that is left.
-     */
-    placed(next: SemanticSelection): SemanticSelection {
-      if (!active()) return next;
-      const laidOut = order();
-      const known = (id: string) => paragraphIndexIn(laidOut, id) >= 0 || length(id) !== null;
-      if (
-        laidOut.length === 0 ||
-        (known(next.anchor.paragraphId) &&
-          (next.head.paragraphId === next.anchor.paragraphId || known(next.head.paragraphId)))
-      )
-        return next;
-      return clampedToDocument(layout(), laidOut, next, length);
     },
   };
 }

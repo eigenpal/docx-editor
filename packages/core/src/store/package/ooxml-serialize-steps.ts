@@ -4,13 +4,11 @@
 // this fills its per-block memos one paragraph or table row at a time, yielding between them,
 // and then runs the ordinary serializer, which finds every block already done. The output is
 // the output of `serializeOoxmlPart` by construction, because that is what produces it. It
-// comes out as UTF-8, assembled from the blocks' cached bytes a slice at a time.
+// comes out as UTF-8, assembled from the blocks' cached bytes a slice at a time. One block can
+// itself hold a long document, so a very large one fills its memos in steps of its own.
 
-import { isMemoizedBlock, type MemoizedBlock } from './ooxml-serialize-cache.ts';
-import {
-  collectNamespacesAndAliases,
-  collectNonEmptyPrefixUris,
-} from './ooxml-serialize-namespaces.ts';
+import { isLargeNode, isMemoizedBlock, type MemoizedBlock } from './ooxml-serialize-cache.ts';
+import { serializeLargeBlockSteps, summarizeBlockSteps } from './ooxml-serialize-block-steps.ts';
 import {
   DEFAULT_FINGERPRINT_BINDINGS,
   controlledPrefixMap,
@@ -25,11 +23,12 @@ import {
 } from './ooxml-serialize.ts';
 import type { OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 
+/** Does one block's work, or returns the steps for a block whose work needs several. */
 type BlockVisitor = (
   block: MemoizedBlock,
   bindings: ReadonlyMap<string, string>,
   preserve: boolean
-) => void;
+) => Generator<void, void> | undefined;
 
 /**
  * Visit the outermost memoized blocks under `node` (paragraphs and table rows) with the
@@ -46,7 +45,8 @@ function* visitBlocks(
 ): Generator<void, void> {
   if (node.kind === 'textValue') return;
   if (isMemoizedBlock(node)) {
-    visit(node, bindings, preserve);
+    const steps = visit(node, bindings, preserve);
+    if (steps) yield* steps;
     yield;
     return;
   }
@@ -56,9 +56,9 @@ function* visitBlocks(
 }
 
 /**
- * {@link serializeOoxmlPart} as UTF-8, yielding between paragraphs and table rows. A caller
- * that stops between yields gives the page a turn while a long part serializes; the result is
- * the same either way.
+ * {@link serializeOoxmlPart} as UTF-8, yielding between paragraphs and table rows, and inside
+ * one that is very large. A caller that stops between yields gives the page a turn while a long
+ * part serializes; the result is the same either way.
  *
  * A block serialized by an earlier save in the same context costs a lookup, so after an edit
  * only the blocks it rebuilt do real work.
@@ -68,13 +68,7 @@ function* visitBlocks(
 export function* serializeOoxmlPartSteps(part: OoxmlPart): Generator<void, Uint8Array> {
   // Pass 1: the namespace summaries the prefix map is built from. The non-empty-prefix walk
   // starts from the same two reserved bindings `controlledPrefixMap` starts from.
-  const namespaceUris = new Set<string>();
-  const aliasUris = new Map<string, Set<string>>();
-  const nonEmpty = new Set<string>();
-  yield* visitBlocks(part.root, DEFAULT_FINGERPRINT_BINDINGS, false, (block, bindings) => {
-    collectNamespacesAndAliases(block, namespaceUris, aliasUris);
-    collectNonEmptyPrefixUris(block, bindings, nonEmpty);
-  });
+  yield* visitBlocks(part.root, DEFAULT_FINGERPRINT_BINDINGS, false, summarizeBlockSteps);
 
   // Pass 2: each block's markup, in the scope the root element gives its children.
   const prefixes: ControlledPrefixes = controlledPrefixMap(part.root);
@@ -82,8 +76,10 @@ export function* serializeOoxmlPartSteps(part: OoxmlPart): Generator<void, Uint8
   const { rootBindings } = rootSerializationScope(prefixes);
   const scratch: MarkupChunk[] = [];
   yield* visitBlocks(part.root, rootBindings, false, (block, bindings, preserve) => {
+    if (isLargeNode(block)) return serializeLargeBlockSteps(block, prefixes, bindings, preserve);
     serializeNode(block, prefixes, bindings, preserve, '', scratch);
     scratch.length = 0;
+    return undefined;
   });
   const chunks = serializeOoxmlPartChunks(part);
   yield;

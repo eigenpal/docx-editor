@@ -20,6 +20,44 @@ import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 interface BodyOrder {
   readonly order: string[];
   readonly index: Map<string, number>;
+  /** The paragraphs of each page. A layout that keeps this order lists the same ones. */
+  readonly pages: readonly PageParagraphs[];
+  readonly spans: PageOrderSpans;
+  /** The spans by the index of another story order, built on first use. */
+  readonly otherSpans: WeakMap<ReadonlyMap<string, number>, PageOrderSpans>;
+}
+
+/** The paragraph ids of one body page. */
+interface PageParagraphs {
+  /** The paragraphs the page draws, in order. */
+  readonly drawn: readonly string[];
+  /**
+   * Paragraphs that name a fragment of the page without drawing on it. A view that leaves out a
+   * tracked paragraph mark, such as a deleted one (w:del, CT_TrackChange, ECMA-376 Part 1
+   * §17.13.5.15), joins two paragraphs, and their fragments carry the name of the second one.
+   * When a page ends at the join, that fragment draws the first paragraph only. It is still the
+   * first fragment of the second one, which formatting reads.
+   */
+  readonly namedOnly: readonly string[];
+}
+
+const NONE: readonly string[] = [];
+
+/**
+ * Per position in `layout.pages`, the lowest and highest index of a paragraph on that body
+ * page, with the paragraphs that only name a fragment there. A page with no indexed paragraph
+ * has `low` Infinity and `high` -Infinity.
+ *
+ * A w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) can continue on later pages, so the values can
+ * fall from one page to the next. `highBefore` is the highest index up to and including a page.
+ * `lowAfter` is the lowest index from that page to the end. These two never fall, so they bound
+ * the pages that can hold a range.
+ */
+export interface PageOrderSpans {
+  readonly low: readonly number[];
+  readonly high: readonly number[];
+  readonly highBefore: readonly number[];
+  readonly lowAfter: readonly number[];
 }
 const documentOrderCache = new WeakMap<SemanticLayout, BodyOrder>();
 const everyStoryOrderCache = new WeakMap<SemanticLayout, string[]>();
@@ -34,19 +72,20 @@ const everyStoryOrderCache = new WeakMap<SemanticLayout, string[]>();
  */
 // Footer completion can replace a page before its first order read. Body ownership
 // lets that later read serve the retained page too, without retaining page geometry.
-const pageOrderCache = new WeakMap<readonly BlockFragmentRecord[], readonly string[]>();
+const pageParagraphsCache = new WeakMap<readonly BlockFragmentRecord[], PageParagraphs>();
 
 /** @internal Caller proves both pages name the same paragraphs in the same logical order. */
 export function carryPageOrder(from: PageRecord, to: PageRecord): void {
-  const order = pageOrderCache.get(from.fragments);
-  if (order) pageOrderCache.set(to.fragments, order);
+  const paragraphs = pageParagraphsCache.get(from.fragments);
+  if (paragraphs) pageParagraphsCache.set(to.fragments, paragraphs);
 }
 
-function pageOrder(page: PageRecord): readonly string[] {
-  const cached = pageOrderCache.get(page.fragments);
+function pageParagraphs(page: PageRecord): PageParagraphs {
+  const cached = pageParagraphsCache.get(page.fragments);
   if (cached) return cached;
   const seen = new Set<string>();
   const order: string[] = [];
+  let names: string[] | undefined;
   for (const fragment of paragraphFragmentsOf(page)) {
     // A single w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) needs only its id.
     // A synthetic unsupported block can have no line segments. Leave it and
@@ -72,9 +111,14 @@ function pageOrder(page: PageRecord): readonly string[] {
       seen.add(fragment.paragraphId);
       order.push(fragment.paragraphId);
     }
+    if (!seen.has(fragment.paragraphId)) (names ??= []).push(fragment.paragraphId);
   }
-  pageOrderCache.set(page.fragments, order);
-  return order;
+  const paragraphs = {
+    drawn: order,
+    namedOnly: names?.filter((paragraphId) => !seen.has(paragraphId)) ?? NONE,
+  };
+  pageParagraphsCache.set(page.fragments, paragraphs);
+  return paragraphs;
 }
 
 /**
@@ -85,7 +129,7 @@ function pageOrder(page: PageRecord): readonly string[] {
 let lastOrder: {
   /** Weakly: the order must not keep a closed document's layout alive. */
   readonly pages: WeakRefOf<readonly PageRecord[]>;
-  readonly orders: readonly (readonly string[])[];
+  readonly paragraphs: readonly PageParagraphs[];
   readonly body: BodyOrder;
 } | null = null;
 
@@ -101,18 +145,76 @@ function carriedOrder(layout: SemanticLayout): BodyOrder | null {
   const last = lastOrder;
   const pages = last?.pages.deref();
   if (!last || !pages || pages.length !== layout.pages.length) return null;
-  const orders: (readonly string[])[] = [];
+  const paragraphs: PageParagraphs[] = [];
   for (const [index, page] of layout.pages.entries()) {
+    const previous = last.paragraphs[index]!;
     if (page === pages[index]) {
-      orders.push(last.orders[index]!);
+      paragraphs.push(previous);
       continue;
     }
-    const order = pageOrder(page);
-    if (!sameIds(order, last.orders[index]!)) return null;
-    orders.push(order);
+    const next = pageParagraphs(page);
+    if (!sameIds(next.drawn, previous.drawn) || !sameIds(next.namedOnly, previous.namedOnly))
+      return null;
+    paragraphs.push(next);
   }
-  lastOrder = { pages: weakRefOf(layout.pages), orders, body: last.body };
+  lastOrder = { pages: weakRefOf(layout.pages), paragraphs, body: last.body };
   return last.body;
+}
+
+/** `place` gives the position of a drawn paragraph, and can add it to `index`. */
+function pageSpansOf(
+  pages: readonly PageParagraphs[],
+  index: ReadonlyMap<string, number>,
+  place = (paragraphId: string): number | undefined => index.get(paragraphId)
+): PageOrderSpans {
+  const low: number[] = [];
+  const high: number[] = [];
+  for (const { drawn } of pages) {
+    let first = Infinity;
+    let last = -Infinity;
+    for (const paragraphId of drawn) {
+      const at = place(paragraphId);
+      if (at === undefined) continue;
+      if (at < first) first = at;
+      if (at > last) last = at;
+    }
+    low.push(first);
+    high.push(last);
+  }
+  const highBefore: number[] = [];
+  let reached = -Infinity;
+  for (const [page, { namedOnly }] of pages.entries()) {
+    // After every drawn paragraph has its position: the name belongs to a later page.
+    for (const paragraphId of namedOnly) {
+      const at = index.get(paragraphId);
+      if (at === undefined) continue;
+      low[page] = Math.min(low[page]!, at);
+      high[page] = Math.max(high[page]!, at);
+    }
+    highBefore.push((reached = Math.max(reached, high[page]!)));
+  }
+  const lowAfter = [...low];
+  for (let page = low.length - 2; page >= 0; page -= 1)
+    lowAfter[page] = Math.min(low[page]!, lowAfter[page + 1]!);
+  return { low, high, highBefore, lowAfter };
+}
+
+/**
+ * {@link PageOrderSpans} of the body pages by `index`. The display order collects its own
+ * spans while it is composed, so a range read visits no page to find the ones it needs.
+ */
+export function pageOrderSpans(
+  layout: SemanticLayout,
+  index: ReadonlyMap<string, number>
+): PageOrderSpans {
+  const body = bodyOrder(layout);
+  if (index === body.index) return body.spans;
+  let spans = body.otherSpans.get(index);
+  if (!spans) {
+    spans = pageSpansOf(body.pages, index);
+    body.otherSpans.set(index, spans);
+  }
+  return spans;
 }
 
 function bodyOrder(layout: SemanticLayout): BodyOrder {
@@ -127,20 +229,28 @@ function bodyOrder(layout: SemanticLayout): BodyOrder {
   // §17.3.1.22). After a split, review ranges need this same index.
   const index = new Map<string, number>();
   const order: string[] = [];
-  const orders = layout.pages.map(pageOrder);
-  for (const ids of orders) {
-    for (const paragraphId of ids) {
-      // Deduplicated ACROSS pages as well as within one: a paragraph split by a page break
-      // is ordered where it starts.
-      if (index.has(paragraphId)) continue;
-      index.set(paragraphId, order.length);
+  const pages = layout.pages.map(pageParagraphs);
+  const spans = pageSpansOf(pages, index, (paragraphId) => {
+    // Deduplicated ACROSS pages as well as within one: a paragraph split by a page break
+    // is ordered where it starts.
+    let at = index.get(paragraphId);
+    if (at === undefined) {
+      at = order.length;
+      index.set(paragraphId, at);
       order.push(paragraphId);
     }
-  }
+    return at;
+  });
   orderIndexes.set(order, index);
-  const body = { order, index };
+  const body: BodyOrder = {
+    order,
+    index,
+    pages,
+    spans,
+    otherSpans: new WeakMap(),
+  };
   documentOrderCache.set(layout, body);
-  lastOrder = { pages: weakRefOf(layout.pages), orders, body };
+  lastOrder = { pages: weakRefOf(layout.pages), paragraphs: pages, body };
   return body;
 }
 
@@ -183,7 +293,7 @@ export function knownBodyParagraph(layout: SemanticLayout, id: string): boolean 
   if (cached) return cached.index.has(id);
   const route = paragraphLinesFor(layout, id)[0]?.pageIndex;
   const page = route === undefined ? undefined : layout.pages[route];
-  return !!page && pageOrder(page).includes(id);
+  return !!page && pageParagraphs(page).drawn.includes(id);
 }
 
 /**
@@ -226,7 +336,7 @@ export function everyStoryOrder(layout: SemanticLayout): string[] {
   };
   for (const page of layout.pages) {
     // The body first, through the same page-level memo the body-only order uses.
-    for (const paragraphId of pageOrder(page)) {
+    for (const paragraphId of pageParagraphs(page).drawn) {
       if (seen.has(paragraphId)) continue;
       seen.add(paragraphId);
       order.push(paragraphId);

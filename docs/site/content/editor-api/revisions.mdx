@@ -618,6 +618,8 @@ How changes group into decisions:
 | Moved paragraph marks | Separate decisions. A complete paragraph move can take three calls. |
 | Move with no source | A mark outside the move range can group with its paragraph's moved text. Reject removes that mark and keeps the text. |
 | Same-author cell insertions or deletions | Group down one column across adjacent rows. Side-by-side cells stay separate. |
+| Whole inserted or deleted table | The decision includes adjacent changes by the same author in the same direction. These can include the preceding paragraph mark, the next paragraph's first change, or another whole table. Calling `range.revisions.rejectAll()` inside the table also rejects the grouped text. |
+| Table with a row content control, a locked or data-bound control, or a nested table that must stay | Adjacent text stays separate. You can resolve it independently. |
 | Alignment-only table change | Groups with row or cell formatting history and takes that author's name. Without that history, no alignment revision appears. |
 | Content control, hyperlink, simple field, or `w:dir` edges | Split a change. Unchanged field characters also split it. |
 | Final paragraph mark of a block control | Separate, unless the control ends a cell. |

@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Redo could delete text another participant typed in a restored text box, footnote, or endnote.",
+  "after": "The client checks the text and objects the step removed, including equation text and text boxes inside deleted tables. A conflict leaves the step available for retry.",
+  "reason": "Only local undo history stores the observations. A refusal writes nothing. The change adds no shared fields and keeps the same reader. Earlier clients can still repeat an unsafe deletion.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-restored-content-redo.test.ts"
+  ],
+  "changeset": "check-restored-stories",
+  "migration": null
+}

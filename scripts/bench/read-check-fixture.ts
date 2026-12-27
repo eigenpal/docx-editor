@@ -10,7 +10,12 @@ export interface FakeRun {
   killed: boolean;
   /** Write a chunk to the process's stderr before it exits. */
   write(chunk: string): void;
-  finish(code?: number, output?: string, loaded?: string[]): Promise<void>;
+  finish(
+    code?: number,
+    output?: string,
+    loaded?: string[],
+    sources?: Exit['sources']
+  ): Promise<void>;
 }
 
 export function runner(
@@ -37,9 +42,9 @@ export function runner(
         onStderr(chunk);
       },
       // The test runner writes results to stderr.
-      async finish(code = 0, output = PASS, loaded = []) {
+      async finish(code = 0, output = PASS, loaded = [], sources) {
         onStderr(output);
-        end({ code, stdout: '', stderr: written + output, loaded });
+        end({ code, stdout: '', stderr: written + output, loaded, sources });
         await done;
         await Bun.sleep(0);
       },

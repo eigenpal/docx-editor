@@ -29,7 +29,9 @@ check_editor_reads() {
   printf '%s\n' "$read_report" | sed -n '/\[advisory\] Unverified/p'
 }
 
-if ! git diff --cached --quiet -- packages/core/src packages/react/src packages/vue/src scripts/bench; then
+# The second command finds staged adapter tests that check:reads runs. An error also runs the checks.
+if ! git diff --cached --quiet -- packages/core/src packages/react/src packages/vue/src scripts/bench ||
+  ! bun scripts/bench/check-reads-staged.ts; then
   run_check 'editor read limits' check_editor_reads
 fi
 

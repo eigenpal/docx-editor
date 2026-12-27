@@ -64,6 +64,7 @@ import {
   isTemporaryControl,
   paragraphPropertiesNodeOf,
 } from './tree-op-nodes.ts';
+import { positionalTabRefusal } from './positional-tab-deletion.ts';
 import { checkboxContentWritable, isInlineControl } from './content-control-checkbox.ts';
 import { valueContentWritable } from './content-control-value-content.ts';
 
@@ -76,6 +77,7 @@ const TEXT_VALUE_TYPES: ReadonlySet<ReturnType<typeof contentControlValueTypeOf>
   'combo',
   'date',
 ]);
+import { breakChangesSection } from './suggested-section-break.ts';
 import { scopedRevisionRoot } from './tree-op-revision-scope.ts';
 import {
   validateTableRowOp,
@@ -93,7 +95,6 @@ import {
   isTableNested,
   metricsOfSection,
   plannedSectionDimensions,
-  sectionBreakTypeOf,
   sectionChild,
   targetSectionNodes,
 } from './tree-op-section-address.ts';
@@ -803,7 +804,8 @@ export function validateTreeOp(
     case 'deleteText': {
       if (!Number.isInteger(op.start) || !Number.isInteger(op.end)) return 'invalid-range';
       if (op.start < 0 || op.end > length) return 'offset-out-of-range';
-      if (op.start >= op.end) return 'invalid-range';
+      const tabs = positionalTabRefusal(part, paragraph, op);
+      if (tabs !== null) return tabs;
       if (splitsSurrogate(paragraph, op.start) || splitsSurrogate(paragraph, op.end)) {
         return 'splits-surrogate-pair';
       }
@@ -918,10 +920,9 @@ export function validateTreeOp(
       // paragraph and no control can wrap it, so it needs no second check.
       if (op.breakType !== undefined) {
         const governing = targetSectionNodes(part, op.paragraphId)[0] ?? null;
-        const owner =
-          sectionBreakTypeOf(governing) === op.breakType
-            ? null
-            : governingSectionOwnerId(part, op.paragraphId);
+        const owner = breakChangesSection(part, governing, op.breakType)
+          ? governingSectionOwnerId(part, op.paragraphId)
+          : null;
         if (owner !== null) {
           if (isBoundAt(part, owner)) return 'bound';
           if (effectiveContentLockAt(part, owner).content) return 'locked';

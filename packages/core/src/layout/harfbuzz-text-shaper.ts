@@ -13,6 +13,7 @@ import {
 } from './font-resource.ts';
 import { fontHasSymbolCmap, toSymbolCmapText } from './symbol-cmap.ts';
 import { fontVariationCoordinates } from './font-variation-axes.ts';
+import { FontBoundRuns, type FontFreeRun } from './font-bound-runs.ts';
 import { unkernedTextRanges } from './run-kerning.ts';
 import { hasSoundMark, spacedSoundMarks, withSpacingSoundMarks } from './sound-mark-spacing.ts';
 import {
@@ -224,7 +225,9 @@ export class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
   readonly #outlineLru = new Map<CachedOutline, undefined>();
   // A long export revisits w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) during
   // paint. Keep the oldest run directly accessible even after many evictions.
-  readonly #shapeResults = new ParagraphCacheLru<ShapedRun>();
+  // An entry holds no font object, so it cannot keep a document's font file alive.
+  readonly #shapeResults = new ParagraphCacheLru<FontFreeRun>();
+  readonly #runs = new FontBoundRuns();
   readonly #features = new WeakMap<
     ShapingEnvironment['features'],
     InstanceType<HarfBuzzModule['Feature']>[]
@@ -497,7 +500,7 @@ export class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
       this.#instrumentation?.onShapeCacheEvent?.(
         Object.freeze({ kind: 'hit', retainedBytes: this.#shapeResults.bytes })
       );
-      return cached;
+      return this.#runs.runFor(cached, environment.font);
     }
     this.#instrumentation?.onShapeCacheEvent?.(
       Object.freeze({ kind: 'miss', retainedBytes: this.#shapeResults.bytes })
@@ -663,32 +666,21 @@ export class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
       // Shape w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in its resolved face.
       // This shaper owns every record. Freeze them once, without the defensive copies
       // createShapedRun makes for caller-owned runs. The environment and bidi level have
-      // already passed validation. One primary span covers all glyphs by construction.
-      const result: ShapedRun = Object.freeze({
+      // already passed validation.
+      const shape: FontFreeRun = Object.freeze({
         text,
         direction: environment.direction,
         bidiLevel: input.bidiLevel,
         glyphs: Object.freeze(glyphs),
         exactAdvancesX: Object.freeze(exactAdvancesX),
         clusters: clustersFromGlyphs(text, glyphs, environment.direction),
-        fontSpans: Object.freeze(
-          glyphs.length === 0
-            ? []
-            : [
-                Object.freeze({
-                  glyphStart: 0,
-                  glyphEnd: glyphs.length,
-                  font: environment.font,
-                  fallbackIndex: null,
-                }),
-              ]
-        ),
         metrics: Object.freeze({
           ascent: convert(extents.ascender),
           descent: convert(-extents.descender),
           lineGap: convert(extents.lineGap),
         }),
       });
+      const result = this.#runs.runFor(shape, environment.font);
       const resultBytes = shapedRunStorageBytes(result, runOutlines);
       if (resultBytes > this.#maxShapedRunBytes) {
         throw new HarfBuzzShapingError('shapedRunOverLimit', {
@@ -714,7 +706,7 @@ export class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
           Object.freeze({ kind: 'evicted', retainedBytes: this.#shapeResults.bytes })
         );
       }
-      this.#shapeResults.set(cacheKey, result, cachedBytes);
+      this.#shapeResults.set(cacheKey, shape, cachedBytes);
       this.#instrumentation?.onShapeCacheEvent?.(
         Object.freeze({ kind: 'stored', retainedBytes: this.#shapeResults.bytes })
       );

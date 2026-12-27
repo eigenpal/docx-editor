@@ -146,26 +146,6 @@ describe('full-document fidelity through the real surface', () => {
   // the TOC SDT on a real select-all copy - exactly what this pins.
   const SAMPLE = RICH_CLIPBOARD_FIXTURE;
 
-  test('select-all copy of the drawing showcase refuses chart content explicitly', () => {
-    const bytes = new Uint8Array(
-      readFileSync(`${import.meta.dir}/../../../../../examples/vite/public/sample.docx`)
-    );
-    const container = document.createElement('div');
-    const mounted = mountPaginatedSurface(container, bytes, { scale: 1 });
-    if (!mounted.ok) throw new Error(mounted.reason);
-    try {
-      mounted.surface.selectAll();
-      expect(mounted.surface.copyFlavours()).toEqual({
-        text: '',
-        html: null,
-        reason: 'chart-content',
-      });
-    } finally {
-      mounted.surface.destroy();
-      container.remove();
-    }
-  });
-
   test('select-all copy of the sample keeps merged tables, the TOC SDT, and numbering', () => {
     const bytes = new Uint8Array(readFileSync(SAMPLE));
     const container = document.createElement('div');

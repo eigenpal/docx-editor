@@ -5,7 +5,17 @@ import type { ArmedFormat } from './caret-format-state.ts';
 export interface SurfaceCommitOptions {
   /** Consecutive single-character deletions of w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31). */
   readonly deleteDirection?: 'backward' | 'forward';
+  /**
+   * The edit keeps the selected cells, as a format does: they stay selected after Bold. Any other
+   * edit ends the cell selection. Its cells changed, and its collapsed DOM selection still points
+   * at the anchor from before the edit, so a kept rectangle would paint and report moved text.
+   */
   readonly keepCellSelection?: boolean;
+  /**
+   * A refused run keeps the selected cells (w:tc, CT_Tc, ECMA-376 Part 1 §17.4.65): it changed
+   * none of them. A run that lands still ends the cell selection.
+   */
+  readonly refusalKeepsCells?: boolean;
   readonly automation?: boolean;
   /**
    * Re-anchor this armed typing format at the POST-edit caret instead of retiring

@@ -263,3 +263,21 @@ test('moving the editor to another window closes the settings dialog', () => {
   host.editor.attach(host.container);
   frame.remove();
 });
+
+test('the marks of renumbered list items turn off on OK, and Reset turns them on', () => {
+  const host = setup();
+  const box = () =>
+    getByRole(host.container, 'checkbox', {
+      name: 'Mark renumbered list items',
+    }) as HTMLInputElement;
+  expect(box().checked).toBe(true);
+  fireEvent.click(box());
+  expect(host.get().markRenumberedListItems).toBe(true);
+  fireEvent.click(getByRole(host.container, 'button', { name: 'OK' }));
+  expect(host.get().markRenumberedListItems).toBe(false);
+  host.dialog.open();
+  expect(box().checked).toBe(false);
+  fireEvent.click(getByRole(host.container, 'button', { name: 'Reset to defaults' }));
+  fireEvent.click(getByRole(host.container, 'button', { name: 'OK' }));
+  expect(host.get().markRenumberedListItems).toBe(true);
+});

@@ -25,7 +25,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * replica named.
  */
 import * as Y from 'yjs';
-import { NODE_DELETED_FIELD, NODE_REPLACED_BY_FIELD } from './schema.ts';
+import type { LogicalId } from './identity.ts';
+import { NODE_DELETED_FIELD, NODE_REPLACED_BY_FIELD, readNodeShell } from './schema.ts';
 import { deleteSetRuns, structAt } from './yjs-items.ts';
 
 /** The transaction origin of the writes; no undo stack tracks it, the step it joins does. */
@@ -35,23 +36,29 @@ interface StackItemShape {
   insertions: unknown;
 }
 
+type HistoryStep = Y.UndoManager['undoStack'][number];
+
 interface HistoryShape {
-  readonly undoStack: readonly StackItemShape[];
+  readonly undoStack: readonly HistoryStep[];
 }
+
+type NoteCellMove = (step: HistoryStep, source: LogicalId, target: LogicalId) => void;
 
 /**
  * Write again the deletions an update from elsewhere emptied on this replica's own deletes.
  *
  * @param nodes - the shared node map, `PackageSchema.nodes`.
  * @param history - this replica's undo manager.
+ * @param noteMove - remember cell moves in a local journal for redo.
  */
 export function restoreLostTombstones(
   transaction: Y.Transaction,
   nodes: unknown,
-  history: HistoryShape
+  history: HistoryShape,
+  noteMove?: NoteCellMove
 ): void {
   if (transaction.local) {
-    noteOwnSurvivors(transaction, nodes);
+    noteOwnSurvivors(transaction, nodes, history.undoStack.at(-1), noteMove);
     return;
   }
   if (history.undoStack.length === 0) return;
@@ -115,7 +122,12 @@ const MAX_SURVIVORS_PER_RECORD = 64;
 const writeKey = (id: Y.ID): string => `${id.client}:${id.clock}`;
 
 /** Keep the survivors a local transaction names on node records. */
-function noteOwnSurvivors(transaction: Y.Transaction, nodes: unknown): void {
+function noteOwnSurvivors(
+  transaction: Y.Transaction,
+  nodes: unknown,
+  step: HistoryStep | undefined,
+  noteMove: NoteCellMove | undefined
+): void {
   for (const [type, keys] of transaction.changed) {
     if (!keys.has(NODE_REPLACED_BY_FIELD) || !(type instanceof Y.Map)) continue;
     if (type._item?.parent !== nodes) continue;
@@ -128,6 +140,18 @@ function noteOwnSurvivors(transaction: Y.Transaction, nodes: unknown): void {
     if (!kept) ownSurvivors.set(record, (kept = new Map()));
     if (kept.size >= MAX_SURVIVORS_PER_RECORD) kept.delete(kept.keys().next().value!);
     kept.set(writeKey(item.id), value);
+    // A concurrent merge may replace this write before undo. Capture the
+    // two cell IDs only when this transaction joined the history step.
+    const id = record._item?.parentSub;
+    if (
+      noteMove &&
+      step &&
+      id &&
+      readNodeShell(record).kind === 'tableCell' &&
+      Y.isDeleted(step.insertions, item.id)
+    ) {
+      noteMove(step, id as LogicalId, value as LogicalId);
+    }
   }
 }
 
@@ -238,9 +262,7 @@ function ownLostWrite(
     if (item.parentSub !== field) continue;
     // A dropped write's content can already be collected, so its value is not read here.
     if (item.id.client !== client || !item.deleted) continue;
-    const step = history.undoStack.find((candidate) =>
-      Y.isDeleted(candidate.insertions as never, item.id)
-    );
+    const step = history.undoStack.find((candidate) => Y.isDeleted(candidate.insertions, item.id));
     if (step) return step;
   }
   return null;
