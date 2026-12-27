@@ -8,6 +8,7 @@
 import { parentNodeOf, paragraphOffsetIndex } from '@docx-editor.dev/core/store';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import type { DocumentSelectionHistory } from './document-selection-history.ts';
+import { groupMemberHooks } from './group-member-delete.ts';
 import { hostDocumentOf } from './host-realm.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { partOfNodeId } from './surface-scope.ts';
@@ -87,11 +88,12 @@ export function landAfterInsertedPicture(
  * it after the caret moves, so undo returns to where the insert started and redo to the caret
  * after the picture.
  */
-export function pictureInsertHooks(
+export function pictureEditingHooks(
   surface: () => PaginatedSurface,
   history: Pick<DocumentSelectionHistory, 'begin'>
 ) {
   return {
+    ...groupMemberHooks(surface),
     beginSelectionHistory: () => history.begin(),
     selection: () => surface().state().selection,
     afterInsert: (

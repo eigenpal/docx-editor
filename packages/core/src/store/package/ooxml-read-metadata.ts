@@ -35,6 +35,7 @@ function attributesKey(attributes: readonly OoxmlAttribute[]): string {
 interface ReadFacts {
   readonly pathsIntact: boolean;
   readonly dirtyAttribute: boolean;
+  readonly names?: ReadonlySet<string>;
 }
 const readFacts = new WeakMap<OoxmlElement, ReadFacts>();
 
@@ -66,13 +67,35 @@ export function readWithoutDirtyFields(root: OoxmlElement): boolean {
   return !!facts?.pathsIntact && !facts.dirtyAttribute;
 }
 
+// Only complete XML reads establish absence. A repair can insert new
+// elements. An edit, an unfamiliar root or a saturated set needs a walk.
+export function readOmitsElements(root: OoxmlElement, names: readonly string[]): boolean {
+  const facts = readFacts.get(root);
+  if (!facts?.pathsIntact || !facts.names) return false;
+  for (const name of names) if (facts.names.has(name)) return false;
+  return true;
+}
+
 /** Shares immutable metadata within one part read, without retaining document nodes. */
 export class OoxmlReadMetadata {
+  private names: Set<string> | undefined = new Set();
+
+  // Only the first resolution of a reused opening tag reaches here. A
+  // foreign element with the same local name keeps the ordinary walk.
+  noteElement(name: string): void {
+    if (!this.names) return;
+    if (name.length > 128 || this.names.add(name).size > 256) this.names = undefined;
+  }
+
   pathsIntact = true;
   private dirtyAttribute = false;
 
   finish(root: OoxmlElement): OoxmlElement {
-    readFacts.set(root, { pathsIntact: this.pathsIntact, dirtyAttribute: this.dirtyAttribute });
+    readFacts.set(root, {
+      pathsIntact: this.pathsIntact,
+      dirtyAttribute: this.dirtyAttribute,
+      names: this.names,
+    });
     return root;
   }
 
@@ -186,4 +209,31 @@ export function namesParent(id: string, parent: string): boolean {
   if (id[dot] !== '.' || !id.startsWith(parent)) return false;
   const hash = id.lastIndexOf('#');
   return hash >= 0 && hash < dot && id.lastIndexOf('.') === dot;
+}
+
+// Keep negative answers for unchanged blocks after the first edit. Start at
+// w:body (CT_Body, ECMA-376 Part 1 §17.2.2) or another story. Stop at w:p
+// (CT_P, §17.3.1.22) and w:tr (CT_Row, §17.4.78) inside w:tbl (CT_Tbl, §17.4.37).
+// A block or row can sit inside w:sdt (CT_SdtBlock/CT_SdtRow, §§17.5.2.29,
+// 17.5.2.30), w:sdtContent (CT_SdtContentBlock/CT_SdtContentRow, §§17.5.2.34,
+// 17.5.2.35) or w:customXml (CT_CustomXmlRow/CT_CustomXmlBlock, §§17.5.1.5,
+// 17.5.1.6). Visit w:endnote and w:footnote (CT_FtnEdn, §§17.11.2, 17.11.10) too.
+export function forReadBlocks(root: OoxmlElement, note: (block: OoxmlElement) => void): void {
+  const pending = [root];
+  while (pending.length) {
+    for (const child of pending.pop()!.children) {
+      if (child.kind === 'textValue') continue;
+      if (child.kind === 'paragraph' || child.kind === 'table' || child.kind === 'tableRow')
+        note(child);
+      if (
+        child.kind === 'body' ||
+        child.kind === 'table' ||
+        child.kind === 'note' ||
+        child.localName === 'sdt' ||
+        child.localName === 'sdtContent' ||
+        child.localName === 'customXml'
+      )
+        pending.push(child);
+    }
+  }
 }

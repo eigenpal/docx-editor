@@ -137,6 +137,15 @@ The development report SHALL identify uncovered routes. CI SHALL reject lost cov
 - **WHEN** a change adds or modifies a gesture handler or its registration
 - **THEN** CI requires an inventory update or a reviewed reason why the routes remain unchanged
 
+#### Scenario: A handler factory returns several callbacks
+
+- **WHEN** a check runs one callback that a registered factory returns
+- **THEN** the report verifies the factory and that callback, and lists every other returned callback as unverified
+- **AND** a callback that is absent from the base fails the coverage check until a case runs it or an exclusion gives a reason
+- **AND** a changed callback needs its own evidence or a reviewed reason, even if a check runs another callback from the factory
+- **AND** a callback stays unverified if no single function in the factory supplies it, or if two names share one function
+- **AND** any edit to the file of the factory asks for a review of each callback that no single function in the factory supplies
+
 #### Scenario: An input listener has no action evidence
 
 - **WHEN** an agent lists editor input consumers
@@ -174,6 +183,21 @@ The benchmark SHALL attribute work to the initiating action. CI SHALL fail on mi
 
 - **WHEN** visits exceed a scenario limit
 - **THEN** the work check fails regardless of elapsed time
+
+#### Scenario: A change moves an advisory target
+
+- **WHEN** a comparable measurement has a different advisory target from its baseline
+- **THEN** the pull request comment reports the change, even without a new warning
+- **AND** each listed change shows its previous and current peaks and targets
+- **AND** the comment gives no all-clear message
+- **AND** a measurement with a new or increased warning appears only in the warning list
+
+#### Scenario: A comment list exceeds its limit
+
+- **WHEN** a comparison has more than five new or increased warnings, or more than five other target changes
+- **THEN** the comment shows five entries of that list and counts the rest
+- **AND** the warning count includes how many hidden warnings have a changed target
+- **AND** the target change count includes how many hidden changes have a higher peak
 
 ### Requirement: Complete action timing
 

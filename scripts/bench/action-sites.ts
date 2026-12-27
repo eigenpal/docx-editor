@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { expression, returnedCallbacks } from './action-handler-members.ts';
 
 export interface ListenerSite {
   line: number;
@@ -15,19 +16,6 @@ export interface Site {
   dynamic: boolean;
   source: string;
   duplicate?: boolean;
-}
-
-function expression(node?: ts.Expression) {
-  while (
-    node &&
-    (ts.isParenthesizedExpression(node) ||
-      ts.isAsExpression(node) ||
-      ts.isSatisfiesExpression(node) ||
-      ts.isNonNullExpression(node) ||
-      ts.isTypeAssertionExpression(node))
-  )
-    node = node.expression;
-  return node;
 }
 
 function literal(arg?: ts.Expression) {
@@ -429,6 +417,8 @@ export function sites(
     inputs.set(name, [...(inputs.get(name) ?? []), text]);
     return text;
   }
+  // Inputs without text of their own. changedSites() compares the whole file for these.
+  const unresolved = new Set<string>();
   const calls: { node: ts.CallExpression; scope: string }[] = [];
   function visit(node: ts.Node, scope: string): void {
     if ((ts.isParameter(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name))
@@ -449,7 +439,18 @@ export function sites(
           handlers.includes(name))
       )
         declarations.set(name, (declarations.get(name) ?? 0) + 1);
-      if (name && handlers.includes(name)) input(name, node);
+      if (name && handlers.includes(name)) {
+        input(name, node);
+        if (name.startsWith('create'))
+          for (const member of returnedCallbacks(node).members) {
+            const id = name + '.' + member.name;
+            if (member.callback) input(id, member.callback);
+            else {
+              inputs.set(id, inputs.get(id) ?? []);
+              unresolved.add(id);
+            }
+          }
+      }
       if (name && !ts.isPropertyAssignment(node)) scope += '/' + name;
     }
     if (ts.isCallExpression(node)) calls.push({ node, scope });
@@ -655,7 +656,8 @@ export function sites(
     )
       site.dynamic = true;
   }
-  return { consumers, inputs, listeners, code: withCode ? topLevelCode(file) : undefined };
+  const code = withCode ? topLevelCode(file) : undefined;
+  return { consumers, inputs, unresolved, listeners, code };
 }
 
 // An inserted copy can precede the original. Check each occurrence
@@ -679,11 +681,18 @@ export function changedSites(
   const head = sites(path, after, handlers, collections, withCode);
   const consumers = addedSites(base.consumers, head.consumers);
   const listeners = addedSites(base.listeners, head.listeners);
+  // Any code in the file can supply an unresolved callback, so any edit can change it. Git output
+  // can lack the last line break, which is not an edit.
+  const uncertain = new Set([...base.unresolved, ...head.unresolved]);
+  const edited = uncertain.size > 0 && before.trimEnd() !== after.trimEnd();
   const inputs = [...new Set([...base.inputs.keys(), ...head.inputs.keys()])].filter(
-    (key) => JSON.stringify(base.inputs.get(key)) !== JSON.stringify(head.inputs.get(key))
+    (key) =>
+      (edited && uncertain.has(key)) ||
+      JSON.stringify(base.inputs.get(key)) !== JSON.stringify(head.inputs.get(key))
   );
+  const unresolved = inputs.filter((key) => head.unresolved.has(key));
   const code = base.code && head.code && { before: base.code, after: head.code };
-  return { consumers, inputs, listeners, code };
+  return { consumers, inputs, unresolved, listeners, code };
 }
 
 export function exercised(path: string, site: Site, evidence: Set<string>) {

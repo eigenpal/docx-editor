@@ -2,7 +2,7 @@
 //
 // The north-star oracle lives here: extract the fixed rich fixture's full body, land it in a
 // blank document sharing the sample's docDefaults, and compare normalized block
-// signatures. Normalization strips `w:sectPr`, revision-save noise and comment markers,
+// signatures. Normalization strips `w:sectPr`, revision-save noise and comment ids,
 // and maps every remapped identifier namespace (numbering, notes, bookmarks, rels,
 // `wp:docPr`, SDT ids) by order of first appearance, so fresh target ids compare equal.
 
@@ -99,15 +99,22 @@ describe('clipboard fragment extract', () => {
     for (const name of [...fragment.parts.keys(), ...fragment.partBytes.keys()]) {
       expect(name.includes('header')).toBe(false);
       expect(name.includes('footer')).toBe(false);
-      expect(name.includes('comments')).toBe(false);
       expect(name.includes('settings')).toBe(false);
       expect(name.includes('theme')).toBe(false);
     }
 
     const documentXml = serializeOoxmlPart(fragment.parts.get('/word/document.xml')!);
     expect(documentXml.includes('sectPr')).toBe(false);
-    expect(documentXml.includes('commentRangeStart')).toBe(false);
-    expect(documentXml.includes('commentReference')).toBe(false);
+    // Each comment travels with both ends of its range, its reference, and its body.
+    const marks = (name: string): string[] =>
+      [...documentXml.matchAll(new RegExp(`<w:${name} [^>]*w:id="(\\d+)"`, 'g'))]
+        .map((match) => match[1]!)
+        .sort();
+    expect(marks('commentReference').length).toBeGreaterThan(0);
+    expect(marks('commentRangeStart')).toEqual(marks('commentReference'));
+    expect(marks('commentRangeEnd')).toEqual(marks('commentReference'));
+    const commentsXml = serializeOoxmlPart(fragment.parts.get('/word/comments.xml')!);
+    expect(commentsXml.split('<w:comment ').length - 1).toBe(marks('commentReference').length);
 
     // Closure covers note-body styles: the styles part carries the footnote-lane styles
     // even though no BODY run references them.

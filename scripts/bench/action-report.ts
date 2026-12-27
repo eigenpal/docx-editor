@@ -117,6 +117,9 @@ const pageActions = {
   'Shift Home': 'layout.range',
   ArrowDown: 'layout.vertical',
   ArrowUp: 'layout.vertical',
+  // These keys move between the last two pages. Their rows count neither of those pages.
+  'first PageUp': 'layout.lines',
+  'first PageDown': 'layout.lines',
 } as const;
 
 export function pageOwner(label: string) {
