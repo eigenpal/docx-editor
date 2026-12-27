@@ -178,7 +178,7 @@ export function withMainDocumentRelationship(
 }
 
 /** Every paraId already used or named anywhere in the package, so a mint cannot collide. */
-function paraIdsInPackage(pkg: OoxmlPackage): Set<string> {
+export function paraIdsInPackage(pkg: OoxmlPackage): Set<string> {
   const used = new Set<string>();
   for (const part of pkg.parts.values()) {
     for (const value of usedParaIds(part.root)) used.add(value);
@@ -242,7 +242,7 @@ function lastParagraphOfComment(
  * QName. Real comment parts often do not declare `w14`, because until something needs a
  * paraId nothing in them uses it.
  */
-function withW14Binding(part: OoxmlPart): { part: OoxmlPart; prefix: string } {
+export function withW14Binding(part: OoxmlPart): { part: OoxmlPart; prefix: string } {
   const existing = w14RootPrefix(part.root);
   if (existing !== null) return { part, prefix: existing };
   const bound: OoxmlElement = {
@@ -664,7 +664,7 @@ export {
   commentResolutionExtendedRootRewrites,
 } from './comment-resolution-rewrites.ts';
 
-function resolvedEntry(
+export function resolvedEntry(
   id: string,
   paraId: string,
   parentParaId: string | undefined,

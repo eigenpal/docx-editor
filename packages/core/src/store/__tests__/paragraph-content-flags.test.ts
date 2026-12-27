@@ -12,6 +12,7 @@ import {
   LINK,
   NESTED_PARAGRAPH,
   paragraphContentFlags,
+  POSITIONAL_TAB,
   SYMBOL,
 } from '../package/paragraph-content-flags.ts';
 
@@ -26,7 +27,8 @@ const ALL_SCANS =
   MOVE_NODE |
   CONTROL |
   BREAK |
-  SYMBOL;
+  SYMBOL |
+  POSITIONAL_TAB;
 
 function paragraph(inner: string): OoxmlElement {
   const result = readOoxmlPart(
@@ -60,6 +62,16 @@ test('the break scan includes breaks inside field results', () => {
   expect(paragraphContentFlags(paragraph(pageBreak))).toBe(BREAK);
   const field = paragraph('<w:fldSimple w:instr="PAGE">' + pageBreak + '</w:fldSimple>');
   expect(paragraphContentFlags(field)).toBe(FIELD | BREAK);
+});
+
+// A w:ptab (CT_PTab, §17.3.3.23) can also occur in a link.
+test('the deletion scan finds positional tabs, and an ordinary tab does not set it', () => {
+  const tab = '<w:r><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="dot"/></w:r>';
+  expect(paragraphContentFlags(paragraph(tab))).toBe(POSITIONAL_TAB);
+  expect(paragraphContentFlags(paragraph(`<w:hyperlink>${tab}</w:hyperlink>`))).toBe(
+    LINK | POSITIONAL_TAB
+  );
+  expect(paragraphContentFlags(paragraph('<w:r><w:tab/></w:r>'))).toBe(0);
 });
 
 test('nested stories, alternate content, and unknown wrappers leave the full scans enabled', () => {

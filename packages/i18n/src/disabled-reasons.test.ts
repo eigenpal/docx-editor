@@ -117,18 +117,21 @@ test.each([
 });
 
 test.each([
+  [
+    'deleting this shape as a suggestion would break a text box link or reference',
+    'groupMemberReference',
+  ],
   ['a drawing can be copied, cut, or pasted only in the body text', 'drawingClipboardStory'],
   [
-    'a shape inside a group is copied or cut with its group; press Escape to select the group',
+    'a shape inside a group is cut with its group; press Escape to select the group',
     'groupMemberClipboard',
   ],
   ['a linked text box cannot be copied', 'linkedTextBoxClipboard'],
-  [
-    'this drawing links to data that cannot be copied, such as a diagram or an embedded object',
-    'drawingClipboardParts',
-  ],
-  ['this drawing is too large to copy', 'drawingClipboardSize'],
+  ['this drawing links to data that is missing from the document', 'drawingClipboardParts'],
+  ['this drawing is too large to paste outside the tab that copied it', 'drawingClipboardSize'],
+  ['this selection cannot be pasted as a tracked change', 'untrackablePaste'],
   ['place the caret in the text to paste a drawing', 'drawingPasteCells'],
+  ['this drawing cannot be pasted here', 'drawingPasteFailed'],
   ['this shape has no text to paste into; place the caret in the text to paste', 'shapePasteText'],
   [
     'the text in this text box cannot be edited; place the caret in the text to paste',
@@ -142,10 +145,7 @@ test.each([
     'text cannot be pasted into a linked text box; place the caret in the text to paste',
     'linkedTextBoxPaste',
   ],
-  [
-    'a text box takes only text; paste without formatting to paste the text alone',
-    'textBoxPicturePaste',
-  ],
+  ['this object cannot go inside a text box; paste it in the document body', 'textBoxPicturePaste'],
 ] as const)('the drawing clipboard refusal %s is translatable', (reason, key) => {
   expect(localizeDisabledReason(reason, createT(en))).toBe(en.disabledReason[key]);
 });

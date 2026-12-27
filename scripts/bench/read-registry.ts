@@ -118,7 +118,7 @@ export const reads = {
   },
   'store.clipboardTable': {
     question: 'Does this copied table need stripping or marker checks?',
-    owner: 'store/store/clipboard-object-policy.ts#needsClipboardScan',
+    owner: 'store/store/clipboard-deferral-policy.ts#needsClipboardScan',
     inputs: 'A complete immutable table from the clipboard policy scan',
     lifetime: 'The table identity. A partial copy or an edit creates a different table.',
     work: 'A completed check can exclude whole tables from subsequent marker walks.',

@@ -25,7 +25,7 @@ import { hostWindowOf } from './host-realm.ts';
 import {
   canDeferFragmentPreparation,
   clipboardPolicySteps,
-} from '../store/store/clipboard-object-policy.ts';
+} from '../store/store/clipboard-deferral-policy.ts';
 import {
   currentFieldResultsMode,
   withFieldResultsMode,

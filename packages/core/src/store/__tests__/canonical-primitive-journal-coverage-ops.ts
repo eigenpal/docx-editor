@@ -7,6 +7,7 @@ import { detectBodyTocs } from '../package/toc-detect.ts';
 import type { TreeDocOp } from '../store/tree-ops.ts';
 import { TreePackageStore } from '../store/tree-package-store.ts';
 import {
+  firstShapeId,
   embeddedObjectNode,
   findKind,
   pasteTableRowsCoverageFixture,
@@ -117,6 +118,17 @@ const SHAPE_DRAWING = INLINE_DRAWING.replace(
   `<a:graphicData uri="${WPS_URI}"><wps:wsp xmlns:wps="${WPS_URI}"><wps:cNvSpPr/><wps:spPr>` +
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="4472C4"/>' +
     '</a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData>'
+);
+
+const WPG_URI = 'http://schemas.microsoft.com/office/word/2010/wordprocessingGroup';
+const GROUP_MEMBER_SHAPE =
+  '<wps:wsp><wps:cNvSpPr/><wps:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>' +
+  '<wps:bodyPr/></wps:wsp>';
+const GROUP_DRAWING = INLINE_DRAWING.replace(
+  `<a:graphicData uri="${PIC_URI}">${PIC}</a:graphicData>`,
+  `<a:graphicData uri="${WPG_URI}"><wpg:wgp xmlns:wpg="${WPG_URI}" xmlns:wps="${WPS_URI}">` +
+    `<wpg:cNvGrpSpPr/><wpg:grpSpPr/>${GROUP_MEMBER_SHAPE}${GROUP_MEMBER_SHAPE}</wpg:wgp>` +
+    '</a:graphicData>'
 );
 
 const ANCHOR_DRAWING =
@@ -735,6 +747,11 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
     story('deleteDrawing', drawingDoc(INLINE_DRAWING), (store) => ({
       op: 'deleteDrawing',
       drawingNodeId: drawingId(store),
+    })),
+    story('deleteDrawingMember', drawingDoc(GROUP_DRAWING), (store) => ({
+      op: 'deleteDrawingMember',
+      drawingNodeId: drawingId(store),
+      memberNodeId: firstShapeId(store),
     })),
     story('resizeDrawing', drawingDoc(INLINE_DRAWING), (store) => ({
       op: 'resizeDrawing',

@@ -101,8 +101,22 @@ export function runWithRetiredCommentIds<T>(retired: Set<string>, run: () => T):
  * this function, or of `addComment`, reads the part only and does not use that history.
  */
 export function nextCommentId(part: OoxmlPart | undefined, actorId?: string): string {
+  return mintCommentId(part ? liveCommentIds(part) : null, actorId);
+}
+
+/** `count` new ids for the part, each as {@link nextCommentId} gives the next one. */
+export function nextCommentIds(part: OoxmlPart, count: number, actorId?: string): string[] {
+  const used = liveCommentIds(part);
+  return Array.from({ length: count }, () => {
+    const id = mintCommentId(used, actorId);
+    used.add(id);
+    return id;
+  });
+}
+
+function mintCommentId(live: ReadonlySet<string> | null, actorId?: string): string {
   const actor = resolveAllocationActor(actorId);
-  const used = part ? liveCommentIds(part) : new Set<string>();
+  const used = live ?? new Set<string>();
   const retired = boundRetiredIds;
   if (actor && retired) {
     const known = new Set([...used, ...retired]);
@@ -110,7 +124,7 @@ export function nextCommentId(part: OoxmlPart | undefined, actorId?: string): st
     return nextStripedIdAbove(known, actor) ?? nextStripedDecimalId(known, actor, MAX_DECIMAL_ID);
   }
   if (actor) return nextStripedDecimalId(used, actor, MAX_DECIMAL_ID);
-  if (!part) return '0';
+  if (!live) return '0';
   let highest = -1;
   for (const id of used) highest = Math.max(highest, Number(id));
   return String(highest + 1);

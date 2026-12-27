@@ -5,7 +5,7 @@ import {
   clipboardPolicySteps,
   mayHaveRemovedMarks,
   needsClipboardScan,
-} from '../store/clipboard-object-policy.ts';
+} from '../store/clipboard-deferral-policy.ts';
 
 function rootWithFirstParagraph(first: string) {
   // The stack visits the first paragraph last. A Cut can interrupt the scan.

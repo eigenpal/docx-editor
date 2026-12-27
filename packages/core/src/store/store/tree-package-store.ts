@@ -82,9 +82,9 @@ import {
   type TransactionContext,
 } from './tree-store.ts';
 import { storyStoreOptionsFor } from './tree-store-options.ts';
+import { deleteImageOrGroupMember } from './tree-package-group-member.ts';
 import {
   applyImagePropertiesIntent,
-  deleteImage as deleteImageIntent,
   deleteImageTracked as deleteImageTrackedIntent,
   embedExternalImage as embedExternalIntent,
   insertImage as insertImageIntent,
@@ -914,9 +914,12 @@ export class TreePackageStore {
     return replaceImageIntent(this, scope, drawingNodeId, bytes, mime, decodePort, options);
   }
 
-  /** Delete a picture drawing and collect orphaned media in one package undo unit. */
-  deleteImage(scope: StoryScope, drawingNodeId: string): ImageIntentResult {
-    return deleteImageIntent(this, scope, drawingNodeId);
+  /**
+   * Delete a picture drawing and collect orphaned media in one package undo unit. With
+   * `memberNodeId`, only that shape of a group goes, unless the group holds no other.
+   */
+  deleteImage(scope: StoryScope, drawingNodeId: string, memberNodeId?: string): ImageIntentResult {
+    return deleteImageOrGroupMember(this, scope, drawingNodeId, memberNodeId);
   }
 
   /** Propose the deletion as a tracked change: the drawing goes into a `w:del`, media stays. */

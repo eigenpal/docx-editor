@@ -6,7 +6,6 @@ import { strToU8, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { readOoxmlPackage, type OoxmlPackage } from '../../store/package/ooxml-package.ts';
 import { binaryPartBytes } from '../../store/package/chart-edit/data.ts';
-import { CHART_CLIPBOARD_REASON } from '../clipboard-object-selection.ts';
 import { CHART_CLIPBOARD_STALE_REASON, resetChartClipboard } from '../chart-clipboard.ts';
 import { CHART_SUGGESTING_REFUSAL } from '../surface-chart-ops.ts';
 import { createClipboardHandlers } from '../surface-input.ts';
@@ -66,6 +65,9 @@ const chartDrawings = (editor: DocxEditorInstance): number =>
 
 const workbooks = (pkg: OoxmlPackage): string[] =>
   [...pkg.partBytes.keys()].filter((name) => /\.xlsx$/.test(name)).sort();
+
+/** The clipboard HTML of a chart too large to travel: the page's own token, and no fragment. */
+const tokenOnly = (html: string): string => html.slice(0, html.indexOf('</span>') + 7);
 
 /** A chart with edited data, selected, and its clipboard flavours. */
 function copiedChart(editor: DocxEditorInstance) {
@@ -151,7 +153,10 @@ describe('chart clipboard', () => {
     });
     // A refused paste lands nothing and leaves the group open.
     expect(
-      editor.exec({ type: 'paste', text: older.text, html: older.html! }, { historyGroup: group })
+      editor.exec(
+        { type: 'paste', text: older.text, html: tokenOnly(older.html!) },
+        { historyGroup: group }
+      )
     ).toMatchObject({ ok: false, code: 'unsupported', reason: CHART_CLIPBOARD_STALE_REASON });
     expect(
       editor.exec(
@@ -260,18 +265,34 @@ describe('chart clipboard', () => {
     });
   });
 
-  test('an older copy refuses, and so does a paste while suggesting', () => {
+  test('an older copy, and a paste while suggesting, take the chart from the clipboard', () => {
     const editor = mount();
     const older = copiedChart(editor);
     const latest = editor.surface!.copyFlavours();
     caretAt(editor, 1, 5);
-    expect(editor.surface!.pasteRich(older.text, older.html)).toBe(false);
-    expect(editor.surface!.state().lastRejection).toBe(CHART_CLIPBOARD_STALE_REASON);
-    expect(chartParts(editor.surface!.session.currentPackage())).toHaveLength(1);
+    expect(editor.surface!.pasteRich(older.text, older.html)).toBe(true);
+    expect(chartParts(editor.surface!.session.currentPackage())).toHaveLength(2);
 
     expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
     caretAt(editor, 1, 5);
-    expect(editor.surface!.pasteRich(latest.text, latest.html)).toBe(false);
+    expect(editor.surface!.pasteRich(latest.text, latest.html)).toBe(true);
+    expect(chartParts(editor.surface!.session.currentPackage())).toHaveLength(3);
+    expect(
+      JSON.stringify(editor.surface!.session.currentPackage().parts.get('/word/document.xml')!.root)
+    ).toContain('"localName":"ins"');
+  });
+
+  test('a chart that the clipboard cannot hold refuses once its copy is gone', () => {
+    const editor = mount();
+    const older = copiedChart(editor);
+    const latest = editor.surface!.copyFlavours();
+    caretAt(editor, 1, 5);
+    expect(editor.surface!.pasteRich(older.text, tokenOnly(older.html!))).toBe(false);
+    expect(editor.surface!.state().lastRejection).toBe(CHART_CLIPBOARD_STALE_REASON);
+
+    expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
+    caretAt(editor, 1, 5);
+    expect(editor.surface!.pasteRich(latest.text, tokenOnly(latest.html!))).toBe(false);
     expect(editor.surface!.state().lastRejection).toBe(CHART_SUGGESTING_REFUSAL);
     expect(chartParts(editor.surface!.session.currentPackage())).toHaveLength(1);
   });
@@ -296,7 +317,7 @@ describe('chart clipboard', () => {
     expect(chartParts(editor.surface!.session.currentPackage())).toHaveLength(1);
   });
 
-  test('a selection of a chart with text still refuses', () => {
+  test('a selection of a chart with text copies as a fragment, not as the chart alone', () => {
     const editor = mount();
     copiedChart(editor);
     const paragraphId = editor.surface!.session.paragraphIds()[0]!;
@@ -305,10 +326,15 @@ describe('chart clipboard', () => {
       head: { paragraphId, offset: 6 },
     });
     const flavours = editor.surface!.copyFlavours();
-    expect(flavours.reason).toBe('chart-content');
-    const copy = editor.exec({ type: 'copy' });
-    expect(copy.ok).toBe(false);
-    if (!copy.ok) expect(copy.reason).toBe(CHART_CLIPBOARD_REASON);
+    expect(flavours.reason).toBeUndefined();
+    expect(flavours.chartDrawingNodeId).toBeUndefined();
+    expect(flavours.html).not.toContain('data-docx-editor-chart=');
+    const target = mount();
+    expect(target.surface!.pasteRich(flavours.text, flavours.html)).toBe(true);
+    const pkg = target.surface!.session.currentPackage();
+    expect([chartParts(pkg).length, workbooks(pkg).length, chartDrawings(target)]).toEqual([
+      1, 1, 1,
+    ]);
   });
 
   test('the cut and paste events carry the chart through the clipboard', () => {

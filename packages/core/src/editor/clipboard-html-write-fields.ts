@@ -7,7 +7,7 @@ import {
   type OoxmlElement,
   type OoxmlNode,
 } from '../store/package/ooxml-tree.ts';
-import { needsClipboardScan } from '../store/store/clipboard-object-policy.ts';
+import { needsClipboardScan } from '../store/store/clipboard-deferral-policy.ts';
 import { isFldSimple } from '../store/package/field-nodes.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
