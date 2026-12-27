@@ -43,7 +43,7 @@ for (const block of [false, true]) {
         expect(accepted).not.toContain('<w:pPrChange');
         const rejected = xml(apply(after, { op: 'rejectAllRevisions' }));
         expect(rejected).toBe(xml(before));
-        const revision = /<w:pPrChange [^>]*w:id="([^"]+)"/.exec(saved)![1]!;
+        const revision = /<w:pPrChange [^<>]*w:id="([^"]+)"/.exec(saved)![1]!;
         expect(
           xml(apply(after, { op: 'rejectRevision', revision: { id: revision, ...ADA } }))
         ).toBe(xml(before));

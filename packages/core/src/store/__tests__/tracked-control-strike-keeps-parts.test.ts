@@ -74,12 +74,12 @@ function strike(source: OoxmlPart, start: number, end: number) {
 
 function decide(source: OoxmlPart, action: 'acceptRevision' | 'rejectRevision'): string {
   const saved = xml(source);
-  const id = /<w:del [^>]*w:id="(\d+)"/.exec(saved)![1]!;
+  const id = /<w:del [^<>]*w:id="(\d+)"/.exec(saved)![1]!;
   return xml(apply(source, { op: action, revision: { id, author: ADA.author, date: ADA.date } }));
 }
 
 const texts = (saved: string) =>
-  [...saved.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((match) => match[1]).join('');
+  [...saved.matchAll(/<w:t(?: [^<>]*)?>([^<]*)<\/w:t>/g)].map((match) => match[1]).join('');
 
 // "He" [2,9) "Control" " Ta" [bookmarkEnd] "il"
 const bookmarked = (lock = '') =>

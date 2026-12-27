@@ -44,8 +44,11 @@ function remove(source: OoxmlPart, keepContent = false, index = 0) {
 }
 
 /** The markup of the first `w:tc`, without paragraph identity attributes. */
-const cellOf = (xml: string) =>
-  /<w:tc>.*?<\/w:tc>(?=<\/w:tr>)/.exec(xml)![0].replace(/ w14:\w+="[^"]*"/g, '');
+function cellOf(xml: string): string {
+  const start = xml.indexOf('<w:tc>');
+  const end = xml.indexOf('</w:tc></w:tr>', start) + '</w:tc>'.length;
+  return xml.slice(start, end).replace(/ w14:\w+="[^"]*"/g, '');
+}
 
 describe('removing a control with its content leaves the paragraph a container needs', () => {
   test('a control that is the only block of a cell leaves an empty paragraph', () => {

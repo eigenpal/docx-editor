@@ -28,7 +28,7 @@ test('a tracked inline control is written whole inside one w:ins', () => {
 test('rejecting the insertion removes the control; accepting keeps it untracked', () => {
   const before = part(`<w:p>${run('abcd')}</w:p>`);
   const inserted = apply(before, insert(paragraphId(before), ADA));
-  const id = /<w:ins [^>]*w:id="(\d+)"/.exec(xml(inserted))![1]!;
+  const id = /<w:ins [^<>]*w:id="(\d+)"/.exec(xml(inserted))![1]!;
   const revision = { id, author: ADA.author, date: ADA.date };
 
   const rejected = apply(inserted, { op: 'rejectRevision', revision });

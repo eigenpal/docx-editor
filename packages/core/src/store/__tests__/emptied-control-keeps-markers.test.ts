@@ -44,7 +44,7 @@ function firstParagraph(source: OoxmlPart): string {
 
 function decideAll(source: OoxmlPart, op: 'acceptRevision' | 'rejectRevision'): OoxmlPart {
   const ids = new Set(
-    [...xml(source).matchAll(/<w:(?:del|ins) [^>]*w:id="(\d+)"/g)].map((m) => m[1]!)
+    [...xml(source).matchAll(/<w:(?:del|ins) [^<>]*w:id="(\d+)"/g)].map((m) => m[1]!)
   );
   let decided = source;
   for (const id of ids) decided = apply(decided, { op, revision: { id, ...ADA } });

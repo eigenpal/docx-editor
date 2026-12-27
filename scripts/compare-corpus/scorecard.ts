@@ -237,6 +237,14 @@ interface DecideSide {
   }[];
 }
 
+/** Drop the parenthesized detail, so that refusals with one cause share a reason. */
+function withoutDetail(message: string): string {
+  const open = message.indexOf('(');
+  const close = message.lastIndexOf(')');
+  if (open < 0 || close < open) return message;
+  return message.slice(0, open).trimEnd() + message.slice(close + 1);
+}
+
 function pairScores(dir: string): PairScore {
   const score: PairScore = { pairs: 0, refused: 0, reasons: {}, medianMs: 0, maxMs: 0 };
   const times: number[] = [];
@@ -255,7 +263,7 @@ function pairScores(dir: string): PairScore {
       times.push(performance.now() - start);
       if (result.ok) continue;
       score.refused++;
-      const reason = `${result.code}: ${result.message.replace(/\s*\(.*\)/, '')}`;
+      const reason = `${result.code}: ${withoutDetail(result.message)}`;
       const slot = (score.reasons[reason] ??= { count: 0, cases: [] });
       slot.count++;
       if (slot.cases.length < 5) slot.cases.push(`${group.name}/${entry.name}`);

@@ -25,11 +25,11 @@ test('a tracked deletion over a whole contentLocked control strikes the control 
     /<w:del [^>]*>.*<w:sdt>.*<w:delText>REF<\/w:delText>.*<\/w:sdt>.*<\/w:del>/
   );
   expect(saved.match(/<w:del /g)).toHaveLength(1);
-  const id = /<w:del [^>]*w:id="(\d+)"/.exec(saved)![1]!;
+  const id = /<w:del [^<>]*w:id="(\d+)"/.exec(saved)![1]!;
   const revision = { id, author: ADA.author, date: ADA.date };
   expect(contentControlsIn(apply(after, { op: 'acceptRevision', revision }).root)).toHaveLength(0);
   const rejected = xml(apply(after, { op: 'rejectRevision', revision }));
-  const texts = [...rejected.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((match) => match[1]);
+  const texts = [...rejected.matchAll(/<w:t(?: [^<>]*)?>([^<]*)<\/w:t>/g)].map((match) => match[1]);
   expect(texts.join('')).toBe('abREFcd');
   expect(rejected).toContain('<w:lock w:val="contentLocked"/>');
   expect(rejected).not.toContain('<w:del');

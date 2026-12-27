@@ -63,11 +63,16 @@ function mount() {
 
 /** Each control's tag and text, in document order, with the placeholder written as `·`. */
 function controls(xml: string): string[] {
-  return [
-    ...xml.matchAll(/<w:tag w:val="(D\d)"\/>(<w:showingPlcHdr\/>)?.*?<w:t>(.*?)<\/w:t>/g),
-  ].map(
-    ([, tag, showing, text]) => `${tag}:${showing ? 'prompt' : (text ?? '').replaceAll(ZWSP, '·')}`
-  );
+  return xml
+    .split('<w:tag w:val="')
+    .slice(1)
+    .map((control) => {
+      const [tag = ''] = control.split('"', 1);
+      if (control.startsWith(`${tag}"/><w:showingPlcHdr/>`)) return `${tag}:prompt`;
+      const start = control.indexOf('<w:t>') + '<w:t>'.length;
+      const text = control.slice(start, control.indexOf('</w:t>', start));
+      return `${tag}:${text.replaceAll(ZWSP, '·')}`;
+    });
 }
 
 describe('adjacent one-character prompts', () => {

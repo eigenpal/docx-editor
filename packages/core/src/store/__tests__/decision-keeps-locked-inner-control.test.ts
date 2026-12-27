@@ -42,7 +42,7 @@ function strikeAndAccept(body: string, start: number, end: number): string {
     end,
     revision: ADA,
   });
-  const id = /<w:del [^>]*w:id="(\d+)"/.exec(xml(struck))![1]!;
+  const id = /<w:del [^<>]*w:id="(\d+)"/.exec(xml(struck))![1]!;
   return xml(apply(struck, { op: 'acceptRevision', revision: { id, ...ADA } }));
 }
 
@@ -103,7 +103,7 @@ test('accepting a strike in a table cell keeps the locked control', () => {
     end: 13,
     revision: ADA,
   });
-  const id = /<w:del [^>]*w:id="(\d+)"/.exec(xml(struck))![1]!;
+  const id = /<w:del [^<>]*w:id="(\d+)"/.exec(xml(struck))![1]!;
   expect(xml(apply(struck, { op: 'acceptRevision', revision: { id, ...ADA } }))).toMatch(KEPT);
 });
 
@@ -120,7 +120,7 @@ test('accepting a strike in a header keeps the locked control', () => {
     end: 13,
     revision: ADA,
   });
-  const id = /<w:del [^>]*w:id="(\d+)"/.exec(xml(struck))![1]!;
+  const id = /<w:del [^<>]*w:id="(\d+)"/.exec(xml(struck))![1]!;
   expect(xml(apply(struck, { op: 'acceptRevision', revision: { id, ...ADA } }))).toMatch(KEPT);
 });
 
