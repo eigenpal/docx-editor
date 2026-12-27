@@ -5937,6 +5937,7 @@ export type ZoomFitTarget = 'pageWidth';
 export type ZoomMode = {
     readonly type: 'fixed';
 } | {
+    readonly baseScale?: number;
     readonly fit: ZoomFitTarget;
     readonly maxZoom?: number;
     readonly minZoom?: number;
