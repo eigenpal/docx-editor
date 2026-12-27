@@ -210,6 +210,7 @@ export const PACKAGES = [
         // Owned by core or by this package's other entries. The collaboration barrel
         // names them in signatures but does not re-export them.
         collaboration: [
+          'AutomationHost',
           'CollaborationFailureCode',
           'CollaborationIdentity',
           'CollaborationParticipant',
@@ -219,6 +220,8 @@ export const PACKAGES = [
           'EditorCollaborationSession',
           'EditorModule',
           'ProLicenseOptions',
+          'ServerAutomationHostOptions',
+          'ServerAutomationHostResult',
         ],
         // The drawing module is an editor module; the contract is core's.
         drawing: ['EditorModule'],
