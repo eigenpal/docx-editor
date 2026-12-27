@@ -237,6 +237,16 @@ async function command(input) {
     }
     case 'snapshot':
       return resultOf(writeOoxmlPackage(packageOf()));
+    case 'migrate': {
+      // Only the candidate runs this command. Historical releases need no migration API.
+      const { migrateCollaborationRoom } = await import('@docx-editor.dev/pro/collaboration');
+      const result = await migrateCollaborationRoom({
+        state: decode(input.state),
+        exported: decode(input.document),
+        documentId: input.roomId,
+      });
+      return result.ok ? { ...result, state: encode(result.state) } : result;
+    }
     case 'inspect': {
       const restored = new Y.Doc();
       Y.applyUpdate(restored, decode(input.state));
