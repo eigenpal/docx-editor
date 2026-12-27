@@ -4367,6 +4367,11 @@ export interface SemanticLayoutOptions {
     readonly noteRoundBlockLimit?: number;
     // @internal
     readonly noteRoundContext?: object;
+    // @internal
+    readonly noteRoundPageStop?: {
+        readonly page: number;
+        stopped: boolean;
+    };
     readonly notes?: NotesLayoutInput;
     readonly numberingIndex?: NumberingIndex;
     readonly pageBottomReserves?: ReadonlyMap<number, number>;

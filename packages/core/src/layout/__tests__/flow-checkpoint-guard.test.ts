@@ -104,6 +104,7 @@ function populatedCheckpoint() {
     pageFragments: [...source.pageFragments],
     pendingAnchoredDrawings: [drawing],
     deferredAnchoredDrawings: [drawing],
+    markOnBreakSheet: true,
   };
   const checkpoint = owner.capture(state);
   return {
@@ -146,6 +147,7 @@ const changes = {
   anchorPageDeferCounts: (c) => ({ ...c, anchorPageDeferCounts: new Map([['drawing', 2]]) }),
   pendingPositionedTableTokens: (c) => ({ ...c, pendingPositionedTableTokens: undefined }),
   heldTablePages: (c) => ({ ...c, heldTablePages: undefined }),
+  markOnBreakSheet: (c) => ({ ...c, markOnBreakSheet: undefined }),
   positionedTableAnchorSignals: (c) => ({
     ...c,
     positionedTableAnchorSignals: [{ ...c.positionedTableAnchorSignals![0]!, anchorY: 99 }],

@@ -17,6 +17,7 @@ import { fragmentParagraphs } from './line-segments.ts';
 import { fragmentFlowBottom } from './note-fragment-geometry.ts';
 import type { LayoutSession } from './layout-session.ts';
 import type { LayoutProgress, LayoutSteps } from './layout-steps.ts';
+import type { NoteRoundPageStop } from './note-round-page-stop.ts';
 import { noteBodyGeometryChanged } from './note-body-geometry.ts';
 import { previousBodyLayout } from './previous-body-pages.ts';
 import { layoutNodeDigest } from './layout-cache.ts';
@@ -58,6 +59,8 @@ export interface ReserveSearchState {
   readonly limit: number;
   /** Some page of the walk took a cycle answer. */
   readonly exhausted: boolean;
+  /** Page stops did not bound the last round, so the next round cuts its block list too. */
+  readonly cutsRounds: boolean;
 }
 
 export interface ReserveSearchOptions {
@@ -81,12 +84,14 @@ export interface ReserveSearchOptions {
   readonly parityStarts: boolean;
   /**
    * Lay out the body under `reserves`. `blockLimit` lays out only that many blocks; `follow`
-   * reads each page's reserve where its content stood in the previous pass.
+   * reads each page's reserve where its content stood in the previous pass; `pageStop` lets the
+   * run end at a page, and says whether it did.
    */
   readonly body: (
     reserves: Reserves,
     blockLimit: number | undefined,
-    follow: boolean
+    follow: boolean,
+    pageStop?: NoteRoundPageStop
   ) => LayoutSteps<SemanticLayout>;
   /** After a `follow` run: the reserves its pages were laid out under. */
   readonly followedReserves: (given: Reserves) => Reserves;
@@ -295,6 +300,21 @@ function holdsParagraph(
   }
   return false;
 }
+
+/**
+ * The pages a round holds past the page the walk needs. The walk decides a page from the pages
+ * after it, so a round with fewer decides nothing.
+ */
+const ROUND_LOOKAHEAD_PAGES = 2;
+
+/**
+ * More pages past those, so that most rounds decide more than one page. With more of them a
+ * round places lines that the next round moves.
+ */
+const ROUND_SPARE_PAGES = 2;
+
+/** A round that lays out this many pages past its stop costs more than a cut of its blocks. */
+const MAX_ROUND_OVERRUN_PAGES = 32;
 
 /** How many blocks past its target a round lays out to end at a section end. */
 const SECTION_END_REACH_BLOCKS = 400;
@@ -565,6 +585,8 @@ export function* searchFootnoteReserves(
   // probe instead: it then lays out from the page being decided, not from the note page the
   // last real round decided. A followed probe keeps its seed's record, so it is not used here.
   let sessionUsed: Reserves | null = probe && !followed ? probe.used : null;
+  // The pages the session's checkpoints cover: a round that ended early has none after them.
+  let sessionPages = Infinity;
 
   // The latest round's layout, and the latest layout that reached the end of the body.
   let reference: SemanticLayout | null = probeLayout ?? previousLayout;
@@ -617,6 +639,9 @@ export function* searchFootnoteReserves(
     }
     return limit;
   };
+  // A round ends at a page. Its block list is cut too while page stops do not bound the rounds:
+  // a section with columns or wrapped text lays out all its blocks (`sectionPageStop`).
+  let cutsRounds = state?.cutsRounds ?? true;
   function* round(
     reserves: Reserves,
     throughPage: number,
@@ -643,25 +668,36 @@ export function* searchFootnoteReserves(
       !followed &&
       sessionUsed !== probe.used &&
       firstDifferentReserve(probe.used, reserves) >
-        (sessionUsed ? firstDifferentReserve(sessionUsed, reserves) : -1)
+        (sessionUsed ? Math.min(sessionPages, firstDifferentReserve(sessionUsed, reserves)) : -1)
     ) {
       saved.restore();
       sessionUsed = probe.used;
+      sessionPages = Infinity;
     }
-    let limit = atSectionEnd(
-      onLimitGrid(blockLimitThrough(throughPage + 1), blocks.length, options.fixedLimitStep)
-    );
+    let stopPage = Math.max(throughPage, neededPage) + ROUND_LOOKAHEAD_PAGES + ROUND_SPARE_PAGES;
+    let limit = cutsRounds
+      ? atSectionEnd(
+          onLimitGrid(blockLimitThrough(throughPage + 1), blocks.length, options.fixedLimitStep)
+        )
+      : blocks.length;
     for (;;) {
-      const whole = limit >= blocks.length;
+      const uncut = limit >= blocks.length;
+      const pageStop: NoteRoundPageStop = { page: stopPage, stopped: false };
       const layout = yield* decidedProgress(
-        options.body(reserves, whole ? undefined : limit, false),
+        options.body(reserves, uncut ? undefined : limit, false, pageStop),
         () => decided
       );
+      const whole = uncut && !pageStop.stopped;
       reference = layout;
       sessionUsed = reserves;
+      sessionPages = whole ? Infinity : layout.pages.length;
+      cutsRounds =
+        !(whole || pageStop.stopped) || layout.pages.length > stopPage + MAX_ROUND_OVERRUN_PAGES;
       if (whole) wholeReference = layout;
       // A round short of its target still serves when the walk can decide a page from it.
-      if (whole || layout.pages.length >= neededPage + 2) return { layout, whole };
+      if (whole || layout.pages.length >= neededPage + ROUND_LOOKAHEAD_PAGES) {
+        return { layout, whole };
+      }
       // Too few pages: grow by the pages still missing, as the blocks so far fill them. The
       // last page of a cut-short layout is partial, so it does not count.
       const filled = Math.max(1, layout.pages.length - 1);
@@ -669,6 +705,7 @@ export function* searchFootnoteReserves(
       limit = atSectionEnd(
         onLimitGrid(Math.max(limit + 16, grown), blocks.length, options.fixedLimitStep)
       );
+      stopPage += throughPage + ROUND_LOOKAHEAD_PAGES;
     }
   }
 
@@ -725,6 +762,7 @@ export function* searchFootnoteReserves(
       inputs: options.inputs,
       limit: options.limit,
       exhausted: walked.exhausted,
+      cutsRounds,
     },
   };
 }

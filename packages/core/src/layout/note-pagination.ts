@@ -2594,7 +2594,7 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
       allHits.flatMap((hit) =>
         hit.noteKind === 'footnote' && hit.noteId === noteId ? [hit.paragraphId] : []
       ),
-    body: (reserves, blockLimit, follow) =>
+    body: (reserves, blockLimit, follow, pageStop) =>
       bodySteps({
         ...optionsWithLists,
         ...endnoteContext,
@@ -2605,9 +2605,10 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
           : {}),
         // A partial round cannot sweep breaks for the blocks after its cut.
         ...(blockLimit !== undefined ? { noteRoundBlockLimit: blockLimit, retainKeys: false } : {}),
+        ...(pageStop ? { noteRoundPageStop: pageStop, retainKeys: false } : {}),
         // Complete export sections can replay when entry state and w:footnoteReference
         // (CT_FtnEdnRef, ECMA-376 Part 1, 17.11.14) reserves match within this walk.
-        ...(blockLimit !== undefined || notesInput.cache?.retainAcrossPasses === false
+        ...(blockLimit !== undefined || pageStop || notesInput.cache?.retainAcrossPasses === false
           ? { noteRoundContext }
           : {}),
       }),

@@ -22,6 +22,116 @@ function run(...paths: string[]) {
   return { status: process.exitCode, result };
 }
 
+test('store publication selects the last edit from a listener', () => {
+  const file = 'packages/pro/src/collaboration/__tests__/document-queued-realignment.test.ts';
+  const core = 'packages/core/src/store/__tests__/canonical-primitive-publish.test.ts';
+  const record = '.collaboration/changes/publish-listener-edits-together.json';
+  const { result } = run(file, core, record);
+  for (const path of [file, core])
+    expect(result.reasons).toContainEqual({ path, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  const { status, result: owner } = run(
+    'packages/core/src/store/package/canonical-primitive-publish.ts'
+  );
+  expect(status).toBe(0);
+  expect(owner.rule?.coverage.find((row) => row.id === 'CC-60')?.test).toBe(file);
+  for (const path of [file, core]) expect(owner.rule?.commands).toContain('bun test ./' + path);
+});
+
+test('delivery and text placement changes select the checks for unseen peer edits', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const record = '.collaboration/changes/guard-unseen-peer-edits.json';
+  const file = pro + '__tests__/document-unseen-peer-edits.test.ts';
+  const index = pro + '__tests__/paragraph-identity-index.test.ts';
+  for (const owner of [
+    'document-session.ts',
+    'document/history-delivery.ts',
+    'document/paragraph-identity-index.ts',
+    'document/paragraph-text-follow.ts',
+  ]) {
+    const { status, result } = run(pro + owner);
+    expect(status).toBe(0);
+    expect(result.unmapped).toEqual([]);
+    expect(result.rule?.coverage.find((row) => row.id === 'CC-65')?.test).toBe(file);
+    for (const path of [file, index]) expect(result.rule?.commands).toContain('bun test ./' + path);
+  }
+  const { result } = run(file, index, record);
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const path of [file, index])
+    expect(result.reasons).toContainEqual({ path, role: 'regression' });
+});
+
+test('a listener join selects immediate reads, history, and work limits', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const record = '.collaboration/changes/refresh-listener-edits.json';
+  const file = pro + '__tests__/document-remote-listener-edits.test.ts';
+  const { result } = run(file, record);
+  expect(result.reasons).toContainEqual({ path: file, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const owner of ['document-session.ts', 'document/history-delivery.ts']) {
+    const report = run(pro + owner);
+    expect(report.status).toBe(0);
+    for (const id of ['CC-51', 'CC-55', 'CC-56', 'CC-57'])
+      expect(report.result.rule?.coverage.find((row) => row.id === id)?.test).toBe(file);
+    for (const name of [
+      'remote-listener-edits',
+      'held-edit-freshness',
+      'held-edit-work',
+      'remote-window-journals',
+    ]) {
+      expect(report.result.rule?.commands).toContain(
+        'bun test ./' + pro + '__tests__/document-' + name + '.test.ts'
+      );
+    }
+  }
+});
+
+test('changes to history or text marks select the peer typing check', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const file = pro + '__tests__/document-queued-text-history.test.ts';
+  const record = '.collaboration/changes/record-typing-undo.json';
+  const { result } = run(file, record);
+  expect(result.reasons).toContainEqual({ path: file, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const owner of [
+    'queued-text-history',
+    'history-undone',
+    'history-delivery',
+    'paragraph-text-marks',
+  ]) {
+    const report = run(pro + 'document/' + owner + '.ts');
+    expect(report.status).toBe(0);
+    const rule = report.result.rule;
+    expect(rule?.coverage.find((row) => row.id === 'CC-53')?.test).toBe(file);
+    expect(rule?.commands).toContain('bun test ./' + file);
+    expect(rule?.commands).toContain(
+      'bun test ./' + pro + '__tests__/paragraph-text-marks.test.ts'
+    );
+  }
+});
+
+test('a change to group capture selects the queued writes and the interruption checks', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const file = pro + '__tests__/document-queued-undo-groups.test.ts';
+  const record = '.collaboration/changes/queued-undo-groups.json';
+  const { result } = run(file, record);
+  expect(result.reasons).toContainEqual({ path: file, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const owner of [
+    'document-session.ts',
+    'document/history-group-capture.ts',
+    'document/history-delivery.ts',
+  ]) {
+    const report = run(pro + owner);
+    expect(report.status).toBe(0);
+    expect(report.result.rule?.coverage.find((row) => row.id === 'CC-58')?.test).toBe(file);
+    expect(report.result.rule?.commands).toContain('bun test ./' + file);
+    expect(report.result.rule?.commands).toContain(
+      'bun test ./' + pro + '__tests__/document-remote-window-journals.test.ts'
+    );
+  }
+});
+
 test('a change to history recording selects the interrupted group test', () => {
   const pro = 'packages/pro/src/collaboration/';
   const testFile = pro + '__tests__/document-remote-window-journals.test.ts';
@@ -192,6 +302,39 @@ test('edits to note references select the shared note history tests', () => {
   expect(commands).toContain('bun test ./' + path);
 });
 
+test('restored text checks cover the identity index and the rules for showing a moved copy', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const file = pro + '__tests__/document-restored-text-view.test.ts';
+  const index = pro + '__tests__/paragraph-identity-index.test.ts';
+  const files = [
+    file,
+    index,
+    pro + '__tests__/paragraph-text-reput.test.ts',
+    pro + '__tests__/document-undo-own-delete-joined.test.ts',
+  ];
+  const records = [
+    '.collaboration/changes/refresh-restored-paragraphs.json',
+    '.collaboration/changes/lookup-restored-moves.json',
+  ];
+  for (const owner of [
+    'paragraph-identity-index',
+    'paragraph-text-identity',
+    'paragraph-text-reput',
+    'paragraph-text-follow',
+  ]) {
+    const { status, result } = run(pro + 'document/' + owner + '.ts');
+    expect(status).toBe(0);
+    expect(result.unmapped).toEqual([]);
+    expect(result.rule?.coverage.find((row) => row.id === 'CC-66')?.test).toBe(file);
+    for (const path of files) expect(result.rule?.commands).toContain('bun test ./' + path);
+  }
+  const { status, result } = run(...files, ...records);
+  expect(status).toBe(0);
+  for (const path of records)
+    expect(result.reasons).toContainEqual({ path, role: 'compatibility decision' });
+  for (const path of files) expect(result.reasons).toContainEqual({ path, role: 'regression' });
+});
+
 test('redo checks restored parts after a document replacement', () => {
   const path =
     'packages/pro/src/collaboration/__tests__/document-paragraph-changes-editors.test.ts';
@@ -233,25 +376,33 @@ test('redo checks the text inside restored text boxes and notes', () => {
 test('paragraph undo maps its history and placement files to regression checks', () => {
   const pro = 'packages/pro/src/collaboration/';
   const history = pro + 'document/history-undone.ts';
+  const anchor = pro + 'document/history-withdrawn-anchor.ts';
+  const record = '.collaboration/changes/withdrawn-anchor.json';
   const filter = pro + 'document/undo-delete-filter.ts';
   const chain = pro + 'document/paragraph-text-follow-chain.ts';
   const tests = [
     'document-undo-cross-paragraph-delete',
     'document-undo-inserted-paragraph',
     'document-undo-join-peer-typing',
+    'document-withdrawn-anchor',
     'document-blank-cell-history',
     'document-undo-split-editors',
     'document-undo-split-incremental',
     'document-undone-letter-follows-its-neighbor',
     'paragraph-text-follow-chain',
   ].map((name) => pro + '__tests__/' + name + '.test.ts');
-  const { status, result } = run(history, filter, chain, ...tests);
+  const { status, result } = run(history, filter, chain, anchor, record, ...tests);
   expect(status).toBe(0);
   expect(result.gaps).toEqual([]);
   expect(result.unmapped).toEqual([]);
   expect(result.reasons).toContainEqual({ path: history, role: 'history' });
   expect(result.reasons).toContainEqual({ path: filter, role: 'history' });
   expect(result.reasons).toContainEqual({ path: chain, role: 'placement' });
+  expect(result.reasons).toContainEqual({ path: anchor, role: 'history' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-64')?.test).toBe(
+    pro + '__tests__/document-withdrawn-anchor.test.ts'
+  );
   expect(result.rule?.coverage.find((row) => row.id === 'CC-27')?.test).toBe(
     pro + '__tests__/document-blank-cell-history.test.ts'
   );

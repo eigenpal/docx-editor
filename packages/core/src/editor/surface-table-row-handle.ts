@@ -41,6 +41,7 @@ import type { HostTimers } from './host-realm.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { createDragAutoScroll } from './surface-drag-autoscroll.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
+import { pointerOnSurface } from './surface-table-pointer.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { markTableChromeControl } from './surface-table-chrome-refusal.ts';
 import type { TableHandleCommand, TableInsertHit } from './surface-table-hover-plans.ts';
@@ -772,7 +773,8 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     const scale = host.scale();
     const x = (event.clientX - rect.left) / scale;
     const y = (event.clientY - rect.top) / scale;
-    const pageIndex = pageAtY(layout, y);
+    const onSurface = pointerOnSurface(host.pagesLayer, event);
+    const pageIndex = onSurface ? pageAtY(layout, y) : -1;
     const occ =
       pageIndex >= 0
         ? rowUnder(layout, x, y, host.pageOffsetX(pageIndex), pageIndex, scale, hovered)
@@ -780,7 +782,7 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     // Over the seen pill or the gap before it, the pill keeps its row, unless the pointer is
     // in a table nested deeper, whose own pill is under this one. A nested table's pill lies
     // over its parent's cell, so the parent row must not take the pointer there.
-    if ((!occ || occ.nestingDepth <= hoveredDepth) && overSeenPill(event)) return;
+    if (onSurface && (!occ || occ.nestingDepth <= hoveredDepth) && overSeenPill(event)) return;
     if (occ) {
       clearHideTimer();
       if (hovered?.rowId === occ.row.id && hovered.pageIndex === occ.pageIndex) return;

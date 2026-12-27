@@ -1,7 +1,7 @@
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
 import { carryFragmentPageRoutes } from './fragment-page-routes.ts';
 import { carryParagraphPageRoutes } from './paragraph-lines.ts';
-import { carryBodyOnlyPages } from './previous-body-pages.ts';
+import { carryBodyOnlyPages, previousBodyLayout } from './previous-body-pages.ts';
 import { carryPageParagraphNames } from './story-fragments.ts';
 import { carryPageOrder } from './document-order.ts';
 import type { LayoutSession } from './layout-session.ts';
@@ -53,7 +53,9 @@ export function reuseUnchangedLayout(
   revision: number,
   lineCounterStart: number
 ): Result {
-  const previous = session.previous!;
+  // The sheets a notes pass added for its w:endnoteReference text (CT_FtnEdnRef, ECMA-376
+  // Part 1 §17.11.7) are not body pages: kept here, each pass would add its own after them.
+  const previous = previousBodyLayout(session.previous)!;
   session.previous = withContentControlMetadata({ revision, pages: previous.pages }, previous);
   carryLayoutReadCaches(previous, session.previous);
   // The checkpoints keep line counters from the pass that made them, so they are not moved

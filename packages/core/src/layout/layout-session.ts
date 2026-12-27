@@ -36,6 +36,11 @@ export interface FlowCheckpoint {
   readonly positionedTableAnchorSignals?: readonly PositionedTableAnchorSignal[];
   /** Fragments of a broken text-anchored table held for later pages (`table-text-carry.ts`). */
   readonly heldTablePages?: import('./table-text-carry.ts').HeldTablePages;
+  /**
+   * The open sheet ends at a trailing page break, which keeps the empty section mark after it.
+   * The mark takes no flow height there, so a pass that resumes at the mark must know it.
+   */
+  readonly markOnBreakSheet?: true;
   readonly cursorY: number;
   readonly lineCounter: number;
   /** Trailing paragraph spacing participating in adjacent-spacing collapse. */
