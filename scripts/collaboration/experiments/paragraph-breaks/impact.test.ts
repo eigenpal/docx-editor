@@ -132,6 +132,7 @@ test('an unclassified join implementation fails the check', () => {
 for (const [name, testFile, decision] of [
   ['following text placement', 'paragraph-text-placement', 'limit-joined-anchor-index'],
   ['delayed undo', 'document-delayed-undo', 'refresh-text-after-delayed-undo'],
+  ['join after undo', 'document-join-restored-side', 'keep-text-after-join-undo'],
 ] as const) {
   test(`${name} selects its regression and compatibility checks`, () => {
     const path = `packages/pro/src/collaboration/__tests__/${testFile}.test.ts`;
