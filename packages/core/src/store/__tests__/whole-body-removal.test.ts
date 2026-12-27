@@ -9,7 +9,7 @@ import {
   interiorOpCount,
   preparedBodyRemoval,
   removeBodyInterior,
-  wholeBodyPictureScope,
+  wholeBodyBlockRemoval,
   wholeBodyRemoval,
   wholeBodyReplacement,
 } from '../store/whole-body-removal.ts';
@@ -199,27 +199,43 @@ describe('whole body removal', () => {
     expect(shared.canUndo).toBe(false);
   });
 
-  test('only the picture preview accepts interior breaks across a table', () => {
+  test('whole block deletion accepts interior breaks without using them as text offsets', () => {
     for (const type of ['page', 'column', 'textWrapping']) {
       const br = `<w:r><w:br w:type="${type}"/></w:r>`;
       const body = `${content}<w:p>${text}${br}${text}</w:p>`;
       const source = documentPart(body);
-      const scope = wholeBodyPictureScope(source)!;
+      const scope = wholeBodyBlockRemoval(source)!;
       expect(scope).toBeTruthy();
-      expect('ops' in scope).toBe(false);
+      const store = new TreeDocumentStore(source);
+      const result = store.transact((tx) => {
+        expect(tryBodyRemoval(tx, scope.ops)).toBe(true);
+      });
+      expect(result.ok).toBe(true);
+      expect(store.part.root).toBe(scope.remaining.root);
+      const sequential = new TreeDocumentStore(source);
+      expect(
+        sequential.transact((tx) => {
+          for (const op of scope.ops) expect(tx.apply(op)).toBe(true);
+        }).ok
+      ).toBe(true);
+      expect(serializeOoxmlPart(sequential.part)).toBe(serializeOoxmlPart(scope.remaining));
       expect(serializeOoxmlPart(scope.remaining)).toBe(serializeOoxmlPart(documentPart('')));
       const first = source.root.children.find((n) => n.kind === 'body')!.children[0]!;
       const anchor = { paragraphId: first.id, offset: 0 };
       const head = scope.end;
-      expect(wholeBodyPictureScope(source, { anchor: head, head: anchor })).toBe(scope);
-      expect(wholeBodyPictureScope(source, { anchor: { ...anchor, offset: 1 }, head })).toBeNull();
+      expect(wholeBodyBlockRemoval(source, { anchor: head, head: anchor })).toBe(scope);
+      expect(wholeBodyBlockRemoval(source, { anchor: { ...anchor, offset: 1 }, head })).toBeNull();
       expect(wholeBodyRemoval(source)).toBeNull();
       expect(wholeBodyReplacement(source, { anchor, head })).toBeNull();
-      expect(wholeBodyPictureScope(documentPart(`<w:p>${br}</w:p>${body}`))).toBeNull();
-      expect(wholeBodyPictureScope(documentPart(body, `<w:p>${br}</w:p>`))).toBeNull();
-      expect(wholeBodyPictureScope(documentPart(body + `<w:p>${start}</w:p>`))).toBeNull();
+      const leading = documentPart(`<w:p>${br}</w:p>${body}`);
+      expect(wholeBodyBlockRemoval(leading)).toBeTruthy();
+      expect(wholeBodyRemoval(leading)).toBeNull();
+      const point = '<w:bookmarkStart w:id="33" w:name="Edge"/><w:bookmarkEnd w:id="33"/>';
+      expect(wholeBodyBlockRemoval(documentPart(`<w:p>${point}${text}</w:p>${body}`))).toBeNull();
+      expect(wholeBodyBlockRemoval(documentPart(body, `<w:p>${br}</w:p>`))).toBeNull();
+      expect(wholeBodyBlockRemoval(documentPart(body + `<w:p>${start}</w:p>`))).toBeNull();
       expect(
-        wholeBodyPictureScope(documentPart(body + '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>'))
+        wholeBodyBlockRemoval(documentPart(body + '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>'))
       ).toBeNull();
     }
   });

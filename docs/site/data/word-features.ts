@@ -117,6 +117,18 @@ export const wordFeatures: WordFeature[] = [
   },
   // --- Text & formatting -----------------------------------------------
   {
+    id: 'text.delete-body-selection',
+    name: 'Delete the selected document body',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    docsLink: '/docs/2.x/core#edit-the-selection',
+    notes:
+      'In editing mode, Select All and Delete remove numbered paragraphs across bookmarks and manual breaks. The final paragraph keeps its formatting. Headers and footers remain separate.',
+  },
+  {
     id: 'text.line-selection',
     name: 'Select to the line end',
     category: 'text',

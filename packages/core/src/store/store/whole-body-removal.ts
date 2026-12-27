@@ -161,13 +161,10 @@ function plainParagraph(p: OoxmlParagraphNode, allowFields: boolean): boolean {
   return true;
 }
 
-// A w:br (CT_Br, ECMA-376 Part 1 §17.3.3.1) inside a complete
-// interior w:p (CT_P, §17.3.1.22) leaves with that paragraph. It cannot
-// affect a w:drawing (CT_Drawing, §17.3.3.9) at the collapsed selection.
-// Keep the result for the toolbar only. Editing and copying still need
-// the normal layout offsets for line, column and page breaks.
-type PictureScope = Pick<BodyRemoval, 'remaining' | 'collapseTo' | 'end'>;
-type BodyPlan = BodyRemoval | PictureScope;
+// A w:br (CT_Br, ECMA-376 Part 1 §17.3.3.1) inside a fully covered
+// w:p (CT_P, §17.3.1.22) leaves with that block. Its displayed length
+// matters only to readers that address the text inside the selection.
+type BodyPlan = BodyRemoval & { readonly hasBreaks?: boolean };
 
 const byMode = {
   editable: createRecentRootCache<BodyPlan | null>(2),
@@ -175,7 +172,7 @@ const byMode = {
 };
 
 function plan(part: OoxmlPart, edges: NonNullable<ReturnType<typeof endpoints>>): BodyPlan | null {
-  let pictureOnly = false;
+  let hasBreaks = false;
   const { body, first, last, at } = edges;
   if (cachedUniqueNode(part.root, first.id) !== first) return null;
   // Keep the lock and binding checks for every w:sdt (CT_SdtBlock,
@@ -202,10 +199,7 @@ function plan(part: OoxmlPart, edges: NonNullable<ReturnType<typeof endpoints>>)
       const flags = paragraphContentFlags(node);
       if (flags & ~(FIELD | BOOKMARK | DESCENDANT_ID | BREAK) || !plainParagraph(node, true))
         return null;
-      if (flags & BREAK) {
-        if (node === first) return null;
-        pictureOnly = true;
-      }
+      if (flags & BREAK) hasBreaks = true;
       positions.set(node.id, i);
       if (flags & (BOOKMARK | DESCENDANT_ID)) {
         const children = node.children.filter((child) => {
@@ -251,7 +245,7 @@ function plan(part: OoxmlPart, edges: NonNullable<ReturnType<typeof endpoints>>)
     dirty,
     end
   );
-  return pictureOnly && result ? { remaining: result.remaining, collapseTo, end } : result;
+  return hasBreaks && result ? { ...result, hasBreaks } : result;
 }
 
 function retainParagraph(
@@ -309,12 +303,14 @@ export function withBody(part: OoxmlPart, body: OoxmlBodyNode, kept: OoxmlBodyNo
 
 type BodySelection = { anchor: Position; head: Position };
 
+/** Copy, formatting, partial ranges and replacement still need laid-out break offsets. */
 export function wholeBodyRemoval(part: OoxmlPart, selection?: BodySelection): BodyRemoval | null {
-  const result = wholeBodyPictureScope(part, selection);
-  return result && 'ops' in result ? result : null;
+  const result = wholeBodyBlockRemoval(part, selection);
+  return result?.hasBreaks ? null : result;
 }
 
-export function wholeBodyPictureScope(part: OoxmlPart, selection?: BodySelection): BodyPlan | null {
+/** Whole blocks need only the two endpoint offsets, including for the picture preview. */
+export function wholeBodyBlockRemoval(part: OoxmlPart, selection?: BodySelection): BodyPlan | null {
   if (selection && selection.anchor.paragraphId === selection.head.paragraphId) return null;
   const edges = endpoints(part);
   if (!edges) return null;
@@ -384,7 +380,7 @@ export function preparedBodyRemoval(
   ops: readonly TreeDocOp[]
 ): TreeOpResult | null {
   const base = byMode[currentFieldResultsMode()].get(part.root);
-  if (!base || !('ops' in base)) return null;
+  if (!base) return null;
   const interior = ops[0] && interiors.get(ops[0]);
   const middle =
     interior?.root === part.root && interior.mode === currentFieldResultsMode()

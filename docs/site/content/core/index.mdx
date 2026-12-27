@@ -196,6 +196,8 @@ In the Editing API, use [`revisionTextView` and `getReviewedText()`](/docs/2.x/e
 
 ## Edit the selection
 
+In editing mode, press **Ctrl+A** (**Command+A** on macOS) in the document body, then press **Delete**. This removes selected list items even when bookmarks end between paragraphs and the selection contains manual breaks. The final paragraph keeps its formatting. Headers and footers stay in place.
+
 After a large cut, paste immediately in the same unshared document to keep tables.
 
 When you cut whole words in the body or a table, the editor removes one adjoining space if needed. Paste at the caret in the same editor to restore word spacing. Use `pasteWithoutFormatting` to insert the exact clipboard text.
