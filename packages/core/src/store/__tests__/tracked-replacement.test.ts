@@ -55,7 +55,7 @@ function paragraphNode(source: OoxmlPart): OoxmlParagraphNode {
 
 /** Every revision id in the paragraph, in document order. */
 const revisionIds = (out: string): string[] =>
-  [...out.matchAll(/<w:(?:ins|del)[^>]*w:id="(\d+)"/g)].map((match) => match[1]!);
+  [...out.matchAll(/<w:(?:ins|del)[^<>]*w:id="(\d+)"/g)].map((match) => match[1]!);
 
 describe('a replacement', () => {
   test('the halves carry distinct ids, one date, and read in standard order', () => {
@@ -73,7 +73,7 @@ describe('a replacement', () => {
     const ids = revisionIds(out);
     expect(ids).toHaveLength(2);
     expect(new Set(ids).size).toBe(2);
-    const dates = [...out.matchAll(/<w:(?:ins|del)[^>]*w:date="([^"]+)"/g)].map((m) => m[1]);
+    const dates = [...out.matchAll(/<w:(?:ins|del)[^<>]*w:date="([^"]+)"/g)].map((m) => m[1]);
     expect(new Set(dates).size).toBe(1);
   });
 
@@ -292,7 +292,7 @@ describe('a replacement', () => {
       /<w:delText>BBCC<\/w:delText><\/w:r><\/w:del><w:ins[^>]*><w:r><w:t>X<\/w:t><\/w:r><\/w:ins><w:r><w:t>FF<\/w:t>/
     );
     const accepted = xml(apply(out, { op: 'acceptAllRevisions' }));
-    expect([...accepted.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('')).toBe(
+    expect([...accepted.matchAll(/<w:t[^<>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('')).toBe(
       'AAXFFEE'
     );
   });
@@ -519,7 +519,7 @@ describe('a replacement', () => {
         { op: 'insertText', paragraphId: id, offset: 11, text: 'Z', revision: ADA },
       ])
     );
-    const ids = [...out.matchAll(/<w:(?:ins|rPrChange)\b[^>]*w:id="(\d+)"/g)].map((m) => m[1]);
+    const ids = [...out.matchAll(/<w:(?:ins|rPrChange)\b[^<>]*w:id="(\d+)"/g)].map((m) => m[1]);
     expect(ids).toHaveLength(3);
     expect(new Set(ids).size).toBe(3);
   });

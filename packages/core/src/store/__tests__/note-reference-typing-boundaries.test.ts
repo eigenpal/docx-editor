@@ -47,6 +47,12 @@ function named(root: OoxmlNode, name: string): boolean {
   return find(root, (node) => node.kind !== 'textValue' && node.localName === name) !== undefined;
 }
 
+/** The markup inside `w:body`. */
+function bodyOf(saved: string): string {
+  const open = '<w:body>';
+  return saved.slice(saved.indexOf(open) + open.length, saved.lastIndexOf('</w:body>'));
+}
+
 const prefix = '<w:r><w:t>Text</w:t></w:r>';
 for (const kind of ['footnote', 'endnote'] as const) {
   for (const tracked of [false, true]) {
@@ -90,7 +96,7 @@ for (const kind of ['footnote', 'endnote'] as const) {
         if (layout === 'shared-run' || layout === 'right-run') {
           expect(paragraphTextOf(after, paragraphId(after))).toBe('Text\uFFFC#tail');
         }
-        const reopened = part(xml(after).match(/<w:body>([\s\S]*)<\/w:body>/)![1]!);
+        const reopened = part(bodyOf(xml(after)));
         expect(paragraphTextOf(reopened, paragraphId(reopened))).toBe(
           paragraphTextOf(after, paragraphId(after))
         );

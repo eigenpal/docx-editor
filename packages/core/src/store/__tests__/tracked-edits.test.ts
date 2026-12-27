@@ -498,7 +498,7 @@ describe('a tracked deletion', () => {
       text: 'X',
       revision: ADA,
     });
-    const id = xml(after).match(/<w:ins[^>]*w:id="([^"]+)"/)?.[1];
+    const id = xml(after).match(/<w:ins[^<>]*w:id="([^"]+)"/)?.[1];
     expect(id).toMatch(/^\d{1,10}$/);
   });
 
@@ -525,7 +525,9 @@ describe('a tracked deletion', () => {
       text: 'X',
       revision: ADA,
     });
-    const id = xml(after).match(/<w:ins[^>]*w:id="(\d+)"[^>]*>\s*<w:r>/)?.[1];
+    const insertion = xml(after).match(/<w:ins[^<>]*>\s*<w:r>/)?.[0];
+    const id = insertion?.match(/w:id="(\d+)"/)?.[1];
+    expect(id).toBeDefined();
     expect(id).not.toBe('0');
     expect(id).not.toBe('1');
   });
@@ -542,7 +544,7 @@ describe('a tracked deletion', () => {
       text: 'X',
       revision: ADA,
     });
-    const ids = [...xml(after).matchAll(/<w:ins[^>]*w:id="(\d+)"/g)].map((match) => match[1]);
+    const ids = [...xml(after).matchAll(/<w:ins[^<>]*w:id="(\d+)"/g)].map((match) => match[1]);
     expect(ids).toContain('7');
     expect(ids.some((id) => Number(id) > 7)).toBe(true);
   });
@@ -569,7 +571,7 @@ describe('the offset model is the shared one', () => {
       text: 'X',
       revision: ADA,
     });
-    const text = [...xml(after).matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)]
+    const text = [...xml(after).matchAll(/<w:t[^<>]*>([^<]*)<\/w:t>/g)]
       .map(([, body]) => body!)
       .join('');
     expect(text).toBe('abcXd');
@@ -667,8 +669,14 @@ describe('an atomic field survives a tracked edit whole', () => {
   /** Every field-chrome node, and whether it sits inside a `w:del` element. */
   function chromeInDeletion(serialized: string): boolean[] {
     const deletions: { from: number; to: number }[] = [];
-    for (const match of serialized.matchAll(/<w:del\s[^>]*>[\s\S]*?<\/w:del>/g)) {
-      deletions.push({ from: match.index, to: match.index + match[0].length });
+    let from = -1;
+    for (const tag of serialized.matchAll(/<w:del\s[^<>]*>|<\/w:del>/g)) {
+      if (tag[0] !== '</w:del>') {
+        if (from < 0) from = tag.index;
+      } else if (from >= 0) {
+        deletions.push({ from, to: tag.index + tag[0].length });
+        from = -1;
+      }
     }
     const struck: boolean[] = [];
     for (const match of serialized.matchAll(/<w:(?:fldChar|instrText|delInstrText)\b/g)) {

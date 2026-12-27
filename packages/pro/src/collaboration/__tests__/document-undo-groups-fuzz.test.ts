@@ -675,8 +675,8 @@ async function replay(actions: readonly Action[]): Promise<string[]> {
 /** The kind of a problem, without its trail and values, to keep a shrink on one defect. */
 function kindOf(problem: string): string {
   return problem
-    .replace(/\n[\s\S]*$/, '')
-    .replace(/:.*$/, '')
+    .split('\n', 1)[0]!
+    .split(':', 1)[0]!
     .replace(/[[({<«][ap]\d+[\])}>»]|\d+/g, '#')
     .slice(0, 40);
 }
