@@ -313,8 +313,7 @@ class DocumentSession implements DocumentCollaborationSession {
     this.publishSharedToPort();
     const stopJournal = port.observePrimitiveJournal((journal) => {
       if (this.destroyed) return;
-      // A change subscriber can commit during a remote install. Keep its journal
-      // until the install resets the identity map, then write in commit order.
+      // Queue listener edits in order until the remote install resets the identity map.
       if (this.delivery.installing) {
         this.historyGroups.hold(journal);
         this.journalsHeldDuringRemote.push(journal);
