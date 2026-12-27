@@ -1,10 +1,7 @@
 // Exporter-neutral cache identity for semantic projection inputs outside story trees.
 
-import type {
-  DocumentProperties,
-  HeadlessDocumentView,
-  OoxmlNode,
-} from '@docx-editor.dev/core/store';
+import type { DocumentProperties, OoxmlNode } from '@docx-editor.dev/core/store';
+import type { RelationshipLists } from '../store/package/hyperlink-part.ts';
 import { FIELD, LINK, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import {
   fldSimpleInstr,
@@ -231,13 +228,20 @@ function digest(parts: readonly string[]): string {
   return sha256FontBytes(encoder.encode(framedTokenJoin(parts)));
 }
 
+/** The part of a document view that link and property projection reads. */
+export interface StoryProjectionSource {
+  packageRevision(): number;
+  currentPackage(): RelationshipLists;
+  documentProperties(): DocumentProperties;
+}
+
 interface PartEpochMemo {
   readonly revision: number;
-  readonly pkg: ReturnType<HeadlessDocumentView['currentPackage']>;
+  readonly pkg: RelationshipLists;
   readonly epochs: Map<string, string>;
 }
 
-const partEpochs = new WeakMap<HeadlessDocumentView, PartEpochMemo>();
+const partEpochs = new WeakMap<StoryProjectionSource, PartEpochMemo>();
 
 /** Paired projector/cache identities shared by browser, exporters, and future story hosts. */
 export interface StoryProjectionDependencies {
@@ -254,7 +258,7 @@ export interface StoryProjectionDependencies {
  * measurement producer or paragraph keys: paragraph tokens below are the precise dependency.
  */
 export function createStoryProjectionDependencies(
-  view: HeadlessDocumentView,
+  view: StoryProjectionSource,
   projectLinkForPart: (partName: string) => HyperlinkProjector
 ): StoryProjectionDependencies {
   // Per dependency bundle, then per immutable node and stable part projector. The epoch validates

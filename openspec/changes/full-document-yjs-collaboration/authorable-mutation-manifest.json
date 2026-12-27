@@ -7,8 +7,8 @@
   "baseGitCommitDate": "2026-08-24 14:45:47 +0200",
   "inventoryNote": "Kinds, reach, properties, chrome slots, and lifecycle sets are taken from the implementation after rebase onto origin/main. Main added replaceStoryBlocks, setMathEquation, removeMathEquation, and insertFragment (rich-clipboard-fidelity).",
   "counts": {
-    "treeDocOpKinds": 106,
-    "singlePartApply": 91,
+    "treeDocOpKinds": 107,
+    "singlePartApply": 92,
     "headerFooterLifecycle": 8,
     "noteLifecycle": 5,
     "treeDocOpUnsupported": 2,
@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 43
+    "activeOpenSpecChanges": 45
   },
   "storyScopes": [
     {
@@ -127,6 +127,7 @@
       "setDrawingLocks",
       "transformDrawing",
       "setShapeFormat",
+      "deleteDrawingMember",
       "insertToc",
       "replaceTocResult",
       "removeToc",
@@ -254,6 +255,7 @@
     "setDrawingLocks",
     "transformDrawing",
     "setShapeFormat",
+    "deleteDrawingMember",
     "insertToc",
     "replaceTocResult",
     "removeToc",
@@ -1290,6 +1292,15 @@
       "openSpec": ["typed-drawings-and-images"]
     },
     {
+      "kind": "deleteDrawingMember",
+      "commitPath": "applyTreeOp",
+      "storyScopes": ["body", "headerFooter", "notesPart"],
+      "storyParity": "same",
+      "commandExposure": ["deleteImage", "deleteText", "cut"],
+      "packageIntents": ["deleteImage"],
+      "openSpec": ["typed-drawings-and-images"]
+    },
+    {
       "kind": "insertToc",
       "commitPath": "applyTreeOp",
       "storyScopes": ["body"],
@@ -2015,6 +2026,16 @@
       "name": "selected-chart-reads",
       "role": "independent",
       "notes": "Chart selection lookup adds no mutation kind."
+    },
+    {
+      "name": "range-page-reads",
+      "role": "independent",
+      "notes": "Selection page lookup adds no mutation kind."
+    },
+    {
+      "name": "image-cleanup-reads",
+      "role": "independent",
+      "notes": "Image cleanup checks add no mutation kind."
     },
     {
       "name": "navigation-during-opening",

@@ -33,7 +33,8 @@ type RevisionCapableOp = Extract<
       | 'setParagraphMarkProperties'
       | 'setListNumbering'
       | 'setListLevel'
-      | 'setContentControlValue';
+      | 'setContentControlValue'
+      | 'setSectionMark';
   }
 >;
 /**
@@ -89,6 +90,8 @@ const REVISION_CAPABLE_OPS: ReadonlySet<TreeDocOp['op']> = new Set<RevisionCapab
   'setListLevel',
   // A dropdown, date, checkbox or text value becomes a strike and an insertion in the control.
   'setContentControlValue',
+  // How the section after a suggested break starts is part of the suggestion (`w:sectPrChange`).
+  'setSectionMark',
 ]);
 
 export function isRevisionCapable(op: TreeDocOp): op is RevisionCapableOp {

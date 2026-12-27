@@ -53,7 +53,7 @@ import {
 import { isThreadPartRoot, ThreadEntryView } from './thread-entry-liveness.ts';
 import { spineChildren } from './materialize-spine.ts';
 import { StructureWatch } from './materialize-structure.ts';
-import { NodeCache } from './materialize-node-cache.ts';
+import { NodeCache, PartVersions } from './materialize-node-cache.ts';
 import { dedupeIssues, ListingContests } from './materialize-contests.ts';
 import { splitWinnerOrder } from './split-dedup.ts';
 import { splitSiblingOrder } from './split-sibling-order.ts';
@@ -93,6 +93,7 @@ export type { MaterializeFailureCode, MaterializeResult } from './materialize-re
  */
 export class PackageMaterializer {
   private readonly cache = new NodeCache();
+  readonly partVersions = new PartVersions(this.cache);
   private readonly partCache = new Map<string, OoxmlPart>();
   /** Package projections that only a package write can change. */
   private readonly packageCache: PackageProjectionCache;
@@ -252,8 +253,7 @@ export class PackageMaterializer {
     splitSiblingChanges(this.registry, rawDirty);
     const dirty = expandAncestors(this.registry, rawDirty);
     addShownAncestors(dirty, rawDirty, this.shownUnder, this.registry.limits.maxTreeDepth);
-    // A relationship-only change dirties no nodes. Reuse the node cache, then project `.rels`.
-    //
+    // A relationship-only change reuses the node cache, then projects `.rels`.
     // Membership does NOT disqualify the cache. Every child array that moved names its own
     // parent, `expandAncestors` names that parent's ancestors, and both the adoption index
     // and the recorded subtree heights are checked, so a rebuilt spine over cached children
@@ -307,6 +307,7 @@ export class PackageMaterializer {
     this.issues.length = 0;
     this.threads.start();
     this.lastDirty = dirty;
+    this.partVersions.update(this.partRoots, dirty, !incremental || packageChanged);
     this.contests.reset();
     // A full pass builds the tree from shared state alone, so it is the only one that can
     // claim placement by walking, and the only one that has to.

@@ -160,9 +160,49 @@ For page and heading navigation, see [Navigate a document](/docs/2.x/guides/navi
 
 For a custom surface, pass the `lineId` from `moveCaret` (in `./layout`) to the next `MoveCaretOptions.lineId` and to `caretAt` as `preferredLineId`.
 
+## Choose an automation text projection
+
+`@docx-editor.dev/core/automation` is the low-level operation protocol. Its text reads and `search` take a `projection`, which sets the pending changes that the text includes:
+
+| `projection`          | Pending insertions | Pending deletions | Fields                 |
+| --------------------- | ------------------ | ----------------- | ---------------------- |
+| `allMarkup` (default) | Shown              | Shown             | Saved result           |
+| `original`            | Hidden             | Shown             | Saved result           |
+| `noMarkup`            | Shown              | Hidden            | Saved result           |
+| `model`               | Shown              | Shown             | One `U+FFFC` character |
+
+A move source counts as a deletion, and a move destination counts as an insertion. By default, `getContentControlText` already omits deleted text.
+
+The following function finds text as it reads with every change accepted:
+
+```ts
+import type { AutomationHandle, AutomationHost } from '@docx-editor.dev/core/automation';
+
+function findAccepted(host: AutomationHost, body: AutomationHandle, text: string) {
+  const { results } = host.execute({
+    operations: [{ op: 'search', scope: { body }, text, options: { projection: 'noMarkup' } }],
+  });
+  const result = results[0];
+  return result?.status === 'ok' && result.value.kind === 'spans' ? result.value.spans : [];
+}
+```
+
+- **Offsets:** A match returns a span in `model` offsets, from its first to its last shown character. The span can cover a hidden deletion.
+- **Edits:** An untracked replacement of that span also removes the hidden deletion from the document. A tracked replacement keeps it as a separate pending change, or refuses if the runtime author made it.
+- **Paragraphs:** A read across paragraphs keeps every paragraph boundary, including one with a deleted paragraph mark. To join those paragraphs, use `getReviewedText` with `version: 'current'`.
+- **Unknown values:** An operation refuses an unknown projection with `unsupported-content`.
+
+In the Editing API, use [`revisionTextView` and `getReviewedText()`](/docs/2.x/editor-api/revisions#choose-a-text-view) instead. `revisionTextView` does not accept `noMarkup`.
+
 ## Edit the selection
 
+In editing mode, press **Ctrl+A** (**Command+A** on macOS) in the document body, then press **Delete**. This removes selected list items even when bookmarks end between paragraphs and the selection contains manual breaks. The final paragraph keeps its formatting. Headers and footers stay in place.
+
 After a large cut, paste immediately in the same unshared document to keep tables.
+
+Paste a large chart in the same tab to retain its embedded workbook. When you fill several cells, each cell receives a separate chart. If you repeat a paragraph across selected cells, its comment thread stays on the first copy. To paste a drawing in a footnote or endnote, place the caret in the text before you paste.
+
+When Cut joins paragraphs, some tracked deletions can stay at the cut location. Paste the whole paragraphs back into the same document before another edit to avoid duplicating those deletions. Copy includes the tracked deletions.
 
 When you cut whole words in the body or a table, the editor removes one adjoining space if needed. Paste at the caret in the same editor to restore word spacing. Use `pasteWithoutFormatting` to insert the exact clipboard text.
 
@@ -302,7 +342,7 @@ try {
 
 If a later command fails, the commands before it stay applied as one undo step. Call `exec({ type: 'undo' })` after `end()` to take them back.
 
-A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. Outside the body and table cells, HTML pastes as plain text, except a copied chart. A paste that lands nothing leaves the group open.
+A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. In an editable text box, you can paste formatted text and pictures. A paste that lands nothing leaves the group open.
 
 When the selection holds every cell of one or more table rows, such as after `selectTableRegion` with `region: 'table'` or a drag across whole rows, a pasted table adds its rows above the first selected row. The two tables share one grid, and the pasted table's properties apply. The pasted rows take the direction of the selected table, so rows from a left-to-right table join a right-to-left table. A table with a different table style splits the selected table, and the pasted table goes between the two parts.
 

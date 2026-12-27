@@ -3,7 +3,6 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { collectPageChangeBars } from '@docx-editor.dev/core/output';
 import { ownedFillGapAfter } from './owned-gap.ts';
 import { composeJoinedPairs, composeSoundMarks } from './sound-mark-text.ts';
 import { DEFAULT_REVISION_MARKUP, type ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
@@ -14,13 +13,12 @@ import {
   spanMarkup,
   type RowRevision,
 } from './revision-markup.ts';
-import { PDFDocument, type PDFPage } from 'pdf-lib';
+import { PDFDocument, type PDFPage, type PDFRef } from 'pdf-lib';
 import type {
   ExportSemanticLayout,
   FontBackedExportCapabilities,
 } from '@docx-editor.dev/core/export';
 import {
-  forEachSemanticSpan,
   forEachSemanticStory,
   forEachSemanticDrawing,
   runBorderStrokesForLine,
@@ -30,13 +28,12 @@ import {
   type BlockFragmentRecord,
   type SemanticSpanVisit,
   type SemanticDrawingVisit,
+  type SemanticLayout,
   type TableCellFragmentRecord,
 } from '@docx-editor.dev/core/layout';
 import {
   color,
-  compressPage,
-  pageCompressionConcurrency,
-  flateStream,
+  DiagnosticStages,
   number as n,
   pageHeight,
   unicodeHex,
@@ -62,6 +59,9 @@ import { separatorGlyph } from './separator-glyph.ts';
 import * as pane from './markup-pane.ts';
 import { ImageWriter } from './images.ts';
 import { paintEquation } from './equations.ts';
+import { paintPageChrome } from './page-chrome.ts';
+import { PageCompressor } from './page-compressor.ts';
+import { LayoutSpans } from './page-lines.ts';
 import { HIGHLIGHTS } from './highlight-colors.ts';
 import { groupMemberStoryOf, openMemberClip } from './group-text.ts';
 
@@ -248,6 +248,23 @@ export async function paint(
   work: Work,
   includeComments: boolean
 ): Promise<void> {
+  const compressor = new PageCompressor(doc.context, layout.pages.length, work);
+  try {
+    await paintPages(doc, session, layout, work, includeComments, compressor);
+  } finally {
+    // All started zlib calls must finish before the owning session can be disposed.
+    await compressor.idle();
+  }
+}
+
+async function paintPages(
+  doc: PDFDocument,
+  session: FontBackedExportCapabilities,
+  layout: ExportSemanticLayout,
+  work: Work,
+  includeComments: boolean,
+  compressor: PageCompressor
+): Promise<void> {
   // The page box goes on the same 0.24pt device grid that painting uses. A4 is
   // authored as 11906 x 16838 twips, which is 595.30 x 841.90pt, and the page box is
   // 595.20 x 841.92 — 2480 and 3508 units. Twenty-three expected PDFs agree, Letter
@@ -302,31 +319,6 @@ export async function paint(
   };
   if (layout.displayMode === 'all-markup')
     forEachStoryBlocks((blocks) => indexRowRevisions(blocks, rowRevisions, () => work.tick()));
-  // Match the visible document order before adding authors from resolved-away revisions.
-  const pageGroups = new Map<number, Map<object, SemanticSpanVisit[]>>();
-  forEachSemanticSpan(
-    layout,
-    (visit) => {
-      work.tick();
-      let lines = pageGroups.get(visit.page.index);
-      if (!lines) {
-        lines = new Map();
-        pageGroups.set(visit.page.index, lines);
-      }
-      let group = lines.get(visit.line);
-      if (!group) {
-        group = [];
-        lines.set(visit.line, group);
-      }
-      group.push(visit);
-      // A synthetic span carries only the marker from an empty paragraph.
-      if (!collectAuthors || !visit.line.spans.length) return;
-      for (const revision of visit.span.revisions ?? []) addAuthor(revision.author);
-      const markup = spanMarkup(visit, revisionMarkup, rowRevisions.get(visit.paragraph));
-      if (markup) addAuthor(markup.author);
-    },
-    { spanlessMarkers: true }
-  );
   const addCellAuthors = (blocks: readonly BlockFragmentRecord[]): void => {
     for (const block of blocks) {
       if (block.kind !== 'table') continue;
@@ -337,7 +329,24 @@ export async function paint(
         }
     }
   };
+  const spans = new LayoutSpans(layout);
   if (collectAuthors) {
+    // Match the visible document order before adding authors from resolved-away revisions.
+    // Every slot must be known before the first page paints. The page walk charges each span to
+    // the work limit, so this one only checks the signal and the deadline.
+    let scanned = 0;
+    const scan = (): void => {
+      if (scanned++ % 128 === 0) work.check();
+    };
+    spans.forEachLine((paragraph, line) => {
+      scan();
+      for (const span of line) {
+        scan();
+        for (const revision of span.revisions ?? []) addAuthor(revision.author);
+        const markup = spanMarkup({ paragraph, span }, revisionMarkup, rowRevisions.get(paragraph));
+        if (markup) addAuthor(markup.author);
+      }
+    });
     forEachStoryBlocks(addCellAuthors);
     // Comment authors last: a comment takes its author's revision color.
     for (const artifact of layout.reviewArtifacts) {
@@ -386,69 +395,8 @@ export async function paint(
     (isFurniture(rootStory) ? furniture : streams)[page]!;
   const behindStream = (rootStory: string, page: number): Commands =>
     (isFurniture(rootStory) ? furnitureBehind : behindStreams)[page]!;
-  for (const record of layout.pages) {
-    const out = streams[record.index]!;
-    const simple = layout.reviewDisplayMode === 'simple-markup';
-    // All Markup draws changed-line bars by default, as Simple Markup does.
-    if (layout.displayMode === 'all-markup' || simple) {
-      const bars = collectPageChangeBars(
-        record,
-        1,
-        simple ? 'simple-markup' : 'all-markup',
-        false,
-        revisionMarkup,
-        layout.facingPages
-      );
-      for (const bar of bars.runs) {
-        const ink = markupColor(
-          revisionMarkup.changedLines.color,
-          authorSlots.get(bar.author ?? '') ?? 0,
-          simple ? 'EA3425' : '000000'
-        );
-        out.push(
-          `${color(ink)} rg ${n(bars.left)} ${n(pageHeight(pages[record.index]!) - bar.bottom)} ${simple ? '1.5' : '0.72'} ${n(bar.bottom - bar.top)} re f`
-        );
-      }
-    }
-    // Chrome flips y from the same gridded page height the text uses. `record.box.height` is
-    // the ungridded layout value, and the two differ by up to half a device unit on A4.
-    const height = pageHeight(pages[record.index]!);
-    if (record.pageBorders) {
-      const borderOut = (record.pageBorders.zOrder === 'front' ? frontBorders : backBorders)[
-        record.index
-      ]!;
-      for (const border of record.pageBorders.strokes) {
-        if (!FAITHFUL_RULES.has(border.edge.val) || border.edge.shadow)
-          work.report(
-            'page-border-style',
-            `Unsupported page border: ${border.edge.val}`,
-            record.index
-          );
-        borderOut.push(rule(border.box, border.edge.color, border.edge.val, 0, 0, height));
-      }
-    }
-    for (const separator of record.columnSeparators ?? [])
-      out.push(
-        `0 0 0 rg ${rect(separator, record.contentBox.x - record.box.x, record.contentBox.y - record.box.y, height, true)} f`
-      );
-    for (const area of [record.footnotes, record.endnotes]) {
-      if (area?.fallbackReason === 'note-continuation-notice-height-cap')
-        work.report(
-          area.fallbackReason,
-          'Continuation notice exceeds the available page height',
-          record.index
-        );
-      // The separator, then the separator of each later end-note run on the page.
-      for (const sep of area ? [area.separator, ...(area.laterSeparators ?? [])] : []) {
-        if (!sep || !(sep.ruleStyle || sep.synthetic)) continue;
-        for (const offset of sep.ruleStyle === 'double' ? [0, 2] : [0])
-          out.push(
-            `${color(sep.ruleColor)} rg ${rect({ ...sep.box, y: sep.box.y + offset, height: sep.ruleStyle === 'double' ? 0.75 : sep.box.height }, -record.box.x, -record.box.y, height, true)} f`
-          );
-      }
-    }
-  }
   const drawings: SemanticDrawingVisit[] = [];
+  const stages = new DiagnosticStages(work);
   for (const warning of layout.contentWarnings ?? [])
     if (warning.code === 'hyphenation-patterns-unavailable')
       work.report(
@@ -462,20 +410,7 @@ export async function paint(
     work.tick();
     drawings.push(visit);
   });
-  forEachSemanticStory(layout, (root) => {
-    textStream(root.story, root.page.index).push(
-      ...decorations(
-        root.host.fragments,
-        root.origin.x - root.page.box.x,
-        root.origin.y - root.page.box.y,
-        pages[root.page.index]!,
-        work,
-        root.page.index,
-        layout.displayMode === 'all-markup' ? revisionMarkup : undefined,
-        authorSlots
-      )
-    );
-  });
+  stages.end('warnings');
   drawings.sort(
     (a, b) =>
       (a.drawing.kind === 'anchoredDrawing' ? a.drawing.relativeHeight : 0) -
@@ -515,23 +450,25 @@ export async function paint(
   };
   forEachStoryBlocks(indexCells);
   const rotatedBuffers = new Map<
-    string,
-    {
-      cell: TableCellFragmentRecord;
-      x: number;
-      y: number;
-      page: number;
-      /** Root story of the cell, which picks the page layer its ink joins. */
-      rootStory: string;
-      commands: Commands;
-      /** Behind-text drawings of the cell, turned with it but painted under the page's text. */
-      behind: Commands;
-      /**
-       * The text box or group member buffer the turned cell joins, so that box's own turn
-       * and clips apply over the cell's. Absent for a cell outside a text box story.
-       */
-      member?: Commands;
-    }
+    number,
+    Map<
+      string,
+      {
+        cell: TableCellFragmentRecord;
+        x: number;
+        y: number;
+        /** Root story of the cell, which picks the page layer its ink joins. */
+        rootStory: string;
+        commands: Commands;
+        /** Behind-text drawings of the cell, turned with it but painted under the page's text. */
+        behind: Commands;
+        /**
+         * The text box or group member buffer the turned cell joins, so that box's own turn
+         * and clips apply over the cell's. Absent for a cell outside a text box story.
+         */
+        member?: Commands;
+      }
+    >
   >();
   const textboxBuffer = (page: number, key: object): Commands => {
     let owners = textboxBuffers.get(page);
@@ -554,14 +491,14 @@ export async function paint(
   ): Commands => {
     const cell = visit.paragraph && rotatedCellOf.get(visit.paragraph);
     if (cell && visit.storyOrigin) {
-      const key = `${visit.page.index}:${cell.id}`;
-      let entry = rotatedBuffers.get(key);
+      let cells = rotatedBuffers.get(visit.page.index);
+      if (!cells) rotatedBuffers.set(visit.page.index, (cells = new Map()));
+      let entry = cells.get(cell.id);
       if (!entry) {
         entry = {
           cell,
           x: visit.storyOrigin.x - visit.page.box.x,
           y: visit.storyOrigin.y - visit.page.box.y,
-          page: visit.page.index,
           rootStory: visit.rootStory,
           commands: new Commands(work),
           behind: new Commands(work),
@@ -572,7 +509,7 @@ export async function paint(
           const key = groupMemberStoryOf(owner, visit.paragraph) ?? owner;
           entry.member = textboxBuffer(visit.page.index, key);
         }
-        rotatedBuffers.set(key, entry);
+        cells.set(cell.id, entry);
       }
       return entry.commands;
     }
@@ -613,11 +550,83 @@ export async function paint(
     logicalText && painted && (logical || absorbed) && !/[\u{10000}-\u{10ffff}]/u.test(logical)
       ? `/Span << /ActualText <FEFF${encodedText(logical)}> >> BDC\n${painted}\nEMC`
       : painted;
-  const markersByPage = new Map<number, Set<object>>();
-  // Paint w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in line order. Only the
-  // current line needs the sound mark mapping. Keep its first visit for borders.
+  /** Page contents that wait for the comment pane's fonts. */
+  const bodies: string[] = [];
+  const settled = new Set<number>();
+  const layers = [backBorders, furnitureBehind, furniture, behindStreams, streams];
+  /** Finish a page that gets no more ink, and release its commands. */
+  const settle = async (index: number): Promise<void> => {
+    settled.add(index);
+    const page = pages[index]!;
+    // Each rotated cell's ink turns as one: behind-text drawings under the page's text, the
+    // text and in-front drawings over it, both under the same matrix.
+    for (const entry of rotatedBuffers.get(index)?.values() ?? []) {
+      const { cell, x, y, rootStory, commands, behind } = entry;
+      const matrix = rotatedCellMatrix(cell, x, y, pageHeight(page));
+      if (behind.length) behindStream(rootStory, index).push('q', matrix, ...behind, 'Q');
+      if (commands.length) textStream(rootStory, index).push('q', matrix, ...commands, 'Q');
+    }
+    // `w:zOrder="front"` puts the page frame over EVERYTHING on the page, in-front drawings
+    // included, so it goes into the stream after them, not before.
+    streams[index]!.push(...frontBorders[index]!);
+    if (places) {
+      const ranges = pane.commentRangeCommands(layout, index, pageHeight(page), authorSlots);
+      if (ranges.length) {
+        streams[index]!.push(...ranges);
+        pane.addRangeBlend(page);
+      }
+    }
+    const body = layers.map((layer) => layer[index]!.join('\n')).join('\n');
+    for (const layer of [...layers, frontBorders]) layer[index]!.length = 0;
+    textboxBuffers.delete(index);
+    rotatedBuffers.delete(index);
+    if (places) bodies[index] = body;
+    else await compressor.add(index, body);
+  };
+  /** Shrink the commands of a page whose drawings paint later, in document-wide z-order. */
+  const hold = (index: number): void => {
+    for (const layer of layers) layer[index]!.compact();
+    for (const buffer of textboxBuffers.get(index)?.values() ?? []) buffer.compact();
+    for (const cell of rotatedBuffers.get(index)?.values() ?? []) cell.commands.compact();
+  };
+  const drawingPages = new Set(drawings.map((visit) => visit.page.index));
   let count = 0;
-  for (const lines of pageGroups.values()) {
+  // Paint one page's decorations, text, and character borders before the next page's, so that
+  // only one page keeps its span visits and separate commands.
+  for (const record of layout.pages) {
+    const page = pages[record.index]!;
+    const height = pageHeight(page);
+    paintPageChrome(
+      layout,
+      record,
+      height,
+      work,
+      streams[record.index]!,
+      (record.pageBorders?.zOrder === 'front' ? frontBorders : backBorders)[record.index]!,
+      revisionMarkup,
+      authorSlots
+    );
+    stages.end('chrome');
+    const onePage: SemanticLayout = { ...layout, pages: [record] };
+    forEachSemanticStory(onePage, (root) => {
+      textStream(root.story, record.index).push(
+        ...decorations(
+          root.host.fragments,
+          root.origin.x - record.box.x,
+          root.origin.y - record.box.y,
+          page,
+          work,
+          record.index,
+          layout.displayMode === 'all-markup' ? revisionMarkup : undefined,
+          authorSlots
+        )
+      );
+    });
+    stages.end('decorations');
+    // Paint w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in line order. Only the
+    // current line needs the sound mark mapping.
+    const lines = spans.onPage(record, () => work.tick());
+    const markers = new Set<object>();
     const groups = lines.values();
     for (const group of positionedText.size ? pageTextOrder(groups, positionedText) : groups) {
       if (group.length > 1) group.sort((a, b) => a.absoluteBox.x - b.absoluteBox.x);
@@ -638,14 +647,8 @@ export async function paint(
       for (let index = 0; index < group.length; index++) {
         if (count++ % 128 === 0) await work.yield();
         const visit = group[index]!,
-          page = pages[visit.page.index]!,
           out = outFor(visit);
         if (index === 0) lineOut = out;
-        let markers = markersByPage.get(visit.page.index);
-        if (!markers) {
-          markers = new Set();
-          markersByPage.set(visit.page.index, markers);
-        }
         const marker = visit.paragraph.marker;
         if (marker && !markers.has(visit.paragraph)) {
           markers.add(visit.paragraph);
@@ -773,19 +776,16 @@ export async function paint(
       }
       const outlines = text.takeOutlines();
       if (outlines && lineOut) lineOut.push(outlines);
-      group.length = 1;
     }
-  }
-  // Draw grouped character borders after highlights, which may otherwise cover an
-  // earlier run's edge. Geometry and grouping are shared with the screen painter.
-  for (const lines of pageGroups.values()) {
+    stages.end('text');
+    // Draw grouped character borders after highlights, which may otherwise cover an
+    // earlier run's edge. Geometry and grouping are shared with the screen painter.
     for (const group of lines.values()) {
       const visit = group[0]!;
       const strokes = runBorderStrokesForLine(visit.line);
       if (strokes.length === 0) continue;
       work.tick();
       const out = outFor(visit);
-      const height = pageHeight(pages[visit.page.index]!);
       const x = visit.storyOrigin.x - visit.page.box.x;
       const y = visit.storyOrigin.y - visit.page.box.y;
       if (visit.paragraph.clipToBox) out.push(`q ${rect(visit.paragraph.box, x, y, height)} W n`);
@@ -800,8 +800,11 @@ export async function paint(
       }
       if (visit.paragraph.clipToBox) out.push('Q');
     }
+    stages.end('text borders');
+    if (drawingPages.has(record.index)) hold(record.index);
+    else await settle(record.index);
   }
-  pageGroups.clear();
+  stages.sort();
   // A group's text box members: the group's own picture and shapes, then each member's
   // decorations and text, clipped to that member's content box and turned with the member,
   // all inside the group's paint bounds — the same boxes the screen painter clips to.
@@ -907,86 +910,55 @@ export async function paint(
   }
   // A turned cell inside a text box story joins its box's buffer before the box paints, so
   // the box's (or group member's) turn and clips enclose the cell's own turn.
-  for (const [key, entry] of rotatedBuffers) {
-    if (!entry.member) continue;
-    const matrix = rotatedCellMatrix(entry.cell, entry.x, entry.y, pageHeight(pages[entry.page]!));
-    if (entry.behind.length) entry.member.unshift('q', matrix, ...entry.behind, 'Q');
-    if (entry.commands.length) entry.member.push('q', matrix, ...entry.commands, 'Q');
-    rotatedBuffers.delete(key);
-  }
+  for (const [index, cells] of rotatedBuffers)
+    for (const [id, entry] of cells) {
+      if (!entry.member) continue;
+      const matrix = rotatedCellMatrix(entry.cell, entry.x, entry.y, pageHeight(pages[index]!));
+      if (entry.behind.length) entry.member.unshift('q', matrix, ...entry.behind, 'Q');
+      if (entry.commands.length) entry.member.push('q', matrix, ...entry.commands, 'Q');
+      cells.delete(id);
+    }
   // Behind-text drawings belong below the owner's text and decoration. A drawing laid out
   // inside a vertical cell sits in that cell's upright plane, so it joins the cell's buffer
   // and turns with the text; painted at its published origin it would land beside the cell.
-  for (const visit of drawings) {
-    if (visit.story === 'textbox' && visit.textboxOwner) continue;
+  const placed = drawings.filter((visit) => visit.story !== 'textbox' || !visit.textboxOwner);
+  const lastOnPage = new Map(placed.map((visit) => [visit.page.index, visit]));
+  for (const visit of placed) {
     const commands = await paintDrawing(visit);
-    if (visit.paragraph && rotatedCellOf.has(visit.paragraph)) {
-      const cell = rotatedCellOf.get(visit.paragraph)!;
+    const cell = visit.paragraph && rotatedCellOf.get(visit.paragraph);
+    if (cell) {
       outFor(visit);
-      const entry = rotatedBuffers.get(`${visit.page.index}:${cell.id}`)!;
+      const entry = rotatedBuffers.get(visit.page.index)!.get(cell.id)!;
       (visit.paintLayer === 'behind-text' ? entry.behind : entry.commands).push(commands);
-      continue;
-    }
-    (visit.paintLayer === 'behind-text'
-      ? behindStream(visit.rootStory, visit.page.index)
-      : textStream(visit.rootStory, visit.page.index)
-    ).push(commands);
+    } else
+      (visit.paintLayer === 'behind-text'
+        ? behindStream(visit.rootStory, visit.page.index)
+        : textStream(visit.rootStory, visit.page.index)
+      ).push(commands);
+    if (lastOnPage.get(visit.page.index) === visit) await settle(visit.page.index);
   }
-  // Each rotated cell's ink turns as one: behind-text drawings under the page's text, the
-  // text and in-front drawings over it, both under the same matrix.
-  for (const { cell, x, y, page, rootStory, commands, behind } of rotatedBuffers.values()) {
-    const matrix = rotatedCellMatrix(cell, x, y, pageHeight(pages[page]!));
-    if (behind.length) behindStream(rootStory, page).push('q', matrix, ...behind, 'Q');
-    if (commands.length) textStream(rootStory, page).push('q', matrix, ...commands, 'Q');
-  }
-  // `w:zOrder="front"` puts the page frame over EVERYTHING on the page, in-front drawings
-  // included, so it goes into the stream after them, not before.
-  for (let i = 0; i < streams.length; i++) streams[i]!.push(...frontBorders[i]!);
+  for (const { index } of layout.pages) if (!settled.has(index)) await settle(index);
   const fonts = places && (await pane.embedBalloonFonts(doc));
-  // Reserve PDF references in page order, regardless of compression completion order.
-  const width = pageCompressionConcurrency(pages.length);
-  const maxInputPerWorker = (4 * 1024 * 1024) / width;
-  let nextPage = 0;
-  let stopped = false;
-  const compressNext = async (): Promise<void> => {
-    try {
-      while (!stopped && nextPage < pages.length) {
-        const i = nextPage++;
-        const page = pages[i]!;
-        work.check();
-        const place = places?.[i];
-        const sheet = place && pane.paintMarkupPane(layout, i, place, fonts!, work, authorSlots);
-        const ranges = place
-          ? pane.commentRangeCommands(layout, i, pageHeight(pages[i]!), authorSlots)
-          : [];
-        if (ranges.length) {
-          streams[i]!.push(...ranges);
-          pane.addRangeBlend(pages[i]!);
-        }
-        const layers = [backBorders, furnitureBehind, furniture, behindStreams, streams];
-        const body = layers.map((layer) => layer[i]!.join('\n')).join('\n');
-        for (const layer of layers) layer[i]!.length = 0;
-        const contents = place
-          ? `q ${pane.markupPaneMatrix(place, pageHeight(page))}\n${sheet!.under}\n${body}\n${sheet!.shapes.join('\n')}\nQ`
-          : body;
-        const ref = doc.context.nextRef();
-        page.node.addContentStream(ref);
-        sheet?.paintText(page);
-        const stream =
-          // Keep the worker pool input under 4 MiB per conversion.
-          pages.length < 4 || contents.length > maxInputPerWorker
-            ? flateStream(doc.context, contents)
-            : await compressPage(doc.context, contents);
-        doc.context.assign(ref, stream);
-      }
-    } catch (error) {
-      stopped = true;
-      throw error;
-    }
-  };
-  // All started zlib calls must finish before the owning session can be disposed.
-  const compressed = await Promise.allSettled(Array.from({ length: width }, compressNext));
-  for (const result of compressed) if (result.status === 'rejected') throw result.reason;
+  const refs: PDFRef[] = [];
+  for (const [i, page] of pages.entries()) {
+    work.check();
+    const place = places?.[i];
+    const sheet = place && pane.paintMarkupPane(layout, i, place, fonts!, work, authorSlots);
+    // Reserve PDF references in page order, regardless of compression completion order.
+    const ref = doc.context.nextRef();
+    page.node.addContentStream(ref);
+    refs.push(ref);
+    if (!sheet) continue;
+    sheet.paintText(page);
+    const body = bodies[i]!;
+    bodies[i] = '';
+    await compressor.add(
+      i,
+      `q ${pane.markupPaneMatrix(place, pageHeight(page))}\n${sheet.under}\n${body}\n${sheet.shapes.join('\n')}\nQ`
+    );
+  }
+  const compressed = await compressor.finish();
+  for (const [i, ref] of refs.entries()) doc.context.assign(ref, compressed[i]!);
   const subsetTags = new Set<string>();
   for (const face of text.faces.values()) await face.finish(work, subsetTags);
   if (includeComments) comments(doc, pages, layout, work);

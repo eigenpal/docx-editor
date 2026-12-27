@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { afterEach, expect, test } from 'bun:test';
+import { interruptUndo } from './history-interruption.ts';
 import { readOoxmlPackage, type OoxmlPackage, type StoryScope } from '@docx-editor.dev/core/store';
 import * as Y from 'yjs';
 import { readCollaborationDocument } from '../document-session.ts';
@@ -217,14 +218,20 @@ function refuse(peer: Peer) {
 
 for (const story of ['text box', 'footnote', 'endnote'] as const) {
   for (const table of [false, true]) {
-    test(
-      'redo protects typing in a restored ' + story + (table ? ' after a cell merge' : ''),
-      async () => {
+    // Undo restores the text box (txbxContent, CT_TxbxContent, §20.4.2.38) or
+    // the note (w:footnote and w:endnote, CT_FtnEdn, §17.11.10 and §17.11.2).
+    test.each([false, true])(
+      'redo protects typing in a restored ' +
+        story +
+        (table ? ' after a cell merge' : '') +
+        ' (interrupt repair: %s)',
+      async (interrupt) => {
         const { alice, bob, pause, resume } = await room.pair(documentWith(story, table));
         const history = alice.room.session;
         clear(alice, table);
         await verify(alice, bob, story, []);
-        expect(history.undo()).toBe(true);
+        if (interrupt) interruptUndo(alice.ydoc, () => history.undo(), 2);
+        else expect(history.undo()).toBe(true);
         await verify(alice, bob, story, ['blue']);
         expect(history.canRedo()).toBe(true);
         pause();
@@ -244,6 +251,21 @@ for (const story of ['text box', 'footnote', 'endnote'] as const) {
       }
     );
   }
+  test(
+    'full state keeps the restored ' + story + ' when delivery stops during repair',
+    async () => {
+      const { alice, bob } = await room.pair(documentWith(story, false));
+      clear(alice, false);
+      const session = alice.room.session;
+      interruptUndo(alice.ydoc, () => session.undo(), 2, 'afterTransactionCleanup');
+      await Promise.resolve();
+      expect(session.status()).toBe('error');
+      refuse(alice);
+      Y.applyUpdate(bob.ydoc, Y.encodeStateAsUpdate(alice.ydoc), 'join');
+      await verify(alice, bob, story, ['blue']);
+    }
+  );
+
   test('typing arrives before undo of a deleted ' + story, async () => {
     const { alice, bob, pause, resume } = await room.pair(documentWith(story, false));
     pause();

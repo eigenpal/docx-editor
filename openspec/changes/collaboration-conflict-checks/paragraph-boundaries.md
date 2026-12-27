@@ -68,6 +68,16 @@ The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --replay 'offline/adjacent joins/A2/B13, A=1, B=2' --json
 ```
 
+### Join into a paragraph that Undo restores
+
+For CC-61, start with `[A][B][C][Z]`. Alice and Carol join A and B independently. Bob receives Alice's change and Carol's Undo before Alice restores her deletion. The original B can be empty on Bob's screen. Its text already appears after A.
+
+Bob joins the paragraph immediately before C with C. Once everyone receives the changes, require `[ABC][Z]`. Bob's Undo restores `[AB][C][Z]`, and Redo restores `[ABC][Z]`. Run the same test with a deliberate deletion of C. The empty paragraph must remain, and C must stay absent until Bob undoes the deletion.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-join-restored-side.test.ts`. Check both client orders, with and without delivery of Carol's join before her Undo. Check that bold B never makes C bold. Compare live editors, a fresh session, and reopened files.
+
+The writer uses an existing position after the hidden original B. Compare both writers with released readers. Keep three cases separate. An initially empty paragraph has no original character to follow. Typing before delivery can still hide part of C. Undo by Alice can still put C on the wrong side.
+
 ### Type after undo or a split
 
 A restored paragraph can show the right text and still place the next character incorrectly. For PB-28, join AB and CD. Join the next paragraph or split CD, then undo that operation.
@@ -289,6 +299,41 @@ Compare each live view with the expected text. Reopen each local DOCX and the ro
 
 Repeat with Alice offline. Disconnect her after both breaks arrive, before she types xy. Before reconnecting, expect `[AB][][xy][CD]` for Alice and `[AB][CD]` for Bob after both undos. Exchange all updates. Expect `[ABxy][CD]` on both editors. Repeat step 4.
 
+### Check an interrupted undo group
+
+For CC-43, register a host listener on the receiving document before creating its session. Prepare six paragraphs with the text `Seed`, `A`, `B`, `C`, `D`, and `Tail`. Send an edit that puts `!` before `Seed`. In the receiving editor's change listener, join `A` with `B` and `C` with `D` in one group.
+
+Throw after the first or second join reaches the room. Test both `beforeObserverCalls` and `afterTransaction`. Catch the exception and deliver the changes. Undo must leave `!Seed`, `AB`, `CD`, and `Tail` in both editors, a fresh session, and reopened files. Check that neither history command sends an update. When delivery completes, verify that Undo and Redo affect only a later edit.
+
+Repeat with an `afterTransaction` listener registered after the session. If delivery completes, Undo must still work. Also throw from an earlier `afterAllTransactions` listener. When Yjs finishes cleanup and records both joins, verify the complete group after the next microtask.
+
+Interrupt Undo or Redo with an `afterTransaction` listener. Register the listener before and after the session in separate runs. Then replace one paragraph's text in a separate group. Undo once. Require the original text. Redo once. Require the replacement. Repeat with a join. Check the author, the peer, a fresh reader, and their reopened files.
+
+Throw from `update`, `updateV2`, or `afterTransactionCleanup`. These errors can prevent the session from confirming delivery. Compare the encoded state before and after the blocked commands. Missing update events alone cannot prove that the room stayed unchanged. After the next microtask, check the local view and the session error. Check that a fresh session can read the full text. Repeat the provider error during remote delivery, Undo, and Redo. Stop an incoming update in an earlier `beforeAllTransactions` listener. Undo must not join the open transaction.
+
+For CC-44, interrupt a single local edit with `beforeAllTransactions` or `beforeTransaction`. Register the host listener before and after the session in separate runs. Save the local draft. The draft must contain the edit. A new participant must see the previous room state. Reconnecting the transport must keep the error and the local draft.
+
+For CC-45, read `canUndo()` and `canRedo()` from the `update` listener without an interruption. Compare the results after typing, Undo, and Redo. Run the commands after delivery.
+
+For CC-46, start with `Tail`. Type `Z` at the end, delete `Ta`, or replace the word with `NEW`. Run each edit separately. Interrupt the first or second write during Undo and Redo. Register each listener before and after the session in separate runs. Compare both editors, a fresh reader, and reopened files. If delivery completes, type `!` at the end. Check the insertion position.
+
+Stop the second write of Redo from `beforeTransaction` or `beforeAllTransactions`. Also stop delivery from `update`. Require `NEW` in the saved file and full state. The session must report an error. Join with a fresh document and continue editing.
+
+For CC-47 through CC-50, interrupt the writes that follow the first history change. Keep the original exception. Check the next history step separately.
+
+- Delete a text box or note. Interrupt the second write of Undo. Type `XY` there from another editor. Redo must leave the room unchanged.
+- Undo a cell merge. Interrupt write two or three. Delete the table from the other editor. Redo must wait for the table.
+- Undo a comment with the same interruptions. Check the comment and all three markers together. Redo must restore them together.
+- Format a selected cell. Interrupt the first write of Undo. Check the selection after Redo. Also request Undo inside an update listener. The editor must keep the step without reporting a peer edit.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-remote-window-journals.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/document-restored-content-redo.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/document-table-merge-split.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/document-comments.test.ts
+bun test ./packages/pro/src/collaboration/__tests__/document-cell-selection-undo.test.ts
+```
+
 ### Check a restored text box or note
 
 1. Delete a text box, footnote reference, or endnote reference. Undo the deletion.
@@ -308,6 +353,39 @@ bun test ./packages/pro/src/collaboration/__tests__/document-restored-content-re
 ```
 
 The client that repeats the deletion needs this check. Earlier clients can still remove received text. An edit that arrives after redo needs a separate check.
+
+### Redo a replacement that removed a part
+
+1. Open a document with a header, a footer, footnotes, and endnotes in two editors.
+2. Replace it with a document without those parts. Undo the replacement.
+3. Type in a restored footnote from the other editor and deliver the edit.
+4. Check that redo stays unavailable. Try the command and check both editors for the text.
+5. Undo the typing. Redo the replacement and check both editors again.
+
+Repeat with an endnote, a header, and a footer. Also repeat without typing to check that the original replacement remains possible. After the first check, type in the body and verify that the editor skips the unchanged notes. Change the note itself and verify that redo checks it again.
+
+Check two ways to recover content before the replacement. Insert the first footnote in each editor while disconnected, then reconnect. Check both notes, including the one that the stored root omits. In a header, remove a content control and keep its text. At the same time, add a paragraph inside that control from the other editor. After undoing the replacement, type in the recovered paragraph. Save and reopen each document after the refused redo. Check that the text appears once.
+
+This check covers typing in a part that the replacement removed. A paragraph break alone and changes within retained parts, including the main document, need separate checks.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-paragraph-changes-editors.test.ts -t 'replacement|restored note'
+```
+
+### Repeat an edit to a shared note
+
+1. Open a document with two references to the same footnote. Delete one reference and undo the deletion.
+2. In another editor, convert the footnote to an endnote and type `Review` at the start of its text.
+3. Redo the deletion in the first editor. Check that the remaining reference opens the edited endnote.
+4. Compare both editors, a fresh session, and the saved and reopened documents.
+
+Also move two references to different paragraphs during a document replacement. Delete one and replace the document again. Deliver only the author's updates. An update from the other editor can refresh the author's view and hide a stale reference. Check the remaining reference before the second replacement. Check both links after it, including after undo and redo.
+
+Also replace a document after converting a footnote and deleting a different endnote. Undo and redo the replacement twice. Check that each reference still opens the right text. Repeat with a single step that changes one reference number and converts the new target.
+
+```sh
+bun test ./packages/pro/src/collaboration/__tests__/document-restored-note-targets.test.ts
+```
 
 ### Redo a cell merge after a deletion
 

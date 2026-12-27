@@ -8,6 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
+import { interruptUndo } from './history-interruption.ts';
 import {
   readOoxmlPackage,
   writeOoxmlPackage,
@@ -122,6 +123,11 @@ function gridColumns(peer: Peer): string[] {
   ) as OoxmlElement;
   return grid.children.map((child) => child.id);
 }
+
+const firstPair: [number, number][] = [
+  [0, 0],
+  [0, 1],
+];
 
 function merge(peer: Peer, rows: readonly [number, number][]): TreeDocOp {
   const ids = cellIds(peer);
@@ -339,12 +345,7 @@ describe('redo a merge that omitted a blank paragraph', () => {
     const { alice, bob } = await ordered.pair(
       smallTable(ROW(BLANK, BLANK, CELL('c')), ROW(CELL('d'), CELL('e'), CELL('f')))
     );
-    ordered.apply(alice, [
-      merge(alice, [
-        [0, 0],
-        [0, 1],
-      ]),
-    ]);
+    ordered.apply(alice, [merge(alice, firstPair)]);
     expect(alice.room.session.undo()).toBe(true);
     ordered.apply(bob, [
       { op: 'insertText', paragraphId: cellParagraph(bob, 0, 0).id, offset: 0, text: 'XY' },
@@ -370,12 +371,7 @@ describe('redo a merge that omitted a blank paragraph', () => {
       end: 1,
     });
     ordered.apply(alice, [erase(alice)]);
-    ordered.apply(alice, [
-      merge(alice, [
-        [0, 0],
-        [0, 1],
-      ]),
-    ]);
+    ordered.apply(alice, [merge(alice, firstPair)]);
     group.end();
     expect(session.undo()).toBe(true);
     expect(texts(alice)[0]).toEqual(['a', 'b', 'c']);
@@ -601,27 +597,29 @@ describe('cell merge in collaboration', () => {
     });
   }
 
-  test('redo waits for a deleted table even if its rows and cells still exist', async () => {
-    const { alice, bob } = await ordered.pair(TABLE);
-    const session = alice.room.session;
-    ordered.apply(alice, [
-      merge(alice, [
-        [0, 0],
-        [0, 1],
-      ]),
-    ]);
-    expect(session.undo()).toBe(true);
-    expect(session.redo()).toBe(true);
-    expect(session.undo()).toBe(true);
-    ordered.apply(bob, [{ op: 'deleteBlock', blockId: tableOf(bob).id }]);
-    expectBlockedRedo(alice);
-    expect(bob.room.session.undo()).toBe(true);
-    expect(session.canRedo()).toBe(true);
-    expect(session.redo()).toBe(true);
-    expect(texts(alice)[0]).toEqual(['a+b', 'c']);
-    ordered.expectConverged(alice, bob);
-    expectWholeGrid(alice);
-  });
+  test.each([0, 2, 3])(
+    'redo waits for a deleted table (interrupt Undo at write %i)',
+    async (at) => {
+      const { alice, bob } = await ordered.pair(TABLE);
+      const session = alice.room.session;
+      ordered.apply(alice, [merge(alice, firstPair)]);
+      if (at) interruptUndo(alice.ydoc, () => session.undo(), at);
+      else {
+        expect(session.undo()).toBe(true);
+        expect(session.redo()).toBe(true);
+        expect(session.undo()).toBe(true);
+      }
+      expect(session.canRedo()).toBe(true);
+      ordered.apply(bob, [{ op: 'deleteBlock', blockId: tableOf(bob).id }]);
+      expectBlockedRedo(alice);
+      expect(bob.room.session.undo()).toBe(true);
+      expect(session.canRedo()).toBe(true);
+      expect(session.redo()).toBe(true);
+      expect(texts(alice)[0]).toEqual(['a+b', 'c']);
+      ordered.expectConverged(alice, bob);
+      expectWholeGrid(alice);
+    }
+  );
 
   test('redo can restore its own new column and then merge its cell', async () => {
     const { alice, bob } = await ordered.pair(TABLE);
@@ -638,12 +636,7 @@ describe('cell merge in collaboration', () => {
     ordered.apply(alice, [
       { op: 'insertText', paragraphId: cellParagraph(alice, 0, 0).id, offset: 0, text: 'X' },
     ]);
-    ordered.apply(alice, [
-      merge(alice, [
-        [0, 0],
-        [0, 1],
-      ]),
-    ]);
+    ordered.apply(alice, [merge(alice, firstPair)]);
     group.end();
     for (let cycle = 0; cycle < 2; cycle++) {
       expect(session.undo()).toBe(true);

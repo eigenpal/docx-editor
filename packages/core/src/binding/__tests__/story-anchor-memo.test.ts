@@ -42,3 +42,16 @@ test('the anchor walk keeps its depth bound', () => {
   expect(storyCarriesCommentAnchor(nest(61).root)).toBe(true);
   expect(storyCarriesCommentAnchor(nest(62).root)).toBe(false);
 });
+
+test('a first comment after opening a plain story invalidates only the changed path', () => {
+  const plain = load('<w:p/><w:p/>');
+  expect(storyCarriesCommentAnchor(plain.root)).toBe(false);
+  const body = bodyOf(plain);
+  for (const xml of [ANCHORED, '<w:p><w:commentRangeStart w:id="0"/></w:p>']) {
+    const marked = bodyOf(load('<w:p/>' + xml));
+    const changed = { ...body, children: [body.children[0]!, marked.children[1]!] };
+    const root = { ...plain.root, children: [changed] } as OoxmlElement;
+    expect(storyCarriesCommentAnchor(root)).toBe(true);
+    expect(storyCarriesCommentAnchor(plain.root)).toBe(false);
+  }
+});

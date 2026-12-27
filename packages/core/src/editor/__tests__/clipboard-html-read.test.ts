@@ -850,13 +850,14 @@ describe('caps and refusals', () => {
 
 describe('hostile payloads stay inert', () => {
   test('script, style and event handlers leave no artifacts', () => {
-    const { docXml } = openFragment(
+    // An iframe with `srcdoc` ignores `src`, so the test DOM never requests the URL.
+    const { docXml, relsXml } = openFragment(
       '<script>window.evil = true;</script><style>p { color: red; }</style>' +
         '<p onclick="steal()" onmouseover="steal()">safe</p>' +
-        '<iframe src="https://evil.example/"></iframe><template><p>hidden</p></template>'
+        '<iframe srcdoc="framed" src="https://evil.example/"></iframe><template><p>hidden</p></template>'
     );
     expect(docXml).toContain('safe');
-    expect(docXml).not.toContain('evil');
+    expect(docXml + relsXml).not.toMatch(/evil|framed/);
     expect(docXml).not.toContain('steal');
     expect(docXml).not.toContain('onclick');
     expect(docXml).not.toContain('color: red');

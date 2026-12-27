@@ -646,7 +646,7 @@ export function openDocumentForExport(
         drawingTokenForParagraphForPart: (partName, paragraph) =>
           state.drawingBundle.drawingTokenForParagraph(paragraph, partName),
         linkProjectors: state.links,
-        projectFieldLink: (spec) => fieldLinks.project(spec),
+        projectFieldLink: fieldLinks.project,
       } satisfies CreateDocumentFurnitureSourceOptions &
         Record<keyof CreateDocumentFurnitureSourceOptions, unknown>);
       state.furniture.set(mode, source);

@@ -3,9 +3,10 @@ import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts'
 import { semanticSelectionFromDom } from '../../packages/core/src/editor/dom-selection.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
+import * as tableSearch from '../../packages/core/src/layout/semantic-table-interaction.ts';
 import { paragraph } from '../../packages/core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { FIELD_BUDGET, mountFieldBox, PAGE_COUNT } from './action-context-menu.ts';
-import { checked } from './action-evidence.ts';
+import { checked, editorFrames } from './action-evidence.ts';
 import {
   monitorPages,
   otherPageAdvisory,
@@ -13,7 +14,7 @@ import {
   TEXT,
   type PageBudget,
 } from './action-gesture-pages.ts';
-import { handlerWitness } from './action-handler-witness.ts';
+import { handlerWitness, readHandler } from './action-handler-witness.ts';
 
 // The fixture is eight one-line w:p (CT_P, §17.3.1.22) per page, each with the
 // w:t (CT_Text, §17.3.3.31) "abcdefgh". The expected offsets and text come from
@@ -24,6 +25,9 @@ const POINTER = 'handler:surface-pointer.ts:';
 const DOWN = POINTER + 'onPointerDown';
 const MOVE = POINTER + 'onPointerMove';
 const TABLE_MOVE = 'handler:surface-table-select-handle.ts:onPointerMove';
+const DIVIDER_FILE = 'surface-table-interaction.ts';
+const DIVIDER = 'handler:' + DIVIDER_FILE + ':onPointerMove';
+const DIVIDER_DOCUMENT = 'handler:' + DIVIDER_FILE + ':onDocumentPointerMove';
 const HANDLE = '.docx-table-select-handle';
 const UP = POINTER + 'onPointerUp';
 const MENU = POINTER + 'onContextMenu';
@@ -32,8 +36,8 @@ const SELECTION = 'handler:surface-selection-sync.ts:onSelectionChange';
 // These limits pin the maximum for one page. Other pages can have fewer
 // reads. The advisory sums actual reads outside the target page.
 const LIMITS = {
-  edit: { press: [23, 8], move: [23, 8], release: [6, 1], change: [10, 3] },
-  view: { press: [16, 5], move: [17, 5], release: [5, 1], change: [8, 2] },
+  edit: { press: [19, 5], move: [21, 5], release: [5, 0], change: [8, 1] },
+  view: { press: [16, 3], move: [17, 3], release: [5, 0], change: [8, 1] },
 } as const;
 
 async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
@@ -94,13 +98,13 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     targetReads,
     perOtherPage,
   });
-  // A press or a move can reach four full walks and four binary searches
-  // of page tops. Extra visits can stay below the per-page maximum.
-  // Viewing mode checks two pages and permits fewer reads outside the target.
+  // A press or a move can reach one full walk and four binary searches of page
+  // tops. Extra visits can stay below the per-page maximum. Viewing mode checks
+  // two pages and permits fewer reads outside the target.
   const maxOtherReads =
     mode === 'view'
       ? LIMITS.view.move[1] * (pageCount - 1)
-      : 4 * (pageCount - 1 + Math.ceil(Math.log2(pageCount)));
+      : pageCount - 1 + 4 * Math.ceil(Math.log2(pageCount));
   const press: PageBudget = {
     ...limit(LIMITS[mode].press),
     maxOtherReads,
@@ -190,9 +194,11 @@ async function verifyPointer(pageCount: number, mode: 'edit' | 'view') {
     expect(native()).toEqual(selection());
     witness.expect('read drag selection', []);
     // The text of a range finds both endpoints in the paragraph order
-    // (editor/surface-selection-ops.ts). Each search scans the order.
+    // (editor/surface-selection-ops.ts). Each search scans the order. One pass over
+    // the pages finds the lines of the middle paragraph (layout/paragraph-lines.ts).
+    // One more pass finds merged paragraphs (layout/line-segments.ts).
     const read: PageBudget = {
-      ...everyPage([5, 5]),
+      ...everyPage([2, 2]),
       displayIds: 2 * size,
     };
     const { result: text, otherReads } = watch.measure(mode + ' selected text', read, () =>
@@ -426,7 +432,9 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
       const [hide, delay] = timer.mock.calls[i]!;
       expect(delay).toBe(120);
       if (typeof hide !== 'function') throw new Error('Expected the table handle hide timer');
-      return { handle: timer.mock.results[i]!.value, hide };
+      const scheduled = timer.mock.results[i]!;
+      if (scheduled.type !== 'return') throw new Error('Expected the hide timer handle');
+      return { handle: scheduled.value, hide };
     };
     try {
       // Re-entry cancels the queued hide. The next exit starts a fresh delay.
@@ -469,6 +477,105 @@ test('table hover read limits keep the caret in the preceding paragraph', () => 
     container.remove();
   }
 });
+
+// A w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) with two w:gridCol (CT_TblGridCol, §17.4.16)
+// has one inner column divider.
+for (const rows of [3, 60]) {
+  test(`table divider read limits allow one search for each move with ${rows} rows`, () => {
+    const cell = '<w:tc>' + paragraph('cell') + '</w:tc>';
+    const table =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+      ('<w:tr>' + cell + cell + '</w:tr>').repeat(rows) +
+      '</w:tbl>';
+    const container = document.body.appendChild(document.createElement('div'));
+    const editor = createDocxEditor({
+      container,
+      document: pageFixture(2, table),
+      mode: 'edit',
+      fonts: [],
+    });
+    const witness = handlerWitness(rows + ' rows');
+    const root = container.querySelector<HTMLElement>('.docx-pages')!;
+    let moving: Event | undefined;
+    const searches: string[] = [];
+    const find = tableSearch.findTableInteractionAt;
+    // Count the search itself. The table select handle also searches, from another file, in a
+    // handler with the same name.
+    const search = spyOn(tableSearch, 'findTableInteractionAt').mockImplementation((...args) => {
+      if (readHandler(editorFrames())?.includes('/' + DIVIDER_FILE + ':'))
+        searches.push(moving?.currentTarget === root ? 'pages' : 'document');
+      return find(...args);
+    });
+    try {
+      const surface = editor.surface!;
+      const selection = surface.state().selection;
+      const revision = surface.session.packageRevision();
+      const page = surface.layout().pages[0]!;
+      const text = page.fragments[0]!;
+      const grid = page.fragments.find((fragment) => fragment.kind === 'table')!;
+      if (text.kind !== 'paragraph' || grid.kind !== 'table') throw new Error('Unexpected fixture');
+      const block = grid.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw new Error('Expected a paragraph in the cell');
+      const painted = (id: string) =>
+        [...root.querySelectorAll<HTMLElement>('[data-paragraph-id][data-start]')].find(
+          (element) => element.dataset.paragraphId === id
+        )!;
+      const handle = () => container.querySelector<HTMLElement>('.docx-table-divider-handle');
+      const overText = { x: text.box.x + 10, y: text.box.y + text.box.height / 2 };
+      const overDivider = {
+        x: grid.box.x + grid.columnEdges[1]!,
+        y: grid.box.y + grid.rows[0]!.box.height / 2,
+      };
+      const move = (
+        label: string,
+        target: EventTarget,
+        at: { x: number; y: number },
+        from: string[],
+        handlers: string[],
+        shown: boolean
+      ) => {
+        moving = new PointerEvent('pointermove', {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: (page.contentBox.x + at.x) * PX_PER_PT,
+          clientY: (page.contentBox.y + at.y) * PX_PER_PT,
+        });
+        // Each listener reads the path of the event, also when it does not search.
+        witness.capture(moving, 'composedPath');
+        searches.length = 0;
+        target.dispatchEvent(moving);
+        expect(searches, `${label}, ${rows} rows: divider searches by listener`).toEqual(from);
+        witness.expect(label, handlers);
+        expect(handle()?.style.cursor, label).toBe(shown ? 'col-resize' : undefined);
+      };
+      const both = [DIVIDER, DIVIDER_DOCUMENT];
+      const line = painted(text.paragraphId);
+      const inCell = painted(block.paragraphId);
+      move('text', line, overText, ['pages'], both, false);
+      move('divider', inCell, overDivider, ['pages'], both, true);
+      move('handle', handle()!, overDivider, ['document'], both, true);
+      move('back to text', line, overText, ['pages'], both, false);
+      container.addEventListener('pointermove', (event) => event.stopPropagation(), { once: true });
+      move('stopped by the host', inCell, overDivider, ['pages'], [DIVIDER], true);
+      move('document', document, overDivider, [], both, false);
+      expect(surface.state().selection).toEqual(selection);
+      expect(surface.session.packageRevision()).toBe(revision);
+      witness.done();
+      checked('table-divider-' + rows, [DIVIDER], witness.proof(DIVIDER));
+      checked(
+        'table-divider-document-' + rows,
+        [DIVIDER_DOCUMENT],
+        witness.proof(DIVIDER_DOCUMENT)
+      );
+    } finally {
+      search.mockRestore();
+      witness.restore();
+      editor.destroy();
+      container.remove();
+    }
+  });
+}
 
 test('context menu read limits on a field in a text box', () => {
   const box = mountFieldBox();

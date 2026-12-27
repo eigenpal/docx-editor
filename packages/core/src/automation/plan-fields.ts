@@ -4,6 +4,7 @@ import { planOoxmlInsert } from './plan-ooxml-insert.ts';
 import { insideOwnPendingInsertion } from '../store/store/tree-op-field-result-write.ts';
 import { revisionDateNow } from './revision-date.ts';
 import { TARGET_REMOVED } from './target-removed.ts';
+import { isTextProjection } from './text-projection.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
 import { effectiveContentLockAt, isBoundAt } from '../store/store/tree-op-nodes.ts';
 import type { AutomationHandleTable } from './handles.ts';
@@ -158,6 +159,8 @@ function planFields(
     return { ok: true, kind: 'query', value: { kind: 'field', field: { code: field.code } } };
   // The result reads as a range over the field reads: the field's own span of the paragraph.
   if (operation.op === 'getFieldResult') {
+    if (!isTextProjection(operation.projection))
+      return refuse('unknown text projection', 'unsupported-content', 'projection');
     const text =
       story
         .projectedText(target.paragraphId, operation.projection ?? 'allMarkup')

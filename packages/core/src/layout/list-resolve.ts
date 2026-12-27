@@ -51,7 +51,7 @@ import { DEPENDENCY_KEY_IDS } from '../store/registry/frozen-ids.ts';
 import type { LayoutScope } from './layout-scheduler.ts';
 import type { LayoutSession } from './layout-session.ts';
 import { listCountingBlocks } from './hidden-paragraph-mark.ts';
-import { numPrFieldsOf, paragraphListPrelude, readNumPr } from './list-paragraph-prelude.ts';
+import { numPrFieldsOf, listWalkPrelude, readNumPr } from './list-paragraph-prelude.ts';
 import { isBareSectionMark } from './section-mark-break.ts';
 import { paragraphSectionNode } from './section-properties.ts';
 import {
@@ -317,7 +317,8 @@ export function* resolveListSequenceSteps(
     if (i && i % LIST_RESUME_STRIDE === 0) yield;
     const paragraph = paragraphs[i]!;
     usesListNum ||= listNumFieldsOf(paragraph).length > 0;
-    readsNumberedSectionMarks ||= paragraphListPrelude(paragraph, styleCascade).numberedSectionMark;
+    readsNumberedSectionMarks ||=
+      listWalkPrelude(paragraph, styleCascade)?.numberedSectionMark === true;
     if (usesListNum && readsNumberedSectionMarks) break;
   }
   let start = 0;
@@ -344,12 +345,13 @@ export function* resolveListSequenceSteps(
     if (position % LIST_RESUME_STRIDE === 0 && states.length === position / LIST_RESUME_STRIDE)
       states.push(saveListCounters(counters));
     const paragraph = paragraphs[position]!;
-    const prelude = paragraphListPrelude(paragraph, styleCascade);
-    const numPr = prelude.numPr;
+    const prelude = listWalkPrelude(paragraph, styleCascade);
+    const numPr = prelude?.numPr;
     const advanced = numPr ? counters.advance(numPr.numId, numPr.ilvl) : null;
     // The paragraph's own number counts before the fields inside it.
-    if (usesListNum || continuation) listNum.visit(paragraph, advanced, prelude.outlineLevel);
-    if (!advanced) continue;
+    if (usesListNum || continuation)
+      listNum.visit(paragraph, advanced, prelude?.outlineLevel ?? null);
+    if (!advanced || !prelude) continue;
 
     let levelDerived = prelude.perLevel.get(advanced.level);
     if (!levelDerived) {

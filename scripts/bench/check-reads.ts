@@ -33,7 +33,7 @@ import {
   type ContractChange,
   type LaunchContract,
 } from './check-reads-contract.ts';
-import { repoPath } from './check-reads-graph.ts';
+import { REGISTRY_CHECK, repoPath } from './check-reads-graph.ts';
 import { CHECK_FILTER, omittedChecks } from './check-reads-omitted.ts';
 import { CheckRunner, type ChildRun, type Exit } from './check-reads-run.ts';
 
@@ -151,16 +151,19 @@ const preload = join(import.meta.dir, 'check-reads-loaded.ts');
 function readRun(path: string, files: string[]) {
   let ran = new Set<string>();
   let loaded: string[] = [];
+  let sources: Exit['sources'];
   try {
-    const data = JSON.parse(readFileSync(path, 'utf8')) as { ran: string[]; loaded: string[] };
+    const data = JSON.parse(readFileSync(path, 'utf8')) as Pick<Exit, 'loaded' | 'sources'> & {
+      ran: string[];
+    };
     ran = new Set(data.ran);
-    loaded = data.loaded;
+    ({ loaded, sources } = data);
   } catch {
     // An early stop can leave no result. Never count that as a pass.
   } finally {
     rmSync(path, { force: true });
   }
-  return { loaded, missing: files.filter((name) => !ran.has(resolve(root, name))) };
+  return { loaded, sources, missing: files.filter((name) => !ran.has(resolve(root, name))) };
 }
 
 function missed(files: string[]) {
@@ -352,12 +355,14 @@ async function runOnce(
 
 // Boot the editor once per package on a small machine. With only one or two CPUs,
 // keep one setup for all adapter files. Script checks always have their own batch.
-// An edit to any member reruns its entire batch. Never group a custom filter.
+// An edit to any member reruns its entire batch. Never group a custom filter. An added
+// or deleted registered test affects only the registry check, so it never joins the batch.
 export function checkBatches(files: string[], cpus = availableParallelism()) {
   const batches = new Map<string, string[]>();
   if (cpus > 4) return batches;
   const groups = new Map<string, string[]>();
   for (const file of files) {
+    if (file === REGISTRY_CHECK) continue;
     const [root, pkg] = file.split('/', 2);
     if (root !== 'packages' && root !== 'scripts') continue;
     const key = root === 'packages' && cpus > 2 ? root + '/' + pkg : root;
@@ -387,6 +392,7 @@ function launcher(
       ...process.env,
       CHECK_READS_LOADED: loadedFile,
       CHECK_READS_WATCH: '1',
+      CHECK_READS_SOURCES: file === REGISTRY_CHECK ? '1' : undefined,
     };
     if (process.stdout.isTTY && !process.env.NO_COLOR) env.FORCE_COLOR ??= '1';
     const members = batches.get(file) ?? [file];
@@ -414,7 +420,7 @@ function launcher(
         if (child.pid) live.delete(child.pid);
         clearTimeout(timer);
         try {
-          const { loaded, missing } = readRun(loadedFile, members);
+          const { loaded, sources, missing } = readRun(loadedFile, members);
           const { omitted, note } = report.finish(code, members, missing);
           stderr.push(note);
           if (code === 0 && (missing.length || omitted)) {
@@ -436,6 +442,7 @@ function launcher(
             stdout: output,
             stderr: stderr.join(''),
             loaded,
+            sources: file === REGISTRY_CHECK ? (sources ?? {}) : undefined,
           });
         } catch (error) {
           // The runner waits for every process, so a failure here must still end this one.

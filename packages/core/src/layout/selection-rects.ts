@@ -7,7 +7,6 @@
 import { lineContentEdges } from './pending-line.ts';
 import {
   type LineSegment,
-  fragmentParagraphs,
   lineSegments,
   logicalLineSegments,
   segmentOverlap,
@@ -28,7 +27,12 @@ import type {
   SemanticLayout,
   TextMeasurer,
 } from './semantic-records.ts';
-import { documentOrderIndex, indexPositions } from './document-order.ts';
+import {
+  documentOrderIndex,
+  indexPositions,
+  pageOrderSpans,
+  type PageOrderSpans,
+} from './document-order.ts';
 import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import { orderPositions } from './semantic-interaction.ts';
 import type { SemanticPosition, SemanticSelection, SelectionRect } from './semantic-interaction.ts';
@@ -139,38 +143,9 @@ function layoutTerminals(layout: SemanticLayout): ReadonlyMap<string, ParagraphT
   return terminals;
 }
 
-/** Per page, the last spans asked for: one per order index (layout order, story order). */
-const pageSpans = new WeakMap<
-  PageRecord,
-  { index: ReadonlyMap<string, number>; span: readonly [number, number] }[]
->();
-
-/** The lowest and highest index `index` gives any paragraph drawn on `page`. */
-function pageOrderSpan(
-  page: PageRecord,
-  index: ReadonlyMap<string, number>
-): readonly [number, number] {
-  const entries = pageSpans.get(page) ?? [];
-  const cached = entries.find((entry) => entry.index === index);
-  if (cached) return cached.span;
-  let low = Infinity;
-  let high = -Infinity;
-  for (const fragment of paragraphFragmentsOf(page))
-    for (const paragraphId of fragmentParagraphs(fragment)) {
-      const at = index.get(paragraphId);
-      if (at === undefined) continue;
-      low = Math.min(low, at);
-      high = Math.max(high, at);
-    }
-  const span = [low, high] as const;
-  pageSpans.set(page, [{ index, span }, ...entries].slice(0, 2));
-  return span;
-}
-
 /**
  * A test of whether a range between two paragraphs can draw on any of `pages`, by body layout
- * order. Built once per set of pages: the spans of the visible pages are read once, not once
- * per range.
+ * order.
  *
  * A paragraph the body order cannot place (a header's, a note's) answers true: this is only a
  * filter in front of measuring, and a false keep costs one range's measurement.
@@ -180,18 +155,14 @@ export function rangesOnPages(
   pages: ReadonlySet<number>
 ): (fromParagraphId: string, toParagraphId: string) => boolean {
   const index = documentOrderIndex(layout);
-  const spans: (readonly [number, number])[] = [];
-  for (const pageIndex of pages) {
-    const page = layout.pages[pageIndex];
-    if (page) spans.push(pageOrderSpan(page, index));
-  }
+  const spans = pageOrderSpans(layout, index);
   return (fromParagraphId, toParagraphId) => {
     const from = index.get(fromParagraphId);
     const to = index.get(toParagraphId);
     if (from === undefined || to === undefined) return true;
     const low = Math.min(from, to);
     const high = Math.max(from, to);
-    for (const span of spans) if (span[1] >= low && span[0] <= high) return true;
+    for (const page of pages) if (spanHolds(spans, page, low, high)) return true;
     return false;
   };
 }
@@ -206,14 +177,33 @@ export function rangeMayShowOnPages(
   return rangesOnPages(layout, pages)(fromParagraphId, toParagraphId);
 }
 
+/** Whether the page at `page` in `layout.pages` holds a paragraph between two positions. */
+function spanHolds(spans: PageOrderSpans, page: number, from: number, to: number): boolean {
+  return spans.high[page]! >= from && spans.low[page]! <= to;
+}
+
+/** The first page whose paragraphs, with those of the pages before it, reach `position`. */
+function firstPageReaching(spans: PageOrderSpans, position: number): number {
+  let low = 0;
+  let high = spans.highBefore.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (spans.highBefore[middle]! < position) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 /**
- * The pages a range can paint on: those drawing a paragraph inside it, in either order.
+ * The pages a range can paint on: those drawing a paragraph inside it, in either order. A page
+ * that only names a paragraph inside it is kept too, because formatting reads the first fragment
+ * of a paragraph.
  *
  * A segment paints only when its paragraph lies between the range's ends — by layout order for
  * text, by story order for a paragraph mark — so a page drawing no such paragraph has nothing
  * to paint, and every segment of a paragraph inside the range is on a page that is kept.
- * Walking every line of a long document for a one-word selection cost tens of milliseconds per
- * selection change. An end neither order can place keeps every page.
+ * The order spans name those pages, so a local range visits no other page of a long document.
+ * An end neither order can place keeps every page.
  */
 export function pagesHoldingRange(
   layout: SemanticLayout,
@@ -221,6 +211,17 @@ export function pagesHoldingRange(
   to: SemanticPosition,
   orderIndex: ReadonlyMap<string, number>
 ): readonly PageRecord[] {
+  const held = positionsHoldingRange(layout, from, to, orderIndex);
+  return held ? held.map((at) => layout.pages[at]!) : layout.pages;
+}
+
+/** {@link pagesHoldingRange} as positions in `layout.pages`, or null for every page. */
+function positionsHoldingRange(
+  layout: SemanticLayout,
+  from: SemanticPosition,
+  to: SemanticPosition,
+  orderIndex: ReadonlyMap<string, number>
+): readonly number[] | null {
   const layoutIndex = documentOrderIndex(layout);
   const fromLayout = layoutIndex.get(from.paragraphId);
   const toLayout = layoutIndex.get(to.paragraphId);
@@ -232,16 +233,26 @@ export function pagesHoldingRange(
     fromOrder === undefined ||
     toOrder === undefined
   )
-    return layout.pages;
-  return layout.pages.filter((page) => {
-    const layoutSpan = pageOrderSpan(page, layoutIndex);
-    // Body selections share the same w:p index (CT_P, ECMA-376 Part 1 §17.3.1.22).
-    const orderSpan = orderIndex === layoutIndex ? layoutSpan : pageOrderSpan(page, orderIndex);
-    return (
-      (layoutSpan[1] >= fromLayout && layoutSpan[0] <= toLayout) ||
-      (orderSpan[1] >= fromOrder && orderSpan[0] <= toOrder)
+    return null;
+  // Body selections share the same w:p index (CT_P, ECMA-376 Part 1 §17.3.1.22).
+  const byLayout = pageOrderSpans(layout, layoutIndex);
+  const byOrder = pageOrderSpans(layout, orderIndex);
+  const held: number[] = [];
+  for (
+    let page = Math.min(
+      firstPageReaching(byLayout, fromLayout),
+      firstPageReaching(byOrder, fromOrder)
     );
-  });
+    page < layout.pages.length &&
+    (byLayout.lowAfter[page]! <= toLayout || byOrder.lowAfter[page]! <= toOrder);
+    page += 1
+  )
+    if (
+      spanHolds(byLayout, page, fromLayout, toLayout) ||
+      spanHolds(byOrder, page, fromOrder, toOrder)
+    )
+      held.push(page);
+  return held;
 }
 
 /** A compact block for a selected paragraph mark, in layout points. */
@@ -269,18 +280,19 @@ function rangeRects(
   const orderIndex = indexPositions(order);
   const fromIndex = orderIndex.get(ordered.from.paragraphId);
   const toIndex = orderIndex.get(ordered.to.paragraphId);
-  const pages = pagesHoldingRange(layout, ordered.from, ordered.to, orderIndex);
+  const held = positionsHoldingRange(layout, ordered.from, ordered.to, orderIndex);
+  const pages = held ? held.map((at) => layout.pages[at]!) : layout.pages;
   // A split w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) may end off screen.
   // Keep every page that can share a paragraph with a painted page, even
   // for Select All. Distant paragraphs need no line or mark geometry.
   let candidates = pages;
   if (onPages && onPages.size < 32 && onPages.size < pages.length) {
-    const visible = pages
-      .filter((page) => onPages.has(page.index))
-      .map((page) => pageOrderSpan(page, orderIndex));
-    candidates = pages.filter((page) => {
-      const [low, high] = pageOrderSpan(page, orderIndex);
-      return visible.some(([first, last]) => low <= last && high >= first);
+    const { low, high } = pageOrderSpans(layout, orderIndex);
+    const positions = held ?? [...pages.keys()];
+    const visible = positions.filter((_, i) => onPages.has(pages[i]!.index));
+    candidates = pages.filter((_, i) => {
+      const at = positions[i]!;
+      return visible.some((shown) => low[at]! <= high[shown]! && high[at]! >= low[shown]!);
     });
   }
   const terminals =

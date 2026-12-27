@@ -681,6 +681,24 @@ function validateRowInsertionPlan(
   return null;
 }
 
+/**
+ * Whether another row stays when the tracked row deletions are accepted. Such a row has no `w:del`
+ * (CT_TrackChange, ECMA-376 Part 1, 17.13.5.12) in its `w:trPr` (CT_TrPr, 17.4.81). The nearest
+ * rows are read first, so a cut of many rows does not read every deleted row again for each row.
+ */
+function keepsAnotherRow(rows: EditableTableTopology['rows'], rowIndex: number): boolean {
+  const stays = (index: number): boolean => {
+    const entry = rows[index];
+    if (!entry) return false;
+    const properties = wmlChildNamed(entry.row, 'trPr');
+    return !properties || !wmlChildNamed(properties, 'del');
+  };
+  for (let distance = 1; distance < rows.length; distance += 1) {
+    if (stays(rowIndex + distance) || stays(rowIndex - distance)) return true;
+  }
+  return false;
+}
+
 export function validateTableRowOp(
   part: OoxmlPart,
   op: TableRowDocOp,
@@ -714,14 +732,7 @@ export function validateTableRowOp(
         )
           return 'unsupported-revision';
       }
-      if (
-        !topology.rows.some(({ row }, index) => {
-          if (index === rowIndex) return false;
-          const properties = wmlChildNamed(row, 'trPr');
-          return !properties || !wmlChildNamed(properties, 'del');
-        })
-      )
-        return 'block-required';
+      if (!keepsAnotherRow(topology.rows, rowIndex)) return 'block-required';
       // The row stays until the deletion is accepted, so no merge changes here.
       return null;
     }
@@ -807,11 +818,10 @@ export function applyDeleteTableRow(
   );
   if (!topologyResult.ok) return { ok: false, reason: mapTopologyRejection(topologyResult.reason) };
 
-  const row = topologyResult.topology.rows.find((entry) => entry.row.id === op.rowId)?.row;
-  if (!row) return { ok: false, reason: 'unknown-row' };
-
   const rowIndex = topologyResult.topology.rows.findIndex((entry) => entry.row.id === op.rowId);
-  const deletedRowEntry = topologyResult.topology.rows[rowIndex]!;
+  const deletedRowEntry = topologyResult.topology.rows[rowIndex];
+  if (!deletedRowEntry) return { ok: false, reason: 'unknown-row' };
+  const { row } = deletedRowEntry;
   const caretRowIndex = rowIndex > 0 ? rowIndex - 1 : rowIndex + 1;
   const caretRowEntry = topologyResult.topology.rows[caretRowIndex];
   let caretCell = caretRowEntry?.cells[0];

@@ -20,6 +20,8 @@ import {
   TreePackageStore,
   normalizeParagraphIdentity,
   readOoxmlPackage,
+  writeOoxmlPackage,
+  type OoxmlPackage,
   type StoryScope,
 } from '@docx-editor.dev/core/store';
 import {
@@ -32,7 +34,8 @@ import {
   type DocumentCollaborationHandle,
 } from '../document-session.ts';
 import { collaborationDocx } from './support.ts';
-import { packageFingerprint } from './document-support.ts';
+import { nodeText, walk, zipDocument } from './document-peer-support.ts';
+import { loadPackage, packageFingerprint } from './document-support.ts';
 
 const DOCUMENT_ID = 'remote-window-room';
 const BODY: StoryScope = { kind: 'body' };
@@ -43,6 +46,7 @@ interface Peer {
   readonly room: DocumentCollaborationHandle;
   readonly store: TreePackageStore;
   readonly port: CollaborationDocumentPort;
+  readonly detach: () => void;
   readonly emitJournal: (journal: CanonicalPrimitiveJournal) => void;
 }
 
@@ -56,8 +60,12 @@ afterEach(() => {
   }
 });
 
-async function createPeer(name: string, host?: Peer): Promise<Peer> {
-  const ydoc = new Y.Doc();
+async function createPeer(
+  name: string,
+  host?: Peer,
+  ydoc = new Y.Doc(),
+  seed?: Uint8Array
+): Promise<Peer> {
   const awareness = new Awareness(ydoc);
   if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc), 'join');
   const room = await createDocumentCollaboration({
@@ -67,7 +75,7 @@ async function createPeer(name: string, host?: Peer): Promise<Peer> {
     identity: { actorId: name, name },
     bootstrap: host
       ? { kind: 'join', timeoutMs: 5_000 }
-      : { kind: 'create', document: collaborationDocx() },
+      : { kind: 'create', document: seed ?? collaborationDocx() },
   });
   const loaded = readOoxmlPackage(room.document);
   if (!loaded.ok) throw new Error(loaded.reason);
@@ -85,8 +93,9 @@ async function createPeer(name: string, host?: Peer): Promise<Peer> {
       return base.observePrimitiveJournal(listener);
     },
   };
-  room.session.attach(port);
+  const detach = room.session.attach(port);
   const peer: Peer = {
+    detach,
     ydoc,
     awareness,
     room,
@@ -225,4 +234,625 @@ describe('journals published during a remote install', () => {
       stop();
     }
   });
+});
+
+// Two joins move w:r (CT_R, ECMA-376 Part 1 §17.3.2.25) and w:t
+// (CT_Text, §17.3.3.31) across w:p boundaries (CT_P, §17.3.1.22).
+function lines(pkg: OoxmlPackage) {
+  const result: string[] = [];
+  walk(pkg.parts.get(pkg.mainDocumentPart)!.root, (node) => {
+    if (node.kind === 'paragraph') result.push(nodeText(node));
+  });
+  return result;
+}
+
+function join(peer: Peer, at: number) {
+  const body = peer.store.bodyStore().part.root.children.find((n) => n.kind === 'body');
+  if (body?.kind !== 'body') throw new Error('Missing body');
+  const paragraphs = body.children.filter((n) => n.kind === 'paragraph');
+  const change = peer.store.transact(BODY, (context) => {
+    context.apply({
+      op: 'joinParagraphs',
+      firstId: paragraphs[at]!.id,
+      secondId: paragraphs[at + 1]!.id,
+    });
+  });
+  if (!change.ok) throw new Error(change.detail ?? change.reason);
+  peer.port.flushPendingJournals();
+}
+
+for (const event of [
+  'beforeObserverCalls',
+  'afterTransaction',
+  'afterTransactionCleanup',
+  'update',
+  'updateV2',
+  'afterAllTransactions',
+] as const) {
+  const recorded = event === 'afterAllTransactions';
+  const stopped = !recorded && event !== 'beforeObserverCalls' && event !== 'afterTransaction';
+  for (const at of [1, 2]) {
+    test(`an early ${event} error on join ${at} keeps both joins together`, async () => {
+      const initial = ['Seed', 'A', 'B', 'C', 'D', 'Tail'];
+      const bytes = zipDocument(
+        initial.map((t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`).join('') + '<w:sectPr/>'
+      );
+      const alice = await createPeer('alice', undefined, new Y.Doc(), bytes);
+      const host = new Y.Doc();
+      let remaining = 0;
+      const interrupt = (tx: Y.Transaction) => {
+        if (tx.local && remaining > 0 && --remaining === 0) throw new Error('interrupted delivery');
+      };
+      if (event === 'update' || event === 'updateV2')
+        host.on(event, (_bytes, _origin, _doc, tx) => interrupt(tx));
+      else if (event === 'afterAllTransactions')
+        host.on(event, (_doc, transactions) => transactions.forEach(interrupt));
+      else host.on(event, interrupt);
+      const bob = await createPeer('bob', alice, host);
+      const session = bob.room.session;
+      const stop = bob.store.subscribe((change) => {
+        if (change.origin !== ORIGIN_IDS.mutationRemote) return;
+        stop();
+        join(bob, 1);
+        join(bob, 2);
+        remaining = at;
+      });
+      type(alice, '!');
+      const group = session.beginUndoGroup();
+      try {
+        expect(() => relay(alice, bob)).toThrow('interrupted delivery');
+      } finally {
+        group.end();
+      }
+      expect(remaining).toBe(0);
+      relay(bob, alice);
+
+      // A stopped provider may never emit an update for a write. Check the bytes too.
+      const before = Y.encodeStateAsUpdate(host);
+      const writes: Uint8Array[] = [];
+      host.on('update', (update) => writes.push(update));
+      const undone = session.undo();
+      const redone = session.redo();
+      expect(Y.encodeStateAsUpdate(host)).toEqual(before);
+      await Promise.resolve();
+      expect(session.canUndo()).toBe(recorded);
+      expect(session.canRedo()).toBe(false);
+      relay(bob, alice);
+      const late = await createPeer('late', alice);
+      const joined = ['!Seed', 'AB', 'CD', 'Tail'];
+      for (const peer of [alice, bob, late]) {
+        const pkg = peer.store.currentPackage();
+        expect(lines(pkg)).toEqual(joined);
+        expect(lines(loadPackage(writeOoxmlPackage(pkg)))).toEqual(joined);
+        expect(peer.room.session.status()).toBe(stopped && peer === bob ? 'error' : 'ready');
+        expectConverged(alice, peer);
+      }
+      expect([undone, redone]).toEqual([false, false]);
+      expect(writes).toHaveLength(0);
+      if (stopped) {
+        expect(session.gateOperations([], BODY)).toBe('collaboration-session-not-ready');
+        expect(session.undo()).toBe(false);
+        expect(session.redo()).toBe(false);
+        expect(Y.encodeStateAsUpdate(host)).toEqual(before);
+        return;
+      }
+      if (recorded) {
+        expect(session.undo()).toBe(true);
+        relay(bob, alice);
+        expect(lines(alice.store.currentPackage())).toEqual(['!Seed', ...initial.slice(1)]);
+        expect(session.redo()).toBe(true);
+        relay(bob, alice);
+        expect(lines(alice.store.currentPackage())).toEqual(joined);
+        expectConverged(alice, bob);
+        return;
+      }
+      type(bob, 'x');
+      relay(bob, alice);
+      expect(lines(alice.store.currentPackage())).toEqual(['x!Seed', ...joined.slice(1)]);
+      expect(session.canUndo()).toBe(true);
+      expect(session.undo()).toBe(true);
+      expect(session.undo()).toBe(false);
+      relay(bob, alice);
+      expect(lines(alice.store.currentPackage())).toEqual(joined);
+      expect(session.redo()).toBe(true);
+      relay(bob, alice);
+      expect(lines(alice.store.currentPackage())).toEqual(['x!Seed', ...joined.slice(1)]);
+      expectConverged(alice, bob);
+    });
+  }
+}
+
+for (const event of ['beforeObserverCalls', 'afterTransaction'] as const) {
+  test(`a missed ${event} cannot redo a step from before the missed write`, async () => {
+    const alice = await createPeer('alice');
+    const host = new Y.Doc();
+    let armed = false;
+    host.on(event, (tx) => {
+      if (!armed || !tx.local) return;
+      armed = false;
+      throw new Error('interrupted edit');
+    });
+    const bob = await createPeer('bob', alice, host);
+    const session = bob.room.session;
+    type(bob, 'first ');
+    expect(session.undo()).toBe(true);
+    expect(session.canRedo()).toBe(true);
+    const stop = bob.store.subscribe((change) => {
+      if (change.origin !== ORIGIN_IDS.mutationRemote) return;
+      stop();
+      type(bob, 'second ');
+      armed = true;
+    });
+    type(alice, 'A');
+    expect(() => relay(alice, bob)).toThrow('interrupted edit');
+    expect(session.canRedo()).toBe(false);
+    expect(session.redo()).toBe(false);
+    relay(bob, alice);
+    expect(bodyText(bob.store)).toStartWith('second AAlpha');
+    expectConverged(alice, bob);
+    type(bob, 'third ');
+    expect(session.canUndo()).toBe(true);
+    expect(session.undo()).toBe(true);
+    expect(bodyText(bob.store)).toStartWith('second AAlpha');
+    expect(session.undo()).toBe(false);
+  });
+}
+
+test('a listener that throws after history records the edit keeps the step available', async () => {
+  const alice = await createPeer('alice');
+  const bob = await createPeer('bob', alice);
+  const session = bob.room.session;
+  const stop = bob.store.subscribe((change) => {
+    if (change.origin !== ORIGIN_IDS.mutationRemote) return;
+    stop();
+    type(bob, 'local ');
+  });
+  const fail = (tx: Y.Transaction) => {
+    if (!tx.local) return;
+    bob.ydoc.off('afterTransaction', fail);
+    throw new Error('late error');
+  };
+  bob.ydoc.on('afterTransaction', fail);
+  type(alice, 'A');
+  expect(() => relay(alice, bob)).toThrow('late error');
+  expect(bodyText(bob.store)).toStartWith('local AAlpha');
+  expect(session.canUndo()).toBe(true);
+  expect(session.undo()).toBe(true);
+  relay(bob, alice);
+  expect(bodyText(bob.store)).toStartWith('AAlpha');
+  expectConverged(alice, bob);
+});
+
+test('a detached editor gets the complete document after interrupted recording', async () => {
+  const alice = await createPeer('alice');
+  const host = new Y.Doc();
+  let armed = false;
+  host.on('afterTransaction', (tx) => {
+    if (!armed || !tx.local) return;
+    armed = false;
+    bob.detach();
+    throw new Error('interrupted after detach');
+  });
+  const bob = await createPeer('bob', alice, host);
+  const stop = bob.store.subscribe((change) => {
+    if (change.origin !== ORIGIN_IDS.mutationRemote) return;
+    stop();
+    type(bob, 'local ');
+    armed = true;
+  });
+  type(alice, 'A');
+  expect(() => relay(alice, bob)).toThrow('interrupted after detach');
+  expect(bob.room.session.attached).toBe(false);
+  const attach = bob.room.session.attach(bob.port);
+  relay(bob, alice);
+  expect(bodyText(bob.store)).toStartWith('local AAlpha');
+  expectConverged(alice, bob);
+  expect(bob.room.session.undo()).toBe(false);
+  attach();
+});
+
+for (const event of ['beforeAllTransactions', 'beforeTransaction'] as const) {
+  for (const early of [true, false]) {
+    test(`a ${event} error preserves the only local copy (registered first: ${early})`, async () => {
+      const alice = await createPeer('alice');
+      const host = new Y.Doc();
+      let armed = false;
+      const interrupt = () => {
+        if (!armed) return;
+        armed = false;
+        throw new Error('before the write');
+      };
+      if (early) host.on(event, interrupt);
+      const bob = await createPeer('bob', alice, host);
+      if (!early) host.on(event, interrupt);
+      const session = bob.room.session;
+      const initial = lines(alice.store.currentPackage());
+      const intended = ['draft ' + initial[0], ...initial.slice(1)];
+      const room = Y.encodeStateAsUpdate(host);
+      armed = true;
+      expect(() => type(bob, 'draft ')).toThrow('before the write');
+      expect(session.gateOperations([], BODY)).toBe('collaboration-session-not-ready');
+      await Promise.resolve();
+      session.setTransportStatus('ready');
+      expect(session.status()).toBe('error');
+      expect(session.undo()).toBe(false);
+      expect(session.redo()).toBe(false);
+      bob.detach();
+      const detach = session.attach(bob.port);
+      const saved = writeOoxmlPackage(bob.store.currentPackage());
+      expect(lines(loadPackage(saved))).toEqual(intended);
+      expect(Y.encodeStateAsUpdate(host)).toEqual(room);
+      expect(lines((await createPeer('late', bob)).store.currentPackage())).toEqual(initial);
+      detach();
+    });
+  }
+}
+
+for (const operation of ['delivery', 'undo', 'redo'] as const) {
+  test(`a provider that stops during ${operation} cannot leave a writable session`, async () => {
+    const alice = await createPeer('alice');
+    const bob = await createPeer('bob', alice);
+    const session = bob.room.session;
+    type(bob, 'one ');
+    const group = session.beginUndoGroup();
+    type(bob, 'two ');
+    group.end();
+    if (operation === 'redo') expect(session.undo()).toBe(true);
+    relay(bob, alice);
+    const interrupt = () => {
+      bob.ydoc.off('update', interrupt);
+      throw new Error('provider stopped');
+    };
+    bob.ydoc.on('update', interrupt);
+    if (operation === 'delivery') type(alice, 'peer ');
+    expect(() => (operation === 'delivery' ? relay(alice, bob) : session[operation]())).toThrow(
+      'provider stopped'
+    );
+    const state = Y.encodeStateAsUpdate(bob.ydoc);
+    expect(session.undo()).toBe(false);
+    expect(session.redo()).toBe(false);
+    await Promise.resolve();
+    expect(session.status()).toBe('error');
+    expect(session.gateOperations([], BODY)).toBe('collaboration-session-not-ready');
+    expect(session.canUndo()).toBe(false);
+    expect(session.canRedo()).toBe(false);
+    expect(Y.encodeStateAsUpdate(bob.ydoc)).toEqual(state);
+    const late = await createPeer('late', bob);
+    const prefix =
+      operation === 'delivery' ? 'peer two one ' : operation === 'undo' ? 'one ' : 'two one ';
+    expect(bodyText(late.store)).toStartWith(prefix + 'Alpha');
+    expectConverged(late, bob);
+  });
+}
+
+test('an update listener reads the recorded history before delivery ends', async () => {
+  const bob = await createPeer('bob');
+  const session = bob.room.session;
+  let buttons: boolean[] = [];
+  bob.ydoc.on('update', () => {
+    buttons = [session.canUndo(), session.canRedo()];
+  });
+  type(bob, 'text ');
+  expect(buttons).toEqual([true, false]);
+  expect(session.undo()).toBe(true);
+  expect(buttons).toEqual([false, true]);
+  expect(session.redo()).toBe(true);
+  expect(buttons).toEqual([true, false]);
+});
+
+test('a provider can read a step but cannot run it inside an update', async () => {
+  const bob = await createPeer('bob');
+  const session = bob.room.session;
+  let during: boolean[] = [];
+  const tryUndo = () => {
+    bob.ydoc.off('update', tryUndo);
+    during = [session.canUndo(), session.undo(), session.redo()];
+  };
+  bob.ydoc.on('update', tryUndo);
+  type(bob, 'local ');
+  expect(during).toEqual([true, false, false]);
+  expect(bodyText(bob.store)).toStartWith('local Alpha');
+  expect(session.undo()).toBe(true);
+  expect(bodyText(bob.store)).toStartWith('Alpha');
+});
+
+for (const incoming of [true, false]) {
+  test(`an interrupted ${incoming ? 'remote update' : 'Undo'} refreshes the local view`, async () => {
+    const alice = await createPeer('alice');
+    const host = new Y.Doc();
+    let armed = false;
+    host.on('afterTransaction', () => {
+      if (!armed) return;
+      armed = false;
+      throw new Error('missed observer');
+    });
+    const bob = await createPeer('bob', alice, host);
+    const session = bob.room.session;
+    type(bob, 'local ');
+    relay(bob, alice);
+    if (incoming) type(alice, 'peer ');
+    armed = true;
+    expect(() => (incoming ? relay(alice, bob) : session.undo())).toThrow('missed observer');
+    relay(bob, alice);
+    expect(session.status()).toBe('ready');
+    expect(bodyText(bob.store)).toStartWith(incoming ? 'peer local Alpha' : 'Alpha');
+    expectConverged(alice, bob);
+    expect(session.canUndo()).toBe(incoming);
+    expect(session.canRedo()).toBe(false);
+  });
+}
+
+for (const action of ['undo', 'redo'] as const) {
+  for (const early of [true, false]) {
+    for (const edit of ['replace', 'join']) {
+      test(`undo a later ${edit} after an ${early ? 'early' : 'late'} error during ${action}`, async () => {
+        const bytes = zipDocument(
+          '<w:p><w:r><w:t>Tail</w:t></w:r></w:p><w:p><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>B</w:t></w:r></w:p><w:sectPr/>'
+        );
+        const alice = await createPeer('alice', undefined, new Y.Doc(), bytes);
+        const host = new Y.Doc();
+        let armed = false;
+        const interrupt = (tx: Y.Transaction) => {
+          if (!armed || !(tx.origin instanceof Y.UndoManager)) return;
+          armed = false;
+          throw new Error('history interrupted');
+        };
+        if (early) host.on('afterTransaction', interrupt);
+        const bob = await createPeer('bob', alice, host);
+        if (!early) host.on('afterTransaction', interrupt);
+        const session = bob.room.session;
+        type(bob, 'x');
+        if (action === 'redo') expect(session.undo()).toBe(true);
+        relay(bob, alice);
+        armed = true;
+        expect(() => session[action]()).toThrow('history interrupted');
+        await Promise.resolve();
+        const title = action === 'undo' ? 'Tail' : 'xTail';
+        const original = [title, 'A', 'B'];
+        expect(session.status()).toBe('ready');
+        expect(lines(bob.store.currentPackage())).toEqual(original);
+
+        const group = session.beginUndoGroup();
+        try {
+          if (edit === 'join') join(bob, 1);
+          else {
+            const paragraphId = firstParagraphId(bob.store);
+            const result = bob.store.transact(BODY, (context) => {
+              context.apply({ op: 'deleteText', paragraphId, start: 0, end: title.length });
+              context.apply({ op: 'insertText', paragraphId, offset: 0, text: 'NEW' });
+            });
+            expect(result.ok).toBe(true);
+            bob.port.flushPendingJournals();
+          }
+        } finally {
+          group.end();
+        }
+        const edited = edit === 'join' ? [title, 'AB'] : ['NEW', 'A', 'B'];
+        const verify = async (phase: string, expected: string[]) => {
+          relay(bob, alice);
+          const late = await createPeer(phase, alice);
+          for (const peer of [alice, bob, late]) {
+            const pkg = peer.store.currentPackage();
+            expect(lines(pkg)).toEqual(expected);
+            expect(lines(loadPackage(writeOoxmlPackage(pkg)))).toEqual(expected);
+          }
+        };
+        await verify('edited', edited);
+        expect(session.undo()).toBe(true);
+        await verify('undone', original);
+        expect(session.redo()).toBe(true);
+        await verify('redone', edited);
+      });
+    }
+  }
+}
+
+// The history step restores the text and a second transaction records which
+// copies to show. A host can interrupt either one. All readers must keep
+// w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in the same order.
+for (const event of ['beforeObserverCalls', 'afterTransaction'] as const) {
+  for (const early of [true, false]) {
+    for (const direction of ['undo', 'redo'] as const) {
+      for (const edit of ['type', 'delete', 'replace'] as const) {
+        for (const at of [1, 2]) {
+          test(`${early ? 'early' : 'late'} ${event} at write ${at} of ${direction} for ${edit}`, async () => {
+            const bytes = zipDocument('<w:p><w:r><w:t>Tail</w:t></w:r></w:p><w:sectPr/>');
+            const alice = await createPeer('alice', undefined, new Y.Doc(), bytes);
+            const host = new Y.Doc();
+            let remaining = 0;
+            const interrupt = () => {
+              if (remaining > 0 && --remaining === 0) throw new Error('interrupted history');
+            };
+            if (early) host.on(event, interrupt);
+            const bob = await createPeer('bob', alice, host);
+            if (!early) host.on(event, interrupt);
+            const session = bob.room.session;
+            const id = firstParagraphId(bob.store);
+            const result = bob.store.transact(BODY, (context) => {
+              if (edit !== 'type') {
+                context.apply({
+                  op: 'deleteText',
+                  paragraphId: id,
+                  start: 0,
+                  end: edit === 'delete' ? 2 : 4,
+                });
+              }
+              if (edit !== 'delete') {
+                context.apply({
+                  op: 'insertText',
+                  paragraphId: id,
+                  offset: edit === 'type' ? 4 : 0,
+                  text: edit === 'type' ? 'Z' : 'NEW',
+                });
+              }
+            });
+            expect(result.ok).toBe(true);
+            bob.port.flushPendingJournals();
+            const edited = { type: 'TailZ', delete: 'il', replace: 'NEW' }[edit];
+            expect(lines(bob.store.currentPackage())).toEqual([edited]);
+            if (direction === 'redo') expect(session.undo()).toBe(true);
+            relay(bob, alice);
+            remaining = at;
+            expect(() => session[direction]()).toThrow('interrupted history');
+            expect(remaining).toBe(0);
+            await Promise.resolve();
+            const verify = async (name: string, expected: string) => {
+              relay(bob, alice);
+              const fresh = await createPeer(name, alice);
+              for (const peer of [bob, alice, fresh]) {
+                const pkg = peer.store.currentPackage();
+                expect(peer.room.session.status()).toBe('ready');
+                expect(lines(pkg)).toEqual([expected]);
+                expect(lines(loadPackage(writeOoxmlPackage(pkg)))).toEqual([expected]);
+              }
+            };
+            const wanted = direction === 'undo' ? 'Tail' : edited;
+            await verify('interrupted', wanted);
+            const reverse = direction === 'undo' ? 'redo' : 'undo';
+            const recorded = at === 2 || (!early && event === 'afterTransaction');
+            const before = Y.encodeStateAsUpdate(host);
+            expect(session[reverse]()).toBe(recorded);
+            if (recorded) {
+              await verify('reverse', direction === 'redo' ? 'Tail' : edited);
+              expect(session[direction]()).toBe(true);
+              await verify('repeat', wanted);
+            } else {
+              expect(Y.encodeStateAsUpdate(host)).toEqual(before);
+            }
+            const typed = bob.store.transact(BODY, (context) => {
+              context.apply({
+                op: 'insertText',
+                paragraphId: firstParagraphId(bob.store),
+                offset: wanted.length,
+                text: '!',
+              });
+            });
+            expect(typed.ok).toBe(true);
+            bob.port.flushPendingJournals();
+            await verify('continued', wanted + '!');
+          });
+        }
+      }
+    }
+  }
+}
+
+// An interrupted Redo must not leave w:t (CT_Text, §17.3.3.31) hidden from
+// a full-state recovery, even when there is no update for the text repair.
+for (const event of ['beforeAllTransactions', 'beforeTransaction', 'update'] as const) {
+  for (const early of [true, false]) {
+    test(`a stopped ${early ? 'early' : 'late'} ${event} keeps the replacement recoverable`, async () => {
+      const bytes = zipDocument('<w:p><w:r><w:t>Tail</w:t></w:r></w:p><w:sectPr/>');
+      const alice = await createPeer('alice', undefined, new Y.Doc(), bytes);
+      const host = new Y.Doc();
+      let remaining = 0;
+      const interrupt = () => {
+        if (remaining > 0 && --remaining === 0) throw new Error('stopped during redo');
+      };
+      if (early) host.on(event, interrupt);
+      const bob = await createPeer('bob', alice, host);
+      if (!early) host.on(event, interrupt);
+      const session = bob.room.session;
+      const paragraphId = firstParagraphId(bob.store);
+      const written = bob.store.transact(BODY, (context) => {
+        context.apply({ op: 'deleteText', paragraphId, start: 0, end: 4 });
+        context.apply({ op: 'insertText', paragraphId, offset: 0, text: 'NEW' });
+      });
+      expect(written.ok).toBe(true);
+      bob.port.flushPendingJournals();
+      expect(session.undo()).toBe(true);
+      relay(bob, alice);
+      expect(lines(alice.store.currentPackage())).toEqual(['Tail']);
+      // Stop cleanup of the pop or stop the repair before its callback.
+      remaining = event === 'update' ? 1 : 2;
+      expect(() => session.redo()).toThrow('stopped during redo');
+      expect(remaining).toBe(0);
+      const bytesAfter = Y.encodeStateAsUpdate(host);
+      expect(session.undo()).toBe(false);
+      expect(session.redo()).toBe(false);
+      await Promise.resolve();
+      expect(session.status()).toBe('error');
+      expect(session.gateOperations([], BODY)).toBe('collaboration-session-not-ready');
+      expect(Y.encodeStateAsUpdate(host)).toEqual(bytesAfter);
+      relay(bob, alice);
+      const recovered = await createPeer('recovered', bob);
+      for (const peer of [bob, alice, recovered]) {
+        const pkg = peer.store.currentPackage();
+        expect(lines(pkg)).toEqual(['NEW']);
+        expect(lines(loadPackage(writeOoxmlPackage(pkg)))).toEqual(['NEW']);
+      }
+      type(recovered, 'next ');
+      relay(recovered, alice);
+      expect(lines(alice.store.currentPackage())).toEqual(['next NEW']);
+    });
+  }
+}
+
+test('a missed grouped Undo stops before the preceding step', async () => {
+  const bytes = zipDocument(
+    ['A', 'B', 'C', 'D'].map((t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`).join('') +
+      '<w:sectPr/>'
+  );
+  const alice = await createPeer('alice', undefined, new Y.Doc(), bytes);
+  const host = new Y.Doc();
+  let armed = false;
+  host.on('afterTransaction', (tx) => {
+    if (armed && tx.origin instanceof Y.UndoManager) {
+      armed = false;
+      throw new Error('interrupted group');
+    }
+  });
+  const bob = await createPeer('bob', alice, host);
+  type(bob, 'older ');
+  const session = bob.room.session;
+  const group = session.beginUndoGroup();
+  try {
+    join(bob, 0);
+    join(bob, 1);
+  } finally {
+    group.end();
+  }
+  relay(bob, alice);
+  armed = true;
+  expect(() => session.undo()).toThrow('interrupted group');
+  await Promise.resolve();
+  const before = Y.encodeStateAsUpdate(host);
+  expect(session.canUndo()).toBe(false);
+  expect(session.undo()).toBe(false);
+  expect(session.redo()).toBe(false);
+  expect(Y.encodeStateAsUpdate(host)).toEqual(before);
+  relay(bob, alice);
+  const fresh = await createPeer('fresh', alice);
+  for (const peer of [bob, alice, fresh]) {
+    const pkg = peer.store.currentPackage();
+    expect(lines(pkg)).toEqual(['older A', 'B', 'C', 'D']);
+    expect(lines(loadPackage(writeOoxmlPackage(pkg)))).toEqual(['older A', 'B', 'C', 'D']);
+  }
+});
+
+test('an earlier listener can stop delivery before the session sees the transaction', async () => {
+  const alice = await createPeer('alice');
+  const host = new Y.Doc();
+  let armed = false;
+  host.on('beforeAllTransactions', () => {
+    if (!armed) return;
+    armed = false;
+    throw new Error('delivery never started');
+  });
+  const bob = await createPeer('bob', alice, host);
+  const session = bob.room.session;
+  type(bob, 'local ');
+  relay(bob, alice);
+  type(alice, 'remote ');
+  const original = Y.encodeStateAsUpdate(host);
+  armed = true;
+  expect(() => relay(alice, bob)).toThrow('delivery never started');
+  expect(session.undo()).toBe(false);
+  expect(session.gateOperations([], BODY)).toBe('collaboration-session-not-ready');
+  await Promise.resolve();
+  expect(session.status()).toBe('error');
+  expect(Y.encodeStateAsUpdate(host)).toEqual(original);
+  expect(bodyText(bob.store)).toStartWith('local Alpha');
+  expect(bodyText(alice.store)).toStartWith('remote local Alpha');
+  expectConverged(bob, await createPeer('late', bob));
 });

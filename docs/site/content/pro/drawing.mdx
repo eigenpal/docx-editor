@@ -225,7 +225,7 @@ The editor treats a chart and its fallback as one read-only object with no autho
 
 - Delete, Backspace, the delete image command, or a range that includes the chart removes both in one undo step, or one tracked deletion.
 - Picture commands, such as resize, crop, wrap, and alternative text, are refused with a localized reason.
-- Copy, cut, and rich paste of content that holds a chart are refused. A refused cut deletes nothing.
+- Copy, cut, and rich paste carry the chart with its parts and its fallback. For a workbook that stays behind, see [Copy and paste a chart](/docs/2.x/guides/charts#copy-and-paste-a-chart).
 - Selection locks block deletion in every rendering state.
 
 The refused picture edit has a different code in each layer:

@@ -25,6 +25,12 @@ The triage command runs the read and formatting checks once. It writes one JSON 
 Add `--strict` to fail on all review items, including existing findings. A clean checkout can have these findings.
 
 - `changedConsumers` lists unverified calls by source location. Test each listener while inactive, active, and after removal.
+- `changedConsumers.total` counts new or changed query calls, `useEditorState` selectors, and `selectionChange` subscriptions. It also counts a subscription if the check can't read its event name. It doesn't count subscriptions to other named events.
+- `changedConsumers.files.inspected` counts the source files that differ from the base. `changedConsumers.files.withChangedConsumers` counts the files that contain those calls.
+- The inspected files are `.ts` and `.tsx` files in the core, React, and Vue `src` directories, including deleted and untracked files. A renamed file counts as two files. A file that Git lists as both deleted and untracked, such as after `git rm --cached`, counts once. The check skips tests, untracked files that Git ignores, and other packages.
+- A zero `total` with a nonzero `inspected` means that the check found no new or changed call in those files. It isn't evidence that a test covers them. Run the tests for the changed code.
+- If `inspected` is lower than you expect, check `base` in the report. It is the merge base of `HEAD` and the `--base` revision, so `--base HEAD` omits committed changes. To compare, run `git diff --no-renames --stat <base> -- packages/core/src packages/react/src packages/vue/src`. That list includes files that this check skips, such as tests, and it omits untracked files. Then pass an earlier revision to `--base`.
+- `changedConsumers` is `null` if the check stops before it inspects every file.
 - `observations` shows duplicate builds and violations of enforced limits. Check the owner and caller chain. A limit violation fails in either mode. One duplicate build can also exceed a work target. The two counts can overlap.
 - For bookmark dialogs, check the adapter, dialog state, and request count. The closed dialog allows zero requests on selection. After Ctrl+Shift+F5, the open dialog allows one request on the next selection. To repeat one check, run `bun test ./packages/react/test/bookmark-dialog.test.tsx -t 'bookmark read limits'` or `bun test ./packages/vue/test/bookmark-dialog.test.ts -t 'bookmark read limits'`.
 - `work.overBudget` lists measurements above advisory targets. Compare `peak` with `limit`. Unavailable sections are `null`.
@@ -47,7 +53,7 @@ Compare the same generated input on both revisions. Check the production build w
 
 ### Check an editor change
 
-Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources and benchmark scripts. CI runs these tests in the test suite.
+Run `bun run check:reads --watch` while editing or `bun run check:reads` once. The commit hook checks staged changes to core, React, and Vue sources, benchmark scripts, and the adapter tests that the `check:reads` script names. CI runs these tests in the test suite.
 
 A single run checks every file in one process. Use `--jobs N` to run files in separate processes with up to N workers. Watch mode uses a pool by default. The pool checks available memory before it starts another process. On machines with up to four CPUs, the watcher groups script tests to share setup. On three or four CPUs, it groups adapter tests by package and leaves one CPU free. With one or two CPUs, all adapters share one group. Each group reruns together. Set `--jobs N` or supply an extra `-t` filter to run each watched file separately.
 
@@ -55,21 +61,43 @@ In watch mode, a save reruns the checks that depend on the changed file. A file 
 
 The watcher tracks the top-level directory of an unresolved relative import, even before that directory exists. It skips unresolved path aliases, symbolic links, and excluded directories such as `local/` or `node_modules/`. Save the importer to check again after adding such a module.
 
-The runner stops outdated checks and verifies the inputs again before accepting a result. It compares input directories before and after each run. A file that appears or disappears during the run makes the result stale, even without a watch event. A file reader outside `KNOWN_READERS` makes its check run on every save.
+The runner stops outdated checks and verifies the inputs again before accepting a result. It compares input directories before and after each run. A file that was added or is missing when the run ends makes the result stale, even without a watch event. A file reader outside `KNOWN_READERS` makes its check run on every save.
 
 The first failure appears on stderr while tests run. The summary counts both new and unchanged results. Each file must run a matching test by default. With an extra `-t` filter, at least one test must match across the selected files.
 
 Put `read limits` in the name of each check that you add to a registered file. A registered script file fails when the filter skips one of its tests. A registered check with `test.skip` or `test.todo` fails in every file. To leave out a slow test or a test without a read limit, add a reason to [check-reads-omitted.ts](./check-reads-omitted.ts). One reason covers one test. The line number in a failure is a best-effort hint. The adapter files also hold other tests, so the runner cannot tell when a second check there loses its name. It cannot see a deleted check, an empty list of sizes, or a test that `test.only` hides. CI rejects `test.only`.
 
+The first check reads the [registry](./read-registry.ts). It fails for each of these problems and names the read ID, the path or value, and the fix:
+
+- An owner or a test path is missing or malformed.
+- An owner has no file, isn't an exported function, or appears twice.
+- A registered test file doesn't exist.
+
+The watcher starts this check before the other checks that wait. It reruns the check after you change the registry, an owner, or a module that an owner imports. It also reruns the check after you add, delete, or move a registered test, but not after you edit one. On a small machine, this check stays out of the script group. To run only this check, use `bun test ./scripts/bench/read-registry.test.ts`.
+
+With `--watch` or `--jobs`, the registry check records the source that it loads and the tests that it finds. When a passing check ends, the runner compares this record with the saved files. If they differ, the check runs again, even if you restored the files while it ran. The check also runs again if you save a file without a record during the run, such as a preload, `package.json`, or `tsconfig.json`. The check runs at most three times in total. If the third run isn't confirmed, the summary lists the check as not current and fails.
+
+This comparison has limits:
+
+- The comparison happens when the check process ends. With `--watch`, a later save runs the affected checks again. With `--jobs` and without `--watch`, the runner doesn't see a later save. Run the command again after you save.
+- Every other check compares only the saved files before and after its run. If you change and restore a file during that run, restart the watcher or run the command again.
+- The runner can't see a `package.json` or `tsconfig.json` that exists only during the run. Without `--watch`, it also doesn't compare `bun.lock`, `bunfig.toml`, or `.bun-version`.
+- In both modes, the runner doesn't check `node_modules`. It can also miss a change in another file that a `tsconfig.json` extends. The watcher recognizes only names that match `tsconfig*.json`. Without `--watch`, the runner compares only files named `tsconfig.json`. After one of these changes, restart the watcher or run the command again.
+- `bun run check:reads` without these options, and a direct `bun test` command, don't compare files.
+
+If a file goes away and comes back while a check fails, only the registry check runs again. For any other check, or when a whole directory goes away and comes back, restart the watcher to clear the failure.
+
+The registry check doesn't run the registered tests, so it doesn't prove that a test exercises its owner. Run the test yourself after you change the owner. The check can't see a repeated read ID, because the last entry replaces the first. The CI test suite finds it with a [type check](./check-reads-registry.test.ts).
+
 The package script registers the files. A path in it that is not a test file fails the run. You can add files, directories, and test options after `bun run check:reads`. The rule above does not apply to the files that you add, or to any file when you add a `-t` filter. In a direct `bun scripts/bench/check-reads.ts` call, the words before the first option are the registered files. A direct call without `-t` runs every test and doesn't report skipped tests.
 
-The runtime reads the `check:reads` script at startup. When that script or a runner module changes, the runner stops and prints a restart command. Review the change before you restart. If the script uses shell syntax, add your original arguments to the printed command. Restart the watcher after you install dependencies.
+The runtime reads the `check:reads` script at startup. When that script or a runner module changes, the runner stops and prints a restart command. Review the change before you restart. If the script uses shell syntax, add your original arguments to the printed command. The runner doesn't stop when you edit [check-reads-loaded.ts](./check-reads-loaded.ts), because only the check processes load it. Restart the watcher after you edit that file or install dependencies.
 
 Other `package.json` fields and configuration changes rerun all checks. The watcher then follows the new import targets, such as a changed path alias. It recognizes `package.json`, `tsconfig*.json`, `bun.lock`, `bunfig.toml`, and `.bun-version`. Restart the watcher after you change `jsconfig.json` or another file that a `tsconfig.json` extends. Also restart it after you replace a directory that holds one of these files, or move in a directory above the target of a missing path alias. If a path alias has several targets, restart the watcher after you add a file at a target that takes priority over the current one. If a save temporarily breaks the JSON or removes a runner module, the watcher withholds the summary. It reports the result when it can read the original script and modules again. A direct `bun scripts/bench/check-reads.ts` call keeps its own file list.
 
 Watch mode also previews edits to `.ts` and `.tsx` files in core and both adapters. It compares saved files with the commit at startup. Restart the watcher after you switch branches. The preview names changed consumers, possible duplicate calls, and collection reads while the generated tests run. Follow the file and line to the caller. Check the named owner before you copy a collection. Use `bun run bench:actions --consumers` to check the caller against the generated actions.
 
-When you save a file that declares a read owner from the [registry](./read-registry.ts), the preview prints the command for the owner's registered test. It distinguishes a change to the owner from a change elsewhere in the file. If the file no longer declares the owner, the preview asks you to update the registry. The preview reads the registry at startup. Restart the watcher after you change the registry, even though the runner doesn't stop.
+When you save a file that declares a read owner from the [registry](./read-registry.ts), the preview prints the command for the owner's registered test. It distinguishes a change to the owner from a change elsewhere in the file. If the file exports the owner from another declaration, or might export it through `export *`, the preview also prints the command for the registry check. That check accepts a re-exported function and fails if no file defines the owner. If the file no longer declares or exports the owner, the preview asks you to update the registry. The preview reads the registry at startup. Restart the watcher to update the preview after you change the registry, even though the runner doesn't stop. The registry check reads the saved registry and needs no restart.
 
 The preview follows fixed local aliases, nested destructuring, and calls through `bind`, `call`, or `apply`. It skips queries on the browser Permissions API. An editor parameter can shadow a browser global.
 
@@ -110,6 +138,8 @@ The [Find cases](./action-work.test.ts) count story walks separately from visits
 
 The [generated variants](./action-shapes.ts) keep 16 paragraphs and one result. Each variant changes pagination, table rows, nesting, scripts, fields, stories, or tracked insertions. A query must build no index, including the first header highlight. The truncation tests stop counting a single query after the first extra match. A second query in the batch can still reach the last paragraph.
 
+The [header jump check](./action-story-jump.ts) measures four actions separately: `header Find`, `first header jump`, `repeated header jump`, and `edit after header jump`. The first jump can index the whole header once. Its advisory target is one visit for the header and one for each paragraph. The other three actions must not read the index. Each jump must show and select the match and scroll to it. The edit is an `insertText` command, not a key press, and the check excludes the search refresh that follows it. A failure gives the command for its case, such as `bun run check:reads -t 'header jump read limits with 8 paragraphs and 1 runs in each'`.
+
 When you add an owner, count builds at the owner and requests at its callers. Add a positive control for each probe and a failure case for extra work. Pass a boundary for known eviction, invalidation, or required validation. The recorder discards input keys on completion or cancellation. Incomplete samples fail the check. The synchronous checks exclude work that runs after the action returns.
 
 ### Check page visits during selection
@@ -118,13 +148,44 @@ The [page checks](./action-pages.ts) keep the caret on the last page of two gene
 
 Run `bun run check:reads`. Check the first vertical move and range extension. In plain text, a selection notification must not read other pages to find a floating drawing. The tests limit each earlier page separately. A page count needs no page visits. Page geometry can visit each page once. The report counts visits to earlier pages as `otherPageVisits`. Its target is zero for a local selection.
 
-The 128-page check prints one advisory for each counter with work above its target. The advisory names every such action. For example, `actual/target: Shift ArrowLeft 127/0` means 127 visits against a target of zero. In the pointer report, the second number is the enforced limit instead. An action leaves the line when it reaches its target. The other actions stay visible. Both document sizes check that the advisories name each measured action above its target.
+The 128-page check prints one advisory for each counter with work above its target. The advisory names every such action. For example, `127/0` after an action means 127 visits against a target of zero. In the pointer report, the second number is the enforced limit instead. An action leaves the line when it reaches its target. The other actions stay visible. Both document sizes check that the advisories name each measured action above its target.
 
 The advisory lists callers from all of its actions. To see the callers of one action, run `bun run bench:actions --work`. Find the row with that action and `size` 1024, the paragraph count of the 128-page document. This command keeps tail-call frames, so it can name a different line in the same call path. To repeat only this check, run `bun run check:reads -t 'keyboard read limits with 128 pages'`.
 
+The same test then edits the document, undoes the edit, and sends PageUp and PageDown twice. It checks the exact paragraph and offset after each key. In a new layout, the first key to a page looks up each paragraph on the target page whose lines the layout doesn't know. PageUp looks up eight paragraphs. PageDown looks up seven, because the layout knows the paragraph where the caret started. In these generated documents, each of these lookups needs a search of every page. A layout can use one index of all pages after 32 lookups. These documents stay below 32 lookups, so the check doesn't cover the index. The searches grow with the page count. The enforced limits record that existing work, and the advisory target stays zero. For these keys, `otherPageVisits` excludes both the start page and the target page. A repeated key must not read any other page.
+
+When a page or a paragraph order passes its limit, the line after `from` made that read. It can be an existing reader, and several features can share one reader. The message therefore groups the listed reads of that page or order by call path and gives a count for each path. A path starts at the reader, and the line after each `<` is its caller. A caller in the same file shows only its line number. If the list has more than one path and all paths end with the same outer callers, the last line gives those callers one time. Look for a path or a caller that your change adds. If a change removes a search, lower the limit in that change.
+
+The paths are evidence and don't always identify the cause:
+
+- The message describes only the first page or order that passes its limit.
+- The list ends at the first read above the limit. Its heading compares the number of listed reads with all reads of that page or order. Later reads aren't in the list. With a limit of zero, the list has one read. PageUp and PageDown have that limit for both orders. After you fix the read, run the check again to find the next one.
+- If an existing line repeats a read, only the count of its path changes. To see the normal counts, remove your change, lower that limit by one, and run the check again. When the limit equals the normal number of reads, the list then shows all of them.
+- The runtime can remove a function that ends in a call from the stack. The command in the message sets `BUN_JSC_useTailCalls=0` to keep such a function.
+
+These checks count synchronous reads of the page list and the two paragraph orders. They don't count walks of the document tree, scans of the painted page, reads of cached page records, or work that runs after the event returns.
+
+### Check line reads after typing
+
+The [line check](./action-line-reads.ts) types 51 or 2,000 words into one paragraph, and then one key. It counts how often each caller reads the paragraph's line list. A caller that reads the complete list again makes the next key slower as the paragraph grows.
+
+Run `bun run check:reads -t 'line read limits'`. A failure names the action, the phase, the source file, the reader, both locations, the count, and the limit.
+
+- **A listed reader is above its limit:** remove the repeated pass. If one failure lists several locations, compare their counts with the limit.
+- **A reader is new:** reuse an answer that the action already has, such as the caret geometry. If the read is necessary, add the source file and the reader to `EACH_ACTION`, and explain why.
+- **A read is in `later tasks` or `geometry request`:** do the work once, in the edit. These phases have a limit of zero, so moving work to the next frame or a zero-delay timer doesn't pass the check. If the read must be later, give the phase its own limit, and explain why.
+- **An advisory says to lower a limit:** the reader does less work than its limit. The check passes. Lower the limit in the same change. The message gives the current `before` and `after` passes, or their sum if both lists have the same length.
+- **The probe saw no edit reads:** the edit no longer reads the new lines through `paragraphLinesFor`, or the spy misses the reads. Check the spy, or update the control.
+
+`EACH_ACTION` records existing work, including repeated passes. It isn't a target. For example, `surface-pages.ts` requests the caret position for both ends of the selection, even when they are the same. Limits add up for each source file and reader, so a removed pass can hide a new pass in the same file.
+
+The check covers synchronous reads through `paragraphLinesFor`, for one local user and one body paragraph in a viewport one page tall. It mounts the page surface without `createDocxEditor`. It doesn't limit reads in longer timers or idle callbacks, later reads for the public editor state, adapter renders, deferred layout, documents with following paragraphs, remote carets, or code that reads page fragments directly. It doesn't count characters, shaping, or a copy of the list that a caller reads again.
+
 ### Compare action work
 
-Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
+Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings and changed targets. Each list shows at most five measurements and counts the rest. A missing head case fails the run.
+
+If measurements have no baseline, the comment gives the reason. If the read check failed on the base commit, run the same command on the commit that the comment names. It can pass on the head. For a pull request from a fork, check the workflow annotations or `comment.md` in the `edit-bench-report` artifact.
 
 Keep the advisory target separate from the enforced test limit. For example, Find can visit each paragraph twice. The target is one visit per paragraph. Register each reported action in [action-report.ts](./action-report.ts). Change the fixture version when you change its content or interpretation. Reports contain relative caller paths and counters. They exclude document text, queries, and object identities.
 
@@ -150,18 +211,51 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
 3. Call `observeCaller(kind)` from the adapter test spy. Use `observeCaller(kind, source)` for a specific core source path. List the source path and query or subscription in `callers`.
 4. For each changed input handler, update [action-handlers.json](./action-handlers.json) and its case in [action-cases.json](./action-cases.json). For unchanged routes, add the reported file key and reason to `reviews`.
-5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name.
+5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name. For a `create…` factory that returns an object, also claim the callback that ran, as in [Check a callback from a factory](#check-a-callback-from-a-factory).
 6. List each size and variant separately in `checks`, such as `picture-40` and `picture-1024`.
+
+#### Check a callback from a factory
+
+A registered factory such as `createDirectionChordHandler` returns several callbacks. Its own route means that at least one of them ran. Each callback also has a route with its name, such as `handler:surface-direction-chord.ts:createDirectionChordHandler.keyup`. Only a frame inside that callback verifies the route.
+
+Coverage and triage count a callback without evidence as unverified. To list the names, run `bun run bench:actions --coverage --list`. Both commands fail with `New gap` when you add a callback, even if a check runs another callback from the same factory. When you change a callback, they ask for its own evidence or a reason in `reviews`. `--consumers` doesn't make this comparison.
+
+To verify a callback, pass its route, the route of its factory, and a frame from the callback to `checked`. Add both routes to the case, because a change to a callback also changes its factory. A read of an event property can also supply the frame. For example, `keydown` of the direction shortcut reads `event.location`, so its check puts a getter on that property of the dispatched event. Check the result of the action too, because the read shows only that the callback ran. If the callback makes no call and no read that a test can spy on, leave the gap and check its result in a separate test. For example, `disarm` only clears a variable. The [direction tests](../../packages/core/src/editor/__tests__/paragraph-direction.test.ts) check that a pointer press and a loss of focus cancel the shortcut.
+
+A frame can verify a callback only if one named function in the factory supplies it. Use a method, a function in the property, a `const` function, or a function declaration that nothing reassigns. A callback stays unverified in these cases:
+
+- `let` declares it, or the code assigns it again.
+- A spread, a computed name, an accessor, or a wrapper such as `debounce(onKey)` supplies it.
+- One function has two names, or two `return` statements supply one name.
+- The function is outside the factory, or the factory returns the object through a variable.
+
+A part of the object without a readable name gets a name such as `[unknown 1]`. No frame can verify any of these forms. Return one named function, or add a reason in `exclusions`. The number follows the order in the object, so an exclusion for `[unknown 1]` can pass to a different part. Check that exclusion again when you change the object. When you change a file that has such a callback, coverage and triage ask for a reason in `reviews`. Any edit to the file counts, even a comment, because any code there can supply the callback. The comparison doesn't follow imports.
+
+A route shows that the callback ran. It doesn't show which event or branch ran. If a callback sends another event, a frame from the inner callback verifies both, because both are running. A change to a helper in the factory asks for evidence of the factory only, and a case for any callback can supply it. Test each callback that uses the helper.
 
 `bun run check:reads` can miss a deleted check or a size that is absent from a table. Run `bun run bench:actions --consumers` to find these. It prints `Missing result check` with the case, the route, and each lost check, such as `picture-1024`. The command runs `bun run check:reads` first. If a read check fails, the command stops with that error. Fix the check, and then run the command again.
 
-The commit hook runs the same command when you stage files in `scripts/bench` or in the source of core, React, or Vue. If you change only adapter tests, run the command yourself. It compares the read checks with the current `action-cases.json`, so it cannot find a check that you also remove from that file. Run `bun run bench:actions --coverage` to compare the file with the base. It prints `Lost coverage` for the removed check, and it also covers the formatting check. Add `--browser` to cover dragging and typing.
+The commit hook runs the same command when you stage files in `scripts/bench`, in the source of core, React, or Vue, or in an adapter test that the `check:reads` script names. It checks your working tree, not the staged version, so an unstaged fix can hide a staged problem. If you change only the `check:reads` script, or a test helper outside `scripts/bench`, run the command yourself. The command compares the read checks with the current `action-cases.json`, so it cannot find a check that you also remove from that file. Run `bun run bench:actions --coverage` to compare the file with the base. It prints `Lost coverage` for the removed check, and it also covers the formatting check. Add `--browser` to cover dragging and typing.
 
 `--consumers`, `--coverage`, and `--triage` also fail when a check records a name that no case declares for its runner. They print `Unknown result check` with the name and the runner. Add the name to `checks`, or correct the name passed to `checked`. A case without `checks` uses its case ID. A renamed check prints both `Missing result check` and `Unknown result check`.
 
 The [keyboard checks](./action-keyboard-input.test.ts) send Left, Shift+Right, text input, and both Ctrl+Shift direction shortcuts to the painted pages. They check the selection, text, paragraph direction, Undo, and Redo. Viewing must preserve the document. Each handler needs a separate capture, including the key listener and the callback that it calls.
 
-Run `bun test ./scripts/bench/action-keyboard-input.test.ts` to check two and eight pages. A failure shows the action, the page or paragraph limit, and the lines that read it. Check the Ctrl+Shift advisory for repeated searches through the paragraph IDs.
+Run `bun test ./scripts/bench/action-keyboard-input.test.ts` to check two and eight pages. It also checks Tab and Shift+Tab between table cells on four and 12 pages. If a read exceeds its limit, the test shows the action, limit, and lines that read it. Check the Ctrl+Shift advisory for repeated searches through the paragraph IDs.
+
+The same file centers two paragraphs on the last page and checks two rounds of Undo and Redo, with and without a scroller. The caret moves to page one before each step, so the step must bring back the selected range. The [limits](./action-history-range.ts) count reads of each page in the old and new layouts. They do not count paragraphs or time. Each step also checks the saved alignment, the position of each line on the last page, and the scroll position. If a step reads less than its limit, it passes and prints an advisory with the lower number.
+
+The monitor reads the paragraph order before each step, which caches it. So only the first Undo returns to a tree without a cached order, and a later step cannot show that the engine builds this order again. The page limits do not count the work to build an order. Run `bun test ./scripts/bench/action-history-range.test.ts` to check that one more read of any page fails. These checks use one local editor. They do not cover collaboration.
+
+A failure lists every line that read a page, not only the line with the new read. To find the new read, get the same list from the base branch. On the base branch and on your branch, temporarily replace `verifyHistoryRange(name)` in `action-keyboard-input.test.ts` with this call:
+
+```ts
+verifyHistoryRange(name, ({ index, limit, run }) =>
+  run(index === 0 ? { target: 0, other: 0, total: 0 } : limit)
+);
+```
+
+Set `index` to the failing step: 0 for the first Undo, 1 for the first Redo, 2 for the second Undo, and 3 for the second Redo. Run the test on both branches and compare the counts by line. An added line is a new read. A higher count on the same line shows a repeated call of its function. Line numbers can differ between the branches. Then restore the call.
 
 The [editing key checks](../../e2e/edit-browser-typed-keys.ts) press Enter, Backspace, Delete, their Ctrl combinations, Shift+Enter, Ctrl+Z, and Ctrl+Y in Chromium. Run `bun run bench:actions --coverage --browser` to include them. They use a caret in plain body text with no queued formatting. Each edit must give the exact text, breaks, and caret. Undo must restore the original, and Redo must restore the edit. A reopened save must keep the text and breaks. Viewing must refuse each key.
 
@@ -176,27 +270,64 @@ ACTION_EVIDENCE_DIR=local/editing-keys bun run bench:edit:browser -g 'coverage f
 
 Each passing run adds one line to `local/editing-keys/results`.
 
-The [pointer checks](./action-pointer.test.ts) press, drag, cancel, and extend a selection in editing and viewing modes. They verify that pointer release and cancellation end capture. They also right-click a field in a text box and check that the caret enters the field. Those page limits include the layout of the open text box. The [composition checks](./action-composition.test.ts) cover queued typing, input method text, cancellation, paragraph joins, and viewing mode. They also check that Ctrl+Enter waits for the composition to finish before inserting a page break.
+The [pointer checks](./action-pointer.test.ts) press, drag, cancel, and extend a selection in editing and viewing modes. They verify that pointer release and cancellation end capture. They also right-click a field in a text box and check that the caret enters the field. Those page limits include the layout of the open text box. The table divider check counts calls to the divider search and names the listener that made each call. It allows one search for each move over the pages or the resize handle. The [composition checks](./action-composition.test.ts) cover queued typing, input method text, cancellation, paragraph joins, and viewing mode. They also check that Ctrl+Enter waits for the composition to finish before inserting a page break.
 
 The [lifecycle checks](./action-lifecycle.test.ts) replace an edited document and check the new text on the page. A load reads the package once. The counter includes `readOoxmlPackage` and the start of each stepped package read. It excludes other ZIP and XML operations. A main document part of at least 256 KiB defers opening until after a painted frame. The checks cover a save during that delay and a save after opening. Run `bun test ./scripts/bench/action-lifecycle-witness.test.ts` to check that bypassed handlers get no credit.
 
 The checks edit the replacement document, save twice, edit again, and reopen the saved bytes in a fresh editor. They verify the saved XML independently. A save reads no package and visits each saved element and text node once, plus one visit per paragraph. After one edit, the limit is two visits per paragraph plus eight. A repeated save without an edit visits no nodes. Negative controls bypass handlers and inject an extra parse or serialization.
 
+The [cell save checks](./action-save-scans.ts) edit one paragraph in a large table cell and save the package in steps. One document has a nested table with many rows. The other has many paragraphs in one cell. Both have unformatted text. The checks compare the saved body with the generated markup. They count element visits, not time or layout.
+
+In `bun run bench:actions --work`, look for these reads:
+
+- `store.blockScan`: Visits by the export checks in the first save step and in later steps. A first save scans each element at most once. After an edit, the limit is 64 visits with the nested table and 1,024 in the wide cell. A repeated save scans nothing. A scan that moves to a later step does not fail the check, but the report shows it above its target of zero. `repeatVisits` counts elements that one save scans again. The first location repeats the read, and the second one read the element first. Check both.
+- `store.markup`: Visits by the part serializer. A first save reads each element twice, and a save after an edit reads each one once.
+- `store.save`: All visits, and `otherVisits` outside both owners. More than 64 `otherVisits` fail the check, at every size.
+
+A loop that reads only the direct children counts as one visit. It counts as zero on an element that the edit replaced. Keep `node.children` in a variable, or a recursive loop counts the parent again.
+
+Lost reuse above a limit fails the check. Use `--triage --compare-work` to find scans that move to a later step. To repeat only these checks, run `bun run check:reads -t 'cell save read limits'`. To check them with injected faults, run `bun test ./scripts/bench/action-save-scans.test.ts`.
+
 Each step uses the [handler witness](./action-handler-witness.ts) to check which handlers ran. A capture identifies only the innermost handler. An outer handler needs a separate capture from its own code. Each check uses one capture from a step that verified its handler.
 
 The [page monitor](./action-gesture-pages.ts) counts reads of the target page, each other page, and the paragraph order. Composition steps also monitor layouts and orders that the step publishes. Counting starts at the first cache lookup for a layout and the cache insertion for an order. It excludes earlier reads inside layout. The monitor keeps the target page number across layouts. If a break moves text onto another page, the monitor counts those reads against that page's limit.
 
-A failure shows each source line over the limit and the calling handler when available. The composition test also calls `flushPendingInput()` directly. Reads from this call have no event handler.
+A failure shows each source line over the limit and the calling handler when available. The composition test also calls `flushPendingInput()` directly. Reads from this call have no event handler. The [commit queue test](../../packages/core/src/editor/__tests__/composition-commit-queue.test.ts) checks that the editor commits composed text in a later task without this call. The totals exclude reads in that later task.
+
+Each composition step has an exact net total for the other pages. `passes` and `addedPageReads` in [action-composition.test.ts](./action-composition.test.ts) set it. More reads and fewer reads both fail `bun run check:reads`. Each page limit leaves room above the reads of the step, so it can miss one extra scan. It catches reads that collect on one page. An added read and a removed read can cancel out, so the total can hide an equal swap.
+
+- **If the reads increase:** Compare the reported lines with main, and remove the extra scan. To list the lines on main, set `passes` to `0` for that step there, and run the test.
+- **If the reads decrease:** Run `bun test ./scripts/bench/action-composition.test.ts` to include 128 pages. The drop on 128 pages shows whether to lower `passes` or `addedPageReads`.
+
+A control adds one scan to each step and checks that the total refuses it. The page limits don't apply to this control.
 
 `bun run check:reads` checks a press, drag, release, and selection change on two and eight pages. The pointer report shows actual reads outside the target page and the total limit, such as `3/4`. The eight-page fixture catches extra reads spread across pages even when no page exceeds its own limit. On page eight, the table check measures entry, movement between tables, movement back to text, and the hide timer. During composition, the total also covers the page that Ctrl+Enter adds. Run `bun test ./scripts/bench/action-pointer.test.ts ./scripts/bench/action-composition.test.ts` to include 128 pages. Run `bun test ./scripts/bench/action-gesture-witness.test.ts` to test the monitor with injected faults.
 
 The [clipboard checks](./action-clipboard.test.ts) send copy, cut, and paste events to documents with two and eight pages. They exercise the same commands and verify the clipboard formats, selection, text, Undo, Redo, and the next edit. Both paste routes must use the HTML from a cut when the plain text differs. The read limits distinguish a caret that you place from the caret after an edit.
 
-A copy of 400 paragraphs writes plain text immediately. The check counts reads during that event and waits for both clipboard formats. Other checks cover empty selections, empty pastes, viewing mode, a text-only clipboard, and write failures. Run `bun test ./scripts/bench/action-clipboard-witness.test.ts` to check the diagnostics with injected faults.
+Each size and mode claims only the commands that succeed through `commands.exec` in a measured step on its own editor. Setup outside a step and clipboard events do not count. If `bun run bench:actions --consumers` reports `Missing result check: clipboard command:cut. No evidence from clipboard-8`, restore the measured cut step for eight pages. The two paste steps have separate check names, so one step cannot hide the loss of the other. The cut event also has its own check names, such as `clipboard-cut-8`, because a copy event doesn't verify `onCut`.
+
+A copy of 400 paragraphs writes plain text immediately. The check counts reads during that event and waits for both clipboard formats. Two more checks copy a document two times, with a footnote in each of its last 40 paragraphs. One has 64 paragraphs on eight pages. The other has 400 paragraphs on 50 pages, so its HTML follows the event in one clipboard write. The viewport paints the first two pages, and the selection adds the last page. The second copy reads no page. The check doesn't see a clipboard write that starts after two rounds of the browser queues. Other checks cover empty selections, empty pastes, viewing mode, a text-only clipboard, and write failures. Run `bun test ./scripts/bench/action-clipboard-witness.test.ts` to check the diagnostics with injected faults.
+
+The [text box check](./action-textbox-opening.ts) types the first key in a text box while the document is still opening. It counts reads of each body paragraph that is not displayed yet, from the body or from the block list that `storyBlocks` returns. A read counts with or without a cache lookup. Fixed lookups of the first and last of these paragraphs have no limit.
+
+The text box check counts the reads that make a private copy or index, but not later loops over that copy or index. For example, ten loops over a new copy count as one read of each paragraph. It also misses loops over a list that `storyBlocks` has not returned yet, loops that stop at the displayed paragraphs, and work after `flushPendingInput()`. It covers only the first key, and its document has no `REF` or `LISTNUM` fields. Test documents with these fields separately. Don't stop a scan at the displayed pages, because later paragraphs can hold these fields and their targets.
 
 Only the browser drag and typing checks use visible results in place of handler frames. Their exceptions name both the check and the route. Key routes, including the editing keys, need no source frame. A different handler needs a mounted test. The coverage check ignores changes to spacing in case descriptions.
 
+The [format checks](./action-format-results.test.ts) run 13 commands and 19 toolbar slots on four characters in the second of three paragraphs. They compare the saved file, a reopened copy, the painted text, and the reported state with fixed values. They also check Undo, Redo, and a second press of each mark and list. Each second press records its own name, such as `second-press-list.bullet`. Separate checks verify that Viewing refuses each action and that the same action works in Editing.
+
+These checks call the toolbar functions and don't click a control. The font, size, color, highlight, line spacing, and style controls take a value and need separate checks. A second press of an alignment or direction slot isn't checked, and neither is a switch between two marks or list kinds. The checks don't prove the position of a paragraph on the page, and they set no limit on document reads. Undo keeps an unused list definition in the saved file. Run `bun test ./scripts/bench/action-format-results.test.ts` to see the command and the first difference. If a command refuses or throws, the output includes the reason.
+
+Coverage reports that each declared route has evidence. It doesn't measure how many values or documents a check tries, and it can't detect a removed assertion. When several steps share a route, record a name for each step, such as `format-color` and `invalid-color`, and list the names in `checks`. Give invalid values and unavailable actions their own cases, so a removed step or test prints `Missing result check`. Run `bun run bench:actions --coverage` to find these. `--consumers` runs only the read checks.
+
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.
+
+The [review control check](./action-review-controls.test.ts) mounts the review module, which other read checks leave out. It types inside and beside a content control, and it accepts and rejects a change beside the control. It covers one editor and two connected editors, with an empty and a populated review queue. Each decision also runs Undo and Redo.
+
+An edit moves the node index to the new document. A lookup by ID in the previous document builds a complete second index, so the limit is zero builds for the control question. After a vertical cell merge, the index can't tell that its IDs are unique. The limit is then one build per key, and the check fails if a key reads the complete review list instead. A key inside a control changes the control, so each editor can read that list once.
+
+A failure names the count, its limit, the source lines that asked, the owner, and the owner's test. The limits are upper limits, so an edit that costs less still passes. `check:reads` uses up to 256 paragraphs. Run `bun test ./scripts/bench/action-review-controls.test.ts` to include 1,024 paragraphs and the injected faults. To count the sibling blocks that one answer reads, run `bun test ./packages/core/src/binding/__tests__/review-patch-controls.test.ts`.
 
 ### Check visible typing and the next input
 
@@ -209,6 +340,8 @@ The probe sends the next input without waiting for layout to finish. Check `over
 ### Test opening and a large paste
 
 Run `bun run bench:actions --profile --large` to build the production example and generate a numbered document in memory. Read `opening.visibleMs` from fixture delivery to the first visible list number and its paragraph. Compare it with `opening.readyMs` for full layout. This second time includes waiting for the shaped font measurer and the next test driver poll. The [browser test](../../e2e/large-input.bench.spec.ts) dispatches three 50,000-character clipboard events. Each paste gets a real key and two Undo commands. It checks the model, text at the selected offset, caret position, final layout, and both Undo results, including the visible caret and selection. `throughNextMs` measures each paste through the next visible key. It includes the time to send the key from the test driver. Use `issues` to find every response at or above 200 ms. Add `--controlled` on a dedicated machine to enforce the limit. The clipboard events bypass system clipboard access. Browser measurements use a rendering opportunity and the next task.
+
+The same command measures five full copies of the generated document. Each sample reports two times from the copy event. `eventMs` ends when the editor supplies plain text. `formattedMs` ends when both clipboard formats are ready. It includes the event time. The test checks the text, list markup, and embedded fragment without using the system clipboard. Compare the first copy separately from later copies.
 
 ### Trace overlapping edits
 
@@ -428,7 +561,7 @@ Use the same key, warmup count, and measured key count for both runs. The report
 
 The headless half runs under happy-dom with the fixed measurer, so its absolute paint milliseconds are inflated relative to a browser: compare runs on the same machine and read the work counters as the hardware-independent evidence. Pagination is deterministic, so `settle-bench-gates.test.ts` pins the per-keystroke work (placed paragraphs, reused pages, full passes) inside `bun run test` — a regression on the huge document fails CI even though the wall-clock numbers stay a manual comparison. The browser half is `typing-url-audit.mjs`, which validates that trusted input reached a painted revision before it reports anything.
 
-The same fixture also leads the CI browser benchmark: `edit-browser.bench.spec.ts` runs a `521pp-*` scenario pass on it and lists those rows FIRST in the PR-comment typing-latency table, with its work counters pinned in `edit-browser-bench-gates.ts` (`PINNED_HUGE_EXPECTED_LAYOUT_WORK`). The table itself leads with the FRAME median — the time from the keystroke until the edit is visible — because the input-task median it used to lead with pinned at the clock floor (0.00–0.05 ms) once typing buffered its work off the input task, and a table led by it colored nothing.
+The same fixture also leads the CI browser benchmark: `edit-browser.bench.spec.ts` runs a `521pp-*` scenario pass on it and lists those rows FIRST in the PR-comment typing-latency table, with its work counters pinned in `edit-browser-bench-gates.ts` (`PINNED_HUGE_EXPECTED_LAYOUT_WORK`). The table itself leads with the FRAME median — the time from the input event until two animation frames later — because the input-task median it used to lead with pinned at the clock floor (0.00–0.05 ms) once typing buffered its work off the input task, and a table led by it colored nothing.
 
 ## Wasted-layout-work benchmark
 
@@ -463,6 +596,8 @@ The comment compares work counters across every round of both benchmarks:
 - **Scheduling counters differ** is advisory. It lists `staleDiscards` or `cancelledRuns` when each side has at least two rounds and the base and head values do not overlap.
 - **Round counts differ** means that the two sides supplied different numbers of reports. Check the workflow log for a failed round.
 - **No baseline yet** lists scenarios and counters that only the head recorded.
+
+The browser rounds table shows a note when only some rounds record that they read the engine timings at the frame. Don't compare the `paint` and `selection` rows in that case. The background pages alone don't change the `layout` rows. See [Browser editing benchmark](#browser-editing-benchmark).
 
 The script exits with an error, and CI fails, when no head engine report is readable. A report that repeats a scenario name is unreadable.
 
@@ -543,6 +678,17 @@ EDIT_BROWSER_BENCH_DELAY_MS=25 bun run bench:edit:browser
 
 It reports median/p95 input-task and two-frame presentation latency alongside engine layout/paint/selection timings, Event Timing when Chromium reports it, deterministic layout-work counters, and the materialized DOM size. It also types 20 warmup plus 180 measured consecutive characters without undo in editing and suggesting modes, comparing the first and last ten edits and reporting garbage-collected JavaScript heap growth. The environment is pinned to headless Chromium, 1440×1000 at 1× scale, light mode, reduced motion, one worker, a fixed fixture, fixed edit positions, warmups, and fresh undo between samples. A separate clipboard case measures copying one or many paragraphs and pasting small or 8 KB single-line payloads, asserting the exact transferred and resulting text.
 
+A large edit lays out the visible pages first and finishes the later pages in background tasks, so one sample combines two moments:
+
+- **At the frame**: the input-task, frame, `layout`, `paint`, and `selection` timings. The last three are the most recent durations that the engine recorded at that point. The background pages alone don't change `layout`. If a new layout interrupts them, it can have to finish them first, and its `layout` includes that time. `paint` and `selection` describe the last paint before the frame timing ends. That can be a small repaint that follows the edit's own paint, or the paint after the background pages if they finish that early.
+- **After the background pages finish**: the work counters, which then cover the complete layout pass.
+
+The frame timing ends two animation frames after the input. It doesn't check that the edited text is on screen. Each sample has one `paint` value, not a total. The report doesn't include an earlier paint that a repaint replaced, or a paint that follows the background pages after that point. A slowdown in either one doesn't show in `paint` or its gates.
+
+Reports that follow these rules set `config.engineTimings` to `frame`. A report without that field doesn't record when it read the timings. Its `paint` and `selection` can describe the paint after the background pages, so don't compare them with a report that has the field. Some reports without the field predate background layout and have only one paint to describe. The field can't tell those apart.
+
+The `huge-paste-50k` scenario inserts 50,000 characters with one `insertText` input. It measures one large text insertion. It doesn't dispatch a paste event or read the clipboard. To measure clipboard paste, use the clipboard case in the same file, or see [Test opening and a large paste](#test-opening-and-a-large-paste).
+
 The burst scenarios dispatch trusted typing, Backspace/Delete, Arrow movement, word movement, and line/document-start navigation at a fixed rate without waiting for the preceding frame, which reproduces hardware key repeat instead of hiding backlog behind Playwright waits. They report requested versus processed events, handler and completion latency, post-dispatch drain time, Event Timing queue delay, long tasks, maximum frame gap, DOM size, peak heap, forced-GC heap change, and the final model selection. The ordered-typing scenario also asserts the exact resulting text and caret after a ten-digit burst while replaying delayed browser selection echoes. The test fails on dropped or reordered events, broken virtualization, or React's maximum-update-depth error.
 
 Browser milliseconds cannot be hardware-independent. Use the exact work counters as the CI-safe algorithmic gate, and compare repeated browser runs on the same machine. The injected-delay mode verifies that the browser measurement itself responds to a known regression rather than merely printing plausible numbers.
@@ -551,7 +697,7 @@ Browser milliseconds cannot be hardware-independent. Use the exact work counters
 
 The Playwright benchmark checks for regressions:
 
-- **Deterministic layout work** — each latency scenario pins `placed`, `total`, and `reusedPages` to the same values as headless `bench:edit` on the synthetic fixture. Browser `fullPasses` includes both startup layouts: canvas before font loading and shaped text afterward. The browser checks that this cumulative count is two and each measured edit adds zero full passes. These counters are hardware-independent and catch a return to whole-document layout.
+- **Deterministic layout work** — each latency scenario pins `placed`, `total`, and `reusedPages` to the same values as headless `bench:edit` on the synthetic fixture. Browser `fullPasses` counts every full layout since the document opened. Startup performs one, because the open resolves fonts before the first layout. The browser checks that this cumulative count is one and that each measured edit adds zero full passes. These counters are hardware-independent and catch a return to whole-document layout.
 - **Self-calibrated timing tails** — for input task, frame, layout, paint, and selection, `p95` must stay within `max(3× median, median + 50 ms)`. This compares each metric to itself within a run rather than pinning absolute milliseconds, which would be flaky across CI machines.
 - **Engine vs input bound** — the sum of layout/paint/selection medians must stay within `max(5× input-task median, 500 ms)`, catching cases where engine sub-steps dominate the input path without requiring a fixed wall-clock budget.
 - **Cross-scenario sanity** — wrap typing median must stay within `6×` single-character typing on the same fixture, preventing wrap-specific blowups while allowing hardware variance.

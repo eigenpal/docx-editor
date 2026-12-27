@@ -17,6 +17,7 @@ import {
   wmlChild,
   wmlVal,
 } from './clipboard-html-write-tree.ts';
+import { sameOrderedNode } from '../store/package/same-ordered-children.ts';
 import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.ts';
 import { tableSide } from './clipboard-table-direction.ts';
 import { styleChain, toggleOn } from './clipboard-html-write-cascade.ts';
@@ -271,6 +272,21 @@ export function* renderHtmlTable(
   const gridColumns = gridColumnCount(placements);
   const cellContexts = yield* cellContextsSteps(ctx, conditionalFormats, placements, gridColumns);
 
+  // Each column can repeat its w:tcPr (CT_TcPr, ECMA-376 Part 1 §17.4.69).
+  // A w:tblBorders edge (CT_TblBorders, §17.4.38) or a conditional w:shd
+  // (CT_Shd, §17.4.32) can change even when all direct properties match.
+  // Keep only one candidate per column in this table, including its edges.
+  const columns = new Map<
+    number,
+    {
+      properties: OoxmlElement | null;
+      fill: string | null;
+      top: boolean;
+      bottom: boolean;
+      last: boolean;
+      style: string;
+    }
+  >();
   const tableRules = ['border-collapse:collapse'];
   const tableWidth = wmlChild(ownTblPr, 'tblW');
   const width = parseTwipsValue(attrOf(tableWidth, 'w', WML_NAMESPACE_URI));
@@ -343,24 +359,44 @@ export function* renderHtmlTable(
         lastGridColumn,
         placement.startColumn
       );
-      const css = desktopTableCellCss(
-        tcPr,
-        tblBorders,
-        rowIndex,
-        placements.length,
-        rowSpan,
-        placement.startColumn === 0,
-        lastGridColumn,
-        // A condition's stated `auto` fill hides the style's own; a `wholeTable` condition's
-        // fill paints nothing, so it never reaches the cell.
-        conditional?.fill !== undefined ? conditional.fill : conditionalFormats.styleFill,
-        rtl,
-        tableMargins
-      );
+      const fill =
+        conditional?.fill !== undefined ? conditional.fill : conditionalFormats.styleFill;
+      const column = placement.startColumn;
+      const recent = columns.get(column);
+      const top = rowIndex === 0;
+      const bottom = rowIndex + rowSpan >= placements.length;
+      let style: string;
+      if (
+        recent &&
+        recent.top === top &&
+        recent.bottom === bottom &&
+        recent.last === lastGridColumn &&
+        recent.fill === fill &&
+        (recent.properties === tcPr ||
+          (recent.properties && tcPr && sameOrderedNode(recent.properties, tcPr)))
+      ) {
+        style = recent.style;
+      } else {
+        const css = desktopTableCellCss(
+          tcPr,
+          tblBorders,
+          rowIndex,
+          placements.length,
+          rowSpan,
+          column === 0,
+          lastGridColumn,
+          fill,
+          rtl,
+          tableMargins
+        );
+        style = css === '' ? '' : ` style="${escapeAttr(css)}"`;
+        if (columns.size < 256 || recent)
+          columns.set(column, { properties: tcPr, fill, top, bottom, last: lastGridColumn, style });
+      }
       const attrs =
         (placement.span > 1 ? ` colspan="${placement.span}"` : '') +
         (rowSpan > 1 ? ` rowspan="${rowSpan}"` : '') +
-        (css === '' ? '' : ` style="${escapeAttr(css)}"`);
+        style;
       // The condition's rPr/pPr layer under the cell's own styles, so a styled
       // header row keeps its bold and text color in the copied HTML.
       const cellCtx = cellContexts.get(placement.cell) ?? ctx;

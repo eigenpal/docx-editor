@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Controls used fixed sizes. Page width fitting had no host multiplier.",
+  "after": "Each host can scale its controls and multiply the fitted page zoom independently.",
+  "reason": "Each editor keeps its own view scale. Participants share the same document units, offsets, selections and operations.",
+  "tests": [
+    "packages/core/src/editor/__tests__/zoom-fit.test.ts",
+    "packages/core/src/editor/__tests__/zoom-controller.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-zoom-independent-layout.test.ts",
+    "e2e/dialog-controls.interaction.spec.ts"
+  ],
+  "changeset": "host-interface-scale",
+  "migration": null
+}

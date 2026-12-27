@@ -1924,7 +1924,7 @@ export interface AutomationTableOfContentsRead {
 }
 
 // @public
-export type AutomationTextProjection = 'allMarkup' | 'original' | 'model';
+export type AutomationTextProjection = 'allMarkup' | 'original' | 'noMarkup' | 'model';
 
 // @public
 export type AutomationUnsubscribe = () => void;

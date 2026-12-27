@@ -177,8 +177,15 @@ To restore a selection later, pass the result to `setSelection` unchanged. The e
 ```ts
 const range = editor.getSelectionRange();
 // ... the user works in a side panel ...
-if (range) editor.exec({ type: 'setSelection', range });
+if (range) {
+  const result = editor.exec({ type: 'setSelection', range });
+  if (!result.ok) console.warn(result.reason);
+}
 ```
+
+If an edit removed a paragraph that the range names, `result.ok` is `false` and `result.code` is `notFound`. The selection does not move, so check `result.ok` before you edit the selection.
+
+Text that the user typed right before the call lands first, at the caret where the user typed it. If that text replaces a paragraph in the range, the text stays and the command returns `notFound`.
 
 Call `getCaretRect()` to place a popover or a menu at the caret. It returns a zero-width rectangle in client coordinates, in the same shape as `DOMRect`. The rectangle comes from the document layout, so it is available while focus is elsewhere. The method returns `null` when the caret's page is not painted or the editor is not attached. Read it again after the document scrolls or the zoom changes.
 

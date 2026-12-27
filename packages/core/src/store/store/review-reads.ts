@@ -4,6 +4,7 @@ import { ordinaryMoveRanges, ordinaryMoveInsertionSites } from './revision-move-
 import { mergeAdjacentSameKindEdits } from './review-inline-groups.ts';
 import { reviewFormattingReader } from './review-run-format-groups.ts';
 import { groupTableRevisions } from './review-table-groups.ts';
+import { groupSuggestedBreakCards } from './review-suggested-breaks.ts';
 import { groupMovedRowCards } from './review-moved-row-cards.ts';
 import { structuralChangeOf } from './review-structural-details.ts';
 import { reviewCardText } from './review-text.ts';
@@ -509,7 +510,12 @@ function computeRevisionItemsOf(
   // A tracked row move lists two cards, one per half.
   return groupMovedRowCards(
     part,
-    mergeConsecutiveParagraphPropertyChanges(textItems, part, sites, order),
+    mergeConsecutiveParagraphPropertyChanges(
+      groupSuggestedBreakCards(textItems, part, sites),
+      part,
+      sites,
+      order
+    ),
     sites
   );
 }

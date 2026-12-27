@@ -74,6 +74,49 @@ describe('edit-bench comment rendering', () => {
     expect(body).toContain('`cache.misses`: 3213 → 4000');
   });
 
+  test('a raised read target and its higher peak replace the all-clear message', () => {
+    const work = (peak: number, limit: number) => ({
+      schema: 1,
+      fixture: 'generated',
+      runtime: 'test',
+      rows: [
+        {
+          action: 'type in a table cell',
+          size: 512,
+          runs: 1,
+          phase: 'input',
+          read: 'store.blockScan',
+          counter: 'visits',
+          owner: 'store/block-scan.ts#scan',
+          peak,
+          limit,
+          callers: ['packages/core/src/editor/cell.ts:7'],
+        },
+      ],
+    });
+    const render = (headWork: object, baseWork: object) =>
+      renderComment(report({}), report({}), { headWork, baseWork });
+    const green = 'No new or increased warnings in comparable cases.';
+    const body = render(work(1534, 4096), work(769, 1024));
+    expect(body.startsWith(COMMENT_MARKER)).toBe(true);
+    expect(body).toContain(
+      [
+        '### Editor reads',
+        '',
+        '1 target changed without a new or increased warning.',
+        '',
+        '- **type in a table cell** (512 paragraphs, 1 run per plain paragraph, input) · `store.blockScan.visits` peak 769 → 1534, target 1024 → 4096. Owner `store/block-scan.ts#scan`. Caller `packages/core/src/editor/cell.ts:7`.',
+        '',
+        'Reproduce with `bun run bench:actions --work`.',
+        '',
+      ].join('\n')
+    );
+    expect(body).not.toContain(green);
+    const same = render(work(1534, 4096), work(769, 4096));
+    expect(same).toContain(`### Editor reads\n\n${green}\n`);
+    expect(same).not.toContain('bench:actions');
+  });
+
   test('a fixture hash mismatch degrades to a head-only table', () => {
     const body = renderComment(report({ fixtureSha256: 'new' }), report({ fixtureSha256: 'old' }));
     expect(body).toContain('Baseline not comparable');
@@ -634,6 +677,45 @@ describe('work counters across rounds', () => {
     expect(body).not.toContain('/home/');
     expect(body).not.toContain('```');
     expect(summaryOf(body)).not.toContain('`staleDiscards`:');
+  });
+
+  test('rounds that read paint and selection at different moments say so', () => {
+    type Marker = string | undefined;
+    const read = (rounds: Round[], markers: Marker[]) =>
+      rounds.map((round, index) => ({
+        ...round,
+        config: { runs: 5, warmup: 2, engineTimings: markers[index % markers.length] },
+      }));
+    const render = (head: Marker | Marker[], base: Marker | Marker[]) => {
+      const rounds = interleaved();
+      return renderRounds({
+        ...rounds,
+        headUx: read(rounds.headUx, [head].flat()),
+        baseUx: read(rounds.baseUx, [base].flat()),
+      });
+    };
+    const warning = 'Some rounds read paint and selection at the measured frame.';
+    // An older base has no marker: only these two durations stop being comparable.
+    const mixed = render('frame', undefined);
+    expect(mixed.split(warning)).toHaveLength(2);
+    expect(mixed.indexOf('Browser rounds')).toBeLessThan(mixed.indexOf(warning));
+    expect(mixed).toContain(BROWSER_GREEN);
+    // The background pages alone do not change `layout`, so the warning does not name it.
+    const block = mixed.slice(
+      mixed.indexOf(warning),
+      mixed.indexOf('Configured samples', mixed.indexOf(warning))
+    );
+    expect(block).not.toContain('layout');
+    for (const stage of ['layout', 'paint', 'selection'])
+      expect(mixed).toContain(`| 521pp-editing-character | ${stage} |`);
+    expect(render(undefined, 'frame')).toContain(warning);
+    // One side can disagree with itself. An unknown marker says nothing about the moment.
+    expect(render(['frame', undefined], 'frame')).toContain(warning);
+    expect(render('frame', 'later')).toContain(warning);
+
+    // Nothing else in the comment changes when the rounds agree.
+    expect(render('frame', 'frame')).not.toContain(warning);
+    expect(render(undefined, undefined)).toBe(render('frame', 'frame'));
   });
 
   test('report text cannot add markup, paths, or table cells', () => {

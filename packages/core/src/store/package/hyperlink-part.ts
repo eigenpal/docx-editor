@@ -137,6 +137,21 @@ export function ensureHyperlinkRelationship(
   );
   if (reusable) return { pkg, relationshipId: reusable.id };
 
+  return withExternalRelationship(pkg, owner, HYPERLINK_RELATIONSHIP_TYPE, target, true);
+}
+
+/**
+ * Add an external relationship of `type` to the part `owner`. The target is stored and never
+ * opened here: `sinkSafe` says whether a reader may use it as a link. A caller checks where
+ * the target came from first. Null when it cannot be written.
+ */
+export function withExternalRelationship(
+  pkg: OoxmlPackage,
+  owner: string,
+  type: string,
+  target: string,
+  sinkSafe: boolean
+): EnsuredHyperlinkRelationship | null {
   const relsName = relsPartNameFor(owner);
   const prepared = withRelationshipsPartFor(pkg, owner);
   const existing = prepared.parts.get(relsName);
@@ -149,7 +164,7 @@ export function ensureHyperlinkRelationship(
   const authored = readOoxmlPart(
     `<Relationships xmlns="${REL}">` +
       `<Relationship Id="${escapeXmlChecked(id, 'relationship id')}"` +
-      ` Type="${HYPERLINK_RELATIONSHIP_TYPE}"` +
+      ` Type="${escapeXmlChecked(type, 'relationship type')}"` +
       ` Target="${escapeXmlChecked(target, 'relationship target')}"` +
       ' TargetMode="External"/>' +
       '</Relationships>',
@@ -166,9 +181,9 @@ export function ensureHyperlinkRelationship(
     {
       ownerPart: owner,
       id,
-      type: HYPERLINK_RELATIONSHIP_TYPE,
+      type,
       rawTarget: target,
-      sinkSafe: true,
+      sinkSafe,
     },
   ];
   const node = authored.part.root.children[0];
@@ -183,7 +198,7 @@ export function ensureHyperlinkRelationship(
   const record = {
     ownerPart: owner,
     id,
-    type: HYPERLINK_RELATIONSHIP_TYPE,
+    type,
     rawTarget: target,
     targetMode: 'External' as const,
     order,
@@ -218,7 +233,19 @@ export function relationshipTargetIn(
   readonly external: boolean;
   readonly sinkSafe?: boolean;
 } | null {
-  const external = externalTargetOf(pkg, ownerPart, relationshipId);
+  return relationshipTargetAmong(pkg, ownerPart, relationshipId);
+}
+
+/** The lists that {@link relationshipTargetIn} reads, for a caller that keeps no package. */
+export type RelationshipLists = Pick<OoxmlPackage, 'relationships' | 'externalTargets'>;
+
+/** @internal {@link relationshipTargetIn} over the two lists alone. */
+export function relationshipTargetAmong(
+  lists: RelationshipLists,
+  ownerPart: string,
+  relationshipId: string
+): ReturnType<typeof relationshipTargetIn> {
+  const external = externalTargetOf(lists, ownerPart, relationshipId);
   if (external) {
     // `sinkSafe` travels WITH the target. The package computed it at load
     // (`validateExternalTarget`: absolute URI, safe scheme) and it answers the question
@@ -227,7 +254,7 @@ export function relationshipTargetIn(
     // reach a live `href` resolving against the host application's origin.
     return { target: external.rawTarget, external: true, sinkSafe: external.sinkSafe };
   }
-  const internal = relationshipOf(pkg, ownerPart, relationshipId);
+  const internal = relationshipOf(lists, ownerPart, relationshipId);
   if (internal) return { target: internal.rawTarget, external: false };
   return null;
 }

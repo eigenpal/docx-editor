@@ -22,6 +22,8 @@ import { carryBodyRevisionItems, commentSpanKey } from '../store/store/review-re
 import { commentMarkersOfParagraph } from '../store/store/comment-reads.ts';
 import { paragraphNestsParagraphs } from '../store/store/review-paragraph-order.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
+import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
+import { MAX_XML_DEPTH } from '../store/package/xml-reader.ts';
 import {
   adjacentTableEdges,
   tableEdgesOf,
@@ -33,6 +35,7 @@ import {
   collectRevisionSites,
   contentControlsIn,
   linkRevisionReplies,
+  type OoxmlElement,
   type OoxmlNode,
   type OoxmlPackage,
   type OoxmlPart,
@@ -666,16 +669,62 @@ function reviewQueueKeptByStructure(
   return true;
 }
 
-/** Whether the paragraph holds a control that is not the same object it was in `before`. */
+/**
+ * Where `node` sits among `siblings`, or -1. A parsed id ends with the position at the open, so
+ * the search moves outward from there and reads about twice the blocks added or removed before
+ * the node since then. An id with no position, such as a split's, costs at most one pass.
+ */
+function siblingIndex(siblings: readonly OoxmlNode[], node: OoxmlNode): number {
+  const named = Number(node.id.slice(node.id.lastIndexOf('.') + 1));
+  let after = Number.isInteger(named) ? Math.min(Math.max(named, 0), siblings.length) : 0;
+  let before = after - 1;
+  while (after < siblings.length || before >= 0) {
+    if (after < siblings.length && siblings[after++] === node) return after - 1;
+    if (before >= 0 && siblings[before--] === node) return before + 1;
+  }
+  return -1;
+}
+
+/**
+ * The node at `node`'s place in the previous tree, when each step there has the same id. The
+ * edit moved the node index to `part`, so a lookup by id in the previous tree indexes all of it.
+ */
+function previousAtSamePlace(
+  previousRoot: OoxmlElement,
+  part: OoxmlPart,
+  node: OoxmlNode,
+  depth = 0
+): OoxmlNode | undefined {
+  if (node === part.root) return previousRoot.id === node.id ? previousRoot : undefined;
+  const parent = depth < MAX_XML_DEPTH ? parentNodeOf(part, node.id) : null;
+  const previous = parent && previousAtSamePlace(previousRoot, part, parent, depth + 1);
+  if (!parent || !previous || previous.kind === 'textValue') return undefined;
+  const child = previous.children[siblingIndex(parent.children, node)];
+  return child?.id === node.id ? child : undefined;
+}
+
+/**
+ * Whether the paragraph holds a control (inline `w:sdt`, `CT_SdtRun`, ECMA-376 Part 1
+ * §17.5.2.31) that is not the same object it was in `before`. A caller that already holds the
+ * previous paragraph passes it.
+ */
 export function controlsChangedIn(
   before: OoxmlPackage,
   part: OoxmlPart,
-  paragraph: OoxmlNode
+  paragraph: OoxmlNode,
+  known?: OoxmlNode
 ): boolean {
   const now = contentControlsIn(paragraph);
   if (now.length === 0) return false;
   const previousPart = before.parts.get(part.name);
-  const previous = previousPart ? findNode(previousPart, paragraph.id) : null;
+  if (!previousPart) return true;
+  // The index can lose its mark that IDs are unique, as after a vertical cell merge. Then, and
+  // for a paragraph that moved, look the ID up. That indexes the previous tree once, which can
+  // cost less than the complete review list that the answer "changed" asks for.
+  const previous =
+    (cachedUniqueNode(part.root, paragraph.id) === paragraph &&
+      (known ?? previousAtSamePlace(previousPart.root, part, paragraph))) ||
+    findNode(previousPart, paragraph.id);
   if (!previous) return true;
   const kept = new Set(contentControlsIn(previous).map((entry) => entry.node));
   return now.some((entry) => !kept.has(entry.node));

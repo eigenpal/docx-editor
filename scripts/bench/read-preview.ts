@@ -31,6 +31,9 @@ for (const [id, read] of Object.entries(reads)) {
   ownersByFile.set(path, [...(ownersByFile.get(path) ?? []), owner]);
 }
 
+/** This check loads each owner, so it accepts a re-export and rejects a missing or private one. */
+const CHECK = 'bun test ./scripts/bench/read-registry.test.ts';
+
 // Name the registered test only. A registry entry does not prove that the test
 // runs the changed line, or that a caller of the owner has a test.
 function ownerLines(
@@ -47,13 +50,29 @@ function ownerLines(
   return registered.map(({ id, name, test }) => {
     const code = after.declared.get(name);
     const role = name + ', the registered owner of ' + id + '. ';
+    // This file cannot show whether another declaration is a function, or whether `export *`
+    // finds one. The registry check can.
+    if (code === undefined && (after.exported.has(name) || after.exported.has('*')))
+      return (
+        path +
+        (after.exported.has(name) ? ' exports ' : ' can export ') +
+        role +
+        (after.exported.has(name)
+          ? 'Another declaration defines it. '
+          : 'Its `export *` does not show whether another file defines it. ') +
+        'Run the registry check and its registered test: ' +
+        CHECK +
+        ' ' +
+        test
+      );
     if (code === undefined)
       return (
         path +
         (after.text ? ' does not declare ' : ' is deleted or empty and does not declare ') +
         role +
         'Update scripts/bench/read-registry.ts and restart the watcher. ' +
-        'Check the entry: bun test ./scripts/bench/read-bench.test.ts'
+        'Check the entry: ' +
+        CHECK
       );
     const change = code === before.declared.get(name) ? ' changed outside ' : ' changed ';
     return path + change + role + 'Run its registered test: bun test ' + test;

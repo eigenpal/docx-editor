@@ -153,13 +153,8 @@ export interface SurfaceStructureDeps extends ListSwitchReads {
   /** Paragraph ids in reading order for the active scope. */
   paragraphOrder(): readonly string[];
   /**
-   * The surface's editing mode, for the one write here that cannot be PROPOSED.
-   *
-   * A section break's type lands on the section that starts at the mark, which hangs on a
-   * different paragraph than the one the break splits. The format records that as `w:sectPrChange`;
-   * this engine refuses `sectPrChange` in accept and reject (`REFUSED_REVISION_NAMES`), so
-   * the write can only go in untracked — and an untracked write bundled into a tracked
-   * gesture survives the reject that removes everything else the gesture did.
+   * The surface's editing mode. A suggested section break can change how the next section
+   * starts, and that change is refused while the section holds another pending change.
    */
   editingMode?(): 'edit' | 'suggest' | 'view';
   /**
