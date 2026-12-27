@@ -12,6 +12,7 @@ import {
 import { resolveContentType } from './content-types.ts';
 import { VML, vmlShapeNumber } from './legacy-vml-values.ts';
 import { removeNode } from './ooxml-edit.ts';
+import { missingInternalTarget, reservedTargetCheck } from './added-package-issues.ts';
 import { normalizePartName, partNameKey, resolveInternalTarget } from './opc-names.ts';
 import {
   sniffImageMime,
@@ -308,9 +309,10 @@ export async function validateEmbeddedImageForCommit(
 }
 
 function allocateMediaPartName(pkg: OoxmlPackage, ext: string): string | null {
+  const reserved = reservedTargetCheck(pkg);
   for (const index of partNumberCandidates(Number.MAX_SAFE_INTEGER)) {
     const canonical = `/word/media/image${index}.${ext}`;
-    if (!partPresent(pkg, canonical)) return storagePartName(canonical, pkg);
+    if (!reserved(canonical)) return storagePartName(canonical, pkg);
   }
   return null;
 }
@@ -578,7 +580,8 @@ const PIC_URI = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
 export interface InlinePictureDrawingInput {
   readonly lockAspectRatio?: boolean;
   readonly docPrId: number;
-  readonly relationshipId: string;
+  /** The image, or null for a picture that shows a placeholder (`a:blip` with no `r:embed`). */
+  readonly relationshipId: string | null;
   readonly extentEmu: { readonly cx: number; readonly cy: number };
   readonly title?: string;
   readonly description?: string;
@@ -610,6 +613,8 @@ export function buildInlinePictureDrawing(input: InlinePictureDrawingInput): Oox
   if (input.description && input.description.length > 0) {
     docPrParts.push(`descr="${escapeXmlAttribute(input.description)}"`);
   }
+  const embed =
+    input.relationshipId === null ? '' : ` r:embed="${escapeXmlAttribute(input.relationshipId)}"`;
   const hlinkChild = input.hyperlinkRelationshipId
     ? `<a:hlinkClick r:id="${escapeXmlAttribute(input.hyperlinkRelationshipId)}"/>`
     : '';
@@ -627,7 +632,7 @@ export function buildInlinePictureDrawing(input: InlinePictureDrawingInput): Oox
     `<a:graphic><a:graphicData uri="${PIC_URI}">` +
     '<pic:pic>' +
     '<pic:nvPicPr><pic:cNvPr id="0" name="" descr=""/><pic:cNvPicPr/></pic:nvPicPr>' +
-    `<pic:blipFill><a:blip r:embed="${escapeXmlAttribute(input.relationshipId)}"/>` +
+    `<pic:blipFill><a:blip${embed}/>` +
     '<a:srcRect/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
     `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
@@ -709,7 +714,7 @@ export function removeOwnerRelationship(
 ): OoxmlPackage | null {
   const owned = pkg.relationships.get(ownerPart) ?? [];
   const record = owned.find((entry) => entry.id === relationshipId);
-  if (!record) return pkg;
+  if (!record || missingInternalTarget(pkg, record)) return pkg;
   const next = runWithoutJournalCapture(() =>
     dropOwnerRelationship(pkg, ownerPart, relationshipId)
   );

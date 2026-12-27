@@ -395,11 +395,11 @@
 
 .demo-app .demo-modebar button[aria-haspopup] {
   width: auto;
-  height: 30px;
-  gap: 6px;
-  padding: 0 11px;
+  height: calc(30px * var(--doc-ui-scale, 1));
+  gap: calc(6px * var(--doc-ui-scale, 1));
+  padding: 0 calc(11px * var(--doc-ui-scale, 1));
   color: var(--demo-ink-2);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--doc-ui-scale, 1));
   font-weight: 500;
   background: var(--demo-surface);
   border: 1px solid var(--demo-line);
@@ -581,13 +581,13 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 2px;
+  gap: calc(2px * var(--doc-ui-scale, 1));
   width: max-content;
   max-width: 100%;
-  height: 44px;
-  min-height: 44px;
+  height: calc(44px * var(--doc-ui-scale, 1));
+  min-height: calc(44px * var(--doc-ui-scale, 1));
   margin: 0;
-  padding: 0 6px;
+  padding: 0 calc(6px * var(--doc-ui-scale, 1));
   overflow: visible;
   background: var(--demo-surface);
   border: 0;
@@ -596,8 +596,8 @@
 }
 
 .demo-app .demo-docbar .docx-toolbar__button {
-  width: 30px;
-  height: 30px;
+  width: calc(30px * var(--doc-ui-scale, 1));
+  height: calc(30px * var(--doc-ui-scale, 1));
   color: var(--demo-ink-3);
   border-radius: 7px;
   transition:
@@ -626,9 +626,9 @@
 .demo-app .demo-docbar .docx-toolbar__style-trigger,
 .demo-app .demo-docbar .docx-toolbar__font-family-trigger,
 .demo-app .demo-docbar .docx-toolbar__font-size-input {
-  height: 30px;
+  height: calc(30px * var(--doc-ui-scale, 1));
   color: var(--demo-ink);
-  font-size: 13px;
+  font-size: calc(13px * var(--doc-ui-scale, 1));
   background: var(--demo-hover);
   border-color: transparent;
   border-radius: 7px;
@@ -650,7 +650,7 @@
     inset-inline: 8px;
     inline-size: auto;
     min-inline-size: 0;
-    max-block-size: calc(100dvh - 120px);
+    max-block-size: calc(100dvh - calc(120px * var(--doc-ui-scale, 1)));
   }
 }
 
@@ -740,10 +740,10 @@
   z-index: 25;
   display: flex;
   align-items: center;
-  height: 34px;
+  height: calc(34px * var(--doc-ui-scale, 1));
   min-height: 0;
   margin: 0;
-  padding: 0 3px;
+  padding: 0 calc(3px * var(--doc-ui-scale, 1));
   background: var(--demo-surface);
   border: 0;
   border-radius: 999px;
@@ -757,7 +757,7 @@
 }
 
 .demo-app .demo-zoombar .docx-toolbar__button {
-  height: 28px;
+  height: calc(28px * var(--doc-ui-scale, 1));
   color: var(--demo-ink-2);
   border-radius: 999px;
 }

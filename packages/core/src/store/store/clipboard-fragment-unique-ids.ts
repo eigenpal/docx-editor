@@ -253,12 +253,9 @@ function mintDocPrIds(
   walkAll(request.travelling, (node) => {
     if (exhausted || node.kind === 'textValue') return;
     if (node.kind === 'drawingDocPr') {
-      mint(
-        docPrIds,
-        node.attributes.find(
-          (attribute) => attribute.localName === 'id' && attribute.namespaceUri === ''
-        )?.value
-      );
+      // A paste over several cells repeats the source id. Each wp:docPr
+      // (CT_NonVisualDrawingProps, ECMA-376 Part 1 §20.4.2.5) needs its own id.
+      mint(docPrIds, node.id);
       return;
     }
     const shapeNumber = vmlShapeNumber(node);

@@ -5,6 +5,10 @@ import { docx } from '../../packages/core/src/editor/__tests__/paginated-surface
 import { createDocxEditor } from '../../packages/core/src/editor/docx-editor.ts';
 import { storyParagraphOrder } from '../../packages/core/src/editor/surface-scope.ts';
 import { documentOrder } from '../../packages/core/src/layout/document-order.ts';
+import {
+  moveToDocumentEdge,
+  moveVerticalCaret,
+} from '../../packages/core/src/layout/semantic-caret-navigation.ts';
 import { checked } from './action-evidence.ts';
 import { pageAdvisories, pageOwner, pageRow } from './action-report.ts';
 import { reads } from './read-registry.ts';
@@ -29,9 +33,51 @@ type Watched = 'pages' | 'displayIds' | 'modelIds';
 
 interface Budget {
   local?: number;
+  /** For an action between the last two pages: reads of the page before the last one. */
+  previous?: number;
   perOtherPage?: number;
   displayIds?: number;
   modelIds?: number;
+}
+
+/** The lines in core on the stack, nearest to the read first. */
+const coreFrames = (trace: Error) =>
+  trace.stack?.match(/packages\/core\/src\/[\w./-]+\.ts:\d+/g) ?? [];
+
+/**
+ * Group reads by call path, and count each group. Several features can share one reader, so the
+ * line of the read alone does not show who asked for it. List the outer callers that every path
+ * has one time, because one of them can be the new caller.
+ */
+function callPaths(traces: readonly Error[]) {
+  const groups = new Map<string, { frames: string[]; count: number }>();
+  for (const trace of traces) {
+    const frames = coreFrames(trace).map((frame) => frame.slice('packages/core/src/'.length));
+    const group = groups.get(frames.join());
+    if (group) group.count++;
+    else groups.set(frames.join(), { frames, count: 1 });
+  }
+  const paths = [...groups.values()];
+  const { frames: first } = paths[0]!;
+  const isShared = (outer: number) =>
+    paths.length > 1 &&
+    paths.every(({ frames }) => frames.length > outer && frames.at(-outer) === first.at(-outer));
+  let shared = 0;
+  while (isShared(shared + 1)) shared++;
+  // Name a file one time when it calls itself.
+  const file = (frame?: string) => frame?.split(':')[0];
+  const print = (frames: string[]) =>
+    frames
+      .map((frame, i) =>
+        file(frame) === file(frames[i - 1]) ? frame.slice(file(frame)!.length) : frame
+      )
+      .join(' < ');
+  const lines = paths.map(
+    ({ frames, count }) =>
+      `  ${count}x ${print(frames.slice(0, frames.length - shared)) || 'outside core'}`
+  );
+  if (shared) lines.push(`  Then, for every path: ${print(first.slice(-shared))}`);
+  return lines;
 }
 
 // Keep identity for the layout and order caches. Instrument existing numeric
@@ -67,39 +113,64 @@ function monitor(pages: readonly unknown[], display: readonly string[], model: r
   function measure<T>(label: string, budget: Budget, run: () => T) {
     const hits = Array<number>(pages.length).fill(0);
     const ids = { displayIds: 0, modelIds: 0 };
-    const sources = new Set<string>();
+    // Keep the reads of each page and order up to the first one above its limit. When the existing
+    // reads fit the limit, at least one of these reads is new. A limit of Infinity cannot fail, so
+    // it keeps none. An Error formats its stack only on demand, so a check that passes formats the
+    // reads of one page at most.
+    const pageTraces = Array.from({ length: pages.length }, (): Error[] => []);
+    const orderTraces = { displayIds: [] as Error[], modelIds: [] as Error[] };
     let problem = '';
+    let listReads = () => '';
     let other = 0;
     let sampledPage: number | undefined;
     const owner = pageOwner(label) ?? 'editor.selection';
-    function site() {
-      return new Error().stack?.match(/packages\/core\/src\/[\w./-]+\.ts:\d+/)?.[0] ?? label;
-    }
+    // The start and target pages are local. `otherPageVisits` must not include them.
+    const firstLocal = budget.previous === undefined ? last : last - 1;
+    const pageLimit = (i: number) =>
+      i === last ? budget.local : i < firstLocal ? budget.perOtherPage : budget.previous;
+    const site = (trace: Error) => coreFrames(trace)[0] ?? label;
     active = (key, i) => {
-      if (key === 'pages' && i !== last) {
+      if (key === 'pages' && i < firstLocal) {
         other++;
-        // A partial scan can start anywhere. Sample one page to bound stack collection.
+        // A partial scan can start anywhere. Its first page supplies the callers.
         sampledPage ??= i;
-        if (i === sampledPage && hits[i]! < 6) sources.add(site());
       }
       const value = key === 'pages' ? (hits[i] = hits[i]! + 1) : ++ids[key];
-      const limit =
-        (key === 'pages' ? (i === last ? budget.local : budget.perOtherPage) : budget[key]) ?? 0;
+      const limit = (key === 'pages' ? pageLimit(i) : budget[key]) ?? 0;
+      const traces = key === 'pages' ? pageTraces[i]! : orderTraces[key];
+      if (limit < Infinity && value <= limit + 1) traces.push(new Error());
       if (value <= limit || problem) return;
       const read =
         key === 'displayIds' ? 'layout.order' : key === 'modelIds' ? 'editor.order' : owner;
       const target = key === 'pages' ? 'page[' + i + ']' : key;
-      problem = `${read}.${target} = ${value} (limit ${limit}) from ${site()}. See ${reads[read].owner}.`;
+      const from = `${target} = ${value} (limit ${limit}) from ${site(traces.at(-1)!)}.`;
+      // Many features read the start and target pages of a page key, so no owner fits every read.
+      problem =
+        key === 'pages' && budget.previous !== undefined
+          ? from
+          : `${read}.${from} See ${reads[read].owner}.`;
+      // The read above the limit can belong to existing work, so list the callers of every read.
+      // Later reads change the total, so make the list after the action.
+      listReads = () =>
+        `\nThe first ${traces.length} of ${key === 'pages' ? hits[i] : ids[key]} reads of ${target}, ` +
+        `by call path in packages/core/src:\n${callPaths(traces).join('\n')}`;
     };
+    const stackLimit = Error.stackTraceLimit;
     try {
+      // The default limit can cut off the caller that the change added.
+      Error.stackTraceLimit = 64;
       const result = run();
       if (problem)
         throw new Error(
           `Unexpected work during ${label} (${pages.length} pages). ${problem} ` +
-            'Reproduce with bun run check:reads. See bun run bench:reads --list.'
+            `Reproduce with BUN_JSC_useTailCalls=0 bun run check:reads -t 'keyboard read limits with ${pages.length} pages'. ` +
+            `See bun run bench:reads --list.${listReads()}`
         );
-      return { result, hits, ids, other, sources: [...sources] };
+      const sources =
+        sampledPage === undefined ? [] : [...new Set(pageTraces[sampledPage]!.map(site))];
+      return { result, hits, ids, other, sources };
     } finally {
+      Error.stackTraceLimit = stackLimit;
       active = undefined;
     }
   }
@@ -112,6 +183,7 @@ export function verifyPageReads(pageCount: number) {
   const editor = createDocxEditor({ container, document: fixture(size), fonts: [] });
   try {
     checkSelection(editor, container, pageCount, size);
+    checkPageKeys(editor, container, pageCount);
   } finally {
     editor.destroy();
     container.remove();
@@ -131,6 +203,20 @@ function publishAdvisories(rows: Parameters<typeof pageAdvisories>[0], pageCount
   } finally {
     output.mockRestore();
   }
+}
+
+type PageRows = NonNullable<ReturnType<typeof pageRow>>[];
+
+// Add the rows to the work report and publish their advisories. `aboveTarget` comes from the
+// measurements, so an action that is missing here means that a filter hides its page visits.
+function reportRows(rows: PageRows, pageCount: number, aboveTarget: string[]) {
+  const directory = process.env.ACTION_EVIDENCE_DIR;
+  if (directory && process.env.ACTION_WORK === '1')
+    appendFileSync(join(directory, 'work'), JSON.stringify(rows) + '\n');
+  const shown = publishAdvisories(rows, pageCount).flatMap(
+    (advisory) => advisory.match(/actual\/target: (.*?) · /)?.[1]?.split(', ') ?? []
+  );
+  expect(shown.sort()).toEqual(aboveTarget.sort());
 }
 
 function checkSelection(
@@ -155,7 +241,7 @@ function checkSelection(
   });
   const pages = layout.pages;
   const watch = monitor(pages, order, model);
-  const rows: NonNullable<ReturnType<typeof pageRow>>[] = [];
+  const rows: PageRows = [];
   const earlierVisits: string[] = [];
   function action<T>(label: string, budget: Budget, fn: () => T) {
     const { result, other, sources } = watch.measure(label, budget, fn);
@@ -179,7 +265,7 @@ function checkSelection(
     expect(model).not.toBe(order);
     const control = watch.measure(
       'control',
-      { local: 1, perOtherPage: 1, displayIds: size, modelIds: size },
+      { local: 1, perOtherPage: 1, displayIds: Infinity, modelIds: Infinity },
       () => [Array.from(pages), Array.from(order), Array.from(model)]
     );
     if (pageCount > 2) {
@@ -222,6 +308,39 @@ function checkSelection(
     expect(action('page geometry', onePass, () => editor.getPageGeometry())).toEqual(
       pages.map((p) => ({ index: p.index, box: pixels(p.box), contentBox: pixels(p.contentBox) }))
     );
+    // A move between the last two pages must not count either one as another page.
+    const local = watch.measure('move', { ...onePass, previous: 1 }, () => Array.from(pages));
+    expect(local.other).toBe(pageCount - 2);
+    expect(local.sources).toHaveLength(Math.min(1, pageCount - 2));
+    // One line in core reads the last entry of the list that it gets. Two other functions in core
+    // call it here, and the failure must tell them apart. The test supplies the lists, so less work
+    // in an editor action cannot break this control.
+    const lists: [string, readonly unknown[]][] = [
+      [`page[${pageCount - 1}]`, pages],
+      ['displayIds', order],
+      ['modelIds', model],
+    ];
+    for (const [target, list] of lists) {
+      const noStops = { stops: [], index: new Map() };
+      const readLast = () => {
+        moveToDocumentEdge(1, list as readonly string[], () => noStops);
+        return noStops;
+      };
+      let failure = '';
+      try {
+        watch.measure('shared reader', { local: 1, displayIds: 1, modelIds: 1 }, () => {
+          moveToDocumentEdge(1, ['paragraph'], readLast);
+          moveVerticalCaret(at(0, 1), 1, null, [], 0, readLast);
+        });
+      } catch (error) {
+        failure = String(error);
+      }
+      expect(failure).toContain(`${target} = 2 (limit 1) from packages/core/src/`);
+      expect(failure).toContain(`The first 2 of 2 reads of ${target}, by call path`);
+      const paths = failure.match(/^ {2}1x \S+\.ts:\d+ < .+$/gm) ?? [];
+      expect(new Set(paths).size, failure).toBe(2);
+      expect(new Set(paths.map((path) => path.split(' < ')[0])).size, failure).toBe(1);
+    }
     editor.focus();
     const rect = action('caret rectangle', { local: 2 }, () => editor.getCaretRect());
     const painted = container.querySelector<HTMLElement>('[data-docx-caret]')!;
@@ -318,16 +437,92 @@ function checkSelection(
     expect(first.seen).toHaveLength(2);
     expect(second.seen).toHaveLength(1);
 
-    const directory = process.env.ACTION_EVIDENCE_DIR;
-    if (directory && process.env.ACTION_WORK === '1')
-      appendFileSync(join(directory, 'work'), JSON.stringify(rows) + '\n');
-    const shown = publishAdvisories(rows, pageCount).flatMap(
-      (advisory) => advisory.match(/actual\/target: (.*?) · /)?.[1]?.split(', ') ?? []
-    );
-    // A missing action here means that a filter hides its page visits.
-    expect(shown.sort()).toEqual(earlierVisits.sort());
+    reportRows(rows, pageCount, earlierVisits);
     checked('pages-' + pageCount, [...routes]);
   } finally {
+    watch.close();
+  }
+}
+
+// PageUp and PageDown move the caret by one page and keep its place on the page. The caret starts
+// in the seventh paragraph of the last page. In a new layout, the first key to a page looks up each
+// paragraph (w:p) of the target page whose lines are not known. In this fixture, each of these
+// lookups needs a search of every page. The fixture stays below 32 lookups, so it does not cover the
+// index of all pages. That work grows with the page count, so its limits record existing work and
+// not a target. A repeated key must read no page except its start and its target.
+function checkPageKeys(
+  editor: ReturnType<typeof createDocxEditor>,
+  container: HTMLElement,
+  pageCount: number
+) {
+  const surface = editor.surface!;
+  const { session } = surface;
+  const root = container.querySelector('.docx-pages')!;
+  const last = pageCount - 1;
+  const text = session.bodyText();
+  const warm = surface.layout();
+  const ids = [...documentOrder(warm)];
+  const caret = (page: number) => {
+    const at = { paragraphId: ids[page * 8 + 6]!, offset: 4 };
+    return { anchor: at, head: at };
+  };
+  // The earlier checks filled the line lookups of their layout, which hides the searches. An edit
+  // and Undo publish a layout of the same pages without those lookups.
+  surface.type('x');
+  surface.flushPendingInput();
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  surface.setSelection(caret(last));
+  const layout = surface.layout();
+  const { pages } = layout;
+  expect(layout).not.toBe(warm);
+  expect(pages).toHaveLength(pageCount);
+  expect(session.bodyText()).toBe(text);
+  const revision = session.revisionFor({ kind: 'body' });
+  const order = documentOrder(layout);
+  const model = storyParagraphOrder(session, { kind: 'body' });
+  const routes = new Set<string>();
+  const rows: PageRows = [];
+  const aboveTarget: string[] = [];
+  const watch = monitor(pages, order, model);
+  const navigate = spyOn(surface, 'navigate');
+  try {
+    expect(surface.state().selection).toEqual(caret(last));
+    for (const [key, target, budget] of [
+      ['PageUp', last - 1, { local: 18, previous: 90, perOtherPage: 8 }],
+      ['PageDown', last, { local: 89, previous: 17, perOtherPage: 7 }],
+      ['PageUp', last - 1, { local: 1, previous: 82 }],
+      ['PageDown', last, { local: 82, previous: 1 }],
+    ] as const) {
+      const label = (routes.size < 2 ? 'first ' : 'repeated ') + key;
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      navigate.mockClear();
+      const { hits, other, sources } = watch.measure(label, budget, () =>
+        root.dispatchEvent(event)
+      );
+      expect(event.defaultPrevented, label).toBe(true);
+      expect(surface.state().selection, label).toEqual(caret(target));
+      expect(editor.getCurrentPage('caret'), label).toBe(target + 1);
+      // A replacement layout, page list, or order would bypass its counter.
+      expect(surface.layout()).toBe(layout);
+      expect(layout.pages).toBe(pages);
+      expect(documentOrder(layout)).toBe(order);
+      expect(storyParagraphOrder(session, { kind: 'body' })).toBe(model);
+      expect(session.revisionFor({ kind: 'body' }), label).toBe(revision);
+      // Take the route from the call that the key made.
+      expect(navigate, label).toHaveBeenCalledTimes(1);
+      routes.add(`key:edit:${key}:navigate${JSON.stringify(navigate.mock.calls[0])}`);
+      // Add the pages before the start and target pages again, apart from the counter in the row.
+      const outside = hits.slice(0, -2).reduce((sum, count) => sum + count, 0);
+      expect(other, label).toBe(outside);
+      if (outside) aboveTarget.push(`${label} ${outside}/0`);
+      const row = pageRow(label, pageCount * 8, other, sources);
+      if (row) rows.push(row);
+    }
+    expect(session.bodyText()).toBe(text);
+    reportRows(rows, pageCount, aboveTarget);
+    checked('page-keys-' + pageCount, [...routes]);
+  } finally {
+    navigate.mockRestore();
     watch.close();
   }
 }

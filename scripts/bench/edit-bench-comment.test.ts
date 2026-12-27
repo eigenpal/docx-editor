@@ -74,6 +74,49 @@ describe('edit-bench comment rendering', () => {
     expect(body).toContain('`cache.misses`: 3213 → 4000');
   });
 
+  test('a raised read target and its higher peak replace the all-clear message', () => {
+    const work = (peak: number, limit: number) => ({
+      schema: 1,
+      fixture: 'generated',
+      runtime: 'test',
+      rows: [
+        {
+          action: 'type in a table cell',
+          size: 512,
+          runs: 1,
+          phase: 'input',
+          read: 'store.blockScan',
+          counter: 'visits',
+          owner: 'store/block-scan.ts#scan',
+          peak,
+          limit,
+          callers: ['packages/core/src/editor/cell.ts:7'],
+        },
+      ],
+    });
+    const render = (headWork: object, baseWork: object) =>
+      renderComment(report({}), report({}), { headWork, baseWork });
+    const green = 'No new or increased warnings in comparable cases.';
+    const body = render(work(1534, 4096), work(769, 1024));
+    expect(body.startsWith(COMMENT_MARKER)).toBe(true);
+    expect(body).toContain(
+      [
+        '### Editor reads',
+        '',
+        '1 target changed without a new or increased warning.',
+        '',
+        '- **type in a table cell** (512 paragraphs, 1 run per plain paragraph, input) · `store.blockScan.visits` peak 769 → 1534, target 1024 → 4096. Owner `store/block-scan.ts#scan`. Caller `packages/core/src/editor/cell.ts:7`.',
+        '',
+        'Reproduce with `bun run bench:actions --work`.',
+        '',
+      ].join('\n')
+    );
+    expect(body).not.toContain(green);
+    const same = render(work(1534, 4096), work(769, 4096));
+    expect(same).toContain(`### Editor reads\n\n${green}\n`);
+    expect(same).not.toContain('bench:actions');
+  });
+
   test('a fixture hash mismatch degrades to a head-only table', () => {
     const body = renderComment(report({ fixtureSha256: 'new' }), report({ fixtureSha256: 'old' }));
     expect(body).toContain('Baseline not comparable');

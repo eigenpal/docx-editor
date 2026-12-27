@@ -11,12 +11,14 @@ import {
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
+import { resolveNotesPart } from '../package/note-references.ts';
+import { isClipboardDrawing } from './clipboard-deferral-policy.ts';
 import { relationshipsOf } from '../package/package-edit.ts';
 import { resolveInternalTarget } from '../package/opc-names.ts';
 import type { RelationshipRecord } from '../package/relationships.ts';
 import { escapeXmlAttribute } from '../package/sinks.ts';
 import { attributeValueOf } from './tree-op-nodes.ts';
-import { walkNodesSteps } from './clipboard-fragment-walk.ts';
+import { walkNodesSteps, rewriteBlocksSteps } from './clipboard-fragment-walk.ts';
 import {
   defaultParagraphStyleIdOfElements,
   MAX_DEFAULT_STYLE_CANDIDATES,
@@ -105,14 +107,26 @@ export function* collectReferencesSteps(
     readonly styleIds: Set<string>;
     readonly numIds: Set<string>;
     readonly relationshipIds?: Set<string>;
-  }
-): Generator<void, void> {
-  yield* walkNodesSteps(nodes, (node) => {
-    if (node.kind === 'textValue') return;
+  },
+  fonts?: ThemeFonts
+): Generator<void, readonly OoxmlNode[]> {
+  const collect = (node: OoxmlElement) => {
     addStyleId(node, out.styleIds);
     addNumId(node, out.numIds);
     if (out.relationshipIds) addRelationshipIds(node, out.relationshipIds);
+  };
+  // Resolve w:rFonts (CT_Fonts, §17.3.2.26) and w:color (CT_Color,
+  // §17.3.2.6) while visiting the same nodes. Read the source attributes
+  // before replacing theme references. Note bodies have their own owners.
+  if (fonts)
+    return yield* rewriteBlocksSteps(nodes, (node) => {
+      collect(node);
+      return withLiteralThemeAttributes(node, fonts);
+    });
+  yield* walkNodesSteps(nodes, (node) => {
+    if (node.kind !== 'textValue') collect(node);
   });
+  return nodes;
 }
 
 /** Every `r:*` relationship id referenced anywhere under the nodes. */
@@ -211,13 +225,15 @@ export function collectNoteIds(
  */
 export function noteReferenceClosure(
   blocks: readonly OoxmlNode[],
-  noteBodyOf: (kind: 'footnote' | 'endnote', id: string) => OoxmlNode | null
+  noteBodyOf: (kind: 'footnote' | 'endnote', id: string) => OoxmlNode | null,
+  visitNote?: (node: OoxmlNode) => void
 ): Record<'footnote' | 'endnote', Set<string>> {
   const referenced = { footnote: new Set<string>(), endnote: new Set<string>() };
   const queue: Array<{ kind: 'footnote' | 'endnote'; id: string }> = [];
-  const collect = (nodes: readonly OoxmlNode[]): void => {
+  const collect = (nodes: readonly OoxmlNode[], visit?: (node: OoxmlNode) => void): void => {
     for (const node of nodes) {
       walkNodes(node, (current) => {
+        visit?.(current);
         if (current.kind !== 'noteReference') return;
         const kind = current.localName === 'footnoteReference' ? 'footnote' : 'endnote';
         const raw = attributeValueOf(current, 'id');
@@ -233,9 +249,24 @@ export function noteReferenceClosure(
   while (queue.length > 0) {
     const current = queue.pop()!;
     const body = noteBodyOf(current.kind, current.id);
-    if (body !== null) collect([body]);
+    if (body !== null) collect([body], visitNote);
   }
   return referenced;
+}
+
+// A text box (w:txbxContent, CT_TxbxContent, ECMA-376 Part 1 §20.4.2.38)
+// excludes w:footnoteReference and w:endnoteReference (CT_FtnEdnRef,
+// §§17.11.14, 17.11.7). Refuse before stripping a chart's only reference.
+export function withoutStoryNotes(fragment: OoxmlPackage, blocks: OoxmlNode[]): OoxmlNode[] | null {
+  const empty = new Map<string, string>();
+  const stripped = blocks.map((block) => withoutDanglingNoteReferences(block, empty, empty));
+  if (stripped.every((block, index) => block === blocks[index])) return blocks;
+  let drawing = false;
+  const lookup = noteDefinitionLookup((kind) => resolveNotesPart(fragment, kind));
+  noteReferenceClosure(blocks, lookup, (node) => {
+    if (node.kind !== 'textValue') drawing ||= isClipboardDrawing(node);
+  });
+  return drawing ? null : stripped;
 }
 
 /**

@@ -14,6 +14,8 @@ For online conversion, we recommend `fallbackFonts: googleFonts()`. It requests 
 
 With default sources, direct matches produce no setup message. Each worker warns once about substitutions or missing styles. It logs one separate error if a requested family lacks coverage. Check `result.fontResolution` for each document.
 
+Each font request includes up to 64 families, including glyph fallbacks. For additional families, the converter tries a loaded substitute. The font report lists up to 256 document families plus the default. Strict font policy rejects incomplete coverage or an incomplete report.
+
 If a font problem can omit text, the converter logs an error for each affected PDF. Check `result.diagnostics` before you publish the file. Use `fidelityPolicy: 'strict'` to reject incomplete output.
 
 Install `@docx-editor.dev/fonts` as a direct dependency to import the resolver.

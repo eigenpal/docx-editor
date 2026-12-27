@@ -4,12 +4,11 @@ WYSIWYG editor and rendering engine for DOCX.
 
 ## Start here
 
-**Before any work, have the standard in your checkout.** Check that `reference/ecma-376/part1/text/index.tsv` exists. If it does not, run `bun run reference:fetch` first. Git ignores these files, so each new clone and each new git worktree starts without them. Do not start a task, a review, or an investigation without them.
+Before any work, check for `reference/ecma-376/part1/text/index.tsv`. If it is missing, run `bun run reference:fetch`. Git ignores these files, so check each clone and worktree.
 
-When you start work on an issue, find the ECMA-376 subclauses and schema types that it touches, and read them in the local text. Post them in a comment on the issue before you change code, and cite them in the code comments and the pull request.
-
-- Cite ECMA-376 for each behavior that you add or change: the element, its schema type (`CT_*`, `ST_*`), and the subclause, in the code comment and in the pull request body.
-- Never cite a subclause number from memory. Find it in the local index, and run `bun run reference:check-citations` before you push. A wrong citation is worse than none.
+- Read the relevant ECMA-376 subclauses and schema types in the local text before you change code.
+- For each behavior you add or change, cite the element, schema type (`CT_*` or `ST_*`), and subclause. You can include citations in code comments, issue descriptions, or pull request descriptions.
+- Verify subclause numbers in the local index. Run `bun run reference:check-citations` before you push.
 
 ## Communication
 
@@ -26,7 +25,7 @@ In user-facing text, always use the name `EigenPal Pro License`. Do not rename t
 
 ## Performance
 
-Make every change as efficient as possible. Keep every user action under 200 ms from input to visible result.
+For efficiency, [read only what each action needs](openspec/changes/editor-action-work-budgets/design.md#decide-what-an-action-needs) and reuse the result. Keep every user action under 200 ms from input to visible result.
 
 Run `bun run check:reads` before and after editor changes. Check `bun run bench:reads --list` and the owner before adding scans or caches. Test new consumers.
 

@@ -130,3 +130,50 @@ for (const adapter of ['react', 'vue'] as const) {
     expectChevronRoom(await selectGeometry(dialog));
   });
 }
+
+for (const adapter of ['react', 'vue'] as const) {
+  test(`${adapter}: host scaling resizes controls and keeps the page width`, async ({ page }) => {
+    await openDemo(page, adapter);
+    const toolbar = page.locator('.demo-docbar');
+    const button = toolbar.locator('.docx-toolbar__button:visible').first();
+    const sheet = page.locator(PAINTED_PAGE).filter({ visible: true }).first();
+    await expect(sheet.locator('[data-paragraph-id]').first()).toBeVisible();
+    // The first paint can replace the visible sheet before the browser reads its bounds.
+    let width = 0;
+    await expect
+      .poll(async () => {
+        width = (await sheet.boundingBox())?.width ?? 0;
+        return width;
+      })
+      .toBeGreaterThan(0);
+    await expect(button).toHaveCSS('height', '30px');
+    for (const scale of [1.25, 1.5, 2, 1]) {
+      await page.evaluate(
+        (s) => document.documentElement.style.setProperty('--doc-ui-scale', String(s)),
+        scale
+      );
+      await expect(button).toHaveCSS('height', 30 * scale + 'px');
+      await expect(button.locator('svg').first()).toHaveCSS('width', 18 * scale + 'px');
+      await expect
+        .poll(() => toolbar.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
+      await expect
+        .poll(() => sheet.evaluate((el) => el.getBoundingClientRect().width))
+        .toBeCloseTo(width, 0);
+      if (scale === 2) {
+        await toolbar.locator('.docx-toolbar__more-trigger').click();
+        const panel = toolbar.locator('.docx-toolbar__more-panel');
+        await expect(panel).toBeInViewport({ ratio: 0.99 });
+        await page.keyboard.press('Escape');
+        await expect(panel).toBeHidden();
+      }
+      await sheet.click({ position: { x: 120, y: 120 }, button: 'right' });
+      const row = page.getByRole('menuitem', { name: 'Paragraph…', exact: true });
+      await expect(row).toHaveCSS('font-size', 13 * scale + 'px');
+      await row.click();
+      const dialog = page.getByRole('dialog', { name: 'Paragraph', exact: true });
+      await expect(dialog.getByLabel('At', { exact: true })).toHaveCSS('height', 32 * scale + 'px');
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    }
+  });
+}
