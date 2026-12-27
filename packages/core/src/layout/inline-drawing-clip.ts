@@ -82,23 +82,18 @@ function placedContentOrigin(drawing: InlineDrawingRecord): {
 
 /**
  * Clip an inline drawing to the paper sideways and the body band vertically. Text art whose ink
- * rises over its box (an arch) keeps that ink past the band. So does a picture whose turned box
- * reaches past its box on the line, for the part that reaches past it.
+ * rises over its box (an arch) keeps that ink past the band.
  */
 export function clipInlineDrawingToBodyBand(
   drawing: InlineDrawingRecord,
   paper: LayoutBox,
   bandHeight: number
 ): InlineDrawingRecord {
-  const reach = drawing.textArt?.inkBounds
-    ? 1e5
-    : drawing.geometry.turnedPaintBox
-      ? Math.max(0, (drawing.geometry.contentBounds.height - drawing.height) / 2)
-      : 0;
+  const art = drawing.textArt?.inkBounds !== undefined;
   return clipInlineDrawingRecordToRegion(drawing, {
     x: paper.x,
-    y: -reach,
+    y: art ? -1e5 : 0,
     width: paper.width,
-    height: bandHeight + 2 * reach,
+    height: art ? 2e5 : bandHeight,
   });
 }
