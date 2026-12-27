@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In suggesting mode, inserting or deleting a table column applied at once, without a tracked change.",
+  "after": "In suggesting mode, the editor refuses both edits with a reason, except inside the author's own pending table insertion. Editing mode is unchanged.",
+  "reason": "The refusal happens before a local edit commits, so it sends nothing to other participants. The column operations, shared nodes, and package serialization are unchanged, and edits from released participants apply as before.",
+  "tests": [
+    "packages/core/src/editor/__tests__/suggesting-table-columns.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-delete-cells-dialog.test.ts"
+  ],
+  "changeset": "suggesting-table-columns",
+  "migration": null
+}

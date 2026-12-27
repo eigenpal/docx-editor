@@ -16,6 +16,7 @@ import {
   tableRowOccurrenceTargetFrom,
 } from '../layout/table-interaction-targets.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
+import { suggestingRefusalIn } from './surface-suggesting-structure.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { planTableCommand, type TableCommandPlan } from './table-command-plan.ts';
 import type { SurfaceTableInteractionInput } from './surface-table-interaction.ts';
@@ -75,7 +76,7 @@ export function tableHandlePlan(
   if (!editorCommand) return null;
   const viewing = input.editingMode === 'view';
   const suggestingAuthor = input.editingMode === 'suggest' ? author?.trim() : undefined;
-  return planTableCommand({
+  const plan = planTableCommand({
     command: editorCommand,
     part: partOfTableIn(session, hit.tableId),
     layout: input.layout,
@@ -87,4 +88,10 @@ export function tableHandlePlan(
     viewing,
     ...(suggestingAuthor ? { suggestingAuthor } : {}),
   });
+  // Asked here too, so the control shows as unavailable instead of failing when pressed.
+  const reason =
+    plan.ok && input.editingMode === 'suggest'
+      ? suggestingRefusalIn(session, author, plan.ops)
+      : null;
+  return reason ? { ok: false, code: 'unsupported', reason } : plan;
 }

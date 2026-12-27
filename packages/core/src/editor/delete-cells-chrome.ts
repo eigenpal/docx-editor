@@ -1,12 +1,12 @@
 // Backspace over a block of selected cells.
 //
-// Whole rows and whole columns are deleted at once. Any other block opens the host's Delete
-// cells dialog with these options, in this order: shift the cells left (the default),
-// shift them up, or delete the rows or the columns that the block spans (`w:tr`, `CT_Row`,
-// ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`, §17.4.65). The session lists the options the
-// editor can run now, and the reason for each other option: suggesting mode, for example, has
-// no tracked form of a shift. With no dialog registered, Backspace clears the cells as Delete
-// does.
+// Whole rows and whole columns are deleted at once, except that suggesting mode strikes the text
+// of whole columns. Any other block opens the host's Delete cells dialog with these options, in
+// this order: shift the cells left (the default), shift them up, or delete the rows or the
+// columns that the block spans (`w:tr`, `CT_Row`, ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`,
+// §17.4.65). The session lists the options the editor can run now, and the reason for each other
+// option: suggesting mode, for example, has no tracked form of a shift. With no dialog
+// registered, Backspace clears the cells as Delete does.
 
 import type { CanResult, EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { CellSelection } from '@docx-editor.dev/core/layout';
@@ -55,7 +55,11 @@ export function createDeleteCellsChrome(host: {
     const span = cellSelectionSpan(surface.layout(), cells);
     // Whole rows first: a block that is the whole table deletes the table.
     if (span.wholeRows) return host.exec(COMMANDS.deleteRows).ok;
-    if (span.wholeColumns) return host.exec(COMMANDS.deleteColumns).ok;
+    if (span.wholeColumns) {
+      // A suggestion strikes the column's text instead, so the key reports no refusal.
+      if (surface.editingMode() === 'suggest' && !host.can(COMMANDS.deleteColumns).ok) return false;
+      return host.exec(COMMANDS.deleteColumns).ok;
+    }
     const options: DeleteCellsOption[] = [];
     const unavailable: Partial<Record<DeleteCellsOption, string>> = {};
     for (const option of Object.keys(COMMANDS) as DeleteCellsOption[]) {

@@ -57,7 +57,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // `SUGGESTING_CELL_SHIFT_REFUSAL` in `surface-suggesting-structure.ts`; keep the sentences.
   'these cells cannot shift, because a merged cell or an uneven row is in the way':
     'disabledReason.cellsCannotShift',
-  'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows or columns':
+  'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows':
     'disabledReason.suggestingCellShift',
   'the document has no review authors': 'disabledReason.noReviewAuthors',
   // Keyed on `NO_HYPHENATION_PROVIDER_REASON` in the engine's `hyphenation-chrome.ts`; the
@@ -180,6 +180,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.rowsWrapped',
   'this table has rows that do not fill its column grid, so its columns cannot move':
     'disabledReason.columnsIrregular',
+  'suggesting cannot insert or delete a table column; stop suggesting to change the columns':
+    'disabledReason.columnEditSuggesting',
   'suggesting cannot move a table column; stop suggesting to move it':
     'disabledReason.columnMoveSuggesting',
   'suggesting cannot move rows that hold bookmarks, comments, notes, fields, pictures, content controls, nested tables, or tracked changes; stop suggesting to move them':

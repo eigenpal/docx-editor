@@ -7,7 +7,14 @@ import { SUGGESTING_CELL_STRUCTURE_REFUSAL } from './table-cell-structure-plan.t
 import { SUGGESTING_COLUMN_MOVE_REFUSAL } from './table-move-plan.ts';
 
 export const SUGGESTING_CELL_SHIFT_REFUSAL =
-  'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows or columns';
+  'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows';
+
+/**
+ * A tracked column marks each of its cells with `w:cellIns` or `w:cellDel` (`CT_TrackChange`,
+ * ECMA-376 Part 1, 17.13.5.2 and 17.13.5.1). The column ops do not write those marks.
+ */
+export const SUGGESTING_COLUMN_EDIT_REFUSAL =
+  'suggesting cannot insert or delete a table column; stop suggesting to change the columns';
 
 export const SUGGESTING_TABLE_MOVE_REFUSAL =
   'suggesting cannot move a table; stop suggesting to move it';
@@ -67,7 +74,7 @@ export function suggestingRefusalIn(
 export function suggestingStructureRefusal(
   ops: readonly TreeDocOp[],
   isTable: (blockId: string) => boolean,
-  /** Merge and split join the author's own proposed table, so they track there. */
+  /** Merge, split, and column edits join the author's own proposed table, so they track there. */
   isOwnProposedTable: (tableId: string) => boolean = () => false
 ): string | null {
   // Outright note removal deletes both its reference and body without a tracked change.
@@ -91,6 +98,10 @@ export function suggestingStructureRefusal(
   const restructuresCells = (op: TreeDocOp) =>
     (op.op === 'mergeTableCells' || op.op === 'splitTableCell') && !isOwnProposedTable(op.tableId);
   if (ops.some(restructuresCells)) return SUGGESTING_CELL_STRUCTURE_REFUSAL;
+  const editsColumns = (op: TreeDocOp) =>
+    (op.op === 'insertTableColumn' || op.op === 'deleteTableColumn') &&
+    !isOwnProposedTable(op.tableId);
+  if (ops.some(editsColumns)) return SUGGESTING_COLUMN_EDIT_REFUSAL;
   // Shifting cells has no tracked form, so it is refused rather than written untracked.
   if (ops.some((op) => op.op === 'shiftTableCells')) return SUGGESTING_CELL_SHIFT_REFUSAL;
   // A tracked table deletion would mark every row deleted, but the store refuses a tracked
