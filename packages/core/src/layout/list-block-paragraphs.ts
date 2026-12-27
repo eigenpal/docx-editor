@@ -1,6 +1,6 @@
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { StyleCascadeTable } from './style-cascade.ts';
-import { paragraphListPrelude } from './list-paragraph-prelude.ts';
+import { listWalkPrelude } from './list-paragraph-prelude.ts';
 import { listNumFieldsOf } from './field-listnum-scan.ts';
 import { TABLE_CELLS_PER_STEP, drainLayoutSteps } from './layout-steps.ts';
 import { tableParagraphRows, walkStoryParagraphs } from './story-paragraph-walk.ts';
@@ -87,12 +87,11 @@ function classify(
   const numbered: OoxmlElement[] = [];
   const walked: OoxmlElement[] = [];
   for (const paragraph of paragraphs) {
-    const prelude = paragraphListPrelude(paragraph, styleCascade);
-    if (prelude.numPr !== null) numbered.push(paragraph);
+    const prelude = listWalkPrelude(paragraph, styleCascade);
+    if (prelude?.numPr) numbered.push(paragraph);
     if (
-      prelude.numPr !== null ||
-      prelude.numberedSectionMark ||
-      prelude.outlineLevel !== null ||
+      (prelude &&
+        (prelude.numPr !== null || prelude.numberedSectionMark || prelude.outlineLevel !== null)) ||
       listNumFieldsOf(paragraph).length > 0
     )
       walked.push(paragraph);

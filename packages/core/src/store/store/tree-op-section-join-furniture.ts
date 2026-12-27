@@ -31,7 +31,7 @@ import { findNode, insertChildren, parentNodeOf } from '../package/ooxml-edit.ts
 import type { EditOptions } from '../package/ooxml-edit.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-types.ts';
 import { namedChild, paragraphPropertiesNodeOf } from './tree-op-nodes.ts';
-import { restoreSuggestedStarts } from './suggested-section-break.ts';
+import { restoreSuggestedStarts, type SectionNodes } from './suggested-section-break.ts';
 import { bodyNodeOf } from './tree-op-section-address.ts';
 import { CONTENT_REMOVING_OPS, RESOLUTION_OPS } from './tree-op-removal-kinds.ts';
 
@@ -88,9 +88,8 @@ function referencesOf(sectPr: OoxmlElement): readonly OoxmlNode[] {
   );
 }
 
-function sectionsOf(part: OoxmlPart): SectionEntry[] {
-  return collectSectionPropertyNodes(part.root).map((node) => node ?? IMPLICIT_LAST);
-}
+const entriesOf = (sections: SectionNodes): SectionEntry[] =>
+  sections.map((node) => node ?? IMPLICIT_LAST);
 
 const keyOf = (entry: SectionEntry): string | symbol =>
   entry === IMPLICIT_LAST ? IMPLICIT_LAST : entry.id;
@@ -120,16 +119,16 @@ function mintedBodySection(id: string, references: readonly OoxmlNode[]): OoxmlN
  * and null when an insertion failed.
  *
  * Several removed breaks in a row compose as one removal after another: each removed section
- * passes on its own references, or the ones it received, to the next.
+ * passes on its own references, or the ones it received, to the next. `sections` are the
+ * section nodes from before the edit.
  */
-export function carryRemovedSectionReferences(
-  before: OoxmlPart,
+function carryRemovedSectionReferences(
+  sections: SectionNodes,
   after: OoxmlPart,
   options?: EditOptions
 ): OoxmlPart | null {
-  const previous = sectionsOf(before);
-  if (previous.length < 2) return after;
-  const current = sectionsOf(after);
+  const previous = entriesOf(sections);
+  const current = entriesOf(collectSectionPropertyNodes(after.root));
   if (current.length >= previous.length) return after;
   const kept = new Map<string | symbol, SectionEntry>(
     current.map((entry) => [keyOf(entry), entry])
@@ -198,11 +197,14 @@ export function withRemovedSectionReferences(
   options?: EditOptions
 ): TreeOpResult {
   if (!result.ok || !mayRemoveBreak) return result;
-  const started = restoreSuggestedStarts(before, result.part, options);
+  // One list for both steps: collecting it reads the whole body.
+  const sections = collectSectionPropertyNodes(before.root);
+  if (sections.length < 2) return result;
+  const started = restoreSuggestedStarts(before, sections, result.part, options);
   if (started === null) {
     return { ok: false, reason: 'tree-invariant', detail: 'section start not restored' };
   }
-  const carried = carryRemovedSectionReferences(before, started, options);
+  const carried = carryRemovedSectionReferences(sections, started, options);
   if (carried === null) {
     return { ok: false, reason: 'tree-invariant', detail: 'section references not carried' };
   }
