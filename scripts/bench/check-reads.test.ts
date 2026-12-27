@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { splitWords } from './check-reads-contract.ts';
-import { ImportGraph, PRELOADS } from './check-reads-graph.ts';
+import { ImportGraph, PRELOADS, REGISTRY_CHECK } from './check-reads-graph.ts';
 import { CheckRunner, Fingerprints, counts, failedBatch } from './check-reads-run.ts';
 import { PASS, runner, type FakeRun } from './read-check-fixture.ts';
 import { checkBatches, parseArguments, watchInputs } from './check-reads.ts';
@@ -49,11 +49,13 @@ test('rerun only the adapter checks that load a changed bookmark hook', () => {
   expect(vue).toEqual(checks.filter((file) => file.startsWith('packages/vue/test/')));
   expect(react).toContain('packages/react/test/bookmark-dialog.test.tsx');
   expect(vue).toContain('packages/vue/test/bookmark-dialog.test.ts');
-  // A core editor file reaches the generated actions and both adapters.
+  // A core editor file reaches the generated actions and both adapters. No registered owner
+  // loads this one, so the registry check keeps its result.
   const core = selection.affected(['packages/core/src/editor/docx-editor.ts']);
   expect(core).toEqual(
     checks.filter(
       (file) =>
+        file !== REGISTRY_CHECK &&
         file !== 'scripts/bench/action-attribution.test.ts' &&
         file !== 'scripts/bench/action-selectors.test.ts'
     )
@@ -126,6 +128,19 @@ test('review each check module that reads files at runtime', () => {
   for (const file of checks) expect(graph.unknownReaders(graph.closure(file))).toEqual([]);
   // Each check process also loads the runner's own preload.
   expect(graph.unknownReaders(['scripts/bench/check-reads-loaded.ts'])).toEqual([]);
+});
+
+// A check with two editors can import the fixture loaders of the collaboration tests by mistake.
+// The watcher then reruns it after every save in either adapter.
+test('rerun the review control check for its own sources, not for an adapter', () => {
+  const check = 'scripts/bench/action-review-controls.test.ts';
+  expect(checks).toContain(check);
+  const graph = new ImportGraph(root);
+  const inputs = graph.closure(check);
+  expect(graph.unknownReaders(inputs)).toEqual([]);
+  expect([...inputs]).toContain('packages/core/src/binding/review-patch.ts');
+  expect([...inputs]).toContain('packages/pro/src/collaboration/document-session.ts');
+  expect([...inputs].filter((path) => /^packages\/(react|vue)\/src\//.test(path))).toEqual([]);
 });
 
 test('rerun a handler check for the executed source and handler list only', () => {

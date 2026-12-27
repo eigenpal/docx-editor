@@ -1,37 +1,39 @@
-// Where a line's caret geometry is measured from on a page. Body lines measure from the
-// page's content box; header, footer and note lines from their own story's box on that page.
+// Where a line is on the sheet. Body lines measure from the page's content box; header, footer
+// and note lines from their own story's box on that page (w:hdr and w:ftr, CT_HdrFtr, ECMA-376
+// Part 1 §17.10.4 and §17.10.3; w:footnote and w:endnote, CT_FtnEdn, §17.11.10 and §17.11.2).
 // Shared by the bookmark marks, jumps and reveals, so they agree on where a line is.
+//
+// The box comes from the placement that chose the line. The page cannot be searched for the
+// paragraph instead: joined paragraphs share one fragment, which names only one of them. In
+// No Markup, a deleted paragraph mark (w:del, CT_TrackChange, §17.13.5.15) joins two paragraphs.
+// So can a paragraph mark in a field code (w:instrText, CT_Text, §17.16.23), before the
+// "separate" character (w:fldChar, CT_FldChar, §17.16.18). A field result does not join them.
 
-import { paragraphFragmentsOfBlocks, type LayoutBox } from '@docx-editor.dev/core/layout';
-import type { SemanticLayout } from '../layout/semantic-records.ts';
+import type { SemanticPosition, SemanticLayout } from '@docx-editor.dev/core/layout';
+import type { CaretStory } from '../layout/semantic-caret-affinity.ts';
+import {
+  placeCaret,
+  type CaretAtOptions,
+  type CaretGeometry,
+} from '../layout/semantic-interaction.ts';
 
-type Page = SemanticLayout['pages'][number];
-
-/** The note on this page whose lines hold the paragraph, footnotes first. */
-export function noteOnPage(
-  page: Page,
-  paragraphId: string
-): { readonly box: LayoutBox } | undefined {
-  for (const area of [page.footnotes, page.endnotes]) {
-    const note = area?.notes.find((entry) =>
-      paragraphFragmentsOfBlocks(entry.fragments).some(
-        (fragment) => fragment.paragraphId === paragraphId
-      )
-    );
-    if (note) return note;
-  }
-  return undefined;
+/** A caret with the box it is measured from. `storyBox` is undefined for a body line. */
+export interface StoryCaret extends Readonly<CaretStory> {
+  readonly caret: CaretGeometry;
 }
 
-/**
- * The box a line's caret geometry is measured from on `page`: the header, footer or note that
- * holds the paragraph there, else the page's content box.
- */
-export function storyContentBox(page: Page, paragraphId: string): LayoutBox {
-  for (const story of [page.header, page.footer]) {
-    if (!story) continue;
-    const fragments = paragraphFragmentsOfBlocks(story.fragments);
-    if (fragments.some((fragment) => fragment.paragraphId === paragraphId)) return story.box;
-  }
-  return noteOnPage(page, paragraphId)?.box ?? page.contentBox;
+/** `caretAt`, for a reader that needs the place on the sheet. */
+export function storyCaretAt(
+  layout: SemanticLayout,
+  position: SemanticPosition,
+  options: CaretAtOptions = {}
+): StoryCaret | null {
+  const story: CaretStory = {};
+  const caret = placeCaret(layout, position, options, story);
+  return caret && { caret, storyBox: story.storyBox };
+}
+
+/** Top of the caret on `page`, the page that `at.caret.pageIndex` names. */
+export function storyCaretTop(page: SemanticLayout['pages'][number], at: StoryCaret): number {
+  return (at.storyBox ?? page.contentBox).y + at.caret.y;
 }

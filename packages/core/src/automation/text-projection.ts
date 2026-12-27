@@ -109,7 +109,14 @@ function withLineBreakText(
   });
 }
 
-/** Build the projection once for one immutable paragraph node. */
+/**
+ * Build the projection once for one immutable paragraph node.
+ *
+ * `original` hides pending insertions and move destinations. `noMarkup` hides pending deletions
+ * and move sources (`w:del` and `w:moveFrom`, CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.14 and
+ * §17.13.5.22), including deleted text inside a field's saved result. A field, equation, or other
+ * atom that a revision covers whole is hidden whole. Offsets still map back to the model.
+ */
 export function projectParagraphText(
   paragraph: OoxmlParagraphNode,
   rawText: string,
@@ -117,33 +124,37 @@ export function projectParagraphText(
 ): ProjectedParagraphText {
   const readText = withBreakReadText(paragraph, rawText);
   if (projection === 'model') return identityProjection(readText);
-  const base = visibleParagraphPieces(paragraph, rawText, projection);
+  const accepted = projection === 'noMarkup';
+  const base = visibleParagraphPieces(paragraph, rawText, accepted ? 'current' : projection);
   if (projection === 'allMarkup') return projectionFromPieces(withLineBreakText(readText, base));
 
-  const hidden = hiddenRevisionSpans(paragraph, INSERTED_KINDS);
+  const hidden = hiddenRevisionSpans(paragraph, accepted ? REMOVED_KINDS : INSERTED_KINDS);
   if (hidden.length === 0) return projectionFromPieces(withLineBreakText(readText, base));
   const pieces = hideInsertionSpansFromPieces(base, hidden);
   return projectionFromPieces(withLineBreakText(readText, pieces));
 }
 
 /**
- * A paragraph as if every pending revision were accepted (`current`) or rejected (`original`).
- *
- * `current` drops pending deletions and move sources, including deleted text inside a field's
- * saved result; `original` is the `original` projection. A field, equation, or other atom that
- * a revision covers whole is hidden whole. Offsets still map back to the model.
+ * A paragraph as if every pending revision were accepted (`current`, the `noMarkup` projection)
+ * or rejected (`original`, the `original` projection).
  */
 export function projectReviewedParagraphText(
   paragraph: OoxmlParagraphNode,
   rawText: string,
   version: 'original' | 'current'
 ): ProjectedParagraphText {
-  if (version === 'original') return projectParagraphText(paragraph, rawText, 'original');
-  const readText = withBreakReadText(paragraph, rawText);
-  const base = visibleParagraphPieces(paragraph, rawText, 'current');
-  const hidden = hiddenRevisionSpans(paragraph, REMOVED_KINDS);
-  const pieces = hidden.length === 0 ? base : hideInsertionSpansFromPieces(base, hidden);
-  return projectionFromPieces(withLineBreakText(readText, pieces));
+  return projectParagraphText(paragraph, rawText, version === 'current' ? 'noMarkup' : 'original');
+}
+
+/** Whether a value names a text projection. A missing value means the `allMarkup` default. */
+export function isTextProjection(value: unknown): value is AutomationTextProjection | undefined {
+  return (
+    value === undefined ||
+    value === 'allMarkup' ||
+    value === 'original' ||
+    value === 'noMarkup' ||
+    value === 'model'
+  );
 }
 
 /** Pending insertions and move destinations are absent from the original review view. */

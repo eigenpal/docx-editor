@@ -81,7 +81,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'no drawing is selected': 'disabledReason.noDrawing',
   // Keyed on `GROUP_MEMBER_REASON` and `GROUP_MEMBER_PROPERTIES_REASON` in the engine's
   // `group-member-selection.ts`; the sentences must stay the same.
-  'a shape inside a group does not move, resize, or delete on its own; press Escape to select the group':
+  'a shape inside a group does not move or resize on its own; press Escape to select the group':
     'disabledReason.groupMemberMove',
   'a shape inside a group takes its wrap, alt text, and properties from the group; press Escape to select the group':
     'disabledReason.groupMemberProperties',
@@ -311,8 +311,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // Keyed on `DIAGRAM_RESCALE_REFUSAL` in the engine's diagram lane (`tree-op-diagram-drawing.ts`).
   'this diagram cannot be resized: its saved drawing is shared or cannot scale to that size':
     'disabledReason.diagramRescale',
-  // Keyed on `CHART_CLIPBOARD_REASON` in the engine's clipboard lane
-  // (`clipboard-object-selection.ts`).
+  // The engine no longer gives this reason, nor the three below about a drawing outside the body
+  // text, a linked text box and a drawing with missing data. The keys stay for hosts that translate them.
   'a chart can be copied, cut or pasted only on its own, not with other content':
     'disabledReason.chartClipboard',
   // Keyed on `CHART_CLIPBOARD_STALE_REASON` in the engine's chart clipboard
@@ -324,13 +324,16 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // (`surface-drawing-clipboard.ts`).
   'a drawing can be copied, cut, or pasted only in the body text':
     'disabledReason.drawingClipboardStory',
-  'a shape inside a group is copied or cut with its group; press Escape to select the group':
+  'a shape inside a group is cut with its group; press Escape to select the group':
     'disabledReason.groupMemberClipboard',
   'a linked text box cannot be copied': 'disabledReason.linkedTextBoxClipboard',
-  'this drawing links to data that cannot be copied, such as a diagram or an embedded object':
+  'this drawing links to data that is missing from the document':
     'disabledReason.drawingClipboardParts',
-  'this drawing is too large to copy': 'disabledReason.drawingClipboardSize',
+  'this drawing is too large to paste outside the tab that copied it':
+    'disabledReason.drawingClipboardSize',
+  'this selection cannot be pasted as a tracked change': 'disabledReason.untrackablePaste',
   'place the caret in the text to paste a drawing': 'disabledReason.drawingPasteCells',
+  'this drawing cannot be pasted here': 'disabledReason.drawingPasteFailed',
   // Keyed on the paste-target reasons in the engine's drawing clipboard lane.
   'this shape has no text to paste into; place the caret in the text to paste':
     'disabledReason.shapePasteText',
@@ -340,7 +343,9 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.groupMemberPaste',
   'text cannot be pasted into a linked text box; place the caret in the text to paste':
     'disabledReason.linkedTextBoxPaste',
-  'a text box takes only text; paste without formatting to paste the text alone':
+  'deleting this shape as a suggestion would break a text box link or reference':
+    'disabledReason.groupMemberReference',
+  'this object cannot go inside a text box; paste it in the document body':
     'disabledReason.textBoxPicturePaste',
   'invalid table chrome value': 'disabledReason.invalidValue',
   'invalid value for toolbar command': 'disabledReason.invalidValue',
@@ -360,11 +365,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'insertNote requires body scope': 'disabledReason.bodyOnlyNote',
   'insertPageField requires an open header or footer scope':
     'disabledReason.furnitureOnlyPageField',
-  // Not a scope refusal: the story is right and the MODE is not. A section break's type
-  // lands on the section that follows it, and the saved record for that change is one this
-  // engine refuses to accept or reject — so it cannot be proposed.
-  'a section break that changes where the next section starts cannot be suggested; turn off suggesting to insert it':
-    'disabledReason.suggestingSectionBreak',
+  // A section holds one record of a pending change to its settings, so a suggested break that
+  // needs its own waits for that decision.
+  'a section break cannot be suggested before a section with another pending change; accept or reject that change first':
+    'disabledReason.pendingSectionChange',
   'a section break cannot be inserted inside a table cell': 'disabledReason.tableCellSectionBreak',
   // A page break below the first table row splits the table, which has no tracked form.
   'a page break below the first table row splits the table, which cannot be suggested; turn off suggesting to insert it':

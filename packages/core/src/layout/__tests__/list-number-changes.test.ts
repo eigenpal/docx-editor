@@ -6,6 +6,7 @@
 // §17.3.1.19).
 
 import { describe, expect, test } from 'bun:test';
+import { usedParaIds } from '../../store/package/para-id.ts';
 import { resolveRevisionMarkup } from '../../contracts/revision-markup.ts';
 import { readOoxmlPart, type OoxmlElement, type OoxmlPart } from '../../store/index.ts';
 import { createLayoutSession } from '../layout-session.ts';
@@ -328,6 +329,7 @@ describe('list numbers that tracked changes move, in All Markup', () => {
       `<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="7" ${STAMP}><w:pPr/></w:pPrChange>` +
       '</w:pPr><w:r><w:t>Centered</w:t></w:r></w:p>';
     const plain = document(table('', row(numberedLater)), item('After'));
+    usedParaIds(plain.root); // Exercise the row summary before the tracked list walk.
     const withOther = document(table('', row(numberedLater)), item('After'), realigned);
     expect(shown(layout(plain))).toEqual(['a.', 'a.→b.']);
     expect(shown(layout(withOther))).toEqual(shown(layout(plain)));
@@ -557,5 +559,38 @@ describe('list numbers that tracked changes move, in All Markup', () => {
       ['b.', 'removed'],
       ['a.', 'added'],
     ]);
+  });
+
+  test('a session finds the changes that edits add and remove, in the body and in a cell', () => {
+    // Each step replaces one body block and keeps the other nodes, as an edit does. The new
+    // block has the same node IDs, and the old and new blocks both hold a tracked change.
+    const insertedText = (id: number, text: string) =>
+      `<w:p><w:pPr>${numPr(0)}</w:pPr><w:ins w:id="${id}" ${STAMP}><w:r><w:t>${text}</w:t>` +
+      '</w:r></w:ins></w:p>';
+    const numberedLater =
+      `<w:p><w:pPr>${numPr(0)}<w:pPrChange w:id="5" ${STAMP}><w:pPr/></w:pPrChange></w:pPr>` +
+      '<w:r><w:t>Cell</w:t></w:r></w:p>';
+    const blocks = (first: string, cell: string) =>
+      document(first, table('', row(cell)), item('Two'), item('Three'));
+    const plain = blocks(insertedText(1, 'One'), insertedText(3, 'Cell'));
+    const withBlock = (source: OoxmlPart, index: number, from: OoxmlPart): OoxmlPart => {
+      const body = source.root.children[0] as OoxmlElement;
+      const children = [...body.children];
+      children[index] = (from.root.children[0] as OoxmlElement).children[index]!;
+      return { ...source, root: { ...source.root, children: [{ ...body, children }] } };
+    };
+    const session = createLayoutSession();
+    let current = plain;
+    const step = (index: number, from: OoxmlPart, expected: string[]) => {
+      current = withBlock(current, index, from);
+      const warm = layout(current, { session });
+      expect(shown(warm)).toEqual(expected);
+      expect(shown(warm)).toEqual(shown(layout(current)));
+    };
+    expect(shown(layout(current, { session }))).toEqual(['a.', 'b.', 'c.', 'd.']);
+    step(1, blocks(insertedText(1, 'One'), numberedLater), ['a.', 'b.', 'b.→c.', 'c.→d.']);
+    step(1, plain, ['a.', 'b.', 'c.', 'd.']);
+    step(0, blocks(deleted(1, 'One'), insertedText(3, 'Cell')), ['~a.', 'b.→a.', 'c.→b.', 'd.→c.']);
+    step(0, plain, ['a.', 'b.', 'c.', 'd.']);
   });
 });

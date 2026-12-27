@@ -1,6 +1,7 @@
 // The display unit of chrome lengths: the locale default, and twips to and from text.
 
 import { describe, expect, test } from 'bun:test';
+import { dialogDecimalText, readDialogNumber, stepDialogNumber } from '../dialog-decimal.ts';
 import {
   defaultMeasurementUnit,
   formatMeasurement,
@@ -178,4 +179,21 @@ describe('parseMeasurement', () => {
 test('each unit has a label key', () => {
   expect(MEASUREMENT_UNIT_LABELS.inch).toBe('units.inch');
   expect(MEASUREMENT_UNIT_LABELS.cm).toBe('units.cm');
+});
+
+test('decimal controls use ungrouped localized values and accept either separator', () => {
+  expect(dialogDecimalText(1234.5, 'fr-FR')).toBe('1234,5');
+  expect(dialogDecimalText(1.25, 'en-US')).toBe('1.25');
+  expect(dialogDecimalText(null, 'de')).toBe('');
+  for (const text of ['1,25', '1.25', '1,25e0']) expect(readDialogNumber(text)).toBe(1.25);
+  for (const text of ['', ',', '-', '0x10', '1,2.3', '1e999', '1,23 cm'])
+    expect(readDialogNumber(text)).toBeNull();
+});
+
+test('decimal stepping honors limits, fractional steps and read-only fields', () => {
+  const field = { value: '0,2', step: '0.1', min: '0.2', max: '0.3', readOnly: false };
+  expect(stepDialogNumber(field, 'ArrowUp')).toBe(0.3);
+  expect(stepDialogNumber(field, 'ArrowDown')).toBe(0.2);
+  expect(stepDialogNumber({ ...field, readOnly: true }, 'ArrowUp')).toBeNull();
+  expect(stepDialogNumber(field, 'Enter')).toBeNull();
 });

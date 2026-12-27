@@ -1,13 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 import {
   type BrowserSample,
-  type EnginePerf,
+  type EngineWork,
   type TimingSummary,
   heapBytes,
   loadHarness,
   percentChange,
   summarize,
   twoFrames,
+  withSettledWork,
 } from './edit-browser-bench-harness.js';
 
 export interface ScenarioReport {
@@ -21,7 +22,7 @@ export interface ScenarioReport {
   readonly layout: TimingSummary;
   readonly paint: TimingSummary;
   readonly selection: TimingSummary;
-  readonly work: Omit<EnginePerf, 'layoutMs' | 'paintMs' | 'selectionMs'>;
+  readonly work: EngineWork;
   readonly dom: {
     readonly nodes: number;
     readonly materializedPages: number;
@@ -55,7 +56,8 @@ declare global {
   interface Window {
     __EDIT_BROWSER_BENCH__?: {
       delayMs: number;
-      settledEngine: BrowserSample['engine'] | null;
+      /** Undefined without a background pass, and null while one has left no counters. */
+      settledEngine?: BrowserSample['engine'] | null;
       samples: BrowserSample[];
       eventEntries: Array<{
         name: string;
@@ -71,7 +73,7 @@ export async function installMeasurementProbe(page: Page, injectedDelayMs: numbe
   await page.evaluate((delayMs) => {
     const state = {
       delayMs,
-      settledEngine: null as BrowserSample['engine'] | null,
+      settledEngine: undefined as BrowserSample['engine'] | null | undefined,
       samples: [] as BrowserSample[],
       eventEntries: [] as Array<{
         name: string;
@@ -87,6 +89,7 @@ export async function installMeasurementProbe(page: Page, injectedDelayMs: numbe
     new MutationObserver((records) => {
       for (const record of records) {
         const target = record.target as Element;
+        if (record.oldValue === null) state.settledEngine = null;
         if (record.oldValue === null || target.hasAttribute('data-docx-layout-pending')) continue;
         state.settledEngine = window.__DOCX_EDITOR_E2E__?.benchmarkPerf() ?? null;
       }
@@ -180,7 +183,7 @@ export async function runEdit(
     () => window.__DOCX_EDITOR_E2E__!.benchmarkPerf()!.fullPasses
   );
   const sampleCount = await page.evaluate(() => {
-    window.__EDIT_BROWSER_BENCH__!.settledEngine = null;
+    window.__EDIT_BROWSER_BENCH__!.settledEngine = undefined;
     return window.__EDIT_BROWSER_BENCH__!.samples.length;
   });
   await page.keyboard.insertText(text);
@@ -193,7 +196,9 @@ export async function runEdit(
   // the whole pass only once those have run. The timings stay the ones taken at the frame.
   await page.waitForFunction(() => !document.querySelector('[data-docx-layout-pending]'));
   const settled = await page.evaluate(() => window.__EDIT_BROWSER_BENCH__!.settledEngine);
-  const sample = settled ? { ...measured, engine: settled } : measured;
+  // Without this, the counters of the unfinished pass would pass for the final ones.
+  expect(settled, 'the background pass left no work counters').not.toBeNull();
+  const sample = { ...measured, engine: withSettledWork(measured.engine, settled ?? null) };
   expect(sample.engine.fullPasses, 'typing must not add a full layout pass').toBe(fullPassesBefore);
   // Both benchmark fixtures are long documents; the plain one holds 3,200
   // paragraphs and the tracked/numbered one 620 much larger clauses.

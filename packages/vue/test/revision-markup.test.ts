@@ -92,6 +92,7 @@ test('Vue markup declarations leave other settings uncontrolled', async () => {
       onReady: (value: unknown) => { editor = value as DocxEditorInstance; },
     }, { default: () => h(DocxEditorRevisionMarkup, {
       movedTo: { mark: 'bold' },
+      markRenumberedListItems: false,
       onRevisionMarkupChange: (value: ResolvedRevisionMarkup) => changes.push(value),
     }) }),
   }));
@@ -100,6 +101,9 @@ test('Vue markup declarations leave other settings uncontrolled', async () => {
     await nextTick();
     await nextTick();
     expect(editor!.snapshot().revisionMarkup.movedTo.mark).toBe('bold');
+    expect(editor!.snapshot().revisionMarkup.markRenumberedListItems).toBe(false);
+    // Vue casts an absent boolean prop to `false` unless its default is `undefined`.
+    expect(editor!.snapshot().revisionMarkup.trackMoves).toBe(true);
     editor!.setRevisionMarkup({ deletions: { color: 'blue' } });
     await nextTick();
     expect(editor!.snapshot().revisionMarkup.deletions.color).toBe('blue');

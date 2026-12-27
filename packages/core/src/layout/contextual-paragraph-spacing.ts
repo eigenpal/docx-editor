@@ -1,11 +1,8 @@
 import { styleSeparatorMembersOf } from './style-separator-group.ts';
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { ParagraphSpacing } from './paragraph-style.ts';
-import {
-  cascadeParagraphFormatting,
-  type StyleCascadeTable,
-  type TableCellStyleFormatting,
-} from './style-cascade.ts';
+import type { StyleCascadeTable } from './style-cascade.ts';
+import { paragraphStyleReference } from './paragraph-style-base.ts';
 import { propertiesOf } from './paragraph-flow.ts';
 import { hiddenMarkNeighboursOf } from './hidden-paragraph-mark.ts';
 import { rowEndMarkStyle } from './row-end-mark-style.ts';
@@ -30,13 +27,13 @@ export function contextualParagraphSpacing(
 
 export function neighbourParagraphStyle(
   block: OoxmlElement | undefined,
-  styles: StyleCascadeTable | undefined,
-  cellStyle?: TableCellStyleFormatting
+  styles: StyleCascadeTable | undefined
 ): string | null | undefined {
   if (block?.kind !== 'paragraph') return undefined;
   const pPr = block.children.find((node) => node.kind === 'paragraphProperties');
+  // w:contextualSpacing (CT_OnOff, §17.3.1.9) compares only style ids.
   return styles
-    ? cascadeParagraphFormatting(styles, pPr, cellStyle).styleId
+    ? paragraphStyleReference(styles, pPr).styleId
     : (propertiesOf(pPr).find((property) => property.localName === 'pStyle')?.attributes?.val ??
         null);
 }
@@ -65,12 +62,11 @@ function tableEdgeStyle(
 export function neighbourBlockStyle(
   block: OoxmlElement | undefined,
   side: -1 | 1,
-  flow: TableEdgeFlow | undefined,
-  cellStyle?: TableCellStyleFormatting
+  flow: TableEdgeFlow | undefined
 ): string | null | undefined {
   return block?.kind === 'table'
     ? tableEdgeStyle(tableOpening(block, flow), side, flow?.styleCascade)
-    : neighbourParagraphStyle(block, flow?.styleCascade, cellStyle);
+    : neighbourParagraphStyle(block, flow?.styleCascade);
 }
 
 /** The style table and the revision view of a cell or story flow. */
@@ -89,15 +85,14 @@ export function cellContextualSpacing(
   styleId: string | null,
   neighbours: { readonly previous?: OoxmlElement; readonly next?: OoxmlElement } | undefined,
   flow: TableEdgeFlow | undefined,
-  cellStyle?: TableCellStyleFormatting,
   edges?: CellEdgeNeighbours
 ): ParagraphSpacing {
   if (!enabled) return spacing;
   const previous = neighbours?.previous
-    ? neighbourBlockStyle(neighbours.previous, -1, flow, cellStyle)
+    ? neighbourBlockStyle(neighbours.previous, -1, flow)
     : edges?.previous?.style;
   const next = neighbours?.next
-    ? neighbourBlockStyle(neighbours.next, 1, flow, cellStyle)
+    ? neighbourBlockStyle(neighbours.next, 1, flow)
     : edges?.next?.style;
   return contextualParagraphSpacing(spacing, true, styleId, previous, next);
 }

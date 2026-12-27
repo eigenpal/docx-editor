@@ -15,17 +15,23 @@ import {
   isTableNested,
   sectionBreakTypeOf,
 } from '../store/store/tree-op-section-address.ts';
+import {
+  anyOtherSectionChange,
+  breakChangesSection,
+  holdsOtherSectionChange,
+} from '../store/store/suggested-section-break.ts';
 import { effectiveContentLockAt, isBoundAt } from '../store/store/tree-op-nodes.ts';
 import type { RangeDeletionPlan } from './surface-selection-ops.ts';
 
 /**
- * The one break this engine cannot propose. Spelled once, and listed in
- * `DISABLED_REASON_KEYS` so chrome renders it in the reader's language rather than raw
- * English — an engine `disabledReason` is text a user reads.
+ * Suggesting a break that changes how the next section starts records the change on that section
+ * as `w:sectPrChange` (ECMA-376 Part 1 §17.13.5.32). `CT_SectPr` holds one such record, so a
+ * section with another pending change has no room for it. Listed in `DISABLED_REASON_KEYS`, so
+ * chrome renders it in the reader's language.
  */
-export const SUGGESTED_BREAK_REFUSAL =
-  'a section break that changes where the next section starts cannot be suggested; ' +
-  'turn off suggesting to insert it';
+export const PENDING_SECTION_CHANGE_REFUSAL =
+  'a section break cannot be suggested before a section with another pending change; ' +
+  'accept or reject that change first';
 
 /** The store's own rule, published so the control can grey out instead of failing on press. */
 export const TABLE_CELL_BREAK_REFUSAL = 'a section break cannot be inserted inside a table cell';
@@ -182,16 +188,17 @@ export function landedBreakRefusal(
   // after it. Mirroring only the second one left a caret in a locked control with two live
   // rows and a press that failed with the store's `locked`.
   if (heldByControl(part, paragraphId)) return LOCKED_CONTENT_BREAK_REFUSAL;
-  // The rest only arise when the break actually retypes the section that follows.
+  // The rest only arise when the break actually changes the section that follows.
   const { section, ownerId } = governingSectionAt(part, paragraphId);
-  if (sectionBreakTypeOf(section) === breakType) return null;
+  if (!breakChangesSection(part, section, breakType)) return null;
   // Then the section's OWN paragraph, which is not the one the caret is in. Said in the
   // lane's words: the store's `locked` is a diagnostic, and read as a sentence it would
   // claim the selection is locked when the selection is ordinary editable text.
   if (ownerId !== null && heldByControl(part, ownerId)) return LOCKED_SECTION_BREAK_REFUSAL;
-  // Suggesting comes LAST of the three. It tells the user to turn suggesting off, and that is
-  // only worth saying when doing so would actually let the break through.
-  return suggesting ? SUGGESTED_BREAK_REFUSAL : null;
+  // The pending change comes LAST: it is only worth deciding when that would let the break in.
+  return suggesting && holdsOtherSectionChange(part, section)
+    ? PENDING_SECTION_CHANGE_REFUSAL
+    : null;
 }
 
 /** What {@link sectionBreakGate} needs from the surface to answer without asking twice. */
@@ -232,15 +239,17 @@ export function sectionBreakGate(input: SectionBreakGateInput): string | null {
     // flushes pending input, which is a write, and this is a read React runs during render.
     return landedBreakRefusal(input.part(), input.caretParagraphId, breakType, suggesting);
   }
-  // A RANGE has three questions left, and each needs a reason to exist: the suggesting one
-  // needs suggesting, and the cell and lock ones need the document to hold a table or declare
-  // a lock at all. None of them, and there is nothing to work out — which is nearly every
-  // document, and one walk is what it costs to know that without ordering the selection.
+  // A RANGE has three questions left, and each needs a reason to exist: the pending change one
+  // needs suggesting and such a change, and the cell and lock ones need the document to hold a
+  // table or declare a lock at all. None of them, and there is nothing to work out — which is
+  // nearly every document, and one walk is what it costs to know that without ordering the
+  // selection.
   //
   // Before `orderedRange()`, which is fine: flushing pending input adds no table, and declares
   // no lock.
   const hazards = paragraphHazards(input.part());
-  if (!suggesting && hazards.inCell.size === 0 && hazards.held.size === 0) return null;
+  const pendingChange = suggesting && anyOtherSectionChange(input.part());
+  if (!pendingChange && hazards.inCell.size === 0 && hazards.held.size === 0) return null;
   // AFTER the flush `orderedRange` runs, so the sections come from the tree the plan would be
   // built against.
   const { from, to } = input.orderedRange();
@@ -275,6 +284,12 @@ export function sectionBreakGate(input: SectionBreakGateInput): string | null {
     slice !== null &&
     !slice.some((id) => hazards.inCell.has(id)) &&
     !slice.some((id) => hazards.held.has(id));
+  // The one section of the span holds a pending change that a retype would need the room of.
+  const noRoom =
+    pendingChange &&
+    oneSection &&
+    settled !== breakType &&
+    holdsOtherSectionChange(part, atStart.section);
   // A settled type that is NOT the requested one means the break definitely retypes.
   if (settled !== null && settled !== breakType) {
     // The section's own owner is known whenever both ends resolve to one section, and it
@@ -284,24 +299,21 @@ export function sectionBreakGate(input: SectionBreakGateInput): string | null {
     if (exact && oneSection && atStart.ownerId !== null && heldByControl(part, atStart.ownerId)) {
       return LOCKED_SECTION_BREAK_REFUSAL;
     }
-    // Suggesting refuses it, and says so here only when nothing else could have refused
+    // A pending change refuses it, and says so here only when nothing else could have refused
     // first: otherwise the plan below names the real reason, which is what the press will.
-    if (suggesting && exact) return SUGGESTED_BREAK_REFUSAL;
+    if (exact && oneSection) return noRoom ? PENDING_SECTION_CHANGE_REFUSAL : null;
   }
   // A settled type that IS the requested one refuses nothing — once the two unseen things
-  // are ruled out.
-  if (exact && settled !== null) return null;
+  // are ruled out. Neither does a retype, unless one of the span's sections has a pending change.
+  if (exact && settled !== null && (settled === breakType || !pendingChange)) return null;
   // So the plan is BOUNDED by how much it would have to walk (see `MAX_GATED_BREAK_SPAN`).
   // Past it the control stays enabled and the press reports the refusal exactly, from `exec`,
   // which has already paid for a write.
   //
-  // Past it a definite retype still REFUSES while suggesting — the press will too, and the
-  // reason may be the more specific one. Answering `null` there was a live row for a break
-  // the gate already knew would fail. A retype is only DEFINITE when the span's sections
-  // agree on a type that is not the requested one; where they disagree the answer really does
-  // depend on which one the landing falls in, and past the bound the row stays live.
+  // Past it a break that has no room for its record still REFUSES: the press will too, and the
+  // reason may be the more specific one.
   if (slice === null || slice.length - 1 > MAX_GATED_BREAK_SPAN) {
-    return suggesting && settled !== null && settled !== breakType ? SUGGESTED_BREAK_REFUSAL : null;
+    return noRoom ? PENDING_SECTION_CHANGE_REFUSAL : null;
   }
   const landing = sectionBreakLanding(part, input.deleteSelectionPlan());
   return landedBreakRefusal(part, landing.paragraphId, breakType, suggesting);

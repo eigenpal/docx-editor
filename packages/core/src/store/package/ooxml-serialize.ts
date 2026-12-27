@@ -51,6 +51,7 @@ export interface ControlledPrefixes {
    * can shorten an element name but never an attribute name. */
   readonly elementNames: Map<string, string>;
   readonly attributeNames: Map<string, string>;
+  readonly leaves: Map<readonly OoxmlAttribute[], { name: string; markup: string }>;
   /** Equal for two prefix maps that emit the same names. Part of every cached paragraph key. */
   readonly key: string;
 }
@@ -155,7 +156,14 @@ export function controlledPrefixMap(root: OoxmlElement): ControlledPrefixes {
   const key = [...byUri, ['', ''], ...attributeAliases]
     .map(([namespaceUri, prefix]) => `${namespaceUri}\u0001${prefix}`)
     .join('\u0002');
-  return { byUri, attributeAliases, key, elementNames: new Map(), attributeNames: new Map() };
+  return {
+    byUri,
+    attributeAliases,
+    key,
+    elementNames: new Map(),
+    attributeNames: new Map(),
+    leaves: new Map(),
+  };
 }
 
 function prefixForAttributeOrQName(namespaceUri: string, prefixes: ControlledPrefixes): string {
@@ -294,7 +302,13 @@ function controlledRootDeclares(
  */
 let serializeNodeVisits = 0;
 
-/** Test-observable count of nodes {@link serializeOoxmlPart} has walked. */
+/**
+ * Count of nodes {@link serializeOoxmlPart} has walked. Tests assert against it, and the stepped
+ * serializer reads it to learn how much work a step has done.
+ *
+ * A stepped save writes the tags of a very large element apart from its content, with a mark in
+ * the content's place. The mark is a visit too, so each divided element counts one visit more.
+ */
 export function canonicalSerializeNodeVisits(): number {
   return serializeNodeVisits;
 }
@@ -345,6 +359,27 @@ export function serializeNode(
   serializeElement(node, prefixes, inheritedBindings, inheritedPreserve, rootDeclarations, out);
 }
 
+/**
+ * Append the markup of `node` as part of the memoized block that contains it, so nothing under
+ * it gets a memo of its own. The caller memoizes the whole block.
+ *
+ * @internal Shared with the sliced serializer.
+ */
+export function serializeInsideBlock(
+  node: OoxmlNode,
+  prefixes: ControlledPrefixes,
+  bindings: ReadonlyMap<string, string>,
+  preserve: boolean,
+  out: MarkupChunk[]
+): void {
+  insideMemoizedBlock += 1;
+  try {
+    serializeNode(node, prefixes, bindings, preserve, '', out);
+  } finally {
+    insideMemoizedBlock -= 1;
+  }
+}
+
 function serializeElement(
   node: OoxmlElement,
   prefixes: ControlledPrefixes,
@@ -353,6 +388,40 @@ function serializeElement(
   rootDeclarations: string,
   out: MarkupChunk[]
 ): void {
+  const rawChildren = node.children;
+  let leafStart = -1;
+  // The XML reader shares frozen attribute lists, for example on w:tcW
+  // (CT_TblWidth, ECMA-376 Part 1 §17.4.71) and w:rFonts (CT_Fonts, §17.3.2.26).
+  // A WML leaf with WML attributes needs no local QName resolution. Cache
+  // only completed, escaped markup in this part's prefix assignment.
+  if (
+    rawChildren.length === 0 &&
+    node.attributes.length > 0 &&
+    node.namespaceBindings.length === 0 &&
+    node.namespaceUri === WML_NAMESPACE_URI &&
+    !rootDeclarations
+  ) {
+    const known = prefixes.leaves.get(node.attributes);
+    if (known && known.name === node.localName) {
+      out.push(known.markup);
+      return;
+    }
+    if (
+      !known &&
+      prefixes.leaves.size < 512 &&
+      node.attributes.length <= 12 &&
+      Object.isFrozen(node.attributes) &&
+      node.attributes.every(
+        (a) =>
+          a.namespaceUri === WML_NAMESPACE_URI &&
+          Object.isFrozen(a) &&
+          typeof a.value === 'string' &&
+          a.value.length <= 256
+      )
+    ) {
+      leafStart = out.length;
+    }
+  }
   // Copy-on-write: most nodes declare no namespaces, and copying the inherited map (plus the
   // sort/dedup scaffolding) per node dominated serialization cost on long documents.
   let bindings = inheritedBindings;
@@ -405,9 +474,14 @@ function serializeElement(
       ` ${attributeName}="${escapeXmlAttributeChecked(value, `attribute ${attributeName}`)}"`
     );
   }
-  const children = serializedPropertyOrder(node, significantChildren(node, preserve));
+  const children = serializedPropertyOrder(node, significantChildren(node, preserve, rawChildren));
   if (children.length === 0) {
     out.push('/>');
+    if (leafStart >= 0) {
+      const markup = out.slice(leafStart).join('');
+      if (markup.length <= 1024)
+        prefixes.leaves.set(node.attributes, { name: node.localName, markup });
+    }
     return;
   }
   out.push('>');
@@ -492,11 +566,15 @@ function xmlSpaceValue(attributes: readonly OoxmlAttribute[]): string | undefine
   return undefined;
 }
 
-function significantChildren(node: OoxmlElement, preserve: boolean): readonly OoxmlNode[] {
+/** @internal Shared with the sliced serializer. */
+export function significantChildren(
+  node: OoxmlElement,
+  preserve: boolean,
+  children = node.children
+): readonly OoxmlNode[] {
   // Keep literal w:t and field code w:instrText (CT_Text, ECMA-376 Part 1
   // §17.3.3.31 and §17.16.23). Only element content with whitespace between
   // children needs a filtered array.
-  const children = node.children;
   if (children.length < 2 || preserve || node.kind === 'text' || node.kind === 'instrText')
     return children;
   let hasText = false;

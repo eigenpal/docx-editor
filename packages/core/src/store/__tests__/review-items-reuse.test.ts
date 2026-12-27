@@ -260,7 +260,9 @@ for (const tracked of [false, true]) {
       '<w:tc><w:p/></w:tc><w:tc><w:p><w:r><w:t>next</w:t></w:r></w:p></w:tc></w:tr>';
     const part = read(
       '/word/document.xml',
-      padding(100) + '<w:tbl>' + row(1) + row(2) + '</w:tbl>' + padding(200)
+      // The unchanged paragraph keeps the padding's leading insertion out of the row decision,
+      // which a whole inserted table joins (`review-table-boundaries.ts`).
+      padding(100) + '<w:tbl>' + row(1) + row(2) + '</w:tbl><w:p/>' + padding(200)
     );
     const before = revisionItemsOf(part);
     const item = before.find((item) => item.revisionKind === 'structural')!;

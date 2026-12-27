@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Automation text reads and search offer the allMarkup, original, and model projections. No projection hides pending deletions, so search cannot match text as it reads once the changes are accepted.",
+  "after": "Automation text reads and search also accept the noMarkup projection. It hides pending deletions and move sources and keeps pending insertions, and each match maps back to a model span.",
+  "reason": "The change adds a read-only view of paragraph text. Nothing is written, so no shared field, operation, snapshot, or protocol message changes.",
+  "tests": [
+    "packages/core/src/automation/__tests__/automation-story-reads.test.ts",
+    "packages/core/src/automation/__tests__/reviewed-text-projection.test.ts",
+    "packages/core/src/automation/__tests__/no-markup-projection.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-no-markup-search.test.ts"
+  ],
+  "changeset": "automation-no-markup-projection",
+  "migration": null
+}

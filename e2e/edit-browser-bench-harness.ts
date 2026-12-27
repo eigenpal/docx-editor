@@ -45,6 +45,81 @@ export interface EnginePerf {
   readonly cancelledRuns: number;
 }
 
+/** Engine durations, and the report stage each one feeds. */
+export const ENGINE_STAGES = {
+  layoutMs: 'layout',
+  paintMs: 'paint',
+  selectionMs: 'selection',
+} as const satisfies Partial<Record<keyof EnginePerf, string>>;
+
+export type EngineStage = (typeof ENGINE_STAGES)[keyof typeof ENGINE_STAGES];
+export type EngineWork = Omit<EnginePerf, keyof typeof ENGINE_STAGES>;
+
+const ENGINE_WORK: Readonly<Record<keyof EngineWork, true>> = {
+  placed: true,
+  total: true,
+  reusedPages: true,
+  fullPasses: true,
+  staleDiscards: true,
+  cancelledRuns: true,
+};
+
+/**
+ * When the engine durations are read. Reports carry this as `config.engineTimings`. A report
+ * without it can hold the `paintMs` and `selectionMs` of the paint after the background pages,
+ * so do not compare those two. The background pages alone do not change `layoutMs`. A new layout
+ * that interrupts them can have to finish them first, and its `layoutMs` includes that time.
+ */
+export const ENGINE_TIMINGS_READ_AT = 'frame';
+
+/** Fail on a missing or unknown field, so a new engine field cannot leave the report unseen. */
+function assertEngineFields(perf: EnginePerf): void {
+  const values: Readonly<Record<string, unknown>> = { ...perf };
+  const known = [...Object.keys(ENGINE_STAGES), ...Object.keys(ENGINE_WORK)];
+  const missing = known.filter((key) => !Number.isFinite(values[key]));
+  const unknown = Object.keys(values).filter((key) => !known.includes(key));
+  if (missing.length === 0 && unknown.length === 0) return;
+  throw new Error(
+    `engine fields do not match the benchmark: missing [${missing}], unclassified [${unknown}]. ` +
+      'Add each new field to ENGINE_STAGES or ENGINE_WORK.'
+  );
+}
+
+/** The work counters alone, without the durations. */
+export function engineWork(perf: EnginePerf): EngineWork {
+  assertEngineFields(perf);
+  return Object.fromEntries(
+    Object.keys(ENGINE_WORK).map((key) => [key, perf[key as keyof EngineWork]])
+  ) as unknown as EngineWork;
+}
+
+/**
+ * Keep the durations read at the frame, and take the counters from the finished pass.
+ *
+ * Each duration is the LAST layout, paint, or selection sync before the read. A large edit
+ * publishes again when its background pages finish, and that paint replaces the earlier one.
+ * A read after it can report a paint that came after the measured frame. The counters
+ * are the opposite: they describe the whole pass only once it has finished.
+ *
+ * So `paintMs` is one paint and not a total. A repaint before the frame read replaces the
+ * edit's own paint, and no report field holds a paint that comes after the frame read.
+ */
+export function withSettledWork(frame: EnginePerf, settled: EnginePerf | null): EnginePerf {
+  assertEngineFields(frame);
+  return settled ? { ...frame, ...engineWork(settled) } : frame;
+}
+
+export function summarizeEngineStages(
+  samples: readonly EnginePerf[]
+): Record<EngineStage, TimingSummary> {
+  return Object.fromEntries(
+    Object.entries(ENGINE_STAGES).map(([key, stage]) => [
+      stage,
+      summarize(samples.map((perf) => perf[key as keyof typeof ENGINE_STAGES])),
+    ])
+  ) as Record<EngineStage, TimingSummary>;
+}
+
 export interface BrowserSample {
   readonly inputTaskMs: number;
   readonly frameMs: number;

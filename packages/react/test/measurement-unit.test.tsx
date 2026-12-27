@@ -158,7 +158,7 @@ describe('the measurement unit', () => {
     await open();
     expect(probe()).toBe('cm');
     await chooseFirstLine();
-    expect(field('By').value).toBe('1.27');
+    expect(field('By').value).toBe('1,27');
     expect(unitOf('By')).toBe('cm');
   });
 
@@ -286,18 +286,29 @@ describe('the measurement unit', () => {
     expect(localeProbe()).toBe('en-US');
   });
 
-  test('display text uses the Root locale; number inputs keep a dot', async () => {
+  test('display text and decimal fields use the Root locale', async () => {
     const { open } = mount({ locale: 'de-DE' });
     await open();
     expect(document.body.textContent).toContain('1,27 cm');
     expect(field('Clear the tab stop at 1,27 centimeters')).not.toBeNull();
     await chooseFirstLine();
-    expect(field('By').value).toBe('1.27');
+    expect(field('At').getAttribute('inputmode')).toBe('decimal');
+    await change('At', '1,5');
+    await act(async () => {
+      fireEvent.keyDown(field('At'), { key: 'ArrowUp' });
+    });
+    expect(field('At').value).toBe('1,51');
+    await change('At', '1.5');
+    await act(async () => {
+      fireEvent.blur(field('At'));
+    });
+    expect(field('At').value).toBe('1,5');
+    expect(field('By').value).toBe('1,27');
     cleanup();
     const setup = mount({ locale: 'de-DE' }, 'pageSetup');
     await setup.open();
     expect((field('Size') as HTMLSelectElement).options[1]!.textContent).toBe('A4 (21 × 29,7 cm)');
-    expect(field('Top').value).toBe('2.54');
+    expect(field('Top').value).toBe('2,54');
   });
 
   test('a cleared length field keeps its last length', async () => {

@@ -113,7 +113,7 @@ export function indexRowRevisions(
 
 /** The span's revisions with its row's revision, if any, as the outermost one. */
 export function spanRevisions(
-  visit: SemanticSpanVisit,
+  visit: Pick<SemanticSpanVisit, 'span'>,
   row: RowRevision | undefined
 ): readonly { readonly kind: string; readonly author: string }[] {
   const own = visit.span.revisions ?? [];
@@ -121,7 +121,7 @@ export function spanRevisions(
 }
 
 export function spanMarkup(
-  visit: SemanticSpanVisit,
+  visit: Pick<SemanticSpanVisit, 'span' | 'paragraph'>,
   settings: ResolvedRevisionMarkup,
   row?: RowRevision
 ) {

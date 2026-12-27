@@ -54,6 +54,31 @@ export function bindingsKey(bindings: ReadonlyMap<string, string>): string {
 export interface NamespaceSummary {
   readonly namespaceUris: readonly string[];
   readonly aliases: readonly (readonly [prefix: string, namespaceUri: string])[];
+  /** Nodes in the subtree, the block itself included. */
+  readonly nodeCount: number;
+}
+
+/**
+ * The size above which the stepped serializer divides an element, and the work after which it
+ * yields. It yields between subtrees: a step that still has room can start one more undivided
+ * subtree, so writing markup can visit about twice this many nodes in one step.
+ */
+export const SERIALIZE_STEP_NODES = 1024;
+
+/** Elements a namespace walk found to hold more than {@link SERIALIZE_STEP_NODES} nodes. */
+const largeNodes = new WeakSet<OoxmlNode>();
+
+/**
+ * Record the size a completed namespace walk counted for `node`. The synchronous walk and the
+ * stepped one both record it, so a block that either has summarized is divided when it is large.
+ */
+export function recordNodeCount(node: OoxmlNode, nodeCount: number): void {
+  if (nodeCount > SERIALIZE_STEP_NODES) largeNodes.add(node);
+}
+
+/** Whether a namespace walk found `node` too large to write in one step. */
+export function isLargeNode(node: OoxmlNode): boolean {
+  return largeNodes.has(node);
 }
 
 const namespaceSummaries = new WeakMap<MemoizedBlock, NamespaceSummary>();
@@ -68,6 +93,11 @@ export function memoizedNamespaceSummary(
     namespaceSummaries.set(node, summary);
   }
   return summary;
+}
+
+/** The summary an earlier walk of `node` left, if any. */
+export function cachedNamespaceSummary(node: MemoizedBlock): NamespaceSummary | undefined {
+  return namespaceSummaries.get(node);
 }
 
 interface ContextualEntry<T> {
@@ -89,6 +119,26 @@ export function memoizedNonEmptyPrefixUris(
   const value = compute();
   nonEmptyPrefixUris.set(node, { context, value });
   return value;
+}
+
+/** The namespaces an earlier walk of `node` found with the same bindings, if any. */
+export function cachedNonEmptyPrefixUris(
+  node: MemoizedBlock,
+  bindings: ReadonlyMap<string, string>
+): readonly string[] | undefined {
+  const entry = nonEmptyPrefixUris.get(node);
+  return entry && entry.context === bindingsKey(bindings) ? entry.value : undefined;
+}
+
+/** Store what one completed walk of `node` found for both namespace memos. */
+export function cacheBlockNamespaces(
+  node: MemoizedBlock,
+  bindings: ReadonlyMap<string, string>,
+  summary: NamespaceSummary,
+  nonEmpty: readonly string[]
+): void {
+  namespaceSummaries.set(node, summary);
+  nonEmptyPrefixUris.set(node, { context: bindingsKey(bindings), value: nonEmpty });
 }
 
 /** Serialized markup as UTF-8, per block and serialization context. */

@@ -4,7 +4,10 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { PDFDocument, PDFName, PDFString, type PDFImage, type PDFPage } from 'pdf-lib';
-import type { FontBackedExportCapabilities } from '@docx-editor.dev/core/export';
+import {
+  ExportResourceError,
+  type FontBackedExportCapabilities,
+} from '@docx-editor.dev/core/export';
 import {
   groupPictureLayerDrawing,
   groupPictureInkReach,
@@ -42,7 +45,6 @@ const EMU_PER_POINT = 12_700;
 // A GIF embeds as the PNG of its first frame.
 const EMBEDDABLE_MIMES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif']);
 
-/** Embed a picture of one of the embeddable formats. */
 /**
  * The key of one embedded image object: the bytes of the picture, not the part that uses it.
  * A resource key names the owner part too, so the same picture in six header parts has six
@@ -52,6 +54,18 @@ function pdfImageKey(resource: Readonly<{ contentId: string; mime: string }>): s
   return `${resource.mime}\0${resource.contentId}`;
 }
 
+/**
+ * A GIF with no readable first frame. The writer does not keep it as refused, because a
+ * conversion can also stop on a failed allocation.
+ */
+class GifDataError extends Error {}
+
+/**
+ * Embed a picture of one of the embeddable formats. A GIF converts here, once for each image
+ * object: the image part (ECMA-376 Part 1, 15.2.14) of an `a:blip` (CT_Blip, 20.1.8.13), or of
+ * the picture that `w:lvlPicBulletId` (CT_DecimalNumber, 17.9.9) selects. Throws `GifDataError`
+ * or `PngDataError` when its data is not sound.
+ */
 async function embedRaster(
   doc: PDFDocument,
   mime: string,
@@ -60,7 +74,7 @@ async function embedRaster(
 ): Promise<PDFImage> {
   if (mime === 'image/jpeg') return doc.embedJpg(bytes);
   const png = mime === 'image/gif' ? gifToPng(bytes) : bytes;
-  if (!png) throw new Error('GIF picture could not be decoded');
+  if (!png) throw new GifDataError('GIF picture could not be decoded');
   return embedPng(doc, png, pause);
 }
 
@@ -80,16 +94,71 @@ function unpaintableBulletReason(picture: ListMarkerPictureRecord, box: LayoutBo
   return null;
 }
 
+/**
+ * The picture reads of one export. A session answers null for a picture that it does not have.
+ * After its end it answers null for every picture, but its text and font reads throw `aborted` or
+ * `disposed`. Paint leaves a null picture out: a drawing (a:blip, CT_Blip, ECMA-376 Part 1
+ * §20.1.8.13) or a picture bullet (w:lvlPicBulletId, CT_DecimalNumber, §17.9.9). So a null that
+ * can come from the end of the session must end the export instead.
+ *
+ * Every call goes to the session itself. A host session can be a class with private state.
+ */
+class PictureReads {
+  constructor(private readonly session: FontBackedExportCapabilities) {}
+
+  validatedImageBytes(
+    source: Parameters<FontBackedExportCapabilities['validatedImageBytes']>[0]
+  ): Uint8Array | null {
+    const bytes = this.session.validatedImageBytes(source);
+    // Any other resource answers null in an open session too.
+    if (!bytes && source.resource.kind === 'ready') this.refuseEndedSession();
+    return bytes;
+  }
+
+  metafileBytes(source: SemanticDrawingVisit['drawing']) {
+    // Undefined when the session does not have this optional read.
+    const metafile = this.session.metafileBytes?.(source);
+    const { resource } = source;
+    if (
+      metafile === null &&
+      resource.kind === 'unrenderable' &&
+      // The session always answers null for this reason, so the null does not show its end.
+      resource.reason !== 'signature-mismatch' &&
+      (resource.mime === 'image/x-emf' || resource.mime === 'image/x-wmf')
+    )
+      this.refuseEndedSession();
+    return metafile;
+  }
+
+  /** Ends the export with the session's own error when the session ended. */
+  private refuseEndedSession(): void {
+    try {
+      const family = this.session.fontResolution.defaultFamily;
+      this.session.admittedFontFace({ family, weight: 400, style: 'normal' });
+    } catch (error) {
+      // An open host session can refuse this face, which the document did not ask for. Only the
+      // end of the session explains the null. Any other picture is reported as usual.
+      if (
+        error instanceof ExportResourceError &&
+        (error.code === 'aborted' || error.code === 'disposed')
+      )
+        throw error;
+    }
+  }
+}
+
 export class ImageWriter {
   private readonly images = new Map<string, PDFImage>();
   /** Image keys whose PNG data is not sound. Each picture is checked once per export. */
   private readonly refused = new Set<string>();
   private readonly metafiles: MetafileForms;
+  private readonly session: PictureReads;
   constructor(
     readonly doc: PDFDocument,
-    readonly session: FontBackedExportCapabilities,
+    session: FontBackedExportCapabilities,
     readonly work: Work
   ) {
+    this.session = new PictureReads(session);
     this.metafiles = new MetafileForms(doc, session, work);
   }
   /**
@@ -100,7 +169,7 @@ export class ImageWriter {
    *
    * That fall back is FOLLOWING the document, not approximating it: the same `w:lvl` authors
    * `w:lvlText` as this level's marker and `w:lvlPicBulletId` as a picture to use in its
-   * place (ECMA-376 §17.9.12), so the text is the document's own alternative rather than
+   * place (ECMA-376 §17.9.9), so the text is the document's own alternative rather than
    * something this writer invented. It is reported all the same, at `information`: nothing
    * the document authors is lost from the page, so a strict export is still faithful, while
    * the reader is still told which of the two markers was drawn. An inline `w:drawing` whose
@@ -130,13 +199,14 @@ export class ImageWriter {
     if (picture.resource.kind !== 'ready') return '';
     const mime = picture.resource.mime;
     const bytes = this.session.validatedImageBytes(picture);
-    if (!bytes || (mime === 'image/gif' && !gifToPng(bytes))) return '';
+    if (!bytes) return '';
     const imageKey = pdfImageKey(picture.resource);
     let image = this.images.get(imageKey);
     if (!image) {
       try {
         image = await this.embedChecked(imageKey, mime, bytes);
       } catch (error) {
+        if (error instanceof GifDataError) return '';
         if (!(error instanceof PngDataError)) throw error;
         this.work.report(
           'list-picture-bullet',
@@ -513,13 +583,13 @@ export class ImageWriter {
     // An inline drawing has no authored alternative, so an unembeddable format is a real
     // refusal here — unlike a picture bullet, whose level authors `w:lvlText` beside it.
     if (!EMBEDDABLE_MIMES.has(mime)) return report(`Unsupported PDF image format: ${mime}`);
-    if (mime === 'image/gif' && !gifToPng(bytes)) return report('GIF picture could not be decoded');
     const transfer = lumTransfer(d.effects.brightness, d.effects.contrast);
     let embedded: { image: PDFImage; lum: boolean };
     try {
       embedded = await this.embedPicture(pdfImageKey(d.resource), mime, bytes, transfer);
     } catch (error) {
-      // Image data that does not decode leaves the picture out, as an undecodable GIF does.
+      // Image data that does not decode leaves the picture out.
+      if (error instanceof GifDataError) return report('GIF picture could not be decoded');
       if (error instanceof PngDataError) return report('PNG picture could not be decoded');
       throw error;
     }

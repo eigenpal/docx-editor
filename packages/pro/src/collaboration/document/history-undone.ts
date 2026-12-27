@@ -15,6 +15,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
+import type { PackageMaterializer } from './materialize.ts';
+import { captureCoveredCells, carryOmissions, canOmitCells } from './history-cell-merge.ts';
+import {
+  keepRemovedStories,
+  carryRemovedStories,
+  canDeleteStories,
+} from './history-removed-content.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
 import { recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
@@ -25,16 +32,18 @@ import {
   undoKeepsSharedParts,
   type StepClocks,
 } from './undo-replied-comment.ts';
-import { isElementRecord, isNodeMap, NODE_UNDONE_FIELD } from './schema.ts';
+import { stepRemovesOthersHeaderEdits } from './undo-created-parts.ts';
+import { isElementRecord, isNodeMap, NODE_UNDONE_FIELD, readNodeShell } from './schema.ts';
 import { textDeletionsOf, type DeletedRun } from './paragraph-text-deletions.ts';
 import { removeStrandedCopies, undoneTexts, type UndoneText } from './undo-stranded-copies.ts';
 import { deleteSetRuns, fieldOf, structAt } from './yjs-items.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
 import { clearStaleRunProperties, INLINE_FIELD } from './paragraph-text.ts';
 import { whileSteppingReplaced, whileUndoingCreations } from './undo-delete-filter.ts';
-import { ownDeletedRecords, redoRefusedDeletes } from './tombstone-guard.ts';
+import { ownDeletedRecords, redoRefusedDeletes, restoreLostTombstones } from './tombstone-guard.ts';
 import { noteUndoneParagraphTargets, undoKeeps } from './undo-unlisted-text.ts';
 import {
+  deletedProposals,
   proposalCopies,
   relistUndoneProposals,
   removeProposalCopies,
@@ -81,7 +90,8 @@ export function markUndoneRecords(
   registry: DocumentRegistry,
   direction: 'undo' | 'redo',
   item: unknown,
-  unlisted: readonly LogicalId[]
+  unlisted: readonly LogicalId[],
+  repair: (write: () => void) => void
 ): void {
   const meta = (item as StackItemShape | undefined)?.meta;
   const marked =
@@ -102,13 +112,13 @@ export function markUndoneRecords(
   if (direction === 'undo') meta?.set(MARKED, marked);
   if (marked.length === 0 && cleared.length === 0) return;
   // The marks follow the history step; no undo stack tracks them.
-  registry.doc.transact(() => {
+  repair(() => {
     for (const id of marked) registry.schema.nodes.get(id)?.set(NODE_UNDONE_FIELD, true);
     for (const id of cleared) {
       const record = registry.schema.nodes.get(id);
       if (isNodeMap(record) && record.has(NODE_UNDONE_FIELD)) record.delete(NODE_UNDONE_FIELD);
     }
-  }, RESTORE_ORIGIN);
+  });
 }
 
 /** The deleted runs whose copies the undo of a step hides. */
@@ -119,6 +129,8 @@ const HIDDEN_KEYS = 'docx-hidden-copies';
 const RELISTED = 'docx-relisted-proposals';
 /** On an undo's redo step: the copies of the undone split's proposals the undo unlisted. */
 const REMOVED_COPIES = 'docx-removed-proposal-copies';
+/** The proposals on paragraphs a step listed and deleted, kept through undo and redo. */
+const DELETED_PROPOSALS = 'docx-deleted-proposals';
 /** A step with nothing for Yjs to reverse: only copies to hide or show again. */
 const COPIES_ONLY = 'docx-copies-only';
 /** The nodes whose deletion the undo that pushed this redo step took back. */
@@ -129,6 +141,110 @@ const GROUP_STEP = 'docx-undo-group';
 /** Mark `item` as the step of a host undo group. */
 export function markGroupStep(item: { readonly meta: Map<unknown, unknown> }): void {
   item.meta.set(GROUP_STEP, true);
+}
+
+/** Keep both ends of a cell move while the local step is on either history stack. */
+const MOVED_CELLS = 'docx-moved-cells';
+const TABLE_NODES = new Set(['tableCell', 'tableRow', 'table']);
+
+interface CellMoves {
+  readonly cells: Set<LogicalId>;
+  readonly created: Set<LogicalId>;
+}
+
+/** Match local deletions to the history step that owns them. */
+export function reconcileTombstones(
+  transaction: Y.Transaction,
+  registry: DocumentRegistry,
+  history: Y.UndoManager,
+  localEdit: boolean
+): void {
+  restoreLostTombstones(
+    transaction,
+    registry.schema.nodes,
+    history,
+    localEdit ? markCellMove : undefined
+  );
+  const step = localEdit && history.undoStack.at(-1);
+  // A no-op above this step must not let Yjs redo the deletion without a check.
+  if (step) {
+    const moves = step.meta.get(MOVED_CELLS) as CellMoves | undefined;
+    const stories = keepRemovedStories(transaction, registry, step);
+    if (captureCoveredCells(transaction, registry, step, moves?.cells) || stories)
+      markGroupStep(step);
+  }
+}
+
+function markCellMove(step: StackItemShape, from: LogicalId, to: LogicalId): void {
+  let moves = step.meta.get(MOVED_CELLS) as CellMoves | undefined;
+  if (!moves) {
+    moves = { cells: new Set(), created: new Set() };
+    step.meta.set(MOVED_CELLS, moves);
+    // Never let Yjs skip a no-op above this step and redo the move without checking it.
+    markGroupStep(step);
+  }
+  moves.cells.add(from);
+  moves.cells.add(to);
+}
+
+/**
+ * A merge moves paragraphs (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22) between
+ * cells (w:tc, CT_Tc, §17.4.65). Redo must neither hide text in a deleted
+ * destination nor restore text from a deleted source. A row (w:tr, CT_Row,
+ * §17.4.78) or table (w:tbl, CT_Tbl, §17.4.37) can disappear while its
+ * cells stay live. A peer's merge, however, can retain them in another cell.
+ */
+export function canRedoStep(
+  registry: DocumentRegistry,
+  history: HistoryStack,
+  view: PackageMaterializer
+): boolean {
+  const step = history.redoStack.at(-1);
+  if (!step) return false;
+  const deleted = runsOf<string>(step, OWN_DELETES);
+  if (
+    !canDeleteStories(step, registry, view, deleted) ||
+    !canOmitCells(step, view, registry, deleted)
+  )
+    return false;
+  const moves = step.meta.get(MOVED_CELLS) as CellMoves | undefined;
+  if (!moves) return true;
+  // Visit each shared ancestor once. A repeat on the same path is a cycle.
+  const visited = new Map<LogicalId, LogicalId>();
+  for (const cell of moves.cells) {
+    let id: LogicalId | null = cell;
+    for (let depth = 0; id !== null; depth++) {
+      const first = visited.get(id);
+      if (first === cell) return false;
+      if (first !== undefined) break;
+      if (depth >= registry.limits.maxTreeDepth || !registry.hasNode(id)) return false;
+      visited.set(id, cell);
+      if (registry.isTombstoned(id)) {
+        id = registry.replacedByOf(id);
+        if (id === null) return false;
+      } else {
+        const parent: LogicalId | null = registry.parentOf(id);
+        if (parent === null && !moves.created.has(id)) {
+          // Undo of an insertion unlists the records without deleting them.
+          // Only the step that created them can restore their listing.
+          const node = registry.schema.nodes.get(id);
+          if (!isNodeMap(node) || TABLE_NODES.has(readNodeShell(node).kind)) return false;
+        }
+        id = parent;
+      }
+    }
+  }
+  return true;
+}
+
+/** Drop an unsafe header or footer undo before any history write. */
+export function prepareUndoStep(registry: DocumentRegistry, history: HistoryStack): boolean {
+  const step = history.undoStack.at(-1);
+  if (!step) return false;
+  // Never remove a new header or footer after a peer edits it.
+  if (!stepRemovesOthersHeaderEdits(registry.schema, step, registry.doc.clientID)) return true;
+  history.undoStack.pop();
+  return false;
 }
 
 /** Set on a step that holds one journal, which created a comment (`undo-replied-comment.ts`). */
@@ -171,6 +287,7 @@ export function unmarkCommentStep(
 interface HistoryStack {
   readonly undoStack: StackItemShape[];
   readonly redoStack: StackItemShape[];
+  currStackItem: Y.UndoManager['currStackItem'];
   /** The step Yjs reverted, or null. */
   undo(): unknown;
   redo(): unknown;
@@ -220,7 +337,8 @@ export function stepHistory(
    * for an undo of a step that holds a new comment and nothing else
    * (`undo-replied-comment.ts`). `since` holds each client's clock when the step was captured.
    */
-  repliedTo: (comments: ReadonlySet<string>, since: StepClocks) => boolean = () => false
+  repliedTo: (comments: ReadonlySet<string>, since: StepClocks) => boolean,
+  interruptedPop: (item: Y.UndoManager['undoStack'][number]) => void
 ): void {
   const stack = direction === 'undo' ? history.undoStack : history.redoStack;
   const opposite = direction === 'undo' ? history.redoStack : history.undoStack;
@@ -228,11 +346,18 @@ export function stepHistory(
   const created = direction === 'undo' ? createdBy(registry, popped) : new Set<string>();
   // A redo lists a kept record again and creates none, so the step it pushes takes the list of
   // the comments, thread entries, and notes of the step it restores.
+  const moves = popped?.meta.get(MOVED_CELLS) as CellMoves | undefined;
   const members = new Set<LogicalId>((popped?.meta.get(STEP_MEMBERS) as LogicalId[]) ?? []);
   for (const id of created) {
     const record = registry.record(id as LogicalId);
-    if (record && isElementRecord(record) && LISTED_MEMBERS.has(record.localName)) {
-      members.add(id as LogicalId);
+    if (!record || !isElementRecord(record)) continue;
+    if (LISTED_MEMBERS.has(record.localName)) members.add(id as LogicalId);
+    // Retain only moved cells and the rows or tables the group can restore.
+    if (
+      moves &&
+      (moves.cells.has(record.logicalId) || record.kind === 'tableRow' || record.kind === 'table')
+    ) {
+      moves.created.add(record.logicalId);
     }
   }
   const commentStep = popped?.meta.get(COMMENT_STEP) === true;
@@ -275,8 +400,10 @@ export function stepHistory(
   let texts: readonly UndoneText[] = [];
   let copies: readonly ProposalCopy[] = [];
   let stale: readonly StaleProposal[] = [];
+  let deleted = runsOf<string>(popped, DELETED_PROPOSALS) ?? [];
   let formatted: ReadonlySet<Y.Text> = new Set();
   let stepped: unknown = null;
+  let interruption: { error: unknown } | undefined;
   if (copiesOnly || (runs.length > 0 && nothingElse(registry, popped))) {
     stack.pop();
   } else {
@@ -286,7 +413,8 @@ export function stepHistory(
         proposals = undoneProposals(registry, popped);
         texts = undoneTexts(registry, popped);
         copies = proposalCopies(registry, popped);
-        stale = staleRestoredProposals(registry, popped);
+        deleted = [...new Set([...deleted, ...deletedProposals(registry, popped)])];
+        stale = staleRestoredProposals(registry, popped, deleted);
         formatted = textsOfStep(registry, popped);
         noteUndoneParagraphTargets(registry.doc, registry.schema.nodes, popped, (write) =>
           registry.doc.transact(write, RESTORE_ORIGIN)
@@ -328,6 +456,18 @@ export function stepHistory(
           popped as YjsStep | undefined,
           () => (stepped = history.redo())
         );
+    } catch (error) {
+      // A listener can throw after the pop but before Yjs clears this field.
+      // The pop already changed the room. Finish its text repairs exactly once.
+      // Otherwise Redo can hide the replacement w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31)
+      // and the stale field makes Yjs skip the next pop.
+      if (!history.currStackItem) throw error;
+      const item = history.currStackItem;
+      history.currStackItem = null;
+      stepped = item;
+      // The manager skipped its popped event. Carry the selection and the local history position.
+      if (opposite.length > before) interruptedPop(item);
+      interruption = { error };
     } finally {
       if (below.length > 0) {
         const restored = below.concat(stack);
@@ -340,7 +480,7 @@ export function stepHistory(
   // The restore marks and the deletion records follow the history step in one transaction,
   // so each paragraph they touch reads its text again once, not once per write. No undo
   // stack tracks that transaction.
-  registry.doc.transact(() => {
+  repair(() => {
     const removed = removeProposalCopies(registry, copies);
     if (removed.length > 0) {
       pushed ??= pushCopiesOnly(opposite);
@@ -381,15 +521,20 @@ export function stepHistory(
         pushed.meta.set(HIDDEN_KEYS, textDeletionsOf(registry.doc).record(runs));
       }
     }
-  }, RESTORE_ORIGIN);
+  });
   // Once the restore marks are in, the characters the undo put back follow the text they
   // were typed after, unless a copy a later split left behind shows them.
-  if (texts.length > 0)
-    registry.doc.transact(() => removeStrandedCopies(registry, texts), RESTORE_ORIGIN);
+  if (texts.length > 0) repair(() => removeStrandedCopies(registry, texts));
   if (grouped) {
     // The step that undoes this undo is the group's step too, even when it changes nothing.
     pushed ??= pushCopiesOnly(opposite);
     markGroupStep(pushed);
+    if (moves) pushed.meta.set(MOVED_CELLS, moves);
+  }
+  if (popped && pushed) {
+    // A no-op must never skip over the check on the following redo step.
+    const stories = carryRemovedStories(popped, pushed, created);
+    if (carryOmissions(popped, pushed, created) || stories) markGroupStep(pushed);
   }
   // A record that the step created and also unlisted, as a group that adds a comment and deletes
   // it does, is in no listing for the undo to remove. The undo withdraws its tombstone, so it
@@ -399,17 +544,46 @@ export function stepHistory(
       ? [...members].filter((id) => registry.listingParents(id).length === 0)
       : [];
   if (pushed && members.size > 0) pushed.meta.set(STEP_MEMBERS, [...members]);
+  if (pushed && deleted.length > 0) pushed.meta.set(DELETED_PROPOSALS, deleted);
   if (pushed && commentStep) {
     pushed.meta.set(COMMENT_STEP, true);
     pushed.meta.set(STEP_SINCE, since);
   }
-  markUndoneRecords(registry, direction, direction === 'redo' ? popped : pushed, [
-    ...registry.takeUnlisted(),
-    ...unlistedMembers,
-  ]);
+  markUndoneRecords(
+    registry,
+    direction,
+    direction === 'redo' ? popped : pushed,
+    [...registry.takeUnlisted(), ...unlistedMembers],
+    repair
+  );
   // The next edit is a step of its own. Yjs merges an edit made within its capture window into
   // the step on top, and a step this module pushed would take an edit it then never reverses.
   history.stopCapturing();
+  if (interruption) throw interruption.error;
+
+  // A listener can throw after a repair callback completed. Keep its first
+  // error for the caller and finish the remaining writes and safety metadata.
+  // Repeating a callback or publishing an unprotected Redo can lose peer edits.
+  function repair(write: () => void): void {
+    let entered = false;
+    let complete = false;
+    try {
+      registry.doc.transact(() => {
+        entered = true;
+        write();
+        complete = true;
+      }, RESTORE_ORIGIN);
+    } catch (error) {
+      if (!entered && registry.doc._transaction?.origin === RESTORE_ORIGIN) {
+        // A listener stopped the repair before its callback. Finish this same
+        // transaction once for full-state recovery. The provider may never send it.
+        write();
+      } else if (!complete) {
+        throw error;
+      }
+      interruption ??= { error };
+    }
+  }
 }
 
 /**

@@ -19,6 +19,7 @@ import {
   type SemanticLayout,
   type SemanticPosition,
 } from '@docx-editor.dev/core/layout';
+import { withPositionalTabs } from '../store/store/positional-tab-deletion.ts';
 import type { CellGridPlace } from '../layout/semantic-cell-selection.ts';
 
 /** One cell of a rectangle that a paste fills. */
@@ -60,7 +61,10 @@ export function cellRectangleClearOps(
   for (const cellId of cellIds) {
     for (const paragraphId of paragraphsInCells(layout, [cellId])) {
       const length = paragraphTextFromLayout(layout, paragraphId).length;
-      if (length > 0) ops.push({ op: 'deleteText', paragraphId, start: 0, end: length });
+      const text: TreeDocOp[] =
+        length > 0 ? [{ op: 'deleteText', paragraphId, start: 0, end: length }] : [];
+      const piece = { paragraphId, start: 0, end: length, takesStart: true, takesEnd: true };
+      ops.push(...withPositionalTabs(partOf(paragraphId), piece, text));
     }
     const own = join ? onlyParagraphChildren(partOf(cellId), cellId) : null;
     for (const secondId of own?.slice(1) ?? []) {

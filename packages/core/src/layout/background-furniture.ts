@@ -43,13 +43,39 @@ function furnitureStyle(root: OoxmlElement | null, kind: Kind): string {
   return kind === 'header' ? 'Header' : 'Footer';
 }
 
+interface ReservePart {
+  readonly original?: OoxmlPart;
+  readonly reserveIds: ReadonlySet<string>;
+}
+
+// At module level: a story keeps its projector, and one made inside the furniture source's
+// projection would keep the reader of the styles part, and with it the whole document.
+function authoredStoryOf(
+  story: HeaderFooterStoryLayout,
+  metadata: WeakMap<OoxmlPart, ReservePart>,
+  stripped: WeakMap<HeaderFooterStoryLayout, HeaderFooterStoryLayout>
+): HeaderFooterStoryLayout {
+  const meta = story.part && metadata.get(story.part);
+  if (!meta) return story;
+  const cached = stripped.get(story);
+  if (cached) return cached;
+  const result: HeaderFooterStoryLayout = {
+    ...story,
+    part: meta.original,
+    fragments: story.fragments.filter(
+      (block) => block.kind !== 'paragraph' || !meta.reserveIds.has(block.paragraphId)
+    ),
+    withPageContext: (context) =>
+      authoredStoryOf(story.withPageContext(context), metadata, stripped),
+  };
+  stripped.set(story, result);
+  return result;
+}
+
 /** Per furniture source: weak authored identities and at most six missing-story shells. */
 export function createBackgroundFurnitureProjection(stylesRoot: () => OoxmlElement | null) {
   const projected = new WeakMap<OoxmlPart, OoxmlPart>();
-  const metadata = new WeakMap<
-    OoxmlPart,
-    { original?: OoxmlPart; reserveIds: ReadonlySet<string> }
-  >();
+  const metadata = new WeakMap<OoxmlPart, ReservePart>();
   const stripped = new WeakMap<HeaderFooterStoryLayout, HeaderFooterStoryLayout>();
   const missing = new Map<string, OoxmlPart>();
   let priorStyles: OoxmlElement | null | undefined;
@@ -116,25 +142,9 @@ export function createBackgroundFurnitureProjection(stylesRoot: () => OoxmlEleme
     return derived;
   };
 
-  const authoredStory = (story: HeaderFooterStoryLayout): HeaderFooterStoryLayout => {
-    const meta = story.part && metadata.get(story.part);
-    if (!meta) return story;
-    const cached = stripped.get(story);
-    if (cached) return cached;
-    const result: HeaderFooterStoryLayout = {
-      ...story,
-      part: meta.original,
-      fragments: story.fragments.filter(
-        (block) => block.kind !== 'paragraph' || !meta.reserveIds.has(block.paragraphId)
-      ),
-      withPageContext: (context) => authoredStory(story.withPageContext(context)),
-    };
-    stripped.set(story, result);
-    return result;
-  };
   return {
     variantPart,
-    authoredStory,
+    authoredStory: (story: HeaderFooterStoryLayout) => authoredStoryOf(story, metadata, stripped),
     isImplicitPart: (part: OoxmlPart) => metadata.has(part) && !metadata.get(part)!.original,
   };
 }

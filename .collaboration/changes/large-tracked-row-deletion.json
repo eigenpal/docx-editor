@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Each tracked deletion of a table row searched the rows from the start of the table for one that stays.",
+  "after": "Each tracked deletion reads the nearest rows first.",
+  "reason": "The same deletions are accepted and refused, with the same operations, identifiers, and saved XML. No shared field changes.",
+  "tests": [
+    "packages/core/src/store/__tests__/table-row-delete-order.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-structure-deletes.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-structure-races.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-tracked-row-deletes.test.ts"
+  ],
+  "changeset": "large-tracked-row-deletion",
+  "migration": null
+}

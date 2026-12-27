@@ -20,6 +20,7 @@ export const DocxEditorRevisionMarkup = defineComponent({
     cells: Object as PropType<RevisionMarkupOptions['cells']>,
     trackMoves: { type: Boolean, default: undefined },
     trackFormatting: { type: Boolean, default: undefined },
+    markRenumberedListItems: { type: Boolean, default: undefined },
   },
   emits: { revisionMarkupChange: (_settings: ResolvedRevisionMarkup) => true },
   setup(props, { emit }) {

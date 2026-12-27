@@ -90,7 +90,7 @@ export function revisionMarkupFields(
       </div>
     );
   };
-  const checkbox = (name: 'trackMoves' | 'trackFormatting') => (
+  const checkbox = (name: 'trackMoves' | 'trackFormatting' | 'markRenumberedListItems') => (
     <div data-docx-part="field" data-docx-field={name}>
       <label>
         <input
@@ -111,6 +111,7 @@ export function revisionMarkupFields(
         {row('insertions')}
         {row('deletions')}
         {row('changedLines')}
+        {checkbox('markRenumberedListItems')}
       </fieldset>
       <fieldset>
         <legend>{t('moves')}</legend>

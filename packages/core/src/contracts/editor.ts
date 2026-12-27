@@ -1368,7 +1368,9 @@ export interface EditorCommands
    * a collapsed paraId anchor, a range of two paraId anchors, or an anchor/head pair of
    * text positions. A text position takes `blockId`, or the older name `paragraphId`; a
    * position with neither, or with both naming different paragraphs, refuses `invalidArgs`.
-   * A {@link EditorSelectionRange} read passes here unchanged.
+   * A {@link EditorSelectionRange} read passes here unchanged. If an edit removed a
+   * paragraph that a text position names, the command refuses `notFound`. The selection does
+   * not move. Buffered typing lands before a move, and it can remove such a paragraph.
    *
    * `{ anchor }` takes a {@link DocAnchor} rather than an {@link EditorPosition} because a
    * collapsed SEMANTIC position is spelled as a range whose anchor and head are equal, which

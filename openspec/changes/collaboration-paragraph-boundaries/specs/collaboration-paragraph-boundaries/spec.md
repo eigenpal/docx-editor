@@ -53,6 +53,11 @@ The collaboration layer SHALL preserve every accepted insertion exactly once unl
 - **AND** the same sequence with `[A][]`, `[][B]`, or `[][]` restores exactly the original two paragraphs
 - **AND** Enter uses the store's split properties even when the original `w:pPr` values differ
 - **AND** joining centered A with end-aligned B, then splitting, gives two centered paragraphs on all readers
+- **GIVEN** Alice joins `[AB][CD]` and Bob splits after B
+- **WHEN** Bob undoes his split and Alice undoes her join
+- **THEN** the results are `[ABCD]` and `[AB][CD]`
+- **WHEN** Alice redoes her join and Bob redoes his split
+- **THEN** the results are `[ABCD]` and `[AB][CD]`
 
 ### Requirement: Restore only the effect of the selected operation
 
@@ -253,6 +258,25 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **THEN** both keys stay on the right, and undo and redo of y leave x in place
 - **AND** a split after C gives `[ABC][DxEF]`, then `[ABC][DxyEF]`, then `[ABC][DxEF]` on undo and `[ABC][DxyEF]` on redo
 - **AND** typing x and y directly at the caret after splitting after C gives `[ABC][xyDEF]`
+- **GIVEN** Alice joins `[AB][CD]` and Bob splits after C
+- **WHEN** Bob undoes his split and Alice undoes her join
+- **THEN** the results are `[ABCD]` and `[AB][CD]`
+- **WHEN** Alice redoes her join and Bob redoes his split
+- **THEN** the results are `[ABCD]` and `[ABC][D]`
+- **GIVEN** Alice joins `[Hello][world]` and Bob types `_` at the old break
+- **WHEN** Alice splits after He
+- **THEN** the result is `[He][llo_world]`. Undo gives `[Hello_world]` and redo restores the split.
+- **GIVEN** Alice joins `[AB][CD]` and Bob splits after A
+- **WHEN** Bob deletes B and types x without moving the caret
+- **THEN** the results are `[A][CD]` and `[A][xCD]`
+- **WHEN** Bob undoes both commands and redoes them
+- **THEN** undo gives `[A][CD]` and `[A][BCD]`. Redo gives `[A][CD]` and `[A][xCD]`.
+- **GIVEN** Alice joins `[A][BC]` and deletes A
+- **WHEN** Bob splits after B and Alice undoes her deletion
+- **THEN** A returns before B in `[AB][C]`. Redo leaves `[B][C]`.
+- **GIVEN** Alice joins CDE and FG in `[AB][CDE][FG]` and splits after D
+- **WHEN** Bob rejoins CD and EFG, Alice joins AB to CDEFG, and Bob undoes his join
+- **THEN** the result is `[ABCD][EFG]`. Redo gives `[ABCDEFG]`.
 - **GIVEN** Bob removes the last break and then the first in `[One ][two ][three]`
 - **WHEN** Alice types `big ` before three and Bob undoes his last join
 - **THEN** the result is `[One ][two big three]` and redo gives `[One two big three]`
@@ -267,6 +291,13 @@ The placement rule SHALL account for each inserted span by its creation operatio
 - **AND** joining the blank paragraph in `[P][AB][][C]`, deleting B, and joining into P keeps offline X as `[PAX][C]`
 - **AND** if two authors each delete X from `[A][X]`, either author's first undo leaves `[A][]`
 - **AND** only undoing both deletions restores `[A][X]`
+- **GIVEN** Alice joins A and B in `[A][B][C]`, Bob deletes A, and Alice joins B and C
+- **WHEN** Bob undoes his deletion, Alice undoes her second join, and both redo in reverse order
+- **THEN** the four results are `[ABC]`, `[AB][C]`, `[ABC]`, and `[BC]`
+- **WHEN** Alice undoes her second join, Bob undoes his deletion, and both redo in reverse order
+- **THEN** the four results are `[B][C]`, `[AB][C]`, `[B][C]`, and `[BC]`
+- **AND** the same rule applies if Bob deletes across the former first break and leaves text before the second join
+- **AND** deleting ABB after the first join in `[AB][BC][D]` leaves `[C][D]`
 
 #### Scenario: PB-30 A split preserves delayed text on its side
 

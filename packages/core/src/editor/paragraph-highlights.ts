@@ -1,5 +1,6 @@
 import { paragraphFragmentsOf } from '../layout/semantic-record-queries.ts';
 import { paragraphContentBounds } from '../layout/paragraph-content-bounds.ts';
+import type { PageRecord } from '../layout/semantic-records.ts';
 import type { DocxEditorInstance } from './docx-editor-types.ts';
 import type { RefreshHost } from './document-refresh-host.ts';
 import type {
@@ -10,6 +11,23 @@ import type {
 import { hostTimers, hostWindowOf } from './host-realm.ts';
 
 const DEFAULT_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)';
+
+/**
+ * Each laid-out page whose sheet holds content, with that content. Only pages near the viewport
+ * hold any, and a search for one that does not walks the whole container, so search once for
+ * all of them. The first element with a page's exact index wins.
+ */
+function mountedPages(container: HTMLElement, pages: readonly PageRecord[]) {
+  const mounted = new Map<PageRecord, HTMLElement>();
+  for (const content of container.querySelectorAll<HTMLElement>(
+    '[data-page-index] > .docx-page-content'
+  )) {
+    const index = content.parentElement!.getAttribute('data-page-index')!;
+    const page = pages[Number(index)];
+    if (page && String(page.index) === index && !mounted.has(page)) mounted.set(page, content);
+  }
+  return mounted;
+}
 
 function numberOption(value: number | undefined, fallback: number, name: string, max = Infinity) {
   const number = value ?? fallback;
@@ -277,11 +295,7 @@ export function createParagraphHighlights(
     const zoom = editor.snapshot().zoom;
     const keep = new Set<string>();
     const presented = new Set<string>();
-    for (const page of surface.layout().pages) {
-      const parent = container.querySelector<HTMLElement>(
-        `[data-page-index="${page.index}"] > .docx-page-content`
-      );
-      if (!parent) continue;
+    for (const [page, parent] of mountedPages(container, surface.layout().pages)) {
       for (const paragraph of paragraphFragmentsOf(page)) {
         if (!ids.has(paragraph.paragraphId)) continue;
         const key = `${page.index}:${paragraph.id}`;

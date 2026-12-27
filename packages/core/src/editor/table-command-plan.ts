@@ -107,6 +107,8 @@ export type TableCommandSelectionPolicy =
       readonly kind: 'adoptCommittedCaret';
       /** A paragraph that survives the edit, preferred to the caret the ops publish. */
       readonly caretParagraphId?: string;
+      /** A refused commit keeps the selected cells, as for a cut (`SurfaceCommitOptions`). */
+      readonly refusalKeepsCells?: boolean;
     }
   | { readonly kind: 'selectCells'; readonly cells: CellSelection };
 

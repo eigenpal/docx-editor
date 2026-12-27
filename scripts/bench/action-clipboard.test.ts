@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { checked } from './action-evidence.ts';
 import { VIEWING_WRITE_LOCK } from '../../packages/core/src/editor/write-lock.ts';
 import { hasEditorClipboardCopy } from '../../packages/core/src/editor/clipboard-editor-copy.ts';
@@ -6,9 +6,15 @@ import {
   CLIPBOARD,
   clipboardEvent,
   clipboardLimits,
+  closeUnfinished,
   expectFlavours,
+  expectNoteFlavours,
   expectViewingRefusal,
+  expectWrites,
+  lineText,
   mountClipboard,
+  noteFixture,
+  paintedPages,
   recordClipboard,
   transferFlavours,
 } from './action-clipboard-pages.ts';
@@ -20,8 +26,14 @@ import { handlerWitness } from './action-handler-witness.ts';
 // action-clipboard-pages.ts. The commands copy, cut, and paste act on the
 // same model. Each step checks its handlers, its page reads, and its result.
 
+// A check that times out still fails. This only stops its editor and its clipboard recorder.
+afterEach(closeUnfinished);
+
 async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
-  const { editor, surface, root, size, at, measure, close } = mountClipboard(pageCount, mode);
+  const { editor, commands, surface, root, size, at, measure, close } = mountClipboard(
+    pageCount,
+    mode
+  );
   const witness = handlerWitness(mode + ' clipboard');
   const advisory = otherPageAdvisory(mode + ' clipboard', pageCount);
   // The commands write the system clipboard through write and ClipboardItem, as in a browser.
@@ -128,7 +140,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
       act(
         'copy command',
         limits.copyCommand,
-        () => expect(editor.exec({ type: 'copy' })).toEqual({ ok: true, changed: false }),
+        () => expect(commands.exec({ type: 'copy' })).toEqual({ ok: true, changed: false }),
         []
       );
       const refused = { ok: false, code: 'locked', reason: VIEWING_WRITE_LOCK };
@@ -147,7 +159,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
       witness.expect('clipboard write', []);
       witness.done();
       advisory.report();
-      checked('clipboard-view', [CLIPBOARD, 'command:copy'], witness.proof(CLIPBOARD));
+      checked('clipboard-view', [CLIPBOARD, ...commands.routes()], witness.proof(CLIPBOARD));
       return;
     }
 
@@ -164,6 +176,9 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
     expect(body()).toBe(base.join('\n'));
     expect(selection()).toEqual({ anchor: at(7, 9), head: at(7, 9) });
 
+    // The witness keeps the first proof, from the copy event. Take it here, so that the cut
+    // event supplies its own proof.
+    const copyFrames = witness.proof(CLIPBOARD);
     // Cut writes both flavours, deletes the text, and leaves the caret at the cut.
     select(at(3, 0), at(3, 4));
     act('cut', limits.cut, () => (event = dispatch(clipboardEvent('cut'))), [CLIPBOARD]);
@@ -173,6 +188,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
     const afterCut = change(base, 3, 'efgh');
     expect(body()).toBe(afterCut.join('\n'));
     expect(selection()).toEqual({ anchor: at(3, 0), head: at(3, 0) });
+    const cutFrames = witness.proof(CLIPBOARD);
 
     // Paste at the caret that the cut left inserts the text and moves the caret after it.
     act(
@@ -223,7 +239,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
     act(
       'copy command',
       limits.copyCommand,
-      () => expect(editor.exec({ type: 'copy' })).toEqual({ ok: true, changed: false }),
+      () => expect(commands.exec({ type: 'copy' })).toEqual({ ok: true, changed: false }),
       []
     );
     expect(revision()).toBe(start);
@@ -231,7 +247,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
     act(
       'cut command',
       limits.cutCommand,
-      () => expect(editor.exec({ type: 'cut' })).toMatchObject({ ok: true, changed: true }),
+      () => expect(commands.exec({ type: 'cut' })).toMatchObject({ ok: true, changed: true }),
       []
     );
     const cutByCommand = change(edited, 5, 'abcde');
@@ -241,7 +257,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
       'paste command',
       limits.pasteCommand,
       () =>
-        expect(editor.exec({ type: 'paste', text: 'Q' })).toMatchObject({
+        expect(commands.exec({ type: 'paste', text: 'Q' })).toMatchObject({
           ok: true,
           changed: true,
         }),
@@ -269,7 +285,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
       limits.fragmentCommand,
       () =>
         expect(
-          editor.exec({ type: 'paste', text: 'fallback', html: written[1]!.html! })
+          commands.exec({ type: 'paste', text: 'fallback', html: written[1]!.html! })
         ).toMatchObject({ ok: true, changed: true }),
       []
     );
@@ -285,11 +301,17 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
 
     witness.done();
     advisory.report();
+    // Each event proves its own callback and their factory. This check makes no claim for
+    // onPaste. The caret checks do.
     checked(
       'clipboard-' + pageCount,
-      [CLIPBOARD, 'command:copy', 'command:cut', 'command:paste'],
-      witness.proof(CLIPBOARD)
+      [CLIPBOARD, CLIPBOARD + '.onCopy', ...commands.routes()],
+      copyFrames
     );
+    checked('clipboard-cut-' + pageCount, [CLIPBOARD, CLIPBOARD + '.onCut'], cutFrames);
+    // Two steps run the paste command. Each one needs its own evidence.
+    for (const check of commands.checks('command:paste', pageCount))
+      checked(check, ['command:paste']);
   } finally {
     clipboard.restore();
     witness.restore();
@@ -375,3 +397,97 @@ test('large copy read limits and deferred HTML', async () => {
     close();
   }
 });
+
+// A paragraph with a note number does not take the fast text path. A search of the page list
+// for each such paragraph then grows with the notes times the pages. The last 40 paragraphs of
+// each fixture have a note, which is more than the 30 line lookups that the engine makes before
+// it builds a page index. The other paragraphs are plain. The fast path starts at 400 selected
+// paragraphs, so only the large copy uses it. In the small copy, a page search adds one read of
+// the first page for each of the 64 paragraphs. In the large copy, it adds one for each of the 40.
+const NOTE_COUNT = 40;
+// As in an application, the editor paints only the pages in its viewport of 800 px and the next
+// page: 0 and 1 of the layout. The selection adds the page of its end. Without a viewport, the
+// editor paints every page, and the test DOM walks them to move the selection.
+const mountNotes = (pageCount: number) =>
+  mountClipboard(pageCount, 'edit', noteFixture(NOTE_COUNT), 800);
+
+/** Copy the whole document two times. A `deferred` copy writes its HTML after the event. */
+async function verifyNoteCopies(
+  { editor, root, surface, size, at, measure }: ReturnType<typeof mountClipboard>,
+  name: string,
+  budgets: readonly [first: PageBudget, repeated: PageBudget],
+  deferred: boolean
+) {
+  const witness = handlerWitness(name);
+  const recorder = recordClipboard('rich');
+  const lastPage = size / 8 - 1;
+  try {
+    const start = { paragraphId: surface.session.paragraphIds()[0]!, offset: 0 };
+    const selection = { anchor: start, head: at(7, lineText(size).length + 1) };
+    expect(surface.publishedLayout().pages, 'pages in the layout').toHaveLength(lastPage + 1);
+    expect(surface.session.paragraphIds(), 'paragraphs in the model').toHaveLength(size);
+    expect(paintedPages(root), 'painted pages').toEqual([0, 1]);
+    editor.focus();
+    surface.setSelection(selection);
+    const painted = [0, 1, lastPage];
+    expect(paintedPages(root), 'painted pages with the selection').toEqual(painted);
+    const text = Array.from({ length: size }, (_, i) => {
+      const note = i + 1 - (size - NOTE_COUNT);
+      return lineText(i + 1) + (note > 0 ? note : '');
+    }).join('\n');
+    for (const [index, budget] of budgets.entries()) {
+      const label = ['first ', 'repeated '][index] + name;
+      const event = clipboardEvent('copy');
+      witness.capture(event, 'preventDefault');
+      witness.capture(event.clipboardData!, 'setData');
+      expect(document.activeElement, label + ': focus').toBe(root);
+      const writes = deferred ? index : 0;
+      expect(recorder.started(), label + ': clipboard writes before it').toBe(writes);
+      measure(label, budget, () => root.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(true);
+      witness.expect(label, [CLIPBOARD]);
+      let copied = transferFlavours(event);
+      if (deferred) {
+        expect(copied, label + ': event').toEqual({ text, html: null });
+        // Both copies write the same text. Only the count shows that each has its own write.
+        copied = await expectWrites(label, recorder, index + 1);
+      }
+      expectNoteFlavours(label, copied, size, NOTE_COUNT);
+      expect(await recorder.written(), label + ': clipboard writes').toHaveLength(
+        deferred ? index + 1 : 0
+      );
+      expect(surface.state().selection).toEqual(selection);
+      expect(paintedPages(root), label + ': painted pages').toEqual(painted);
+    }
+    witness.done();
+    return witness.proof(CLIPBOARD);
+  } finally {
+    witness.restore();
+    recorder.restore();
+  }
+}
+
+// The document of eight pages is small enough to name a page search even when the large copy
+// cannot start, so it runs first. In the large copy, 360 plain paragraphs bring the selection
+// to the 400 paragraphs that defer the HTML.
+for (const [pageCount, name, check, deferred] of [
+  [8, 'copy', 'clipboard-notes', false],
+  [50, 'large copy', 'clipboard-large-notes', true],
+] as const) {
+  describe(`notes on ${pageCount} pages`, () => {
+    // The layout is setup, and a hook has its own time limit.
+    let mounted: ReturnType<typeof mountNotes> | undefined;
+    beforeAll(() => {
+      mounted = mountNotes(pageCount);
+    });
+    afterAll(() => mounted?.close());
+
+    test(`${name} read limits with notes on ${pageCount} pages`, async () => {
+      const limits = clipboardLimits(mounted!.size);
+      const first = deferred ? limits.largeNoteCopy : limits.noteCopy;
+      const budgets = [first, limits.repeatedNoteCopy] as const;
+      const proof = await verifyNoteCopies(mounted!, name + ' with notes', budgets, deferred);
+      checked(check, [CLIPBOARD], proof);
+    });
+  });
+}

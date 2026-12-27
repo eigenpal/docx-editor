@@ -160,6 +160,122 @@ describe('revision text projections', () => {
   });
 });
 
+describe('the noMarkup projection', () => {
+  const AUTHOR = 'w:author="Ada" w:date="2026-01-01T00:00:00Z"';
+  const run = (text: string): string => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const deleted = (id: number, text: string): string =>
+    `<w:del w:id="${id}" ${AUTHOR}><w:r><w:delText xml:space="preserve">${text}</w:delText></w:r></w:del>`;
+  const inserted = (id: number, text: string): string =>
+    `<w:ins w:id="${id}" ${AUTHOR}>${run(text)}</w:ins>`;
+  const markDeleted = (id: number): string =>
+    `<w:pPr><w:rPr><w:del w:id="${id}" ${AUTHOR}/></w:rPr></w:pPr>`;
+  // "provision " is a pending deletion and "give " a pending insertion.
+  const suggested =
+    `<w:p>${run('Vendor will ')}${deleted(1, 'provision ')}` +
+    `${inserted(2, 'give ')}${run('Acme with:')}</w:p>`;
+
+  test('reads a paragraph with its pending deletions left out', () => {
+    const host = open(docx(suggested));
+    const { body } = roots(host);
+    const paragraph = paragraphsOf(host, body)[0]!;
+    const response = host.execute({
+      operations: [
+        { op: 'getText', target: paragraph, projection: 'noMarkup' },
+        { op: 'getReviewedText', span: { paragraph }, version: 'current' },
+        { op: 'getText', target: paragraph },
+      ],
+    });
+    expect(textAt(response, 0)).toBe('Vendor will give Acme with:');
+    expect(textAt(response, 1)).toBe('Vendor will give Acme with:');
+    expect(textAt(response, 2)).toBe('Vendor will provision give Acme with:');
+  });
+
+  test('finds text across a pending deletion and answers the model span that covers it', () => {
+    const host = open(docx(suggested));
+    const { body } = roots(host);
+    const searched = host.execute({
+      operations: [
+        {
+          op: 'search',
+          scope: { body },
+          text: 'will give Acme',
+          options: { projection: 'noMarkup' },
+        },
+        { op: 'search', scope: { body }, text: 'will give Acme' },
+      ],
+    });
+    const found = spansAt(searched, 0);
+    expect(found.map((span) => [span.start.offset, span.end.offset])).toEqual([[7, 31]]);
+    expect(spansAt(searched, 1)).toEqual([]);
+    const read = host.execute({
+      operations: [
+        { op: 'getSpanText', span: found[0]!, projection: 'noMarkup' },
+        { op: 'getSpanText', span: found[0]!, projection: 'model' },
+      ],
+    });
+    expect(textAt(read, 0)).toBe('will give Acme');
+    expect(textAt(read, 1)).toBe('will provision give Acme');
+  });
+
+  test('does not find text that reads that way only with the deleted text in it', () => {
+    const host = open(docx(suggested));
+    const { body } = roots(host);
+    const searched = host.execute({
+      operations: [
+        {
+          op: 'search',
+          scope: { body },
+          text: 'will provision',
+          options: { projection: 'noMarkup' },
+        },
+        {
+          op: 'search',
+          scope: { body },
+          text: 'provision give',
+          options: { projection: 'noMarkup' },
+        },
+        { op: 'search', scope: { body }, text: 'will provision' },
+      ],
+    });
+    expect(spansAt(searched, 0)).toEqual([]);
+    expect(spansAt(searched, 1)).toEqual([]);
+    expect(spansAt(searched, 2)).toHaveLength(1);
+  });
+
+  test('leaves out a deletion that spans paragraph marks, one paragraph at a time', () => {
+    // One deletion runs from the end of the first paragraph through the start of the third.
+    const host = open(
+      docx(
+        `<w:p>${markDeleted(1)}${run('Keep this. ')}${deleted(2, 'Drop the end')}</w:p>` +
+          `<w:p>${markDeleted(3)}${deleted(4, 'Drop the middle')}</w:p>` +
+          `<w:p>${deleted(5, 'Drop the start ')}${run('Keep ')}${deleted(6, 'old ')}${run('that.')}</w:p>`
+      )
+    );
+    const { body } = roots(host);
+    const response = host.execute({
+      operations: [
+        { op: 'getText', target: body, projection: 'noMarkup' },
+        { op: 'getReviewedText', span: { body }, version: 'current' },
+        { op: 'search', scope: { body }, text: 'Drop', options: { projection: 'noMarkup' } },
+        { op: 'search', scope: { body }, text: 'Keep that', options: { projection: 'noMarkup' } },
+      ],
+    });
+    // Each paragraph mark still separates the paragraphs; `getReviewedText` joins them.
+    expect(textAt(response, 0)).toBe('Keep this. \r\rKeep that.');
+    expect(textAt(response, 1)).toBe('Keep this. Keep that.');
+    expect(spansAt(response, 2)).toEqual([]);
+    const [match] = spansAt(response, 3);
+    expect(match!.start.paragraph).toEqual(paragraphsOf(host, body)[2]!);
+    expect([match!.start.offset, match!.end.offset]).toEqual([15, 28]);
+    expect(
+      textAt(
+        host.execute({ operations: [{ op: 'getSpanText', span: match!, projection: 'model' }] }),
+        0
+      )
+    ).toBe('Keep old that');
+  });
+});
+
 describe('paragraph identity', () => {
   test("is the document's own w14:paraId when the file wrote one", () => {
     const host = open(docx(pWithId('alpha', '1A2B3C4D')));

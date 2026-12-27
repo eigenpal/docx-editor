@@ -145,7 +145,10 @@ export function createRevisionMarkupDialog(host: RevisionMarkupDialogHost): Revi
       section.append(background);
     }
   };
-  const checkbox = (section: HTMLElement, key: 'trackMoves' | 'trackFormatting') => {
+  const checkbox = (
+    section: HTMLElement,
+    key: 'trackMoves' | 'trackFormatting' | 'markRenumberedListItems'
+  ) => {
     const label = el('label');
     const control = el('input');
     control.type = 'checkbox';
@@ -196,6 +199,7 @@ export function createRevisionMarkupDialog(host: RevisionMarkupDialogHost): Revi
       style(markup, 'insertions', marks);
       style(markup, 'deletions', deletionMarks);
       style(markup, 'changedLines', ['none', 'leftBorder', 'rightBorder', 'outsideBorder']);
+      checkbox(markup, 'markRenumberedListItems');
       const moves = section('moves');
       checkbox(moves, 'trackMoves');
       style(moves, 'movedFrom', deletionMarks);

@@ -5,9 +5,6 @@ import { execSetWatermark } from './docx-editor-watermark.ts';
 import { execSetAutoHyphenation } from './docx-editor-hyphenation.ts';
 import { execSetPageNumbering } from './page-numbering-command.ts';
 import { execBookmarkCommand } from './docx-editor-bookmarks.ts';
-import { DRAWING_CLIPBOARD_REASONS } from './surface-drawing-clipboard.ts';
-import { CHART_CLIPBOARD_REASON, fragmentRefusalOf } from './clipboard-object-selection.ts';
-import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
 import { execInsertText } from './insert-text-command.ts';
 import { execReplaceMatch } from './docx-editor-replace-match.ts';
 import { execReplaceAcceptedText } from './docx-editor-replace-accepted-text.ts';
@@ -34,11 +31,12 @@ import { NOTHING_TO_COPY_FORMATTING, NOTHING_TO_PAINT } from './surface-format-p
 import { isDocAnchor, isDocAnchorRange, resolveAnchorSelection } from './anchor-resolution.ts';
 import { resolveDocTargetSelection } from './doc-target-resolution.ts';
 import { storyScopeOfNodeId } from './surface-scope.ts';
+import { landTypingBeforeMove, missingEndRefusal } from './selection-target.ts';
 import { sameNoteStory } from './surface-note-story.ts';
 import { noteScopeIndexOf } from './layout-paragraph-indexes.ts';
 import { openTextboxForSelection, textboxSelectionRefusal } from './review-story-entry.ts';
 import type { StoryScope } from '@docx-editor.dev/core/store';
-import { paragraphFragmentsOfBlocks } from '@docx-editor.dev/core/layout';
+import { paragraphFragmentsOfBlocks, type SemanticSelection } from '@docx-editor.dev/core/layout';
 import {
   execEditHeaderFooter,
   execInsertPageField,
@@ -660,19 +658,15 @@ function dispatchCommand(
       return { ok: true, changed: false };
     case 'copy': {
       // The gate already refused a collapsed selection that holds no drawing.
-      const before = mounted.refusalCount();
       const flavours = copyFlavoursForClipboard(mounted, clipboardWindow(options?.editor));
-      if (flavours.reason) return clipboardRefusal(flavours.reason, mounted, before);
       writeClipboardFlavours(flavours, clipboardWindow(options?.editor));
       return { ok: true, changed: false };
     }
     case 'cut': {
       // Read BEFORE the delete: `copyFlavours` answers from the selection, and the delete
       // is what removes it.
-      const before = mounted.refusalCount();
       const view = clipboardWindow(options?.editor);
       const flavours = copyFlavoursForClipboard(mounted, view);
-      if (flavours.reason) return clipboardRefusal(flavours.reason, mounted, before);
       // One selected drawing: the cut deletes that drawing, as Delete does. The clipboard is
       // written only when the delete lands, so a refused cut is not a copy.
       if (flavours.drawingNodeId) {
@@ -711,11 +705,6 @@ function dispatchCommand(
     case 'paste': {
       // Same fidelity routing as the paste event; a text-only call is the plain lane.
       // A payload that lands on no lane (empty text, unusable HTML) changed nothing.
-      const fragment = command.html ? fragmentFromHtml(command.html) : null;
-      const refusal = fragment ? fragmentRefusalOf(fragment.bytes) : null;
-      if (refusal) {
-        return clipboardRefusal(refusal === 'chart' ? 'chart-content' : 'unsupported-content');
-      }
       const before = mounted.refusalCount();
       const revision = mounted.session.packageRevision();
       // A caller that supplied only text did not submit the editor's
@@ -752,6 +741,8 @@ function dispatchCommand(
       if (text?.kind === 'invalid') return { ok: false, code: 'invalidArgs', reason: text.reason };
       if (text?.kind === 'ok') {
         const range = text.selection;
+        const missing = missingEndRefusal(mounted, range);
+        if (missing) return missing;
         // Open the story the range is in first, as the anchor form below does: a header,
         // footer or note range selected from the body would otherwise strand the caret.
         const boxRefusal = textboxSelectionRefusal(mounted, range);
@@ -789,6 +780,8 @@ function dispatchCommand(
       // says round-trips through here. Selecting it without entering left the caret on a
       // paragraph the active scope had never heard of, and every keystroke after it was
       // dropped with no refusal: the editor simply stopped accepting text.
+      const missing = missingEndRefusal(mounted, resolved.selection);
+      if (missing) return missing;
       const entered = enterStoryForSelection(mounted, resolved.selection);
       if (!entered.ok) return entered;
       mounted.setSelection(resolved.selection);
@@ -809,23 +802,6 @@ function dispatchCommand(
 /** The scope id of the note whose painted fragments hold `paragraphId`, or null. */
 /** The window whose clipboard a copy writes to: the editor's, a pop-out's when it is there. */
 /**
- * A refused copy, cut or paste. A chart, or a drawing that published its sentence after
- * `before` refusals, refuses with its own reason, which adapters translate.
- */
-function clipboardRefusal(
-  reason: 'unsupported-content' | 'chart-content',
-  mounted?: PaginatedSurface,
-  before?: number
-): ExecResult {
-  const drawing = mounted && before !== undefined ? drawingRefusalSince(mounted, before) : null;
-  return {
-    ok: false,
-    code: 'unsupported',
-    reason: drawing ?? (reason === 'chart-content' ? CHART_CLIPBOARD_REASON : reason),
-  };
-}
-
-/**
  * Why a paste that left the document as it was refused: the drawing clipboard's reason, or the
  * store's refusal of the write it tried. Counted, not read from the state: a paste can move the
  * selection without a refusal, and an earlier paste's rejection is still in the state then. A
@@ -839,12 +815,6 @@ function pasteRefusalUnlessChanged(
 ): string | null {
   if (mounted.session.packageRevision() !== revision) return null;
   return mounted.refusalSince(before);
-}
-
-/** The drawing clipboard's refusal, when one was published after `before` refusals. */
-function drawingRefusalSince(mounted: PaginatedSurface, before: number): string | null {
-  const refused = mounted.refusalSince(before);
-  return refused && DRAWING_CLIPBOARD_REASONS.has(refused) ? refused : null;
 }
 
 function clipboardWindow(editor: object | undefined): Window | undefined {
@@ -905,7 +875,7 @@ function sameStory(a: StoryScope, b: StoryScope): boolean {
  */
 function enterStoryForSelection(
   mounted: PaginatedSurface,
-  selection: { readonly anchor: { paragraphId: string }; readonly head: { paragraphId: string } }
+  selection: SemanticSelection
 ): ExecResult {
   const scope = storyScopeOfNodeId(mounted.session, selection.head.paragraphId, {
     kind: 'body',
@@ -920,6 +890,9 @@ function enterStoryForSelection(
       reason: 'a selection cannot span two stories',
     };
   }
+  // Before any story closes, so a refusal leaves the open story as it is.
+  const replaced = landTypingBeforeMove(mounted, selection);
+  if (replaced) return replaced;
   const active = mounted.activeScope();
   if (scope.kind === 'body') {
     if (active.kind !== 'body') {

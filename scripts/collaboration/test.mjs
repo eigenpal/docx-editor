@@ -12,6 +12,7 @@ import {
 } from './installation.mjs';
 import { liveBaseline, liveUpgrade, originalRelease } from './live-upgrade.mjs';
 import { Peer } from './peer.mjs';
+import { runWriterChecks } from './mixed-coverage.mjs';
 import { commentEditScenario } from './comment-edit-scenario.mjs';
 import {
   mixedScenario,
@@ -25,6 +26,7 @@ import { TEST_HELP, testOptions } from './arguments.mjs';
 const trace = [],
   results = [];
 let candidate;
+let candidateOnly = [];
 let context;
 let replay;
 try {
@@ -68,12 +70,22 @@ try {
   assert.equal(info.format, formatOf(versions()), 'Packed format differs from source');
   if (shard[0] === 1) {
     const fixture = json(`${value.releases.at(-1).directory}/fixture.json`);
-    for (const seed of seeds) {
-      context = { phase: 'candidate-only', release: null, seed, shard: shard.join('/') };
-      trace.length = 0;
-      await mixedScenario(candidate, candidate, fixture, seed, true, trace);
-    }
+    context = { release: null, shard: shard.join('/') };
+    candidateOnly = await runWriterChecks(
+      'candidate',
+      seeds,
+      context,
+      trace,
+      (seed, creates, rows) =>
+        mixedScenario(candidate, candidate, fixture, seed, creates, trace, rows)
+    );
   }
+  context = {
+    phase: 'live-baseline',
+    release: release ?? null,
+    seed: null,
+    shard: shard.join('/'),
+  };
   const baseline = liveBaseline(
     value.releases,
     info.format,
@@ -111,6 +123,7 @@ try {
           if (previous) rmSync(previous, { recursive: true, force: true });
         }
       }
+      let afterUndo = [];
       if (entry.format === info.format) {
         context.phase = 'comment-edit';
         await commentEditScenario(directory, candidate, fixture, trace);
@@ -120,26 +133,16 @@ try {
         context.phase = 'block-reorder';
         trace.length = 0;
         await blockReorderScenario(directory, candidate, fixture, trace);
-        for (const seed of seeds)
-          for (const candidateCreates of [false, true]) {
-            context = {
-              phase: 'mixed',
-              release: entry.version,
-              seed,
-              candidateCreates,
-              shard: shard.join('/'),
-            };
-            trace.length = 0;
-            console.log(
-              `  seed=${seed}, creator=${candidateCreates ? 'candidate' : entry.version}`
-            );
-            await mixedScenario(directory, candidate, fixture, seed, candidateCreates, trace);
-          }
+        afterUndo = await runWriterChecks('mixed', seeds, context, trace, (seed, creates, rows) => {
+          console.log(`  seed=${seed}, creator=${creates ? 'candidate' : entry.version}`);
+          return mixedScenario(directory, candidate, fixture, seed, creates, trace, rows);
+        });
       }
       results.push({
         version: entry.version,
         status: 'passed',
-        mixed: entry.format === info.format,
+        mixed: afterUndo.length > 0,
+        afterUndo,
         migration: true,
         liveRooms,
       });
@@ -151,6 +154,7 @@ try {
   writeJSON(reportPath, {
     candidate,
     format: info.format,
+    candidateOnly,
     results,
   });
   console.log(`Compatibility passed for ${results.length} releases. Candidate: ${candidate}`);
@@ -168,6 +172,7 @@ try {
     writeJSON(resolve(CACHE, 'failure.json'), {
       error: error.stack,
       candidate,
+      candidateOnly,
       context,
       reproduce,
       results,

@@ -210,7 +210,7 @@ export interface EditorCollaborationSession {
   gateOperations(ops: readonly TreeDocOp[], scope: StoryScope): CollaborationFailureCode | null;
   /** Whether the shared undo history holds a local step to undo. */
   canUndo(): boolean;
-  /** Whether the shared undo history holds a local step to redo. */
+  /** Whether this participant can redo the next local step. A blocked step stays in the history. */
   canRedo(): boolean;
   /** Undo this participant's last step; others' edits stay. Returns false when refused. */
   undo(): boolean;

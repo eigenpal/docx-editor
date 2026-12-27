@@ -5,6 +5,7 @@
 
 import { exclusionColumnLayoutOf, exclusionSourceOrderOf } from './exclusion-collection-inputs.ts';
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import { drawingLayoutId } from './drawing-layout-id.ts';
 import {
   createDrawingExclusionPasses,
   exclusionZoneChangeCount,
@@ -61,7 +62,8 @@ import type { BlockLayoutOptions } from './semantic-layout-options.ts';
  * The column layout is a fresh object per call, so it keys by content, not identity.
  */
 interface ExclusionZonesMemoEntry {
-  readonly drawingLayout: BlockLayoutOptions['inlineDrawingLayout'];
+  /** `drawingLayoutId`: a kept page list must not keep the provider. */
+  readonly drawingLayout: number;
   readonly drawingLayoutEpoch: string | undefined;
   readonly drawingSourceOrder: ReadonlyMap<string, number> | undefined;
   readonly columnToken: string;
@@ -85,10 +87,11 @@ function collectFlowZones(
 ): ReadonlyMap<number, readonly ExclusionZone[]> {
   const { inlineDrawingLayout: drawingLayout, drawingLayoutEpoch, drawingSourceOrder } = options;
   const columnToken = memoized ? columnLayoutToken(columns) : '';
+  const providerId = memoized ? drawingLayoutId(drawingLayout) : 0;
   const cached = memoized && exclusionZonesByPageMemos.get(pages);
   if (
     cached &&
-    cached.drawingLayout === drawingLayout &&
+    cached.drawingLayout === providerId &&
     cached.drawingLayoutEpoch === drawingLayoutEpoch &&
     cached.drawingSourceOrder === drawingSourceOrder &&
     cached.columnToken === columnToken
@@ -110,7 +113,7 @@ function collectFlowZones(
   );
   if (memoized)
     exclusionZonesByPageMemos.set(pages, {
-      drawingLayout,
+      drawingLayout: providerId,
       drawingLayoutEpoch,
       drawingSourceOrder,
       columnToken,

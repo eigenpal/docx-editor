@@ -31,6 +31,7 @@ import { noteStepStates } from './paragraph-text-restored-strikes.ts';
 import { publishOutsideUndo } from '../document-outside-undo.ts';
 
 type StackItem = Y.UndoManager['undoStack'][number];
+type Pop = (event: { stackItem: StackItem; type: 'undo' | 'redo' }) => void;
 
 /** The group of the last local journal applied, and what the next one does about it. */
 export class HistoryGroupCapture {
@@ -51,6 +52,7 @@ export class HistoryGroupCapture {
   /** The undo item that the journal now being published started, and the one it joined. */
   private added: StackItem | undefined;
   private merged: StackItem | undefined;
+  readonly onPopped?: Pop;
 
   constructor(
     private readonly undoManager: Y.UndoManager,
@@ -75,7 +77,7 @@ export class HistoryGroupCapture {
       }
     );
     noteStepStates(undoManager);
-    if (owner) bindHistoryPosition(owner, undoManager, () => this.reset());
+    if (owner) this.onPopped = bindHistoryPosition(owner, undoManager, () => this.reset());
   }
 
   /**
@@ -179,17 +181,18 @@ export class HistoryGroupCapture {
 }
 
 /** Undo and redo create new CRDT stack items; keep their logical identities stable. */
-function bindHistoryPosition(owner: object, manager: Y.UndoManager, reset: () => void): void {
+function bindHistoryPosition(owner: object, manager: Y.UndoManager, reset: () => void): Pop {
   const tokens = new WeakMap<StackItem, object>();
   const token = (item: StackItem): object => {
     let value = tokens.get(item);
     if (!value) tokens.set(item, (value = {}));
     return value;
   };
-  manager.on('stack-item-popped', ({ stackItem, type }) => {
+  const onPopped: Pop = ({ stackItem, type }) => {
     const counterpart = (type === 'undo' ? manager.redoStack : manager.undoStack).at(-1);
     if (counterpart) tokens.set(counterpart, token(stackItem));
-  });
+  };
+  manager.on('stack-item-popped', onPopped);
   registerUndoHistoryPosition(owner, {
     current: () => {
       const top = manager.undoStack.at(-1);
@@ -201,4 +204,5 @@ function bindHistoryPosition(owner: object, manager: Y.UndoManager, reset: () =>
       manager.clear(false, true);
     },
   });
+  return onPopped;
 }
