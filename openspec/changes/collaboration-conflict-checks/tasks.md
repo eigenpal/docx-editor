@@ -43,6 +43,8 @@
   - [x] [Join into a paragraph that Undo restores](paragraph-boundaries.md#join-into-a-paragraph-that-undo-restores). Check the next paragraph, its formatting, and an explicit deletion.
   - [ ] Check an empty original, typing before delivery, and the first author's Undo after the second join. Compare fresh and released readers.
   - [x] [Check an interrupted undo group](paragraph-boundaries.md#check-an-interrupted-undo-group). Protect joined text when delivery stops. Preserve the local draft if its write never starts.
+  - [x] [Check a withdrawn word after a join](paragraph-boundaries.md#check-a-withdrawn-word-after-a-join). Keep a later edit in the restored paragraph when the author undoes the word first.
+  - [ ] Check longer words, partial or explicit deletion, and withdrawal after the join's Undo. Keep the position when the original word returns.
   - [x] [Check a restored text box or note](paragraph-boundaries.md#check-a-restored-text-box-or-note). Protect received typing and equation text. Allow a retry after the other participant undoes the edit.
   - [x] [Redo a replacement that removed a part](paragraph-boundaries.md#redo-a-replacement-that-removed-a-part). Keep typing in restored header, footer, and note parts. Skip unchanged parts when checking redo.
   - [x] [Repeat an edit to a shared note](paragraph-boundaries.md#repeat-an-edit-to-a-shared-note). Keep valid deletions, conversions, and replacements available after Undo.
