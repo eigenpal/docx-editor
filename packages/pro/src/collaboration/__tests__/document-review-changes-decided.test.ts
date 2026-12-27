@@ -374,3 +374,31 @@ test('concurrent deletion before reconnect leaves only the untouched change to r
       saveReopenDigest(b.editor.surface!.session.currentPackage())
     );
   }));
+
+for (const second of [1, 2])
+  test(`undo names both insertions after a peer joins them (ids 1 and ${second})`, () =>
+    pair(
+      (a, b) => {
+        expect(a.editor.exec({ type: 'acceptAllRevisions' }).ok).toBe(true);
+        sync(a, b);
+        edit(b, 0, 3, 6, '');
+        sync(a, b);
+        for (let cycle = 0; cycle < 2; cycle++) {
+          step(a, 'undo');
+          sync(a, b);
+          step(a, 'redo');
+          sync(a, b);
+        }
+        expect(heard(a)).toEqual(
+          ['decided', 'undone', 'redone', 'undone', 'redone'].map((phase) => `${phase}#1 one,two`)
+        );
+        expect(heard(b)).toEqual([]);
+        expect(saveReopenDigest(a.editor.surface!.session.currentPackage())).toEqual(
+          saveReopenDigest(b.editor.surface!.session.currentPackage())
+        );
+      },
+      zipDocument(
+        `<w:p><w:ins ${at(1, 'Ada')}>${run('one')}</w:ins>${run('SEP')}` +
+          `<w:ins ${at(second, 'Ada')}>${run('two')}</w:ins></w:p><w:p>${run('x')}</w:p>`
+      )
+    ));

@@ -649,3 +649,56 @@ test(
     expect(phases(events)).toEqual(['decided', 'undone', 'decided', 'undone', 'redone']);
   })
 );
+
+const history = (id: number, author: string) =>
+  `<w:pPrChange ${at(id, author)}><w:pPr/></w:pPrChange>`;
+
+test(
+  'a join reports the formatting suggestion of the paragraph that went away',
+  withDocument(
+    `<w:p><w:pPr><w:jc w:val="center"/><w:rPr><w:del ${at(9, 'Ada')}/></w:rPr>` +
+      `${history(5, 'Cyd')}</w:pPr>${run('First')}</w:p>${p(run('Second'))}${p(run('Third'))}`,
+    ({ editor, events }) => {
+      const ada = editor
+        .getReviewItems({ placement: false })
+        .find(({ item }) => item.kind === 'revision' && item.author === 'Ada')!.key;
+      expect(editor.acceptReviewItem(ada).ok).toBe(true);
+      expect(editor.getReviewItems({ placement: false })).toEqual([]);
+      editor.exec({ type: 'undo' });
+      expect(editor.getReviewItems({ placement: false })).toHaveLength(2);
+      editor.exec({ type: 'redo' });
+      expect(phases(events)).toEqual(['decided', 'undone', 'redone']);
+      for (const event of events)
+        expect(
+          event.changes.map(({ item, outcome, requested }) => [item.author, outcome, requested])
+        ).toEqual([
+          ['Ada', 'accepted', true],
+          ['Cyd', 'rejected', false],
+        ]);
+    }
+  )
+);
+
+for (const accept of [true, false])
+  test(
+    `${accept ? 'accepting' : 'rejecting'} paragraph formatting reports only the list change it drops`,
+    withDocument(
+      `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/><w:ins ${at(7, 'Dee')}/>` +
+        `</w:numPr>${history(6, 'Cyd')}</w:pPr>${run('Item')}</w:p>${p(run('End'))}`,
+      ({ editor, events }) => {
+        const key = editor
+          .getReviewItems({ placement: false })
+          .find(({ item }) => item.kind === 'revision' && item.author === 'Cyd')!.key;
+        const decided = accept ? editor.acceptReviewItem(key) : editor.rejectReviewItem(key);
+        expect(decided.ok).toBe(true);
+        expect(editor.getReviewItems({ placement: false })).toHaveLength(accept ? 1 : 0);
+        editor.exec({ type: 'undo' });
+        editor.exec({ type: 'redo' });
+        for (const event of events)
+          expect(event.changes.map(({ item }) => item.author).sort()).toEqual(
+            accept ? ['Cyd'] : ['Cyd', 'Dee']
+          );
+        expect(events).toHaveLength(3);
+      }
+    )
+  );

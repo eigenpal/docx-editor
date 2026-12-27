@@ -2,9 +2,14 @@
 // enters a replicated op, a journal, or a document snapshot.
 import { findNode, parentNodeOf } from '../package/ooxml-edit.ts';
 import type { OoxmlPart } from '../package/ooxml-tree.ts';
-import type { RevisionSite, RevisionOpAction } from './tree-op-revisions.ts';
+import {
+  collectRevisionSites,
+  type RevisionOpAction,
+  type RevisionSite,
+} from './tree-op-revisions.ts';
 import type { RowMoveDecision } from './revision-moved-row-decision.ts';
-import { tableRevisionTarget } from './revision-table-plan.ts';
+import { isContentRevisionKind } from '../package/ooxml-shared.ts';
+import { revisionAttribute, tableRevisionTarget } from './revision-table-plan.ts';
 import type { Resolution } from './revision-rebuild-helpers.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
 
@@ -90,7 +95,54 @@ export function recordResolution(
     finish(after: OoxmlPart) {
       for (const siteId of emptied)
         effects.push({ partName: part.name, siteId, action: 'reject', cause: 'removed-content' });
+      effects.push(...lostWithProperties(part, after, sites, effects));
       output.push(effects.filter((effect) => !findNode(after, effect.siteId)));
     },
   };
+}
+
+/**
+ * Suggestions on properties that left with the properties around them. Joining two paragraphs
+ * drops one `w:pPr` with its `w:pPrChange` (CT_PPrChange, ECMA-376 Part 1 §17.13.5.29), and
+ * rejecting that record drops a list tracked by `w:numPr/w:ins` (CT_NumPr, §17.3.1.19). Content
+ * wrappers are left out: the rebuild can merge two pieces of a change that stays pending.
+ */
+function lostWithProperties(
+  part: OoxmlPart,
+  after: OoxmlPart,
+  sites: readonly RevisionSite[],
+  effects: readonly RevisionEffect[]
+): RevisionEffect[] {
+  const recorded = new Set(effects.map((effect) => effect.siteId));
+  const lost = sites.filter(
+    ({ node, parent }) =>
+      !recorded.has(node.id) &&
+      !isContentRevisionKind(node.kind) &&
+      parent !== null &&
+      PROPERTY_PARENTS.has(parent.localName) &&
+      !findNode(after, node.id)
+  );
+  if (lost.length === 0) return [];
+  // A rebuild can also copy a pending record to a node with a new id.
+  const before = new Set(sites.map((site) => site.node.id));
+  const copied = new Set(
+    collectRevisionSites(after)
+      .filter((site) => !before.has(site.node.id))
+      .map(recordAddress)
+  );
+  return lost
+    .filter((site) => !copied.has(recordAddress(site)))
+    .map((site) => ({
+      partName: part.name,
+      siteId: site.node.id,
+      action: 'reject',
+      cause: 'removed-content',
+    }));
+}
+
+const PROPERTY_PARENTS = new Set(['pPr', 'rPr', 'numPr']);
+
+function recordAddress({ node }: RevisionSite): string {
+  const attributes = ['id', 'author', 'date'].map((name) => revisionAttribute(node, name) ?? null);
+  return JSON.stringify([node.localName, ...attributes]);
 }

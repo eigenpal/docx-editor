@@ -49,6 +49,8 @@ interface RecordedChange {
   readonly sites: readonly string[];
   readonly anchors: readonly Anchor[];
   readonly restored: Set<string>;
+  /** Sites that hold this change together with others, after an undo merged their wrappers. */
+  readonly joined: Set<string>;
   readonly halves?: readonly RecordedChange[];
 }
 interface RecordedDecision {
@@ -172,6 +174,7 @@ export class ReviewDecisionHistory {
       if (other)
         for (const site of collectRevisionSites(other)) moved.delete(this.identity(site.node.id));
     }
+    const returned: ReadonlySet<string> = new Set(moved);
     // Reserve exact matches before consulting character lineage. A peer
     // can split a wrapper, leaving a new site around the original characters.
     const reserved = new Set(decisions.flatMap((d) => d.changes.flatMap((c) => c.sites)));
@@ -202,17 +205,54 @@ export class ReviewDecisionHistory {
       }
       return ids;
     };
+    // A peer can delete the text between two pieces with one address. Undo then restores both
+    // in one wrapper, which only one record finds by its site.
+    const holders = (record: RecordedChange) => {
+      const { revisionKind, author, date } = record.change.item;
+      const ids = new Set<string>();
+      for (const resolve of record.anchors) {
+        const range = resolve();
+        if (!range || range.anchor.nodeId !== range.head.nodeId) continue;
+        const { nodeId, offset: from } = range.anchor;
+        const to = range.head.offset;
+        if (from >= to) continue;
+        for (const item of this.session.reviewItems()) {
+          if (item.kind !== 'revision' || item.revisionKind !== revisionKind) continue;
+          if (item.author !== author || item.date !== date) continue;
+          const holds = item.ranges.some(
+            ({ start, end }) =>
+              start.paragraphId === nodeId &&
+              end.paragraphId === nodeId &&
+              start.offset <= from &&
+              end.offset >= to
+          );
+          if (!holds) continue;
+          for (const site of revisionSiteNodeIdsOf(item)) {
+            const key = this.identity(site);
+            if (returned.has(key)) ids.add(key);
+          }
+        }
+      }
+      return ids;
+    };
     const matching = (record: RecordedChange): DecidedReviewChange[] => {
       if (record.halves) {
         const parts = record.halves.flatMap(matching);
         return parts.length === 2 ? [record.change] : parts;
       }
       let found = false;
-      if (undone) record.restored.clear();
+      if (undone) {
+        record.restored.clear();
+        record.joined.clear();
+      }
       for (const id of record.sites) if (moved.delete(id)) found = true;
       if (!found && undone && moved.size)
         for (const id of descendants(record)) record.restored.add(id);
       for (const id of record.restored) if (moved.delete(id)) found = true;
+      if (!found && undone && returned.size)
+        for (const id of holders(record)) record.joined.add(id);
+      // Another record can have claimed the shared site already.
+      for (const id of record.joined) if (returned.has(id)) found = true;
       return found ? [record.change] : [];
     };
     for (const { decisionId, changes } of undone ? [...decisions].reverse() : decisions)
@@ -267,6 +307,7 @@ function decidedChanges(
       sites: ids.map((id) => identities.get(id)!),
       anchors: anchors.get(item) ?? [],
       restored: new Set(),
+      joined: new Set(),
     };
   }
   const changes: RecordedChange[] = [];
