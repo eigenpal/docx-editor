@@ -769,15 +769,16 @@ export interface PaginatedSurface
   selectedText(): string;
   /**
    * Every clipboard flavour for the current selection: plain text, and the interop HTML
-   * carrying the embedded fragment when the selection is a body-story range. A cell rectangle
-   * answers grid text plus a flattened table; `html` is null where only plain text should be
-   * written. One selected drawing copies whole and names itself in `drawingNodeId`, which a
-   * cut deletes. A chart inside a wider selection refuses as `'chart-content'`, another object
-   * as `'unsupported-content'`.
+   * carrying the embedded fragment. The fragment holds the charts, diagrams, pictures, and
+   * embedded objects of the selection, in any story. A cell rectangle answers a table of its
+   * cells; `html` is null where only plain text should be written. One selected drawing copies whole and
+   * names itself in `drawingNodeId`, which a cut deletes. A shape selected inside a group copies
+   * as a drawing of its own. A drawing too large for the clipboard pastes only in this page.
    */
   copyFlavours(): {
     readonly text: string;
     readonly html: string | null;
+    /** @deprecated A copy no longer refuses, so this is never set. */
     readonly reason?: 'unsupported-content' | 'chart-content';
     /** @deprecated A selected chart also names itself in `drawingNodeId`; read that instead. */
     readonly chartDrawingNodeId?: string;
@@ -785,10 +786,9 @@ export interface PaginatedSurface
   };
   /**
    * Route one paste payload by fidelity: embedded fragment, then external HTML, then
-   * plain text. Unsupported object fragments refuse without fallback. Other decode, read,
-   * or apply failures can degrade. Suggesting mode, non-body
-   * stories and an armed force-plain all land on the plain lane. False when the payload
-   * landed on no lane at all (nothing to insert).
+   * plain text. A fragment that cannot be read or applied falls through to the next one. A
+   * text box and an armed force-plain take the plain lane. False when the payload landed on no
+   * lane at all (nothing to insert).
    */
   pasteRich(text: string, html: string | null): boolean;
   /**

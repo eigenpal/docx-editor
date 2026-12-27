@@ -492,8 +492,11 @@ function planRevisionBatchOnce(
   // always repeats this walk before the next decision.
   const insideCandidate = new Set<string>();
   // The record of the suggested break before a removed one goes back to the next section, so
-  // neither removal nor its group reaches that break (`suggested-section-break.ts`).
-  const breakStarts = suggestedBreakStarts(part.root);
+  // neither removal nor its group reaches that break (`suggested-section-break.ts`). The search
+  // for the breaks reads the whole body, so it needs such a record among the sites.
+  const breakStarts = sites.some((site) => site.node.localName === 'sectPrChange')
+    ? suggestedBreakStarts(part.root)
+    : [];
   const breaksBefore = new Set(breakStarts.map((start) => start.ended.id));
   const returned = new Set(
     breakStarts.flatMap(({ next, record }) => (breaksBefore.has(next.id) ? [record.id] : []))

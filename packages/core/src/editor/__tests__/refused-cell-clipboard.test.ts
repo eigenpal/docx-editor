@@ -1,5 +1,5 @@
-// A refused copy or cut keeps the selected cells (w:tc, CT_Tc, ECMA-376 Part 1 §17.4.65), as it
-// keeps the document. The next command then acts on the cells that the reader still sees.
+// A refused cut keeps the selected cells (w:tc, CT_Tc, ECMA-376 Part 1 §17.4.65), as it keeps
+// the document. A copy never refuses because of what the cells hold. The next command then acts on the cells that the reader still sees.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
@@ -8,10 +8,15 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { EditorCollaborationSession } from '../../collaboration/index.ts';
 import type { CellSelection } from '../../layout/semantic-cell-selection.ts';
 import { chartexDocx, classicBarChartSpace } from '../../store/__tests__/chartex-fixture.ts';
-import { CHART_CLIPBOARD_REASON } from '../clipboard-object-selection.ts';
+import {
+  docBytes,
+  NS,
+  relationshipsXml,
+} from '../../store/__tests__/clipboard-round-trip-fixture.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { stubCollaborationSession } from './collaboration-test-module.ts';
+import { body, bytesOf, selectFirstDrawing, TEXT_BOX } from './drawing-paste-fixture.ts';
 import { docx, selectCellRectangle } from './paginated-surface-fixtures.ts';
 
 const cleanup: (() => void)[] = [];
@@ -39,7 +44,7 @@ const p = (content: string) => `<w:p>${content}</w:p>`;
 const tc = (content: string) =>
   `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${content}</w:tc>`;
 const PLAIN = p(run('A1'));
-/** An embedded object (w:object, CT_Object, §17.3.3.19). Its parts cannot travel in a copy. */
+/** An embedded object (w:object, CT_Object, §17.3.3.19). It travels in a copy. */
 const OBJECT = p(
   run('Object') +
     '<w:r><w:object w:dxaOrig="2000" w:dyaOrig="570"><v:shape xmlns:v="urn:schemas-microsoft-com:vml" ' +
@@ -120,77 +125,48 @@ const content = (surface: PaginatedSurface) => ({
 const select = (surface: PaginatedSurface, row: number, column: number) =>
   selectCellRectangle(surface, { row: 0, column: 0 }, { row, column });
 
-describe('a copy or cut of content that cannot travel', () => {
+describe('a copy or cut of cells with an object or a chart', () => {
   // Two of three cells, and a whole row, which a cut removes from the table.
   for (const column of [1, 2])
-    for (const type of ['copy', 'cut'] as const)
-      test(`a refused ${type} of ${column + 1} cells with an object keeps the cells`, () => {
-        const { surface, states, pages, highlights } = mount(OBJECT);
-        select(surface, 0, column);
-        const before = content(surface);
-        const shown = highlights();
-        expect(before.cells?.cellIds).toHaveLength(column + 1);
-        expect(shown).toBe(column + 1);
-        states.length = 0;
-        expect(transfer(pages, type).size).toBe(0);
-        expect(surface.state().lastRejection).toBe('unsupported-content');
-        expect(content(surface)).toEqual(before);
-        expect(highlights()).toBe(shown);
-        // No state report shows the selection go and come back.
-        expect(states.filter((cells) => cells === null)).toEqual([]);
-        expect(states.length).toBeGreaterThan(0);
+    test(`a copy of ${column + 1} cells keeps the cells, and a cut takes them`, () => {
+      const { surface, states, pages, highlights } = mount(OBJECT);
+      select(surface, 0, column);
+      const before = content(surface);
+      const shown = highlights();
+      expect(shown).toBe(column + 1);
+      states.length = 0;
+      const copied = transfer(pages, 'copy');
+      expect(copied.get('text/plain')).toContain('Object');
+      expect(copied.get('text/html')).toContain('data-docx-fragment');
+      expect(surface.state().lastRejection).toBeNull();
+      expect(content(surface)).toEqual(before);
+      expect(highlights()).toBe(shown);
+      expect(states.filter((cells) => cells === null)).toEqual([]);
 
-        // The next command acts on the cells, and one undo step restores them.
-        surface.deleteSelection();
-        expect(documentXml(surface)).not.toContain('Object');
-        expect(documentXml(surface)).not.toContain('B1');
-        surface.undo();
-        expect(documentXml(surface)).toBe(before.xml);
+      expect(transfer(pages, 'cut').get('text/html')).toContain('data-docx-fragment');
+      expect(surface.state().cellSelection).toBeNull();
+      expect(documentXml(surface)).not.toContain('Object');
+      expect(documentXml(surface)).not.toContain('B1');
+      surface.undo();
+      expect(documentXml(surface)).toBe(before.xml);
+    });
+
+  test('the copy command keeps the cells and reports no reason', () => {
+    for (const bytes of [docx(bodyWith(OBJECT)), chartInTable()]) {
+      const editor = createDocxEditor({
+        container: document.createElement('div'),
+        document: bytes,
       });
-
-  for (const type of ['copy', 'cut'] as const)
-    test(`the ${type} command keeps the cells and names the reason`, () => {
-      for (const [bytes, reason] of [
-        [docx(bodyWith(OBJECT)), 'unsupported-content'],
-        [chartInTable(), CHART_CLIPBOARD_REASON],
-      ] as const) {
-        const editor = createDocxEditor({
-          container: document.createElement('div'),
-          document: bytes,
-        });
-        cleanup.push(() => editor.destroy());
-        const surface = editor.surface!;
-        select(surface, 0, 1);
-        const before = content(surface);
-        expect(before.cells?.cellIds).toHaveLength(2);
-        expect(editor.exec({ type })).toEqual({ ok: false, code: 'unsupported', reason });
-        expect(editor.snapshot().lastRejection).toBe(reason);
-        expect(content(surface)).toEqual(before);
-      }
-      expect(written).toEqual([]);
-    });
-
-  test('a refused copy of text in one cell keeps the text selection', () => {
-    const { surface, pages } = mount(OBJECT);
-    const paragraphId = surface.session.paragraphIds()[1]!;
-    surface.setSelection({
-      anchor: { paragraphId, offset: 0 },
-      head: { paragraphId, offset: 'Object'.length + 1 },
-    });
-    const before = content(surface);
-    expect(before.cells).toBeNull();
-    expect(transfer(pages, 'copy').size).toBe(0);
-    expect(content(surface)).toEqual(before);
-  });
-
-  test('a refused cut writes no clipboard data later, also after the editor closes', async () => {
-    const { surface, pages } = mount(OBJECT);
-    select(surface, 0, 1);
-    const data = transfer(pages, 'cut');
-    surface.destroy();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(data.size).toBe(0);
-    expect(written).toEqual([]);
+      cleanup.push(() => editor.destroy());
+      const surface = editor.surface!;
+      select(surface, 0, 1);
+      const before = content(surface);
+      expect(before.cells?.cellIds).toHaveLength(2);
+      expect(editor.exec({ type: 'copy' })).toEqual({ ok: true, changed: false });
+      expect(editor.snapshot().lastRejection).toBeNull();
+      expect(content(surface)).toEqual(before);
+    }
+    expect(written).toHaveLength(2);
   });
 });
 
@@ -246,7 +222,6 @@ describe('a cut whose removal is refused', () => {
 describe('a listener that hears the refusal', () => {
   const REFUSE = () => 'collaboration-session-not-ready' as const;
   for (const [name, cell, column, type, gate] of [
-    ['copy', OBJECT, 1, 'copy', undefined],
     ['cut of two cells', LOCKED, 1, 'cut', undefined],
     ['cut of a whole row', PLAIN, 2, 'cut', REFUSE],
   ] as const) {
@@ -344,4 +319,165 @@ function chartInTable(): Uint8Array {
   const chart = xml.slice(start, end).replace('<w:p>', `<w:p>${run('Chart')}`);
   files['word/document.xml'] = strToU8(xml.slice(0, start) + bodyWith(chart) + xml.slice(end));
   return zipSync(files);
+}
+
+test('filling two cells with a chart gives each cell its own chart part', () => {
+  const editor = createDocxEditor({
+    container: document.createElement('div'),
+    document: chartInTable(),
+  });
+  cleanup.push(() => editor.destroy());
+  const surface = editor.surface!;
+  select(surface, 0, 0);
+  const copy = surface.copyFlavours();
+  selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+  expect(surface.pasteRich(copy.text, copy.html)).toBe(true);
+  const chartParts = () =>
+    Object.keys(unzipSync(new Uint8Array(surface.session.save()))).filter((name) =>
+      /^word\/charts\/chart[0-9]+\.xml$/.test(name)
+    );
+  const xml = documentXml(surface);
+  expect(xml.match(/<c:chart\b/g)).toHaveLength(3);
+  expect(chartParts()).toHaveLength(3);
+  surface.undo();
+  expect(documentXml(surface).match(/<c:chart\b/g)).toHaveLength(1);
+  surface.redo();
+  expect(chartParts()).toHaveLength(3);
+});
+
+// The chart is in the paragraph itself or in a note that it references.
+function cutMarkedChart(kind: 'comment' | 'bookmark' | 'footnote' | 'endnote') {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const chart =
+    '<w:r><w:drawing><wp:inline><wp:extent cx="914400" cy="914400"/><wp:docPr id="1" name="Totals"/>' +
+    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
+    '<c:chart r:id="rChart"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+  const label =
+    kind === 'comment'
+      ? '<w:commentRangeStart w:id="4"/>' +
+        run('Sales') +
+        '<w:commentRangeEnd w:id="4"/><w:r><w:commentReference w:id="4"/></w:r>'
+      : '<w:bookmarkStart w:id="4" w:name="Totals"/>' + run('Sales') + '<w:bookmarkEnd w:id="4"/>';
+  const field =
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+    run('1') +
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  const dataPart = { 'word/charts/chart1.xml': classicBarChartSpace() };
+  const chartType = {
+    '/word/charts/chart1.xml': 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml',
+  };
+  const documentBytes =
+    kind === 'footnote' || kind === 'endnote'
+      ? docBytes({
+          body: p(run('Sales') + field + `<w:r><w:${kind}Reference w:id="4"/></w:r>`),
+          rels: [['rNote', kind + 's', kind + 's.xml']],
+          files: {
+            ...dataPart,
+            [`word/${kind}s.xml`]: `<w:${kind}s ${NS}><w:${kind} w:id="4">${p(run('Totals') + chart)}</w:${kind}></w:${kind}s>`,
+            [`word/_rels/${kind}s.xml.rels`]: relationshipsXml([
+              ['rChart', 'chart', 'charts/chart1.xml'],
+            ]),
+          },
+          types: {
+            ...chartType,
+            [`/word/${kind}s.xml`]: `application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}s+xml`,
+          },
+        })
+      : docBytes({
+          body: p(label + field + chart),
+          rels: [
+            ['rChart', 'chart', 'charts/chart1.xml'],
+            ['rComments', 'comments', 'comments.xml'],
+          ],
+          files: {
+            ...dataPart,
+            'word/comments.xml': `<w:comments ${NS}><w:comment w:id="4" w:author="Reviewer">${p(run('Check totals'))}</w:comment></w:comments>`,
+          },
+          types: {
+            ...chartType,
+            '/word/comments.xml':
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml',
+          },
+        });
+  const source = createDocxEditor({ container, document: documentBytes });
+  cleanup.push(() => {
+    source.destroy();
+    container.remove();
+  });
+  expect(source.exec({ type: 'selectAll' }).ok).toBe(true);
+  const data = transfer(container.querySelector<HTMLElement>('.docx-pages')!, 'cut');
+  expect(data.get('text/html')).toContain('data-docx-fragment');
+  expect(documentXml(source.surface!)).not.toContain('<c:chart');
+  return { html: data.get('text/html')!, text: data.get('text/plain')! };
+}
+
+test('a cut chart with a comment fills two cells without flattening the field or repeating the thread', () => {
+  const { text, html } = cutMarkedChart('comment');
+  const { surface } = mount(PLAIN);
+  select(surface, 0, 1);
+  expect(surface.pasteRich(text, html)).toBe(true);
+  const xml = documentXml(surface);
+  expect(xml.match(/<c:chart\b/g)).toHaveLength(2);
+  expect(xml.match(/<w:instrText\b/g)).toHaveLength(2);
+  expect(xml.match(/<w:commentReference\b/g)).toHaveLength(1);
+  expect(xml.match(/<w:commentRangeStart\b/g)).toHaveLength(1);
+  expect(xml.match(/<w:commentRangeEnd\b/g)).toHaveLength(1);
+  const saved = unzipSync(new Uint8Array(surface.session.save()));
+  expect(strFromU8(saved['word/comments.xml']!).match(/Check totals/g)).toHaveLength(1);
+  expect(
+    Object.keys(saved).filter((name) => /^word\/charts\/chart[0-9]+\.xml$/.test(name))
+  ).toHaveLength(2);
+  surface.undo();
+  expect(documentXml(surface)).not.toContain('<c:chart');
+  surface.redo();
+  expect(documentXml(surface).match(/<c:chart\b/g)).toHaveLength(2);
+});
+
+test('a cut chart with a bookmark cannot replace selected cells with its text alone', () => {
+  const { text, html } = cutMarkedChart('bookmark');
+  const { surface } = mount(PLAIN);
+  select(surface, 0, 1);
+  const before = content(surface);
+  expect(surface.pasteRich(text, html)).toBe(false);
+  expect(surface.state().lastRejection).toBe('place the caret in the text to paste a drawing');
+  expect(content(surface)).toEqual(before);
+});
+
+for (const kind of ['footnote', 'endnote'] as const) {
+  test(`a chart in a cut ${kind} cannot disappear when pasting into a text box`, () => {
+    const { text, html } = cutMarkedChart(kind);
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: bytesOf(body(TEXT_BOX)),
+    });
+    cleanup.push(() => editor.destroy());
+    const box = selectFirstDrawing(editor);
+    const before = documentXml(editor.surface!);
+    expect(editor.surface!.pasteRich(text, html)).toBe(false);
+    expect(editor.snapshot().image?.id).toBe(box);
+    expect(documentXml(editor.surface!)).toBe(before);
+  });
+
+  test(`a chart in a cut ${kind} refuses a cell fill but pastes at a caret`, () => {
+    const { text, html } = cutMarkedChart(kind);
+    const { surface } = mount(PLAIN);
+    select(surface, 0, 1);
+    const before = content(surface);
+    expect(surface.pasteRich(text, html)).toBe(false);
+    expect(surface.state().lastRejection).toBe('place the caret in the text to paste a drawing');
+    expect(content(surface)).toEqual(before);
+    const at = { paragraphId: surface.session.paragraphIds()[0]!, offset: 0 };
+    surface.setSelection({ anchor: at, head: at });
+    expect(surface.pasteRich(text, html)).toBe(true);
+    const files = unzipSync(new Uint8Array(surface.session.save()));
+    const xml = strFromU8(files['word/document.xml']!);
+    expect(xml).toContain('<w:instrText');
+    expect(xml).toContain(`<w:${kind}Reference`);
+    expect(strFromU8(files[`word/${kind}s.xml`]!)).toContain('<c:chart');
+    expect(
+      Object.keys(files).filter((name) => /^word\/charts\/chart[0-9]+\.xml$/.test(name))
+    ).toHaveLength(1);
+  });
 }

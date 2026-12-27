@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A refused copy or cut of table cells (w:tc, CT_Tc, ECMA-376 Part 1 §17.4.65) writes no shared
+// A refused cut of table cells (w:tc, CT_Tc, ECMA-376 Part 1 §17.4.65) writes no shared
 // data and keeps the cells selected in both editors, also while another participant edits them.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -51,7 +51,7 @@ const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r
 const p = (content: string) => `<w:p>${content}</w:p>`;
 const row = (...cells: string[]) =>
   `<w:tr>${cells.map((content) => `<w:tc>${content}</w:tc>`).join('')}</w:tr>`;
-/** An embedded object (w:object, CT_Object, §17.3.3.19). Its parts cannot travel in a copy. */
+/** An embedded object (w:object, CT_Object, §17.3.3.19). It travels in a copy. */
 const OBJECT = p(
   run('a1') +
     '<w:r><w:object w:dxaOrig="2000" w:dyaOrig="570"><v:shape xmlns:v="urn:schemas-microsoft-com:vml" ' +
@@ -165,58 +165,65 @@ function transfer(editor: Editor, type: 'copy' | 'cut'): ReadonlyMap<string, str
   return data;
 }
 
-for (const [name, first, type, last, reason] of [
-  ['copy of two cells with an object', OBJECT, 'copy', 1, 'unsupported-content'],
-  ['cut of two cells with an object', OBJECT, 'cut', 1, 'unsupported-content'],
-  ['cut of a row with an object', OBJECT, 'cut', 2, 'unsupported-content'],
-  ['cut of two cells with locked content', LOCKED, 'cut', 1, 'this content is locked'],
-] as const)
-  test(`a refused ${name} keeps the cells while a peer types in them`, async () => {
-    const { peers, alice, bob, flush, converged, seen, state } = await pair(first);
-    const surface = alice.surface!;
-    const cells = selectCells(alice, last);
-    converged();
-    const [shown] = seen();
-    expect(shown?.kind).toBe('cells');
-    // The end of the selection moves with the text that the peer types there.
-    const sameCells = [
-      { kind: 'cells', anchor: shown!.anchor, head: { nodeId: shown!.head.nodeId } },
-    ];
-    const before = state();
+test('a refused cut of two cells with locked content keeps the cells while a peer types in them', async () => {
+  const { peers, alice, bob, flush, converged, seen, state } = await pair(LOCKED);
+  const surface = alice.surface!;
+  const cells = selectCells(alice, 1);
+  converged();
+  const [shown] = seen();
+  expect(shown?.kind).toBe('cells');
+  // The end of the selection moves with the text that the peer types there.
+  const sameCells = [
+    { kind: 'cells', anchor: shown!.anchor, head: { nodeId: shown!.head.nodeId } },
+  ];
+  const before = state();
 
-    peers.pause();
-    typeAt(bob, 'b1', 'peer');
-    const data = transfer(alice, type);
-    flush();
-    expect(surface.state().lastRejection).toBe(reason);
-    if (reason === 'unsupported-content') expect(data.size).toBe(0);
-    // The refusal writes no shared data and no history.
-    expect(state()).toBe(before);
-    expect(surface.session.canUndo()).toBe(false);
-    expect(surface.state().cellSelection?.cellIds).toEqual(cells);
-    expect(seen()).toMatchObject(sameCells);
+  peers.pause();
+  typeAt(bob, 'b1', 'peer');
+  transfer(alice, 'cut');
+  flush();
+  expect(surface.state().lastRejection).toBe('this content is locked');
+  // The refusal writes no shared data and no history.
+  expect(state()).toBe(before);
+  expect(surface.session.canUndo()).toBe(false);
+  expect(surface.state().cellSelection?.cellIds).toEqual(cells);
+  expect(seen()).toMatchObject(sameCells);
 
-    peers.resume();
-    const edited = converged();
-    expect(surface.state().cellSelection?.cellIds).toEqual(cells);
-    expect(seen()).toMatchObject(sameCells);
-    expect(alice.findMatches('peer')).toHaveLength(1);
+  peers.resume();
+  converged();
+  expect(surface.state().cellSelection?.cellIds).toEqual(cells);
+  expect(seen()).toMatchObject(sameCells);
+  expect(alice.findMatches('peer')).toHaveLength(1);
 
-    if (first === OBJECT) {
-      surface.deleteSelection();
-      converged();
-      expect(bob.findMatches('peer')).toHaveLength(0);
-      expect(bob.findMatches('a1')).toHaveLength(0);
-      surface.undo();
-      expect(converged()).toBe(edited);
-      surface.redo();
-      converged();
-      expect(bob.findMatches('peer')).toHaveLength(0);
-      surface.undo();
-      converged();
-    }
-    expect((await reopen(alice)).findMatches('peer')).toHaveLength(1);
-  });
+  expect((await reopen(alice)).findMatches('peer')).toHaveLength(1);
+});
+
+test('a cut and paste of two cells with an object reaches the other participant', async () => {
+  const { alice, bob, converged, state } = await pair(OBJECT);
+  selectCells(alice, 1);
+  const start = converged();
+  const before = state();
+  // A copy writes no shared data.
+  expect(transfer(alice, 'copy').get('text/html')).toContain('data-docx-fragment');
+  expect(state()).toBe(before);
+  const cut = transfer(alice, 'cut');
+  expect(alice.surface!.state().lastRejection).toBeNull();
+  converged();
+  expect(bob.findMatches('a1')).toHaveLength(0);
+  alice.surface!.undo();
+  expect(converged()).toBe(start);
+  alice.surface!.redo();
+  converged();
+
+  expect(alice.selectMatch(alice.findMatches('After')[0]!).ok).toBe(true);
+  const pasted = alice.surface!.pasteRich(cut.get('text/plain')!, cut.get('text/html')!);
+  expect(pasted).toBe(true);
+  converged();
+  for (const editor of [alice, bob, await reopen(bob)]) {
+    expect(editor.findMatches('a1')).toHaveLength(1);
+    expect(editor.findMatches('b1')).toHaveLength(1);
+  }
+});
 
 const cutBy = {
   'cut event': (editor: Editor) => transfer(editor, 'cut').get('text/plain'),

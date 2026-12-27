@@ -1,3 +1,4 @@
+import { knownOpeningRow } from '../store/package/opening-row.ts';
 // Document-derived catalogs: the fonts a document uses and the styles it defines.
 //
 // Both derivations read the CANONICAL TREES — the current main part, the immutable
@@ -216,6 +217,13 @@ function subtreeFontsOf(
   while (stack.length > 0) {
     const node = stack.pop()!;
     if (!isElement(node)) continue;
+    if (node.kind === 'tableRow') {
+      const row = knownOpeningRow(node);
+      if (row) {
+        for (let i = row.fonts.length - 1; i >= 0; i--) stack.push(row.fonts[i]!);
+        continue;
+      }
+    }
     if (node.localName === 'rFonts') {
       for (const attr of RFONTS_FAMILY_ATTRS) {
         add(attributeValue(node, attr));

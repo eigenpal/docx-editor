@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A listener could join paragraphs or edit text during a reconnect while the editor still showed the old content.",
+  "after": "The editor shows the join and edits from an update listener when delivery finishes. A separate incoming update can still change a listener's target.",
+  "reason": "The editor refreshes locally and refuses edits until it observes journals. The writer keeps the same journal order, shared identities, and update encoding. Earlier editors can still show an old view when their listeners join paragraphs.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-remote-listener-edits.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-window-journals.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-held-edit-freshness.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-held-edit-work.test.ts"
+  ],
+  "changeset": "refresh-listener-edits",
+  "migration": null
+}

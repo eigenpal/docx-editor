@@ -1821,6 +1821,7 @@ export function openElement(
     name.localName
   );
   const preserve = resolvedXmlSpace(attributes, inheritedPreserve);
+  metadata.noteElement(name.localName);
   if (parent === undefined) notePartRoot(metadata, attributes);
   const isWml = name.namespaceUri === WML_NAMESPACE_URI;
   // SDT vocabulary first (parent-contextual `w:lid` / checkbox states / run-misplaced

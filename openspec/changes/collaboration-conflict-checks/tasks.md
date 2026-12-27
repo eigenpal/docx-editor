@@ -16,6 +16,7 @@
 - [x] 1.4 Link the [pilot](design.md#try-the-local-pilot) from AGENTS.md. Separate regression tests from diagnostic comparisons.
 - [x] 1.5 Promote the paragraph pilot to `check:collaboration`. Update AGENTS.md and the [collaboration guide](../../../docs/architecture/collaboration-compatibility.md#replay-a-collaboration-conflict).
 - [ ] 1.6 Extend CC-03 owner checks beyond recognized paragraph dependencies. Report other unmapped paths separately until then.
+  - [x] [Trace typing through a projected paragraph](design.md#trace-typing-through-a-projected-paragraph). Check visible positions, shared writes, text identity, and the reader. Report missing projection owners.
 
 ## 2. Establish independent expectations
 
@@ -32,6 +33,13 @@
 - [ ] 3.2 Reduce failures while preserving valid commands and dependencies. Test replay of the first differing checkpoint.
 - [x] 3.3 Add the fixed editor cases to the regular test suite. Separate known failures, incomplete runs, and regressions.
 - [ ] 3.4 Extend coverage to splits, moved cell text, and review decisions. Report coverage against the existing manifest.
+  - [x] [Check a join from a change listener](paragraph-boundaries.md#check-a-join-from-a-change-listener). Compare the first synchronous read with both saved documents and the next edit.
+  - [x] [Check a listener during a join repair](paragraph-boundaries.md#check-a-listener-during-a-join-repair). Check typing, a selected deletion, and a deliberate prefix deletion.
+  - [x] [Check edits during attachment](paragraph-boundaries.md#check-edits-during-attachment). Refuse edits until the journal observer is active. Bound synchronous refreshes.
+  - [ ] Keep the target and the writer's identity when another remote update arrives before a listener writes.
+  - [ ] Edit the same paragraph after a join, split, or formatting change in one listener. Verify both writes and keep the work limits for repeated splits.
+  - [x] [Join into a paragraph that Undo restores](paragraph-boundaries.md#join-into-a-paragraph-that-undo-restores). Check the next paragraph, its formatting, and an explicit deletion.
+  - [ ] Check an empty original, typing before delivery, and the first author's Undo after the second join. Compare fresh and released readers.
   - [x] [Check an interrupted undo group](paragraph-boundaries.md#check-an-interrupted-undo-group). Protect joined text when delivery stops. Preserve the local draft if its write never starts.
   - [x] [Check a restored text box or note](paragraph-boundaries.md#check-a-restored-text-box-or-note). Protect received typing and equation text. Allow a retry after the other participant undoes the edit.
   - [x] [Redo a replacement that removed a part](paragraph-boundaries.md#redo-a-replacement-that-removed-a-part). Keep typing in restored header, footer, and note parts. Skip unchanged parts when checking redo.

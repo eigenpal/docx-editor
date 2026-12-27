@@ -68,6 +68,16 @@ The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --replay 'offline/adjacent joins/A2/B13, A=1, B=2' --json
 ```
 
+### Join into a paragraph that Undo restores
+
+For CC-61, start with `[A][B][C][Z]`. Alice and Carol join A and B independently. Bob receives Alice's change and Carol's Undo before Alice restores her deletion. The original B can be empty on Bob's screen. Its text already appears after A.
+
+Bob joins the paragraph immediately before C with C. Once everyone receives the changes, require `[ABC][Z]`. Bob's Undo restores `[AB][C][Z]`, and Redo restores `[ABC][Z]`. Run the same test with a deliberate deletion of C. The empty paragraph must remain, and C must stay absent until Bob undoes the deletion.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-join-restored-side.test.ts`. Check both client orders, with and without delivery of Carol's join before her Undo. Check that bold B never makes C bold. Compare live editors, a fresh session, and reopened files.
+
+The writer uses an existing position after the hidden original B. Compare both writers with released readers. Keep three cases separate. An initially empty paragraph has no original character to follow. Typing before delivery can still hide part of C. Undo by Alice can still put C on the wrong side.
+
 ### Type after undo or a split
 
 A restored paragraph can show the right text and still place the next character incorrectly. For PB-28, join AB and CD. Join the next paragraph or split CD, then undo that operation.
@@ -288,6 +298,34 @@ None of these tests covers peer typing followed by two separate undos. The follo
 Compare each live view with the expected text. Reopen each local DOCX and the room export separately. The second undo can give `[AB][CD]` on every reader. Agreement can hide this loss.
 
 Repeat with Alice offline. Disconnect her after both breaks arrive, before she types xy. Before reconnecting, expect `[AB][][xy][CD]` for Alice and `[AB][CD]` for Bob after both undos. Exchange all updates. Expect `[ABxy][CD]` on both editors. Repeat step 4.
+
+### Check a join from a change listener
+
+For CC-51, disconnect two editors with `[Seed][Red][Blue][Tail]`. Alice types `!` after Seed. Bob joins Red and Blue from a `change` listener when Alice reconnects. Repeat with `paragraphsChange`.
+
+Read Bob's editor as soon as delivery returns, before any promise resolves. Both editors must show `[Seed!][RedBlue][Tail]`. Compare a fresh session and both reopened DOCX files. Undo and redo the join. Type on both sides of the old break. Check that typing into RedBlue at offset 5 reaches the joined paragraph.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-remote-listener-edits.test.ts`. Repeat with three joins in one listener. Count incremental reads and full rebuilds. An unchanged room can still leave one editor behind. Run CC-43 through CC-46 to check interrupted writes separately.
+
+### Check a listener during a join repair
+
+For CC-55, both participants join Red and Blue while offline in `[Seed][Red][Blue][Tail]`. Use client IDs 5000 for Alice and 2000 for Bob. Alice undoes the join and adds `##` before Seed. Deliver Alice's state as one update. Bob's Yjs `update` listener finds and deletes Se. Expect `[##ed][RedBlue][Tail]`. Repeat with an intentional deletion of the prefix, then with an insert at the end.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-remote-listener-edits.test.ts -t "an update listener"`. Check the selected text before editing and the writer's view when delivery returns. Compare a fresh reader and both reopened files after delivery, Undo, and Redo. The repair can queue another transaction without another packet.
+
+For CC-57, start with `[Seed][Red][Blue][Green][Tail]`. Both participants join Green and Tail. Alice undoes her join, removes the second letter of Blue, and joins Bue and Green. Bob types abc before Seed from a `change` or `paragraphsChange` listener. Check for `[abcSeed][Red][BueGreenTail]` before typing X at offset 6. The first paragraph must become abcSeeXd.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-remote-listener-edits.test.ts -t "repair"`. Repeat with both participants joining Blue and Green. Alice undoes the join and types `!` after Red. Bob splits Seed after See at the first change. His next change listener must see `[See][d]` before typing L at the start of d. Check for `[See][Ld][Red!][BlueGreen][Tail]` in both files.
+
+Test overlapping remote updates separately. Another writer can still change the target before a second listener edits it.
+
+### Check edits during attachment
+
+For CC-56, detach Bob's port. Alice types `!` after Seed in `[Seed][Red][Blue][Tail]`. Attach Bob's port again. In the first change listener, have Alice insert `XY` before Red. Ask Bob's operation gate to delete the first two letters in each callback.
+
+Both calls must return `collaboration-session-not-attached` before Bob commits anything. After attachment, find Re again and delete it. Expect `[Seed!][XYd][Blue][Tail]`. Undo and redo the deletion. Compare both editors, a fresh reader, and saved files.
+
+Repeat with a listener that sends a new update on every refresh. Check that the session stops the loop, refuses edits, and preserves all delivered updates for a fresh reader.
 
 ### Check an interrupted undo group
 

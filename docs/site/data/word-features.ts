@@ -100,7 +100,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'none',
     tier: 'premium',
     notes:
-      'PDF export requires a menu.exporters.pdf handler and the EigenPal Pro License. Missing handlers show a setup error. Exports preserve list gaps, cell symbols, indents, borders, small capitals, scaling, frame offsets, font metrics, markup, and table reading order.',
+      'PDF export requires a menu.exporters.pdf handler and the EigenPal Pro License. Missing handlers show a setup error. Export preserves list gaps, cell symbols, and table reading order and tries loaded substitutes beyond the font request limit.',
     docsLink: '/docs/2.x/guides/export',
   },
   {
@@ -116,6 +116,18 @@ export const wordFeatures: WordFeature[] = [
     docsLink: '/docs/2.x/guides/print',
   },
   // --- Text & formatting -----------------------------------------------
+  {
+    id: 'text.delete-body-selection',
+    name: 'Delete the selected document body',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    docsLink: '/docs/2.x/core#edit-the-selection',
+    notes:
+      'In editing mode, Select All and Delete remove numbered paragraphs across bookmarks and manual breaks. The final paragraph keeps its formatting. Headers and footers remain separate.',
+  },
   {
     id: 'text.line-selection',
     name: 'Select to the line end',
@@ -378,7 +390,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose single, multiple, minimum, or exact line spacing, including fractional paragraph gaps for exact lines in PDF export. Contextual spacing suppresses a paragraph’s own gap between matching styles and preserves independent fixed gaps. For automatic spacing, the last space or tab sets a wrapped blank line’s height.',
+      'Set single, multiple, minimum, or exact spacing with either decimal separator. Contextual spacing suppresses matching style gaps and preserves independent fixed gaps. The last space or tab sets a wrapped blank line’s height with automatic spacing.',
   },
   {
     id: 'paragraphs.pagination',
@@ -820,7 +832,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/guides/charts',
     notes:
-      'Insert charts and edit their data, format, size, position, and wrapping through commands or the Chart pane. The drawing module paints charts and requires the EigenPal Pro License. Content locks and data bindings prevent chart edits; clipboard transfer stays within one browser page.',
+      'Insert charts and edit their data, format, size, position, and wrapping through commands or the Chart pane. The drawing module paints charts and requires the EigenPal Pro License. Content locks and data bindings prevent chart edits.',
   },
   {
     id: 'images.newer-charts',
@@ -1270,6 +1282,18 @@ export const wordFeatures: WordFeature[] = [
       'The editor, PDF export, and document comparison open documents saved in the Strict conformance class. A saved document or a comparison redline uses the Transitional class with the same content. A comparison with no changes returns the original document.',
   },
   {
+    id: 'structure.missing-parts',
+    name: 'References to missing parts',
+    category: 'structure',
+    editing: 'partial',
+    rendering: 'partial',
+    roundTrip: 'preserved',
+    tier: 'community',
+    notes:
+      'You can edit text when the document refers to a missing part. Saving preserves unresolved references but cannot recover missing content.',
+    docsLink: '/docs/2.x/guides/loading-and-saving#missing-parts',
+  },
+  {
     id: 'structure.misplaced-breaks',
     name: 'Breaks outside runs (w:br, w:cr)',
     category: 'structure',
@@ -1311,7 +1335,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'The editor displays supported previews without running object content. You can resize inline VML object previews in editing mode and list, read, or replace objects through the API. Linked objects stay read-only, and clipboard operations refuse object content.',
+      'The editor displays supported previews without running object content. You can resize inline VML object previews in editing mode and list, read, or replace objects through the API. Linked objects stay read-only, and an object pasted in another browser tab becomes its preview picture.',
   },
   {
     id: 'structure.protection',
@@ -1328,6 +1352,18 @@ export const wordFeatures: WordFeature[] = [
 
   // --- Collaboration, i18n & editing UX ---------------------------------------
   {
+    id: 'collab.room-storage',
+    name: 'Pending collaboration updates',
+    category: 'collaboration',
+    editing: 'partial',
+    rendering: 'none',
+    roundTrip: 'preserved',
+    tier: 'premium',
+    docsLink: '/docs/2.x/pro/collaboration-server',
+    notes:
+      'The Hocuspocus server checks each save and retains pending updates when a room closes. The last complete DOCX stays available until the missing edits arrive. A restart after a failed save can lose unsaved edits.',
+  },
+  {
     id: 'collab.realtime',
     name: 'Real-time collaboration',
     category: 'collaboration',
@@ -1337,7 +1373,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs shares supported edits, cursors, and selections, separates undo histories, and disables the default file picker. Undo stops at incomplete steps, and Hocuspocus checks saves, retains pending updates, blocks incomplete upgrades, and pauses editing during upgrades. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
+      'Yjs shares edits, cursors, selections, and joins from change listeners, keeps separate undo histories, and disables the default file picker. Undo stops at incomplete steps, and Hocuspocus refuses upgrades of incomplete rooms and pauses editing during planned upgrades. Typing follows moved tables and rows, but paragraph joins during reconnection can still lose concurrent text or formatting.',
   },
   {
     id: 'collab.find-replace',
@@ -1383,7 +1419,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Rich paste includes formatting, tables, images, notes, equations, fields, and tracked changes but omits sections, headers, footers, and comments. Selected body drawings copy whole and accept pastes before their anchors or in their text boxes. Paste uses plain text outside the body and can fall back to plain text for large transfers between editors.',
+      'Copy and paste keep formatting, tables, drawings, charts, diagrams, equations, fields, and body comments. You can cut individual group shapes and paste formatted text and pictures into editable text boxes. Body selections exclude page settings, and large transfers between tabs can lose pictures or formatting.',
   },
   {
     id: 'collab.undo-redo',
@@ -1429,7 +1465,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Automatic zoom fits pages between 50% and 100%, preserving document font sizes at each zoom despite browser minimums. Hosts can choose fixed zoom, uncapped width fitting, or smaller pages beside the review pane. Navigation and review panels adjust the available width, and the navigation pane covers pages that cannot fit beside it.',
+      'Automatic zoom fits pages between 50% and 100%, preserving document font sizes at each zoom despite browser minimums. Hosts can choose fixed zoom, multiply the fitted page zoom, or scale controls independently. Navigation and review panels adjust the available width, and the navigation pane covers pages that cannot fit beside it.',
   },
   {
     id: 'collab.document-refresh',

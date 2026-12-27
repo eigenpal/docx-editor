@@ -113,6 +113,33 @@ export function verifiedHandlers(cases: Manifest['cases'], results: Map<string, 
   return verified;
 }
 
+// Name the fix for a callback that a factory returns. Its sibling can have a passing check.
+function newGap(route: string) {
+  const [, factory, member] = /^handler:[^:]+:(\w+)\.(.+)$/.exec(route) ?? [];
+  if (!factory) return 'New gap: ' + route;
+  if (member!.startsWith('[unknown'))
+    return (
+      'New gap: ' +
+      route +
+      '. No frame can verify this part of the object from ' +
+      factory +
+      '. Return each callback as one named function, or give a reason in exclusions.'
+    );
+  return (
+    'New gap: ' +
+    route +
+    '. A check of another callback from ' +
+    factory +
+    ' does not cover ' +
+    member +
+    '. Add this route to a case in scripts/bench/action-cases.json with a frame from ' +
+    member +
+    ', or give a reason in exclusions. A frame counts only if one named function supplies ' +
+    member +
+    '.'
+  );
+}
+
 export function compare(
   base: string[],
   head: string[],
@@ -166,7 +193,7 @@ export function compare(
     if (verified.has(route) || Object.hasOwn(current.exclusions, route)) continue;
     gaps.push(route);
     if (!old.has(route) || (Object.hasOwn(prior.exclusions, route) && !declared.has(route)))
-      errors.push('New gap: ' + route);
+      errors.push(newGap(route));
   }
   return { errors, gaps, verified: [...verified] };
 }
@@ -203,9 +230,11 @@ export function lostRegistrations(
 function procedural(root: string, entries: Handlers) {
   return Object.entries(entries).flatMap(([name, symbols]) => {
     const inputs = sites(name, file(join(root, editor, name)), symbols).inputs;
-    return symbols.map((symbol) => {
+    return symbols.flatMap((symbol) => {
       if (!inputs.has(symbol)) throw new Error('Missing input handler ' + name + ':' + symbol);
-      return 'handler:' + name + ':' + symbol;
+      // Each callback that a factory returns is a separate route, on the base and the head.
+      const members = [...inputs.keys()].filter((input) => input.startsWith(symbol + '.'));
+      return [symbol, ...members].map((id) => 'handler:' + name + ':' + id);
     });
   });
 }
@@ -317,7 +346,10 @@ export function runCases(dir: string, names: string[], run = runScenario, collec
               name +
               ' check ' +
               action +
-              '. Pass editorFrames() from a spy reached by this handler to checked().'
+              '. Pass editorFrames() from a spy reached by this handler to checked().' +
+              (/^handler:[^:]+:\w+\./.test(route)
+                ? ' A frame counts only if one named function in the factory supplies this callback.'
+                : '')
           );
       }
       data.set(action, new Set(kept));
@@ -360,12 +392,14 @@ export function pendingInputs(
 ) {
   return changes.filter((input) => {
     const symbol = input.replace(/^callback:/, '');
-    if (!current.handlers[name]?.includes(symbol)) return true;
+    // A returned callback, such as createKeys.onDown, uses the registration of its factory.
+    const [owner] = symbol.split('.') as [string];
+    if (!current.handlers[name]?.includes(owner)) return true;
     const route = 'handler:' + name + ':' + symbol;
     return !Object.entries(current.manifest.cases).some(([id, scenario]) => {
       if (!scenario.routes.includes(route)) return false;
       const previous = prior.manifest.cases[id];
-      if (prior.handlers[name]?.includes(symbol) && sameCase(previous, scenario)) return false;
+      if (prior.handlers[name]?.includes(owner) && sameCase(previous, scenario)) return false;
       const run = results.get(scenario.runner);
       const checks = scenario.checks ?? [id];
       return checks.length > 0 && checks.every((check) => run?.get(check)?.has(route));
@@ -439,10 +473,16 @@ export function inspect(
     const remaining = pendingInputs(name, changes.inputs, prior, { handlers, manifest }, results);
     if (!remaining.length) continue;
     const review = path + '@' + (after ? git('hash-object', path) : 'deleted');
+    const unresolved = remaining.filter((id) => changes.unresolved.includes(id));
     if (!manifest.reviews[review]?.trim())
       errors.push(
         'Review input changes: ' +
           [...new Set(remaining.map((id) => id.replace(/^callback:/, '')))].join(', ') +
+          (unresolved.length
+            ? '. No one named function in the factory supplies ' +
+              unresolved.join(', ') +
+              ', so any edit to this file needs a reason'
+            : '') +
           '. Test changed handlers and registrations. Explain removed or unchanged routes in action-cases.json reviews under ' +
           review
       );

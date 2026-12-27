@@ -1,3 +1,4 @@
+import { readOmitsElements } from '../package/ooxml-read-metadata.ts';
 // Bound content controls open showing the value of the node they are bound to.
 //
 // `w:sdtContent` of a control with `w:dataBinding` is a cached rendering of a store node. A
@@ -59,6 +60,9 @@ const STORY_RELS = new Set([
 ]);
 
 function boundControls(root: OoxmlNode): OoxmlElement[] {
+  // Without w:dataBinding (CT_DataBinding, ECMA-376 Part 1 §17.5.2.6)
+  // no content control can read a value from a store.
+  if (root.kind !== 'textValue' && readOmitsElements(root, ['dataBinding'])) return [];
   const found: OoxmlElement[] = [];
   const stack: { readonly node: OoxmlNode; readonly depth: number }[] = [{ node: root, depth: 0 }];
   while (stack.length > 0) {

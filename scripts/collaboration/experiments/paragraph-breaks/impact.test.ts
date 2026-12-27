@@ -22,6 +22,31 @@ function run(...paths: string[]) {
   return { status: process.exitCode, result };
 }
 
+test('a listener join selects immediate reads, history, and work limits', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const record = '.collaboration/changes/refresh-listener-edits.json';
+  const file = pro + '__tests__/document-remote-listener-edits.test.ts';
+  const { result } = run(file, record);
+  expect(result.reasons).toContainEqual({ path: file, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const owner of ['document-session.ts', 'document/history-delivery.ts']) {
+    const report = run(pro + owner);
+    expect(report.status).toBe(0);
+    for (const id of ['CC-51', 'CC-55', 'CC-56', 'CC-57'])
+      expect(report.result.rule?.coverage.find((row) => row.id === id)?.test).toBe(file);
+    for (const name of [
+      'remote-listener-edits',
+      'held-edit-freshness',
+      'held-edit-work',
+      'remote-window-journals',
+    ]) {
+      expect(report.result.rule?.commands).toContain(
+        'bun test ./' + pro + '__tests__/document-' + name + '.test.ts'
+      );
+    }
+  }
+});
+
 test('a change to history recording selects the interrupted group test', () => {
   const pro = 'packages/pro/src/collaboration/';
   const testFile = pro + '__tests__/document-remote-window-journals.test.ts';
@@ -132,6 +157,7 @@ test('an unclassified join implementation fails the check', () => {
 for (const [name, testFile, decision] of [
   ['following text placement', 'paragraph-text-placement', 'limit-joined-anchor-index'],
   ['delayed undo', 'document-delayed-undo', 'refresh-text-after-delayed-undo'],
+  ['join after undo', 'document-join-restored-side', 'keep-text-after-join-undo'],
 ] as const) {
   test(`${name} selects its regression and compatibility checks`, () => {
     const path = `packages/pro/src/collaboration/__tests__/${testFile}.test.ts`;
@@ -276,6 +302,54 @@ test('redo checks cover omitted cell paragraphs and deleted blocks', () => {
     expect(result.reasons).toContainEqual({ path, role: 'regression' });
     expect(result.rule?.commands).toContain('bun test ./' + path);
   }
+});
+
+test('typing through a projected paragraph selects the source, view, and history checks', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  for (const [name, role, tests] of [
+    [
+      'projected-journal',
+      'capture',
+      ['document-projected-journal', 'document-projected-journal-order'],
+    ],
+    [
+      'projected-text-target',
+      'capture',
+      ['document-projected-journal', 'document-split-deleted-anchor'],
+    ],
+    ['journal-projection', 'writer', ['document-journal']],
+    ['paragraph-text-typing', 'writer', ['paragraph-text-typing']],
+    ['paragraph-text-marks', 'placement', ['paragraph-text-marks', 'paragraph-text-restored-hops']],
+    [
+      'paragraph-text-view',
+      'readers',
+      ['document-join-adoption-edits', 'document-undo-join-peer-typing'],
+    ],
+  ] as const) {
+    const path = pro + 'document/' + name + '.ts';
+    const result = impact([path], () => false);
+    expect(result.reasons).toEqual([{ path, role }]);
+    for (const check of tests) {
+      const file = pro + '__tests__/' + check + '.test.ts';
+      expect(result.rule?.commands).toContain('bun test ./' + file);
+      expect(impact([file], () => false).reasons).toEqual([{ path: file, role: 'regression' }]);
+    }
+  }
+});
+
+test('an unknown projection reports a missing owner and keeps the replay commands', () => {
+  const dir = 'packages/pro/src/collaboration/document/';
+  const paths = [dir + 'journal-projection-typing.ts', dir + 'projected-paragraph-positions.ts'];
+  const { status, result } = run(...paths);
+  expect(status).toBe(1);
+  expect(result.gaps).toEqual(paths);
+  expect(result.unmapped).toEqual([]);
+  expect(result.selection).toBe('all pilot cases with gaps');
+  expect(result.rule?.coverage.find((row) => row.id === 'CC-03')).toMatchObject({
+    status: 'partial',
+    task: '1.6',
+  });
+  expect(result.rule?.commands).toEqual(run(input).result.rule?.commands);
 });
 
 test('unmapped engine edits list every pilot case without claiming coverage or failing', () => {

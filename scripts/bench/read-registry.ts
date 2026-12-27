@@ -18,6 +18,32 @@ interface Read {
 // Paths start at packages/core/src. This inventory describes the existing engine.
 // The read benchmark and the action checks use distinct counter scopes.
 export const reads = {
+  'store.elementNames': {
+    question: 'Can a parsed part contain any of the requested elements?',
+    owner: 'store/package/ooxml-read-metadata.ts#readOmitsElements',
+    inputs: 'A complete part read and the requested local names across all namespaces',
+    lifetime:
+      'The frozen root, including paragraph ID normalization. Repairs and edits need a new search.',
+    work: 'Up to 256 names per part. Check the requested names before searching for drawings, comment anchors, bound controls, or revisions.',
+    test: 'store/__tests__/validation-path-ids.test.ts',
+  },
+  'store.openingRow': {
+    question: 'Which row data can opening passes read together?',
+    owner: 'store/package/opening-row.ts#openingRow',
+    inputs: 'One immutable table row',
+    lifetime: 'The row owns the answer. An edit replaces it, even if its ID stays the same.',
+    work: 'At most 4096 nodes. Nested tables, symbols and incomplete reads use the original walks.',
+    test: 'editor/__tests__/opening-row.test.ts',
+  },
+  'layout.paragraphStyleReference': {
+    question: 'Which style applies to this paragraph before direct formatting?',
+    owner: 'layout/paragraph-style-base.ts#paragraphStyleReference',
+    inputs: 'Paragraph properties and the style cascade',
+    lifetime:
+      'The cascade owns the style base. Unresolved references retain their requested ID when there is no default.',
+    work: 'Read direct style references. Reuse inherited list state per defined style and the last content fonts per cell context.',
+    test: 'layout/__tests__/paragraph-style-base.test.ts',
+  },
   'store.node': {
     question: 'Where is a node in one part?',
     owner: 'store/package/ooxml-edit.ts#findNode',
@@ -52,7 +78,7 @@ export const reads = {
     owner: 'store/package/ooxml-serialize-steps.ts#serializeOoxmlPartSteps',
     inputs: 'The part root, and the prefixes and bindings around each outermost paragraph or row',
     lifetime:
-      'Each outermost paragraph or row keeps its bytes. An edit inside a row drops them all.',
+      'Each outermost paragraph or row keeps its bytes. An edit inside a row drops them all. One part also keeps up to 512 escaped leaves by frozen attributes and name.',
     work: 'Element visits by save step, namespace walks included',
     test: 'store/package/__tests__/serialize-block-steps.test.ts',
   },
@@ -80,6 +106,56 @@ export const reads = {
     lifetime: 'One copy or paste. The first definition of a duplicate ID counts.',
     work: 'At most one read of each definition ID. A lookup stops at its match. An ID with no definition reads the rest of the part.',
     test: 'editor/__tests__/clipboard-copy-notes.test.ts',
+  },
+  'editor.copiedRange': {
+    question: 'Does the last formatted range still describe the selection?',
+    owner: 'editor/clipboard-copy-payload.ts#createRangeCopyBuilder',
+    inputs:
+      'Immutable package, field result mode, paragraph and block coverage, offsets and final mark',
+    lifetime: 'One completed large range per surface, up to 33,554,432 UTF-16 units',
+    work: 'A repeat serializes no XML. A different range or package builds a fresh fragment.',
+    test: 'editor/__tests__/clipboard-copy-work.test.ts',
+  },
+  'store.clipboardTable': {
+    question: 'Does this copied table need stripping or marker checks?',
+    owner: 'store/store/clipboard-deferral-policy.ts#needsClipboardScan',
+    inputs: 'A complete immutable table from the clipboard policy scan',
+    lifetime: 'The table identity. A partial copy or an edit creates a different table.',
+    work: 'A completed check can exclude whole tables from subsequent marker walks.',
+    test: 'store/__tests__/clipboard-policy-steps.test.ts',
+  },
+  'editor.tablePreview': {
+    question: 'Which completed table row ends the previous view after one cell edit?',
+    owner: 'editor/surface-table-preview.ts#tablePreviewPages',
+    inputs: 'The last visible row, completed pages, and the edited caret',
+    lifetime: 'One interim layout. The pagination pass keeps its original rows.',
+    work: 'Check the row boundary and up to four pages for the caret before shifting the later pages.',
+    test: 'editor/__tests__/table-paste-preview.test.ts',
+  },
+  'editor.copiedCellStyles': {
+    question: 'What HTML style applies to this copied cell?',
+    owner: 'editor/clipboard-html-write-table.ts#renderHtmlTable',
+    inputs: 'Column, exact ordered cell properties, table edges and conditional fill',
+    lifetime: 'The last cell in each of up to 256 columns of one table',
+    work: 'Matching cells share one escaped style. Each cell keeps its own spans and content.',
+    test: 'editor/__tests__/clipboard-copy-work.test.ts',
+  },
+  'editor.copiedRunStyles': {
+    question: 'Which formatting does a copied run inherit from its paragraph style?',
+    owner: 'editor/clipboard-html-write.ts#interopHtmlSteps',
+    inputs:
+      'Fragment styles, paragraph style ID, and exact ordered properties outside table style overrides',
+    lifetime: 'One HTML build',
+    work: 'Inherited run property reads stay constant as the number of runs grows.',
+    test: 'editor/__tests__/clipboard-copy-work.test.ts',
+  },
+  'layout.bodyCopyText': {
+    question: 'Which body text can a large copy read directly from the layout?',
+    owner: 'layout/field-copy-text.ts#bodyCopyText',
+    inputs: 'Layout, paragraph ID, and whether to omit tracked deletions',
+    lifetime: 'One layout. Only the proposed text can use deletion markers.',
+    work: 'No fallback for contiguous text with line-local deletions',
+    test: 'editor/__tests__/clipboard-copy-work.test.ts',
   },
   'editor.copiedNoteDefinitions': {
     question: 'Which footnotes or endnotes can the copied HTML show?',
@@ -173,7 +249,8 @@ export const reads = {
     inputs: 'Layout and paragraph ID',
     lifetime:
       'Per layout. A fragment keeps its paragraph owner by identity. Geometry stays with its placement.',
-    work: 'Page traversals and lines returned. An action check also limits the passes over the list after typing in one body paragraph.',
+    work: 'Page traversals and lines returned. An action check also limits the passes over the list after typing in one body paragraph. The page counter covers the first PageUp and PageDown in a layout.',
+    pageCounters: ['otherPageVisits'],
     test: 'layout/__tests__/paragraph-lines.test.ts',
   },
   'layout.noteMarkProjection': {
