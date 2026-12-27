@@ -650,6 +650,33 @@ describe('the column options menu', () => {
       .querySelector<HTMLButtonElement>('[data-action="table.moveColumnRight"]')!;
     expect(right.hasAttribute('aria-disabled')).toBe(false);
   });
+
+  test('suggesting mode marks the "+", insert, and delete as unavailable and changes nothing', () => {
+    const mounted = mount(TABLE, { editingMode: 'suggest' });
+    const reason =
+      'suggesting cannot insert or delete a table column; stop suggesting to change the columns';
+    mounted.caretIn('B2');
+    const revision = mounted.surface.session.packageRevision();
+    const insert = mounted.pill()!.querySelector<HTMLButtonElement>('.docx-table-insert-column')!;
+    insert.focus();
+    expect(insert.getAttribute('aria-disabled')).toBe('true');
+    expect(insert.getAttribute('aria-description')).toBe(
+      "Turn off suggesting to insert or delete columns. Inserting or deleting a column can't be suggested."
+    );
+    insert.click();
+    for (const action of ['insertColumnLeft', 'insertColumnRight', 'deleteColumn']) {
+      mounted.caretIn('B2');
+      const item = open(mounted).querySelector<HTMLButtonElement>(
+        `[data-action="table.${action}"]`
+      )!;
+      expect(item.getAttribute('aria-disabled')).toBe('true');
+      item.click();
+      expect(mounted.surface.state().lastRejection).toBe(reason);
+      key(mounted.menu() ?? mounted.grip(), { key: 'Escape' });
+    }
+    expect(mounted.surface.session.packageRevision()).toBe(revision);
+    expect(mounted.order()).toEqual(['A2', 'B2', 'C2']);
+  });
 });
 
 describe('the column controls of a table split across pages', () => {

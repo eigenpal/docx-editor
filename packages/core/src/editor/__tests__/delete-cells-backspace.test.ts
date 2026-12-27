@@ -152,18 +152,27 @@ describe('Backspace over selected cells', () => {
     expect(await cells()).toEqual(ORIGINAL);
   });
 
-  test('suggesting mode offers no shift and the command says why', async () => {
+  test('suggesting mode offers only the rows and says why the rest cannot run', async () => {
     const { editor, select, backspace, sessions } = mount();
     expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
     select('R1C1 text', 'R3C1 text');
     backspace();
-    const reason =
-      'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows or columns';
-    expect(sessions[0]!.options).toEqual(['deleteRows', 'deleteColumns']);
-    // The dialog shows the shifts disabled, with the reason.
-    expect(sessions[0]!.unavailable).toEqual({ shiftLeft: reason, shiftUp: reason });
+    const shift =
+      'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows';
+    const columns =
+      'suggesting cannot insert or delete a table column; stop suggesting to change the columns';
+    expect(sessions[0]!.options).toEqual(['deleteRows']);
+    // The dialog shows the other options disabled, with the reason.
+    expect(sessions[0]!.unavailable).toEqual({
+      shiftLeft: shift,
+      shiftUp: shift,
+      deleteColumns: columns,
+    });
     expect(sessions[0]!.defaultOption).toBe('deleteRows');
-    expect(editor.can({ type: 'deleteCells', shift: 'left' })).toMatchObject({ ok: false, reason });
+    expect(editor.can({ type: 'deleteCells', shift: 'left' })).toMatchObject({
+      ok: false,
+      reason: shift,
+    });
   });
 
   test('a selection that changed while the dialog was open is refused', async () => {

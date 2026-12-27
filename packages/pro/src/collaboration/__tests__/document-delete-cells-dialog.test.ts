@@ -10,6 +10,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor, type DeleteCellsSession } from '@docx-editor.dev/core/editor';
+import { reviewModule } from '../../review/review-module.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
@@ -42,7 +43,8 @@ async function pair() {
     const editor = createDocxEditor({
       container,
       document: peer.room.document,
-      modules: [collaborationModule({ session: peer.room.session })],
+      author: 'Reviewer',
+      modules: [collaborationModule({ session: peer.room.session }), reviewModule()],
     });
     editor.setDeleteCellsChrome({ onRequest: (session) => sessions.push(session) });
     editors.push(editor);
@@ -112,5 +114,28 @@ describe('Delete cells dialog with a collaborator', () => {
     expect(sessions[0]!.signal.aborted).toBe(false);
     converged();
     expect(texts(alice)).toEqual(['R3C1', 'R4C1', 'R4C2']);
+  });
+
+  test('a suggesting peer cannot delete or insert a column, and nothing reaches the other peer', async () => {
+    const { alice, bob, converged, sessions, backspace } = await pair();
+    const all = ['R1C1', 'R2C1', 'R3C1', 'R4C1', 'R1C2', 'R4C2'];
+    expect(alice.setEditingMode('suggesting').ok).toBe(true);
+    selectCells(alice, 'R1C1', 'R3C1');
+    backspace(alice);
+    expect(sessions[0]!.options).toEqual(['deleteRows']);
+    expect(sessions[0]!.apply('deleteColumns').ok).toBe(false);
+    sessions[0]!.cancel();
+    const before = packageFingerprint(bob.surface!.session.currentPackage());
+    expect(alice.exec({ type: 'deleteColumn' }).ok).toBe(false);
+    expect(alice.exec({ type: 'insertColumn', where: 'left' }).ok).toBe(false);
+    expect(alice.exec({ type: 'insertColumn', where: 'right' }).ok).toBe(false);
+    converged();
+    expect(packageFingerprint(bob.surface!.session.currentPackage())).toBe(before);
+    expect(texts(bob)).toEqual(all);
+    // The peer that edits directly still deletes the column for both.
+    selectCells(bob, 'R1C1', 'R3C1');
+    expect(bob.exec({ type: 'deleteColumn' }).ok).toBe(true);
+    converged();
+    expect(texts(alice)).toEqual(['R1C2', 'R4C2']);
   });
 });

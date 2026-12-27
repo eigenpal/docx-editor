@@ -217,6 +217,14 @@ test.each([
   ],
   ['suggesting cannot move a table column; stop suggesting to move it', 'columnMoveSuggesting'],
   [
+    'suggesting cannot insert or delete a table column; stop suggesting to change the columns',
+    'columnEditSuggesting',
+  ],
+  [
+    'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows',
+    'suggestingCellShift',
+  ],
+  [
     'suggesting cannot move rows that hold bookmarks, comments, notes, fields, pictures, content controls, nested tables, or tracked changes; stop suggesting to move them',
     'rowMoveSuggesting',
   ],
