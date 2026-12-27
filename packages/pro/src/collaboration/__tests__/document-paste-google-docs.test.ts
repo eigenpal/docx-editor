@@ -106,3 +106,52 @@ test('two peers that paste a Google Docs copy at once both keep their blocks', a
   resume();
   expect(converged()).toEqual(['one', 'two'].flatMap((text) => [`${text}Alpha`, ...BLOCKS]));
 });
+
+test('a wrapped, a turned, and an indented block keep their place on both peers', async () => {
+  const { alice, bob, converged, pause, resume } = await pairedEditors();
+  const png =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const picture = (style: string) =>
+    `<img src="data:image/png;base64,${png}" width="120" height="60" style="${style}" />`;
+  const html =
+    '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1">' +
+    line('Alpha') +
+    `<p dir="ltr" style="margin-top:12pt">${picture('float:right;border:3pt dotted #000000')}<span>Wrap</span></p>` +
+    `<p dir="ltr">${picture('border:none;transform:rotate(0.52rad)')}<span>Turn</span></p>` +
+    '<p dir="ltr" style="margin-left:36pt;text-indent:-36pt;padding:0 0 0 36pt"><span>Hang</span></p>' +
+    line('Omega') +
+    '</b>';
+  const placement = (editor: Editor) => {
+    const part = editor.surface!.session.currentPackage().parts.get('/word/document.xml')!;
+    const xml = serializeOoxmlPart(part);
+    return [/<wp:wrapSquare/, / rot="1800000"/, /<w:ind [^>]*w:left="1440"/].map((sign) =>
+      sign.test(xml)
+    );
+  };
+
+  pause();
+  caret(alice, 0, 3);
+  expect(alice.surface!.pasteRich('', html)).toBe(true);
+  caret(bob, 0, 0);
+  bob.surface!.type('X');
+  resume();
+  const pasted = ['XoneAlpha', 'Wrap', 'Turn', 'Hang', 'Omega', 'two'];
+  expect(converged()).toEqual(pasted);
+  expect(placement(bob)).toEqual([true, true, true]);
+  alice.surface!.undo();
+  expect(converged()).toEqual(['Xone', 'two']);
+  expect(placement(bob)).toEqual([false, false, false]);
+  alice.surface!.redo();
+  expect(converged()).toEqual(pasted);
+  expect(placement(bob)).toEqual([true, true, true]);
+
+  // One peer types in the paragraph of the wrapped picture while the other types below it.
+  pause();
+  caret(bob, 1, 5);
+  bob.surface!.type('!');
+  caret(alice, 3, 4);
+  alice.surface!.type('?');
+  resume();
+  expect(converged()).toEqual(['XoneAlpha', 'Wrap!', 'Turn', 'Hang?', 'Omega', 'two']);
+  expect(placement(alice)).toEqual([true, true, true]);
+});

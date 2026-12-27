@@ -10,7 +10,7 @@ import {
   type HtmlListAllocation as ListAllocation,
   type HtmlListLevel,
 } from './clipboard-html-numbering.ts';
-import { googleDocsMarkerRunXml } from './clipboard-html-google-docs.ts';
+import { googleDocsListIndent, googleDocsMarkerRunXml } from './clipboard-html-google-docs.ts';
 import { isElement, isMsoListIgnoreMarker, tagOf } from './clipboard-html-styles.ts';
 import type { FlowContext, ListState, Projection } from './clipboard-html-projection.ts';
 
@@ -73,7 +73,11 @@ export function listItemContext(
   return {
     ...ctx,
     list,
-    para: { numPr: { numId, ilvl: list.level }, ...(markRunXml ? { markRunXml } : {}) },
+    para: {
+      numPr: { numId, ilvl: list.level },
+      ...(markRunXml ? { markRunXml } : {}),
+      ...(p.googleDocs ? googleDocsListIndent(item, list.level) : {}),
+    },
   };
 }
 

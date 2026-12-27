@@ -6,6 +6,7 @@
 // XML emission escapes all file-derived text and attributes.
 import { sanitizeHref, escapeXmlAttribute } from '../store/package/sinks.ts';
 import {
+  applyGoogleDocsIndent,
   applyGoogleDocsLineSpacing,
   googleDocsRuleParagraph,
   isGoogleDocsCopy,
@@ -14,6 +15,7 @@ import {
   isGoogleDocsRuleRemnant,
   withRuleBorder,
 } from './clipboard-html-google-docs.ts';
+import { firstLineTopTwips } from './clipboard-html-google-docs-pictures.ts';
 import { projectHtmlImage } from './clipboard-html-images.ts';
 import {
   semanticHtmlListKind,
@@ -178,6 +180,7 @@ function collectInline(
   const style = parseInlineStyle(node);
   if (p.googleDocs && isGoogleDocsPageBreak(node, style)) {
     runs.push('<w:r><w:br w:type="page"/></w:r>');
+    if (ctx.lines) ctx.lines.started = true;
     return;
   }
   // The literal list marker never becomes text — but ONLY when the paragraph
@@ -223,10 +226,11 @@ function collectInline(
       style.get('page-break-before')?.trim().toLowerCase() === 'always' ||
       style.get('break-before')?.trim().toLowerCase() === 'page';
     runs.push(`<w:r>${rPrXml(ctx.run)}${pageBreak ? '<w:br w:type="page"/>' : '<w:br/>'}</w:r>`);
+    if (ctx.lines) ctx.lines.started = true;
     return;
   }
   if (tag === 'img') {
-    projectHtmlImage(node, runs, p, (target) =>
+    projectHtmlImage(node, runs, p, ctx.lines, (target) =>
       allocateRel(p, `${R_NS}/image`, target, false, ctx.rels ?? p.rels)
     );
     return;
@@ -395,6 +399,7 @@ function paragraphContextOf(
   if (element.getAttribute('dir')?.trim().toLowerCase() === 'rtl') {
     para.bidi = true;
   }
+  if (p.googleDocs) applyGoogleDocsIndent(para, style, ctx.para);
   return {
     run,
     para,
@@ -423,7 +428,11 @@ function projectParagraph(
   }
   if (depth > p.maxDepth) return;
   p.markRevision = null;
-  const next = paragraphContextOf(element, ctx, p, pageBreakBefore);
+  let next = paragraphContextOf(element, ctx, p, pageBreakBefore);
+  if (p.googleDocs) {
+    const top = firstLineTopTwips(next.para.spacingBeforeTwips ?? 0, out[out.length - 1]);
+    next = { ...next, lines: { firstTopTwips: top, started: false } };
+  }
   projectFlow(Array.from(element.childNodes), depth + 1, next, p, out, true, undefined, false);
 }
 

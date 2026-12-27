@@ -71,12 +71,19 @@ for (const degrees of [90, 270, -90, 450])
     expect(serializeOoxmlPart(part)).toBe(saved);
   });
 
-for (const degrees of [0, 45, 180, 360])
+for (const degrees of [0, 44, 135, 180, 224, 315, 360])
   test(`other rotation ${degrees} retains authored layout extents`, () => {
     const { projection } = source(degrees);
     const measured = measureInlineDrawing(projection);
     expect(measured.width).toBe(30);
     expect(measured.height).toBe(90);
+  });
+// `a:xfrm/@rot` (`CT_Transform2D`, 20.1.7.6): nearer a quarter turn the picture lies across the line.
+for (const degrees of [45, 60, 134, 225, 300])
+  test(`rotation ${degrees} takes the turned layout extents`, () => {
+    const measured = measureInlineDrawing(source(degrees).projection);
+    expect(measured.width).toBe(90);
+    expect(measured.height).toBe(30);
   });
 test('anchored quarter-turn pictures retain their declared anchor extent', () => {
   const { projection } = source(90);

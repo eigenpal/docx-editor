@@ -26,7 +26,8 @@ function hasFractionalPictureFrame(projection: DrawingProjection): boolean {
 export function inlinePictureExtent(projection: DrawingProjection): DrawingProjection['extentEmu'] {
   const rotation = projection.picture?.transform.rotationDegrees;
   const { cx, cy } = projection.extentEmu;
-  if (projection.kind === 'inline' && rotation !== undefined && Math.abs(rotation % 180) === 90) {
+  // A picture that turns nearer a quarter turn takes its turned box, as an inline shape does.
+  if (projection.kind === 'inline' && rotation !== undefined && quarterTurned(rotation)) {
     return { cx: cy, cy: cx };
   }
   if (hasFractionalPictureFrame(projection)) {

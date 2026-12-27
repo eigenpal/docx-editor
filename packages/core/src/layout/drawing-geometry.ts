@@ -10,7 +10,7 @@ import { DEFAULT_IMAGE_RESOURCE_LIMITS } from '../store/runtime/limits.ts';
 import { clipBoxToRegion, EMU_PER_POINT, emuToPointsSafe } from './drawing-layout.ts';
 import type { LayoutBox } from './semantic-records.ts';
 import { turnedPictureCorners } from './drawing-group-picture-layers.ts';
-import { turnedPicturePaintBox } from './turned-float-layout.ts';
+import { turnedPicturePaintBounds, turnedPicturePaintBox } from './turned-float-layout.ts';
 
 export const ROTATION_UNITS_PER_DEGREE = 60_000;
 export const CROP_PERCENT_MAX = 100_000;
@@ -56,8 +56,8 @@ export interface DrawingGeometry {
    */
   readonly regionCuts?: DrawingRegionCuts;
   /**
-   * Set for a floating picture with a turn: the geometry is built in the box its turned extent
-   * covers (`turnedPicturePaintBox`), so that box is the frame the picture shows.
+   * Set for a picture that paints in its turned box: the geometry is built in the box its turned
+   * extent covers (`turnedPicturePaintBox`), so that box is the frame the picture shows.
    */
   readonly turnedPaintBox?: true;
 }
@@ -844,8 +844,8 @@ export function drawingGeometryFromProjection(options: {
     );
     return Object.freeze({ ...frame, imageTransformCorners: corners });
   }
-  // A floating picture with a turn keeps its size and turns about the extent centre: it paints
-  // in the box its turned extent covers (`turned-float-layout.ts`).
+  // A picture with a turn keeps its size and turns about the extent centre: it paints in the box
+  // its turned extent covers (`turned-float-layout.ts`).
   const box = turnedPicturePaintBox(options.projection, {
     x: options.anchorX,
     y: options.anchorY,
@@ -863,7 +863,14 @@ export function drawingGeometryFromProjection(options: {
     presetGeometry: picture?.presetGeometry ?? null,
     ...(picture?.clipUnit ? { clipUnit: picture.clipUnit } : {}),
   });
-  return box ? Object.freeze({ ...geometry, turnedPaintBox: true as const }) : geometry;
+  if (!box) return geometry;
+  const paintBounds = turnedPicturePaintBounds(options.projection, geometry, options);
+  return Object.freeze({
+    ...geometry,
+    paintBounds,
+    hitBounds: paintBounds,
+    turnedPaintBox: true as const,
+  });
 }
 
 /** Affine matrix mapping img-local coords into wp:extent content space (transform-origin 0 0). */

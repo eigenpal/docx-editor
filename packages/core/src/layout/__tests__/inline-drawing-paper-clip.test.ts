@@ -176,3 +176,14 @@ test('a picture in an earlier column stops at the middle of the gap to the next 
   expect(unequal.paint.width).toBe(40);
   expect(unequal.sourceUnchanged).toBe(true);
 });
+
+// `a:xfrm/@rot` (`CT_Transform2D`, ECMA-376 Part 1 §20.1.7.6) turns the picture about the centre
+// of its extent. Without `wp:effectExtent` (§20.4.2.6) the line holds no room for the corners.
+test('a turned picture on the first line of a page keeps the corner above the line', () => {
+  const height = 80 * Math.sin(Math.PI / 6) + 40 * Math.cos(Math.PI / 6);
+  const turned = sample(80, 20, false, 40, '', 30);
+  expect(turned.y).toBe(0);
+  expect(turned.paint.y).toBeCloseTo((40 - height) / 2, 6);
+  expect(turned.paint.height).toBeCloseTo(height, 6);
+  expect(turned.hit).toEqual(turned.paint);
+});

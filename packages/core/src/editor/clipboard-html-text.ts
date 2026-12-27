@@ -24,6 +24,7 @@ export function collectText(raw: string, ctx: FlowContext, runs: string[], p: Pr
       const part = parts[index]!;
       if (part.length > 0) runs.push(textRunXml(part, ctx.run));
     }
+    if (ctx.lines && raw.length > 0) ctx.lines.started = true;
     return;
   }
   // Collapse ASCII whitespace only: an NBSP is real content the source preserves, and
@@ -39,4 +40,5 @@ export function collectText(raw: string, ctx: FlowContext, runs: string[], p: Pr
   // bookmark WRAPPING real content stays visible and keeps the word gap.
   if (collapsed === ' ' && isFurnitureOnly(runs)) return;
   runs.push(textRunXml(collapsed, ctx.run));
+  if (ctx.lines) ctx.lines.started = true;
 }

@@ -32,12 +32,14 @@ export function clipInlineDrawingRecordVertically(
   regionTop: number,
   regionBottom: number
 ): InlineDrawingRecord {
+  // A picture that paints in its turned box reaches past its extent on both sides.
+  const across = drawing.geometry.turnedPaintBox ? drawing.paintBounds : drawing;
   return clipInlineDrawingRecordToRegion(
     drawing,
     Object.freeze({
-      x: drawing.x,
+      x: across.x,
       y: regionTop,
-      width: drawing.width,
+      width: across.width,
       height: Math.max(0, regionBottom - regionTop),
     })
   );
@@ -50,8 +52,9 @@ export function clipInlineDrawingRecordToRegion(
 ): InlineDrawingRecord {
   const paintBounds = clipBoxToRegion(drawing.paintBounds, region);
   const hitBounds = hitBoundsOf(paintBounds);
-  const dx = drawing.x - drawing.geometry.contentBounds.x;
-  const dy = drawing.y - drawing.geometry.contentBounds.y;
+  const placed = placedContentOrigin(drawing);
+  const dx = placed.x - drawing.geometry.contentBounds.x;
+  const dy = placed.y - drawing.geometry.contentBounds.y;
   const shiftedGeometry = shiftGeometry(drawing.geometry, dx, dy);
   return Object.freeze({
     ...drawing,
@@ -62,19 +65,40 @@ export function clipInlineDrawingRecordToRegion(
 }
 
 /**
+ * Where the content box of a placed drawing starts: at the extent, or around the extent centre for
+ * a picture that paints in its turned box (`turnedPicturePaintBox`).
+ */
+function placedContentOrigin(drawing: InlineDrawingRecord): {
+  readonly x: number;
+  readonly y: number;
+} {
+  if (!drawing.geometry.turnedPaintBox) return drawing;
+  const { width, height } = drawing.geometry.contentBounds;
+  return {
+    x: drawing.x + (drawing.width - width) / 2,
+    y: drawing.y + (drawing.height - height) / 2,
+  };
+}
+
+/**
  * Clip an inline drawing to the paper sideways and the body band vertically. Text art whose ink
- * rises over its box (an arch) keeps that ink past the band.
+ * rises over its box (an arch) keeps that ink past the band. So does a picture whose turned box
+ * reaches past its box on the line, for the part that reaches past it.
  */
 export function clipInlineDrawingToBodyBand(
   drawing: InlineDrawingRecord,
   paper: LayoutBox,
   bandHeight: number
 ): InlineDrawingRecord {
-  const art = drawing.textArt?.inkBounds !== undefined;
+  const reach = drawing.textArt?.inkBounds
+    ? 1e5
+    : drawing.geometry.turnedPaintBox
+      ? Math.max(0, (drawing.geometry.contentBounds.height - drawing.height) / 2)
+      : 0;
   return clipInlineDrawingRecordToRegion(drawing, {
     x: paper.x,
-    y: art ? -1e5 : 0,
+    y: -reach,
     width: paper.width,
-    height: art ? 2e5 : bandHeight,
+    height: bandHeight + 2 * reach,
   });
 }

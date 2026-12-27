@@ -5,6 +5,8 @@
 import { sniffImageMime, validateRasterHeader } from '../store/package/image-resources.ts';
 import { clipboardDecodeBase64 } from './clipboard-html-base64.ts';
 import { escapeXmlAttribute } from '../store/package/sinks.ts';
+import { googleDocsPictureXml, INLINE_PICTURE } from './clipboard-html-google-docs-pictures.ts';
+import type { ParagraphLines } from './clipboard-html-projection.ts';
 import { xmlSafeText } from './clipboard-html-xml.ts';
 import { imageDimensionPx, parseInlineStyle } from './clipboard-html-styles.ts';
 
@@ -36,6 +38,7 @@ function clamp(value: number, low: number, high: number): number {
 export interface HtmlImageProjectionState {
   readonly maxImageBytes: number;
   readonly desktopHtml: boolean;
+  readonly googleDocs: boolean;
   imageCount: number;
   docPrId: number;
   readonly media: Map<string, Uint8Array>;
@@ -44,11 +47,12 @@ export interface HtmlImageProjectionState {
   readonly mediaBySrc: Map<string, string>;
 }
 
-/** Project a `data:` image into a media part + rel + inline `w:drawing` run. */
+/** Project a `data:` image into a media part + rel + `w:drawing` run. */
 export function projectHtmlImage(
   element: Element,
   runs: string[],
   p: HtmlImageProjectionState,
+  lines: ParagraphLines | undefined,
   allocateImageRel: (target: string) => string
 ): void {
   // Google Docs draws the box of a checklist item as a picture. The list marker replaces it.
@@ -115,15 +119,26 @@ export function projectHtmlImage(
   const alt = escapeXmlAttribute(
     xmlSafeText((element.getAttribute('alt') ?? '').slice(0, MAX_ALT_TEXT))
   );
+  const frame = p.googleDocs
+    ? googleDocsPictureXml({
+        style,
+        cx,
+        cy,
+        order: p.docPrId,
+        firstLineTopTwips: lines?.firstTopTwips ?? 0,
+        startsParagraph: lines?.started === false,
+      })
+    : INLINE_PICTURE;
+  // An anchored picture takes no place in the lines.
+  if (lines && frame.close === INLINE_PICTURE.close) lines.started = true;
   runs.push(
-    '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
-      `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${p.docPrId}" name=""${alt.length > 0 ? ` descr="${alt}"` : ''}/>` +
+    `<w:r><w:drawing>${frame.open}<wp:extent cx="${cx}" cy="${cy}"/>${frame.afterExtent}<wp:docPr id="${p.docPrId}" name=""${alt.length > 0 ? ` descr="${alt}"` : ''}/>` +
       `<wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="${PIC_NS}"><pic:pic>` +
       '<pic:nvPicPr><pic:cNvPr id="0" name="" descr=""/><pic:cNvPicPr/></pic:nvPicPr>' +
       `<pic:blipFill><a:blip r:embed="${relId}"/>` +
       '<a:srcRect/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-      `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
-      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
-      '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
+      `<pic:spPr><a:xfrm${frame.turn}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
+      `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${frame.outline}</pic:spPr>` +
+      `</pic:pic></a:graphicData></a:graphic>${frame.close}</w:drawing></w:r>`
   );
 }
