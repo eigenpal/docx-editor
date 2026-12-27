@@ -2,6 +2,7 @@ import { tableSide } from './clipboard-table-direction.ts';
 import { rowRevisionXml } from './clipboard-html-revisions.ts';
 import {
   cssBackgroundFill,
+  cssPaddingPt,
   parseCssColor,
   parseCssLengthPt,
   parseInlineStyle,
@@ -112,20 +113,31 @@ export function tablePositionXml(table: Element): string {
 
 /**
  * The widths that the table's `<col>` elements state, in twips, or null unless they cover every
- * column. Google Docs states column widths only there.
+ * column. Google Docs states column widths only there. When the table has a width (`total`), the
+ * columns without one share the rest of it equally, as browsers do.
  */
-function columnElementWidths(table: Element, columns: number): readonly number[] | null {
-  const widths: number[] = [];
+function columnElementWidths(
+  table: Element,
+  columns: number,
+  total: number | null
+): readonly number[] | null {
+  const widths: Array<number | null> = [];
+  const complete = (): readonly number[] | null => {
+    const open = widths.filter((width) => width === null).length;
+    if (open === 0) return widths as number[];
+    const rest = (total ?? 0) - widths.reduce<number>((sum, width) => sum + (width ?? 0), 0);
+    const share = Math.floor(rest / open);
+    return open === columns || share < 1 ? null : widths.map((width) => width ?? share);
+  };
   for (const group of Array.from(table.children)) {
     if (tagOf(group) !== 'colgroup') continue;
     for (const column of Array.from(group.children)) {
       if (tagOf(column) !== 'col') continue;
       const points = widthPointsOf(column);
-      if (points === null) return null;
-      const twips = clamp(Math.round(points * 20), 1, MAX_TABLE_TWIPS);
+      const twips = points === null ? null : clamp(Math.round(points * 20), 1, MAX_TABLE_TWIPS);
       for (let span = htmlSpanOf(column, 'span', 63); span > 0; span -= 1) {
         widths.push(twips);
-        if (widths.length === columns) return widths;
+        if (widths.length === columns) return complete();
       }
     }
   }
@@ -203,7 +215,7 @@ export function tableColumnWidths(
     }
   }
   if (bestScore < columns) {
-    const stated = columnElementWidths(table, columns);
+    const stated = columnElementWidths(table, columns, sized ? totalTwips : null);
     if (stated !== null) {
       // Without a table width, the columns decide it.
       if (!sized) return stated;
@@ -354,54 +366,27 @@ export function tableBordersXml(table: Element, rtl = false): string {
   return inner.length > 0 ? `<w:tblBorders>${inner}</w:tblBorders>` : '';
 }
 
-/** Preserve a bounded clipboard row height and its exact/at-least rule, and a tracked row. */
-export function tableRowPropertiesXml(row: Element): string {
+/**
+ * Preserve a bounded clipboard row height and its exact/at-least rule, and a tracked row. With
+ * `repeatHead`, a `<thead>` row repeats on each page (`w:tblHeader`, ECMA-376 Part 1 §17.4.49).
+ */
+export function tableRowPropertiesXml(row: Element, repeatHead = false): string {
   const style = parseInlineStyle(row);
   // `w:ins` / `w:del` follow the row properties in `CT_TrPr`.
   const revisions = rowRevisionXml(style);
   const points = parseCssLengthPt(style.get('height') ?? '');
-  if (points === null || points <= 0) return revisions ? `<w:trPr>${revisions}</w:trPr>` : '';
+  const parent = row.parentElement;
+  const head = repeatHead && parent && tagOf(parent) === 'thead' ? '<w:tblHeader/>' : '';
+  const rest = head + revisions;
+  if (points === null || points <= 0) return rest ? `<w:trPr>${rest}</w:trPr>` : '';
   const height = clamp(Math.round(points * 20), 1, MAX_TABLE_TWIPS);
   const rule = style.get('mso-height-rule')?.trim().toLowerCase();
   const hRule = rule === 'exactly' ? 'exact' : 'atLeast';
-  return `<w:trPr><w:trHeight w:val="${height}" w:hRule="${hRule}"/>${revisions}</w:trPr>`;
+  return `<w:trPr><w:trHeight w:val="${height}" w:hRule="${hRule}"/>${rest}</w:trPr>`;
 }
 
 function cellMarginsXml(style: ReadonlyMap<string, string>, rtl: boolean): string {
-  const edges: Record<'top' | 'right' | 'bottom' | 'left', number | null> = {
-    top: null,
-    right: null,
-    bottom: null,
-    left: null,
-  };
-  const value = style.get('padding');
-  if (value !== undefined && value.length <= 128) {
-    const parsed = value
-      .trim()
-      .split(/\s+/)
-      .map((token) => parseCssLengthPt(token));
-    if (
-      parsed.length >= 1 &&
-      parsed.length <= 4 &&
-      !parsed.some((item) => item === null || item < 0)
-    ) {
-      const [top, right = top, bottom = top, left = right] =
-        parsed.length === 2
-          ? [parsed[0], parsed[1], parsed[0], parsed[1]]
-          : parsed.length === 3
-            ? [parsed[0], parsed[1], parsed[2], parsed[1]]
-            : parsed;
-      edges.top = top ?? null;
-      edges.right = right ?? null;
-      edges.bottom = bottom ?? null;
-      edges.left = left ?? null;
-    }
-  }
-  // The outbound writer emits `padding-<edge>` longhands; they override the shorthand.
-  for (const name of ['top', 'right', 'bottom', 'left'] as const) {
-    const points = parseCssLengthPt(style.get(`padding-${name}`) ?? '');
-    if (points !== null && points >= 0) edges[name] = points;
-  }
+  const edges = cssPaddingPt(style);
   let inner = '';
   // CT_TcMar sequence order: top, left, bottom, right.
   for (const name of ['top', 'left', 'bottom', 'right'] as const) {

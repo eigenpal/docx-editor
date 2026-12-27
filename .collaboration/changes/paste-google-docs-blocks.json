@@ -1,8 +1,8 @@
 {
   "impact": "no-impact",
   "fields": [],
-  "before": "The paste reader treated the element that wraps a Google Docs copy as inline text, so all paragraphs, lists, and tables merged into one paragraph. It ignored list formats on items, checklist states, and column element widths.",
-  "after": "The paste reader keeps the paragraphs, lists, and tables inside that wrapper as separate blocks, with their list formats, checklist markers, and column widths.",
+  "before": "The paste reader treated the element that wraps a Google Docs copy as inline text, so all paragraphs, lists, and tables merged into one paragraph. It ignored list formats on items, checklist states, column element widths, heading levels, page breaks, horizontal lines, picture alternative text, and paragraph border spacing.",
+  "after": "The paste reader keeps the paragraphs, lists, and tables inside that wrapper as separate blocks, with their list formats, checklist markers, column widths, heading styles, page breaks, and line spacing. A horizontal line becomes a paragraph with a bottom border. Pasted HTML also keeps picture alternative text, merged-cell borders, and paragraph border spacing.",
   "reason": "Only the local reading of clipboard HTML changes. The paste writes the same paragraph, list, and table operations that other rich pastes write. Shared nodes, operation shapes, and package serialization remain unchanged.",
   "tests": [
     "packages/core/src/editor/__tests__/clipboard-html-google-docs.test.ts",

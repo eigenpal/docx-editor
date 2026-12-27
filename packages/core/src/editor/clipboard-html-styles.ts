@@ -43,10 +43,10 @@ export function isDesktopClipboardHtml(html: string): boolean {
   );
 }
 
-/** A built-in style named by a desktop clipboard HTML class. */
+/** A built-in style named by a word-processor HTML class or heading tag. */
 export function desktopParagraphStyleId(
   element: Element,
-  desktopHtml: boolean
+  wordProcessorHtml: boolean
 ): string | undefined {
   for (const className of element.classList) {
     const heading = /^MsoHeading([1-9])$/.exec(className);
@@ -64,7 +64,7 @@ export function desktopParagraphStyleId(
   // loop above maps in every dialect — and marks a DIRECT `w:outlineLvl` heading
   // `docx-outline`, which must NOT gain a Heading style on the round trip.
   if (element.classList.contains('docx-outline')) return undefined;
-  const headingTag = desktopHtml ? /^h([1-6])$/.exec(tagOf(element)) : null;
+  const headingTag = wordProcessorHtml ? /^h([1-6])$/.exec(tagOf(element)) : null;
   return headingTag ? `Heading${headingTag[1]}` : undefined;
 }
 
@@ -363,7 +363,12 @@ export interface HtmlParagraphBorder {
   readonly val: 'single' | 'double' | 'dotted' | 'dashed';
   readonly szEighthPoints: number;
   readonly color: string;
+  /** `w:space`: the gap between the text and the border (`CT_Border`, §17.3.4). */
+  readonly spacePt?: number;
 }
+
+/** Word accepts at most 31 pt between a paragraph and its border. */
+const MAX_BORDER_SPACE_PT = 31;
 
 export interface HtmlParaProps {
   styleId?: string;
@@ -386,6 +391,8 @@ export interface HtmlParaProps {
   borders?: Readonly<Partial<Record<HtmlParagraphBorderEdge, HtmlParagraphBorder>>>;
   numPr?: { readonly numId: string; readonly ilvl: number };
   bidi?: boolean;
+  /** The run properties of the paragraph mark, ready to write into its `w:rPr`. */
+  markRunXml?: string;
   /** Tracked paragraph mark revisions (`w:ins`, `w:del`) for the mark's `w:rPr`. */
   markRevisionXml?: string;
   /** A tracked paragraph formatting change: the `w:pPrChange`, ready to write. */
@@ -601,6 +608,47 @@ const BORDER_STYLES: ReadonlyMap<string, HtmlParagraphBorder['val']> = new Map([
   ['dotted', 'dotted'],
   ['dashed', 'dashed'],
 ]);
+
+/** CSS padding in points for each edge; `null` where the style states none. */
+export function cssPaddingPt(
+  style: ReadonlyMap<string, string>
+): Record<HtmlParagraphBorderEdge, number | null> {
+  const edges: Record<HtmlParagraphBorderEdge, number | null> = {
+    top: null,
+    right: null,
+    bottom: null,
+    left: null,
+  };
+  const value = style.get('padding');
+  if (value !== undefined && value.length <= 128) {
+    const parsed = value
+      .trim()
+      .split(/\s+/)
+      .map((token) => parseCssLengthPt(token));
+    if (
+      parsed.length >= 1 &&
+      parsed.length <= 4 &&
+      !parsed.some((item) => item === null || item < 0)
+    ) {
+      const [top, right = top, bottom = top, left = right] =
+        parsed.length === 2
+          ? [parsed[0], parsed[1], parsed[0], parsed[1]]
+          : parsed.length === 3
+            ? [parsed[0], parsed[1], parsed[2], parsed[1]]
+            : parsed;
+      edges.top = top ?? null;
+      edges.right = right ?? null;
+      edges.bottom = bottom ?? null;
+      edges.left = left ?? null;
+    }
+  }
+  // The outbound writer emits `padding-<edge>` longhands; they override the shorthand.
+  for (const name of ['top', 'right', 'bottom', 'left'] as const) {
+    const points = parseCssLengthPt(style.get(`padding-${name}`) ?? '');
+    if (points !== null && points >= 0) edges[name] = points;
+  }
+  return edges;
+}
 
 /** Whitespace-split a border shorthand without shattering `rgb(0, 0, 0)` tokens. */
 export function splitBorderTokens(value: string): readonly string[] {
@@ -894,12 +942,15 @@ export function applyParaCss(para: HtmlParaProps, style: ReadonlyMap<string, str
   const commonBorder =
     paragraphBorderOf(style.get('mso-border-alt')) ?? paragraphBorderOf(style.get('border'));
   const borders: Partial<Record<HtmlParagraphBorderEdge, HtmlParagraphBorder>> = {};
+  const padding = cssPaddingPt(style);
   for (const edge of ['top', 'left', 'bottom', 'right'] as const) {
     const border =
       paragraphBorderOf(style.get(`mso-border-${edge}-alt`)) ??
       paragraphBorderOf(style.get(`border-${edge}`)) ??
       commonBorder;
-    if (border !== undefined && border !== 'suppressed') borders[edge] = border;
+    if (border === undefined || border === 'suppressed') continue;
+    const spacePt = clamp(Math.round(padding[edge] ?? 0), 0, MAX_BORDER_SPACE_PT);
+    borders[edge] = spacePt === 0 ? border : { ...border, spacePt };
   }
   if (Object.keys(borders).length > 0) para.borders = borders;
 }

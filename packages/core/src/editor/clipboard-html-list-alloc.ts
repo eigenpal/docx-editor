@@ -10,6 +10,7 @@ import {
   type HtmlListAllocation as ListAllocation,
   type HtmlListLevel,
 } from './clipboard-html-numbering.ts';
+import { googleDocsMarkerRunXml } from './clipboard-html-google-docs.ts';
 import { isElement, isMsoListIgnoreMarker, tagOf } from './clipboard-html-styles.ts';
 import type { FlowContext, ListState, Projection } from './clipboard-html-projection.ts';
 
@@ -68,7 +69,12 @@ export function listItemContext(
       numId = allocateList(p, `check:${checked}`, checklistLevel(checked), ilvl);
     }
   }
-  return { ...ctx, list, para: { numPr: { numId, ilvl: list.level } } };
+  const markRunXml = p.googleDocs ? googleDocsMarkerRunXml(item) : '';
+  return {
+    ...ctx,
+    list,
+    para: { numPr: { numId, ilvl: list.level }, ...(markRunXml ? { markRunXml } : {}) },
+  };
 }
 
 /** The desktop `mso-list:l<N> level<M> lfo<K>` convention on `MsoListParagraph`. */

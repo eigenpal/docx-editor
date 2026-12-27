@@ -4,12 +4,17 @@
 
 import { sniffImageMime, validateRasterHeader } from '../store/package/image-resources.ts';
 import { clipboardDecodeBase64 } from './clipboard-html-base64.ts';
+import { escapeXmlAttribute } from '../store/package/sinks.ts';
+import { xmlSafeText } from './clipboard-html-xml.ts';
 import { imageDimensionPx, parseInlineStyle } from './clipboard-html-styles.ts';
 
 const PIC_NS = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
 
 const DATA_IMAGE_RE =
   /^data:image\/(?:png|jpeg|jpg|gif|bmp|webp|svg\+xml|tiff|tif|x-emf|emf|x-wmf|wmf);base64,([A-Za-z0-9+/=]+)$/i;
+
+/** Cap on the alternative text (`wp:docPr/@descr`, ECMA-376 Part 1 §20.4.2.5) kept per picture. */
+const MAX_ALT_TEXT = 4096;
 
 const IMAGE_EXTENSIONS: ReadonlyMap<string, string> = new Map([
   ['image/png', 'png'],
@@ -107,9 +112,12 @@ export function projectHtmlImage(
   }
   const relId = allocateImageRel(partName.replace('word/', ''));
   p.docPrId += 1;
+  const alt = escapeXmlAttribute(
+    xmlSafeText((element.getAttribute('alt') ?? '').slice(0, MAX_ALT_TEXT))
+  );
   runs.push(
     '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
-      `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${p.docPrId}" name=""/>` +
+      `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${p.docPrId}" name=""${alt.length > 0 ? ` descr="${alt}"` : ''}/>` +
       `<wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="${PIC_NS}"><pic:pic>` +
       '<pic:nvPicPr><pic:cNvPr id="0" name="" descr=""/><pic:cNvPicPr/></pic:nvPicPr>' +
       `<pic:blipFill><a:blip r:embed="${relId}"/>` +

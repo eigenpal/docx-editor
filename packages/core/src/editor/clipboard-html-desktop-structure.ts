@@ -1,3 +1,4 @@
+import { GOOGLE_DOCS_WRAPPER } from './clipboard-html-google-docs.ts';
 import { parseInlineStyle, tagOf } from './clipboard-html-styles.ts';
 
 function isPageBreak(element: Element): boolean {
@@ -102,9 +103,6 @@ export function hasBlockChild(element: Element): boolean {
   return false;
 }
 
-// Without the `style` that Google Docs writes, the `<b>` is bold text and stays inline.
-const GOOGLE_DOCS_WRAPPER = 'b[id^="docs-internal-guid-"][style*="normal"]';
-
 /**
  * True when an inline element over block flow behaves as a block container, as in browsers:
  * a `span`, or the `<b style="font-weight:normal">` that Google Docs puts around a copy. The id
@@ -114,14 +112,6 @@ export function isBlockWrapper(element: Element): boolean {
   return (
     (tagOf(element) === 'span' || element.matches(GOOGLE_DOCS_WRAPPER)) && hasBlockChild(element)
   );
-}
-
-/**
- * Google Docs writes an empty paragraph as a bare `<br>` beside its blocks. It maps to an empty
- * `w:p` (`CT_P`, ECMA-376 Part 1 §17.3.1.22), not to a `w:br` (`CT_Br`, §17.3.3.1).
- */
-export function isGoogleDocsEmptyParagraph(element: Element): boolean {
-  return tagOf(element) === 'br' && element.closest(GOOGLE_DOCS_WRAPPER) !== null;
 }
 
 /** Match the `<br>` Chrome appends to a whole-line copy: a mark, not content. */

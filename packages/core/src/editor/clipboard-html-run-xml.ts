@@ -97,7 +97,7 @@ export function pPrXml(para: HtmlParaProps): string {
       if (border === undefined) continue;
       borders +=
         `<w:${edge} w:val="${border.val}" w:sz="${border.szEighthPoints}" ` +
-        `w:space="0" w:color="${border.color}"/>`;
+        `w:space="${border.spacePt ?? 0}" w:color="${border.color}"/>`;
     }
     if (borders.length > 0) inner += `<w:pBdr>${borders}</w:pBdr>`;
   }
@@ -160,7 +160,8 @@ export function pPrXml(para: HtmlParaProps): string {
           : para.jc;
   if (jc !== undefined) inner += `<w:jc w:val="${jc}"/>`;
   // The mark's `w:rPr`, then `w:pPrChange`: the last two children of `CT_PPr`.
-  if (para.markRevisionXml) inner += `<w:rPr>${para.markRevisionXml}</w:rPr>`;
+  const mark = (para.markRevisionXml ?? '') + (para.markRunXml ?? '');
+  if (mark.length > 0) inner += `<w:rPr>${mark}</w:rPr>`;
   if (para.changeXml !== undefined) inner += para.changeXml;
   return inner.length > 0 ? `<w:pPr>${inner}</w:pPr>` : '';
 }

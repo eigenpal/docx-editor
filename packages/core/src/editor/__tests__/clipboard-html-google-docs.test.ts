@@ -231,6 +231,148 @@ describe('Google Docs column widths', () => {
   });
 });
 
+describe('Google Docs formatting', () => {
+  /** The first element with this tag in the saved body, as XML without namespaces. */
+  const xml = (html: string, tag: string): string =>
+    (all(saved(html).body, tag)[0]?.outerHTML ?? '').replace(/ xmlns:\w+="[^"]*"/g, '');
+
+  test('keeps its line spacing, which the CSS states 1.2 times larger', () => {
+    const lines = ['1.2', '1.38', '1.7999999999999998', '2.4'].map(
+      (height) => `<p style="line-height:${height}">${span('x')}</p>`
+    );
+    const spacing = all(saved(docs(lines.join('') + p('end'))).body, 'w:spacing');
+    expect(spacing.map((node) => node.getAttribute('w:line'))).toEqual([
+      '240',
+      '276',
+      '360',
+      '480',
+    ]);
+    // Other sources state the real multiple.
+    expect(xml(`<p style="line-height:1.38">x</p><p>y</p>`, 'w:spacing')).toContain('w:line="331"');
+  });
+
+  test('keeps a page break at the end of a paragraph', () => {
+    const box = '<span style="width:100px;display:inline-block;position:relative;"></span>';
+    const html = docs(`<p>${span('One')}${span(box)}</p>` + p('Two'));
+    expect(pasted(html)).toEqual(['AOne/', 'TwoB']);
+    expect(xml(html, 'w:br')).toContain('w:type="page"');
+    expect(pasted(`<p>One${box}</p><p>Two</p>`)).toEqual(['AOne', 'TwoB']);
+  });
+
+  test('gives each heading its heading style and keeps the format of its text', () => {
+    const text = '<span style="font-size:16pt;font-weight:400">Plan</span>';
+    const { body } = saved(docs(p('One') + `<h2 dir="ltr">${text}</h2>` + p('Two')));
+    const heading = all(body, 'w:p')[1]!;
+    expect(val(heading, 'w:pStyle')).toBe('Heading2');
+    expect(val(heading, 'w:sz')).toBe('32');
+    expect(val(heading, 'w:b')).toBe('0');
+  });
+
+  test('gives a list marker the font, size, and color of its item', () => {
+    const li =
+      '<li style="font-size:18pt;font-family:Georgia,serif;color:#cc0000;font-weight:700;' +
+      `text-decoration:line-through">${p('x')}</li>`;
+    const mark = all(all(saved(docs(`<ul>${li}</ul>`)).body, 'w:pPr')[0]!, 'w:rPr')[0]!;
+    expect(all(mark, 'w:rFonts')[0]!.getAttribute('w:ascii')).toBe('Georgia');
+    expect([val(mark, 'w:sz'), val(mark, 'w:color')]).toEqual(['36', 'CC0000']);
+    expect(all(mark, 'w:b')).toHaveLength(1);
+    expect(all(mark, 'w:strike')).toHaveLength(0);
+  });
+
+  test('keeps the space between a paragraph border and the text', () => {
+    const boxed = (padding: string): Array<string | null> => {
+      const style = `border:solid #cc0000 0.75pt;${padding}`;
+      const { body } = saved(docs(p('One') + `<p style="${style}">${span('x')}</p>` + p('Two')));
+      return ['w:top', 'w:left', 'w:bottom', 'w:right'].map((edge) =>
+        all(all(body, 'w:pBdr')[0]!, edge)[0]!.getAttribute('w:space')
+      );
+    };
+    expect(boxed('padding:6pt 6pt 6pt 6pt')).toEqual(['6', '6', '6', '6']);
+    expect(boxed('padding:1pt 2pt;padding-left:99pt')).toEqual(['1', '31', '1', '2']);
+    expect(boxed('padding:-4pt')).toEqual(['0', '0', '0', '0']);
+  });
+
+  test('keeps the alternative text of a picture', () => {
+    const picture = BOX.replace(' aria-roledescription="checkbox"', '');
+    const alt = (value: string): string | null =>
+      all(
+        saved(docs(`<p>${picture.replace('alt="unchecked"', value)}</p>` + p('x'))).body,
+        'wp:docPr'
+      )[0]!.getAttribute('descr');
+    expect(alt('alt="A &lt;b&gt; &quot;box&quot;"')).toBe('A <b> "box"');
+    expect(alt('alt=""')).toBeNull();
+    expect(alt(`alt="${'x'.repeat(5000)}"`)).toHaveLength(4096);
+  });
+});
+
+describe('a Google Docs horizontal line', () => {
+  // A browser closes the paragraph before the line and opens an empty one after it.
+  for (const [name, rule] of [
+    ['as written', '<p style="margin-top:3pt"><hr /></p>'],
+    ['as a browser parses it', '<p style="margin-top:3pt"></p><hr /><p></p>'],
+  ] as const) {
+    test(`is one empty paragraph with a bottom border, ${name}`, () => {
+      const html = docs(p('One') + rule + p('Two') + rule);
+      expect(pasted(html)).toEqual(['AOne', '', 'Two', '', 'B']);
+      const { body } = saved(html);
+      expect(all(body, 'w:pBdr')).toHaveLength(2);
+      const line = all(body, 'w:p')[1]!;
+      expect(val(line, 'w:bottom')).toBe('single');
+      expect(all(line, 'w:spacing')[0]!.getAttribute('w:before')).toBe('60');
+    });
+  }
+
+  test('stays out of a paste from another source', () => {
+    expect(pasted('<p>One</p><hr><p>Two</p>')).toEqual(['AOne', 'TwoB']);
+  });
+});
+
+describe('Google Docs tables', () => {
+  test('keep the borders and the fill of a merged cell on every row', () => {
+    const style = 'border:solid #ff0000 1pt;background-color:#eeeeee';
+    const html = docs(
+      `<table><tbody><tr><td rowspan="2" style="${style}">${p('a')}</td>${cell(p('b'))}</tr>` +
+        `<tr>${cell(p('c'))}</tr></tbody></table>`
+    );
+    const [first, , second] = all(saved(html).body, 'w:tcPr');
+    for (const properties of [first!, second!]) {
+      expect(all(properties, 'w:vMerge')).toHaveLength(1);
+      expect(val(properties, 'w:bottom')).toBe('single');
+      expect(all(properties, 'w:shd')[0]!.getAttribute('w:fill')).toBe('EEEEEE');
+    }
+  });
+
+  test('repeat a pinned header row and keep the format of its text', () => {
+    const html = docs(
+      `<table><thead><tr><th>${p('Head')}</th></tr></thead>` +
+        `<tbody><tr>${cell(p('body'))}</tr></tbody></table>`
+    );
+    const { body } = saved(html);
+    const [head, row] = all(body, 'w:tr');
+    expect(all(head!, 'w:tblHeader')).toHaveLength(1);
+    expect(all(row!, 'w:tblHeader')).toHaveLength(0);
+    expect(all(head!, 'w:jc')).toHaveLength(0);
+    expect(val(head!, 'w:b')).toBe('0');
+  });
+
+  test('share the rest of the table width between the columns without a width', () => {
+    const cells = ['a', 'b', 'c', 'd'].map((text) => cell(p(text))).join('');
+    const widths = (cols: string): number[] =>
+      tableWidths(
+        docs(
+          `<table style="width:468pt"><colgroup>${cols}</colgroup><tbody><tr>${cells}</tr></tbody></table>`
+        )
+      ).grid;
+    expect(widths('<col width="173" /><col width="173" /><col /><col />')).toEqual([
+      2595, 2595, 2085, 2085,
+    ]);
+    // Nothing is left to share, so every column takes the same width.
+    expect(widths('<col width="600" /><col width="24" /><col /><col />')).toEqual([
+      2340, 2340, 2340, 2340,
+    ]);
+  });
+});
+
 describe('a web page written in Google Docs', () => {
   test('keeps a paragraph whole when its inline text carries the wrapper id', () => {
     const inline = '<span id="docs-internal-guid-0123">two</span>';

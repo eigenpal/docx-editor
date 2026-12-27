@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A Google Docs copy pastes as separate paragraphs, list items, and a table on every replica:
+// A Google Docs copy pastes as separate paragraphs, list items, a line, and a table on every replica:
 // while the other participant types in the same paragraph, when both paste at once, and after
 // undo, redo, and a cold reopen.
 import { afterEach, expect, test } from 'bun:test';
@@ -28,12 +28,18 @@ const GOOGLE_DOCS_HTML =
   '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1">' +
   line('Alpha') +
   '<br />' +
-  line('Bravo') +
+  '<h2 dir="ltr"><span>Bravo</span></h2>' +
+  '<p dir="ltr" style="border:solid #cc0000 0.75pt;padding:6pt"><span>Box</span>' +
+  '<span style="width:100px;display:inline-block;position:relative;"></span></p>' +
+  '<p dir="ltr"><hr /></p>' +
   `<ul><li dir="ltr" aria-level="1">${line('Item')}</li></ul>` +
   `<ul><li dir="ltr" role="checkbox" aria-checked="true" aria-level="1">${line('Done')}</li></ul>` +
   `<div dir="ltr"><table><colgroup><col width="72" /></colgroup><tbody><tr><td>${line('Cell')}</td></tr></tbody></table></div>` +
   line('Omega') +
   '</b>';
+
+/** The text after the first line; the empty entry is the horizontal line. */
+const BLOCKS = ['Bravo', 'Box', '', 'Item', 'Done', 'Cell', 'Omega'];
 
 async function pairedEditors() {
   const peers = await harness.pair(
@@ -82,7 +88,7 @@ test('a Google Docs copy keeps its blocks while the peer types in the same parag
   caret(bob, 0, 0);
   bob.surface!.type('X');
   resume();
-  const pasted = ['XoneAlpha', 'Bravo', 'Item', 'Done', 'Cell', 'Omega', 'two'];
+  const pasted = ['XoneAlpha', ...BLOCKS, 'two'];
   expect(converged()).toEqual(pasted);
   alice.surface!.undo();
   expect(converged()).toEqual(['Xone', 'two']);
@@ -98,7 +104,5 @@ test('two peers that paste a Google Docs copy at once both keep their blocks', a
   caret(bob, 1, 3);
   expect(bob.surface!.pasteRich('', GOOGLE_DOCS_HTML)).toBe(true);
   resume();
-  expect(converged()).toEqual(
-    ['one', 'two'].flatMap((text) => [`${text}Alpha`, 'Bravo', 'Item', 'Done', 'Cell', 'Omega'])
-  );
+  expect(converged()).toEqual(['one', 'two'].flatMap((text) => [`${text}Alpha`, ...BLOCKS]));
 });
