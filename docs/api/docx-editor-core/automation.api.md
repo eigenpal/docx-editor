@@ -2192,6 +2192,9 @@ export function createAutomationPaginationProvider(options: AutomationPagination
 // @public
 export function createDiagnosticEmitter<E>(listeners: () => Iterable<(event: E) => unknown>, now?: () => number): DiagnosticEmitter<E>;
 
+// @internal
+export function createReplicaAutomationHost(pkg: OoxmlPackage, options: ServerAutomationHostOptions): ServerAutomationHostResult;
+
 // @public
 export function createServerAutomationHost(bytes: Uint8Array, options?: ServerAutomationHostOptions): ServerAutomationHostResult;
 
