@@ -22,6 +22,7 @@ import { linkCharacterStyleIds } from '../package/hyperlink-style-edit.ts';
 import { withoutCharacterStyles } from './hyperlink-run-style.ts';
 import { partNumberCandidates, resolveAllocationActor } from '../package/actor-scoped-ids.ts';
 import { withPart } from '../package/ooxml-package.ts';
+import { reservedTargetCheck } from '../package/added-package-issues.ts';
 import {
   relationshipsOf,
   resolveContentTypeOf,
@@ -421,9 +422,10 @@ export function mergePasteResources(
   // pay for hashing every `/word/media/*` part in the target (linear in the target's image
   // bytes — expensive on an image-heavy host, useless when nothing dedupes against it).
   let targetMediaByHash: Map<string, string> | null = null;
-  let nextMediaIndex = 1;
-  const stripedMedia =
-    resolveAllocationActor() === undefined ? null : partNumberCandidates(Number.MAX_SAFE_INTEGER);
+  let reserved: ReturnType<typeof reservedTargetCheck> | undefined;
+  // Do not seed the counter with a number from the file. Incrementing a
+  // value beyond the safe integer range can return the same value forever.
+  const mediaNumbers = partNumberCandidates(Number.MAX_SAFE_INTEGER, resolveAllocationActor());
   const mediaHashIndex = (): Map<string, string> => {
     if (targetMediaByHash) return targetMediaByHash;
     const index = new Map<string, string>();
@@ -431,8 +433,6 @@ export function mergePasteResources(
       const canonical = name.startsWith('/') ? name : `/${name}`;
       if (!canonical.startsWith('/word/media/')) continue;
       index.set(sha256FontBytes(bytes), canonical);
-      const match = /\/image(\d+)\./.exec(canonical);
-      if (match) nextMediaIndex = Math.max(nextMediaIndex, Number(match[1]) + 1);
     }
     targetMediaByHash = index;
     return index;
@@ -532,21 +532,11 @@ export function mergePasteResources(
           pkg.partBytes.has(candidate) ||
           pkg.partBytes.has(candidate.slice(1)) ||
           pkg.parts.has(candidate) ||
-          pendingPartNames.has(candidate);
+          pendingPartNames.has(candidate) ||
+          (reserved ??= reservedTargetCheck(pkg))(candidate);
         let candidate: string;
-        if (stripedMedia) {
-          // A collaborator takes numbers from its own stripe, so two people pasting images
-          // from one snapshot do not both name a part `image3`.
-          do candidate = `/word/media/image${stripedMedia.next().value}.${ext}`;
-          while (isPendingOrPresent(candidate));
-        } else {
-          candidate = `/word/media/image${nextMediaIndex}.${ext}`;
-          while (isPendingOrPresent(candidate)) {
-            nextMediaIndex += 1;
-            candidate = `/word/media/image${nextMediaIndex}.${ext}`;
-          }
-          nextMediaIndex += 1;
-        }
+        do candidate = `/word/media/image${mediaNumbers.next().value}.${ext}`;
+        while (isPendingOrPresent(candidate));
         mediaPart = candidate;
         pendingBinary.push({ partName: mediaPart, bytes, contentType });
         pendingPartNames.add(mediaPart);

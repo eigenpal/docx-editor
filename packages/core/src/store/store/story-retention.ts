@@ -125,7 +125,7 @@ export function evictUnreachableStoryStores(state: {
     undoOrder,
     redoOrder
   );
-  const pkg = pruneUnreachableHyperlinkShell(state.pkg, hyperlinkOwners);
+  const pkg = pruneUnreachableHyperlinkShell(state.pkg, hyperlinkOwners, state.shellHyperlinks);
   return {
     pkg,
     shellHyperlinks: retainShellHyperlinks(
