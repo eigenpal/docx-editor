@@ -25,6 +25,7 @@ export function drawingOpImpact(op: DrawingTreeDocOp): ImpactClass {
     case 'insertDrawing':
     case 'insertEmbeddedObject':
     case 'deleteDrawing':
+    case 'deleteDrawingMember':
     case 'resizeDrawing':
     case 'cropDrawing':
     case 'positionDrawing':
@@ -71,7 +72,8 @@ export function isDrawingTreeDocOp(op: TreeDocOp): op is DrawingTreeDocOp {
     op.op === 'setDrawingMetadata' ||
     op.op === 'setDrawingLocks' ||
     op.op === 'transformDrawing' ||
-    op.op === 'setShapeFormat'
+    op.op === 'setShapeFormat' ||
+    op.op === 'deleteDrawingMember'
   );
 }
 

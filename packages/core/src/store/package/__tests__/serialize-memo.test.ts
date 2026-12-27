@@ -4,7 +4,11 @@
 // earlier save has seen.
 import { describe, expect, test } from 'bun:test';
 import { replaceNode } from '../ooxml-edit.ts';
-import { canonicalSerializeNodeVisits } from '../ooxml-serialize.ts';
+import {
+  canonicalSerializeNodeVisits,
+  controlledPrefixMap,
+  serializeNode,
+} from '../ooxml-serialize.ts';
 import { serializeOoxmlPartSteps } from '../ooxml-serialize-steps.ts';
 import {
   readOoxmlPart,
@@ -173,4 +177,35 @@ describe('serialization memo', () => {
     expect(yields).toBeGreaterThan(50);
     expect(new TextDecoder().decode(next.value)).toBe(cold(value));
   });
+});
+
+test('repeated property leaves keep their name, escaped value and local namespace', () => {
+  const properties =
+    '<w:tcPr><w:tcW w:w="1000" w:type="dxa"/></w:tcPr>' +
+    '<w:p><w:r><w:rPr><w:rFonts w:ascii="A&amp;B&quot;C"/></w:rPr><w:t>x</w:t></w:r></w:p>';
+  const value = part(
+    documentXml(`<w:tbl><w:tr>${('<w:tc>' + properties + '</w:tc>').repeat(3)}</w:tr></w:tbl>`)
+  );
+  const prefixes = controlledPrefixMap(value.root);
+  const leaf = elements(value.root, 'rFonts')[0]!;
+  function write(node: OoxmlElement) {
+    const out: string[] = [];
+    serializeNode(node, prefixes, new Map(), false, '', out);
+    return out.join('');
+  }
+  const escaped = write(leaf);
+  expect(escaped).toContain('A&amp;B&quot;C');
+  expect(prefixes.leaves.size).toBe(1);
+  expect(write(leaf)).toBe(escaped);
+  expect(write({ ...leaf, localName: 'other' } as OoxmlElement)).toContain(':other ');
+  expect(write({ ...leaf, namespaceBindings: [{ prefix: 'z', namespaceUri: W }] })).toContain(
+    'xmlns:z='
+  );
+  const mutable = { ...leaf.attributes[0]!, value: 'one' };
+  const changed = { ...leaf, attributes: Object.freeze([mutable]) } as OoxmlElement;
+  expect(write(changed)).toContain('one');
+  mutable.value = 'two';
+  expect(write(changed)).toContain('two');
+  expect(prefixes.leaves.size).toBe(1);
+  expect(serializeOoxmlPart(value)).toBe(cold(value));
 });

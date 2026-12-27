@@ -283,6 +283,47 @@ describe('paragraph direction chords', () => {
     chord.keyup(key('keyup', { key: 'Shift', ctrlKey: true, location: 2 }));
     expect(writes).toEqual([]);
   });
+
+  test('a pointer press, focus loss, or another key cancels a held chord in the editor', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    // The w:bidi (CT_OnOff, ECMA-376 Part 1 §17.3.1.6) in the second paragraph enables the chord.
+    const source = docx(p('first') + p('second', '<w:bidi/>'));
+    const editor = createDocxEditor({ container, document: source });
+    try {
+      const pages = container.querySelector('.docx-pages')!;
+      const send = (type: 'keydown' | 'keyup', location: 0 | 1 | 2, name = 'Shift') =>
+        pages.dispatchEvent(
+          key(type, { key: name, ctrlKey: true, location, bubbles: true, cancelable: true })
+        );
+      const direction = () => editor.snapshot().formatting?.direction;
+      caretIn(editor, 0);
+      for (const [label, cancel] of [
+        ['pointer', () => pages.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))],
+        ['focus', () => pages.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))],
+        ['key', () => send('keydown', 0, 'F13')],
+      ] as const) {
+        const before = xmlOf(editor);
+        send('keydown', 2);
+        cancel();
+        send('keyup', 2);
+        expect(xmlOf(editor), label).toBe(before);
+        expect(direction(), label).toBe('ltr');
+        // The next chord works, in both directions.
+        send('keydown', 2);
+        send('keyup', 2);
+        expect(direction(), label).toBe('rtl');
+        send('keydown', 1);
+        send('keyup', 1);
+        expect(direction(), label).toBe('ltr');
+      }
+      selectText(editor, 0, 0, 5);
+      expect(editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+      expect(editor.snapshot().formatting).toMatchObject({ bold: true, direction: 'ltr' });
+    } finally {
+      editor.destroy();
+      container.remove();
+    }
+  });
 });
 
 describe('what the direction write leaves behind', () => {

@@ -176,6 +176,9 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
     expect(body()).toBe(base.join('\n'));
     expect(selection()).toEqual({ anchor: at(7, 9), head: at(7, 9) });
 
+    // The witness keeps the first proof, from the copy event. Take it here, so that the cut
+    // event supplies its own proof.
+    const copyFrames = witness.proof(CLIPBOARD);
     // Cut writes both flavours, deletes the text, and leaves the caret at the cut.
     select(at(3, 0), at(3, 4));
     act('cut', limits.cut, () => (event = dispatch(clipboardEvent('cut'))), [CLIPBOARD]);
@@ -185,6 +188,7 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
     const afterCut = change(base, 3, 'efgh');
     expect(body()).toBe(afterCut.join('\n'));
     expect(selection()).toEqual({ anchor: at(3, 0), head: at(3, 0) });
+    const cutFrames = witness.proof(CLIPBOARD);
 
     // Paste at the caret that the cut left inserts the text and moves the caret after it.
     act(
@@ -297,7 +301,14 @@ async function verifyClipboard(pageCount: number, mode: 'edit' | 'view') {
 
     witness.done();
     advisory.report();
-    checked('clipboard-' + pageCount, [CLIPBOARD, ...commands.routes()], witness.proof(CLIPBOARD));
+    // Each event proves its own callback and their factory. This check makes no claim for
+    // onPaste. The caret checks do.
+    checked(
+      'clipboard-' + pageCount,
+      [CLIPBOARD, CLIPBOARD + '.onCopy', ...commands.routes()],
+      copyFrames
+    );
+    checked('clipboard-cut-' + pageCount, [CLIPBOARD, CLIPBOARD + '.onCut'], cutFrames);
     // Two steps run the paste command. Each one needs its own evidence.
     for (const check of commands.checks('command:paste', pageCount))
       checked(check, ['command:paste']);

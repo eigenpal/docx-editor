@@ -12,7 +12,7 @@ import { fragmentParagraphs, lineSegmentFor } from './line-segments.ts';
 import { paragraphDeletedRanges, paragraphLinesFor } from './paragraph-lines.ts';
 import { drainLayoutSteps } from './layout-steps.ts';
 import { paragraphFragmentsOfBlocks } from './semantic-records.ts';
-import type { SemanticLayout } from './semantic-records.ts';
+import type { LineRecord, SemanticLayout } from './semantic-records.ts';
 
 type ParagraphText = (layout: SemanticLayout, paragraphId: string) => string;
 
@@ -53,13 +53,23 @@ export function copiedText(base: ParagraphText, keepDeleted: boolean): Paragraph
         drawn.fill(0, Math.min(range.start, text.length), Math.min(range.end, text.length));
       }
     }
-    if (!drawn.includes(0)) return text;
-    let out = '';
-    for (let offset = 0; offset < text.length; offset += 1) {
-      out += drawn[offset] ? text[offset] : REMOVED_COPY_UNIT;
-    }
-    return out;
+    return maskUndrawn(text, drawn);
   };
+}
+
+function maskUndrawn(text: string, drawn: Uint8Array): string {
+  // Keep UTF-16 offsets through w:del (CT_RunTrackChange, ECMA-376 Part 1
+  // §17.13.5.14). Copy the visible stretches of w:t (CT_Text, §17.3.3.31)
+  // together, even when a deletion splits a long paragraph.
+  let start = 0;
+  let out = '';
+  for (let gap = drawn.indexOf(0); gap !== -1; gap = drawn.indexOf(0, start)) {
+    const next = drawn.indexOf(1, gap);
+    const end = next === -1 ? text.length : next;
+    out += text.slice(start, gap) + ''.padEnd(end - gap, REMOVED_COPY_UNIT);
+    start = end;
+  }
+  return start === 0 ? text : out + text.slice(start);
 }
 
 /**
@@ -133,25 +143,29 @@ export function fieldResultSpeller(
     if (!results) known.set(paragraphId, (results = fieldResultTexts(layout, paragraphId)));
     return results;
   };
-  const marked = (paragraphId: string): string[] => {
-    const units = base(layout, paragraphId).split('');
-    for (const offset of resultsOf(paragraphId).keys())
-      if (offset < units.length && units[offset] !== REMOVED_COPY_UNIT) units[offset] = ATOM;
-    return units;
+  // Only a field result wider than its model unit needs a substitution.
+  // Leave plain w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) intact. A range
+  // marks the unit for slicing, while a whole cell can spell it immediately.
+  const project = (paragraphId: string, spell: boolean): string => {
+    const text = base(layout, paragraphId);
+    const results = resultsOf(paragraphId);
+    if (!results.size) return text;
+    const units = text.split('');
+    for (const [offset, result] of results)
+      if (offset < units.length && units[offset] !== REMOVED_COPY_UNIT)
+        units[offset] = spell ? result : ATOM;
+    return units.join('');
   };
   return {
-    markedText: (_layout, paragraphId) => marked(paragraphId).join(''),
+    markedText: (_layout, paragraphId) => project(paragraphId, false),
     resultAt: (paragraphId, offset) => resultsOf(paragraphId).get(offset) ?? null,
-    spelledText: (_layout, paragraphId) => {
-      const results = resultsOf(paragraphId);
-      return marked(paragraphId)
-        .map((unit, offset) => (unit === ATOM ? (results.get(offset) ?? unit) : unit))
-        .join('');
-    },
+    spelledText: (_layout, paragraphId) => project(paragraphId, true),
   };
 }
 
-const textByLayout = new WeakMap<SemanticLayout, ReadonlyMap<string, string | null>>();
+// Only the proposed text can use a cached string with deletion markers.
+type BodyText = string | { readonly proposed: string } | null;
+const textByLayout = new WeakMap<SemanticLayout, ReadonlyMap<string, BodyText>>();
 
 /**
  * Ordinary w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in a large body
@@ -159,9 +173,45 @@ const textByLayout = new WeakMap<SemanticLayout, ReadonlyMap<string, string | nu
  * deleted-range indexes for every table cell. Use the complete reader for
  * mixed lines, hidden text, repeats, and w:fldChar (CT_FldChar, §17.16.18).
  */
-export function bodyCopyText(layout: SemanticLayout, fallback: ParagraphText): ParagraphText {
+export function bodyCopyText(
+  layout: SemanticLayout,
+  fallback: ParagraphText,
+  proposed = false
+): ParagraphText {
   const values = textByLayout.get(layout) ?? drainLayoutSteps(bodyCopyTextSteps(layout));
-  return (source, id) => values.get(id) ?? fallback(source, id);
+  return (source, id) => {
+    const value = values.get(id);
+    if (typeof value === 'string') return value;
+    return proposed && value ? value.proposed : fallback(source, id);
+  };
+}
+
+// A contiguous line needs no paragraph index. If a deletion reaches outside
+// the line, the full reader must merge the ranges across lines first.
+function ordinaryLineText(line: LineRecord): string | null {
+  if (line.drawings?.length) return null;
+  const { start, end } = line.range;
+  let text = '';
+  for (const span of line.spans) {
+    if (
+      span.fieldAtom ||
+      span.projected ||
+      span.unsupported ||
+      span.range.start !== start + text.length ||
+      span.range.end - span.range.start !== span.text.length ||
+      span.text.includes('\u00ad')
+    )
+      return null;
+    text += span.text;
+  }
+  if (start + text.length !== end) return null;
+  if (!line.deletedRanges?.length) return text;
+  const drawn = new Uint8Array(text.length).fill(1);
+  for (const range of line.deletedRanges) {
+    if (range.start < start || range.end > end || range.end < range.start) return null;
+    drawn.fill(0, range.start - start, range.end - start);
+  }
+  return maskUndrawn(text, drawn);
 }
 
 // Schedule this in small idle slices for a large selection. Keep the
@@ -169,7 +219,7 @@ export function bodyCopyText(layout: SemanticLayout, fallback: ParagraphText): P
 export function* bodyCopyTextSteps(layout: SemanticLayout) {
   const prior = textByLayout.get(layout);
   if (prior) return prior;
-  const values = new Map<string, string | null>();
+  const values = new Map<string, BodyText>();
   let count = 0;
   for (const page of layout.pages) {
     for (const fragment of paragraphFragmentsOfBlocks(page.fragments)) {
@@ -180,38 +230,24 @@ export function* bodyCopyTextSteps(layout: SemanticLayout) {
         for (const member of ids) values.set(member, null);
         continue;
       }
-      let text = values.get(id);
-      if (text === null) continue;
-      text ??= '';
+      const previous = values.get(id);
+      if (previous === null) continue;
+      let proposedOnly = typeof previous === 'object';
+      let text: string | null = typeof previous === 'object' ? previous.proposed : (previous ?? '');
       for (const line of fragment.lines) {
-        if (
-          line.drawings?.length ||
-          line.deletedRanges?.length ||
-          line.range.start !== text.length
-        ) {
+        if (line.range.paragraphId !== id || line.range.start !== text.length) {
           text = null;
           break;
         }
-        for (const span of line.spans) {
-          if (
-            span.fieldAtom ||
-            span.projected ||
-            span.unsupported ||
-            span.range.start !== text.length ||
-            span.range.end - span.range.start !== span.text.length ||
-            span.text.includes('\u00ad')
-          ) {
-            text = null;
-            break;
-          }
-          text += span.text;
-        }
-        if (text === null || text.length !== line.range.end) {
+        const next = ordinaryLineText(line);
+        if (next === null) {
           text = null;
           break;
         }
+        if (line.deletedRanges?.length) proposedOnly = true;
+        text += next;
       }
-      values.set(id, text);
+      values.set(id, proposedOnly && text !== null ? { proposed: text } : text);
     }
   }
   textByLayout.set(layout, values);

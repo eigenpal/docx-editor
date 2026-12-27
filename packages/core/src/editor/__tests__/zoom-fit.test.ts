@@ -296,3 +296,19 @@ describe('fitZoomFloor', () => {
     }
   });
 });
+
+test('the fit multiplier applies to width, review space, and navigation bounds', () => {
+  const fit = { type: 'fit', fit: 'pageWidth', minZoom: 0.5, maxZoom: 1, baseScale: 1.5 } as const;
+  expect(fitZoom({ ...fit, availableWidthPx: 648, pageWidthPx: 800 })).toBe(1.125);
+  expect(fitZoomFloor(fit)).toBe(0.75);
+  expect(fitBelowCap(fit, 1.49)).toBe(true);
+  expect(fitBelowCap(fit, 1.5)).toBe(false);
+  expect(reviewPaneEntitledZoom(fit, 1)).toBe(1.5);
+  expect(reviewPaneEntitledZoom(fit, 1, 'shrinkPage')).toBe(0.75);
+  expect(fitZoom({ ...fit, baseScale: 10, availableWidthPx: 1000, pageWidthPx: 800 })).toBe(
+    ZOOM_MAX
+  );
+  expect(sameZoomMode(fit, AUTO_ZOOM_MODE)).toBe(false);
+  for (const baseScale of [-1, 0, NaN, Infinity])
+    expect(resolveZoomMode({ ...fit, baseScale })).toBeNull();
+});

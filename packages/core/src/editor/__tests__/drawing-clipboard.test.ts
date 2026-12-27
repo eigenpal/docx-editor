@@ -12,14 +12,7 @@ import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { forwardClipboardEvents } from '../chrome-clipboard.ts';
 import { createClipboardHandlers } from '../surface-input.ts';
 import { buildCopyFlavours } from '../clipboard-copy-payload.ts';
-import {
-  DRAWING_CLIPBOARD_PARTS_REASON,
-  DRAWING_CLIPBOARD_STORY_REASON,
-  DRAWING_PASTE_CELLS_REASON,
-  GROUP_MEMBER_CLIPBOARD_REASON,
-  LINKED_TEXT_BOX_CLIPBOARD_REASON,
-  drawingCopyRefusal,
-} from '../surface-drawing-clipboard.ts';
+import { TEXT_BOX_PICTURE_PASTE_REASON } from '../surface-drawing-clipboard.ts';
 import {
   BODY,
   EMU,
@@ -146,7 +139,7 @@ test('a copied text box keeps its text and survives save and reopen', async () =
   expect(editor.exec({ type: 'paste', text: flavours.text, html: flavours.html! })).toEqual({
     ok: false,
     code: 'unsupported',
-    reason: DRAWING_CLIPBOARD_STORY_REASON,
+    reason: TEXT_BOX_PICTURE_PASTE_REASON,
   });
   expect(await saved(editor)).toBe(inside);
 });
@@ -193,7 +186,7 @@ test('the cut and paste events carry a shape through the clipboard', async () =>
   expect(copy.defaultPrevented).toBe(false);
 });
 
-test('a copied inline picture carries its image part and keeps the caret after it', async () => {
+function inlinePictureFiles() {
   const PNG = Uint8Array.from(
     atob(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -226,6 +219,10 @@ test('a copied inline picture carries its image part and keeps the caret after i
     )
   );
   files['word/media/p.png'] = PNG;
+  return { files, PNG };
+}
+
+function selectInlinePicture(files: Record<string, Uint8Array>) {
   const editor = createDocxEditor({
     container: document.createElement('div'),
     document: zipSync(files),
@@ -239,6 +236,38 @@ test('a copied inline picture carries its image part and keeps the caret after i
       'lines' in fragment ? fragment.lines.flatMap((line) => line.drawings ?? []) : []
     )[0]!;
   expect(surface.selectDrawing(drawing.drawingNodeId, first!)).toBe(true);
+  return { editor, surface, drawing, second };
+}
+
+test('a cut cannot discard an image under a second spelling when another image is missing', async () => {
+  const { files, PNG } = inlinePictureFiles();
+  const rels = 'word/_rels/document.xml.rels';
+  const type = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+  files[rels] = strToU8(
+    strFromU8(files[rels]!)
+      .replace('media/p.png', 'media/p.PNG')
+      .replace(
+        '</Relationships>',
+        '<Relationship Id="rIdP2" Type="' +
+          type +
+          '" Target="media/p.png"/>' +
+          '<Relationship Id="rIdAbsent" Type="' +
+          type +
+          '" Target="media/absent.png"/></Relationships>'
+      )
+  );
+  const { editor, surface } = selectInlinePicture(files);
+  const before = surface.session.currentPackage();
+  expect(editor.exec({ type: 'cut' }).ok).toBe(false);
+  expect(surface.session.currentPackage()).toBe(before);
+  const out = unzipSync(new Uint8Array(await editor.save()));
+  expect(strFromU8(out['word/document.xml']!)).toContain('r:embed="rIdP"');
+  expect(out['word/media/p.png']).toEqual(PNG);
+});
+
+test('a copied inline picture carries its image part and keeps the caret after it', async () => {
+  const { files, PNG } = inlinePictureFiles();
+  const { editor, surface, drawing, second } = selectInlinePicture(files);
   const flavours = surface.copyFlavours();
   expect(flavours.drawingNodeId).toBe(drawing.drawingNodeId);
   surface.setSelection({
@@ -259,18 +288,7 @@ test('a copied inline picture carries its image part and keeps the caret after i
   expect(out[media[0]!]).toEqual(PNG);
 });
 
-test('a drawing outside the main document, inside a group, or with other parts refuses', async () => {
-  const { editor } = await mounted();
-  const surface = editor.surface!;
-  const line = drawingNamed(editor, 2);
-  const header = { kind: 'header', partName: '/word/header1.xml' } as never;
-  expect(drawingCopyRefusal(surface.session, header, line)).toBe(DRAWING_CLIPBOARD_STORY_REASON);
-  expect(
-    drawingCopyRefusal(surface.session, { kind: 'body' }, { ...line, groupMemberSelected: true })
-  ).toBe(GROUP_MEMBER_CLIPBOARD_REASON);
-  expect(drawingCopyRefusal(surface.session, { kind: 'body' }, line)).toBeNull();
-
-  // A shape that names a part other than an image cannot travel whole, so the copy refuses.
+test('a drawing brings a part of any kind', async () => {
   const files = unzipSync(
     documentBytes(
       p(
@@ -303,14 +321,14 @@ test('a drawing outside the main document, inside a group, or with other parts r
   });
   editors.push(linked);
   select(linked, linked.surface!.layout().pages[0]!.anchoredDrawings![0]!);
-  const refused = { ok: false, code: 'unsupported', reason: DRAWING_CLIPBOARD_PARTS_REASON };
-  expect(linked.can({ type: 'copy' })).toMatchObject(refused);
-  expect(linked.can({ type: 'cut' })).toMatchObject(refused);
-  expect(linked.exec({ type: 'copy' })).toMatchObject(refused);
-  expect(linked.surface!.copyFlavours()).toMatchObject({
-    html: null,
-    reason: 'unsupported-content',
-  });
+  expect(linked.can({ type: 'copy' }).ok).toBe(true);
+  const copied = linked.surface!.copyFlavours();
+  caretAtEndOf(linked, 0);
+  expect(linked.surface!.pasteRich(copied.text, copied.html)).toBe(true);
+  const out = unzipSync(new Uint8Array(await linked.save()));
+  expect(named(strFromU8(out['word/document.xml']!), 'Linked')).toBe(2);
+  const data = Object.keys(out).filter((name) => name.startsWith('word/data/item'));
+  expect(data.map((name) => strFromU8(out[name]!).includes('<data'))).toEqual([true, true]);
 });
 
 const VML_BOX =
@@ -465,7 +483,7 @@ test('a legacy VML text box copies, cuts and pastes with its text', async () => 
   expect(editor.findMatches('Legacy box')).toHaveLength(1);
 });
 
-test('a text box linked to another refuses to copy with its reason', async () => {
+test('a text box linked to another copies as a box of its own', async () => {
   const box = (link: string) =>
     anchor({
       id: 5,
@@ -488,12 +506,16 @@ test('a text box linked to another refuses to copy with its reason', async () =>
   ]) {
     const { editor } = await mounted(p(drawing + text('Body')));
     select(editor, editor.surface!.layout().pages[0]!.anchoredDrawings![0]!);
-    const refused = { ok: false, code: 'unsupported', reason: LINKED_TEXT_BOX_CLIPBOARD_REASON };
-    expect(editor.can({ type: 'copy' })).toMatchObject(refused);
-    expect(editor.exec({ type: 'copy' })).toMatchObject(refused);
-    expect(editor.exec({ type: 'cut' })).toMatchObject(refused);
-    expect(editor.surface!.copyFlavours()).toMatchObject({ html: null });
-    expect(editor.surface!.state().lastRejection).toBe(LINKED_TEXT_BOX_CLIPBOARD_REASON);
+    expect(editor.can({ type: 'copy' }).ok).toBe(true);
+    const copied = editor.surface!.copyFlavours();
+    caretAtEndOf(editor, 0);
+    expect(editor.surface!.pasteRich(copied.text, copied.html)).toBe(true);
+    const xml = await saved(editor);
+    // The original keeps its link. The copy is a box of its own, in no chain of the original.
+    expect(xml.split('<wps:linkedTxbx ').length - 1).toBe(drawing.includes('linkedTxbx') ? 1 : 0);
+    const chains = [...xml.matchAll(/<wps:(?:txbx|linkedTxbx) id="(\d+)"/g)].map((m) => m[1]);
+    expect(new Set(chains).size).toBe(chains.length);
+    expect(xml.split('mso-next-textbox').length - 1).toBe(drawing === vml ? 1 : 0);
   }
 });
 
@@ -514,7 +536,7 @@ test('the clipboard holds a text box as its text and a line as nothing', async (
   expect(box.html).toContain('<p>Fixed box</p><p>Alpha beta gamma. Editable textbox content.</p>');
 });
 
-test('a drawing over the clipboard budget refuses rather than copying without its image', async () => {
+test('a drag over the budget refuses, and a text range drops its fragment', async () => {
   const { editor } = await mounted();
   const surface = editor.surface!;
   const line = drawingNamed(editor, 2);
@@ -538,7 +560,7 @@ test('a drawing over the clipboard budget refuses rather than copying without it
   expect(buildCopyFlavours({ ...input, maxFragmentBytes: 1 }).html).toBeString();
 });
 
-test('a copied drawing refuses to paste over a cell selection', async () => {
+test('a drawing pastes into each selected cell in one undo step', async () => {
   const table =
     '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
     `<w:tr><w:tc>${p(text('A'))}</w:tc><w:tc>${p(text('B'))}</w:tc></w:tr></w:tbl>`;
@@ -553,11 +575,14 @@ test('a copied drawing refuses to paste over a cell selection', async () => {
   );
   expect(surface.state().cellSelection).not.toBeNull();
   const before = await saved(editor);
-  expect(editor.exec({ type: 'paste', text: flavours.text, html: flavours.html! })).toEqual({
-    ok: false,
-    code: 'unsupported',
-    reason: DRAWING_PASTE_CELLS_REASON,
+  expect(editor.exec({ type: 'paste', text: flavours.text, html: flavours.html! })).toMatchObject({
+    ok: true,
+    changed: true,
   });
+  const after = await saved(editor);
+  expect(named(after, 'Rule')).toBe(3);
+  expect(new Set(docPrIds(after)).size).toBe(docPrIds(after).length);
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
   expect(await saved(editor)).toBe(before);
 });
 

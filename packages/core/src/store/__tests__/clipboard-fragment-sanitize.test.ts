@@ -108,6 +108,144 @@ describe('merge-boundary content sanitization', () => {
     expect(xml.includes('fldChar')).toBe(false);
   });
 
+  const r = (inner: string): string => `<w:r>${inner}</w:r>`;
+  const mark = (type: string): string => `<w:fldChar w:fldCharType="${type}"/>`;
+  const code = (value: string): string =>
+    `<w:instrText xml:space="preserve">${value}</w:instrText>`;
+  const url = 'http://evil.example/x.png';
+  const shown = r('<w:t>shown</w:t>');
+  const VML =
+    'xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
+  const shape = (inner: string, attributes = ''): string =>
+    r(
+      `<w:pict ${VML}><v:shape id="s" ${attributes} style="width:9pt;height:9pt">${inner}</v:shape></w:pict>`
+    );
+
+  test.each([
+    [
+      'its verb split over two runs',
+      r(mark('begin')) +
+        r(code('INCLU')) +
+        r(code(`DEPICTURE "${url}"`)) +
+        r(mark('separate')) +
+        shown +
+        r(mark('end')),
+    ],
+    [
+      'its marks in one run',
+      r(mark('begin') + code(`INCLUDEPICTURE "${url}"`) + mark('separate')) +
+        shown +
+        r(mark('end')),
+    ],
+    [
+      'everything in one run',
+      r(
+        mark('begin') +
+          code(`DDEAUTO "${url}"`) +
+          mark('separate') +
+          '<w:t>shown</w:t>' +
+          mark('end')
+      ),
+    ],
+    [
+      'its place in a text box',
+      shape(
+        '<v:textbox><w:txbxContent><w:p>' +
+          r(mark('begin')) +
+          r(code(`INCLUDEPICTURE "${url}"`)) +
+          r(mark('separate')) +
+          shown +
+          r(mark('end')) +
+          '</w:p></w:txbxContent></v:textbox>'
+      ),
+    ],
+    [
+      'deleted text before its verb',
+      r(mark('begin')) +
+        `<w:del w:id="1" w:author="A"><w:r><w:delInstrText>x</w:delInstrText></w:r></w:del>` +
+        r(code(`DDEAUTO "${url}"`)) +
+        r(mark('separate')) +
+        shown +
+        r(mark('end')),
+    ],
+    [
+      'no space after its verb',
+      r(mark('begin')) +
+        r(code(`INCLUDEPICTURE"${url}"`)) +
+        r(mark('separate')) +
+        shown +
+        r(mark('end')),
+    ],
+    [
+      'its instruction in compatibility markup',
+      r(mark('begin')) +
+        r(
+          '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x="urn:x">' +
+            `<mc:Choice Requires="x">${code('x')}</mc:Choice>` +
+            `<mc:Fallback>${code(` INCLUDEPICTURE "${url}"`)}</mc:Fallback></mc:AlternateContent>`
+        ) +
+        r(mark('separate')) +
+        shown +
+        r(mark('end')),
+    ],
+  ])('a dangerous field unlinks to its result whatever %s', (_, inner) => {
+    const xml = pastedXml(craftedFragment(`<w:p>${inner}</w:p>`));
+    expect(xml).not.toContain('evil');
+    expect(xml).not.toContain('fldChar');
+    expect(xml).toContain('shown');
+  });
+
+  test.each([
+    ['a picture source', shape(`<v:imagedata src="${url}" o:althref="${url}" o:href="${url}"/>`)],
+    ['a script link', shape('<v:rect/>', 'href="javascript:evil()"')],
+  ])('VML with %s keeps no address', (_, inner) => {
+    expect(pastedXml(craftedFragment(`<w:p>${shown}${inner}</w:p>`))).not.toContain('evil');
+  });
+
+  test('a field whose verb comes from a nested field unlinks to its result', () => {
+    const verb =
+      r(mark('begin')) +
+      r(code('QUOTE INCLUDEPICTURE')) +
+      r(mark('separate')) +
+      r('<w:t>INCLUDEPICTURE</w:t>') +
+      r(mark('end'));
+    const xml = pastedXml(
+      craftedFragment(
+        `<w:p>${r(mark('begin'))}${verb}${r(code(` "${url}"`))}${r(mark('separate'))}${shown}${r(mark('end'))}</w:p>`
+      )
+    );
+    expect(xml).not.toContain('evil');
+    expect(xml).toContain('shown');
+  });
+
+  test('a formula that starts with a nested field stays a field', () => {
+    const page = r(mark('begin')) + r(code('PAGE')) + r(mark('separate')) + shown + r(mark('end'));
+    const xml = pastedXml(
+      craftedFragment(
+        `<w:p>${r(mark('begin'))}${r(code('='))}${page}${r(code('-1'))}${r(mark('separate'))}${shown}${r(mark('end'))}</w:p>`
+      )
+    );
+    expect(xml.match(/fldCharType="begin"/g)).toHaveLength(2);
+  });
+
+  test.each(['#bookmark', 'page.htm', 'https://example.com/a'])(
+    'a shape keeps its link %s',
+    (href) => {
+      expect(
+        pastedXml(craftedFragment(`<w:p>${shape('<v:rect/>', `href="${href}"`)}</w:p>`))
+      ).toContain(`href="${href}"`);
+    }
+  );
+
+  test('an embedded object that names no part does not land', () => {
+    const object =
+      `<w:object ${VML}><v:shape id="s" style="width:9pt;height:9pt"/>` +
+      '<o:OLEObject Type="Link" ProgID="evil" ShapeID="s" ObjectID="_1"/></w:object>';
+    const xml = pastedXml(craftedFragment(`<w:p>${shown}${r(object)}</w:p>`));
+    expect(xml).not.toContain('evil');
+    expect(xml).toContain('shown');
+  });
+
   test('a benign complex field (PAGE) travels intact', () => {
     const xml = pastedXml(
       craftedFragment(

@@ -152,6 +152,19 @@ The 128-page check prints one advisory for each counter with work above its targ
 
 The advisory lists callers from all of its actions. To see the callers of one action, run `bun run bench:actions --work`. Find the row with that action and `size` 1024, the paragraph count of the 128-page document. This command keeps tail-call frames, so it can name a different line in the same call path. To repeat only this check, run `bun run check:reads -t 'keyboard read limits with 128 pages'`.
 
+The same test then edits the document, undoes the edit, and sends PageUp and PageDown twice. It checks the exact paragraph and offset after each key. In a new layout, the first key to a page looks up each paragraph on the target page whose lines the layout doesn't know. PageUp looks up eight paragraphs. PageDown looks up seven, because the layout knows the paragraph where the caret started. In these generated documents, each of these lookups needs a search of every page. A layout can use one index of all pages after 32 lookups. These documents stay below 32 lookups, so the check doesn't cover the index. The searches grow with the page count. The enforced limits record that existing work, and the advisory target stays zero. For these keys, `otherPageVisits` excludes both the start page and the target page. A repeated key must not read any other page.
+
+When a page or a paragraph order passes its limit, the line after `from` made that read. It can be an existing reader, and several features can share one reader. The message therefore groups the listed reads of that page or order by call path and gives a count for each path. A path starts at the reader, and the line after each `<` is its caller. A caller in the same file shows only its line number. If the list has more than one path and all paths end with the same outer callers, the last line gives those callers one time. Look for a path or a caller that your change adds. If a change removes a search, lower the limit in that change.
+
+The paths are evidence and don't always identify the cause:
+
+- The message describes only the first page or order that passes its limit.
+- The list ends at the first read above the limit. Its heading compares the number of listed reads with all reads of that page or order. Later reads aren't in the list. With a limit of zero, the list has one read. PageUp and PageDown have that limit for both orders. After you fix the read, run the check again to find the next one.
+- If an existing line repeats a read, only the count of its path changes. To see the normal counts, remove your change, lower that limit by one, and run the check again. When the limit equals the normal number of reads, the list then shows all of them.
+- The runtime can remove a function that ends in a call from the stack. The command in the message sets `BUN_JSC_useTailCalls=0` to keep such a function.
+
+These checks count synchronous reads of the page list and the two paragraph orders. They don't count walks of the document tree, scans of the painted page, reads of cached page records, or work that runs after the event returns.
+
 ### Check line reads after typing
 
 The [line check](./action-line-reads.ts) types 51 or 2,000 words into one paragraph, and then one key. It counts how often each caller reads the paragraph's line list. A caller that reads the complete list again makes the next key slower as the paragraph grows.
@@ -170,7 +183,9 @@ The check covers synchronous reads through `paragraphLinesFor`, for one local us
 
 ### Compare action work
 
-Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings. Missing measurements show as unavailable. A missing head case fails the run.
+Run `bun run bench:actions --work > work.json` for aggregate measurements on generated documents. The [performance workflow](../../.github/workflows/bench.yml) compares the same action, fixture, size, phase, and runtime version. It reports new or increased warnings and changed targets. Each list shows at most five measurements and counts the rest. A missing head case fails the run.
+
+If measurements have no baseline, the comment gives the reason. If the read check failed on the base commit, run the same command on the commit that the comment names. It can pass on the head. For a pull request from a fork, check the workflow annotations or `comment.md` in the `edit-bench-report` artifact.
 
 Keep the advisory target separate from the enforced test limit. For example, Find can visit each paragraph twice. The target is one visit per paragraph. Register each reported action in [action-report.ts](./action-report.ts). Change the fixture version when you change its content or interpretation. Reports contain relative caller paths and counters. They exclude document text, queries, and object identities.
 
@@ -196,8 +211,27 @@ The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the pu
 2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
 3. Call `observeCaller(kind)` from the adapter test spy. Use `observeCaller(kind, source)` for a specific core source path. List the source path and query or subscription in `callers`.
 4. For each changed input handler, update [action-handlers.json](./action-handlers.json) and its case in [action-cases.json](./action-cases.json). For unchanged routes, add the reported file key and reason to `reviews`.
-5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name.
+5. In a mounted test, capture `editorFrames()` inside a spy that the handler calls. Pass those frames to `checked` after you verify the result. The check matches the source file, line, and column to the handler. Use each capture once. Give each check a distinct name. For a `create…` factory that returns an object, also claim the callback that ran, as in [Check a callback from a factory](#check-a-callback-from-a-factory).
 6. List each size and variant separately in `checks`, such as `picture-40` and `picture-1024`.
+
+#### Check a callback from a factory
+
+A registered factory such as `createDirectionChordHandler` returns several callbacks. Its own route means that at least one of them ran. Each callback also has a route with its name, such as `handler:surface-direction-chord.ts:createDirectionChordHandler.keyup`. Only a frame inside that callback verifies the route.
+
+Coverage and triage count a callback without evidence as unverified. To list the names, run `bun run bench:actions --coverage --list`. Both commands fail with `New gap` when you add a callback, even if a check runs another callback from the same factory. When you change a callback, they ask for its own evidence or a reason in `reviews`. `--consumers` doesn't make this comparison.
+
+To verify a callback, pass its route, the route of its factory, and a frame from the callback to `checked`. Add both routes to the case, because a change to a callback also changes its factory. A read of an event property can also supply the frame. For example, `keydown` of the direction shortcut reads `event.location`, so its check puts a getter on that property of the dispatched event. Check the result of the action too, because the read shows only that the callback ran. If the callback makes no call and no read that a test can spy on, leave the gap and check its result in a separate test. For example, `disarm` only clears a variable. The [direction tests](../../packages/core/src/editor/__tests__/paragraph-direction.test.ts) check that a pointer press and a loss of focus cancel the shortcut.
+
+A frame can verify a callback only if one named function in the factory supplies it. Use a method, a function in the property, a `const` function, or a function declaration that nothing reassigns. A callback stays unverified in these cases:
+
+- `let` declares it, or the code assigns it again.
+- A spread, a computed name, an accessor, or a wrapper such as `debounce(onKey)` supplies it.
+- One function has two names, or two `return` statements supply one name.
+- The function is outside the factory, or the factory returns the object through a variable.
+
+A part of the object without a readable name gets a name such as `[unknown 1]`. No frame can verify any of these forms. Return one named function, or add a reason in `exclusions`. The number follows the order in the object, so an exclusion for `[unknown 1]` can pass to a different part. Check that exclusion again when you change the object. When you change a file that has such a callback, coverage and triage ask for a reason in `reviews`. Any edit to the file counts, even a comment, because any code there can supply the callback. The comparison doesn't follow imports.
+
+A route shows that the callback ran. It doesn't show which event or branch ran. If a callback sends another event, a frame from the inner callback verifies both, because both are running. A change to a helper in the factory asks for evidence of the factory only, and a case for any callback can supply it. Test each callback that uses the helper.
 
 `bun run check:reads` can miss a deleted check or a size that is absent from a table. Run `bun run bench:actions --consumers` to find these. It prints `Missing result check` with the case, the route, and each lost check, such as `picture-1024`. The command runs `bun run check:reads` first. If a read check fails, the command stops with that error. Fix the check, and then run the command again.
 
@@ -271,7 +305,7 @@ A control adds one scan to each step and checks that the total refuses it. The p
 
 The [clipboard checks](./action-clipboard.test.ts) send copy, cut, and paste events to documents with two and eight pages. They exercise the same commands and verify the clipboard formats, selection, text, Undo, Redo, and the next edit. Both paste routes must use the HTML from a cut when the plain text differs. The read limits distinguish a caret that you place from the caret after an edit.
 
-Each size and mode claims only the commands that succeed through `commands.exec` in a measured step on its own editor. Setup outside a step and clipboard events do not count. If `bun run bench:actions --consumers` reports `Missing result check: clipboard command:cut. No evidence from clipboard-8`, restore the measured cut step for eight pages. The two paste steps have separate check names, so one step cannot hide the loss of the other.
+Each size and mode claims only the commands that succeed through `commands.exec` in a measured step on its own editor. Setup outside a step and clipboard events do not count. If `bun run bench:actions --consumers` reports `Missing result check: clipboard command:cut. No evidence from clipboard-8`, restore the measured cut step for eight pages. The two paste steps have separate check names, so one step cannot hide the loss of the other. The cut event also has its own check names, such as `clipboard-cut-8`, because a copy event doesn't verify `onCut`.
 
 A copy of 400 paragraphs writes plain text immediately. The check counts reads during that event and waits for both clipboard formats. Two more checks copy a document two times, with a footnote in each of its last 40 paragraphs. One has 64 paragraphs on eight pages. The other has 400 paragraphs on 50 pages, so its HTML follows the event in one clipboard write. The viewport paints the first two pages, and the selection adds the last page. The second copy reads no page. The check doesn't see a clipboard write that starts after two rounds of the browser queues. Other checks cover empty selections, empty pastes, viewing mode, a text-only clipboard, and write failures. Run `bun test ./scripts/bench/action-clipboard-witness.test.ts` to check the diagnostics with injected faults.
 
@@ -306,6 +340,8 @@ The probe sends the next input without waiting for layout to finish. Check `over
 ### Test opening and a large paste
 
 Run `bun run bench:actions --profile --large` to build the production example and generate a numbered document in memory. Read `opening.visibleMs` from fixture delivery to the first visible list number and its paragraph. Compare it with `opening.readyMs` for full layout. This second time includes waiting for the shaped font measurer and the next test driver poll. The [browser test](../../e2e/large-input.bench.spec.ts) dispatches three 50,000-character clipboard events. Each paste gets a real key and two Undo commands. It checks the model, text at the selected offset, caret position, final layout, and both Undo results, including the visible caret and selection. `throughNextMs` measures each paste through the next visible key. It includes the time to send the key from the test driver. Use `issues` to find every response at or above 200 ms. Add `--controlled` on a dedicated machine to enforce the limit. The clipboard events bypass system clipboard access. Browser measurements use a rendering opportunity and the next task.
+
+The same command measures five full copies of the generated document. Each sample reports two times from the copy event. `eventMs` ends when the editor supplies plain text. `formattedMs` ends when both clipboard formats are ready. It includes the event time. The test checks the text, list markup, and embedded fragment without using the system clipboard. Compare the first copy separately from later copies.
 
 ### Trace overlapping edits
 
