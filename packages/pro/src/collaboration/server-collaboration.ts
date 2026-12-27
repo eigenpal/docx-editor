@@ -3,10 +3,12 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import type {
-  AutomationHost,
-  ServerAutomationHostOptions,
-  ServerAutomationHostResult,
+// A static import: `import()` in the CommonJS build would load a second copy of the engine.
+import {
+  createReplicaAutomationHost,
+  type AutomationHost,
+  type ServerAutomationHostOptions,
+  type ServerAutomationHostResult,
 } from '@docx-editor.dev/core/automation';
 import { createDocumentReplica } from './document-replica.ts';
 import {
@@ -36,7 +38,6 @@ export async function createServerCollaboration(
   options: CreateDocumentCollaborationOptions,
   hostOptions: Omit<ServerAutomationHostOptions, 'collaborationModel'> = {}
 ): Promise<ServerCollaborationResult> {
-  const { createReplicaAutomationHost } = await import('@docx-editor.dev/core/automation');
   const replica = await createDocumentReplica(options, createSession, (pkg) => pkg);
   try {
     const opened = createReplicaAutomationHost(replica.document, {
