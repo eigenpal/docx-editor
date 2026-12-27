@@ -8,6 +8,7 @@
 
 import { snapshotListResolve } from './list-resolve.ts';
 import { saveBodyLimit } from './body-block-limit.ts';
+import { saveFirstPassSession } from './furniture-page-count.ts';
 import type { LayoutSession } from './layout-session.ts';
 import { saveReserveContext, takeReadReserves } from './note-reserve-resume.ts';
 import { takeMovedSeedReserves } from './note-reserves.ts';
@@ -25,10 +26,14 @@ export function snapshotBodyPrefix(session: LayoutSession): () => void {
   };
 }
 
-/** Save `session`, its section sessions and its notes memo; the answer puts them back. */
+/**
+ * Save `session`, its section sessions, its notes memo, and the session of its uncounted
+ * furniture pass; the answer puts them back.
+ */
 export function snapshotLayoutSession(session: LayoutSession): () => void {
   const fields = { ...session };
   const restoreReserves = saveReserveContext(session);
+  const restoreFirstPass = saveFirstPassSession(session, snapshotLayoutSession);
   const multi = session.multi;
   const multiFields = multi ? { ...multi } : null;
   const sections = multi ? multi.sections.map(snapshotLayoutSession) : [];
@@ -37,6 +42,7 @@ export function snapshotLayoutSession(session: LayoutSession): () => void {
   return () => {
     Object.assign(session, fields);
     restoreReserves();
+    restoreFirstPass();
     if (multi && multiFields) Object.assign(multi, multiFields);
     for (const restore of sections) restore();
     if (notes && notesFields) Object.assign(notes, notesFields);

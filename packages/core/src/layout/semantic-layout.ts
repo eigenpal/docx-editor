@@ -20,7 +20,7 @@ import { createLinePlacement } from './drawing-placement-exclusion.ts';
 import { createParagraphDrawingWrap, type ParagraphBreakAt } from './paragraph-drawing-wrap.ts';
 import { continuedPageZones, continuedWrapFlags } from './continued-page-zones.ts';
 import { retainedFurnitureWrap } from './furniture-drawing-exclusion.ts';
-import { tocIdsToken, type TocIdSets } from './toc-id-sets.ts';
+import { tocIdSetsOf, tocIdsToken } from './toc-id-sets.ts';
 import { createLiveExclusionZones } from './live-exclusion-zones.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import * as sectionPrep from './section-preparation.ts';
@@ -41,7 +41,7 @@ import type { OoxmlElement, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_MAIN_DOCUMENT_PART } from '../store/package/opc-names.ts';
 import { summarizeFlushedPage } from './field-projection.ts';
 import { publishSingleSectionLayout } from './single-section-publish.ts';
-import { recountedFurniture, firstFurniturePass } from './furniture-page-count.ts';
+import { withCountedFurniture } from './furniture-page-count.ts';
 import {
   aggregateParagraphTokensForTableBlock,
   framedTokenJoin,
@@ -203,7 +203,7 @@ import {
   keepNoteClosing,
   pageNoteFit,
 } from './note-area-fit.ts';
-import { passProducerOf } from './pass-producer.ts';
+import { blockPassProducer } from './pass-producer.ts';
 import { documentProjectionOptions } from './document-property-context.ts';
 
 import {
@@ -231,6 +231,13 @@ import {
 import { FlowCheckpointOwner, flowCheckpointsMatch } from './flow-checkpoint.ts';
 import { sessionLayoutOptions } from './session-layout-options.ts';
 import { sectionReserveResume } from './note-reserve-resume.ts';
+import {
+  holdsStoppedPass,
+  rejoinLimit,
+  rejoinStoppedPass,
+  sectionPageStop,
+  stoppedFlowKeys,
+} from './note-round-page-stop.ts';
 import {
   convergedCheckpoints,
   nextParityDependent,
@@ -334,8 +341,7 @@ function* layoutInModeSteps(
   const check = checkOpeningRefs(part, revision, options, refFields, layoutSemanticDocumentSteps);
   if (check) yield* check;
 
-  function* runBodySteps(raw: SemanticLayoutOptions, recount = true): LayoutSteps<SemanticLayout> {
-    const opts = recount && sections.length === 1 ? firstFurniturePass(raw) : raw;
+  function* runBodySteps(opts: SemanticLayoutOptions): LayoutSteps<SemanticLayout> {
     const [roundBlocks, roundSections] = noteRoundBlocks(part, blocks, sections, opts);
     if (sections.length > 1) {
       // Each section already marks its pages. Keep that guarantee on the combined body list.
@@ -380,10 +386,7 @@ function* layoutInModeSteps(
       }),
       { ...interim, measurer: options.measurer }
     );
-    const published = publishSingleSectionLayout(laid, sectionNumbering, opts);
-    // A NUMPAGES field showing the count found moves a header or footer: lay out once more.
-    const recounted = recount && recountedFurniture(published, furniture, raw);
-    return recounted ? yield* runBodySteps(recounted, false) : published;
+    return publishSingleSectionLayout(laid, sectionNumbering, opts);
   }
   const finish = (layout: SemanticLayout): SemanticLayout => {
     let projected = withLayoutDisplayMode(layout, displayMode);
@@ -412,10 +415,14 @@ function* layoutInModeSteps(
     options.notes &&
     inheritNotesLayoutInput(options.notes, refFields ? { ...options, refFields } : options);
   const controls = controlsForPass(part, options);
-  const steps = layoutWithCharacterHeadersSteps(part, optionsForBody, (opts) =>
+  const run = (opts: SemanticLayoutOptions): LayoutSteps<SemanticLayout> =>
     notesInput
       ? layoutSemanticDocumentWithNotesSteps(part, sections, opts, notesInput, runBodySteps, blocks)
-      : runBodySteps(opts)
+      : runBodySteps(opts);
+  const steps = layoutWithCharacterHeadersSteps(part, optionsForBody, (opts) =>
+    sections.length > 1
+      ? run(opts)
+      : withCountedFurniture(opts, furnitureForSection(opts, 0, 1) ?? opts.furniture, run)
   );
   const aligner = interimSectionAligner(part, controls.token, sections, blocks);
   return finish(yield* withAlignedProgress(steps, aligner));
@@ -446,56 +453,14 @@ function* layoutBlocksPass(
   );
   if (exclusions) return exclusions;
 
-  const measurer = options.measurer;
-  const cache = options.cache;
-  // Defaults to a constant deliberately NAMED for the risk: fonts resolve asynchronously, so
-  // a caller that swaps the measurer without changing this is served the pre-font layout for
-  // the rest of the session. The style-cascade token is folded in so a different styles part
-  // cannot reuse breaks measured under another inheritance table.
-  const styleCascade = options.styleCascade;
-  const listItems = options.listItems;
-  const refFields = options.refFields;
-  // The default-tab interval moves every default-interval tab, and the prepared-block memo
-  // is keyed by producer — so it belongs here rather than only in the per-paragraph token.
-  const defaultTabStopPt = options.defaultTabStopPt;
+  const { measurer, cache, styleCascade, listItems, refFields, defaultTabStopPt } = options;
   const displayMode = options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
   const authorFilter = options.revisionAuthorFilter;
   const showsMarkup = displayMode === 'all-markup';
-  const tocChromeParagraphIds = options.tocFieldChromeParagraphIds;
-  const emptyTocPlaceholderIds = options.emptyTocPlaceholderParagraphIds;
-  const emptyTocSuppressedResultIds = options.emptyTocSuppressedResultParagraphIds;
-  const tocIds: TocIdSets = {
-    chrome: tocChromeParagraphIds,
-    placeholder: emptyTocPlaceholderIds,
-    suppressed: emptyTocSuppressedResultIds,
-  };
+  const tocIds = tocIdSetsOf(options);
   /** `''` for a part with no TOC, which skips the per-block verdict scan entirely. */
   const tocToken = tocIdsToken(tocIds);
-  // In `producer`, not beside it in the section context: a note mark is measured INTO the
-  // broken lines, so the break cache holds the citation's width under a key built from
-  // this. Keying only the section left a warm cache serving `1`-wide slots to roman marks.
-  //
-  // NOT THE NUMBER OF LIST ITEMS. `producer` is in the session context, in every paragraph's
-  // break-cache key and in the prepared-block memo, so folding a COUNT in meant one Enter in
-  // a list re-measured every paragraph in the document and rebuilt every page — while two
-  // different numbering states with the same count still hashed the same. What a numbering
-  // change actually affects is each list paragraph, and each one carries its own
-  // `listItem.cacheToken` in its key and in the memo above.
-  const producer = passProducerOf(
-    options.disabledParagraphFrameIds?.size
-      ? framedTokenJoin([
-          options.producer ?? '',
-          framedTokenJoin([...options.disabledParagraphFrameIds].sort()),
-        ])
-      : options.producer,
-    styleCascade,
-    options.noteMarks,
-    defaultTabStopPt,
-    displayMode,
-    authorFilter,
-    options.bodyPageNumberFormat,
-    options.compatibilityMode
-  );
+  const producer = blockPassProducer(options);
 
   // Prepass and incremental keys use the first region. Placement re-prepares a block when it
   // enters an unequal-width later column; multi-column passes conservatively skip resume.
@@ -1054,11 +1019,17 @@ function* layoutBlocksPass(
     session.producer === producer &&
     (!session.parityDependent || session.startPageParity === startPageParity);
   const resumable = columns.count === 1 && comparable;
+  const pageStop = sectionPageStop(
+    options,
+    pageIndexStart,
+    columns.count,
+    positionedTables.length > 0 || terminalTextTables !== undefined
+  );
 
+  const keyPrefix = comparable ? commonKeyPrefix(flowKeys, session.keys) : 0;
   /** The first paragraph whose layout inputs differ from the previous pass. */
-  const firstChanged = comparable
-    ? reserveResume.resumeLimit(session.checkpoints, commonKeyPrefix(flowKeys, session.keys))
-    : 0;
+  const firstChanged = comparable ? reserveResume.resumeLimit(session.checkpoints, keyPrefix) : 0;
+  const rejoinBefore = pageStop === undefined ? 0 : rejoinLimit(session, keyPrefix);
   // How many trailing paragraphs are unchanged: where the flow may reconverge. Content after an
   // edit is reused only if it is the same AND lands in the same place; this bounds the first half.
   const commonSuffix = resumable ? commonKeySuffix(flowKeys, session.keys, firstChanged) : 0;
@@ -1176,9 +1147,7 @@ function* layoutBlocksPass(
   // repainting them. The restored line counter is the checkpoint's own, not moved by a change
   // of `lineCounterStart`: body line ids are paragraph-local, and the counter only carries a
   // line total to the next section's start.
-  const resumeFrom = (checkpoint: FlowCheckpoint): void => {
-    pages.length = 0;
-    pages.push(...previous!.pages.slice(0, checkpoint.pageCount));
+  const restoreFlow = (checkpoint: FlowCheckpoint): void => {
     ({
       pageFragments,
       pendingAnchoredDrawings,
@@ -1192,7 +1161,12 @@ function* layoutBlocksPass(
     // One column: the region opens at the flow start on the first page and at the top after.
     [columnRegionTop, regionFragmentStart] = [checkpoint.pageCount === 0 ? flowStartY : 0, 0];
     firstParagraphOfSection = checkpoint === session!.checkpoints[0] && flowStartY === 0;
+  };
+  const resumeFrom = (checkpoint: FlowCheckpoint): void => {
+    pages.length = 0;
+    pages.push(...previous!.pages.slice(0, checkpoint.pageCount));
     reusedPages = pages.length;
+    restoreFlow(checkpoint);
   };
   if (resumable && firstChanged > 0 && firstChanged < session.checkpoints.length) {
     resumeFrom(session.checkpoints[firstChanged]!);
@@ -1405,6 +1379,7 @@ function* layoutBlocksPass(
   // Returns the other pages as they were, so never when a page's reserve moved.
   const tablePagesKept =
     resumable &&
+    !holdsStoppedPass(session) &&
     reserveResume.moved === undefined &&
     !furnitureHasWrap &&
     // Live zones too: a pass that finds any collects them, and the next pass is not eligible.
@@ -1496,12 +1471,12 @@ function* layoutBlocksPass(
   const breakBlock = (entry: PreparedParagraph, entryIndex: number, at: ParagraphBreakAt = {}) => {
     const { startOffset = 0, placedParagraphStartY, omittedAnchor, placesLines = false } = at;
     const paragraphId = entry.paragraph.id;
-    const keepEmptyTocPlaceholder = emptyTocPlaceholderIds?.has(paragraphId) ?? false;
+    const keepEmptyTocPlaceholder = tocIds.placeholder?.has(paragraphId) ?? false;
     const suppressChrome =
       options.fieldCodeRanges?.get(paragraphId)?.some((range) => range.suppressParagraph) ||
       (!keepEmptyTocPlaceholder &&
-        ((tocChromeParagraphIds?.has(paragraphId) ?? false) ||
-          (emptyTocSuppressedResultIds?.has(paragraphId) ?? false)));
+        ((tocIds.chrome?.has(paragraphId) ?? false) ||
+          (tocIds.suppressed?.has(paragraphId) ?? false)));
     const available = entry.available;
     const columnX = columnLeft();
     // Exclusions are in placed coordinates. The flow cursor still precedes paragraph
@@ -1870,6 +1845,9 @@ function* layoutBlocksPass(
     options.compatibilityMode
   );
   let converged = false;
+  /** The block before which the pass ended at a page; see `note-round-page-stop.ts`. */
+  let stoppedAt: number | undefined;
+  let rejoined = false;
   let convergedAt = prepared.length;
   let reusedTailStart: number | undefined;
   let replacedOpening = false;
@@ -1952,6 +1930,25 @@ function* layoutBlocksPass(
           lineCounter += session.endLineCounter - mark.lineCounter;
           break;
         }
+      }
+    }
+
+    if (pageStop !== undefined && !liveZones.sawLiveZones) {
+      const rest =
+        index < rejoinBefore && reserveResume.tailHolds(session!.checkpoints[index]!, pages.length)
+          ? rejoinStoppedPass(session!, checkpoints, index)
+          : undefined;
+      if (rest) {
+        pages.push(...rest.pages);
+        reusedPages += rest.pages.length;
+        restoreFlow(rest.checkpoint);
+        rejoined = true;
+        index = rejoinBefore - 1;
+        continue;
+      }
+      if (pages.length >= pageStop) {
+        stoppedAt = index;
+        break;
       }
     }
 
@@ -2785,12 +2782,11 @@ function* layoutBlocksPass(
       firstParagraphOfSection = savedFrameFlow.firstParagraphOfSection;
     }
   }
-  if (!converged) publishParagraphFrames('', cursorY);
+  const ended = !converged && stoppedAt === undefined;
+  if (ended) publishParagraphFrames('', cursorY);
 
   // A terminal checkpoint lets a new final paragraph resume after the old last block.
-  if (!converged) {
-    checkpoints[prepared.length] = checkpointNow();
-  }
+  if (ended) checkpoints[prepared.length] = checkpointNow();
 
   // Captured BEFORE the terminal flush, which zeroes the cursor. A converged pass stopped
   // early and never walked the tail, so its end state is the one the previous pass stored.
@@ -2801,7 +2797,7 @@ function* layoutBlocksPass(
   // the last page was already closed by a page break and the cursor sits at the top of a
   // sheet that was never opened — nothing may be appended to what is in `pages`.
   const flushesOpenPage =
-    !converged && (pageFragments.length > 0 || floatSignals.length > 0 || pages.length === 0);
+    ended && (pageFragments.length > 0 || floatSignals.length > 0 || pages.length === 0);
   const endsOpenPage = converged && session ? session.endsOpenPage : flushesOpenPage;
 
   if (flushesOpenPage) {
@@ -2811,10 +2807,11 @@ function* layoutBlocksPass(
       positionedFrameBottom(pages.at(-1)!.fragments, pages.at(-1)!.contentBox.height)
     );
   }
-  while (!converged && (textCarry.pending || pageFragments.length > 0)) flushPage();
+  while (ended && (textCarry.pending || pageFragments.length > 0)) flushPage();
   let terminalFlushAttempts = 0;
   const maxTerminalFlushAttempts = MAX_ANCHOR_PAGE_DEFERRALS * 4 + 8;
   while (
+    stoppedAt === undefined &&
     (pendingAnchoredDrawings.length > 0 || deferredAnchoredDrawings.length > 0) &&
     terminalFlushAttempts < maxTerminalFlushAttempts
   ) {
@@ -2822,7 +2819,7 @@ function* layoutBlocksPass(
     if (pendingAnchoredDrawings.length === 0) carryDeferredToNextPage();
     flushPage();
   }
-  if (deferredAnchoredDrawings.length > 0) {
+  if (stoppedAt === undefined && deferredAnchoredDrawings.length > 0) {
     pendingAnchoredDrawings.push(
       ...deferredAnchoredDrawings.map((drawing) =>
         withAnchoredDrawingLayoutFallback(drawing, 'page-defer-exhausted')
@@ -2854,13 +2851,13 @@ function* layoutBlocksPass(
       : checkpoints;
     // A table edit can resume here. Keep the prefix we just published.
     if (replacedOpening) session.checkpoints[convergedAt] = checkpoints[convergedAt]!;
-    session.keys = flowKeys;
+    session.keys = stoppedAt === undefined ? flowKeys : stoppedFlowKeys(flowKeys, stoppedAt);
     reserveResume.publish(session, pages.length);
     session.producer = producer;
     session.parityDependent = nextParityDependent(
       session.parityDependent,
       usedPageParity || furniture?.evenAndOddHeaders === true,
-      startIndex === 0 && !converged
+      startIndex === 0 && !converged && !rejoined
     );
     session.startPageParity = startPageParity;
     session.startLineCounter = lineCounterStart;
@@ -2885,6 +2882,7 @@ function* layoutBlocksPass(
     endSpaceAfter,
     endsOpenPage,
     overflowShellAt,
+    ...(stoppedAt === undefined ? {} : { stopped: true }),
   };
 }
 

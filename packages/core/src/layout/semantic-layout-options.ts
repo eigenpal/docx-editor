@@ -223,6 +223,12 @@ export interface SemanticLayoutOptions {
    */
   readonly noteRoundBlockLimit?: number;
   /**
+   * Lets a round of the footnote reserve search end once the pages it reads are complete; see
+   * `note-round-page-stop.ts`. The result is not published.
+   * @internal
+   */
+  readonly noteRoundPageStop?: import('./note-round-page-stop.ts').NoteRoundPageStop;
+  /**
    * One object for every round of one footnote reserve walk. Between such rounds only the
    * reserves and the block limit move, so a section with the same blocks, flow state and
    * reserves on its pages takes its result from the round before.

@@ -7,7 +7,7 @@
 // pages are the only ones it has read, so it stays valid while they are unchanged.
 
 import { resumeLimitBeforePage } from './flow-checkpoint.ts';
-import type { FlowCheckpoint, LayoutSession } from './layout-session.ts';
+import type { FlowCheckpoint, LayoutSession, SectionStackSpan } from './layout-session.ts';
 import { notesReserveContextKey } from './note-reserves.ts';
 
 interface ReserveContext {
@@ -227,6 +227,29 @@ export function sectionReadCollector(): {
       readReports.set(session, { from, to, reserves });
     },
   };
+}
+
+/**
+ * One section's seed entries: the reserves of the pages it had in the previous pass, moved to
+ * where its pages start now. Also adds them to `moved`, the map the whole pass used.
+ */
+export function movedSectionSeed(
+  seed: ReadonlyMap<number, number>,
+  previous: Pick<SectionStackSpan, 'startIndex' | 'sourcePages'>,
+  startIndex: number,
+  pageIndexStart: number,
+  moved: Map<number, number>
+): ReadonlyMap<number, number> {
+  const shift = startIndex - previous.startIndex;
+  const previousStart = pageIndexStart - shift;
+  const previousEnd = previousStart + previous.sourcePages.length;
+  const own = new Map<number, number>();
+  for (const [pageIndex, height] of seed) {
+    if (pageIndex < previousStart || pageIndex >= previousEnd) continue;
+    own.set(pageIndex + shift, height);
+    moved.set(pageIndex + shift, height);
+  }
+  return own;
 }
 
 /** What the last seeded pass on a session read where it differs from its seed. */

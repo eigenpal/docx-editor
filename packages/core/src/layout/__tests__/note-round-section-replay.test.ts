@@ -89,6 +89,12 @@ describe('note round section replay', () => {
     }
   });
 
+  test('a round that ended at a page keeps no result, not even the one before it', () => {
+    const session = remembered();
+    rememberSectionRound({ ...base, session }, { pages: ['page 3'], stopped: true });
+    expect(replayedSectionRound({ ...base, session })).toBeUndefined();
+  });
+
   test('only rounds of a walk that sweeps no cache and takes no seed keep results', () => {
     const session = createLayoutSession();
     const section = { blocks, entry: ['entry', 1, true], pageIndexStart: 0 };
