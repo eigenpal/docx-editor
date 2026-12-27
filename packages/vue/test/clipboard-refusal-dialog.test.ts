@@ -15,6 +15,7 @@ import { DocxEditorContent } from '../src/editor/DocxEditorContent';
 import type { DocxEditorPopups } from '../src/editor/popup-config';
 import { flush } from './helpers/fixtures.ts';
 import {
+  BODY,
   caretAtEndOf,
   decodePort,
   drawingDocument,
@@ -39,7 +40,9 @@ async function mount(popups?: DocxEditorPopups) {
       h(
         DocxEditorRoot,
         {
-          document: drawingDocument(),
+          document: drawingDocument(
+            BODY.replace('</wps:txbx><wps:bodyPr/>', '</wps:txbx><wps:bodyPr vert="vert"/>')
+          ),
           imageDecodePort: decodePort,
           ...(popups ? { popups } : {}),
           onReady: (editor: Editor) => {
@@ -66,8 +69,8 @@ async function mount(popups?: DocxEditorPopups) {
 const overlayOf = (container: HTMLElement) =>
   container.querySelector<HTMLElement>('.docx-image-selection-overlay');
 
-async function selectShape(container: HTMLElement, editor: DocxEditorInstance) {
-  selectFixtureDrawing(editor, 'shape');
+async function selectBox(container: HTMLElement, editor: DocxEditorInstance) {
+  selectFixtureDrawing(editor, 'textBox');
   for (let attempt = 0; attempt < 50 && !overlayOf(container); attempt++) await flush();
   const overlay = overlayOf(container);
   if (!overlay) throw new Error('overlay missing');
@@ -76,10 +79,10 @@ async function selectShape(container: HTMLElement, editor: DocxEditorInstance) {
 
 const textPaste = () => pasteEvent({ flavours: { 'text/plain': 'ZULU' } });
 
-describe('a refused paste on a shape with no text', () => {
+describe('a refused paste on a rotated text box', () => {
   test('from the overlay, shows the translated reason once and gives focus back', async () => {
     const { container, editor } = await mount();
-    const overlay = await selectShape(container, editor);
+    const overlay = await selectBox(container, editor);
     overlay.focus();
     overlay.dispatchEvent(textPaste());
     await flush();
@@ -88,7 +91,7 @@ describe('a refused paste on a shape with no text', () => {
     const dialog = shown[0]!;
     expect(dialog.getAttribute('role')).toBe('alertdialog');
     expect(dialog.getAttribute('aria-label')).toBe(en.clipboard.errors.pasteTitle);
-    expect(dialog.textContent).toContain(en.disabledReason.shapePasteText);
+    expect(dialog.textContent).toContain(en.disabledReason.textBoxPaste);
     expect(dialog.textContent).not.toContain(en.imageInsert.errors.title);
     dialog.querySelector('button')!.click();
     await flush();
@@ -100,16 +103,16 @@ describe('a refused paste on a shape with no text', () => {
 
   test('from the pages, shows the reason', async () => {
     const { container, editor } = await mount();
-    await selectShape(container, editor);
+    await selectBox(container, editor);
     container.querySelector<HTMLElement>('.docx-pages')!.dispatchEvent(textPaste());
     await flush();
     expect(dialogs()).toHaveLength(1);
-    expect(dialogs()[0]!.textContent).toContain(en.disabledReason.shapePasteText);
+    expect(dialogs()[0]!.textContent).toContain(en.disabledReason.textBoxPaste);
   });
 
   test('an earlier refusal does not show for a later paste that lands', async () => {
     const { container, editor } = await mount();
-    const overlay = await selectShape(container, editor);
+    const overlay = await selectBox(container, editor);
     overlay.dispatchEvent(textPaste());
     await flush();
     dialogs()[0]!.querySelector('button')!.click();
@@ -129,11 +132,11 @@ describe('a refused paste on a shape with no text', () => {
         return null;
       },
     });
-    const overlay = await selectShape(container, editor);
+    const overlay = await selectBox(container, editor);
     overlay.dispatchEvent(textPaste());
     await flush();
     expect(seen.at(-1)).toEqual({
-      message: en.disabledReason.shapePasteText,
+      message: en.disabledReason.textBoxPaste,
       title: en.clipboard.errors.pasteTitle,
     });
   });

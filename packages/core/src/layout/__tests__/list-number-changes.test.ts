@@ -6,6 +6,7 @@
 // §17.3.1.19).
 
 import { describe, expect, test } from 'bun:test';
+import { usedParaIds } from '../../store/package/para-id.ts';
 import { resolveRevisionMarkup } from '../../contracts/revision-markup.ts';
 import { readOoxmlPart, type OoxmlElement, type OoxmlPart } from '../../store/index.ts';
 import { createLayoutSession } from '../layout-session.ts';
@@ -328,6 +329,7 @@ describe('list numbers that tracked changes move, in All Markup', () => {
       `<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="7" ${STAMP}><w:pPr/></w:pPrChange>` +
       '</w:pPr><w:r><w:t>Centered</w:t></w:r></w:p>';
     const plain = document(table('', row(numberedLater)), item('After'));
+    usedParaIds(plain.root); // Exercise the row summary before the tracked list walk.
     const withOther = document(table('', row(numberedLater)), item('After'), realigned);
     expect(shown(layout(plain))).toEqual(['a.', 'a.→b.']);
     expect(shown(layout(withOther))).toEqual(shown(layout(plain)));

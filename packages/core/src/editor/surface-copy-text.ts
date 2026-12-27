@@ -9,7 +9,7 @@ import { cellSelectionText, type CellSelection } from '../layout/semantic-cell-s
 import type { SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { mayHaveRemovedMarks } from '../store/store/clipboard-object-policy.ts';
+import { mayHaveRemovedMarks } from '../store/store/clipboard-deferral-policy.ts';
 import { equationPlainText } from './surface-equations.ts';
 import { selectedTextIn } from './surface-selection-ops.ts';
 import {
@@ -47,7 +47,7 @@ export function copyTextReader(layout: SemanticLayout, proposed: boolean) {
           to,
           order,
           (id, offset) => fields.resultAt(id, offset) ?? equationPlainText(textPart, id, offset),
-          largeBody ? bodyCopyText(layout, fields.markedText) : fields.markedText,
+          largeBody ? bodyCopyText(layout, fields.markedText, proposed) : fields.markedText,
           proposed && mayHaveRemovedMarks(textPart.root)
             ? (id) => markDeletedIn(textPart, id)
             : undefined

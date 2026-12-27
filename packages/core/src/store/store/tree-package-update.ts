@@ -35,6 +35,7 @@ import type { RelationshipRecord } from '../package/relationships.ts';
 import { sha256FontBytes as sha256Bytes } from '../package/sha256.ts';
 import { ORIGIN_IDS } from '../registry/frozen-ids.ts';
 import type { HistoryGroup } from './history-group.ts';
+import { sharedRelationshipRefusal } from './transaction-commit-invariants.ts';
 import type { TreePackageStore } from './tree-package-store.ts';
 import type { TreeModelChange } from './tree-store.ts';
 
@@ -287,6 +288,8 @@ export function applyPackageUpdate(
     store,
     (): PackageUpdateResult => {
       if (isCanonicalPrimitiveCaptureActive()) {
+        const refusal = sharedRelationshipRefusal(before, next);
+        if (refusal) return { ok: false, reason: 'unaligned', detail: refusal.detail };
         let putBinaries: (readonly [string, string])[];
         try {
           putBinaries = recordPackageDifference(before, next);

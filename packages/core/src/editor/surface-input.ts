@@ -533,13 +533,9 @@ export function createClipboardHandlers(
   onCut: (event: ClipboardEvent) => void;
   onPaste: (event: ClipboardEvent) => void;
 } {
-  /** The flavours to write, or null when there is nothing to copy or the copy refused. */
+  /** The flavours to write, or null when there is nothing to copy. */
   const flavoursFor = (event: ClipboardEvent): CopyFlavours | null => {
     const flavours = copyFlavoursForClipboard(surface, windowOf(event));
-    if (flavours.reason) {
-      event.preventDefault();
-      return null;
-    }
     // A selected drawing copies no text; its HTML flavour carries the copy.
     if ((!flavours.text && !flavours.drawingNodeId) || !event.clipboardData) {
       // Nothing writes this copy, so its HTML build stops.
