@@ -6343,6 +6343,7 @@ a.docx-hyperlink:focus-visible,
   flex: none;
 }
 
+.docx-hf-chrome__menu-row input[inputmode='decimal'],
 .docx-hf-chrome__menu-row input[type='number'] {
   width: 64px;
   padding: 4px 6px;
