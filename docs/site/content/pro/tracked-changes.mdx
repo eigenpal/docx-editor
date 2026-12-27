@@ -198,10 +198,10 @@ A refused command writes nothing.
 
 ### Record who decided a change
 
-The `reviewChangesDecided` event reports a local decision made through a card, toolbar, menu, editor command or editing API batch. Register the listener when you create the editor. To keep a durable audit trail, save each event in your application with the authenticated reviewer and document version.
+The `reviewDecision` event reports a local decision made through a card, toolbar, menu, editor command or editing API batch. Register the listener when you create the editor. To keep a durable audit trail, save each event in your application with the authenticated reviewer and document version.
 
 ```ts
-editor.on('reviewChangesDecided', ({ decisionId, phase, changes }) => {
+editor.on('reviewDecision', ({ decisionId, phase, changes }) => {
   audit.append({
     documentVersion,
     reviewer: currentUser.id,

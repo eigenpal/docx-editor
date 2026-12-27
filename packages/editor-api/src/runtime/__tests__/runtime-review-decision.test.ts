@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/editor-api/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Decisions made through the browser runtime reach the editor's `reviewChangesDecided` event,
+// Decisions made through the browser runtime reach the editor's `reviewDecision` event,
 // as decisions made on a card do.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -11,7 +11,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { expect, test } from 'bun:test';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
-import type { ReviewChangesDecidedEvent } from '@docx-editor.dev/core';
+import type { ReviewDecisionEvent } from '@docx-editor.dev/core';
 import { DocxEditor } from '../../browser.ts';
 import type { RequestContext } from '../../index.ts';
 import { reviewModule } from '../../../../pro/src/review/review-module.ts';
@@ -37,8 +37,8 @@ async function heardFrom(
     modules: [reviewModule()],
   });
   const runtime = DocxEditor.createBrowser(editor, { author: 'Reviewer' });
-  const events: ReviewChangesDecidedEvent[] = [];
-  editor.on('reviewChangesDecided', (event) => events.push(event));
+  const events: ReviewDecisionEvent[] = [];
+  editor.on('reviewDecision', (event) => events.push(event));
   try {
     for (const step of steps) await runtime.run(step);
     if (events.length > 0) {

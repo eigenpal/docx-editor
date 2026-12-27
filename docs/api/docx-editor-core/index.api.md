@@ -1828,15 +1828,6 @@ export interface CustomNodeDiagnosticEvent extends DiagnosticBase {
 }
 
 // @public
-export interface DecidedReviewChange {
-    readonly item: ReviewRevisionItem;
-    readonly key: string;
-    readonly outcome: 'accepted' | 'rejected';
-    readonly pairKey?: string;
-    readonly requested: boolean;
-}
-
-// @public
 export const DEFAULT_FONT: FontConfiguration['defaultFont'];
 
 // @public
@@ -2959,8 +2950,8 @@ export interface EditorEvents {
     hostChange: (event: EditorHostChange) => void;
     paragraphsChange: (event: ParagraphsChangeEvent) => void;
     refusal: (event: EditorRefusalEvent) => void;
-    reviewChangesDecided: (event: ReviewChangesDecidedEvent) => void;
     reviewChangesResolved: (event: ReviewChangesResolvedEvent) => void;
+    reviewDecision: (event: ReviewDecisionEvent) => void;
     reviewItemReveal: (event: ReviewItemRevealEvent) => void;
     revisionMarkupChange: (settings: ResolvedRevisionMarkup) => void;
     selectionChange: (snapshot: EditorSnapshot) => void;
@@ -4798,13 +4789,6 @@ export interface ReviewChangesAttribution {
 }
 
 // @public
-export interface ReviewChangesDecidedEvent {
-    readonly changes: readonly DecidedReviewChange[];
-    readonly decisionId: string;
-    readonly phase: 'decided' | 'undone' | 'redone';
-}
-
-// @public
 export interface ReviewChangesResolvedEvent {
     readonly action: 'accept' | 'reject';
     readonly resolvedCount: number;
@@ -4878,6 +4862,22 @@ export interface ReviewCustomPlacement extends ReviewItemPlacementBase {
     readonly item: ReviewCustomItem;
     // (undocumented)
     readonly kind: 'custom';
+}
+
+// @public
+export interface ReviewDecisionChange {
+    readonly item: ReviewRevisionItem;
+    readonly key: string;
+    readonly outcome: 'accepted' | 'rejected';
+    readonly pairKey?: string;
+    readonly requested: boolean;
+}
+
+// @public
+export interface ReviewDecisionEvent {
+    readonly changes: readonly ReviewDecisionChange[];
+    readonly decisionId: string;
+    readonly phase: 'decided' | 'undone' | 'redone';
 }
 
 // @public

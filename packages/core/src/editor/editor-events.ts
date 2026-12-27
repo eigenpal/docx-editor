@@ -7,7 +7,7 @@ import type {
   EditorRefusalEvent,
   EditorSnapshot,
   ParagraphsChangeEvent,
-  ReviewChangesDecidedEvent,
+  ReviewDecisionEvent,
   ReviewChangesResolvedEvent,
   ReviewItemRevealEvent,
   Unsubscribe,
@@ -61,7 +61,7 @@ export function createEditorEvents(
     revisionMarkupChange: new Set(),
     reviewItemReveal: new Set(),
     reviewChangesResolved: new Set(),
-    reviewChangesDecided: new Set(),
+    reviewDecision: new Set(),
     hostChange: new Set(),
     refusal: new Set(),
   };
@@ -327,12 +327,12 @@ export function createEditorEvents(
     },
     /** The surface asks `listening` first: finding out what a commit decided costs reads. */
     reviewDecisions: {
-      listening: () => handlers.reviewChangesDecided.size > 0,
-      emit(event: ReviewChangesDecidedEvent) {
+      listening: () => handlers.reviewDecision.size > 0,
+      emit(event: ReviewDecisionEvent) {
         dispatch(() => {
           const changes = event.changes.map((change) => Object.freeze({ ...change }));
           const value = Object.freeze({ ...event, changes: Object.freeze(changes) });
-          for (const handler of [...handlers.reviewChangesDecided]) handler(value);
+          for (const handler of [...handlers.reviewDecision]) handler(value);
         });
       },
     },

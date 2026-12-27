@@ -1,4 +1,4 @@
-// `reviewChangesDecided`: one event per accept or reject decision, whichever route made it, and
+// `reviewDecision`: one event per accept or reject decision, whichever route made it, and
 // one more when an undo or a redo moves that decision.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -12,7 +12,7 @@ import {
   reviewTableGroupingParts,
 } from '../../store/__tests__/fixtures/review-table-grouping-cases.ts';
 import type { EditorModule } from '../../contracts/modules.ts';
-import type { EditorCommand, ReviewChangesDecidedEvent } from '../../contracts/editor.ts';
+import type { EditorCommand, ReviewDecisionEvent } from '../../contracts/editor.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -75,7 +75,7 @@ const reviewModule = (): EditorModule => ({
 
 interface Mounted {
   readonly editor: DocxEditorInstance;
-  readonly events: ReviewChangesDecidedEvent[];
+  readonly events: ReviewDecisionEvent[];
 }
 
 function withDocument(document_: string | Uint8Array, check: (mounted: Mounted) => void) {
@@ -88,8 +88,8 @@ function withDocument(document_: string | Uint8Array, check: (mounted: Mounted) 
       author: 'Reviewer',
       modules: [reviewModule()],
     });
-    const events: ReviewChangesDecidedEvent[] = [];
-    editor.on('reviewChangesDecided', (event) => events.push(event));
+    const events: ReviewDecisionEvent[] = [];
+    editor.on('reviewDecision', (event) => events.push(event));
     try {
       if (!editor.surface) throw new Error('surface failed to mount');
       check({ editor, events });
@@ -111,12 +111,12 @@ const keyOf = (editor: DocxEditorInstance, kind: string, author?: string): strin
     )!.key;
 
 /** `author kind "text" outcome`, with a leading `+` for a change that went as a consequence. */
-const lines = (event: ReviewChangesDecidedEvent | undefined): string[] =>
+const lines = (event: ReviewDecisionEvent | undefined): string[] =>
   (event?.changes ?? []).map(
     ({ item, outcome, requested }) =>
       `${requested ? '' : '+'}${item.author} ${item.revisionKind} "${item.text}" ${outcome}`
   );
-const phases = (events: readonly ReviewChangesDecidedEvent[]) => events.map(({ phase }) => phase);
+const phases = (events: readonly ReviewDecisionEvent[]) => events.map(({ phase }) => phase);
 
 function select(editor: DocxEditorInstance, paragraph: number, start: number, end = start) {
   const id = editor.surface!.session.paragraphIds()[paragraph]!;
@@ -190,7 +190,7 @@ describe('one event per decision, whatever the route', () => {
     withDocument(INSERT + REPLACE, ({ editor, events }) => {
       const order: string[] = [];
       editor.on('change', () => order.push('change'));
-      editor.on('reviewChangesDecided', () => order.push('decided'));
+      editor.on('reviewDecision', () => order.push('decided'));
       editor.on('reviewChangesResolved', ({ resolvedCount }) =>
         order.push(`resolved ${resolvedCount}`)
       );
@@ -227,7 +227,7 @@ describe('one event per decision, whatever the route', () => {
   test(
     'a listener that throws does not break the decision or its undo entry',
     withDocument(INSERT, ({ editor, events }) => {
-      const off = editor.on('reviewChangesDecided', () => {
+      const off = editor.on('reviewDecision', () => {
         throw new Error('listener failed');
       });
       expect(() => editor.acceptReviewItem(keyOf(editor, 'insert'))).toThrow('listener failed');
@@ -503,8 +503,8 @@ describe('undo and redo', () => {
       });
       try {
         quiet.acceptReviewItem(keyOf(quiet, 'insert'));
-        const heard: ReviewChangesDecidedEvent[] = [];
-        quiet.on('reviewChangesDecided', (event) => heard.push(event));
+        const heard: ReviewDecisionEvent[] = [];
+        quiet.on('reviewDecision', (event) => heard.push(event));
         quiet.exec({ type: 'undo' });
         expect(heard).toEqual([]);
         expect(editor.getReviewItems({ placement: false })).toHaveLength(1);
@@ -543,7 +543,7 @@ test(
     editor.acceptReviewItem(keyOf(editor, 'insert'), { historyGroup });
     editor.rejectReviewItem(keyOf(editor, 'replace'), { historyGroup });
     historyGroup.end();
-    editor.on('reviewChangesDecided', () => {
+    editor.on('reviewDecision', () => {
       throw new Error('undo listener');
     });
     expect(() => editor.exec({ type: 'undo' })).toThrow('undo listener');
@@ -587,13 +587,13 @@ for (const outer of [ins, del]) {
 test(
   'listeners cannot mutate another listener’s snapshot or the undo record',
   withDocument(INSERT, ({ editor, events }) => {
-    editor.on('reviewChangesDecided', ({ changes }) => {
+    editor.on('reviewDecision', ({ changes }) => {
       const item = changes[0]!.item;
       expect(Reflect.set(item, 'text', 'changed')).toBe(false);
       expect(Reflect.set(item.ranges[0]!.start, 'offset', -1)).toBe(false);
     });
     const logged: string[] = [];
-    editor.on('reviewChangesDecided', ({ changes }) => logged.push(changes[0]!.item.text));
+    editor.on('reviewDecision', ({ changes }) => logged.push(changes[0]!.item.text));
     editor.acceptReviewItem(keyOf(editor, 'insert'));
     editor.exec({ type: 'undo' });
     editor.exec({ type: 'redo' });

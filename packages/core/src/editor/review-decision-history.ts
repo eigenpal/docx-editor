@@ -1,5 +1,5 @@
 // Which tracked changes a local commit accepted or rejected, and which of them an undo or a
-// redo moves back. Feeds the `reviewChangesDecided` event.
+// redo moves back. Feeds the `reviewDecision` event.
 //
 // The resolver records effects in this commit's private buffer. The editor adds
 // intent and presentation only after the entire package transaction succeeds.
@@ -8,7 +8,7 @@
 // (`document-selection-history.ts`). Undo and redo therefore find it whatever else the entry
 // holds, and forget it when the entry leaves the history.
 
-import type { DecidedReviewChange, ReviewChangesDecidedEvent } from '../contracts/editor-events.ts';
+import type { ReviewDecisionChange, ReviewDecisionEvent } from '../contracts/editor-events.ts';
 import { randomSessionId } from '../automation/diagnostics.ts';
 import {
   revisionDecisionsIn,
@@ -36,7 +36,7 @@ import { narrowReviewItems, replacementPairHalves } from './review-replacement-p
 /** How the surface reports decisions. `listening` is asked first, so an unheard one is free. */
 export interface ReviewDecisionHook {
   listening(): boolean;
-  emit(event: ReviewChangesDecidedEvent): void;
+  emit(event: ReviewDecisionEvent): void;
 }
 
 export type ReviewDecisionSession = Pick<TreeDocxSessionView, 'reviewItems' | 'currentPackage'>;
@@ -45,7 +45,7 @@ type Anchor = NonNullable<
   ReturnType<NonNullable<EditorCollaborationSession['anchorRetainedRange']>>
 >;
 interface RecordedChange {
-  readonly change: DecidedReviewChange;
+  readonly change: ReviewDecisionChange;
   readonly sites: readonly string[];
   readonly anchors: readonly Anchor[];
   readonly restored: Set<string>;
@@ -235,7 +235,7 @@ export class ReviewDecisionHistory {
       }
       return ids;
     };
-    const matching = (record: RecordedChange): DecidedReviewChange[] => {
+    const matching = (record: RecordedChange): ReviewDecisionChange[] => {
       if (record.halves) {
         const parts = record.halves.flatMap(matching);
         return parts.length === 2 ? [record.change] : parts;

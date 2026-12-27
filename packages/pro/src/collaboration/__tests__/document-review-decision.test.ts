@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// `reviewChangesDecided` across two collaborating editors: only the participant who decides, or
+// `reviewDecision` across two collaborating editors: only the participant who decides, or
 // undoes and redoes a decision of their own, hears it. The shared undo history belongs to Yjs,
 // which can merge, skip, and keep steps that a local history would not.
 
@@ -12,7 +12,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
-import type { ReviewChangesDecidedEvent } from '@docx-editor.dev/core';
+import type { ReviewDecisionEvent } from '@docx-editor.dev/core';
 import { reviewModule } from '../../review/review-module.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createDocumentCollaboration } from '../document-session.ts';
@@ -45,7 +45,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }, input = fixture) {
   const room = await createDocumentCollaboration({
     ydoc,
     awareness,
-    documentId: 'review-changes-decided',
+    documentId: 'review-decision',
     identity: { actorId: name, name },
     bootstrap: host ? { kind: 'join' } : { kind: 'create', document: input },
     offlineEditing: true,
@@ -58,8 +58,8 @@ async function peer(name: string, host?: { ydoc: Y.Doc }, input = fixture) {
     author: name,
     modules: [reviewModule(), collaborationModule({ session: room.session })],
   });
-  const events: ReviewChangesDecidedEvent[] = [];
-  editor.on('reviewChangesDecided', (event) => events.push(event));
+  const events: ReviewDecisionEvent[] = [];
+  editor.on('reviewDecision', (event) => events.push(event));
   return {
     ydoc,
     room,

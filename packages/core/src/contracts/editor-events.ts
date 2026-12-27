@@ -143,7 +143,7 @@ export interface EditorEvents {
    *
    * @example
    * ```ts
-   * editor.on('reviewChangesDecided', ({ decisionId, phase, changes }) => {
+   * editor.on('reviewDecision', ({ decisionId, phase, changes }) => {
    *   if (phase !== 'decided') return markChanges(decisionId, phase, changes);
    *   for (const { item, outcome } of changes) {
    *     log(decisionId, `${outcome} ${item.revisionKind} by ${item.author}: ${item.text}`);
@@ -151,7 +151,7 @@ export interface EditorEvents {
    * });
    * ```
    */
-  reviewChangesDecided: (event: ReviewChangesDecidedEvent) => void;
+  reviewDecision: (event: ReviewDecisionEvent) => void;
   /**
    * The editor's pages are now in another document: it was attached for the first time, moved
    * into another element or window, detached (`document` is `null`), or found its element
@@ -309,11 +309,11 @@ export interface ReviewChangesResolvedEvent {
 }
 
 /**
- * The payload of the `reviewChangesDecided` event.
+ * The payload of the `reviewDecision` event.
  *
  * @public
  */
-export interface ReviewChangesDecidedEvent {
+export interface ReviewDecisionEvent {
   /**
    * Identifies the decision. An undo and a redo of the decision carry the same id. It is unique
    * across editors, so the participants of a collaboration session can write to one log.
@@ -330,7 +330,7 @@ export interface ReviewChangesDecidedEvent {
    * session that can be fewer than were decided, or none, because another participant can
    * remove or decide the same content meanwhile.
    */
-  readonly changes: readonly DecidedReviewChange[];
+  readonly changes: readonly ReviewDecisionChange[];
 }
 
 /**
@@ -339,7 +339,7 @@ export interface ReviewChangesDecidedEvent {
  *
  * @public
  */
-export interface DecidedReviewChange {
+export interface ReviewDecisionChange {
   /**
    * The key of the change, as the default `getReviewItems()` listed it before the decision. A
    * replacement is one change here when both halves had the same decision. Otherwise each half
