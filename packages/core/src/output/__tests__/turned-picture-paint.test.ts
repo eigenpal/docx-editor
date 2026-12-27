@@ -21,7 +21,9 @@ import {
 } from '../../store/package/ooxml-tree.ts';
 import {
   buildInlineDrawingRecord,
+  clipInlineDrawingRecordToRegion,
   emuToPoints,
+  shiftInlineDrawingRecord,
   type AnchoredDrawingRecord,
   type InlineDrawingRecord,
 } from '../../layout/drawing-layout.ts';
@@ -169,11 +171,17 @@ describe('a turned floating picture paints inside its frame', () => {
   });
 });
 
-function inlinePicture(rot: number, extras = '', srcRect = ''): InlineDrawingRecord {
+function inlinePicture(
+  rot: number,
+  extras = '',
+  srcRect = '',
+  extent = { cx: 457_200, cy: 914_400 }
+): InlineDrawingRecord {
   const xml =
     `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
     '<w:body><w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
-    '<wp:extent cx="457200" cy="914400"/><wp:docPr id="1" name="Picture 1"/><wp:cNvGraphicFramePr/>' +
+    `<wp:extent cx="${extent.cx}" cy="${extent.cy}"/>` +
+    '<wp:docPr id="1" name="Picture 1"/><wp:cNvGraphicFramePr/>' +
     '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
     '<pic:pic><pic:nvPicPr><pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr>' +
     `<pic:blipFill><a:blip r:embed="rId14"/><a:srcRect ${srcRect}/><a:stretch/></pic:blipFill>` +
@@ -210,6 +218,7 @@ function inlinePicture(rot: number, extras = '', srcRect = ''): InlineDrawingRec
     baseline: emuToPoints(projection.extentEmu.cy),
     contentLeft: 0,
     contentRight: 600,
+    deferHorizontalClip: true,
   });
 }
 
@@ -226,4 +235,48 @@ describe('a turned inline picture paints inside its frame', () => {
       paint(inlinePicture(16_200_000, '', 'l="10000" t="20000" r="5000" b="0"'), 4 / 3)
     );
   });
+
+  // `wp:extent` is the size before the turn, so the turned picture reaches past it on each side.
+  for (const degrees of [30, 60, 120, 150, 210, 240, 330]) {
+    test(`keeps its shape at ${degrees} degrees`, () => {
+      const scale = 4 / 3;
+      const size = { cx: 914_400, cy: 457_200 };
+      const drawing = inlinePicture(degrees * 60_000, '', '', size);
+      const radians = (degrees * Math.PI) / 180;
+      const [cos, sin] = [Math.abs(Math.cos(radians)), Math.abs(Math.sin(radians))];
+      const { contentBounds } = drawing.geometry;
+      expect(contentBounds.width).toBeCloseTo(72 * cos + 36 * sin, 6);
+      expect(contentBounds.height).toBeCloseTo(72 * sin + 36 * cos, 6);
+      expect(contentBounds.x + contentBounds.width / 2).toBeCloseTo(
+        drawing.x + drawing.width / 2,
+        6
+      );
+      expect(contentBounds.y + contentBounds.height / 2).toBeCloseTo(
+        drawing.y + drawing.height / 2,
+        6
+      );
+      // Nearer a quarter turn, the line gives the picture its turned box.
+      const turned = sin > cos;
+      expect([drawing.width, drawing.height]).toEqual(turned ? [36, 72] : [72, 36]);
+      // The corners stay square and the sides keep their lengths: nothing squeezes the picture.
+      const [a, b, , d] = drawing.geometry.imageTransformCorners!;
+      const side = (from: typeof a, to: typeof a) => [to!.x - from!.x, to!.y - from!.y] as const;
+      const [ux, uy] = side(a, b);
+      const [vx, vy] = side(a, d);
+      expect(Math.hypot(ux, uy)).toBeCloseTo(72, 6);
+      expect(Math.hypot(vx, vy)).toBeCloseTo(36, 6);
+      expect(ux * vx + uy * vy).toBeCloseTo(0, 6);
+      // Moving and clipping the record keeps the picture on its extent centre.
+      const moved = clipInlineDrawingRecordToRegion(
+        shiftInlineDrawingRecord(drawing, 100, 100),
+        Object.freeze({ x: 0, y: 0, width: 600, height: 800 })
+      );
+      expect(moved.geometry.contentBounds.x).toBeCloseTo(contentBounds.x + 100, 6);
+      expect(moved.geometry.contentBounds.y).toBeCloseTo(contentBounds.y + 100, 6);
+      expect(moved.paintBounds.width).toBeCloseTo(contentBounds.width, 6);
+      const painted = paintedPicture(paint(moved, scale));
+      expect(painted.frame.width).toBeCloseTo(contentBounds.width * scale, 3);
+      expectPictureFillsFrame(paint(moved, scale));
+    });
+  }
 });

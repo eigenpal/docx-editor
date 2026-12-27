@@ -1,4 +1,4 @@
-// How a turned floating DrawingML object positions and wraps text.
+// How a turned DrawingML object positions, wraps text, and paints.
 //
 // A floating object (`wp:anchor`, CT_Anchor, ECMA-376 Part 1, 20.4.2.3) has its size in
 // `wp:extent` (CT_PositiveSize2D, 20.4.2.7) and its turn in the `a:xfrm/@rot` (CT_Transform2D,
@@ -25,6 +25,9 @@
 // `wp:wrapTight` 20.4.2.19 and `wp:wrapThrough` 20.4.2.18) is drawn on the unturned extent and
 // turns with the object about the extent centre.
 //
+// A picture in line with the text (`wp:inline`, CT_Inline, 20.4.2.8) follows the same rule for its
+// box on the line in every mode, and paints in its turned box about the centre of that box.
+//
 // Legacy VML shapes keep their own rules. A part over the drawing scan budget has no atom map
 // (`drawingAtomIdentities`), so its turned objects keep the extent layout.
 
@@ -38,7 +41,7 @@ import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { isElement } from '../store/package/drawing-projection-walk.ts';
 import { isLegacyVmlAtom } from '../store/package/legacy-vml-projection.ts';
-import type { DrawingPoint } from './drawing-geometry.ts';
+import type { DrawingGeometry, DrawingPoint } from './drawing-geometry.ts';
 import type { LayoutBox } from './semantic-records.ts';
 
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
@@ -217,27 +220,71 @@ export function layoutBoxEdge(
 }
 
 /**
- * A floating picture with a turn paints in the box its turned extent covers, about the extent
- * centre: the picture keeps its size and only turns. Null for any other projection.
+ * A picture with a turn paints in the box its turned extent covers, about the extent centre: the
+ * picture keeps its size and only turns. Null for a projection that paints in its extent box. An
+ * inline picture at a right angle does: its extent box is already the turned one
+ * (`inlinePictureExtent`).
  */
 export function turnedPicturePaintBox(
   projection: DrawingProjection,
   extentBox: LayoutBox
 ): LayoutBox | null {
-  const turn = projection.layoutTurn;
-  if (!turn || !paintsInTurnedBox(projection)) return null;
-  // A quarter turn swaps the sides exactly: the cosine of 90° is not exactly 0 in floating point.
-  const quarter = ((turn.rotationDegrees % 180) + 180) % 180;
-  const radians = (turn.rotationDegrees * Math.PI) / 180;
-  const cos = quarter === 90 ? 0 : quarter === 0 ? 1 : Math.abs(Math.cos(radians));
-  const sin = quarter === 90 ? 1 : quarter === 0 ? 0 : Math.abs(Math.sin(radians));
-  const width = extentBox.width * cos + extentBox.height * sin;
-  const height = extentBox.width * sin + extentBox.height * cos;
+  const degrees = paintsInTurnedBox(projection)
+    ? projection.layoutTurn!.rotationDegrees
+    : inlinePictureTilt(projection);
+  if (degrees === null) return null;
+  const { width, height } = turnedBoxSize(degrees, extentBox);
   return {
     x: extentBox.x + (extentBox.width - width) / 2,
     y: extentBox.y + (extentBox.height - height) / 2,
     width,
     height,
+  };
+}
+
+/**
+ * The painted area of a picture whose geometry is built in its turned box. The effect extent
+ * (`wp:effectExtent`, 20.4.2.6) starts at the extent. For a picture in line with the text it
+ * already holds the turned box, so the area is the larger of the two on each side.
+ */
+export function turnedPicturePaintBounds(
+  projection: DrawingProjection,
+  geometry: Pick<DrawingGeometry, 'contentBounds' | 'paintBounds' | 'effectInsets'>,
+  extent: Readonly<{ anchorX: number; anchorY: number; extentWidth: number; extentHeight: number }>
+): LayoutBox {
+  if (projection.kind !== 'inline') return geometry.paintBounds;
+  const { contentBounds: box, effectInsets: effect } = geometry;
+  const x = Math.min(box.x, extent.anchorX - effect.left);
+  const y = Math.min(box.y, extent.anchorY - effect.top);
+  const right = Math.max(box.x + box.width, extent.anchorX + extent.extentWidth + effect.right);
+  const bottom = Math.max(box.y + box.height, extent.anchorY + extent.extentHeight + effect.bottom);
+  return Object.freeze({ x, y, width: right - x, height: bottom - y });
+}
+
+/**
+ * The turn of an inline picture (`CT_Inline`, 20.4.2.8) from its box on the line, or null at a
+ * right angle. Nearer a quarter turn that box is already the turned one (`inlinePictureExtent`).
+ */
+function inlinePictureTilt(projection: DrawingProjection): number | null {
+  if (projection.kind !== 'inline' || !projection.picture || projection.groupPicture) return null;
+  const degrees = projection.picture.transform.rotationDegrees;
+  if (degrees % 90 === 0) return null;
+  return quarterTurned(degrees) ? degrees - 90 : degrees;
+}
+
+/** The size of the upright box around a box that turns `degrees` about its centre. */
+export function turnedBoxSize(
+  degrees: number,
+  size: Readonly<{ width: number; height: number }>
+): { readonly width: number; readonly height: number } {
+  // A quarter turn swaps the sides exactly: the cosine of 90° is not exactly 0 in floating point.
+  const quarter = ((degrees % 180) + 180) % 180;
+  const radians = (degrees * Math.PI) / 180;
+  const cos = quarter === 90 ? 0 : quarter === 0 ? 1 : Math.abs(Math.cos(radians));
+  const sin = quarter === 90 ? 1 : quarter === 0 ? 0 : Math.abs(Math.sin(radians));
+  return {
+    width: size.width * cos + size.height * sin,
+    height: size.width * sin + size.height * cos,
   };
 }
 

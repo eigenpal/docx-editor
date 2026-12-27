@@ -18,7 +18,8 @@ const PNG_1X1 = Uint8Array.from(
 
 function input(
   spPrTail: string,
-  geometry = '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+  geometry = '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>',
+  turn = 0
 ): Uint8Array {
   const drawing = `<w:drawing
     xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
@@ -29,7 +30,7 @@ function input(
     <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
     <pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/></pic:nvPicPr>
     <pic:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
-    <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm>
+    <pic:spPr><a:xfrm rot="${turn * 60_000}"><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm>
     ${geometry}${spPrTail}</pic:spPr></pic:pic>
     </a:graphicData></a:graphic></wp:inline></w:drawing>`;
   return docx(`<w:p><w:r>${drawing}</w:r></w:p>`, {
@@ -52,6 +53,8 @@ async function streamsOf(bytes: Uint8Array): Promise<string[]> {
         : []
     );
 }
+
+const MATRIX = /((?:-?[\d.]+\s+){6})cm/g;
 
 async function commandsOf(bytes: Uint8Array): Promise<string> {
   return (await streamsOf(bytes)).filter((text) => text.includes(' Do')).join('\n');
@@ -123,4 +126,30 @@ test('a picture paints its shadow before the image and its outline after it', as
   expect(outline).toBeGreaterThan(image);
   // A round join for a picture outline that names none.
   expect(commands.slice(outline - 200, outline)).toContain('1 j');
+});
+
+// `a:xfrm/@rot` (`CT_Transform2D`, ECMA-376 Part 1 §20.1.7.6).
+test('a picture in line with the text keeps its shape when it turns', async () => {
+  for (const degrees of [30, 60, 120, 300]) {
+    const commands = await commandsOf(input('', undefined, degrees));
+    // The product of the matrices that place the picture, which draws in a unit square.
+    let placed = [1, 0, 0, 1, 0, 0];
+    for (const [, numbers] of commands.slice(0, commands.lastIndexOf(' Do')).matchAll(MATRIX)) {
+      const [a, b, c, d, e, f] = numbers!.trim().split(/\s+/).map(Number) as number[];
+      const [A, B, C, D, E, F] = placed as number[];
+      placed = [
+        a! * A! + b! * C!,
+        a! * B! + b! * D!,
+        c! * A! + d! * C!,
+        c! * B! + d! * D!,
+        e! * A! + f! * C! + E!,
+        e! * B! + f! * D! + F!,
+      ];
+    }
+    const [a, b, c, d] = placed as number[];
+    expect(Math.hypot(a!, b!)).toBeCloseTo(100, 1);
+    expect(Math.hypot(c!, d!)).toBeCloseTo(50, 1);
+    // The sides stay at a right angle.
+    expect(a! * c! + b! * d!).toBeCloseTo(0, 1);
+  }
 });

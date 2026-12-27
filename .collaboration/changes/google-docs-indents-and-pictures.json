@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The paste reader ignored the padding that Google Docs uses for a hanging indent, so the paragraph moved left. It placed every pasted picture in line with the text and dropped its rotation and border. Layout squeezed a rotated in-line picture into its unrotated box.",
+  "after": "The paste reader adds that padding to the paragraph and list indents. A wrapped picture becomes an anchored picture, and rotation and borders become picture properties. Layout paints a rotated in-line picture in its rotated box.",
+  "reason": "The paste writes indents and anchored pictures with the same operations and markup that existing edits write. The rotated picture change affects local layout only. Shared nodes, operation shapes, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/clipboard-html-google-docs-placement.test.ts",
+    "packages/core/src/output/__tests__/turned-picture-paint.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-google-docs.test.ts"
+  ],
+  "changeset": "google-docs-indents-and-pictures",
+  "migration": null
+}

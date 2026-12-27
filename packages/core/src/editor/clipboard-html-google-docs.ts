@@ -3,6 +3,8 @@
 import { rPrXml } from './clipboard-html-run-xml.ts';
 import {
   applyRunCss,
+  cssPaddingPt,
+  parseCssLengthPt,
   parseInlineStyle,
   tagOf,
   type HtmlParaProps,
@@ -65,6 +67,72 @@ export function withRuleBorder(para: HtmlParaProps): HtmlParaProps {
 export function applyGoogleDocsLineSpacing(para: HtmlParaProps): void {
   if (para.lineRule !== 'auto' || para.lineTwentieths === undefined) return;
   para.lineTwentieths = Math.round(para.lineTwentieths / 1.2);
+}
+
+const MAX_INDENT_TWIPS = 31_680;
+
+function indentTwips(points: number): number {
+  return Math.min(MAX_INDENT_TWIPS, Math.max(0, Math.round(points * 20)));
+}
+
+/**
+ * The indent of a paragraph (`w:ind`, `CT_Ind`, §17.3.1.12). A paragraph in a list takes the
+ * indent of its item, `list`. A hanging indent needs a correction, because Google Docs states the
+ * margin of the FIRST line and puts the hang in the padding:
+ * `margin-left:36pt;text-indent:-36pt;padding:0 0 0 36pt` is a left indent of 72 points. `w:left`
+ * holds the indent of the other lines. When the paragraph has a border, the padding is the border
+ * space instead, and the margin means the same.
+ */
+export function applyGoogleDocsIndent(
+  para: HtmlParaProps,
+  style: ReadonlyMap<string, string>,
+  list: HtmlParaProps
+): void {
+  if (list.numPr !== undefined) {
+    para.indLeftTwips = list.indLeftTwips;
+    para.indRightTwips = list.indRightTwips;
+    para.firstLineTwips = list.firstLineTwips;
+    return;
+  }
+  const hang = -(para.firstLineTwips ?? 0);
+  if (hang <= 0) return;
+  const edge = para.bidi ? 'right' : 'left';
+  const side = para.bidi ? 'indRightTwips' : 'indLeftTwips';
+  // The margin of the first line is negative when the line starts in the page margin.
+  const margin = parseCssLengthPt(style.get(`margin-${edge}`) ?? '') ?? 0;
+  para[side] = indentTwips(margin + hang / 20);
+  const border = para.borders?.[edge];
+  if (border?.spacePt === undefined || cssPaddingPt(style)[edge] !== hang / 20) return;
+  para.borders = { ...para.borders, [edge]: { ...border, spacePt: undefined } };
+}
+
+/** What one list level adds to the indent: `<ul style="padding-inline-start:48px">`. */
+const LIST_LEVEL_INDENT_PT = 36;
+/** The distance from the marker to the text when the item states no other. */
+const LIST_HANG_PT = 18;
+
+/**
+ * The indent of a list item that is not the default of its level. The `margin` moves the marker
+ * and the text. The `padding` moves the text away from its marker. Nothing stated leaves the
+ * indent to the numbering level (`w:lvl/w:pPr`, §17.9.22).
+ */
+export function googleDocsListIndent(item: Element, ilvl: number): HtmlParaProps {
+  const style = parseInlineStyle(item);
+  const rtl = item.getAttribute('dir')?.trim().toLowerCase() === 'rtl';
+  const length = (name: string): number => parseCssLengthPt(style.get(name) ?? '') ?? 0;
+  const [start, end] = rtl ? (['right', 'left'] as const) : (['left', 'right'] as const);
+  const margin = length(`margin-${start}`);
+  const padding = length(`padding-${start}`);
+  const para: HtmlParaProps = {};
+  if (margin !== 0 || padding !== 0) {
+    para[rtl ? 'indRightTwips' : 'indLeftTwips'] = indentTwips(
+      LIST_LEVEL_INDENT_PT * (ilvl + 1) + margin + padding
+    );
+  }
+  if (padding !== 0) para.firstLineTwips = -indentTwips(LIST_HANG_PT + padding);
+  const trailing = length(`margin-${end}`);
+  if (trailing > 0) para[rtl ? 'indLeftTwips' : 'indRightTwips'] = indentTwips(trailing);
+  return para;
 }
 
 /**

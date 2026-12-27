@@ -13,6 +13,14 @@ type ParaProps = HtmlParaProps;
 
 export type ListState = { readonly numId: string; readonly level: number };
 
+/** The lines of the Google Docs paragraph being walked. */
+export interface ParagraphLines {
+  /** How far the first line is below the top of the paragraph. */
+  readonly firstTopTwips: number;
+  /** Something already takes a place in the lines, so a picture may be below the first one. */
+  started: boolean;
+}
+
 export interface FlowContext {
   readonly run: RunProps;
   readonly para: ParaProps;
@@ -22,6 +30,8 @@ export interface FlowContext {
   /** Set while projecting a note definition body: the note the blocks belong to. */
   readonly noteBody?: { readonly kind: ClipboardNoteKind; readonly id: number };
   readonly rels?: RelEntry[];
+  /** Shared by everything in one Google Docs paragraph, also inside its links. */
+  readonly lines?: ParagraphLines;
   /** The `<ins>` / `<del>` revisions open around this content, outermost first. */
   readonly revisions?: readonly HtmlRevision[];
   /** The formatting revision open around this content (`mso-prop-change`). */
