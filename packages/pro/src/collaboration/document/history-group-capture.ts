@@ -49,6 +49,13 @@ export class HistoryGroupCapture {
   private captured = false;
   /** The host undo group every local journal joins while it is open. */
   private pinned: HistoryGroup | undefined;
+  // A listener can close a host group before the remote install publishes its
+  // journals, or before Yjs records the transactions they started.
+  private readonly held = new WeakMap<CanonicalPrimitiveJournal, HistoryGroup | null>();
+  private publishing: HistoryGroup | undefined;
+  private readonly hostGroup = Symbol('host undo group');
+  private recording: HistoryGroup | undefined;
+  private savedWindow: number | undefined;
   /** The undo item that the journal now being published started, and the one it joined. */
   private added: StackItem | undefined;
   private merged: StackItem | undefined;
@@ -59,7 +66,17 @@ export class HistoryGroupCapture {
     owner?: object
   ) {
     const noteItem = (event: { stackItem: StackItem; type: 'undo' | 'redo' }): void => {
-      if (this.capturing && event.type === 'undo') {
+      if (event.type !== 'undo') return;
+      if (this.recording !== undefined) {
+        event.stackItem.meta.set(this.hostGroup, this.recording);
+        markGroupStep(event.stackItem);
+        if (this.recording !== this.pinned) {
+          this.undoManager.stopCapturing();
+          return;
+        }
+        this.gestureItem = event.stackItem;
+        this.captured = true;
+      } else if (this.capturing) {
         this.gestureItem = event.stackItem;
         this.captured = true;
         if (this.pinned !== undefined) markGroupStep(event.stackItem);
@@ -78,6 +95,39 @@ export class HistoryGroupCapture {
     );
     noteStepStates(undoManager);
     if (owner) this.onPopped = bindHistoryPosition(owner, undoManager, () => this.reset());
+  }
+
+  /** Remember membership at commit, including writes outside a host group. */
+  hold(journal: CanonicalPrimitiveJournal): void {
+    this.held.set(journal, this.pinned ?? null);
+  }
+
+  /** Yjs keeps transaction and stack metadata local to this session. */
+  noteWrite(tx: Y.Transaction): void {
+    if (this.publishing !== undefined) tx.meta.set(this.hostGroup, this.publishing);
+  }
+
+  // Yjs calls captureTransaction before it merges a step. A queued write can
+  // reach this point after capture() returned. Extend only the same host group.
+  prepareCapture(tx: Y.Transaction): boolean {
+    const group = tx.meta.get(this.hostGroup) as HistoryGroup | undefined;
+    if (group === undefined) return true;
+    this.recording = group;
+    const manager = this.undoManager;
+    if (manager.undoStack.at(-1)?.meta.get(this.hostGroup) === group) {
+      this.savedWindow = manager.captureTimeout;
+      manager.lastChange = Date.now();
+      manager.captureTimeout = Number.POSITIVE_INFINITY;
+    } else manager.stopCapturing();
+    return true;
+  }
+
+  // HistoryDelivery observes afterTransaction immediately after the manager.
+  // Even a write with no tracked changes must restore the typing window.
+  finishCapture(): void {
+    if (this.savedWindow !== undefined) this.undoManager.captureTimeout = this.savedWindow;
+    this.savedWindow = undefined;
+    this.recording = undefined;
   }
 
   /**
@@ -137,9 +187,14 @@ export class HistoryGroupCapture {
     if (comment) this.undoManager.stopCapturing();
     this.added = undefined;
     this.merged = undefined;
+    const held = this.held.get(journal);
+    this.held.delete(journal);
+    const outer = this.publishing;
+    this.publishing = held === undefined ? this.pinned : (held ?? undefined);
     try {
       return this.capture(historyGroupOfJournal(journal), publish);
     } finally {
+      this.publishing = outer;
       // A second transaction of this journal can join the step that it started. Only a journal
       // that joins an earlier step makes that step a mixed one.
       if (this.merged && this.merged !== this.added) {
@@ -152,6 +207,10 @@ export class HistoryGroupCapture {
 
   /** Forget the open gesture: undo, redo and a refused journal are boundaries. */
   reset(): void {
+    // Interrupted delivery cuts an open group. A later write must start a
+    // reversible step, even when the host keeps the same handle open.
+    if (this.pinned !== undefined) this.undoManager.undoStack.at(-1)?.meta.delete(this.hostGroup);
+    this.finishCapture();
     this.previous = undefined;
     this.gestureItem = undefined;
   }

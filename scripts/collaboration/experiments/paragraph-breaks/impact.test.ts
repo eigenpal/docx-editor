@@ -47,6 +47,28 @@ test('a listener join selects immediate reads, history, and work limits', () => 
   }
 });
 
+test('a change to group capture selects the queued writes and the interruption checks', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const file = pro + '__tests__/document-queued-undo-groups.test.ts';
+  const record = '.collaboration/changes/queued-undo-groups.json';
+  const { result } = run(file, record);
+  expect(result.reasons).toContainEqual({ path: file, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const owner of [
+    'document-session.ts',
+    'document/history-group-capture.ts',
+    'document/history-delivery.ts',
+  ]) {
+    const report = run(pro + owner);
+    expect(report.status).toBe(0);
+    expect(report.result.rule?.coverage.find((row) => row.id === 'CC-58')?.test).toBe(file);
+    expect(report.result.rule?.commands).toContain('bun test ./' + file);
+    expect(report.result.rule?.commands).toContain(
+      'bun test ./' + pro + '__tests__/document-remote-window-journals.test.ts'
+    );
+  }
+});
+
 test('a change to history recording selects the interrupted group test', () => {
   const pro = 'packages/pro/src/collaboration/';
   const testFile = pro + '__tests__/document-remote-window-journals.test.ts';

@@ -38,6 +38,7 @@
   - [x] [Check edits during attachment](paragraph-boundaries.md#check-edits-during-attachment). Refuse edits until the journal observer is active. Bound synchronous refreshes.
   - [ ] Keep the target and the writer's identity when another remote update arrives before a listener writes.
   - [ ] Edit the same paragraph after a join, split, or formatting change in one listener. Verify both writes and keep the work limits for repeated splits.
+  - [x] [Check queued writes in an undo group](paragraph-boundaries.md#check-queued-writes-in-an-undo-group). Preserve explicit group boundaries and edits made after an interruption.
   - [x] [Join into a paragraph that Undo restores](paragraph-boundaries.md#join-into-a-paragraph-that-undo-restores). Check the next paragraph, its formatting, and an explicit deletion.
   - [ ] Check an empty original, typing before delivery, and the first author's Undo after the second join. Compare fresh and released readers.
   - [x] [Check an interrupted undo group](paragraph-boundaries.md#check-an-interrupted-undo-group). Protect joined text when delivery stops. Preserve the local draft if its write never starts.
