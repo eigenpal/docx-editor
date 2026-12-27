@@ -45,6 +45,7 @@ import { readCollaborationDocument } from '../document-read.ts';
 import { W15_NAMESPACE_URI } from '../document/materialize-part-members.ts';
 import { PACKAGE_ATTRIBUTES_KEY, namespaceIdOf, parseAttributeMapKey } from '../document/schema.ts';
 import { findText, nodeText, packageFingerprint, saveReopenDigest } from './document-support.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const DOCUMENT_ID = 'comment-replication-room';
 const BODY: StoryScope = { kind: 'body' };
@@ -600,14 +601,14 @@ describe('first replies written at once', () => {
     const { alice, bob } = await pair(EMPTY);
     const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
     replyOn(alice, parentId, 0, 'alice reply');
-    const attributes = alice.ydoc.getMap<unknown>(PACKAGE_ATTRIBUTES_KEY);
+    const attributes = recordsOf(alice).getMap<unknown>(PACKAGE_ATTRIBUTES_KEY);
     const w15 = namespaceIdOf(W15_NAMESPACE_URI);
     const keys = [...attributes.keys()].filter((key) => {
       const parsed = parseAttributeMapKey(key);
       return parsed?.namespaceId === w15 && parsed.localName === 'paraId';
     });
     expect(keys.length).toBeGreaterThan(0);
-    alice.ydoc.transact(() => {
+    recordsOf(alice).transact(() => {
       for (const key of keys) attributes.set(key, 17);
     }, 'peer');
     replyOn(bob, parentId, 0, 'bob reply');

@@ -6,7 +6,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // "Upgrade rooms to format 1.6.7.2": repair version 7 shows text typed into an empty paragraph
 // that a concurrent join removed (#2947). A format 1.6.6.2 replica shows that text nowhere, so
 // this build refuses a format 1.6.6.2 room unchanged, and a room seeded again from its export
-// opens in the current format with its paragraphs in order.
+// opens in the current format with its paragraphs in order. No release before format 1.7.7.2
+// has format 1.6.7.2: both changes ship together.
 import { describe, expect, test } from 'bun:test';
 import { unzipSync, zipSync } from 'fflate';
 import * as Y from 'yjs';
@@ -15,8 +16,6 @@ import {
   type CollaborationServerEvent,
   type StoredCollaborationRoom,
 } from '../collaboration-server.ts';
-import { seedGeneration } from '../room-generation.ts';
-import { DOCUMENT_COLLABORATION_VERSIONS } from '../document-compatibility.ts';
 import { readCollaborationDocument } from '../document-read.ts';
 import {
   COLLABORATION_FORMAT_VERSION,
@@ -26,6 +25,7 @@ import { CollaborationSchemaError } from '../errors.ts';
 import { collaborationMigrationNeed, migrateCollaborationRoom } from '../room-migration.ts';
 import { PACKAGE_META_KEY } from '../document/schema.ts';
 import { nodeText, zipDocument } from './document-peer-support.ts';
+import { VERSIONS_1662, roomWithoutBaseline } from './room-records-support.ts';
 import { collectKind, loadPackage } from './document-support.ts';
 
 const PIECES = ['First', 'Second', '', 'Third'];
@@ -33,18 +33,13 @@ const BODY = PIECES.map((text) =>
   text ? `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>` : '<w:p/>'
 ).join('');
 
-/** Format 1.6.6.2 stores records as this format does, and has repair version 6. */
-const EARLIER_VERSIONS = { ...DOCUMENT_COLLABORATION_VERSIONS, repairVersion: 6 };
-
 /** A room as format 1.6.6.2 saved it, with its export. */
 async function formatRoom1662(): Promise<{ state: Uint8Array; exported: Uint8Array }> {
-  const room = new Y.Doc();
+  const room = await roomWithoutBaseline(zipDocument(BODY), 'join-room-1234567890abcdef');
   try {
-    const state = await seedGeneration(zipDocument(BODY), 'join-room-1234567890abcdef');
-    Y.applyUpdate(room, state);
     const exported = readCollaborationDocument(room);
     const meta = room.getMap(PACKAGE_META_KEY);
-    for (const [field, value] of Object.entries(EARLIER_VERSIONS)) meta.set(field, value);
+    for (const [field, value] of Object.entries(VERSIONS_1662)) meta.set(field, value);
     return { state: Y.encodeStateAsUpdate(room), exported };
   } finally {
     room.destroy();
@@ -54,8 +49,8 @@ async function formatRoom1662(): Promise<{ state: Uint8Array; exported: Uint8Arr
 const paragraphs = (docx: Uint8Array) => collectKind(loadPackage(docx), 'paragraph').map(nodeText);
 
 describe('upgrade rooms to format 1.6.7.2', () => {
-  test('the current format is 1.6.7.2', () => {
-    expect(COLLABORATION_FORMAT_VERSION).toBe('docx-collaboration:1.6.7.2');
+  test('the current format has repair version 7', () => {
+    expect(COLLABORATION_FORMAT_VERSION).toBe('docx-collaboration:1.7.7.2');
   });
 
   test('this build refuses a format 1.6.6.2 room before reading it, and leaves it unchanged', async () => {

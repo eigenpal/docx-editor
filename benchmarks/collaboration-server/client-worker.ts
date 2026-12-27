@@ -25,6 +25,7 @@ import {
   type HocuspocusCollaborationRoom,
 } from '@docx-editor.dev/pro/collaboration/hocuspocus';
 import * as Y from 'yjs';
+import { sessionClientOf } from '../../packages/pro/src/collaboration/compact/layout.ts';
 import { traffic, trafficByType } from './counting-websocket.ts';
 import { documentTextDigest, storeFrom } from './document-text.ts';
 import { planEdits, type PlannedEdit } from './edit-model.ts';
@@ -205,7 +206,7 @@ async function join(index: number, seedBytes: Uint8Array | null): Promise<Partic
   // materialized into the store when this runs.
   room.ydoc.on('afterTransaction', (transaction: Y.Transaction) => {
     const t = now();
-    const self = room.ydoc.clientID;
+    const self = sessionClientOf(room.ydoc.clientID);
     if (transaction.local) {
       if (participant.pendingStart === null) return;
       const before = transaction.beforeState.get(self) ?? 0;
@@ -352,7 +353,7 @@ function digestOf(participant: Participant): ClientDigest {
 function reportOf(participant: Participant): ClientReport {
   return {
     index: participant.index,
-    clientId: participant.room.ydoc.clientID,
+    clientId: sessionClientOf(participant.room.ydoc.clientID),
     joinMs: participant.joinMs,
     sent: participant.sent,
     received: participant.received,

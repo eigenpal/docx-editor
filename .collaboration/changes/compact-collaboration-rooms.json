@@ -1,0 +1,17 @@
+{
+  "impact": "migration-required",
+  "fields": [
+    "sharedSchemaVersion"
+  ],
+  "before": "A room stores one shared record for each node, property, and run of text in the document. The stored state is many times larger than the DOCX file, and each join sends and applies all of it.",
+  "after": "A room stores its starting document as one compressed block. Edits add shared records for only the blocks that they change. Each participant expands the block in memory, so edits, merges, undo, and exports work on the same records as before.",
+  "reason": "Released clients cannot read the compressed block, so the shared schema version increases and the document gate refuses them. A server upgrades an earlier room when it loads the room, after the backup and the comparison with the export.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/compact-room.test.ts",
+    "packages/pro/src/collaboration/__tests__/compact-baseline.test.ts",
+    "packages/pro/src/collaboration/__tests__/format-1772-migration.test.ts",
+    "packages/pro/src/collaboration/__tests__/room-generation.test.ts"
+  ],
+  "changeset": "compact-collaboration-rooms",
+  "migration": "upgrade-rooms-to-format-1772"
+}

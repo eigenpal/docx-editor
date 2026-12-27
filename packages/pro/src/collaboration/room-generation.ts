@@ -18,11 +18,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * with `room-generation-changed`. The replica keeps its document; it rejoins to continue.
  */
 import * as Y from 'yjs';
+import { RoomBridge } from './compact/bridge.ts';
 import { DocumentRegistry, seedPackage } from './document/index.ts';
 import { openBaselinePackage, recordFreshSize, recordSeed } from './document-bootstrap.ts';
 import { readCollaborationDocumentKeepingRevisionIds } from './document-read.ts';
 import { PACKAGE_META_KEY } from './document/schema.ts';
-import { keepFormattingMarkers } from './document/yjs-items.ts';
 import { CollaborationSchemaError } from './errors.ts';
 import { SHARED_BLOBS_KEY, SharedBlobStore } from './shared-blob-store.ts';
 
@@ -39,21 +39,32 @@ const GENERATION_CLOSE_CODE = 4409;
 const DEFAULT_MINIMUM_GAIN = 2;
 
 /**
- * Stored states found not worth compacting, by digest and minimum gain. A check reads the
- * whole room and builds it again, and a client causes one each time it opens an unloaded
- * room. The same bytes give the same answer, so opening a room again checks nothing.
+ * The default saving, in bytes, below which a compaction is not worth a new generation. A
+ * short document's room is a few kilobytes and doubles within minutes of editing, and each new
+ * generation refuses the replicas that people kept offline.
+ */
+const DEFAULT_MINIMUM_SAVING = 1024 * 1024;
+
+/**
+ * Stored states found not worth compacting, by digest and what makes one worth it. A check
+ * reads the whole room and builds it again, and a client causes one each time it opens an
+ * unloaded room. The same bytes give the same answer, so opening a room again checks nothing.
  */
 const NOT_WORTH_COMPACTING = new Set<string>();
 const MAX_REMEMBERED_CHECKS = 1024;
 
-async function checkKey(state: Uint8Array, minimumGain: number): Promise<string> {
+async function checkKey(
+  state: Uint8Array,
+  minimumGain: number,
+  minimumSaving: number
+): Promise<string> {
   // The digest reads only a view over an `ArrayBuffer`; any other view is copied once.
   const bytes =
     state.buffer instanceof ArrayBuffer ? (state as Uint8Array<ArrayBuffer>) : state.slice();
   const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
   let hex = '';
   for (const byte of digest) hex += byte.toString(16).padStart(2, '0');
-  return `${minimumGain}:${hex}`;
+  return `${minimumGain}:${minimumSaving}:${hex}`;
 }
 
 function rememberNotWorthIt(key: string): void {
@@ -80,14 +91,16 @@ export function readCollaborationRoomGeneration(document: Y.Doc): string {
 export interface CompactCollaborationStateOptions {
   /**
    * Compact only when the stored state is at least this many times the size of the compacted
-   * state. Default 2. Pass 1 to compact whenever it makes the room smaller.
+   * state. Pass 1 to compact whenever it makes the room smaller. Without this option, a
+   * compaction must halve the room and save at least 1 MiB.
    */
   readonly minimumGain?: number;
 }
 
 /**
  * Build a new generation of a room from its stored state, or return null when compaction
- * would gain less than `minimumGain`.
+ * would gain too little. By default it must halve the room and save at least 1 MiB. Pass
+ * `minimumGain` to set only the ratio.
  *
  * The new generation holds the room's current content, read as a `.docx` package, under the
  * same document ID and a new generation ID. Deleted text and records, formatting history, and
@@ -108,7 +121,8 @@ export async function compactCollaborationState(
   options: CompactCollaborationStateOptions = {}
 ): Promise<Uint8Array | null> {
   const minimumGain = options.minimumGain ?? DEFAULT_MINIMUM_GAIN;
-  const key = await checkKey(state, minimumGain);
+  const minimumSaving = options.minimumGain === undefined ? DEFAULT_MINIMUM_SAVING : 0;
+  const key = await checkKey(state, minimumGain, minimumSaving);
   if (NOT_WORTH_COMPACTING.has(key)) return null;
   const stored = new Y.Doc();
   try {
@@ -116,17 +130,20 @@ export async function compactCollaborationState(
     const meta = stored.getMap(PACKAGE_META_KEY);
     const documentId = meta.get('documentId');
     if (typeof documentId !== 'string') throw new CollaborationSchemaError('not-initialized');
+    // Read a small room too: a caller learns here that a stored state is damaged.
+    const content = readCollaborationDocumentKeepingRevisionIds(stored);
+    if (state.byteLength <= minimumSaving) {
+      rememberNotWorthIt(key);
+      return null;
+    }
     // Measured against a fresh build of the content the room holds now. The size the room had
     // when it was seeded is no bound: deleting most of a document makes the fresh build far
     // smaller than the seed while the stored state hardly grows.
-    const compacted = await seedGeneration(
-      readCollaborationDocumentKeepingRevisionIds(stored),
-      documentId,
-      {
-        keepBound: true,
-      }
-    );
-    if (state.byteLength / Math.max(1, compacted.byteLength) >= minimumGain) return compacted;
+    const compacted = await seedGeneration(content, documentId, { keepBound: true });
+    const saving = state.byteLength - compacted.byteLength;
+    const gain = state.byteLength / Math.max(1, compacted.byteLength);
+    // An explicit gain below 1 may accept a larger state, so only the default has a floor.
+    if (gain >= minimumGain && (minimumSaving === 0 || saving >= minimumSaving)) return compacted;
     rememberNotWorthIt(key);
     return null;
   } finally {
@@ -143,8 +160,9 @@ export async function seedGeneration(
   documentId: string,
   options: { readonly maxBytes?: number; readonly keepBound?: boolean } = {}
 ): Promise<Uint8Array> {
-  const fresh = new Y.Doc();
-  const stopKeepingMarkers = keepFormattingMarkers(fresh);
+  const room = new Y.Doc();
+  const bridge = new RoomBridge(room);
+  const fresh = bridge.document;
   const registry = new DocumentRegistry(fresh);
   try {
     const blobs = new SharedBlobStore(fresh.getMap<Uint8Array>(SHARED_BLOBS_KEY));
@@ -162,11 +180,11 @@ export async function seedGeneration(
       recordSeed(fresh);
     });
     recordFreshSize(fresh);
-    return Y.encodeStateAsUpdate(fresh);
+    return Y.encodeStateAsUpdate(room);
   } finally {
     registry.destroy();
-    stopKeepingMarkers();
-    fresh.destroy();
+    bridge.close();
+    room.destroy();
   }
 }
 

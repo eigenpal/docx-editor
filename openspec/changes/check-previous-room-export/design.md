@@ -6,7 +6,7 @@ The server first checks the digest. A caller of `migrateCollaborationRoom` must 
 
 ## Compare the same records
 
-Only the step from `1.6.6.2` to `1.6.7.2` uses this check. The two formats store the same fields. Their paragraph repairs can disagree. Check both versions on a disposable document. Rebuild the indexes and apply the usual limits and export checks. Keep the normal version check on every live read and join.
+Only the step from `1.6.6.2` to `1.7.7.2` uses this check. The two formats store the same fields. Their paragraph repairs can disagree. Check both versions on a disposable document. Rebuild the indexes and apply the usual limits and export checks. Keep the normal version check on every live read and join.
 
 Compare the documents with the migration checks for paragraph order, text, formatting, structure, media, and links. Identical archives need only one parse for both checks. If bytes differ, compare the contents before deciding. Different compression can preserve the same document. This adds one document read during an upgrade. It adds no shared records or work to typing.
 

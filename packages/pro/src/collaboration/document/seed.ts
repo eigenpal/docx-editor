@@ -22,6 +22,7 @@ import {
   type EncodedBinding,
 } from './schema.ts';
 import type { DocumentRegistry } from './registry.ts';
+import { SeedGroups } from '../compact/seed-groups.ts';
 import { idOf, type LogicalId } from './identity.ts';
 import { linearizeParagraph } from './paragraph-linear.ts';
 import { SharedTextValueRefused } from './paragraph-text-codec.ts';
@@ -154,12 +155,34 @@ function encodedBindingsOf(node: OoxmlElement): EncodedBinding[] {
   }));
 }
 
+interface SeedProgress {
+  nodes: number;
+  /** Where each record goes in a compact room. Null for a plain document. */
+  readonly groups: SeedGroups | null;
+}
+
 function visitNode(
   registry: DocumentRegistry,
   node: OoxmlElement | OoxmlTextNode,
   parentId: LogicalId | null,
   depth: number,
-  counts: { nodes: number }
+  counts: SeedProgress
+): LimitCode | null {
+  const write = (): LimitCode | null => visitRecord(registry, node, depth, counts);
+  const error = counts.groups ? counts.groups.block(node, write) : write();
+  if (error) return error;
+  if (parentId) {
+    registry.spliceChildren(parentId, registry.childArray(parentId).length, 0, [idOf(node)]);
+  }
+  return null;
+}
+
+/** Write a node's record and everything under it. */
+function visitRecord(
+  registry: DocumentRegistry,
+  node: OoxmlElement | OoxmlTextNode,
+  depth: number,
+  counts: SeedProgress
 ): LimitCode | null {
   if (depth > registry.limits.maxTreeDepth) return 'tree-too-deep';
   if (rejectDangerousKey(node.id)) return 'prototype-key';
@@ -203,9 +226,6 @@ function visitNode(
       }
     }
   }
-  if (parentId) {
-    registry.spliceChildren(parentId, registry.childArray(parentId).length, 0, [idOf(node)]);
-  }
   return null;
 }
 
@@ -217,7 +237,7 @@ function visitParagraph(
   registry: DocumentRegistry,
   paragraph: OoxmlElement,
   depth: number,
-  counts: { nodes: number }
+  counts: SeedProgress
 ): LimitCode | null {
   const linear = linearizeParagraph(paragraph);
   for (const child of linear.shell.children) {
@@ -288,11 +308,13 @@ export async function seedPackage(
   const binaries = await describeBinaries(pkg);
   if (!binaries.ok) return binaries;
   let error: LimitCode | null = null;
+  let groups: SeedGroups | null = null;
   registry.beginBulkLoad();
   try {
     registry.doc.transact(() => {
       for (const payload of binaries.payloads) blobs.put(payload.digest, payload.bytes);
-      const counts = { nodes: 0 };
+      groups = SeedGroups.of(registry, pkg);
+      const counts: SeedProgress = { nodes: 0, groups };
       for (const [name, part] of pkg.parts) {
         const partError = rejectPartName(name);
         if (partError) {
@@ -314,10 +336,15 @@ export async function seedPackage(
             error = 'too-many-nodes';
             return;
           }
-          registry.schema.parts.set(
+          const entry = makeOpaquePartEntry({
             name,
-            makeOpaquePartEntry({ name, id: part.id, contentType: part.contentType, xml })
-          );
+            id: part.id,
+            contentType: part.contentType,
+            xml,
+          });
+          const put = (): unknown => registry.schema.parts.set(name, entry);
+          if (groups) groups.apart(put);
+          else put();
           continue;
         }
         const visitError = visitNode(registry, part.root, null, 0, counts);
@@ -386,10 +413,13 @@ export async function seedPackage(
       // Order inside one transaction is invisible to a peer — the update applies atomically —
       // so writing the flag last only changes what a failed seed leaves behind: inert records
       // in a room that still reads uninitialized, which a retry overwrites.
+      groups?.complete();
       writeSchemaVersions(registry.schema.meta);
       registry.schema.meta.set('mainDocumentPart', pkg.mainDocumentPart);
     }, BOOTSTRAP_ORIGIN);
   } finally {
+    // TypeScript does not follow the assignment in the callback above.
+    (groups as SeedGroups | null)?.close();
     registry.endBulkLoad();
   }
   return error ? { ok: false, code: error } : { ok: true };

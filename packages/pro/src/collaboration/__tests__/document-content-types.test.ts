@@ -9,6 +9,7 @@ import { partNameKey, readOoxmlPackage } from '@docx-editor.dev/core/store';
 import { DocumentRegistry, applyPrimitiveJournal, LogicalIdAllocator } from '../document/index.ts';
 import { readCollaborationDocument } from '../document-read.ts';
 import { createPeerHarness, zipDocument, W, type Peer } from './document-peer-support.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const harness = createPeerHarness('content-type-export');
 afterEach(() => harness.cleanup());
@@ -19,7 +20,7 @@ function contentTypeOf(kind: string): string {
 
 /** Add an empty part and its override on one peer, as a recorded journal would. */
 function addPart(peer: Peer, partName: string, root: string, kind: string): void {
-  const registry = new DocumentRegistry(peer.ydoc);
+  const registry = new DocumentRegistry(recordsOf(peer));
   try {
     const id = new LogicalIdAllocator().take();
     const result = applyPrimitiveJournal(registry, {

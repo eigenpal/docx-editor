@@ -42,6 +42,7 @@ import {
   sharedCommentParaIds,
 } from '../document/thread-entry-liveness.ts';
 import type { SharedEffect } from '../document/shared-effect.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const DOCUMENT_ID = 'comment-delete-race-room';
 const BODY: StoryScope = { kind: 'body' };
@@ -593,7 +594,7 @@ describe('a release after a pass that is not known to be current', () => {
     expect(threadEntryParaIds(packageOf(alice)).sort()).toEqual([...paraIds].sort());
     // A view of shared state as a session reads it, with a stale set of comments: a pass
     // that showed none of them, so every entry looks like an orphan without the fallback.
-    const registry = new DocumentRegistry(alice.ydoc);
+    const registry = new DocumentRegistry(recordsOf(alice));
     try {
       const roots = registry
         .partEntries()

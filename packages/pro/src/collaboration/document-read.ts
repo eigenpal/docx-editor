@@ -13,6 +13,7 @@ import {
   writeOoxmlPackageKeepingRevisionIds,
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
+import { readRoom } from './compact/bridge.ts';
 import { DocumentRegistry, PackageMaterializer } from './document/index.ts';
 import {
   admitSharedState,
@@ -46,12 +47,12 @@ import { droppedContentDetail } from './document/schema.ts';
  *
  * @throws CollaborationSchemaError — `not-initialized`, `concurrent-seed`,
  * `protocol-version-mismatch`, `schema-version-mismatch`, `blob-digest-mismatch`,
- * `materialize-dropped-content`, `no-main-document-part`, or a limit code. Incomplete or
- * corrupt shared state refuses instead of producing an incomplete DOCX.
+ * `invalid-baseline`, `materialize-dropped-content`, `no-main-document-part`, or a limit code.
+ * Incomplete or corrupt shared state refuses instead of producing an incomplete DOCX.
  * @public
  */
 export function readCollaborationDocument(ydoc: Y.Doc): Uint8Array {
-  return readRoomDocument(ydoc, writeOoxmlPackage);
+  return readRoom(ydoc, (records) => readRoomDocument(records, writeOoxmlPackage));
 }
 
 /**
@@ -64,7 +65,9 @@ export function readCollaborationDocument(ydoc: Y.Doc): Uint8Array {
  * @internal
  */
 export function readCollaborationDocumentKeepingRevisionIds(ydoc: Y.Doc): Uint8Array {
-  return readRoomDocument(ydoc, writeOoxmlPackageKeepingRevisionIds);
+  return readRoom(ydoc, (records) =>
+    readRoomDocument(records, writeOoxmlPackageKeepingRevisionIds)
+  );
 }
 
 /**

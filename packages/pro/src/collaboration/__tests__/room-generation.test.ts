@@ -16,6 +16,8 @@ import {
   readCollaborationRoomGeneration,
 } from '../room-generation.ts';
 import { readCollaborationDocument } from '../document-read.ts';
+import { PACKAGE_BASELINE_KEY } from '../compact/bridge.ts';
+import { SHARED_BLOBS_KEY } from '../shared-blob-store.ts';
 import { createHocuspocusCollaboration } from '../hocuspocus.ts';
 import { HOCUSPOCUS_PROVIDER_FOR_TESTS } from '../hocuspocus-test-provider.ts';
 import {
@@ -83,6 +85,9 @@ function message(type: number, payload?: string): Uint8Array {
 const generationPayload = (generation: string | null): string =>
   JSON.stringify({ type: 'docx-room-generation', generation });
 
+/** Compact a room of any size once that halves it. */
+const HALVED = { minimumGain: 2 };
+
 describe('compaction', () => {
   test('a room that grew is compacted into a new generation with the same document', async () => {
     const { alice } = await harness.pair(
@@ -105,7 +110,7 @@ describe('compaction', () => {
     }
     harness.apply(alice, [{ op: 'insertText', paragraphId, offset: 11, text: '!' }]);
     const state = Y.encodeStateAsUpdate(alice.ydoc);
-    const compacted = await compactCollaborationState(state);
+    const compacted = await compactCollaborationState(state, HALVED);
     expect(compacted).not.toBeNull();
     expect(compacted!.byteLength * 2).toBeLessThanOrEqual(state.byteLength);
     const next = new Y.Doc();
@@ -132,7 +137,7 @@ describe('compaction', () => {
       ]);
     }
     const state = Y.encodeStateAsUpdate(alice.ydoc);
-    const compacted = await compactCollaborationState(state);
+    const compacted = await compactCollaborationState(state, HALVED);
     expect(compacted).not.toBeNull();
     expect(compacted!.byteLength * 2).toBeLessThanOrEqual(state.byteLength);
     const next = new Y.Doc();
@@ -143,7 +148,44 @@ describe('compaction', () => {
 
   test('a room with nothing to gain is left as it is', async () => {
     const { alice } = await harness.pair(collaborationDocx());
-    expect(await compactCollaborationState(Y.encodeStateAsUpdate(alice.ydoc))).toBeNull();
+    expect(await compactCollaborationState(Y.encodeStateAsUpdate(alice.ydoc), HALVED)).toBeNull();
+  });
+
+  test('by default, a compaction must save a MiB as well as halve the room', async () => {
+    const { alice } = await harness.pair(collaborationDocx());
+    const room = new Y.Doc();
+    const next = new Y.Doc();
+    try {
+      Y.applyUpdate(room, Y.encodeStateAsUpdate(alice.ydoc));
+      // Media that no part references any more, as a deleted picture leaves it.
+      const media = room.getMap<Uint8Array>(SHARED_BLOBS_KEY);
+      media.set('unreferenced-1', new Uint8Array(512 * 1024));
+      const small = Y.encodeStateAsUpdate(room);
+      expect(await compactCollaborationState(small)).toBeNull();
+      expect(await compactCollaborationState(small, HALVED)).not.toBeNull();
+      media.set('unreferenced-2', new Uint8Array(512 * 1024));
+      const compacted = await compactCollaborationState(Y.encodeStateAsUpdate(room));
+      expect(compacted!.byteLength).toBeLessThan(64 * 1024);
+      Y.applyUpdate(next, compacted!);
+      expect(textsOfDocx(readCollaborationDocument(next))).toEqual(paragraphTexts(alice));
+    } finally {
+      room.destroy();
+      next.destroy();
+    }
+  });
+
+  test('a small room that cannot be read is reported, not left as it is', async () => {
+    const { alice } = await harness.pair(collaborationDocx());
+    const room = new Y.Doc();
+    try {
+      Y.applyUpdate(room, Y.encodeStateAsUpdate(alice.ydoc));
+      room.getMap(PACKAGE_BASELINE_KEY).set('v1', new Uint8Array([1, 2, 3]));
+      await expect(compactCollaborationState(Y.encodeStateAsUpdate(room))).rejects.toMatchObject({
+        code: 'invalid-baseline',
+      });
+    } finally {
+      room.destroy();
+    }
   });
 
   test('a room opened again is checked once, and checked again after it changes', async () => {
@@ -153,16 +195,17 @@ describe('compaction', () => {
     ).join('');
     const { alice } = await harness.pair(zipDocument(`${paragraphs}<w:sectPr/>`));
     const unchanged = Y.encodeStateAsUpdate(alice.ydoc);
-    expect(await compactCollaborationState(unchanged)).toBeNull();
+    expect(await compactCollaborationState(unchanged, HALVED)).toBeNull();
     // The answer for these bytes is remembered, even for a copy of them.
-    expect(await compactCollaborationState(unchanged.slice())).toBeNull();
+    expect(await compactCollaborationState(unchanged.slice(), HALVED)).toBeNull();
     // Deleting the content changes the bytes, so the room is checked again and compacted.
     for (let index = 59; index >= 1; index -= 1) {
       harness.apply(alice, [
         { op: 'deleteBlock', blockId: harness.paragraphIdAt(alice, index) } as never,
       ]);
     }
-    expect(await compactCollaborationState(Y.encodeStateAsUpdate(alice.ydoc))).not.toBeNull();
+    const changed = Y.encodeStateAsUpdate(alice.ydoc);
+    expect(await compactCollaborationState(changed, HALVED)).not.toBeNull();
   });
 });
 

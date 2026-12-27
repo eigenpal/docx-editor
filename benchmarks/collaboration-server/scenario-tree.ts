@@ -88,14 +88,14 @@ export function parentOf(root: OoxmlNode, id: string): OoxmlNode | null {
 }
 
 /** The shared record map of every package node, by node ID. */
-export function sharedNodes(ydoc: Y.Doc): Y.Map<unknown> {
-  return ydoc.getMap(PACKAGE_NODES_KEY);
+export function sharedNodes(records: Y.Doc): Y.Map<unknown> {
+  return records.getMap(PACKAGE_NODES_KEY);
 }
 
 /** Every record's shared paragraph text, by node ID, in the record map's order. */
-export function sharedTexts(ydoc: Y.Doc): [string, Y.Text][] {
+export function sharedTexts(records: Y.Doc): [string, Y.Text][] {
   const texts: [string, Y.Text][] = [];
-  for (const [key, record] of sharedNodes(ydoc).entries()) {
+  for (const [key, record] of sharedNodes(records).entries()) {
     const text = record instanceof Y.Map ? record.get(INLINE_FIELD) : null;
     if (text instanceof Y.Text) texts.push([key, text]);
   }

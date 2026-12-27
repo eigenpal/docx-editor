@@ -212,7 +212,7 @@ class Simulation {
       const now = shownStateOf(replica.ydoc, replica.store.currentPackage());
       const passed = this.passedAt.get(replica);
       if (passed && sameShownState(passed, now)) continue;
-      const problem = withFreshBuild(replica.ydoc, replica.handle.session, (built, registry) =>
+      const problem = withFreshBuild(replica.records, replica.handle.session, (built, registry) =>
         built.ok ? this.shownDifference(replica, built.package, registry) : null
       );
       if (!problem) this.passedAt.set(replica, now);
@@ -382,21 +382,21 @@ class Simulation {
         const session = replica.handle.session;
         const before = replica.store.currentPackage();
         const others = this.tokens.othersIn(before, replica.index);
-        const sharedBefore = sharedTextOf(replica.ydoc);
+        const sharedBefore = sharedTextOf(replica.records);
         const pendingBefore = shownOrPending(replica);
         const stepsBefore = historySteps(session);
         if (action.kind === 'redo' ? session.redo() : session.undo()) {
           this.undos += 1;
           this.decisions.undone(
             action.replica,
-            replica.ydoc,
+            replica.records,
             before,
             replica.store.currentPackage()
           );
           this.tokens.undoOn(
             action.replica,
             sharedBefore,
-            sharedTextOf(replica.ydoc),
+            sharedTextOf(replica.records),
             { before: pendingBefore, after: shownOrPending(replica) },
             revertedInsertions(stepsBefore, session)
           );
@@ -425,8 +425,9 @@ class Simulation {
             break;
           }
           const before = editor.store.currentPackage();
+          const waited = awaitingUpdates(editor.ydoc);
           const removing = this.tokens.beforeEdit(editor.store, op);
-          const decision = this.decisions.before(editor.store, op, editor.index, editor.ydoc);
+          const decision = this.decisions.before(editor.store, op, editor.index, editor.records);
           const result = applyOp(editor.store, op, `replica-${editor.index}`);
           if (!result.ok) {
             const reason = result.reason ?? 'refused';
@@ -447,7 +448,7 @@ class Simulation {
               tagged.token,
               editor.index,
               op.paragraphId,
-              tokenIdentity(editor.ydoc, tagged.token)
+              tokenIdentity(editor.records, tagged.token)
             );
             this.carets.typed(editor, op.paragraphId, tagged.token);
           } else {
@@ -455,7 +456,7 @@ class Simulation {
           }
           this.sequence.push(tagged.addressed);
           this.sequenceReplicas.push(editor.index);
-          this.checkAuthorBlocks(editor, before, tagged.addressed);
+          if (!waited) this.checkAuthorBlocks(editor, before, tagged.addressed);
           this.followLockstep(editor, tagged.addressed);
         } catch (error) {
           this.problems.push(`replica ${editor.index} threw ${(error as Error).stack ?? error}`);
@@ -497,9 +498,10 @@ class Simulation {
   /**
    * An edit leaves its author's blocks where one plain store leaves them after the same edit
    * on the same document. This holds under every delivery, because no remote update arrives
-   * inside one edit. Convergence cannot see a block that every replica lost or misplaced
-   * alike; this check can. It compares blocks only: inside a paragraph, a concurrent conflict
-   * can show differently from a plain store, and sequential runs compare text in lockstep.
+   * inside one edit, unless one waited for block records that the edit adds to the room.
+   * Convergence cannot see a block that every replica lost or misplaced alike; this check can.
+   * It compares blocks only: inside a paragraph, a concurrent conflict can show differently
+   * from a plain store, and sequential runs compare text in lockstep.
    */
   private checkAuthorBlocks(editor: Replica, before: OoxmlPackage, addressed: Addressed): void {
     // A replica that holds back an update keeps its last complete view on purpose.
@@ -581,7 +583,8 @@ class Simulation {
     for (let index = 1; index < prints.length; index += 1) {
       if (prints[index] !== prints[0]) {
         // Say whether the shared states differ, which no view can repair, or only the views.
-        const same = sharedContent(replicas[index]!.ydoc) === sharedContent(replicas[0]!.ydoc);
+        const same =
+          sharedContent(replicas[index]!.records) === sharedContent(replicas[0]!.records);
         const vectors =
           Buffer.from(Y.encodeStateVector(replicas[index]!.ydoc)).toString('hex') ===
           Buffer.from(Y.encodeStateVector(replicas[0]!.ydoc)).toString('hex');
@@ -736,7 +739,7 @@ function sharedTextOf(ydoc: Y.Doc): string {
  */
 function shownOrPending(replica: Replica): OoxmlPackage {
   if (awaitingUpdates(replica.ydoc)) {
-    const built = freshBuild(replica.ydoc, replica.handle.session);
+    const built = freshBuild(replica.records, replica.handle.session);
     if (built.ok) return built.package;
   }
   return replica.store.currentPackage();
@@ -859,7 +862,8 @@ export async function runScenario(options: ScenarioOptions): Promise<ScenarioRep
 /** What a replay hands an `inspect` callback: each replica's store, Yjs document and session. */
 export interface InspectedReplica {
   readonly index: number;
-  readonly ydoc: Y.Doc;
+  /** The session's own document, with every record of the room. */
+  readonly records: Y.Doc;
   readonly store: TreePackageStore;
   readonly session: DocumentCollaborationHandle['session'];
 }
@@ -901,7 +905,7 @@ export async function replayActions(
   const inspected = (): InspectedReplica[] =>
     simulation.replicas.map((replica) => ({
       index: replica.index,
-      ydoc: replica.ydoc,
+      records: replica.records,
       store: replica.store,
       session: replica.handle.session,
     }));

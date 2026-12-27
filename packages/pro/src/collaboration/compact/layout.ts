@@ -1,0 +1,318 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+/**
+ * Where each record of a room's baseline lives in the shared room.
+ *
+ * A session works on its own document, where one Yjs client wrote the whole seed. The shared
+ * room holds the same records only once somebody edits near them, in groups of neighbouring
+ * blocks. Each group has a client ID of its own there, so two participants who add the same
+ * group at the same time write identical items, and Yjs keeps one copy. This layout names the
+ * group of every clock of the seed, and translates item IDs between the two documents.
+ */
+import * as Y from 'yjs';
+import { BaselineError, ByteWriter, type ByteReader } from './bytes.ts';
+
+/** Yjs draws the client ID of a document from the numbers below this one. */
+const CLIENT_RANGE = 2 ** 32;
+/** The IDs of a compact room's baselines start here, above every session's ID. */
+const BASELINE_RANGE = 2 * CLIENT_RANGE;
+/** The IDs one baseline can use. */
+const BASELINE_IDS = 2 ** 20;
+/** Keeps every ID below 2^35, so an update holds it in five bytes. */
+const BASELINE_SLOTS = (2 ** 35 - BASELINE_RANGE) / BASELINE_IDS;
+/** The seed itself and the writer of the baseline come before the groups. */
+const FIRST_GROUP = 2;
+/** More characters and records than any seed within the document limits holds. */
+const MAX_SEED_CLOCK = 2 ** 28;
+
+/**
+ * The client ID a session writes with. It follows the host document's ID, so participants
+ * keep their order, but it never equals it: a host can write its own data to the room while a
+ * session's change is on its way there.
+ */
+export function sessionClientOf(hostClient: number): number {
+  return CLIENT_RANGE + (hostClient % CLIENT_RANGE);
+}
+
+/** Whether an ID belongs to a baseline: only a reader of that baseline can place its items. */
+export const isBaselineClient = (client: number): boolean => client >= BASELINE_RANGE;
+
+/** A new baseline's first ID. Two seeds of one room must not write the same items. */
+export function drawBaselineIds(): number {
+  const [random] = globalThis.crypto.getRandomValues(new Uint32Array(1));
+  return BASELINE_RANGE + (random! % BASELINE_SLOTS) * BASELINE_IDS;
+}
+
+/** The client ID of the item that holds the baseline in the room. */
+export const baselineWriterOf = (seed: number): number => seed + 1;
+
+export type Struct = Y.Item | Y.GC;
+export type MapId = (id: Y.ID) => Y.ID;
+
+/** A piece of the seed that belongs to one group. */
+export interface SeedRun {
+  /** Its first clock. It ends where the next run starts. */
+  readonly start: number;
+  readonly group: number;
+}
+
+/** The last index in `[0, count)` whose value is at most `clock`. Values ascend from 0. */
+function lastAtMost(count: number, valueAt: (index: number) => number, clock: number): number {
+  let low = 0;
+  let high = count - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (valueAt(middle) <= clock) low = middle;
+    else high = middle - 1;
+  }
+  return low;
+}
+
+export class SeedLayout {
+  /** Where each run starts within its group. */
+  private readonly offsets: number[] = [];
+  private readonly runsOf = new Map<number, number[]>();
+
+  constructor(
+    /** The client that wrote the seed, in a session's document. */
+    readonly seed: number,
+    private readonly runs: readonly SeedRun[],
+    /** The clock after the seed's last item. */
+    readonly end: number
+  ) {
+    const filled = new Map<number, number>();
+    runs.forEach(({ start, group }, run) => {
+      const at = filled.get(group) ?? 0;
+      this.offsets.push(at);
+      filled.set(group, at + this.endOf(run) - start);
+      const own = this.runsOf.get(group);
+      if (own) own.push(run);
+      else this.runsOf.set(group, [run]);
+    });
+  }
+
+  private endOf(run: number): number {
+    return this.runs[run + 1]?.start ?? this.end;
+  }
+
+  private clientOf(group: number): number {
+    return this.seed + FIRST_GROUP + group;
+  }
+
+  private groupRuns(client: number): readonly number[] | undefined {
+    return this.runsOf.get(client - this.seed - FIRST_GROUP);
+  }
+
+  /** Whether a client of the shared room is one of this baseline's groups. */
+  isGroup(client: number): boolean {
+    return this.groupRuns(client) !== undefined;
+  }
+
+  /** Whether `room` holds every item of a group. A participant can write anything under its ID. */
+  hasGroup(room: Y.Doc, client: number): boolean {
+    const last = this.groupRuns(client)?.at(-1);
+    if (last === undefined) return true;
+    const length = this.offsets[last]! + this.endOf(last) - this.runs[last]!.start;
+    return Y.getState(room.store, client) >= length;
+  }
+
+  private runAt(clock: number): number {
+    if (clock >= this.end) throw new BaselineError('range');
+    return lastAtMost(this.runs.length, (run) => this.runs[run]!.start, clock);
+  }
+
+  /** The room's ID of an item in a session's document. */
+  toRoom(id: Y.ID): Y.ID {
+    if (id.client !== this.seed) return id;
+    const run = this.runAt(id.clock);
+    const { start, group } = this.runs[run]!;
+    return Y.createID(this.clientOf(group), this.offsets[run]! + id.clock - start);
+  }
+
+  /**
+   * The ID in a session's document of an item in the room. An ID that no group holds stays as
+   * it is: a participant can write anything to the room, and what names such an item waits.
+   */
+  toSession(id: Y.ID): Y.ID {
+    for (const range of this.rangesInSession(id.client, id.clock, 1)) {
+      return Y.createID(range.client, range.clock);
+    }
+    return id;
+  }
+
+  /** A range of the seed as the ranges of the groups that hold it. */
+  *rangesInRoom(client: number, clock: number, length: number): Generator<ClockRange> {
+    if (client !== this.seed) return yield { client, clock, length };
+    const end = clock + length;
+    if (end > this.end) throw new BaselineError('range');
+    let run = this.runAt(clock);
+    for (let at = clock; at < end; run += 1) {
+      const until = Math.min(end, this.endOf(run));
+      const { start, group } = this.runs[run]!;
+      yield {
+        client: this.clientOf(group),
+        clock: this.offsets[run]! + at - start,
+        length: until - at,
+      };
+      at = until;
+    }
+  }
+
+  /** What a range of a room's client covers in a session's document. */
+  *rangesInSession(client: number, clock: number, length: number): Generator<ClockRange> {
+    const runs = this.groupRuns(client);
+    if (!runs) return yield { client, clock, length };
+    const end = clock + length;
+    let index = lastAtMost(runs.length, (at) => this.offsets[runs[at]!]!, clock);
+    for (let at = clock; at < end; index += 1) {
+      const run = runs[index];
+      if (run === undefined) return;
+      const { start } = this.runs[run]!;
+      const shift = at - this.offsets[run]!;
+      const size = Math.min(end - at, this.endOf(run) - start - shift);
+      if (size <= 0) return;
+      yield { client: this.seed, clock: start + shift, length: size };
+      at += size;
+    }
+  }
+
+  /** A group's items as a session's document holds them, for the room. */
+  groupSection(document: Y.Doc, client: number, change: RoomChange): void {
+    const structs = structsOf(document, this.seed);
+    const pieces: [struct: Struct, offset: number, length: number][] = [];
+    for (const run of this.groupRuns(client)!) {
+      const end = this.endOf(run);
+      let at = this.runs[run]!.start;
+      for (let index = Y.findIndexSS(structs, at); at < end; index += 1) {
+        const struct = structs[index]!;
+        const until = Math.min(end, struct.id.clock + struct.length);
+        pieces.push([struct, at - struct.id.clock, until - at]);
+        at = until;
+      }
+    }
+    change.section(client, 0, pieces);
+  }
+
+  write(writer: ByteWriter): void {
+    writer.uint(this.seed).uint(this.end).uint(this.runs.length);
+    for (const { group } of this.runs) writer.uint(group);
+    this.runs.forEach(({ start }, run) => writer.uint(this.endOf(run) - start));
+  }
+
+  static read(reader: ByteReader): SeedLayout {
+    const [seed, end, count] = [reader.uint(), reader.uint(), reader.uint()];
+    const slot = (seed - BASELINE_RANGE) / BASELINE_IDS;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= BASELINE_SLOTS) {
+      throw new BaselineError('client');
+    }
+    if (end > MAX_SEED_CLOCK || count === 0 || count > reader.left) {
+      throw new BaselineError('range');
+    }
+    const groups: number[] = [];
+    for (let run = 0; run < count; run += 1) {
+      const group = reader.uint();
+      if (group >= BASELINE_IDS - FIRST_GROUP) throw new BaselineError('group');
+      groups.push(group);
+    }
+    const runs: SeedRun[] = [];
+    let start = 0;
+    for (const group of groups) {
+      const length = reader.uint();
+      if (length === 0) throw new BaselineError('range');
+      runs.push({ start, group });
+      start += length;
+    }
+    if (start !== end) throw new BaselineError('range');
+    return new SeedLayout(seed, runs, end);
+  }
+}
+
+export interface ClockRange {
+  readonly client: number;
+  readonly clock: number;
+  readonly length: number;
+}
+
+export const structsOf = (document: Y.Doc, client: number): Struct[] =>
+  (document.store.clients.get(client) ?? []) as Struct[];
+
+/** Writes items with their references to other items translated. */
+class MappedEncoder extends Y.UpdateEncoderV1 {
+  constructor(private readonly mapId: MapId) {
+    super();
+  }
+  override writeLeftID(id: Y.ID): void {
+    super.writeLeftID(this.mapId(id));
+  }
+  override writeRightID(id: Y.ID): void {
+    super.writeRightID(this.mapId(id));
+  }
+}
+
+/** Collects the parts of one Yjs update for the other document. */
+export class RoomChange {
+  private readonly sections: Uint8Array[] = [];
+  private readonly deletes = new Map<number, ClockRange[]>();
+
+  constructor(private readonly mapId: MapId) {}
+
+  get empty(): boolean {
+    return this.sections.length === 0 && this.deletes.size === 0;
+  }
+
+  /** The items of one client from `clock`: whole ones, apart from the first and collected ones. */
+  section(
+    client: number,
+    clock: number,
+    pieces: readonly (readonly [struct: Struct, offset: number, length: number])[]
+  ): void {
+    const encoder = new MappedEncoder(this.mapId);
+    let at = clock;
+    for (const [struct, offset, length] of pieces) {
+      if (offset + length === struct.length) struct.write(encoder as never, offset);
+      // Collected neighbours merge, across groups too.
+      else if (struct instanceof Y.GC) new Y.GC(struct.id, length).write(encoder as never, 0);
+      else throw new BaselineError('split');
+      // A document that keeps its deleted content says so only in its deletions.
+      if (struct instanceof Y.Item && struct.deleted) this.delete({ client, clock: at, length });
+      at += length;
+    }
+    const head = new ByteWriter().uint(pieces.length).uint(client).uint(clock);
+    this.sections.push(head.raw(encoder.toUint8Array()).done());
+  }
+
+  /** Every item `document` holds of `client` from `clock` on. */
+  itemsFrom(document: Y.Doc, client: number, clock: number): void {
+    const structs = structsOf(document, client);
+    const first = Y.findIndexSS(structs, clock);
+    this.section(
+      client,
+      clock,
+      structs.slice(first).map((struct, index) => {
+        const offset = index === 0 ? clock - struct.id.clock : 0;
+        return [struct, offset, struct.length - offset] as const;
+      })
+    );
+  }
+
+  delete(range: ClockRange): void {
+    const known = this.deletes.get(range.client);
+    if (known) known.push(range);
+    else this.deletes.set(range.client, [range]);
+  }
+
+  /** The update, in the encoding `Y.applyUpdate` reads. */
+  update(): Uint8Array {
+    const writer = new ByteWriter().uint(this.sections.length);
+    for (const section of this.sections) writer.raw(section);
+    writer.uint(this.deletes.size);
+    for (const [client, ranges] of this.deletes) {
+      writer.uint(client).uint(ranges.length);
+      for (const { clock, length } of ranges) writer.uint(clock).uint(length);
+    }
+    return writer.done();
+  }
+}

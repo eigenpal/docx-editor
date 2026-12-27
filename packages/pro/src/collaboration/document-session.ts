@@ -61,6 +61,7 @@ import { healTargetOf, RefusalStreak, type HealTarget } from './document-session
 import { HistorySelection } from './document-history-selection.ts';
 import { startAttachWatchdog } from './document-session-watchdog.ts';
 import { RemoteSelectionResolver } from './document-remote-selections.ts';
+import { roomFailure, sharedMetaOf } from './compact/bridge.ts';
 import { droppedContentDetail, packageVersionFailure } from './document/schema.ts';
 import type { SharedBlobStore } from './shared-blob-store.ts';
 import { observeSeedRecords } from './document-bootstrap.ts';
@@ -348,12 +349,11 @@ class DocumentSession implements DocumentCollaborationSession {
    * The one readiness rule for writing shared state from this replica.
    *
    * A journal applies to the local Y.Doc either way, so a `disconnected` replica can keep
-   * editing and its buffered updates merge on reconnect exactly as concurrent online edits
-   * do. A host can opt out with `offlineEditing: false`. `initializing` stays refused (the
-   * bootstrap has not published a first revision) and `error` refuses edits.
+   * editing, and its updates merge on reconnect as concurrent online edits do. A host can opt
+   * out with `offlineEditing: false`. `initializing` and `error` refuse edits.
    */
   private hasCompatibleSharedSchema(): boolean {
-    const failure = packageVersionFailure(this.registry.schema.meta);
+    const failure = roomFailure(this.ydoc) ?? packageVersionFailure(sharedMetaOf(this.ydoc));
     if (!failure) return true;
     this.setStatus('error', failure.code, failure.detail);
     return false;

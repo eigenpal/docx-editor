@@ -34,6 +34,7 @@ import {
   type Peer,
 } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+import { readRoom } from '../compact/bridge.ts';
 
 /** Owned by `document-session.ts`. Mirrored so the oracle reads the same shared blobs. */
 const BLOBS_KEY = 'docx-package-blobs-v1';
@@ -90,7 +91,7 @@ function coldPackage(source: Y.Doc): OoxmlPackage {
   const fresh = new Y.Doc();
   const registry = new DocumentRegistry(fresh);
   registry.beginBulkLoad();
-  Y.applyUpdate(fresh, Y.encodeStateAsUpdate(source), 'oracle');
+  Y.applyUpdate(fresh, readRoom(source, Y.encodeStateAsUpdate), 'oracle');
   registry.endBulkLoad();
   const materializer = new PackageMaterializer(registry, sharedBlobs(fresh));
   const result = materializer.rebuild();

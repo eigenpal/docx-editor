@@ -29,6 +29,7 @@ import {
   refreshBoundContent,
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
+import { roomFailure, sharedRoomOf } from './compact/bridge.ts';
 import { seedPackage, type DocumentRegistry } from './document/index.ts';
 import { DEFAULT_DOCUMENT_LIMITS } from './document/limits.ts';
 import type { SharedBlobStore } from './shared-blob-store.ts';
@@ -154,9 +155,12 @@ function waitForSharedInitialization(
   const meta = registry.schema.meta;
   const ready = (): boolean =>
     meta.get('initialized') === true && sharedBinariesReady(registry, blobs);
-  // A blob that does not hash to its key reads as absent here, so without this the wait ends in
-  // `initialization-timeout` — a joiner told to retry a room that will never satisfy it.
+  // Neither a baseline that cannot be read nor a blob that does not hash to its key ever gets
+  // ready, so without this the wait ends in `initialization-timeout` — a joiner told to retry a
+  // room that will never satisfy it.
   const poison = (): CollaborationSchemaError | null => {
+    const failure = roomFailure(registry.doc);
+    if (failure) return failure;
     const digest = blobs.poisonedDigest();
     return digest ? new CollaborationSchemaError('blob-digest-mismatch', digest) : null;
   };
@@ -216,7 +220,7 @@ export const FRESH_BYTES_FIELD = 'freshBytes';
  * a fresh build of the room far smaller than its seed (`room-generation.ts`).
  */
 export function recordFreshSize(ydoc: Y.Doc): void {
-  const size = Y.encodeStateAsUpdate(ydoc).byteLength;
+  const size = Y.encodeStateAsUpdate(sharedRoomOf(ydoc)).byteLength;
   ydoc.getMap(PACKAGE_META_KEY).set(FRESH_BYTES_FIELD, size);
 }
 
@@ -407,10 +411,13 @@ export function admitSharedState(
   indexVerifiedRoom(registry, blobs, ydoc);
 }
 
-/** Only this pair shares all storage fields and differs only in paragraph repair. */
+/**
+ * Only this pair has the same records. They differ in paragraph repair, and in the baseline
+ * that holds the records of a new room; a room of the earlier format has none.
+ */
 export function canComparePreviousExport(format: string | null): boolean {
   return (
-    COLLABORATION_FORMAT_VERSION === 'docx-collaboration:1.6.7.2' &&
+    COLLABORATION_FORMAT_VERSION === 'docx-collaboration:1.7.7.2' &&
     format === 'docx-collaboration:1.6.6.2'
   );
 }
