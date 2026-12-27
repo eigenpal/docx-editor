@@ -117,6 +117,18 @@ export const wordFeatures: WordFeature[] = [
   },
   // --- Text & formatting -----------------------------------------------
   {
+    id: 'text.delete-body-selection',
+    name: 'Delete the selected document body',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    docsLink: '/docs/2.x/core#edit-the-selection',
+    notes:
+      'In editing mode, Select All and Delete remove numbered paragraphs across bookmarks and manual breaks. The final paragraph keeps its formatting. Headers and footers remain separate.',
+  },
+  {
     id: 'text.line-selection',
     name: 'Select to the line end',
     category: 'text',
@@ -1268,6 +1280,18 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     notes:
       'The editor, PDF export, and document comparison open documents saved in the Strict conformance class. A saved document or a comparison redline uses the Transitional class with the same content. A comparison with no changes returns the original document.',
+  },
+  {
+    id: 'structure.missing-parts',
+    name: 'References to missing parts',
+    category: 'structure',
+    editing: 'partial',
+    rendering: 'partial',
+    roundTrip: 'preserved',
+    tier: 'community',
+    notes:
+      'You can edit text when the document refers to a missing part. Saving preserves unresolved references but cannot recover missing content.',
+    docsLink: '/docs/2.x/guides/loading-and-saving#missing-parts',
   },
   {
     id: 'structure.misplaced-breaks',

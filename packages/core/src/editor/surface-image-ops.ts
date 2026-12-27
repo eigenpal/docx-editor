@@ -17,7 +17,7 @@ import {
 } from '../store/store/insert-image-scope.ts';
 import { pictureRangeRefusal } from '../store/store/picture-range-scope.ts';
 import { previewRangeDeletion } from '../store/store/range-deletion-preview.ts';
-import { wholeBodyPictureScope } from '../store/store/whole-body-removal.ts';
+import { wholeBodyBlockRemoval } from '../store/store/whole-body-removal.ts';
 import {
   insertImageRefusal,
   type InsertImageInput,
@@ -346,7 +346,7 @@ export function createImageOps(deps: {
         const part = deps.session.part();
         const whole =
           range.anchor.offset === 0 || range.head.offset === 0
-            ? wholeBodyPictureScope(part, range)
+            ? wholeBodyBlockRemoval(part, range)
             : null;
         if (whole) return scopedInsertImageRefusal(whole.remaining, whole.collapseTo);
         if (range.anchor.paragraphId !== range.head.paragraphId) {

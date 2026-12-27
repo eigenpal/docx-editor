@@ -16,7 +16,7 @@ import { withPart } from '../store/package/ooxml-package.ts';
 import { copyTextReader } from './surface-copy-text.ts';
 import { firstTablePages, planInteriorDeletion, prepareInterior } from './surface-body-interior.ts';
 import {
-  wholeBodyPictureScope,
+  wholeBodyBlockRemoval,
   wholeBodyRemoval,
   wholeBodyReplacement,
 } from '../store/store/whole-body-removal.ts';
@@ -31,6 +31,7 @@ import {
   withFieldResultsMode,
 } from '../store/package/field-result-mode.ts';
 import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
+import { hidingStylesOf, NO_HIDING_STYLES } from '../store/package/hiding-styles.ts';
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
 import { openingCopyText } from '../layout/opening-copy-text.ts';
 import type { LayoutSession } from '../layout/layout-session.ts';
@@ -202,8 +203,17 @@ export function createBodySelection(host: BodySelectionHost) {
       return;
     if (!batch.canMove()) host.flush();
     if (host.limit() !== null && !host.shared && host.directBody()) {
-      const whole = wholeBodyRemoval(session.part());
-      if (whole) {
+      const whole = wholeBodyBlockRemoval(session.part());
+      // A w:rStyle (CT_String, ECMA-376 Part 1 §17.3.2.29) can supply
+      // w:vanish (CT_OnOff, §17.3.2.41). Ask layout for the visible
+      // endpoint if a style could hide part of the last paragraph.
+      // The first visible paragraph can follow a hidden paragraph mark.
+      if (
+        whole &&
+        host.order()[0] === whole.first.id &&
+        (whole.end.offset === 0 ||
+          hidingStylesOf(stylesPartOf(session.currentPackage())?.root ?? null) === NO_HIDING_STYLES)
+      ) {
         opening = { anchor: { paragraphId: whole.first.id, offset: 0 }, head: whole.end };
         host.select(opening);
         return;
@@ -499,7 +509,7 @@ export function createBodySelection(host: BodySelectionHost) {
 
   function remove(replace = false, cut = false): RangeDeletionPlan | null {
     if (!host.directBody() || (replace && host.shared)) return null;
-    const plan = replace ? wholeBodyReplacement : wholeBodyRemoval;
+    const plan = replace ? wholeBodyReplacement : wholeBodyBlockRemoval;
     const whole = plan(session.part(), host.selection());
     if (host.shared) return whole;
     if (!whole) return partialRemoval(replace, cut);
@@ -596,7 +606,7 @@ export function createBodySelection(host: BodySelectionHost) {
         part === session.part() &&
         host.directBody() &&
         cachedUniqueNode(part.root, part.root.id) &&
-        withFieldResultsMode(mode, () => wholeBodyPictureScope(part))
+        withFieldResultsMode(mode, () => wholeBodyBlockRemoval(part))
       )
         warmClipboard(part, host.layout());
     });
