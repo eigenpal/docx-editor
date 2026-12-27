@@ -1352,6 +1352,18 @@ export const wordFeatures: WordFeature[] = [
 
   // --- Collaboration, i18n & editing UX ---------------------------------------
   {
+    id: 'collab.room-storage',
+    name: 'Pending collaboration updates',
+    category: 'collaboration',
+    editing: 'partial',
+    rendering: 'none',
+    roundTrip: 'preserved',
+    tier: 'premium',
+    docsLink: '/docs/2.x/pro/collaboration-server',
+    notes:
+      'The Hocuspocus server checks each save and retains pending updates when a room closes. The last complete DOCX stays available until the missing edits arrive. A restart after a failed save can lose unsaved edits.',
+  },
+  {
     id: 'collab.realtime',
     name: 'Real-time collaboration',
     category: 'collaboration',

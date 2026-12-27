@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An unreadable update could replace a valid state between exports. A failed live export could also let the room unload and lose later edits.",
+  "after": "Each save checks the applied document. A failed live export preserves storage and blocks unload of a seeded room until repair.",
+  "reason": "Only server validation and retry conditions change. The Yjs update, room format, storage contract, and protocol stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/collaboration-server.test.ts",
+    "packages/pro/src/collaboration/__tests__/room-validation.test.ts",
+    "packages/pro/src/collaboration/__tests__/room-save-order.test.ts"
+  ],
+  "changeset": "retry-room-export-before-unload",
+  "migration": null
+}

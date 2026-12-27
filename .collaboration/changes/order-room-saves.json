@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Overlapping saves could compare against the same old state. An unload could miss a second pending update.",
+  "after": "The server orders saves per live room and checks for updates received during unload hooks and the last save. It keeps the last complete export until recovery.",
+  "reason": "The server changes when it captures and saves an existing room. The Yjs encoding, room format, storage contract, and client protocol stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/room-save-order.test.ts",
+    "packages/pro/src/collaboration/__tests__/room-pending-updates.test.ts",
+    "packages/pro/src/collaboration/__tests__/collaboration-server.test.ts",
+    "packages/pro/src/collaboration/__tests__/collaboration-room-upgrade.test.ts"
+  ],
+  "changeset": "order-room-saves",
+  "migration": null
+}

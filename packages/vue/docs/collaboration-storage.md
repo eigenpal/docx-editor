@@ -177,7 +177,7 @@ export function roomExtension(
 
 The SDK calls `createRoom` only when `load` returns `null`. Omit `readDocx` only if you let the first participant initialize an empty room. A missing row cannot distinguish a first visit from deleted state. Track room creation separately in your application. If a known room loses its row, throw instead of returning the original DOCX. Let storage errors reach the server.
 
-Save the state and export together. An `export` of `null` on save means you must keep the previous DOCX and digest. The digest covers the exported Yjs state bytes. Keep independent backups because the example retains only one previous state.
+Save the state and export together. An `export` of `null` on save means you must keep the previous DOCX and digest. The server uses this option while Yjs waits for earlier updates. A DOCX can contain only the edits that Yjs applied. Meanwhile, the stored DOCX lags behind every later edit. Never replace it with a DOCX of the waiting state. See [Rooms that wait for updates](https://www.docx-editor.dev/docs/2.x/pro/collaboration-server#rooms-that-wait-for-updates). The digest covers the exported Yjs state bytes. Keep independent backups because the example retains only one previous state.
 
 The bridge sends `replaces: null` for creation or the previous state's SHA-256 for replacement. Check the actual state bytes because the stored export digest can lag behind edits. Return `false` on conflict. Earlier SDKs omit the condition. Neither path verifies a live owner. Stop and flush earlier writers before switching servers.
 
@@ -217,4 +217,5 @@ A `null` result gives no instruction to refresh. Inspect the original error. For
 1. Save a room, restart the server, reopen it, and compare the document and embedded files.
 2. Test a missing export, a stale export, and a failed backup. A matching server can rebuild an export from valid room state. A format change must stop on any of these failures and preserve the original state. Rebuild invalid exports with the original format before retrying.
 3. Disconnect a participant with pending edits during an upgrade. Check that the affected room waits while other rooms can upgrade. Never replay updates into another room generation.
-4. Log the refusal code and both formats. Exclude document text, tokens, and connection URLs.
+4. Store a room that waits for a missing update. Check that your job [detects it](https://www.docx-editor.dev/docs/2.x/pro/collaboration-server#detect-a-waiting-room), and that storage keeps the last complete DOCX. Reconnect the participant that holds the update, and check that the export becomes current.
+5. Log the refusal code and both formats. Exclude document text, tokens, and connection URLs.

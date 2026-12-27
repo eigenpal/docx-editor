@@ -141,6 +141,8 @@ for (const kind of ['insertion', 'deletion'] as const) {
       expect(status).toBe(1);
       expect(error).toContain(room + ':');
       expect(error).toContain('missing updates');
+      expect(error).toContain('isolated copy');
+      expect(error).toContain('last complete export');
       expect(await stateOf(room)).toEqual(waiting);
       expect(new Uint8Array(await readFile(docx))).toEqual(previous);
       expect(await readFile(digest, 'utf8')).toBe('previous');
