@@ -134,6 +134,7 @@ export {
 // could build the second document model this lane exists to make unnecessary.
 export {
   createServerAutomationHost,
+  createReplicaAutomationHost,
   SERVER_AUTOMATION_CAPABILITIES,
   type ServerAutomationHostOptions,
   type ServerAutomationHostRejection,
