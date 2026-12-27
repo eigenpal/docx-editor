@@ -5,6 +5,15 @@
 // Hyperlinks pass `sanitizeHref`, and images accept bounded `data:` URIs only.
 // XML emission escapes all file-derived text and attributes.
 import { sanitizeHref, escapeXmlAttribute } from '../store/package/sinks.ts';
+import {
+  applyGoogleDocsLineSpacing,
+  googleDocsRuleParagraph,
+  isGoogleDocsCopy,
+  isGoogleDocsEmptyParagraph,
+  isGoogleDocsPageBreak,
+  isGoogleDocsRuleRemnant,
+  withRuleBorder,
+} from './clipboard-html-google-docs.ts';
 import { projectHtmlImage } from './clipboard-html-images.ts';
 import {
   semanticHtmlListKind,
@@ -19,7 +28,7 @@ import {
   desktopFieldRuns,
 } from './clipboard-html-fields.ts';
 import { reconcileUnreachableNotes } from './clipboard-html-note-reconcile.ts';
-import { allocateList, msoListNumPr } from './clipboard-html-list-alloc.ts';
+import { allocateList, listItemContext, msoListNumPr } from './clipboard-html-list-alloc.ts';
 import { writeProjectedHtmlPackage } from './clipboard-html-package.ts';
 import {
   clipboardNoteDefinitions,
@@ -69,6 +78,7 @@ import {
   withMarkRevision,
 } from './clipboard-html-revision-context.ts';
 import { projectHtmlTable } from './clipboard-html-table-project.ts';
+import { collectText } from './clipboard-html-text.ts';
 import { htmlPositionalTabXml, htmlTabRunContents } from './clipboard-html-tabs.ts';
 import {
   CONTAINER_TAGS,
@@ -76,6 +86,8 @@ import {
   PARAGRAPH_TAGS,
   domDepthOf,
   hasBlockChild,
+  isBlockWrapper,
+  isCopyEndBreak,
   isDesktopPageBreakBlock,
   isDesktopPageBreakSpacer,
   desktopBlockSdtNodes,
@@ -133,9 +145,6 @@ function allocateRel(
 
 // --- Walk
 
-/** A piece ending in a line break, also when a revision around the break closes there. */
-const LINE_BREAK_END = /<w:br\/><\/w:r>(?:<\/w:(?:ins|del)>)*$/;
-
 function collectInline(
   node: Node,
   depth: number,
@@ -150,38 +159,7 @@ function collectInline(
   if (depth > p.maxDepth) return;
   p.nodesLeft -= 1;
   if (node.nodeType === 3 /* TEXT_NODE */) {
-    const raw = node.nodeValue ?? '';
-    if (ctx.pre) {
-      const parts = raw.replace(/\r\n?/g, '\n').split('\n');
-      for (let index = 0; index < parts.length; index += 1) {
-        // Every line past the first charges the walk budget: one text node full
-        // of newlines must not amplify one charged unit into unbounded output.
-        if (index > 0) {
-          p.nodesLeft -= 1;
-          if (p.nodesLeft <= 0) {
-            p.truncated = true;
-            return;
-          }
-          runs.push(`<w:r>${rPrXml(ctx.run)}<w:br/></w:r>`);
-        }
-        const part = parts[index]!;
-        if (part.length > 0) runs.push(textRunXml(part, ctx.run));
-      }
-      return;
-    }
-    // Collapse ASCII whitespace only: an NBSP is real content the source preserves, and
-    // JS `\s` would fold it into a plain breakable space.
-    let collapsed = raw.replace(/[ \t\r\n\f\v]+/g, ' ');
-    // A collapsed space that starts the line after a `<br>` does not render, so it is not text.
-    if (collapsed.startsWith(' ') && LINE_BREAK_END.test(runs[runs.length - 1] ?? '')) {
-      collapsed = collapsed.slice(1);
-    }
-    if (collapsed.length === 0) return;
-    // Whitespace between blocks: bookmark furniture is not visible content, so a
-    // standalone anchor must not turn the gap into a space paragraph — but a
-    // bookmark WRAPPING real content stays visible and keeps the word gap.
-    if (collapsed === ' ' && isFurnitureOnly(runs)) return;
-    runs.push(textRunXml(collapsed, ctx.run));
+    collectText(node.nodeValue ?? '', ctx, runs, p);
     return;
   }
   // The clipboard keeps a field's begin, instruction, separator and end in conditional comments.
@@ -198,6 +176,10 @@ function collectInline(
   const tag = tagOf(node);
   if (IGNORED_TAGS.has(tag)) return;
   const style = parseInlineStyle(node);
+  if (p.googleDocs && isGoogleDocsPageBreak(node, style)) {
+    runs.push('<w:r><w:br w:type="page"/></w:r>');
+    return;
+  }
   // The literal list marker never becomes text — but ONLY when the paragraph
   // projected `w:numPr` to replace it; otherwise the visible marker stays.
   if (isMsoListIgnoreMarker(node) && ctx.para.numPr !== undefined) return;
@@ -379,9 +361,10 @@ function paragraphContextOf(
   const style = parseInlineStyle(element);
   const para: ParaProps = {};
   if (pageBreakBefore) para.pageBreakBefore = true;
-  const styleId = desktopParagraphStyleId(element, p.desktopHtml);
+  const styleId = desktopParagraphStyleId(element, p.desktopHtml || p.googleDocs);
   if (styleId !== undefined) para.styleId = styleId;
   if (ctx.para.numPr) para.numPr = ctx.para.numPr;
+  if (ctx.para.markRunXml) para.markRunXml = ctx.para.markRunXml;
   if (ctx.para.jc) para.jc = ctx.para.jc;
   if (ctx.para.bidi) para.bidi = true;
   let run = { ...ctx.run };
@@ -403,6 +386,7 @@ function paragraphContextOf(
   if (mso) para.numPr = mso;
   applyDesktopParagraphAlignment(para, element, p.classAlignments);
   applyParaCss(para, style);
+  if (p.googleDocs) applyGoogleDocsLineSpacing(para);
   applyParagraphPropertyChange(para, element, style);
   // The background lands on BOTH the paragraph (w:pPr/w:shd) and its runs: the
   // single-paragraph inline paste path keeps only run content, so a run-level fill
@@ -476,11 +460,6 @@ function projectList(
       allocation.levels.set(state.level, { kind, start: semanticHtmlListStart(element) });
     }
   }
-  const itemCtx: FlowContext = {
-    ...ctx,
-    list: state,
-    para: { numPr: { numId: state.numId, ilvl: state.level } },
-  };
   let pendingPageBreak = pageBreakBefore;
   for (const child of Array.from(element.childNodes)) {
     if (p.nodesLeft <= 0) {
@@ -493,6 +472,7 @@ function projectList(
       // Each item charges the walk budget HERE (the flow loop is not involved), so
       // a flood of empty auto-closed `<li>`s cannot emit blocks at zero cost.
       p.nodesLeft -= 1;
+      const itemCtx = listItemContext(ctx, state, child, p);
       projectParagraph(child, depth + 1, itemCtx, p, out, pendingPageBreak);
       pendingPageBreak = false;
     } else if (childTag === 'ol' || childTag === 'ul') {
@@ -532,6 +512,7 @@ function projectFlow(
     ...flushPara,
     pageBreakBefore: undefined,
     numPr: undefined,
+    markRunXml: undefined,
   });
   const flush = (): void => {
     if (pending.length === 0) return;
@@ -573,6 +554,7 @@ function projectFlow(
       break;
     }
     if (isElement(node)) {
+      if (isCopyEndBreak(node)) break;
       const tag = tagOf(node);
       const blockSdtNodes = tag === 'w:sdt' ? desktopBlockSdtNodes(node) : null;
       if (extractPageBreakBlocks && isDesktopPageBreakBlock(node)) {
@@ -583,6 +565,16 @@ function projectFlow(
         if (pageBreak.pending) appendPageBreak(out);
         pageBreak.pending = true;
         pageBreak.skipSpacer = true;
+        continue;
+      }
+      if (p.googleDocs && (tag === 'hr' || isGoogleDocsRuleRemnant(node))) {
+        p.nodesLeft -= 1;
+        if (tag !== 'hr') continue;
+        flush();
+        const holder = googleDocsRuleParagraph(node);
+        const para = holder === null ? flushPara : paragraphContextOf(holder, ctx, p, false).para;
+        out.push(paragraphXml(withRuleBorder(para), []));
+        p.lastMarkCovered = true;
         continue;
       }
       // A recovered `<math>` is ignored markup only when it holds no equation.
@@ -619,7 +611,10 @@ function projectFlow(
         p.nodesLeft -= 1;
         continue;
       }
-      if (PARAGRAPH_TAGS.has(tag)) {
+      if (
+        PARAGRAPH_TAGS.has(tag) ||
+        (extractPageBreakBlocks && isFurnitureOnly(pending) && isGoogleDocsEmptyParagraph(node))
+      ) {
         flush();
         p.nodesLeft -= 1;
         if (pageBreak.pending && pageBreak.skipSpacer && isDesktopPageBreakSpacer(node)) {
@@ -672,13 +667,8 @@ function projectFlow(
         pageBreak.skipSpacer = false;
         continue;
       }
-      // A span wrapping block children behaves as a block container (browsers do the
-      // same for block-in-inline); flattened SDT wrappers rely on this transparency.
-      if (
-        CONTAINER_TAGS.has(tag) ||
-        blockSdtNodes !== null ||
-        (tag === 'span' && hasBlockChild(node))
-      ) {
+      // Flattened SDT wrappers rely on the transparency of a `span` over blocks.
+      if (CONTAINER_TAGS.has(tag) || blockSdtNodes !== null || isBlockWrapper(node)) {
         flush();
         p.nodesLeft -= 1;
         projectFlow(
@@ -834,6 +824,7 @@ function projectBlocks(html: string, limits: HtmlProjectionLimits): ProjectedBlo
     maxDepth: limits.maxDepth ?? DEFAULT_MAX_DEPTH,
     maxImageBytes: limits.maxImageBytes ?? DEFAULT_MAX_IMAGE_BYTES,
     desktopHtml: isDesktopClipboardHtml(html),
+    googleDocs: isGoogleDocsCopy(body),
     truncated: false,
     lastMarkCovered: false,
     markRevision: null,

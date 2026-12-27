@@ -1,3 +1,4 @@
+import { GOOGLE_DOCS_WRAPPER } from './clipboard-html-google-docs.ts';
 import { parseInlineStyle, tagOf } from './clipboard-html-styles.ts';
 
 function isPageBreak(element: Element): boolean {
@@ -100,6 +101,30 @@ export function hasBlockChild(element: Element): boolean {
     if (BLOCK_CHILD_TAGS.has(tagOf(element.children[index]!))) return true;
   }
   return false;
+}
+
+/**
+ * True when an inline element over block flow behaves as a block container, as in browsers:
+ * a `span`, or the `<b style="font-weight:normal">` that Google Docs puts around a copy. The id
+ * alone is not enough, because web pages written in Google Docs keep it on inline text.
+ */
+export function isBlockWrapper(element: Element): boolean {
+  return (
+    (tagOf(element) === 'span' || element.matches(GOOGLE_DOCS_WRAPPER)) && hasBlockChild(element)
+  );
+}
+
+/** Match the `<br>` Chrome appends to a whole-line copy: a mark, not content. */
+export function isCopyEndBreak(element: Element): boolean {
+  if (tagOf(element) !== 'br' || !element.classList.contains('Apple-interchange-newline')) {
+    return false;
+  }
+  // At the start of a copy the same element is a real break, so nothing visible may follow it.
+  for (let next = element.nextSibling; next !== null; next = next.nextSibling) {
+    if (next.nodeType === 1) return false;
+    if (next.nodeType === 3 && /[^ \t\r\n\f]/.test(next.nodeValue ?? '')) return false;
+  }
+  return true;
 }
 
 const SDT_BLOCK_TAGS = new Set([

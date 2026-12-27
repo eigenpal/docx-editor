@@ -2,6 +2,7 @@ import { tableSide } from './clipboard-table-direction.ts';
 import { rowRevisionXml } from './clipboard-html-revisions.ts';
 import {
   cssBackgroundFill,
+  cssPaddingPt,
   parseCssColor,
   parseCssLengthPt,
   parseInlineStyle,
@@ -37,7 +38,11 @@ export function tableRowsOf(table: Element): Element[] {
   });
 }
 
-export function htmlSpanOf(cell: Element, attribute: 'colspan' | 'rowspan', max: number): number {
+export function htmlSpanOf(
+  cell: Element,
+  attribute: 'colspan' | 'rowspan' | 'span',
+  max: number
+): number {
   const raw = cell.getAttribute(attribute);
   if (raw === null || !/^\d{1,4}$/.test(raw.trim())) return 1;
   return clamp(Number.parseInt(raw, 10), 1, max);
@@ -51,7 +56,7 @@ export function htmlSpanOf(cell: Element, attribute: 'colspan' | 'rowspan', max:
 export function tablePreferredWidth(
   table: Element,
   fallbackTwips: number
-): { readonly xml: string; readonly twips: number } {
+): { readonly xml: string; readonly twips: number; readonly sized: boolean } {
   const rawWidth = (
     parseInlineStyle(table).get('width') ??
     table.getAttribute('width') ??
@@ -60,14 +65,14 @@ export function tablePreferredWidth(
   const percent = /^(\d{1,3}(?:\.\d+)?)%$/.exec(rawWidth);
   if (percent) {
     const pct = clamp(Math.round(Number.parseFloat(percent[1]!) * 50), 50, 5000);
-    return { xml: `<w:tblW w:w="${pct}" w:type="pct"/>`, twips: fallbackTwips };
+    return { xml: `<w:tblW w:w="${pct}" w:type="pct"/>`, twips: fallbackTwips, sized: true };
   }
   const points = widthPointsOf(table);
   if (points === null) {
-    return { xml: '<w:tblW w:w="0" w:type="auto"/>', twips: fallbackTwips };
+    return { xml: '<w:tblW w:w="0" w:type="auto"/>', twips: fallbackTwips, sized: false };
   }
   const twips = clamp(Math.round(points * 20), 1, MAX_TABLE_TWIPS);
-  return { xml: `<w:tblW w:w="${twips}" w:type="dxa"/>`, twips };
+  return { xml: `<w:tblW w:w="${twips}" w:type="dxa"/>`, twips, sized: true };
 }
 
 /** Map HTML table alignment to OOXML table justification. `text-align` is NOT a
@@ -107,13 +112,49 @@ export function tablePositionXml(table: Element): string {
 }
 
 /**
+ * The widths that the table's `<col>` elements state, in twips, or null unless they cover every
+ * column. Google Docs states column widths only there. When the table has a width (`total`), the
+ * columns without one share the rest of it equally, as browsers do.
+ */
+function columnElementWidths(
+  table: Element,
+  columns: number,
+  total: number | null
+): readonly number[] | null {
+  const widths: Array<number | null> = [];
+  const complete = (): readonly number[] | null => {
+    const open = widths.filter((width) => width === null).length;
+    if (open === 0) return widths as number[];
+    const rest = (total ?? 0) - widths.reduce<number>((sum, width) => sum + (width ?? 0), 0);
+    const share = Math.floor(rest / open);
+    return open === columns || share < 1 ? null : widths.map((width) => width ?? share);
+  };
+  for (const group of Array.from(table.children)) {
+    if (tagOf(group) !== 'colgroup') continue;
+    for (const column of Array.from(group.children)) {
+      if (tagOf(column) !== 'col') continue;
+      const points = widthPointsOf(column);
+      const twips = points === null ? null : clamp(Math.round(points * 20), 1, MAX_TABLE_TWIPS);
+      for (let span = htmlSpanOf(column, 'span', 63); span > 0; span -= 1) {
+        widths.push(twips);
+        if (widths.length === columns) return complete();
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Infer a fixed table grid from the row with the most explicit cell-width coverage.
  * Desktop clipboards write matching `width` CSS and attributes, including on colspan cells.
+ * When no row covers every column, complete `<col>` widths give the grid instead.
  */
 export function tableColumnWidths(
+  table: Element,
   rows: readonly Element[],
   columns: number,
-  totalTwips: number
+  totalTwips: number,
+  sized: boolean
 ): readonly number[] {
   const equal = Math.max(1, Math.floor(totalTwips / columns));
   let bestScore = -1;
@@ -171,6 +212,14 @@ export function tableColumnWidths(
     if (score > bestScore) {
       bestScore = score;
       best = candidate;
+    }
+  }
+  if (bestScore < columns) {
+    const stated = columnElementWidths(table, columns, sized ? totalTwips : null);
+    if (stated !== null) {
+      // Without a table width, the columns decide it.
+      if (!sized) return stated;
+      best = [...stated];
     }
   }
   const sourceTotal = best.reduce((sum, width) => sum + width, 0);
@@ -317,54 +366,27 @@ export function tableBordersXml(table: Element, rtl = false): string {
   return inner.length > 0 ? `<w:tblBorders>${inner}</w:tblBorders>` : '';
 }
 
-/** Preserve a bounded clipboard row height and its exact/at-least rule, and a tracked row. */
-export function tableRowPropertiesXml(row: Element): string {
+/**
+ * Preserve a bounded clipboard row height and its exact/at-least rule, and a tracked row. With
+ * `repeatHead`, a `<thead>` row repeats on each page (`w:tblHeader`, ECMA-376 Part 1 §17.4.49).
+ */
+export function tableRowPropertiesXml(row: Element, repeatHead = false): string {
   const style = parseInlineStyle(row);
   // `w:ins` / `w:del` follow the row properties in `CT_TrPr`.
   const revisions = rowRevisionXml(style);
   const points = parseCssLengthPt(style.get('height') ?? '');
-  if (points === null || points <= 0) return revisions ? `<w:trPr>${revisions}</w:trPr>` : '';
+  const parent = row.parentElement;
+  const head = repeatHead && parent && tagOf(parent) === 'thead' ? '<w:tblHeader/>' : '';
+  const rest = head + revisions;
+  if (points === null || points <= 0) return rest ? `<w:trPr>${rest}</w:trPr>` : '';
   const height = clamp(Math.round(points * 20), 1, MAX_TABLE_TWIPS);
   const rule = style.get('mso-height-rule')?.trim().toLowerCase();
   const hRule = rule === 'exactly' ? 'exact' : 'atLeast';
-  return `<w:trPr><w:trHeight w:val="${height}" w:hRule="${hRule}"/>${revisions}</w:trPr>`;
+  return `<w:trPr><w:trHeight w:val="${height}" w:hRule="${hRule}"/>${rest}</w:trPr>`;
 }
 
 function cellMarginsXml(style: ReadonlyMap<string, string>, rtl: boolean): string {
-  const edges: Record<'top' | 'right' | 'bottom' | 'left', number | null> = {
-    top: null,
-    right: null,
-    bottom: null,
-    left: null,
-  };
-  const value = style.get('padding');
-  if (value !== undefined && value.length <= 128) {
-    const parsed = value
-      .trim()
-      .split(/\s+/)
-      .map((token) => parseCssLengthPt(token));
-    if (
-      parsed.length >= 1 &&
-      parsed.length <= 4 &&
-      !parsed.some((item) => item === null || item < 0)
-    ) {
-      const [top, right = top, bottom = top, left = right] =
-        parsed.length === 2
-          ? [parsed[0], parsed[1], parsed[0], parsed[1]]
-          : parsed.length === 3
-            ? [parsed[0], parsed[1], parsed[2], parsed[1]]
-            : parsed;
-      edges.top = top ?? null;
-      edges.right = right ?? null;
-      edges.bottom = bottom ?? null;
-      edges.left = left ?? null;
-    }
-  }
-  // The outbound writer emits `padding-<edge>` longhands; they override the shorthand.
-  for (const name of ['top', 'right', 'bottom', 'left'] as const) {
-    const points = parseCssLengthPt(style.get(`padding-${name}`) ?? '');
-    if (points !== null && points >= 0) edges[name] = points;
-  }
+  const edges = cssPaddingPt(style);
   let inner = '';
   // CT_TcMar sequence order: top, left, bottom, right.
   for (const name of ['top', 'left', 'bottom', 'right'] as const) {

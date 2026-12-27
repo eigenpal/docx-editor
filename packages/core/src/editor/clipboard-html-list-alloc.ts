@@ -10,8 +10,9 @@ import {
   type HtmlListAllocation as ListAllocation,
   type HtmlListLevel,
 } from './clipboard-html-numbering.ts';
+import { googleDocsMarkerRunXml } from './clipboard-html-google-docs.ts';
 import { isElement, isMsoListIgnoreMarker, tagOf } from './clipboard-html-styles.ts';
-import type { FlowContext, Projection } from './clipboard-html-projection.ts';
+import type { FlowContext, ListState, Projection } from './clipboard-html-projection.ts';
 
 type ParaProps = FlowContext['para'];
 
@@ -32,6 +33,48 @@ export function allocateList(
   p.lists.set(key, allocation);
   p.listsByNumId.set(numId, allocation);
   return numId;
+}
+
+/**
+ * The marker of a checklist item, `<li role="checkbox" aria-checked="...">`, as a bullet level.
+ * The glyphs and the font are the defaults of a checkbox content control.
+ */
+function checklistLevel(checked: boolean): HtmlListLevel {
+  const fonts = ['ascii', 'eastAsia', 'hAnsi'].map((slot) => ` w:${slot}="MS Gothic"`).join('');
+  return {
+    kind: 'bullet',
+    start: 1,
+    format: {
+      text: checked ? '\u2612' : '\u2610',
+      runXml: `<w:rPr><w:rFonts${fonts} w:hint="eastAsia"/></w:rPr>`,
+    },
+  };
+}
+
+/**
+ * The context for one `<li>`. A level has one `w:lvlText` (ECMA-376 Part 1 §17.9.11), so checked
+ * and unchecked items take two lists. Bullets do not count, so all checklists of a copy share them.
+ */
+export function listItemContext(
+  ctx: FlowContext,
+  list: ListState,
+  item: Element,
+  p: Projection
+): FlowContext {
+  let numId = list.numId;
+  if (item.getAttribute('role')?.trim().toLowerCase() === 'checkbox') {
+    const checked = item.getAttribute('aria-checked')?.trim().toLowerCase() === 'true';
+    // Every level takes the marker, so an item keeps its box when the user changes its level.
+    for (let ilvl = 0; ilvl < 9; ilvl += 1) {
+      numId = allocateList(p, `check:${checked}`, checklistLevel(checked), ilvl);
+    }
+  }
+  const markRunXml = p.googleDocs ? googleDocsMarkerRunXml(item) : '';
+  return {
+    ...ctx,
+    list,
+    para: { numPr: { numId, ilvl: list.level }, ...(markRunXml ? { markRunXml } : {}) },
+  };
 }
 
 /** The desktop `mso-list:l<N> level<M> lfo<K>` convention on `MsoListParagraph`. */

@@ -19,7 +19,7 @@ import type { FlowContext, Projection } from './clipboard-html-projection.ts';
 
 const TABLE_TOTAL_TWIPS = 9360; // 6.5 inches, the default content width.
 
-type RowSpanCarry = { remaining: number; readonly span: number };
+type RowSpanCarry = { remaining: number; readonly span: number; readonly cell: Element };
 
 type ProjectFlow = (
   nodes: readonly Node[],
@@ -110,11 +110,16 @@ export function projectHtmlTable(
   columns = Math.min(Math.max(columns, 1), 63);
 
   const preferredWidth = tablePreferredWidth(table, TABLE_TOTAL_TWIPS);
-  const totalWidth = preferredWidth.twips;
   // Width inference walks at most as many rows as the remaining budget could emit,
   // so a row flood cannot spin an uncharged O(rows x columns) pass.
   const budgetedRows = rows.length > p.nodesLeft ? rows.slice(0, Math.max(1, p.nodesLeft)) : rows;
-  const columnWidths = tableColumnWidths(budgetedRows, columns, totalWidth);
+  const columnWidths = tableColumnWidths(
+    table,
+    budgetedRows,
+    columns,
+    preferredWidth.twips,
+    preferredWidth.sized
+  );
   const direction = parseInlineStyle(table).get('direction') ?? table.getAttribute('dir');
   const rtl = direction?.trim().toLowerCase() === 'rtl';
   const borders = tableBordersXml(table, rtl);
@@ -134,7 +139,7 @@ export function projectHtmlTable(
     p.nodesLeft -= 1;
     // Snapshot the carries entering THIS row, then age every entry exactly once —
     // a colspan cell that jumps a carried column must not leave it un-aged.
-    const carriedNow: Array<number | null> = carry.map((entry) => (entry ? entry.span : null));
+    const carriedNow: ReadonlyArray<RowSpanCarry | null> = [...carry];
     for (let index = 0; index < columns; index += 1) {
       const entry = carry[index];
       if (entry) {
@@ -154,13 +159,15 @@ export function projectHtmlTable(
         rowComplete = false;
         break;
       }
-      const carriedSpan = carriedNow[column];
-      if (carriedSpan !== null) {
+      const carried = carriedNow[column];
+      if (carried) {
+        const carriedSpan = carried.span;
         const gridSpan = carriedSpan > 1 ? `<w:gridSpan w:val="${carriedSpan}"/>` : '';
         cells.push(
           `<w:tc><w:tcPr>` +
             `<w:tcW w:w="${tableSpanWidth(columnWidths, column, carriedSpan)}" w:type="dxa"/>` +
-            `${gridSpan}<w:vMerge/></w:tcPr><w:p/></w:tc>`
+            // Each cell of a merge draws its own edges, so all of them take the source cell's.
+            `${gridSpan}<w:vMerge/>${cellCssPropertiesXml(carried.cell, rtl)}</w:tcPr><w:p/></w:tc>`
         );
         column += carriedSpan;
         continue;
@@ -178,13 +185,13 @@ export function projectHtmlTable(
       // carried column would suppress its w:vMerge continuation and dangle the merge.
       let span = Math.min(htmlSpanOf(cell, 'colspan', 63), columns - column);
       for (let ahead = column + 1; ahead < column + span; ahead += 1) {
-        if (carriedNow[ahead] !== null) {
+        if (carriedNow[ahead]) {
           span = ahead - column;
           break;
         }
       }
       const rowSpan = htmlSpanOf(cell, 'rowspan', 1000);
-      if (rowSpan > 1) carry[column] = { remaining: rowSpan - 1, span };
+      if (rowSpan > 1) carry[column] = { remaining: rowSpan - 1, span, cell };
       cells.push(
         projectCell(
           cell,
@@ -203,7 +210,7 @@ export function projectHtmlTable(
     // A budget break mid-row must not emit the partial row: a `<w:tr>` missing its
     // trailing cells drops `w:vMerge` continuations and dangles the merge above.
     if (!rowComplete) break;
-    rowXml.push(`<w:tr>${tableRowPropertiesXml(row)}${cells.join('')}</w:tr>`);
+    rowXml.push(`<w:tr>${tableRowPropertiesXml(row, p.googleDocs)}${cells.join('')}</w:tr>`);
   }
 
   // A `w:tbl` without a single `w:tr` is schema-invalid (the file needs repair),
@@ -227,7 +234,8 @@ function projectCell(
   projectFlow: ProjectFlow,
   rtl: boolean
 ): string {
-  const isHeader = tagOf(cell) === 'th';
+  // Google Docs draws a header cell like the other cells and states its format on the text.
+  const isHeader = tagOf(cell) === 'th' && !p.googleDocs;
   let tcPr = `<w:tcW w:w="${width}" w:type="dxa"/>`;
   if (span > 1) tcPr += `<w:gridSpan w:val="${span}"/>`;
   if (vMergeRestart) tcPr += '<w:vMerge w:val="restart"/>';

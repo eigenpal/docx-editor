@@ -37,6 +37,8 @@ export interface Projection {
   readonly maxDepth: number;
   readonly maxImageBytes: number;
   readonly desktopHtml: boolean;
+  /** The clipboard holds a copy from Google Docs. */
+  readonly googleDocs: boolean;
   lastMarkCovered: boolean;
   /** Mark revisions an `<o:p>` recorded for the paragraph being walked. */
   markRevision: string | null;
