@@ -133,7 +133,7 @@ Backspace deletes whole selected rows or columns at once. For any other block of
 - **Shift cells left** removes the cells. The cells to their right move left, and each row ends early with `w:gridAfter`, so the column grid stays.
 - **Shift cells up** keeps the cells and moves the content below them up the selected columns. The bottom cells become empty.
 
-The shift options are disabled in suggesting mode, because a shift has no tracked form, and when a merged cell or an uneven row is in the way. Run the same deletions from code with the `deleteCells` command:
+In suggesting mode, **Delete entire row** and **Delete entire column** record tracked deletions. The shift options are disabled in suggesting mode, because a shift has no tracked form, and when a merged cell or an uneven row is in the way. Run the same deletions from code with the `deleteCells` command:
 
 ```ts
 const result = editor.exec({ type: 'deleteCells', shift: 'left' });

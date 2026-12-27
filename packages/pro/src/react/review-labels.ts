@@ -68,12 +68,25 @@ export function revisionItemCountSuffix(item: ReviewRevisionItem): string {
     : '';
 }
 
+/**
+ * The plural label of a card that decides several cells together, as a table column does. A
+ * range is one cell only when no row change shares the card.
+ */
+function severalCellsLabelKey(item: ReviewRevisionItem): TranslationKey | null {
+  const [kind, ...others] = item.structuralChanges ?? [];
+  if (others.length > 0 || item.ranges.length < 2) return null;
+  if (kind === 'cellInsert') return 'revisions.structuralDetails.cellsInsert';
+  return kind === 'cellDelete' ? 'revisions.structuralDetails.cellsDelete' : null;
+}
+
 /** The complete packaged card label, including a grouped paragraph-mark count. */
 export function revisionItemLabel(
   item: ReviewRevisionItem,
   translate: (key: TranslationKey) => string
 ): string {
   if (item.revisionKind === 'structural' && item.structuralChanges?.length) {
+    const cells = severalCellsLabelKey(item);
+    if (cells) return translate(cells);
     return item.structuralChanges
       .map((kind) => translate(`revisions.structuralDetails.${kind}`))
       .join(', ');

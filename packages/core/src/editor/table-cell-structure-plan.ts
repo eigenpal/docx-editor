@@ -12,7 +12,7 @@ import {
   visualCellOf,
 } from '../store/store/tree-op-table-cell-shape.ts';
 import type { TreeDocOp, TreeOpRejection } from '../store/store/tree-op-types.ts';
-import { isOwnPendingTableInsertion } from '../store/store/table-authoring-plan.ts';
+import { isOwnPendingTableInsertion } from '../store/store/tree-op-table-pending-insertion.ts';
 
 /**
  * Suggesting refuses cell merge and split outside the author's own proposed table, where they
@@ -28,7 +28,14 @@ export const MERGE_NEEDS_SELECTION = 'select two or more cells to merge them';
 
 type Refusal = { readonly code: 'unsupported' | 'invalidArgs'; readonly reason: string };
 
-/** The reader-facing refusal for a store rejection only merge and split produce. */
+/**
+ * A suggested column marks each of its cells inserted or deleted (`w:cellIns`, `w:cellDel`). A
+ * horizontally merged cell across it only changes its span, which those marks cannot say.
+ */
+export const SUGGESTING_MERGED_COLUMN_REFUSAL =
+  'suggesting cannot insert or delete a column inside a merged cell; stop suggesting to change it';
+
+/** The reader-facing refusal for a store rejection that names a table's cells. */
 export function cellStructureRejection(reason: TreeOpRejection): Refusal | null {
   switch (reason) {
     case 'cells-not-rectangle':
@@ -54,6 +61,8 @@ export function cellStructureRejection(reason: TreeOpRejection): Refusal | null 
         code: 'unsupported',
         reason: 'the cells have a tracked change; accept or reject it first',
       };
+    case 'merged-cell-crosses-column':
+      return { code: 'unsupported', reason: SUGGESTING_MERGED_COLUMN_REFUSAL };
     default:
       return null;
   }
@@ -93,13 +102,23 @@ export function suggestingAuthorOf(surface: {
 
 /**
  * The op as suggesting will write it, for validation. Suggesting attributes the op after
- * planning, and inside the author's own proposed table the store refuses an untracked one.
+ * planning. The store refuses some columns only as suggestions, and an untracked merge or split
+ * inside the author's own proposed table.
  */
 export function asSuggested(part: OoxmlPart, op: TreeDocOp, author: string | undefined): TreeDocOp {
-  if (!author || (op.op !== 'mergeTableCells' && op.op !== 'splitTableCell')) return op;
-  return isOwnPendingTableInsertion(part.root, op.tableId, author)
-    ? { ...op, revision: { author } }
-    : op;
+  if (!author) return op;
+  switch (op.op) {
+    case 'insertTableColumn':
+    case 'deleteTableColumn':
+      return { ...op, revision: { author } };
+    case 'mergeTableCells':
+    case 'splitTableCell':
+      return isOwnPendingTableInsertion(part.root, op.tableId, author)
+        ? { ...op, revision: { author } }
+        : op;
+    default:
+      return op;
+  }
 }
 
 interface CellAnchor {

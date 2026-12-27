@@ -863,7 +863,9 @@
     },
     "structuralDetails": {
       "cellDelete": "Tablo hücresi silindi",
+      "cellsDelete": "Tablo hücreleri silindi",
       "cellInsert": "Tablo hücresi eklendi",
+      "cellsInsert": "Tablo hücreleri eklendi",
       "cellMerge": "Hücre birleştirme değiştirildi",
       "numberingInsert": "Numaralandırma başvurusu eklendi",
       "rowDelete": "Tablo satırı silindi",
@@ -1380,7 +1382,8 @@
     "pendingSectionChange": "Sonraki bölümde bekleyen başka bir değişiklik var. Bu bölüm sonunu önermeden önce o değişikliği kabul edin veya reddedin.",
     "groupMemberReference": "Bu öneri bir metin kutusu bağlantısını, yer işaretini veya yorumu bozabilir. Grup değişmedi.",
     "untrackablePaste": "Bu seçim izlenen bir değişiklik olarak yapıştırılamaz. Düzenleme modunda yapıştırın.",
-    "drawingPasteFailed": "Bu çizim buraya yapıştırılamaz. Başka bir konum seçip yeniden yapıştırın."
+    "drawingPasteFailed": "Bu çizim buraya yapıştırılamaz. Başka bir konum seçip yeniden yapıştırın.",
+    "mergedColumnSuggesting": "Birleştirilmiş bir hücrenin içinde sütun eklemek veya silmek için öneri modunu kapatın. Bu değişiklik önerilemez."
   },
   "equationPopup": {
     "apply": "Uygula",

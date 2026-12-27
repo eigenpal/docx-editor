@@ -143,6 +143,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'the cells have a tracked change; accept or reject it first': 'disabledReason.cellHasRevision',
   'suggesting cannot merge or split cells; stop suggesting to change the table structure':
     'disabledReason.cellStructureSuggesting',
+  'suggesting cannot insert or delete a column inside a merged cell; stop suggesting to change it':
+    'disabledReason.mergedColumnSuggesting',
   // Keyed on `SUGGESTING_TABLE_DELETE_REFUSAL` and `SUGGESTING_TABLE_MOVE_REFUSAL` in the
   // engine's `surface-suggesting-structure.ts`; the sentences must stay the same.
   'suggesting cannot delete a whole table; stop suggesting to delete it, or delete its rows one at a time':

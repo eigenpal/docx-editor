@@ -279,7 +279,8 @@ const ONCE_EACH = new Set(['tcPr', 'tblPrEx']);
 
 /**
  * Revision markup in a table property container. A repeat of one is a history the repair has
- * no right to pick from, so it stays as authored and the revision walks refuse it whole.
+ * no right to pick from, so it stays as authored. The revision walks decide a repeated deletion
+ * mark one at a time, and refuse any other repeat whole.
  */
 const REVISION_MARKS = new Set([
   'ins',
@@ -411,8 +412,7 @@ const isWmlNamed = (node: OoxmlNode, localName: string): node is OoxmlElement =>
  * merges such copies: a later copy replaces a property an earlier one states, and adds the
  * ones it alone states. Extensions all stay, since the schema does not count them. Copies
  * that carry revision markup for one slot stay as authored: which history survives is not
- * the repair's to decide, so that row or cell still saves both, and the revision walks
- * refuse it.
+ * the repair's to decide, so that row or cell still saves both.
  */
 function mergedContainers(children: readonly OoxmlNode[], localName: string): readonly OoxmlNode[] {
   // Most rows and cells state each container once: find a second copy before allocating.

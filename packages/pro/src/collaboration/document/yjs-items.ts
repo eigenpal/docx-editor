@@ -285,6 +285,25 @@ export function structAt(doc: Y.Doc, id: ItemId): Y.Item | null {
   return struct instanceof Y.Item ? struct : null;
 }
 
+/** How often one entry can be undone and restored before the search for it stops. */
+const MAX_RESTORES = 64;
+
+/** The live entry that holds what `id` inserted: an undo or redo writes it again elsewhere. */
+export function liveEntry(
+  doc: Y.Doc,
+  id: ItemId
+): { readonly item: Y.Item; readonly offset: number } | null {
+  let at = id;
+  for (let step = 0; step < MAX_RESTORES; step += 1) {
+    const item = structAt(doc, at);
+    if (!item) return null;
+    const offset = at.clock - item.id.clock;
+    if (!item.redone) return item.deleted ? null : { item, offset };
+    at = { client: item.redone.client, clock: item.redone.clock + offset };
+  }
+  return null;
+}
+
 /** The items this replica wrote since its clock stood at `from`, in clock order. */
 export function* itemsWrittenSince(doc: Y.Doc, from: number): Generator<Y.Item> {
   const client = doc.clientID;

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "In suggesting mode, a column insertion or deletion changed the table directly and left no tracked change.",
+  "after": "A suggested column marks each of its cells with w:cellIns or w:cellDel under one revision, and each participant can accept or reject it. Undo of the suggestion also takes it out of rows that others added through the column, and a cell that another participant put back keeps its text. Undo of a row or cell format keeps the row or cell properties that another participant also changed, so a deletion suggested in them stays.",
+  "reason": "The marks are existing WordprocessingML cell revisions that earlier versions already read, show, and decide. Where two participants suggest one deletion at once, an earlier version keeps both marks and leaves that cell undecided. The edit reaches the room as ordinary node insertions and attribute writes. Shared nodes, text offsets, operations, and package serialization are unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/revision-table-columns.test.ts",
+    "packages/core/src/store/__tests__/tracked-table-column-ops.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-suggested-table-columns.test.ts"
+  ],
+  "changeset": "suggest-table-columns",
+  "migration": null
+}

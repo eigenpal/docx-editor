@@ -863,7 +863,9 @@
     },
     "structuralDetails": {
       "cellDelete": "Tabellenzelle gelöscht",
+      "cellsDelete": "Tabellenzellen gelöscht",
       "cellInsert": "Tabellenzelle eingefügt",
+      "cellsInsert": "Tabellenzellen eingefügt",
       "cellMerge": "Zellverbindung geändert",
       "numberingInsert": "Nummerierungsverweis eingefügt",
       "rowDelete": "Tabellenzeile gelöscht",
@@ -1380,7 +1382,8 @@
     "pendingSectionChange": "Der nächste Abschnitt enthält eine andere ausstehende Änderung. Nehmen Sie sie an oder lehnen Sie sie ab, bevor Sie diesen Abschnittsumbruch vorschlagen.",
     "groupMemberReference": "Dieser Vorschlag könnte eine Textfeldverknüpfung, eine Textmarke oder einen Kommentar beschädigen. Die Gruppe bleibt unverändert.",
     "untrackablePaste": "Diese Auswahl kann nicht als nachverfolgte Änderung eingefügt werden. Fügen Sie sie im Modus „Bearbeiten“ ein.",
-    "drawingPasteFailed": "Diese Zeichnung kann hier nicht eingefügt werden. Wählen Sie eine andere Stelle und fügen Sie die Zeichnung erneut ein."
+    "drawingPasteFailed": "Diese Zeichnung kann hier nicht eingefügt werden. Wählen Sie eine andere Stelle und fügen Sie die Zeichnung erneut ein.",
+    "mergedColumnSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte innerhalb einer verbundenen Zelle einzufügen oder zu löschen. Diese Änderung lässt sich nicht vorschlagen."
   },
   "equationPopup": {
     "apply": "Übernehmen",

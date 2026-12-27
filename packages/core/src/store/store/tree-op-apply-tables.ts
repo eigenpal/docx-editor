@@ -10,12 +10,12 @@ import { applyTableProperties } from './tree-op-table-authoring.ts';
 import { applyMoveTable } from './tree-op-move-table.ts';
 import { applyMoveTableColumns, applyMoveTableRows } from './tree-op-move-table-rows.ts';
 import { applyMoveTableRowsOut } from './tree-op-move-table-rows-out.ts';
-import { applyTableRowOp, applyTableColumnOp, applyTableCellPropertyOp } from './tree-op-tables.ts';
+import { applyTableRowOp, applyTableCellPropertyOp } from './tree-op-tables.ts';
 import { applyTableResizeOp } from './tree-op-table-resize.ts';
 import { applyMergeTableCells } from './tree-op-table-merge.ts';
 import { applyShiftTableCells } from './tree-op-table-shift.ts';
 import { applySplitTableCell } from './tree-op-table-split.ts';
-import { addressesMergedColumns, applyMergedColumnOp } from './tree-op-table-merged-columns.ts';
+import { applyColumnOp } from './tree-op-table-tracked-columns.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-types.ts';
 
 const TABLE_STRUCTURE_KINDS = [
@@ -61,10 +61,8 @@ export function applyTableStructureOp(
   if (op.op === 'setTableProperties') return applyTableProperties(part, op, options);
   if (op.op === 'insertTableRow' || op.op === 'deleteTableRow')
     return applyTableRowOp(part, op, options);
-  if (op.op === 'insertTableColumn' || op.op === 'deleteTableColumn') {
-    if (addressesMergedColumns(part, op)) return applyMergedColumnOp(part, op, options);
-    return applyTableColumnOp(part, op, options);
-  }
+  if (op.op === 'insertTableColumn' || op.op === 'deleteTableColumn')
+    return applyColumnOp(part, op, options);
   if (op.op === 'mergeTableCells') return applyMergeTableCells(part, op, options);
   if (op.op === 'shiftTableCells') return applyShiftTableCells(part, op, options);
   if (op.op === 'splitTableCell') return applySplitTableCell(part, op, options);

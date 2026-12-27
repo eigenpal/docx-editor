@@ -11,6 +11,11 @@ import type { SetLegacyCheckboxOp } from './legacy-checkbox-fields.ts';
 import type { InsertBuildingBlockOp } from './building-block-insert.ts';
 import type { InsertBookmarkOp, DeleteBookmarkOp } from './tree-op-bookmarks.ts';
 import type {
+  DeleteTableColumnOp,
+  InsertTableColumnAtCellOp,
+  InsertTableColumnAtGridOp,
+} from './table-column-op-types.ts';
+import type {
   InsertParagraphBesideTableOp,
   InsertTableOp,
   MoveTableColumnsOp,
@@ -737,29 +742,9 @@ export type TreeDocOp =
       /** When present, retain the row and author a tracked deletion. */
       readonly revision?: RevisionAttributionInput;
     }
-  | {
-      /** Insert one grid column left or right of a canonical `w:gridCol`. */
-      readonly op: 'insertTableColumn';
-      readonly tableId: string;
-      readonly where: 'left' | 'right';
-      readonly gridColumnId: string;
-    }
-  | {
-      /**
-       * Insert one grid column beside a first-row reference cell when `w:tblGrid` is absent.
-       * Synthesizes a canonical grid before mutation.
-       */
-      readonly op: 'insertTableColumn';
-      readonly tableId: string;
-      readonly where: 'left' | 'right';
-      readonly referenceCellId: string;
-    }
-  | {
-      /** Delete one canonical grid column; refuses the final column. */
-      readonly op: 'deleteTableColumn';
-      readonly tableId: string;
-      readonly gridColumnId: string;
-    }
+  | InsertTableColumnAtGridOp
+  | InsertTableColumnAtCellOp
+  | DeleteTableColumnOp
   | {
       /** Merge cells covering one rectangle into its top-left cell, content in reading order. */
       readonly op: 'mergeTableCells';

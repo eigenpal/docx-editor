@@ -63,6 +63,17 @@ import {
   rowRemovalEdits,
 } from './tree-op-table-vmerge-removal.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
+import type {
+  DeleteTableColumnOp,
+  FinishColumnCell,
+  InsertTableColumnOp,
+  TableColumnDocOp,
+} from './table-column-op-types.ts';
+import {
+  cellJoiningColumn,
+  hasCellMark,
+  pendingColumnMarks,
+} from './tree-op-table-column-marks.ts';
 import {
   insertedCellParagraphContent,
   insertedCellParagraphNodeCount,
@@ -110,31 +121,14 @@ export type TableRowDocOp =
       readonly revision?: RevisionAttributionInput;
     };
 
-export type TableColumnDocOp =
-  | {
-      readonly op: 'insertTableColumn';
-      readonly tableId: string;
-      readonly where: 'left' | 'right';
-      readonly gridColumnId: string;
-    }
-  | {
-      readonly op: 'insertTableColumn';
-      readonly tableId: string;
-      readonly where: 'left' | 'right';
-      readonly referenceCellId: string;
-    }
-  | {
-      readonly op: 'deleteTableColumn';
-      readonly tableId: string;
-      readonly gridColumnId: string;
-    };
-
 interface RowInsertionPlan {
   readonly sourceRow: OoxmlTableRowNode;
   readonly cellCount: number;
   readonly structureBudget: number;
   /** Source-row cell indexes whose vertical merge continues through the inserted row. */
   readonly continuations: ReadonlySet<number>;
+  /** Marks of the pending columns the row crosses, by source cell: its new cells join them. */
+  readonly columnMarks: ReadonlyMap<string, readonly OoxmlElement[]>;
 }
 
 export function mapTopologyRejection(
@@ -294,6 +288,8 @@ export function withTrackedRowMarker(
     if (child.kind !== 'tableCell') {
       return child === existingTrPr ? patchedTrPr.container : child;
     }
+    // A pending column's mark stays: the row's own mark decides the row.
+    if (hasCellMark(child)) return child;
     const marker = freshWmlElement(
       cellMarkerKind,
       nextId,
@@ -492,9 +488,13 @@ function countAllowlistedLeaves(container: OoxmlElement, allowedLeaves: readonly
 }
 
 function planRowInsertion(
-  sourceRow: OoxmlTableRowNode,
-  continuations: ReadonlySet<number>
+  topology: EditableTableTopology,
+  rowIndex: number,
+  where: 'above' | 'below'
 ): RowInsertionPlan | null {
+  const sourceRow = topology.rows[rowIndex]!.row;
+  const continuations = verticalMergeContinuationCells(topology, rowIndex, where);
+  const columnMarks = pendingColumnMarks(topology.rows, rowIndex);
   const cells = sourceRow.children.filter((child) => child.kind === 'tableCell');
   if (cells.length === 0) return null;
   let structureBudget = 1;
@@ -509,7 +509,8 @@ function planRowInsertion(
   }
   const trPr = wmlChildNamed(sourceRow, 'trPr');
   if (trPr) structureBudget += countAllowlistedLeaves(trPr, SAFE_TRPR_LEAVES);
-  return { sourceRow, cellCount: cells.length, structureBudget, continuations };
+  for (const marks of columnMarks.values()) structureBudget += 1 + marks.length;
+  return { sourceRow, cellCount: cells.length, structureBudget, continuations, columnMarks };
 }
 
 export function emptyParagraph(
@@ -606,7 +607,7 @@ function buildInsertedRow(
   for (const child of sourceRow.children) {
     if (child.kind !== 'tableCell') continue;
     const continues = plan.continuations.has(cellIndex);
-    const fresh = buildFreshCell(
+    const built = buildFreshCell(
       child,
       part,
       targetTable,
@@ -616,6 +617,7 @@ function buildInsertedRow(
       wml,
       continues
     );
+    const fresh = cellJoiningColumn(built, plan.columnMarks.get(child.id), nextId, wml);
     cellIndex += 1;
     const paragraphId = fresh.children.find((c) => c.kind === 'paragraph')!.id;
     paragraphIds.push(paragraphId);
@@ -674,8 +676,7 @@ function validateRowInsertionPlan(
   if (topology.rows.length >= limits.maxRows) return 'resource-limit';
   const wrapperRejection = wrappedShapeRejection(topology, rowIndex, where);
   if (wrapperRejection) return wrapperRejection;
-  const continuations = verticalMergeContinuationCells(topology, rowIndex, where);
-  const plan = planRowInsertion(topology.rows[rowIndex]!.row, continuations);
+  const plan = planRowInsertion(topology, rowIndex, where);
   if (plan === null) return 'tree-invariant';
   if (plan.structureBudget > limits.maxTraversalNodes) return 'resource-limit';
   return null;
@@ -722,15 +723,11 @@ export function validateTableRowOp(
       const trPr = wmlChildNamed(row, 'trPr');
       if (trPr && (wmlChildNamed(trPr, 'ins') || wmlChildNamed(trPr, 'del')))
         return 'unsupported-revision';
+      const columnMarks = pendingColumnMarks(topology.rows, rowIndex);
       for (const cell of cells) {
         const tcPr = wmlChildNamed(cell, 'tcPr');
-        if (
-          tcPr &&
-          (wmlChildNamed(tcPr, 'cellIns') ||
-            wmlChildNamed(tcPr, 'cellDel') ||
-            wmlChildNamed(tcPr, 'cellMerge'))
-        )
-          return 'unsupported-revision';
+        if (tcPr && wmlChildNamed(tcPr, 'cellMerge')) return 'unsupported-revision';
+        if (hasCellMark(cell) && !columnMarks.has(cell.id)) return 'unsupported-revision';
       }
       if (!keepsAnotherRow(topology.rows, rowIndex)) return 'block-required';
       // The row stays until the deletion is accepted, so no merge changes here.
@@ -760,8 +757,7 @@ export function applyInsertTableRow(
   const rowIndex = topology.rows.findIndex((entry) => entry.row.id === op.rowId);
   if (rowIndex === -1) return { ok: false, reason: 'unknown-row' };
 
-  const continuations = verticalMergeContinuationCells(topology, rowIndex, op.where);
-  const plan = planRowInsertion(topology.rows[rowIndex]!.row, continuations);
+  const plan = planRowInsertion(topology, rowIndex, op.where);
   if (plan === null) return { ok: false, reason: 'tree-invariant' };
 
   const nextId = createNodeIdAllocator(part);
@@ -889,8 +885,6 @@ function readTcWidthTwipsForGrid(cell: OoxmlTableCellNode): string | undefined {
   // Written back as whole twips, so a decimal width does not carry into a new grid column.
   return width !== null && width >= 0 ? String(width) : undefined;
 }
-
-type InsertTableColumnOp = Extract<TableColumnDocOp, { op: 'insertTableColumn' }>;
 
 export function hasOwnOpKey(op: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(op, key);
@@ -1216,7 +1210,8 @@ export function applyInsertTableColumn(
   part: OoxmlPart,
   op: InsertTableColumnOp,
   options?: EditOptions,
-  limits: TableTopologyLimits = DEFAULT_TABLE_TOPOLOGY_LIMITS
+  limits: TableTopologyLimits = DEFAULT_TABLE_TOPOLOGY_LIMITS,
+  finish: FinishColumnCell = (cell) => cell
 ): TreeOpResult {
   const rejection = validateTableColumnOp(part, op, limits);
   if (rejection) return { ok: false, reason: rejection };
@@ -1250,7 +1245,7 @@ export function applyInsertTableColumn(
   const paragraphIds: string[] = [];
   for (let rowIndex = 0; rowIndex < topology.rows.length; rowIndex += 1) {
     const referenceCell = plan.referenceCells[rowIndex]!;
-    const freshCell = buildFreshColumnCell(
+    const built = buildFreshColumnCell(
       referenceCell,
       part,
       patchedTable,
@@ -1259,6 +1254,7 @@ export function applyInsertTableColumn(
       used,
       wml
     );
+    const freshCell = finish(built, referenceCell, nextId, wml);
     insertedCells.push(freshCell);
     paragraphIds.push(freshCell.children.find((child) => child.kind === 'paragraph')!.id);
   }
@@ -1330,7 +1326,7 @@ export function applyInsertTableColumn(
 
 export function applyDeleteTableColumn(
   part: OoxmlPart,
-  op: Extract<TableColumnDocOp, { op: 'deleteTableColumn' }>,
+  op: DeleteTableColumnOp,
   options?: EditOptions,
   limits: TableTopologyLimits = DEFAULT_TABLE_TOPOLOGY_LIMITS
 ): TreeOpResult {
@@ -1384,9 +1380,12 @@ export function applyDeleteTableColumn(
 export function applyTableColumnOp(
   part: OoxmlPart,
   op: TableColumnDocOp,
-  options?: EditOptions
+  options?: EditOptions,
+  finish?: FinishColumnCell
 ): TreeOpResult {
-  if (op.op === 'insertTableColumn') return applyInsertTableColumn(part, op, options);
+  if (op.op === 'insertTableColumn') {
+    return applyInsertTableColumn(part, op, options, DEFAULT_TABLE_TOPOLOGY_LIMITS, finish);
+  }
   return applyDeleteTableColumn(part, op, options);
 }
 

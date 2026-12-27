@@ -79,16 +79,12 @@ const TEXT_VALUE_TYPES: ReadonlySet<ReturnType<typeof contentControlValueTypeOf>
 ]);
 import { breakChangesSection } from './suggested-section-break.ts';
 import { scopedRevisionRoot } from './tree-op-revision-scope.ts';
-import {
-  validateTableRowOp,
-  validateTableColumnOp,
-  validateTableCellPropertyOp,
-} from './tree-op-tables.ts';
+import { validateTableRowOp, validateTableCellPropertyOp } from './tree-op-tables.ts';
 import { validateTableResizeOp } from './tree-op-table-resize.ts';
 import { validateMergeTableCells } from './tree-op-table-merge.ts';
 import { validateShiftTableCells } from './tree-op-table-shift.ts';
 import { validateSplitTableCell } from './tree-op-table-split.ts';
-import { addressesMergedColumns, validateMergedColumnOp } from './tree-op-table-merged-columns.ts';
+import { validateColumnOp } from './tree-op-table-tracked-columns.ts';
 import {
   bodyNodeOf,
   governingSectionOwnerId,
@@ -548,10 +544,8 @@ export function validateTreeOp(
   if (op.op === 'authorTable') return validateTableAuthoring(part, op);
   if (op.op === 'setTableProperties') return validateTableProperties(part, op);
   if (op.op === 'insertTableRow' || op.op === 'deleteTableRow') return validateTableRowOp(part, op);
-  if (op.op === 'insertTableColumn' || op.op === 'deleteTableColumn') {
-    if (addressesMergedColumns(part, op)) return validateMergedColumnOp(part, op);
-    return validateTableColumnOp(part, op);
-  }
+  if (op.op === 'insertTableColumn' || op.op === 'deleteTableColumn')
+    return validateColumnOp(part, op);
   if (op.op === 'mergeTableCells') return validateMergeTableCells(part, op);
   if (op.op === 'shiftTableCells') return validateShiftTableCells(part, op);
   if (op.op === 'splitTableCell') return validateSplitTableCell(part, op);

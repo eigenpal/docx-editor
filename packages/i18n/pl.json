@@ -863,7 +863,9 @@
     },
     "structuralDetails": {
       "cellDelete": "Usunięto komórkę tabeli",
+      "cellsDelete": "Usunięto komórki tabeli",
       "cellInsert": "Wstawiono komórkę tabeli",
+      "cellsInsert": "Wstawiono komórki tabeli",
       "cellMerge": "Zmieniono scalenie komórek",
       "numberingInsert": "Wstawiono odwołanie do numeracji",
       "rowDelete": "Usunięto wiersz tabeli",
@@ -1380,7 +1382,8 @@
     "pendingSectionChange": "Następna sekcja zawiera inną oczekującą zmianę. Zaakceptuj ją lub odrzuć, zanim zasugerujesz ten podział sekcji.",
     "groupMemberReference": "Ta sugestia może uszkodzić łącze między polami tekstowymi, zakładkę lub komentarz. Grupa pozostaje bez zmian.",
     "untrackablePaste": "Nie można wkleić zaznaczenia jako śledzonej zmiany. Wklej je w trybie Edytowanie.",
-    "drawingPasteFailed": "Nie można tu wkleić tego rysunku. Wybierz inne miejsce i wklej go ponownie."
+    "drawingPasteFailed": "Nie można tu wkleić tego rysunku. Wybierz inne miejsce i wklej go ponownie.",
+    "mergedColumnSuggesting": "Wyłącz tryb sugestii, aby wstawić lub usunąć kolumnę wewnątrz scalonej komórki. Tej zmiany nie można zasugerować."
   },
   "equationPopup": {
     "apply": "Zastosuj",

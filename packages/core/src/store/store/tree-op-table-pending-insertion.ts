@@ -1,11 +1,11 @@
-// Cell merge and split inside an author's own pending table insertion.
+// Column, merge, and split edits inside an author's own pending table insertion.
 //
 // A table proposed under tracking is one pending insertion: every row carries `w:trPr/w:ins`
-// and every paragraph mark `w:pPr/w:rPr/w:ins`. Merging or splitting its cells only reshapes
-// that proposal, so the store allows both when the op names the proposal's author. Every row,
-// cell, and paragraph mark the edit adds copies the insertion marker of the row, cell, or
-// paragraph it came from. Rejecting the insertion still removes the whole table, and accepting
-// it keeps the new shape.
+// and every paragraph mark `w:pPr/w:rPr/w:ins`. Adding or deleting a column, or merging or
+// splitting cells, only reshapes that proposal, so the store allows it when the op names the
+// proposal's author. What the edit adds joins the insertion: a row, cell, or paragraph mark
+// copies the marker of the one it came from, and a new column is part of its rows. Rejecting the
+// insertion still removes the whole table, and accepting it keeps the new shape.
 
 import type {
   OoxmlElement,
@@ -18,6 +18,7 @@ import type { WmlFreshNamespaceContext } from '../package/wml-namespace.ts';
 import type { PlacedCell } from './tree-op-table-cell-properties.ts';
 import type { MergeableTable } from './tree-op-table-cell-shape.ts';
 import { patchTcPrChild, patchTrPrChild } from './tree-op-table-properties.ts';
+import { readEditableTableTopology } from './tree-op-table-topology.ts';
 import { wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { freshWmlElement } from './tree-op-tables.ts';
 import { cloneWithNewIds } from './tree-op-nodes.ts';
@@ -27,6 +28,44 @@ const ROW_REVISIONS = ['ins', 'del', 'trPrChange'];
 
 function ownMarker(marker: OoxmlElement | undefined, author: string): boolean {
   return marker !== undefined && wmlAttributeValue(marker, 'author') === author;
+}
+
+/** Whether another author has a pending edit at or below `root`. */
+export function hasForeignRevision(root: OoxmlNode, author: string): boolean {
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node.kind === 'textValue') continue;
+    const revisionAuthor = wmlAttributeValue(node, 'author');
+    if (revisionAuthor !== undefined && revisionAuthor !== author) return true;
+    for (const child of node.children) stack.push(child);
+  }
+  return false;
+}
+
+/** Whether `row` is `author`'s pending insertion (`w:trPr/w:ins`). */
+export function isOwnPendingRow(row: OoxmlTableRowNode, author: string): boolean {
+  const trPr = wmlChildNamed(row, 'trPr');
+  return ownMarker(trPr && wmlChildNamed(trPr, 'ins'), author);
+}
+
+/**
+ * Whether every row of the table is `author`'s pending insertion and no other author has a
+ * pending edit inside it: the table is that author's own proposal.
+ */
+export function isOwnPendingTableInsertion(
+  root: OoxmlNode,
+  tableId: string,
+  author: string
+): boolean {
+  const read = readEditableTableTopology(root as OoxmlElement, tableId);
+  if (!read.ok) return false;
+  const { rows, table } = read.topology;
+  return (
+    rows.length > 0 &&
+    rows.every(({ row }) => isOwnPendingRow(row, author)) &&
+    !hasForeignRevision(table, author)
+  );
 }
 
 /**

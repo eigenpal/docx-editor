@@ -1,6 +1,6 @@
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { findNode } from '../store/package/ooxml-edit.ts';
-import { isOwnPendingTableInsertion } from '../store/store/table-authoring-plan.ts';
+import { isOwnPendingTableInsertion } from '../store/store/tree-op-table-pending-insertion.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { SUGGESTING_CELL_STRUCTURE_REFUSAL } from './table-cell-structure-plan.ts';

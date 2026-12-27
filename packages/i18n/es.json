@@ -208,7 +208,8 @@
     "pendingSectionChange": "La sección siguiente tiene otro cambio pendiente. Acéptalo o recházalo antes de sugerir este salto de sección.",
     "groupMemberReference": "Esta sugerencia podría dañar un vínculo entre cuadros de texto, un marcador o un comentario. El grupo no ha cambiado.",
     "untrackablePaste": "No puedes pegar esta selección como un cambio con seguimiento. Pégala en el modo Edición.",
-    "drawingPasteFailed": "No puedes pegar este dibujo aquí. Elige otra posición y vuelve a pegarlo."
+    "drawingPasteFailed": "No puedes pegar este dibujo aquí. Elige otra posición y vuelve a pegarlo.",
+    "mergedColumnSuggesting": "Desactiva las sugerencias para insertar o eliminar una columna dentro de una celda combinada. Este cambio no se puede sugerir."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -811,7 +812,9 @@
       "rowInsert": "Fila de tabla insertada",
       "rowDelete": "Fila de tabla eliminada",
       "cellInsert": "Celda de tabla insertada",
+      "cellsInsert": "Celdas de tabla insertadas",
       "cellDelete": "Celda de tabla eliminada",
+      "cellsDelete": "Celdas de tabla eliminadas",
       "cellMerge": "Combinación de celdas modificada",
       "numberingInsert": "Referencia de numeración insertada"
     }

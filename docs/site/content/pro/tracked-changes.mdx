@@ -462,7 +462,7 @@ Tracked insertions, deletions, and moves can change later list numbers. In All M
 - A number that changes because of other edits has no author. With `byAuthor` colors, it keeps the list's own color.
 - If a tracked formatting change sets the item's numbering, the item shows its proposed number without marks.
 
-Table cells use their own language for ordinal numbers. A tracked change to a cell paragraph's numbering can change later numbers. Tracked paragraph marks in cells and tracked table rows do not affect the count. Lists in headers, footers, and notes show one number.
+Table cells use their own language for ordinal numbers. A tracked change to a cell paragraph's numbering can change later numbers. Tracked paragraph marks in cells and tracked table rows, columns, and cells do not affect the count. Lists in headers, footers, and notes show one number.
 
 ## Filter changes
 
@@ -558,6 +558,7 @@ Pass a `TrackedChangeFilterMode` as the second argument to choose how excluded r
 | `insert`, `moveTo` | Content stays as ordinary text. | Content is omitted. |
 | `delete`, `moveFrom` | Content is omitted. | Content returns as ordinary text. |
 | `paragraphMark`, inserted or deleted row | Accepted structure. | Original structure. |
+| Inserted or deleted column or cell | Cells stay, without markup. | Cells stay, without markup. |
 | `format`, other property changes | Current values without markup. | Current values without markup. |
 
 - Keep the predicate synchronous, deterministic, and free of side effects. The editor caches its decisions.
@@ -593,7 +594,8 @@ Without the module, the editor renders revisions in their final state and keeps 
 
 ## Behavior notes
 
-- Tracked: text insertions, deletions, and replacements; paragraph marks; paragraph properties; run formatting; table rows and cells; image insertion and deletion.
+- Tracked: text insertions, deletions, and replacements; paragraph marks; paragraph properties; run formatting; table rows, columns, and cells; image insertion and deletion.
+- An inserted or deleted table column is one change. Its cells stay visible in every view until you accept or reject it. In suggesting mode, the editor refuses a column change inside a merged cell, or in a table with a row or cell inside a content control. It also refuses to delete a column that already has a pending column or cell change. If you suggested the column yourself, deleting it takes the suggestion back. When you delete several columns together, each column is a separate change. When you press Backspace over whole columns that the editor cannot suggest to delete, it strikes their text and keeps the columns.
 - In suggesting mode, Backspace and Delete strike one character per press, and the cursor moves past the struck text. Your own pending insertion is removed instead of struck. Delete at a paragraph end strikes the paragraph mark, and the next press continues in the next paragraph. At the end of a table cell, Delete stays in the cell. Both keys step over text and paragraph marks that are already deleted, and the original author stays on them.
 - A suggested section break that changes how the next section starts is one change. Rejecting it removes the break and restores that start. The editor refuses the break when the next section has another pending change to its settings.
 - Not tracked: list changes, indent level, tab stops, and table property edits. These apply with no card. An existing `w:tblPrChange` still renders.

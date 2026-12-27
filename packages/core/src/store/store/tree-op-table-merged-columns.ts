@@ -41,9 +41,8 @@ import {
   freshTableCell,
   tableWithDeclaredWmlBinding,
 } from './tree-op-tables.ts';
-import type { TreeDocOp, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
-
-type ColumnOp = Extract<TreeDocOp, { op: 'insertTableColumn' | 'deleteTableColumn' }>;
+import type { FinishColumnCell, TableColumnDocOp as ColumnOp } from './table-column-op-types.ts';
+import type { TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
 
 /** Whether the column op addresses a table with `w:gridSpan` or `w:vMerge` and no `w:hMerge`. */
 export function addressesMergedColumns(part: OoxmlPart, op: ColumnOp): boolean {
@@ -128,6 +127,27 @@ export function validateMergedColumnOp(part: OoxmlPart, op: ColumnOp): TreeOpRej
   return planned.ok ? null : planned.reason;
 }
 
+/** The cell that spans across `boundary`, or undefined when the row has a cell edge there. */
+function cellAcross(cells: readonly PlacedCell[], boundary: number): PlacedCell | undefined {
+  return cells.find((cell) => cell.startCol < boundary && cell.endCol >= boundary);
+}
+
+/**
+ * Whether a horizontally merged cell (`w:gridSpan`, §17.4.17) spans across the new column's
+ * boundary, or covers the deleted column and another. The column op resizes such a cell.
+ */
+export function columnCrossesMergedCell(part: OoxmlPart, op: ColumnOp): boolean {
+  if (!addressesMergedColumns(part, op)) return false;
+  const planned = planColumn(part, op);
+  if (!planned.ok) return false;
+  const { table, column, boundary } = planned.plan;
+  return [...table.index.byRow.values()].some((cells) =>
+    op.op === 'insertTableColumn'
+      ? cellAcross(cells, boundary) !== undefined
+      : (covering(cells, column)?.span ?? 1) > 1
+  );
+}
+
 /** The first paragraph of a cell in document order: its first block can be a control (§17.4.65). */
 function firstParagraphIdOf(cell: OoxmlTableCellNode): string | undefined {
   return paragraphIdsWithin(cell)[0];
@@ -159,7 +179,8 @@ function withSpan(
 export function applyMergedColumnOp(
   part: OoxmlPart,
   op: ColumnOp,
-  options?: EditOptions
+  options?: EditOptions,
+  finish: FinishColumnCell = (cell) => cell
 ): TreeOpResult {
   const planned = planColumn(part, op);
   if (!planned.ok) return { ok: false, reason: planned.reason };
@@ -183,7 +204,7 @@ export function applyMergedColumnOp(
     let insertBefore: string | null = null;
     let fresh: OoxmlTableCellNode | null = null;
     if (inserting) {
-      const across = cells.find((cell) => cell.startCol < boundary && cell.endCol >= boundary);
+      const across = cellAcross(cells, boundary);
       const rowEnd = cells.at(-1)!.endCol;
       if (across)
         changed.set(across.cell.id, withSpan(table, across, across.span + 1, width, nextId, wml));
@@ -210,7 +231,7 @@ export function applyMergedColumnOp(
           wml,
           content
         );
-        fresh = freshTableCell(nextId, [tcPr, paragraph], wml) as OoxmlTableCellNode;
+        fresh = finish(freshTableCell(nextId, [tcPr, paragraph], wml), beside.cell, nextId, wml);
         created.push(fresh.id, paragraph.id);
         if (caret === undefined && beside.vMergeKind !== 'continue') caret = paragraph.id;
         insertBefore = cells.find((cell) => cell.startCol === boundary)?.cell.id ?? null;

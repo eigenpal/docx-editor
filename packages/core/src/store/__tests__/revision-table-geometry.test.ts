@@ -43,7 +43,9 @@ for (const action of ['accept', 'reject'] as const) {
   const name = action === 'accept' ? 'cellDel' : 'cellIns';
   for (const position of [0, 1, 2])
     for (const wholeColumn of [false, true]) {
-      test(`${action}: ${wholeColumn ? 'column' : 'cell'} ${position} transfers width and compacts unused grid boundaries`, () => {
+      // Rejecting a whole inserted column restores the table from before it (§17.13.5.2).
+      const takesBack = wholeColumn && action === 'reject';
+      test(`${action}: ${wholeColumn ? 'column' : 'cell'} ${position} ${takesBack ? 'takes its width with it' : 'transfers width'}`, () => {
         const cells = (tracked: boolean) =>
           [1000, 2000, 3000]
             .map((width, i) =>
@@ -52,12 +54,18 @@ for (const action of ['accept', 'reject'] as const) {
             .join('');
         const xml = resolve(table(row(cells(true)) + row(cells(wholeColumn))), action);
         const rows = xml.match(/<w:tr>.*?<\/w:tr>/g)!;
-        const widths = position === 2 ? [1000, 5000] : [3000, 3000];
+        const widths = takesBack
+          ? [1000, 2000, 3000].filter((_, i) => i !== position)
+          : position === 2
+            ? [1000, 5000]
+            : [3000, 3000];
         expect([...rows[0]!.matchAll(/<w:tcW[^>]*w:w="(\d+)"/g)].map((m) => Number(m[1]))).toEqual(
           widths
         );
         expect(rows[0]).not.toContain(`>${'c' + position}<`);
-        expect(xml.match(/<w:gridCol\b/g)).toHaveLength(wholeColumn ? 2 : 3);
+        expect([...xml.matchAll(/<w:gridCol w:w="(\d+)"/g)].map((m) => Number(m[1]))).toEqual(
+          wholeColumn ? widths : [1000, 2000, 3000]
+        );
         expect(rows[0]!.includes('gridSpan')).toBe(!wholeColumn);
       });
     }
@@ -130,13 +138,17 @@ for (const action of ['accept', 'reject'] as const) {
   test(`${action}: wrapped rows and cells preserve surviving controls`, () => {
     const body = table(
       sdt(row(cell('gone'), marker(removed))) +
-        row(sdt(cell('left')) + sdt(cell('gone', 2000, marker(cellMarker, 2))))
+        row(sdt(cell('left')) + sdt(cell('gone', 2000, marker(cellMarker, 2)))),
+      [2000, 2000]
     );
     const xml = resolve(body, action);
     expect(xml).not.toContain('gone');
     expect(xml).toContain('left');
     expect(xml.match(/<w:sdt>/g)).toHaveLength(1);
-    expect(xml).toContain('w:w="4000"');
+    // An accepted deletion leaves its space to the neighbour. A rejected insertion takes it back.
+    expect(xml.match(/<w:tcW[^>]*>/g)).toEqual([
+      expect.stringContaining(action === 'accept' ? 'w:w="4000"' : 'w:w="2000"'),
+    ]);
   });
   test(`${action}: duplicated property histories refuse atomically`, () => {
     const pr = '<w:tcPrChange w:id="1" w:author="Ada"><w:tcPr/></w:tcPrChange>';
