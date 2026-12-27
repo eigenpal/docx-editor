@@ -37,7 +37,11 @@ export function tableRowsOf(table: Element): Element[] {
   });
 }
 
-export function htmlSpanOf(cell: Element, attribute: 'colspan' | 'rowspan', max: number): number {
+export function htmlSpanOf(
+  cell: Element,
+  attribute: 'colspan' | 'rowspan' | 'span',
+  max: number
+): number {
   const raw = cell.getAttribute(attribute);
   if (raw === null || !/^\d{1,4}$/.test(raw.trim())) return 1;
   return clamp(Number.parseInt(raw, 10), 1, max);
@@ -51,7 +55,7 @@ export function htmlSpanOf(cell: Element, attribute: 'colspan' | 'rowspan', max:
 export function tablePreferredWidth(
   table: Element,
   fallbackTwips: number
-): { readonly xml: string; readonly twips: number } {
+): { readonly xml: string; readonly twips: number; readonly sized: boolean } {
   const rawWidth = (
     parseInlineStyle(table).get('width') ??
     table.getAttribute('width') ??
@@ -60,14 +64,14 @@ export function tablePreferredWidth(
   const percent = /^(\d{1,3}(?:\.\d+)?)%$/.exec(rawWidth);
   if (percent) {
     const pct = clamp(Math.round(Number.parseFloat(percent[1]!) * 50), 50, 5000);
-    return { xml: `<w:tblW w:w="${pct}" w:type="pct"/>`, twips: fallbackTwips };
+    return { xml: `<w:tblW w:w="${pct}" w:type="pct"/>`, twips: fallbackTwips, sized: true };
   }
   const points = widthPointsOf(table);
   if (points === null) {
-    return { xml: '<w:tblW w:w="0" w:type="auto"/>', twips: fallbackTwips };
+    return { xml: '<w:tblW w:w="0" w:type="auto"/>', twips: fallbackTwips, sized: false };
   }
   const twips = clamp(Math.round(points * 20), 1, MAX_TABLE_TWIPS);
-  return { xml: `<w:tblW w:w="${twips}" w:type="dxa"/>`, twips };
+  return { xml: `<w:tblW w:w="${twips}" w:type="dxa"/>`, twips, sized: true };
 }
 
 /** Map HTML table alignment to OOXML table justification. `text-align` is NOT a
@@ -107,13 +111,38 @@ export function tablePositionXml(table: Element): string {
 }
 
 /**
+ * The widths that the table's `<col>` elements state, in twips, or null unless they cover every
+ * column. Google Docs states column widths only there.
+ */
+function columnElementWidths(table: Element, columns: number): readonly number[] | null {
+  const widths: number[] = [];
+  for (const group of Array.from(table.children)) {
+    if (tagOf(group) !== 'colgroup') continue;
+    for (const column of Array.from(group.children)) {
+      if (tagOf(column) !== 'col') continue;
+      const points = widthPointsOf(column);
+      if (points === null) return null;
+      const twips = clamp(Math.round(points * 20), 1, MAX_TABLE_TWIPS);
+      for (let span = htmlSpanOf(column, 'span', 63); span > 0; span -= 1) {
+        widths.push(twips);
+        if (widths.length === columns) return widths;
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Infer a fixed table grid from the row with the most explicit cell-width coverage.
  * Desktop clipboards write matching `width` CSS and attributes, including on colspan cells.
+ * When no row covers every column, complete `<col>` widths give the grid instead.
  */
 export function tableColumnWidths(
+  table: Element,
   rows: readonly Element[],
   columns: number,
-  totalTwips: number
+  totalTwips: number,
+  sized: boolean
 ): readonly number[] {
   const equal = Math.max(1, Math.floor(totalTwips / columns));
   let bestScore = -1;
@@ -171,6 +200,14 @@ export function tableColumnWidths(
     if (score > bestScore) {
       bestScore = score;
       best = candidate;
+    }
+  }
+  if (bestScore < columns) {
+    const stated = columnElementWidths(table, columns);
+    if (stated !== null) {
+      // Without a table width, the columns decide it.
+      if (!sized) return stated;
+      best = [...stated];
     }
   }
   const sourceTotal = best.reduce((sum, width) => sum + width, 0);

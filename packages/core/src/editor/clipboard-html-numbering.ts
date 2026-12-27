@@ -12,7 +12,7 @@ import {
   numFmtOfCssListStyleType,
   type CssListNumberFormat,
 } from './clipboard-html-list-formats.ts';
-import { parseInlineStyle } from './clipboard-html-styles.ts';
+import { parseInlineStyle, tagOf } from './clipboard-html-styles.ts';
 
 const WML_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -280,11 +280,26 @@ export function htmlListKindAndStart(marker: string): {
   return { kind: 'bullet', start: 1 };
 }
 
+/** The `w:numFmt` that an element's own `list-style-type` names. */
+function listStyleNumFmtOf(element: Element): CssListNumberFormat | undefined {
+  const listStyle = parseInlineStyle(element).get('list-style-type')?.trim().toLowerCase();
+  return listStyle === undefined ? undefined : numFmtOfCssListStyleType(listStyle);
+}
+
 export function semanticHtmlListKind(element: Element): HtmlListKind {
   if (element.localName.toLowerCase() !== 'ol') return 'bullet';
+  // Google Docs states the format on each `<li>`, where it overrides the list's own. A level has
+  // one `w:numFmt` (ECMA-376 Part 1 §17.9.17), so the first item decides. An item without a marker
+  // often only wraps a nested list, so it does not decide.
+  let itemFormat: CssListNumberFormat | undefined;
+  for (let item = element.firstElementChild; item !== null; item = item.nextElementSibling) {
+    if (tagOf(item) !== 'li') continue;
+    itemFormat = listStyleNumFmtOf(item);
+    if (itemFormat !== 'none') break;
+    itemFormat = undefined;
+  }
   // The outbound writer emits `list-style-type` CSS, not the legacy attribute.
-  const listStyle = parseInlineStyle(element).get('list-style-type')?.trim().toLowerCase();
-  const fromCss = listStyle === undefined ? undefined : numFmtOfCssListStyleType(listStyle);
+  const fromCss = itemFormat ?? listStyleNumFmtOf(element);
   if (fromCss !== undefined) return fromCss;
   const type = element.getAttribute('type');
   if (type === 'A') return 'upperLetter';

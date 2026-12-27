@@ -46,6 +46,13 @@ export function projectHtmlImage(
   p: HtmlImageProjectionState,
   allocateImageRel: (target: string) => string
 ): void {
+  // Google Docs draws the box of a checklist item as a picture. The list marker replaces it.
+  if (
+    element.getAttribute('aria-roledescription') === 'checkbox' &&
+    element.parentElement?.getAttribute('role') === 'checkbox'
+  ) {
+    return;
+  }
   const src = element.getAttribute('src');
   if (src === null || src.length > p.maxImageBytes * 2) return;
   const match = DATA_IMAGE_RE.exec(src);

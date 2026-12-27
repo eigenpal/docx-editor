@@ -19,7 +19,7 @@ import {
   desktopFieldRuns,
 } from './clipboard-html-fields.ts';
 import { reconcileUnreachableNotes } from './clipboard-html-note-reconcile.ts';
-import { allocateList, msoListNumPr } from './clipboard-html-list-alloc.ts';
+import { allocateList, listItemContext, msoListNumPr } from './clipboard-html-list-alloc.ts';
 import { writeProjectedHtmlPackage } from './clipboard-html-package.ts';
 import {
   clipboardNoteDefinitions,
@@ -479,11 +479,6 @@ function projectList(
       allocation.levels.set(state.level, { kind, start: semanticHtmlListStart(element) });
     }
   }
-  const itemCtx: FlowContext = {
-    ...ctx,
-    list: state,
-    para: { numPr: { numId: state.numId, ilvl: state.level } },
-  };
   let pendingPageBreak = pageBreakBefore;
   for (const child of Array.from(element.childNodes)) {
     if (p.nodesLeft <= 0) {
@@ -496,6 +491,7 @@ function projectList(
       // Each item charges the walk budget HERE (the flow loop is not involved), so
       // a flood of empty auto-closed `<li>`s cannot emit blocks at zero cost.
       p.nodesLeft -= 1;
+      const itemCtx = listItemContext(ctx, state, child, p);
       projectParagraph(child, depth + 1, itemCtx, p, out, pendingPageBreak);
       pendingPageBreak = false;
     } else if (childTag === 'ol' || childTag === 'ul') {

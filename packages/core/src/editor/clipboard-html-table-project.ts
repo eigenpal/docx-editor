@@ -110,11 +110,16 @@ export function projectHtmlTable(
   columns = Math.min(Math.max(columns, 1), 63);
 
   const preferredWidth = tablePreferredWidth(table, TABLE_TOTAL_TWIPS);
-  const totalWidth = preferredWidth.twips;
   // Width inference walks at most as many rows as the remaining budget could emit,
   // so a row flood cannot spin an uncharged O(rows x columns) pass.
   const budgetedRows = rows.length > p.nodesLeft ? rows.slice(0, Math.max(1, p.nodesLeft)) : rows;
-  const columnWidths = tableColumnWidths(budgetedRows, columns, totalWidth);
+  const columnWidths = tableColumnWidths(
+    table,
+    budgetedRows,
+    columns,
+    preferredWidth.twips,
+    preferredWidth.sized
+  );
   const direction = parseInlineStyle(table).get('direction') ?? table.getAttribute('dir');
   const rtl = direction?.trim().toLowerCase() === 'rtl';
   const borders = tableBordersXml(table, rtl);

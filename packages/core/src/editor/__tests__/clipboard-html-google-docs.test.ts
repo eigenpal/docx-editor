@@ -23,18 +23,70 @@ const cell = (inner: string): string => `<td>${inner}</td>`;
 const table = (...cells: string[]): string =>
   `<div dir="ltr" align="left"><table><tbody><tr>${cells.join('')}</tr></tbody></table></div>`;
 
-/**
- * Paste between the letters of a paragraph `AB` and outline the saved body: one string per
- * paragraph, `*` before a list item, `/` for a line break, and `[a|b]` for a table row.
- */
-function pasted(html: string): string[] {
+/** One checklist item. Google Docs draws the box as a picture, but not in every copy. */
+const check = (text: string, checked: boolean, box = ''): string =>
+  `<li dir="ltr" role="checkbox" aria-checked="${checked}" style="list-style-type:none" aria-level="1">${box}${p(text)}</li>`;
+const BOX =
+  '<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" ' +
+  'width="17.599999999999998px" height="17.599999999999998px" alt="unchecked" aria-roledescription="checkbox" style="margin-right:3px;" />';
+
+/** Paste between the letters of a paragraph `AB` and return the saved parts, parsed. */
+function saved(html: string): { body: Element; numbering: Element | null } {
   const { surface } = mount(paragraph('AB'));
   putCaret(surface, 1);
   surface.pasteRich('', html);
   const read = readOoxmlPackage(surface.session.save());
   if (!read.ok) throw new Error(`the saved file does not open: ${read.reason}`);
-  const xml = serializeOoxmlPart(read.package.parts.get('/word/document.xml')!);
-  const body = new DOMParser().parseFromString(xml, 'application/xml').documentElement.children[0]!;
+  const root = (part: string): Element | null => {
+    const found = read.package.parts.get(part);
+    if (found === undefined) return null;
+    return new DOMParser().parseFromString(serializeOoxmlPart(found), 'application/xml')
+      .documentElement;
+  };
+  return { body: root('/word/document.xml')!.children[0]!, numbering: root('/word/numbering.xml') };
+}
+
+const all = (parent: Element, tag: string): Element[] =>
+  Array.from(parent.getElementsByTagName(tag));
+const val = (parent: Element, tag: string): string | null =>
+  parent.getElementsByTagName(tag)[0]?.getAttribute('w:val') ?? null;
+
+/** Each list item as `<number format> <level text> <text>`, from the numbering it points at. */
+function listItems(html: string): string[] {
+  const { body, numbering } = saved(html);
+  return all(body, 'w:p')
+    .filter((node) => all(node, 'w:numPr').length > 0)
+    .map((node) => {
+      const num = all(numbering!, 'w:num').find(
+        (entry) => entry.getAttribute('w:numId') === val(node, 'w:numId')
+      )!;
+      const abstract = all(numbering!, 'w:abstractNum').find(
+        (entry) => entry.getAttribute('w:abstractNumId') === val(num, 'w:abstractNumId')
+      )!;
+      const level = all(abstract, 'w:lvl').find(
+        (entry) => entry.getAttribute('w:ilvl') === val(node, 'w:ilvl')
+      )!;
+      const text = all(node, 'w:t').map((run) => run.textContent);
+      return `${val(level, 'w:numFmt')} ${val(level, 'w:lvlText')} ${text.join('')}`;
+    });
+}
+
+/** The grid, in twips, and the table width, as `<type> <twips>`. */
+function tableWidths(html: string): { grid: number[]; width: string } {
+  const { body } = saved(html);
+  const width = all(body, 'w:tblW')[0]!;
+  return {
+    grid: all(body, 'w:gridCol').map((column) => Number(column.getAttribute('w:w'))),
+    width: `${width.getAttribute('w:type')} ${width.getAttribute('w:w')}`,
+  };
+}
+
+/**
+ * Paste between the letters of a paragraph `AB` and outline the saved body: one string per
+ * paragraph, `*` before a list item, `/` for a line break, and `[a|b]` for a table row.
+ */
+function pasted(html: string): string[] {
+  const { body } = saved(html);
   const text = (node: Element): string =>
     (node.tagName === 'w:p' && node.getElementsByTagName('w:numPr').length > 0 ? '*' : '') +
     Array.from(node.getElementsByTagName('*'))
@@ -91,6 +143,91 @@ describe('a Google Docs copy', () => {
 
   test('pastes one whole paragraph without a break after it', () => {
     expect(pasted(docs(p('One')) + LINE_END)).toEqual(['AOneB']);
+  });
+});
+
+describe('Google Docs lists', () => {
+  const numbered = (format: string, text: string): string =>
+    `<li dir="ltr" style="list-style-type:${format}">${p(text)}</li>`;
+
+  test('keep the number format of each level, which only the items state', () => {
+    const html = docs(
+      `<ol>${numbered('decimal', 'one')}<ol>${numbered('lower-alpha', 'two')}` +
+        `<ol>${numbered('lower-roman', 'three')}</ol></ol>${numbered('decimal', 'four')}</ol>`
+    );
+    expect(listItems(html)).toEqual([
+      'decimal %1. Aone',
+      'lowerLetter %2. two',
+      'lowerRoman %3. three',
+      'decimal %1. four',
+    ]);
+  });
+
+  test('keep the number format when the first item only wraps a nested list', () => {
+    const nested = `<li style="list-style-type:none"><ol type="a"><li>in</li></ol></li>`;
+    expect(listItems(`<ol>${nested}<li>out</li></ol>`)).toContain('decimal %1. out');
+  });
+
+  test('paste each checklist item as one item with its state as the marker', () => {
+    const items = check('open', false, BOX) + check('done', true, BOX) + check('last', false);
+    const html = docs(p('One') + `<ul>${items}<ul>${check('nested', true)}</ul></ul>`);
+    expect(pasted(html)).toEqual(['AOne', '*open', '*done', '*last', '*nested', 'B']);
+    expect(listItems(html)).toEqual(
+      ['☐ open', '☒ done', '☐ last', '☒ nested'].map((item) => `bullet ${item}`)
+    );
+    expect(all(saved(html).body, 'w:drawing')).toHaveLength(0);
+  });
+
+  test('keep a picture that is not the box of a checklist item', () => {
+    const picture = BOX.replace(' aria-roledescription="checkbox"', '');
+    const html = docs(`<ul>${check('x', false, BOX).replace(p('x'), p('x') + picture)}</ul>`);
+    expect(all(saved(html).body, 'w:drawing')).toHaveLength(1);
+  });
+});
+
+describe('Google Docs column widths', () => {
+  const sized = (cols: string, style = '', cells = cell(p('a')) + cell(p('b')) + cell(p('c'))) =>
+    docs(
+      `<div><table style="border:none;${style}"><colgroup>${cols}</colgroup>` +
+        `<tbody><tr>${cells}</tr></tbody></table></div>`
+    );
+  const COLS = '<col width="72" /><col width="24" /><col width="108" />';
+
+  test('come from the column elements and set the size of a table without a width', () => {
+    // 72, 24, and 108 pixels at 15 twips each.
+    const expected = { grid: [1080, 360, 1620], width: 'auto 0' };
+    expect(tableWidths(sized(COLS))).toEqual(expected);
+    const merged = `<td colspan="2">${p('a')}</td>${cell(p('c'))}`;
+    expect(tableWidths(sized(COLS, '', merged))).toEqual(expected);
+  });
+
+  test('share out the width that the table states', () => {
+    expect(tableWidths(sized(COLS, 'width:153pt'))).toEqual({
+      grid: [1080, 360, 1620],
+      width: 'dxa 3060',
+    });
+    expect(tableWidths(sized(COLS, 'width:306pt')).grid).toEqual([2160, 720, 3240]);
+  });
+
+  test('repeat for a column element that spans several columns', () => {
+    expect(tableWidths(sized('<col width="60" span="2" /><col width="120" />')).grid).toEqual([
+      900, 900, 1800,
+    ]);
+  });
+
+  test('stay equal when a column has no usable width', () => {
+    for (const cols of [
+      '<col width="72" /><col /><col width="108" />',
+      '<col width="72" /><col width="24" />',
+      '<col width="50%" /><col width="25%" /><col width="25%" />',
+    ]) {
+      expect(tableWidths(sized(cols)).grid).toEqual([3120, 3120, 3120]);
+    }
+  });
+
+  test('give way to widths on every cell', () => {
+    const cells = [100, 200, 100].map((width) => `<td width="${width}">${p('x')}</td>`).join('');
+    expect(tableWidths(sized(COLS, 'width:300pt', cells)).grid).toEqual([1500, 3000, 1500]);
   });
 });
 

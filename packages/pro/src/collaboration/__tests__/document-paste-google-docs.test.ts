@@ -30,7 +30,8 @@ const GOOGLE_DOCS_HTML =
   '<br />' +
   line('Bravo') +
   `<ul><li dir="ltr" aria-level="1">${line('Item')}</li></ul>` +
-  `<div dir="ltr"><table><tbody><tr><td>${line('Cell')}</td></tr></tbody></table></div>` +
+  `<ul><li dir="ltr" role="checkbox" aria-checked="true" aria-level="1">${line('Done')}</li></ul>` +
+  `<div dir="ltr"><table><colgroup><col width="72" /></colgroup><tbody><tr><td>${line('Cell')}</td></tr></tbody></table></div>` +
   line('Omega') +
   '</b>';
 
@@ -81,7 +82,7 @@ test('a Google Docs copy keeps its blocks while the peer types in the same parag
   caret(bob, 0, 0);
   bob.surface!.type('X');
   resume();
-  const pasted = ['XoneAlpha', 'Bravo', 'Item', 'Cell', 'Omega', 'two'];
+  const pasted = ['XoneAlpha', 'Bravo', 'Item', 'Done', 'Cell', 'Omega', 'two'];
   expect(converged()).toEqual(pasted);
   alice.surface!.undo();
   expect(converged()).toEqual(['Xone', 'two']);
@@ -98,6 +99,6 @@ test('two peers that paste a Google Docs copy at once both keep their blocks', a
   expect(bob.surface!.pasteRich('', GOOGLE_DOCS_HTML)).toBe(true);
   resume();
   expect(converged()).toEqual(
-    ['one', 'two'].flatMap((text) => [`${text}Alpha`, 'Bravo', 'Item', 'Cell', 'Omega'])
+    ['one', 'two'].flatMap((text) => [`${text}Alpha`, 'Bravo', 'Item', 'Done', 'Cell', 'Omega'])
   );
 });
