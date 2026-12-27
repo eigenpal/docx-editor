@@ -101,6 +101,28 @@ Collaborative sessions SHALL use actor-scoped shared undo for every admitted mut
 - **WHEN** Alice's edit caused a deterministic repair
 - **THEN** Alice's undo SHALL NOT directly undo the repair origin or invalidate current shared structure
 
+#### Scenario: CC-73 Two participants redo the same paragraph join
+
+- **GIVEN** `[A][][D]` and an offline participant who types `XY` in the empty paragraph
+- **WHEN** two other participants independently remove the first break and then both undo the join
+- **THEN** delivery SHALL restore `[A][XY][D]`
+- **AND** redoing either join SHALL show `[AXY][D]`, including when the offline typing arrives after Redo
+- **AND** undoing only one of two active joins SHALL keep `[AXY][D]`
+- **AND** undoing the last join SHALL restore `[A][XY][D]` before further edits to the joined text
+- **AND** connected editors, a fresh participant, and reopened documents SHALL agree at each step after delivery
+
+#### Scenario: The destination of a pending join changes
+
+- **GIVEN** `[A][XY][D]` after Undo and a pending Redo that joins the first two paragraphs
+- **WHEN** another participant replaces `A` with `C`
+- **THEN** redoing the join SHALL show `[CXY][D]`
+- **AND** moving the destination SHALL keep the join with the surviving text or paragraph boundary
+- **AND** removing the destination without a surviving position SHALL disable Redo for the entire step
+- **AND** removing a table that contains the destination SHALL also disable the entire step until the table returns
+- **AND** a refused Redo SHALL leave the shared state and history unchanged
+- **AND** a later edit that another participant superseded SHALL NOT let Undo or Redo skip the destination check
+- **AND** restoring the destination SHALL allow a retry of the entire step
+
 #### Scenario: Tracked revision content
 
 - **WHEN** an actor undoes creation of a tracked revision

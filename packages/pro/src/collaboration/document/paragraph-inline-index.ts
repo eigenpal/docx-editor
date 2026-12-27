@@ -23,6 +23,7 @@ import { asLogicalId, parseClientClock, type LogicalId } from './identity.ts';
 import { keyId } from './registry-node-reads.ts';
 import {
   isNodeMap,
+  type PackageSchema,
   nodeRecordJoinedAfter,
   nodeRecordReplacedBy,
   nodeRecordTombstoned,
@@ -55,6 +56,7 @@ export interface ParagraphView {
 
 /** What {@link isOutOfDocument} reads of the registry. */
 export interface DocumentPlacement {
+  readonly schema: Pick<PackageSchema, 'parts'>;
   readonly limits: DocumentLimits;
   isTombstoned(id: LogicalId): boolean;
   parentOf(id: LogicalId): LogicalId | null;
@@ -79,6 +81,16 @@ export function isOutOfDocument(
     const parent: LogicalId | null = parentOf(at);
     if (parent === null) {
       const root = at;
+      // Parsed roots carry the part name. Check that entry first so asking about
+      // Redo does not repeatedly sort the part directory. A name alone proves
+      // nothing. A minted or renamed root still needs the directory lookup.
+      const separator = root.indexOf('#');
+      if (separator > 0) {
+        const name = root.slice(0, separator);
+        const entry = registry.schema.parts.get(name);
+        if (!rejectDangerousKey(name) && isNodeMap(entry) && entry.get('rootId') === root)
+          return false;
+      }
       return !registry.partEntries().some((part) => part.rootLogicalId === root);
     }
     at = parent;

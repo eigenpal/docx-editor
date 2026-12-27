@@ -27,6 +27,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * again with the survivor.
  */
 import * as Y from 'yjs';
+import { asLogicalId, type LogicalId } from './identity.ts';
 import { NODE_DELETED_FIELD, NODE_JOINED_AFTER_FIELD, NODE_REPLACED_BY_FIELD } from './schema.ts';
 import { deleteSetRuns, structAt } from './yjs-items.ts';
 
@@ -37,8 +38,10 @@ interface StackItemShape {
   insertions: unknown;
 }
 
+type HistoryStep = Y.UndoManager['undoStack'][number];
+
 interface HistoryShape {
-  readonly undoStack: readonly StackItemShape[];
+  readonly undoStack: readonly HistoryStep[];
 }
 
 /**
@@ -53,7 +56,7 @@ export function restoreLostTombstones(
   history: HistoryShape
 ): void {
   if (transaction.local) {
-    noteOwnSurvivors(transaction, nodes);
+    noteOwnSurvivors(transaction, nodes, history.undoStack.at(-1));
     return;
   }
   if (history.undoStack.length === 0) return;
@@ -100,6 +103,15 @@ export function restoreLostTombstones(
   }
 }
 
+/** Only the author needs this exact destination when stepping local history. */
+export const OWN_JOINS = 'docx-own-joins';
+
+/** A paragraph join has both the destination and the position of the removed break. */
+export interface RedoJoin {
+  readonly survivor: LogicalId;
+  readonly joinedAfter: string;
+}
+
 /** A survivor this replica named, and the join anchor it wrote with it, if any. */
 interface Survivor {
   readonly survivor: string;
@@ -123,7 +135,11 @@ const MAX_SURVIVORS_PER_RECORD = 64;
 const writeKey = (id: Y.ID): string => `${id.client}:${id.clock}`;
 
 /** Keep the survivors a local transaction names on node records. */
-function noteOwnSurvivors(transaction: Y.Transaction, nodes: unknown): void {
+function noteOwnSurvivors(
+  transaction: Y.Transaction,
+  nodes: unknown,
+  step: HistoryStep | undefined
+): void {
   for (const [type, keys] of transaction.changed) {
     if (!keys.has(NODE_REPLACED_BY_FIELD) || !(type instanceof Y.Map)) continue;
     if (type._item?.parent !== nodes) continue;
@@ -144,6 +160,23 @@ function noteOwnSurvivors(transaction: Y.Transaction, nodes: unknown): void {
       survivor: value,
       ...(typeof joinedAfter === 'string' ? { joinedAfter } : {}),
     });
+    // A peer can overwrite any of the three writes before Undo. Keep the
+    // break on the step that owns all three, never on an unrelated edit.
+    if (typeof joinedAfter !== 'string' || !step || !anchor) continue;
+    const id = record._item?.parentSub;
+    if (!id) continue;
+    const deletion = record._map.get(NODE_DELETED_FIELD);
+    if (
+      !deletion ||
+      deletion.deleted ||
+      !Y.isDeleted(step.insertions, deletion.id) ||
+      !Y.isDeleted(step.insertions, item.id) ||
+      !Y.isDeleted(step.insertions, anchor.id)
+    )
+      continue;
+    let joins = step.meta.get(OWN_JOINS) as Map<string, RedoJoin> | undefined;
+    if (!joins) step.meta.set(OWN_JOINS, (joins = new Map()));
+    joins.set(id, { survivor: asLogicalId(value), joinedAfter });
   }
 }
 
@@ -211,19 +244,36 @@ export function joinStep(step: StackItemShape, record: Y.Map<unknown>, field: st
  * @param redone - the history step the redo popped.
  * @param undoneRecords - the nodes whose deletion the undo of that step took back.
  * @param pushed - the undo step that redo pushed, or a function that pushes one.
+ * @param joins - the paragraph destinations written by this step before undo.
  */
 export function redoRefusedDeletes(
   doc: Y.Doc,
   nodes: unknown,
   redone: { readonly deletions?: unknown },
   undoneRecords: readonly string[],
-  pushed: () => StackItemShape
+  pushed: () => StackItemShape,
+  joins?: ReadonlyMap<string, RedoJoin>
 ): void {
-  const records = new Set<Y.Map<unknown>>();
+  const records = new Map<Y.Map<unknown>, RedoJoin | null>();
   const nodeMap = nodes instanceof Y.Map ? (nodes as Y.Map<unknown>) : null;
   for (const id of undoneRecords) {
     const record = nodeMap?.get(id);
-    if (record instanceof Y.Map && !ownValueStands(record, doc.clientID)) records.add(record);
+    if (!(record instanceof Y.Map)) continue;
+    // Two writers can remove the same break (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22).
+    // A peer's destination lasts only until that peer undoes the join. Restore the
+    // local write even when both writers picked the same paragraph.
+    const join = joins?.get(id);
+    if (
+      join &&
+      (!ownValueStands(record, doc.clientID, NODE_REPLACED_BY_FIELD) ||
+        !ownValueStands(record, doc.clientID, NODE_JOINED_AFTER_FIELD) ||
+        record.get(NODE_REPLACED_BY_FIELD) !== join.survivor ||
+        record.get(NODE_JOINED_AFTER_FIELD) !== join.joinedAfter)
+    ) {
+      records.set(record, join);
+    } else if (!ownValueStands(record, doc.clientID)) {
+      records.set(record, null);
+    }
   }
   for (const run of deleteSetRuns(redone.deletions)) {
     for (let clock = run.clock; clock < run.clock + run.length;) {
@@ -235,15 +285,16 @@ export function redoRefusedDeletes(
       const record = item.parent as unknown;
       if (!(record instanceof Y.Map) || record._item?.parent !== nodes) continue;
       if (ownValueStands(record as Y.Map<unknown>, doc.clientID)) continue;
-      records.add(record as Y.Map<unknown>);
+      if (!records.has(record)) records.set(record, null);
     }
   }
   if (records.size === 0) return;
   const step = pushed();
-  for (const record of records) {
-    const survivor = ownLostSurvivor(record, doc.clientID, redone.deletions);
-    writeDeletion(record, true, survivor);
-    joinWrites(step, record, true, survivor);
+  for (const [record, join] of records) {
+    const deletion = !ownValueStands(record, doc.clientID);
+    const survivor = join ?? ownLostSurvivor(record, doc.clientID, redone.deletions);
+    writeDeletion(record, deletion, survivor);
+    joinWrites(step, record, deletion, survivor);
   }
 }
 

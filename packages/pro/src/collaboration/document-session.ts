@@ -19,7 +19,7 @@ import { prepareMemberRootJournal } from './document/prepare-member-root-journal
 import { editWaits } from './document/journal.ts';
 import { awaitingUpdates } from './document/yjs-items.ts';
 import { viewRenamesPlan } from './document/paragraph-text-drift.ts';
-import { repairRestored, stepHistory } from './document/history-undone.ts';
+import { hasRedo, repairRestored, stepHistory } from './document/history-undone.ts';
 import { hasReplyOfOthers } from './document/undo-replied-comment.ts';
 import {
   markingRestoresFirst,
@@ -403,7 +403,7 @@ class DocumentSession implements DocumentCollaborationSession {
 
   canRedo(): boolean {
     return (
-      !this.undoGroups.isOpen && this.canWriteSharedState() && this.undoManager.redoStack.length > 0
+      !this.undoGroupOpen && this.canWriteSharedState() && hasRedo(this.registry, this.undoManager)
     );
   }
 
@@ -437,8 +437,8 @@ class DocumentSession implements DocumentCollaborationSession {
     // The flush can refuse the queued journal and take this session to terminal `error`,
     // so the gate re-checks: undo must not write a room the session just diverged from.
     if (!this.canWriteSharedState()) return false;
-    const stack = direction === 'undo' ? this.undoManager.undoStack : this.undoManager.redoStack;
-    if (stack.length === 0) return false;
+    const stack = this.undoManager.undoStack;
+    if (direction === 'redo' ? !this.canRedo() : stack.length === 0) return false;
     // An undo keeps others' edits. A step that created a header or footer part (Unlink from
     // previous) which another participant has typed in since cannot come undone without
     // losing that typing, so it leaves the history and this undo is refused.

@@ -4,7 +4,8 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { JoinedTextOrder } from './empty-join-order.ts';
-import type { FollowingText } from './paragraph-text-follow.ts';
+import type { FollowingText, TextFollow } from './paragraph-text-follow.ts';
+import { joinTarget } from './paragraph-text-follow-reads.ts';
 import type { FollowAnchor } from './paragraph-text-moves.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
 import type { LogicalId } from './identity.ts';
@@ -34,7 +35,8 @@ export class TextJoinTargets {
 
   constructor(
     private readonly direct: (id: LogicalId) => TextJoinTarget | null,
-    private readonly deleted: (id: LogicalId) => boolean
+    private readonly deleted: (id: LogicalId) => boolean,
+    private readonly gone: (id: LogicalId) => boolean = deleted
   ) {}
 
   sourcesOf(id: LogicalId): ReadonlySet<LogicalId> | undefined {
@@ -89,8 +91,23 @@ export class TextJoinTargets {
     return this.read(source, true);
   }
 
-  read(source: LogicalId, track = false): TextJoinTarget | null {
-    let edge = this.direct(source);
+  /** Resolve a proposed join without installing dependencies or writing shared keys. */
+  canPlace(
+    source: LogicalId,
+    edge: TextJoinTarget,
+    follow: Pick<TextFollow, 'shownCopy' | 'holdersOf'>,
+    original: (identity: string) => LogicalId | null
+  ): boolean {
+    const into = this.read(source, false, edge);
+    if (!into) return false;
+    const anchored = joinTarget(into.anchors, follow, original, this.deleted);
+    const target = anchored?.target ?? into.paragraph;
+    // A paragraph can still belong to a cell in a removed table. Check the
+    // ancestors of the resolved target before any part of the group runs.
+    return target !== source && !this.gone(target);
+  }
+
+  read(source: LogicalId, track = false, edge = this.direct(source)): TextJoinTarget | null {
     if (!edge) return null;
     const seen = new Set<LogicalId>();
     if (track) this.inputs.set(source, seen);

@@ -173,12 +173,17 @@ export class TextFollow {
     private readonly isGone: (paragraphId: LogicalId) => boolean = isDeleted,
     private readonly boundariesOf: (id: LogicalId) => JoinBoundaries | undefined = () => undefined
   ) {
-    this.joins = new TextJoinTargets(joinInto, isDeleted);
+    this.joins = new TextJoinTargets(joinInto, isDeleted, isGone);
     this.holders = new CopyHolderOrder(textOf, order);
   }
 
   /** Which of two holders of one moved copy shows it (`copy-holder-order.ts`). */
   private readonly holders: CopyHolderOrder;
+
+  /** Check a removed destination before Redo writes any part of the step. */
+  canRedoJoin(source: LogicalId, edge: TextJoinTarget): boolean {
+    return this.joins.canPlace(source, edge, this, this.originalParagraph);
+  }
 
   /** The original join, before adoption redirects text to a visible copy. */
   joinOf(identity: Identity): TextJoinTarget | undefined {
