@@ -9,19 +9,24 @@ import { cleanupOrphanImageMedia } from '../package/drawing-package-edit.ts';
 import { resolveImageRelationship } from '../package/relationships.ts';
 import { collectRelationshipIds } from './clipboard-fragment-closure.ts';
 import { withoutGroupMember } from './tree-op-group-member.ts';
-import { transactPackageImage, type ImageIntentResult } from './tree-package-images.ts';
+import {
+  deleteImage,
+  transactPackageImage,
+  type ImageIntentResult,
+} from './tree-package-images.ts';
 import type { StoryScope, TreePackageStore } from './tree-package-store.ts';
 
 /**
- * Delete the shape `memberNodeId` of the group `drawingNodeId`. `last-member` when the group
- * holds no other shape: the caller then deletes the whole drawing.
+ * Delete a member of wpg:wgp (CT_WordprocessingGroup, ECMA-376 Part 1 §20.4.2.39).
+ * Delete the whole w:drawing (CT_Drawing, §17.3.3.9) for its last member or a whole selection.
  */
-export function deleteGroupMember(
+export function deleteImageOrGroupMember(
   store: TreePackageStore,
   scope: StoryScope,
   drawingNodeId: string,
-  memberNodeId: string
-): ImageIntentResult | 'last-member' {
+  memberNodeId?: string
+): ImageIntentResult {
+  if (!memberNodeId) return deleteImage(store, scope, drawingNodeId);
   const resolved = store.resolveStory(scope);
   if (!resolved.ok)
     return {
@@ -34,7 +39,7 @@ export function deleteGroupMember(
   const part = pkg.parts.get(owner);
   if (!part) return { ok: false, reason: 'unknown-drawing' };
   const planned = withoutGroupMember(part, drawingNodeId, memberNodeId);
-  if (planned === 'last-member') return planned;
+  if (planned === 'last-member') return deleteImage(store, scope, drawingNodeId);
   if (typeof planned === 'string') return { ok: false, reason: 'invalidArgs', detail: planned };
   const ids = new Set<string>();
   collectRelationshipIds([planned.removed], ids);

@@ -1379,8 +1379,8 @@
     "proofingSelectionChanged": "L’éditeur n’a pas pu vérifier la sélection. Sélectionnez à nouveau le texte et réessayez.",
     "pendingSectionChange": "La section suivante contient une autre modification en attente. Acceptez-la ou refusez-la avant de suggérer ce saut de section.",
     "groupMemberReference": "Cette suggestion risque de rompre un lien entre zones de texte, un signet ou un commentaire. Le groupe reste inchangé.",
-    "untrackablePaste": null,
-    "drawingPasteFailed": null
+    "untrackablePaste": "Impossible de coller cette sélection en tant que modification suivie. Collez-la en mode Édition.",
+    "drawingPasteFailed": "Impossible de coller ce dessin ici. Choisissez un autre emplacement et collez-le à nouveau."
   },
   "equationPopup": {
     "apply": "Appliquer",

@@ -207,8 +207,8 @@
     "proofingSelectionChanged": "El editor no pudo verificar la selección. Vuelve a seleccionar el texto e inténtalo de nuevo.",
     "pendingSectionChange": "La sección siguiente tiene otro cambio pendiente. Acéptalo o recházalo antes de sugerir este salto de sección.",
     "groupMemberReference": "Esta sugerencia podría dañar un vínculo entre cuadros de texto, un marcador o un comentario. El grupo no ha cambiado.",
-    "untrackablePaste": null,
-    "drawingPasteFailed": null
+    "untrackablePaste": "No puedes pegar esta selección como un cambio con seguimiento. Pégala en el modo Edición.",
+    "drawingPasteFailed": "No puedes pegar este dibujo aquí. Elige otra posición y vuelve a pegarlo."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

@@ -1379,8 +1379,8 @@
     "proofingSelectionChanged": "Düzenleyici seçimi doğrulayamadı. Metni yeniden seçip tekrar deneyin.",
     "pendingSectionChange": "Sonraki bölümde bekleyen başka bir değişiklik var. Bu bölüm sonunu önermeden önce o değişikliği kabul edin veya reddedin.",
     "groupMemberReference": "Bu öneri bir metin kutusu bağlantısını, yer işaretini veya yorumu bozabilir. Grup değişmedi.",
-    "untrackablePaste": null,
-    "drawingPasteFailed": null
+    "untrackablePaste": "Bu seçim izlenen bir değişiklik olarak yapıştırılamaz. Düzenleme modunda yapıştırın.",
+    "drawingPasteFailed": "Bu çizim buraya yapıştırılamaz. Başka bir konum seçip yeniden yapıştırın."
   },
   "equationPopup": {
     "apply": "Uygula",

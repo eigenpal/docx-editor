@@ -207,8 +207,8 @@
     "proofingSelectionChanged": "L’editor non ha potuto verificare la selezione. Seleziona di nuovo il testo e riprova.",
     "pendingSectionChange": "La sezione successiva contiene un'altra modifica in sospeso. Accettala o rifiutala prima di suggerire questa interruzione di sezione.",
     "groupMemberReference": "Questo suggerimento potrebbe danneggiare un collegamento tra caselle di testo, un segnalibro o un commento. Il gruppo resta invariato.",
-    "untrackablePaste": null,
-    "drawingPasteFailed": null
+    "untrackablePaste": "Non puoi incollare questa selezione come modifica tracciata. Incollala in modalità Modifica.",
+    "drawingPasteFailed": "Non puoi incollare questo disegno qui. Scegli un’altra posizione e incollalo di nuovo."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

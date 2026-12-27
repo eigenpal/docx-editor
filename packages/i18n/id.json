@@ -1379,8 +1379,8 @@
     "proofingSelectionChanged": "Editor tidak dapat memverifikasi pilihan. Pilih kembali teks dan coba lagi.",
     "pendingSectionChange": "Bagian berikutnya memiliki perubahan lain yang tertunda. Terima atau tolak perubahan itu sebelum menyarankan pemisah bagian ini.",
     "groupMemberReference": "Saran ini dapat merusak tautan kotak teks, markah, atau komentar. Grup tidak berubah.",
-    "untrackablePaste": null,
-    "drawingPasteFailed": null
+    "untrackablePaste": "Pilihan ini tidak dapat ditempel sebagai perubahan terlacak. Tempel dalam mode Pengeditan.",
+    "drawingPasteFailed": "Gambar ini tidak dapat ditempel di sini. Pilih posisi lain dan tempel lagi."
   },
   "equationPopup": {
     "apply": "Terapkan",
