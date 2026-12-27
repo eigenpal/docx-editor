@@ -11,6 +11,7 @@ import { createLayoutSession, type LayoutSession } from './layout-session.ts';
 import { carryCharacterHeaderPages } from './character-header-pages.ts';
 import { storyNeedsPageFields } from './field-page-furniture.ts';
 import type { HeaderFooterStoryLayout } from './hf-layout.ts';
+import type { LayoutSteps } from './layout-steps.ts';
 import type { PageFurniture } from './page-furniture-insets.ts';
 import type { SemanticLayoutOptions } from './semantic-layout-options.ts';
 import type { SemanticLayout } from './semantic-records.ts';
@@ -99,7 +100,7 @@ export function furnitureMovesUnderPageCount(
 }
 
 /** Reuse the uncounted pass independently of the pages that the editor displays. */
-export function firstFurniturePass(options: SemanticLayoutOptions): SemanticLayoutOptions {
+function firstFurniturePass<Options extends SemanticLayoutOptions>(options: Options): Options {
   if (
     !options.session ||
     options.furniturePageCount !== undefined ||
@@ -111,11 +112,11 @@ export function firstFurniturePass(options: SemanticLayoutOptions): SemanticLayo
 }
 
 /** Request at most one more pass, using the caller's session for the final pages. */
-export function recountedFurniture(
+function recountedFurniture<Options extends SemanticLayoutOptions>(
   layout: SemanticLayout,
   furniture: CountedPageFurniture | undefined,
-  options: SemanticLayoutOptions
-): SemanticLayoutOptions | undefined {
+  options: Options
+): Options | undefined {
   if (options.bodyBlockLimit !== undefined) return undefined;
   const { session } = options;
   if (furnitureMovesUnderPageCount(layout, furniture)) {
@@ -127,4 +128,54 @@ export function recountedFurniture(
   // margins. Its checkpoints still describe the taller footer.
   if (session && firstPassSessions.delete(session)) return options;
   return undefined;
+}
+
+/** The session of the uncounted pass, for a snapshot of `session`; the answer puts it back. */
+export function saveFirstPassSession(
+  session: LayoutSession,
+  snapshot: (session: LayoutSession) => () => void
+): () => void {
+  const first = firstPassSessions.get(session);
+  const restore = first && snapshot(first);
+  return () => {
+    if (first) firstPassSessions.set(session, first);
+    else firstPassSessions.delete(session);
+    restore?.();
+  };
+}
+
+/**
+ * Lay the document out with `run`, and once more when a NUMPAGES field that shows the count
+ * found moves a header or footer. `run` includes the whole footnote reserve search. A round of
+ * that search holds only some of the pages, and a reserve for a w:footnoteReference
+ * (CT_FtnEdnRef, §17.11.14) must be decided under the margins of the final pages.
+ */
+export function* withCountedFurniture<Options extends SemanticLayoutOptions>(
+  options: Options,
+  furniture: CountedPageFurniture | undefined,
+  run: (options: Options) => LayoutSteps<SemanticLayout>
+): LayoutSteps<SemanticLayout> {
+  // A host asks a pass to end early once. The second run then ends early too.
+  let ending = false;
+  function* relay(steps: LayoutSteps<SemanticLayout>): LayoutSteps<SemanticLayout> {
+    for (let next = steps.next(); ; next = steps.next()) {
+      if (next.done) return next.value;
+      const wrapUp = next.value?.wrapUp;
+      if (!next.value || !wrapUp) {
+        yield next.value;
+        continue;
+      }
+      if (ending) wrapUp();
+      yield {
+        ...next.value,
+        wrapUp: () => {
+          ending = true;
+          wrapUp();
+        },
+      };
+    }
+  }
+  const published = yield* relay(run(firstFurniturePass(options)));
+  const recounted = recountedFurniture(published, furniture, options);
+  return recounted ? yield* relay(run(recounted)) : published;
 }

@@ -10,6 +10,8 @@ import {
   type RevisionAuthorFilter,
   type RevisionDisplayMode,
 } from './revision-projection.ts';
+import { framedTokenJoin } from './framed-token.ts';
+import type { BlockLayoutOptions } from './semantic-layout-options.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import { hyphenationPatternsRevision } from './hyphenation/hyphenation-languages.ts';
 
@@ -137,7 +139,7 @@ function passProducerEntryMatches(
  * A multi-section pass derives this once per SECTION; rebuilding a content-equal
  * multi-kilobyte string per section made every downstream `===` a memcmp.
  */
-export function passProducerOf(
+function passProducerOf(
   base: string | undefined,
   styleCascade: StyleCascadeTable | undefined,
   noteMarks: NoteMarkContext | undefined,
@@ -188,4 +190,36 @@ export function passProducerOf(
   if (styleCascade) passProducersByCascade.set(styleCascade, fresh);
   else cascadeFreeProducerSlot = fresh;
   return producer;
+}
+
+/**
+ * The producer of one pass over a section's blocks. It is in the session context, in the break
+ * cache key of every paragraph, and in the prepared-block memo.
+ *
+ * `options.producer` defaults to a constant deliberately NAMED for the risk: fonts resolve
+ * asynchronously, so a caller that swaps the measurer without changing it is served the
+ * pre-font layout for the rest of the session. The style-cascade token keeps a different styles
+ * part from reusing breaks measured under another inheritance table. The default-tab interval
+ * moves every default-interval tab. A note mark is measured INTO the broken lines, so keying
+ * only the section on it left a warm cache serving `1`-wide slots to roman marks.
+ *
+ * NOT THE NUMBER OF LIST ITEMS. Folding a COUNT in meant one Enter in a list re-measured every
+ * paragraph in the document and rebuilt every page, while two different numbering states with
+ * the same count still hashed the same. What a numbering change actually affects is each list
+ * paragraph, and each one carries its own `listItem.cacheToken` in its key and in the memo.
+ */
+export function blockPassProducer(options: BlockLayoutOptions): string {
+  const disabledFrames = options.disabledParagraphFrameIds;
+  return passProducerOf(
+    disabledFrames?.size
+      ? framedTokenJoin([options.producer ?? '', framedTokenJoin([...disabledFrames].sort())])
+      : options.producer,
+    options.styleCascade,
+    options.noteMarks,
+    options.defaultTabStopPt,
+    options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE,
+    options.revisionAuthorFilter,
+    options.bodyPageNumberFormat,
+    options.compatibilityMode
+  );
 }

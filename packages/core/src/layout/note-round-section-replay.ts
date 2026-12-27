@@ -124,10 +124,14 @@ export function replayedSectionRound<Result extends { readonly pages: readonly u
 }
 
 /** Keep the result of a section's round for the next round of the same walk. */
-export function rememberSectionRound<Result extends { readonly pages: readonly unknown[] }>(
-  inputs: SectionRoundInputs,
-  result: Result
-): void {
+export function rememberSectionRound<
+  Result extends { readonly pages: readonly unknown[]; readonly stopped?: true },
+>(inputs: SectionRoundInputs, result: Result): void {
+  // A round that ended at a page answers only for its own stop.
+  if (result.stopped) {
+    replays.delete(inputs.session);
+    return;
+  }
   const pageCount = result.pages.length;
   replays.set(inputs.session, {
     round: inputs.round,

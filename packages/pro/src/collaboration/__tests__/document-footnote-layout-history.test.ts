@@ -29,7 +29,7 @@ afterEach(() => {
 const PARAGRAPHS = 36;
 
 /** A small page with many paragraphs; every third one cites a note of three to six lines. */
-function fixture(): Uint8Array {
+function fixture(kind: 'footnote' | 'endnote' = 'footnote'): Uint8Array {
   const notes: string[] = [];
   const body: string[] = [];
   for (let i = 0; i < PARAGRAPHS; i += 1) {
@@ -39,13 +39,13 @@ function fixture(): Uint8Array {
       const id = notes.length + 1;
       const noteWords = Array.from({ length: 12 + ((i * 5) % 4) * 8 }, (_, k) => `n${id}x${k}`);
       notes.push(
-        `<w:footnote w:id="${id}"><w:p><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
-          `<w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> ${noteWords.join(' ')}</w:t>` +
-          '</w:r></w:p></w:footnote>'
+        `<w:${kind} w:id="${id}"><w:p><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
+          `<w:${kind}Ref/></w:r><w:r><w:t xml:space="preserve"> ${noteWords.join(' ')}</w:t>` +
+          `</w:r></w:p></w:${kind}>`
       );
       cite =
         '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>' +
-        `<w:footnoteReference w:id="${id}"/></w:r>`;
+        `<w:${kind}Reference w:id="${id}"/></w:r>`;
     }
     const widow = i % 2 === 0 ? '' : '<w:widowControl w:val="0"/>';
     body.push(
@@ -58,15 +58,14 @@ function fixture(): Uint8Array {
     '<w:pgMar w:top="360" w:right="360" w:bottom="360" w:left="360" w:header="0" w:footer="0"/>' +
     '</w:sectPr>';
   return zipDocument(body.join('') + section, {
-    overrides:
-      '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>',
-    documentRels: `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`,
+    overrides: `<Override PartName="/word/${kind}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}s+xml"/>`,
+    documentRels: `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     extraXml: {
-      'word/footnotes.xml':
-        `<w:footnotes xmlns:w="${W}">` +
-        '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>' +
-        '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>' +
-        `${notes.join('')}</w:footnotes>`,
+      [`word/${kind}s.xml`]:
+        `<w:${kind}s xmlns:w="${W}">` +
+        `<w:${kind} w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:${kind}>` +
+        `<w:${kind} w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:${kind}>` +
+        `${notes.join('')}</w:${kind}s>`,
     },
   });
 }
@@ -109,7 +108,7 @@ function pages(editor: DocxEditorInstance): string[] {
         ? fragment.lines.map((line) => line.spans.map((span) => span.text).join(''))
         : []
     );
-    const notes = (page.footnotes?.notes ?? []).map(
+    const notes = [...(page.footnotes?.notes ?? []), ...(page.endnotes?.notes ?? [])].map(
       (note) => `${note.noteId}${note.continuation ? 'c' : ''}`
     );
     return `${lines[0] ?? '-'} .. ${lines.at(-1) ?? '-'} | ${notes.join(' ')}`;
@@ -195,4 +194,43 @@ test('deleting a cited paragraph while the other peer types in it keeps the page
   harness.expectConverged(pair.alice, pair.bob);
   expect(pages(bob)).toEqual(pages(alice));
   await expectFreshOpenMatches(bob);
+}, 20000);
+
+test('typing in an endnote adds no page to either peer', async () => {
+  // The endnotes need sheets after the body, and an edit in one leaves the body unchanged.
+  const pair = await harness.pair(fixture('endnote'));
+  const peers = [pair.alice, pair.bob];
+  const alice = mount(pair.alice);
+  const bob = mount(pair.bob);
+  await settle(peers);
+  const opened = pages(alice);
+  expect(alice.surface!.layout().pages.at(-1)!.noteStream).toBe('endnote-overflow');
+
+  pair.pause();
+  for (const [editor, note, text] of [
+    [alice, 1, 'xyz'],
+    [bob, 2, 'abc'],
+  ] as const) {
+    expect(editor.surface!.enterNote(`endnote:${note}`)).toBe(true);
+    for (const letter of text) {
+      editor.surface!.type(letter);
+      expect(pages(editor)).toHaveLength(opened.length);
+    }
+  }
+  await settle(peers);
+  pair.resume();
+  await settle(peers);
+  harness.expectConverged(pair.alice, pair.bob);
+  expect(pages(alice)).toHaveLength(opened.length);
+  expect(pages(bob)).toEqual(pages(alice));
+  await expectFreshOpenMatches(alice);
+
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  await settle(peers);
+  expect(pages(bob)).toEqual(pages(alice));
+  await expectFreshOpenMatches(bob);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  await settle(peers);
+  expect(pages(bob)).toEqual(pages(alice));
+  await expectFreshOpenMatches(alice);
 }, 20000);
