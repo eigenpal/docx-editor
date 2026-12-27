@@ -2304,6 +2304,9 @@ export interface DeleteCellsSession {
     readonly unavailable: Readonly<Partial<Record<DeleteCellsOption, string>>>;
 }
 
+// @internal
+export function dialogDecimalText(value: number | null, locale?: string): string;
+
 // @public
 export function disposeLayoutShaping(shaping: LayoutShapingOptions): void;
 
@@ -4990,6 +4993,9 @@ export function readClipboardForPaste(owner: Node | null, options?: {
 export function readColumnGap(style: CSSStyleDeclaration): number;
 
 // @internal
+export function readDialogNumber(text: string): number | null;
+
+// @internal
 export function readInlineMargins(style: CSSStyleDeclaration): {
     readonly end: number;
     readonly start: number;
@@ -6061,6 +6067,9 @@ export interface SplitCellLimits {
     readonly maxRows: number;
 }
 
+// @internal
+export function stepDialogNumber(field: Pick<HTMLInputElement, 'value' | 'step' | 'min' | 'max' | 'readOnly'>, key: string): number | null;
+
 // @public
 export function storyLabelTop(storyRect: {
     readonly bottom: number;
@@ -6812,7 +6821,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
         readonly commentId: string;
         readonly parentCommentId?: string;
     }[], scope?: StoryScope, noteId?: number, options?: PackageWriteOptions): boolean;
-    deleteImage(scope: StoryScope, drawingNodeId: string): ImageIntentResult;
+    deleteImage(scope: StoryScope, drawingNodeId: string, memberNodeId?: string): ImageIntentResult;
     deleteImageTracked(scope: StoryScope, drawingNodeId: string, revision: RevisionAttributionInput): ImageIntentResult;
     documentFonts(): readonly string[];
     documentOutline(): readonly DocumentOutlineEntry[];

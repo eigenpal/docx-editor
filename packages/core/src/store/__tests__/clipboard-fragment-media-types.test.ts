@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { withEmbeddedImage } from '../package/drawing-package-edit.ts';
 import { serializeOoxmlPart } from '../package/ooxml-tree.ts';
 import { extractFragmentPackage } from '../store/clipboard-fragment-extract.ts';
 import {
@@ -83,6 +84,34 @@ function copyAndPaste(declaredType: string, extension = 'PNG', bytes = ONE_PIXEL
   };
 }
 
+test('inserting or pasting an image reserves missing targets across case variants', () => {
+  const bytes = pictureSource('image/png', 'PNG', ONE_PIXEL_PNG);
+  const entries = unzipSync(bytes);
+  delete entries['word/media/image1.PNG'];
+  entries['word/media/image2.PNG'] = Uint8Array.of(2);
+  // An unrelated name beyond the safe integer range cannot seed a counter.
+  entries['word/media/image9007199254740992.png'] = Uint8Array.of(1);
+  const target = loadPackage(zipSync(entries));
+  const inserted = withEmbeddedImage(target, target.mainDocumentPart, {
+    bytes: ONE_PIXEL_PNG,
+    mime: 'image/png',
+  });
+  expect(inserted).toMatchObject({ ok: true, partName: '/word/media/image3.png' });
+  const source = loadPackage(bytes);
+  const extracted = extractFragmentPackage(source, fullBodyCoverage(source));
+  if (!extracted.ok) throw new Error('extraction failed');
+  const store = openStore(target);
+  const paragraphId = paragraphIdsUnder(bodyOf(target.parts.get(target.mainDocumentPart)!))[0]!;
+  const pasted = store.applyFragmentPaste(
+    { kind: 'body' },
+    { paragraphId, offset: 0, fragmentBytes: extracted.bytes, lastMarkCovered: true }
+  );
+  expect(pasted.ok).toBe(true);
+  const pkg = store.currentPackage();
+  expect(pkg.partBytes.has('/word/media/image1.png')).toBe(false);
+  expect(pkg.partBytes.get('/word/media/image3.png')).toEqual(ONE_PIXEL_PNG);
+});
+
 describe('clipboard media with an extension-style content type', () => {
   test.each(['image/png', 'image/.png', 'image/.PNG'])(
     'a picture declared %s survives copy and paste',
@@ -115,4 +144,33 @@ describe('clipboard media with an extension-style content type', () => {
     expect(documentXml.includes('w:drawing')).toBe(false);
     expect(media).toEqual([]);
   });
+});
+
+test('a missing part cannot authorize cutting an image under two spellings', () => {
+  const files = unzipSync(pictureSource('image/png', 'png', ONE_PIXEL_PNG));
+  const rels = 'word/_rels/document.xml.rels';
+  files[rels] = strToU8(
+    strFromU8(files[rels]!)
+      .replace('image1.png', 'image1.PNG')
+      .replace(
+        '</Relationships>',
+        '<Relationship Id="rId8" Type="' +
+          R +
+          '/image" Target="media/image1.png"/>' +
+          '<Relationship Id="rId9" Type="' +
+          R +
+          '/image" Target="media/absent.png"/></Relationships>'
+      )
+  );
+  const source = loadPackage(zipSync(files));
+  const store = openStore(source);
+  const part = source.parts.get(source.mainDocumentPart)!;
+  const paragraphId = paragraphIdsUnder(bodyOf(part))[0]!;
+  const before = store.currentPackage();
+  expect(
+    store.transact({ kind: 'body' }, (ctx) => {
+      ctx.apply({ op: 'deleteText', paragraphId, start: 0, end: 7 });
+    })
+  ).toMatchObject({ ok: false, reason: 'package-invariant' });
+  expect(store.currentPackage()).toBe(before);
 });

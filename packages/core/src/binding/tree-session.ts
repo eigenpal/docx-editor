@@ -1258,8 +1258,8 @@ export function openSession<Extension extends object>(
         return packageStore.replaceImage(scope, drawingNodeId, bytes, mime, decodePort, options);
       },
 
-      deleteImage(scope, drawingNodeId) {
-        return packageStore.deleteImage(scope, drawingNodeId);
+      deleteImage(scope, drawingNodeId, memberNodeId) {
+        return packageStore.deleteImage(scope, drawingNodeId, memberNodeId);
       },
 
       deleteImageTracked(scope, drawingNodeId, revision) {

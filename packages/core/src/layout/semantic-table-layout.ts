@@ -288,7 +288,6 @@ function placeCellParagraph(
     styleId,
     contextualCellNeighbours(paragraph, options?.borderNeighbours),
     deps,
-    options?.tableCellStyle,
     options?.inTableCell === true ? deps.cellEdges?.get(paragraph.id) : undefined
   );
   const rtl = paragraphIsRtl(props);
@@ -1085,7 +1084,7 @@ function flowBlocksInBoxBounded(
         right,
         y,
         depth + 1,
-        withNestedTableLead(deps, blocks, blockIndex, inTableCell, tableCellStyle),
+        withNestedTableLead(deps, blocks, blockIndex, inTableCell),
         clipOverflow ? Number.POSITIVE_INFINITY : maxBottom,
         nestedTable,
         !fitted && deps.rowAtPageStart === true

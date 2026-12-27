@@ -116,7 +116,8 @@ export function checkCaretReads(words: number) {
     } finally {
       reopened.surface.destroy();
     }
-    checked('caret-' + words, ['handler:surface-input.ts:createClipboardHandlers'], frames);
+    const handler = 'handler:surface-input.ts:createClipboardHandlers';
+    checked('caret-' + words, [handler, handler + '.onPaste'], frames);
   } finally {
     surface.destroy();
     document.getSelection()?.removeAllRanges();

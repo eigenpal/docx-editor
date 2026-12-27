@@ -1,3 +1,4 @@
+import { openingRow, OPENING_ROW_LIMIT, FONT_TEXT_ELEMENTS } from '../store/package/opening-row.ts';
 import { genericStandInKind } from './failed-slot-stand-ins.ts';
 import { substituteLineBox } from './authored-line-boxes.ts';
 import type {
@@ -142,9 +143,6 @@ const RUN_FONT_PART_ROOTS = new Set([
   'glossaryDocument',
 ]);
 
-/** Elements that hold only character data, so the scan never descends into them. */
-const TEXT_ONLY_ELEMENTS = new Set(['t', 'delText', 'instrText', 'delInstrText']);
-
 /** Bounds the script-default scan. The scanned prefix still yields its defaults. */
 const MAX_SCRIPT_DEFAULT_SCAN_NODES = 2_000_000;
 
@@ -263,7 +261,21 @@ function scriptDefaults(
       const node = stack.pop()!;
       if (node.kind === 'textValue') continue;
       if (node.namespaceUri === WML_NAMESPACE_URI) {
-        if (TEXT_ONLY_ELEMENTS.has(node.localName)) continue;
+        if (FONT_TEXT_ELEMENTS.has(node.localName)) continue;
+        // A partial row must observe the exact original cutoff. For a
+        // complete one charge the row here, except for the declarations
+        // the stack will still visit (last declaration first).
+        if (
+          node.kind === 'tableRow' &&
+          MAX_SCRIPT_DEFAULT_SCAN_NODES - inspected >= OPENING_ROW_LIMIT
+        ) {
+          const row = openingRow(node);
+          if (row) {
+            inspected += row.fontVisits - 1 - row.fonts.length;
+            for (const font of row.fonts) stack.push(font);
+            continue;
+          }
+        }
         // w:sym (CT_Sym, ECMA-376 Part 1 §17.3.3.30) selects its own
         // face. Use a text substitute only for printable ASCII codes in a
         // declared Latin face. One private or malformed code rules it out.

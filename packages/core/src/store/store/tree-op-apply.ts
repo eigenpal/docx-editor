@@ -204,6 +204,7 @@ import {
 } from './tree-op-segments.ts';
 import type { TextInsertionBias } from './text-edit-op-types.ts';
 import { effectiveTextBias } from './tree-op-trailing-edge-site.ts';
+import { removePositionalTabs } from './positional-tab-deletion.ts';
 import { formattingRunBesideRestrictedControl } from './tree-op-restricted-edge.ts';
 import {
   applyInsertToc,
@@ -575,7 +576,7 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
           applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options, op)
         );
       }
-      return applyDeleteText(part, paragraph, op.start, op.end, options);
+      return applyDeleteText(part, paragraph, op.start, op.end, options, op.positionalTabIds);
     // A field character sharing a run with text moves to a run of its own first.
     case 'insertHyperlink':
       return withFieldEdgesIsolated(part, paragraph, [op.start, op.end], options, (p, para) =>
@@ -1338,7 +1339,8 @@ function applyDeleteText(
   paragraph: OoxmlParagraphNode,
   start: number,
   end: number,
-  options?: EditOptions
+  options?: EditOptions,
+  positionalTabIds?: readonly string[]
 ): TreeOpResult {
   const control = contentControlAtCaret(part, paragraph, start, end);
   const editOptions = deferOptions(options, control);
@@ -1397,6 +1399,9 @@ function applyDeleteText(
     }
   }
 
+  const tabless = removePositionalTabs(current, paragraph, start, end, positionalTabIds, options);
+  if (!tabless.ok) return fromEdit(tabless, effect);
+  current = tabless.part;
   // Drop runs left with no content. A run holding only `w:rPr` renders nothing and would
   // otherwise accumulate on every deletion. Runs inside a HYPERLINK are swept too — they
   // empty exactly the same way — and a link whose last run went with them is removed

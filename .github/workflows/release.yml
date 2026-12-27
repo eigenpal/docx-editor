@@ -384,6 +384,7 @@ jobs:
       # failed" apart from "an earlier step failed".
       changesets_outcome: ${{ steps.changesets.outcome }}
       published: ${{ steps.changesets.outputs.published }}
+      release_pr: ${{ steps.changesets.outputs.pr-number }}
     permissions:
       contents: write # push tags, create GitHub Releases
       pull-requests: write # changesets/action opens / updates the release PR
@@ -540,6 +541,43 @@ jobs:
           version=$(jq -r '.[0].version' <<<"$PUBLISHED_PACKAGES")
           gh workflow run python-wheels.yml --ref "v$version" -f publish=true
 
+  # GITHUB_TOKEN opens and updates the release PR, so GitHub starts no CLA workflow for it.
+  # Main requires the CLA status, so set it here. A separate job keeps the App token away
+  # from the job that installs dependencies.
+  release-pr-cla:
+    name: CLA status for the release PR
+    needs: release
+    # The prepublish jobs are skipped in this mode. Without !cancelled() this job is too.
+    if: ${{ !cancelled() && needs.release.outputs.release_pr != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Mint App installation token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.RELEASE_PAL_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PAL_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-statuses: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Set the CLA status
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.release.outputs.release_pr }}
+          EVENT_NAME: release
+          ALLOWLIST: 'github-actions[bot]'
+          CLA_URL: ${{ github.server_url }}/${{ github.repository }}/blob/main/CLA.md
+          SIGN_PHRASE: 'I have read the CLA Document and I hereby sign the CLA'
+        run: bash .github/cla/cla.sh
+
   # Nightly prerelease on the `canary` dist-tag; see the header comment. Main's CI
   # already passed this commit, so the job repeats only the gates that depend on the
   # canary version itself: the build (telemetry embeds its version), the package
@@ -643,7 +681,7 @@ jobs:
   # release job never starts in that case. Canary runs never post to Slack.
   notify-failure:
     name: Notify Slack — workflow failed
-    needs: [mode, checks, build, release]
+    needs: [mode, checks, build, release, release-pr-cla]
     if: ${{ failure() && github.event_name != 'schedule' && inputs.channel != 'canary' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

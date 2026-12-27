@@ -776,13 +776,18 @@ describe('toolbar overflow integration', () => {
     expect(defaultPrevented).toBe(false);
   });
 
-  test('the overflow panel uses viewport-bounded logical sizing', () => {
+  test('the overflow panel scales its logical dimensions within fixed viewport insets', () => {
     const css = readFileSync(new URL('../../core/src/styles/editor.css', import.meta.url), 'utf8');
     const rule = css.match(/\.docx-toolbar__more-panel\s*\{[^}]+\}/)?.[0] ?? '';
     expect(rule).toContain('box-sizing: border-box');
-    expect(rule).toContain('inline-size: min(340px, calc(100vw - 16px))');
-    expect(rule).toContain('min-inline-size: min(260px, calc(100vw - 16px))');
-    expect(rule).toContain('max-height: min(72vh, 560px)');
+    const width = 'min(calc(340px * var(--doc-ui-scale, 1)), calc(100vw - 16px))';
+    const declarations = rule.split(';').map((entry) => entry.trim());
+    expect(declarations).toContain(`inline-size: ${width}`);
+    expect(declarations).toContain(`max-inline-size: ${width}`);
+    expect(rule).toContain(
+      'min-inline-size: min(calc(260px * var(--doc-ui-scale, 1)), calc(100vw - 16px))'
+    );
+    expect(rule).toContain('max-height: min(72vh, calc(560px * var(--doc-ui-scale, 1)))');
   });
 
   test('More keeps every nested picker visible on small screens', () => {
