@@ -1361,7 +1361,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs shares edits, cursors, selections, and listener joins, supports grouped server writes, and disables the default file picker. Each user’s Undo stops at incomplete steps, and Hocuspocus blocks incomplete upgrades and pauses editing during planned upgrades. Typing follows moved tables and rows, but paragraph joins during reconnection can still lose concurrent text or formatting.',
+      'Yjs shares edits, cursors, and selections, saves listener edits after splits, and supports grouped server edits. Undo stops at incomplete steps, and Hocuspocus refuses upgrades of incomplete rooms and pauses editing during planned upgrades. The file picker stays disabled, and joins during reconnection can lose text or formatting.',
   },
   {
     id: 'collab.find-replace',

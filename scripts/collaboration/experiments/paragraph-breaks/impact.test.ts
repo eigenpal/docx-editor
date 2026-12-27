@@ -22,6 +22,22 @@ function run(...paths: string[]) {
   return { status: process.exitCode, result };
 }
 
+test('store publication selects the last edit from a listener', () => {
+  const file = 'packages/pro/src/collaboration/__tests__/document-queued-realignment.test.ts';
+  const core = 'packages/core/src/store/__tests__/canonical-primitive-publish.test.ts';
+  const record = '.collaboration/changes/publish-listener-edits-together.json';
+  const { result } = run(file, core, record);
+  for (const path of [file, core])
+    expect(result.reasons).toContainEqual({ path, role: 'regression' });
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  const { status, result: owner } = run(
+    'packages/core/src/store/package/canonical-primitive-publish.ts'
+  );
+  expect(status).toBe(0);
+  expect(owner.rule?.coverage.find((row) => row.id === 'CC-60')?.test).toBe(file);
+  for (const path of [file, core]) expect(owner.rule?.commands).toContain('bun test ./' + path);
+});
+
 test('a listener join selects immediate reads, history, and work limits', () => {
   const pro = 'packages/pro/src/collaboration/';
   const record = '.collaboration/changes/refresh-listener-edits.json';

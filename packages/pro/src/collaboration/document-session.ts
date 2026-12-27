@@ -708,7 +708,7 @@ class DocumentSession implements DocumentCollaborationSession {
         this.registry.inline.takeDrift() ||
         (journal.effects.some((effect) => effect.kind !== 'spliceText') &&
           viewRenamesPlan(this.registry, projected.plan));
-      if (!drift) return;
+      if (!this.delivery.takeRealignment(drift, this.port)) return;
       if (!this.delivery.deferRealignment(this.heldBatch !== null))
         this.publishSharedToPort(false, true);
       else if (this.heldBatch === 'original' && this.journalsHeldDuringRemote.length > 0) {
