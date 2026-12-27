@@ -11,6 +11,7 @@ export type PlannedOperation =
       readonly ok: true;
       readonly kind: 'command';
       readonly ops: readonly TreeDocOp[];
+      readonly decisionNote?: import('./revision-decision-notes.ts').RevisionDecisionNote;
       /** Which story the ops address. A batch commits into one story; see `pinWrite`. */
       readonly story: AutomationStoryId;
       /**

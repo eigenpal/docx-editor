@@ -13,6 +13,11 @@ import {
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { SelectionMark } from '../store/store/tree-store.ts';
 import { DocumentSelectionHistory } from './document-selection-history.ts';
+import {
+  ReviewDecisionHistory,
+  type ReviewDecisionSession,
+  type ReviewDecisionHook,
+} from './review-decision-history.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import {
   bandsOnScreen,
@@ -34,6 +39,8 @@ interface DrawingMemberIntent {
 export interface SurfaceHistoryStepDeps {
   /** The undo history owner: the collaboration session when there is one, else the session. */
   readonly owner: object | undefined;
+  readonly session: ReviewDecisionSession;
+  readonly reviewDecisions: ReviewDecisionHook | undefined;
   revision(): number;
   selection(): SemanticSelection;
   cellSelection(): CellSelection | null;
@@ -85,11 +92,26 @@ export function createSurfaceHistoryStep(deps: SurfaceHistoryStepDeps) {
     () => historyTable.caret() !== null
   );
 
+  const reviewDecisionHistory = new ReviewDecisionHistory(
+    deps.owner,
+    deps.session,
+    deps.reviewDecisions
+  );
+  /** Open a commit's place in the history. The returned function closes it. */
+  function beginHistoryEntry(): () => void {
+    const finishSelection = documentSelectionHistory.begin();
+    const finishDecisions = reviewDecisionHistory.begin();
+    return () => {
+      finishSelection();
+      finishDecisions();
+    };
+  }
+
   function moveDocumentHistory(direction: Direction): void {
     let mark: SelectionMark | null = null;
     const member = deps.drawingMember();
     const result = documentSelectionHistory.step(direction, () => {
-      const step = deps.applyStep(direction);
+      const step = reviewDecisionHistory.step(direction, () => deps.applyStep(direction));
       mark = step.mark;
       return step.changed;
     });
@@ -173,5 +195,11 @@ export function createSurfaceHistoryStep(deps: SurfaceHistoryStepDeps) {
     deps.scrollToContentY(bands[0]!.top, bands[0]!.height, { block: 'start' });
   }
 
-  return { historyTable, documentSelectionHistory, moveDocumentHistory };
+  return {
+    historyTable,
+    documentSelectionHistory,
+    reviewDecisionHistory,
+    beginHistoryEntry,
+    moveDocumentHistory,
+  };
 }

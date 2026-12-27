@@ -201,7 +201,8 @@ export function revisionBatchPlan(
     selection.scopeRoot,
     operation.revisions === undefined ? undefined : { explicit: true }
   );
-  return { ok: true as const, reads: selection.reads, ...plan };
+  const decisionNote = selection.keys ?? ('all' as const);
+  return { ok: true as const, reads: selection.reads, decisionNote, ...plan };
 }
 
 /** Plan an attribution change for a selected set, with the same selection rules as a decision. */
@@ -334,6 +335,7 @@ export function planRevisionDecision(
       kind: 'command',
       story: target.reads.story,
       ops: target.ops,
+      decisionNote: target.decisionNote,
       answer: (post) => revisionBatchAnswer(operation.body, target.result, handles, post),
     };
   }
@@ -396,6 +398,7 @@ export function planRevisionDecision(
     kind: 'command',
     story: target.reads.story,
     ops,
+    decisionNote: 'all',
     answer: () => ({ kind: 'applied' }),
   };
 }

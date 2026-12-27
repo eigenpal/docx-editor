@@ -177,7 +177,7 @@ class DocumentSession implements DocumentCollaborationSession {
       captureTransaction: (tx) => this.historyGroups.prepareCapture(tx),
       deleteFilter: markingRestoresFirst(ydoc, registry.undoDeleteFilter()),
     });
-    this.historyGroups = new HistoryGroupCapture(this.undoManager, this);
+    this.historyGroups = new HistoryGroupCapture(this.undoManager, this, identityMap);
     this.delivery = new HistoryDelivery(
       this.undoManager,
       this.historyGroups,

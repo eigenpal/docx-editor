@@ -173,7 +173,14 @@ export function planKeyedDecision(
     // Changes inside a removed paragraph or row go with it, as text inside removed text does.
     for (const key of decision.swept ?? []) ledger.decided.set(key, 'removed');
   }
-  return { ok: true, kind: 'command', story: reads.story, ops, answer: () => APPLIED };
+  return {
+    ok: true,
+    kind: 'command',
+    story: reads.story,
+    decisionNote: keys,
+    ops,
+    answer: () => APPLIED,
+  };
 }
 
 /** Whether a decision on this change removes its content: a rejected insertion, an accepted deletion. */

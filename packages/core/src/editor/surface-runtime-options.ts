@@ -11,12 +11,15 @@ import type {
 } from './paginated-surface-contract.ts';
 import type { RevisionAuthorVisibility } from './revision-author-visibility.ts';
 import type { PendingTextFormInput } from './surface-text-form-fields.ts';
+import type { ReviewDecisionHook } from './review-decision-history.ts';
 import type { EditorPictureCache } from './editor-picture-cache.ts';
 import type { EditorModuleRegistry, ProofingModuleContribution } from '../contracts/modules.ts';
 
 /** The public mount options plus the engine-internal ones. @internal */
 export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
   readonly onTrackedChange?: () => void;
+  /** Reports accepted and rejected changes, and their undo and redo. */
+  readonly reviewDecisions?: ReviewDecisionHook;
   readonly reviewAuthorSlots?: StableReviewAuthorSlots;
   readonly revisionAuthorVisibility?: RevisionAuthorVisibility;
   /**

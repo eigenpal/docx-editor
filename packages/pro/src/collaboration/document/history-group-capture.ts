@@ -63,7 +63,8 @@ export class HistoryGroupCapture {
 
   constructor(
     private readonly undoManager: Y.UndoManager,
-    owner?: object
+    owner?: object,
+    identities?: { resolve(id: string): string }
   ) {
     const noteItem = (event: { stackItem: StackItem; type: 'undo' | 'redo' }): void => {
       if (event.type !== 'undo') return;
@@ -94,7 +95,13 @@ export class HistoryGroupCapture {
       }
     );
     noteStepStates(undoManager);
-    if (owner) this.onPopped = bindHistoryPosition(owner, undoManager, () => this.reset());
+    if (owner)
+      this.onPopped = bindHistoryPosition(
+        owner,
+        undoManager,
+        () => this.reset(),
+        identities?.resolve.bind(identities)
+      );
   }
 
   /** Remember membership at commit, including writes outside a host group. */
@@ -240,22 +247,36 @@ export class HistoryGroupCapture {
 }
 
 /** Undo and redo create new CRDT stack items; keep their logical identities stable. */
-function bindHistoryPosition(owner: object, manager: Y.UndoManager, reset: () => void): Pop {
+function bindHistoryPosition(
+  owner: object,
+  manager: Y.UndoManager,
+  reset: () => void,
+  revisionIdentity?: (id: string) => string
+): Pop {
   const tokens = new WeakMap<StackItem, object>();
   const token = (item: StackItem): object => {
     let value = tokens.get(item);
     if (!value) tokens.set(item, (value = {}));
     return value;
   };
+  let stepped: object | null = null;
   const onPopped: Pop = ({ stackItem, type }) => {
+    // Yjs passes over a step with nothing left to reverse, so this need not be the top one.
+    stepped = token(stackItem);
     const counterpart = (type === 'undo' ? manager.redoStack : manager.undoStack).at(-1);
     if (counterpart) tokens.set(counterpart, token(stackItem));
   };
   manager.on('stack-item-popped', onPopped);
   registerUndoHistoryPosition(owner, {
+    ...(revisionIdentity ? { revisionIdentity } : {}),
     current: () => {
       const top = manager.undoStack.at(-1);
       return top ? token(top) : null;
+    },
+    takeStepped: () => {
+      const moved = stepped;
+      stepped = null;
+      return moved;
     },
     split: () => {
       reset();

@@ -1486,6 +1486,7 @@ export interface EditorEvents {
     paragraphsChange: (event: ParagraphsChangeEvent) => void;
     refusal: (event: EditorRefusalEvent) => void;
     reviewChangesResolved: (event: ReviewChangesResolvedEvent) => void;
+    reviewDecision: (event: ReviewDecisionEvent) => void;
     reviewItemReveal: (event: ReviewItemRevealEvent) => void;
     revisionMarkupChange: (settings: ResolvedRevisionMarkup) => void;
     selectionChange: (snapshot: EditorSnapshot) => void;
@@ -2830,6 +2831,22 @@ export interface ReviewCustomPlacement extends ReviewItemPlacementBase {
     readonly item: ReviewCustomItem;
     // (undocumented)
     readonly kind: 'custom';
+}
+
+// @public
+export interface ReviewDecisionChange {
+    readonly item: ReviewRevisionItem;
+    readonly key: string;
+    readonly outcome: 'accepted' | 'rejected';
+    readonly pairKey?: string;
+    readonly requested: boolean;
+}
+
+// @public
+export interface ReviewDecisionEvent {
+    readonly changes: readonly ReviewDecisionChange[];
+    readonly decisionId: string;
+    readonly phase: 'decided' | 'undone' | 'redone';
 }
 
 // @public
