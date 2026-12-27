@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The table row, column, and select handles found a table from the pointer coordinates, also when a dialog covered the page.",
+  "after": "The handles ignore a pointer that is not on the editor surface.",
+  "reason": "The change decides when local pointer controls show. It does not change shared operations, stored data, or the format.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-table-hover-controls.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-select-handle.test.ts"
+  ],
+  "changeset": "table-handles-under-overlays",
+  "migration": null
+}

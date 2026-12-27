@@ -49,6 +49,7 @@ import type { TableMenuRequests } from './table-menu-chrome.ts';
 import type { TableHandleCommand, TableInsertHit } from './surface-table-hover-plans.ts';
 import { rowPillIn, rowPillInnerX } from './surface-table-row-handle.ts';
 import { sameStoryPart } from './surface-scope.ts';
+import { pointerOnSurface } from './surface-table-pointer.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 import {
@@ -878,7 +879,8 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     const scale = host.scale();
     const x = (event.clientX - rect.left) / scale;
     const y = (event.clientY - rect.top) / scale;
-    const pageIndex = pageAtY(layout, y);
+    const onSurface = pointerOnSurface(host.pagesLayer, event);
+    const pageIndex = onSurface ? pageAtY(layout, y) : -1;
     let best: {
       table: TableFragmentRecord;
       occ: TableInteractionOccurrence;
@@ -917,7 +919,7 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     // the pill, such as a page header table above a continued fragment, does not take it.
     const nestedUnder =
       best !== null && best.occ.nestingDepth > hoveredDepth && insideHovered(layout, best.occ);
-    if (!nestedUnder && overSeenPill(event)) return;
+    if (onSurface && !nestedUnder && overSeenPill(event)) return;
     const found = best ? columnAt(best.table, best.column) : null;
     if (best && found) {
       clearHideTimer();
