@@ -53,11 +53,15 @@ const bodyJoin = {
       core + 'collaboration/replication.ts',
       document + 'journal-split-cuts.ts',
       document + 'projected-merges.ts',
+      document + 'projected-journal.ts',
+      document + 'projected-text-target.ts',
       document + 'split-text-recording.ts',
     ],
     writer: [
       document + 'journal.ts',
+      document + 'journal-projection.ts',
       document + 'paragraph-text-writer.ts',
+      document + 'paragraph-text-typing.ts',
       document + 'paragraph-text-apply.ts',
       document + 'schema.ts',
     ],
@@ -119,6 +123,7 @@ const bodyJoin = {
     readers: [
       pro + 'document-session.ts',
       pro + 'document-read.ts',
+      document + 'paragraph-text-view.ts',
       document + 'selection-anchors.ts',
       pilot + 'editor.ts',
       pilot + 'readings.ts',
@@ -140,6 +145,7 @@ const bodyJoin = {
     records + 'collab-undo-join-peer-typing.json',
     records + 'collab-follow-behind-deleted-anchor.json',
     records + 'collab-reject-break-in-joined-paragraph.json',
+    records + 'keep-text-after-join-undo.json',
     records + 'limit-joined-anchor-index.json',
     records + 'refresh-text-after-delayed-undo.json',
     records + 'preserve-restored-note-parts.json',
@@ -165,6 +171,10 @@ const bodyJoin = {
     pro + '__tests__/format-1661-migration.test.ts',
     pro + '__tests__/read-collaboration-document.test.ts',
     pro + '__tests__/document-concurrent-joins.test.ts',
+    pro + '__tests__/document-journal.test.ts',
+    pro + '__tests__/document-projected-journal.test.ts',
+    pro + '__tests__/document-projected-journal-order.test.ts',
+    pro + '__tests__/document-split-deleted-anchor.test.ts',
     pro + '__tests__/document-remote-window-journals.test.ts',
     pro + '__tests__/document-remote-listener-edits.test.ts',
     pro + '__tests__/document-queued-undo-groups.test.ts',
@@ -179,6 +189,7 @@ const bodyJoin = {
     pro + '__tests__/document-comments.test.ts',
     pro + '__tests__/document-join-concurrent-typing.test.ts',
     pro + '__tests__/document-join-adoption-edits.test.ts',
+    pro + '__tests__/document-join-restored-side.test.ts',
     pro + '__tests__/document-restored-content-redo.test.ts',
     pro + '__tests__/document-paragraph-changes-editors.test.ts',
     pro + '__tests__/document-restored-note-targets.test.ts',
@@ -194,6 +205,9 @@ const bodyJoin = {
     pro + '__tests__/document-undo-split-incremental.test.ts',
     pro + '__tests__/document-undone-letter-follows-its-neighbor.test.ts',
     pro + '__tests__/paragraph-text-follow-chain.test.ts',
+    pro + '__tests__/paragraph-text-marks.test.ts',
+    pro + '__tests__/paragraph-text-restored-hops.test.ts',
+    pro + '__tests__/paragraph-text-typing.test.ts',
     pro + '__tests__/document-cell-rectangle-typing.test.ts',
     pro + '__tests__/document-blank-cell-history.test.ts',
     pro + '__tests__/paragraph-text-placement.test.ts',
@@ -319,6 +333,8 @@ export function impact(
       // unrelated engine edit. Report every unowned join dependency.
       const inScope =
         path.startsWith(document + 'split-') ||
+        path.startsWith(document + 'projected-') ||
+        path.startsWith(document + 'journal-projection') ||
         path.startsWith(core + 'store/store/split-') ||
         /\/(?:paragraph-text-|text-join-|empty-join-|paragraph-join-|cell-rectangle-|journal-split-|registry-adoption|materialize-adoption|registry-contested-|undo-stranded-|projected-merge)/.test(
           path

@@ -1,4 +1,4 @@
-// A `type="number"` field for one length in the chrome's measurement unit.
+// A decimal field for one length in the chrome's measurement unit.
 //
 // The length stays in twips; only the field converts. A re-render writes the numeric value back
 // into the field, so a field cleared to retype, or a partial number, would snap back to the last
@@ -17,6 +17,9 @@ import {
   type PropType,
 } from 'vue';
 import {
+  dialogDecimalText,
+  stepDialogNumber,
+  readDialogNumber,
   measurementToTwips,
   parseMeasurement,
   twipsToMeasurement,
@@ -42,12 +45,12 @@ const MeasurementInputImpl = defineComponent({
     lengthChange: (_twips: number) => true,
     empty: () => true,
   },
-  setup(props, { emit }) {
-    const rootUnit = useMeasurementUnit().unit;
+  setup(props, { emit, attrs }) {
+    const { unit: rootUnit, locale } = useMeasurementUnit();
     const unit = computed(() => props.unit ?? rootUnit.value);
     const draft = ref<Draft | null>(null);
     // Typed text is in the old unit, so a unit change shows the length again.
-    watch(unit, () => {
+    watch([unit, locale], () => {
       draft.value = null;
     });
     // A length that the typed text does not give replaces the text.
@@ -65,30 +68,42 @@ const MeasurementInputImpl = defineComponent({
       // a reported length changes no computed value, and the field must render the old
       // length again rather than keep the typed text.
       const current = currentDraft();
+      const number = props.twips === null ? null : twipsToMeasurement(props.twips, unit.value);
+      const edit = (text: string) => {
+        const numeric = readDialogNumber(text);
+        const typed =
+          numeric === null ? null : parseMeasurement(text.replace(',', '.'), unit.value);
+        // The field shows a rounded length: 708 twips reads 1.25 cm, which is 709. Text
+        // that reads as the length shown before the edit keeps its twips, so arrow-key
+        // steps up and back down never move it.
+        const editing = currentDraft();
+        const seed = editing === null ? props.twips : editing.seed;
+        const length =
+          typed !== null &&
+          seed !== null &&
+          typed === measurementToTwips(twipsToMeasurement(seed, unit.value), unit.value)
+            ? seed
+            : typed;
+        draft.value = { text, twips: length ?? props.twips, seed };
+        if (length !== null) emit('lengthChange', length);
+        else if (text.trim() === '') emit('empty');
+      };
       return (
         <input
-          type="number"
-          value={
-            current?.text ??
-            (props.twips === null ? '' : twipsToMeasurement(props.twips, unit.value))
-          }
-          onInput={(event) => {
-            const text = (event.target as HTMLInputElement).value;
-            const typed = parseMeasurement(text, unit.value);
-            // The field shows a rounded length: 708 twips reads 1.25 cm, which is 709. Text
-            // that reads as the length shown before the edit keeps its twips, so arrow-key
-            // steps up and back down never move it.
-            const editing = currentDraft();
-            const seed = editing === null ? props.twips : editing.seed;
-            const length =
-              typed !== null &&
-              seed !== null &&
-              typed === measurementToTwips(twipsToMeasurement(seed, unit.value), unit.value)
-                ? seed
-                : typed;
-            draft.value = { text, twips: length ?? props.twips, seed };
-            if (length !== null) emit('lengthChange', length);
-            else if (text.trim() === '') emit('empty');
+          type="text"
+          inputmode="decimal"
+          role="spinbutton"
+          aria-valuenow={number ?? undefined}
+          aria-valuemin={attrs.min === undefined ? undefined : Number(attrs.min)}
+          aria-valuemax={attrs.max === undefined ? undefined : Number(attrs.max)}
+          value={current?.text ?? dialogDecimalText(number, locale.value)}
+          onInput={(event) => edit((event.target as HTMLInputElement).value)}
+          onKeydown={(event) => {
+            if (event.defaultPrevented || event.isComposing) return;
+            const next = stepDialogNumber(event.currentTarget as HTMLInputElement, event.key);
+            if (next === null) return;
+            event.preventDefault();
+            edit(dialogDecimalText(next, locale.value));
           }}
           onBlur={() => {
             draft.value = null;
@@ -122,16 +137,14 @@ export interface MeasurementInputProps extends Omit<
    */
   readonly onLengthChange?: (twips: number) => void;
   /**
-   * The field value is empty (`@empty` in a template). It fires for any empty value: a field
-   * that the user cleared, and partial text such as `-` that the browser reports as empty. No
-   * length is reported, so `twips` keeps its value unless you change it here, for example to
-   * `null` to show an empty field again.
+   * Called when the user clears the field (`@empty` in a template). The field keeps its
+   * length unless you change `twips`, for example to `null` to keep the field empty.
    */
   readonly onEmpty?: () => void;
 }
 
 /**
- * A number input that shows a twips length in the measurement unit and reports typed lengths
+ * A decimal field that shows a twips length in the measurement unit and reports typed lengths
  * in twips. Use it in custom dialog layouts. A field that is cleared, or holds partial text
  * such as `-`, keeps the typed text and reports no length, so the length stays. A field with
  * an empty value emits `empty`. A value that the rounded display does not change (708 twips

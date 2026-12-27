@@ -173,16 +173,24 @@ test('a second press selects a shape inside a group; the selection stays local, 
   expect(left.fillButton().getAttribute('data-color')).toBe('#FF0000');
   expect(left.editor().snapshot().image?.memberId).toBe(memberId);
 
-  expect(left.editor().exec({ type: 'deleteImage' })).toMatchObject({
-    ok: false,
-    code: 'unsupported',
-  });
   const overlay = left.container.querySelector<HTMLElement>('.docx-image-selection-overlay')!;
   await update(() =>
     overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   );
   expect(left.editor().snapshot().image?.memberId).toBeUndefined();
   expect(left.fillButton().textContent).toContain('Mixed');
+
+  // Select the first member again. Deleting it keeps the other participant's edited shape.
+  await pressFrameAt(left.container, 0.25);
+  expect(left.editor().snapshot().image?.memberId).toBe(memberId);
+  await update(() =>
+    expect(left.editor().exec({ type: 'deleteImage' })).toMatchObject({ ok: true })
+  );
+  saved = await xml(right.editor());
+  expect(saved).toBe(await xml(left.editor()));
+  expect(saved).not.toContain('<a:srgbClr val="FF0000"/>');
+  expect(saved).toContain('<a:srgbClr val="7030A0"/>');
+  expect(left.editor().snapshot().image?.memberId).toBeUndefined();
 
   await update(() =>
     expect(left.editor().exec({ type: 'deleteImage' })).toMatchObject({ ok: true })

@@ -4,9 +4,10 @@ import { editorFrames } from './action-evidence.ts';
 import { handlerAttribution } from './action-handler-frames.ts';
 import handlers from './action-handlers.json';
 
-const source = (name: string) => readFileSync('packages/core/src/editor/' + name, 'utf8');
+export const editorSource = (name: string) =>
+  readFileSync('packages/core/src/editor/' + name, 'utf8');
 
-const attribution = handlerAttribution(handlers, source);
+const attribution = handlerAttribution(handlers, editorSource);
 
 /** Show the caller of a helper that reads a page or paragraph order. */
 export function readHandler(frames: readonly string[]): string | undefined {

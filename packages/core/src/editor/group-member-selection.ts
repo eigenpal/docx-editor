@@ -1,7 +1,7 @@
 // One shape inside a selected group, as a second press on the group selects it: the member under
 // the pointer gets its own frame, the Format shape pane and the shape commands act on it alone,
-// and Escape goes back up to the group. A member does not move, resize, or delete on its own:
-// those commands refuse with a typed reason while one is selected.
+// and Escape goes back up to the group. Cut and Delete remove only the selected member.
+// Moving and resizing still require a group selection.
 //
 // The member boxes come from the store, not from the paint: each `wps:wsp` member of the group,
 // nested groups included, places itself by its `a:xfrm` in its group's child space
@@ -25,6 +25,7 @@ import { findNode } from '../store/package/ooxml-edit.ts';
 import { schemaAttributeValue, WPS_NAMESPACE_URI } from '../store/package/ooxml-drawing-rules.ts';
 import { WP_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import {
+  WML_NAMESPACE_URI,
   DRAWINGML_MAIN_NAMESPACE_URI,
   type OoxmlElement,
   type OoxmlNode,
@@ -86,9 +87,9 @@ function laidOutBoxes(
 export const GROUP_MEMBER_PROPERTIES_REASON =
   'a shape inside a group takes its wrap, alt text, and properties from the group; press Escape to select the group';
 
-/** Why a move, resize, or delete refuses while a shape inside a group is selected. */
+/** Why a move or resize refuses while a shape inside a group is selected. */
 export const GROUP_MEMBER_REASON =
-  'a shape inside a group does not move, resize, or delete on its own; press Escape to select the group';
+  'a shape inside a group does not move or resize on its own; press Escape to select the group';
 
 const element = (node: OoxmlNode): OoxmlElement | null =>
   node.kind === 'textValue' ? null : (node as OoxmlElement);
@@ -282,22 +283,63 @@ const GEOMETRY_FIELDS = [
   'relativeToV',
 ] as const;
 
+export const GROUP_MEMBER_REFERENCE_REASON =
+  'deleting this shape as a suggestion would break a text box link or reference';
+
+// A suggested member deletion inserts a new group next to the struck original. The new
+// drawing must have fresh ids. References to or from other stories cannot follow them.
+// wps:txbx (CT_TextboxInfo, ECMA-376 Part 1 §20.4.2.37) and wps:linkedTxbx
+// (CT_LinkedTextboxInformation, §20.4.2.34) share a story id. w:bookmarkStart
+// (CT_Bookmark, §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1) identify
+// a named target. w:commentRangeStart and w:commentRangeEnd (CT_MarkupRange,
+// §17.13.4.4 and §17.13.4.3) link to w:commentReference (CT_Markup, §17.13.4.5).
+const GROUP_MARKS = new Set([
+  'bookmarkStart',
+  'bookmarkEnd',
+  'commentRangeStart',
+  'commentRangeEnd',
+  'commentReference',
+]);
+
+/** Inspect only the selected drawing. Both command gating and keyboard deletion call this. */
+export function groupHasReferences(part: OoxmlPart, drawingNodeId: string): boolean {
+  const root = findNode(part, drawingNodeId);
+  const referenced = (node: OoxmlNode): boolean => {
+    if (node.kind === 'textValue') return false;
+    if (
+      node.namespaceUri === WPS_NAMESPACE_URI &&
+      (node.localName === 'linkedTxbx' ||
+        (node.localName === 'txbx' && schemaAttributeValue(node.attributes, 'id') !== undefined))
+    )
+      return true;
+    if (node.namespaceUri === WML_NAMESPACE_URI && GROUP_MARKS.has(node.localName)) return true;
+    return node.children.some(referenced);
+  };
+  return root !== null && referenced(root);
+}
+
 /**
  * The refusal of an image command on the selected group while a shape inside it is selected,
- * or null. A move, resize, or delete names `GROUP_MEMBER_REASON`; wrap, alt text, and the
- * other properties belong to the group and name `GROUP_MEMBER_PROPERTIES_REASON`. A command
- * that names another drawing is left to the other gates.
+ * or null. A move or resize names `GROUP_MEMBER_REASON`; wrap, alt text, and the other
+ * properties belong to the group and name `GROUP_MEMBER_PROPERTIES_REASON`. A delete takes the
+ * shape alone. A command that names another drawing is left to the other gates.
  */
 export function groupMemberRefusal(
   command: EditorCommand,
   surface: PaginatedSurface
 ): ExecResult | null {
   const intent = surface.drawingSelectionIntent();
-  if (intent.kind !== 'pointer' || !intent.memberNodeId || command.type === 'insertImage')
-    return null;
+  if (intent.kind !== 'pointer' || !intent.memberNodeId) return null;
+  if (command.type === 'insertImage') return null;
   const target = (command as { drawingNodeId?: unknown }).drawingNodeId;
   if (typeof target === 'string' && target !== intent.drawingNodeId) return null;
   if (!selectedGroupMember(surface, intent.drawingNodeId)) return null;
+  if (command.type === 'deleteImage') {
+    return surface.editingMode() === 'suggest' &&
+      groupHasReferences(partOf(surface, intent.drawingNodeId), intent.drawingNodeId)
+      ? { ok: false, code: 'unsupported', reason: GROUP_MEMBER_REFERENCE_REASON }
+      : null;
+  }
   const properties =
     command.type === 'setImageWrapType' ||
     (command.type === 'setImageProperties' &&

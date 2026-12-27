@@ -35,15 +35,20 @@ export const DIAGRAM_NAMESPACE_URI = 'http://schemas.openxmlformats.org/drawingm
 export const DIAGRAM_DRAWING_NAMESPACE_URI =
   'http://schemas.microsoft.com/office/drawing/2008/diagram';
 
-const DATA_RELATIONSHIP_TYPE =
+/** @internal */
+export const DATA_RELATIONSHIP_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData';
-const DRAWING_RELATIONSHIP_TYPE =
+/** @internal */
+export const DRAWING_RELATIONSHIP_TYPE =
   'http://schemas.microsoft.com/office/2007/relationships/diagramDrawing';
-const LAYOUT_RELATIONSHIP_TYPE =
+/** @internal */
+export const LAYOUT_RELATIONSHIP_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramLayout';
-const STYLE_RELATIONSHIP_TYPE =
+/** @internal */
+export const STYLE_RELATIONSHIP_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramQuickStyle';
-const COLORS_RELATIONSHIP_TYPE =
+/** @internal */
+export const COLORS_RELATIONSHIP_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramColors';
 
 /** The parts one diagram drawing renders from. @internal */
@@ -82,8 +87,8 @@ export interface DiagramPartResolver {
   readonly chartex?: ChartexPartResolver;
 }
 
-/** `dsp:dataModelExt/@relId` under the data model's `dgm:extLst/a:ext`. */
-function drawingRelationshipId(dataModel: OoxmlElement): string | null {
+/** `dsp:dataModelExt/@relId` under the data model's `dgm:extLst/a:ext`. @internal */
+export function drawingRelationshipId(dataModel: OoxmlElement): string | null {
   const extLst = findDirectChild(dataModel.children, {
     namespaceUri: DIAGRAM_NAMESPACE_URI,
     localName: 'extLst',

@@ -22,6 +22,7 @@ import { authorSlotsOf } from '../output/revision-presentation.ts';
 import { drainLayoutSteps, type LayoutProgress, type LayoutSteps } from '../layout/layout-steps.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import { OPENING_FIRST_SCREEN_PAGES } from './surface-progressive-open.ts';
+import { tablePreviewPages } from './surface-table-preview.ts';
 import { joinPreviewPages } from './surface-format-preview.ts';
 
 /** The foreground budget before a pass may hand its later pages to the background. */
@@ -87,7 +88,8 @@ export interface DeferredLayout {
     revision: number,
     timed?: boolean,
     initial?: SemanticLayout,
-    changedParagraphs?: number
+    changedParagraphs?: number,
+    editedParagraph?: string
   ): SemanticLayout;
   /** Finish a deferred pass now. Its layout is published only if still current. */
   finish(): void;
@@ -176,6 +178,21 @@ function openingCaretShown(
   );
 }
 
+// A paste can extend a single w:p (CT_P, ECMA-376 Part 1 §17.3.1.22)
+// beyond the viewport. If its last completed line stops before the new
+// caret, the old pages cannot show the pasted w:t (CT_Text, §17.3.3.31).
+// Read only the trailing line, never the paragraph index of a growing pass.
+function caretBeyondLastLine(host: DeferredLayoutHost, progress: LayoutProgress): boolean {
+  const selection = host.selection?.();
+  if (!selection) return false;
+  const { anchor, head } = selection;
+  if (anchor.paragraphId !== head.paragraphId || anchor.offset !== head.offset) return false;
+  const fragment = progress.pages.at(-1)?.fragments?.at(-1);
+  if (fragment?.kind !== 'paragraph' || fragment.paragraphEnd) return false;
+  const range = fragment.lines.at(-1)?.range;
+  return !!range && range.paragraphId === head.paragraphId && head.offset >= range.end;
+}
+
 export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
   type Paused = {
     readonly steps: LayoutSteps<SemanticLayout>;
@@ -241,7 +258,7 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
   };
 
   return {
-    run(steps, revision, timed = true, initial, changedParagraphs = 0) {
+    run(steps, revision, timed = true, initial, changedParagraphs = 0, editedParagraph) {
       const restore = host.snapshot();
       const began = host.now();
       // Only the report takes the replaced passes' time; the budget below starts now, so
@@ -285,6 +302,7 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
       const partial = host.partial?.() === true;
       let progress: LayoutProgress | null = null;
       let openingTable = false;
+      let caretDeadline: number | undefined;
       for (;;) {
         const next = steps.next();
         if (next.done) {
@@ -308,22 +326,47 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
         if (
           after === undefined ||
           !progress?.finalize ||
-          (!openingTable && progress.pages.length <= after) ||
-          host.now() < (openingTable || progress.settled ? shortDeadline : deadline) ||
           !previous ||
-          (!partial &&
-            !progress.settled &&
-            previous.pages.length - progress.pages.length < MIN_DEFERRED_PAGES)
+          host.now() < (openingTable || progress.settled ? shortDeadline : deadline)
         )
           continue;
+        const selection = editedParagraph ? host.selection?.() : undefined;
+        const shiftedTable =
+          next.value &&
+          selection &&
+          !partial &&
+          !progress.settled &&
+          progress.restorable !== false &&
+          previous.pages.length - after >= MIN_DEFERRED_PAGES &&
+          Math.abs(progress.pages.length - after) >= MIN_DEFERRED_PAGES &&
+          selection.head.paragraphId === editedParagraph
+            ? tablePreviewPages(previous.pages, progress.pages, after, selection)
+            : undefined;
+        if (
+          !shiftedTable &&
+          ((!openingTable && progress.pages.length <= after) ||
+            (!partial &&
+              !progress.settled &&
+              previous.pages.length - progress.pages.length < MIN_DEFERRED_PAGES))
+        )
+          continue;
+        // Spend at most one extra slice on the caret. A very long paragraph
+        // must still give control back to the browser.
+        if (!partial && !progress.settled && caretBeyondLastLine(host, progress)) {
+          const now = host.now();
+          caretDeadline ??= now + BACKGROUND_SLICE_MS;
+          if (now < caretDeadline) continue;
+        }
         // A synchronous format can precede a keyboard gesture. Preserve
         // its full selection, just as on the first screen of a staged edit.
         // Joining by page number can omit or repeat entire paragraphs.
-        const pages = progress.settled
-          ? progress.pages
-          : !partial && changedParagraphs > 128 && host.stablePositions?.()
-            ? joinPreviewPages(previous, progress.pages).pages
-            : [...progress.pages, ...previous.pages.slice(progress.pages.length)];
+        const pages =
+          shiftedTable ??
+          (progress.settled
+            ? progress.pages
+            : !partial && changedParagraphs > 128 && host.stablePositions?.()
+              ? joinPreviewPages(previous, progress.pages).pages
+              : [...progress.pages, ...previous.pages.slice(progress.pages.length)]);
         setPaused({
           steps,
           revision,

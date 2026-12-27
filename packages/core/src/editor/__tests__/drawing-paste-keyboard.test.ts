@@ -1,12 +1,11 @@
 // A keyboard paste on the pages while a drawing is selected. The paste chord's keydown reaches
 // the pages before the paste event, and must keep the drawing selected, so the paste goes
-// where the selected drawing sends it: into a text box, or refused on a shape with no text.
+// where the selected drawing sends it: into a text box, or beside a shape without text.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { SHAPE_PASTE_TEXT_REASON } from '../surface-drawing-clipboard.ts';
 import { forwardClipboardEvents } from '../chrome-clipboard.ts';
 import { saved } from './shape-selection-fixture.ts';
 import {
@@ -102,15 +101,12 @@ describe('a keyboard paste on the pages with a drawing selected', () => {
     }
   });
 
-  test('Ctrl+V then the paste refuses on a shape with no text, and keeps it selected', async () => {
-    const { editor, surface, pages, select } = await open(SHAPE);
-    const drawing = select();
-    const before = await saved(editor);
+  test('Ctrl+V beside a shape keeps it and adds text at the anchor', async () => {
+    const { editor, pages, select } = await open(SHAPE);
+    select();
     pages.dispatchEvent(key({ key: 'v', ctrlKey: true }));
     pages.dispatchEvent(pasteEvent('ZULU'));
-    expect(await saved(editor)).toBe(before);
-    expect(surface.state().lastRejection).toBe(SHAPE_PASTE_TEXT_REASON);
-    expect(editor.snapshot().image?.id).toBe(drawing);
+    expect(firstParagraph(editor)).toBe(`Alpha headZULU${OBJ}Alpha tail.`);
   });
 
   test('Escape out of a text box, then Ctrl+V, replaces the box text', async () => {

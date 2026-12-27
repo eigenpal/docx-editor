@@ -1187,6 +1187,13 @@ export interface DeleteBookmarkOp {
 export function deleteCommentThread(pkg: OoxmlPackage, commentId: string, owner?: CommentDeletionOwner): OoxmlPackage | null;
 
 // @public
+export interface DeleteDrawingMemberOp {
+    readonly drawingNodeId: string;
+    readonly memberNodeId: string;
+    readonly op: 'deleteDrawingMember';
+}
+
+// @public
 export function deletePackageComments(packageStore: TreePackageStore, comments: readonly PackageCommentDelete[], scope?: StoryScope, noteId?: number, historyGroup?: HistoryGroup): boolean;
 
 // @public (undocumented)
@@ -1196,6 +1203,7 @@ export type DeleteTextOp = {
     readonly end: number;
     readonly op: 'deleteText';
     readonly paragraphId: string;
+    readonly positionalTabIds?: readonly string[];
     readonly revision?: RevisionAttributionInput;
     readonly start: number;
     readonly textFormFieldId?: string;
@@ -1552,7 +1560,7 @@ export interface DrawingTextDefaults {
 
 // @public
 export type DrawingTreeDocOp = Extract<TreeDocOp, {
-    readonly op: 'moveInlineDrawing' | 'insertDrawing' | 'insertEmbeddedObject' | 'replaceDrawingResource' | 'deleteDrawing' | 'resizeDrawing' | 'cropDrawing' | 'positionDrawing' | 'setDrawingWrap' | 'setDrawingMetadata' | 'setDrawingLocks' | 'transformDrawing' | 'setShapeFormat';
+    readonly op: 'moveInlineDrawing' | 'insertDrawing' | 'insertEmbeddedObject' | 'replaceDrawingResource' | 'deleteDrawing' | 'deleteDrawingMember' | 'resizeDrawing' | 'cropDrawing' | 'positionDrawing' | 'setDrawingWrap' | 'setDrawingMetadata' | 'setDrawingLocks' | 'transformDrawing' | 'setShapeFormat';
 }>;
 
 // @public
@@ -2000,7 +2008,9 @@ export interface FragmentCoverage {
 }
 
 // @public (undocumented)
-export type FragmentExtractRejection = 'unknown-part' | 'empty-range' | 'trim-refused' | 'resource-limit' | 'unsupported-content';
+export type FragmentExtractRejection = 'unknown-part' | 'empty-range' | 'trim-refused' | 'resource-limit'
+/** No longer returned: a copy keeps every object. Kept so that callers still compile. */
+| 'unsupported-content';
 
 // @public (undocumented)
 export type FragmentExtractResult = {
@@ -2023,7 +2033,9 @@ export interface FragmentLanding {
 }
 
 // @public (undocumented)
-export type FragmentMergeRejection = 'no-fragment-document' | 'no-target-part' | 'merge-refused' | 'unsupported-content';
+export type FragmentMergeRejection = 'no-fragment-document' | 'no-target-part' | 'merge-refused'
+/** The target story cannot contain this drawing. */
+| 'unsupported-content';
 
 // @public (undocumented)
 export type FragmentMergeResult = {
@@ -2044,6 +2056,8 @@ export interface FragmentPasteEnd {
 // @public (undocumented)
 export interface FragmentPasteInput {
     readonly actorId?: string;
+    // @internal
+    readonly afterNodeId?: string;
     // @internal
     readonly cells?: readonly FragmentCellTarget[];
     readonly fragmentBytes: Uint8Array;
@@ -5684,7 +5698,7 @@ export interface TransportPort {
 }
 
 // @public
-export const TREE_DOC_OP_KINDS: readonly ["replaceStoryBlocks", "insertText", "deleteText", "setParagraphMarkRevision", "proposeParagraphMerge", "insertCommentMarker", "acceptRevision", "rejectRevision", "acceptAllRevisions", "rejectAllRevisions", "setRevisionAttribution", "insertTab", "insertHardBreak", "insertPageBreak", "insertPageField", "insertComplexField", "insertEquation", "setFieldCode", "setListLevel", "setListNumbering", "setParagraphTabStops", "setParagraphBorders", "setParagraphMarkProperties", "splitParagraph", "splitParagraphMany", "joinParagraphs", "joinIntoTable", "pasteTableRows", "setRunProperties", "setParagraphProperties", "setSectionProperties", "setSectionMark", "insertHyperlink", "setHyperlinkTarget", "removeHyperlink", "setMathEquation", "removeMathEquation", "setContentControlValue", "removeContentControl", "insertInlineContentControl", "addRepeatingSectionItem", "removeRepeatingSectionItem", "deleteBlock", "insertTable", "moveTable", "moveTableRows", "moveTableRowsOut", "moveTableColumns", "insertParagraphBesideTable", "insertTableRow", "deleteTableRow", "insertTableColumn", "deleteTableColumn", "mergeTableCells", "shiftTableCells", "splitTableCell", "setTableColumnWidths", "setTableRightEdgeWidth", "setTableRowHeight", "setTableProperties", "authorTable", "setTableCellBorders", "setTableCellFill", "setTableCellVerticalAlignment", "createHeaderFooter", "deleteHeaderFooter", "linkToPrevious", "unlinkFromPrevious", "setSectionFurnitureOptions", "setDocumentProtection", "setAutoHyphenation", "setWatermark", "insertNote", "deleteNote", "convertNote", "convertAllNotes", "setNoteProperties", "setContentControlProperties", "insertContentControl", "insertFragment", "moveInlineDrawing", "insertDrawing", "insertEmbeddedObject", "replaceDrawingResource", "deleteDrawing", "resizeDrawing", "cropDrawing", "positionDrawing", "setDrawingWrap", "setDrawingMetadata", "setDrawingLocks", "transformDrawing", "setShapeFormat", "insertToc", "replaceTocResult", "removeToc", "rewriteTocPageNumbers", "refreshFieldResults", "setFieldResult", "setTextFormFieldDefault", "commitTextFormField", "setLegacyCheckbox", "setLegacyDropdown", "insertBuildingBlock", "insertBookmark", "deleteBookmark"];
+export const TREE_DOC_OP_KINDS: readonly ["replaceStoryBlocks", "insertText", "deleteText", "setParagraphMarkRevision", "proposeParagraphMerge", "insertCommentMarker", "acceptRevision", "rejectRevision", "acceptAllRevisions", "rejectAllRevisions", "setRevisionAttribution", "insertTab", "insertHardBreak", "insertPageBreak", "insertPageField", "insertComplexField", "insertEquation", "setFieldCode", "setListLevel", "setListNumbering", "setParagraphTabStops", "setParagraphBorders", "setParagraphMarkProperties", "splitParagraph", "splitParagraphMany", "joinParagraphs", "joinIntoTable", "pasteTableRows", "setRunProperties", "setParagraphProperties", "setSectionProperties", "setSectionMark", "insertHyperlink", "setHyperlinkTarget", "removeHyperlink", "setMathEquation", "removeMathEquation", "setContentControlValue", "removeContentControl", "insertInlineContentControl", "addRepeatingSectionItem", "removeRepeatingSectionItem", "deleteBlock", "insertTable", "moveTable", "moveTableRows", "moveTableRowsOut", "moveTableColumns", "insertParagraphBesideTable", "insertTableRow", "deleteTableRow", "insertTableColumn", "deleteTableColumn", "mergeTableCells", "shiftTableCells", "splitTableCell", "setTableColumnWidths", "setTableRightEdgeWidth", "setTableRowHeight", "setTableProperties", "authorTable", "setTableCellBorders", "setTableCellFill", "setTableCellVerticalAlignment", "createHeaderFooter", "deleteHeaderFooter", "linkToPrevious", "unlinkFromPrevious", "setSectionFurnitureOptions", "setDocumentProtection", "setAutoHyphenation", "setWatermark", "insertNote", "deleteNote", "convertNote", "convertAllNotes", "setNoteProperties", "setContentControlProperties", "insertContentControl", "insertFragment", "moveInlineDrawing", "insertDrawing", "insertEmbeddedObject", "replaceDrawingResource", "deleteDrawing", "resizeDrawing", "cropDrawing", "positionDrawing", "setDrawingWrap", "setDrawingMetadata", "setDrawingLocks", "transformDrawing", "setShapeFormat", "deleteDrawingMember", "insertToc", "replaceTocResult", "removeToc", "rewriteTocPageNumbers", "refreshFieldResults", "setFieldResult", "setTextFormFieldDefault", "commitTextFormField", "setLegacyCheckbox", "setLegacyDropdown", "insertBuildingBlock", "insertBookmark", "deleteBookmark"];
 
 // @public
 export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
@@ -6102,6 +6116,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly scope: 'document' | 'section';
     readonly sectionIndex?: number;
 } | {
+    readonly afterNodeId?: string;
     readonly blocks: readonly OoxmlNode[];
     readonly lastMarkCovered?: boolean;
     readonly offset: number;
@@ -6169,7 +6184,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly op: 'setShapeFormat';
     readonly outline?: ShapeOutlineInput;
     readonly shapeNodeId?: string;
-} | {
+} | DeleteDrawingMemberOp | {
     readonly bookmarksToCreate: readonly {
         readonly name: string;
         readonly paragraphId: string;
@@ -6505,7 +6520,7 @@ export class TreePackageStore {
     get canUndo(): boolean;
     compositionSessionOpen(): boolean;
     currentPackage(): OoxmlPackage;
-    deleteImage(scope: StoryScope, drawingNodeId: string): ImageIntentResult;
+    deleteImage(scope: StoryScope, drawingNodeId: string, memberNodeId?: string): ImageIntentResult;
     deleteImageTracked(scope: StoryScope, drawingNodeId: string, revision: RevisionAttributionInput): ImageIntentResult;
     embedExternalImage(scope: StoryScope, drawingNodeId: string, url: string, port: ExternalImageFetchPort, signal: AbortSignal, decodePort: ImageDecodePort, actorId?: string): Promise<ImageIntentResult>;
     // (undocumented)

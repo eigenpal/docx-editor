@@ -82,9 +82,9 @@ import {
   type TransactionContext,
 } from './tree-store.ts';
 import { storyStoreOptionsFor } from './tree-store-options.ts';
+import { deleteImageOrGroupMember } from './tree-package-group-member.ts';
 import {
   applyImagePropertiesIntent,
-  deleteImage as deleteImageIntent,
   deleteImageTracked as deleteImageTrackedIntent,
   embedExternalImage as embedExternalIntent,
   insertImage as insertImageIntent,
@@ -101,6 +101,7 @@ import {
   type FragmentPasteResult,
 } from './tree-package-fragment.ts';
 import type { ImageDecodePort, SupportedImageMime } from '../package/image-resources.ts';
+import { sharedRelationshipRefusal } from './transaction-commit-invariants.ts';
 import { trackCommentIds } from './comment-id-history.ts';
 import {
   packageTransactionPublished,
@@ -559,13 +560,18 @@ export class TreePackageStore {
     for (const [cascade, detail] of result.change ? cascades : []) {
       const current = this.currentPackage();
       const next = cascade(beforePackage, current);
-      if (next === null) {
+      if (next === current) continue;
+      // These removals follow the story commit. For example, removing w:sectPr
+      // (CT_SectPr, ECMA-376 Part 1 §17.6.18) can drop the last w:headerReference or
+      // w:footerReference (CT_HdrFtrRef, §17.10.5 and §17.10.2). Check shared undo
+      // before installing the resulting package, just as for an explicit removal.
+      const refusal = next && sharedRelationshipRefusal(current, next);
+      if (next === null || refusal) {
         // Roll back story mutation AND history stacks (including redo cleared by transact).
         store.restoreCheckpoint(checkpoint);
         this.installPackageSnapshotInternal(beforePackage);
-        return { ok: false, reason: 'invalidArgs', detail };
+        return refusal ?? { ok: false, reason: 'invalidArgs', detail };
       }
-      if (next === current) continue;
       this.installPackageSnapshotInternal(next);
       if (!compositionWasOpen) {
         store.restoreHistoryStacks(checkpoint);
@@ -756,6 +762,8 @@ export class TreePackageStore {
       if (result.package === before) {
         return { ok: true, change: null };
       }
+      const refusal = sharedRelationshipRefusal(before, result.package);
+      if (refusal) return refusal;
       this.installPackageSnapshotInternal(result.package);
       const grouped = pointerGroup(historyGroup, before);
       this.pushUndoPointer({ kind: 'package', before, after: result.package }, grouped);
@@ -783,6 +791,8 @@ export class TreePackageStore {
       };
     }
 
+    const refusal = sharedRelationshipRefusal(before, result.package);
+    if (refusal) return refusal;
     this.installPackageSnapshotInternal(result.package);
     const grouped = pointerGroup(historyGroup, before);
     this.pushUndoPointer({ kind: 'package', before, after: result.package }, grouped);
@@ -904,9 +914,12 @@ export class TreePackageStore {
     return replaceImageIntent(this, scope, drawingNodeId, bytes, mime, decodePort, options);
   }
 
-  /** Delete a picture drawing and collect orphaned media in one package undo unit. */
-  deleteImage(scope: StoryScope, drawingNodeId: string): ImageIntentResult {
-    return deleteImageIntent(this, scope, drawingNodeId);
+  /**
+   * Delete a picture drawing and collect orphaned media in one package undo unit. With
+   * `memberNodeId`, only that shape of a group goes, unless the group holds no other.
+   */
+  deleteImage(scope: StoryScope, drawingNodeId: string, memberNodeId?: string): ImageIntentResult {
+    return deleteImageOrGroupMember(this, scope, drawingNodeId, memberNodeId);
   }
 
   /** Propose the deletion as a tracked change: the drawing goes into a `w:del`, media stays. */

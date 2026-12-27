@@ -7,8 +7,8 @@
   "baseGitCommitDate": "2026-08-24 14:45:47 +0200",
   "inventoryNote": "Kinds, reach, properties, chrome slots, and lifecycle sets are taken from the implementation after rebase onto origin/main. Main added replaceStoryBlocks, setMathEquation, removeMathEquation, and insertFragment (rich-clipboard-fidelity).",
   "counts": {
-    "treeDocOpKinds": 106,
-    "singlePartApply": 91,
+    "treeDocOpKinds": 107,
+    "singlePartApply": 92,
     "headerFooterLifecycle": 8,
     "noteLifecycle": 5,
     "treeDocOpUnsupported": 2,
@@ -127,6 +127,7 @@
       "setDrawingLocks",
       "transformDrawing",
       "setShapeFormat",
+      "deleteDrawingMember",
       "insertToc",
       "replaceTocResult",
       "removeToc",
@@ -254,6 +255,7 @@
     "setDrawingLocks",
     "transformDrawing",
     "setShapeFormat",
+    "deleteDrawingMember",
     "insertToc",
     "replaceTocResult",
     "removeToc",
@@ -1287,6 +1289,15 @@
       "storyParity": "same",
       "commandExposure": ["setShapeFill", "setShapeOutline"],
       "packageIntents": [],
+      "openSpec": ["typed-drawings-and-images"]
+    },
+    {
+      "kind": "deleteDrawingMember",
+      "commitPath": "applyTreeOp",
+      "storyScopes": ["body", "headerFooter", "notesPart"],
+      "storyParity": "same",
+      "commandExposure": ["deleteImage", "deleteText", "cut"],
+      "packageIntents": ["deleteImage"],
       "openSpec": ["typed-drawings-and-images"]
     },
     {

@@ -68,6 +68,16 @@ The [baseline file](../../../scripts/collaboration/experiments/paragraph-breaks/
 bun ./scripts/collaboration/experiments/paragraph-breaks/compare.ts --replay 'offline/adjacent joins/A2/B13, A=1, B=2' --json
 ```
 
+### Join into a paragraph that Undo restores
+
+For CC-61, start with `[A][B][C][Z]`. Alice and Carol join A and B independently. Bob receives Alice's change and Carol's Undo before Alice restores her deletion. The original B can be empty on Bob's screen. Its text already appears after A.
+
+Bob joins the paragraph immediately before C with C. Once everyone receives the changes, require `[ABC][Z]`. Bob's Undo restores `[AB][C][Z]`, and Redo restores `[ABC][Z]`. Run the same test with a deliberate deletion of C. The empty paragraph must remain, and C must stay absent until Bob undoes the deletion.
+
+Run `bun test ./packages/pro/src/collaboration/__tests__/document-join-restored-side.test.ts`. Check both client orders, with and without delivery of Carol's join before her Undo. Check that bold B never makes C bold. Compare live editors, a fresh session, and reopened files.
+
+The writer uses an existing position after the hidden original B. Compare both writers with released readers. Keep three cases separate. An initially empty paragraph has no original character to follow. Typing before delivery can still hide part of C. Undo by Alice can still put C on the wrong side.
+
 ### Type after undo or a split
 
 A restored paragraph can show the right text and still place the next character incorrectly. For PB-28, join AB and CD. Join the next paragraph or split CD, then undo that operation.
