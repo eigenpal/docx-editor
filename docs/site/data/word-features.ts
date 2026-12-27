@@ -1337,7 +1337,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs synchronizes supported edits, cursors, and selections with separate undo history. Hocuspocus pauses editing during planned upgrades, and a shared session disables the default file picker. Concurrent typing follows moved tables, rows, paragraphs, and single empty paragraph joins, but moved text can lose concurrent formatting.',
+      'Yjs synchronizes supported edits, cursors, and selections with separate undo history. Hocuspocus pauses editing during planned upgrades, and a shared session disables the default file picker. Typing follows moved tables, rows, and paragraphs, but concurrent joins can still misplace text or change formatting.',
   },
   {
     id: 'collab.find-replace',
@@ -1388,13 +1388,14 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'collab.undo-redo',
     name: 'Undo / redo',
+    docsLink: '/docs/2.x/pro/collaboration-versions#redo-a-paragraph-join',
     category: 'collaboration',
     editing: 'full',
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Undo and redo restore edits and their selections. They preserve independent paragraph and section properties that collaborators wrote. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
+      'Undo and redo restore edits and selections while preserving independent paragraph and section changes. Undoing either of two adjacent empty paragraph joins keeps concurrent typing visible, but replacements can move. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
   },
   {
     id: 'collab.mount-modes',

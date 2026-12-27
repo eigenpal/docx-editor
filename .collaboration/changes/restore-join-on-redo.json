@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Two people could remove the same paragraph break and then undo both joins. Redo could hide text typed offline in the second paragraph. Redo could also remove that paragraph after a peer deleted its destination.",
+  "after": "Keep the original destination and position on the local Redo step. Restore both when a concurrent join replaced them. Refuse the entire step if the destination no longer has a live position.",
+  "reason": "The local history entry stays on the device. Redo writes the existing deletion, survivor, and join position with the same meaning as the original join. Readers of format 1.6.7.2 use the same placement rules. Earlier formats still refuse this room.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-join-redo-owners.test.ts"
+  ],
+  "changeset": "restore-join-on-redo",
+  "migration": null
+}

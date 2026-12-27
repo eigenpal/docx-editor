@@ -4,7 +4,8 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { JoinedTextOrder } from './empty-join-order.ts';
-import type { FollowingText } from './paragraph-text-follow.ts';
+import type { FollowingText, TextFollow } from './paragraph-text-follow.ts';
+import { joinTarget } from './paragraph-text-follow-reads.ts';
 import type { FollowAnchor } from './paragraph-text-moves.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
 import type { LogicalId } from './identity.ts';
@@ -34,7 +35,8 @@ export class TextJoinTargets {
 
   constructor(
     private readonly direct: (id: LogicalId) => TextJoinTarget | null,
-    private readonly deleted: (id: LogicalId) => boolean
+    private readonly deleted: (id: LogicalId) => boolean,
+    private readonly gone: (id: LogicalId) => boolean = deleted
   ) {}
 
   sourcesOf(id: LogicalId): ReadonlySet<LogicalId> | undefined {
@@ -89,12 +91,28 @@ export class TextJoinTargets {
     return this.read(source, true);
   }
 
-  read(source: LogicalId, track = false): TextJoinTarget | null {
-    let edge = this.direct(source);
+  /** Resolve a proposed join without installing dependencies or writing shared keys. */
+  canPlace(
+    source: LogicalId,
+    edge: TextJoinTarget,
+    follow: Pick<TextFollow, 'shownCopy' | 'holdersOf'>,
+    original: (identity: string) => LogicalId | null
+  ): boolean {
+    const into = this.read(source, false, edge);
+    if (!into) return false;
+    const anchored = joinTarget(into.anchors, follow, original, this.deleted);
+    const target = anchored?.target ?? into.paragraph;
+    // A paragraph can still belong to a cell in a removed table. Check the
+    // ancestors of the resolved target before any part of the group runs.
+    return target !== source && !this.gone(target);
+  }
+
+  read(source: LogicalId, track = false, edge = this.direct(source)): TextJoinTarget | null {
     if (!edge) return null;
     const seen = new Set<LogicalId>();
     if (track) this.inputs.set(source, seen);
-    const ranks: number[][] = [];
+    const ranks: (readonly number[])[] = [];
+    let anchors: string[] | undefined;
     while (edge && seen.size < MAX_JOIN_DEPTH) {
       const id: LogicalId = edge.paragraph;
       if (id === source || seen.has(id)) return null;
@@ -104,13 +122,27 @@ export class TextJoinTargets {
         sources.add(source);
         this.dependents.set(id, sources);
       }
-      if (!edge.joinRank || !edge.atStart || !this.deleted(id)) {
-        if (!ranks.length) return edge;
-        if (!edge.joinRank) return null;
-        return { ...edge, joinRank: [...edge.joinRank, ...ranks.reverse().flat()] };
+      if (edge.joinRank && (edge.atStart || edge.anchors?.length) && this.deleted(id)) {
+        // A peer can type into an empty w:p (CT_P, ECMA-376 §17.3.1.22)
+        // before joining the next paragraph. Its w:t (CT_Text, §17.3.3.31)
+        // now names a letter in a paragraph another peer also removed.
+        // Keep that letter first if it has a live copy. Otherwise follow the
+        // recorded joins in order. A deletion alone supplies no destination.
+        const parent: TextJoinTarget | null = this.direct(id);
+        if (edge.atStart || (edge.joinRank[0] && parent?.joinRank?.[0])) {
+          if (edge.anchors?.length) (anchors ??= []).push(...edge.anchors);
+          ranks.push(edge.joinRank);
+          edge = parent;
+          continue;
+        }
       }
-      ranks.push([...edge.joinRank]);
-      edge = this.direct(id);
+      if (!ranks.length) return edge;
+      if (!edge.joinRank) return null;
+      // Lookup starts with the closest character. Paragraph order starts
+      // with the outermost join, so the left word and its continuation stay together.
+      const joinRank = [...edge.joinRank, ...ranks.reverse().flat()];
+      if (!anchors) return { ...edge, joinRank };
+      return { ...edge, anchors: anchors.concat(edge.anchors ?? []), joinRank };
     }
     return null;
   }
