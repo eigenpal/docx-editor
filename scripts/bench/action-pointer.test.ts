@@ -551,7 +551,12 @@ for (const rows of [3, 60]) {
         witness.expect(label, handlers);
         expect(handle()?.style.cursor, label).toBe(shown ? 'col-resize' : undefined);
       };
-      const both = [DIVIDER, DIVIDER_DOCUMENT];
+      // The select handle reads the path too: it ignores a move that starts outside the surface.
+      const both = [
+        DIVIDER,
+        DIVIDER_DOCUMENT,
+        'handler:surface-table-select-handle.ts:onPointerMove',
+      ];
       const line = painted(text.paragraphId);
       const inCell = painted(block.paragraphId);
       move('text', line, overText, ['pages'], both, false);
