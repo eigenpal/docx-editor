@@ -49,7 +49,8 @@ import {
   withoutPart,
   type WithoutPartResult,
 } from './package-edit.ts';
-import { partNameKey, resolveInternalTarget } from './opc-names.ts';
+import { reservedTargetCheck } from './added-package-issues.ts';
+import { resolveInternalTarget } from './opc-names.ts';
 import { isValidNCName } from './qname.ts';
 import { readOoxmlPart, type OoxmlElement } from './ooxml-tree.ts';
 import { fnv1a32 } from './para-id.ts';
@@ -318,16 +319,12 @@ export function withCustomXmlDataPart(
   //    it is a trap: authoring there adopts every relationship already sitting in it, including
   //    a `customXmlProps` naming someone else's properties — which decides the `ds:itemID` a
   //    binding quotes — and any `External` target, which then ships inside a part we own.
-  const taken = new Set<string>();
-  for (const name of pkg.parts.keys()) taken.add(partNameKey(name));
-  for (const name of pkg.partBytes.keys()) taken.add(partNameKey(name));
+  // Keep the ds:datastoreItem (CT_DatastoreItem, ECMA-376 Part 1
+  // §22.5.2.1) separate even if an existing store lacks its properties.
+  const taken = reservedTargetCheck(pkg);
   const free = (candidate: number): boolean => {
     const { item, props } = itemNames(candidate);
-    return (
-      !taken.has(partNameKey(item)) &&
-      !taken.has(partNameKey(props)) &&
-      !taken.has(partNameKey(relsPartNameFor(item)))
-    );
+    return !taken(item) && !taken(props) && !taken(relsPartNameFor(item));
   };
   let index = 1;
   while (!free(index)) index += 1;

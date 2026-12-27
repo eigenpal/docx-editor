@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A document with a relationship to a missing part opens in a room. Every edit is refused with package-invariant, and every shared change to it is refused.",
+  "after": "An existing missing target no longer blocks unrelated edits. Shared edits must also preserve the relationships needed to validate undo for a participant who joins later.",
+  "reason": "Deleting a drawing keeps its already unresolved relationship. A later participant can then accept undo using the same package as every other participant. The shared fields and operations stay the same. A released participant already holds the same relationship. In a room with such a document it refuses shared changes and reports an error, as before, and writes nothing wrong. Documents without a missing part keep the same check.",
+  "tests": [
+    "packages/core/src/store/__tests__/missing-relationship-target.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-missing-relationship-target.test.ts"
+  ],
+  "changeset": "edit-documents-with-missing-parts",
+  "migration": null
+}

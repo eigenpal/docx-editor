@@ -16,6 +16,7 @@
 - [x] 1.4 Link the [pilot](design.md#try-the-local-pilot) from AGENTS.md. Separate regression tests from diagnostic comparisons.
 - [x] 1.5 Promote the paragraph pilot to `check:collaboration`. Update AGENTS.md and the [collaboration guide](../../../docs/architecture/collaboration-compatibility.md#replay-a-collaboration-conflict).
 - [ ] 1.6 Extend CC-03 owner checks beyond recognized paragraph dependencies. Report other unmapped paths separately until then.
+  - [x] [Trace typing through a projected paragraph](design.md#trace-typing-through-a-projected-paragraph). Check visible positions, shared writes, text identity, and the reader. Report missing projection owners.
 
 ## 2. Establish independent expectations
 
@@ -40,6 +41,8 @@
   - [ ] Keep the target and the writer's identity when another remote update arrives before a listener writes.
   - [ ] Edit the same paragraph after a join, split, or formatting change in one listener. Verify both writes and keep the work limits for repeated splits.
   - [x] [Check queued writes in an undo group](paragraph-boundaries.md#check-queued-writes-in-an-undo-group). Preserve explicit group boundaries and edits made after an interruption.
+  - [x] [Join into a paragraph that Undo restores](paragraph-boundaries.md#join-into-a-paragraph-that-undo-restores). Check the next paragraph, its formatting, and an explicit deletion.
+  - [ ] Check an empty original, typing before delivery, and the first author's Undo after the second join. Compare fresh and released readers.
   - [x] [Check an interrupted undo group](paragraph-boundaries.md#check-an-interrupted-undo-group). Protect joined text when delivery stops. Preserve the local draft if its write never starts.
   - [x] [Check a withdrawn word after a join](paragraph-boundaries.md#check-a-withdrawn-word-after-a-join). Keep a later edit in the restored paragraph when the author undoes the word first.
   - [ ] Check longer words, partial or explicit deletion, and withdrawal after the join's Undo. Keep the position when the original word returns.

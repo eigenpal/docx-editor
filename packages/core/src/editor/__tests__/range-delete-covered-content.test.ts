@@ -110,6 +110,55 @@ test('long forward and backward selections read only the formatting inside their
 });
 
 describe('Select All, then Delete', () => {
+  // A w:bookmarkEnd (CT_MarkupRange, ECMA-376 Part 1 §17.13.6.1) can sit
+  // between paragraphs. The following w:numPr (CT_NumPr, §17.3.1.19)
+  // must leave with its paragraph, even across a w:br (CT_Br, §17.3.3.1).
+  for (const type of ['page', 'column', 'textWrapping']) {
+    test(`one deletion removes numbered paragraphs after a bookmark with a ${type} break`, () => {
+      const body =
+        para('<w:bookmarkStart w:id="1" w:name="intro"/>' + run('Title')) +
+        '<w:bookmarkEnd w:id="1"/>' +
+        para(
+          '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' + run('Item')
+        ) +
+        para(run('Before') + `<w:r><w:br w:type="${type}"/></w:r>` + run('After')) +
+        '<w:p><w:pPr><w:jc w:val="center"/></w:pPr></w:p><w:sectPr/>';
+      const { editor, surface } = mount(body);
+      const before = bodyXml(editor);
+      const last = surface.session.paragraphIds().at(-1)!;
+      const cleared = () => {
+        expect(surface.session.paragraphIds()).toEqual([last]);
+        expect(surface.session.bodyText()).toBe('');
+        expect(bodyXml(editor)).not.toMatch(/w:(bookmarkStart|bookmarkEnd|numPr|br)\b/);
+        expect(bodyXml(editor)).toContain('center');
+        expect(bodyXml(editor)).toContain('sectPr');
+      };
+      surface.selectAll();
+      surface.deleteBackward();
+      cleared();
+      surface.selectAll();
+      expect(surface.state().selection.anchor).toEqual(surface.state().selection.head);
+      surface.undo();
+      expect(bodyXml(editor)).toBe(before);
+      surface.redo();
+      cleared();
+    });
+  }
+
+  test('a break in the first paragraph still removes the enclosed bookmark and the numbered item', () => {
+    const { editor, surface } = mount(
+      para('<w:bookmarkStart w:id="1" w:name="title"/>' + run('Title') + '<w:r><w:br/></w:r>') +
+        '<w:bookmarkEnd w:id="1"/>' +
+        para('<w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr>' + run('Item')) +
+        '<w:p/>'
+    );
+    const last = surface.session.paragraphIds().at(-1)!;
+    surface.selectAll();
+    surface.deleteForward();
+    expect(surface.session.paragraphIds()).toEqual([last]);
+    expect(bodyXml(editor)).not.toMatch(/w:(bookmarkStart|bookmarkEnd|numPr|br)\b/);
+  });
+
   test('removes bookmarks ending between paragraphs and keeps the final mark through undo and redo', () => {
     const rows = Array.from(
       { length: 40 },

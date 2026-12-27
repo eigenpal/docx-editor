@@ -1,3 +1,4 @@
+import { knownOpeningRow } from './opening-row.ts';
 // Note reference resolution and load diagnostics.
 //
 // Fail-open on load (matching `resolveHeaderFooterParts`): dangling references are
@@ -238,8 +239,8 @@ const NO_NOTE_HITS: readonly NoteReferenceHit[] = Object.freeze([]);
  * count the plain budgeted walk charges for that subtree (including the subtree root's
  * own charge).
  *
- * Every scan runs the one walk — budget-free entry points (layout's per-publish scans)
- * run it under a fresh effectively-unbounded budget — so this is the ONE memo for both.
+ * Layout and mutations share entries with complete visit counts. Only a layout
+ * scan can skip a row without counting visits. That result stays in unchargedRoots.
  * A walk that reaches a memoized subtree bulk-charges the cached count and reuses the
  * hits without descending — but only when the cached count fits the remaining budget AND
  * appending the cached hits stays under `maxHits`. Otherwise the walk falls through to
@@ -270,6 +271,12 @@ interface BudgetedNoteScanEntry {
   readonly partName: string;
 }
 
+// A skipped row proves absence, but it cannot supply the visited count
+// for a later mutation. Keep that result separate from charged scans.
+const unchargedRoots = new WeakMap<
+  OoxmlNode,
+  Pick<BudgetedNoteScanEntry, 'depth' | 'hits' | 'partName'>
+>();
 const budgetedNoteScanMemos = new WeakMap<OoxmlNode, BudgetedNoteScanEntry>();
 const projectedNoteScanMemos = new WeakMap<OoxmlNode, Map<string, BudgetedNoteScanEntry>>();
 const MAX_PROJECTED_NOTE_SCANS_PER_NODE = 8;
@@ -288,9 +295,9 @@ export function carryNoteReferencesAcrossTextEdit(
   tail?: OoxmlParagraphNode
 ): void {
   const scan = budgetedNoteScanMemos.get(before.root);
-  if (!scan || scan.depth !== 0 || scan.partName !== after.name) return;
-  const previous = budgetedNoteScanMemos.get(paragraph);
-  if (!previous || previous.hits.length || previous.partName !== after.name) return;
+  const uncharged = scan ? undefined : unchargedRoots.get(before.root);
+  const result = scan ?? uncharged;
+  if (!result || result.depth !== 0 || result.partName !== after.name) return;
   const next = cachedUniqueNode(after.root, paragraph.id);
   if (next?.kind !== 'paragraph') return;
   // A scan stops at the outermost paragraph, including for nested text boxes.
@@ -299,6 +306,18 @@ export function carryNoteReferencesAcrossTextEdit(
     if (depth >= 64 || ancestor.kind === 'paragraph') return;
     ancestor = parentNodeOf(after, ancestor.id);
   }
+  if (uncharged) {
+    // A skipped row supplied no paragraph entries. Check just the
+    // edited paragraphs, before and after. This proves that offsets
+    // stay unchanged but says nothing about the visit count.
+    const hasNote = (p: OoxmlParagraphNode) =>
+      segmentsOf(p).some((segment) => segment.node.kind === 'noteReference');
+    if (!hasNote(paragraph) && !hasNote(next) && (!tail || !hasNote(tail)))
+      unchargedRoots.set(after.root, uncharged);
+    return;
+  }
+  const previous = budgetedNoteScanMemos.get(paragraph);
+  if (!scan || !previous || previous.hits.length || previous.partName !== after.name) return;
   const segments = segmentsOf(next);
   if (tail) {
     const rest = segmentsOf(tail);
@@ -396,6 +415,7 @@ function collectNoteReferencesWithProjection(
   const external = options?.budget;
   const includeReference = options?.includeReference;
   const includeReferenceCache = options?.includeReferenceCache;
+  const unfiltered = external === undefined && includeReference === undefined;
   const projectedKey = (ancestors: readonly OoxmlNode[]): string | null =>
     includeReferenceCache
       ? `${includeReferenceCache.projectionKey};${includeReferenceCache.ancestryKey(ancestors)}`
@@ -408,24 +428,24 @@ function collectNoteReferencesWithProjection(
     const rootProjectedKey = projectedKey([]);
     const cached = rootProjectedKey
       ? projectedNoteScanMemos.get(part.root)?.get(rootProjectedKey)
-      : budgetedNoteScanMemos.get(part.root);
+      : (budgetedNoteScanMemos.get(part.root) ?? unchargedRoots.get(part.root));
     if (cached !== undefined && cached.depth === 0 && cached.partName === part.name) {
       budgetedNoteScanMemoStats.budgetFreeRootReuses += 1;
       return cached.hits.length > maxHits ? cached.hits.slice(0, maxHits) : cached.hits;
     }
   }
 
-  // Budget-free callers run the same walk under a fresh effectively-unbounded budget.
-  // `charge` accounting does not depend on the cap, so the memo entries this walk
-  // writes are exactly the ones a budgeted walk writes and both paths share ONE memo.
+  // Charge every visit even in layout, except for rows skipped below.
+  // A budgeted caller can reuse any fully charged subtree.
   const budget =
     external ?? createNoteReferenceScanBudget(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
   const pruneDeep = external === undefined;
   const hits: NoteReferenceHit[] = [];
-  // Deep-nesting prunes inside the current call, budget-free mode only. Any subtree a
+  // Skipped rows or deep subtrees in budget-free mode. Any subtree a
   // prune happened under is incomplete and must not be memoized: a budgeted walk
   // reusing it would report hits and accounting the plain fail-closed walk never would.
   let prunes = 0;
+  let skippedRows = 0;
   const ancestors: OoxmlNode[] = [];
 
   const walk = (node: OoxmlNode, depth: number): void => {
@@ -466,6 +486,14 @@ function collectNoteReferencesWithProjection(
       return;
     }
 
+    if (unfiltered && node.kind === 'tableRow' && knownOpeningRow(node)?.hasNote === false) {
+      // No w:footnoteReference or w:endnoteReference (CT_FtnEdnRef,
+      // ECMA-376 Part 1 §§17.11.14 and 17.11.7). No ancestor of this
+      // row can report a complete visit count.
+      skippedRows++;
+      prunes++;
+      return;
+    }
     const startVisited = budget.visited;
     const startHits = hits.length;
     const startPrunes = prunes;
@@ -516,6 +544,13 @@ function collectNoteReferencesWithProjection(
   };
 
   walk(part.root, 0);
+  if (skippedRows > 0 && skippedRows === prunes && hits.length < maxHits) {
+    unchargedRoots.set(part.root, {
+      depth: 0,
+      partName: part.name,
+      hits: hits.length ? Object.freeze(hits) : NO_NOTE_HITS,
+    });
+  }
   return hits;
 }
 

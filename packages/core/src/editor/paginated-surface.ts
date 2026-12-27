@@ -434,7 +434,7 @@ import { createHeaderFooterOps } from './surface-hf-ops.ts';
 import { createImageOps } from './surface-image-ops.ts';
 import { withPart } from '../store/package/ooxml-package.ts';
 import { createBodySelection } from './surface-body-selection.ts';
-import { pictureInsertHooks } from './picture-insert-caret.ts';
+import { pictureEditingHooks } from './picture-insert-caret.ts';
 import { createChartOps } from './surface-chart-ops.ts';
 import {
   createHeaderFooterScopeController,
@@ -1926,7 +1926,10 @@ export function mountPaginatedSurface(
           scope.revision,
           timedLayout(scope),
           initial,
-          scope.paragraphIds.size
+          scope.paragraphIds.size,
+          !scope.structural && scope.impact === 'text-local' && scope.paragraphIds.size === 1
+            ? scope.paragraphIds.values().next().value
+            : undefined
         );
       if (!first) openingBlockLimit = bodyBlockLimitAfter(layoutSession, openingBlockLimit);
       lastLayoutMs = now() - began;
@@ -4347,7 +4350,7 @@ export function mountPaginatedSurface(
     orderReplacement,
     retainPromptBoundary,
     insertOwner: () => insertOwnerOf(contentControlAtCaret(), session),
-    richPasteAllowed: () => !textboxEditing?.active(),
+    inTextBox: () => Boolean(textboxEditing?.active()),
     paragraphIds: editingParagraphIds,
     layout: editingLayout,
     cellSelection: () => cellSelection,
@@ -5581,7 +5584,7 @@ export function mountPaginatedSurface(
       actorId: () => collaborationSession?.identity.actorId,
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
-      ...pictureInsertHooks(() => surface, documentSelectionHistory),
+      ...pictureEditingHooks(() => surface, documentSelectionHistory),
       ...pictureSelectionReplacement({
         storeOrderedEdit: bodySelection.storeOrderedEdit,
         selection: () => selection,

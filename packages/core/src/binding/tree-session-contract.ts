@@ -544,10 +544,14 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
     options: import('../store/store/tree-package-images.ts').ReplaceImageOptions
   ): Promise<import('../store/store/tree-package-images.ts').ImageIntentResult>;
 
-  /** Delete a picture drawing and collect orphaned media in one package undo unit. */
+  /**
+   * Delete a picture drawing and collect orphaned media in one package undo unit. With
+   * `memberNodeId`, only that shape of a group goes, unless the group holds no other.
+   */
   deleteImage(
     scope: StoryScope,
-    drawingNodeId: string
+    drawingNodeId: string,
+    memberNodeId?: string
   ): import('../store/store/tree-package-images.ts').ImageIntentResult;
 
   /** Propose the drawing's deletion as a tracked change (`w:del`); media stays untouched. */

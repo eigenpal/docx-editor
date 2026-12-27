@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Two participants joined the same paragraphs. One participant undid the join. A third participant could then lose text by joining the restored paragraph to the next one.",
+  "after": "For a single join into the empty restored paragraph, the writer puts the moved text after the hidden original. If a peer removes that paragraph again, the text follows the visible copy.",
+  "reason": "Released readers already follow that position. The writer changes no field or identity rule. Earlier writers can still lose the text. This requires a hidden original and does not cover further typing before the repair arrives.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-join-restored-side.test.ts"
+  ],
+  "changeset": "keep-text-after-join-undo",
+  "migration": null
+}

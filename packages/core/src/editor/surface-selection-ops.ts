@@ -9,6 +9,7 @@ import { selectionMarkRects } from '../layout/selection-rects.ts';
 import type { TextMeasurer } from '../layout/semantic-records.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { hiddenMarkRemovedIds, type RevisionView } from './hidden-mark-joins.ts';
+import { withPositionalTabs, type CoveredPiece } from '../store/store/positional-tab-deletion.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
 import { leadingControlRefusesWholeStrike } from './tracked-leading-control.ts';
 import { detectBodyTocs } from '../store/package/toc-detect.ts';
@@ -449,7 +450,21 @@ export function planRangeDeletion(
       ? offset
       : reachPastPaintedEnd(layout, part, paragraphId, offset, textOf);
   if (from.paragraphId === to.paragraphId) {
-    if (from.offset === to.offset) return { ops: [], collapseTo: from };
+    const { paragraphId, offset: start } = from;
+    // A deletion of all the paragraph's text takes the leaders at its edges too. A paragraph
+    // that holds nothing but leaders has no range to select, so the caret in it stands for one.
+    const edge = removal && start === 0 && to.offset === textOf(paragraphId).length && 'shown';
+    const piece: CoveredPiece = {
+      paragraphId,
+      start,
+      end: to.offset,
+      takesStart: edge,
+      takesEnd: edge,
+    };
+    if (start === to.offset) {
+      const ops = edge ? withPositionalTabs(part, piece, []) : [];
+      return { ops: ops as RangeDeletionPlan['ops'], collapseTo: from };
+    }
     // A selection of a whole paragraph that is all of a locked block control takes the
     // control: the plan below removes it whole.
     const whole =
@@ -462,7 +477,8 @@ export function planRangeDeletion(
         )
       : null;
     if (!held || held.size === 0) {
-      return { ops: trimmed(from.paragraphId, from.offset, to.offset), collapseTo: from };
+      const ops = withPositionalTabs(part, piece, trimmed(paragraphId, start, to.offset));
+      return { ops: ops as RangeDeletionPlan['ops'], collapseTo: from };
     }
   }
 
@@ -666,7 +682,14 @@ export function planRangeDeletion(
     const start = index === firstIndex ? from.offset : 0;
     const painted = index === lastIndex ? to.offset : textOf(id).length;
     const end = start < textOf(id).length || start === 0 ? endOf(id, painted) : painted;
-    if (start < end) ops.push(...trimmed(id, start, end, ...continuation(index, start)));
+    // A positional tab (`w:ptab`, §17.3.3.23) at a paragraph edge the range reaches goes too. An
+    // empty last paragraph counts as reached only when no paragraph follows it.
+    const takesEnd =
+      index < lastIndex ||
+      (painted === textOf(id).length && (start < end || index === effectiveOrder.length - 1));
+    const piece = { paragraphId: id, start, end, takesStart: start === 0, takesEnd };
+    const text = start < end ? trimmed(id, start, end, ...continuation(index, start)) : [];
+    ops.push(...withPositionalTabs(part, piece, text));
   }
   // Then the blocks the range fully contains. Nothing in the paragraph vocabulary can do
   // this: a body paragraph and a cell paragraph have different parents, so collapsing

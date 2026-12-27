@@ -347,6 +347,12 @@
       "id": 178181756,
       "signed_at": "2026-12-16T03:06:10Z",
       "pull_request_no": 2906
+    },
+    {
+      "name": "JoanDuarte",
+      "id": 85464819,
+      "signed_at": "2026-12-24T17:19:50Z",
+      "pull_request_no": 3226
     }
   ]
 }
