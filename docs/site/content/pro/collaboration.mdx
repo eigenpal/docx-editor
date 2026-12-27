@@ -858,6 +858,31 @@ const runtime = await DocxEditor.createCollaborative(room.document, room.session
 
 `context.sync()` commits to the local replica only. It does not confirm delivery or durable storage, so wait for the provider to acknowledge outgoing updates. In `finally`, call `runtime.dispose()`, `room.destroy()`, and then destroy resources you created.
 
+### Open an automation host directly
+
+Use `createServerCollaboration` when your server uses the core automation protocol. It joins the room and attaches a host. It can skip the ZIP round trip for room parts. It applies the same document limits as `createServerAutomationHost`. Pass host options, including `limits`, as the second argument.
+
+```ts
+import { createServerCollaboration } from '@docx-editor.dev/pro/collaboration';
+
+const replica = await createServerCollaboration({
+  ydoc,
+  awareness,
+  documentId: 'room-1',
+  identity: { actorId: crypto.randomUUID(), name: 'Agent', role: 'agent' },
+  bootstrap: { kind: 'join' },
+});
+if (!replica.ok) throw new Error(replica.reason);
+try {
+  const result = replica.host.execute({ operations: [{ op: 'getDocument' }] });
+  // Use the result while the replica is open.
+} finally {
+  replica.destroy();
+}
+```
+
+Room admission errors throw. A document that exceeds a host limit returns a refusal. You own the Y.Doc and awareness instance in both cases.
+
 ## Let a server agent propose redlines
 
 A background worker joins the Hocuspocus room with `role: 'agent'` through a [headless replica](#create-a-headless-replica). Closing the browser does not stop it. Set the tracking mode, then use ordinary edits:

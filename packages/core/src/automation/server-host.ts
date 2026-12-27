@@ -29,6 +29,8 @@ import {
 
 import {
   readOoxmlPackage,
+  readReplicaPackage,
+  type OoxmlPackageResult,
   writeOoxmlPackage,
   type OoxmlPackage,
   type OoxmlPackageLimits,
@@ -151,7 +153,21 @@ export function createServerAutomationHost(
   bytes: Uint8Array,
   options: ServerAutomationHostOptions = {}
 ): ServerAutomationHostResult {
-  const opened = openPackageStore(bytes, options);
+  return openHost(openPackageStore(bytes, options), options);
+}
+
+/** Open only a materialized server replica. File imports always use the byte reader. @internal */
+export function createReplicaAutomationHost(
+  pkg: OoxmlPackage,
+  options: ServerAutomationHostOptions
+): ServerAutomationHostResult {
+  return openHost(storeFromRead(readReplicaPackage(pkg, options.limits ?? {}), options), options);
+}
+
+function openHost(
+  opened: ReturnType<typeof openPackageStore>,
+  options: ServerAutomationHostOptions
+): ServerAutomationHostResult {
   if (!opened.ok) return opened;
   const { store } = opened;
   const collaboration = options.collaborationModel?.session;
@@ -211,7 +227,13 @@ function openPackageStore(
 ):
   | { readonly ok: true; readonly store: TreePackageStore }
   | Extract<ServerAutomationHostResult, { readonly ok: false }> {
-  const loaded = readOoxmlPackage(bytes, options.limits ?? {});
+  return storeFromRead(readOoxmlPackage(bytes, options.limits ?? {}), options);
+}
+
+function storeFromRead(
+  loaded: OoxmlPackageResult,
+  options: Pick<ServerAutomationHostOptions, 'contentLockPolicy'>
+): ReturnType<typeof openPackageStore> {
   if (!loaded.ok) {
     return {
       ok: false,
