@@ -22,6 +22,7 @@ import {
   carryRemovedStories,
   canDeleteStories,
 } from './history-removed-content.ts';
+import { hasQueuedTyping, separateQueuedTyping } from './queued-text-history.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
 import { recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
@@ -346,6 +347,7 @@ export function stepHistory(
   const stack = direction === 'undo' ? history.undoStack : history.redoStack;
   const opposite = direction === 'undo' ? history.redoStack : history.undoStack;
   const popped = stack[stack.length - 1];
+  if (popped) separateQueuedTyping(registry, popped);
   const created = direction === 'undo' ? createdBy(registry, popped) : new Set<string>();
   // A redo lists a kept record again and creates none, so the step it pushes takes the list of
   // the comments, thread entries, and notes of the step it restores.
@@ -682,10 +684,11 @@ function inParagraphText(item: Y.Item): boolean {
   return item.parent instanceof Y.Text && item.parent._item?.parentSub === INLINE_FIELD;
 }
 
-/** How many steps lie at or below the topmost group step under the top one, or 0. */
+/** Do not let Yjs skip a group or a step that still needs to separate peer text. */
 function aboveLastGroupStep(stack: readonly StackItemShape[]): number {
   for (let index = stack.length - 2; index >= 0; index -= 1) {
-    if (stack[index]!.meta.get(GROUP_STEP) === true) return index + 1;
+    if (stack[index]!.meta.get(GROUP_STEP) === true || hasQueuedTyping(stack[index]!))
+      return index + 1;
   }
   return 0;
 }
