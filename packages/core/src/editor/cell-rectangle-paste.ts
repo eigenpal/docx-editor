@@ -17,23 +17,32 @@
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import type { CellLanding } from './surface-range-edit.ts';
+import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
+import { resolveNotesPart } from '../store/package/note-references.ts';
+import {
+  canonicalNoteId,
+  noteDefinitionLookup,
+} from '../store/store/clipboard-fragment-closure.ts';
+import { attributeValueOf } from '../store/store/tree-op-nodes.ts';
 import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
-import { MAX_FRAGMENT_DECODED_BYTES } from '../store/store/tree-package-fragment.ts';
+import { isClipboardDrawing } from '../store/store/clipboard-deferral-policy.ts';
+import { isOwnFragment } from '../store/store/clipboard-own-fragment.ts';
+import {
+  MAX_FRAGMENT_DECODED_BYTES,
+  MAX_OWN_FRAGMENT_BYTES,
+} from '../store/store/tree-package-fragment.ts';
 import { fragmentCellFill, type FragmentCellFill } from '../store/store/fragment-cell-source.ts';
 
 /**
  * Markup that names a package-wide id or an anchor: a copy in each cell would repeat the id
- * (bookmarks, §17.13.6; comments, §17.13.4; notes, §17.11; permissions, §17.13.7; content
- * controls, §17.5.2). Rich content that holds any of them pastes as text over cells.
+ * (bookmarks, §17.13.6; notes, §17.11; permissions, §17.13.7; content
+ * controls, §17.5.2). Keep comments on the first copy in fragment-cell-source.ts.
  */
 const ONCE_ONLY = new Set([
   'bookmarkStart',
   'bookmarkEnd',
-  'commentRangeStart',
-  'commentRangeEnd',
-  'commentReference',
   'footnoteReference',
   'endnoteReference',
   'permStart',
@@ -41,15 +50,35 @@ const ONCE_ONLY = new Set([
   'sdt',
 ]);
 
-function holdsOnceOnlyMarkup(node: OoxmlNode): boolean {
-  const pending: OoxmlNode[] = [node];
+// A w:drawing or w:object (CT_Drawing and CT_Object, ECMA-376 Part 1
+// §§17.3.3.9, 17.3.3.19) cannot fall back to its label after a cut.
+function cellContent(pkg: OoxmlPackage, blocks: readonly OoxmlNode[]) {
+  // A w:footnoteReference or w:endnoteReference (CT_FtnEdnRef, ECMA-376
+  // Part 1 §§17.11.14, 17.11.7) can be the only path to a drawing. Follow
+  // each cited definition once, including nested and circular references.
+  const noteBody = noteDefinitionLookup((kind) => resolveNotesPart(pkg, kind));
+  const visited = new Set<OoxmlNode>();
+  let onceOnly = false;
+  let hasDrawing = false;
+  const pending = [...blocks];
   while (pending.length > 0) {
     const next = pending.pop()!;
     if (next.kind === 'textValue') continue;
-    if (ONCE_ONLY.has(next.localName)) return true;
+    onceOnly ||= ONCE_ONLY.has(next.localName);
+    hasDrawing ||= isClipboardDrawing(next);
+    if (onceOnly && hasDrawing) break;
+    if (next.kind === 'noteReference') {
+      const kind = next.localName === 'footnoteReference' ? 'footnote' : 'endnote';
+      const id = attributeValueOf(next, 'id');
+      const note = id !== undefined && noteBody(kind, canonicalNoteId(id));
+      if (note && !visited.has(note)) {
+        visited.add(note);
+        pending.push(note);
+      }
+    }
     for (const child of next.children) pending.push(child);
   }
-  return false;
+  return { onceOnly, hasDrawing };
 }
 
 /**
@@ -62,14 +91,31 @@ export function fragmentCellShape(bytes: Uint8Array): FragmentCellFill['shape'] 
 }
 
 /**
- * The shape and widest row of a clipboard fragment over a cell rectangle, or null when it
- * pastes as text (`fragmentCellShape`).
+ * The shape and widest row for a fill. A drawing without a usable shape must
+ * refuse the fill before the router can replace selected cells with plain text.
  */
 export function fragmentCellLayout(
   bytes: Uint8Array
-): Pick<FragmentCellFill, 'shape' | 'columns'> | null {
-  if (bytes.byteLength > MAX_FRAGMENT_DECODED_BYTES) return null;
-  const read = readFragmentPackage(bytes);
+): { shape: FragmentCellFill['shape'] | null; columns: number; hasDrawing: boolean } | null {
+  const content = fragmentContent(bytes);
+  if (!content) return null;
+  const { blocks, onceOnly, hasDrawing } = content;
+  const fill = onceOnly ? null : fragmentCellFill(blocks);
+  if (!fill && !hasDrawing) return null;
+  return { shape: fill?.shape ?? null, columns: fill?.columns ?? 0, hasDrawing };
+}
+
+/** Only a failed rich paste needs to check whether a fallback would lose a drawing. */
+export function fragmentHasDrawing(bytes: Uint8Array): boolean {
+  return fragmentContent(bytes)?.hasDrawing === true;
+}
+
+function fragmentContent(bytes: Uint8Array) {
+  // Use the same limits as the paste itself. Only the editor's retained
+  // bytes qualify for the larger limit, never an incoming HTML attribute.
+  const own = isOwnFragment(bytes);
+  if (bytes.byteLength > (own ? MAX_OWN_FRAGMENT_BYTES : MAX_FRAGMENT_DECODED_BYTES)) return null;
+  const read = readFragmentPackage(bytes, own);
   if (!read.ok) return null;
   const pkg = withoutStoryEndParagraph(read.package);
   const root = pkg.parts.get(pkg.mainDocumentPart)?.root;
@@ -78,9 +124,7 @@ export function fragmentCellLayout(
   const blocks = body.children.filter(
     (child) => child.kind !== 'generic' || child.localName !== 'sectPr'
   );
-  if (blocks.some(holdsOnceOnlyMarkup)) return null;
-  const fill = fragmentCellFill(blocks);
-  return fill ? { shape: fill.shape, columns: fill.columns } : null;
+  return { blocks, ...cellContent(pkg, blocks) };
 }
 
 /** The widest row of pasted plain text, in columns (`pastedTextGrid`). */

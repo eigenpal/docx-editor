@@ -12,10 +12,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { strToU8, unzipSync, zipSync, strFromU8 } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import * as references from '../../../core/src/store/package/hf-references.ts';
+import { suggestedBreakStarts } from '../../../core/src/store/store/suggested-section-break.ts';
 import { reviewModule } from '../review/review-module.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -276,6 +278,59 @@ test('the original view paginates as if the break was never suggested', () => {
   decide(editor, 'acceptRevision', 0);
   expect(pages('original')).toBe(2);
   editor.destroy();
+});
+
+describe('without a section change, no search for suggested breaks', () => {
+  // The editor resolves inserted text (`w:ins`, §17.13.5.18) directly. It plans a formatting
+  // change (`w:rPrChange`, §17.13.5.31) together with its neighbors.
+  const text = '<w:ins w:id="1" w:author="Grace"><w:r><w:t>New</w:t></w:r></w:ins>';
+  const format =
+    '<w:r><w:rPr><w:b/><w:rPrChange w:id="2" w:author="Grace"><w:rPr/></w:rPrChange></w:rPr>' +
+    '<w:t>Bold</w:t></w:r>';
+  const source = docx(
+    p('One', sect()) + p('Two') + p('Three') + `<w:p>${text}${format}</w:p>` + sect('oddPage')
+  );
+  type Step = (editor: DocxEditorInstance) => void;
+  const steps: [name: string, step: Step, sections: number][] = [
+    ['accepting text', (editor) => decide(editor, 'acceptRevision', 0), 2],
+    ['rejecting text', (editor) => decide(editor, 'rejectRevision', 0), 2],
+    ['accepting formatting', (editor) => decide(editor, 'acceptRevision', 1), 2],
+    ['rejecting formatting', (editor) => decide(editor, 'rejectRevision', 1), 2],
+    [
+      'removing a section break',
+      (editor) => {
+        caretAfter(editor, 0);
+        expect(editor.exec({ type: 'removeSectionBreak' })).toMatchObject({ ok: true });
+      },
+      1,
+    ],
+  ];
+  for (const [name, step, sections] of steps)
+    test(name, () => {
+      // Each list of the sections reads the whole body. A search adds one, unless its result is kept,
+      // so equal counts show that there is no search. The count itself is not one: the check for
+      // unused headers and footers also lists them. The count for one operation is in
+      // `core/src/store/__tests__/suggested-section-break-reads.test.ts`.
+      const lists = [false, true].map((known) => {
+        const editor = open(source);
+        editor.setEditingMode('editing');
+        expect(revisions(editor)).toHaveLength(2);
+        const { root } = editor.surface!.session.part();
+        if (known) suggestedBreakStarts(root);
+        const list = spyOn(references, 'collectSectionPropertyNodes');
+        try {
+          step(editor);
+          expect(editor.surface!.session.part().root).not.toBe(root);
+          return list.mock.calls.filter(([of]) => of === root).length;
+        } finally {
+          list.mockRestore();
+          expect(starts(editor)).toHaveLength(sections);
+          editor.destroy();
+        }
+      });
+      expect(lists[0]).toBeGreaterThan(0);
+      expect(lists[0]).toBe(lists[1]!);
+    });
 });
 
 describe('two suggested breaks around one section', () => {

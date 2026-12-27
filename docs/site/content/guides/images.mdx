@@ -364,7 +364,7 @@ editor.exec({ type: 'setImageProperties', widthEmu: 2540000, heightEmu: 1270000 
 - A turned shape, or a shape with a resize lock, offers no handles, and `getSelectedImage().canResize` is `false`.
 - Each resize is one undo step and reaches every participant in a collaboration session.
 
-In a group, the first press selects the group and a fill applies to every shape in it. A second press selects the shape under the pointer, and the pane then edits that shape alone. Press Escape to select the group again. A shape inside a group does not move, resize, or delete on its own, and it takes its wrap and alt text from the group. Only a pointer selects a shape inside a group; the keyboard selects the group. The selection is local to each editor in a collaboration session.
+In a group, the first press selects the group and a fill applies to every shape in it. A second press selects the shape under the pointer, and the pane then edits that shape alone. Press Escape to select the group again. You can cut or delete the selected shape. Move or resize the group to change its position or size. The group supplies the wrap and alt text. Only a pointer selects a shape inside a group; the keyboard selects the group. The selection is local to each editor in a collaboration session.
 
 From code, pass a theme color as an object: `editor.exec({ type: 'setShapeFill', color: { theme: 'accent1', shift: 40 } })` sets Accent 1, Lighter 40%. A negative `shift` is darker.
 
@@ -418,7 +418,7 @@ The toolbar slot is `insert.textBox`. Insertion in tables, headers, and footers 
 - **Wrap text** on the toolbar sets how body text flows around a text box, for example **Behind Text** or **In Front of Text**. The `image.wrap` slot and `setImageWrapType` take the same targets as for a picture.
 - A box with **Resize shape to fit text** (`a:spAutoFit`) takes the height of its text. A resize that changes its height writes `a:noAutofit`, so the box keeps the new height. A resize that changes only the width keeps the fit.
 - Double-click a header or footer text box to open the header or footer with the caret in the box. Press **Escape** once to select the box and twice to close the header or footer.
-- Pasting into a text box inserts plain text. Table insertion is unavailable inside a text box.
+- You can paste formatted text and inline pictures into an editable text box. Tables paste as text. Paste tables with pictures in the document body.
 - A table in a text box edits as a body table does. Click a cell to type. Press **Tab** or **Shift+Tab** to select the next or previous cell, and press **Tab** in the last cell to add a row. **Up** and **Down** move by column between rows and to the text around the table. The table context menu inserts and deletes rows and columns. Table hover handles, column resizing, and table drag are unavailable in a text box.
 - Rotated or vertical text takes no caret. Clicking selects the box and its frame states the reason.
 - Rotated legacy VML boxes, and boxes sized as a percentage of the page or margin, cannot move or resize.
@@ -542,7 +542,22 @@ To copy a picture, shape, line, text box, or group, select it and press Ctrl+C (
 - The clipboard HTML and plain text hold the text of a text box, or the picture.
 - The context menu **Paste** reads the clipboard, and the browser can refuse that read. Then **Paste** uses the editor's last copy or cut, if the window kept focus since that copy and no other copy ran in the page. Otherwise **Paste** shows the browser's reason. Keyboard paste always reads the clipboard. For more information, see [Your own Paste control](#your-own-paste-control).
 
-The editor refuses to copy a drawing in a header, footer, or note. It also refuses a shape that is selected inside a group, a text box linked to another, a drawing that names a part other than an image, and a picture too large for the clipboard. A copied drawing pastes only at a caret in the body text. Each refusal reports a translated reason. A selected chart copies through its own clipboard. For more information, see [Charts](/docs/2.x/guides/charts).
+You can copy a drawing from the body, a header, a footer, or a note, and paste it in any of them. A diagram brings its data and its saved drawing. A chart brings its workbook. For more information, see [Charts](/docs/2.x/guides/charts#copy-and-paste-a-chart). A box that continues another text box pastes as an empty text box, unless you copy both.
+
+You can copy every drawing that you can select:
+
+- Copy or cut a selected shape inside a group to paste it as a separate drawing. Cut and Delete leave the other shapes in place. Suggesting mode protects groups with text box story IDs, bookmarks, or comments from individual shape deletion.
+- A drawing whose data is missing from the document copies as an empty picture of the same size.
+- A drawing larger than 12 MB pastes only in the browser tab where you copied it, until the page reloads. A paste elsewhere reports a translated reason.
+- A longer selection larger than 12 MB keeps everything in the tab where you copied it. A paste elsewhere leaves out its pictures and embedded files.
+
+### Embedded objects and linked pictures
+
+The editor keeps embedded objects, controls, and linked pictures when you paste one of your last two copies in the same browser page. In another tab, or after a reload, the clipboard content is untrusted:
+
+- An embedded object or a control pastes as its preview picture.
+- A linked picture does not paste, because it can contact another server.
+- A field that reads outside content, such as `INCLUDETEXT`, pastes as its last result.
 
 ### Paste while a drawing is selected
 
@@ -552,15 +567,15 @@ If a drawing is selected when you paste, the paste goes where the drawing is in 
 - On a floating drawing (`wp:anchor`), a copied drawing goes in before the anchor, in the same paragraph, and the selected drawing stays.
 - An image file goes in as an inline picture. It replaces a selected inline drawing, and goes in before the anchor of a floating one, which stays.
 - If the selected drawing is a picture, chart, line, group, or drawing canvas, text and formatted content replace an inline one, and go in before the anchor of a floating one. The caret shows after the pasted text.
-- If the selected drawing is a text box or a shape with text, pasted text replaces the text inside it. A line break or a tab alone also replaces it. The caret stays in the text box after the pasted text. Formatted content pastes as plain text there.
-- A text box takes only text. If the pasted content holds a picture and text, the editor refuses it. Use **Paste without formatting** to paste the text alone. Content that holds only a picture goes in before the anchor.
-- The editor refuses to paste text into a shape that has no text body, a linked text box, a text box whose text it cannot edit in place, or a shape selected inside a group. The editor does not add a text body to a shape that has none. Each refusal reports a translated reason, and the document does not change.
+- If you select an editable text box, pasted text replaces its contents. The editor keeps formatting and pictures that accompany the text. A picture alone goes before the anchor.
+- To paste a picture inside the box, place the caret in its text. Floating pictures become inline pictures. Paste nested text boxes and legacy VML in the document body.
+- When you select a shape without text or a shape inside a group, pasted text goes beside the drawing. Linked text boxes and boxes that cannot take a caret reject text and show a reason.
 - The **Paste** context menu item stays available while a drawing is selected, because a copied drawing can still go in before the anchor. The paste refuses after the clipboard read if its content has no place.
-- The shipped React and Vue adapters show each refused copy, cut, or paste of a drawing in a dialog, with its translated reason. A keyboard shortcut and a context menu item show the same dialog, once for each refused action. The reason is also in `editor.snapshot().lastRejection`.
+- The shipped React and Vue adapters show each refused cut or paste of a drawing in a dialog, with its translated reason. A keyboard shortcut and a context menu item show the same dialog, once for each refused action. The reason is also in `editor.snapshot().lastRejection`.
 - A refused image file paste shows its reason in the same dialog. It reports the refusal through diagnostics, not through `lastRejection`.
 - To replace or hide the dialog, set `popups.imageInsertError`. A clipboard refusal passes a `title` that names the action. For more information, see [Customize dialogs](/docs/2.x/guides/customize-dialogs).
 - The editor reads the image file before it inserts the picture. If another participant edits the document during the read, the paste refuses and asks you to insert the image again.
-- Text pasted on a drawing in a header, a footer, or a table cell follows these rules. A copied drawing pastes only at a caret in the body text, so the editor refuses it in a header or footer.
+- Text pasted on a drawing in a header, a footer, or a table cell follows these rules.
 - In suggesting mode, each paste becomes a tracked change. This includes pasted content that holds a picture. The toolbar picture insert and a pasted picture file use the picture insert command. That command proposes the replacement of a selected inline drawing. It refuses while a floating drawing is selected, so a pasted image file refuses there, and the shipped adapters disable the toolbar picture insert.
 
 If you build your own selection overlay and it takes focus, pass its `copy`, `cut`, and `paste` events to the editor:
@@ -595,7 +610,6 @@ The editor forgets its copy when the window loses focus or the page runs another
 - With tracking on, image insertion and deletion record tracked changes. Property edits (size, position, wrap, crop, alt text, and links) apply directly, because they have no tracked form. Replacing a picture records a tracked deletion of the old picture and a tracked insertion of the new one. A picture content control or a field result replaces its picture only with tracking off, and refuses with `unsupported` in suggesting mode.
 - PDF export does not apply brightness, contrast, grayscale, or black-and-white adjustments.
 - Picture commands do not address members of a shape group.
-- Copy and cut refuse a text selection that contains a chart or an embedded object.
 - Charts, DrawingML diagrams without a saved drawing, and drawing effects need the drawing module. Core renders saved diagram drawings. For the module, see [Advanced drawing rendering](/docs/2.x/pro/drawing).
 - Wrap geometry, VML previews, shape groups, and alternative content follow the rules in [DOCX feature support](/docs/2.x/docx-fidelity).
 

@@ -27,6 +27,7 @@ import {
   type OoxmlParagraphNode,
 } from '../package/ooxml-tree.ts';
 import { extractFragmentPackage } from '../store/clipboard-fragment-extract.ts';
+import { markOwnFragment } from '../store/clipboard-own-fragment.ts';
 import { paragraphLength, segmentsOf } from '../store/tree-op-segments.ts';
 import { paragraphTextOf } from '../store/tree-ops.ts';
 import { TreePackageStore } from '../store/tree-package-store.ts';
@@ -360,15 +361,12 @@ describe('embedded object cached previews', () => {
     expect(canonicalOoxmlFingerprint(objectIn(store.part.root)!)).toBe(object);
   });
 
-  test('copy and paste refuse embedded objects without changing either package', () => {
-    // The embedded part is not media, so it cannot travel with a fragment. The preview alone
-    // is not the object: the whole w:object degrades away and the text survives.
-    const bytes = writeOoxmlPackage(packageOf(embeddedObject()));
-    const source = readOoxmlPackage(bytes);
-    if (!source.ok) throw new Error(source.reason);
-    const main = source.package.parts.get(source.package.mainDocumentPart)!;
+  /** Paste the whole embedded-object document into a new one: its XML and its data parts. */
+  function pasted(own: boolean) {
+    const source = packageOf(embeddedObject());
+    const main = source.parts.get(source.mainDocumentPart)!;
     const paragraph = firstParagraph(main);
-    const extracted = extractFragmentPackage(source.package, {
+    const extracted = extractFragmentPackage(source, {
       partName: main.name,
       paragraphIds: [paragraph.id],
       startOffset: 0,
@@ -377,49 +375,62 @@ describe('embedded object cached previews', () => {
       fullyCoveredBlockIds: [],
       lastMarkCovered: true,
     });
-    expect(extracted).toEqual({ ok: false, reason: 'unsupported-content' });
-
-    const target = readOoxmlPackage(
-      zipSync({
-        '[Content_Types].xml': strToU8(
-          `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="${MAIN}"/></Types>`
-        ),
-        '_rels/.rels': strToU8(
-          `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
-        ),
-        'word/document.xml': strToU8(
-          `<w:document xmlns:w="${W}"><w:body><w:p/></w:body></w:document>`
-        ),
-      })
-    );
-    if (!target.ok) throw new Error(target.reason);
-    const store = new TreePackageStore(
-      target.package,
-      target.package.parts.get(target.package.mainDocumentPart)!
-    );
-    const pasted = store.applyFragmentPaste(
+    if (!extracted.ok) throw new Error(extracted.reason);
+    if (own) markOwnFragment(extracted.bytes);
+    const target = packageOf('<w:p/>');
+    const empty: OoxmlPackage = {
+      ...target,
+      partBytes: new Map([...target.partBytes].filter(([name]) => !name.includes('/embeddings/'))),
+      relationships: new Map(
+        [...target.relationships].map(([owner, records]) => [
+          owner,
+          records.filter(({ id }) => id !== 'rOle'),
+        ])
+      ),
+    };
+    const store = new TreePackageStore(empty, empty.parts.get(empty.mainDocumentPart)!);
+    const result = store.applyFragmentPaste(
       { kind: 'body' },
       {
-        paragraphId: firstParagraph(store.currentPackage().parts.get('/word/document.xml')!).id,
+        paragraphId: firstParagraph(store.currentPackage().parts.get(main.name)!).id,
         offset: 0,
-        fragmentBytes: bytes,
+        fragmentBytes: extracted.bytes,
         lastMarkCovered: true,
       }
     );
-    expect(pasted.ok).toBe(false);
-    if (!pasted.ok) expect(pasted.detail).toContain('unsupported-content');
-    const after = store.currentPackage();
-    const pastedXml = serializeOoxmlPart(after.parts.get(after.mainDocumentPart)!);
-    expect(pastedXml).not.toContain('<w:t>A</w:t>');
-    expect(pastedXml).not.toContain('w:object');
-    expect(pastedXml).not.toContain('rOle');
-    expect([...after.partBytes.keys()].some((name) => name.includes('/embeddings/'))).toBe(false);
+    expect(result).toMatchObject({ ok: true });
+    const saved = readOoxmlPackage(writeOoxmlPackage(store.currentPackage()));
+    if (!saved.ok) throw new Error(saved.reason);
+    return {
+      pkg: saved.package,
+      xml: serializeOoxmlPart(saved.package.parts.get(main.name)!),
+      data: [...saved.package.partBytes].filter(([name]) => name.includes('/embeddings/')),
+    };
+  }
+
+  test("the page's own copy pastes the object with its data", () => {
+    const { pkg, xml, data } = pasted(true);
+    expect(xml).toContain('<w:object');
+    expect(xml).toContain('<o:OLEObject');
+    expect(data.map(([, bytes]) => bytes)).toEqual([OLE_BYTES]);
+    expect(projectDrawingsInPackage(pkg)).toHaveLength(1);
+  });
+
+  test('a fragment from anywhere else pastes the preview picture, and no object data', () => {
+    const { pkg, xml, data } = pasted(false);
+    expect(xml).not.toContain('<w:object');
+    expect(xml).not.toContain('OLEObject');
+    expect(xml).toContain('<w:pict');
+    expect(xml).toContain('<w:t>A</w:t>');
+    expect(data).toEqual([]);
+    const [preview] = projectDrawingsInPackage(pkg);
+    expect(preview?.legacyGraphic ?? preview?.picture).toBeTruthy();
   });
 });
 
-test('object-only and mixed cuts refuse before writing or deleting the source', async () => {
+test('a copy of an object, alone or in text, carries the object and its data', async () => {
   const { buildCopyFlavours } = await import('../../editor/clipboard-copy-payload.ts');
-  const { createClipboardHandlers } = await import('../../editor/surface-input.ts');
+  const { fragmentFromHtml } = await import('../../editor/clipboard-fragment-codec.ts');
   for (const [startOffset, endOffset] of [
     [1, 2],
     [0, 3],
@@ -427,7 +438,6 @@ test('object-only and mixed cuts refuse before writing or deleting the source', 
     const pkg = packageOf(embeddedObject());
     const part = pkg.parts.get(pkg.mainDocumentPart)!;
     const paragraph = firstParagraph(part);
-    const before = canonicalOoxmlFingerprint(part.root);
     const flavours = buildCopyFlavours({
       text: 'A\uFFFCZ',
       cellRectangle: false,
@@ -442,28 +452,10 @@ test('object-only and mixed cuts refuse before writing or deleting the source', 
         lastMarkCovered: false,
       },
     });
-    expect(flavours.reason).toBe('unsupported-content');
-    let prevented = false;
-    const handlers = createClipboardHandlers({
-      copyFlavours: () => flavours,
-      editingMode: () => 'edit',
-      activeScope: () => ({ kind: 'body' }),
-      deleteSelection: () => {
-        throw new Error('must not delete');
-      },
-    } as unknown as import('../../editor/paginated-surface-contract.ts').PaginatedSurface);
-    handlers.onCut({
-      clipboardData: {
-        setData: () => {
-          throw new Error('must not write');
-        },
-      },
-      preventDefault: () => {
-        prevented = true;
-      },
-    } as unknown as ClipboardEvent);
-    expect(prevented).toBe(true);
-    expect(canonicalOoxmlFingerprint(part.root)).toBe(before);
+    expect(flavours.reason).toBeUndefined();
+    const fragment = readOoxmlPackage(fragmentFromHtml(flavours.html!)!.bytes);
+    if (!fragment.ok) throw new Error(fragment.reason);
+    expect(fragment.package.partBytes.get('/word/embeddings/oleObject1.bin')).toEqual(OLE_BYTES);
   }
 });
 
@@ -495,25 +487,27 @@ test('object templates reject over-budget children before signature traversal', 
   ).toBeNull();
 });
 
-test('a same-document object move refuses and rolls back its preceding deletion', () => {
+test('a same-document object move keeps the object and its data', () => {
   const pkg = packageOf(embeddedObject());
   const part = pkg.parts.get(pkg.mainDocumentPart)!;
   const store = new TreePackageStore(pkg, part);
-  const before = serializeOoxmlPart(store.currentPackage().parts.get(part.name)!);
   const paragraph = firstParagraph(part);
+  const fragmentBytes = writeOoxmlPackage(pkg);
+  markOwnFragment(fragmentBytes);
   const result = store.applyFragmentPaste(
     { kind: 'body' },
     {
       paragraphId: paragraph.id,
       offset: 0,
-      fragmentBytes: writeOoxmlPackage(pkg),
+      fragmentBytes,
       lastMarkCovered: false,
       priorOps: [{ op: 'deleteText', paragraphId: paragraph.id, start: 1, end: 2 }],
     }
   );
-  expect(result.ok).toBe(false);
-  if (!result.ok) expect(result.detail).toBe('fragment-merge:unsupported-content');
-  expect(serializeOoxmlPart(store.currentPackage().parts.get(part.name)!)).toBe(before);
+  expect(result.ok).toBe(true);
+  const xml = serializeOoxmlPart(store.currentPackage().parts.get(part.name)!);
+  expect(xml.split('<w:object').length - 1).toBe(1);
+  expect(store.undo()).not.toBeNull();
 });
 
 test('object templates reject oversized attributes before normalizing their strings', async () => {
@@ -544,27 +538,4 @@ test('object templates reject oversized attributes before normalizing their stri
       children: object.children.map((node) => (node === template ? oversized : node)),
     })
   ).toBeNull();
-});
-
-test('a closed rich-paste lane refuses object fragments without a plain fallback', async () => {
-  const { routePaste } = await import('../../editor/clipboard-paste-router.ts');
-  const { wrapInteropHtml } = await import('../../editor/clipboard-fragment-codec.ts');
-  const html = wrapInteropHtml('<p>AZ</p>', {
-    bytes: writeOoxmlPackage(packageOf(embeddedObject())),
-    lastMarkCovered: true,
-  });
-  expect(
-    routePaste(
-      {
-        richLaneOpen: false,
-        pasteFragment: () => {
-          throw new Error('rich lane is closed');
-        },
-        insertPlainText: () => {
-          throw new Error('must not degrade');
-        },
-      },
-      { html, text: 'AZ', forcePlain: false }
-    )
-  ).toBe('unsupported-content');
 });

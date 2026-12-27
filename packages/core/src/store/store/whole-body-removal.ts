@@ -22,6 +22,7 @@ import {
 } from '../package/ooxml-tree.ts';
 import {
   BOOKMARK,
+  BREAK,
   DESCENDANT_ID,
   FIELD,
   paragraphContentFlags,
@@ -160,15 +161,18 @@ function plainParagraph(p: OoxmlParagraphNode, allowFields: boolean): boolean {
   return true;
 }
 
+// A w:br (CT_Br, ECMA-376 Part 1 §17.3.3.1) inside a fully covered
+// w:p (CT_P, §17.3.1.22) leaves with that block. Its displayed length
+// matters only to readers that address the text inside the selection.
+type BodyPlan = BodyRemoval & { readonly hasBreaks?: boolean };
+
 const byMode = {
-  editable: createRecentRootCache<BodyRemoval | null>(2),
-  atomic: createRecentRootCache<BodyRemoval | null>(2),
+  editable: createRecentRootCache<BodyPlan | null>(2),
+  atomic: createRecentRootCache<BodyPlan | null>(2),
 };
 
-function plan(
-  part: OoxmlPart,
-  edges: NonNullable<ReturnType<typeof endpoints>>
-): BodyRemoval | null {
+function plan(part: OoxmlPart, edges: NonNullable<ReturnType<typeof endpoints>>): BodyPlan | null {
+  let hasBreaks = false;
   const { body, first, last, at } = edges;
   if (cachedUniqueNode(part.root, first.id) !== first) return null;
   // Keep the lock and binding checks for every w:sdt (CT_SdtBlock,
@@ -193,7 +197,9 @@ function plan(
       if (!tableParagraphs(node, deleted)) return null;
     } else if (node.kind === 'paragraph') {
       const flags = paragraphContentFlags(node);
-      if (flags & ~(FIELD | BOOKMARK | DESCENDANT_ID) || !plainParagraph(node, true)) return null;
+      if (flags & ~(FIELD | BOOKMARK | DESCENDANT_ID | BREAK) || !plainParagraph(node, true))
+        return null;
+      if (flags & BREAK) hasBreaks = true;
       positions.set(node.id, i);
       if (flags & (BOOKMARK | DESCENDANT_ID)) {
         const children = node.children.filter((child) => {
@@ -229,7 +235,17 @@ function plan(
   }
   if (markers.size) return null;
   // The final w:p keeps its mark and w:pPr (CT_PPr, §17.3.1.26).
-  return retainParagraph(part, edges, last, length, [...bookmarks, ...blocks], deleted, dirty, end);
+  const result = retainParagraph(
+    part,
+    edges,
+    last,
+    length,
+    [...bookmarks, ...blocks],
+    deleted,
+    dirty,
+    end
+  );
+  return hasBreaks && result ? { ...result, hasBreaks } : result;
 }
 
 function retainParagraph(
@@ -285,10 +301,16 @@ export function withBody(part: OoxmlPart, body: OoxmlBodyNode, kept: OoxmlBodyNo
   return Object.freeze({ ...part, root });
 }
 
-export function wholeBodyRemoval(
-  part: OoxmlPart,
-  selection?: { anchor: Position; head: Position }
-): BodyRemoval | null {
+type BodySelection = { anchor: Position; head: Position };
+
+/** Copy, formatting, partial ranges and replacement still need laid-out break offsets. */
+export function wholeBodyRemoval(part: OoxmlPart, selection?: BodySelection): BodyRemoval | null {
+  const result = wholeBodyBlockRemoval(part, selection);
+  return result?.hasBreaks ? null : result;
+}
+
+/** Whole blocks need only the two endpoint offsets, including for the picture preview. */
+export function wholeBodyBlockRemoval(part: OoxmlPart, selection?: BodySelection): BodyPlan | null {
   if (selection && selection.anchor.paragraphId === selection.head.paragraphId) return null;
   const edges = endpoints(part);
   if (!edges) return null;

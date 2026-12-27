@@ -27,6 +27,7 @@ import type { OoxmlPackage } from './ooxml-package.ts';
 import { withPart } from './ooxml-package.ts';
 import { metricsOfSection } from '../store/tree-op-section-address.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
+import { reservedTargetCheck } from './added-package-issues.ts';
 import { partNumberCandidates } from './actor-scoped-ids.ts';
 import { withoutPart } from './package-edit.ts';
 import { normalizeParagraphIdentity } from './para-id.ts';
@@ -493,10 +494,12 @@ function allocateStoryPart(pkg: OoxmlPackage, kind: HeaderFooterKind): Allocated
   const prefix = kind === 'header' ? 'header' : 'footer';
   const contentType = kind === 'header' ? HEADER_CONTENT_TYPE : FOOTER_CONTENT_TYPE;
   const relType = kind === 'header' ? HEADER_REL_TYPE : FOOTER_REL_TYPE;
+  // Preserve missing targets of w:headerReference and w:footerReference (CT_HdrFtrRef, §§17.10.5, 17.10.2).
+  const reserved = reservedTargetCheck(pkg);
   let next = MAX_PART_NUMBER + 1;
   for (const candidate of partNumberCandidates(MAX_PART_NUMBER)) {
     const partName = `/word/${prefix}${candidate}.xml`;
-    if (!pkg.parts.has(partName) && !pkg.partBytes.has(partName)) {
+    if (!reserved(partName)) {
       next = candidate;
       break;
     }

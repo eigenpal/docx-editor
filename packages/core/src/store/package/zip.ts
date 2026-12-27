@@ -112,6 +112,15 @@ function isEscapingDirectoryName(name: string): boolean {
  * 1032 times its compressed size. Those refusals come back as `inflate-error`.
  */
 export function readZip(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMITS): ZipReadResult {
+  return readSelectedZipEntries(bytes, limits);
+}
+
+/** Check every entry and both archive budgets, but inflate only the requested entries. */
+export function readSelectedZipEntries(
+  bytes: Uint8Array,
+  limits: ZipLimits,
+  include?: (name: string, size: number) => boolean
+): ZipReadResult {
   // A package is a ZIP archive (ECMA-376 Part 2, 7.3). A compound file (CFB) is not: it is how an
   // encrypted or password-protected document is stored. Say so instead of a bare inflate error.
   if (hasCompoundFileSignature(bytes))
@@ -173,7 +182,7 @@ export function readZip(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMIT
           badDetail = `limit zip.maxRatio is ${maxRatio}`;
           throw new ZipViolation('too-large', 'zip.maxRatio');
         }
-        return true;
+        return include?.(norm.partName, Math.max(file.originalSize, file.size)) ?? true;
       },
     });
   } catch (e) {

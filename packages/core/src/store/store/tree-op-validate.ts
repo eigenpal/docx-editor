@@ -64,6 +64,7 @@ import {
   isTemporaryControl,
   paragraphPropertiesNodeOf,
 } from './tree-op-nodes.ts';
+import { positionalTabRefusal } from './positional-tab-deletion.ts';
 import { checkboxContentWritable, isInlineControl } from './content-control-checkbox.ts';
 import { valueContentWritable } from './content-control-value-content.ts';
 
@@ -803,7 +804,8 @@ export function validateTreeOp(
     case 'deleteText': {
       if (!Number.isInteger(op.start) || !Number.isInteger(op.end)) return 'invalid-range';
       if (op.start < 0 || op.end > length) return 'offset-out-of-range';
-      if (op.start >= op.end) return 'invalid-range';
+      const tabs = positionalTabRefusal(part, paragraph, op);
+      if (tabs !== null) return tabs;
       if (splitsSurrogate(paragraph, op.start) || splitsSurrogate(paragraph, op.end)) {
         return 'splits-surrogate-pair';
       }
