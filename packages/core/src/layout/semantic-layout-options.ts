@@ -227,7 +227,7 @@ export interface SemanticLayoutOptions {
    * `note-round-page-stop.ts`. The result is not published.
    * @internal
    */
-  readonly noteRoundPageStop?: import('./note-round-page-stop.ts').NoteRoundPageStop;
+  readonly noteRoundPageStop?: { readonly page: number; stopped: boolean };
   /**
    * One object for every round of one footnote reserve walk. Between such rounds only the
    * reserves and the block limit move, so a section with the same blocks, flow state and

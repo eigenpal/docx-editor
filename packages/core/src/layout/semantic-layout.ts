@@ -1109,6 +1109,9 @@ function* layoutBlocksPass(
   let flowColumnIndex = 0;
   let lineCounter = lineCounterStart;
   let previousSpaceAfter = spaceBeforeCarry;
+  /** Whether a trailing page break kept the section mark on its sheet (`markJoinsBreakSheet`). */
+  let markOnBreakSheet = false;
+  const sectionMarkIndex = prepared.length - 1 - (options.trailingHostFloats ?? 0);
   const checkpoints: FlowCheckpoint[] = [];
   const textCarry = new TextTableCarry({
     fragments: () => pageFragments,
@@ -1135,6 +1138,7 @@ function* layoutBlocksPass(
       lineCounter,
       previousSpaceAfter,
       flowColumnIndex,
+      markOnBreakSheet,
     });
   let startIndex = 0;
   let placed = 0;
@@ -1156,6 +1160,7 @@ function* layoutBlocksPass(
       flowColumnIndex,
       lineCounter,
       previousSpaceAfter,
+      markOnBreakSheet,
     } = checkpointOwner.restore(checkpoint));
     columnIndex = flowColumnIndex;
     // One column: the region opens at the flow start on the first page and at the top after.
@@ -1781,7 +1786,7 @@ function* layoutBlocksPass(
   /** The section's last flow block, when it is an empty paragraph carrying the section mark. */
   const emptySectionMarkAt = (at: number, lines?: readonly PendingLine[]) => {
     const mark = prepared[at];
-    return at === prepared.length - 1 - (options.trailingHostFloats ?? 0) &&
+    return at === sectionMarkIndex &&
       mark?.kind === 'paragraph' &&
       !mark.frame &&
       paragraphSectionNode(mark.paragraph) !== undefined &&
@@ -1790,8 +1795,6 @@ function* layoutBlocksPass(
       ? mark
       : undefined;
   };
-  /** The mark a trailing page break kept on its own sheet (`markJoinsBreakSheet`). */
-  let markOnBreakSheet = -1;
   /** `markStaysAfterTable` for the paragraph at `at`, before a continuous section. */
   const closingTableAt = (at: number, entry: PreparedParagraph): OoxmlElement | undefined => {
     const previous = prepared[at - 1];
@@ -1803,7 +1806,7 @@ function* layoutBlocksPass(
   };
   // Before a continuous section, the empty closing mark is out of flow; its fragment stays.
   const collapsesSectionMark = (at: number, lines?: readonly PendingLine[]): boolean => {
-    if (at === markOnBreakSheet) return true;
+    if (markOnBreakSheet && at === sectionMarkIndex) return true;
     // A mark that is its section's only block, or anchors the frames before it, keeps its line.
     if (options.sectionMarkCollapses !== true || at === 0 || anchorsFrames(prepared[at - 1]))
       return false;
@@ -2125,7 +2128,7 @@ function* layoutBlocksPass(
     if (
       breaksBeforeAt(index, entry) &&
       (pageFragments.length > 0 || cursorY > 0) &&
-      index !== markOnBreakSheet
+      !(markOnBreakSheet && index === sectionMarkIndex)
     ) {
       if (textTablesFit()) noteAnchor(paragraphId, cursorY);
       flushPage();
@@ -2754,7 +2757,7 @@ function* layoutBlocksPass(
         flushFragment(isLastLine);
         // Keep the empty section mark with its break when the next section opens a sheet.
         if (isLastLine && options.markJoinsBreakSheet && !frame && emptySectionMarkAt(index + 1)) {
-          markOnBreakSheet = index + 1;
+          markOnBreakSheet = true;
         } else flushPage();
         // The text starts on this sheet, so its space after collapses with the next paragraph.
         openAfterBreak(isLastLine || holdsOnlyPageBreak(lines[lineIndex + 1]!));

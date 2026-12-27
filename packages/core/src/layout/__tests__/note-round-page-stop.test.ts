@@ -11,7 +11,12 @@ import {
   resolveEndnoteProperties,
   resolveFootnoteProperties,
 } from '../../store/package/note-properties.ts';
-import { TreeDocumentStore, type OoxmlElement, type TreeDocOp } from '../../store/index.ts';
+import {
+  TreeDocumentStore,
+  type OoxmlElement,
+  type OoxmlPart,
+  type TreeDocOp,
+} from '../../store/index.ts';
 import {
   createFootnoteDocx,
   seeded,
@@ -22,7 +27,8 @@ import { createLayoutSession, type LayoutSession } from '../layout-session.ts';
 import type { NoteRoundPageStop } from '../note-round-page-stop.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import type { SemanticLayout } from '../semantic-records.ts';
-import { lay, load, para, row, table } from './table-row-keep-fixtures.ts';
+import { layoutContext, squareAnchorAtLeft } from './anchored-drawing-test-fixtures.ts';
+import { lay as layPart, load, para, row, table } from './table-row-keep-fixtures.ts';
 
 const PAGE =
   '<w:pgSz w:w="7000" w:h="4200"/><w:pgMar w:top="400" w:bottom="400" w:left="400" ' +
@@ -31,6 +37,16 @@ const sectionEnd = (type: string, columns = 1) =>
   `<w:p><w:pPr><w:spacing w:line="280" w:lineRule="exact"/><w:sectPr><w:type w:val="${type}"/>${PAGE}` +
   `<w:cols w:num="${columns}" w:space="200"/></w:sectPr></w:pPr></w:p>`;
 const FLOATING = '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="text" w:tblpX="0" w:tblpY="0"/>';
+
+/** A paragraph whose text wraps a 144 by 72 pt picture (`wp:wrapSquare`). */
+function wrappedPicture(text: string): string {
+  const document = squareAnchorAtLeft({ text });
+  const names = document.match(/xmlns:(?!w=)\w+="[^"]*"/g)!.join(' ');
+  return /<w:p>.*?<\/w:p>/s.exec(document)![0].replace('<w:drawing>', `<w:drawing ${names}>`);
+}
+
+const lay = (part: OoxmlPart, compatibilityMode = 15, extra: object = {}): SemanticLayout =>
+  layPart(part, compatibilityMode, { inlineDrawingLayout: layoutContext(part), ...extra });
 
 /** Paragraphs of one to five lines, some kept with the next, with other blocks between them. */
 function body(next: () => number, count: number, between: (index: number) => string): string {
@@ -65,6 +81,19 @@ describe('a round that ends at a page', () => {
         index % 17 === 16
           ? sectionEnd(['nextPage', 'continuous', 'oddPage', 'evenPage'][Math.floor(next() * 4)]!)
           : ''
+      ),
+    'page breaks before empty section marks': (next) =>
+      body(next, 90, (index) =>
+        index % 9 === 8
+          ? para(`b${index}-`, 1 + Math.floor(next() * 3)).replace(
+              '</w:p>',
+              '<w:r><w:br w:type="page"/></w:r></w:p>'
+            ) + sectionEnd('nextPage')
+          : ''
+      ),
+    'pictures that wrap the text after the first pages': (next) =>
+      body(next, 90, (index) =>
+        index > 60 && index % 7 === 0 ? wrappedPicture('words of text '.repeat(12)) : ''
       ),
     'columns and a floating table': (next) =>
       body(next, 90, (index) =>
@@ -108,7 +137,8 @@ describe('a round that ends at a page', () => {
           }
         }
       }
-      expect(stoppedRounds).toBeGreaterThan(20);
+      // Wrapped text settles over the whole body, so most rounds there cannot stop.
+      expect(stoppedRounds).toBeGreaterThan(label.startsWith('pictures') ? 0 : 20);
     }, 60000);
 
   test('is not read as the whole body when the body ends where the round stopped', () => {

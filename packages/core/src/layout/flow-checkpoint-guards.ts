@@ -44,6 +44,7 @@ export const FLOW_CHECKPOINT_GUARDS = {
   positionedTableAnchorSignals: 'compared',
   // A flow that still owes later pages table fragments is not one that owes them nothing.
   heldTablePages: 'compared', // sameHeldTablePages
+  markOnBreakSheet: 'compared',
   cursorY: 'compared',
   lineCounter: 'restore-only',
   previousSpaceAfter: 'compared',
