@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An open editor could omit a restored paragraph’s text from the display and saved DOCX when Undo and Redo arrived together.",
+  "after": "The editor refreshes other paragraphs that hold the same characters when Undo or Redo puts back moved text.",
+  "reason": "Only the local index changes. Writers, room fields, and fresh reader rules stay the same. Earlier clients can still miss the refresh. Paragraph placement immediately after undoing two joins remains a separate limitation.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-restored-text-view.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-identity-index.test.ts"
+  ],
+  "changeset": "refresh-restored-paragraphs",
+  "migration": null
+}

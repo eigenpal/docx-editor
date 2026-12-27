@@ -23,6 +23,8 @@ export interface IdentityRun {
   /** Last clock, exclusive. */
   readonly end: number;
   readonly kind: RunKind;
+  /** Clocks where a moved run enters or leaves text put back by Undo or Redo. */
+  readonly restorationChanges?: string;
 }
 
 interface Entry {
@@ -34,6 +36,17 @@ interface Entry {
 export function identityRuns(identities: TextIdentities): IdentityRun[] {
   const runs: IdentityRun[] = [];
   let open: { client: number; start: number; end: number; kind: RunKind } | null = null;
+  // Undo can put back a moved w:t (CT_Text, ECMA-376 §17.3.3.31) with
+  // the same original clocks. A competing paragraph can now show it.
+  // Keep one interval. Splitting at each switch would make splitReputCopies
+  // read the whole paragraph once per switch.
+  let restored = false;
+  let switches: number[] | undefined;
+  const finish = (): void => {
+    if (open) runs.push(switches ? { ...open, restorationChanges: switches.join(',') } : open);
+    restored = false;
+    switches = undefined;
+  };
   identities.ids.forEach((id, position) => {
     // A deleted character is held nowhere: a copy of it shows nowhere, and hides nothing.
     if (id === null || identities.deleted[position]) return;
@@ -46,12 +59,17 @@ export function identityRuns(identities: TextIdentities): IdentityRun[] {
         : 'original';
     if (open && open.client === client && open.end === clock && open.kind === kind) {
       open.end += 1;
-      return;
+    } else {
+      finish();
+      open = { client, start: clock, end: clock + 1, kind };
     }
-    if (open) runs.push(open);
-    open = { client, start: clock, end: clock + 1, kind };
+    const putBack = kind === 'move' && identities.reput[position] === true;
+    if (putBack !== restored) {
+      (switches ??= []).push(clock);
+      restored = putBack;
+    }
   });
-  if (open) runs.push(open);
+  finish();
   return runs;
 }
 
@@ -70,7 +88,11 @@ class RunsBelow {
     for (let at = this.firstAtOrAfter(entry.run.start); at < this.entries.length; at += 1) {
       const candidate = this.entries[at]!;
       if (candidate.run.start !== entry.run.start) break;
-      if (candidate.paragraph === entry.paragraph && candidate.run.end === entry.run.end) {
+      if (
+        candidate.paragraph === entry.paragraph &&
+        candidate.run.end === entry.run.end &&
+        candidate.run.restorationChanges === entry.run.restorationChanges
+      ) {
         this.entries.splice(at, 1);
         return true;
       }
@@ -105,6 +127,10 @@ class RunsBelow {
  */
 class ClientRuns {
   private readonly classes = new Map<number, RunsBelow>();
+
+  get empty(): boolean {
+    return this.classes.size === 0;
+  }
 
   add(entry: Entry): void {
     const level = lengthClass(entry.run.end - entry.run.start);
@@ -148,7 +174,8 @@ export class IdentityIndex {
     runs: readonly IdentityRun[]
   ): { readonly affected: Set<LogicalId>; readonly changed: readonly IdentityRun[] } {
     const before = this.runsOf.get(paragraph)?.runs ?? [];
-    const key = (run: IdentityRun): string => `${run.client}:${run.start}:${run.end}:${run.kind}`;
+    const key = (run: IdentityRun): string =>
+      `${run.client}:${run.start}:${run.end}:${run.kind}${run.restorationChanges ?? ''}`;
     // Counted, not as sets: a paragraph can hold one run twice, two copies of one text, and
     // losing one of them has to remove one entry.
     const count = (list: readonly IdentityRun[]): Map<string, IdentityRun[]> => {
@@ -173,7 +200,10 @@ export class IdentityIndex {
     };
     for (const [runKey, removed] of oldRuns) {
       for (const run of removed.slice(newRuns.get(runKey)?.length ?? 0)) {
-        this.tables[run.kind].get(run.client)?.remove({ run, paragraph });
+        const table = this.tables[run.kind];
+        const clientRuns = table.get(run.client);
+        clientRuns?.remove({ run, paragraph });
+        if (clientRuns?.empty) table.delete(run.client);
         changed.push(run);
         if (run.kind !== 'original') touch(run);
       }
