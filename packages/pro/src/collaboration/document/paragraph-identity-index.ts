@@ -132,7 +132,7 @@ function lengthClass(length: number): number {
 }
 
 export class IdentityIndex {
-  private readonly runsOf = new Map<LogicalId, IdentityRun[]>();
+  private readonly runsOf = new Map<LogicalId, { runs: IdentityRun[]; copies: boolean }>();
   private readonly tables: Record<RunKind, Map<number, ClientRuns>> = {
     original: new Map(),
     move: new Map(),
@@ -147,7 +147,7 @@ export class IdentityIndex {
     paragraph: LogicalId,
     runs: readonly IdentityRun[]
   ): { readonly affected: Set<LogicalId>; readonly changed: readonly IdentityRun[] } {
-    const before = this.runsOf.get(paragraph) ?? [];
+    const before = this.runsOf.get(paragraph)?.runs ?? [];
     const key = (run: IdentityRun): string => `${run.client}:${run.start}:${run.end}:${run.kind}`;
     // Counted, not as sets: a paragraph can hold one run twice, two copies of one text, and
     // losing one of them has to remove one entry.
@@ -178,7 +178,10 @@ export class IdentityIndex {
         if (run.kind !== 'original') touch(run);
       }
     }
+    let copies = false;
     for (const [runKey, added] of newRuns) {
+      // A run key includes its kind. Count unchanged copies too.
+      copies ||= added[0]!.kind !== 'original';
       for (const run of added.slice(oldRuns.get(runKey)?.length ?? 0)) {
         const table = this.tables[run.kind];
         let clientRuns = table.get(run.client);
@@ -193,9 +196,14 @@ export class IdentityIndex {
     }
     // A character in its first place hides behind a copy, so a copy that arrives or leaves
     // changes the paragraph it came from; an original changes no other paragraph.
-    if (runs.length > 0) this.runsOf.set(paragraph, [...runs]);
+    if (runs.length > 0) this.runsOf.set(paragraph, { runs: [...runs], copies });
     else this.runsOf.delete(paragraph);
     return { affected, changed };
+  }
+
+  /** A moved or restored w:t (CT_Text, ECMA-376 §17.3.3.31) can receive edits at its source. */
+  holdsCopies(paragraph: LogicalId): boolean {
+    return this.runsOf.get(paragraph)?.copies ?? false;
   }
 
   /** The runs of `kind` that hold a character in `[start, end)`, with their paragraphs. */
@@ -235,7 +243,8 @@ export class IdentityIndex {
     const paragraphs = new Set<LogicalId>();
     const runs: IdentityRun[] = [];
     for (const [paragraph, held] of this.runsOf) {
-      for (const run of held) {
+      if (!held.copies) continue;
+      for (const run of held.runs) {
         if (run.kind === 'original') continue;
         let shared = false;
         for (const kind of ['move', 'restore'] as const) {

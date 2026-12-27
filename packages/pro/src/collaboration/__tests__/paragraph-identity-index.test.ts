@@ -25,6 +25,26 @@ describe('identity index', () => {
     expect(index.holdersOf('move', 7, 10)).toEqual([]);
   });
 
+  test('a paragraph depends on a copy until its last moved or restored run leaves', () => {
+    const index = new IdentityIndex();
+    const own: IdentityRun = { client: 3, start: 0, end: 2, kind: 'original' };
+    for (const kind of ['move', 'restore'] as const) {
+      const moved = { ...copy, kind };
+      index.update(P, [own, moved, moved]);
+      index.update(Q, [own]);
+      expect(index.holdsCopies(P)).toBe(true);
+      expect(index.holdsCopies(Q)).toBe(false);
+      index.update(P, [own, moved]);
+      index.update(P, [own, moved]);
+      expect(index.holdsCopies(P)).toBe(true);
+      index.update(P, [own]);
+      expect(index.holdsCopies(P)).toBe(false);
+      index.update(P, [moved]);
+      index.clear();
+      expect(index.holdsCopies(P)).toBe(false);
+    }
+  });
+
   test('a copy that leaves one paragraph and stays in another keeps its other holder', () => {
     const index = new IdentityIndex();
     index.update(P, [copy]);

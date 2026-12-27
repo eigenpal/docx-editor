@@ -7,13 +7,16 @@ import type {
   CanonicalPrimitiveJournal,
   CollaborationDocumentPort,
 } from '@docx-editor.dev/core/collaboration/replication';
+import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import type * as Y from 'yjs';
+import type { LogicalIdentityMap } from '../document-identity.ts';
 import type { HistoryGroupCapture } from './history-group-capture.ts';
 import { markGroupStep } from './history-undone.ts';
 import { TEXT_DECISIONS_KEY, textDecisionsOf } from './paragraph-text-decisions.ts';
 import { TEXT_DELETIONS_KEY, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { TEXT_MARKS_KEY, textMarksOf } from './paragraph-text-marks.ts';
 import { QueuedTextHistory } from './queued-text-history.ts';
+import type { DocumentRegistry } from './registry.ts';
 import { changedKeysOf } from './yjs-items.ts';
 
 type StackItem = Y.UndoManager['undoStack'][number];
@@ -31,6 +34,8 @@ export class HistoryDelivery {
   private readonly interrupted = new WeakSet<StackItem>();
   private readonly typing = new QueuedTextHistory();
   private readonly pending = new Set<Y.Transaction>();
+  private latest: Y.Transaction | null = null;
+  private earlierPeers = 0;
   private scheduled = false;
   private destroyed = false;
   private active = false;
@@ -64,7 +69,7 @@ export class HistoryDelivery {
     this.destroyed = true;
     this.active = false;
     this.requested = null;
-    this.pending.clear();
+    this.clearPending();
     this.manager.doc.off('beforeAllTransactions', this.begin);
     this.manager.doc.off('beforeTransaction', this.start);
     this.manager.doc.off('afterTransaction', this.recorded);
@@ -258,6 +263,10 @@ export class HistoryDelivery {
 
   private readonly start = (tx: Y.Transaction): void => {
     if (tx.origin === this.origin) this.groups.noteWrite(tx);
+    // Y.applyUpdate inside a host transaction sets local to false after
+    // beforeTransaction. Classify it only once the next transaction begins.
+    if (this.latest?.local === false) this.earlierPeers++;
+    this.latest = tx;
     this.pending.add(tx);
   };
 
@@ -274,8 +283,56 @@ export class HistoryDelivery {
   private readonly recorded = (tx: Y.Transaction): void => {
     this.groups.finishCapture();
     this.typing.recorded(tx);
-    this.pending.delete(tx);
+    if (!this.pending.delete(tx)) return;
+    if (tx === this.latest) this.latest = null;
+    else if (!tx.local) this.earlierPeers--;
   };
+
+  private clearPending(): void {
+    this.pending.clear();
+    this.latest = null;
+    this.earlierPeers = 0;
+  }
+
+  /**
+   * A provider can call the editor before it sees the received w:t
+   * (CT_Text, ECMA-376 Part 1 §17.3.3.31). The same offset can now
+   * delete a different letter. Never write into the peer's transaction.
+   */
+  blocksEdit(
+    ops: readonly TreeDocOp[],
+    registry: DocumentRegistry,
+    identities: LogicalIdentityMap
+  ): boolean {
+    if (this.manager.doc._transaction?.local === false || this.earlierPeers > 0) return true;
+    const tx = this.latest;
+    if (!tx || tx.local) return false;
+    if (!this.reading || !ops.length) return true;
+
+    // A change listener can still type in an independent w:p (CT_P,
+    // §17.3.1.22). Check the target in the one queued update. Do not
+    // walk the pending transactions or assume that an unchanged ID
+    // guarantees the same text, especially after a join.
+    const changed: ReadonlyMap<object, ReadonlySet<string | null>> = tx.changed;
+    const nodes = registry.schema.nodes;
+    for (const op of ops) {
+      if (op.op !== 'insertText' && op.op !== 'deleteText') return true;
+      const id = identities.resolve(op.paragraphId);
+      const record = nodes.get(id);
+      const text = registry.inline.textOf(id);
+      if (
+        !record ||
+        !text ||
+        changed.has(text) ||
+        changed.has(record) ||
+        changed.get(nodes)?.has(id) ||
+        registry.isTombstoned(id) ||
+        registry.inline.follow.dependsOnOtherText(id)
+      )
+        return true;
+    }
+    return false;
+  }
 
   private readonly finish = (): void => {
     this.completions++;
@@ -291,7 +348,7 @@ export class HistoryDelivery {
       if (tx.origin === this.origin || tx.origin === this.manager) local = true;
       refreshTextChanges(tx);
     }
-    this.pending.clear();
+    this.clearPending();
     if (local) {
       this.gaps++;
       this.blockHistory();

@@ -38,6 +38,29 @@ test('store publication selects the last edit from a listener', () => {
   for (const path of [file, core]) expect(owner.rule?.commands).toContain('bun test ./' + path);
 });
 
+test('delivery and text placement changes select the checks for unseen peer edits', () => {
+  const pro = 'packages/pro/src/collaboration/';
+  const record = '.collaboration/changes/guard-unseen-peer-edits.json';
+  const file = pro + '__tests__/document-unseen-peer-edits.test.ts';
+  const index = pro + '__tests__/paragraph-identity-index.test.ts';
+  for (const owner of [
+    'document-session.ts',
+    'document/history-delivery.ts',
+    'document/paragraph-identity-index.ts',
+    'document/paragraph-text-follow.ts',
+  ]) {
+    const { status, result } = run(pro + owner);
+    expect(status).toBe(0);
+    expect(result.unmapped).toEqual([]);
+    expect(result.rule?.coverage.find((row) => row.id === 'CC-65')?.test).toBe(file);
+    for (const path of [file, index]) expect(result.rule?.commands).toContain('bun test ./' + path);
+  }
+  const { result } = run(file, index, record);
+  expect(result.reasons).toContainEqual({ path: record, role: 'compatibility decision' });
+  for (const path of [file, index])
+    expect(result.reasons).toContainEqual({ path, role: 'regression' });
+});
+
 test('a listener join selects immediate reads, history, and work limits', () => {
   const pro = 'packages/pro/src/collaboration/';
   const record = '.collaboration/changes/refresh-listener-edits.json';
