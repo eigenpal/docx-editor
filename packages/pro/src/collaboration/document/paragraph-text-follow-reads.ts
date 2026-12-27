@@ -9,13 +9,24 @@ import { identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
 import { isCopyAt, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
 import type { FollowingText, PlacedText } from './paragraph-text-follow.ts';
 
-/** The identities of the copies one text holds: moved, or put back by an undo. */
-export function copiesIn(identities: TextIdentities): Set<Identity> {
-  const copies = new Set<Identity>();
+/** A move, a move put back by undo or redo, or a copy without a live move. */
+type CopyKind = 'move' | 'reput' | 'other';
+
+/**
+ * Each copy in this w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) hides the original
+ * w:t character (CT_Text, §17.3.3.31). Only a live move without a restore mark
+ * takes priority over a restore in another paragraph, as in splitReputCopies.
+ * Decide for the whole identity in this pass. The first copy holds the place
+ * even when a later copy in this paragraph gives the move priority.
+ */
+export function copiesIn(identities: TextIdentities): ReadonlyMap<Identity, CopyKind> {
+  const copies = new Map<Identity, CopyKind>();
   identities.ids.forEach((id, position) => {
-    if (id !== null && isCopyAt(identities, position)) {
-      copies.add(id);
-    }
+    if (id === null || !isCopyAt(identities, position)) return;
+    if (identities.moved[position] && !identities.deleted[position]) {
+      if (!identities.reput[position]) copies.set(id, 'move');
+      else if (copies.get(id) !== 'move') copies.set(id, 'reput');
+    } else if (!copies.has(id)) copies.set(id, 'other');
   });
   return copies;
 }

@@ -309,14 +309,30 @@ export class TextFollow {
             : null;
           for (let position = start; position < end; position += 1) {
             const at = position - start;
-            const yields = reput && own.any[at] === 0 && restore.later[at]! > 0;
-            const held = {
-              move: own.any[at]! > 0,
-              laterMove: move.later[at]! > 0 || yields,
-              restore: restore.any[at]! > 0,
-              laterRestore: restore.later[at]! > 0 || (putBack?.later[at] ?? 0) > 0,
-            };
-            if (this.hides(identities, position, held, seen, duplicates)) hidden.add(position);
+            if (!isCopy) {
+              if (move.any[at]! > 0 || restore.any[at]! > 0) hidden.add(position);
+              continue;
+            }
+            const id = identities.ids[position]!;
+            if (seen.has(id)) {
+              duplicates.add(position);
+              hidden.add(position);
+              continue;
+            }
+            seen.add(id);
+            // Use the first position, with the priority of the whole paragraph.
+            // The index supplies the other holders. It can miss local writes in this transaction.
+            const local = ownCopies.get(id);
+            if (local === 'move' || local === 'reput') {
+              const yields = local === 'reput' && own.any[at] === 0 && restore.later[at]! > 0;
+              if (move.later[at]! > 0 || yields) hidden.add(position);
+            } else if (
+              own.any[at]! > 0 ||
+              restore.later[at]! > 0 ||
+              (putBack?.later[at] ?? 0) > 0
+            ) {
+              hidden.add(position);
+            }
           }
         }
         if (!isCopy && ownCopies.size > 0) {
@@ -358,38 +374,6 @@ export class TextFollow {
       hidden,
       incoming: beside.length > 0 ? [...incoming, ...beside] : incoming,
     };
-  }
-
-  /**
-   * Whether one position hides. Only other paragraphs decide: within one transaction the
-   * index has not yet seen the copies this paragraph just received. A move outranks an
-   * undo's copy, and either outranks a character in its first place.
-   */
-  private hides(
-    identities: TextIdentities,
-    position: number,
-    /** Whether other paragraphs hold the character as a move or a restore, and one later. */
-    held: {
-      readonly move: boolean;
-      readonly laterMove: boolean;
-      readonly restore: boolean;
-      readonly laterRestore: boolean;
-    },
-    seen: Set<Identity>,
-    duplicates: Set<number>
-  ): boolean {
-    const id = identities.ids[position]!;
-    let hide = false;
-    if (isCopyAt(identities, position) && seen.has(id)) {
-      duplicates.add(position);
-    }
-    // Another holder shows the character when one comes after this paragraph.
-    if (identities.moved[position]) hide = seen.has(id) || held.laterMove;
-    else if (identities.restored[position]) {
-      hide = seen.has(id) || held.move || held.laterRestore;
-    } else hide = held.move || held.restore;
-    if (isCopyAt(identities, position)) seen.add(id);
-    return hide;
   }
 
   /**
