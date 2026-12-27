@@ -15,7 +15,7 @@ import {
   type IdentityRun,
 } from '../document/paragraph-identity-index.ts';
 import { textIdentities } from '../document/paragraph-text-identity.ts';
-import { splitReputCopies } from '../document/paragraph-text-reput.ts';
+import { putBackAt, splitReputCopies } from '../document/paragraph-text-reput.ts';
 
 const P = asLogicalId('p');
 const Q = asLogicalId('q');
@@ -61,6 +61,9 @@ describe('identity index', () => {
     const restored = identityRuns(movedText([true, false]));
     expect(restored).not.toEqual(original);
     index.update(P, [...original, ...restored]);
+    // A second read can return equal changes in new arrays.
+    const reread = [...original, ...identityRuns(movedText([true, false]))];
+    expect(index.update(P, reread).changed).toEqual([]);
     index.update(P, restored);
     expect(index.hasCopies(7)).toBe(true);
     expect(index.overlapping('move', 7, 0, 2).map(({ run }) => run)).toEqual(restored);
@@ -78,20 +81,32 @@ describe('identity index', () => {
     expect(index.hasCopies(7)).toBe(false);
   });
 
-  test('alternating restored letters need only one index entry and one paragraph read', () => {
+  test('alternating restored letters use one entry and only the requested range', () => {
     const index = new IdentityIndex();
     const text = movedText(Array.from({ length: 2048 }, (_, i) => i % 2 === 1));
     index.update(P, identityRuns(text));
     const entries = index.overlapping('move', 7, 0, 2048);
     expect(entries).toHaveLength(1);
-    let reads = 0;
-    const split = splitReputCopies(entries, () => {
-      reads++;
-      return text;
-    });
-    expect(reads).toBe(1);
+    const split = splitReputCopies(entries, 0, 2048);
     expect(split.moved).toHaveLength(1024);
     expect(split.reput).toHaveLength(1024);
+
+    // Count the indexed clock reads. A lookup near the end must skip the earlier changes.
+    const entry = entries[0]!;
+    let reads = 0;
+    const restorationChanges = new Proxy(entry.run.restorationChanges!, {
+      get(target, key, receiver) {
+        if (key !== 'length') reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const run = { ...entry.run, restorationChanges };
+    expect(putBackAt(run, 2045)).toBe(true);
+    expect(putBackAt(run, 2046)).toBe(false);
+    const last = splitReputCopies([{ paragraph: P, run }], 2045, 2047);
+    expect(last.reput.map(({ run }) => [run.start, run.end])).toEqual([[2045, 2046]]);
+    expect(last.moved.map(({ run }) => [run.start, run.end])).toEqual([[2046, 2047]]);
+    expect(reads).toBeLessThan(48);
   });
 
   test('a paragraph that holds one copy twice and then none holds nothing', () => {

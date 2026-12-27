@@ -24,7 +24,7 @@ export interface IdentityRun {
   readonly end: number;
   readonly kind: RunKind;
   /** Clocks where a moved run enters or leaves text put back by Undo or Redo. */
-  readonly restorationChanges?: string;
+  readonly restorationChanges?: readonly number[];
 }
 
 interface Entry {
@@ -38,12 +38,12 @@ export function identityRuns(identities: TextIdentities): IdentityRun[] {
   let open: { client: number; start: number; end: number; kind: RunKind } | null = null;
   // Undo can put back a moved w:t (CT_Text, ECMA-376 §17.3.3.31) with
   // the same original clocks. A competing paragraph can now show it.
-  // Keep one interval. Splitting at each switch would make splitReputCopies
-  // read the whole paragraph once per switch.
+  // Keep one interval. Both position and range lookups can search the
+  // sorted changes without reading the other paragraph's text again.
   let restored = false;
   let switches: number[] | undefined;
   const finish = (): void => {
-    if (open) runs.push(switches ? { ...open, restorationChanges: switches.join(',') } : open);
+    if (open) runs.push(switches ? { ...open, restorationChanges: switches } : open);
     restored = false;
     switches = undefined;
   };
@@ -73,6 +73,16 @@ export function identityRuns(identities: TextIdentities): IdentityRun[] {
   return runs;
 }
 
+// Equivalent reads can supply different arrays for the same index entry.
+function sameRestoration(a: IdentityRun, b: IdentityRun): boolean {
+  const left = a.restorationChanges;
+  const right = b.restorationChanges;
+  return (
+    left === right ||
+    (!!left && left.length === right?.length && left.every((clock, i) => clock === right[i]))
+  );
+}
+
 /** Runs sorted by start whose lengths are all below `bound`, which bounds a backward scan. */
 class RunsBelow {
   readonly entries: Entry[] = [];
@@ -91,7 +101,7 @@ class RunsBelow {
       if (
         candidate.paragraph === entry.paragraph &&
         candidate.run.end === entry.run.end &&
-        candidate.run.restorationChanges === entry.run.restorationChanges
+        sameRestoration(candidate.run, entry.run)
       ) {
         this.entries.splice(at, 1);
         return true;
@@ -175,7 +185,7 @@ export class IdentityIndex {
   ): { readonly affected: Set<LogicalId>; readonly changed: readonly IdentityRun[] } {
     const before = this.runsOf.get(paragraph)?.runs ?? [];
     const key = (run: IdentityRun): string =>
-      `${run.client}:${run.start}:${run.end}:${run.kind}${run.restorationChanges ?? ''}`;
+      `${run.client}:${run.start}:${run.end}:${run.kind}${run.restorationChanges?.join(',') ?? ''}`;
     // Counted, not as sets: a paragraph can hold one run twice, two copies of one text, and
     // losing one of them has to remove one entry.
     const count = (list: readonly IdentityRun[]): Map<string, IdentityRun[]> => {
