@@ -97,6 +97,9 @@ async function expectRefused(...peers: Peer[]): Promise<void> {
   await expect(harness.join(peers[0]!, 'late')).rejects.toMatchObject({ code: 'invalid-baseline' });
 }
 
+/** Yjs reports these to a host after a transaction starts, and before its change is in there. */
+const START_EVENTS = ['beforeAllTransactions', 'beforeTransaction'] as const;
+
 describe('the baseline of a live room', () => {
   test('deleted: everyone is refused at once, also who joins later', async () => {
     const { alice, bob } = await harness.pair(docx());
@@ -415,6 +418,20 @@ describe('a room that nobody completed', () => {
     }
   });
 
+  test('another ID that arrives when the seed goes there: no seed goes there', async () => {
+    for (const event of START_EVENTS) {
+      for (const kind of ['create', 'create-or-join'] as const) {
+        const room = newDocument();
+        const other = newDocument();
+        await above((from) => void from.getMap(PACKAGE_META_KEY).set('documentId', 'other'))(other);
+        const before = Y.encodeStateAsUpdate(other);
+        room.once(event, () => Y.applyUpdate(room, before));
+        await expect(open(room, kind)).rejects.toMatchObject({ code: 'invalid-baseline' });
+        expect(Y.encodeStateAsUpdate(room)).toEqual(before);
+      }
+    }
+  });
+
   test('an item under the ID of the session arrives during a seed: the seed goes on', async () => {
     for (const kind of ['create', 'create-or-join'] as const) {
       const room = newDocument();
@@ -613,6 +630,29 @@ describe('one Yjs document of the host', () => {
       expect(lines[20]).toBe(`alice ${LINES[20]}`);
       expect(lines[30]).toBe(`agent ${LINES[30]}`);
       expect(lines[40]).toBe(`again ${LINES[40]}`);
+    }
+  });
+
+  test.each([
+    ...START_EVENTS,
+    'beforeObserverCalls',
+    'update',
+    'afterTransaction',
+    'afterTransactionCleanup',
+    'afterAllTransactions',
+  ] as const)('two sessions keep an edit that one makes on %s of the other', async (event) => {
+    const { alice, bob } = await harness.pair(docx());
+    const agent = await harness.share(alice, 'agent');
+    (alice.ydoc as Y.Doc).once(event as 'update', () => {
+      type(agent, 'g', 30);
+      type(agent, 'a', 30);
+    });
+    type(alice, 'A', 20);
+    const expected = [...LINES];
+    expected[20] = `A${LINES[20]}`;
+    expected[30] = `ag${LINES[30]}`;
+    for (const lines of [texts(alice), texts(agent), texts(bob), saved(alice.ydoc)]) {
+      expect(lines).toEqual(expected);
     }
   });
 
@@ -886,9 +926,14 @@ describe('one Yjs document of the host', () => {
       await expectShared(alice, bob, { 10: 'B', 20: 'C' });
     });
 
-    test('while an edit is on its way: the session ends with an error', async () => {
+    const onTheWay: readonly (readonly [string, (bob: Peer) => Y.Doc])[] = [
+      ['afterTransaction', recordsOf],
+      ...START_EVENTS.map((event) => [event, (bob: Peer) => bob.ydoc] as const),
+    ];
+
+    test.each(onTheWay)('on %s of an edit: the session ends with an error', async (event, of) => {
       const { alice, bob } = await start();
-      recordsOf(bob).once('afterTransaction', forge(bob));
+      of(bob).once(event as 'afterTransaction', forge(bob));
       type(bob, 'C', 20);
       expect(bob.room.session.statusSnapshot()).toMatchObject({
         status: 'error',

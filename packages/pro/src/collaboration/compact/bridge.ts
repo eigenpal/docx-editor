@@ -145,7 +145,7 @@ export class RoomBridge {
   private reading = false;
   /** Room transactions the session's document has: its own, and those already carried over. */
   private readonly carried = new WeakSet<Y.Transaction>();
-  /** Room transactions with a change of the session that can hold other participants' too. */
+  /** Room transactions of the session that can hold changes of other participants too. */
   private readonly completing = new WeakSet<Y.Transaction>();
   /** Session transactions that came from the room. */
   private readonly received = new WeakSet<Y.Transaction>();
@@ -192,12 +192,14 @@ export class RoomBridge {
     if (used || document.clientID !== writer) this.takeWriter();
   }
 
-  /** Whether somebody else wrote to the room under the IDs of a change that is on its way. */
-  private overtaken(transaction: Y.Transaction): boolean {
+  /** Why the room would drop a part of the session's change, or null. */
+  private conflictOf(transaction: Y.Transaction): string | null {
     const writer = this.writerOf.get(transaction)!;
     const from = transaction.beforeState.get(writer) ?? 0;
     const wrote = (transaction.afterState.get(writer) ?? 0) > from;
-    return wrote && Y.getState(this.room.store, writer) > from;
+    // Somebody else wrote under the IDs of the change while it was on its way.
+    if (wrote && Y.getState(this.room.store, writer) > from) return 'overtaken';
+    return transaction.origin === BOOTSTRAP_ORIGIN && this.occupied() ? 'occupied' : null;
   }
 
   /**
@@ -370,7 +372,6 @@ export class RoomBridge {
   private readonly onDocument = (transaction: Y.Transaction): void => {
     if (this.received.has(transaction) || failures.has(this.document)) return;
     throwAfterEvents(this.document, () => {
-      if (this.overtaken(transaction)) return this.fail(new BaselineError('overtaken'));
       const update = this.updateFor(transaction);
       if (update) this.send(transaction, update);
       // After its own seed, the session reads the room as every other participant does.
@@ -394,16 +395,20 @@ export class RoomBridge {
   }
 
   private send(transaction: Y.Transaction, update: Uint8Array): void {
-    const joined = this.room._transaction !== null;
-    // An update can wait for the groups that this change adds. Yjs then applies it here too.
-    const completes = awaitingUpdates(this.room);
+    const { room } = this;
+    const joined = room._transaction !== null;
     Y.transact(
-      this.room,
+      room,
       (sent) => {
+        // Listeners of a host run before this, and what they change is in the same transaction.
+        const conflict = this.conflictOf(transaction);
+        // An update can wait for the groups that this change adds. Yjs then applies it here too.
+        const alone = !awaitingUpdates(room) && !holdsChange(sent);
         // A host can edit inside its own transaction, which holds its other changes too.
-        if (!joined) (completes ? this.completing : this.carried).add(sent);
+        if (!joined) (alone ? this.carried : this.completing).add(sent);
+        if (conflict) return this.fail(new BaselineError(conflict));
         const { local } = sent;
-        Y.applyUpdate(this.room, update);
+        Y.applyUpdate(room, update);
         // An update marks the transaction as another participant's.
         sent.local = local;
       },
@@ -470,10 +475,6 @@ export class RoomBridge {
     const { document } = this;
     const layout = takeSeed(document);
     if (!layout) return null;
-    if (this.occupied()) {
-      this.fail(new BaselineError('occupied'));
-      return null;
-    }
     const holder = new Y.Doc();
     holder.clientID = baselineWriterOf(layout.seed);
     holder.getMap(PACKAGE_BASELINE_KEY).set(BASELINE_FIELD, packOrRefuse(document, layout));
@@ -506,6 +507,15 @@ function* changedClients(document: Y.Doc, from: ReadonlyMap<number, number>): Ge
     if (structsOf(document, client).length === 0) continue;
     if (Y.getState(document.store, client) > (from.get(client) ?? 0)) yield client;
   }
+}
+
+/** Whether a transaction that is still open changed its document. */
+function holdsChange({ doc, beforeState, deleteSet }: Y.Transaction): boolean {
+  if (deleteSet.clients.size > 0) return true;
+  for (const client of doc.store.clients.keys()) {
+    if (Y.getState(doc.store, client) !== (beforeState.get(client) ?? 0)) return true;
+  }
+  return false;
 }
 
 function* rangesOf(deletes: Deletions) {
