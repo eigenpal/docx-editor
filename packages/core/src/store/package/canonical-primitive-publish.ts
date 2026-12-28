@@ -39,11 +39,11 @@ interface PendingJournal {
 
 type JournalListener = (journal: CanonicalPrimitiveJournal) => void;
 
-/** What a store publishes now. */
+/** The innermost running {@link publishStore} call of a store. */
 interface Publication {
-  /** The outstanding deliveries of the running journal, one for each listener. */
+  /** The outstanding deliveries of the running journal, one for each listener. All calls share it. */
   readonly deliveries: (() => void)[];
-  /** What its deliveries threw. The call that publishes throws the first one. */
+  /** What the deliveries of this call threw. It throws the first one. */
   readonly errors: unknown[];
 }
 
@@ -131,7 +131,7 @@ function nextDelivery(store: object, deliveries: (() => void)[]): (() => void) |
  * An error of one delivery goes to `errors`, and the others follow. A journal that stayed here
  * would reach its listener after shared state moved.
  */
-function deliverAll(store: object, deliveries: (() => void)[], errors: unknown[]): void {
+function deliverAll(store: object, { deliveries, errors }: Publication): void {
   for (;;) {
     const deliver = nextDelivery(store, deliveries);
     if (!deliver) return;
@@ -144,25 +144,25 @@ function deliverAll(store: object, deliveries: (() => void)[], errors: unknown[]
 }
 
 function publishStore(store: object): void {
-  const running = publishing.get(store);
-  const publication = running ?? { deliveries: [], errors: [] };
-  if (!running) publishing.set(store, publication);
-  const errors = running ? [] : publication.errors;
+  const outer = publishing.get(store);
+  const publication: Publication = { deliveries: outer?.deliveries ?? [], errors: [] };
+  publishing.set(store, publication);
   try {
-    deliverAll(store, publication.deliveries, errors);
+    deliverAll(store, publication);
   } finally {
-    if (!running) publishing.delete(store);
+    if (outer) publishing.set(store, outer);
+    else publishing.delete(store);
   }
-  if (errors.length > 0) throw errors[0];
+  if (publication.errors.length > 0) throw publication.errors[0];
 }
 
 /**
  * Inside a listener of this store, deliver what the other listeners still wait for, before
- * something moves the document. The call that publishes throws the error of a delivery.
+ * something moves the document. The commit whose journal runs throws the error of a delivery.
  */
 export function deliverOutstandingJournals(store: object): void {
   const running = publishing.get(store);
-  if (running) deliverAll(store, running.deliveries, running.errors);
+  if (running) deliverAll(store, running);
 }
 
 /**

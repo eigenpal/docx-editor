@@ -313,6 +313,35 @@ describe('canonical primitive journal publication', () => {
     expect(log).toEqual(['last', 'end', 'returned false']);
   });
 
+  test('a commit of an observer throws the error that its own journal gave', () => {
+    const { host, edit } = twoStores();
+    const log: string[] = [];
+    const seen = { first: 0, editing: 0, last: 0 };
+    observeCanonicalPrimitiveJournal(host, () => {
+      seen.first += 1;
+      if (seen.first === 1) throw new Error('first journal');
+    });
+    observeCanonicalPrimitiveJournal(host, () => {
+      seen.editing += 1;
+      // The refused edit delivers the second journal to the last observer.
+      if (seen.editing === 2) edit(host, false, () => afterUnpublishedEdit(host, () => {}));
+      if (seen.editing > 1) return;
+      try {
+        edit(host, true);
+        log.push('returned');
+      } catch (error) {
+        log.push((error as Error).message);
+      }
+    });
+    observeCanonicalPrimitiveJournal(host, () => {
+      seen.last += 1;
+      if (seen.last === 2) throw new Error('second journal');
+    });
+    expect(() => edit(host, true)).toThrow('first journal');
+    expect(log).toEqual(['second journal']);
+    expect(seen).toEqual({ first: 2, editing: 2, last: 2 });
+  });
+
   test('the end of an edit waits for the transaction that holds the edit', () => {
     const { host, edit } = twoStores();
     const log: string[] = [];
