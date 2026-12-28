@@ -209,7 +209,7 @@
     "untrackablePaste": "Non puoi incollare questa selezione come modifica tracciata. Incollala in modalità Modifica.",
     "drawingPasteFailed": "Non puoi incollare questo disegno qui. Scegli un’altra posizione e incollalo di nuovo.",
     "mergedColumnSuggesting": "Disattiva la modalità suggerimenti per inserire o eliminare una colonna all’interno di una cella unita. Questa modifica non può essere suggerita.",
-    "tableDeleteWrapped": null
+    "tableDeleteWrapped": "Disattiva la modalità suggerimenti per eliminare questa tabella. Eliminare righe all’interno di un controllo contenuto non può essere suggerito."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

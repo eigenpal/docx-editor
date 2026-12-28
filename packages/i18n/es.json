@@ -209,7 +209,7 @@
     "untrackablePaste": "No puedes pegar esta selección como un cambio con seguimiento. Pégala en el modo Edición.",
     "drawingPasteFailed": "No puedes pegar este dibujo aquí. Elige otra posición y vuelve a pegarlo.",
     "mergedColumnSuggesting": "Desactiva las sugerencias para insertar o eliminar una columna dentro de una celda combinada. Este cambio no se puede sugerir.",
-    "tableDeleteWrapped": null
+    "tableDeleteWrapped": "Desactiva las sugerencias para eliminar esta tabla. No se puede sugerir eliminar filas que están dentro de un control de contenido."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

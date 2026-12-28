@@ -1383,7 +1383,7 @@
     "untrackablePaste": "无法将所选内容粘贴为修订。请在编辑模式下粘贴。",
     "drawingPasteFailed": "无法在此处粘贴此绘图。请选择其他位置，然后重新粘贴。",
     "mergedColumnSuggesting": "请关闭建议模式以在合并单元格内插入或删除列。此更改无法作为建议。",
-    "tableDeleteWrapped": null
+    "tableDeleteWrapped": "请关闭建议模式以删除此表格。删除内容控件中的行无法作为建议。"
   },
   "equationPopup": {
     "apply": "应用",

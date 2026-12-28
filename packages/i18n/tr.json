@@ -1383,7 +1383,7 @@
     "untrackablePaste": "Bu seçim izlenen bir değişiklik olarak yapıştırılamaz. Düzenleme modunda yapıştırın.",
     "drawingPasteFailed": "Bu çizim buraya yapıştırılamaz. Başka bir konum seçip yeniden yapıştırın.",
     "mergedColumnSuggesting": "Birleştirilmiş bir hücrenin içinde sütun eklemek veya silmek için öneri modunu kapatın. Bu değişiklik önerilemez.",
-    "tableDeleteWrapped": null
+    "tableDeleteWrapped": "Bu tabloyu silmek için öneri modunu kapatın. İçerik denetimi içindeki satırları silme işlemi önerilemez."
   },
   "equationPopup": {
     "apply": "Uygula",
