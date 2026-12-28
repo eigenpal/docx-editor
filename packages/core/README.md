@@ -17,7 +17,7 @@
 
 # @docx-editor.dev/core
 
-Use the [docx-editor.dev](https://docx-editor.dev) engine to read, edit, render, and save DOCX files. The engine stores document content in a canonical tree. It has no framework dependency.
+Use the [docx-editor.dev](https://docx-editor.dev) engine to read, edit, render, and save DOCX files from JavaScript or TypeScript. The engine stores document content in a canonical tree. It has no framework dependency.
 
 Install this package alongside the React or Vue adapter. Both adapters require it as a peer dependency. You can also use its public contracts to build your own adapter.
 

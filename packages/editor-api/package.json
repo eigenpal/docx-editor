@@ -1,7 +1,7 @@
 {
   "name": "@docx-editor.dev/editor-api",
   "version": "2.46.0",
-  "description": "Document automation for DOCX: a batching object model that drives a document from a server or from an editor already open in a page",
+  "description": "Edit DOCX files from code or AI agents with a supported subset of the Office.js document API, on a server or in an open editor.",
   "sideEffects": false,
   "engines": {
     "node": "^20.16.0 || >=22.3.0"
@@ -70,10 +70,14 @@
   },
   "keywords": [
     "docx",
+    "docx-api",
     "word",
     "ooxml",
     "document",
     "automation",
+    "document-automation",
+    "office-js",
+    "ai-agents",
     "headless"
   ],
   "author": {

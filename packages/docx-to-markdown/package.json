@@ -6,6 +6,7 @@
     "access": "public"
   },
   "description": "Convert DOCX to Markdown with layout-derived pages, headers, footers, comments, and tracked changes.",
+  "homepage": "https://docx-editor.dev/",
   "type": "module",
   "sideEffects": false,
   "engines": {
