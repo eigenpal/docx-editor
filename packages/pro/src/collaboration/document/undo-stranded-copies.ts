@@ -24,6 +24,7 @@ import type { Identity } from './paragraph-text-identity.ts';
 import { textIdentities } from './paragraph-text-identity.ts';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
+import { isNodeMap, NODE_DELETED_FIELD } from './schema.ts';
 import { undonePlaces } from './undo-kept-properties.ts';
 
 /** What one paragraph an undo unlists showed, and the paragraph its text joins. */
@@ -51,6 +52,20 @@ export function undoneTexts(registry: DocumentRegistry, step: unknown): UndoneTe
 /** For each paragraph read, the identities of the characters an undo put back in it. */
 type RestoredCache = Map<LogicalId, ReadonlySet<Identity>>;
 
+/**
+ * Whether another participant deleted `paragraph` too, by a join or a cell merge. Its replica
+ * deletes the paragraph again when it gets this undo (`tombstone-guard.ts`), and the copy is
+ * then the only one that shows.
+ */
+function deletionCanReturn(registry: DocumentRegistry, paragraph: LogicalId): boolean {
+  const record = registry.schema.nodes.get(paragraph);
+  if (!isNodeMap(record)) return false;
+  let write = record._map.get(NODE_DELETED_FIELD) ?? null;
+  if (!write?.deleted) return false;
+  for (; write; write = write.left) if (write.id.client !== registry.doc.clientID) return true;
+  return false;
+}
+
 /** Whether a listed paragraph other than `except` holds `id` as a character an undo put back. */
 function restoredElsewhere(
   registry: DocumentRegistry,
@@ -60,6 +75,7 @@ function restoredElsewhere(
 ): boolean {
   for (const holder of registry.inline.follow.holdersOf(id)) {
     if (holder === except || registry.parentOf(holder) === null) continue;
+    if (deletionCanReturn(registry, holder)) continue;
     let restored = cache.get(holder);
     if (!restored) {
       const text = registry.inline.textOf(holder);
