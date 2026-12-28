@@ -458,7 +458,6 @@ function resolvedDrawingPaint(ctx: ResolvedPaintContext): DrawingPaintContext {
     includePartial: ctx.includePartial,
     ...(ctx.unsupportedSource ? { unsupportedSource: ctx.unsupportedSource } : {}),
     strings: ctx.drawingStrings,
-    ...(ctx.pageText ? { pageText: ctx.pageText } : {}),
     ...(ctx.imageUrlPort ? { imageUrlPort: ctx.imageUrlPort } : {}),
     ...(ctx.inertLinks ? { inertLinks: true } : {}),
     ...(ctx.paintInstance ? { paintInstance: ctx.paintInstance } : {}),
@@ -470,7 +469,7 @@ function resolvedDrawingPaint(ctx: ResolvedPaintContext): DrawingPaintContext {
       options?: { readonly readOnly?: boolean; readonly automaticText?: AutomaticTextCss }
     ) => {
       const own = options?.readOnly ? { ...storyCtx, unbound: true } : storyCtx;
-      const paintCtx = withAutomaticText(own, options?.automaticText);
+      const paintCtx = withAutomaticText(own, options?.automaticText ?? '#000000');
       return fragment.kind === 'table'
         ? paintTableFragment(document, fragment, paintCtx)
         : paintFragment(document, fragment, paintCtx);

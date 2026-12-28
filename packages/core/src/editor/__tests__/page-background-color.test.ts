@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
-import type { DocumentThemeColorEntry } from '../../binding/document-theme.ts';
 import { createFixedMeasurer } from '../../layout/index.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { documentPageColor } from '../surface-page-background.ts';
@@ -16,6 +15,7 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 const SHOW = '<w:displayBackgroundShape/>';
 
@@ -25,7 +25,7 @@ function root(xml: string, name: string) {
   return parsed.part;
 }
 
-const THEME: readonly DocumentThemeColorEntry[] = [{ slot: 'accent1', hex: '4472C4' }];
+const THEME: ReadonlyMap<string, string> = new Map([['accent1', '4472C4']]);
 
 function colorOf(background: string, settings = SHOW): string | null {
   const part = root(
@@ -36,7 +36,7 @@ function colorOf(background: string, settings = SHOW): string | null {
     `<w:settings xmlns:w="${W}">${settings}</w:settings>`,
     '/word/settings.xml'
   );
-  return documentPageColor(part, settingsPart.root, () => THEME);
+  return documentPageColor(part, settingsPart.root, (token) => THEME.get(token) ?? null);
 }
 
 describe('the page colour of a document', () => {
@@ -63,12 +63,14 @@ describe('the page colour of a document', () => {
     expect(colorOf('<x:background w:color="1F3864"/>')).toBeNull();
   });
 
-  test('resolves a theme colour only when the file has no hex colour', () => {
+  test('is the theme colour, before a hex colour beside it', () => {
     expect(colorOf('<w:background w:themeColor="accent1"/>')).toBe('4472C4');
-    expect(colorOf('<w:background w:color="ABCDEF" w:themeColor="accent1"/>')).toBe('ABCDEF');
-    const tinted = colorOf('<w:background w:themeColor="accent1" w:themeTint="33"/>');
-    expect(tinted).toMatch(/^[0-9A-F]{6}$/i);
-    expect(tinted).not.toBe('4472C4');
+    expect(colorOf('<w:background w:color="ABCDEF" w:themeColor="accent1"/>')).toBe('4472C4');
+    expect(colorOf('<w:background w:color="ABCDEF" w:themeColor="accent2"/>')).toBe('ABCDEF');
+    expect(colorOf('<w:background w:themeColor="accent2"/>')).toBeNull();
+    // A tint or shade is the share of the theme colour that stays.
+    expect(colorOf('<w:background w:themeColor="accent1" w:themeTint="33"/>')).toBe('DAE3F3');
+    expect(colorOf('<w:background w:themeColor="accent1" w:themeShade="80"/>')).toBe('223962');
   });
 
   test('refuses a value that is not a colour', () => {
@@ -86,13 +88,20 @@ function docx(background: string, settings: string): Uint8Array {
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
         `<Override PartName="/word/document.xml" ContentType="${MAIN}.document.main+xml"/>` +
-        `<Override PartName="/word/settings.xml" ContentType="${MAIN}.settings+xml"/></Types>`
+        `<Override PartName="/word/settings.xml" ContentType="${MAIN}.settings+xml"/>` +
+        '<Override PartName="/word/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>'
     ),
     '_rels/.rels': strToU8(
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
     ),
     'word/_rels/document.xml.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rId2" Type="${R}/settings" Target="settings.xml"/></Relationships>`
+      `<Relationships xmlns="${REL}"><Relationship Id="rId2" Type="${R}/settings" Target="settings.xml"/>` +
+        `<Relationship Id="rId3" Type="${R}/theme" Target="theme/theme1.xml"/></Relationships>`
+    ),
+    'word/theme/theme1.xml': strToU8(
+      `<a:theme xmlns:a="${A}" name="T"><a:themeElements><a:clrScheme name="T">` +
+        '<a:dk1><a:srgbClr val="101820"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>' +
+        '</a:clrScheme></a:themeElements></a:theme>'
     ),
     'word/settings.xml': strToU8(`<w:settings xmlns:w="${W}">${settings}</w:settings>`),
     'word/document.xml': strToU8(
@@ -132,6 +141,16 @@ describe('the editor', () => {
     const pages = [...container.querySelectorAll('.docx-page')];
     expect(pages.length).toBeGreaterThan(0);
     for (const page of pages) expect(filled!.contains(page)).toBe(true);
+  });
+
+  test('reads the theme of the file through its colour mapping', () => {
+    const fill = (settings: string) =>
+      mount(
+        docx('<w:background w:color="ABCDEF" w:themeColor="background1"/>', settings)
+      ).filled?.style.getPropertyValue('--docx-page-fill');
+    // White is the paper, so it draws no fill of its own.
+    expect(fill(SHOW)).toBeUndefined();
+    expect(fill(`${SHOW}<w:clrSchemeMapping w:bg1="dark1" w:t1="light1"/>`)).toBe('#101820');
   });
 
   test('leaves the pages plain when the document does not ask to show it', () => {

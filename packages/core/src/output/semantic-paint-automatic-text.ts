@@ -53,17 +53,14 @@ export function applyAutomaticText(
   if (color !== inheritedText(ctx)) element.style.color = color;
 }
 
-const contextsByColor = new WeakMap<object, Map<AutomaticTextCss | undefined, object>>();
+const contextsByColor = new WeakMap<object, Map<AutomaticTextCss, object>>();
 
-/**
- * `ctx` for the content of an element whose automatic text is `color`, or the page's when
- * `color` is absent; one copy per colour.
- */
+/** `ctx` for the content of an element whose automatic text is `color`; one copy per colour. */
 export function withAutomaticText<T extends AutomaticTextContext>(
   ctx: T,
-  color: AutomaticTextCss | undefined
+  color: AutomaticTextCss
 ): T {
-  if ((color ?? inheritedText({ pageText: ctx.pageText })) === inheritedText(ctx)) return ctx;
+  if (color === inheritedText(ctx)) return ctx;
   let byColor = contextsByColor.get(ctx);
   if (!byColor) contextsByColor.set(ctx, (byColor = new Map()));
   let derived = byColor.get(color) as T | undefined;

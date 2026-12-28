@@ -11,7 +11,6 @@ import { regionCutClipBox } from '../layout/drawing-group-picture-layers.ts';
 import type { DrawingPaintContext } from './semantic-paint-drawings.ts';
 import { positionStoryBox } from './semantic-paint-drawing-box.ts';
 import { automaticTextCss } from './semantic-paint-automatic-text.ts';
-import { pageTextCss } from './semantic-paint-page-fill.ts';
 
 /** A length, in points, past which no member of a drawing paints. */
 const FAR = 100_000;
@@ -76,9 +75,9 @@ export function paintGroupTextboxStories(
     content.style.fontStyle = 'normal';
     // Automatic text (17.3.2.6 color, CT_Color) takes its colour from the member's own fill
     // (20.1.8.54 solidFill), not from shading around the group: white on a dark fill, black
-    // on a light fill, the page's with none.
-    const automaticText = story.fillHex ? automaticTextCss(story.fillHex) : undefined;
-    content.style.color = automaticText ?? pageTextCss(ctx);
+    // on a light fill or none.
+    const automaticText = automaticTextCss(story.fillHex);
+    content.style.color = automaticText;
     const turn = member.rotationDegrees;
     if (turn !== 0 && Number.isFinite(turn)) {
       // The member turns about its box center, which sits here in content-box coordinates.

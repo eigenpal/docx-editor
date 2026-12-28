@@ -116,25 +116,26 @@ test('automatic text on a dark page follows the nearest background', () => {
   expect(colorOf(container, 'whitebox')).toBe('#000000');
   // Print puts the page text back to black, so a dark cell states its own white.
   expect(colorOf(container, 'darkcell')).toBe('#FFFFFF');
-  expect(colorOf(container, 'openbox')).toBe('VAR(--DOC-PAGE-TEXT, #FFFFFF)');
+  // A text box takes its colour from its own fill, never from the page behind it.
+  expect(colorOf(container, 'openbox')).toBe('#000000');
   expect(colorOf(container, 'red')).toBe('#C00000');
 });
 
-test('a light page keeps black text in an open box', () => {
+test('a light page keeps black text', () => {
   const container = document.createElement('div');
   paintSemanticLayout(container, layoutOf(BODY), { scale: 1, pageColor: 'FFF2CC' });
   expect(container.dataset.docxPageFill).toBe('light');
-  expect(colorOf(container, 'openbox')).toBe('#000000');
+  expect(colorOf(container, 'plain')).toBe('PAGE');
   expect(pageTextCss({})).toBe('#000000');
 });
 
-test('a new page colour repaints the text that follows it', () => {
+test('a new page colour repaints the pages', () => {
   const container = document.createElement('div');
   const layout = layoutOf(BODY);
   paintSemanticLayout(container, layout, { scale: 1, pageColor: '1F3864' });
   paintSemanticLayout(container, layout, { scale: 1, pageColor: 'FFF2CC' });
   expect(container.style.getPropertyValue('--docx-page-fill')).toBe('#FFF2CC');
-  expect(colorOf(container, 'openbox')).toBe('#000000');
+  expect(container.dataset.docxPageFill).toBe('light');
   paintSemanticLayout(container, layout, { scale: 1 });
   expect(container.dataset.docxPageFill).toBeUndefined();
   expect(container.style.getPropertyValue('--docx-page-fill')).toBe('');

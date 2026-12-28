@@ -14,7 +14,6 @@ import { applyAccessibility, positionStoryBox } from './semantic-paint-drawing-b
 import { applyVectorInkReach, vectorShapeFrame } from './semantic-paint-vector-shape.ts';
 import { vectorShapeInkClip } from '../layout/vector-shape-ink.ts';
 import { automaticTextCss } from './semantic-paint-automatic-text.ts';
-import { pageTextCss } from './semantic-paint-page-fill.ts';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const n = (value: number) => String(Math.round(value * 1000) / 1000);
@@ -235,15 +234,14 @@ export function paintTextboxStory(
   content.style.fontWeight = 'normal';
   content.style.fontStyle = 'normal';
   // Automatic text (17.3.2.6 color, CT_Color) follows the box's own fill (20.1.8.54 solidFill),
-  // not shading around the box: white on a dark fill, black on a light fill, and the page's
-  // colour with none. A box whose shape paints as vector components has no story fill: its fill
-  // component's colour stands in, the mean of the stops for a gradient (20.1.8.33 gradFill).
+  // not shading around the box: white on a dark fill, black on a light fill or none. A box
+  // whose shape paints as vector components has no story fill: its fill component's colour
+  // stands in, the mean of the stops for a gradient (20.1.8.33 gradFill).
   const chromeFill = story.chromeByVector
     ? drawing.vectorShape?.components.find((component) => !component.shadowOnly)?.fillHex
     : null;
-  const boxFill = story.fillHex ?? chromeFill;
-  const automaticText = boxFill ? automaticTextCss(boxFill) : undefined;
-  content.style.color = automaticText ?? pageTextCss(ctx);
+  const automaticText = automaticTextCss(story.fillHex ?? chromeFill);
+  content.style.color = automaticText;
   const turn = story.contentRotation;
   if (turn) {
     const originX = (turn.pivot.x - story.contentOffset.x) * scale;
