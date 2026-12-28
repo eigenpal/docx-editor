@@ -13,6 +13,7 @@ import {
 } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { partOfNodeId } from './surface-scope.ts';
 import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import type { TableCommandPlan, TableCommandPlannerInput } from './table-command-plan.ts';
 import { planTableBackspace } from './table-delete-plan.ts';
@@ -73,12 +74,12 @@ function cellsOfRange(input: TableCommandPlannerInput, tableId: string): CellSel
 export function wholeTableDeletionPlan(
   layout: SemanticLayout,
   cellSelection: CellSelection | null,
-  surface: Pick<PaginatedSurface, 'author' | 'editingMode' | 'session' | 'storyScope'>
+  surface: Pick<PaginatedSurface, 'author' | 'editingMode' | 'session'>
 ): TableCommandPlan | null {
   if (!cellSelection || !coversWholeTable(layout, cellSelection)) return null;
   const { suggestingAuthor } = suggestingAuthorOf(surface);
   if (surface.editingMode() === 'suggest' && !suggestingAuthor) return null;
-  const { session } = surface;
-  const part = session.partFor(surface.storyScope()) ?? session.part();
-  return planTableBackspace(part, cellSelection.tableId, suggestingAuthor);
+  const { tableId } = cellSelection;
+  const part = partOfNodeId(surface.session, tableId) ?? surface.session.part();
+  return planTableBackspace(part, tableId, suggestingAuthor);
 }

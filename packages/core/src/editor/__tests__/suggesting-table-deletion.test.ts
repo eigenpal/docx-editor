@@ -186,6 +186,25 @@ describe('deleting a whole table while suggesting', () => {
     }
   });
 
+  test('Backspace on a whole table in a header deletes it there', async () => {
+    for (const mode of ['edit', 'suggest'] as const) {
+      const editor = open(BODY, 'edit');
+      const run = (command: EditorCommand) =>
+        expect(editor.exec(command), command.type).toMatchObject({ ok: true });
+      run({ type: 'editHeaderFooter', position: 'header' });
+      run({ type: 'insertTable', rows: 2, cols: 2 });
+      run({ type: 'selectTableRegion', region: 'table' });
+      editor.surface!.setEditingMode(mode);
+      editor.surface!.deleteBackward();
+      const files = unzipSync(new Uint8Array(await editor.save()));
+      const name = Object.keys(files).find((path) => /header\d*\.xml$/.test(path))!;
+      const header = strFromU8(files[name]!);
+      expect(header.match(/<w:tr\b/g) ?? []).toHaveLength(mode === 'edit' ? 0 : 2);
+      expect(header.match(/<w:trPr><w:del /g) ?? []).toHaveLength(mode === 'edit' ? 0 : 2);
+      expect(await outline(editor)).toEqual(['before', '[a1|a2]', '[b1|b2]', '[c1|c2]', 'after']);
+    }
+  });
+
   test('a table inside a cell is one suggestion on its own', async () => {
     const tables = suggestingTables();
     cleanups.push(tables.cleanup);
