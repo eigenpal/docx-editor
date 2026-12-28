@@ -213,9 +213,10 @@ function linkedSpansMarkdown(
   context: TranslationContext
 ): MappedMarkdown {
   const { leading, content, trailing } = trimTokenWhitespace(tokens);
-  const before = textTokensMarkdown(leading, context);
-  const label = textTokensMarkdown(content, context);
-  const after = textTokensMarkdown(trailing, context);
+  const labelContext = { ...context, linkLabel: true };
+  const before = textTokensMarkdown(leading, labelContext);
+  const label = textTokensMarkdown(content, labelContext);
+  const after = textTokensMarkdown(trailing, labelContext);
   if (label.markdown.length === 0 && before.markdown.length + after.markdown.length > 0) {
     return wrapMarkdown(concatMarkdown([before, after]), '[', `](${destination(href)})`);
   }
