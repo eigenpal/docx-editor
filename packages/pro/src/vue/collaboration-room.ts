@@ -12,12 +12,14 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * the two composables cannot drift.
  */
 import {
+  computed,
   getCurrentInstance,
   getCurrentScope,
   onMounted,
   onScopeDispose,
   shallowRef,
   watch,
+  type ComputedRef,
   type ShallowRef,
 } from 'vue';
 import {
@@ -98,7 +100,8 @@ export interface CollaborationRoomConfig<TConnect, THandle extends Collaboration
 
 export interface CollaborationRoomState<TConnect, THandle extends CollaborationRoomHandle> {
   readonly room: ShallowRef<THandle | null>;
-  readonly document: ShallowRef<Uint8Array | null>;
+  /** The room writes its DOCX bytes when this is first read, so read it only to use them. */
+  readonly document: ComputedRef<Uint8Array | null>;
   readonly modules: ShallowRef<readonly EditorModule[]>;
   readonly session: ShallowRef<EditorCollaborationSession | null>;
   readonly pending: ShallowRef<boolean>;
@@ -139,7 +142,9 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
   // Annotated: `shallowRef` overload inference on a generic union otherwise widens the type.
   const room: ShallowRef<THandle | null> = shallowRef<THandle | null>(null);
   room.value = held;
-  const document = shallowRef<Uint8Array | null>(held?.document ?? null);
+  // The host's own document, after `leave`. A room is asked for its bytes only on a read.
+  const leftDocument = shallowRef<Uint8Array | null>(null);
+  const document = computed(() => (room.value ? room.value.document : leftDocument.value));
   const session = shallowRef<EditorCollaborationSession | null>(held?.session ?? null);
   const pending = shallowRef(config.autoRoomOf() !== null && held === null);
   const error = shallowRef<CollaborationFailure | null>(null);
@@ -153,7 +158,7 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
 
   const publish = (next: THandle | null): void => {
     room.value = next;
-    document.value = next?.document ?? null;
+    leftDocument.value = null;
     session.value = next?.session ?? null;
     modules.value = modulesFor(config.hostModulesOf(), next?.session ?? null);
   };
@@ -200,7 +205,7 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
     owner.leave();
     room.value = null;
     session.value = null;
-    document.value = nextDocument;
+    leftDocument.value = nextDocument;
     pending.value = false;
     error.value = null;
     modules.value = modulesFor(config.hostModulesOf(), null);

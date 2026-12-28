@@ -526,7 +526,7 @@ export function App() {
 
   // Name the room in the address bar. A starting tab waits for its first successful connect:
   // until then a reload starts a new room instead of asking for one the server never made.
-  const connected = collaboration.document !== null;
+  const connected = collaboration.session !== null || left;
   useEffect(() => {
     if (!joined) return;
     if (connected) tokens.markJoined();
@@ -587,7 +587,7 @@ export function App() {
     );
   }
 
-  if (collaboration.pending || !collaboration.document) {
+  if (collaboration.pending || !connected) {
     return (
       <div className="collab-message">
         <div className="collab-message__inner">

@@ -142,6 +142,8 @@ export interface EditorCollaborationSession {
     gateOperations(ops: readonly TreeDocOp[], scope: StoryScope): CollaborationFailureCode | null;
     historySelection?(): CollaborationLocalSelection | null;
     readonly identity: CollaborationIdentity;
+    // @internal
+    openingPackage?(): OoxmlPackage;
     participants(): readonly CollaborationParticipant[];
     redo(): boolean;
     remoteSelectionMove?(): CollaborationSelectionMove | null;
@@ -154,6 +156,8 @@ export interface EditorCollaborationSession {
     subscribeRemoteSelections(listener: (selections: readonly CollaborationRemoteSelection[]) => void): () => void;
     subscribeStatus(listener: (status: CollaborationStatus, reason?: CollaborationFailureCode, detail?: string) => void): () => void;
     undo(): boolean;
+    // @internal
+    wroteDocument?(document: Uint8Array): boolean;
 }
 
 // @public

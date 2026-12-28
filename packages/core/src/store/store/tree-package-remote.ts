@@ -15,6 +15,7 @@
 import { runObservedStoreTransaction } from '../package/canonical-primitive-capture.ts';
 import { duplicateIdAgainstPrevious } from '../package/delta-id-uniqueness.ts';
 import { validateEditedPackage } from '../package/package-edit.ts';
+import { unwritablePartName } from '../package/package-part-names.ts';
 import type { OoxmlExternalTarget, OoxmlPackage } from '../package/ooxml-package.ts';
 import { withRemoteUnreadParts } from '../package/unread-parts-remote.ts';
 import { canonicalTreeDifference } from '../package/ooxml-serialize.ts';
@@ -295,6 +296,9 @@ export function validateRemoteCanonicalPackage(
   if (!invariants.ok) {
     return reject(invariants.issues[0]?.code ?? 'package-invariant');
   }
+  // A part that is only bytes has a name too. One that no file can hold would block every save.
+  const unwritable = unwritablePartName(pkg);
+  if (unwritable !== null) return reject(`unwritable-part-name:${unwritable}`);
   return null;
 }
 

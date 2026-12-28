@@ -499,7 +499,9 @@ export async function createHocuspocusCollaboration(
 
   let destroyed = false;
   return Object.freeze({
-    document: connectedHandle.document,
+    get document() {
+      return connectedHandle.document;
+    },
     session,
     ydoc,
     provider: connectedProvider as HocuspocusProvider,

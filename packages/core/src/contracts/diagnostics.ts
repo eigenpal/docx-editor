@@ -109,7 +109,10 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
 } & (
     | {
         readonly outcome: 'opened';
-        /** Compressed size of the bytes the editor was given. */
+        /**
+         * Compressed size of the bytes the editor was given. A document that a collaboration
+         * session supplies has no file, so this is about the size of its parts, uncompressed.
+         */
         readonly sizeBucket: ByteSizeBucket;
         /** Pages after the first layout. Absent on a headless host that does not paginate. */
         readonly pagesBucket?: CountBucket;

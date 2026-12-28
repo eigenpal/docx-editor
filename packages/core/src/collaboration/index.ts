@@ -10,6 +10,7 @@
 
 import type { StoryScope } from '../store/store/tree-package-store.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
+import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { CollaborationDocumentPort } from './replication.ts';
 
 export { safeParticipantColor } from './participant-color.ts';
@@ -194,6 +195,20 @@ export interface EditorCollaborationSession {
    * A second, different port moves the session to `error` with `port-already-attached`.
    */
   attach(port: CollaborationDocumentPort): () => void;
+  /**
+   * The document to open: what shared state shows now, or the last document it could show.
+   * An editor without a document opens it, so the room is not written to a DOCX file and read
+   * again. Treat the package as untrusted. Without this method the editor opens the host's
+   * bytes, and `attach` brings it to shared state.
+   * @internal
+   */
+  openingPackage?(): OoxmlPackage;
+  /**
+   * Whether `document` is the DOCX file this room wrote. `openingPackage` replaces that file.
+   * An editor reads any other file, so a host learns when the file is damaged.
+   * @internal
+   */
+  wroteDocument?(document: Uint8Array): boolean;
   /**
    * Whether an editor has attached its document port to this replica.
    *

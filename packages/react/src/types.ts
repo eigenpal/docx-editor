@@ -337,7 +337,10 @@ export interface DocxEditorProps {
    * `DocxEditor.HorizontalRuler` / `DocxEditor.VerticalRuler` yourself.
    */
   rulers?: boolean;
-  /** Pass DOCX bytes or `'blank'`. Omit this prop while waiting for bytes. */
+  /**
+   * Pass DOCX bytes or `'blank'`. Omit this prop while waiting for bytes, or when `modules`
+   * has a collaboration session, which supplies the document of its room.
+   */
   document?: DocumentSource;
   /**
    * The host mode, matching the toolbar's three-state pill. Changes apply without a remount.

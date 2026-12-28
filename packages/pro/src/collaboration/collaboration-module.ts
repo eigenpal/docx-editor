@@ -37,3 +37,11 @@ export function collaborationModule(options: CollaborationModuleOptions): Editor
     collaboration: contribution,
   };
 }
+
+/**
+ * Whether an editor with `modules` takes its document from the collaboration session. Such an
+ * editor needs no DOCX bytes, so do not ask the room to write them.
+ */
+export function opensRoomDocument(modules: readonly EditorModule[]): boolean {
+  return modules.some((module) => module.collaboration?.session.openingPackage !== undefined);
+}

@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { defineComponent, h, type PropType, type VNode } from 'vue';
 import { DocxEditorRoot } from '@docx-editor.dev/vue';
 import type { EditorModule } from '@docx-editor.dev/core/editor';
+import { opensRoomDocument } from '../collaboration/collaboration-module.ts';
 import type { CollaborationSession } from '../collaboration/types.ts';
 
 /**
@@ -21,7 +22,7 @@ import type { CollaborationSession } from '../collaboration/types.ts';
  * @public
  */
 export interface CollaborationRootSource {
-  /** The document bytes to mount, or null while none is ready. */
+  /** The document bytes to mount, or null. Not read while the session supplies the document. */
   readonly document: Uint8Array | null;
   /** The editor modules to register, the collaboration module among them. */
   readonly modules: readonly EditorModule[];
@@ -80,8 +81,10 @@ export const DocxEditorCollaborationRoot = defineComponent({
   },
   setup(props, { slots, attrs }) {
     return () => {
-      const { document, modules, session } = props.collaboration;
-      if (!document) return slots.fallback?.() ?? null;
+      const { modules, session } = props.collaboration;
+      const fromSession = opensRoomDocument(modules);
+      const document = fromSession ? null : props.collaboration.document;
+      if (!fromSession && !document) return slots.fallback?.() ?? null;
       // The identity is one person, so the two places that name them agree by default. Set
       // apart, `author` and the room's display name drift — and `author` is the one the SAVED
       // FILE keeps, so a reviewer opening it months later reads a name the room never showed.
@@ -94,7 +97,7 @@ export const DocxEditorCollaborationRoot = defineComponent({
           // can key what it renders. A new session is a new document, and remounting is how
           // the editor drops the previous one's undo history and caret.
           key: session?.sessionId ?? 'local',
-          document,
+          document: document ?? undefined,
           modules,
           ...(author !== undefined ? { author } : {}),
         },

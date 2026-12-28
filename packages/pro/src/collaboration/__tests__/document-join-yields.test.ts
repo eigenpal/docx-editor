@@ -14,6 +14,7 @@ import {
   normalizeParagraphIdentity,
   readOoxmlPackage,
   TreePackageStore,
+  writeOoxmlPackage,
 } from '@docx-editor.dev/core/store';
 import { createCollaborationDocumentPort } from '@docx-editor.dev/core/collaboration/replication';
 import {
@@ -138,23 +139,28 @@ test('an edit that lands while a join waits for a task reaches the joined editor
   const forward = (update: Uint8Array): void => Y.applyUpdate(carolDoc, update, 'relay');
   alice.ydoc.on('update', forward);
   restores.push(() => alice.ydoc.off('update', forward));
-  // Alice types after Carol materialized the package and before Carol writes its bytes.
+  // Alice types after Carol materialized the package.
   countTasks((task) => {
     if (task !== 3) return;
     const paragraph = harness.paragraphIdAt(alice, 1);
     harness.apply(alice, [{ op: 'insertText', paragraphId: paragraph, offset: 0, text: 'Late ' }]);
   });
   const room = await open(carol, 'carol', { kind: 'join' });
-  // The handle's bytes were written from the package before the edit.
+  // The first read writes the handle's bytes, so they hold that edit but not a later one.
   const opened = readOoxmlPackage(room.document);
   if (!opened.ok) throw new Error(opened.reason);
+  const reopened = readOoxmlPackage(writeOoxmlPackage(harness.packageOf(alice)));
+  if (!reopened.ok) throw new Error(reopened.reason);
+  expect(packageFingerprint(opened.package)).toBe(packageFingerprint(reopened.package));
+  const paragraph = harness.paragraphIdAt(alice, 0);
+  harness.apply(alice, [{ op: 'insertText', paragraphId: paragraph, offset: 0, text: 'Later ' }]);
   expect(packageFingerprint(opened.package)).not.toBe(packageFingerprint(harness.packageOf(alice)));
   const main = opened.package.parts.get(opened.package.mainDocumentPart)!;
   const store = new TreePackageStore(opened.package, normalizeParagraphIdentity(main));
   const port = createCollaborationDocumentPort(store, { documentId: DOC_ID });
   const detach = room.session.attach(port);
   restores.push(detach);
-  // The attach publishes the shared state as it is now, with the edit.
+  // The attach publishes the shared state as it is now, with both edits.
   expect(packageFingerprint(store.currentPackage())).toBe(
     packageFingerprint(harness.packageOf(alice))
   );
