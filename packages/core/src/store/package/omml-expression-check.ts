@@ -24,7 +24,8 @@ import { isValidXmlText } from './sinks.ts';
  *   written OMML elements, which outnumber the expression nodes.
  * - `ragged-matrix`: the rows of a matrix hold different numbers of cells. A matrix
  *   (`m:m`, ECMA-376 Part 1, 22.1.2.60) draws only with rows of the same length.
- * - `matrix-size`: a matrix has more than 64 rows or 64 columns, which the editor cannot draw.
+ * - `matrix-size`: a matrix has more than 64 rows or 64 columns, or an equation array more
+ *   than 64 rows, which the editor cannot draw.
  * - `run-format`: a text `format` that the write cannot copy from a run of the equation. No
  *   run has that format, or the formatted runs differ in markup that no format holds, such as
  *   `w:lang`, so a copy could move that markup to another text.
@@ -52,6 +53,11 @@ const CHILD_FIELDS: Readonly<Record<string, readonly string[]>> = {
   radical: ['radicand', 'degree'],
   script: ['base', 'subscript', 'superscript'],
   nary: ['body', 'lowerLimit', 'upperLimit'],
+  function: ['name', 'argument'],
+  limit: ['base', 'limit'],
+  accent: ['base'],
+  groupCharacter: ['base'],
+  phantom: ['body'],
 };
 const REQUIRED_CHILDREN: Readonly<Record<string, readonly string[]>> = {
   bar: ['body'],
@@ -60,6 +66,11 @@ const REQUIRED_CHILDREN: Readonly<Record<string, readonly string[]>> = {
   radical: ['radicand'],
   script: ['base'],
   nary: ['body'],
+  function: ['name', 'argument'],
+  limit: ['base', 'limit'],
+  accent: ['base'],
+  groupCharacter: ['base'],
+  phantom: ['body'],
 };
 const KINDS = new Set([
   'row',
@@ -67,6 +78,7 @@ const KINDS = new Set([
   'fallback',
   'delimiter',
   'matrix',
+  'equationArray',
   ...Object.keys(CHILD_FIELDS),
 ]);
 
@@ -202,7 +214,7 @@ class ExpressionWalk {
     if (kind === 'fallback') throw new Rejected('unwritable');
     const children = new Set(CHILD_FIELDS[kind] ?? []);
     if (kind === 'row' || kind === 'delimiter') children.add('items');
-    if (kind === 'matrix') children.add('rows');
+    if (kind === 'matrix' || kind === 'equationArray') children.add('rows');
     const copy: Record<string, unknown> = {};
     for (const [field, entry] of fields) {
       if (kind === 'text' && field === 'value') {
@@ -214,6 +226,12 @@ class ExpressionWalk {
       } else if (field === 'items') {
         const items = this.items(entry).map((item) => this.expression(item, depth + 1));
         put(copy, field, Object.freeze(items));
+      } else if (field === 'rows' && kind === 'equationArray') {
+        const rows = this.items(entry, MAX_EQUATION_MATRIX_ROWS, 'matrix-size').map((row) =>
+          this.expression(row, depth + 1)
+        );
+        if (rows.length === 0) throw new Rejected('invalid-expression');
+        put(copy, field, Object.freeze(rows));
       } else if (field === 'rows') {
         const rows = this.items(entry, MAX_EQUATION_MATRIX_ROWS, 'matrix-size').map((row) =>
           Object.freeze(
@@ -239,7 +257,9 @@ class ExpressionWalk {
     if ((kind === 'row' || kind === 'delimiter') && !Array.isArray(copy.items)) {
       throw new Rejected('invalid-expression');
     }
-    if (kind === 'matrix' && !Array.isArray(copy.rows)) throw new Rejected('invalid-expression');
+    if ((kind === 'matrix' || kind === 'equationArray') && !Array.isArray(copy.rows)) {
+      throw new Rejected('invalid-expression');
+    }
     return Object.freeze(copy) as unknown as EquationExpression;
   }
 }

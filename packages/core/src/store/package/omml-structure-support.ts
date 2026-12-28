@@ -112,7 +112,8 @@ function containersSupported(node: OoxmlGenericElementNode, names: readonly stri
 }
 
 const BAR_POSITIONS: ReadonlySet<string> = new Set(['top', 'bot']);
-const FRACTION_TYPES: ReadonlySet<string> = new Set(['bar']);
+/** `ST_FType` (22.1.3.4). */
+const FRACTION_TYPES: ReadonlySet<string> = new Set(['bar', 'skw', 'lin', 'noBar']);
 const TRUE_VALUES: ReadonlySet<string> = new Set(['1', 'true', 'on']);
 const NARY_LIMIT_LOCATIONS: ReadonlySet<string> = new Set(['undOvr', 'subSup']);
 const ON_OFF_VALUES: ReadonlySet<string> = new Set(['0', '1', 'true', 'false', 'on', 'off']);
@@ -293,10 +294,122 @@ function matrixColumnsAreSupported(columns: OoxmlGenericElementNode): boolean {
   });
 }
 
+/** `ST_TopBot` (22.1.3.13) value of a property; a bare element means `bot`. */
+function isTopBotProperty(node: OoxmlGenericElementNode): boolean {
+  if (node.children.length > 0) return false;
+  return node.attributes.length === 0 || hasOnlyMathVal(node, BAR_POSITIONS);
+}
+
+/** The `m:val` of a `ST_TopBot` property: `top`, or `bot` for a bare element. */
+export function mathTopBot(node: OoxmlGenericElementNode | null): 'top' | 'bot' | undefined {
+  if (!node) return undefined;
+  return mathVal(node) === 'top' ? 'top' : 'bot';
+}
+
+/** The on/off flags of `m:phantPr` (`CT_PhantPr`, 22.1.2.82). */
+export const PHANTOM_FLAGS = Object.freeze([
+  'show',
+  'zeroWid',
+  'zeroAsc',
+  'zeroDesc',
+  'transp',
+] as const);
+
+/** The default `m:chr` of an `m:acc` (22.1.2.2). */
+export const DEFAULT_ACCENT_CHARACTER = '\u0302';
+/** The default `m:chr` of an `m:groupChr` (22.1.2.42). */
+export const DEFAULT_GROUP_CHARACTER = '\u23df';
+
+/** `m:eqArr` (`CT_EqArr`, 22.1.2.34) `m:eqArrPr` (22.1.2.35) with `m:baseJc` only. */
+function equationArrayIsSupported(node: OoxmlGenericElementNode): boolean {
+  return (
+    hasOnlyMathChildren(node, {
+      eqArrPr: OPTIONAL,
+      e: { min: 1, max: MAX_EQUATION_MATRIX_ROWS },
+    }) &&
+    propertyIsSupported(namedChild(node, 'eqArrPr'), { baseJc: OPTIONAL }, (property) => {
+      const base = namedChild(property, 'baseJc');
+      return !base || hasOnlyMathVal(base, MATRIX_BASE_JUSTIFICATIONS);
+    }) &&
+    containersSupported(node, ['e'])
+  );
+}
+
+/**
+ * The structures that hold a base and named arguments with no property but `m:ctrlPr` and the
+ * ones listed: `m:func` (22.1.2.39), `m:limLow` (22.1.2.54), `m:limUpp` (22.1.2.56), `m:acc`
+ * (22.1.2.1), `m:groupChr` (22.1.2.41), and `m:phant` (22.1.2.81).
+ */
+function argumentStructureIsSupported(node: OoxmlGenericElementNode): boolean | null {
+  switch (node.localName) {
+    case 'func':
+      return (
+        hasOnlyMathChildren(node, { funcPr: OPTIONAL, fName: REQUIRED, e: REQUIRED }) &&
+        propertyIsSupported(namedChild(node, 'funcPr'), {}) &&
+        containersSupported(node, ['fName', 'e'])
+      );
+    case 'limLow':
+    case 'limUpp': {
+      const propertyName = `${node.localName}Pr`;
+      return (
+        hasOnlyMathChildren(node, { [propertyName]: OPTIONAL, e: REQUIRED, lim: REQUIRED }) &&
+        propertyIsSupported(namedChild(node, propertyName), {}) &&
+        containersSupported(node, ['e', 'lim'])
+      );
+    }
+    case 'acc':
+      return (
+        hasOnlyMathChildren(node, { accPr: OPTIONAL, e: REQUIRED }) &&
+        propertyIsSupported(namedChild(node, 'accPr'), { chr: OPTIONAL }, (property) => {
+          const character = namedChild(property, 'chr');
+          return !character || isCharacterProperty(character);
+        }) &&
+        containersSupported(node, ['e'])
+      );
+    case 'groupChr':
+      return (
+        hasOnlyMathChildren(node, { groupChrPr: OPTIONAL, e: REQUIRED }) &&
+        propertyIsSupported(
+          namedChild(node, 'groupChrPr'),
+          { chr: OPTIONAL, pos: OPTIONAL, vertJc: OPTIONAL },
+          (property) => {
+            const character = namedChild(property, 'chr');
+            const position = namedChild(property, 'pos');
+            const justification = namedChild(property, 'vertJc');
+            return (
+              (!character || isCharacterProperty(character)) &&
+              (!position || isTopBotProperty(position)) &&
+              (!justification || isTopBotProperty(justification))
+            );
+          }
+        ) &&
+        containersSupported(node, ['e'])
+      );
+    case 'phant': {
+      const counts = Object.fromEntries(PHANTOM_FLAGS.map((flag) => [flag, OPTIONAL]));
+      return (
+        hasOnlyMathChildren(node, { phantPr: OPTIONAL, e: REQUIRED }) &&
+        propertyIsSupported(namedChild(node, 'phantPr'), counts, (property) =>
+          PHANTOM_FLAGS.every((flag) => {
+            const value = namedChild(property, flag);
+            return !value || isOnOffProperty(value);
+          })
+        ) &&
+        containersSupported(node, ['e'])
+      );
+    }
+    default:
+      return null;
+  }
+}
+
 /** True when every node belongs to the projected OMML subset. */
 export function isSupportedExpressionNode(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return true;
   if (!isMathElement(node)) return false;
+  if (node.localName === 'eqArr') return equationArrayIsSupported(node);
+  const argumentStructure = argumentStructureIsSupported(node);
+  if (argumentStructure !== null) return argumentStructure;
   if (node.localName === 'r') return isSupportedRun(node);
   if (node.localName === 't') return equationTextIsSupported(node);
   if (node.localName === 'bar') {

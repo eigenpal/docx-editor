@@ -1279,6 +1279,7 @@ export interface EquationSpanRecord {
 
 // @public
 export interface EquationStretch {
+    readonly horizontalScale?: number;
     readonly originY: number;
     readonly scale: number;
 }

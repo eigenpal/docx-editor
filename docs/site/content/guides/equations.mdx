@@ -75,6 +75,7 @@ Write an expression back to the equation that you read it from. Text sizes depen
 An unchanged expression writes nothing. Unchanged content keeps its identity, so a one-cell edit replaces only the changed text. These constructs write back:
 
 - Matrices with all of their `m:mPr` properties, delimiters, bars, and border boxes.
+- Equation arrays with `m:baseJc`, fractions of every `m:type`, functions, lower and upper limits, accents, group characters, and phantoms with all of their properties.
 - Fractions, radicals, scripts, and n-ary operators with `undOvr` or `subSup` limit locations, without `m:grow` or hidden limits.
 - Text runs with the equation's one shared default formatting, or with a `format` that another run of the same equation already has. To add text in an equation whose runs have formats, copy the `format` of a neighboring text node.
 

@@ -144,6 +144,13 @@ export type EquationExpression =
       readonly kind: 'fraction';
       readonly numerator: EquationExpression;
       readonly denominator: EquationExpression;
+      /**
+       * `m:type` (`ST_FType`, ISO/IEC 29500-1 22.1.2.118, 22.1.3.4) when it is not `bar`:
+       * `skw` draws the numerator and denominator beside a diagonal slash, `lin` draws them on
+       * one line with a slash, and `noBar` stacks them without a rule. Not set for a fraction
+       * with a horizontal bar.
+       */
+      readonly type?: 'skw' | 'lin' | 'noBar';
     } & EquationControlSource)
   | ({
       readonly kind: 'radical';
@@ -260,6 +267,87 @@ export type EquationExpression =
       readonly body: EquationExpression;
       readonly hidden: EquationBoxEdges;
       readonly strikes: EquationBoxStrikes;
+    } & EquationControlSource)
+  | ({
+      /**
+       * `m:eqArr` (`CT_EqArr`, ISO/IEC 29500-1 22.1.2.34): one row per `m:e`, stacked. Within
+       * a row, every odd `&` in the text of the row is an alignment point and every even `&`
+       * a spacer; neither draws. The rows keep their `&` characters as text.
+       */
+      readonly kind: 'equationArray';
+      /** The `m:e` rows, in source order. There is at least one. */
+      readonly rows: readonly EquationExpression[];
+      /**
+       * `m:baseJc` (22.1.2.9) of `m:eqArrPr` (22.1.2.35): which part of the array sits on the
+       * baseline of the text around it. The default is `center`.
+       */
+      readonly baseJustification: 'top' | 'center' | 'bottom';
+    } & EquationControlSource)
+  | ({
+      /**
+       * `m:func` (`CT_Func`, 22.1.2.39): a function name (`m:fName`, 22.1.2.37) applied to an
+       * argument, with a thin space between them.
+       */
+      readonly kind: 'function';
+      readonly name: EquationExpression;
+      readonly argument: EquationExpression;
+    } & EquationControlSource)
+  | ({
+      /**
+       * `m:limLow` (22.1.2.54) or `m:limUpp` (22.1.2.56): a base with reduced-size text
+       * (`m:lim`, 22.1.2.52) centred below (`lower`) or above (`upper`) it.
+       */
+      readonly kind: 'limit';
+      readonly position: 'lower' | 'upper';
+      readonly base: EquationExpression;
+      readonly limit: EquationExpression;
+    } & EquationControlSource)
+  | ({
+      /**
+       * `m:acc` (`CT_Acc`, 22.1.2.1): a combining mark drawn above the base. `character` is the
+       * `m:chr` (22.1.2.20) of `m:accPr` (22.1.2.2), or U+0302 when the source names none.
+       */
+      readonly kind: 'accent';
+      readonly character: string;
+      readonly base: EquationExpression;
+    } & EquationControlSource)
+  | ({
+      /**
+       * `m:groupChr` (`CT_GroupChr`, 22.1.2.41): a character, such as a brace, stretched to the
+       * width of the base and drawn below or above it. `character` is the `m:chr` of
+       * `m:groupChrPr` (22.1.2.42), or U+23DF when the source names none.
+       */
+      readonly kind: 'groupCharacter';
+      readonly character: string;
+      /** `m:pos` (22.1.2.84): where the character sits. The default is `bottom`. */
+      readonly position: 'top' | 'bottom';
+      /**
+       * `m:vertJc` (22.1.2.119): `top` puts the top of the structure on the baseline,
+       * `bottom` its bottom. The default is `top`.
+       */
+      readonly verticalJustification: 'top' | 'bottom';
+      readonly base: EquationExpression;
+    } & EquationControlSource)
+  | ({
+      /**
+       * `m:phant` (`CT_Phant`, 22.1.2.81): the body keeps its space, and draws only when
+       * `show` is on. The zero flags remove its width, ascent, or descent from that space.
+       */
+      readonly kind: 'phantom';
+      readonly body: EquationExpression;
+      /** `m:show` (22.1.2.96). The default is on. */
+      readonly show: boolean;
+      /** `m:zeroWid` (22.1.2.124). */
+      readonly zeroWidth: boolean;
+      /** `m:zeroAsc` (22.1.2.122). */
+      readonly zeroAscent: boolean;
+      /** `m:zeroDesc` (22.1.2.123). */
+      readonly zeroDescent: boolean;
+      /**
+       * `m:transp` (22.1.2.117): operator spacing around the phantom treats its content as
+       * present. Kept for the source; layout spaces a phantom as an ordinary atom either way.
+       */
+      readonly transparent: boolean;
     } & EquationControlSource)
   | { readonly kind: 'fallback'; readonly text: string };
 

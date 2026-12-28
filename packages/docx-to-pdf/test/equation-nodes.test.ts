@@ -215,3 +215,26 @@ test('a matrix in parentheses paints every cell on its own row, and grown parent
     await pdf.loadingTask.destroy();
   }
 });
+
+test('a group brace widens across its body and keeps its left edge in place', async () => {
+  const { result, pdf, operators } = await pageOf(
+    equation('<m:groupChr><m:e><m:r><m:t>a+b+c+d</m:t></m:r></m:e></m:groupChr>')
+  );
+  try {
+    expect(result.diagnostics.map((entry) => entry.code)).not.toContain('equation-unsupported');
+    // The brace paints inside one `cm` that scales across and holds no skew.
+    const widened = operators.fnArray
+      .map((op, index) => (op === OPS.transform ? operators.argsArray[index] : undefined))
+      .filter((matrix): matrix is number[] => Array.isArray(matrix) && matrix[0]! > 1.01);
+    expect(widened).toHaveLength(1);
+    const [across, skewB, skewC, , translateX] = widened[0]!;
+    expect(skewB).toBe(0);
+    expect(skewC).toBe(0);
+    // A scale about the left edge x moves the origin by x * (1 - across), so x is on the page.
+    const left = translateX! / (1 - across!);
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(612);
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});

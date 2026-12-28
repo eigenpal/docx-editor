@@ -3525,6 +3525,7 @@ export type EquationExpression = {
     readonly denominator: EquationExpression;
     readonly kind: 'fraction';
     readonly numerator: EquationExpression;
+    readonly type?: 'skw' | 'lin' | 'noBar';
 } & EquationControlSource) | ({
     readonly degree?: EquationExpression;
     readonly kind: 'radical';
@@ -3566,6 +3567,37 @@ export type EquationExpression = {
     readonly hidden: EquationBoxEdges;
     readonly kind: 'borderBox';
     readonly strikes: EquationBoxStrikes;
+} & EquationControlSource) | ({
+    readonly baseJustification: 'top' | 'center' | 'bottom';
+    readonly kind: 'equationArray';
+    readonly rows: readonly EquationExpression[];
+} & EquationControlSource) | ({
+    readonly argument: EquationExpression;
+    readonly kind: 'function';
+    readonly name: EquationExpression;
+} & EquationControlSource) | ({
+    readonly base: EquationExpression;
+    readonly kind: 'limit';
+    readonly limit: EquationExpression;
+    readonly position: 'lower' | 'upper';
+} & EquationControlSource) | ({
+    readonly base: EquationExpression;
+    readonly character: string;
+    readonly kind: 'accent';
+} & EquationControlSource) | ({
+    readonly base: EquationExpression;
+    readonly character: string;
+    readonly kind: 'groupCharacter';
+    readonly position: 'top' | 'bottom';
+    readonly verticalJustification: 'top' | 'bottom';
+} & EquationControlSource) | ({
+    readonly body: EquationExpression;
+    readonly kind: 'phantom';
+    readonly show: boolean;
+    readonly transparent: boolean;
+    readonly zeroAscent: boolean;
+    readonly zeroDescent: boolean;
+    readonly zeroWidth: boolean;
 } & EquationControlSource) | {
     readonly kind: 'fallback';
     readonly text: string;

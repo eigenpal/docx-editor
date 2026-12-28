@@ -7,6 +7,7 @@
 // All text and values are escaped, so no comment can close early, and node and depth
 // limits bound the walk.
 import { escapeXml, escapeXmlAttribute } from '../store/package/sinks.ts';
+import { equationArrayParts } from '../store/package/omml-equation-structures.ts';
 import {
   OFFICE_MATH_NAMESPACE_URI,
   equationMatrixColumnJustification,
@@ -206,7 +207,46 @@ function mathml(expression: EquationExpression, depth: number): string {
       return `<mtable${align}${columnAlign}>${rows}</mtable>`;
     }
     case 'fraction':
-      return `<mfrac>${row(expression.numerator)}${row(expression.denominator)}</mfrac>`;
+      // `m:type` (22.1.2.118): noBar stacks without a rule; skw and lin set a slash.
+      if (expression.type === 'skw' || expression.type === 'lin') {
+        return `<mrow>${row(expression.numerator)}<mo>/</mo>${row(expression.denominator)}</mrow>`;
+      }
+      return `<mfrac${expression.type === 'noBar' ? ' linethickness="0"' : ''}>${row(expression.numerator)}${row(expression.denominator)}</mfrac>`;
+    case 'equationArray': {
+      // Each row splits at its ampersands (22.1.2.34): parts before an alignment point align
+      // right, parts after it align left.
+      const rows = expression.rows.map(equationArrayParts);
+      const columns = Math.max(...rows.map((parts) => parts.length));
+      const cells = rows
+        .map(
+          (parts) =>
+            `<mtr>${parts.map((part) => `<mtd><mrow>${part.map((item) => mathml(item, depth + 1)).join('')}</mrow></mtd>`).join('')}</mtr>`
+        )
+        .join('');
+      const columnAlign =
+        columns > 1
+          ? ` columnalign="${Array.from({ length: columns }, (_, index) => (index % 2 === 0 ? 'right' : 'left')).join(' ')}"`
+          : '';
+      return `<mtable${columnAlign}>${cells}</mtable>`;
+    }
+    case 'function':
+      return `<mrow>${row(expression.name)}<mo>&#x2061;</mo>${row(expression.argument)}</mrow>`;
+    case 'limit':
+      return expression.position === 'lower'
+        ? `<munder>${row(expression.base)}${row(expression.limit)}</munder>`
+        : `<mover>${row(expression.base)}${row(expression.limit)}</mover>`;
+    case 'accent':
+      return `<mover accent="true">${row(expression.base)}<mo${colorAttribute(expression.controlColor)}>${escapeXml(expression.character)}</mo></mover>`;
+    case 'groupCharacter': {
+      const character = `<mo stretchy="true"${colorAttribute(expression.controlColor)}>${escapeXml(expression.character)}</mo>`;
+      return expression.position === 'top'
+        ? `<mover>${row(expression.base)}${character}</mover>`
+        : `<munder>${row(expression.base)}${character}</munder>`;
+    }
+    case 'phantom':
+      return expression.show
+        ? row(expression.body)
+        : `<mphantom>${row(expression.body)}</mphantom>`;
     case 'radical':
       return expression.degree === undefined
         ? `<msqrt>${row(expression.radicand)}</msqrt>`

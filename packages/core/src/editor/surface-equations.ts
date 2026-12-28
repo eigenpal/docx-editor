@@ -134,6 +134,13 @@ function expressionNeedsSourcePreservation(expression: EquationExpression): bool
   switch (expression.kind) {
     case 'bar':
     case 'borderBox':
+    // These structures have no compact syntax.
+    case 'equationArray':
+    case 'function':
+    case 'limit':
+    case 'accent':
+    case 'groupCharacter':
+    case 'phantom':
       return true;
     case 'delimiter':
     case 'matrix':
@@ -147,6 +154,7 @@ function expressionNeedsSourcePreservation(expression: EquationExpression): bool
       return expression.items.some(expressionNeedsSourcePreservation);
     case 'fraction':
       return (
+        expression.type !== undefined ||
         expressionNeedsSourcePreservation(expression.numerator) ||
         expressionNeedsSourcePreservation(expression.denominator)
       );
@@ -184,6 +192,12 @@ function expressionIsSupported(expression: EquationExpression): boolean {
     case 'fallback':
     case 'bar':
     case 'borderBox':
+    case 'equationArray':
+    case 'function':
+    case 'limit':
+    case 'accent':
+    case 'groupCharacter':
+    case 'phantom':
       return false;
     case 'delimiter':
     case 'matrix':
@@ -194,7 +208,9 @@ function expressionIsSupported(expression: EquationExpression): boolean {
       return expression.items.every(expressionIsSupported);
     case 'fraction':
       return (
-        expressionIsSupported(expression.numerator) && expressionIsSupported(expression.denominator)
+        expression.type === undefined &&
+        expressionIsSupported(expression.numerator) &&
+        expressionIsSupported(expression.denominator)
       );
     case 'radical':
       return (

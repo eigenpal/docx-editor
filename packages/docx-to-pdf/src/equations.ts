@@ -90,10 +90,13 @@ export function paintEquation(
           out.push(painted);
           return;
         }
-        // A grown delimiter character scales vertically about a fixed line of its box.
+        // A grown delimiter character scales vertically about a fixed line of its box. A
+        // widened character, such as a group brace, scales across from the left of its box.
         const fixed = pageHeight(page) - (y + stretch.originY - visit.page.box.y);
+        const across = stretch.horizontalScale ?? 1;
+        const left = x - visit.page.box.x;
         out.push(
-          `q 1 0 0 ${number(stretch.scale)} 0 ${number(fixed * (1 - stretch.scale))} cm\n${painted}\nQ`
+          `q ${number(across)} 0 0 ${number(stretch.scale)} ${number(left * (1 - across))} ${number(fixed * (1 - stretch.scale))} cm\n${painted}\nQ`
         );
         return;
       }

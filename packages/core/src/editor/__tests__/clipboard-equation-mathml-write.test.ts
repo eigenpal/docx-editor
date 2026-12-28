@@ -1,7 +1,10 @@
-// The MathML half of a copied equation: run color, control color, m:grow, and hidden limits.
+// The MathML half of a copied equation: run color, control color, m:grow, hidden limits, and
+// the structures without a rule of their own.
 //
 // ISO/IEC 29500-1: w:color (17.3.2.6), m:ctrlPr (22.1.2.23), m:grow (22.1.2.43),
-// m:subHide (22.1.2.113), m:supHide (22.1.2.115).
+// m:subHide (22.1.2.113), m:supHide (22.1.2.115), m:eqArr (22.1.2.34), m:type (22.1.2.118),
+// m:func (22.1.2.39), m:limLow (22.1.2.54), m:acc (22.1.2.1), m:groupChr (22.1.2.41),
+// m:phant (22.1.2.81).
 import { describe, expect, test } from 'bun:test';
 import {
   OFFICE_MATH_NAMESPACE_URI,
@@ -59,5 +62,40 @@ describe('equation MathML on copy', () => {
     const both = mathml(sum('<m:subHide/><m:supHide/>', run('0'), run('1')));
     expect(both).not.toContain('<mn>0</mn>');
     expect(both).not.toContain('<mn>1</mn>');
+  });
+});
+
+describe('equation structures in copied MathML', () => {
+  const e = (text: string) => `<m:e>${run(text)}</m:e>`;
+  const fraction = (type: string) =>
+    `<m:f><m:fPr><m:type m:val="${type}"/></m:fPr><m:num>${run('a')}</m:num>` +
+    `<m:den>${run('b')}</m:den></m:f>`;
+
+  test('an equation array becomes a table with one cell per aligned part', () => {
+    const out = mathml(`<m:eqArr>${e('x&amp;=1')}${e('y&amp;=2')}</m:eqArr>`);
+    expect(out).toContain('<mtable columnalign="right left">');
+    expect(out).not.toContain('&amp;');
+    expect(out.match(/<mtr>/g)).toHaveLength(2);
+  });
+
+  test('fraction types keep their shape', () => {
+    expect(mathml(fraction('noBar'))).toContain('<mfrac linethickness="0">');
+    expect(mathml(fraction('lin'))).toContain('<mo>/</mo>');
+  });
+
+  test('a function, a limit, an accent, a group character, and a phantom', () => {
+    expect(mathml(`<m:func><m:fName>${run('sin')}</m:fName>${e('x')}</m:func>`)).toContain(
+      '<mo>&#x2061;</mo>'
+    );
+    expect(mathml(`<m:limLow>${e('lim')}<m:lim>${run('n')}</m:lim></m:limLow>`)).toContain(
+      '<munder>'
+    );
+    expect(mathml(`<m:acc>${e('a')}</m:acc>`)).toContain('<mover accent="true">');
+    expect(mathml(`<m:groupChr>${e('a')}</m:groupChr>`)).toContain(
+      '<mo stretchy="true">\u23df</mo></munder>'
+    );
+    expect(
+      mathml(`<m:phant><m:phantPr><m:show m:val="0"/></m:phantPr>${e('a')}</m:phant>`)
+    ).toContain('<mphantom>');
   });
 });

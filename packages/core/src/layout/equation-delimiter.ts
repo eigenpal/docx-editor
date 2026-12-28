@@ -13,10 +13,15 @@ type DelimiterExpression = Extract<EquationExpression, { readonly kind: 'delimit
  * its box. The box keeps the font box of the unscaled character.
  */
 export interface EquationStretch {
-  /** The vertical scale, above 1. */
+  /** The vertical scale: above 1 for a grown character, else 1. */
   readonly scale: number;
   /** The line that keeps its place, in points below the top of the box. */
   readonly originY: number;
+  /**
+   * The horizontal scale about the left edge of the box, above 1, for a character widened
+   * across its base, such as a group brace. Absent when the character keeps its width.
+   */
+  readonly horizontalScale?: number;
 }
 
 export interface EquationDelimiterGeometry {

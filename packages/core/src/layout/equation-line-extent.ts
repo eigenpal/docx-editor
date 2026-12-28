@@ -249,7 +249,7 @@ export function fitEquationLineExtent(
       }
     }
     // A grown delimiter character claims its scaled ink, with the math leading above it.
-    if (node.kind === 'text' && node.stretch) {
+    if (node.kind === 'text' && node.stretch && node.stretch.scale > 1) {
       const ink = equationInk(node, measurer);
       nodeAscent = ink.ascent + MATH_LEADING * Math.min(leadingSizePt, node.fontSizePt);
       nodeDescent = ink.descent;
