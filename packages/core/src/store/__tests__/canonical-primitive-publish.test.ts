@@ -69,9 +69,8 @@ describe('canonical primitive journal publication', () => {
   });
 
   test('a listener that edits the store it is publishing keeps its own journal', () => {
-    // The nested commit cannot publish from inside the outer notify, so it waits in the FIFO.
-    // Stranding it there would drop an edit with no error, which is what the drain loop in
-    // `publishStore` exists to prevent.
+    // The nested commit continues the loop of the outer one in `publishStore`. Leaving its
+    // journal in the FIFO would drop an edit with no error.
     const host = {};
     const seen: string[] = [];
     let nested = false;
@@ -87,62 +86,31 @@ describe('canonical primitive journal publication', () => {
     expect(storeHasPendingCanonicalJournals(host)).toBe(false);
   });
 
-  test('a listener sees whether journals after its own still wait', () => {
-    const host = {};
-    const waiting: boolean[] = [];
-    let nested = false;
-    observeCanonicalPrimitiveJournal(host, () => {
-      waiting.push(storeHasUnpublishedEdit(host));
-      if (nested) return;
-      nested = true;
-      commit(host, 'second');
-      commit(host, 'third');
-      waiting.push(storeHasUnpublishedEdit(host));
-    });
-    commit(host, 'first');
-    expect(waiting).toEqual([false, true, true, false]);
-  });
-
-  describe('a listener that flushes gets the journals of its own edits', () => {
+  describe('a commit in a listener is published', () => {
     const idOf = (journal: CanonicalPrimitiveJournal): string => {
       const effect = journal.effects[0];
       return effect?.kind === 'moveNode' ? effect.logicalId : 'other';
     };
 
-    test('before the flush returns, and in order for each listener', () => {
+    test('before it returns, and in order for each listener', () => {
       const host = {};
       const [first, second]: [string[], string[]] = [[], []];
       observeCanonicalPrimitiveJournal(host, (journal) => {
         first.push(idOf(journal));
         if (first.length > 1) return;
         commit(host, 'n2');
+        expect(first).toEqual(['n1', 'n2']);
+        expect(second).toEqual(['n1', 'n2']);
         commit(host, 'n3');
-        expect(first).toEqual(['n1']);
-        flushPendingCanonicalJournals(host);
         expect(first).toEqual(['n1', 'n2', 'n3']);
-        expect(storeHasPendingCanonicalJournals(host)).toBe(false);
+        expect(storeHasUnpublishedEdit(host)).toBe(false);
       });
       observeCanonicalPrimitiveJournal(host, (journal) => second.push(idOf(journal)));
       commit(host, 'n1');
       expect(second).toEqual(['n1', 'n2', 'n3']);
     });
 
-    test('and a commit after the flush waits again', () => {
-      const host = {};
-      const seen: string[] = [];
-      observeCanonicalPrimitiveJournal(host, (journal) => {
-        seen.push(idOf(journal));
-        if (seen.length > 1) return;
-        commit(host, 'n2');
-        flushPendingCanonicalJournals(host);
-        commit(host, 'n3');
-        expect(seen).toEqual(['n1', 'n2']);
-      });
-      commit(host, 'n1');
-      expect(seen).toEqual(['n1', 'n2', 'n3']);
-    });
-
-    test('and one that stopped listening gets nothing', () => {
+    test('and not to a listener that stopped', () => {
       const host = {};
       const seen: string[] = [];
       let stop = (): void => {};

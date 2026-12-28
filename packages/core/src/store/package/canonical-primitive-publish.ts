@@ -59,9 +59,7 @@ function takePending(store: object): PendingJournal | undefined {
 /**
  * True when this store has journals that have not been frozen or notified yet.
  *
- * Publication is synchronous, so this reads false immediately after a commit. It stays part
- * of the seam because a listener that transacts on the store it is publishing is the one case
- * that can still leave an item here for a moment.
+ * Publication is synchronous, so this reads false immediately after a commit.
  */
 export function storeHasPendingCanonicalJournals(store: object): boolean {
   return pending.some((item) => item.store === store);
@@ -80,8 +78,7 @@ export function pendingCanonicalJournalCount(store?: object): number {
  *
  * Pass a store to drain only that document. Publication already happens at commit, so this is
  * a no-op on the ordinary path. Teardown and headless hosts keep calling it because a no-op
- * is cheaper than knowing whether the queue can be non-empty. A listener that calls it gets
- * the journals of its own edits before this returns.
+ * is cheaper than knowing whether the queue can be non-empty.
  */
 export function flushPendingCanonicalJournals(store?: object): void {
   if (pending.length === 0) return;
@@ -119,7 +116,7 @@ function nextDelivery(store: object, deliveries: (() => void)[]): (() => void) |
 }
 
 /**
- * Deliver every journal of this store. A flush inside a listener continues where the running
+ * Deliver every journal of this store. A commit inside a listener continues where the running
  * loop is, so each listener still gets the journals in order. The loop ends because no
  * listener in the engine answers a journal with another journal: a refused journal republishes
  * shared state through the remote path, and that path records none.
@@ -153,9 +150,9 @@ function publishStore(store: object): void {
  *
  * The caller is `runObservedStoreTransaction`, after the store transaction committed and its
  * capture frame was popped. The store is therefore consistent here, and a listener may read
- * it or transact on it again. The journal of such a transaction waits for the one that is
- * being published. Re-entrancy is per store: two replicas in one process relay through each
- * other, so a second document publishes inside a listener of the first.
+ * it or transact on it again. The journal of such a transaction is published before that
+ * transaction returns, as any other. Re-entrancy is per store: two replicas in one process
+ * relay through each other, so a second document publishes inside a listener of the first.
  */
 export function publishCanonicalPrimitiveJournal(
   store: object,
@@ -179,5 +176,5 @@ export function publishCanonicalPrimitiveJournal(
     newComment,
     joins,
   });
-  if (!publishing.has(store)) publishStore(store);
+  publishStore(store);
 }

@@ -9,8 +9,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * The host's Yjs document is the shared room. It holds the room's metadata and media, one
  * compressed baseline with every record of the seed, and the records somebody edited since.
  * The session works on a private document that holds every record, so nothing above this file
- * knows about baselines. The bridge carries each transaction between the two. It adds a group
- * of baseline records to the room with the first change that names one of them.
+ * knows about baselines. The bridge carries changes between the two. It adds a group of
+ * baseline records to the room with the first change that names one of them.
+ *
+ * Listeners of a host run when the room changes, and they can edit or end the session. So the
+ * room gets what the session wrote only when the session's document is complete, all of it as
+ * one change, and no edit has to wait until an earlier one arrived.
  *
  * The private document never holds more of the room than the room has applied. An update that
  * waits for a missing one waits in the room, and the session reads that from there.
@@ -53,11 +57,6 @@ const BASELINE_FIELD = 'v1';
 /** The deletions of a transaction or of a whole document. */
 type Deletions = Pick<Y.Transaction['deleteSet'], 'clients'>;
 
-/** What the room gets from the session's document: one transaction, or some together. */
-interface SessionChange extends Pick<Y.Transaction, 'origin' | 'local' | 'beforeState'> {
-  readonly deleteSet: Deletions;
-}
-
 const bridges = new WeakMap<Y.Doc, RoomBridge>();
 const failures = new WeakMap<Y.Doc, CollaborationSchemaError>();
 
@@ -71,20 +70,15 @@ export function nextClockOf(document: Y.Doc): number {
 }
 
 /**
- * Give the session's document no change of the room while `busy` returns true: the session has
- * an edit that is not in its document yet, and its positions are those of the document as it
- * is. The session calls `catchUp` when it is done.
+ * From now on the session says when the room gets its changes, with `sendChanges`. Its document
+ * gets no change of the room while `busy` returns true: the session has an edit that is not in
+ * its document yet, and its positions are those of the document as it is. `catchUp` ends that.
  */
-export function holdRoomWhile(document: Y.Doc, busy: () => boolean): void {
-  bridges.get(document)?.holdWhile(busy);
-}
+export const bindSession = (document: Y.Doc, busy: () => boolean): void =>
+  bridges.get(document)?.bind(busy);
 
-/**
- * Keep the changes of the session's document from the room until the returned function runs. The
- * room then gets them as one change.
- */
-export const holdChanges = (document: Y.Doc): (() => void) =>
-  bridges.get(document)?.holdChanges() ?? (() => {});
+/** Give the room what the session's document has and the room does not. */
+export const sendChanges = (document: Y.Doc): void => bridges.get(document)?.sendChanges();
 
 /** Give the session's document what the room received in the meantime. */
 export const catchUp = (document: Y.Doc): void => bridges.get(document)?.catchUp();
@@ -158,16 +152,14 @@ export class RoomBridge {
   private readonly received = new WeakSet<Y.Transaction>();
   private readonly stopKeepingMarkers: readonly (() => void)[];
   private writer = 0;
-  /** The ID each transaction of the session writes with. */
-  private readonly writerOf = new WeakMap<SessionChange, number>();
-  /** The clock up to which the room got what the session wrote, for each ID it wrote with. */
+  /** The clock up to which the room has what the session wrote, for each ID it wrote with. */
   private readonly delivered = new Map<number, number>();
   /** What the room received since the session's document waits for the session. */
   private missed: { from: ReadonlyMap<number, number>; deletes: Deletions } | null = null;
-  /** Transactions of the session that the room gets later. */
-  private unsent: Y.Transaction[] | null = null;
+  /** Transactions of the session that the room does not have. */
+  private unsent: readonly Y.Transaction[] = [];
   private busy = (): boolean => false;
-  private closing = false;
+  private closed = false;
 
   constructor(readonly room: Y.Doc) {
     this.document = new Y.Doc({ gc: room.gc, gcFilter: room.gcFilter });
@@ -179,8 +171,14 @@ export class RoomBridge {
     expectSeed(this.document);
     room.on('afterTransaction', this.onRoom);
     room.on('afterTransactionCleanup', this.onRoomCleanup);
-    this.document.on('beforeTransaction', this.beforeDocument);
+    this.document.on('beforeTransaction', this.settleWriter);
     this.document.on('afterTransactionCleanup', this.onDocument);
+    this.document.on('afterAllTransactions', this.sendChanges);
+  }
+
+  bind(busy: () => boolean): void {
+    this.busy = busy;
+    this.document.off('afterAllTransactions', this.sendChanges);
   }
 
   /** Write with an ID that no other session of the room has. */
@@ -202,51 +200,33 @@ export class RoomBridge {
    * room has. The session's document learns of it only when a host's transaction ends, and a
    * host can edit before that. Yjs can also replace the ID, with one of a host's.
    */
-  settleWriter(): void {
+  readonly settleWriter = (): void => {
     const { room, document, writer } = this;
     const used = Y.getState(room.store, writer) > Y.getState(document.store, writer);
     if (used || document.clientID !== writer) this.takeWriter();
-  }
+  };
 
-  /** The clock up to which the session wrote, for each ID it wrote with. */
-  private written(): Map<number, number> {
-    const { store } = this.document;
-    return new Map([...this.delivered.keys()].map((client) => [client, Y.getState(store, client)]));
-  }
-
-  /** Why the room would drop a part of the session's change, or null. */
-  private conflictOf(change: SessionChange, written: Map<number, number>): string | null {
-    const writer = this.writerOf.get(change)!;
-    // The room can have all of it: a change also brings what the session wrote after it.
-    const from = Math.max(change.beforeState.get(writer) ?? 0, this.delivered.get(writer) ?? 0);
-    // Somebody else wrote under the IDs of the change while it was on its way.
-    if (written.get(writer)! > from && Y.getState(this.room.store, writer) > from) {
-      return 'overtaken';
-    }
-    return change.origin === BOOTSTRAP_ORIGIN && this.occupied() ? 'occupied' : null;
-  }
-
-  /**
-   * Release the private document, and leave the room as it is. A listener can end the session
-   * while its changes are on their way, and these go to the room first.
-   */
+  /** Release the private document, and leave the room as it is. */
   close(): void {
-    this.closing = this.busy();
-    if (this.closing) return;
+    if (this.closed) return;
+    // Yjs still calls the listeners of an event that is being reported.
+    this.closed = true;
     writersOf(this.room).delete(this.writer);
     for (const stop of this.stopKeepingMarkers) stop();
     this.room.off('afterTransaction', this.onRoom);
     this.room.off('afterTransactionCleanup', this.onRoomCleanup);
-    this.document.off('beforeTransaction', this.beforeDocument);
+    this.document.off('beforeTransaction', this.settleWriter);
     this.document.off('afterTransactionCleanup', this.onDocument);
+    this.document.off('afterAllTransactions', this.sendChanges);
     this.missed = null;
+    this.unsent = [];
     this.document.destroy();
   }
 
   // --- from the room to the session ---------------------------------------------------------
 
   private readonly onRoom = (transaction: Y.Transaction): void => {
-    if (this.carried.has(transaction)) return;
+    if (this.closed || this.carried.has(transaction)) return;
     this.carried.add(transaction);
     const { beforeState, deleteSet } = transaction;
     if (!this.missed && !this.busy()) {
@@ -264,14 +244,8 @@ export class RoomBridge {
     this.catchUp();
   };
 
-  holdWhile(busy: () => boolean): void {
-    this.busy = busy;
-  }
-
   catchUp(): void {
-    if (this.busy()) return;
-    if (this.closing) this.close();
-    else this.receiveMissed();
+    if (this.missed && !this.busy()) this.receiveMissed();
   }
 
   private receiveMissed(): void {
@@ -318,8 +292,17 @@ export class RoomBridge {
     this.refuseOtherFormat();
     const change = this.changeFrom(from, deletes);
     if (!change) throw new BaselineError('group');
-    if (!change.empty) Y.applyUpdate(this.document, change.update());
+    if (!change.empty) this.apply(change);
     this.refuseOtherBaseline();
+  }
+
+  private apply(change: RoomChange): void {
+    const { store } = this.document;
+    const stateOf = (client: number): number => Y.getState(store, client);
+    const complete = [...this.delivered].filter(([client, clock]) => stateOf(client) === clock);
+    Y.applyUpdate(this.document, change.update());
+    // Somebody else can write under an ID that the session wrote with before.
+    for (const [client] of complete) this.delivered.set(client, stateOf(client));
   }
 
   /** Read the baseline once the room is complete. Returns whether this call did. */
@@ -412,83 +395,81 @@ export class RoomBridge {
 
   // --- from the session to the room ---------------------------------------------------------
 
-  private readonly beforeDocument = (transaction: Y.Transaction): void => {
-    this.settleWriter();
-    this.writerOf.set(transaction, this.writer);
-  };
-
   private readonly onDocument = (transaction: Y.Transaction): void => {
-    if (this.received.has(transaction)) return;
-    if (this.unsent) this.unsent.push(transaction);
-    else throwAfterEvents(this.document, () => this.deliver(transaction));
+    if (!this.closed && !this.received.has(transaction)) {
+      this.unsent = [...this.unsent, transaction];
+    }
   };
 
-  holdChanges(): () => void {
-    const unsent: Y.Transaction[] = (this.unsent = []);
-    return () => {
-      this.unsent = null;
-      const [first] = unsent;
-      if (!first) return;
-      const { origin, local, beforeState } = first;
-      const change = { origin, local, beforeState, deleteSet: { clients: new Map() } };
-      for (const { deleteSet } of unsent) addDeletions(change.deleteSet, deleteSet);
-      this.writerOf.set(change, this.writerOf.get(first)!);
-      this.deliver(change);
-    };
-  }
-
-  private deliver(change: SessionChange): void {
-    if (failures.has(this.document)) return;
-    const update = this.updateFor(change);
-    if (update) this.send(change, update, this.written());
+  readonly sendChanges = (): void => {
+    const { unsent } = this;
+    if (unsent.length === 0 || failures.has(this.document)) return;
+    const seeds = unsent.some(({ origin }) => origin === BOOTSTRAP_ORIGIN);
+    const update = this.updateFor(unsent, seeds);
+    if (update) this.send(unsent, update, seeds);
+    else this.unsent = [];
     // After its own seed, the session reads the room as every other participant does.
-    if (this.layout && !this.reading) {
+    if (this.layout && !this.reading && !this.closed) {
       this.reading = true;
       this.receiveAll();
     }
-  }
+  };
 
-  /** What the room gets for a change. Without it the session is no longer the room's. */
-  private updateFor(change: SessionChange): Uint8Array | null {
+  /** What the room gets for some transactions. Without it the session is no longer the room's. */
+  private updateFor(changes: readonly Y.Transaction[], seeds: boolean): Uint8Array | null {
     try {
-      return change.origin === BOOTSTRAP_ORIGIN ? this.seedUpdate() : this.editUpdate(change);
+      return seeds ? this.seedUpdate() : this.editUpdate(changes);
     } catch (error) {
       this.fail(new BaselineError('unsent'));
       throw error;
     }
   }
 
-  private send(change: SessionChange, update: Uint8Array, written: Map<number, number>): void {
-    const { room } = this;
+  private send(changes: readonly Y.Transaction[], update: Uint8Array, seeds: boolean): void {
+    const { room, document } = this;
     const joined = room._transaction !== null;
-    let sent = false;
+    let ran = false;
     const write = (carrier: Y.Transaction): void => {
-      sent = true;
-      // Listeners of a host run before this, and what they change is in the same transaction.
-      const conflict = this.conflictOf(change, written);
+      ran = true;
       // An update can wait for the groups that this change adds. Yjs then applies it here too.
       const alone = !awaitingUpdates(room) && !holdsChange(carrier);
       // A host can edit inside its own transaction, which holds its other changes too.
       if (!joined) (alone ? this.carried : this.completing).add(carrier);
+      // Listeners of a host run before this. The edit of one took these changes to the room.
+      if (this.unsent !== changes) return;
+      this.unsent = [];
+      const conflict = this.conflict(seeds);
       if (conflict) return this.fail(new BaselineError(conflict));
       const { local } = carrier;
       Y.applyUpdate(room, update);
       // An update marks the transaction as another participant's.
       carrier.local = local;
-      for (const [client, clock] of written) this.delivered.set(client, clock);
+      for (const client of this.delivered.keys()) {
+        this.delivered.set(client, Y.getState(document.store, client));
+      }
     };
-    const { origin, local } = change;
+    const { origin, local } = changes[0]!;
     try {
       Y.transact(room, write, origin, local);
     } catch (error) {
       // A listener threw before Yjs ran the change, and Yjs leaves the transaction open. What
       // the session writes from now on needs this change, so it goes in with the next call.
-      if (!sent) Y.transact(room, write, origin, local);
+      if (!ran) Y.transact(room, write, origin, local);
       throw error;
     }
   }
 
-  private editUpdate({ beforeState, deleteSet }: SessionChange): Uint8Array | null {
+  /** Why the room would drop a part of what the session sends, or null. */
+  private conflict(seeds: boolean): string | null {
+    for (const [client, clock] of this.delivered) {
+      // Somebody else wrote under the IDs of the change before the room got it.
+      const written = Y.getState(this.document.store, client) > clock;
+      if (written && Y.getState(this.room.store, client) > clock) return 'overtaken';
+    }
+    return seeds && this.occupied() ? 'occupied' : null;
+  }
+
+  private editUpdate(changes: readonly Y.Transaction[]): Uint8Array | null {
     const { layout, room, document } = this;
     /** The groups this change names, and the ones those name, that the room does not hold. */
     const groups = new Set<number>();
@@ -504,16 +485,18 @@ export class RoomBridge {
           }
         : identity
     );
-    for (const client of changedClients(document, beforeState)) {
-      if (client === layout?.seed) continue;
-      change.itemsFrom(document, client, beforeState.get(client) ?? 0);
+    for (const client of changedClients(document, this.delivered)) {
+      const from = this.delivered.get(client);
+      if (from !== undefined) change.itemsFrom(document, client, from);
     }
-    for (const { client, clock, length } of rangesOf(deleteSet)) {
-      if (!layout) change.delete({ client, clock, length });
-      else {
-        for (const range of layout.rangesInRoom(client, clock, length)) {
-          name(range.client);
-          change.delete(range);
+    for (const { deleteSet } of changes) {
+      for (const { client, clock, length } of rangesOf(deleteSet)) {
+        if (!layout) change.delete({ client, clock, length });
+        else {
+          for (const range of layout.rangesInRoom(client, clock, length)) {
+            name(range.client);
+            change.delete(range);
+          }
         }
       }
     }

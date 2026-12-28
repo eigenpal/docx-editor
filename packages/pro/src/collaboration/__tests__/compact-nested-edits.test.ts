@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
-import { catchUp, holdRoomWhile, RoomBridge, roomFailure } from '../compact/bridge.ts';
+import { bindSession, catchUp, RoomBridge, roomFailure } from '../compact/bridge.ts';
 import { readCollaborationDocument } from '../document-read.ts';
 import {
   createPeerHarness,
@@ -237,7 +237,7 @@ describe('the bridge between the room and a session', () => {
     const held = () => document.getArray('list').toJSON();
     list.push([1, 2, 3]);
     let busy = true;
-    holdRoomWhile(document, () => busy);
+    bindSession(document, () => busy);
     list.delete(0);
     list.delete(1);
     expect(held()).toEqual([1, 2, 3]);
@@ -250,74 +250,78 @@ describe('the bridge between the room and a session', () => {
     const { alice } = await open();
     const { document } = new RoomBridge(alice.ydoc);
     const repairs = document.getMap<string>('repairs');
-    // The room gets both with the first change, which Yjs reports before them.
+    let changes = 0;
+    alice.ydoc.on('update', () => (changes += 1));
+    // Yjs reports the first change before the two that follow it.
     document.once('afterTransaction', () => {
       for (const key of ['b', 'c']) document.transact(() => repairs.set(key, key));
     });
     repairs.set('a', 'a');
     expect(roomFailure(document)).toBeNull();
     expect(alice.ydoc.getMap('repairs').toJSON()).toEqual({ a: 'a', b: 'b', c: 'c' });
+    expect(changes).toBe(1);
     repairs.set('d', 'd');
     expect(alice.ydoc.getMap('repairs').get('d')).toBe('d');
   });
 
-  test('two errors in one change leave with that change', async () => {
+  test('the room keeps a change when a host listener throws', async () => {
     const { alice } = await open();
     const { document } = new RoomBridge(alice.ydoc);
     const repairs = document.getMap<string>('repairs');
-    let errors = 0;
     const listener = () => {
-      errors += 1;
-      throw new Error(`host listener ${errors}`);
+      throw new Error('host listener');
     };
     alice.ydoc.on('afterTransaction', listener);
     document.once('afterTransaction', () => repairs.set('b', 'b'));
-    expect(() => repairs.set('a', 'a')).toThrow('host listener 1');
+    expect(() => repairs.set('a', 'a')).toThrow('host listener');
     alice.ydoc.off('afterTransaction', listener);
-    expect(errors).toBe(2);
     repairs.set('c', 'c');
     expect(alice.ydoc.getMap('repairs').toJSON()).toEqual({ a: 'a', b: 'b', c: 'c' });
   });
 });
 
-describe('a listener that cannot do its step', () => {
-  test('undo waits until the edit arrived', async () => {
+describe('undo in a listener', () => {
+  test('takes back the edit that the listener heard of', async () => {
     const { alice, bob } = await open();
     type(alice, 'A', 0);
     let undone: boolean | undefined;
     const ran = onRoom('update')(alice, () => (undone = alice.room.session.undo()));
     type(alice, 'Z', 1);
-    expect([ran(), undone]).toEqual([true, false]);
-    expect(alice.room.session.undo()).toBe(true);
+    expect([ran(), undone]).toEqual([true, true]);
     expect(shown(alice)).not.toContain('Z');
     await expectEverywhere(shown(alice), alice, bob);
   });
 
-  test('an error does not keep the edits after it from the room', async () => {
+  test('an error reaches the edit that ran the listener, and the room has that edit', async () => {
     const { alice, bob } = await open();
     type(alice, 'A', 0);
-    const ran = onStore(alice, () => edit(alice, ['split', 'type', 'join']));
     let transactions = 0;
-    // Yjs still reports the other events of a transaction after an error in this one.
     const listener = () => {
       transactions += 1;
       if (transactions === 2) throw new Error('host listener');
     };
+    const ran = onStore(alice, () => {
+      edit(alice, ['split']);
+      expect(() => edit(alice, ['type'])).toThrow('host listener');
+      edit(alice, ['join']);
+    });
     alice.ydoc.on('afterTransaction', listener);
-    expect(() => alice.room.session.undo()).toThrow('host listener');
+    expect(alice.room.session.undo()).toBe(true);
     alice.ydoc.off('afterTransaction', listener);
     expect(ran()).toBe(true);
+    expect(alice.room.session.status()).toBe('ready');
     await expectEverywhere('abc|Zdef|ghi|jkl', alice, bob);
   });
 
-  test('undo waits until another undo is complete', async () => {
+  test('takes back the step before the one that another undo took back', async () => {
     const { alice, bob } = await open();
     type(alice, 'A', 1);
+    alice.room.session.beginUndoGroup().end();
     edit(alice, ['split']);
     let undone: boolean | undefined;
     const ran = onRoom('update')(alice, () => (undone = alice.room.session.undo()));
     expect(alice.room.session.undo()).toBe(true);
-    expect([ran(), undone]).toEqual([true, false]);
+    expect([ran(), undone]).toEqual([true, true]);
     await expectEverywhere('abc|def|ghi|jkl', alice, bob);
   });
 

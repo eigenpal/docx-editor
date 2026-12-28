@@ -155,6 +155,8 @@ export function createPeerHarness(
   readonly joinDetached: (host: Peer, name: string) => Promise<Peer>;
   readonly leave: (peer: Peer) => void;
   readonly remount: (peer: Peer) => Promise<Peer>;
+  /** Unmount the editor of a peer and mount another one with the same session. */
+  readonly replaceEditor: (peer: Peer) => Peer;
   /** A second session on the Yjs document that a peer already has. */
   readonly share: (peer: Peer, name: string) => Promise<Peer>;
   readonly apply: (peer: Peer, ops: readonly TreeDocOp[], scope?: StoryScope) => void;
@@ -309,6 +311,12 @@ export function createPeerHarness(
     return attachPeer(ydoc, awareness, room);
   }
 
+  function replaceEditor(peer: Peer): Peer {
+    peer.detach();
+    dropOpened(peer);
+    return attachPeer(peer.ydoc, peer.awareness, peer.room);
+  }
+
   async function share({ ydoc }: Peer, name: string): Promise<Peer> {
     const awareness = new Awareness(new Y.Doc());
     const room = await createDocumentCollaboration({
@@ -346,6 +354,7 @@ export function createPeerHarness(
     },
     leave,
     remount,
+    replaceEditor,
     share,
     apply(peer, ops, scope = BODY) {
       const refusal = peer.room.session.gateOperations(ops, scope);

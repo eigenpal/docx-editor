@@ -183,7 +183,10 @@ for (const [change, { run, first }] of Object.entries(DURING)) {
         run(alice, bob, () => {
           type(alice, 'C', 1);
           type(alice, 'D', 1);
+          expect(everywhere(alice)).toEqual([text, text]);
           end(alice);
+          // A host can save or release the room as soon as the session ended.
+          expect(saved(alice)).toBe(text);
         });
         // Before any other change, which could repair one of the two.
         expect(everywhere(alice)).toEqual([text, text]);
@@ -200,6 +203,56 @@ for (const [change, { run, first }] of Object.entries(DURING)) {
         expect(saved(alice)).toBe(`${first}|EDCdef`);
       });
     }
+
+    test('and mounts another editor, which edits what it shows', async () => {
+      const { alice, bob } = await open();
+      let next = alice;
+      run(alice, bob, () => {
+        type(alice, 'C', 1);
+        next = harness.replaceEditor(alice);
+        expect(shown(next)).toBe(`${first}|Cdef`);
+        const paragraphId = harness.paragraphIdAt(next, 1);
+        edit(next, { op: 'deleteText', paragraphId, start: 1, end: 2 });
+        edit(next, { op: 'insertText', paragraphId, offset: 1, text: 'Z' });
+      });
+      expect(everywhere(next)).toEqual([`${first}|CZef`, `${first}|CZef`]);
+      sync(next, bob);
+      expect(everywhere(bob)).toEqual([`${first}|CZef`, `${first}|CZef`]);
+    });
+
+    test('and takes back its edit, and writes it again', async () => {
+      const { alice, bob } = await open();
+      const { session } = alice.room;
+      run(alice, bob, () => {
+        const group = session.beginUndoGroup();
+        type(alice, 'C', 1);
+        group.end();
+        expect(session.undo()).toBe(true);
+        expect(everywhere(alice)).toEqual([`${first}|def`, `${first}|def`]);
+        expect(session.redo()).toBe(true);
+        expect(everywhere(alice)).toEqual([`${first}|Cdef`, `${first}|Cdef`]);
+      });
+      expect(everywhere(alice)).toEqual([`${first}|Cdef`, `${first}|Cdef`]);
+      sync(alice, bob);
+      expect(everywhere(bob)).toEqual([`${first}|Cdef`, `${first}|Cdef`]);
+    });
+
+    test('and opens an undo group, which holds only the edits after it', async () => {
+      const { alice, bob } = await open();
+      const { session } = alice.room;
+      let end = (): void => {};
+      run(alice, bob, () => {
+        type(alice, 'C', 1);
+        const group = session.beginUndoGroup();
+        end = () => group.end();
+        type(alice, 'D', 1);
+      });
+      end();
+      expect(session.undo()).toBe(true);
+      expect(everywhere(alice)).toEqual([`${first}|Cdef`, `${first}|Cdef`]);
+      expect(session.undo()).toBe(true);
+      expect(shown(alice)).toEndWith('|def');
+    });
 
     test('splits a paragraph, and destroys the session', async () => {
       const { alice, bob } = await open();
@@ -284,6 +337,38 @@ test('a session gives its own listeners back, wherever it ends', async () => {
     expect(await listeners(nested)).toBe(idle);
     expect(await listeners((alice, bob) => run(alice, bob, () => alice.room.destroy()))).toBe(idle);
   }
+});
+
+test('a session ends completely when a listener of presence throws', async () => {
+  const { alice } = await open();
+  const statuses: string[] = [];
+  alice.room.session.subscribeStatus((status) => statuses.push(status));
+  const stop = () => {
+    throw new Error('host listener');
+  };
+  alice.awareness.on('change', stop);
+  type(alice, 'A', 0);
+  expect(() => alice.room.session.destroy()).toThrow('host listener');
+  alice.awareness.off('change', stop);
+  expect(statuses).toEqual(['destroyed']);
+  expect(alice.room.session.attached).toBe(false);
+  expect(ownObserversOf(alice)).toBe(0);
+  expect(saved(alice)).toBe('Aabc|def');
+});
+
+test('an edit made while an editor takes the document that it is attached to stays', async () => {
+  const { alice, bob } = await open();
+  alice.detach();
+  type(bob, 'B', 0);
+  sync(bob, alice);
+  const stop = alice.store.subscribe(() => {
+    stop();
+    type(alice, 'C', 1);
+  });
+  alice.room.session.attach(alice.port);
+  expect(everywhere(alice)).toEqual(['Babc|Cdef', 'Babc|Cdef']);
+  sync(alice, bob);
+  expect(everywhere(bob)).toEqual(['Babc|Cdef', 'Babc|Cdef']);
 });
 
 test('an edit that is refused after the session ended does not change its status', async () => {
@@ -408,7 +493,7 @@ describe('a listener that throws', () => {
     expect(everywhere(alice)).toEqual(['EBabc|Cdef', 'EBabc|Cdef']);
   });
 
-  test('during an undo keeps the edits before the error when the host reconnects', async () => {
+  test('during an undo keeps the edits before the error', async () => {
     const { alice, bob } = await open();
     const { session } = alice.room;
     type(alice, 'A', 0);
@@ -417,12 +502,9 @@ describe('a listener that throws', () => {
       type(alice, 'C', 1);
       throw new Error('host listener');
     });
-    once(alice, () => {
-      session.setTransportStatus('ready');
-      // The next edit would go to a wrong place if the editor did not show the one before it.
-      expect(shown(alice)).toBe('abc|Cdef');
-    });
     expect(session.undo()).toBe(true);
+    expect(session.status()).toBe('error');
+    session.setTransportStatus('ready');
     expect(session.status()).toBe('ready');
     expect(everywhere(alice)).toEqual(['abc|Cdef', 'abc|Cdef']);
     sync(alice, bob);
@@ -467,7 +549,7 @@ describe('a listener that throws', () => {
   });
 });
 
-test('a refused edit takes back the edits before the refusal, and none after it', async () => {
+test('a refused edit goes, and the edits before it and after it stay', async () => {
   const { alice, bob } = await open();
   const { session } = alice.room;
   let journals = 0;
@@ -476,6 +558,7 @@ test('a refused edit takes back the edits before the refusal, and none after it'
     deliver(journals === 2 ? UNKNOWN : journal);
   });
   once(alice, () => {
+    // The second journal: `G` comes before `D`.
     for (const typed of ['C', 'D', 'E']) type(alice, typed, 1);
   });
   let refused = false;
@@ -487,9 +570,9 @@ test('a refused edit takes back the edits before the refusal, and none after it'
     }
   });
   type(alice, 'A', 0);
-  expect(everywhere(alice)).toEqual(['Aabc|Gdef', 'Aabc|Gdef']);
+  expect(everywhere(alice)).toEqual(['Aabc|EDGdef', 'Aabc|EDGdef']);
   sync(alice, bob);
-  expect(everywhere(bob)).toEqual(['Aabc|Gdef', 'Aabc|Gdef']);
+  expect(everywhere(bob)).toEqual(['Aabc|EDGdef', 'Aabc|EDGdef']);
 });
 
 describe('an undo and a redo that take several changes', () => {
@@ -731,7 +814,7 @@ test('an edit of text that shared state shows elsewhere writes no letter twice',
   once(alice, () => {
     // The letter that X follows goes, and shared state can show X at the end of the text before.
     edit(alice, { op: 'deleteText', paragraphId: id(1), start: 0, end: 1 });
-    edit(alice, { op: 'insertText', paragraphId: id(1), offset: 1, text: 'Y' });
+    edit(alice, { op: 'insertText', paragraphId: id(1), offset: 0, text: 'Y' });
   });
   edit(alice, { op: 'insertText', paragraphId: id(1), offset: 1, text: 'X' });
   sync(alice, bob);

@@ -841,7 +841,7 @@ describe('full-document collaboration replicates every authorable change class',
     expect([textOf(alice), textOf(bob)]).toEqual(Array(2).fill('Alpha-ABravoCharlie'));
   });
 
-  test('a refused edit takes back the edits that a subscriber made after it', async () => {
+  test('a refused edit goes, and the edit that a subscriber made after it stays', async () => {
     const alice = await createPeer(PROSE, 'alice', tapJournal);
     const bob = await joinPeer(alice, 'bob');
     let edited = false;
@@ -856,7 +856,7 @@ describe('full-document collaboration replicates every authorable change class',
     apply(bob, [{ op: 'insertText', paragraphId: paragraphIdAt(bob, 0), offset: 5, text: '-B' }]);
     expect(edited).toBe(true);
     expect(alice.room.session.status()).toBe('ready');
-    expect([textOf(alice), textOf(bob)]).toEqual(Array(2).fill('Alpha-BBravoCharlie'));
+    expect([textOf(alice), textOf(bob)]).toEqual(Array(2).fill('XAlpha-BBravoCharlie'));
   });
 
   test('an edit that a subscriber makes while the view heals reaches the room', async () => {

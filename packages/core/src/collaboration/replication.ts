@@ -123,15 +123,15 @@ export interface CollaborationDocumentPort {
    */
   observePrimitiveJournal(listener: (journal: CanonicalPrimitiveJournal) => void): () => void;
   /**
-   * True while the observers have not got the journal of an edit: it waits, or the transaction
-   * of the edit still runs. A journal that is being delivered does not count.
+   * True while the observers have not got the journal of an edit, because the transaction of
+   * the edit still runs. A journal that is being delivered does not count.
    */
   hasPendingJournals(): boolean;
   /**
    * Freeze and deliver queued journals in production order.
    *
-   * A commit delivers its journal before it returns. A commit inside an observer waits for the
-   * journal that is being delivered, and an observer that calls this gets it at once.
+   * A commit delivers its journal before it returns, so this has nothing to do then. Tests and
+   * teardown call it.
    */
   flushPendingJournals(): void;
   save(): Uint8Array;

@@ -911,7 +911,6 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 - A refused write does not end the group. `group.end()` is safe to call twice. `room.destroy()` closes an open group.
 - Undo keeps others' edits. If others removed all the group wrote, undo changes nothing and never reverts an older step. Undo of an ungrouped step never reverts a group below it.
 - If others removed all an ungrouped step wrote, `undo()` changes nothing and returns `true`. The next `undo()` reverts the preceding group.
-- `undo()` and `redo()` return `false` in a listener that runs while another change is on its way. Call them after that change. Edits in such a listener are kept, and the room gets them after that change.
 - Groups do not nest. Give each concurrent operation its own session.
 - Sessions with an attached editor refuse groups; use `editor.beginHistoryGroup()` there. A collaborative server runtime refuses `runtime.run({ historyGroup })` with `NotSupported`.
 
@@ -926,6 +925,7 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 ## Collaboration behavior and limits
 
 - A WebRTC room exists while one peer stays connected.
+- Session, editor, and Yjs listeners can edit, undo, or destroy the session. The room's `Y.Doc` has the result when the call returns.
 - One process or page can host many rooms, each with its own Yjs document, undo, and carets. Give each document its own room name, and each room its own awareness instance. On Hocuspocus, check the tenant of `documentName` in `onAuthenticate`.
 - Replicas synchronize comments, tracked-change decisions, tables of contents, and custom nodes through named review actions. They reject an edited ProseMirror document and review writes without a named intent.
 - Edits are refused when the session is destroyed, not ready, or not attached. An outage pauses editing only with `offlineEditing: false`.
