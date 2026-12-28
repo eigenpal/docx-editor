@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Equation runs with m:scr drew in the plain alphabet. MathML copy and paste dropped the alphabet.",
+  "after": "Letters and digits of such runs draw with the matching Mathematical Alphanumeric Symbols. Expression writes keep m:scr. MathML copy writes mathvariant, and paste reads it back as m:scr.",
+  "reason": "The alphabet is a display mapping of the m:scr markup that the shared tree already holds. The run text stays plain letters, so offsets and operation shapes do not change. A released participant applies the same tree edits and draws the plain alphabet for the same markup.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-equation-source-editors.test.ts",
+    "packages/core/src/store/__tests__/omml-math-alphabet.test.ts",
+    "packages/core/src/editor/__tests__/clipboard-html-equations.test.ts"
+  ],
+  "changeset": "equation-math-alphabets",
+  "migration": null
+}
