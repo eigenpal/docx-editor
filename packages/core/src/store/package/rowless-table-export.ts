@@ -1,11 +1,12 @@
-// Tables with no rows leave the saved file.
+// Tables with no cells leave the saved file.
 //
 // `w:tbl` (`CT_Tbl`, ECMA-376 Part 1, 17.4.37) is `w:tblPr` and `w:tblGrid` followed by row
 // content (`EG_ContentRowContent`) with `minOccurs="0"`, so a table with no `w:tr` (`CT_Row`,
 // 17.4.78) is valid, but it shows nothing and holds nothing to edit. Two collaborators who
 // delete the last rows of a table at the same time leave such a shell in the shared state,
-// because neither of them deleted the table. The save leaves the shell out. The document state
-// keeps the shell: removing it there would be a write that nobody made.
+// because neither of them deleted the table. When they delete the last columns, the table keeps
+// rows with no `w:tc` (`CT_Tc`, 17.4.65), which show nothing either. The save leaves the shell
+// out. The document state keeps the shell: removing it there would be a write that nobody made.
 
 import { blockScanSummary } from './block-scan-summary.ts';
 import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
@@ -15,15 +16,27 @@ import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 const W = WML_NAMESPACE_URI;
 
 /** Children a table holds before its rows; a table with only these has no rows. */
-const TABLE_HEAD = new Set(['tblPr', 'tblGrid']);
+const TABLE_HEAD: ReadonlySet<string> = new Set(['tblPr', 'tblGrid']);
+/** Children a row holds before its cells; a row with only these has no cells. */
+const ROW_HEAD: ReadonlySet<string> = new Set(['tblPrEx', 'trPr']);
 
-/** Whether `node` is a `w:tbl` that holds nothing but its properties and grid. */
+const isNamed = (node: OoxmlElement, localName: string): boolean =>
+  node.namespaceUri === W && node.localName === localName;
+
+/** Whether `node` is a `w:tbl` that holds no cell: only its properties, grid, and empty rows. */
 function isRowlessTable(node: OoxmlElement): boolean {
-  if (node.namespaceUri !== W || node.localName !== 'tbl') return false;
+  if (!isNamed(node, 'tbl')) return false;
   return node.children.every(
-    (child) =>
-      child.kind === 'textValue' || (child.namespaceUri === W && TABLE_HEAD.has(child.localName))
+    (child) => isHead(child, TABLE_HEAD) || (child.kind !== 'textValue' && isCellless(child))
   );
+}
+
+function isCellless(node: OoxmlElement): boolean {
+  return isNamed(node, 'tr') && node.children.every((child) => isHead(child, ROW_HEAD));
+}
+
+function isHead(node: OoxmlNode, names: ReadonlySet<string>): boolean {
+  return node.kind === 'textValue' || (node.namespaceUri === W && names.has(node.localName));
 }
 
 /**
@@ -65,7 +78,7 @@ function withoutRowless(node: OoxmlElement): OoxmlElement {
 }
 
 /**
- * The package with every rowless `w:tbl` left out of every XML part. Returns `pkg` itself
+ * The package with every `w:tbl` that holds no cell left out of every XML part. Returns `pkg` itself
  * when no part holds one. Save runs it on the package it exports; the document state does
  * not change.
  */

@@ -4,7 +4,8 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Two peers that delete the last rows of a table at the same time each keep a table with no
-// rows (`w:tbl`, CT_Tbl, ECMA-376 Part 1, 17.4.37, with no `w:tr`, CT_Row, 17.4.78). The
+// rows (`w:tbl`, CT_Tbl, ECMA-376 Part 1, 17.4.37, with no `w:tr`, CT_Row, 17.4.78). Two that
+// delete the last columns keep rows with no cells (`w:tc`, CT_Tc, 17.4.65). The
 // shared state keeps the empty shell, so every peer converges on it; the saved file leaves it
 // out, and the file reopens with the paragraphs around it and nothing else.
 
@@ -84,6 +85,28 @@ describe('a table that concurrent row deletions leave with no rows', () => {
       // The shared state keeps the shell: neither peer removed the table itself.
       expect(ids(alice, harness, 'tbl')).toHaveLength(1);
       expect(ids(alice, harness, 'tr')).toHaveLength(0);
+      for (const peer of [alice, bob]) {
+        const bytes = writeOoxmlPackage(harness.packageOf(peer));
+        expect(savedBody(bytes)).not.toContain('<w:tbl>');
+        expect(bodyTexts(bytes)).toEqual(['Before', 'After']);
+      }
+    });
+
+    test(`the saved file leaves out rows with no cells (alice ${order.alice})`, async () => {
+      const harness = createPeerHarness('cellless-table-room', undefined, order);
+      harnesses.push(harness);
+      const { alice, bob, pause, resume } = await harness.pair(DOC);
+      pause();
+      const del = (peer: Peer, index: number): TreeDocOp => ({
+        op: 'deleteTableColumn',
+        tableId: ids(peer, harness, 'tbl')[0]!,
+        gridColumnId: ids(peer, harness, 'gridCol')[index]!,
+      });
+      harness.apply(alice, [del(alice, 0)]);
+      harness.apply(bob, [del(bob, 1)]);
+      resume();
+      harness.expectConverged(alice, bob);
+      expect(ids(alice, harness, 'tc')).toHaveLength(0);
       for (const peer of [alice, bob]) {
         const bytes = writeOoxmlPackage(harness.packageOf(peer));
         expect(savedBody(bytes)).not.toContain('<w:tbl>');

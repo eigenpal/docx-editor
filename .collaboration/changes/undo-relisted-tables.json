@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Undoing an added table, row, or column removed only the list entries that the author wrote. When another participant had moved the node, or had deleted it and undone the deletion, a table with no rows, a row with no cells, or a cell with no paragraph stayed on every replica.",
+  "after": "The undo also marks the tables, rows, cells, and grid columns that its step created as deleted, and the redo shows them again where they are listed. An added table that is undone goes with the rows that other participants put in it, also when they moved the table. A table that another participant made from its rows at the same time stays in the live document without rows, and a save leaves it out. The redo leaves a node deleted while another participant's deletion of it stands. If the redoing participant leaves, the undo of that deletion shows the node only after one more redo and undo. A save leaves out a table whose rows have no cells.",
+  "reason": "The mark is the existing deleted key on a node, which every version already reads and respects. The list of created nodes stays in the undo history of one replica and never reaches the room. Shared nodes, text offsets, and operations are unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/rowless-table-export.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-rowless-table-save.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-suggested-table-columns.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-relisted-tables.test.ts"
+  ],
+  "changeset": "undo-relisted-tables",
+  "migration": null
+}

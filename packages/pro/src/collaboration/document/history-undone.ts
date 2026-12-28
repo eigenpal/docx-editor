@@ -53,6 +53,16 @@ import { whileSteppingReplaced, whileUndoingCreations } from './undo-delete-filt
 import { ownDeletedRecords, redoRefusedDeletes, restoreLostTombstones } from './tombstone-guard.ts';
 import { noteUndoneParagraphTargets, undoKeeps } from './undo-unlisted-text.ts';
 import {
+  carryTableNodes,
+  createdTableNodes,
+  holdTableNodes,
+  isWithdrawn,
+  returnTableNodes,
+  withdrawRelistedTableNodes,
+  withCopiedCells,
+  withdrawTableNodes,
+} from './undo-withdrawn-tables.ts';
+import {
   deletedProposals,
   proposalCopies,
   relistUndoneProposals,
@@ -179,6 +189,7 @@ export function reconcileTombstones(
     history,
     localEdit ? markCellMove : undefined
   );
+  withdrawRelistedTableNodes(transaction, registry, history);
   const step = localEdit && history.undoStack.at(-1);
   // A no-op above this step must not let Yjs redo the deletion without a check.
   if (step) {
@@ -233,7 +244,8 @@ export function canRedoStep(
       if (first !== undefined) break;
       if (depth >= registry.limits.maxTreeDepth || !registry.hasNode(id)) return false;
       visited.set(id, cell);
-      if (registry.isTombstoned(id)) {
+      // The redo takes back the deletion that the undo wrote on a table node it took out.
+      if (registry.isTombstoned(id) && !isWithdrawn(registry, history, id)) {
         id = registry.replacedByOf(id);
         if (id === null) return false;
       } else {
@@ -377,6 +389,7 @@ export function stepHistory(
       moves.created.add(record.logicalId);
     }
   }
+  let tables = createdTableNodes(registry, popped, created);
   const commentStep = popped?.meta.get(COMMENT_STEP) === true;
   const comments =
     direction === 'undo' && commentStep
@@ -438,6 +451,12 @@ export function stepHistory(
         noteUndoneParagraphTargets(registry.doc, registry.schema.nodes, popped, (write) =>
           registry.doc.transact(write, RESTORE_ORIGIN)
         );
+        if (tables.length > 0) {
+          registry.doc.transact(
+            () => withdrawTableNodes(registry, history, popped, tables),
+            RESTORE_ORIGIN
+          );
+        }
         whileUndoingCreations(
           registry.schema,
           created,
@@ -496,6 +515,15 @@ export function stepHistory(
     }
   }
   let pushed = opposite.length > before ? opposite[opposite.length - 1] : undefined;
+  // Yjs passes over a step that changed nothing and reverts the one below it.
+  const reverted = (stepped as HistoryStep | null) ?? popped;
+  if (reverted !== popped) {
+    tables = createdTableNodes(
+      registry,
+      reverted,
+      direction === 'undo' ? createdBy(registry, reverted) : []
+    );
+  } else tables = withCopiedCells(tables, columns.suggested);
   // The restore marks and the deletion records follow the history step in one transaction,
   // so each paragraph they touch reads its text again once, not once per write. No undo
   // stack tracks that transaction.
@@ -511,6 +539,8 @@ export function stepHistory(
       pushed.meta.set(REMOVED_COLUMN_COPIES, removedCells);
     }
     if (columns.crossed.length > 0) pushed?.meta.set(CROSSED_COLUMNS, columns.crossed);
+    if (direction === 'undo') holdTableNodes(registry, history, reverted, tables);
+    else returnTableNodes(registry, history, tables);
     removeStaleProposals(registry, stale);
     const relisted = relistUndoneProposals(registry, proposals);
     for (const text of formatted) clearStaleRunProperties(text);
@@ -573,6 +603,7 @@ export function stepHistory(
       : [];
   if (pushed && members.size > 0) pushed.meta.set(STEP_MEMBERS, [...members]);
   if (pushed && deleted.length > 0) pushed.meta.set(DELETED_PROPOSALS, deleted);
+  if (pushed) carryTableNodes(pushed, tables);
   if (pushed && commentStep) {
     pushed.meta.set(COMMENT_STEP, true);
     pushed.meta.set(STEP_SINCE, since);
