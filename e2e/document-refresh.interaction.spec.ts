@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
 
 for (const adapter of ['react', 'vue'] as const) {
   test(`${adapter}: cumulative server updates preserve scroll and expose recent changes`, async ({
@@ -33,8 +32,7 @@ for (const adapter of ['react', 'vue'] as const) {
     const band = await bands.boundingBox();
     expect(band?.width).toBeGreaterThan(200);
     expect(band?.height).toBeGreaterThan(10);
-    await mkdir('screenshots/issue-951', { recursive: true });
-    await page.screenshot({ path: `screenshots/issue-951/${adapter}-recent-changes.png` });
+    await page.screenshot({ path: testInfo.outputPath('recent-changes.png') });
     await page.getByRole('button', { name: 'Clear highlights' }).click();
     await expect(bands).toHaveCount(0);
   });

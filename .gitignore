@@ -42,6 +42,7 @@ coverage/
 playwright-report/
 test-results/
 
+# Never commit PR images: upload them with `gh pr edit --attach`.
 # Root-only: this was a bare `screenshots/`, which matches a directory of that name at
 # ANY depth and silently swallowed committed OpenSpec evidence. The comment above always
 # said "in root"; the pattern now says it too.
