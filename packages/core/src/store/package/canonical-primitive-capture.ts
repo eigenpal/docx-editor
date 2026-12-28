@@ -22,7 +22,7 @@ import {
   bindCanonicalPrimitiveJournalListeners,
   publishCanonicalPrimitiveJournal,
   storeHasPendingCanonicalJournals,
-  storePublishesCanonicalJournal,
+  storeHasUndeliveredJournal,
 } from './canonical-primitive-publish.ts';
 import { partNameKey } from './opc-names.ts';
 import type { RelationshipRecord } from './relationships.ts';
@@ -173,6 +173,17 @@ const observersByStore = new WeakMap<object, Set<(journal: CanonicalPrimitiveJou
 const frames: CaptureFrame[] = [];
 let allocationCount = 0;
 
+/** A store transaction that did not return yet. It publishes its journal after its frame. */
+interface RunningTransaction {
+  readonly store: object;
+  readonly frame: CaptureFrame;
+  /** What waits for the end of its edit. */
+  readonly ends: (() => void)[];
+}
+const running: RunningTransaction[] = [];
+const runningOn = (store: object): RunningTransaction[] =>
+  running.filter((transaction) => transaction.store === store);
+
 /** How many journals this process has allocated. Tests use this for the disabled path. */
 export function canonicalPrimitiveJournalAllocationCount(): number {
   return allocationCount;
@@ -306,9 +317,6 @@ export function storeHasUnpublishedEdit(store: object): boolean {
   );
 }
 
-/** What waits for the end of a store's unpublished edit. */
-const editEnds = new WeakMap<object, (() => void)[]>();
-
 /**
  * Run `listener` once when the unpublished edit of this store ends, as a part of the call that
  * made it. Its transaction can also end without a journal: with an error, or with no change.
@@ -318,19 +326,25 @@ const editEnds = new WeakMap<object, (() => void)[]>();
  */
 export function afterUnpublishedEdit(store: object, listener: () => void): void {
   if (!storeHasUnpublishedEdit(store)) return;
-  const waiting = editEnds.get(store);
-  if (waiting) waiting.push(listener);
-  else editEnds.set(store, [listener]);
+  const own = runningOn(store);
+  const holdsEdit = ({ frame }: RunningTransaction) =>
+    frames.includes(frame) && (frame.effects?.length ?? 0) > 0;
+  // Without one, the edit is a journal in the FIFO, which the innermost transaction delivers.
+  (own.find(holdsEdit) ?? own.at(-1))?.ends.push(listener);
 }
 
-function pushFrame(store: object, observed: boolean, historyGroup: HistoryGroup | undefined): void {
+function pushFrame(
+  store: object,
+  observed: boolean,
+  historyGroup: HistoryGroup | undefined
+): CaptureFrame {
   const effects = observed ? [] : null;
   if (observed) allocationCount += 1;
   const outsideUndo = outsideUndoArmed;
   outsideUndoArmed = false;
   const clipboardMove = observed ? clipboardMoveArmed : undefined;
   if (observed) clipboardMoveArmed = undefined;
-  frames.push({
+  const frame: CaptureFrame = {
     store,
     observed,
     effects,
@@ -343,11 +357,9 @@ function pushFrame(store: object, observed: boolean, historyGroup: HistoryGroup 
     suppressDepth: 0,
     splitCuts: null,
     retired: null,
-  });
-}
-
-function popFrame(): CaptureFrame | undefined {
-  return frames.pop();
+  };
+  frames.push(frame);
+  return frame;
 }
 
 /**
@@ -366,19 +378,18 @@ export function runObservedStoreTransaction<T>(
   newComment = false
 ): T {
   const observed = storeObserverCount(store) > 0;
-  pushFrame(store, observed, historyGroup);
-  const parentStore = activeStore;
-  activeStore = store;
+  const frame = pushFrame(store, observed, historyGroup);
+  const transaction: RunningTransaction = { store, frame, ends: [] };
+  running.push(transaction);
   let completed = false;
   try {
     let result: T;
-    let frame: CaptureFrame | undefined;
     try {
       result = run();
     } finally {
-      frame = popFrame();
+      frames.pop();
     }
-    if (observed && frame?.effects && committed(result)) {
+    if (observed && frame.effects && committed(result)) {
       publishCanonicalPrimitiveJournal(
         store,
         frame.effects,
@@ -394,15 +405,13 @@ export function runObservedStoreTransaction<T>(
     completed = true;
     return result;
   } finally {
-    endTransaction(store, parentStore, completed);
+    endTransaction(transaction, completed);
   }
 }
 
-/** Store of the current transaction, including synchronous journal publication. */
-let activeStore: object | undefined;
-
 interface StoreCallback {
-  readonly store: object | undefined;
+  /** The innermost transaction that ran when the callback came. */
+  readonly transaction: RunningTransaction | undefined;
   readonly run: () => void;
 }
 /** Callbacks that read a finished transaction. */
@@ -422,36 +431,31 @@ let delivering = false;
  * the document that a later `read` describes.
  */
 export function afterStoreTransactions(read: () => void, deliver?: () => void): void {
-  if (activeStore) {
-    reads.push({ store: activeStore, run: read });
-    if (deliver) deliveries.push({ store: activeStore, run: deliver });
+  const transaction = running.at(-1);
+  if (transaction) {
+    reads.push({ transaction, run: read });
+    if (deliver) deliveries.push({ transaction, run: deliver });
     return;
   }
   read();
   if (!deliver) return;
-  if (delivering) deliveries.push({ store: undefined, run: deliver });
+  if (delivering) deliveries.push({ transaction: undefined, run: deliver });
   else deliver();
 }
 
-/** Take the listeners for the end of this store's edit, once every observer has the edit. */
-function takeEditEnds(store: object): readonly (() => void)[] {
-  const ends = editEnds.get(store);
-  if (!ends || storeHasUnpublishedEdit(store) || storePublishesCanonicalJournal(store)) return [];
-  editEnds.delete(store);
-  return ends;
-}
-
-/** Take the first read of a finished transaction of this store. */
+/** Take the next read of this store, if its transaction ended. */
 function takeRead(store: object): StoreCallback | undefined {
-  const at = reads.findIndex((read) => read.store === store);
-  return at < 0 ? undefined : reads.splice(at, 1)[0];
+  const at = reads.findIndex(({ transaction }) => transaction?.store === store);
+  return at < 0 || running.includes(reads[at]!.transaction!) ? undefined : reads.splice(at, 1)[0];
 }
 
 /**
- * Run the callbacks that wait for this transaction: the ends of its edit, and those of all
- * transactions after the outermost one. That one propagates the first error of its store.
+ * Run the callbacks that wait for this transaction: those of all transactions after the
+ * outermost one, which propagates the first error of its store, and the ends of its edit.
  */
-function endTransaction(store: object, parentStore: object | undefined, completed: boolean): void {
+function endTransaction({ store, ends }: RunningTransaction, completed: boolean): void {
+  running.pop();
+  const outermost = running.length === 0;
   let first: { readonly value: unknown } | undefined;
   const run = (callback: StoreCallback) => {
     try {
@@ -459,26 +463,28 @@ function endTransaction(store: object, parentStore: object | undefined, complete
     } catch (value) {
       // Synchronous delivery can apply an edit to another store on this call stack.
       // Its listener error has no caller here. The sender must finish its own commit.
-      if (callback.store === store && !parentStore) first ??= { value };
+      if (callback.transaction?.store === store && outermost) first ??= { value };
       else reportUncaught(value);
     }
   };
-  for (const end of takeEditEnds(store)) {
-    // A listener can move the document that these reads describe.
-    for (let read = takeRead(store); read; read = takeRead(store)) run(read);
-    run({ store: undefined, run: end });
-  }
-  activeStore = parentStore;
-  if (parentStore) return;
-  while (reads.length > 0) run(reads.shift()!);
+  while (outermost && reads.length > 0) run(reads.shift()!);
   // A transaction that a delivery opened queues its delivery behind the running ones.
-  if (!delivering) {
+  if (outermost && !delivering) {
     delivering = true;
     try {
       while (deliveries.length > 0) run(deliveries.shift()!);
     } finally {
       delivering = false;
     }
+  }
+  // An observer can open this transaction while the ones after it wait for the journal.
+  const waits = ends.length > 0 && storeHasUndeliveredJournal(store);
+  const publisher = waits ? runningOn(store).at(-1) : undefined;
+  if (publisher) publisher.ends.push(...ends.splice(0));
+  for (const end of ends) {
+    // A listener can move the document that these reads describe.
+    for (let read = takeRead(store); read; read = takeRead(store)) run(read);
+    run({ transaction: undefined, run: end });
   }
   if (!first) return;
   const { value } = first;

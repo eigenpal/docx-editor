@@ -205,37 +205,111 @@ describe('canonical primitive journal publication', () => {
     expect(log).toEqual(['end', 'returned', 'read of the other', 'end of the other']);
   });
 
-  test('the end of an edit comes after its observers and reads, and before a delivery', () => {
+  test('the end of an edit comes after its observers, reads, and deliveries', () => {
     const { host, other, edit } = twoStores();
     const log: string[] = [];
-    observeCanonicalPrimitiveJournal(host, () => {
-      if (log.length > 0) return;
-      log.push('first observer');
-      edit(host, false);
-      log.push('its edit ended');
-    });
-    observeCanonicalPrimitiveJournal(host, () => log.push('second observer'));
-    const run = (): boolean =>
+    observeCanonicalPrimitiveJournal(host, () => log.push('observer'));
+    const run = (): void => {
       edit(host, true, () => {
-        afterUnpublishedEdit(host, () => {
-          log.push('end');
-          afterStoreTransactions(() => log.push('read of the end'));
-        });
-        afterUnpublishedEdit(host, () => log.push('second end'));
+        afterUnpublishedEdit(host, () => log.push('end'));
         afterStoreTransactions(
           () => log.push('read'),
           () => log.push('delivery')
         );
       });
-    const expected = ['first observer', 'its edit ended', 'second observer', 'read', 'end'];
-    expected.push('read of the end', 'second end');
-    run();
-    expect(log.splice(0)).toEqual([...expected, 'delivery']);
-    edit(other, true, () => {
-      run();
       log.push('returned');
+    };
+    run();
+    expect(log.splice(0)).toEqual(['observer', 'read', 'delivery', 'end', 'returned']);
+    // A delivery always waits for the outermost transaction.
+    edit(other, true, run);
+    expect(log).toEqual(['observer', 'read', 'end', 'returned', 'delivery']);
+  });
+
+  test('an edit at the end of another one is complete when its call returns', () => {
+    const { host, edit } = twoStores();
+    const log: string[] = [];
+    const editAtEnd = (name: string): void => {
+      try {
+        edit(host, true, () =>
+          afterStoreTransactions(
+            () => log.push(`read ${name}`),
+            () => {
+              throw new Error(`delivery ${name}`);
+            }
+          )
+        );
+      } catch (error) {
+        log.push((error as Error).message);
+      }
+    };
+    const refused = edit(host, false, () =>
+      afterUnpublishedEdit(host, () => ['A', 'B'].forEach(editAtEnd))
+    );
+    expect(refused).toBe(false);
+    expect(log).toEqual(['read A', 'delivery A', 'read B', 'delivery B']);
+  });
+
+  test('an edit of an observer ends before the call of the observer, if no other one waits', () => {
+    const { host, edit } = twoStores();
+    const log: string[] = [];
+    const observe = (name: string): void => {
+      observeCanonicalPrimitiveJournal(host, () => {
+        log.push(name);
+        edit(host, false, () => afterUnpublishedEdit(host, () => log.push(`end in ${name}`)));
+        log.push(`${name} returned`);
+      });
+    };
+    observe('first');
+    observe('last');
+    edit(host, true, () => {
+      afterUnpublishedEdit(host, () => log.push('end'));
+      afterStoreTransactions(() => log.push('read'));
     });
-    expect(log).toEqual([...expected, 'returned', 'delivery']);
+    // The last observer gets the journal before anything can move the tree that it describes.
+    const first = ['first', 'first returned'];
+    const last = ['last', 'end in last', 'last returned'];
+    expect(log).toEqual([...first, ...last, 'read', 'end', 'end in first']);
+  });
+
+  test('the end of an edit waits for the transaction that holds the edit', () => {
+    const { host, edit } = twoStores();
+    const log: string[] = [];
+    edit(host, true, () => {
+      const empty = (): void => afterUnpublishedEdit(host, () => log.push('end'));
+      runObservedStoreTransaction(host, empty, () => false);
+      log.push('the empty transaction returned');
+    });
+    expect(log).toEqual(['the empty transaction returned', 'end']);
+  });
+
+  test('the end of an edit waits for a journal that comes after the running one', () => {
+    const { host, edit } = twoStores();
+    const log: string[] = [];
+    let journals = 0;
+    observeCanonicalPrimitiveJournal(host, () => {
+      journals += 1;
+      if (journals === 1) edit(host, true);
+    });
+    observeCanonicalPrimitiveJournal(host, () => {
+      log.push('last observer');
+      if (log.length > 1) return;
+      // The journal of the other observer's edit is still to come.
+      afterUnpublishedEdit(host, () => log.push('end'));
+      edit(host, false, () => afterUnpublishedEdit(host, () => log.push('refused')));
+    });
+    edit(host, true);
+    expect(log).toEqual(['last observer', 'last observer', 'end', 'refused']);
+  });
+
+  test('the end of an edit leaves the reads of another store for later', () => {
+    const { host, other, edit } = twoStores();
+    const log: string[] = [];
+    edit(other, true, () => {
+      edit(other, true, () => afterStoreTransactions(() => log.push('read of the other')));
+      edit(host, false, () => afterUnpublishedEdit(host, () => log.push('end')));
+    });
+    expect(log).toEqual(['end', 'read of the other']);
   });
 
   test('a listener that throws at the end of an edit leaves the result as it is', () => {
@@ -266,7 +340,15 @@ describe('canonical primitive journal publication', () => {
         })
       ).toThrow('edit');
       expect(ends).toBe(4);
-      expect(uncaught).toEqual(Array(4).fill('listener'));
+      expect(uncaught.splice(0)).toEqual(Array(4).fill('listener'));
+      const read = (): void => {
+        afterUnpublishedEdit(host, () => {});
+        afterStoreTransactions(() => {
+          throw new Error('read');
+        });
+      };
+      expect(edit(other, true, () => expect(edit(host, true, read)).toBe(true))).toBe(true);
+      expect(uncaught).toEqual(['read']);
     } finally {
       microtasks.mockRestore();
     }

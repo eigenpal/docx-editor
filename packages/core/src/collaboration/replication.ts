@@ -134,7 +134,9 @@ export interface CollaborationDocumentPort {
    * returns false. Report an error of `listener` apart from the result of the edit.
    *
    * A session that gets a remote change during the edit takes it then. With a port that has no
-   * such method, it does so in a microtask.
+   * such method, it does so in a microtask, and only once. Implement the method for a port
+   * whose edits take longer, or call `flushPendingJournals` of the session after an edit that
+   * ends without a journal.
    */
   afterPendingJournals?(listener: () => void): void;
   /**

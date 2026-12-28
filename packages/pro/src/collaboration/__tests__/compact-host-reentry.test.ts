@@ -285,6 +285,19 @@ describe('a change from the room, during a transaction of the store', () => {
     expect(seen).toEqual(Array(3).fill('Babc|def'));
   });
 
+  test('is in the editor when the transaction ends in an observer of an earlier edit', async () => {
+    const { alice, bob } = await open();
+    type(bob, 'B', 0);
+    const seen: string[] = [];
+    const stop = alice.port.observePrimitiveJournal(() => {
+      stop();
+      refused(alice, () => sync(bob, alice));
+      seen.push(savedNow(alice), ...everywhere(alice));
+    });
+    type(alice, 'C', 1);
+    expect(seen).toEqual(Array(3).fill('Babc|Cdef'));
+  });
+
   test('is in an editor that attaches during the transaction', async () => {
     const { alice, bob } = await open();
     attachDuring(alice, bob, alice.port);
