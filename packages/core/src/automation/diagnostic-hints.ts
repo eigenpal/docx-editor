@@ -89,7 +89,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.tracked-drawing-delete-unsupported':
     'This operation cannot record a drawing deletion as a tracked change, so nothing was deleted. Leave the drawing and report it, or ask a person to delete it in the editor, which records the deletion as a tracked change.',
   'edit.tracked-structure-unsupported':
-    'This structural edit cannot be recorded as a tracked change. Edit the text inside the structure instead, or leave the change for a person. Never switch tracking off to make the edit succeed.',
+    'This structural edit cannot be recorded as a tracked change. Edit the text inside the structure instead, or leave the change for a person. To empty a paragraph that cannot be deleted, call paragraph.clear(). Never switch tracking off to make the edit succeed.',
   'edit.tracked-operation-unsupported':
     'This editing API operation cannot be recorded as a tracked change, so nothing was applied. Use text edits such as range.insertText or range.delete, which tracking records. Never switch tracking off to make the edit succeed.',
   'edit.tracking-mode-unsupported':

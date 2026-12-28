@@ -151,6 +151,17 @@ describe('table color popups (#2542)', () => {
     }
   });
 
+  test('the pickers open in the flow of the overflow panel, on a line of their own', () => {
+    const css = readFileSync(cssPath, 'utf8');
+    const popups = [POPUP, ['docx-toolbar__swatch-popup'], ['docx-table-chrome__panel']];
+    for (const popup of popups) {
+      expect(winningDeclarations(css, popup).get('position'), popup.join()).toBe('absolute');
+      const inPanel = winningDeclarations(css, popup, ['docx-toolbar__more-panel']);
+      expect(inPanel.get('position'), popup.join()).toBe('static');
+      expect(inPanel.get('flex'), popup.join()).toBe('1 0 100%');
+    }
+  });
+
   test('the popup has the padding of the text color popup', () => {
     const css = readFileSync(cssPath, 'utf8');
     const text = winningDeclarations(css, ['docx-toolbar__swatch-popup']);

@@ -19,10 +19,14 @@ import {
   replaceChildren,
   type EditOptions,
 } from '../package/ooxml-edit.ts';
+import { contentControlContentChildren } from '../package/content-control-nodes.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
+import { retractedLengthOf } from './tree-op-retraction.ts';
+import { paragraphLength } from './tree-op-segments.ts';
 import { TEXT_DEPS, fromEdit } from './tree-op-nodes.ts';
 import { build, childrenOf, isWmlNamed, revisionAttributes } from './tree-op-tracked.ts';
 import { sameEditingMoment } from './tree-op-tracked-adjacency.ts';
+import { isRangeMarker } from './retained-range-markers.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import type { RevisionAttributionInput, TreeOpEffect, TreeOpResult } from './tree-op-validate.ts';
 
@@ -172,6 +176,32 @@ export function applyProposeParagraphMerge(
 export function retractsOwnParagraphMark(paragraph: OoxmlParagraphNode, author: string): boolean {
   const own = paragraphMarkRevisionOf(paragraph, 'ins');
   return own !== undefined && own.author === author;
+}
+
+/**
+ * Whether the whole paragraph is an insertion THIS author proposed: its mark, and every character
+ * before it. Its removal takes the proposal back, so it needs no tracked form.
+ *
+ * A range marker, a comment reference, or an empty content control in the paragraph has no
+ * characters, and may be someone else's. It answers no: taking back the text and the mark on
+ * their own leaves such a node in place.
+ */
+export function isOwnPendingParagraph(paragraph: OoxmlParagraphNode, author: string): boolean {
+  if (!retractsOwnParagraphMark(paragraph, author)) return false;
+  const length = paragraphLength(paragraph);
+  return (
+    retractedLengthOf(paragraph, 0, length, author) === length &&
+    !paragraph.children.some(holdsPlace)
+  );
+}
+
+/** Whether a node is or holds a range marker, a comment reference, or an empty content control. */
+function holdsPlace(node: OoxmlNode): boolean {
+  if (node.kind === 'textValue') return false;
+  if (node.kind === 'commentReference' || isRangeMarker(node)) return true;
+  if (node.kind === 'contentControl' && contentControlContentChildren(node).length === 0)
+    return true;
+  return node.children.some(holdsPlace);
 }
 
 /** The revision of one KIND on a paragraph's own mark, or undefined. */

@@ -77,6 +77,15 @@ describe('saving a table with no rows', () => {
     expect(saved(writeOoxmlPackage(pkg))).toContain('<w:tbl>');
   });
 
+  test('leaves out a table whose rows have no cells, and keeps one that has a cell', () => {
+    const empty = '<w:tr><w:trPr><w:cantSplit/></w:trPr></w:tr>';
+    const pkg = load(p('Before') + table(empty + empty) + table(empty + row(p('R2'))) + p('After'));
+    const body = saved(writeOoxmlPackage(pkg));
+    expect(body.match(/<w:tbl>/g)).toHaveLength(1);
+    expect(body).toContain('R2');
+    expect(saved(writeOoxmlPackageKeepingRevisionIds(pkg)).match(/<w:tbl>/g)).toHaveLength(2);
+  });
+
   test('returns the package itself when no part holds a rowless table', () => {
     const pkg = load(p('Before') + table(row(p('R1'))) + p('After'));
     expect(withoutRowlessTables(pkg)).toBe(pkg);

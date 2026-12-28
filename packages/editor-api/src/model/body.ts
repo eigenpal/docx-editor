@@ -306,7 +306,15 @@ export class Body extends ModelObject {
     }));
   }
 
-  /** Empty the story, leaving one empty paragraph behind. */
+  /**
+   * Empty the story, leaving one empty paragraph behind.
+   *
+   * In a browser editor in suggesting mode, this proposes the removal as the editor's author:
+   * accept empties the story, and reject restores it. A section break or a block content
+   * control stays, and accept then also keeps an empty paragraph before the control and at the
+   * end. A body that holds a table refuses with `NotSupported`
+   * (`edit.tracked-structure-unsupported`), unless the author proposed the whole table.
+   */
   clear(): void {
     const handle = this.#handle();
     this.commandDiscarding('clear', () => ({

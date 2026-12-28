@@ -597,6 +597,9 @@ export class Paragraph extends ModelObject implements PromisedItem {
    * instead. The first paragraph of a footnote or endnote holds its reference number, and deleting
    * that paragraph removes the number too.
    *
+   * In a browser editor in suggesting mode, this proposes the deletion as the editor's author, even
+   * when `changeTrackingMode` is `Off`. A paragraph that this author proposed leaves at once.
+   *
    * A tracked deletion refuses with `NotSupported` for the last paragraph of a story, table
    * cell, or content control; a paragraph directly before a table or block content control; a
    * paragraph whose mark ends a section; a paragraph with an inline content control; a

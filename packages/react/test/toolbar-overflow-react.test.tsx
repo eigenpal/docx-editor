@@ -658,8 +658,8 @@ describe('toolbar overflow integration', () => {
     for (const [id, items] of full) {
       const group = toolbar.querySelector<HTMLElement>(`[data-toolbar-group="${id}"]`);
       const shown = group
-        ? [...group.querySelectorAll<HTMLElement>(':scope > [data-toolbar-item]')].map(
-            (item) => item.getAttribute('data-toolbar-item')!
+        ? [...group.querySelectorAll<HTMLElement>(':scope > [data-toolbar-item]')].map((item) =>
+            item.getAttribute('data-toolbar-item')!
           )
         : [];
       // What stays is a prefix of the group, in bar order.
@@ -672,8 +672,10 @@ describe('toolbar overflow integration', () => {
     expect(partial.length).toBe(1);
     // A separator stands only between drawn groups.
     for (const rule of toolbar.querySelectorAll('.docx-toolbar__separator')) {
-      expect(rule.previousElementSibling?.hasAttribute('data-toolbar-group') ||
-        rule.previousElementSibling?.hasAttribute('data-toolbar-fixed')).toBe(true);
+      expect(
+        rule.previousElementSibling?.hasAttribute('data-toolbar-group') ||
+          rule.previousElementSibling?.hasAttribute('data-toolbar-fixed')
+      ).toBe(true);
     }
 
     await act(async () => {
@@ -807,12 +809,16 @@ describe('toolbar overflow integration', () => {
       )?.[0] ?? '';
     expect(pickerHatch).toContain('overflow-y: visible');
 
-    const tablePickerContainment =
+    // The panel stays the scrollport of a table or color picker, which opens in its flow.
+    expect(coreCss).not.toMatch(
+      /\.docx-toolbar__more-panel:has\(\.docx-(table-chrome__panel|toolbar__swatch-popup)\)/
+    );
+    const flowRule =
       coreCss.match(
-        /\.docx-toolbar__more-panel:has\(\.docx-table-chrome__panel\)\s*\{[^}]+\}/
+        /\.docx-toolbar__more-panel \.docx-table-chrome__panel,\s*\.docx-toolbar__more-panel \.docx-toolbar__swatch-popup\s*\{[^}]+\}/
       )?.[0] ?? '';
-    expect(tablePickerContainment).toContain('overflow-y: auto');
-    expect(tablePickerContainment).not.toContain('overflow-y: visible');
+    expect(flowRule).toContain('position: static');
+    expect(flowRule).toContain('flex: 1 0 100%');
 
     const fontSizeRule =
       coreCss.match(/\.docx-toolbar__more-panel \.docx-toolbar__font-size-menu\s*\{[^}]+\}/)?.[0] ??
@@ -835,13 +841,6 @@ describe('toolbar overflow integration', () => {
     expect(lowerMenuRule).toContain('inset-inline-end: 0');
     expect(lowerMenuRule).toContain('bottom: 100%');
     expect(lowerMenuRule).toContain('inset-inline-start: auto');
-
-    const tableMenuRule =
-      coreCss.match(/\.docx-toolbar__more-panel \.docx-table-chrome__panel\s*\{[^}]+\}/)?.[0] ?? '';
-    expect(tableMenuRule).toContain('inset-inline-end: 0');
-    expect(tableMenuRule).toContain('inset-inline-start: auto');
-    expect(tableMenuRule).not.toContain('top: auto');
-    expect(tableMenuRule).not.toContain('bottom: 100%');
 
     const demoCss = readFileSync(
       new URL('../../../examples/vite/src/styles.css', import.meta.url),

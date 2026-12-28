@@ -577,11 +577,11 @@ export class Range extends ModelObject implements PromisedItem {
   /**
    * Delete range content.
    *
-   * With `TrackMineOnly`, text becomes deleted runs and each paragraph mark the range covers
-   * becomes a deleted paragraph mark, also in collaboration. Marks that `Paragraph.delete()`
-   * refuses to strike refuse here with the same codes. A tracked deletion or replacement that
-   * starts a paragraph whose previous mark you already proposed deleting refuses with
-   * `NotImplemented`.
+   * With `TrackMineOnly` or in browser suggesting mode, text becomes deleted runs and each covered
+   * paragraph mark becomes a deleted paragraph mark, also in collaboration. Marks that
+   * `Paragraph.delete()` refuses to strike refuse here with the same codes. With `TrackMineOnly`,
+   * a deletion or replacement that starts a paragraph whose previous mark you already proposed
+   * deleting refuses with `NotImplemented`.
    */
   delete(): void {
     this.requireUsablePath();

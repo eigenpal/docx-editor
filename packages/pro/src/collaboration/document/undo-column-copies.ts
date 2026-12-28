@@ -95,7 +95,7 @@ const isListed = (registry: DocumentRegistry, id: LogicalId): boolean =>
   registry.parentOf(id) !== null;
 
 /** The nodes `step` listed in a parent, and that are still listed there. */
-function listedBy(registry: DocumentRegistry, step: unknown): Set<LogicalId> {
+export function listedBy(registry: DocumentRegistry, step: unknown): Set<LogicalId> {
   const listed = new Set<LogicalId>();
   const insertions = (step as { readonly insertions?: unknown } | undefined)?.insertions;
   for (const run of deleteSetRuns(insertions)) {

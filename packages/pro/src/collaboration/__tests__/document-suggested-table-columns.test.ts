@@ -469,6 +469,8 @@ describe('two editors that suggest columns', () => {
     /** The mark of the column in the first row, then the later row, by kind. */
     readonly deletion: readonly [mark: string, row: readonly string[]];
     readonly insertion?: readonly [cell: string | null, row: readonly string[]];
+    /** The later row after the author's redo returns the inserted column. */
+    readonly redone?: readonly string[];
   }[] = [
     {
       name: 'a peer rejects it and undoes that, then the author undoes it',
@@ -479,7 +481,8 @@ describe('two editors that suggest columns', () => {
         ['alice', 'undo'],
       ],
       deletion: ['-', ['', '-text', '']],
-      insertion: ['', ['', '', 'text', '']],
+      insertion: [null, ['', '', '']],
+      redone: ['', '', '+text', ''],
     },
     {
       name: 'a peer rejects it, the author undoes it, then the peer undoes the rejection',
@@ -490,7 +493,8 @@ describe('two editors that suggest columns', () => {
         ['bob', 'undo'],
       ],
       deletion: ['-', ['', '-text', '']],
-      insertion: ['', ['', '', 'text', '']],
+      insertion: [null, ['', '', '']],
+      redone: ['', '', '+text', ''],
     },
     {
       name: 'a peer accepts it, the author undoes it, then the peer undoes the acceptance',
@@ -553,7 +557,7 @@ describe('two editors that suggest columns', () => {
   const CASES = ORDERS.flatMap((order) => TABLES.map((table) => ({ ...order, ...table })));
   for (const { label, ids, cells, document } of CASES)
     for (const kind of ['insertColumn', 'deleteColumn'] as const)
-      for (const { name, typed, steps, insertion, deletion } of SEQUENCES) {
+      for (const { name, typed, steps, insertion, deletion, redone } of SEQUENCES) {
         const expected = kind === 'insertColumn' ? insertion : deletion;
         if (!expected) continue;
         test(`${kind} of ${cells}, when ${label}: ${name}`, async () => {
@@ -585,6 +589,12 @@ describe('two editors that suggest columns', () => {
               ? [`a${n}`, `b${n}`, ...(mark === null ? [] : [mark]), `c${n}`]
               : [`a${n}`, `${mark}b${n}`, `c${n}`];
           expectBoth([beside(1), [...row], beside(2)]);
+          if (inserts && redone) {
+            const pending = (n: number) => [`a${n}`, `b${n}`, '+', `c${n}`];
+            expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+            flush();
+            expectBoth([pending(1), [...redone], pending(2)]);
+          }
           // One decision still reaches every row.
           if (revisionCount(bob) > 0) {
             expect(bob.exec({ type: 'acceptAllRevisions' }).ok).toBe(true);

@@ -203,9 +203,11 @@ describe('opening a document with a long table on the first page', () => {
           };
           edit(sliced);
           sliced.flushPendingInput();
+          // A budget of 0 ms stops each step at its first pause point. A longer step also
+          // measures rows after the table shows, and a faster machine measures more of them.
           let steps = 0;
           while (!tableOnFirstPage(sliced.layout())) {
-            expect(continueProgressiveOpen(sliced, 16)).toBe(false);
+            expect(continueProgressiveOpen(sliced, 0)).toBe(false);
             steps += 1;
           }
           const shown = sliced.layout();

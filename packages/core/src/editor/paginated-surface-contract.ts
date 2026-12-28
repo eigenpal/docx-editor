@@ -53,6 +53,7 @@ import type { SurfaceIndentAndListOps } from './surface-indent-list-contract.ts'
 import type { SurfaceChartOps } from './surface-chart-ops.ts';
 import type { SurfaceEmbeddedObjectOps } from './surface-embedded-object-ops.ts';
 import type { SurfaceSectionBreakOps } from './section-break-edits.ts';
+import type { AutomationWriteRefusal } from './surface-suggesting-structure.ts';
 import type { SurfaceFieldUpdateOps } from './surface-field-update.ts';
 import type { SurfaceLayoutReads } from './surface-layout-reads-contract.ts';
 export type { ReviewWriteIntent, ContentControlOps, ContentControlSurfaceState };
@@ -980,7 +981,7 @@ export type ScaleMutableSurface = PaginatedSurface &
      * `applyAutomationOps` makes, without writing. A preview fork asks it so it refuses what a
      * commit would.
      */
-    automationWriteRefusal(ops: readonly TreeDocOp[], packageEdits: boolean): string | null;
+    readonly automationWriteRefusal: AutomationWriteRefusal;
     /** The ops as `applyAutomationOps` writes them: suggesting mode adds the reader's revision. */
     automationTrackedOps(ops: readonly TreeDocOp[]): readonly TreeDocOp[];
     /**

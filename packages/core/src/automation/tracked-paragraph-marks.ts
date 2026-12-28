@@ -3,7 +3,7 @@
 // Accepting a struck mark joins the paragraph to the next one. Some content cannot survive
 // that join, so a tracked deletion refuses to strike those marks rather than propose a
 // change whose acceptance damages the document.
-import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { fldCharType } from '../store/package/field-nodes.ts';
 import { isDrawingKnownKind } from '../store/package/ooxml-drawing-rules.ts';
@@ -188,6 +188,21 @@ export function nextSiblingParagraph(part: OoxmlPart, paragraphId: string): Ooxm
   return null;
 }
 
+/** The paragraph directly before this one in its container, past the same position markers. */
+export function previousSiblingParagraph(
+  part: OoxmlPart,
+  paragraphId: string
+): OoxmlParagraphNode | null {
+  const parent = parentNodeOf(part, paragraphId);
+  if (!parent) return null;
+  for (let index = positionIn(parent, paragraphId) - 1; index >= 0; index -= 1) {
+    const sibling = parent.children[index]!;
+    if (sibling.kind === 'paragraph') return sibling;
+    if (!isInertMarker(sibling)) return null;
+  }
+  return null;
+}
+
 /**
  * Whether these paragraphs follow one another in one container, with only position markers
  * between them. One pass over the container, so a range over many paragraphs stays linear.
@@ -224,14 +239,6 @@ export function followsOwnMarkDeletion(
   paragraphId: string,
   author: string
 ): boolean {
-  const parent = parentNodeOf(part, paragraphId);
-  if (!parent) return false;
-  const at = positionIn(parent, paragraphId);
-  for (let index = at - 1; index >= 0; index -= 1) {
-    const sibling = parent.children[index]!;
-    if (sibling.kind === 'paragraph')
-      return paragraphMarkRevisionOf(sibling, 'del')?.author === author;
-    if (!isInertMarker(sibling)) return false;
-  }
-  return false;
+  const previous = previousSiblingParagraph(part, paragraphId);
+  return previous !== null && paragraphMarkRevisionOf(previous, 'del')?.author === author;
 }

@@ -22,6 +22,7 @@ export default defineConfig(editorSmoke, {
     'table-editing.interaction.spec.ts',
     'text-form-field-save.interaction.spec.ts',
     'toc-formatting.interaction.spec.ts',
+    'toolbar-overflow-pickers.interaction.spec.ts',
     'vue.interaction.spec.ts',
   ],
   use: { trace: 'retain-on-failure' },

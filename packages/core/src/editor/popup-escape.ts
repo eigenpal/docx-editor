@@ -25,6 +25,11 @@
 // OUTSIDE PRESS: the painted pages cancel `pointerdown`, and a cancelled `pointerdown`
 // suppresses the compatibility `mousedown`. A `mousedown` listener therefore never hears a
 // press on the pages. See `listenForOutsidePress`.
+//
+// THE "⋯" PANEL: a picker there opens in the flow and pushes the rows below it down. Closing it
+// on `pointerdown` would move those rows before the press ends, so the `click` would reach
+// another control or none. A press elsewhere in the same panel therefore closes the picker on
+// its `click`. See `watchPanelPress`.
 
 import { hostDocumentOf, isDomNode, isElementNode } from './host-realm.ts';
 
@@ -126,6 +131,57 @@ export function hasOpenNestedPopup(panel: Element | null): boolean {
   return panel?.querySelector(NESTED_POPUP) != null;
 }
 
+/** Whether any node on the event's composed path passes `test`. */
+function hits(event: Event, test: (node: Node) => boolean): boolean {
+  const path = event.composedPath();
+  const nodes = path.length > 0 ? path : [event.target];
+  return nodes.some((node) => isDomNode(node) && test(node));
+}
+
+/**
+ * Follow the presses that land in the toolbar's "⋯" panel around `popup`, but outside the popup.
+ * `inPanel` tells whether an event lands there, and `active` whether such a press is still in
+ * progress. Only the primary button counts, because no other button sends a `click`. A press ends
+ * with its `click`. A drag or a scroll ends without one, so the next press, a key, or a
+ * `pointercancel` ends it too. Null when no such panel holds the popup.
+ */
+function watchPanelPress(
+  popup: Node | null | undefined,
+  contains: (node: Node) => boolean,
+  onClick?: () => void
+): { inPanel(event: Event): boolean; active(): boolean; stop(): void } | null {
+  const panel = isElementNode(popup)
+    ? popup.parentElement?.closest('.docx-toolbar__more-panel')
+    : null;
+  if (!panel) return null;
+  const doc = panel.ownerDocument;
+  const inPanel = (event: Event): boolean =>
+    hits(event, (node) => node === panel) && !hits(event, contains);
+  let pressed = false;
+  const onPointerDown = (event: Event): void =>
+    void (pressed = (event as PointerEvent).button === 0 && inPanel(event));
+  const onEnd = (): void => void (pressed = false);
+  const onClickEnd = (): void => {
+    if (!pressed) return;
+    pressed = false;
+    onClick?.();
+  };
+  doc.addEventListener('pointerdown', onPointerDown, true);
+  doc.addEventListener('click', onClickEnd, true);
+  doc.addEventListener('pointercancel', onEnd, true);
+  doc.addEventListener('keydown', onEnd, true);
+  return {
+    inPanel,
+    active: () => pressed,
+    stop: () => {
+      doc.removeEventListener('pointerdown', onPointerDown, true);
+      doc.removeEventListener('click', onClickEnd, true);
+      doc.removeEventListener('pointercancel', onEnd, true);
+      doc.removeEventListener('keydown', onEnd, true);
+    },
+  };
+}
+
 /** How {@link listenForPopupFocusLeave} decides. @internal */
 export interface PopupFocusLeaveOptions {
   /** The popup's root. Its `ownerDocument` receives the listener. */
@@ -138,16 +194,18 @@ export interface PopupFocusLeaveOptions {
 
 /**
  * Close an open popup when focus moves outside it, for example to the find field after
- * Ctrl+F or to a host input. Two moves keep the popup open: focus that lands in the painted
- * pages, because a toolbar click leaves the caret there while the popup is open, and focus
- * that enters one of this editor's modal dialogs, because the popup may have opened it and
- * the dialog returns focus to its opener when it closes. A host's own modal dialog closes
- * the popup like any other control. Returns the disposer.
+ * Ctrl+F or to a host input. Three moves keep the popup open: focus that lands in the painted
+ * pages, because a toolbar click leaves the caret there while the popup is open; focus that
+ * enters one of this editor's modal dialogs, because the popup may have opened it and the
+ * dialog returns focus to its opener when it closes; and focus that a press in the same "⋯"
+ * panel moves, because the `click` of that press closes the popup. A host's own modal dialog
+ * closes the popup like any other control. Returns the disposer.
  *
  * @internal
  */
 export function listenForPopupFocusLeave(options: PopupFocusLeaveOptions): () => void {
   const owner = options.popup.ownerDocument;
+  const press = watchPanelPress(options.popup, options.contains);
   const onFocusIn = (event: FocusEvent): void => {
     const origin = event.composedPath()[0] ?? event.target;
     if (!isDomNode(origin) || options.contains(origin)) return;
@@ -155,10 +213,14 @@ export function listenForPopupFocusLeave(options: PopupFocusLeaveOptions): () =>
     // Focus that falls to <body> moves to no control, for example while a dialog unmounts.
     if (element === null || element === owner.body || element === owner.documentElement) return;
     if (element.closest('.docx-pages') || inEditorModalDialog(element, options.popup)) return;
+    if (press?.active() && press.inPanel(event)) return;
     options.close();
   };
   owner.addEventListener('focusin', onFocusIn, true);
-  return () => owner.removeEventListener('focusin', onFocusIn, true);
+  return () => {
+    press?.stop();
+    owner.removeEventListener('focusin', onFocusIn, true);
+  };
 }
 
 /** How {@link listenForOutsidePress} decides. @internal */
@@ -167,7 +229,7 @@ export interface OutsidePressOptions {
   readonly popup: Node | null | undefined;
   /** Whether a node belongs to the popup. Defaults to the popup's own `contains`. */
   readonly contains?: (node: Node) => boolean;
-  /** Close the popup. */
+  /** Close the popup. `event` is the `pointerdown` that landed outside it. */
   readonly close: (event: PointerEvent) => void;
 }
 
@@ -180,6 +242,8 @@ export interface OutsidePressOptions {
  * belongs to the popup, so a popup in a shadow root, or one that holds a shadow root,
  * recognises its own presses.
  *
+ * A press in the same "⋯" panel closes the popup when its `click` arrives, not before.
+ *
  * Shared adapter glue, not for hosts.
  *
  * @internal
@@ -188,12 +252,16 @@ export function listenForOutsidePress(options: OutsidePressOptions): () => void 
   const popup = options.popup;
   const doc = hostDocumentOf(popup);
   const contains = options.contains ?? ((node: Node) => popup?.contains(node) === true);
+  let press: PointerEvent | null = null;
+  const inPanel = watchPanelPress(popup, contains, () => press && options.close(press));
   const onPointerDown = (event: PointerEvent): void => {
-    const path = event.composedPath();
-    const nodes = path.length > 0 ? path : [event.target];
-    if (nodes.some((node) => isDomNode(node) && contains(node))) return;
+    press = event;
+    if (hits(event, contains) || (event.button === 0 && inPanel?.inPanel(event))) return;
     options.close(event);
   };
   doc.addEventListener('pointerdown', onPointerDown, true);
-  return () => doc.removeEventListener('pointerdown', onPointerDown, true);
+  return () => {
+    inPanel?.stop();
+    doc.removeEventListener('pointerdown', onPointerDown, true);
+  };
 }

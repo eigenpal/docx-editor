@@ -65,7 +65,12 @@ import { planBreakOperation, planLineBreak } from './plan-breaks.ts';
 import { planParagraphBreaks } from './plan-paragraph-breaks.ts';
 import { insertTextOps, lineBreakRefusal, PARAGRAPH_MARK_IN_TEXT } from './line-break-text.ts';
 import { leadingReplacement } from './plan-leading-replacement.ts';
-import { edgeTableOf, paragraphTextRefusal, storyKeeper } from './plan-story-edge.ts';
+import { edgeTableOf, paragraphTextRefusal } from './plan-story-edge.ts';
+import { planStoryReplacement } from './plan-story-replacement.ts';
+import {
+  suggestedParagraphDeletion,
+  suggestedRangeRemoval,
+} from './suggested-paragraph-removal.ts';
 import { planListAuthoring } from './plan-list-authoring.ts';
 import { planSetListLevel } from './plan-list-level.ts';
 import { createControlLookup } from './plan-control-lookup.ts';
@@ -372,6 +377,12 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
 
   const positionOf = (plan: StoryPlan, slot: Slot): number => plan.order.indexOf(slot);
 
+  /** Take a removed paragraph out of the symbolic order. */
+  const dropSlot = (plan: StoryPlan, paragraphId: string): void => {
+    const slot = plan.slotById.get(paragraphId);
+    if (slot) plan.order.splice(positionOf(plan, slot), 1);
+  };
+
   /** Refuse when a paragraph a queued selection covers is about to be changed. */
   const selectionConflict = (plan: StoryPlan, paragraphId: string): PlannedOperation | null =>
     plan.selected.has(paragraphId)
@@ -648,8 +659,14 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         ops.push(leading.op);
         inserted = true;
       }
+      const revision = landing == null ? null : host.suggestedRevision?.();
       if (fieldOps) ops.push(...fieldOps);
-      else {
+      else if (revision) {
+        const { start, end } = range;
+        const step = suggestedRangeRemoval(reads, ids, start.offset, end.offset, revision);
+        if (!step.ok) return step;
+        ops.push(...step.ops);
+      } else {
         // Each end is a piece of a deletion that crosses a paragraph mark. Untracked, a control
         // it reaches past both boundaries of goes, and one it empties shows its prompt
         // (`covered-control-delete.ts`). Tracked, the pieces say so, and the store proposes a
@@ -680,10 +697,8 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         for (const gone of removed) ops.push({ op: 'deleteBlock', blockId: gone });
         if (rule === 'join') ops.push({ op: 'joinParagraphs', firstId: first, secondId: last });
       }
-      for (const gone of paragraphsRemovedBy(rule, ids)) {
-        const slot = plan.slotById.get(gone);
-        if (slot) plan.order.splice(positionOf(plan, slot), 1);
-      }
+      // A suggestion strikes these paragraphs and keeps them.
+      if (!revision) for (const gone of paragraphsRemovedBy(rule, ids)) dropSlot(plan, gone);
     }
 
     // Tracked deletions retain text. Their host-provided landing has no plain
@@ -702,101 +717,15 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     return { ok: true, kind: 'command', ops, story: plan.reads.story, answer };
   };
 
-  /**
-   * Whole-body replacement removes blocks rather than joining text across table cells.
-   * Preserve section-owning paragraphs and paragraphs within block content controls.
-   */
-  const planReplaceStory = (plan: StoryPlan, text: string): PlannedOperation => {
-    const reads = plan.reads;
-    if (typeof text !== 'string')
-      return refuse('unsupported-content', 'replaceSpan needs text', 'invalid-text');
-    if (PARAGRAPH_MARK_IN_TEXT.test(text)) {
-      return refuse(
-        'unsupported-content',
-        'text carrying a paragraph mark is not written by this host',
-        'invalid-text'
-      );
-    }
-
-    const blocks = reads.blocks;
-    const removed = blocks.filter((block) => block.removable);
-    const survivors = blocks
-      .filter((block) => !block.removable)
-      .flatMap((block) => block.paragraphIds);
-
-    // One paragraph has to remain to hold the text. When something already has to stay — a section
-    // mark, a content control's contents — that IS the remainder, plus the empty paragraph after
-    // a final table; otherwise the story's first paragraph is kept, so a caller's handle for it
-    // goes on naming a paragraph and a script can clear a story and keep writing to it.
-    const keeper = storyKeeper(reads.part, removed, survivors.length);
-    if (!keeper && survivors.length === 0) {
-      // Every block is a table (or the story is empty). Emptying this story would need a paragraph
-      // CREATED at the top level, which is not an op this slice has — and inventing one here would
-      // mean guessing at its properties. Refused whole; the document is untouched.
-      return refuse(
-        'invalid-offset',
-        'that story holds no paragraph this host can write into',
-        'no-top-level-paragraph'
-      );
-    }
-
-    // Every paragraph in the story belongs to this one command: it either goes away or is emptied,
-    // so a second operation addressing any of them in this batch is planned against text that will
-    // not be there.
-    const pin = pinWrite(plan);
-    if (pin) return pin;
-    for (const paragraphId of reads.paragraphIds) {
-      const conflict = claim(plan, paragraphId);
-      if (conflict) return conflict;
-    }
-
-    const ops: TreeDocOp[] = [];
-    // Reading order, so the text lands in the first paragraph the story still has.
-    const kept: string[] = [...(keeper ? [keeper.id] : []), ...survivors].sort(
-      (a, b) => reads.indexOf(a) - reads.indexOf(b)
-    );
-    const target = kept[0] as string;
-
-    // RAW text, for the reason `planReplaceSpan` spells out: this is the same measure the
-    // `deleteText` below strikes with, and the projected one disagrees over a field.
-    const targetLength = (reads.rawText(target) ?? '').length;
-    for (const paragraphId of kept) {
-      const length = (reads.rawText(paragraphId) ?? '').length;
-      if (length > 0) ops.push({ op: 'deleteText', paragraphId, start: 0, end: length });
-    }
-    for (const block of removed) {
-      if (block.id === keeper?.id) continue;
-      ops.push({ op: 'deleteBlock', blockId: block.id });
-    }
-    // The same landing rule `planReplaceSpan` reads, for the same reason: in suggesting mode
-    // the struck words keep their offsets and the new text belongs after them. Aimed at
-    // offset 0 the store relocates it anyway, and the span answered here then named the
-    // struck words rather than what replaced them.
-    const at = host.replacementLanding?.(target, 0, targetLength) ?? 0;
-    const lineBreak = lineBreakRefusal(reads.part, target, 0, targetLength, text);
-    if (lineBreak) return lineBreak;
-    ops.push(...insertTextOps(target, at, text));
-
-    for (const block of removed) {
-      if (block.id === keeper?.id) continue;
-      for (const paragraphId of block.paragraphIds) {
-        const slot = plan.slotById.get(paragraphId);
-        if (slot) plan.order.splice(positionOf(plan, slot), 1);
-      }
-    }
-
-    const start: ResolvedPoint = {
-      story: reads.story,
-      paragraphId: target,
-      index: reads.indexOf(target),
-      offset: at,
-    };
-    const answer = (): AutomationValue => ({
-      kind: 'span',
-      span: spanOf({ start, end: { ...start, offset: at + text.length } }),
+  const planReplaceStory = (plan: StoryPlan, text: string): PlannedOperation =>
+    planStoryReplacement(plan.reads, text, {
+      pin: () => pinWrite(plan),
+      claim: (paragraphId) => claim(plan, paragraphId),
+      drop: (paragraphId) => dropSlot(plan, paragraphId),
+      replacementLanding: host.replacementLanding,
+      suggestedRevision: host.suggestedRevision,
+      spanOf,
     });
-    return { ok: true, kind: 'command', ops, story: reads.story, answer };
-  };
 
   const planReplaceStoryBlocks = (
     plan: StoryPlan,
@@ -980,15 +909,18 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     if (fieldCode) return fieldCode;
     const conflict = claim(plan, paragraph.paragraphId);
     if (conflict) return conflict;
-    const slot = plan.slotById.get(paragraph.paragraphId);
-    if (slot) plan.order.splice(positionOf(plan, slot), 1);
-    return {
-      ok: true,
-      kind: 'command',
-      ops: [{ op: 'deleteBlock', blockId: paragraph.paragraphId }],
-      story: plan.reads.story,
-      answer: () => APPLIED,
-    };
+    let ops: readonly TreeDocOp[] = [{ op: 'deleteBlock', blockId: paragraph.paragraphId }];
+    const revision = host.suggestedRevision?.();
+    if (revision) {
+      const { part } = plan.reads;
+      const length = (plan.reads.rawText(paragraph.paragraphId) ?? '').length;
+      const step = suggestedParagraphDeletion(part, paragraph.paragraphId, length, revision);
+      if (!step.ok) return step;
+      const other = step.alsoChanges ? claim(plan, step.alsoChanges) : null;
+      if (other) return other;
+      ops = step.ops;
+    } else dropSlot(plan, paragraph.paragraphId);
+    return { ok: true, kind: 'command', ops, story: plan.reads.story, answer: () => APPLIED };
   };
 
   /**

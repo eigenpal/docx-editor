@@ -642,12 +642,14 @@
   }
 }
 
-/* Phones: the "More" panel spans the screen under the dock instead of opening past its edge. */
+/* Phones: the "More" panel spans the screen under the dock instead of opening past its edge.
+   The toolbar places the panel with inline insets, which are for its own bar. */
 @media (max-width: 699px) {
   .demo-app .demo-docbar .docx-toolbar__more-panel {
     position: fixed;
     top: 104px;
-    inset-inline: 8px;
+    inset-inline: 8px !important;
+    max-inline-size: none !important;
     inline-size: auto;
     min-inline-size: 0;
     max-block-size: calc(100dvh - calc(120px * var(--doc-ui-scale, 1)));

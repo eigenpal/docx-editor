@@ -156,6 +156,21 @@ export function revealMenuItem(panel: HTMLElement, item: Element | null): void {
 }
 
 /**
+ * Scroll the toolbar's "⋯" panel so that a picker that opened in its flow is in view. A picker
+ * taller than the panel shows its start. A picker outside that panel needs nothing.
+ *
+ * @internal
+ */
+export function revealOverflowPicker(picker: HTMLElement | null): void {
+  const panel = picker?.closest<HTMLElement>('.docx-toolbar__more-panel');
+  if (!picker || !panel) return;
+  revealMenuItem(panel, picker);
+  const top = panel.getBoundingClientRect().top + panel.clientTop;
+  const hidden = top - picker.getBoundingClientRect().top;
+  if (hidden > 0) panel.scrollTop -= hidden;
+}
+
+/**
  * Show a floating panel in the top layer, where no host stacking context, `transform`, or
  * `overflow` on an ancestor can cover or clip it. The panel stays in its DOM subtree, so it
  * keeps the editor's tokens and color mode. Returns false where the browser has no popover

@@ -14,6 +14,7 @@ import type { FormattingDisplayMode } from '../store/store/formattable-runs.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { InsertCustomNodeWrite } from '../store/store/custom-node-writes.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
+import type { RevisionAttributionInput } from '../store/store/tree-op-types.ts';
 import type { StoryScope } from '../store/store/tree-package-store.ts';
 import type { AutomationStoryId } from './stories.ts';
 
@@ -164,6 +165,15 @@ export interface AutomationDocumentPort {
    * headless owner, which writes nothing tracked.
    */
   replacementLanding?(paragraphId: string, start: number, end: number): number | null;
+  /**
+   * The revision a suggesting owner adds to an untracked edit, or null when it adds none or has
+   * no review module to decide on it.
+   *
+   * Most ops become a suggestion when `apply` writes them. A paragraph removal does not: the
+   * planner has to strike the paragraph instead of planning a `deleteBlock`, which nothing can
+   * reject. Absent on a headless owner, which has no editing mode.
+   */
+  suggestedRevision?(): RevisionAttributionInput | null;
   /**
    * These ops as `apply` writes them. In suggesting mode the owner adds the reader's revision to
    * each edit that carries none, so a deletion strikes text instead of removing it. A planner that

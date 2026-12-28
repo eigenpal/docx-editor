@@ -5325,6 +5325,9 @@ export function resolveZoomMode(mode: ZoomMode | 'auto'): ZoomMode | null;
 export function revealMenuItem(panel: HTMLElement, item: Element | null): void;
 
 // @internal
+export function revealOverflowPicker(picker: HTMLElement | null): void;
+
+// @internal
 export const REVIEW_MARKERS_GUTTER_PX = 44;
 
 // @public

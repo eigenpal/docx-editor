@@ -9,6 +9,7 @@ import {
   commandForSlotValue,
   type ChromeSlotId,
   listenForOutsidePress,
+  revealOverflowPicker,
 } from '@docx-editor.dev/core/editor';
 import { useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
@@ -363,6 +364,7 @@ function createColorSplit(config: ColorSplitConfig): ToolbarColorSplitComponent 
       const open = ref(false);
       const lastValue = ref(defaultValue);
       const rootRef = ref<HTMLDivElement | null>(null);
+      const popupRef = ref<HTMLDivElement | null>(null);
       usePickerKeyboard(rootRef, open);
 
       const current = useEditorState((snapshot: EditorSnapshot) => {
@@ -380,6 +382,7 @@ function createColorSplit(config: ColorSplitConfig): ToolbarColorSplitComponent 
           : DEFAULT_THEME_HEXES;
       });
 
+      watch(popupRef, revealOverflowPicker, { flush: 'post' });
       watch(open, (isOpen, _, onCleanup) => {
         if (!isOpen) return;
         onCleanup(
@@ -450,6 +453,7 @@ function createColorSplit(config: ColorSplitConfig): ToolbarColorSplitComponent 
             </button>
             {open.value ? (
               <div
+                ref={popupRef}
                 class="docx-toolbar__swatch-popup"
                 role="dialog"
                 aria-label={text}

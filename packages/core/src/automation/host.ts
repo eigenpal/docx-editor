@@ -254,6 +254,7 @@ export function createAutomationHost(composition: AutomationHostComposition): Au
       ...(port.replacementLanding
         ? { replacementLanding: port.replacementLanding.bind(port) }
         : {}),
+      ...(port.suggestedRevision ? { suggestedRevision: port.suggestedRevision.bind(port) } : {}),
       ...(port.trackedOps ? { trackedOps: port.trackedOps.bind(port) } : {}),
       ...(port.fieldPageContext ? { fieldPageContext: port.fieldPageContext.bind(port) } : {}),
       ...(port.paragraphPageNumbers

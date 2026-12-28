@@ -2,6 +2,7 @@
 import type { FormattingDisplayMode } from '../store/store/formattable-runs.ts';
 import type { StoryScope } from '../store/store/tree-package-store.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
+import type { RevisionAttributionInput } from '../store/store/tree-op-types.ts';
 import type { AutomationHandleTable } from './handles.ts';
 import type { AutomationOperation, AutomationSelectionMode } from './operations.ts';
 import type { PlannedOperation } from './plan-types.ts';
@@ -34,6 +35,8 @@ export interface BatchPlannerHost {
   readonly displayMode?: FormattingDisplayMode;
   /** Where a tracked replacement lands — see `AutomationDocumentPort.replacementLanding`. */
   readonly replacementLanding?: (paragraphId: string, start: number, end: number) => number | null;
+  /** Who suggests this batch's edits — see `AutomationDocumentPort.suggestedRevision`. */
+  readonly suggestedRevision?: () => RevisionAttributionInput | null;
   /** The ops as the owner writes them — see `AutomationDocumentPort.trackedOps`. */
   readonly trackedOps?: (ops: readonly TreeDocOp[]) => readonly TreeDocOp[];
   /** Moves a reader's caret. Only called when `capabilities.selection` is true. */

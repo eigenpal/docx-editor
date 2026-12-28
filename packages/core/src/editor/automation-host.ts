@@ -45,7 +45,7 @@ import { automationParagraphNodeId, createAutomationHost } from '../automation/h
 import type { HighlightRange } from '../contracts/editor-highlights.ts';
 import { replaceDocumentError } from '../automation/plan-replace-document.ts';
 import { runAsAutomation } from './editor-diagnostics.ts';
-import { publicRefusal } from './diagnostic-codes.ts';
+import { automationRefusal, publicRefusal } from './diagnostic-codes.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
 import type { StoryScope } from '../store/store/tree-package-store.ts';
@@ -64,6 +64,7 @@ import {
 import type { AutomationHistoryFrames } from './editor-history-groups.ts';
 import { editorCompareEngine } from './editor-compare-engine-registry.ts';
 import { editorPreviewActive, PREVIEW_WRITE_REFUSAL } from './editor-preview.ts';
+import { suggestedRevisionOf } from './surface-tracked-ops.ts';
 
 /**
  * One automation run inside a history group: every batch it executes is a frame of the
@@ -269,6 +270,8 @@ function sessionPort(
     return live;
   };
 
+  const reviewable = () => editor.can({ type: 'toggleReviewPane' }).ok;
+
   let fieldPagination: AutomationPaginationSnapshot | undefined;
   let fieldPaginationPackage: OoxmlPackage | null = null;
   return {
@@ -319,6 +322,8 @@ function sessionPort(
     trackedRangeReplacement: () => !editor.surface?.collaborationSession(),
     replacementLanding: (paragraphId, start, end) =>
       editor.surface?.replacementLanding(paragraphId, start, end) ?? null,
+    suggestedRevision: () =>
+      editor.surface && reviewable() ? suggestedRevisionOf(editor.surface) : null,
     // The attribution `apply` gives the ops below, for a planner that reads where they land.
     trackedOps: (ops) =>
       (editor.surface as ScaleMutableSurface | null)?.automationTrackedOps(ops) ?? ops,
@@ -347,7 +352,8 @@ function sessionPort(
       const result = grouped(surface, () =>
         surface.applyAutomationOps(staged, scope, packageEdits, requiresReview)
       );
-      if (result.rejected) return { ok: false, reason: publicRefusal(result.reason) };
+      if (result.rejected)
+        return { ok: false, reason: automationRefusal(result.reason, reviewable()) };
       return { ok: true, changed: result.committed };
     },
     applyLifecycle(op: TreeDocOp): AutomationPortApplyResult {

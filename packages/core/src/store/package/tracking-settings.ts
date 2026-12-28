@@ -13,9 +13,9 @@
 //     as tracked changes. Stronger — the mode cannot be left. Advisory, never a security
 //     boundary: `@w:hash` is not verified here and the file is editable by anyone holding it.
 //     Ignoring it silently is what produces untracked edits in a document that forbade them.
-//   - `w:doNotTrackMoves` (§17.15.1.51): a move is written as a deletion and an insertion
+//   - `w:doNotTrackMoves` (§17.15.1.41): a move is written as a deletion and an insertion
 //     rather than as a `w:moveFrom`/`w:moveTo` pair.
-//   - `w:doNotTrackFormatting` (§17.15.1.50): a formatting change is applied with no
+//   - `w:doNotTrackFormatting` (§17.15.1.40): a formatting change is applied with no
 //     `w:rPrChange`.
 //
 // The last two govern WRITING only. A `w:moveFrom` already in a document that declares

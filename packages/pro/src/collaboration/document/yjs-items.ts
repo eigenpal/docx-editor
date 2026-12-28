@@ -315,6 +315,18 @@ export function* itemsWrittenSince(doc: Y.Doc, from: number): Generator<Y.Item> 
   }
 }
 
+/** The items a transaction added, from every client, in clock order per client. */
+export function* itemsAddedIn(transaction: Y.Transaction): Generator<Y.Item> {
+  const store = transaction.doc.store;
+  for (const [client, to] of transaction.afterState) {
+    for (let clock = transaction.beforeState.get(client) ?? 0; clock < to;) {
+      const struct: Y.AbstractStruct = Y.getItem(store, Y.createID(client, clock));
+      clock = struct.id.clock + struct.length;
+      if (struct instanceof Y.Item) yield struct;
+    }
+  }
+}
+
 /** The first character item this replica wrote since its clock stood at `from`. */
 export function firstStringWrittenSince(doc: Y.Doc, from: number): Y.Item | null {
   for (const item of itemsWrittenSince(doc, from)) {

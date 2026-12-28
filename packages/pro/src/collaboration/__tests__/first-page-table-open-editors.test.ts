@@ -54,6 +54,11 @@ view.scheduler = {
     });
   },
 };
+// A pass pauses when its time is used up. Each read of the clock adds a millisecond while the
+// opening is held, so the pass also pauses inside the table on a fast machine.
+const readClock = performance.now.bind(performance);
+let added = 0;
+performance.now = () => readClock() + (holding ? ++added : added);
 function release(): void {
   holding = false;
   for (const task of held.splice(0)) setTimeout(task, 0);
@@ -66,6 +71,7 @@ afterEach(() => {
 });
 process.on('exit', () => {
   view.scheduler = originalScheduler;
+  performance.now = readClock;
 });
 
 // Include enough rows for the opening to prepare the table in steps.
@@ -170,10 +176,13 @@ test('edits on the shown pages of a long first-page table converge while its fir
       extraXml: { 'customXml/item1.xml': filler(560 * 1024) },
     })
   );
+  const hosts: HTMLElement[] = [];
   const open = (peer: Peer) => {
     peer.detach();
+    const container = viewportHost();
+    hosts.push(container);
     const editor = createDocxEditor({
-      container: viewportHost(),
+      container,
       document: peer.room.document,
       modules: [collaborationModule({ session: peer.room.session })],
     });
@@ -247,6 +256,8 @@ test('edits on the shown pages of a long first-page table converge while its fir
   release();
   await until(() => opened(alice));
   converged();
+  // A layout that takes long finishes its later pages in the background.
+  await until(() => !hosts.some((host) => host.hasAttribute('data-docx-layout-pending')));
   const left = alice.surface!.layout();
   const right = bob.surface!.layout();
   const reference = mountPaginatedSurface(

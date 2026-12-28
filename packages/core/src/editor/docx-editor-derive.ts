@@ -71,7 +71,7 @@ import { tableAnchorAt } from '../layout/semantic-cell-selection.ts';
 import { paragraphMaybeInTableCell } from './caret-table-candidate.ts';
 import { splitCellLimits } from '../store/store/tree-op-table-split.ts';
 import {
-  ownProposedTableIn,
+  suggestingBlocksIn,
   SUGGESTING_TOC_REFRESH_REFUSAL,
   suggestingStructureRefusal,
 } from './surface-suggesting-structure.ts';
@@ -341,8 +341,7 @@ export function tableCommandState(
   if (plan.ok && surface.editingMode() === 'suggest') {
     const reason = suggestingStructureRefusal(
       plan.ops,
-      (id) => findNode(input.part, id)?.kind === 'table',
-      ownProposedTableIn(surface.session, surface.author())
+      suggestingBlocksIn(surface.session, surface.author())
     );
     const author = surface.author()?.trim();
     const recorded = author && !surface.session.trackingSettings().doNotTrackFormatting;

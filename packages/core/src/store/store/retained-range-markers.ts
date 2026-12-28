@@ -82,6 +82,11 @@ function markerKey(node: OoxmlNode): { key: string; end: 'start' | 'end' | 'anch
   return null;
 }
 
+/** Whether a node marks one end of a range, such as a bookmark or a comment range. */
+export function isRangeMarker(node: OoxmlNode): boolean {
+  return isWmlElement(node) && (STARTS.has(node.localName) || ENDS.has(node.localName));
+}
+
 export interface RetainOptions {
   /** Node ids to drop even when their partner stays, such as spent move-range markers. */
   readonly drop?: ReadonlySet<string>;
