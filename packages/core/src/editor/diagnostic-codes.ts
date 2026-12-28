@@ -71,6 +71,8 @@ import {
 } from './surface-section-breaks.ts';
 import { TABLE_JOIN_SUGGESTING_REFUSAL } from './section-break-edits.ts';
 import {
+  SUGGESTING_PARAGRAPH_DELETE_REFUSAL,
+  SUGGESTING_STORY_REPLACE_REFUSAL,
   SUGGESTING_TABLE_DELETE_REFUSAL,
   SUGGESTING_FORM_FIELD_VALUE_REFUSAL,
   SUGGESTING_TABLE_MOVE_REFUSAL,
@@ -126,6 +128,8 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [FIELD_CODE_INPUT_REFUSAL, 'edit.field-structure'],
   [PENDING_SECTION_CHANGE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_DELETE_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [SUGGESTING_PARAGRAPH_DELETE_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [SUGGESTING_STORY_REPLACE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_HEADER_ROW_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_MERGED_COLUMN_REFUSAL, 'edit.tracked-structure-unsupported'],
@@ -172,6 +176,16 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
 export function publicRefusal(reason: unknown): string {
   const text = String(reason ?? 'refused');
   return EDIT_SENTENCES.get(text) ?? STORE_TOKEN_OF_SENTENCE.get(text) ?? text;
+}
+
+/**
+ * {@link publicRefusal} for the automation lanes, which know whether a review module is installed.
+ * Suggesting strikes a removed paragraph with one, so without one the module is what is missing.
+ */
+export function automationRefusal(reason: unknown, reviewable: boolean): string {
+  const needsReview =
+    reason === SUGGESTING_PARAGRAPH_DELETE_REFUSAL || reason === SUGGESTING_STORY_REPLACE_REFUSAL;
+  return needsReview && !reviewable ? 'review-module-required' : publicRefusal(reason);
 }
 
 /** The store token behind each sentence `writeRejectionReason` writes for one. */

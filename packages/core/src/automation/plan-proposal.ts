@@ -20,6 +20,7 @@ import {
   type ResolvedRange,
 } from './spans.ts';
 import { proposalInputError, proposalRevisionError } from './proposals.ts';
+import { NO_NEXT_PARAGRAPH } from './suggested-paragraph-removal.ts';
 import {
   landsInForeignInsertionContainer,
   ownTextInterior,
@@ -78,14 +79,7 @@ export function trackedProposalOf(
     nextId === undefined ||
     nextSiblingParagraph(reads.part, paragraphId)?.id !== nextId
   )
-    return {
-      ok: false,
-      error: {
-        code: 'unsupported-capability',
-        message: 'a tracked paragraph deletion needs a next paragraph in the same container',
-        detail: 'edit.tracked-structure-unsupported',
-      },
-    };
+    return { ok: false, error: NO_NEXT_PARAGRAPH };
   return {
     op: 'proposeDeletion',
     span: {

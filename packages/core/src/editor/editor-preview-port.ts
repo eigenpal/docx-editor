@@ -13,7 +13,9 @@
 // - Refusals. The live surface's mode rules (protection, a generated table of contents, viewing)
 //   are asked of the live surface itself, the collaboration gate of the live session, and a
 //   comment outside the body or a write without the review module refuses as it does live.
-//   What the live editor would refuse never shows in a preview that could not commit.
+//   What the live editor would refuse never shows in a preview that could not commit. The mode
+//   rules read the blocks of the fork, because an earlier sync of the callback may have proposed
+//   the block that this one removes, and the refusal carries the code that the live host gives.
 
 import type { AutomationDocumentPort, AutomationStagedOps } from '../automation/document-port.ts';
 import { packageStorePort } from '../automation/server-host.ts';
@@ -21,17 +23,19 @@ import { DEFAULT_REVISION_MARKUP } from '../contracts/revision-markup.ts';
 import { layoutProjectionOf } from '../layout/revision-projection.ts';
 import { runWithTransactionActor } from '../store/package/actor-scoped-ids.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
-import type { TreePackageStore } from '../store/store/tree-package-store.ts';
+import type { StoryScope, TreePackageStore } from '../store/store/tree-package-store.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
 import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
-import type { OoxmlParagraphNode } from '../store/package/ooxml-tree.ts';
+import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { automationRefusal, publicRefusal } from './diagnostic-codes.ts';
 import type { PaginatedSurfaceRuntimeOptions } from './surface-runtime-options.ts';
+import { suggestingBlocksIn } from './surface-suggesting-structure.ts';
 import {
   attributeTrackedOps,
   isTrackedEdit,
+  suggestedRevisionOf,
   trackedReplacementLanding,
 } from './surface-tracked-ops.ts';
-import { revisionDateNow } from '../automation/revision-date.ts';
 
 const REVIEW_REQUIRED = 'review-module-required';
 const UNSUPPORTED = 'preview-operation-unsupported';
@@ -52,38 +56,47 @@ export function previewForkPort(
   const collaboration = surface.collaborationSession();
   const actor = collaboration?.identity.actorId;
   const review = () => display().reviewModel !== undefined;
-  /** The author suggesting mode attributes to, or undefined when writes land untracked. */
-  const suggestingAuthor = (): string | undefined => {
-    const writer = surface.author()?.trim();
-    return surface.editingMode() === 'suggest' && writer ? writer : undefined;
-  };
   const formattingTracked = (): boolean =>
     (display().revisionMarkup ?? DEFAULT_REVISION_MARKUP).trackFormatting &&
     !surface.session.trackingSettings().doNotTrackFormatting;
+  const fork = {
+    currentPackage: () => store.currentPackage(),
+    part: () => partsOf(store)[0]!,
+    storyParts: () => partsOf(store),
+  };
+  const collaborationRefusal = (ops: readonly TreeDocOp[], scope: StoryScope): string | null => {
+    const refusal = collaboration?.gateOperations(ops, scope) ?? null;
+    return refusal === null ? null : publicRefusal(refusal);
+  };
+  const modeRefusal = (ops: readonly TreeDocOp[], packageEdits: boolean): string | null => {
+    const blocks = suggestingBlocksIn(fork, surface.author());
+    const refusal = live.automationWriteRefusal(ops, packageEdits, blocks);
+    return refusal === null ? null : automationRefusal(refusal, review());
+  };
   const attributed = (ops: readonly TreeDocOp[]): readonly TreeDocOp[] => {
-    const author = suggestingAuthor();
-    if (author === undefined) return ops;
-    return attributeTrackedOps(ops, { author, date: revisionDateNow() }, formattingTracked());
+    const revision = suggestedRevisionOf(surface);
+    return revision ? attributeTrackedOps(ops, revision, formattingTracked()) : ops;
   };
   return {
     ...base,
     collaborative: () => !!collaboration,
     trackedRangeReplacement: () => !collaboration,
     suggesting: () => surface.editingMode() === 'suggest',
+    suggestedRevision: () => (review() ? suggestedRevisionOf(surface) : null),
     trackedOps: attributed,
     revisionDisplayMode: () => layoutProjectionOf(surface.revisionDisplayMode()),
     replacementLanding(paragraphId, start, end) {
-      const author = suggestingAuthor();
-      if (author === undefined) return null;
+      const revision = suggestedRevisionOf(surface);
+      if (!revision) return null;
       if (end <= start) return start;
       const paragraph = paragraphInFork(store, paragraphId);
       if (!paragraph) return start;
-      return trackedReplacementLanding(paragraph, start, end, author, revisionDateNow());
+      return trackedReplacementLanding(paragraph, start, end, revision.author, revision.date);
     },
     apply(staged: AutomationStagedOps, scope, packageEdits = [], requiresReview = false) {
       // The live surface's order: its mode rules, the review module, then attribution and the
       // collaboration gate on the ops as they will be written.
-      let refusal = live.automationWriteRefusal([], false);
+      let refusal = modeRefusal([], false);
       if (refusal !== null) return { ok: false, reason: refusal };
       if (requiresReview && !review()) return { ok: false, reason: REVIEW_REQUIRED };
       const result = runWithTransactionActor(actor, () =>
@@ -91,11 +104,11 @@ export function previewForkPort(
           (relate) => {
             const ops = staged(relate);
             if (ops === null) return null;
-            refusal = live.automationWriteRefusal(ops, packageEdits.length > 0);
+            refusal = modeRefusal(ops, packageEdits.length > 0);
             if (refusal !== null) return null;
             const written = attributed(ops);
             if (written.some(isTrackedEdit) && !review()) refusal = REVIEW_REQUIRED;
-            else refusal = collaboration?.gateOperations(written, scope) ?? null;
+            else refusal = collaborationRefusal(written, scope);
             return refusal === null ? written : null;
           },
           scope,
@@ -105,13 +118,13 @@ export function previewForkPort(
       return refusal !== null ? { ok: false, reason: refusal } : result;
     },
     applyCommentWrites(writes, scope) {
-      const refusal = live.automationWriteRefusal([], false);
+      const refusal = modeRefusal([], false);
       if (refusal !== null) return { ok: false, reason: refusal };
       // The live editor's comment lane is the body's: a comment anywhere else refuses there.
       if (scope.kind !== 'body') return { ok: false, reason: 'unsupported-story' };
       if (!review()) return { ok: false, reason: REVIEW_REQUIRED };
-      const gated = collaboration?.gateOperations([], scope);
-      if (gated) return { ok: false, reason: gated };
+      const gated = collaborationRefusal([], scope);
+      if (gated !== null) return { ok: false, reason: gated };
       return runWithTransactionActor(actor, () => base.applyCommentWrites(writes, scope));
     },
     applyCustomNodeWrite: () => ({ ok: false, reason: UNSUPPORTED }),
@@ -121,13 +134,17 @@ export function previewForkPort(
 
 /** A paragraph of the fork by id, in the body first and then in any other story part. */
 function paragraphInFork(store: TreePackageStore, paragraphId: string): OoxmlParagraphNode | null {
-  const pkg = store.currentPackage();
-  const main = pkg.parts.get(pkg.mainDocumentPart);
-  const parts = main ? [main, ...pkg.parts.values()] : [...pkg.parts.values()];
-  for (const part of parts) {
-    if (!part.root) continue;
+  for (const part of partsOf(store)) {
     const node = findNode(part, paragraphId);
     if (node?.kind === 'paragraph') return node;
   }
   return null;
+}
+
+/** The parts of the fork that have a tree, with the body first. */
+function partsOf(store: TreePackageStore): readonly OoxmlPart[] {
+  const pkg = store.currentPackage();
+  const main = pkg.parts.get(pkg.mainDocumentPart);
+  const parts = main ? [main, ...pkg.parts.values()] : [...pkg.parts.values()];
+  return parts.filter((part) => part.root);
 }

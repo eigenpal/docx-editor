@@ -299,7 +299,11 @@ import type {
 import { createSelectionPins } from './surface-selection-pins.ts';
 import type { ExecResult, ViewScope } from '../contracts/editor.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
-import { suggestingRefusalIn } from './surface-suggesting-structure.ts';
+import {
+  suggestingBlocksIn,
+  suggestingStructureRefusal,
+  type SuggestingBlocks,
+} from './surface-suggesting-structure.ts';
 import { wholeTableDeletionPlan } from './table-select-plan.ts';
 import {
   createSurfaceTableSelectHandle,
@@ -3198,7 +3202,8 @@ export function mountPaginatedSurface(
   function writeRefusal(
     edits: boolean,
     ops: readonly TreeDocOp[] = [],
-    checkSelection = true
+    checkSelection = true,
+    blocks?: SuggestingBlocks
   ): string | null {
     // VIEWING refuses every write here rather than only at the facade. The keymap and
     // `beforeinput` are wired to this surface, not to `Editor.exec`, so a facade-only gate
@@ -3234,7 +3239,8 @@ export function mountPaginatedSurface(
     if (crossNote) return crossNote; // Typing or deletion across notes would merge them.
     // Without an author, refuse every suggested edit instead of writing untracked changes.
     if (editingMode === 'suggest' && !author?.trim() && edits) return AUTHOR_WRITE_REFUSAL;
-    if (editingMode === 'suggest') return suggestingRefusalIn(session, author, ops);
+    if (editingMode === 'suggest')
+      return suggestingStructureRefusal(ops, blocks ?? suggestingBlocksIn(session, author));
     return null;
   }
 
@@ -4559,8 +4565,8 @@ export function mountPaginatedSurface(
       furniturePageIndex: () => hfScope?.getActive()?.pageIndex ?? null,
       caretPageIndex: () => caretAt(editingLayout(), selection.head)?.pageIndex ?? null,
     }),
-    automationWriteRefusal: (ops, edits) =>
-      writeRefusal(ops.some(isDocumentEdit) || edits, ops, false),
+    automationWriteRefusal: (ops, edits, blocks) =>
+      writeRefusal(ops.some(isDocumentEdit) || edits, ops, false, blocks),
     automationTrackedOps: (ops) => trackedOps(ops),
     setScale: createScaleChange({
       container: () => container,

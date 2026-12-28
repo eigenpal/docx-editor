@@ -1,10 +1,12 @@
 // Shared classification for tracked editing and explicit automation proposals.
+import { revisionDateNow } from '../automation/revision-date.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
 import type { RevisionAttributionInput } from '../store/store/tree-op-types.ts';
 import { PROPERTY_CHANGE_WRAPPER_OF_OP } from '../store/store/tree-op-tracked-properties.ts';
 import type { OoxmlParagraphNode } from '../store/package/ooxml-tree.ts';
 import { retractedLengthOf } from '../store/store/tree-op-retraction.ts';
 import { trackedInsertionLanding } from '../store/store/tree-op-tracked-adjacency.ts';
+import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
 type RevisionCapableOp = Extract<
   TreeDocOp,
@@ -129,7 +131,7 @@ export function isTrackedEdit(op: TreeDocOp): boolean {
 /**
  * Whether this op's tracked form is a PROPERTY CHANGE record.
  *
- * Asked because `w:doNotTrackFormatting` (§17.15.1.50) turns exactly those off: a document
+ * Asked because `w:doNotTrackFormatting` (§17.15.1.40) turns exactly those off: a document
  * may ask for its formatting changes to be applied without a `w:rPrChange` while its text
  * edits stay tracked. That governs new edits, so it gates the WRITE and never how an
  * existing record is read.
@@ -185,6 +187,14 @@ export function attributeTrackedOps(
     }
     return [op];
   });
+}
+
+/** The revision a suggesting surface adds to an edit, or null when its edits land untracked. */
+export function suggestedRevisionOf(
+  surface: Pick<PaginatedSurface, 'author' | 'editingMode'>
+): RevisionAttributionInput | null {
+  const author = surface.author()?.trim();
+  return surface.editingMode() === 'suggest' && author ? { author, date: revisionDateNow() } : null;
 }
 
 /**

@@ -657,7 +657,7 @@ describe('tracked format changes in suggesting mode', () => {
   });
 
   test('w:doNotTrackFormatting applies the formatting bare and still tracks the text', () => {
-    // §17.15.1.50 governs new edits: a document may ask for its formatting changes to
+    // §17.15.1.40 governs new edits: a document may ask for its formatting changes to
     // land without a `w:rPrChange` while its text edits stay tracked.
     const container = document.createElement('div');
     document.body.append(container);

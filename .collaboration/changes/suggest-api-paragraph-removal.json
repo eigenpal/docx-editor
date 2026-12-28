@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "While the editor suggested changes, automation calls that remove paragraphs with runtime tracking off deleted the paragraphs from the shared document with no tracked change.",
+  "after": "These calls keep the paragraphs, put their content in w:del, and mark each removed paragraph mark with w:pPr/w:rPr/w:del. A paragraph that only the suggesting author proposed leaves at once.",
+  "reason": "The marks are the existing WordprocessingML deletions that a typed suggestion already writes, so earlier versions read, show, and decide them. The edits reach the room as ordinary text, attribute, and node writes. Shared nodes, text offsets, and operations are unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/automation-paragraph-removal-suggesting.test.ts",
+    "packages/editor-api/src/model/__tests__/model-suggesting-paragraph-removal.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-suggested-paragraph-removal.test.ts"
+  ],
+  "changeset": "suggest-api-paragraph-removal",
+  "migration": null
+}

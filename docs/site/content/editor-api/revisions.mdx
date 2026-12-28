@@ -201,6 +201,15 @@ await runtime.run(async (context) => {
 
 Accept removes the text and marks. Reject restores them. Each inline content control in a deleted paragraph is proposed for removal as one deletion, so accept removes the control with its paragraph. In the last paragraph of a range, which keeps its mark, the deletion treats a control as a deletion within one paragraph does.
 
+In a browser editor in suggesting mode, these calls propose the same removal as the editor's author, even when `changeTrackingMode` is `Off`:
+
+- `Paragraph.delete()`
+- `Range.delete()` and `Range.clear()`
+- `Range.insertText(text, 'Replace')` across paragraphs
+- `Body.clear()` and `Body.insertText(text, 'Replace')`
+
+The paragraphs stay in the document until someone accepts the proposal. A paragraph that the editor's author proposed, with nothing from anyone else in it, leaves immediately.
+
 One refused paragraph cancels every write in the sync. A `range.delete()` that covers one of these paragraph marks refuses with the same code:
 
 | Paragraph | Error code |
@@ -215,6 +224,8 @@ One refused paragraph cancels every write in the sync. A `range.delete()` that c
 | A paragraph with another author's paragraph mark, formatting, move, or structural change | `NotImplemented` |
 | A paragraph whose next paragraph starts with a pending change | `NotImplemented` |
 | A paragraph whose previous mark you already proposed deleting | `NotImplemented` |
+
+The `NotImplemented` rows apply with `TrackMineOnly`. In suggesting mode with `changeTrackingMode` `Off`, the calls accept these paragraphs, as the keyboard does.
 
 The deletion can't remove an inline content control whole in these cases:
 
