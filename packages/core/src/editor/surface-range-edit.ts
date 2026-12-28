@@ -887,22 +887,17 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     );
     // A pure ancestry read: `partOfNodeId`, not `partFor`, which would retain a story store.
     const part = partOfNodeId(session, to.paragraphId) ?? session.part();
-    if (removedBlocks.size > 0) {
-      for (
-        let node = parentNodeOf(part, to.paragraphId);
-        node;
-        node = parentNodeOf(part, node.id)
-      ) {
-        if (!removedBlocks.has(node.id)) continue;
-        const endOfStart = {
-          paragraphId: start.paragraphId,
-          offset: textOf(start.paragraphId).length,
-        };
-        return {
-          paragraphId: start.paragraphId,
-          offset: replacementOffset(start, endOfStart, trackedAuthor),
-        };
-      }
+    let removed = removedBlocks.size > 0 ? parentNodeOf(part, to.paragraphId) : null;
+    while (removed && !removedBlocks.has(removed.id)) removed = parentNodeOf(part, removed.id);
+    if (removed) {
+      const endOfStart = {
+        paragraphId: start.paragraphId,
+        offset: textOf(start.paragraphId).length,
+      };
+      return {
+        paragraphId: start.paragraphId,
+        offset: replacementOffset(start, endOfStart, trackedAuthor),
+      };
     }
     // A planned join whose mark is this author's OWN pending insertion REALLY joins — the
     // break retracts and the second paragraph leaves the tree (`tree-op-apply.ts`), so an

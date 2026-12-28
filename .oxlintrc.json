@@ -57,6 +57,17 @@
       "rules": { "docx/no-html-sinks": "off", "docx/no-global-keyframes": "off" }
     },
 
+    // The published bundles must also run in apps built with Turbopack, which breaks one loop
+    // shape. The rule describes it. Tests are not published.
+    {
+      "files": ["packages/*/src/**/*.{ts,tsx,vue}"],
+      "rules": { "docx/no-import-after-returning-loop": "error" }
+    },
+    {
+      "files": ["packages/*/src/**/__tests__/**", "packages/*/src/**/*.test.{ts,tsx}"],
+      "rules": { "docx/no-import-after-returning-loop": "off" }
+    },
+
     // The DOM-free engine lanes also ban spreading an array into a call. A file-controlled
     // collection spread into varargs grows the argument stack with the document and throws on
     // attacker-sized input — a rule repeated in source comments across both lanes

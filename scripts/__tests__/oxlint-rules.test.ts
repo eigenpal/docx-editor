@@ -98,6 +98,32 @@ const BODY_ORDER = [
   'export const otherOrder = (ids.slice(1) as string[]).includes(id);',
 ].join('\n');
 
+// Lines 4-12 fail with a ReferenceError in a Next.js 16.5.3 Turbopack build; lines 13-22 work.
+const RETURNING_LOOPS = [
+  "import { up, STEP, type N } from './tree.ts';",
+  "import * as tree from './tree.ts';",
+  'const local = (n: any) => up(n);',
+  'export function a(n: any) { for (; n; n = up(n)) { if (!n.p) continue; return n; } }',
+  'export function b(n: any) { for (; n; n = tree.up(n)) { if (!n.p) continue; return n; } }',
+  'export function c(l: any) { for (let i = 0; i < 9; i += STEP) { if (!l[i]) continue; return i; } }',
+  'export function d(n: any) { for (; n; n = [n].map((x) => up(x))[0]) { if (!n.p) continue; return n; } }',
+  'export function e(n: any) { do { if (!n.p) { n = n.n; continue; } return n; } while (up(n)); }',
+  'export function f(n: any) { for (; n; n = up(n)) { if (!n.p) continue; if (n.q) return 1; else return n; } }',
+  'export function g(n: any) { for (; n; n = up(n)) { if (!n.p) continue; if (n.q) break; return n; } }',
+  'export function h(n: any) { for (; n; n = up(n)) { try { if (!n.p) continue; } catch {} return n; } }',
+  'export function i(n: any) { for (; n; n = up(n)) { if (!n.p) continue; try { up(n); } finally { return n; } } }',
+  'export function j(n: any) { for (; n; n = up(n)) { if (n.p) { return n; } } }',
+  'export function k(n: any) { for (; n; n = up(n)) { if (!n.p) continue; else return n; } }',
+  'export function l(n: any) { for (; n; n = up(n)) { if (!n.p) continue; throw n; } }',
+  'export function m(n: any) { let r; for (; n; n = up(n)) { if (!n.p) continue; r = n; break; } return r; }',
+  'export function o(n: any) { for (; n; n = local(n)) { if (!n.p) continue; return n; } }',
+  'export function p(n: any) { while (n) { if (!n.p) { n = up(n); continue; } return n; } }',
+  'export function q(n: any) { for (; n; n = up(n)) { if (!n.p) continue; try { return n; } catch { return 1; } } }',
+  'export function r(n: any, up: any) { for (; n; n = up(n)) { if (!n.p) continue; return n; } }',
+  'export function s(n: any) { for (; n; n = local(n) as N) { if (!n.p) continue; return n; } }',
+  'export function t(n: any) { for (; n; n = local(n) as tree.N) { if (!n.p) continue; return n; } }',
+].join('\n');
+
 // Generate consumers from the public declarations independently of the lint
 // rule. A new list query must get the same warning as the existing lists.
 function listQueryCalls() {
@@ -274,6 +300,10 @@ const FILES: Record<string, string> = {
   'packages/react/src/__tests__/realm-sample.test.ts': `${HOST_REALM}\n`,
   // The engine lanes are DOM-free and out of the rule's scope.
   'packages/core/src/layout/realm-sample.ts': `${HOST_REALM}\n`,
+  // Published code avoids a loop shape that Turbopack breaks; tests are not published.
+  'packages/core/src/editor/loops.ts': RETURNING_LOOPS,
+  'packages/pro/src/loops.ts': RETURNING_LOOPS,
+  'packages/core/src/editor/__tests__/loops.test.ts': RETURNING_LOOPS,
   // The global cap.
   'packages/core/src/layout/long.ts': Array.from(
     { length: 1001 },
@@ -386,6 +416,11 @@ test('every banned shape is reported where the configuration applies it, and now
       ),
       ...[4, 5, 6, 13, 18, 19, 21, 22].map(
         (line) => `packages/core/src/editor/order.ts:${line} docx(prefer-document-order-index)`
+      ),
+      ...['core/src/editor/loops.ts', 'pro/src/loops.ts'].flatMap((file) =>
+        [4, 5, 6, 7, 8, 9, 10, 11, 12].map(
+          (line) => `packages/${file}:${line} docx(no-import-after-returning-loop)`
+        )
       ),
       'packages/core/src/layout/long.ts:1001 eslint(max-lines)',
       ...realmLines('packages/core/src/editor/realm-sample.ts'),

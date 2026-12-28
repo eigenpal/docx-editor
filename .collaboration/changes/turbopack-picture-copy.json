@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Two ancestor searches, for the paragraph of a selected drawing and for a removed block around a replacement, used a loop shape that one app bundler breaks. Copying or cutting a picture then failed in those apps.",
+  "after": "The same searches visit the same ancestors in the same order, in a loop shape that every supported bundler keeps.",
+  "reason": "A rewrite with no behavior change. Operations, shared state, and saved packages stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/drawing-clipboard.test.ts",
+    "packages/core/src/editor/__tests__/drawing-paste-target.test.ts",
+    "packages/core/src/editor/__tests__/suggesting-keystrokes.test.ts",
+    "scripts/__tests__/oxlint-rules.test.ts"
+  ],
+  "changeset": "turbopack-picture-copy",
+  "migration": null
+}
