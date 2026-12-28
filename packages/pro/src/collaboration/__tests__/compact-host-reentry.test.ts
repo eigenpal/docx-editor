@@ -285,18 +285,25 @@ describe('a change from the room, during a transaction of the store', () => {
     expect(seen).toEqual(Array(3).fill('Babc|def'));
   });
 
-  test('is in the editor when the transaction ends in an observer of an earlier edit', async () => {
-    const { alice, bob } = await open();
-    type(bob, 'B', 0);
-    const seen: string[] = [];
-    const stop = alice.port.observePrimitiveJournal(() => {
-      stop();
-      refused(alice, () => sync(bob, alice));
-      seen.push(savedNow(alice), ...everywhere(alice));
+  for (const place of ['after', 'before'] as const) {
+    test(`is in the editor when the transaction ends in an observer of an earlier edit, ${place} the observer of the session`, async () => {
+      const { alice, bob } = await open();
+      type(bob, 'B', 0);
+      const seen: string[] = [];
+      if (place === 'before') alice.detach();
+      const stop = alice.port.observePrimitiveJournal(() => {
+        stop();
+        refused(alice, () => sync(bob, alice));
+        seen.push(savedNow(alice), ...everywhere(alice));
+      });
+      if (place === 'before') alice.room.session.attach(alice.port);
+      // One more observer, which still waits for the journal of the earlier edit.
+      alice.port.observePrimitiveJournal(() => {});
+      type(alice, 'C', 1);
+      expect(seen).toEqual(Array(3).fill('Babc|Cdef'));
+      expect([savedNow(alice), ...everywhere(alice)]).toEqual(seen);
     });
-    type(alice, 'C', 1);
-    expect(seen).toEqual(Array(3).fill('Babc|Cdef'));
-  });
+  }
 
   test('is in an editor that attaches during the transaction', async () => {
     const { alice, bob } = await open();

@@ -39,9 +39,16 @@ interface PendingJournal {
 
 type JournalListener = (journal: CanonicalPrimitiveJournal) => void;
 
+/** What a store publishes now. */
+interface Publication {
+  /** The outstanding deliveries of the running journal, one for each listener. */
+  readonly deliveries: (() => void)[];
+  /** What its deliveries threw. The call that publishes throws the first one. */
+  readonly errors: unknown[];
+}
+
 const pending: PendingJournal[] = [];
-/** The deliveries of the journal that each store publishes now, one for each listener. */
-const publishing = new Map<object, (() => void)[]>();
+const publishing = new Map<object, Publication>();
 let listenersOf: (store: object) => ReadonlySet<JournalListener> | undefined = () => undefined;
 
 export function bindCanonicalPrimitiveJournalListeners(
@@ -63,11 +70,6 @@ function takePending(store: object): PendingJournal | undefined {
  */
 export function storeHasPendingCanonicalJournals(store: object): boolean {
   return pending.some((item) => item.store === store);
-}
-
-/** True while an observer of this store waits for a journal that the others get or got. */
-export function storeHasUndeliveredJournal(store: object): boolean {
-  return (publishing.get(store)?.length ?? 0) > 0 || storeHasPendingCanonicalJournals(store);
 }
 
 /** How many journals wait in the FIFO. Tests use this to watch for unbounded growth. */
@@ -126,28 +128,41 @@ function nextDelivery(store: object, deliveries: (() => void)[]): (() => void) |
  * listener in the engine answers a journal with another journal: a refused journal republishes
  * shared state through the remote path, and that path records none.
  *
- * An error of one delivery leaves after the last one. A journal that stayed here would reach
- * its listener after shared state moved.
+ * An error of one delivery goes to `errors`, and the others follow. A journal that stayed here
+ * would reach its listener after shared state moved.
  */
+function deliverAll(store: object, deliveries: (() => void)[], errors: unknown[]): void {
+  for (;;) {
+    const deliver = nextDelivery(store, deliveries);
+    if (!deliver) return;
+    try {
+      deliver();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+}
+
 function publishStore(store: object): void {
   const running = publishing.get(store);
-  const deliveries = running ?? [];
-  if (!running) publishing.set(store, deliveries);
-  let failure: { readonly error: unknown } | null = null;
+  const publication = running ?? { deliveries: [], errors: [] };
+  if (!running) publishing.set(store, publication);
+  const errors = running ? [] : publication.errors;
   try {
-    for (;;) {
-      const deliver = nextDelivery(store, deliveries);
-      if (!deliver) break;
-      try {
-        deliver();
-      } catch (error) {
-        failure ??= { error };
-      }
-    }
+    deliverAll(store, publication.deliveries, errors);
   } finally {
     if (!running) publishing.delete(store);
   }
-  if (failure) throw failure.error;
+  if (errors.length > 0) throw errors[0];
+}
+
+/**
+ * Inside a listener of this store, deliver what the other listeners still wait for, before
+ * something moves the document. The call that publishes throws the error of a delivery.
+ */
+export function deliverOutstandingJournals(store: object): void {
+  const running = publishing.get(store);
+  if (running) deliverAll(store, running.deliveries, running.errors);
 }
 
 /**

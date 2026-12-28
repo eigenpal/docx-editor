@@ -20,9 +20,9 @@ import type {
 } from './canonical-primitive-journal.ts';
 import {
   bindCanonicalPrimitiveJournalListeners,
+  deliverOutstandingJournals,
   publishCanonicalPrimitiveJournal,
   storeHasPendingCanonicalJournals,
-  storeHasUndeliveredJournal,
 } from './canonical-primitive-publish.ts';
 import { partNameKey } from './opc-names.ts';
 import type { RelationshipRecord } from './relationships.ts';
@@ -181,8 +181,6 @@ interface RunningTransaction {
   readonly ends: (() => void)[];
 }
 const running: RunningTransaction[] = [];
-const runningOn = (store: object): RunningTransaction[] =>
-  running.filter((transaction) => transaction.store === store);
 
 /** How many journals this process has allocated. Tests use this for the disabled path. */
 export function canonicalPrimitiveJournalAllocationCount(): number {
@@ -326,7 +324,7 @@ export function storeHasUnpublishedEdit(store: object): boolean {
  */
 export function afterUnpublishedEdit(store: object, listener: () => void): void {
   if (!storeHasUnpublishedEdit(store)) return;
-  const own = runningOn(store);
+  const own = running.filter((transaction) => transaction.store === store);
   const holdsEdit = ({ frame }: RunningTransaction) =>
     frames.includes(frame) && (frame.effects?.length ?? 0) > 0;
   // Without one, the edit is a journal in the FIFO, which the innermost transaction delivers.
@@ -478,9 +476,7 @@ function endTransaction({ store, ends }: RunningTransaction, completed: boolean)
     }
   }
   // An observer can open this transaction while the ones after it wait for the journal.
-  const waits = ends.length > 0 && storeHasUndeliveredJournal(store);
-  const publisher = waits ? runningOn(store).at(-1) : undefined;
-  if (publisher) publisher.ends.push(...ends.splice(0));
+  if (ends.length > 0) deliverOutstandingJournals(store);
   for (const end of ends) {
     // A listener can move the document that these reads describe.
     for (let read = takeRead(store); read; read = takeRead(store)) run(read);

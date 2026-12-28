@@ -250,7 +250,7 @@ describe('canonical primitive journal publication', () => {
     expect(log).toEqual(['read A', 'delivery A', 'read B', 'delivery B']);
   });
 
-  test('an edit of an observer ends before the call of the observer, if no other one waits', () => {
+  test('an edit of an observer ends before its call returns, after the other observers', () => {
     const { host, edit } = twoStores();
     const log: string[] = [];
     const observe = (name: string): void => {
@@ -267,9 +267,50 @@ describe('canonical primitive journal publication', () => {
       afterStoreTransactions(() => log.push('read'));
     });
     // The last observer gets the journal before anything can move the tree that it describes.
-    const first = ['first', 'first returned'];
     const last = ['last', 'end in last', 'last returned'];
-    expect(log).toEqual([...first, ...last, 'read', 'end', 'end in first']);
+    expect(log).toEqual(['first', ...last, 'end in first', 'first returned', 'read', 'end']);
+  });
+
+  test('an edit of an observer that nothing waits for keeps the order of the observers', () => {
+    const { host, edit } = twoStores();
+    const log: string[] = [];
+    observeCanonicalPrimitiveJournal(host, () => {
+      edit(host, false);
+      log.push('first returned');
+    });
+    observeCanonicalPrimitiveJournal(host, () => log.push('last'));
+    edit(host, true);
+    expect(log).toEqual(['first returned', 'last']);
+  });
+
+  test('an edit of an observer does not throw the error of an earlier observer', () => {
+    const { host, edit } = twoStores();
+    const returned: boolean[] = [];
+    let journals = 0;
+    observeCanonicalPrimitiveJournal(host, () => {
+      journals += 1;
+      if (journals === 1) throw new Error('first observer');
+    });
+    observeCanonicalPrimitiveJournal(host, () => {
+      if (returned.length === 0 && journals === 1) returned.push(edit(host, true));
+    });
+    expect(() => edit(host, true)).toThrow('first observer');
+    expect([journals, returned]).toEqual([2, [true]]);
+  });
+
+  test('an error of an observer leaves with its edit, not with an edit of another observer', () => {
+    const { host, edit } = twoStores();
+    const log: string[] = [];
+    observeCanonicalPrimitiveJournal(host, () => {
+      const refused = edit(host, false, () => afterUnpublishedEdit(host, () => log.push('end')));
+      log.push(`returned ${refused}`);
+    });
+    observeCanonicalPrimitiveJournal(host, () => {
+      log.push('last');
+      throw new Error('last observer');
+    });
+    expect(() => edit(host, true)).toThrow('last observer');
+    expect(log).toEqual(['last', 'end', 'returned false']);
   });
 
   test('the end of an edit waits for the transaction that holds the edit', () => {
@@ -299,7 +340,7 @@ describe('canonical primitive journal publication', () => {
       edit(host, false, () => afterUnpublishedEdit(host, () => log.push('refused')));
     });
     edit(host, true);
-    expect(log).toEqual(['last observer', 'last observer', 'end', 'refused']);
+    expect(log).toEqual(['last observer', 'last observer', 'refused', 'end']);
   });
 
   test('the end of an edit leaves the reads of another store for later', () => {
