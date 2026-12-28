@@ -316,7 +316,9 @@ export async function createWebrtcCollaboration(
 
   let destroyed = false;
   return Object.freeze({
-    document: handle.document,
+    get document() {
+      return handle.document;
+    },
     session,
     ydoc,
     provider: connectedProvider,

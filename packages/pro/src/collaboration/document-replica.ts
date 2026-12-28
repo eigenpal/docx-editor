@@ -25,6 +25,9 @@ import { CollaborationSchemaError } from './errors.ts';
 import type { DocumentCollaborationSession } from './document-session-contract.ts';
 import type { CreateDocumentCollaborationOptions } from './document-session-options.ts';
 
+/** The session an editor can open a document from. */
+type OpeningSession = DocumentCollaborationSession & { openingPackage(): OoxmlPackage };
+
 type Replica<T> = {
   readonly document: T;
   readonly session: DocumentCollaborationSession;
@@ -44,16 +47,24 @@ export interface DocumentSessionParts {
   readonly blobs: SharedBlobStore;
   readonly attachWatchdogMs: number;
   readonly offlineEditing: boolean;
+  /** The package shared state formed at the join. */
+  readonly joined: OoxmlPackage;
 }
 
 /** Builds the session from its parts. */
-export type CreateDocumentSession = (parts: DocumentSessionParts) => DocumentCollaborationSession;
+export type CreateDocumentSession = (parts: DocumentSessionParts) => OpeningSession;
+
+/**
+ * Checks the package of a joined room, and answers how `document` reads it. A throw refuses
+ * the join. The reader runs each time a host reads `document`.
+ */
+export type PrepareDocument<T> = (pkg: OoxmlPackage) => (session: OpeningSession) => T;
 
 /** See `createDocumentCollaboration`, which documents the refusals. */
 export async function createDocumentReplica<T>(
   options: CreateDocumentCollaborationOptions,
   createSession: CreateDocumentSession,
-  prepare: (pkg: OoxmlPackage) => T
+  prepare: PrepareDocument<T>
 ): Promise<Replica<T>> {
   const attachWatchdogMs = attachWatchdogDelay(options);
   const documentId = validateDocumentId(options.documentId);
@@ -93,7 +104,7 @@ async function bootstrapDocumentReplica<T>(
   options: CreateDocumentCollaborationOptions,
   context: DocumentReplicaContext,
   createSession: CreateDocumentSession,
-  prepare: (pkg: OoxmlPackage) => T
+  prepare: PrepareDocument<T>
 ): Promise<Replica<T>> {
   const { attachWatchdogMs, documentId, sessionId, identity, registry } = context;
   // A run, text element or wrapper lives in its paragraph's shared text, not as a record.
@@ -103,7 +114,7 @@ async function bootstrapDocumentReplica<T>(
   const blobs = new SharedBlobStore(options.ydoc.getMap<Uint8Array>(SHARED_BLOBS_KEY));
 
   await initializeSharedState(options, registry, blobs, documentId);
-  // Admitting the room, materializing the package, and writing its bytes are separate tasks
+  // Admitting the room, materializing the package, and checking it are separate tasks
   // (`nextBootstrapTask`), so a long document does not freeze the page while a replica joins.
   await nextBootstrapTask(signalOf(options));
 
@@ -125,7 +136,7 @@ async function bootstrapDocumentReplica<T>(
     }
     await nextBootstrapTask(signalOf(options));
     // Prepare before the session owns the observers. If preparation fails, clean up here.
-    const document = prepare(materialized.package);
+    const readDocument = prepare(materialized.package);
     // The room can have changed during the tasks: refuse it as the admission did.
     refuseChangedRoom(registry, blobs, options.ydoc);
     const session = createSession({
@@ -140,9 +151,12 @@ async function bootstrapDocumentReplica<T>(
       blobs,
       attachWatchdogMs,
       offlineEditing: options.offlineEditing !== false,
+      joined: materialized.package,
     });
     return Object.freeze({
-      document,
+      get document() {
+        return readDocument(session);
+      },
       session,
       destroy: () => session.destroy(),
     });

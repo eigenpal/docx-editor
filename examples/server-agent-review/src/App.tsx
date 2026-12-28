@@ -276,8 +276,8 @@ function ReviewRoom({
   );
   const collaboration = useHocuspocusCollaboration({ room: connection, modules: MODULES });
   usePendingEditWarning(collaboration.unsyncedChanges);
-  const source = useDocxSource(collaboration.document, { fonts: FONTS });
-  if (collaboration.error && !collaboration.document)
+  const source = useDocxSource(null, { fonts: FONTS });
+  if (collaboration.error && !collaboration.session)
     return (
       <main className="connection-screen">
         <RoomJoinError

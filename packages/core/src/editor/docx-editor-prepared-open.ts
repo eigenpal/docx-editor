@@ -5,12 +5,12 @@
 // If an open is cancelled, the entry can be collected with the bytes or the editor.
 
 import {
-  openTreeSessionView,
   type OpenTreeSessionViewResult,
   openTreeSessionViewFromPackage,
   type OpenTreeSessionOptions,
 } from '../binding/tree-session.ts';
-import { readOoxmlPackageSteps } from '../store/package/ooxml-package.ts';
+import type { EditorModuleRegistry } from '../contracts/modules.ts';
+import { readDocumentSteps, roomDocument } from './room-document.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import { nodeIndexSteps } from '../store/package/ooxml-edit.ts';
 import { contentLockPolicyOf } from '../store/store/content-lock-policy.ts';
@@ -85,13 +85,29 @@ export function sessionOpenOptions(
   };
 }
 
-/** Prepared sessions belong to one editor, even when two editors open the same file. */
-export function createPreparedOpens() {
+/**
+ * Prepared sessions belong to one editor, even when two editors open the same file. When a
+ * collaboration session of `modules` offers its document, an open reads that document in place
+ * of the file the room wrote. `sessionOptions` are the session options of the next mount.
+ */
+export function createPreparedOpens(
+  modules?: Pick<EditorModuleRegistry, 'collaboration'>,
+  sessionOptions: () => PreparedOpenOptions = () => ({})
+) {
+  const room = modules?.collaboration?.session;
   const prepared = new WeakMap<Uint8Array, PreparedEntry>();
+
+  /** Open `bytes` in one task. */
+  function openNow(bytes: Uint8Array, options: PreparedOpenOptions): OpenTreeSessionViewResult {
+    const reader = readDocumentSteps(bytes, room, options.limits);
+    let next = reader.next();
+    while (!next.done) next = reader.next();
+    return openTreeSessionViewFromPackage(next.value, options);
+  }
 
   /** Open `bytes` now with the session options the mount will pass, and return the result. */
   function prepareOpen(bytes: Uint8Array, options: PreparedOpenOptions): OpenTreeSessionViewResult {
-    const opened = openTreeSessionView(bytes, options);
+    const opened = openNow(bytes, options);
     prepared.set(bytes, { opened, options });
     return opened;
   }
@@ -106,7 +122,7 @@ export function createPreparedOpens() {
     options: PreparedOpenOptions,
     then: (opened: OpenTreeSessionViewResult) => ReturnType<Step>
   ): Step {
-    const reader = readOoxmlPackageSteps(bytes, options.limits);
+    const reader = readDocumentSteps(bytes, room, options.limits);
     const step: Step = () => {
       const deadline = performance.now() + FONT_WARM_STEP_MS;
       for (;;) {
@@ -127,7 +143,8 @@ export function createPreparedOpens() {
    * open is a large one, so its first layout also runs in slices after the mount, and the slices
    * read the later blocks' font families (`fonts`). An entry opened with another lock policy or
    * other package limits than `config` is not taken: the mount opens the bytes itself, with its
-   * own, and has the whole body read.
+   * own, and has the whole body read. A room's document opens here, because the mount has no
+   * bytes for it.
    */
   function takePreparedOpen(
     bytes: Uint8Array,
@@ -135,7 +152,10 @@ export function createPreparedOpens() {
     fonts?: Pick<OpeningFontScan, 'hooksFor' | 'clear'>
   ): Pick<PaginatedSurfaceRuntimeOptions, 'openedSession' | 'progressiveOpen' | 'openingFonts'> {
     const entry = prepared.get(bytes);
-    if (entry === undefined || !sameOpenOptions(entry.options, config)) return (fonts?.clear(), {});
+    if (entry === undefined || !sameOpenOptions(entry.options, config)) {
+      fonts?.clear();
+      return room?.openingPackage ? { openedSession: openNow(bytes, sessionOptions()) } : {};
+    }
     prepared.delete(bytes);
     const openedSession = entry.opened;
     return {
@@ -151,7 +171,6 @@ export function createPreparedOpens() {
    * session for font work (null declines), then warm fonts and reads while it stays current.
    */
   function preparedOpenHook(
-    sessionOptions: () => PreparedOpenOptions,
     adopt: (bytes: Uint8Array, session: TreeDocxSessionView) => (() => boolean) | null,
     startFonts: () => void | Promise<unknown>
   ): (bytes: Uint8Array) => Step {
@@ -162,7 +181,14 @@ export function createPreparedOpens() {
       });
   }
 
-  return { prepareOpen, prepareOpenSteps, preparedOpenHook, takePreparedOpen };
+  return {
+    prepareOpen,
+    prepareOpenSteps,
+    preparedOpenHook,
+    takePreparedOpen,
+    /** What an editor without a document of its own opens; see `roomDocument`. */
+    roomDocument: () => roomDocument(room),
+  };
 }
 
 export { progressiveOpenPending as stillOpening } from './surface-progressive-open.ts';

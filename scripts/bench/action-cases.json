@@ -866,6 +866,7 @@
     "packages/core/src/editor/surface-table-interaction.ts@51089eb0faa788874ec09c958f09ced4f30baae5": "The document pointermove listener is now onDocumentPointerMove. It skips a move that the pages already handled. tableDivider checks the pages listener and a move that the host stops. tableDividerDocument checks a move over the resize handle. onPointerMove also calls the shared surface check that it had inline.",
     "packages/core/src/editor/surface-table-column-handle.ts@ca9e1b60c76aa66d78b55f7bf0657ec6a8034803": "onPointerMove now ignores a pointer over an overlay. The event routes stay the same. surface-table-hover-controls.test.ts checks both cases.",
     "packages/core/src/editor/surface-table-row-handle.ts@8f62eebe6c8c39b095bd7297f07587742d1f6863": "onPointerMove now ignores a pointer over an overlay. The event routes stay the same. surface-table-hover-controls.test.ts checks both cases.",
-    "packages/core/src/editor/surface-table-select-handle.ts@52f5ff1bd835a40d0c3c31db28167d6d9aa42f75": "onPointerMove now ignores a pointer over an overlay. The event routes stay the same, and the table hover case still sends the pointer to the page."
+    "packages/core/src/editor/surface-table-select-handle.ts@52f5ff1bd835a40d0c3c31db28167d6d9aa42f75": "onPointerMove now ignores a pointer over an overlay. The event routes stay the same, and the table hover case still sends the pointer to the page.",
+    "packages/core/src/editor/docx-editor.ts@c126bcfc11c3e882b0e053619edb0e5a8fcf5981": "load keeps the same route. It now shares its check of the source with the constructor, and still reports a handle, an unknown string, and a damaged file. room-document.test.ts and document-open-failure.test.ts check loads in a collaboration room."
   }
 }

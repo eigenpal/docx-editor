@@ -4223,6 +4223,9 @@ export type OpenHeadlessDocumentResult = {
     readonly reason: HeadlessDocumentRejection;
 };
 
+// @internal
+export function opensAsPackage(pkg: OoxmlPackage): boolean;
+
 // @public
 export interface OperationContext {
     // (undocumented)

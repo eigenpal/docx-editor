@@ -699,13 +699,13 @@ type DemoRoom = Pick<
 export function ComposedEditorDemo(props: DemoProps) {
   // `unsyncedChanges` changes on each edit and acknowledgment. These controls
   // only need the room, its lifecycle, and the document. Keep their props stable.
-  const { document, modules, session, pending, connect, leave } = useWebrtcCollaboration({
-    modules: PRO_MODULES,
-  });
+  const room = useWebrtcCollaboration({ modules: PRO_MODULES });
+  const { modules, session, pending, connect, leave } = room;
   return (
     <DemoSurface
       {...props}
-      document={document}
+      // In a room, the session supplies the document. After it, this holds the bytes to keep.
+      document={session ? null : room.document}
       modules={modules}
       session={session}
       pending={pending}
@@ -783,7 +783,7 @@ const DemoSurface = memo(function DemoSurface({
   const origins = useFonts(packagedFonts(), googleFonts({ cjk: true }), emojiFonts());
   const fonts = useMemo(() => demoFonts(origins), [origins]);
 
-  const activeDocument = collaboration.document ?? bytes;
+  const activeDocument = collaboration.session ? null : (collaboration.document ?? bytes);
 
   return (
     <LocaleProvider {...(demoCatalog ? { i18n: demoCatalog } : {})}>

@@ -99,7 +99,10 @@ import {
 export interface DocxEditorRootProps {
   /** Customize automatically mounted popups. Set an entry to false for manual ownership. */
   popups?: DocxEditorPopups;
-  /** Pass DOCX bytes or `'blank'`. Omit this prop while waiting for bytes. */
+  /**
+   * Pass DOCX bytes or `'blank'`. Omit this prop while waiting for bytes, or when `modules`
+   * has a collaboration session, which supplies the document of its room.
+   */
   document?: DocumentSource;
   /**
    * Font bytes for layout-accurate (HarfBuzz-shaped) wrap and pagination. Pass

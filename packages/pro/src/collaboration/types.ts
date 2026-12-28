@@ -141,7 +141,10 @@ export interface CollaborationSession {
  * @public
  */
 export interface CollaborationHandle<TSession extends CollaborationSession> {
-  /** The room's document as `.docx` bytes. Mount the editor with them. */
+  /**
+   * The room's document as `.docx` bytes. The first read writes them. An editor needs none:
+   * mount it with `collaborationModule({ session })` and no `document`.
+   */
   readonly document: Uint8Array;
   /** The live session. Pass it to `collaborationModule`. */
   readonly session: TSession;

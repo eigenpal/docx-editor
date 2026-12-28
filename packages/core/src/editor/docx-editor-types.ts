@@ -74,7 +74,8 @@ export interface DocxEditorConfig {
    * A document to load at construction: DOCX bytes, or `'blank'` for the standard blank
    * template. A `DocumentHandle` cannot be re-opened (the handle is identity, not
    * content), so passing one emits a typed `error` event rather than silently loading
-   * nothing. Omitting this mounts NO document, which is not the same as an empty one.
+   * nothing. Omitting this mounts NO document, which is not the same as an empty one, unless
+   * a collaboration module is present: its session supplies the document of the room.
    */
   document?: DocumentSource;
   /**

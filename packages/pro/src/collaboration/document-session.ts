@@ -40,7 +40,6 @@ import { sharedClipboardMove } from './document/paragraph-text-cut-moves.ts';
 import type { Awareness } from 'y-protocols/awareness';
 import {
   ORIGIN_IDS,
-  writeOoxmlPackageKeepingRevisionIds,
   type OoxmlPackage,
   type StoryScope,
   type TreeDocOp,
@@ -77,14 +76,14 @@ import type { LogicalIdentityMap } from './document-identity.ts';
 import { journalSplitCuts } from './document/journal-split-cuts.ts';
 import { CaretAnchors } from './document-caret-anchors.ts';
 import { EditWait } from './document-edit-wait.ts';
+import { OpeningView, bytesOnRead, wroteDocument } from './document-opening-view.ts';
 import { resourceUsageOf, type CollaborationResourceUsage } from './resource-usage.ts';
 import { PressureWatches, limitFailure, type PressureArgs } from './resource-pressure.ts';
 import { prepareOpaqueJournal, writeOpaqueParts } from './document-opaque-journal.ts';
 import {
   AWARENESS_FIELD,
-  MAX_AWARENESS_STATES,
   MAX_IDENTITY_LENGTH,
-  awarenessPayload,
+  awarenessParticipants,
   encodeSelection,
   localAwarenessPayload,
   type EncodedSelection,
@@ -125,6 +124,9 @@ class DocumentSession implements DocumentCollaborationSession {
   private readonly localOrigin = Object.freeze({ kind: 'docx-document-local' });
   private readonly caretAnchors: CaretAnchors;
   readonly anchorRetainedRange: CaretAnchors['retain'];
+  private readonly openingView: OpeningView;
+  readonly openingPackage: OpeningView['read'];
+  readonly wroteDocument = wroteDocument;
   private readonly editWait: EditWait;
   private readonly undoManager: Y.UndoManager;
   private readonly delivery: HistoryDelivery;
@@ -166,7 +168,8 @@ class DocumentSession implements DocumentCollaborationSession {
     private readonly identityMap: LogicalIdentityMap,
     private readonly blobs: SharedBlobStore,
     attachWatchdogMs: number,
-    readonly offlineEditing: boolean
+    readonly offlineEditing: boolean,
+    joined: OoxmlPackage
   ) {
     this.documentId = documentId;
     this.sessionId = sessionId;
@@ -210,6 +213,8 @@ class DocumentSession implements DocumentCollaborationSession {
       viewIsCurrent: () => !this.viewWaiting,
     });
     this.anchorRetainedRange = this.caretAnchors.retain;
+    this.openingView = new OpeningView(registry, blobs, materializer, joined);
+    this.openingPackage = this.openingView.read;
     ydoc.on('beforeTransaction', this.onBeforeYjsTransaction);
     ydoc.on('afterTransaction', this.onYjsTransaction);
     awareness.on('change', this.onAwarenessChange);
@@ -507,20 +512,7 @@ class DocumentSession implements DocumentCollaborationSession {
   }
 
   participants(): readonly CollaborationParticipant[] {
-    const participants: CollaborationParticipant[] = [];
-    const states = [...this.awareness.getStates().entries()].slice(0, MAX_AWARENESS_STATES);
-    for (const [clientId, state] of states) {
-      const payload = awarenessPayload((state as Record<string, unknown>)[AWARENESS_FIELD]);
-      if (!payload) continue;
-      participants.push({
-        actorId: payload.actorId,
-        name: payload.name,
-        ...(payload.color ? { color: payload.color } : {}),
-        role: payload.role,
-        isLocal: clientId === this.awareness.clientID,
-      });
-    }
-    return Object.freeze(participants);
+    return awarenessParticipants(this.awareness);
   }
 
   subscribeParticipants(
@@ -837,12 +829,16 @@ class DocumentSession implements DocumentCollaborationSession {
           operationId: `${this.sessionId}:remote:${this.remoteCounter}`,
         });
       };
-      let result = apply(materialized.package);
+      let shown = materialized.package;
+      let result = apply(shown);
       if (!result.ok && !(waiting && this.fullRefusedWhileWaiting)) {
         // The incremental view kept a subtree a concurrent edit invalidated. Rebuild the view
         // from shared state alone, as every replica would, before calling the room broken.
         const full = this.materializer.rebuildFull();
-        if (full.ok && !droppedContentDetail(full.issues)) result = apply(full.package);
+        if (full.ok && !droppedContentDetail(full.issues)) {
+          shown = full.package;
+          result = apply(shown);
+        }
         if (!result.ok && waiting) this.fullRefusedWhileWaiting = true;
       }
       if (!result.ok) {
@@ -851,8 +847,10 @@ class DocumentSession implements DocumentCollaborationSession {
         return;
       }
       // Every node in the canonical tree now carries a logical id, so no local mapping is
-      // live. Keeping one would let a re-minted canonical id resolve to the wrong node.
-      if (result.changed) this.identityMap.reset();
+      // live. Keeping one would let a re-minted canonical id resolve to the wrong node. That
+      // includes a publish that changed nothing: an editor that opened this package has its ids.
+      this.identityMap.reset();
+      this.openingView.keep(shown);
       this.caretAnchors.afterPublish();
       const heal = this.healTo;
       if (heal !== null) this.setStatus(heal.status, heal.code, heal.detail);
@@ -972,17 +970,17 @@ export { readCollaborationDocument } from './document-read.ts';
  *   identity: { actorId: 'user-1', name: 'Ada' },
  *   bootstrap: { kind: 'join' },
  * });
- * // Mount the editor with room.document and collaborationModule({ session: room.session }).
+ * // Mount the editor with collaborationModule({ session: room.session }) and no document.
  * ```
  * @public
  */
 export async function createDocumentCollaboration(
   options: CreateDocumentCollaborationOptions
 ): Promise<DocumentCollaborationHandle> {
-  return createDocumentReplica(options, createSession, writeOoxmlPackageKeepingRevisionIds);
+  return createDocumentReplica(options, createSession, bytesOnRead);
 }
 
-export function createSession(parts: DocumentSessionParts): DocumentCollaborationSession {
+export function createSession(parts: DocumentSessionParts): DocumentSession {
   return new DocumentSession(
     parts.ydoc,
     parts.awareness,
@@ -994,6 +992,7 @@ export function createSession(parts: DocumentSessionParts): DocumentCollaboratio
     parts.identityMap,
     parts.blobs,
     parts.attachWatchdogMs,
-    parts.offlineEditing
+    parts.offlineEditing,
+    parts.joined
   );
 }

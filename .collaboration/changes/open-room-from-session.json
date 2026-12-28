@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A participant that joined a room wrote the room to a DOCX file, and its editor read that file again before it attached to shared state.",
+  "after": "The editor opens the package that the session built from shared state. The room writes a DOCX file only when a host reads the document of the room. The editor also refuses a remote package that holds a part name no DOCX file can hold.",
+  "reason": "The change is in how one participant opens a room. It adds no shared field and changes no stored value, message, or operation. Released clients read and write the same rooms.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-opening-package.test.ts",
+    "packages/core/src/store/store/__tests__/opening-package.test.ts"
+  ],
+  "changeset": "open-rooms-faster",
+  "migration": null
+}

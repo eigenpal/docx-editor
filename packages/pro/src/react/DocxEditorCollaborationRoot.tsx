@@ -14,6 +14,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 //
 // None of those throw. This component writes all three, so they cannot be written wrongly.
 //
+// It hands over the document only when it must. A session of this package gives the editor the
+// room's document itself, and reading `document` would write a DOCX file for the editor to
+// read again.
+//
 // It is SUGAR, not a replacement: `DocxEditor.Root` with the three props written out stays
 // supported and is what you reach for when one page mounts two rooms, or when the bytes come
 // from somewhere this component cannot see.
@@ -22,6 +26,7 @@ import { DocxEditorRoot } from '@docx-editor.dev/react';
 import type { DocxEditorRootProps } from '@docx-editor.dev/react';
 import type { EditorModule } from '@docx-editor.dev/core/editor';
 import type { ReactNode } from 'react';
+import { opensRoomDocument } from '../collaboration/collaboration-module.ts';
 import type { CollaborationSession } from '../collaboration/types.ts';
 
 /**
@@ -33,7 +38,7 @@ import type { CollaborationSession } from '../collaboration/types.ts';
  * @public
  */
 export interface CollaborationRootSource {
-  /** The document bytes to mount, or null while none is ready. */
+  /** The document bytes to mount, or null. Not read while the session supplies the document. */
   readonly document: Uint8Array | null;
   /** The editor modules to register, the collaboration module among them. */
   readonly modules: readonly EditorModule[];
@@ -89,8 +94,10 @@ export function DocxEditorCollaborationRoot({
   children,
   ...rest
 }: DocxEditorCollaborationRootProps) {
-  const { document, modules, session } = collaboration;
-  if (!document) return <>{fallback}</>;
+  const { modules, session } = collaboration;
+  const fromSession = opensRoomDocument(modules);
+  const document = fromSession ? null : collaboration.document;
+  if (!fromSession && !document) return <>{fallback}</>;
   // The identity is one person, so the two places that name them agree by default. Set
   // apart, `author` and the room's display name drift — and `author` is the one the SAVED
   // FILE keeps, so a reviewer opening it months later reads a name the room never showed.
@@ -101,7 +108,7 @@ export function DocxEditorCollaborationRoot({
       // key what it renders. A new session is a new document, and remounting is how the
       // editor drops the previous one's undo history and caret.
       key={session?.sessionId ?? 'local'}
-      document={document}
+      document={document ?? undefined}
       modules={modules}
       {...(resolvedAuthor !== undefined ? { author: resolvedAuthor } : {})}
       {...rest}
