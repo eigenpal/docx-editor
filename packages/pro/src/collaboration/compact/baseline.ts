@@ -13,15 +13,18 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import { BaselineError, ByteReader, ByteWriter, deflate, inflateWithin } from './bytes.ts';
-import { RoomChange, SeedLayout } from './layout.ts';
+import { RoomChange, SeedLayout, structsOf } from './layout.ts';
+import { readSeed, refuseUnreadableSeed } from './seed-reader.ts';
 
-/** A seed file expands to 20 MiB at most; its records take less than this. */
-const MAX_LAYOUT_BYTES = 32 * 1024 * 1024;
-const MAX_RECORD_BYTES = 128 * 1024 * 1024;
+// What a baseline can expand to, which bounds the memory of every reader. A document with 200,000
+// nodes, the most one can have, has up to 30 MiB of records, and its strings have 33 million
+// units. One with 400,000 runs has 67 MiB, with 4.4 million strings: the name of each format is
+// one. `seed-reader.ts` bounds what the records hold.
+const MAX_LAYOUT_BYTES = 4 * 1024 * 1024;
+const MAX_RECORD_BYTES = 96 * 1024 * 1024;
+const MAX_STRINGS = 8 * 1024 * 1024;
 /** The strings of the seed, in UTF-16 units, once each is whole again. */
-const MAX_STRING_UNITS = 128 * 1024 * 1024;
-/** The strings of the seed: a few for each record a document can hold. */
-const MAX_STRINGS = 16 * 1024 * 1024;
+const MAX_STRING_UNITS = 64 * 1024 * 1024;
 
 /** The columns of a version 2 update before its rest, and the place of the strings. */
 const COLUMNS = 9;
@@ -29,8 +32,11 @@ const STRING_COLUMN = 5;
 /** How many earlier strings an entry can name. */
 const RECENT = 8;
 
-/** The baseline of a document that `layout` divides. */
+/**
+ * The baseline of a document that `layout` divides. Throws when a reader would refuse it.
+ */
 export function packBaseline(document: Y.Doc, layout: SeedLayout): Uint8Array {
+  refuseUnreadableSeed(structsOf(document, layout.seed), layout);
   const seed = new RoomChange((id) => id);
   seed.itemsFrom(document, layout.seed, 0);
   const reader = new ByteReader(Y.convertUpdateFormatV1ToV2(seed.update()));
@@ -39,12 +45,14 @@ export function packBaseline(document: Y.Doc, layout: SeedLayout): Uint8Array {
     const bytes = reader.sized();
     records.sized(column === STRING_COLUMN ? shortenStrings(bytes) : bytes);
   }
+  const all = records.raw(reader.rest()).done();
   const head = new ByteWriter();
   layout.write(head);
-  return new ByteWriter()
-    .sized(deflate(head.done()))
-    .raw(deflate(records.raw(reader.rest()).done()))
-    .done();
+  const places = head.done();
+  if (places.length > MAX_LAYOUT_BYTES || all.length > MAX_RECORD_BYTES) {
+    throw new BaselineError('too-large');
+  }
+  return new ByteWriter().sized(deflate(places)).raw(deflate(all)).done();
 }
 
 /** Read a baseline into `document`. Throws when it is not one a seed of this format wrote. */
@@ -53,50 +61,18 @@ export function unpackBaseline(baseline: Uint8Array, document: Y.Doc): SeedLayou
   const layout = SeedLayout.read(new ByteReader(inflateWithin(packed.sized(), MAX_LAYOUT_BYTES)));
   const reader = new ByteReader(inflateWithin(packed.rest(), MAX_RECORD_BYTES));
   const update = new ByteWriter().uint(reader.uint());
+  let nextString = (): string => '';
   for (let column = 0; column < COLUMNS; column += 1) {
     const bytes = reader.sized();
-    update.sized(column === STRING_COLUMN ? restoreStrings(bytes) : bytes);
+    if (column === STRING_COLUMN) nextString = restoreStrings(bytes);
+    update.sized(column === STRING_COLUMN ? NO_STRINGS : bytes);
   }
-  Y.applyUpdateV2(
-    document,
-    update.raw(reader.rest()).done(),
-    undefined,
-    seedDecoder(layout) as unknown as typeof Y.UpdateDecoderV2
-  );
-  if (Y.getState(document.store, layout.seed) !== layout.end) throw new BaselineError('records');
+  readSeed(update.raw(reader.rest()).done(), document, layout, nextString);
   return layout;
 }
 
-/**
- * A decoder that stops when an update claims more than the seed holds, or items of another
- * client. The version 2 encoding repeats a value with a count, so a few bytes could name
- * endless items.
- */
-function seedDecoder({ seed, end: clocks }: SeedLayout) {
-  return class SeedDecoder extends Y.UpdateDecoderV2 {
-    /** Each item reads one kind and at most one length, and covers at least one clock. */
-    private left = 2 * clocks;
-
-    private spend(count: number): void {
-      this.left -= count;
-      if (!(this.left >= 0)) throw new BaselineError('records');
-    }
-    override readClient(): number {
-      const client = super.readClient();
-      if (client !== seed) throw new BaselineError('client');
-      return client;
-    }
-    override readInfo(): number {
-      this.spend(1);
-      return super.readInfo();
-    }
-    override readLen(): number {
-      const length = super.readLen();
-      this.spend(length);
-      return length;
-    }
-  };
-}
+/** An empty string column: its text, and no lengths. */
+const NO_STRINGS = new ByteWriter().uint(0).done();
 
 /** The lengths of the string column: a number, or a negated one and how often it repeats. */
 function stringLengths(bytes: Uint8Array): number[] {
@@ -171,13 +147,13 @@ function shortenStrings(column: Uint8Array): Uint8Array {
     .done();
 }
 
-function restoreStrings(column: Uint8Array): Uint8Array {
+/** Returns what gives the next string of a column that {@link shortenStrings} wrote. */
+function restoreStrings(column: Uint8Array): () => string {
   const reader = new ByteReader(column);
   const references = new ByteReader(reader.sized());
   const shared = new ByteReader(reader.sized());
   const kept = new TextDecoder('utf-8', { ignoreBOM: true }).decode(reader.sized());
-  const lengths = reader.rest();
-  const each = stringLengths(lengths);
+  const each = stringLengths(reader.rest());
   let units = 0;
   for (const length of each) units += length;
   if (units > MAX_STRING_UNITS) throw new BaselineError('too-large');
@@ -198,8 +174,12 @@ function restoreStrings(column: Uint8Array): Uint8Array {
     to += length;
   });
   if (from !== kept.length) throw new BaselineError('strings');
-  return new ByteWriter()
-    .sized(new TextEncoder().encode(new TextDecoder('utf-16le', { ignoreBOM: true }).decode(text)))
-    .raw(lengths)
-    .done();
+  const whole = new TextDecoder('utf-16le', { ignoreBOM: true }).decode(text);
+  let next = 0;
+  return () => {
+    const length = each[next];
+    if (length === undefined) throw new BaselineError('strings');
+    const start = starts[next++]!;
+    return whole.slice(start, start + length);
+  };
 }

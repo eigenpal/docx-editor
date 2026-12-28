@@ -12,6 +12,7 @@ import type { Awareness } from 'y-protocols/awareness';
 import { writeOoxmlPackageKeepingRevisionIds } from '@docx-editor.dev/core/store';
 import type { CollaborationIdentity } from '@docx-editor.dev/core/collaboration';
 import { RoomBridge } from './compact/bridge.ts';
+import { isBaselineClient } from './compact/layout.ts';
 import { DocumentRegistry, PackageMaterializer } from './document/index.ts';
 import { attachWatchdogDelay } from './document-session-watchdog.ts';
 import { SHARED_BLOBS_KEY, SharedBlobStore } from './shared-blob-store.ts';
@@ -52,6 +53,9 @@ export async function createDocumentReplica(
   options: CreateDocumentCollaborationOptions,
   createSession: CreateDocumentSession
 ): Promise<DocumentCollaborationHandle> {
+  if (isBaselineClient(options.ydoc.clientID)) {
+    throw new RangeError('ydoc.clientID is in the range that the room uses: 2 ** 33 to 2 ** 35');
+  }
   // The session works on a document of its own; the bridge carries changes to and from the room.
   const bridge = new RoomBridge(options.ydoc);
   try {

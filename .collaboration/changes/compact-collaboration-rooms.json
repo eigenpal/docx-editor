@@ -9,6 +9,7 @@
   "tests": [
     "packages/pro/src/collaboration/__tests__/compact-room.test.ts",
     "packages/pro/src/collaboration/__tests__/compact-baseline.test.ts",
+    "packages/pro/src/collaboration/__tests__/compact-hostile-room.test.ts",
     "packages/pro/src/collaboration/__tests__/format-1772-migration.test.ts",
     "packages/pro/src/collaboration/__tests__/room-generation.test.ts"
   ],

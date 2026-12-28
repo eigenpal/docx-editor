@@ -151,6 +151,29 @@ describe('compaction', () => {
     expect(await compactCollaborationState(Y.encodeStateAsUpdate(alice.ydoc), HALVED)).toBeNull();
   });
 
+  test('a state that waits for a missing update keeps its later edits', async () => {
+    const { alice, bob } = await harness.pair(collaborationDocx());
+    const room = new Y.Doc();
+    try {
+      Y.applyUpdate(room, Y.encodeStateAsUpdate(alice.ydoc));
+      room.getMap<Uint8Array>(SHARED_BLOBS_KEY).set('unreferenced', new Uint8Array(64 * 1024));
+      const updates: Uint8Array[] = [];
+      bob.ydoc.on('update', (update: Uint8Array) => void updates.push(update));
+      const paragraphId = harness.paragraphIdAt(bob, 0);
+      for (const text of ['first ', 'second ']) {
+        harness.apply(bob, [{ op: 'insertText', paragraphId, offset: 0, text }]);
+      }
+      expect(updates).toHaveLength(2);
+      Y.applyUpdate(room, updates[1]!);
+      expect(await compactCollaborationState(Y.encodeStateAsUpdate(room), HALVED)).toBeNull();
+      Y.applyUpdate(room, updates[0]!);
+      expect(textsOfDocx(readCollaborationDocument(room))).toEqual(paragraphTexts(bob));
+      expect(await compactCollaborationState(Y.encodeStateAsUpdate(room), HALVED)).not.toBeNull();
+    } finally {
+      room.destroy();
+    }
+  });
+
   test('by default, a compaction must save a MiB as well as halve the room', async () => {
     const { alice } = await harness.pair(collaborationDocx());
     const room = new Y.Doc();

@@ -6,6 +6,7 @@ import {
   MemoryBlobStore,
   seedPackage,
 } from '../packages/pro/src/collaboration/document/index.ts';
+import { createCollaborationState } from '../packages/pro/src/collaboration/server-document.ts';
 
 const path = process.argv[2];
 if (!path) {
@@ -28,11 +29,13 @@ try {
     process.stdout.write(`${JSON.stringify({ ok: false, error: seeded.code })}\n`);
     process.exit(0);
   }
+  // What a participant downloads to join a new room of this document.
+  const room = await createCollaborationState(bytes, { documentId: 'documentload-measure' });
   process.stdout.write(
     `${JSON.stringify({
       ok: true,
       nodes: registry.schema.nodes.size,
-      updateBytes: Y.encodeStateAsUpdate(doc).byteLength,
+      updateBytes: room.byteLength,
     })}\n`
   );
 } finally {

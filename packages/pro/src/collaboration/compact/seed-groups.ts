@@ -17,7 +17,10 @@ import type { DocumentRegistry } from '../document/registry.ts';
 import { internNamespace } from '../document/schema.ts';
 import { SeedLayout, drawBaselineIds, type SeedRun } from './layout.ts';
 
-/** A longer document has larger groups, so the shared room never tracks more clients. */
+/**
+ * How many groups of whole blocks a document has at most: a longer one has larger groups. Each
+ * container too large for a group adds one of its own.
+ */
 const MOST_GROUPS = 4_000;
 /** Records in a group of a short document: about one paragraph with its runs. */
 const SMALLEST_GROUP = 32;

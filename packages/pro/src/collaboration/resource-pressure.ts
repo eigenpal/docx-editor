@@ -256,12 +256,13 @@ export class PressureWatches {
     };
     const stop = (): void => {
       if (!this.stops.delete(stop)) return;
-      ydoc.off('afterTransaction', check);
+      ydoc.off('afterTransactionCleanup', check);
       parts.unobserve(changed);
       relationships.unobserveDeep(changed);
       stopBlobs();
     };
-    ydoc.on('afterTransaction', check);
+    // The shared room holds the change by now: a listener can store it or end the session.
+    ydoc.on('afterTransactionCleanup', check);
     this.stops.add(stop);
     if (reported > 0) notify(read());
     return stop;

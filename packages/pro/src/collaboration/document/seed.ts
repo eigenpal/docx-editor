@@ -22,6 +22,7 @@ import {
   type EncodedBinding,
 } from './schema.ts';
 import type { DocumentRegistry } from './registry.ts';
+import { sharedMetaOf } from '../compact/bridge.ts';
 import { SeedGroups } from '../compact/seed-groups.ts';
 import { idOf, type LogicalId } from './identity.ts';
 import { linearizeParagraph } from './paragraph-linear.ts';
@@ -40,7 +41,8 @@ export interface BlobBytesStore {
   put(digest: string, bytes: Uint8Array): void;
 }
 
-export type SeedResult = { readonly ok: true } | { readonly ok: false; readonly code: LimitCode };
+export type SeedResult =
+  { readonly ok: true } | { readonly ok: false; readonly code: LimitCode | 'already-initialized' };
 
 export class MemoryBlobStore implements BlobBytesStore {
   private readonly blobs = new Map<string, Uint8Array>();
@@ -298,20 +300,30 @@ async function describeBinaries(pkg: OoxmlPackage): Promise<
 /**
  * Seed complete shared state from a validated package in one Yjs transaction.
  * Binary bytes stay in `blobs`. Shared state stores descriptors only.
+ *
+ * `recordSeed` writes what the caller records about the seed, such as its `documentId`. Nobody
+ * then sees a complete room without it.
  */
 export async function seedPackage(
   registry: DocumentRegistry,
   pkg: OoxmlPackage,
-  blobs: BlobBytesStore = new MemoryBlobStore()
+  blobs: BlobBytesStore = new MemoryBlobStore(),
+  recordSeed: () => void = () => {}
 ): Promise<SeedResult> {
   if (pkg.parts.size > registry.limits.maxParts) return { ok: false, code: 'too-many-parts' };
   const binaries = await describeBinaries(pkg);
   if (!binaries.ok) return binaries;
-  let error: LimitCode | null = null;
+  let error: LimitCode | 'already-initialized' | null = null;
   let groups: SeedGroups | null = null;
   registry.beginBulkLoad();
   try {
     registry.doc.transact(() => {
+      // Another participant can complete the room while this one reads the media. Ask the room:
+      // a session does not have the records of one it cannot read.
+      if (sharedMetaOf(registry.doc).get('initialized') === true) {
+        error = 'already-initialized';
+        return;
+      }
       for (const payload of binaries.payloads) blobs.put(payload.digest, payload.bytes);
       groups = SeedGroups.of(registry, pkg);
       const counts: SeedProgress = { nodes: 0, groups };
@@ -414,6 +426,7 @@ export async function seedPackage(
       // so writing the flag last only changes what a failed seed leaves behind: inert records
       // in a room that still reads uninitialized, which a retry overwrites.
       groups?.complete();
+      recordSeed();
       writeSchemaVersions(registry.schema.meta);
       registry.schema.meta.set('mainDocumentPart', pkg.mainDocumentPart);
     }, BOOTSTRAP_ORIGIN);

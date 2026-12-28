@@ -15,7 +15,10 @@ import type { CollaborationBootstrap } from './types.ts';
  * @public
  */
 export interface CreateDocumentCollaborationOptions {
-  /** The room's Yjs document. Connect its provider before a `join` bootstrap. */
+  /**
+   * The room's Yjs document. Connect its provider before a `join` bootstrap. A `clientID` from
+   * 2^33 up to 2^35 throws a `RangeError`: the room uses these IDs. Yjs draws a smaller one.
+   */
   readonly ydoc: Y.Doc;
   /** Presence channel for participants and remote selections, from `y-protocols/awareness`. */
   readonly awareness: Awareness;

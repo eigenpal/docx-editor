@@ -17,7 +17,7 @@ import { readOoxmlPackage } from '@docx-editor.dev/core/store';
 import { createDocumentCollaboration, readCollaborationDocument } from '../document-session.ts';
 import { CollaborationSchemaError } from '../errors.ts';
 import { DOCUMENT_COLLABORATION_VERSIONS } from '../document-compatibility.ts';
-import { SEED_RECORDS_KEY } from '../document-bootstrap.ts';
+import { SEED_RECORDS_KEY } from '../document/schema.ts';
 import {
   NODE_CHILDREN_FIELD,
   PACKAGE_META_KEY,

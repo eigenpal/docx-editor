@@ -11,23 +11,19 @@ import * as Y from 'yjs';
 import { packBaseline, unpackBaseline } from '../compact/baseline.ts';
 import { PACKAGE_BASELINE_KEY } from '../compact/bridge.ts';
 import { ByteReader, ByteWriter, deflate, inflateWithin } from '../compact/bytes.ts';
-import { SeedLayout, isBaselineClient } from '../compact/layout.ts';
+import { RoomChange, SeedLayout } from '../compact/layout.ts';
 import { readCollaborationDocument } from '../document-read.ts';
 import { CollaborationSchemaError } from '../errors.ts';
 import { createCollaborationState } from '../server-document.ts';
-import { createPeerHarness, nodeText, zipDocument, type Peer } from './document-peer-support.ts';
-import { collectKind, loadPackage } from './document-support.ts';
-import { recordsUpdate } from './room-records-support.ts';
+import { zipDocument } from './document-peer-support.ts';
 
 const DOCUMENT_ID = 'compact-baseline-1234567890';
 const LINES = Array.from({ length: 80 }, (_, index) => `Line ${index} 🙂 of the agreement`);
 const docx = () =>
   zipDocument(LINES.map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join(''));
 
-const harness = createPeerHarness(DOCUMENT_ID);
 const documents: Y.Doc[] = [];
 afterEach(() => {
-  harness.cleanup();
   for (const document of documents.splice(0)) document.destroy();
 });
 
@@ -46,9 +42,6 @@ async function seededRoom(): Promise<{ room: Y.Doc; baseline: Uint8Array }> {
   return { room, baseline: (room.getMap(PACKAGE_BASELINE_KEY).get('v1') as Uint8Array).slice() };
 }
 
-const saved = (room: Y.Doc) =>
-  collectKind(loadPackage(readCollaborationDocument(room)), 'paragraph').map(nodeText);
-
 /** The layout and records of a baseline, inflated. */
 function partsOf(baseline: Uint8Array): { layout: Uint8Array; records: Uint8Array } {
   const reader = new ByteReader(baseline);
@@ -65,21 +58,164 @@ const layoutOf = (...numbers: number[]) => {
   return writer.done();
 };
 
-/** A version 2 update as a baseline holds it, with an empty string column. */
-function recordsOfUpdate(encoder: Y.UpdateEncoderV2): Uint8Array {
-  const reader = new ByteReader(encoder.toUint8Array());
+/** The string column of a baseline: `count` strings of `length` units that repeat the first. */
+function repeatedStrings(length: number, count: number): Uint8Array {
+  // Yjs writes a repeated length with a flag, its low 6 bits, and then the count less two.
+  const high = Math.floor(length / 64);
+  const lengths = new ByteWriter().uint((length % 64) + 64 + high * 128).uint(count - 2);
+  const empty = new Uint8Array();
+  return new ByteWriter().sized(empty).sized(empty).sized(empty).raw(lengths.done()).done();
+}
+
+/** The string column of a version 2 update as a baseline holds it: no string repeats another. */
+function wholeStrings(column: Uint8Array): Uint8Array {
+  const reader = new ByteReader(column);
+  const text = reader.sized();
+  // One number for each string: the text has at least as many bytes, except in a small update.
+  const none = new Uint8Array(Math.max(1_000, text.length));
+  return new ByteWriter().sized(none).sized(none).sized(text).raw(reader.rest()).done();
+}
+
+/** A version 2 update as a baseline holds it. */
+function recordsOfUpdate(update: Uint8Array, strings = wholeStrings): Uint8Array {
+  const reader = new ByteReader(update);
   const records = new ByteWriter().uint(reader.uint());
   for (let column = 0; column < 9; column += 1) {
     const bytes = reader.sized();
-    const empty = new Uint8Array();
-    records.sized(
-      column === 5 ? new ByteWriter().sized(empty).sized(empty).sized(empty).done() : bytes
-    );
+    records.sized(column === 5 ? strings(bytes) : bytes);
   }
   return records.raw(reader.rest()).done();
 }
 
+/**
+ * A baseline that repeats one item with a shared type `count` times. The encoding holds each
+ * value with a count, so the size does not depend on `count`.
+ */
+function repeatedType(count: number): Uint8Array {
+  const encoder = new Y.UpdateEncoderV2();
+  encoder.writeClient(SEED);
+  encoder.writeInfo(128 + 7);
+  encoder.writeLeftID(Y.createID(SEED, 0));
+  encoder.writeTypeRef(1);
+  for (const column of [
+    'infoEncoder',
+    'clientEncoder',
+    'leftClockEncoder',
+    'typeRefEncoder',
+  ] as const) {
+    Object.assign(encoder[column], { count });
+  }
+  const rest = new ByteWriter().uint(1).uint(count).uint(0).uint(0).done();
+  encoder.restEncoder.cbuf = new Uint8Array(rest);
+  encoder.restEncoder.cpos = rest.length;
+  return baselineOf({
+    layout: layoutOf(SEED, count, 1, 0, count),
+    records: recordsOfUpdate(encoder.toUint8Array()),
+  });
+}
+
+/** What one item of a written seed holds, and where: beside others, or in a root or a map. */
+interface Written {
+  readonly content: Y.Item['content'];
+  readonly after?: number | Y.ID;
+  readonly before?: number;
+  readonly root?: string;
+  readonly key?: string;
+}
+
+const text = (value: string) => new Y.ContentString(value);
+
+interface WrittenOptions {
+  readonly deletes?: number;
+  /** The group of each run, and how many clocks it has. One run has them all without this. */
+  readonly runs?: readonly (readonly [group: number, length: number])[];
+}
+
+/** A baseline of items that nobody's Yjs wrote, in the order of their clocks. */
+function writtenSeed(
+  items: readonly Written[],
+  { deletes = 0, runs }: WrittenOptions = {}
+): Uint8Array {
+  let clock = 0;
+  const structs = items.map(({ content, after, before, root = 'root', key = null }) => {
+    const id = Y.createID(SEED, clock);
+    clock += content.getLength();
+    const [origin, rightOrigin] = [after, before].map((at) =>
+      typeof at === 'number' ? Y.createID(SEED, at) : (at ?? null)
+    ) as [Y.ID | null, Y.ID | null];
+    // Yjs writes the name of a root in place of the type.
+    const parent = root as unknown as Y.Item['parent'];
+    return new Y.Item(id, null, origin, null, rightOrigin, parent, key, content);
+  });
+  const change = new RoomChange((id) => id);
+  change.section(
+    SEED,
+    0,
+    structs.map((item) => [item, 0, item.length])
+  );
+  if (deletes > 0) change.delete({ client: SEED, clock: 0, length: deletes });
+  const divided = runs ?? [[0, clock] as const];
+  return baselineOf({
+    layout: layoutOf(
+      SEED,
+      clock,
+      divided.length,
+      ...divided.map(([group]) => group),
+      ...divided.map(([, length]) => length)
+    ),
+    records: recordsOfUpdate(Y.convertUpdateFormatV1ToV2(change.update())),
+  });
+}
+
+/** A baseline with a format whose name is a number that no name in the update has. */
+function unnamedFormat(): Uint8Array {
+  const encoder = new Y.UpdateEncoderV2();
+  const rest = new ByteWriter().uint(1).uint(1);
+  encoder.writeClient(SEED);
+  encoder.writeInfo(6);
+  encoder.writeParentInfo(true);
+  encoder.writeString('root');
+  encoder.keyClockEncoder.write(-7);
+  // The clock, `null` as the value, and no deletions.
+  const bytes = rest
+    .uint(0)
+    .raw(new Uint8Array([126]))
+    .uint(0)
+    .done();
+  encoder.restEncoder.cbuf = new Uint8Array(bytes);
+  encoder.restEncoder.cpos = bytes.length;
+  return baselineOf({
+    layout: layoutOf(SEED, 1, 1, 0, 1),
+    records: recordsOfUpdate(encoder.toUint8Array()),
+  });
+}
+
+/** A baseline of `count` formats in a row, as a text with many formatted runs has them. */
+function manyFormats(count: number): Uint8Array {
+  const encoder = new Y.UpdateEncoderV2();
+  const rest = new ByteWriter().uint(1).uint(count).uint(0);
+  encoder.writeClient(SEED);
+  encoder.writeInfo(6);
+  encoder.writeParentInfo(true);
+  encoder.writeString('r');
+  encoder.writeKey('b');
+  for (let clock = 1; clock < count; clock += 1) {
+    encoder.writeInfo(128 + 6);
+    encoder.writeLeftID(Y.createID(SEED, clock - 1));
+    encoder.writeKey('b');
+  }
+  // `null` as each value, and no deletions.
+  const bytes = rest.raw(new Uint8Array(count).fill(126)).uint(0).done();
+  encoder.restEncoder.cbuf = new Uint8Array(bytes);
+  encoder.restEncoder.cpos = bytes.length;
+  return baselineOf({
+    layout: layoutOf(SEED, count, 1, 0, count),
+    records: recordsOfUpdate(encoder.toUint8Array()),
+  });
+}
+
 const SEED = 2 ** 33;
+const EMPTY_UPDATE = new Y.UpdateEncoderV2().toUint8Array();
 
 test('a baseline gives back every record, and packs to the same bytes again', async () => {
   const { baseline } = await seededRoom();
@@ -170,27 +306,178 @@ describe('a baseline nobody can read', () => {
       (baseline) => baselineOf({ ...partsOf(baseline), layout: layoutOf(SEED, 9, 1, 0, 9) }),
       /client|records/,
     ],
+    ['repeats one shared type without end', () => repeatedType(2 ** 27), /too-large/],
     [
-      'repeats one record without end',
-      () => {
-        const encoder = new Y.UpdateEncoderV2();
-        const count = 2 ** 31;
-        const rest = new ByteWriter().uint(1).uint(count);
-        encoder.writeClient(SEED);
-        encoder.writeInfo(0);
-        encoder.writeLen(1);
-        Object.assign(encoder.infoEncoder, { count });
-        Object.assign(encoder.lenEncoder, { count });
-        encoder.restEncoder.cbuf = new Uint8Array(rest.uint(0).uint(0).done());
-        encoder.restEncoder.cpos = encoder.restEncoder.cbuf.length;
-        return baselineOf({
+      'repeats one string without end',
+      () =>
+        baselineOf({
           layout: layoutOf(SEED, 9, 1, 0, 9),
-          records: recordsOfUpdate(encoder),
-        });
+          records: recordsOfUpdate(EMPTY_UPDATE, () => repeatedStrings(0, 2 ** 40)),
+        }),
+      /too-large/,
+    ],
+    [
+      'repeats one long string',
+      () =>
+        baselineOf({
+          layout: layoutOf(SEED, 9, 1, 0, 9),
+          records: recordsOfUpdate(EMPTY_UPDATE, () => repeatedStrings(2 ** 20, 2 ** 12)),
+        }),
+      /too-large/,
+    ],
+    [
+      'divides its records into more runs than a document has',
+      (baseline) => {
+        const count = 2 ** 19 + 1;
+        const layout = new ByteWriter().uint(SEED).uint(count).uint(count);
+        for (let run = 0; run < count; run += 1) layout.uint(run % 2);
+        layout.raw(new Uint8Array(count).fill(1));
+        return baselineOf({ ...partsOf(baseline), layout: layout.done() });
       },
-      /records/,
+      /range/,
+    ],
+    // Yjs would search among the items it holds for the place of each of these.
+    [
+      'places items where others are',
+      () =>
+        writtenSeed([
+          { content: text('a') },
+          { content: text('b'), before: 0 },
+          { content: text('c'), before: 0 },
+        ]),
+      /order/,
+    ],
+    [
+      'names the middle of an item',
+      () =>
+        writtenSeed([
+          { content: text('abc') },
+          { content: new Y.ContentFormat('b', 1), after: 1, before: 2 },
+        ]),
+      /order/,
+    ],
+    [
+      'holds one text in two items',
+      () => writtenSeed([{ content: text('ab') }, { content: text('c'), after: 1 }]),
+      /order/,
+    ],
+    [
+      'sets a key of a map twice',
+      () =>
+        writtenSeed([
+          { content: new Y.ContentAny([1]), key: 'a' },
+          { content: new Y.ContentAny([2]), key: 'a' },
+        ]),
+      /order/,
+    ],
+    [
+      'names an item it does not hold',
+      () => writtenSeed([{ content: text('a'), after: 7 }]),
+      /order|unreadable/,
+    ],
+    [
+      'has more roots than a room',
+      () =>
+        writtenSeed(
+          Array.from({ length: 65 }, (_, root) => ({ content: text('a'), root: `root ${root}` }))
+        ),
+      /too-large/,
+    ],
+    // What no seed holds, and what costs a reader far more memory than its bytes.
+    [
+      'holds a document',
+      () => writtenSeed([{ content: new Y.ContentDoc(new Y.Doc()) }]),
+      /content/,
+    ],
+    [
+      'holds an XML type',
+      () => writtenSeed([{ content: new Y.ContentType(new Y.XmlFragment()) }]),
+      /content/,
+    ],
+    ['holds a list of values', () => writtenSeed([{ content: new Y.ContentAny([[]]) }]), /content/],
+    [
+      'holds an object within an embed',
+      () => writtenSeed([{ content: new Y.ContentEmbed({ n: {} }) }]),
+      /content/,
+    ],
+    ['holds deleted items', () => writtenSeed([{ content: new Y.ContentDeleted(9) }]), /content/],
+    [
+      'deletes its own items',
+      () => writtenSeed([{ content: text('abc') }], { deletes: 2 }),
+      /content/,
+    ],
+    // What a session could read, but not write back to the room with its first edit.
+    [
+      'begins a group inside an item',
+      () =>
+        writtenSeed([{ content: text('abc') }], {
+          runs: [
+            [0, 1],
+            [1, 2],
+          ],
+        }),
+      /split/,
+    ],
+    [
+      'names an item of another group',
+      () =>
+        writtenSeed([{ content: text('a') }, { content: new Y.ContentEmbed({ n: 1 }), after: 0 }], {
+          runs: [
+            [0, 1],
+            [1, 1],
+          ],
+        }),
+      /group/,
+    ],
+    [
+      'names an item of a participant',
+      () => writtenSeed([{ content: text('a'), after: Y.createID(7, 0) }]),
+      /group/,
+    ],
+    [
+      'holds a value that is not JSON',
+      () => writtenSeed([{ content: new Y.ContentAny([undefined]) }]),
+      /content/,
+    ],
+    ['holds a large integer', () => writtenSeed([{ content: new Y.ContentAny([5n]) }]), /content/],
+    ['holds a format without a name', () => unnamedFormat(), /content/],
+    [
+      'holds an embed of many fields',
+      () =>
+        writtenSeed([
+          {
+            content: new Y.ContentEmbed(
+              Object.fromEntries(Array.from({ length: 9 }, (_, field) => [`f${field}`, 1]))
+            ),
+          },
+        ]),
+      /content/,
     ],
   ];
+
+  test('while one that a seed can write is read', () => {
+    const document = newDocument();
+    const { end } = unpackBaseline(
+      writtenSeed([
+        { content: text('ab') },
+        { content: new Y.ContentEmbed({ n: 'node', r: 1 }), after: 1 },
+        { content: text('c'), before: 0 },
+        { content: new Y.ContentFormat('b', 1), after: 2 },
+        { content: new Y.ContentAny(['value']), key: 'a' },
+        { content: new Y.ContentType(new Y.Map()), root: 'other' },
+      ]),
+      document
+    );
+    expect(end).toBe(7);
+    expect(document.getText('root').toString()).toBe('cab');
+  });
+
+  test('while one with the formats of 200,000 runs is read', () => {
+    const count = 3_000_000;
+    const document = newDocument();
+    expect(unpackBaseline(manyFormats(count), document).end).toBe(count);
+    expect(document.store.clients.get(SEED)).toHaveLength(count);
+  });
 
   test.each(refused)('%s: a reader refuses the room', async (_, make, reason) => {
     const { room, baseline } = await seededRoom();
@@ -240,61 +527,6 @@ describe('a baseline nobody can read', () => {
   });
 });
 
-describe("a participant writes under a baseline group's ID", () => {
-  /** What another build sends to type `x` in paragraph 10, and the group that comes with it. */
-  function editOf(room: Y.Doc): { update: Uint8Array; group: number } {
-    const update = recordsUpdate(room, (records) => {
-      for (const item of [...records.store.clients.values()].flat()) {
-        if (!(item instanceof Y.Item) || !(item.content instanceof Y.ContentString)) continue;
-        if (!item.content.str.startsWith('Line 10 ')) continue;
-        (item.parent as Y.Text).insert(0, 'x');
-        return;
-      }
-    });
-    const { structs } = Y.decodeUpdate(update);
-    return { update, group: structs.find(({ id }) => isBaselineClient(id.client))!.id.client };
-  }
-
-  /** Text in a root of its own under `client`, from `clock` on. */
-  function foreign(client: number, clock: number): Uint8Array {
-    const writer = newDocument();
-    writer.clientID = client;
-    writer.getText('foreign').insert(0, 'x'.repeat(clock + 3));
-    return Y.encodeStateAsUpdate(writer, new Uint8Array([1, ...layoutOf(client, clock)]));
-  }
-
-  const type = (peer: Peer, text: string) =>
-    harness.apply(peer, [
-      { op: 'insertText', paragraphId: harness.paragraphIdAt(peer, 10), offset: 0, text },
-    ]);
-
-  test("past the group's end: editing and saving continue", async () => {
-    const { alice, bob } = await harness.pair(docx());
-    const { group } = editOf(alice.ydoc);
-    type(alice, 'A');
-    const clock = Y.getState(alice.ydoc.store, group);
-    Y.applyUpdate(alice.ydoc, foreign(group, clock));
-    expect(Y.getState(bob.ydoc.store, group)).toBe(clock + 3);
-    type(bob, 'B');
-    const carol = await harness.join(alice, 'carol');
-    type(carol, 'C');
-    harness.expectConverged(alice, bob);
-    harness.expectConverged(alice, carol);
-    for (const { ydoc } of [alice, bob, carol]) expect(saved(ydoc)[10]).toBe(`CBA${LINES[10]}`);
-  });
-
-  test('in place of its first items: everyone is refused, also who joins later', async () => {
-    const { alice, bob } = await harness.pair(docx());
-    Y.applyUpdate(alice.ydoc, foreign(editOf(alice.ydoc).group, 0));
-    for (const { room } of [alice, bob]) {
-      expect(room.session.status()).toBe('error');
-      expect(room.session.statusSnapshot().reason).toMatchObject({ code: 'invalid-baseline' });
-    }
-    await expect(harness.join(alice, 'carol')).rejects.toMatchObject({ code: 'invalid-baseline' });
-    expect(() => readCollaborationDocument(alice.ydoc)).toThrow('invalid-baseline');
-  });
-});
-
 test('a layout must cover its seed without gaps', () => {
   const read = (...numbers: number[]) => SeedLayout.read(new ByteReader(layoutOf(...numbers)));
   expect(read(SEED, 9, 2, 0, 1, 4, 5).end).toBe(9);
@@ -303,4 +535,23 @@ test('a layout must cover its seed without gaps', () => {
   expect(() => read(SEED, 2 ** 40, 1, 0, 2 ** 40)).toThrow('range');
   expect(() => read(SEED + 1, 9, 1, 0, 9)).toThrow('client');
   expect(() => read(SEED, 9, 2, 0)).toThrow();
+});
+
+test('a seed that no reader would take is refused before anybody shares it', () => {
+  const runs = Array.from({ length: 2 ** 19 + 1 }, (_, start) => ({ start, group: start % 2 }));
+  const layout = new SeedLayout(SEED, runs, runs.length);
+  expect(() => layout.write(new ByteWriter())).toThrow('too-large');
+  const pack = (write: (text: Y.Text) => void) => {
+    const document = newDocument();
+    document.clientID = SEED;
+    const text = document.getText('root');
+    text.insert(0, 'abc');
+    write(text);
+    const end = Y.getState(document.store, SEED);
+    return packBaseline(document, new SeedLayout(SEED, [{ start: 0, group: 0 }], end));
+  };
+  expect(() => pack((text) => text.insertEmbed(3, { n: 'node' }))).not.toThrow();
+  // Yjs divides a text to write into the middle of it.
+  expect(() => pack((text) => text.insertEmbed(1, { n: 'node' }))).toThrow('order');
+  expect(() => pack((text) => text.delete(0, 3))).toThrow('content');
 });

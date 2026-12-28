@@ -29,12 +29,17 @@ import {
   refreshBoundContent,
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
-import { roomFailure, sharedRoomOf } from './compact/bridge.ts';
+import { roomFailure, sharedMetaOf, sharedRoomOf } from './compact/bridge.ts';
 import { seedPackage, type DocumentRegistry } from './document/index.ts';
 import { DEFAULT_DOCUMENT_LIMITS } from './document/limits.ts';
 import type { SharedBlobStore } from './shared-blob-store.ts';
 import { CollaborationSchemaError } from './errors.ts';
-import { PACKAGE_META_KEY, packageVersionFailure } from './document/schema.ts';
+import {
+  PACKAGE_META_KEY,
+  SEED_RECORDS_KEY,
+  packageVersionFailure,
+  seedRecordCount,
+} from './document/schema.ts';
 import { COLLABORATION_FORMAT_VERSION, readCollaborationFormatVersion } from './document-format.ts';
 import { limitFailure } from './resource-pressure.ts';
 import type { CreateDocumentCollaborationOptions } from './document-session.ts';
@@ -56,13 +61,6 @@ export const DEFAULT_INITIALIZATION_TIMEOUT_MS = 30_000;
 const DEFAULT_PROBE_TIMEOUT_MS = 4_000;
 /** Default window a seed candidate waits so competing candidates become visible. */
 const DEFAULT_ELECTION_WINDOW_MS = 1_500;
-
-/**
- * Shared record of every `create-or-join` seed transaction. More than one entry means two
- * seed transactions merged: the room is polluted. An EMPTY array is a legacy room seeded
- * by a `create` bootstrap or an older client, and is healthy.
- */
-export const SEED_RECORDS_KEY = 'docx-collaboration-seeds-v1';
 
 /** Awareness field a `create-or-join` candidate publishes during the seed election. */
 const SEED_CANDIDATE_FIELD = 'docxEditorSeedCandidate';
@@ -224,11 +222,6 @@ export function recordFreshSize(ydoc: Y.Doc): void {
   ydoc.getMap(PACKAGE_META_KEY).set(FRESH_BYTES_FIELD, size);
 }
 
-/** How many seed transactions this room records. Only the count matters; entries are remote. */
-export function seedRecordCount(ydoc: Y.Doc): number {
-  return seedRecordsOf(ydoc).length;
-}
-
 /**
  * Watch the seed records and report a polluted room.
  *
@@ -279,46 +272,6 @@ async function sharedInitializationArrived(
   }
 }
 
-/**
- * Wait until the room's `documentId` is visible.
- *
- * `initialized` and `documentId` travel in separate transactions (the seed transaction
- * cannot span the async digest work before it), so a joiner racing a fresh seed can see
- * the first without the second for a moment. Waiting here keeps that race out of the
- * `document-id-mismatch` check.
- */
-function waitForDocumentId(
-  registry: DocumentRegistry,
-  timeoutMs: number,
-  signal?: AbortSignal
-): Promise<void> {
-  const meta = registry.schema.meta;
-  const has = (): boolean => meta.get('documentId') !== undefined;
-  if (signal?.aborted) {
-    return Promise.reject(new CollaborationSchemaError('initialization-aborted'));
-  }
-  if (has()) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const finish = (error?: Error): void => {
-      clearTimeout(timer);
-      meta.unobserve(onChange);
-      signal?.removeEventListener('abort', onAbort);
-      if (error) reject(error);
-      else resolve();
-    };
-    const onChange = (): void => {
-      if (has()) finish();
-    };
-    const onAbort = (): void => finish(new CollaborationSchemaError('initialization-aborted'));
-    const timer = setTimeout(
-      () => finish(new CollaborationSchemaError('initialization-timeout')),
-      timeoutMs
-    );
-    meta.observe(onChange);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
 /** Inputs for {@link runCreateOrJoinBootstrap}. The caller owns every resource. */
 export interface CreateOrJoinBootstrapOptions {
   readonly ydoc: Y.Doc;
@@ -344,12 +297,8 @@ async function runCreateOrJoinBootstrap(
   const probeMs = options.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const electionMs = options.electionWindowMs ?? DEFAULT_ELECTION_WINDOW_MS;
   const joinMs = options.timeoutMs ?? DEFAULT_INITIALIZATION_TIMEOUT_MS;
-  const joined = async (): Promise<'joined'> => {
-    await waitForDocumentId(registry, joinMs, options.signal);
-    return 'joined';
-  };
   if (await sharedInitializationArrived(registry, blobs, probeMs, options.signal)) {
-    return joined();
+    return 'joined';
   }
   const nonce = seedNonce();
   awareness.setLocalStateField(SEED_CANDIDATE_FIELD, nonce);
@@ -369,24 +318,23 @@ async function runCreateOrJoinBootstrap(
       await waitForSharedInitialization(registry, blobs, joinMs, options.signal);
       sawInitialized = true;
     }
-    if (sawInitialized) return await joined();
+    if (sawInitialized) return 'joined';
     if (registry.schema.meta.get('initialized') === true) {
       // A remote seed landed after the election closed. Join it.
       await waitForSharedInitialization(registry, blobs, joinMs, options.signal);
-      return await joined();
+      return 'joined';
     }
     // A participant that left during the election seeds nothing.
     if (options.signal?.aborted) throw new CollaborationSchemaError('initialization-aborted');
-    const seeded = await seedPackage(registry, openBaselinePackage(options.document), blobs);
-    if (!seeded.ok) throw new CollaborationSchemaError(seeded.code);
-    // `seedPackage` owns its transaction (it awaits blob digests first), so the seed record
-    // and `documentId` land in the next synchronous transaction. Pollution is judged only by
-    // the merged record count, never by ordering, so the extra transaction boundary cannot
-    // hide a double seed: every seeder appends before the factory hands the room out.
-    ydoc.transact(() => {
+    const seeded = await seedPackage(registry, openBaselinePackage(options.document), blobs, () => {
       registry.schema.meta.set('documentId', options.documentId);
       seedRecordsOf(ydoc).push([nonce]);
     });
+    if (!seeded.ok && seeded.code === 'already-initialized') {
+      await waitForSharedInitialization(registry, blobs, joinMs, options.signal);
+      return 'joined';
+    }
+    if (!seeded.ok) throw new CollaborationSchemaError(seeded.code);
     recordFreshSize(ydoc);
     return 'seeded';
   } finally {
@@ -454,8 +402,13 @@ export function refuseChangedRoom(
   refuseUnusableRoom(registry, blobs, ydoc);
 }
 
-/** Refuse a room seeded twice, which duplicates the whole document, or one over a limit. */
+/**
+ * Refuse a room that cannot be read, one seeded twice, which duplicates the whole document, or
+ * one over a limit.
+ */
 function refuseUnusableRoom(registry: DocumentRegistry, blobs: SharedBlobStore, ydoc: Y.Doc): void {
+  const unreadable = roomFailure(registry.doc);
+  if (unreadable) throw unreadable;
   if (seedRecordCount(ydoc) > 1) throw new CollaborationSchemaError('concurrent-seed');
   const exceeded = limitFailure(registry, blobs);
   if (exceeded) throw new CollaborationSchemaError(exceeded.code, exceeded.detail);
@@ -501,19 +454,20 @@ export async function initializeSharedState(
   documentId: string
 ): Promise<void> {
   if (options.bootstrap.kind === 'create') {
-    if (registry.schema.meta.get('initialized') === true) {
+    // The room's own field: a session does not have the records of a room it cannot read.
+    if (sharedMetaOf(registry.doc).get('initialized') === true) {
       throw new CollaborationSchemaError('already-initialized');
     }
     const seeded = await seedPackage(
       registry,
       openBaselinePackage(options.bootstrap.document),
-      blobs
+      blobs,
+      () => {
+        registry.schema.meta.set('documentId', documentId);
+        recordSeed(options.ydoc);
+      }
     );
     if (!seeded.ok) throw new CollaborationSchemaError(seeded.code);
-    options.ydoc.transact(() => {
-      registry.schema.meta.set('documentId', documentId);
-      recordSeed(options.ydoc);
-    });
     recordFreshSize(options.ydoc);
     refuseUnusableRoom(registry, blobs, options.ydoc);
   } else if (options.bootstrap.kind === 'create-or-join') {
@@ -539,16 +493,12 @@ export async function initializeSharedState(
       refuseUnusableRoom(registry, blobs, options.ydoc);
     }
   } else {
-    await waitForSharedInitialization(
-      registry,
-      blobs,
-      options.bootstrap.timeoutMs ?? DEFAULT_INITIALIZATION_TIMEOUT_MS,
-      options.bootstrap.signal
-    );
+    const { timeoutMs = DEFAULT_INITIALIZATION_TIMEOUT_MS, signal } = options.bootstrap;
+    await waitForSharedInitialization(registry, blobs, timeoutMs, signal);
     if (registry.schema.meta.get('documentId') !== documentId) {
       throw new CollaborationSchemaError('document-id-mismatch');
     }
-    await nextBootstrapTask(options.bootstrap.signal);
+    await nextBootstrapTask(signal);
     admitSharedState(registry, blobs, options.ydoc);
   }
 }

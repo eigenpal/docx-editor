@@ -754,6 +754,25 @@ function withRun(
   }) as LinearAttributes;
 }
 
+/** The item closest to `at` among ascending `places`, the earlier one at equal distance. */
+function nearestOf(
+  items: readonly LinearItem[],
+  places: readonly number[],
+  at: number
+): LinearItem | null {
+  let low = 0;
+  let high = places.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (places[middle]! < at) low = middle + 1;
+    else high = middle;
+  }
+  const [before, after] = [places[low - 1], places[low]];
+  const place =
+    before !== undefined && (after === undefined || at - before <= after - at) ? before : after;
+  return place === undefined ? null : items[place]!;
+}
+
 /**
  * The items with every run and text element in place. `placements[i]` says whether embed
  * `i` belongs in a run; `fallbackId` names shells the paragraph has no neighbor to lend.
@@ -771,22 +790,18 @@ function repairItems(
   if (!items.some(broken)) return items;
   onRepair?.();
 
-  // The closest item that lends what `take` asks for, the earlier one first at equal distance.
-  const nearest = (
-    at: number,
-    take: (item: LinearItem, index: number) => boolean
-  ): LinearItem | null => {
-    for (let distance = 1; distance < items.length; distance += 1) {
-      const before = items[at - distance];
-      if (before && take(before, at - distance)) return before;
-      const after = items[at + distance];
-      if (after && take(after, at + distance)) return after;
-      if (!before && !after) break;
-    }
-    return null;
-  };
-  const lendsRun = (other: LinearItem, index: number): boolean =>
-    other.attributes.run !== null && !(other.kind === 'embed' && placements[index] === false);
+  // Who can lend a run, and who can lend the text element of each run, in order.
+  const runLenders: number[] = [];
+  const textLenders = new Map<string, number[]>();
+  items.forEach((item, at) => {
+    const { run, text } = item.attributes;
+    if (!run) return;
+    if (item.kind !== 'embed' || placements[at] !== false) runLenders.push(at);
+    if (item.kind !== 'char' || !text) return;
+    const known = textLenders.get(run.id);
+    if (known) known.push(at);
+    else textLenders.set(run.id, [at]);
+  });
   const fallbackRun = emptyWmlElement(`${fallbackId}~r`, 'run', 'r');
   const repaired: LinearItem[] = [];
   items.forEach((item, at) => {
@@ -813,16 +828,12 @@ function repairItems(
       return;
     }
     if (!attributes.run) {
-      const donor = nearest(at, lendsRun);
+      const donor = nearestOf(items, runLenders, at);
       attributes = withRun(attributes, donor?.attributes ?? null, fallbackRun);
     }
     if (needsText(item) && !attributes.text) {
       const run = attributes.run!;
-      const donor = nearest(
-        at,
-        (other) =>
-          other.kind === 'char' && other.attributes.run?.id === run.id && !!other.attributes.text
-      );
+      const donor = nearestOf(items, textLenders.get(run.id) ?? [], at);
       attributes = Object.freeze({
         ...attributes,
         text:

@@ -137,9 +137,10 @@ function split(peer: Peer): void {
   ]);
 }
 
-function afterTransactionHandlers(ydoc: Y.Doc): number {
+function transactionHandlers(ydoc: Y.Doc): number {
   const observers = (ydoc as unknown as { _observers: Map<string, Set<unknown>> })._observers;
-  return observers.get('afterTransaction')?.size ?? 0;
+  const events = ['afterTransaction', 'afterTransactionCleanup'];
+  return events.reduce((sum, event) => sum + (observers.get(event)?.size ?? 0), 0);
 }
 
 describe('node cap (#554)', () => {
@@ -233,20 +234,20 @@ describe('resource pressure signal (#554)', () => {
 
   test('destroying the session removes its watches', async () => {
     const { alice } = await harness.pair(collaborationDocx());
-    const before = afterTransactionHandlers(recordsOf(alice));
+    const before = transactionHandlers(recordsOf(alice));
     alice.room.session.subscribeResourcePressure(() => {});
     alice.room.session.subscribeResourcePressure(() => {});
-    expect(afterTransactionHandlers(recordsOf(alice))).toBe(before + 2);
+    expect(transactionHandlers(recordsOf(alice))).toBe(before + 2);
     alice.detach();
     alice.room.destroy();
     // The session's own handler goes too; none of the watches stays behind.
-    const after = afterTransactionHandlers(recordsOf(alice));
+    const after = transactionHandlers(recordsOf(alice));
     expect(after).toBeLessThan(before);
     const late: CollaborationResourcePressure[] = [];
     alice.room.session.subscribeResourcePressure((pressure) => late.push(pressure), {
       thresholds: [0.000_001],
     });
-    expect(afterTransactionHandlers(recordsOf(alice))).toBe(after);
+    expect(transactionHandlers(recordsOf(alice))).toBe(after);
     expect(late).toEqual([]);
   });
 

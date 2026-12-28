@@ -15,20 +15,32 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * The private document never holds more of the room than the room has applied. An update that
  * waits for a missing one waits in the room, and the session reads that from there.
  *
- * A room without a baseline, as earlier formats wrote it, passes through unchanged.
+ * The private document stays empty until the room is complete. An incomplete room can hold what
+ * an earlier seed left when it stopped, and a new seed must not build on that: only this
+ * session could then read it.
+ *
+ * A session refuses a room of another format before it reads one record.
  */
 import * as Y from 'yjs';
 import { CollaborationSchemaError } from '../errors.ts';
-import { BOOTSTRAP_ORIGIN, PACKAGE_META_KEY } from '../document/schema.ts';
-import { awaitingUpdates, keepFormattingMarkers, readWaitingFrom } from '../document/yjs-items.ts';
+import { BOOTSTRAP_ORIGIN, PACKAGE_META_KEY, packageVersionFailure } from '../document/schema.ts';
+import {
+  awaitingUpdates,
+  keepFormattingMarkers,
+  mapEntry,
+  readWaitingFrom,
+} from '../document/yjs-items.ts';
+import { SHARED_BLOBS_KEY } from '../shared-blob-store.ts';
 import { BaselineError } from './bytes.ts';
 import { packBaseline, unpackBaseline } from './baseline.ts';
+import { holdsBaselineGroup } from './group-check.ts';
 import {
   RoomChange,
   baselineWriterOf,
   isBaselineClient,
   sessionClientOf,
   structsOf,
+  type ClockRange,
   type MapId,
   type SeedLayout,
 } from './layout.ts';
@@ -58,16 +70,52 @@ export const sharedMetaOf = (document: Y.Doc): Y.Map<unknown> =>
 export const roomFailure = (document: Y.Doc): CollaborationSchemaError | null =>
   failures.get(document) ?? null;
 
-function baselineOf(room: Y.Doc): unknown {
+/** The item that holds the baseline of a room, also a deleted one. */
+function baselineEntry(room: Y.Doc): Y.Item | undefined {
   return room.share.has(PACKAGE_BASELINE_KEY)
-    ? room.getMap(PACKAGE_BASELINE_KEY).get(BASELINE_FIELD)
+    ? mapEntry(room.getMap(PACKAGE_BASELINE_KEY), BASELINE_FIELD)
     : undefined;
+}
+
+/** Whether a room holds items that only a reader of its baseline can place. */
+function holdsBaselineItems(room: Y.Doc): boolean {
+  for (const client of room.store.clients.keys()) if (isBaselineClient(client)) return true;
+  return false;
 }
 
 const identity: MapId = (id) => id;
 
-/** Documents that throw once their events end. */
-const throwing = new WeakSet<Y.Doc>();
+/** The client IDs that open bridges on a room write with. */
+const writers = new WeakMap<Y.Doc, Set<number>>();
+
+function writersOf(room: Y.Doc): Set<number> {
+  let taken = writers.get(room);
+  if (!taken) writers.set(room, (taken = new Set()));
+  return taken;
+}
+
+/** Steps that wait for the last event of a document's transactions. */
+const afterEvents = new WeakMap<Y.Doc, (() => void)[]>();
+
+/** Run `step` after the last event. Each step runs, and then the first error leaves. */
+function runAfterEvents(document: Y.Doc, step: () => void): void {
+  const waiting = afterEvents.get(document);
+  if (waiting) return void waiting.push(step);
+  const steps = [step];
+  afterEvents.set(document, steps);
+  document.once('afterAllTransactions', () => {
+    afterEvents.delete(document);
+    const errors: unknown[] = [];
+    for (const each of steps) {
+      try {
+        each();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length > 0) throw errors[0];
+  });
+}
 
 /**
  * Run `step` inside a Yjs event. An error leaves the document's transaction only after its
@@ -77,10 +125,7 @@ function throwAfterEvents(document: Y.Doc, step: () => void): void {
   try {
     step();
   } catch (error) {
-    if (throwing.has(document)) return;
-    throwing.add(document);
-    document.once('afterAllTransactions', () => {
-      throwing.delete(document);
+    runAfterEvents(document, () => {
       throw error;
     });
   }
@@ -90,6 +135,8 @@ export class RoomBridge {
   /** The private document with every record. */
   readonly document: Y.Doc;
   private layout: SeedLayout | null = null;
+  /** Whether the private document has what the room holds. */
+  private reading = false;
   /** Room transactions the session's document has: its own, and those already carried over. */
   private readonly carried = new WeakSet<Y.Transaction>();
   /** Room transactions with a change of the session that can hold other participants' too. */
@@ -97,25 +144,35 @@ export class RoomBridge {
   /** Session transactions that came from the room. */
   private readonly received = new WeakSet<Y.Transaction>();
   private readonly stopKeepingMarkers: readonly (() => void)[];
+  private readonly writer: number;
 
   constructor(private readonly room: Y.Doc) {
     this.document = new Y.Doc({ gc: room.gc, gcFilter: room.gcFilter });
     this.stopKeepingMarkers = [room, this.document].map(keepFormattingMarkers);
     rooms.set(this.document, room);
     readWaitingFrom(this.document, room, identity);
-    if (room.store.clients.size > 0) {
-      this.receive(null, new Map(), Y.createDeleteSetFromStructStore(room.store));
-    }
-    // Set after the read: Yjs replaces the ID of a document that receives its own items.
-    this.document.clientID = sessionClientOf(room.clientID);
+    this.receiveAll();
+    // Set after the read: a room can hold what an earlier session wrote with this ID, and Yjs
+    // replaces the ID of a document that receives its own items. It does so when the room comes
+    // later too. The new ID is one of a host's range, as rare to meet again as any other.
+    this.writer = sessionClientOf(room.clientID, writersOf(room));
+    writersOf(room).add(this.writer);
+    this.document.clientID = this.writer;
     expectSeed(this.document);
     room.on('afterTransaction', this.onRoom);
     room.on('afterTransactionCleanup', this.onRoomCleanup);
     this.document.on('afterTransactionCleanup', this.onDocument);
   }
 
-  /** Leave the room as it is, and release the private document. */
+  /**
+   * Release the private document, and leave the room as it is. A listener can end the session
+   * during a change, which still goes to the room first.
+   */
   close(): void {
+    if (this.document._transactionCleanups.length > 0) {
+      return runAfterEvents(this.document, () => this.close());
+    }
+    writersOf(this.room).delete(this.writer);
     for (const stop of this.stopKeepingMarkers) stop();
     this.room.off('afterTransaction', this.onRoom);
     this.room.off('afterTransactionCleanup', this.onRoomCleanup);
@@ -138,6 +195,18 @@ export class RoomBridge {
     if (!this.carried.has(transaction)) throwAfterEvents(this.room, () => this.onRoom(transaction));
   };
 
+  /** Receive what the private document does not have of the room. */
+  private receiveAll(): void {
+    const { layout } = this;
+    const { store } = this.document;
+    const known = new Map<number, number>();
+    for (const client of store.clients.keys()) {
+      // The room has the records of the seed under the IDs of their groups.
+      if (client !== layout?.seed) known.set(client, Y.getState(store, client));
+    }
+    this.receive(null, known, Y.createDeleteSetFromStructStore(this.room.store));
+  }
+
   private receive(origin: unknown, from: ReadonlyMap<number, number>, deletes: Deletions): void {
     // Within an open transaction of the session, what the room sent and what the session wrote
     // are one change. All of it then goes back, and the room ignores what it has.
@@ -146,65 +215,108 @@ export class RoomBridge {
       this.document,
       (transaction) => {
         if (!joined) this.received.add(transaction);
-        const opened = this.openBaseline();
-        if (failures.has(this.document) || this.waitsForBaseline()) return;
-        const change = opened
-          ? this.changeFrom(new Map(), Y.createDeleteSetFromStructStore(this.room.store))
-          : this.changeFrom(from, deletes);
-        if (!change) return this.fail('group');
-        if (!change.empty) Y.applyUpdate(this.document, change.update());
+        try {
+          if (!this.reading && this.startsReading()) return this.receiveAll();
+          if (this.reading && !failures.has(this.document)) this.read(from, deletes);
+        } catch (error) {
+          this.fail(error);
+        }
       },
       origin,
       false
     );
   }
 
-  /** Read the baseline once it is in the room. Returns whether this call did. */
-  private openBaseline(): boolean {
+  private read(from: ReadonlyMap<number, number>, deletes: Deletions): void {
+    this.refuseOtherFormat();
+    const change = this.changeFrom(from, deletes);
+    if (!change) throw new BaselineError('group');
+    if (!change.empty) Y.applyUpdate(this.document, change.update());
+    this.refuseOtherBaseline();
+  }
+
+  /** Read the baseline once the room is complete. Returns whether this call did. */
+  private startsReading(): boolean {
+    // The session's own seed reads the room once the room has all of it.
     if (this.layout || failures.has(this.document)) return false;
-    const baseline = baselineOf(this.room);
-    if (baseline === undefined) return false;
-    try {
+    const { room } = this;
+    if (room.getMap(PACKAGE_META_KEY).get('initialized') !== true) return false;
+    this.refuseOtherFormat();
+    const entry = baselineEntry(room);
+    if (entry) {
+      if (entry.deleted) throw new BaselineError('deleted');
+      const baseline = room.getMap(PACKAGE_BASELINE_KEY).get(BASELINE_FIELD);
       if (!(baseline instanceof Uint8Array)) throw new BaselineError('type');
-      const layout = unpackBaseline(baseline, this.document);
-      this.layout = layout;
-      readWaitingFrom(this.document, this.room, (id) => layout.toSession(id));
-      return true;
-    } catch (error) {
-      this.fail(error instanceof BaselineError ? error.message : 'unreadable');
-      return false;
+      this.use(unpackBaseline(baseline, this.document));
+    } else if (holdsBaselineItems(room)) {
+      // A seed sends its baseline and that field together.
+      throw new BaselineError('missing');
     }
+    this.reading = true;
+    return true;
   }
 
-  private fail(reason: string): void {
-    const detail = `room baseline: ${reason}`;
-    failures.set(this.document, new CollaborationSchemaError('invalid-baseline', detail));
+  /** Another format can hold its baseline in another way, or have none. */
+  private refuseOtherFormat(): void {
+    const failure = packageVersionFailure(this.room.getMap(PACKAGE_META_KEY));
+    if (failure) throw new CollaborationSchemaError(failure.code, failure.detail);
   }
 
-  /** Whether the room holds records of a baseline that has not arrived. */
-  private waitsForBaseline(): boolean {
-    if (this.layout) return false;
-    for (const client of this.room.store.clients.keys()) if (isBaselineClient(client)) return true;
-    return false;
+  private use(layout: SeedLayout): void {
+    this.layout = layout;
+    readWaitingFrom(this.document, this.room, (id) => layout.toSession(id));
   }
 
   /**
-   * What the room received, or null when somebody wrote items of their own under a group's ID.
-   * A participant adds a group whole, and no group names an item of another, so nothing
-   * divides one. Its records would lose their places in the room, and the next participant to
-   * join would read less than the ones who are there.
+   * Throws unless the room still holds the baseline that this session opened, or none if it had
+   * none. No session replaces one, and who joins after that would read another document. Only a
+   * second seed of the room writes an entry that names no earlier one.
+   */
+  private refuseOtherBaseline(): void {
+    const { layout } = this;
+    const entry = baselineEntry(this.room);
+    if (!entry && !layout) return;
+    if (entry && !entry.deleted) {
+      if (layout && entry.id.client === baselineWriterOf(layout.seed)) return;
+      if (entry.origin === null && isBaselineClient(entry.id.client)) {
+        throw new CollaborationSchemaError('concurrent-seed');
+      }
+    }
+    throw new BaselineError('replaced');
+  }
+
+  private fail(error: unknown): void {
+    const reason = error instanceof BaselineError ? error.message : 'unreadable';
+    const failure =
+      error instanceof CollaborationSchemaError
+        ? error
+        : new CollaborationSchemaError('invalid-baseline', `room baseline: ${reason}`);
+    failures.set(this.document, failure);
+  }
+
+  /**
+   * What the room received, or null when somebody wrote items of their own under an ID of the
+   * baseline. No session reads those, so the room could place a later edit by an item that its
+   * author does not have. A participant adds a group whole, and no group names an item of
+   * another, so nothing divides one.
    */
   private changeFrom(from: ReadonlyMap<number, number>, deletes: Deletions): RoomChange | null {
     const { layout, room } = this;
     const change = new RoomChange(layout ? (id) => layout.toSession(id) : identity);
     for (const client of changedClients(room, from)) {
-      // The baseline has the records of every group already.
-      if (!isBaselineClient(client)) change.itemsFrom(room, client, from.get(client) ?? 0);
-      else if (layout && !layout.hasGroup(room, client)) return null;
+      if (!layout?.owns(client)) {
+        change.itemsFrom(room, client, from.get(client) ?? 0);
+      } else if (client === baselineWriterOf(layout.seed)) {
+        if (Y.getState(room.store, client) > 1) return null;
+      } else {
+        // The baseline has the records of every group already.
+        const collected = (range: ClockRange): void => change.delete(range);
+        if (!holdsBaselineGroup(room, this.document, layout, client, collected)) return null;
+      }
     }
     for (const { client, clock, length } of rangesOf(deletes)) {
       if (!layout) change.delete({ client, clock, length });
-      else if (layout.isGroup(client) || !isBaselineClient(client)) {
+      else if (layout.isGroup(client) || !layout.owns(client)) {
         for (const range of layout.rangesInSession(client, clock, length)) change.delete(range);
       }
     }
@@ -216,11 +328,27 @@ export class RoomBridge {
   private readonly onDocument = (transaction: Y.Transaction): void => {
     if (this.received.has(transaction) || failures.has(this.document)) return;
     throwAfterEvents(this.document, () => {
-      const update =
-        transaction.origin === BOOTSTRAP_ORIGIN ? this.seedUpdate() : this.editUpdate(transaction);
+      const update = this.updateFor(transaction);
       if (update) this.send(transaction, update);
+      // After its own seed, the session reads the room as every other participant does.
+      if (this.layout && !this.reading) {
+        this.reading = true;
+        this.receiveAll();
+      }
     });
   };
+
+  /** What the room gets for a change. Without it the session is no longer the room's. */
+  private updateFor(transaction: Y.Transaction): Uint8Array | null {
+    try {
+      return transaction.origin === BOOTSTRAP_ORIGIN
+        ? this.seedUpdate()
+        : this.editUpdate(transaction);
+    } catch (error) {
+      this.fail(new BaselineError('unsent'));
+      throw error;
+    }
+  }
 
   private send(transaction: Y.Transaction, update: Uint8Array): void {
     const joined = this.room._transaction !== null;
@@ -246,7 +374,7 @@ export class RoomBridge {
     /** The groups this change names, and the ones those name, that the room does not hold. */
     const groups = new Set<number>();
     const name = (client: number): void => {
-      if (isBaselineClient(client) && !layout!.hasGroup(room, client)) groups.add(client);
+      if (layout?.isGroup(client) && !layout.hasGroup(room, client)) groups.add(client);
     };
     const change = new RoomChange(
       layout
@@ -275,23 +403,59 @@ export class RoomBridge {
     return change.empty ? null : change.update();
   }
 
+  /**
+   * Whether the room would drop an entry of the seed. Anybody can write to a room that nobody
+   * completed, and the session does not read that. Yjs skips an item whose ID the room has, and
+   * a map keeps the entry of the higher client ID. The session would then continue alone.
+   */
+  private occupied(layout: SeedLayout): boolean {
+    const { room, document } = this;
+    if (baselineEntry(room)) return true;
+    for (const client of document.store.clients.keys()) {
+      if (client !== layout.seed && Y.getState(room.store, client) > 0) return true;
+    }
+    for (const name of [PACKAGE_META_KEY, SHARED_BLOBS_KEY]) {
+      const written = document.getMap(name);
+      for (const key of written.keys()) {
+        const client = mapEntry(written, key)!.id.client;
+        let entry: Y.Item | null = mapEntry(room.getMap(name), key) ?? null;
+        for (; entry; entry = entry.left) if (entry.id.client > client) return true;
+      }
+    }
+    return false;
+  }
+
   /** The room of a new seed, or null for a seed that stopped early: it leaves the room empty. */
   private seedUpdate(): Uint8Array | null {
     const { document } = this;
     const layout = takeSeed(document);
     if (!layout) return null;
+    if (this.occupied(layout)) {
+      this.fail(new BaselineError('occupied'));
+      return null;
+    }
     const holder = new Y.Doc();
     holder.clientID = baselineWriterOf(layout.seed);
-    holder.getMap(PACKAGE_BASELINE_KEY).set(BASELINE_FIELD, packBaseline(document, layout));
+    holder.getMap(PACKAGE_BASELINE_KEY).set(BASELINE_FIELD, packOrRefuse(document, layout));
     const change = new RoomChange(identity);
     change.itemsFrom(holder, holder.clientID, 0);
     // The metadata and media the seed's session wrote: a server reads these.
     for (const client of document.store.clients.keys()) {
       if (client !== layout.seed) change.itemsFrom(document, client, 0);
     }
-    this.layout = layout;
+    this.use(layout);
     holder.destroy();
     return change.update();
+  }
+}
+
+function packOrRefuse(document: Y.Doc, layout: SeedLayout): Uint8Array {
+  try {
+    return packBaseline(document, layout);
+  } catch (error) {
+    if (!(error instanceof BaselineError)) throw error;
+    const code = error.message === 'too-large' ? 'baseline-too-large' : 'invalid-baseline';
+    throw new CollaborationSchemaError(code, `room baseline: ${error.message}`);
   }
 }
 
@@ -316,8 +480,8 @@ function* rangesOf(deletes: Deletions) {
  * @throws CollaborationSchemaError `invalid-baseline` when the room's baseline cannot be read.
  */
 export function readRoom<Result>(room: Y.Doc, read: (document: Y.Doc) => Result): Result {
-  // An earlier format's room is read in place.
-  if (baselineOf(room) === undefined) return read(room);
+  // A room of an earlier format has no baseline.
+  if (!baselineEntry(room) && !holdsBaselineItems(room)) return read(room);
   const bridge = new RoomBridge(room);
   try {
     const failure = roomFailure(bridge.document);

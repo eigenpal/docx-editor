@@ -587,7 +587,7 @@ A store with no export takes a few milliseconds for each of these rooms.
 - **Upgrades.** One upgrade runs for each room, when its first participant opens it after a format change. To keep long upgrades off the server, lower `maxUpgradeStateBytes` and upgrade larger rooms in a [migration job](/docs/2.x/pro/collaboration-versions#migrate-rooms-on-a-server).
 - **Processes.** One Node.js process runs this work on one core. Put rooms with long documents on their own processes, and route each room to one process.
 - **Memory.** A load, an export, and an upgrade expand the whole document in memory. The server releases that memory when the work ends.
-- **Storage.** A room state holds the original document compressed, and the records of each block that people edited. Media keeps its size. If people edit every block of a long document, the state becomes several times larger than the DOCX file. To limit that size, compress the state in `save` and decompress it in `load`, or [compact the room](#compact-rooms-on-a-server).
+- **Storage.** A room state holds the original document compressed, and the records of each block that people edited. Media keeps its size. If people edit every block, the state can become 30 to 75 times larger than the DOCX file. For example, the room of the 75 KB sample document grows to 2.3 MB. To limit that size, compress the state in `save` and decompress it in `load`, or [compact the room](#compact-rooms-on-a-server).
 
 ## Prepare the room document on a server
 
@@ -741,6 +741,7 @@ async onLoadDocument({ documentName, document }) {
 `roomFile` and `readSavedRoom` come from [Prepare the room document on a server](#prepare-the-room-document-on-a-server). Keep the `afterLoadDocument` and `beforeHandleMessage` hooks.
 
 - By default, `compactCollaborationState` returns `null` unless the new state is at most half the size and at least 1 MiB smaller. A new generation refuses offline replicas, so small rooms are not worth one. Pass `minimumGain` to set only the ratio, for example `{ minimumGain: 2 }`.
+- It also returns `null` while the state holds an edit that waits for a missing update. The stored state keeps that edit.
 - It throws `CollaborationSchemaError` for an invalid room, and other errors for invalid Yjs bytes. Stop the load, keep the stored state, and investigate before admitting clients.
 - It caches up to 1,024 states that need no compaction per process. Other states get a full check.
 - Every Hocuspocus server that holds rooms must call `checkCollaborationRoomGeneration` in `beforeHandleMessage`, to refuse earlier-generation replicas before they merge.
@@ -953,6 +954,7 @@ Plain-text paste, tracked edits, and copies use separate paste behavior. A drag 
 | Limit | Value | Failure code | Remedy |
 | --- | --- | --- | --- |
 | Seed document, compressed and uncompressed | 20 MiB, or a lower `maxBytes` | `baseline-too-large` | Reduce the document. |
+| Formatted text in the seed document | About 400,000 runs, every second one bold and italic | `baseline-too-large` | Reduce direct formatting. |
 | Files in the seed document | 10,000 | `invalid-baseline` | Remove parts. |
 | One embedded file | 32 MiB | `blob-too-large` | Compress the media. |
 | All embedded files | 64 MiB | `blob-store-full` | Remove media; create a new room. |
@@ -1036,6 +1038,7 @@ Recovery types: **Refused edit** (status unchanged), **Thrown** (no session exis
 | `initialization-aborted` | The `signal` aborted, or the server refused the credential during the join. | Thrown | Refresh the credential and connect again. |
 | `not-initialized` | A server helper read an unseeded room. | Thrown | Wait for sync. Create a room only if storage confirms none exists. |
 | `baseline-too-large`, `invalid-baseline`, `no-main-document-part`, `blob-read`, `missing-local-blob` | The seed bytes cannot open as a document. | Thrown | Fix or reduce the file. |
+| `invalid-baseline` in an open room | The room's compressed document is unreadable, or somebody deleted or replaced it. In a new room, a participant wrote records that conflict with the seed. | Thrown or terminal | Save local work. [Restore the room](/docs/2.x/pro/collaboration-versions#roll-back-a-migration) from its backup or export, or create another room. |
 | `collaboration-format-mismatch`, `protocol-version-mismatch`, `schema-version-mismatch` | Client and room formats differ. | Thrown or terminal | Save local work. Use a compatible deployment, or [upgrade the saved room](/docs/2.x/pro/collaboration-versions#upgrade-saved-rooms). |
 | `concurrent-seed` | Two peers seeded the room at once. | Thrown or terminal | Save local work; create a new room from it. |
 | `blob-digest-mismatch` | An embedded file does not match its digest. | Thrown or terminal | Save local work; create a new room from it. |

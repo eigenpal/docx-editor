@@ -24,6 +24,7 @@ import { openBaselinePackage, recordFreshSize, recordSeed } from './document-boo
 import { readCollaborationDocumentKeepingRevisionIds } from './document-read.ts';
 import { PACKAGE_META_KEY } from './document/schema.ts';
 import { CollaborationSchemaError } from './errors.ts';
+import { awaitingUpdates } from './document/yjs-items.ts';
 import { SHARED_BLOBS_KEY, SharedBlobStore } from './shared-blob-store.ts';
 
 /** The shared metadata field that holds the room's generation ID. */
@@ -100,7 +101,8 @@ export interface CompactCollaborationStateOptions {
 /**
  * Build a new generation of a room from its stored state, or return null when compaction
  * would gain too little. By default it must halve the room and save at least 1 MiB. Pass
- * `minimumGain` to set only the ratio.
+ * `minimumGain` to set only the ratio. It also returns null while the state holds an edit that
+ * waits for a missing update, because the new generation would not have that edit.
  *
  * The new generation holds the room's current content, read as a `.docx` package, under the
  * same document ID and a new generation ID. Deleted text and records, formatting history, and
@@ -132,7 +134,8 @@ export async function compactCollaborationState(
     if (typeof documentId !== 'string') throw new CollaborationSchemaError('not-initialized');
     // Read a small room too: a caller learns here that a stored state is damaged.
     const content = readCollaborationDocumentKeepingRevisionIds(stored);
-    if (state.byteLength <= minimumSaving) {
+    // The content does not have an edit that waits for a missing update. The state keeps it.
+    if (state.byteLength <= minimumSaving || awaitingUpdates(stored)) {
       rememberNotWorthIt(key);
       return null;
     }
@@ -171,14 +174,14 @@ export async function seedGeneration(
       openBaselinePackage(bytes, options.maxBytes, {
         keepBound: options.keepBound === true,
       }),
-      blobs
+      blobs,
+      () => {
+        registry.schema.meta.set('documentId', documentId);
+        registry.schema.meta.set(ROOM_GENERATION_FIELD, globalThis.crypto.randomUUID());
+        recordSeed(fresh);
+      }
     );
     if (!seeded.ok) throw new CollaborationSchemaError(seeded.code);
-    fresh.transact(() => {
-      registry.schema.meta.set('documentId', documentId);
-      registry.schema.meta.set(ROOM_GENERATION_FIELD, globalThis.crypto.randomUUID());
-      recordSeed(fresh);
-    });
     recordFreshSize(fresh);
     return Y.encodeStateAsUpdate(room);
   } finally {

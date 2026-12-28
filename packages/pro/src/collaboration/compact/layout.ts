@@ -21,29 +21,40 @@ const CLIENT_RANGE = 2 ** 32;
 const BASELINE_RANGE = 2 * CLIENT_RANGE;
 /** The IDs one baseline can use. */
 const BASELINE_IDS = 2 ** 20;
-/** Keeps every ID below 2^35, so an update holds it in five bytes. */
-const BASELINE_SLOTS = (2 ** 35 - BASELINE_RANGE) / BASELINE_IDS;
+/** Keeps every ID in five bytes of an update. */
+const BASELINE_RANGE_END = 2 ** 35;
+const BASELINE_SLOTS = (BASELINE_RANGE_END - BASELINE_RANGE) / BASELINE_IDS;
 /** The seed itself and the writer of the baseline come before the groups. */
 const FIRST_GROUP = 2;
 /** More characters and records than any seed within the document limits holds. */
 const MAX_SEED_CLOCK = 2 ** 28;
+/** A run starts before and after a node's records, so 200,000 nodes have fewer than this. */
+const MAX_RUNS = 2 ** 19;
 
 /**
  * The client ID a session writes with. It follows the host document's ID, so participants
  * keep their order, but it never equals it: a host can write its own data to the room while a
- * session's change is on its way there.
+ * session's change is on its way there. For the same reason, a second session on one document
+ * draws an ID that is not in `taken`.
  */
-export function sessionClientOf(hostClient: number): number {
-  return CLIENT_RANGE + (hostClient % CLIENT_RANGE);
+export function sessionClientOf(
+  hostClient: number,
+  taken: ReadonlySet<number> = new Set()
+): number {
+  let client = CLIENT_RANGE + (hostClient % CLIENT_RANGE);
+  while (client === hostClient || taken.has(client)) client = CLIENT_RANGE + randomUint32();
+  return client;
 }
 
+const randomUint32 = (): number => globalThis.crypto.getRandomValues(new Uint32Array(1))[0]!;
+
 /** Whether an ID belongs to a baseline: only a reader of that baseline can place its items. */
-export const isBaselineClient = (client: number): boolean => client >= BASELINE_RANGE;
+export const isBaselineClient = (client: number): boolean =>
+  client >= BASELINE_RANGE && client < BASELINE_RANGE_END;
 
 /** A new baseline's first ID. Two seeds of one room must not write the same items. */
 export function drawBaselineIds(): number {
-  const [random] = globalThis.crypto.getRandomValues(new Uint32Array(1));
-  return BASELINE_RANGE + (random! % BASELINE_SLOTS) * BASELINE_IDS;
+  return BASELINE_RANGE + (randomUint32() % BASELINE_SLOTS) * BASELINE_IDS;
 }
 
 /** The client ID of the item that holds the baseline in the room. */
@@ -106,17 +117,26 @@ export class SeedLayout {
     return this.runsOf.get(client - this.seed - FIRST_GROUP);
   }
 
+  /** Whether a client of the shared room has one of the IDs of this baseline. */
+  owns(client: number): boolean {
+    return client >= this.seed && client < this.seed + BASELINE_IDS;
+  }
+
   /** Whether a client of the shared room is one of this baseline's groups. */
   isGroup(client: number): boolean {
     return this.groupRuns(client) !== undefined;
   }
 
-  /** Whether `room` holds every item of a group. A participant can write anything under its ID. */
-  hasGroup(room: Y.Doc, client: number): boolean {
+  /** How many clocks a group has, or null for a client that is not one of the groups. */
+  lengthOf(client: number): number | null {
     const last = this.groupRuns(client)?.at(-1);
-    if (last === undefined) return true;
-    const length = this.offsets[last]! + this.endOf(last) - this.runs[last]!.start;
-    return Y.getState(room.store, client) >= length;
+    if (last === undefined) return null;
+    return this.offsets[last]! + this.endOf(last) - this.runs[last]!.start;
+  }
+
+  /** Whether `room` holds a group. */
+  hasGroup(room: Y.Doc, client: number): boolean {
+    return Y.getState(room.store, client) >= (this.lengthOf(client) ?? 0);
   }
 
   private runAt(clock: number): number {
@@ -196,7 +216,35 @@ export class SeedLayout {
     change.section(client, 0, pieces);
   }
 
+  /**
+   * Throws unless every run starts with an item of the seed, and no item names one of another
+   * group. A participant can then add each group to the room alone. `items` ascend.
+   */
+  refuseDividedGroups(items: Iterable<Y.Item>): void {
+    let run = -1;
+    for (const { id, origin, rightOrigin, parent } of items) {
+      const next = this.runs[run + 1]?.start ?? Infinity;
+      if (id.clock > next) break;
+      if (id.clock === next) run += 1;
+      const holder = parent instanceof Y.AbstractType ? parent._item?.id : parent;
+      for (const named of [origin, rightOrigin, holder]) {
+        if (named instanceof Y.ID && !this.sharesGroup(run, named))
+          throw new BaselineError('group');
+      }
+    }
+    if (run !== this.runs.length - 1) throw new BaselineError('split');
+  }
+
+  private sharesGroup(run: number, { client, clock }: Y.ID): boolean {
+    const { start, group } = this.runs[run]!;
+    if (client !== this.seed) return false;
+    return clock >= start || this.runs[this.runAt(clock)]!.group === group;
+  }
+
   write(writer: ByteWriter): void {
+    if (this.end > MAX_SEED_CLOCK || this.runs.length > MAX_RUNS) {
+      throw new BaselineError('too-large');
+    }
     writer.uint(this.seed).uint(this.end).uint(this.runs.length);
     for (const { group } of this.runs) writer.uint(group);
     this.runs.forEach(({ start }, run) => writer.uint(this.endOf(run) - start));
@@ -208,7 +256,7 @@ export class SeedLayout {
     if (!Number.isInteger(slot) || slot < 0 || slot >= BASELINE_SLOTS) {
       throw new BaselineError('client');
     }
-    if (end > MAX_SEED_CLOCK || count === 0 || count > reader.left) {
+    if (end > MAX_SEED_CLOCK || count === 0 || count > Math.min(MAX_RUNS, reader.left)) {
       throw new BaselineError('range');
     }
     const groups: number[] = [];

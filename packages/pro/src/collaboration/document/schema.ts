@@ -26,6 +26,15 @@ export const PACKAGE_CANONICAL_MODEL_VERSION =
  * never changes (`readCollaborationFormatVersion`).
  */
 export const PACKAGE_META_KEY = 'docx-package-meta-v1';
+
+/**
+ * Shared record of every seed transaction. More than one entry means two seeds merged: the
+ * room is polluted. An EMPTY array is a legacy room, and is healthy.
+ */
+export const SEED_RECORDS_KEY = 'docx-collaboration-seeds-v1';
+
+/** How many seed transactions a room records. Only the count matters; entries are remote. */
+export const seedRecordCount = (ydoc: Y.Doc): number => ydoc.getArray(SEED_RECORDS_KEY).length;
 /*
  * The other roots have short names. Yjs writes the root's name into every entry of a
  * root-level map, so a long name repeats once per node and once per attribute. Shared schema

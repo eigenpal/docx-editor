@@ -446,15 +446,18 @@ Format `docx-collaboration:1.7.7.2` includes every rule of format `docx-collabor
 2. Ask people with offline edits to reconnect. Edits that never reach the room do not transfer.
 3. If your app keeps room updates in browser storage, change the storage key.
 4. Upgrade clients, servers, export workers, and agents together. Participants of earlier formats refuse these rooms, and this format refuses theirs.
+5. If a document has hundreds of thousands of formatted runs, test its upgrade first. A document over the [limit for formatted text](/docs/2.x/pro/collaboration#numeric-limits) fails with `baseline-too-large`, and its room stays in the earlier format.
 
 The upgrade checks the new room against the export before it replaces anything. If a check fails, the earlier room stays unchanged. To return to the earlier release, restore the backup as [Roll back a migration](#roll-back-a-migration) describes.
 
 **After the upgrade, expect these differences:**
 
-- **First edit in a block.** It sends the records of the block and its neighbors, about 12 KB in a long document. Later edits there send only the change.
-- **Growth.** A room grows toward its earlier size as people edit more of the document. [Compaction](/docs/2.x/pro/collaboration#compact-rooms-on-a-server) makes it small again.
+- **First edit in a block.** It sends the records of the block and its neighbors, about 4 KB to 16 KB. Later edits there send only the change.
+- **First new paragraph in a room.** It also sends the order of all blocks once: 5 KB for the sample document, and 151 KB for the document of 521 pages.
+- **Growth.** A room grows toward its earlier size as people edit more of the document. After an edit in every paragraph, the room of the sample document is 2.3 MB. [Compaction](/docs/2.x/pro/collaboration#compact-rooms-on-a-server) makes it small again.
 - **Direct reads of the `Y.Doc`.** The room's internal maps no longer hold every record. Read the document with [`readCollaborationDocument`](/docs/2.x/pro/collaboration#read-a-room-from-a-server) or the editor. Your own maps in the same `Y.Doc` stay available during a session, but an upgrade or a compaction does not keep them.
-- **Damaged rooms.** A room whose compressed value cannot be read is refused with `invalid-baseline`. Restore its backup or its export.
+- **Damaged rooms.** If a room's compressed value cannot be read, or somebody deletes or replaces it, sessions end with `invalid-baseline`. The room refuses new participants and exports with the same code. A participant who was offline can keep a local session until the next join. Restore the room's backup or its export.
+- **Custom client IDs.** If your app sets `ydoc.clientID`, choose a number below 2^32, as Yjs does. A number from 2^33 up to 2^35 throws a `RangeError`.
 
 The shared schema version increases to 7, because earlier releases cannot read the compressed value. The repair version increases to 7 for the paragraph join rules of format `docx-collaboration:1.6.7.2`.
 
