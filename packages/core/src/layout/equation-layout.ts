@@ -479,7 +479,10 @@ function layoutText(
   const authoredFamily = expression.format?.fontFamily;
   const textFace = authoredFamily && authoredFamily.trim().toLowerCase() !== 'cambria math';
   const digitParts =
-    textFace && !expression.format?.normalText && (expression.format?.mathStyle ?? 'i') === 'i'
+    textFace &&
+    !expression.format?.normalText &&
+    (expression.format?.mathStyle ?? 'i') === 'i' &&
+    (expression.format?.script ?? 'roman') === 'roman'
       ? expression.value.match(/(?:[0-9]\p{M}*)+|[^0-9]+/gu)
       : null;
   if (digitParts && digitParts.length > 1) {

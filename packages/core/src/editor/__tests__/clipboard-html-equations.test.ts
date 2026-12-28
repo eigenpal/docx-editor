@@ -292,6 +292,20 @@ describe('MathML clipboard equations', () => {
     expect(xml).toContain('<w:color w:val="FF0000"/>');
   });
 
+  test('maps an alphabet mathvariant to m:scr and m:sty (22.1.2.94, 22.1.2.111)', () => {
+    const { xml } = math(
+      '<mi mathvariant="double-struck">R</mi><mi mathvariant="bold-fraktur">g</mi>' +
+        '<mi mathvariant="sans-serif-italic">x</mi><mn mathvariant="monospace">2</mn>'
+    );
+    const alphabet = (script: string, style: string, text: string) =>
+      `<m:rPr><m:scr m:val="${script}"/><m:sty m:val="${style}"/></m:rPr>` +
+      `<m:t xml:space="preserve">${text}</m:t>`;
+    expect(xml).toContain(alphabet('double-struck', 'p', 'R'));
+    expect(xml).toContain(alphabet('fraktur', 'b', 'g'));
+    expect(xml).toContain(alphabet('sans-serif', 'i', 'x'));
+    expect(xml).toContain(alphabet('monospace', 'p', '2'));
+  });
+
   test('a table keeps its column alignment and baseline row, and fills short rows', () => {
     const { equations, xml } = math(
       '<mtable align="baseline -1" columnalign="left right">' +

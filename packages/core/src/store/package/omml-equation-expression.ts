@@ -118,6 +118,15 @@ export type EquationExpression =
         readonly normalText?: boolean;
         readonly mathStyle?: 'p' | 'b' | 'i' | 'bi';
         /**
+         * Alphabet of the run from `m:scr` (ISO/IEC 29500-1 22.1.2.94, `ST_Script` 22.1.3.9).
+         * Set when the run names a script; an absent `m:scr` means `roman`. The text keeps its
+         * source characters. Layout draws letters and digits as their Mathematical
+         * Alphanumeric Symbols (U+1D400 to U+1D7FF, with the Letterlike Symbols forms such as
+         * `ℝ`) for this script and `mathStyle`. A character with no such form keeps its glyph.
+         */
+        readonly script?:
+          'roman' | 'script' | 'fraktur' | 'double-struck' | 'sans-serif' | 'monospace';
+        /**
          * Text color from `w:color` (ISO/IEC 29500-1 17.3.2.6): six hex digits in upper case,
          * or `auto`. The run draws the `w:val` color. An `auto` run takes the color of the
          * text around the equation.

@@ -47,6 +47,25 @@ describe('equation MathML on copy', () => {
     );
   });
 
+  test('an m:scr alphabet (22.1.2.94) becomes a mathvariant; roman adds none', () => {
+    const alphabet = (text: string, script: string, style = '') =>
+      `<m:r><m:rPr><m:scr m:val="${script}"/>${style}</m:rPr><m:t>${text}</m:t></m:r>`;
+    const out = mathml(
+      alphabet('R', 'double-struck', '<m:sty m:val="p"/>') +
+        alphabet('g', 'fraktur', '<m:sty m:val="b"/>') +
+        alphabet('x', 'sans-serif') +
+        alphabet('L', 'script', '<m:sty m:val="bi"/>') +
+        alphabet('2', 'monospace') +
+        alphabet('y', 'roman')
+    );
+    expect(out).toContain('<mi mathvariant="double-struck">R</mi>');
+    expect(out).toContain('<mi mathvariant="bold-fraktur">g</mi>');
+    expect(out).toContain('<mi mathvariant="sans-serif-italic">x</mi>');
+    expect(out).toContain('<mi mathvariant="bold-script">L</mi>');
+    expect(out).toContain('<mn mathvariant="monospace">2</mn>');
+    expect(out).toContain('<mi>y</mi>');
+  });
+
   test('a grown operator is stretchy', () => {
     expect(mathml(sum('<m:grow/>', '', ''))).toContain('<mo stretchy="true">∑</mo>');
     expect(mathml(sum('', '', ''))).toContain('<mo>∑</mo>');

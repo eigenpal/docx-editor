@@ -3513,6 +3513,7 @@ export type EquationExpression = {
         readonly literal?: boolean;
         readonly mathStyle?: 'p' | 'b' | 'i' | 'bi';
         readonly normalText?: boolean;
+        readonly script?: 'roman' | 'script' | 'fraktur' | 'double-struck' | 'sans-serif' | 'monospace';
         readonly shading?: EquationRunShading;
     };
     readonly kind: 'text';
