@@ -25,6 +25,7 @@ import {
   colorPickerGrid,
   commandForSlotValue,
   listenForOutsidePress,
+  revealOverflowPicker,
   type ChromeSlotId,
 } from '@docx-editor.dev/core/editor';
 import { useDocxEditor } from '../context';
@@ -372,6 +373,7 @@ function createColorSplit(config: ColorSplitConfig): ToolbarColorSplitComponent 
     const [open, setOpen] = useState(false);
     const [lastValue, setLastValue] = useState(defaultValue);
     const rootRef = useRef<HTMLDivElement | null>(null);
+    const popupRef = useRef<HTMLDivElement | null>(null);
     usePickerKeyboard(rootRef, open, () => setOpen(false));
 
     // The live value at the selection, so the popup marks the current swatch. Hex
@@ -395,6 +397,7 @@ function createColorSplit(config: ColorSplitConfig): ToolbarColorSplitComponent 
     // Capture before the surface cancels compatibility mouse events or stops propagation.
     useEffect(() => {
       if (!open) return undefined;
+      revealOverflowPicker(popupRef.current);
       return listenForOutsidePress({
         popup: rootRef.current,
         close: () => setOpen(false),
@@ -459,6 +462,7 @@ function createColorSplit(config: ColorSplitConfig): ToolbarColorSplitComponent 
         </button>
         {open ? (
           <div
+            ref={popupRef}
             className="docx-toolbar__swatch-popup"
             role="dialog"
             aria-label={text}

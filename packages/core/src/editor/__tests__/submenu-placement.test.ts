@@ -4,6 +4,7 @@ import {
   placeContextMenu,
   placeDropdownMenu,
   placeSubmenu,
+  revealOverflowPicker,
   showInTopLayer,
   submenuKeys,
 } from '../submenu-placement.ts';
@@ -123,5 +124,44 @@ describe('placeDropdownMenu', () => {
     expect(menu.dataset.placement).toBe('below');
     button.remove();
     menu.remove();
+  });
+});
+
+describe('revealOverflowPicker', () => {
+  /** A panel from 100 to 300 whose content is scrolled by `scrollTop`, with one picker in it. */
+  const mount = (top: number, height: number) => {
+    const panel = document.createElement('div');
+    panel.className = 'docx-toolbar__more-panel';
+    const picker = document.createElement('div');
+    panel.append(picker);
+    const rect = (y: number, size: number) =>
+      ({ top: y, bottom: y + size, height: size, left: 0, right: 0, width: 0, x: 0, y }) as DOMRect;
+    Object.defineProperty(panel, 'clientHeight', { value: 200 });
+    panel.getBoundingClientRect = () => rect(100, 200);
+    picker.getBoundingClientRect = () => rect(top - panel.scrollTop, height);
+    return { panel, picker };
+  };
+
+  test('scrolls the panel until the picker is in view', () => {
+    const { panel, picker } = mount(220, 150);
+    revealOverflowPicker(picker);
+    expect(panel.scrollTop).toBe(70);
+  });
+
+  test('leaves a picker that is in view', () => {
+    const { panel, picker } = mount(140, 150);
+    revealOverflowPicker(picker);
+    expect(panel.scrollTop).toBe(0);
+  });
+
+  test('shows the start of a picker taller than the panel', () => {
+    const { panel, picker } = mount(180, 260);
+    revealOverflowPicker(picker);
+    expect(panel.scrollTop).toBe(80);
+  });
+
+  test('ignores a picker outside the panel, and no picker', () => {
+    expect(() => revealOverflowPicker(document.createElement('div'))).not.toThrow();
+    expect(() => revealOverflowPicker(null)).not.toThrow();
   });
 });

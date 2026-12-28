@@ -7,6 +7,7 @@ import {
   editorInstanceScope,
   hostDocumentOf,
   isHTMLElementNode,
+  revealOverflowPicker,
 } from '@docx-editor.dev/core/editor';
 import { localizeDisabledReason } from '@docx-editor.dev/i18n';
 import { useTranslation } from '../../i18n';
@@ -93,6 +94,7 @@ export function useTableMenuKeyboard(
           (item) => item.hasAttribute('data-selected') || item.hasAttribute('data-active')
         ) ?? list[0];
       selected?.focus();
+      revealOverflowPicker(panel);
     };
     queueMicrotask(focusInitial);
 
@@ -159,6 +161,7 @@ export function useTableDialogKeyboard(
 
     queueMicrotask(() => {
       activators()[0]?.focus();
+      revealOverflowPicker(dialog);
     });
 
     const onKeyDown = (event: KeyboardEvent) => {

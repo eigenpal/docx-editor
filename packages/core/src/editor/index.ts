@@ -65,6 +65,7 @@ export {
   placeDropdownMenu,
   placeSubmenu,
   revealMenuItem,
+  revealOverflowPicker,
   showInTopLayer,
   submenuKeys,
 } from './submenu-placement.ts';
@@ -748,15 +749,13 @@ export type {
 } from '../contracts/revision-markup.ts';
 export type { RevisionMarkupDialog, RevisionMarkupDialogHost } from '../contracts/modules.ts';
 export type { CompareDocumentsDialog, CompareDocumentsDialogHost } from '../contracts/modules.ts';
-export type {
-  CompareDocumentsChromeHandlers,
-  CompareDocumentsDialogSession,
-  CompareDocumentsOutcome,
-  CompareDocumentsRequest,
-} from '../contracts/compare-documents.ts';
 export {
   COMPARE_DOCUMENTS_ACCEPT,
   compareDocumentsErrorKey,
+  type CompareDocumentsChromeHandlers,
+  type CompareDocumentsDialogSession,
+  type CompareDocumentsOutcome,
+  type CompareDocumentsRequest,
 } from '../contracts/compare-documents.ts';
 export type {
   ReplaceDocumentErrorCode,

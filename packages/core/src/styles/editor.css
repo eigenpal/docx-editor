@@ -5369,14 +5369,6 @@ a.docx-hyperlink:focus-visible,
   overflow-y: visible;
 }
 
-/* Table popovers open in the first More section. Keep the panel as a scrollport while
- * one is open: making its overflow visible also exposes every later section below the card's
- * max-height, so controls appear to leak through the panel. The absolutely positioned popover
- * contributes to the scrollable overflow and remains reachable inside the bounded card. */
-.docx-toolbar__more-panel:has(.docx-table-chrome__panel) {
-  overflow-y: auto;
-}
-
 /* Right-edge escape, matching the font-size menu below. */
 .docx-toolbar__more-panel .docx-toolbar__font-family-content,
 .docx-toolbar__more-panel .docx-toolbar__style-content {
@@ -5397,13 +5389,6 @@ a.docx-hyperlink:focus-visible,
   top: auto;
   inset-inline-end: 0;
   bottom: 100%;
-  inset-inline-start: auto;
-}
-
-/* Table pickers can be the first row beneath a top-edge toolbar, so they keep their normal
- * downward placement and only align toward the panel's safe inline edge. */
-.docx-toolbar__more-panel .docx-table-chrome__panel {
-  inset-inline-end: 0;
   inset-inline-start: auto;
 }
 
@@ -5448,6 +5433,36 @@ a.docx-hyperlink:focus-visible,
   align-items: center;
   flex: none;
   gap: calc(2px * var(--doc-ui-scale, 1));
+}
+
+/* A color or table picker is panel content here, as the Insert Table grid is: it opens in the
+ * flow under its row. The panel grows with it up to its max-height, then scrolls. A popover
+ * would be cut off by a short or narrow panel. The row takes the parts of the control as its own
+ * items, so the picker gets a line of its own. The gaps are those of the closed row: 2px between
+ * the buttons and 8px after the label, so the buttons keep their place. */
+.docx-toolbar__more-control:has(.docx-table-chrome__panel, .docx-toolbar__swatch-popup) {
+  flex-wrap: wrap;
+  column-gap: calc(2px * var(--doc-ui-scale, 1));
+}
+
+.docx-toolbar__more-control:has(.docx-table-chrome__panel, .docx-toolbar__swatch-popup)
+  .docx-toolbar__more-control-label {
+  flex-basis: 0;
+  margin-inline-end: calc(6px * var(--doc-ui-scale, 1));
+}
+
+.docx-toolbar__more-control:has(.docx-table-chrome__panel, .docx-toolbar__swatch-popup)
+  :is(.docx-toolbar__more-control-body, .docx-toolbar__colorsplit, .docx-table-chrome) {
+  display: contents !important;
+}
+
+.docx-toolbar__more-panel .docx-table-chrome__panel,
+.docx-toolbar__more-panel .docx-toolbar__swatch-popup {
+  position: static;
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  margin-top: 0;
+  box-shadow: none;
 }
 
 /* One command row in the overflow dialog: ordinary button, shared chrome vocabulary. */

@@ -2,6 +2,7 @@ import {
   isComposingKeyEvent,
   editorInstanceScope,
   isHTMLElementNode,
+  revealOverflowPicker,
   hostDocumentOf,
 } from '@docx-editor.dev/core/editor';
 import { h, toValue, watch, type MaybeRefOrGetter, type Ref, type VNode } from 'vue';
@@ -90,6 +91,7 @@ export function useTableMenuKeyboard(
             (item) => item.hasAttribute('data-selected') || item.hasAttribute('data-active')
           ) ?? list[0];
         selected?.focus();
+        revealOverflowPicker(panel);
       };
       queueMicrotask(focusInitial);
 
@@ -160,6 +162,7 @@ export function useTableDialogKeyboard(
 
       queueMicrotask(() => {
         activators()[0]?.focus();
+        revealOverflowPicker(dialog);
       });
 
       const onKeyDown = (event: KeyboardEvent) => {
