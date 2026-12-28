@@ -61,7 +61,7 @@ import {
   type RevisionStyleContext,
 } from './revision-presentation.ts';
 import { blockContentSummary } from './block-content-summary.ts';
-import type { PageTextContext } from './semantic-paint-page-fill.ts';
+import type { PageTextContext } from './semantic-paint-automatic-text.ts';
 
 /** Host port for safe blob URLs — only called for {@link ImageResourceState.kind} `ready`. */
 export interface PaintImageUrlPort {

@@ -77,8 +77,8 @@ export function paintGroupTextboxStories(
     // Automatic text (17.3.2.6 color, CT_Color) takes its colour from the member's own fill
     // (20.1.8.54 solidFill), not from shading around the group: white on a dark fill, black
     // on a light fill, the page's with none.
-    const automaticText = story.fillHex ? automaticTextCss(story.fillHex) : ctx.pageText;
-    content.style.color = story.fillHex ? automaticTextCss(story.fillHex) : pageTextCss(ctx);
+    const automaticText = story.fillHex ? automaticTextCss(story.fillHex) : undefined;
+    content.style.color = automaticText ?? pageTextCss(ctx);
     const turn = member.rotationDegrees;
     if (turn !== 0 && Number.isFinite(turn)) {
       // The member turns about its box center, which sits here in content-box coordinates.

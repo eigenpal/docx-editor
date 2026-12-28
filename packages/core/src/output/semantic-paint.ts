@@ -68,7 +68,7 @@ import {
 /* eslint-disable max-lines -- paint seam; note areas live in semantic-paint-notes.ts */
 
 import { TAB_LEADER_GLYPH } from '@docx-editor.dev/core/layout';
-import { paintPageFill, type PageTextContext } from './semantic-paint-page-fill.ts';
+import { paintPageFill } from './semantic-paint-page-fill.ts';
 import { markDenseTablePages, pageFrame, updatePageFrame } from './semantic-page-frame.ts';
 import { adoptPaintedTextSheet } from './painted-text-sheet.ts';
 import { spanLanguage, styleForFontSlot } from '../layout/script-itemization.ts';
@@ -425,7 +425,7 @@ type DrawingPaintHostContext = PaintContext &
     readonly paintInstance?: string;
   };
 
-interface ResolvedPaintContext extends DrawingPaintHostContext, PageTextContext {
+interface ResolvedPaintContext extends DrawingPaintHostContext {
   readonly drawingStrings: DrawingPaintStrings;
   readonly urlRegistry: DrawingUrlRegistry | null;
   readonly changeBars: ChangeBarsMode;
@@ -470,7 +470,7 @@ function resolvedDrawingPaint(ctx: ResolvedPaintContext): DrawingPaintContext {
       options?: { readonly readOnly?: boolean; readonly automaticText?: AutomaticTextCss }
     ) => {
       const own = options?.readOnly ? { ...storyCtx, unbound: true } : storyCtx;
-      const paintCtx = withAutomaticText(own, options?.automaticText ?? ctx.pageText ?? '#000000');
+      const paintCtx = withAutomaticText(own, options?.automaticText);
       return fragment.kind === 'table'
         ? paintTableFragment(document, fragment, paintCtx)
         : paintFragment(document, fragment, paintCtx);

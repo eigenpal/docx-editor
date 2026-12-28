@@ -235,15 +235,15 @@ export function paintTextboxStory(
   content.style.fontWeight = 'normal';
   content.style.fontStyle = 'normal';
   // Automatic text (17.3.2.6 color, CT_Color) follows the box's own fill (20.1.8.54 solidFill),
-  // not shading around the box: white on a dark fill, black on a light fill, the page's with none. A box
-  // whose shape paints as vector components has no story fill: its fill component's colour
-  // stands in, the mean of the stops for a gradient (20.1.8.33 gradFill).
+  // not shading around the box: white on a dark fill, black on a light fill, and the page's
+  // colour with none. A box whose shape paints as vector components has no story fill: its fill
+  // component's colour stands in, the mean of the stops for a gradient (20.1.8.33 gradFill).
   const chromeFill = story.chromeByVector
     ? drawing.vectorShape?.components.find((component) => !component.shadowOnly)?.fillHex
     : null;
   const boxFill = story.fillHex ?? chromeFill;
-  const automaticText = boxFill ? automaticTextCss(boxFill) : ctx.pageText;
-  content.style.color = boxFill ? automaticTextCss(boxFill) : pageTextCss(ctx);
+  const automaticText = boxFill ? automaticTextCss(boxFill) : undefined;
+  content.style.color = automaticText ?? pageTextCss(ctx);
   const turn = story.contentRotation;
   if (turn) {
     const originX = (turn.pivot.x - story.contentOffset.x) * scale;

@@ -161,18 +161,18 @@ describe('the stylesheet', () => {
   };
 
   test('draws the sheet in the colour, with a separate one for the dark theme', () => {
-    expect(body('[data-docx-page-fill]')).toContain(
+    expect(body('.docx-pages[data-docx-page-fill]')).toContain(
       '--doc-page-bg-rendered: var(--docx-page-fill);'
     );
-    expect(body('.docx-editor.dark [data-docx-page-fill]')).toContain(
+    expect(body('.docx-editor.dark .docx-pages[data-docx-page-fill]')).toContain(
       '--doc-page-bg-rendered: var(--docx-page-fill-dark);'
     );
-    expect(body("[data-docx-page-fill='dark']")).toContain('--doc-page-text: #ffffff;');
+    expect(body(".docx-pages[data-docx-page-fill='dark']")).toContain('--doc-page-text: #ffffff;');
   });
 
   test('prints black automatic text on white paper', () => {
     expect(css).toMatch(
-      /@media print \{[^@]*\[data-docx-page-fill\] \{\s*--doc-page-text: #000000 !important;/
+      /@media print \{[^@]*\.docx-pages\[data-docx-page-fill\] \{\s*--doc-page-text: #000000 !important;/
     );
   });
 });

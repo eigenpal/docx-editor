@@ -11,7 +11,8 @@ import type {
   TableFragmentRecord,
 } from '../layout/semantic-records.ts';
 import { noteAreaSeparators } from '../layout/note-area-boxes.ts';
-import { pageTextCss, type PageTextContext } from './semantic-paint-page-fill.ts';
+import type { PageTextContext } from './semantic-paint-automatic-text.ts';
+import { pageTextCss } from './semantic-paint-page-fill.ts';
 
 /** Minimal paint context (scale) — shared shape with semantic-paint without a cycle. */
 export interface NotePaintContext extends PageTextContext {

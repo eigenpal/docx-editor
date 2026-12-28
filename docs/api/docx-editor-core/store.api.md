@@ -1404,6 +1404,7 @@ export interface DocumentTrackingSettings {
 
 // @public
 export interface DocumentViewSettings {
+    readonly displayBackgroundShape: boolean;
     readonly doNotShadeFormData: boolean;
 }
 

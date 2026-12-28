@@ -3955,20 +3955,20 @@ a.docx-hyperlink:focus-visible,
 /* The document's page color (w:background, CT_Background, ECMA-376 Part 1 §17.2.1). Paint puts
    it on the pages container, with a second value for the dark theme's inverted ink. It replaces
    the paper token, so boundaries and widgets mixed from the paper follow it. */
-[data-docx-page-fill] {
+.docx-pages[data-docx-page-fill] {
   --doc-page-bg-rendered: var(--docx-page-fill);
 }
-.docx-editor.dark [data-docx-page-fill] {
+.docx-editor.dark .docx-pages[data-docx-page-fill] {
   --doc-page-bg-rendered: var(--docx-page-fill-dark);
 }
 /* Automatic text on a dark page is white. The dark theme inverts the ink but not the caret, so
    the caret takes the opposite pair there. */
-[data-docx-page-fill='dark'] {
+.docx-pages[data-docx-page-fill='dark'] {
   --doc-page-text: #ffffff;
   --doc-caret: #e8e8e8;
   --doc-caret-contrast: #202124;
 }
-.docx-editor.dark [data-docx-page-fill='dark'] {
+.docx-editor.dark .docx-pages[data-docx-page-fill='dark'] {
   --doc-caret: #202124;
   --doc-caret-contrast: #ffffff;
 }
@@ -3995,7 +3995,7 @@ a.docx-hyperlink:focus-visible,
     :is(img, svg, canvas, video, [data-no-color-invert]) {
     filter: none !important;
   }
-  [data-docx-page-fill] {
+  .docx-pages[data-docx-page-fill] {
     --doc-page-text: #000000 !important;
   }
   :is(.docx-paginated-surface, .docx-preview-surface) .docx-page {

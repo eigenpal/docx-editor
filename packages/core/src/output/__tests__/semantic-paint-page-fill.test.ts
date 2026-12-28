@@ -46,7 +46,7 @@ const BODY =
   '<w:p><w:r><w:t>plain</w:t></w:r></w:p>' +
   '<w:p><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="FFFF99"/></w:pPr><w:r><w:t>shaded</w:t></w:r></w:p>' +
   '<w:p><w:r><w:rPr><w:color w:val="C00000"/></w:rPr><w:t>red</w:t></w:r></w:p>' +
-  `${cell('FFFF99', 'lightcell')}<w:p/>${cell('', 'opencell')}` +
+  `${cell('FFFF99', 'lightcell')}<w:p/>${cell('000080', 'darkcell')}<w:p/>${cell('', 'opencell')}` +
   `<w:p><w:r>${box('openbox', '<a:noFill/>')}</w:r></w:p>` +
   `<w:p><w:r>${box('whitebox', '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>')}</w:r></w:p>`;
 
@@ -114,6 +114,8 @@ test('automatic text on a dark page follows the nearest background', () => {
   expect(colorOf(container, 'shaded')).toBe('#000000');
   expect(colorOf(container, 'lightcell')).toBe('#000000');
   expect(colorOf(container, 'whitebox')).toBe('#000000');
+  // Print puts the page text back to black, so a dark cell states its own white.
+  expect(colorOf(container, 'darkcell')).toBe('#FFFFFF');
   expect(colorOf(container, 'openbox')).toBe('VAR(--DOC-PAGE-TEXT, #FFFFFF)');
   expect(colorOf(container, 'red')).toBe('#C00000');
 });

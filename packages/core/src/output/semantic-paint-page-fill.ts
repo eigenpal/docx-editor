@@ -3,21 +3,11 @@
 // Every sheet has the same colour, so it goes on the container once, as custom properties that
 // the stylesheet reads. Virtual, moved, and reused sheets then need no work of their own.
 
-import {
-  automaticTextCss,
-  type AutomaticTextContext,
-  type AutomaticTextCss,
-} from './semantic-paint-automatic-text.ts';
+import { automaticTextCss, type PageTextContext } from './semantic-paint-automatic-text.ts';
 
 const HEX = /^[0-9A-Fa-f]{6}$/;
 const FILL = '--docx-page-fill';
 const DARK_FILL = '--docx-page-fill-dark';
-
-/** What automatic text on the bare page paints in. */
-export interface PageTextContext {
-  /** Automatic text on the page itself. Absent means black. */
-  readonly pageText?: AutomaticTextCss;
-}
 
 /**
  * The page colour paint draws, or null for the theme's own paper. White is the paper, so a
@@ -73,11 +63,11 @@ function applyPageFill(container: HTMLElement, fill: string | null): void {
 export function paintPageFill(
   container: HTMLElement,
   color: string | null | undefined
-): PageTextContext & AutomaticTextContext {
+): PageTextContext {
   const fill = paintedPageFill(color);
   applyPageFill(container, fill);
   const pageText = automaticTextCss(fill);
-  return pageText === '#FFFFFF' ? { pageText, automaticText: pageText } : {};
+  return pageText === '#FFFFFF' ? { pageText } : {};
 }
 
 /**
@@ -85,5 +75,5 @@ export function paintPageFill(
  * through the token, so print can put the text back to black on white paper.
  */
 export function pageTextCss(ctx: PageTextContext): string {
-  return ctx.pageText === '#FFFFFF' ? 'var(--doc-page-text, #FFFFFF)' : '#000000';
+  return ctx.pageText ? 'var(--doc-page-text, #FFFFFF)' : '#000000';
 }

@@ -21,10 +21,24 @@ export function automaticTextCss(background: string | null | undefined): Automat
   return automaticTextColor(background) ? '#FFFFFF' : '#000000';
 }
 
+/** What automatic text on the bare page paints in. */
+export interface PageTextContext {
+  /** White on a dark page. Absent means black. */
+  readonly pageText?: '#FFFFFF';
+}
+
 /** A paint context that knows the automatic text colour its elements inherit. */
-export interface AutomaticTextContext {
-  /** Inherited from the nearest painted background; absent means the page's black. */
+export interface AutomaticTextContext extends PageTextContext {
+  /** Inherited from the nearest painted background; absent means the page's. */
   readonly automaticText?: AutomaticTextCss;
+}
+
+/**
+ * The inherited colour, or undefined for a dark page's white. Print turns that white to black
+ * on white paper, so a background on such a page always states its own colour.
+ */
+function inheritedText(ctx: AutomaticTextContext): AutomaticTextCss | undefined {
+  return ctx.automaticText ?? (ctx.pageText ? undefined : '#000000');
 }
 
 /**
@@ -36,17 +50,20 @@ export function applyAutomaticText(
   color: AutomaticTextCss,
   ctx: AutomaticTextContext
 ): void {
-  if (color !== (ctx.automaticText ?? '#000000')) element.style.color = color;
+  if (color !== inheritedText(ctx)) element.style.color = color;
 }
 
-const contextsByColor = new WeakMap<object, Map<AutomaticTextCss, object>>();
+const contextsByColor = new WeakMap<object, Map<AutomaticTextCss | undefined, object>>();
 
-/** `ctx` for the content of an element whose automatic text is `color`; one copy per colour. */
+/**
+ * `ctx` for the content of an element whose automatic text is `color`, or the page's when
+ * `color` is absent; one copy per colour.
+ */
 export function withAutomaticText<T extends AutomaticTextContext>(
   ctx: T,
-  color: AutomaticTextCss
+  color: AutomaticTextCss | undefined
 ): T {
-  if (color === (ctx.automaticText ?? '#000000')) return ctx;
+  if ((color ?? inheritedText({ pageText: ctx.pageText })) === inheritedText(ctx)) return ctx;
   let byColor = contextsByColor.get(ctx);
   if (!byColor) contextsByColor.set(ctx, (byColor = new Map()));
   let derived = byColor.get(color) as T | undefined;

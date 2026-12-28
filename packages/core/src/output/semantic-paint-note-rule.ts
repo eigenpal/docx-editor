@@ -23,7 +23,7 @@ export function paintNoteSeparatorSpan(
   rule.style.top = `${(box.y - line.box.y) * scale}px`;
   rule.style.width = `${box.width * scale}px`;
   rule.style.height = `${box.height * scale}px`;
-  rule.style.backgroundColor = span.style.color ? `#${span.style.color}` : '#000000';
+  rule.style.backgroundColor = span.style.color ? `#${span.style.color}` : 'currentColor';
   host.append(rule);
   return host;
 }
