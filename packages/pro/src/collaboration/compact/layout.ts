@@ -235,22 +235,32 @@ export class SeedLayout {
   }
 
   /**
-   * Throws unless every run starts with an item of the seed, and no item names one of another
-   * group. A participant can then add each group to the room alone. `items` ascend.
+   * Checks the items of the seed one after the other. Throws unless every run starts with one,
+   * and no item names one of another group. A participant can then add each group to the room
+   * alone.
    */
-  refuseDividedGroups(items: Iterable<Y.Item>): void {
+  checkGroups(): {
+    /** The item at `clock` names these: its neighbours, and the one that holds its parent. */
+    next(clock: number, origin: Y.ID | null, rightOrigin: Y.ID | null, holder: Y.ID | null): void;
+    end(): void;
+  } {
+    const { runs } = this;
     let run = -1;
-    for (const { id, origin, rightOrigin, parent } of items) {
-      const next = this.runs[run + 1]?.start ?? Infinity;
-      if (id.clock > next) break;
-      if (id.clock === next) run += 1;
-      const holder = parent instanceof Y.AbstractType ? parent._item?.id : parent;
-      for (const named of [origin, rightOrigin, holder]) {
-        if (named instanceof Y.ID && !this.sharesGroup(run, named))
-          throw new BaselineError('group');
-      }
-    }
-    if (run !== this.runs.length - 1) throw new BaselineError('split');
+    let following = runs[0]!.start;
+    return {
+      next: (clock, origin, rightOrigin, holder) => {
+        if (clock > following) throw new BaselineError('split');
+        if (clock === following) following = runs[(run += 1) + 1]?.start ?? Infinity;
+        const shared =
+          (!origin || this.sharesGroup(run, origin)) &&
+          (!rightOrigin || this.sharesGroup(run, rightOrigin)) &&
+          (!holder || this.sharesGroup(run, holder));
+        if (!shared) throw new BaselineError('group');
+      },
+      end: () => {
+        if (run !== runs.length - 1) throw new BaselineError('split');
+      },
+    };
   }
 
   private sharesGroup(run: number, { client, clock }: Y.ID): boolean {

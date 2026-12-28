@@ -99,6 +99,16 @@ export class ByteReader {
   }
 }
 
+/**
+ * Text with one letter for each unit, to cut strings of ASCII from. One call of the decoder for
+ * each string is several times slower. The letter of a unit above 127 means nothing.
+ */
+export function asciiText(units: Uint8Array): string {
+  const ascii = new Uint8Array(units.length);
+  for (let at = 0; at < units.length; at += 1) ascii[at] = units[at]! & 127;
+  return new TextDecoder().decode(ascii);
+}
+
 export function deflate(bytes: Uint8Array): Uint8Array {
   return deflateSync(bytes, { level: 6 });
 }

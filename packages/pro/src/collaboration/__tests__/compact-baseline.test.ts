@@ -229,6 +229,73 @@ test('a baseline gives back every record, and packs to the same bytes again', as
   expect(Y.encodeStateAsUpdate(second)).toEqual(Y.encodeStateAsUpdate(first));
 });
 
+/** Every link and count that Yjs keeps for the records that `client` wrote to `document`. */
+function shapeOf(document: Y.Doc, client: number): unknown {
+  const at = (item: Y.Item | null | undefined) => item?.id.clock ?? null;
+  const shapeOfType = (type: Pick<Y.AbstractType<never>, '_start' | '_length' | '_map'>) => [
+    at(type._start),
+    type._length,
+    [...type._map].map(([key, item]) => [key, at(item)]),
+  ];
+  const rootNames = new Map<unknown, string>();
+  for (const [name, type] of document.share) rootNames.set(type, name);
+  return {
+    roots: [...document.share].map(([name, type]) => [name, shapeOfType(type)]),
+    items: (document.store.clients.get(client) as Y.Item[]).map((item) => {
+      const { id, length, origin, rightOrigin, parentSub, countable, deleted, content } = item;
+      const parent = item.parent as Y.AbstractType<unknown>;
+      return {
+        ...{ clock: id.clock, length, origin, rightOrigin, parentSub, countable, deleted },
+        neighbours: [at(item.left), at(item.right)],
+        parent: rootNames.get(parent) ?? at(parent._item),
+        content:
+          content instanceof Y.ContentType
+            ? [content.type.constructor.name, at(content.type._item), shapeOfType(content.type)]
+            : content,
+      };
+    }),
+  };
+}
+
+test('a reader puts every record where Yjs would', async () => {
+  const written = newDocument();
+  written.clientID = SEED;
+  const long = 'x'.repeat(200);
+  written.transact(() => {
+    const nodes = written.getMap<Y.Map<unknown>>('nodes');
+    for (let index = 0; index < 40; index += 1) {
+      const node = new Y.Map<unknown>();
+      nodes.set(`node ${index} é`, node);
+      node.set(
+        'children',
+        Y.Array.from<never>([`a${index}`, `ü${index}`, long, '', null, true, 1.5, 300] as never[])
+      );
+      const shown = new Y.Text();
+      node.set('text', shown);
+      shown.insert(0, `Line ${index} 🙂`, { bold: true });
+      shown.insertEmbed(shown.length, { id: `é${index}`, run: index });
+      shown.insertEmbed(0, { id: long }, { bold: null });
+      shown.insert(shown.length, long, { italic: 'ø' });
+    }
+    written.getArray('order').push(['first']);
+    written.getArray('order').insert(0, ['before it']);
+  });
+  const end = Y.getState(written.store, SEED);
+  const single = packBaseline(written, new SeedLayout(SEED, [{ start: 0, group: 0 }], end));
+  const { baseline } = await seededRoom();
+  for (const packed of [single, baseline]) {
+    const [read, byYjs] = [newDocument(), newDocument()];
+    const { seed } = unpackBaseline(packed, read);
+    Y.applyUpdate(byYjs, Y.encodeStateAsUpdate(read));
+    expect(shapeOf(read, seed)).toEqual(shapeOf(byYjs, seed));
+  }
+  const read = newDocument();
+  unpackBaseline(single, read);
+  expect(Y.encodeStateAsUpdate(read)).toEqual(Y.encodeStateAsUpdate(written));
+  expect(read.getMap('nodes').toJSON()).toEqual(written.getMap('nodes').toJSON());
+  expect(read.getArray('order').toArray()).toEqual(['before it', 'first']);
+});
+
 test('no group names an item of another, so a participant can add one alone', async () => {
   const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
   const rows = LINES.map((text) => `<w:tr>${cell(text)}${cell('')}</w:tr>`).join('');
