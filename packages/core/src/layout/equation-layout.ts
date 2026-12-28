@@ -3,7 +3,7 @@
 import type { EquationExpression, OmmlEquationProjection } from '@docx-editor.dev/core/store';
 import { measureDisplayText, withFontFamily, type ResolvedRunStyle } from './run-style.ts';
 import type { LayoutBox, TextMeasurer } from './semantic-records.ts';
-import { equationDisplayText } from './equation-display-text.ts';
+import { drawsDefaultItalicText, equationDisplayText } from './equation-display-text.ts';
 import { equationFormatKerningMinPt } from '../store/package/omml-run-format.ts';
 import { equationRunPaint } from './equation-run-paint.ts';
 import { equationInk } from './equation-ink.ts';
@@ -479,7 +479,7 @@ function layoutText(
   const authoredFamily = expression.format?.fontFamily;
   const textFace = authoredFamily && authoredFamily.trim().toLowerCase() !== 'cambria math';
   const digitParts =
-    textFace && !expression.format?.normalText && (expression.format?.mathStyle ?? 'i') === 'i'
+    textFace && drawsDefaultItalicText(expression.format)
       ? expression.value.match(/(?:[0-9]\p{M}*)+|[^0-9]+/gu)
       : null;
   if (digitParts && digitParts.length > 1) {

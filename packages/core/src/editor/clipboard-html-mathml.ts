@@ -124,6 +124,29 @@ function formatOf(element: Element, base: MathRunFormat): MathRunFormat {
   return next;
 }
 
+/**
+ * The `m:scr` (ECMA-376 Part 1, 22.1.2.94) and `m:sty` (22.1.2.111) of a MathML
+ * `mathvariant` that names another alphabet, in schema order. Null for other variants.
+ */
+const SCRIPT_VARIANTS: ReadonlyMap<string, readonly [string, string]> = new Map([
+  ['double-struck', ['double-struck', 'p']],
+  ['script', ['script', 'p']],
+  ['bold-script', ['script', 'b']],
+  ['fraktur', ['fraktur', 'p']],
+  ['bold-fraktur', ['fraktur', 'b']],
+  ['sans-serif', ['sans-serif', 'p']],
+  ['bold-sans-serif', ['sans-serif', 'b']],
+  ['sans-serif-italic', ['sans-serif', 'i']],
+  ['sans-serif-bold-italic', ['sans-serif', 'bi']],
+  ['monospace', ['monospace', 'p']],
+]);
+
+function scriptProperties(element: Element): string | null {
+  const variant = element.getAttribute('mathvariant')?.trim().toLowerCase();
+  const pair = variant === undefined ? undefined : SCRIPT_VARIANTS.get(variant);
+  return pair ? `<m:scr m:val="${pair[0]}"/><m:sty m:val="${pair[1]}"/>` : null;
+}
+
 /** The single operator character of an `mo`, or null. */
 function operatorOf(element: Element | undefined): string | null {
   if (element === undefined || nameOf(element) !== 'mo') return null;
@@ -190,6 +213,7 @@ class MathmlConverter {
       case 'mi':
         return this.identifier(element, own);
       case 'mn':
+        return mathRunXml(tokenText(element), scriptProperties(element) ?? '', own);
       case 'mo':
         return mathRunXml(tokenText(element), '', own);
       case 'mtext':
@@ -241,6 +265,9 @@ class MathmlConverter {
     const text = tokenText(element);
     const variant = element.getAttribute('mathvariant')?.trim().toLowerCase();
     // A multi-letter identifier is upright in MathML and italic in OMML unless styled.
+    // An alphabet variant names its own style.
+    const alphabet = scriptProperties(element);
+    if (alphabet !== null) return mathRunXml(text, alphabet, format);
     let style = '';
     if (variant === 'normal' || (variant === undefined && [...text].length > 1)) {
       style = '<m:sty m:val="p"/>';

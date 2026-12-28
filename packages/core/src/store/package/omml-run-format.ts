@@ -15,6 +15,19 @@ import type { EquationRunShading } from './omml-equation-expression.ts';
 
 const MATH = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
+/** `ST_Script` (ECMA-376 Part 1, 22.1.3.9). */
+export type EquationScript =
+  'roman' | 'script' | 'fraktur' | 'double-struck' | 'sans-serif' | 'monospace';
+
+const SCRIPTS: ReadonlySet<string> = new Set<EquationScript>([
+  'roman',
+  'script',
+  'fraktur',
+  'double-struck',
+  'sans-serif',
+  'monospace',
+]);
+
 export interface EquationRunFormat {
   readonly fontFamily?: string;
   readonly fontSizePt?: number;
@@ -23,6 +36,8 @@ export interface EquationRunFormat {
   readonly literal?: boolean;
   readonly normalText?: boolean;
   readonly mathStyle?: 'p' | 'b' | 'i' | 'bi';
+  /** `m:scr` (22.1.2.94): the `ST_Script` (22.1.3.9) alphabet of the run's letters. */
+  readonly script?: EquationScript;
   /**
    * `w:kern` (17.3.2.19): the smallest font size, in points, that takes pair kerning. Zero
    * turns kerning off.
@@ -410,6 +425,16 @@ function readRunProperties(
       const value = attribute?.value ?? 'i';
       if (value !== 'p' && value !== 'b' && value !== 'i' && value !== 'bi') return false;
       format.mathStyle = value;
+    } else if (!word && property.localName === 'scr') {
+      // `m:scr` (22.1.2.94): `val` defaults to roman. An explicit value stays in the format,
+      // so a copied run keeps the same markup.
+      if (property.children.length !== 0 || property.attributes.length > 1) return false;
+      const attribute = property.attributes[0];
+      if (attribute && (attribute.namespaceUri !== namespace || attribute.localName !== 'val'))
+        return false;
+      const value = attribute?.value ?? 'roman';
+      if (!SCRIPTS.has(value)) return false;
+      format.script = value as EquationScript;
     } else {
       const key = word
         ? property.localName === 'b'

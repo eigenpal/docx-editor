@@ -125,6 +125,32 @@ function colorAttribute(color: string | undefined): string {
   return color !== undefined && /^[0-9A-Fa-f]{6}$/.test(color) ? ` mathcolor="#${color}"` : '';
 }
 
+type TextFormat = Extract<EquationExpression, { kind: 'text' }>['format'];
+
+/**
+ * The MathML `mathvariant` for an `m:scr` alphabet (ECMA-376 Part 1, 22.1.2.94) in its
+ * `m:sty` style (22.1.2.111). Roman adds nothing; the token keeps its default variant.
+ */
+function mathVariant(format: TextFormat): string {
+  const script = format?.script;
+  if (script === undefined || script === 'roman') return '';
+  const bold = format?.mathStyle === 'b' || format?.mathStyle === 'bi';
+  const italic = (format?.mathStyle ?? 'i') === 'i' || format?.mathStyle === 'bi';
+  const variant =
+    script === 'sans-serif'
+      ? bold && italic
+        ? 'sans-serif-bold-italic'
+        : bold
+          ? 'bold-sans-serif'
+          : italic
+            ? 'sans-serif-italic'
+            : 'sans-serif'
+      : bold && (script === 'script' || script === 'fraktur')
+        ? `bold-${script}`
+        : script;
+  return ` mathvariant="${variant}"`;
+}
+
 function textTokens(text: string, attributes = ''): string {
   let out = '';
   for (const token of text.match(/\d+(?:\.\d+)?|\p{L}|\s+|./gu) ?? []) {
@@ -145,7 +171,7 @@ function mathml(expression: EquationExpression, depth: number): string {
       const color = colorAttribute(expression.format?.color);
       return expression.format?.normalText
         ? `<mtext${color}>${escapeXml(expression.value)}</mtext>`
-        : textTokens(expression.value, color);
+        : textTokens(expression.value, color + mathVariant(expression.format));
     }
     case 'fallback':
       return `<mtext>${escapeXml(expression.text)}</mtext>`;

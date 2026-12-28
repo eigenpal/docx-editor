@@ -499,3 +499,50 @@ for (const [name, kind, source] of structures) {
     }
   });
 }
+
+test('two editors keep a math alphabet when one rewrites its run while the other types', async () => {
+  const { left, right, equationXml, select, pause, resume, close } = await openPair(
+    'math alphabet',
+    '<m:r><m:rPr><m:scr m:val="double-struck"/><m:sty m:val="p"/></m:rPr><m:t>R</m:t></m:r>' +
+      '<m:r><m:t>+q</m:t></m:r>'
+  );
+  try {
+    const original = equationXml(await left.save());
+    expect(original[0]).toMatch(/:scr \w+:val="double-struck"\/>/);
+    // The run keeps plain letters in the file; only the display maps them.
+    expect(original[0]).not.toMatch(/[\u{1D400}-\u{1D7FF}\u211D]/u);
+    select(left, 4);
+    const equation = left.surface!.equations.equationAtCaret()!;
+    for (const editor of [left, right]) {
+      const part = editor.surface!.session.partFor({ kind: 'body' })!;
+      expect(
+        JSON.stringify(projectOmmlEquation(findNode(part, equation.id)!)?.expression)
+      ).toContain('"script":"double-struck"');
+    }
+
+    const changed = JSON.parse(
+      JSON.stringify(equation.expression).replace('"+q"', '"+z"')
+    ) as EquationExpression;
+    pause();
+    expect(left.surface!.equations.applyEquation(equation.id, changed)).toBe(true);
+    select(right, 0);
+    expect(right.exec({ type: 'pasteWithoutFormatting', text: 'Bob ' }).ok).toBe(true);
+    resume();
+
+    // `equationXml` reopens each saved package, so the alphabet survives save and reopen.
+    const replaced = equationXml(await left.save());
+    expect(equationXml(await right.save())).toEqual(replaced);
+    expect(replaced[0]).toContain('<m:t>+z</m:t>');
+    expect(replaced[0]).toMatch(/:scr \w+:val="double-struck"\/>/);
+    expect(right.surface!.equations.equationById(equation.id)!.expression).toEqual(changed);
+    expect(right.surface!.session.bodyText()).toBe('Bob Left\uFFFCRight');
+
+    expect(left.exec({ type: 'undo' }).ok).toBe(true);
+    expect(equationXml(await left.save())).toEqual(original);
+    expect(equationXml(await right.save())).toEqual(original);
+    expect(left.exec({ type: 'redo' }).ok).toBe(true);
+    expect(equationXml(await right.save())).toEqual(replaced);
+  } finally {
+    close();
+  }
+});
