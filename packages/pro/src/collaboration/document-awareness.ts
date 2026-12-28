@@ -10,9 +10,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * awareness record comes from a PEER, so a claim is checked rather than believed.
  */
 
+import type { Awareness } from 'y-protocols/awareness';
 import type {
   CollaborationIdentity,
   CollaborationLocalSelection,
+  CollaborationParticipant,
 } from '@docx-editor.dev/core/collaboration';
 import { safeParticipantColor } from '@docx-editor.dev/core/collaboration';
 import { CollaborationSchemaError } from './errors.ts';
@@ -236,6 +238,24 @@ export function awarenessPayload(value: unknown): AwarenessPayload | null {
   const base = { actorId: record.actorId, name: record.name, ...(color ? { color } : {}), role };
   const selection = encodedSelection(record.selection);
   return selection ? { ...base, selection } : base;
+}
+
+/** The participants that `awareness` holds, this replica included. */
+export function awarenessParticipants(awareness: Awareness): readonly CollaborationParticipant[] {
+  const participants: CollaborationParticipant[] = [];
+  const states = [...awareness.getStates().entries()].slice(0, MAX_AWARENESS_STATES);
+  for (const [clientId, state] of states) {
+    const payload = awarenessPayload((state as Record<string, unknown>)[AWARENESS_FIELD]);
+    if (!payload) continue;
+    participants.push({
+      actorId: payload.actorId,
+      name: payload.name,
+      ...(payload.color ? { color: payload.color } : {}),
+      role: payload.role,
+      isLocal: clientId === awareness.clientID,
+    });
+  }
+  return Object.freeze(participants);
 }
 
 /** Encode the local identity and its last selection for peers. */

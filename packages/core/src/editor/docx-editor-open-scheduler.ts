@@ -13,6 +13,7 @@
 
 import { WML_MAIN_DOCUMENT_PART } from '../store/package/opc-names.ts';
 import { hostTimers, hostWindowOf } from './host-realm.ts';
+import { roomDocumentSize } from './room-document.ts';
 import { queueTask } from './sliced-steps.ts';
 
 /**
@@ -43,6 +44,11 @@ const DOCUMENT_ENTRY = WML_MAIN_DOCUMENT_PART.slice(1);
  * the synchronous path, where the parser reports the actual error.
  */
 function openingPlan(bytes: Uint8Array): 'immediate' | 'progressive' | 'wait-for-fonts' {
+  const room = roomDocumentSize(bytes);
+  if (room) {
+    if (room.total >= OPEN_PAINT_YIELD_CONTENT_BYTES) return 'wait-for-fonts';
+    return room.mainPart >= OPEN_PAINT_YIELD_DOCUMENT_BYTES ? 'progressive' : 'immediate';
+  }
   const length = bytes.byteLength;
   if (length >= OPEN_PAINT_YIELD_CONTENT_BYTES) return 'wait-for-fonts';
   if (length < 22) return 'immediate';

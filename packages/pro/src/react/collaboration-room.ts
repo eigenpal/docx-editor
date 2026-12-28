@@ -90,6 +90,7 @@ export interface CollaborationRoomConfig<TConnect, THandle extends Collaboration
 
 export interface CollaborationRoomState<TConnect, THandle extends CollaborationRoomHandle> {
   readonly room: THandle | null;
+  /** The room writes its DOCX bytes when this is first read, so read it only to use them. */
   readonly document: Uint8Array | null;
   readonly modules: readonly EditorModule[];
   readonly session: EditorCollaborationSession | null;
@@ -140,9 +141,8 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
   // The key of the room the `room` option connected. Only that room follows `room` changes;
   // `connect` and `leave` hand the room to the host, so they clear it.
   const [room, setRoom] = useState<THandle | null>(() => owner.current());
-  const [document, setDocument] = useState<Uint8Array | null>(
-    () => owner.current()?.document ?? null
-  );
+  // The host's own document, after `leave`. A room is asked for its bytes only on a read.
+  const [leftDocument, setLeftDocument] = useState<Uint8Array | null>(null);
   const [pending, setPending] = useState(
     () => config.autoRoom !== null && owner.current() === null
   );
@@ -150,7 +150,7 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
 
   const publish = useCallback((next: THandle | null) => {
     setRoom(next);
-    setDocument(next?.document ?? null);
+    setLeftDocument(null);
   }, []);
 
   const connectRoom = useCallback(
@@ -198,7 +198,7 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
       generationRef.current += 1;
       owner.leave();
       setRoom(null);
-      setDocument(nextDocument);
+      setLeftDocument(nextDocument);
       setPending(false);
       setError(null);
     },
@@ -327,7 +327,19 @@ export function useCollaborationRoom<TConnect, THandle extends CollaborationRoom
   }, [hostModules, session]);
 
   return useMemo(
-    () => ({ room, document, modules, session, pending, error, connect, leave, rejoin }),
-    [connect, document, error, leave, modules, pending, rejoin, room, session]
+    () => ({
+      room,
+      get document() {
+        return room ? room.document : leftDocument;
+      },
+      modules,
+      session,
+      pending,
+      error,
+      connect,
+      leave,
+      rejoin,
+    }),
+    [connect, error, leave, leftDocument, modules, pending, rejoin, room, session]
   );
 }

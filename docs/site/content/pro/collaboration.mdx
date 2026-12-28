@@ -91,7 +91,7 @@ In Vue, import from `@docx-editor.dev/pro/vue/webrtc` and pass the options as a 
 
 | Field | Description |
 | --- | --- |
-| `document` | Room bytes. `null` until the room joins. |
+| `document` | Room bytes. `null` until the room joins. The first read writes them, so use `session` to check whether the room is ready. |
 | `modules` | Your modules plus `collaborationModule`. Pass them to the editor. |
 | `session` | `CollaborationSession` with identity, status, presence, and undo. No `attach` or `gateOperations`. |
 | `error` | `CollaborationFailure` for an initial or later failure, such as an expired token, `concurrent-seed`, or a digest mismatch. |
@@ -178,7 +178,7 @@ If your server seeds rooms, pass `bootstrap: { kind: 'join' }`. See [Seed new ro
 
 ## Mount the editor
 
-`DocxEditorCollaborationRoot` sets `key`, `document`, and `modules` from the room. It uses the identity name as `author`, and passes other `DocxEditor.Root` props through:
+`DocxEditorCollaborationRoot` sets `key` and `modules` from the room, and opens the room's document from the session. It uses the identity name as `author`, and passes other `DocxEditor.Root` props through:
 
 <FrameworkTabs>
 <Framework value="react">
@@ -243,12 +243,12 @@ const collaboration = reactive(useHocuspocusCollaboration(() => ({ room: props.r
 </Framework>
 </FrameworkTabs>
 
-- The root renders `fallback` while `document` is `null`. In Vue, it renders nothing without the slot.
+- The root renders `fallback` until the room is ready. In Vue, it renders nothing without the slot.
 - Show `error` beside an existing editor, and keep the editor mounted so users can save local work.
 - Children of the root, such as custom controls, find the session without a `session` argument.
 - Let the room hook manage cleanup. An effect cleanup can destroy the room before React StrictMode remounts.
 
-To mount two rooms on one page, or bytes from elsewhere, use `DocxEditor.Root` directly. Pass `key={session?.sessionId}`, the room's `document`, and its `modules` together, or the editor works but does not replicate.
+To mount two rooms on one page, use `DocxEditor.Root` directly. Wait for `session`, then pass `key={session.sessionId}` and the room's `modules` together, or the editor works but does not replicate. Omit `document`: the editor opens the room's document from the session, which is faster than writing DOCX bytes and reading them again.
 
 ## Show status and presence
 
@@ -823,7 +823,7 @@ async function openRoom(name: string) {
     onStatus({ status: provider.wsconnected ? 'connected' : 'disconnected' });
 
     return {
-      room, // Mount the editor with room.document and its collaboration module.
+      room, // Mount the editor with collaborationModule({ session: room.session }).
       destroy() {
         provider.off('status', onStatus);
         room.destroy();

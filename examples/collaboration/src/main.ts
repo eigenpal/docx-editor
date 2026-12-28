@@ -276,7 +276,7 @@ async function startRoom(roomId: string): Promise<void> {
   });
   try {
     const editor = createDocxEditor({
-      document: room.document,
+      // No `document`: the session supplies the document of the room.
       // Font files give the same line and page breaks for every participant.
       fonts: (request) => composeFontOrigins(FONT_SOURCES, request),
       modules: [collaborationModule({ session: room.session })],

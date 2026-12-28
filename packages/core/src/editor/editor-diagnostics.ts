@@ -79,6 +79,7 @@ import { warnFontFailureOnce } from './font-configuration.ts';
 import { createPerformanceSampler, type PerformanceClock } from './editor-performance.ts';
 import { createSessionTracker, type SessionClock } from './editor-session.ts';
 import { onPageClose } from './page-close.ts';
+import { roomDocumentSize } from './room-document.ts';
 import { setCommandReporter } from './command-reporting.ts';
 import { classifyCommand, unknownCommandReason } from './docx-editor-support.ts';
 
@@ -407,7 +408,8 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
 
     /** A new document starts opening. A remount of the same document is not a new open. */
     openStarted(bytes: Uint8Array): void {
-      opening = { sizeBucket: byteSizeBucket(bytes.byteLength), start: clock() };
+      const size = roomDocumentSize(bytes)?.total ?? bytes.byteLength;
+      opening = { sizeBucket: byteSizeBucket(size), start: clock() };
     },
     /** The opening document waits detached; its clock restarts when it mounts. */
     openDeferred(): void {

@@ -68,7 +68,7 @@ export function App() {
       </header>
       <main className="example-main">
         <section className="example-editor">
-          {collaboration.error && !collaboration.document ? (
+          {collaboration.error && !collaboration.session ? (
             <RoomJoinError
               failure={collaboration.error}
               serverUrl={SERVER}

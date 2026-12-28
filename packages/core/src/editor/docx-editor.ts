@@ -113,6 +113,7 @@ import {
 import type {
   CanResult,
   DocumentHandle,
+  DocumentSource,
   EditorScope,
   EditorSnapshot,
   ExecResult,
@@ -354,13 +355,14 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let pendingBytes: Uint8Array | null = null;
   /** Pending input belongs to these exact remount bytes, including a deferred mount. */
   let pendingTextFormInputs = new WeakMap<Uint8Array, PendingTextFormInput>();
-  const preparedSessions = preparedOpen.createPreparedOpens();
+  const openOptions = () =>
+    preparedOpen.sessionOpenOptions(reviewModelOption(modules, reportDiagnostic), config);
+  const preparedSessions = preparedOpen.createPreparedOpens(modules, openOptions);
   /** Defers a big document's open behind a painted frame; see `docx-editor-open-scheduler.ts`. */
   const openScheduler = createOpenScheduler({
     mount: (bytes) => mountBytes(bytes),
     // Fonts resolved before the mount are laid out once, by the mount; see `preparedOpenHook`.
     prepare: preparedSessions.preparedOpenHook(
-      () => preparedOpen.sessionOpenOptions(reviewModelOption(modules, reportDiagnostic), config),
       (bytes, session) => {
         if (deferredRefreshBytes === bytes) return null;
         preparedFontSession = session;
@@ -790,7 +792,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       reviewAuthorSlots,
       revisionAuthorVisibility: reviewAuthorVisibility,
       revisionMarkup: reviewDialogs.markup.current(),
-      ...preparedOpen.sessionOpenOptions(reviewModelOption(modules, reportDiagnostic), config),
+      ...openOptions(),
       pairsReplacements: pairedPin.lightsPair,
       ...(shapedMeasurer
         ? { measurer: shapedMeasurer, ...(shapedProducer ? { producer: shapedProducer } : {}) }
@@ -998,6 +1000,15 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     });
     emitSelectionChange();
     if (!liveFonts.schedule(true)) checkFontSetup();
+  }
+
+  /** The bytes of `source`. A handle or an unrecognized string has none, and is refused. */
+  function sourceBytes(source: DocumentSource, keepsDocument = false): Uint8Array | null {
+    const bytes = normalizeSource(source);
+    if (bytes) return bytes;
+    emitError(editorError('unsupported', openFailure.refuseSource(source, keepsDocument)));
+    diagnostics.openRejected('unsupported');
+    return null;
   }
 
   /** A NEW document: forget the previous document's measurer, then mount. */
@@ -1581,14 +1592,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     return cachedSnapshot;
   }
 
-  if (config.document) {
-    const bytes = normalizeSource(config.document);
-    if (bytes) loadBytes(bytes);
-    else {
-      emitError(editorError('unsupported', openFailure.refuseSource(config.document)));
-      diagnostics.openRejected('unsupported');
-    }
-  }
+  const opening = config.document || preparedSessions.roomDocument();
+  const openingBytes = opening && sourceBytes(opening);
+  if (openingBytes) loadBytes(openingBytes);
 
   /**
    * A counter that moves when the queue could differ, and not otherwise.
@@ -1952,15 +1958,10 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     },
 
     load(document) {
-      const bytes = normalizeSource(document);
-      if (!bytes) {
-        // A handle is identity, not content, and an unrecognized string is a typo. A mounted
-        // document stays; with none, the refusal is what the reader sees.
-        const mounted = surface !== null || pendingBytes !== null || openScheduler.isScheduled();
-        emitError(editorError('unsupported', openFailure.refuseSource(document, mounted)));
-        diagnostics.openRejected('unsupported');
-        return;
-      }
+      // A mounted document stays. With none, the refusal is what the reader sees.
+      const mounted = surface !== null || pendingBytes !== null || openScheduler.isScheduled();
+      const bytes = sourceBytes(document, mounted);
+      if (!bytes) return;
       refreshHost?.invalidate();
       highlights.reset();
       loadBytes(bytes);

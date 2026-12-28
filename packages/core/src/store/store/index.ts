@@ -73,6 +73,7 @@ export {
   type TreePackageStoreOptions,
 } from './tree-package-store.ts';
 export type { RemotePackageAttribution } from './tree-package-remote.ts';
+export { opensAsPackage } from './opening-package.ts';
 export {
   addPackageComment,
   deletePackageComments,

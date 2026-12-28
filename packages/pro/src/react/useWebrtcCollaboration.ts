@@ -92,7 +92,10 @@ export interface UseWebrtcCollaborationOptions {
 
 /** Values {@link useWebrtcCollaboration} returns. @public */
 export interface UseWebrtcCollaborationReturn {
-  /** The room's document as `.docx` bytes to mount. Null until the room is ready. */
+  /**
+   * The room's document as `.docx` bytes, or null until the room is ready. The first read
+   * writes the bytes. To check whether the room is ready, read `session`.
+   */
   readonly document: Uint8Array | null;
   /** Modules to pass to the editor. They include the collaboration module once ready. */
   readonly modules: readonly EditorModule[];
@@ -219,7 +222,9 @@ export function useWebrtcCollaboration(
 
   return useMemo(
     () => ({
-      document: state.document,
+      get document() {
+        return state.document;
+      },
       modules: state.modules,
       session: state.session,
       ydoc: state.room?.ydoc ?? null,

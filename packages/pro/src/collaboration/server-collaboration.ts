@@ -38,7 +38,7 @@ export async function createServerCollaboration(
   options: CreateDocumentCollaborationOptions,
   hostOptions: Omit<ServerAutomationHostOptions, 'collaborationModel'> = {}
 ): Promise<ServerCollaborationResult> {
-  const replica = await createDocumentReplica(options, createSession, (pkg) => pkg);
+  const replica = await createDocumentReplica(options, createSession, (pkg) => () => pkg);
   try {
     const opened = createReplicaAutomationHost(replica.document, {
       ...hostOptions,

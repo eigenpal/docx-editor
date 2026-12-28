@@ -72,6 +72,7 @@
     "collaboration": [
       "CollaborationDocumentPort",
       "CollaborationStatusTracker",
+      "OoxmlPackage",
       "StoryScope",
       "TreeDocOp"
     ],

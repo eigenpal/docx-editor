@@ -73,7 +73,7 @@ import { withoutRowlessTables } from './rowless-table-export.ts';
 
 const CONTENT_TYPES_PART = '/[Content_Types].xml';
 const CONTENT_TYPES_NAMESPACE = 'http://schemas.openxmlformats.org/package/2006/content-types';
-const OFFICE_DOCUMENT_REL_TYPE =
+export const OFFICE_DOCUMENT_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
 const OFFICE_RELATIONSHIPS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -568,7 +568,8 @@ export function readReplicaPackage(
   return runSteps(readPackageSteps({ pkg }, limits));
 }
 
-function* readPackageSteps(
+/** Read DOCX bytes, or a snapshot as {@link readReplicaPackage} does. */
+export function* readPackageSteps(
   source: { bytes: Uint8Array } | { pkg: OoxmlPackage },
   limits: OoxmlPackageLimits
 ): Generator<void, OoxmlPackageResult> {
