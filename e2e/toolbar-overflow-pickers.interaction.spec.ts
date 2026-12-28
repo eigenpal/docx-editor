@@ -14,9 +14,12 @@ const TABLE_SLOTS = [
 const PICKER = '.docx-table-chrome__panel, .docx-toolbar__swatch-popup';
 
 async function openInTable(page: Page, port: number, width: number, height: number) {
-  await page.setViewportSize({ width, height });
+  // A phone screen shrinks the page, and the row resize handle then covers half of a row.
+  // So place the caret at a desktop size first.
+  await page.setViewportSize({ width: 1500, height: 900 });
   await page.goto(`http://localhost:${port}/?fixture=${FIXTURE}`);
   await page.locator('.docx-table-cell [data-paragraph-id]').first().click();
+  await page.setViewportSize({ width, height });
   await page.locator('[data-slot="toolbar.more"]').click();
   return page.locator('.docx-toolbar__more-panel');
 }

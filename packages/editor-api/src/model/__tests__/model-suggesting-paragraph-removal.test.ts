@@ -220,7 +220,7 @@ describe('suggesting: a write that removes paragraphs outside the body', () => {
   ] as const) {
     const textsIn = (bytes: Uint8Array) =>
       [...bodyXml(bytes, part).matchAll(/<w:p(?:>(.*?)<\/w:p>|\/>)/g)].map((match) =>
-        (match[1] ?? '').replace(/<[^>]*>/g, '')
+        [...(match[1] ?? '').matchAll(/<w:t>([^<]*)<\/w:t>/g)].map((text) => text[1]).join('')
       );
     for (const [what, write, accepted] of [
       [
