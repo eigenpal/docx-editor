@@ -146,15 +146,22 @@ function apply(target: Replica, op: TreeDocOp): boolean {
 describe('typing written straight to shared text', () => {
   for (const seed of [1168, 7, 31]) {
     test(`writes the same shared state as the general path, with a concurrent peer (seed ${seed})`, async () => {
-      const creator = new Y.Doc();
-      creator.clientID = 4242;
-      const shortcut = await replica(creator, { kind: 'create', document: document() });
-      // The twin starts from the same state and writes as the same client.
-      const twinDoc = new Y.Doc();
-      Y.applyUpdate(twinDoc, Y.encodeStateAsUpdate(creator));
-      // Yjs takes a new client when an update holds its own; the twin must write as the creator.
-      twinDoc.clientID = 4242;
-      const general = await replica(twinDoc, { kind: 'join', timeoutMs: 1_000 });
+      const origin = new Y.Doc();
+      const created = await replica(origin, { kind: 'create', document: document() });
+      const start = Y.encodeStateAsUpdate(origin);
+      created.destroy();
+      // Both twins start from the same state and write as the same client: a session draws an
+      // ID that its room does not hold, so neither twin can be the one that created the room.
+      const twin = async (): Promise<Replica> => {
+        const ydoc = new Y.Doc();
+        ydoc.clientID = 4242;
+        Y.applyUpdate(ydoc, start);
+        return replica(ydoc, { kind: 'join', timeoutMs: 1_000 });
+      };
+      const shortcut = await twin();
+      const general = await twin();
+      const creator = shortcut.ydoc;
+      const twinDoc = general.ydoc;
       // A peer that edits concurrently: its updates reach both twins as the same bytes.
       const peerDoc = new Y.Doc();
       peerDoc.clientID = 777;
