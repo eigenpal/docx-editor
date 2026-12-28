@@ -4,7 +4,7 @@
 // digest assert authored persistence. Visual DOM is never the authority.
 
 import { expect, test, type Page } from '@playwright/test';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -29,7 +29,6 @@ const DEMO_URL = `http://localhost:${REACT_PORT}/?e2e=1&fixture=${FIXTURE}`;
 const SCROLLER = '.docx-editor__scroll-container';
 const PAGES = '.docx-pages';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SCREENSHOTS = path.join(REPO_ROOT, 'screenshots');
 
 declare global {
   interface Window {
@@ -112,8 +111,7 @@ async function settle(page: Page) {
 }
 
 async function capture(page: Page, name: string) {
-  mkdirSync(SCREENSHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SCREENSHOTS, `${name}.png`), fullPage: false });
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: false });
 }
 
 async function focusInnerCell(page: Page, expected?: { rowCount: number; columnCount: number }) {
@@ -677,9 +675,8 @@ test.describe('nested table editing acceptance', () => {
     await hoverEdge(page, 'divider', { dividerIndex: 1, row: 0 });
     const dividerHandle = page.locator('.docx-table-divider-handle').first();
     await expect(dividerHandle).toBeVisible();
-    mkdirSync(SCREENSHOTS, { recursive: true });
     await dividerHandle.screenshot({
-      path: path.join(SCREENSHOTS, 'task12-09-zoom-divider-handle.png'),
+      path: test.info().outputPath('task12-09-zoom-divider-handle.png'),
     });
     await dragFromHandle(page, '.docx-table-divider-handle', 10, 0);
     readback = await e2eReadback(page);

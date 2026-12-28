@@ -10,7 +10,7 @@ bun e2e/fixtures/build-drawing-fixtures.mjs
 
 ## Evidence status
 
-- **9.5 Visual comparison:** blocked — not verified in this environment (CI/dev); `screenshots/typed-drawings-word-comparison/` holds editor output only, labeled NOT a verified render.
+- **9.5 Visual comparison:** blocked — not verified in this environment (CI/dev); `test-results/` holds editor output only, labeled NOT a verified render.
 - **3.4 / 6.8a:** unchecked without visual evidence.
 - **7.9 comprehensive empty srcRect:** all eleven `a:srcRect` elements in `comprehensive-element-test.docx` are empty — not crop coverage.
 - **7.1 list-pagination:** 27 `TargetMode="External"` image relationships; zero network fetch oracle.

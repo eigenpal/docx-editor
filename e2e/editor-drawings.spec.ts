@@ -5,7 +5,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -234,10 +234,8 @@ test('image layout modes demo — wrap, move, alt text, resize, undo/redo, save/
   await toolbarControl(page, 'image.wrap');
   await expect(wrapTrigger).toHaveAttribute('title', /Top and Bottom/i);
 
-  const screenshotDir = join(process.cwd(), '../screenshots/typed-drawings-word-comparison');
-  mkdirSync(screenshotDir, { recursive: true });
   writeFileSync(
-    join(screenshotDir, 'editor-image-layout-modes-demo.txt'),
+    test.info().outputPath('editor-image-layout-modes-demo.txt'),
     'Editor output capture (NOT a verified render). Top-and-bottom wrap, keyboard move/resize, alt text persisted after save/reopen via file input.\n'
   );
 });

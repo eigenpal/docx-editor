@@ -794,7 +794,7 @@ async function main() {
     `${entries.length} inputs: ${EXISTING.length} externally authored repository fixtures and ${GENERATED_META.length} deterministic builder outputs.\n\n` +
     `Regenerate focused fixtures:\n\n\`\`\`bash\nbun e2e/fixtures/build-drawing-fixtures.mjs\n\`\`\`\n\n` +
     `## Evidence status\n\n` +
-    `- **9.5 Visual comparison:** blocked — not verified in this environment (CI/dev); \`screenshots/typed-drawings-word-comparison/\` holds editor output only, labeled NOT a verified render.\n` +
+    `- **9.5 Visual comparison:** blocked — not verified in this environment (CI/dev); \`test-results/\` holds editor output only, labeled NOT a verified render.\n` +
     `- **3.4 / 6.8a:** unchecked without visual evidence.\n` +
     `- **7.9 comprehensive empty srcRect:** all eleven \`a:srcRect\` elements in \`comprehensive-element-test.docx\` are empty — not crop coverage.\n` +
     `- **7.1 list-pagination:** 27 \`TargetMode="External"\` image relationships; zero network fetch oracle.\n\n` +
