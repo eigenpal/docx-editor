@@ -10,7 +10,7 @@
 
 # @docx-editor.dev/vue
 
-Use Vue 3 components and composables to open, edit, and save DOCX files.
+An open-source DOCX editor SDK for Vue 3. Embed a WYSIWYG `.docx` editor in your application. Use components and composables to open, edit, and save DOCX files.
 
 The shared engine handles document state, editing, layout, and rendering.
 

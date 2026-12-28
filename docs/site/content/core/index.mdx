@@ -3,6 +3,7 @@ title: '@docx-editor.dev/core'
 description: 'The framework-agnostic DOCX engine: OOXML read and write, layout, paint, and the Editor contract that adapters render.'
 category: 'Reference'
 order: 70
+seoTitle: 'JavaScript DOCX editor engine'
 ---
 
 <PackageStats name="@docx-editor.dev/core" />
@@ -43,6 +44,32 @@ editor.destroy();
 ```
 
 To mount at creation, pass `container`. For detach and pop-outs, see [Editor mount modes](/docs/2.x/core/mount-modes).
+
+### Prepare the host element
+
+Core paints pages into the element that you pass. You supply the scroll container, the class names, and the stylesheet. The following markup scrolls the document in a full-height view:
+
+```html
+<div class="docx-editor" style="height: 100dvh; overflow: auto">
+  <div id="editor" class="docx-paginated-surface"></div>
+</div>
+```
+
+Import the stylesheet once per app, then attach to the inner element:
+
+```ts
+import '@docx-editor.dev/core/styles/editor.css';
+
+editor.attach(document.getElementById('editor')!);
+```
+
+| Part | Purpose |
+| --- | --- |
+| `docx-editor` | Defines the color tokens that the pages and overlays read. |
+| `docx-paginated-surface` | Gives the pages their sheet color, shadow, and centered placement. |
+| Outer element with `overflow: auto` | Scrolls the document. Core sets the width and height of the inner element to fit the pages, so the inner element cannot scroll. |
+
+The React and Vue adapters render these elements for you.
 
 ## Choose an import
 

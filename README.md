@@ -16,7 +16,7 @@
   <a href="https://www.docx-editor.dev/docs"><img src="https://img.shields.io/badge/Docs-3B5BDB?style=flat-square&logo=readthedocs&logoColor=white" alt="Documentation" /></a>
 </p>
 
-**DOCX Editor** is a complete document ecosystem featuring a **WYSIWYG editor** with real-time collaboration, tracked changes, and rich editing capabilities, a **headless layout engine** that runs on both client and server, and a **PDF generation engine**. Together, they provide a unified foundation for document editing, rendering, and export.
+**DOCX Editor** is an SDK that adds `.docx` editing to your web application. It includes a **WYSIWYG editor** for React and Vue with real-time collaboration, tracked changes, and rich editing capabilities, a **headless layout engine** that runs on both client and server, and a **PDF generation engine**. Together, they provide a unified foundation for document editing, rendering, and export.
 
 <p align="center">
   <a href="https://docx-editor.dev/editor">Live demo</a> | <a href="https://www.docx-editor.dev/docs">Documentation</a> | <a href="https://github.com/orgs/eigenpal/projects/2">Roadmap</a> | <a href="https://www.docx-editor.dev/"><img src="./.github/assets/docx-editor-icon.svg" alt="" width="14" height="20" align="middle" /></a> <a href="https://www.docx-editor.dev/">DOCX Editor</a> | <a href="https://www.pptx-editor.dev/"><img src="./.github/assets/pptx-editor-icon.svg" alt="" width="24" height="20" align="middle" /></a> <a href="https://www.pptx-editor.dev/">PPTX Editor</a>

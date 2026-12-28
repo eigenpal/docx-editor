@@ -18,7 +18,7 @@
 
 # @docx-editor.dev/react
 
-A visual `.docx` editor for React. Open a DOCX document, edit its paginated layout, and save a DOCX file. Parsing and serialization run in the browser.
+An open-source DOCX editor SDK for React. Embed a WYSIWYG `.docx` editor in your application. Open a DOCX document, edit its paginated layout, and save a DOCX file. Parsing and serialization run in the browser.
 
 Saving preserves untouched content, unsupported OOXML, and package payloads. Continuous integration (CI) checks document structure and save-and-reopen behavior.
 

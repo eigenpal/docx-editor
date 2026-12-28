@@ -1,7 +1,7 @@
 {
   "name": "@docx-editor.dev/pro",
   "version": "2.46.0",
-  "description": "Commercial capabilities for @docx-editor.dev: the review module (comments, tracked changes, markup rendering), custom inline nodes, realtime collaboration, advanced drawing rendering, and automatic hyphenation.",
+  "description": "Tracked changes, comments, realtime collaboration, custom inline nodes, advanced drawing rendering, and automatic hyphenation for the @docx-editor.dev React and Vue DOCX editors. Commercial license.",
   "sideEffects": false,
   "type": "module",
   "exports": {
@@ -148,7 +148,9 @@
   },
   "keywords": [
     "docx",
+    "docx-editor",
     "tracked-changes",
+    "redlining",
     "comments",
     "content-controls",
     "collaboration"

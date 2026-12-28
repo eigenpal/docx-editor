@@ -1,7 +1,20 @@
 {
   "name": "@docx-editor.dev/core",
   "version": "2.46.0",
-  "description": "Framework-agnostic core for docx-editor.dev: OOXML parse/serialize, the canonical document tree, layout and paint, and the Editor contract the adapters render.",
+  "description": "JavaScript DOCX engine for browsers and Node.js. Open, edit, render, and save .docx (OOXML) files, or build an editor without a framework.",
+  "keywords": [
+    "docx",
+    "docx-editor",
+    "docx-editor-sdk",
+    "sdk",
+    "ooxml",
+    "document-engine",
+    "wysiwyg",
+    "javascript",
+    "typescript",
+    "headless"
+  ],
+  "homepage": "https://docx-editor.dev/",
   "type": "module",
   "sideEffects": [
     "**/*.css"
