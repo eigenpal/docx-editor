@@ -210,7 +210,7 @@ class DocumentSession implements DocumentCollaborationSession {
     bindSession(
       ydoc,
       () => this.steppingHistory || this.journals.pending(),
-      (listener) => this.port?.afterPendingJournals?.(listener)
+      (listener) => this.journals.afterEdit(listener)
     );
     awareness.on('change', this.onAwarenessChange);
     this.stopBlobWatch = blobs.observeChanges((digests) => {
@@ -781,7 +781,7 @@ class DocumentSession implements DocumentCollaborationSession {
    */
   private showSharedState(ownChange: boolean): void {
     if (!this.viewStale || !this.port) return;
-    if (this.journals.pending()) return this.port.afterPendingJournals?.(() => this.settle());
+    if (this.journals.pending()) return this.journals.afterEdit(() => this.settle());
     this.viewStale = false;
     this.publishSharedToPort(false, ownChange);
   }

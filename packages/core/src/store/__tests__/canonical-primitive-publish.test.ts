@@ -4,7 +4,7 @@
 // it must reach its listener before anything else can move that tree. Publication is therefore
 // part of the commit, not a later task.
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import {
   afterUnpublishedEdit,
   flushPendingCanonicalJournals,
@@ -14,6 +14,7 @@ import {
   type CanonicalPrimitiveJournal,
 } from '../../collaboration/primitive-journal.ts';
 import {
+  afterStoreTransactions,
   packageTransactionPublished,
   recordMoveNode,
   runObservedStoreTransaction,
@@ -173,6 +174,102 @@ describe('canonical primitive journal publication', () => {
     expect(ends).toEqual(['refused']);
     run('published', true);
     expect(ends).toEqual(['refused', 'published']);
+  });
+
+  /** Two observed stores, and a transaction with one edit on either. */
+  function twoStores() {
+    const [host, other] = [{}, {}];
+    for (const store of [host, other]) observeCanonicalPrimitiveJournal(store, () => {});
+    const edit = (store: object, ok: boolean, after: () => void = () => {}): boolean =>
+      runObservedStoreTransaction(
+        store,
+        () => {
+          recordMoveNode('n1', 'parent', 0);
+          after();
+          return ok;
+        },
+        (result) => result
+      );
+    return { host, other, edit };
+  }
+
+  test('the end of an edit does not wait for a transaction of another store', () => {
+    const { host, other, edit } = twoStores();
+    const log: string[] = [];
+    edit(other, true, () => {
+      afterUnpublishedEdit(other, () => log.push('end of the other'));
+      afterStoreTransactions(() => log.push('read of the other'));
+      edit(host, false, () => afterUnpublishedEdit(host, () => log.push('end')));
+      log.push('returned');
+    });
+    expect(log).toEqual(['end', 'returned', 'read of the other', 'end of the other']);
+  });
+
+  test('the end of an edit comes after its observers and reads, and before a delivery', () => {
+    const { host, other, edit } = twoStores();
+    const log: string[] = [];
+    observeCanonicalPrimitiveJournal(host, () => {
+      if (log.length > 0) return;
+      log.push('first observer');
+      edit(host, false);
+      log.push('its edit ended');
+    });
+    observeCanonicalPrimitiveJournal(host, () => log.push('second observer'));
+    const run = (): boolean =>
+      edit(host, true, () => {
+        afterUnpublishedEdit(host, () => {
+          log.push('end');
+          afterStoreTransactions(() => log.push('read of the end'));
+        });
+        afterUnpublishedEdit(host, () => log.push('second end'));
+        afterStoreTransactions(
+          () => log.push('read'),
+          () => log.push('delivery')
+        );
+      });
+    const expected = ['first observer', 'its edit ended', 'second observer', 'read', 'end'];
+    expected.push('read of the end', 'second end');
+    run();
+    expect(log.splice(0)).toEqual([...expected, 'delivery']);
+    edit(other, true, () => {
+      run();
+      log.push('returned');
+    });
+    expect(log).toEqual([...expected, 'returned', 'delivery']);
+  });
+
+  test('a listener that throws at the end of an edit leaves the result as it is', () => {
+    const { host, other, edit } = twoStores();
+    const uncaught: string[] = [];
+    const microtasks = spyOn(globalThis, 'queueMicrotask').mockImplementation((task) => {
+      try {
+        task();
+      } catch (error) {
+        uncaught.push((error as Error).message);
+      }
+    });
+    try {
+      let ends = 0;
+      const listen = (): void => {
+        afterUnpublishedEdit(host, () => {
+          throw new Error('listener');
+        });
+        afterUnpublishedEdit(host, () => (ends += 1));
+      };
+      expect(edit(host, false, listen)).toBe(false);
+      expect(edit(host, true, listen)).toBe(true);
+      expect(edit(other, true, () => edit(host, false, listen))).toBe(true);
+      expect(() =>
+        edit(host, true, () => {
+          listen();
+          throw new Error('edit');
+        })
+      ).toThrow('edit');
+      expect(ends).toBe(4);
+      expect(uncaught).toEqual(Array(4).fill('listener'));
+    } finally {
+      microtasks.mockRestore();
+    }
   });
 
   test('an edit is unpublished while its transaction runs, for its own store only', () => {

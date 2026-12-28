@@ -22,6 +22,7 @@ import {
   bindCanonicalPrimitiveJournalListeners,
   publishCanonicalPrimitiveJournal,
   storeHasPendingCanonicalJournals,
+  storePublishesCanonicalJournal,
 } from './canonical-primitive-publish.ts';
 import { partNameKey } from './opc-names.ts';
 import type { RelationshipRecord } from './relationships.ts';
@@ -305,13 +306,21 @@ export function storeHasUnpublishedEdit(store: object): boolean {
   );
 }
 
+/** What waits for the end of a store's unpublished edit. */
+const editEnds = new WeakMap<object, (() => void)[]>();
+
 /**
  * Run `listener` once when the unpublished edit of this store ends, as a part of the call that
  * made it. Its transaction can also end without a journal: with an error, or with no change.
- * Does nothing for a store without such an edit.
+ * It never waits for a transaction of another store. An error of `listener` is reported as an
+ * uncaught one: the call returns what the transaction gave. Does nothing for a store without
+ * such an edit.
  */
 export function afterUnpublishedEdit(store: object, listener: () => void): void {
-  if (storeHasUnpublishedEdit(store)) afterStoreTransactions(listener);
+  if (!storeHasUnpublishedEdit(store)) return;
+  const waiting = editEnds.get(store);
+  if (waiting) waiting.push(listener);
+  else editEnds.set(store, [listener]);
 }
 
 function pushFrame(store: object, observed: boolean, historyGroup: HistoryGroup | undefined): void {
@@ -385,8 +394,7 @@ export function runObservedStoreTransaction<T>(
     completed = true;
     return result;
   } finally {
-    activeStore = parentStore;
-    if (!parentStore) runAfterTransactions(store, completed);
+    endTransaction(store, parentStore, completed);
   }
 }
 
@@ -425,8 +433,25 @@ export function afterStoreTransactions(read: () => void, deliver?: () => void): 
   else deliver();
 }
 
-/** Run all callbacks and propagate the first error belonging to the caller’s store. */
-function runAfterTransactions(store: object, completed: boolean): void {
+/** Take the listeners for the end of this store's edit, once every observer has the edit. */
+function takeEditEnds(store: object): readonly (() => void)[] {
+  const ends = editEnds.get(store);
+  if (!ends || storeHasUnpublishedEdit(store) || storePublishesCanonicalJournal(store)) return [];
+  editEnds.delete(store);
+  return ends;
+}
+
+/** Take the first read of a finished transaction of this store. */
+function takeRead(store: object): StoreCallback | undefined {
+  const at = reads.findIndex((read) => read.store === store);
+  return at < 0 ? undefined : reads.splice(at, 1)[0];
+}
+
+/**
+ * Run the callbacks that wait for this transaction: the ends of its edit, and those of all
+ * transactions after the outermost one. That one propagates the first error of its store.
+ */
+function endTransaction(store: object, parentStore: object | undefined, completed: boolean): void {
   let first: { readonly value: unknown } | undefined;
   const run = (callback: StoreCallback) => {
     try {
@@ -434,10 +459,17 @@ function runAfterTransactions(store: object, completed: boolean): void {
     } catch (value) {
       // Synchronous delivery can apply an edit to another store on this call stack.
       // Its listener error has no caller here. The sender must finish its own commit.
-      if (callback.store === store) first ??= { value };
+      if (callback.store === store && !parentStore) first ??= { value };
       else reportUncaught(value);
     }
   };
+  for (const end of takeEditEnds(store)) {
+    // A listener can move the document that these reads describe.
+    for (let read = takeRead(store); read; read = takeRead(store)) run(read);
+    run({ store: undefined, run: end });
+  }
+  activeStore = parentStore;
+  if (parentStore) return;
   while (reads.length > 0) run(reads.shift()!);
   // A transaction that a delivery opened queues its delivery behind the running ones.
   if (!delivering) {

@@ -65,6 +65,11 @@ export function storeHasPendingCanonicalJournals(store: object): boolean {
   return pending.some((item) => item.store === store);
 }
 
+/** True while the observers of this store get a journal. */
+export function storePublishesCanonicalJournal(store: object): boolean {
+  return publishing.has(store);
+}
+
 /** How many journals wait in the FIFO. Tests use this to watch for unbounded growth. */
 export function pendingCanonicalJournalCount(store?: object): number {
   if (store === undefined) return pending.length;

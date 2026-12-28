@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Host code can run before an edit is in shared state: a port that reads the bytes of a picture,
 // or a subscriber of the editor's store. What it calls there must not lose the edit.
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import * as Y from 'yjs';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import { readCollaborationDocument } from '../document-read.ts';
@@ -132,6 +132,17 @@ describe('while a port reads the bytes of a picture', () => {
     expect(pictures(alice)).toEqual([PNG_1X1]);
   });
 
+  test('a change from the room comes also when the port throws', async () => {
+    const { alice, bob } = await open();
+    type(bob, 'B', 1);
+    const inserted = insertPicture(alice, () => {
+      sync(bob, alice);
+      throw new Error('host');
+    });
+    await inserted.catch((error: Error) => expect(error.message).toBe('host'));
+    expect(everywhere(alice)).toEqual(['abc|Bdef', 'abc|Bdef']);
+  });
+
   test('an undo is refused, and takes back no older edit', async () => {
     const { alice } = await open();
     typeStep(alice, 'A', 0);
@@ -245,20 +256,107 @@ describe('a change from the room, during a transaction of the store', () => {
     });
   }
 
-  test('is in an editor that attaches during a transaction with no change', async () => {
-    const { alice, bob } = await open();
+  /** A transaction of Alice that is refused after an edit, and `during` before that. */
+  const refused = (alice: Peer, during: () => void): boolean =>
+    alice.store.transact({ kind: 'body' }, (context) => {
+      context.apply(typing(alice, 'A'));
+      during();
+      ENDS['is refused']!(alice, (op) => context.apply(op));
+    }).ok;
+  /** Attach a port to Alice's session during such a transaction, after a change of the room. */
+  function attachDuring(alice: Peer, bob: Peer, port: Peer['port']): void {
     alice.detach();
     type(bob, 'B', 0);
     sync(bob, alice);
     // Another observer, because a store without one records no edit.
     const stop = alice.port.observePrimitiveJournal(() => {});
-    alice.store.transact({ kind: 'body' }, (context) => {
-      context.apply(typing(alice, 'A'));
-      alice.room.session.attach(alice.port);
-      ENDS['takes back its edit']!(alice, (op) => context.apply(op));
-    });
+    refused(alice, () => alice.room.session.attach(port));
     stop();
+  }
+
+  test('is in the editor when the transaction ends inside one of another store', async () => {
+    const { alice, bob } = await open();
+    type(bob, 'B', 0);
+    const seen: string[] = [];
+    bob.store.transact({ kind: 'body' }, () => {
+      refused(alice, () => sync(bob, alice));
+      seen.push(savedNow(alice), ...everywhere(alice));
+    });
+    expect(seen).toEqual(Array(3).fill('Babc|def'));
+  });
+
+  test('is in an editor that attaches during the transaction', async () => {
+    const { alice, bob } = await open();
+    attachDuring(alice, bob, alice.port);
     expect([savedNow(alice), ...everywhere(alice)]).toEqual(Array(3).fill('Babc|def'));
+  });
+
+  test('is in the editor, also when the app listens for the end and throws', async () => {
+    const { alice, bob } = await open();
+    type(bob, 'B', 0);
+    const uncaught: string[] = [];
+    const enqueue = globalThis.queueMicrotask.bind(globalThis);
+    const microtasks = spyOn(globalThis, 'queueMicrotask').mockImplementation((task) =>
+      enqueue(() => {
+        try {
+          task();
+        } catch (error) {
+          uncaught.push((error as Error).message);
+        }
+      })
+    );
+    const seen: string[] = [];
+    try {
+      const ok = refused(alice, () => {
+        sync(bob, alice);
+        alice.port.afterPendingJournals!(() => {
+          throw new Error('host');
+        });
+        alice.port.afterPendingJournals!(() => seen.push(savedNow(alice)));
+      });
+      expect([ok, alice.room.session.status()]).toEqual([false, 'ready']);
+      await Promise.resolve();
+    } finally {
+      microtasks.mockRestore();
+    }
+    expect(uncaught).toEqual(['host']);
+    expect([...seen, ...everywhere(alice)]).toEqual(Array(3).fill('Babc|def'));
+    expect(alice.room.session.status()).toBe('ready');
+  });
+
+  describe('with a port that cannot tell the end of a transaction', () => {
+    const plain = (peer: Peer): Peer['port'] => ({ ...peer.port, afterPendingJournals: undefined });
+
+    test('is in the editor in a microtask', async () => {
+      const { alice, bob } = await open();
+      alice.detach();
+      alice.room.session.attach(plain(alice));
+      type(bob, 'B', 0);
+      refused(alice, () => sync(bob, alice));
+      await Promise.resolve();
+      expect([savedNow(alice), ...everywhere(alice)]).toEqual(Array(3).fill('Babc|def'));
+    });
+
+    test('is in an editor that attaches during the transaction in a microtask', async () => {
+      const { alice, bob } = await open();
+      attachDuring(alice, bob, plain(alice));
+      await Promise.resolve();
+      expect([savedNow(alice), ...everywhere(alice)]).toEqual(Array(3).fill('Babc|def'));
+    });
+
+    test('comes after an edit that takes longer, and the port is asked only once', async () => {
+      const { alice, bob } = await open();
+      let asked = 0;
+      let busy = true;
+      const hasPendingJournals = () => ((asked += 1), busy);
+      attachDuring(alice, bob, { ...plain(alice), hasPendingJournals });
+      const before = asked;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect([asked, savedNow(alice)]).toEqual([before + 1, 'abc|def']);
+      busy = false;
+      type(alice, 'C', 1);
+      expect([savedNow(alice), ...everywhere(alice)]).toEqual(Array(3).fill('Babc|Cdef'));
+    });
   });
 });
 

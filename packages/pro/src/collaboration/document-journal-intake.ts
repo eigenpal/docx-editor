@@ -49,6 +49,22 @@ export class JournalIntake {
     return this.writing || (this.deps.port()?.hasPendingJournals() ?? false);
   }
 
+  /**
+   * Call `listener` when the editor has no such edit any more. An edit that ends without a
+   * journal does not come here. A port that cannot tell its end is asked once, after the call
+   * that runs now.
+   */
+  afterEdit(listener: () => void): void {
+    const port = this.deps.port();
+    if (port?.afterPendingJournals && port.hasPendingJournals()) {
+      port.afterPendingJournals(listener);
+    } else {
+      queueMicrotask(() => {
+        if (!this.pending()) listener();
+      });
+    }
+  }
+
   take(journal: CanonicalPrimitiveJournal, port: CollaborationDocumentPort): void {
     if (this.abandoning) {
       this.abandoning = port.hasPendingJournals();

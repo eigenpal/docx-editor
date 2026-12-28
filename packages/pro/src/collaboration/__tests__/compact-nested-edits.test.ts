@@ -237,7 +237,11 @@ describe('the bridge between the room and a session', () => {
     const held = () => document.getArray('list').toJSON();
     list.push([1, 2, 3]);
     let busy = true;
-    bindSession(document, () => busy);
+    bindSession(
+      document,
+      () => busy,
+      () => {}
+    );
     list.delete(0);
     list.delete(1);
     expect(held()).toEqual([1, 2, 3]);
