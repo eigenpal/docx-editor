@@ -11,9 +11,11 @@ import type {
   TableFragmentRecord,
 } from '../layout/semantic-records.ts';
 import { noteAreaSeparators } from '../layout/note-area-boxes.ts';
+import type { PageTextContext } from './semantic-paint-automatic-text.ts';
+import { pageTextCss } from './semantic-paint-page-fill.ts';
 
 /** Minimal paint context (scale) — shared shape with semantic-paint without a cycle. */
-export interface NotePaintContext {
+export interface NotePaintContext extends PageTextContext {
   readonly scale: number;
   readonly tabLeaderOriginXPt?: number;
   readonly fontAlias?: (family: string) => string | undefined;
@@ -85,7 +87,7 @@ function paintNoteArea(
         sep,
         document,
         ruleStyle ?? 'single',
-        options.scale,
+        options,
         separator.box.height,
         separator.ruleColor
       );
@@ -142,12 +144,13 @@ function paintSeparatorRule(
   host: HTMLElement,
   document: Document,
   ruleStyle: 'single' | 'double',
-  scale: number,
+  ctx: NotePaintContext,
   heightPt: number,
   ruleColor?: string | null
 ): void {
   host.dataset.docxNoteRule = ruleStyle;
-  const color = ruleColor && /^[a-f\d]{6}$/i.test(ruleColor) ? `#${ruleColor}` : '#000000';
+  const color = ruleColor && /^[a-f\d]{6}$/i.test(ruleColor) ? `#${ruleColor}` : pageTextCss(ctx);
+  const { scale } = ctx;
   host.style.color = color;
   const stroke = Math.max(1, scale * 0.75);
   if (ruleStyle === 'single') {

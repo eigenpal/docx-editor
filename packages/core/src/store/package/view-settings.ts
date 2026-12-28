@@ -3,8 +3,6 @@
 // Distinct from the tracking settings next door, which say what editing may do. These change
 // nothing about the content and never reach the file on save — they are the document's own
 // answer to a presentation question the schema happens to record.
-//
-// Only one so far, and it is an inversion worth reading carefully.
 
 import { isSettingsElement, settingsOnOff } from './settings-onoff.ts';
 import type { OoxmlNode } from './ooxml-tree.ts';
@@ -23,15 +21,24 @@ export interface DocumentViewSettings {
    * to find.
    */
   readonly doNotShadeFormData: boolean;
+  /**
+   * `w:displayBackgroundShape` (CT_OnOff, ECMA-376 Part 1 §17.15.1.26): show `w:background` in
+   * the print layout view. Absent means the pages stay plain.
+   */
+  readonly displayBackgroundShape: boolean;
 }
 
-/** The defaults a document with no `settings.xml` gets: everything shaded by default, shaded. */
+/** The defaults a document with no `settings.xml` gets: form fields shaded, plain pages. */
 export const DEFAULT_VIEW_SETTINGS: DocumentViewSettings = Object.freeze({
   doNotShadeFormData: false,
+  displayBackgroundShape: false,
 });
 
 /** Read the view settings from a `settings.xml` root, or the defaults when it has none. */
 export function readViewSettings(settingsRoot: OoxmlNode | null | undefined): DocumentViewSettings {
   if (!isSettingsElement(settingsRoot)) return DEFAULT_VIEW_SETTINGS;
-  return { doNotShadeFormData: settingsOnOff(settingsRoot, 'doNotShadeFormData') };
+  return {
+    doNotShadeFormData: settingsOnOff(settingsRoot, 'doNotShadeFormData'),
+    displayBackgroundShape: settingsOnOff(settingsRoot, 'displayBackgroundShape'),
+  };
 }

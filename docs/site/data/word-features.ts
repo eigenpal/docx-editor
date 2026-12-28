@@ -987,11 +987,11 @@ export const wordFeatures: WordFeature[] = [
     name: 'Page background color/image (w:background)',
     category: 'layout',
     editing: 'none',
-    rendering: 'none',
+    rendering: 'partial',
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Page background colors and images do not display and cannot be edited. Saving preserves their markup and relationships.',
+      'Pages show a solid background color when the document turns on background display. Background images, gradients, and patterns do not display, and printing and PDF export keep white paper. Saving preserves the markup, which you cannot edit.',
   },
   {
     id: 'layout.page-num-format',

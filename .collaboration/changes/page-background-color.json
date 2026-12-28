@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The pages of a room stay white when the document has a background color.",
+  "after": "Each peer paints the background color that the shared document holds.",
+  "reason": "The change reads existing document content and settings to paint pages. It adds no shared field, operation, or saved value.",
+  "tests": ["packages/pro/src/collaboration/__tests__/page-background-peers.test.ts"],
+  "changeset": "page-background-color",
+  "migration": null
+}

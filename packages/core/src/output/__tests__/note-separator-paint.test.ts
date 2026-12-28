@@ -125,3 +125,17 @@ test('a later end-note run on the page paints its own separator below the first 
   expect(top).toBeCloseTo(first.box.y - area.box.y, 4);
   expect(below).toBeCloseTo(later.box.y - area.box.y, 4);
 });
+
+test('the separator line follows the page text on a dark page', () => {
+  // `w:background` (CT_Background, 17.2.1) under automatic text (17.3.2.6 color, CT_Color).
+  const paint = (separator: string | null) => {
+    const container = document.createElement('div');
+    paintSemanticLayout(container, separatorLayout(separator), { scale: 1, pageColor: '1F3864' });
+    return container.querySelector<HTMLElement>('[data-docx-note-rule]')!;
+  };
+  expect(paint(null).style.color).toBe('var(--doc-page-text, #FFFFFF)');
+  const inline = paint('<w:p><w:r><w:t>Before</w:t><w:separator/></w:r></w:p>');
+  expect((inline.firstElementChild as HTMLElement).style.backgroundColor.toLowerCase()).toBe(
+    'currentcolor'
+  );
+});
