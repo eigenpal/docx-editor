@@ -53,11 +53,17 @@ const BASELINE_FIELD = 'v1';
 /** The deletions of a transaction or of a whole document. */
 type Deletions = Pick<Y.Transaction['deleteSet'], 'clients'>;
 
-const rooms = new WeakMap<Y.Doc, Y.Doc>();
+const bridges = new WeakMap<Y.Doc, RoomBridge>();
 const failures = new WeakMap<Y.Doc, CollaborationSchemaError>();
 
 /** The shared room behind a session's document, or `document` itself without a bridge. */
-export const sharedRoomOf = (document: Y.Doc): Y.Doc => rooms.get(document) ?? document;
+export const sharedRoomOf = (document: Y.Doc): Y.Doc => bridges.get(document)?.room ?? document;
+
+/** The clock at which a session's next change starts, under the ID that change writes with. */
+export function nextClockOf(document: Y.Doc): number {
+  bridges.get(document)?.settleWriter();
+  return Y.getState(document.store, document.clientID);
+}
 
 /**
  * The metadata of the shared room. A host can change it inside a transaction of its own, which
@@ -145,17 +151,20 @@ export class RoomBridge {
   private readonly received = new WeakSet<Y.Transaction>();
   private readonly stopKeepingMarkers: readonly (() => void)[];
   private writer = 0;
+  /** The ID each transaction of the session writes with. */
+  private readonly writerOf = new WeakMap<Y.Transaction, number>();
 
-  constructor(private readonly room: Y.Doc) {
+  constructor(readonly room: Y.Doc) {
     this.document = new Y.Doc({ gc: room.gc, gcFilter: room.gcFilter });
     this.stopKeepingMarkers = [room, this.document].map(keepFormattingMarkers);
-    rooms.set(this.document, room);
+    bridges.set(this.document, this);
     readWaitingFrom(this.document, room, identity);
     this.receiveAll();
     this.takeWriter();
     expectSeed(this.document);
     room.on('afterTransaction', this.onRoom);
     room.on('afterTransactionCleanup', this.onRoomCleanup);
+    this.document.on('beforeTransaction', this.beforeDocument);
     this.document.on('afterTransactionCleanup', this.onDocument);
   }
 
@@ -173,6 +182,25 @@ export class RoomBridge {
   }
 
   /**
+   * Take another ID when somebody else wrote with the session's: Yjs drops an item whose ID the
+   * room has. The session's document learns of it only when a host's transaction ends, and a
+   * host can edit before that. Yjs can also replace the ID, with one of a host's.
+   */
+  settleWriter(): void {
+    const { room, document, writer } = this;
+    const used = Y.getState(room.store, writer) > Y.getState(document.store, writer);
+    if (used || document.clientID !== writer) this.takeWriter();
+  }
+
+  /** Whether somebody else wrote to the room under the IDs of a change that is on its way. */
+  private overtaken(transaction: Y.Transaction): boolean {
+    const writer = this.writerOf.get(transaction)!;
+    const from = transaction.beforeState.get(writer) ?? 0;
+    const wrote = (transaction.afterState.get(writer) ?? 0) > from;
+    return wrote && Y.getState(this.room.store, writer) > from;
+  }
+
+  /**
    * Release the private document, and leave the room as it is. A listener can end the session
    * during a change, which still goes to the room first.
    */
@@ -184,6 +212,7 @@ export class RoomBridge {
     for (const stop of this.stopKeepingMarkers) stop();
     this.room.off('afterTransaction', this.onRoom);
     this.room.off('afterTransactionCleanup', this.onRoomCleanup);
+    this.document.off('beforeTransaction', this.beforeDocument);
     this.document.off('afterTransactionCleanup', this.onDocument);
     this.document.destroy();
   }
@@ -333,11 +362,15 @@ export class RoomBridge {
 
   // --- from the session to the room ---------------------------------------------------------
 
+  private readonly beforeDocument = (transaction: Y.Transaction): void => {
+    this.settleWriter();
+    this.writerOf.set(transaction, this.writer);
+  };
+
   private readonly onDocument = (transaction: Y.Transaction): void => {
-    // Yjs draws one of a host's IDs when somebody else wrote with the session's.
-    if (this.document.clientID !== this.writer) this.takeWriter();
     if (this.received.has(transaction) || failures.has(this.document)) return;
     throwAfterEvents(this.document, () => {
+      if (this.overtaken(transaction)) return this.fail(new BaselineError('overtaken'));
       const update = this.updateFor(transaction);
       if (update) this.send(transaction, update);
       // After its own seed, the session reads the room as every other participant does.
@@ -415,15 +448,12 @@ export class RoomBridge {
 
   /**
    * Whether the room would drop an entry of the seed. Anybody can write to a room that nobody
-   * completed, and the session does not read that. Yjs skips an item whose ID the room has, and
-   * a map keeps the entry of the higher client ID. The session would then continue alone.
+   * completed, and the session does not read that. A map keeps the entry of the higher client
+   * ID. The session would then continue alone.
    */
-  private occupied(layout: SeedLayout): boolean {
+  private occupied(): boolean {
     const { room, document } = this;
     if (baselineEntry(room)) return true;
-    for (const client of document.store.clients.keys()) {
-      if (client !== layout.seed && Y.getState(room.store, client) > 0) return true;
-    }
     for (const name of [PACKAGE_META_KEY, SHARED_BLOBS_KEY]) {
       const written = document.getMap(name);
       for (const key of written.keys()) {
@@ -440,7 +470,7 @@ export class RoomBridge {
     const { document } = this;
     const layout = takeSeed(document);
     if (!layout) return null;
-    if (this.occupied(layout)) {
+    if (this.occupied()) {
       this.fail(new BaselineError('occupied'));
       return null;
     }

@@ -20,6 +20,7 @@ import {
   PACKAGE_NODES_KEY,
   PACKAGE_SHARED_SCHEMA_VERSION,
 } from '../document/schema.ts';
+import { TEXT_MARKS_KEY } from '../document/paragraph-text-marks.ts';
 import { openBaselinePackage } from '../document-bootstrap.ts';
 import { createDocumentCollaboration } from '../document-session.ts';
 import { readCollaborationDocument } from '../document-read.ts';
@@ -289,7 +290,7 @@ const randomValues = crypto.getRandomValues.bind(crypto);
 /** Client IDs are drawn from 7 upward, again from 7 after each call of the result. */
 function drawInOrder(): () => void {
   let next = 7;
-  const drawn = spyOn(crypto, 'getRandomValues').mockImplementation((values) =>
+  const drawn = spyOn(crypto, 'getRandomValues').mockImplementation((values: ArrayBufferView) =>
     values instanceof Uint32Array && values.length === 1
       ? values.fill(next++)
       : randomValues(values)
@@ -414,18 +415,19 @@ describe('a room that nobody completed', () => {
     }
   });
 
-  test('an item under the ID of the session arrives during a seed: no seed goes there', async () => {
+  test('an item under the ID of the session arrives during a seed: the seed goes on', async () => {
     for (const kind of ['create', 'create-or-join'] as const) {
       const room = newDocument();
       const other = newDocument();
       other.clientID = room.clientID;
       await sessionItem(other);
-      const before = Y.encodeStateAsUpdate(other);
-      const media = arriveDuringSeed(room, before);
-      await expect(open(room, kind)).rejects.toMatchObject({ code: 'invalid-baseline' });
+      const media = arriveDuringSeed(room, Y.encodeStateAsUpdate(other));
+      const { session } = await open(room, kind);
       expect(media).toHaveBeenCalled();
       media.mockRestore();
-      expect(Y.encodeStateAsUpdate(room)).toEqual(before);
+      expect(session.status()).not.toBe('error');
+      expect(room.getMap('host').get('first')).toBe(1);
+      expect(saved(room)).toEqual(LINES);
     }
   });
 
@@ -780,24 +782,123 @@ describe('one Yjs document of the host', () => {
     });
   });
 
-  test('somebody writes with the ID of a session: the session takes another one', async () => {
-    const { alice, bob } = await harness.pair(docx());
-    const notices = spyOn(console, 'log').mockImplementation(() => {});
-    cleanups.push(() => notices.mockRestore());
-    type(bob, 'B');
-    const session = [...bob.ydoc.store.clients.keys()].find(
-      (client) => hostOfSession(client) === bob.ydoc.clientID
-    )!;
-    const other = newDocument();
-    Y.applyUpdate(other, Y.encodeStateAsUpdate(alice.ydoc));
-    other.clientID = session;
-    other.getMap('host').set('k', 1);
-    Y.applyUpdate(alice.ydoc, Y.encodeStateAsUpdate(other));
-    const before = new Set(bob.ydoc.store.clients.keys());
-    type(bob, 'C', 20);
-    const added = [...bob.ydoc.store.clients.keys()].filter((client) => !before.has(client));
-    expect(added.some((client) => hostOfSession(client) === bob.ydoc.clientID)).toBe(true);
-    harness.expectConverged(alice, bob);
-    expect(saved(alice.ydoc)).toEqual(texts(bob));
+  describe('somebody writes with the ID of a session', () => {
+    /** Run `edit` as an undo step of its own. */
+    function step(bob: Peer, edit: () => void): void {
+      const group = bob.room.session.beginUndoGroup();
+      edit();
+      group.end();
+    }
+
+    /** Bob typed B, and nobody sends anything. */
+    async function start() {
+      const notices = spyOn(console, 'log').mockImplementation(() => {});
+      cleanups.push(() => notices.mockRestore());
+      const { alice, bob, pause } = await harness.pair(docx());
+      type(bob, 'B');
+      pause();
+      return { alice, bob };
+    }
+
+    /** Somebody writes with bob's ID now. The result brings that to bob. */
+    function forge(bob: Peer): () => void {
+      const other = newDocument();
+      Y.applyUpdate(other, Y.encodeStateAsUpdate(bob.ydoc));
+      other.clientID = [...bob.ydoc.store.clients.keys()].find(
+        (client) => hostOfSession(client) === bob.ydoc.clientID
+      )!;
+      const [update] = updatesTo(other, () => other.getMap('host').set('k', 1));
+      return () => Y.applyUpdate(bob.ydoc, update!, 'relay');
+    }
+
+    /** Everybody and a new reader have `typed`, by line, and the entry of somebody else. */
+    async function expectShared(alice: Peer, bob: Peer, typed: Readonly<Record<number, string>>) {
+      Y.applyUpdate(alice.ydoc, Y.encodeStateAsUpdate(bob.ydoc), 'relay');
+      const lines = LINES.map((line, index) => `${typed[index] ?? ''}${line}`);
+      const late = await harness.joinDetached(bob, 'late');
+      for (const peer of [alice, bob, late]) {
+        expect(peer.room.session.status()).not.toBe('error');
+        expect(texts(peer)).toEqual(lines);
+        expect(saved(peer.ydoc)).toEqual(lines);
+      }
+      expect(bob.ydoc.getMap('host').get('k')).toBe(1);
+    }
+
+    const schedules: readonly (readonly [string, (bob: Peer, receive: () => void) => void])[] = [
+      [
+        'before an edit',
+        (bob, receive) => {
+          receive();
+          type(bob, 'C', 20);
+        },
+      ],
+      [
+        'and a host edits in the same transaction',
+        (bob, receive) =>
+          bob.ydoc.transact(() => {
+            receive();
+            type(bob, 'C', 20);
+          }),
+      ],
+      [
+        'and an observer of a host edits',
+        (bob, receive) => {
+          bob.ydoc.getMap('host').observe(() => type(bob, 'C', 20));
+          receive();
+        },
+      ],
+    ];
+
+    test.each(schedules)('%s: the session takes another ID', async (_, run) => {
+      const { alice, bob } = await start();
+      run(bob, forge(bob));
+      await expectShared(alice, bob, { 10: 'B', 20: 'C' });
+      step(bob, () => type(bob, 'D', 30));
+      expect(bob.room.session.undo()).toBe(true);
+      await expectShared(alice, bob, { 10: 'B', 20: 'C' });
+    });
+
+    test('and a host undoes in the same transaction: the undo marks what it restores', async () => {
+      const marks = async (within: (bob: Peer, receive: () => void) => void) => {
+        const { alice, bob } = await start();
+        const paragraphId = harness.paragraphIdAt(bob, 20);
+        // A clock that the few items of the undo do not reach.
+        step(bob, () => type(bob, 'typed '.repeat(50), 30));
+        step(bob, () => harness.apply(bob, [{ op: 'deleteText', paragraphId, start: 0, end: 5 }]));
+        within(bob, forge(bob));
+        await expectShared(alice, bob, { 10: 'B', 30: 'typed '.repeat(50) });
+        return recordsOf(bob).getMap(TEXT_MARKS_KEY).size;
+      };
+      const undo = (bob: Peer) => expect(bob.room.session.undo()).toBe(true);
+      const apart = await marks((bob, receive) => (receive(), undo(bob)));
+      expect(apart).toBeGreaterThan(0);
+      expect(await marks((bob, receive) => bob.ydoc.transact(() => (receive(), undo(bob))))).toBe(
+        apart
+      );
+    });
+
+    test('and Yjs replaces it: the session does not write with the ID of a host', async () => {
+      const { alice, bob } = await start();
+      forge(bob)();
+      recordsOf(bob).clientID = 7;
+      type(bob, 'C', 20);
+      expect(bob.ydoc.store.clients.has(7)).toBe(false);
+      await expectShared(alice, bob, { 10: 'B', 20: 'C' });
+    });
+
+    test('while an edit is on its way: the session ends with an error', async () => {
+      const { alice, bob } = await start();
+      recordsOf(bob).once('afterTransaction', forge(bob));
+      type(bob, 'C', 20);
+      expect(bob.room.session.statusSnapshot()).toMatchObject({
+        status: 'error',
+        reason: { code: 'invalid-baseline' },
+      });
+      Y.applyUpdate(alice.ydoc, Y.encodeStateAsUpdate(bob.ydoc), 'relay');
+      expect(alice.room.session.status()).not.toBe('error');
+      expect(saved(bob.ydoc)).toEqual(texts(alice));
+      // The author still has the text that nobody else received.
+      expect(texts(bob)[20]).toBe(`C${LINES[20]}`);
+    });
   });
 });

@@ -61,7 +61,7 @@ import { healTargetOf, RefusalStreak, type HealTarget } from './document-session
 import { HistorySelection } from './document-history-selection.ts';
 import { startAttachWatchdog } from './document-session-watchdog.ts';
 import { RemoteSelectionResolver } from './document-remote-selections.ts';
-import { roomFailure, sharedMetaOf } from './compact/bridge.ts';
+import { nextClockOf, roomFailure, sharedMetaOf } from './compact/bridge.ts';
 import { droppedContentDetail, packageVersionFailure } from './document/schema.ts';
 import type { SharedBlobStore } from './shared-blob-store.ts';
 import { observeSeedRecords } from './document-bootstrap.ts';
@@ -452,7 +452,7 @@ class DocumentSession implements DocumentCollaborationSession {
     this.historyGroups.reset();
     this.historySelections.noteBefore();
     this.historySelections.startPop();
-    const from = Y.getState(this.ydoc.store, this.ydoc.clientID);
+    const from = nextClockOf(this.ydoc);
     this.registry.takeUnlisted();
     whileMarkingRestores(this.undoManager, from, () =>
       stepHistory(
