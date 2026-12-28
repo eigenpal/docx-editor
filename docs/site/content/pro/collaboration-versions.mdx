@@ -452,12 +452,12 @@ The upgrade checks the new room against the export before it replaces anything. 
 
 **After the upgrade, expect these differences:**
 
-- **First edit in a block.** It sends the records of the block and its neighbors, about 4 KB to 16 KB. Later edits there send only the change.
+- **First edit in a block.** It sends the records of the block and its neighbors, about 4 KB to 16 KB. A long paragraph with many formatted runs sends more: about 330 bytes for each run. Later edits there send only the change.
 - **First new paragraph in a room.** It also sends the order of all blocks once: 5 KB for the sample document, and 151 KB for the document of 521 pages.
 - **Growth.** A room grows toward its earlier size as people edit more of the document. After an edit in every paragraph, the room of the sample document is 2.3 MB. [Compaction](/docs/2.x/pro/collaboration#compact-rooms-on-a-server) makes it small again.
 - **Direct reads of the `Y.Doc`.** The room's internal maps no longer hold every record. Read the document with [`readCollaborationDocument`](/docs/2.x/pro/collaboration#read-a-room-from-a-server) or the editor. Your own maps in the same `Y.Doc` stay available during a session, but an upgrade or a compaction does not keep them.
 - **Damaged rooms.** If a room's compressed value cannot be read, or somebody deletes or replaces it, sessions end with `invalid-baseline`. The room refuses new participants and exports with the same code. A participant who was offline can keep a local session until the next join. Restore the room's backup or its export.
-- **Custom client IDs.** If your app sets `ydoc.clientID`, choose a number below 2^32, as Yjs does. A number from 2^33 up to 2^35 throws a `RangeError`.
+- **Custom client IDs.** If your app sets `ydoc.clientID`, choose an integer from 0 to 2^32 - 1, as Yjs does. Any other number throws a `RangeError`. Give each `Y.Doc` a different number.
 
 The shared schema version increases to 7, because earlier releases cannot read the compressed value. The repair version increases to 7 for the paragraph join rules of format `docx-collaboration:1.6.7.2`.
 

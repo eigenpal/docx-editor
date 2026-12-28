@@ -152,11 +152,16 @@ export class RoomBridge {
     rooms.set(this.document, room);
     readWaitingFrom(this.document, room, identity);
     this.receiveAll();
-    // Set after the read: a room can hold what an earlier session wrote with this ID, and Yjs
-    // replaces the ID of a document that receives its own items. It does so when the room comes
-    // later too. The new ID is one of a host's range, as rare to meet again as any other.
-    this.writer = sessionClientOf(room.clientID, writersOf(room));
-    writersOf(room).add(this.writer);
+    // Another session can have written what the room holds under this ID, and can still write
+    // more: a tab that is offline, or a second device with the same fixed ID. When the room
+    // comes later, Yjs replaces the ID of a document that receives its own items. That new ID
+    // is one of a host's range, as rare to meet again as any other.
+    const taken = writersOf(room);
+    this.writer = sessionClientOf(
+      room.clientID,
+      (client) => taken.has(client) || room.store.clients.has(client)
+    );
+    taken.add(this.writer);
     this.document.clientID = this.writer;
     expectSeed(this.document);
     room.on('afterTransaction', this.onRoom);

@@ -114,6 +114,19 @@ describe('what a compact room holds', () => {
     expectSaved(alice, bob);
   });
 
+  test('the first edit in a formatted paragraph adds a bounded share for each run', async () => {
+    const run = (text: string, bold: boolean) =>
+      `<w:r>${bold ? '<w:rPr><w:b/></w:rPr>' : ''}<w:t>${text}</w:t></w:r>`;
+    const runs = Array.from({ length: 1_000 }, (_, index) => run('a', index % 2 === 1)).join('');
+    const { alice, bob } = await harness.pair(zipDocument(`<w:p>${runs}</w:p><w:sectPr/>`));
+    const [first] = updatesOf(alice.ydoc, () => type(alice, 0, 'X'));
+    // The guide gives this number, so an app can plan for such paragraphs.
+    expect(first! / 1_000).toBeWithin(200, 400);
+    const [second] = updatesOf(alice.ydoc, () => type(alice, 0, 'Y', 1));
+    expect(second!).toBeLessThan(100);
+    harness.expectConverged(alice, bob);
+  });
+
   test('reading a room writes nothing to it', async () => {
     const { alice } = await harness.pair(docx());
     type(alice, 3, 'x');

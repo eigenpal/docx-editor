@@ -310,13 +310,23 @@ describe('a room that nobody completed', () => {
     expect(room.store.pendingStructs).not.toBeNull();
   }
 
+  /** An item under the ID that a session of this room would write with. */
+  async function sessionItem(room: Y.Doc): Promise<void> {
+    const other = newDocument();
+    other.clientID = sessionClientOf(room.clientID);
+    other.getMap('host').set('first', 1);
+    Y.applyUpdate(room, Y.encodeStateAsUpdate(other));
+  }
+
   test.each([
     ['create', 'what a stopped seed left', stoppedSeed],
     ['create', 'entries of a participant', entries],
     ['create', 'an update that waits', waitingUpdate],
+    ['create', 'an item under the ID of the session', sessionItem],
     ['create-or-join', 'what a stopped seed left', stoppedSeed],
     ['create-or-join', 'entries of a participant', entries],
     ['create-or-join', 'an update that waits', waitingUpdate],
+    ['create-or-join', 'an item under the ID of the session', sessionItem],
   ] as const)('%s with %s: everyone reads one document', async (kind, _, leave) => {
     const room = newDocument();
     await leave(room);
@@ -340,7 +350,7 @@ describe('a room that nobody completed', () => {
   /** Entries that a map of the room keeps instead of the entries of the seed. */
   const above = (write: (room: Y.Doc) => void) => async (room: Y.Doc) => {
     const other = newDocument();
-    other.clientID = sessionClientOf(room.clientID, new Set()) + 1;
+    other.clientID = sessionClientOf(room.clientID) + 1;
     write(other);
     Y.applyUpdate(room, Y.encodeStateAsUpdate(other));
   };
@@ -352,15 +362,6 @@ describe('a room that nobody completed', () => {
   }
 
   test.each([
-    [
-      'an item under the ID of the session',
-      async (room: Y.Doc) => {
-        const other = newDocument();
-        other.clientID = sessionClientOf(room.clientID, new Set());
-        other.getMap('host').set('first', 1);
-        Y.applyUpdate(room, Y.encodeStateAsUpdate(other));
-      },
-    ],
     [
       'another state',
       above((room) => void room.getMap(PACKAGE_META_KEY).set('initialized', false)),
@@ -383,6 +384,21 @@ describe('a room that nobody completed', () => {
       await leave(room);
       const before = Y.encodeStateAsUpdate(room);
       await expect(open(room, kind)).rejects.toMatchObject({ code: 'invalid-baseline' });
+      expect(Y.encodeStateAsUpdate(room)).toEqual(before);
+    }
+  });
+
+  test('an item under the ID of the session arrives during a seed: no seed goes there', async () => {
+    for (const kind of ['create', 'create-or-join'] as const) {
+      const room = newDocument();
+      const other = newDocument();
+      other.clientID = room.clientID;
+      await sessionItem(other);
+      const before = Y.encodeStateAsUpdate(other);
+      const media = arriveDuringSeed(room, before);
+      await expect(open(room, kind)).rejects.toMatchObject({ code: 'invalid-baseline' });
+      expect(media).toHaveBeenCalled();
+      media.mockRestore();
       expect(Y.encodeStateAsUpdate(room)).toEqual(before);
     }
   });
@@ -619,31 +635,54 @@ describe('one Yjs document of the host', () => {
     expect(saved(alice.ydoc)).toHaveLength(lines.length + 1);
   });
 
-  test("a client ID in the baselines' range is refused, and a large one is not", async () => {
+  test('a client ID that Yjs would not draw is refused', async () => {
     const state = await createCollaborationState(docx(), { documentId: DOCUMENT_ID });
     const join = (clientId: number) => {
-      const ydoc = newDocument();
-      Y.applyUpdate(ydoc, state);
-      ydoc.clientID = clientId;
-      const awareness = new Awareness(ydoc);
-      cleanups.push(() => awareness.destroy());
-      return createDocumentCollaboration({
-        ydoc,
-        awareness,
-        documentId: DOCUMENT_ID,
-        identity: { actorId: 'erin', name: 'Erin' },
-        bootstrap: { kind: 'join', timeoutMs: 5_000 },
-      });
+      const room = newDocument();
+      Y.applyUpdate(room, state);
+      room.clientID = clientId;
+      return open(room, 'join');
     };
-    for (const clientId of [2 ** 33, 2 ** 35 - 1]) {
+    // The IDs of sessions, of baselines, and the ones above both: each could be the ID that a
+    // session of another participant writes with, or lead to it.
+    for (const clientId of [2 ** 32, 2 ** 32 + 7, 2 ** 33, 2 ** 35 - 1, 2 ** 35 + 7, -1, 0.5]) {
       await expect(join(clientId)).rejects.toThrow(RangeError);
     }
-    for (const clientId of [2 ** 32 + 7, 2 ** 33 - 1, 2 ** 35]) {
-      const { session, destroy } = await join(clientId);
-      expect(session.status()).not.toBe('error');
-      destroy();
+    for (const clientId of [0, 7, 2 ** 32 - 1]) {
+      expect((await join(clientId)).session.status()).not.toBe('error');
     }
-    expect(sessionClientOf(2 ** 32 + 7)).not.toBe(2 ** 32 + 7);
-    expect(sessionClientOf(7, new Set([2 ** 32 + 7]))).not.toBe(2 ** 32 + 7);
+    expect(sessionClientOf(7)).toBe(2 ** 32 + 7);
+    expect(sessionClientOf(7, (client) => client === 2 ** 32 + 7)).not.toBe(2 ** 32 + 7);
   });
+
+  test.each(['before', 'after'] as const)(
+    'two devices with one fixed client ID keep both edits: the room arrives %s the session starts',
+    async (order) => {
+      const fixed = createPeerHarness(DOCUMENT_ID, undefined, { alice: 5 });
+      cleanups.push(fixed.cleanup);
+      const { alice } = await fixed.pair(docx());
+      const room = newDocument();
+      room.clientID = 5;
+      const state = Y.encodeStateAsUpdate(alice.ydoc);
+      // Yjs reports an ID that two documents share when it replaces it.
+      const notices = spyOn(console, 'log').mockImplementation(() => {});
+      cleanups.push(() => notices.mockRestore());
+      if (order === 'before') Y.applyUpdate(room, state);
+      const joining = fixed.share({ ydoc: room } as Peer, 'bob');
+      if (order === 'after') Y.applyUpdate(room, state);
+      const bob = await joining;
+      type(alice, 'A', 10);
+      type(bob, 'B', 20);
+      const known = Y.encodeStateVector(room);
+      Y.applyUpdate(room, Y.encodeStateAsUpdate(alice.ydoc, known));
+      Y.applyUpdate(alice.ydoc, Y.encodeStateAsUpdate(room, Y.encodeStateVector(alice.ydoc)));
+      const expected = [...LINES];
+      expected[10] = `A${LINES[10]}`;
+      expected[20] = `B${LINES[20]}`;
+      for (const peer of [alice, bob]) {
+        expect(texts(peer)).toEqual(expected);
+        expect(saved(peer.ydoc)).toEqual(expected);
+      }
+    }
+  );
 });

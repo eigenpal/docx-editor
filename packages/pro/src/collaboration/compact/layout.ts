@@ -31,18 +31,22 @@ const MAX_SEED_CLOCK = 2 ** 28;
 /** A run starts before and after a node's records, so 200,000 nodes have fewer than this. */
 const MAX_RUNS = 2 ** 19;
 
+/** Whether a host's document can have this ID. Every other ID belongs to sessions or baselines. */
+export const isHostClient = (client: number): boolean =>
+  Number.isInteger(client) && client >= 0 && client < CLIENT_RANGE;
+
 /**
  * The client ID a session writes with. It follows the host document's ID, so participants
- * keep their order, but it never equals it: a host can write its own data to the room while a
- * session's change is on its way there. For the same reason, a second session on one document
- * draws an ID that is not in `taken`.
+ * keep their order. It is never the ID of a host: a host can write its own data to the room
+ * while a session's change is on its way there. When `taken` accepts the ID, somebody else can
+ * be writing with it, and the session draws another one.
  */
 export function sessionClientOf(
   hostClient: number,
-  taken: ReadonlySet<number> = new Set()
+  taken: (client: number) => boolean = () => false
 ): number {
   let client = CLIENT_RANGE + (hostClient % CLIENT_RANGE);
-  while (client === hostClient || taken.has(client)) client = CLIENT_RANGE + randomUint32();
+  while (taken(client)) client = CLIENT_RANGE + randomUint32();
   return client;
 }
 
