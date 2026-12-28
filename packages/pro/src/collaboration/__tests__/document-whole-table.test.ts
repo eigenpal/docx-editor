@@ -257,18 +257,36 @@ describe('suggesting mode with a peer', () => {
     ctx.harness.expectConverged(ctx.peer, await ctx.observer());
   });
 
-  test('Backspace on a whole-table selection strikes the cell text on both replicas', async () => {
+  // Every row carries a deletion mark (`w:trPr/w:del`, ECMA-376 Part 1 §17.13.5.12).
+  test('Backspace on a whole-table selection suggests its rows on both replicas', async () => {
     const ctx = await editorWithPeer();
     expect(ctx.editor.setEditingMode('suggesting')).toMatchObject({ ok: true });
+    const typed = ctx.peerCellParagraph('A1');
+    ctx.offline();
     ctx.selectWholeTable();
     ctx.surface.deleteBackward();
+    ctx.harness.apply(ctx.peer, [
+      { op: 'insertText', paragraphId: typed, offset: 2, text: '-peer' },
+    ]);
+    ctx.reconnect();
     await ctx.settle();
-    expect(ctx.tables(ctx.peer)).toHaveLength(1);
-    let struck = 0;
-    walk(ctx.tables(ctx.peer)[0]!, (node) => {
-      if (node.kind !== 'textValue' && node.localName === 'delText') struck += 1;
+    const [table] = ctx.tables(ctx.peer);
+    const marks = { row: 0, text: 0 };
+    walk(table!, (node) => {
+      if (node.kind === 'textValue') return;
+      if (node.localName === 'delText') marks.text += 1;
+      if (node.localName === 'trPr')
+        marks.row += node.children.filter(
+          (mark) => mark.kind !== 'textValue' && mark.localName === 'del'
+        ).length;
     });
-    expect(struck).toBe(4);
+    expect(marks).toEqual({ row: 2, text: 0 });
+    expect(nodeText(table!)).toContain('A1-peer');
+    ctx.harness.expectConverged(ctx.peer, await ctx.observer());
+
+    expect(ctx.editor.exec({ type: 'acceptAllRevisions' })).toMatchObject({ ok: true });
+    await ctx.settle();
+    expect(ctx.tables(ctx.peer)).toHaveLength(0);
     ctx.harness.expectConverged(ctx.peer, await ctx.observer());
   });
 });

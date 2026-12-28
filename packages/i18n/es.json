@@ -44,7 +44,6 @@
     "splitNeedsGrid": "Esta tabla no tiene cuadrícula de columnas, así que la celda solo se divide en un número de columnas que divida exactamente las que abarca",
     "cellHasRevision": "Estas celdas tienen un cambio con seguimiento. Acéptalo o recházalo primero.",
     "cellStructureSuggesting": "Desactiva las sugerencias para combinar o dividir celdas. Estos cambios no se pueden sugerir.",
-    "tableDeleteSuggesting": "Desactiva las sugerencias para eliminar toda la tabla, o elimina sus filas una a una. No se puede sugerir eliminar una tabla completa.",
     "tableMoveSuggesting": "Desactiva las sugerencias para mover la tabla. No se puede sugerir mover una tabla.",
     "rowsAtTop": "No hay nada encima de la tabla que las filas puedan sobrepasar",
     "rowsAtBottom": "No hay nada debajo de la tabla que las filas puedan sobrepasar",
@@ -209,7 +208,8 @@
     "groupMemberReference": "Esta sugerencia podría dañar un vínculo entre cuadros de texto, un marcador o un comentario. El grupo no ha cambiado.",
     "untrackablePaste": "No puedes pegar esta selección como un cambio con seguimiento. Pégala en el modo Edición.",
     "drawingPasteFailed": "No puedes pegar este dibujo aquí. Elige otra posición y vuelve a pegarlo.",
-    "mergedColumnSuggesting": "Desactiva las sugerencias para insertar o eliminar una columna dentro de una celda combinada. Este cambio no se puede sugerir."
+    "mergedColumnSuggesting": "Desactiva las sugerencias para insertar o eliminar una columna dentro de una celda combinada. Este cambio no se puede sugerir.",
+    "tableDeleteWrapped": "Desactiva las sugerencias para eliminar esta tabla. No se puede sugerir eliminar filas que están dentro de un control de contenido."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

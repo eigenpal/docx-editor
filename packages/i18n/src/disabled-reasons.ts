@@ -145,10 +145,8 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.cellStructureSuggesting',
   'suggesting cannot insert or delete a column inside a merged cell; stop suggesting to change it':
     'disabledReason.mergedColumnSuggesting',
-  // Keyed on `SUGGESTING_TABLE_DELETE_REFUSAL` and `SUGGESTING_TABLE_MOVE_REFUSAL` in the
-  // engine's `surface-suggesting-structure.ts`; the sentences must stay the same.
-  'suggesting cannot delete a whole table; stop suggesting to delete it, or delete its rows one at a time':
-    'disabledReason.tableDeleteSuggesting',
+  // Keyed on `SUGGESTING_TABLE_MOVE_REFUSAL` in the engine's `surface-suggesting-structure.ts`;
+  // the sentence must stay the same.
   'suggesting cannot move a table; stop suggesting to move it':
     'disabledReason.tableMoveSuggesting',
   // Keyed on the row and column move refusals in the engine's `table-move-plan.ts`; the
@@ -180,6 +178,9 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.tableAtBottom',
   'this table has rows inside a content control, so its rows cannot move':
     'disabledReason.rowsWrapped',
+  // Keyed on `SUGGESTING_WRAPPED_ROWS_DELETION` in the engine's `table-command-refusal.ts`.
+  'this table has rows inside a content control, so suggesting cannot delete it':
+    'disabledReason.tableDeleteWrapped',
   'this table has rows that do not fill its column grid, so its columns cannot move':
     'disabledReason.columnsIrregular',
   'suggesting cannot move a table column; stop suggesting to move it':

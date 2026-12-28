@@ -70,11 +70,20 @@ function named(root: OoxmlNode, localName: string): OoxmlElement[] {
   return found;
 }
 
-/** Each cell's text, with `+` for each insertion mark and `-` for each deletion mark on it. */
+/** The marks on a row (`w:trPr`), in the order of the file: `[+]` inserted, `[-]` deleted. */
+const rowMarks = (row: OoxmlElement): string =>
+  (named(row, 'trPr')[0]?.children ?? [])
+    .map((mark) => (mark.kind === 'textValue' ? '' : { ins: '[+]', del: '[-]' }[mark.localName]))
+    .join('');
+/**
+ * Each cell's text, with `+` for each insertion mark and `-` for each deletion mark on it. The
+ * marks on a row precede its first cell.
+ */
 const cellsOf = (root: OoxmlNode): string[][] =>
   named(root, 'tr').map((row) =>
     named(row, 'tc').map(
-      (cell) =>
+      (cell, index) =>
+        (index === 0 ? rowMarks(row) : '') +
         '+'.repeat(named(cell, 'cellIns').length) +
         '-'.repeat(named(cell, 'cellDel').length) +
         named(cell, 'p').map(nodeText).join('|')
@@ -198,7 +207,7 @@ const RACES: readonly Race[] = [
     alice: (peer) => deleteColumn(peer, 1),
     bob: (peer) => deleteRow(peer, 0),
     merged: [
-      ['-a1', '--b1', '-c1'],
+      ['[-]a1', '-b1', 'c1'],
       ['a2', '-b2', 'c2'],
     ],
     accepted: [['a2', 'c2']],
@@ -212,7 +221,7 @@ const RACES: readonly Race[] = [
     bob: (peer) => insertRow(peer, 0),
     merged: [
       ['a1', '-b1', 'c1'],
-      ['+', '+', '+'],
+      ['[+]', '', ''],
       ['a2', '-b2', 'c2'],
     ],
     accepted: [
@@ -228,7 +237,7 @@ const RACES: readonly Race[] = [
     bob: (peer) => insertRow(peer, 0),
     merged: [
       ['a1', 'b1', '+', 'c1'],
-      ['+', '+', '+'],
+      ['[+]', '', ''],
       ['a2', 'b2', '+', 'c2'],
     ],
     accepted: [
@@ -641,8 +650,6 @@ describe('two editors that suggest columns', () => {
     const { alice, bob, expectBoth } = await editors();
     const rootOf = (editor: typeof bob) =>
       editor.surface!.session.currentPackage().parts.get('/word/document.xml')!.root;
-    const rowMarks = (editor: typeof bob) =>
-      named(rootOf(editor), 'trPr').flatMap((properties) => named(properties, 'del')).length;
     const height = {
       op: 'setTableRowHeight',
       tableId: named(rootOf(bob), 'tbl')[0]!.id,
@@ -653,12 +660,10 @@ describe('two editors that suggest columns', () => {
     expectBoth(START);
     caretIn(alice, 'a1');
     expect(alice.exec({ type: 'deleteRow' }).ok).toBe(true);
-    const items = revisionCount(alice);
-    expect(rowMarks(alice)).toBe(1);
+    expect(revisionCount(alice)).toBe(1);
     expect(bob.exec({ type: 'undo' }).ok).toBe(true);
-    expectBoth([['-a1', '-b1', '-c1'], START[1]!]);
-    expect(revisionCount(alice)).toBe(items);
-    expect([rowMarks(alice), rowMarks(bob)]).toEqual([1, 1]);
+    expectBoth([['[-]a1', 'b1', 'c1'], START[1]!]);
+    expect(revisionCount(alice)).toBe(1);
     expect(alice.exec({ type: 'acceptAllRevisions' }).ok).toBe(true);
     expectBoth([START[1]!]);
   });

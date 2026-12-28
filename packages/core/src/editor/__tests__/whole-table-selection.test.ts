@@ -1,11 +1,9 @@
-// Whole-table deletion: Backspace on a whole-table selection, and the suggesting-mode routes
-// that used to remove a table without a tracked change.
+// Whole-table deletion outside suggesting mode: Backspace on a whole-table selection, and Delete
+// Table. `suggesting-table-deletion.test.ts` covers the suggested deletion.
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
-import type { EditorCommand } from '../../contracts/editor.ts';
 import { createDocxEditor } from '../docx-editor.ts';
-import { SUGGESTING_TABLE_DELETE_REFUSAL } from '../surface-suggesting-structure.ts';
 import { docx, selectCellRectangle } from './paginated-surface-fixtures.ts';
 import { reviewModule } from '../../../../pro/src/review/review-module.ts';
 
@@ -50,8 +48,8 @@ function mount(mode: 'editing' | 'suggesting') {
   return { editor, surface, caretIn, body };
 }
 
-describe('Backspace on a whole-table selection', () => {
-  test('deletes the table, and Delete only empties it', async () => {
+describe('deleting a whole table', () => {
+  test('Backspace on the whole table deletes it, and Delete only empties it', async () => {
     const backspace = mount('editing');
     selectCellRectangle(backspace.surface, { row: 0, column: 0 }, { row: 1, column: 1 });
     backspace.surface.deleteBackward();
@@ -78,60 +76,11 @@ describe('Backspace on a whole-table selection', () => {
     expect(xml).toContain('a2');
   });
 
-  test('suggesting strikes the cell text and keeps the table', async () => {
-    const { surface, body } = mount('suggesting');
-    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
-    surface.deleteBackward();
-    const xml = await body();
-    expect(xml).toContain('<w:tbl>');
-    for (const text of ['a1', 'a2', 'b1', 'b2'])
-      expect(xml).toMatch(new RegExp(`<w:del [^>]*><w:r><w:delText>${text}</w:delText>`));
-  });
-});
-
-describe('suggesting mode never deletes a whole table untracked', () => {
-  const refused: readonly { name: string; command: EditorCommand; wholeRect: boolean }[] = [
-    { name: 'deleteTable', command: { type: 'deleteTable' }, wholeRect: false },
-    { name: 'deleteRow with every row', command: { type: 'deleteRow' }, wholeRect: true },
-    { name: 'deleteColumn with every column', command: { type: 'deleteColumn' }, wholeRect: true },
-  ];
-  for (const { name, command, wholeRect } of refused) {
-    test(`${name} is refused with a reason`, async () => {
-      const { editor, surface, caretIn, body } = mount('suggesting');
-      const before = await body();
-      caretIn(1);
-      if (wholeRect) selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
-      expect(editor.can(command)).toEqual({
-        ok: false,
-        code: 'unsupported',
-        reason: SUGGESTING_TABLE_DELETE_REFUSAL,
-      });
-      expect(editor.exec(command)).toMatchObject({ ok: false });
-      expect(await body()).toBe(before);
-    });
-  }
-
-  test('deleteTable still deletes the table outside suggesting mode', async () => {
+  test('deleteTable with the caret in a cell deletes the table', async () => {
     const { editor, caretIn, body } = mount('editing');
     caretIn(1);
     expect(editor.exec({ type: 'deleteTable' })).toMatchObject({ ok: true });
     expect(await body()).not.toContain('<w:tbl>');
-  });
-
-  test('a range that encloses the table strikes its text and keeps the table', async () => {
-    const { surface, body } = mount('suggesting');
-    const ids = surface.session.paragraphIds();
-    surface.setSelection({
-      anchor: { paragraphId: ids[0]!, offset: 'before'.length },
-      head: { paragraphId: ids.at(-1)!, offset: 0 },
-    });
-    surface.deleteBackward();
-    const xml = await body();
-    expect(xml).toContain('<w:tbl>');
-    for (const text of ['a1', 'a2', 'b1', 'b2'])
-      expect(xml).toMatch(new RegExp(`<w:del [^>]*><w:r><w:delText>${text}</w:delText>`));
-    expect(xml).toContain('<w:t>before</w:t>');
-    expect(xml).toContain('<w:t>after</w:t>');
   });
 });
 

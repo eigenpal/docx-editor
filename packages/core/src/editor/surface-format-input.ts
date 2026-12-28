@@ -526,7 +526,7 @@ function replacementRange(
     to,
     order,
     undefined,
-    false,
+    undefined,
     undefined,
     removal,
     !removal

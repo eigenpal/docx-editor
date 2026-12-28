@@ -56,6 +56,8 @@ export interface NamespaceSummary {
   readonly aliases: readonly (readonly [prefix: string, namespaceUri: string])[];
   /** Nodes in the subtree, the block itself included. */
   readonly nodeCount: number;
+  /** Whether formatting is suggested for a cell or the row, apart from the blocks inside. */
+  readonly hasRowFormat: boolean;
 }
 
 /**

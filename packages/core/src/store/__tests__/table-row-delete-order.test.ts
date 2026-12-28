@@ -1,6 +1,6 @@
 // Tracked deletion of many rows (`w:del` in `w:trPr`, CT_TrackChange, ECMA-376 Part 1,
-// 17.13.5.12), one operation per row. A table keeps one row that no deletion marks, whatever the
-// order of the operations, and finding that row must not read all the deleted rows each time.
+// 17.13.5.12), one operation per row. Every row can take the mark, whatever the order of the
+// operations, and the check of one row must not read the other rows each time.
 
 import { describe, expect, test } from 'bun:test';
 import {
@@ -96,8 +96,7 @@ function rowsRead(deleted: Set<number>, target: number): number {
   const watchedBody = { ...body, children: [watchedTable] } as OoxmlElement;
   const root = { ...part.root, children: [watchedBody] } as OoxmlPart['root'];
   const subject: OoxmlPart = { ...part, root };
-  // With the node index of an open document, the first check keeps the shape of the table. Only
-  // the search for a row that stays reads rows in the second check.
+  // With the node index of an open document, the first check keeps the shape of the table.
   expect(findNode(subject, op.tableId)).toBe(watchedTable);
   expect(validateTableRowOp(subject, op)).toBeNull();
   read.clear();
@@ -107,50 +106,41 @@ function rowsRead(deleted: Set<number>, target: number): number {
 
 describe('tracked deletion of many rows', () => {
   for (const [name, order] of Object.entries(ORDERS)) {
-    test(`keeps the last row: ${name}`, () => {
+    test(`marks every row once: ${name}`, () => {
       let part = load();
-      const last = order.at(-1)!;
-      for (const index of order.slice(0, -1)) {
+      for (const index of order) {
         const result = applyTreeOp(part, deletionOf(part, index));
         if (!result.ok) throw new Error(`row ${index}: ${result.reason}`);
         part = result.part;
       }
-      expect(markedRows(part)).toEqual(forward.filter((index) => index !== last));
+      expect(markedRows(part)).toEqual(forward);
       const before = serializeOoxmlPart(part);
-      expect(applyTreeOp(part, deletionOf(part, last))).toEqual({
+      expect(applyTreeOp(part, deletionOf(part, order[0]!))).toEqual({
         ok: false,
-        reason: 'block-required',
+        reason: 'unsupported-revision',
       });
       expect(serializeOoxmlPart(part)).toBe(before);
     });
-
-    test(`reads few deleted rows: ${name}`, () => {
-      const deleted = new Set<number>();
-      let total = 0;
-      for (const index of order.slice(0, -1)) {
-        total += rowsRead(deleted, index);
-        deleted.add(index);
-      }
-      // A search from the first row reads about ROWS * ROWS / 2 rows in the first order.
-      expect(total).toBeGreaterThan(0);
-      expect(total).toBeLessThanOrEqual(ROWS * Math.log2(ROWS));
-    });
   }
 
-  test('the next row, or the row before the last one, answers at once', () => {
-    expect(rowsRead(new Set(forward.slice(0, 40)), 40)).toBe(1);
-    expect(rowsRead(new Set(forward.slice(41)), 40)).toBe(2);
-  });
-
-  test('a row at the other end of the table counts', () => {
+  test('the check of a row reads no other row', () => {
     const between = new Set(forward.slice(1, -1));
-    expect(rowsRead(between, 0)).toBe(ROWS - 1);
-    expect(rowsRead(between, ROWS - 1)).toBe(ROWS - 1);
+    for (const [deleted, target] of [
+      [new Set(forward.slice(0, 40)), 40],
+      [new Set(forward.slice(41)), 40],
+      [between, 0],
+      [between, ROWS - 1],
+    ] as const)
+      expect(rowsRead(deleted, target)).toBe(0);
   });
 
-  // An accepted insertion keeps its row (`w:ins`, CT_TrackChange, Part 1, 17.13.5.17).
-  test('a row that a tracked change inserted counts', () => {
+  // Without a suggestion the author's own inserted row (`w:ins`, CT_TrackChange, Part 1,
+  // 17.13.5.17) goes, because a row that nobody else has seen needs no deletion mark.
+  test("a deletion takes back the author's own inserted row", () => {
     const part = load(new Set(forward.slice(2)), new Set([1]));
-    expect(validateTableRowOp(part, deletionOf(part, 0))).toBeNull();
+    const result = applyTreeOp(part, deletionOf(part, 1));
+    if (!result.ok) throw new Error(result.reason);
+    expect(tableOf(result.part).rowIds).toHaveLength(ROWS - 1);
+    expect(serializeOoxmlPart(result.part)).not.toContain('<w:t>r1</w:t>');
   });
 });

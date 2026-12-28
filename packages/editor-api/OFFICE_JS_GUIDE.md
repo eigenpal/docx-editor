@@ -339,7 +339,7 @@ await runtime.run(async (context) => {
 | Paragraph split | `insertText()` with `\n` and `Paragraph.split()` track each new paragraph mark; reject joins the paragraphs again |
 | Breaks | `Range.insertBreak()` tracks line, page, and next-page section breaks; reject removes the break |
 | Lists | Track creation, membership, and level changes; configure newly proposed definitions |
-| Tables | Track complete insertion, cell values, row additions, and partial row deletions |
+| Tables | Track complete insertion and deletion, cell values, row additions and deletions, and cell shading and vertical alignment |
 | Content controls | Wrap nonempty ordinary text in `PlainText`, `RichText`, or `DatePicker` controls outside collaboration |
 | Fields | Insert an inert field as one complex field in one tracked insertion, and write the cached result of your own pending field into it; reject removes the whole field |
 | Equations | `insertOoxml()` with one inline `m:oMath` in a Flat OPC package writes one tracked insertion; reject removes the whole equation |

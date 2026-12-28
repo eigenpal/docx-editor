@@ -37,7 +37,7 @@ import {
   isQNameValuedAttribute,
 } from './ooxml-serialize-namespaces.ts';
 import type { OoxmlAttribute, OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
-import { serializedPropertyOrder } from './ooxml-property-order.ts';
+import { savedChildren } from './ooxml-table-grid-record.ts';
 
 export interface ControlledPrefixes {
   /** Element-name prefixes; may map a root-default URI to `''`. */
@@ -474,7 +474,7 @@ function serializeElement(
       ` ${attributeName}="${escapeXmlAttributeChecked(value, `attribute ${attributeName}`)}"`
     );
   }
-  const children = serializedPropertyOrder(node, significantChildren(node, preserve, rawChildren));
+  const children = savedChildren(node, significantChildren(node, preserve, rawChildren));
   if (children.length === 0) {
     out.push('/>');
     if (leafStart >= 0) {

@@ -1202,7 +1202,6 @@
     "splitNeedsGrid": "Diese Tabelle hat kein Spaltenraster, daher lässt sich die Zelle nur in eine Spaltenzahl teilen, durch die ihre Spalten glatt teilbar sind",
     "cellHasRevision": "Diese Zellen enthalten eine nachverfolgte Änderung. Nehmen Sie sie zuerst an oder lehnen Sie sie ab.",
     "cellStructureSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um Zellen zu verbinden oder zu teilen. Diese Änderungen lassen sich nicht vorschlagen.",
-    "tableDeleteSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um die ganze Tabelle zu löschen, oder löschen Sie ihre Zeilen einzeln. Das Löschen einer ganzen Tabelle lässt sich nicht vorschlagen.",
     "tableMoveSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um die Tabelle zu verschieben. Das Verschieben einer Tabelle lässt sich nicht vorschlagen.",
     "rowsAtTop": "Über der Tabelle steht nichts, an dem die Zeilen vorbei können",
     "rowsAtBottom": "Unter der Tabelle steht nichts, an dem die Zeilen vorbei können",
@@ -1383,7 +1382,8 @@
     "groupMemberReference": "Dieser Vorschlag könnte eine Textfeldverknüpfung, eine Textmarke oder einen Kommentar beschädigen. Die Gruppe bleibt unverändert.",
     "untrackablePaste": "Diese Auswahl kann nicht als nachverfolgte Änderung eingefügt werden. Fügen Sie sie im Modus „Bearbeiten“ ein.",
     "drawingPasteFailed": "Diese Zeichnung kann hier nicht eingefügt werden. Wählen Sie eine andere Stelle und fügen Sie die Zeichnung erneut ein.",
-    "mergedColumnSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte innerhalb einer verbundenen Zelle einzufügen oder zu löschen. Diese Änderung lässt sich nicht vorschlagen."
+    "mergedColumnSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte innerhalb einer verbundenen Zelle einzufügen oder zu löschen. Diese Änderung lässt sich nicht vorschlagen.",
+    "tableDeleteWrapped": "Deaktivieren Sie den Vorschlagsmodus, um diese Tabelle zu löschen. Das Löschen von Zeilen in einem Inhaltssteuerelement lässt sich nicht vorschlagen."
   },
   "equationPopup": {
     "apply": "Übernehmen",

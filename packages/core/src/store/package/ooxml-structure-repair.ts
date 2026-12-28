@@ -20,6 +20,8 @@
  *   the last cell shows nowhere, and stays generic where it stands.
  * - A body, note or text box that ends with a table ends with an empty paragraph after it
  *   (`ooxml-story-end-repair.ts`).
+ * - A record that repeats the table grid beside a suggested cell format is not in the tree. A
+ *   save writes it again (`ooxml-table-grid-record.ts`).
  * - Text in a `w:t` or `w:delText` loses its leading and trailing white space, and a tab in it
  *   is a space, unless `xml:space="preserve"` is on the element itself or on the part's root.
  *   A line break in any text is a space.
@@ -39,6 +41,7 @@ import {
   storyEndsWithParagraph,
   withStoryEndParagraph,
 } from './ooxml-story-end-repair.ts';
+import { withoutRepeatedGridRecord } from './ooxml-table-grid-record.ts';
 import { displayedText, ownXmlSpace } from './ooxml-text-space.ts';
 import type { OoxmlAttribute, OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 
@@ -158,7 +161,7 @@ export function repairedChildren(
   out = repairedPropertyChildren(opened.name.namespaceUri, opened.name.localName, out);
   if (storyEndsWithParagraph(opened.name)) return withStoryEndParagraph(out);
   if (kind === 'paragraph') return paragraphChildren(out, id);
-  if (kind === 'table') return tableChildren(out);
+  if (kind === 'table') return withoutRepeatedGridRecord(tableChildren(out));
   if (kind === 'tableRow') return rowChildren(out);
   return out;
 }

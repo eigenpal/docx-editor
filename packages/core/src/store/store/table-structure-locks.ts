@@ -16,6 +16,9 @@
 //   whole control.
 // - A row or column delete that would destroy a control bound to a custom XML part refuses as
 //   `bound`, as any edit that drops a bound control the caller did not name.
+// - A suggested cell format also records the cells beside the ones it names. A cell-level control
+//   (§17.5.2.32) whose content is locked or bound would keep that record from being decided, so
+//   it refuses the format.
 //
 // `lock` (Locking Setting), ECMA-376 Part 1 §17.5.2.23, `CT_Lock`; `ST_Lock`, §17.18.49.
 // `tr` (Table Row), §17.4.78; `tc` (Table Cell), §17.4.65; `gridSpan`, §17.4.17; `gridBefore`,
@@ -24,12 +27,16 @@
 import {
   contentControlPropertiesOf,
   contentControlsIn,
+  lockForbidsEdit,
   lockForbidsRemoval,
   resolveContentControlLock,
 } from '../package/content-control-nodes.ts';
-import { findNode } from '../package/ooxml-edit.ts';
+import { findNode, parentNodeOf } from '../package/ooxml-edit.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { isTableWrapper } from './revision-table-children.ts';
+import { isBoundContentControl } from './tree-op-nodes.ts';
 import { wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
+import { insideOwnInsertion } from './tree-op-tracked-properties.ts';
 import type { TreeDocOp, TreeOpRejection } from './tree-op-types.ts';
 
 type TableStructureOp = Extract<
@@ -138,4 +145,45 @@ export function tableStructureBindingRefusal(
   const index = gridColumnIndex(table, op.gridColumnId);
   if (index === -1) return null;
   return cellsOnlyInColumn(table, index).some(holdsBoundControl) ? 'bound' : null;
+}
+
+/** The refusal of a control around some of `node`'s cells to a format record on them, or null. */
+function wrappedCellRefusal(node: OoxmlElement): TreeOpRejection | null {
+  for (const child of elementChildren(node)) {
+    if (!isTableWrapper(child)) continue;
+    if (child.kind === 'contentControl') {
+      if (lockForbidsEdit(lockOf(child))) return 'locked';
+      if (isBoundContentControl(child)) return 'bound';
+    }
+    const refusal = wrappedCellRefusal(child);
+    if (refusal) return refusal;
+  }
+  return null;
+}
+
+/**
+ * The refusal that `author`'s suggested cell format meets from a cell-level control in a row that
+ * it records (`cellsWithFormatRecords`), or null.
+ */
+export function cellFormatRecordRefusal(
+  part: OoxmlPart,
+  op: TreeDocOp,
+  author: string
+): TreeOpRejection | null {
+  if (
+    op.op !== 'setTableCellFill' &&
+    op.op !== 'setTableCellBorders' &&
+    op.op !== 'setTableCellVerticalAlignment'
+  )
+    return null;
+  if (!Array.isArray(op.cellIds)) return null;
+  const asked = new Set<string>();
+  for (const cellId of op.cellIds) {
+    const row = parentNodeOf(part, cellId);
+    if (row?.kind !== 'tableRow' || asked.has(row.id)) continue;
+    asked.add(row.id);
+    const refusal = wrappedCellRefusal(row);
+    if (refusal && !insideOwnInsertion(part, cellId, author)) return refusal;
+  }
+  return null;
 }

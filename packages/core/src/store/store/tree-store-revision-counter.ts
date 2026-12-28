@@ -19,6 +19,12 @@ export const TRACKED_WRAPPER_OPS: ReadonlySet<string> = new Set([
   'insertEmbeddedObject',
   'deleteText',
   'setParagraphMarkRevision', // Mints from the same counter, so it does not reset it.
+  // A suggested deletion of a table marks each of its rows in one transaction.
+  'deleteTableRow',
+  // Suggested cell formatting has one revision for each row. See `cellsWithFormatRecords`.
+  'setTableCellBorders',
+  'setTableCellFill',
+  'setTableCellVerticalAlignment',
 ]);
 
 /**

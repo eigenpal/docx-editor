@@ -1,5 +1,5 @@
-// In suggesting mode, the context menu's Delete table row is disabled with the engine's
-// reason in the reader's language, not the engine's English sentence.
+// In suggesting mode, the context menu's Delete table row suggests the deletion. A row that the
+// engine refuses shows the reason in the reader's language, not the engine's English sentence.
 
 // MUST be first: happy-dom registration happens on import.
 import './dom-setup.ts';
@@ -43,7 +43,7 @@ const TABLE = zipSync({
 
 afterEach(cleanup);
 
-test('Delete table in suggesting mode is disabled with the localized reason', () => {
+test('suggesting enables Delete table, and explains a row it refuses in the reader language', () => {
   let editor: DocxEditorInstance | null = null;
   const view = render(
     <DocxEditorRoot
@@ -72,9 +72,18 @@ test('Delete table in suggesting mode is disabled with the localized reason', ()
     const surface = view.container.querySelector<HTMLElement>('.docx-paginated-surface')!;
     fireEvent.contextMenu(surface, { clientX: 120, clientY: 140, button: 2 });
   });
-  const row = view.container.querySelector<HTMLElement>(
-    '.docx-contextmenu [data-slot="table.deleteTable"]'
+  const row = (slot: string) =>
+    view.container.querySelector<HTMLElement>(`.docx-contextmenu [data-slot="${slot}"]`)!;
+  const cells = [...view.container.querySelectorAll<HTMLElement>('[aria-haspopup="menu"]')].find(
+    (parent) => parent.textContent?.includes('table.cells')
   )!;
-  expect(row.getAttribute('aria-disabled')).toBe('true');
-  expect(row.getAttribute('title')).toBe(en.disabledReason.tableDeleteSuggesting);
+  act(() => cells.click());
+  expect(row('table.splitCell').getAttribute('aria-disabled')).toBe('true');
+  expect(row('table.splitCell').getAttribute('title')).toBe(
+    en.disabledReason.cellStructureSuggesting
+  );
+  expect(row('table.deleteTable').getAttribute('aria-disabled')).toBeNull();
+  act(() => row('table.deleteTable').click());
+  expect(editor!.getReviewItems().map(({ item }) => item.kind)).toEqual(['revision']);
+  expect(editor!.surface!.session.paragraphIds()).toHaveLength(3);
 });

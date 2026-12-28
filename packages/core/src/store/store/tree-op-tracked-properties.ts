@@ -1,17 +1,21 @@
-import { REVISION_PROPERTY_CONTAINERS } from './revision-property-records.ts';
-// Tracked FORMAT changes — `w:rPrChange` and `w:pPrChange` (tracked-edits seam).
+import {
+  preservedRevisionProperty,
+  REVISION_PROPERTY_CONTAINERS,
+} from './revision-property-records.ts';
+// Tracked FORMAT changes — `w:rPrChange`, `w:pPrChange` and `w:tcPrChange` (tracked-edits seam).
 //
 // The third kind of tracked edit, beside content wrappers (`tree-op-tracked.ts`) and
 // paragraph marks (`tree-op-tracked-marks.ts`). Content revisions keep the CHARACTERS and say
 // who added or struck them; this one keeps the characters exactly as they were and says what
 // their PROPERTIES used to be.
 //
-// The shape is the same for all three containers: the container keeps its new children, and
+// The shape is the same for every container: the container keeps its new children, and
 // gains one change wrapper holding a copy of the container as it was.
 //
 //   w:rPr        → w:rPrChange/w:rPr   (CT_RPrChange over CT_RPrOriginal,      §17.13.5.30)
 //   w:pPr/w:rPr  → w:rPrChange/w:rPr   (CT_ParaRPrChange over CT_ParaRPrOriginal, §17.13.5.31)
 //   w:pPr        → w:pPrChange/w:pPr   (CT_PPrChange over CT_PPrBase,           §17.13.5.29)
+//   w:tcPr       → w:tcPrChange/w:tcPr (CT_TcPrChange over CT_TcPrInner,        §17.13.5.36)
 //
 // TWO RULES DO ALL THE WORK.
 //
@@ -35,11 +39,17 @@ import { REVISION_PROPERTY_CONTAINERS } from './revision-property-records.ts';
 // by design — reading one here would be the same mistake as merging a write against a cascaded
 // bag. So Bold on then Bold off records a change, exactly as it writes one.
 //
-// `resolveRevisions` already resolves both wrappers — accept drops the record, reject
+// `resolveRevisions` already resolves the wrappers — accept drops the record, reject
 // restores what it holds. This module is the missing WRITE half.
 
-import { WML_NAMESPACE_URI, type OoxmlNode, type OoxmlPart } from '../package/ooxml-tree.ts';
+import {
+  WML_NAMESPACE_URI,
+  type OoxmlElement,
+  type OoxmlNode,
+  type OoxmlPart,
+} from '../package/ooxml-tree.ts';
 import { parentNodeOf } from '../package/ooxml-edit.ts';
+import type { WmlFreshNamespaceContext } from '../package/wml-namespace.ts';
 import { equivalentNodes } from './ooxml-node-equality.ts';
 import { attributeValueOf, cloneWithNewIds, isParagraphMarkRevision } from './tree-op-nodes.ts';
 import { build, isWmlNamed, revisionAttributes } from './tree-op-tracked.ts';
@@ -52,7 +62,9 @@ import type { RevisionAttributionInput } from './tree-op-validate.ts';
  * `w:rPrChange`, and the only difference — `CT_ParaRPrOriginal` also admits the mark's own
  * `w:ins`/`w:del` — is a widening, so one code path covers both.
  */
-export type PropertyChangeContainer = 'runProperties' | 'paragraphProperties';
+export type PropertyChangeContainer = 'runProperties' | 'paragraphProperties' | 'cellProperties';
+
+type PropertyChangeName = 'rPrChange' | 'pPrChange' | 'tcPrChange';
 
 /**
  * The change wrapper each property op writes, and — by omission — which ops write none.
@@ -62,28 +74,38 @@ export type PropertyChangeContainer = 'runProperties' | 'paragraphProperties';
  * so one press is one card. Spelled twice, the two lists drifted apart the moment a fourth
  * property op appeared.
  */
-export const PROPERTY_CHANGE_WRAPPER_OF_OP: ReadonlyMap<string, 'rPrChange' | 'pPrChange'> =
+export const PROPERTY_CHANGE_WRAPPER_OF_OP: ReadonlyMap<string, PropertyChangeName> =
   // A MAP, not an object literal: the key is an op name off a `TreeDocOp`, which reaches this
   // from untyped JS and before validation. An object literal answers `__proto__`,
   // `constructor` and `toString` through its prototype, so a crafted op name would read as a
   // property op (D14).
-  new Map([
+  new Map<string, PropertyChangeName>([
     ['setRunProperties', 'rPrChange'],
     ['setParagraphMarkProperties', 'rPrChange'],
     ['setParagraphProperties', 'pPrChange'],
     ['setListLevel', 'pPrChange'],
     ['setListNumbering', 'pPrChange'],
+    ['setTableCellBorders', 'tcPrChange'],
+    ['setTableCellFill', 'tcPrChange'],
+    ['setTableCellVerticalAlignment', 'tcPrChange'],
   ]);
 
-/** `w:rPr` records through `w:rPrChange`; `w:pPr` through `w:pPrChange`. */
-function changeNameOf(container: PropertyChangeContainer): 'rPrChange' | 'pPrChange' {
-  return container === 'runProperties' ? 'rPrChange' : 'pPrChange';
-}
-
-/** The element the wrapper holds its copy in. */
-function recordNameOf(container: PropertyChangeContainer): 'rPr' | 'pPr' {
-  return container === 'runProperties' ? 'rPr' : 'pPr';
-}
+/**
+ * What each container records through: the change wrapper, the element the wrapper holds its
+ * copy in, and the kind of that element. A cell's `w:tcPr` has no typed kind.
+ */
+const RECORD_SHAPES: Record<
+  PropertyChangeContainer,
+  {
+    readonly change: PropertyChangeName;
+    readonly record: 'rPr' | 'pPr' | 'tcPr';
+    readonly kind: OoxmlElement['kind'];
+  }
+> = {
+  runProperties: { change: 'rPrChange', record: 'rPr', kind: 'runProperties' },
+  paragraphProperties: { change: 'pPrChange', record: 'pPr', kind: 'paragraphProperties' },
+  cellProperties: { change: 'tcPrChange', record: 'tcPr', kind: 'generic' },
+};
 
 /**
  * What a container's children reduce to for the RECORD.
@@ -103,18 +125,20 @@ function recordNameOf(container: PropertyChangeContainer): 'rPr' | 'pPr' {
  * proposed. Recording them made rejecting a formatting suggestion silently delete an
  * unrelated `w:pPr/w:rPr/w:ins`, taking a break the reviewer had not answered. They are
  * preserved on the container instead, exactly as `w:rPr` and `w:sectPr` are for `w:pPrChange`.
+ * A cell's `w:cellIns`, `w:cellDel` and `w:cellMerge` stay on its `w:tcPr` for the same reason.
  */
 function recordable(
   children: readonly OoxmlNode[],
   container: PropertyChangeContainer
 ): readonly OoxmlNode[] {
-  const changeName = changeNameOf(container);
+  const changeName = RECORD_SHAPES[container].change;
   return children.filter((child) => {
     if (child.kind === 'textValue') return true;
     if (isWmlNamed(child, changeName)) return false;
     if (container === 'paragraphProperties') {
       return !isWmlNamed(child, 'rPr') && !isWmlNamed(child, 'sectPr');
     }
+    if (container === 'cellProperties') return !preservedRevisionProperty(changeName, child);
     return !isParagraphMarkRevision(child);
   });
 }
@@ -176,9 +200,13 @@ export function withPropertyChangeRecord(options: {
   readonly revision: RevisionAttributionInput;
   readonly mint: () => string;
   readonly nextRevisionId: () => string;
+  /** How the part spells new elements, where the caller declares a prefix the part lacks. */
+  readonly wml?: WmlFreshNamespaceContext;
+  /** Write the record even where the properties equal it. See `cellsWithFormatRecords`. */
+  readonly unchangedToo?: boolean;
 }): readonly OoxmlNode[] {
-  const { container, prior, next, revision, mint, nextRevisionId } = options;
-  const changeName = changeNameOf(container);
+  const { container, prior, next, revision, mint, nextRevisionId, wml, unchangedToo } = options;
+  const { change: changeName, record: recordName, kind } = RECORD_SHAPES[container];
   const existing = prior.find((child) => isWmlNamed(child, changeName));
   // The ORIGINAL: whatever a pending record already holds, else the state this write is
   // replacing. Never the intermediate state — see the module header.
@@ -191,7 +219,7 @@ export function withPropertyChangeRecord(options: {
   // in beside the live one, two revisions sharing an `@w:id`.
   const recorded = recordable((existing ? recordedProperties(existing) : null) ?? prior, container);
   const body = next.filter((child) => !isWmlNamed(child, changeName));
-  if (sameProperties(recordable(body, container), recorded)) {
+  if (!unchangedToo && sameProperties(recordable(body, container), recorded)) {
     // Back at the original. This author's own record goes; anyone else's stays exactly as
     // they wrote it — see the doc comment.
     return existing !== undefined && !ownedBy(existing, revision.author)
@@ -203,7 +231,7 @@ export function withPropertyChangeRecord(options: {
   // The record's inner container carries the TYPED kind, because that is what re-reading the
   // emitted XML produces (`w:rPr` is `runProperties` wherever it sits) and a save/reopen
   // digest compares the two trees.
-  const record = build(mint(), container, recordNameOf(container), [], copy);
+  const record = build(mint(), kind, recordName, [], copy);
   const wrapper = build(
     mint(),
     'generic',
@@ -212,15 +240,40 @@ export function withPropertyChangeRecord(options: {
     // fresh one relative to any record already standing, because that proposal is being
     // replaced by this one and sharing its id would join two authors' cards.
     revisionAttributes(nextRevisionId(), revision),
-    [record]
+    [wml ? spelledAs(record, wml) : record]
   );
-  // BOTH change wrappers are the last member of their container's sequence — `CT_RPr` ends
-  // with `w:rPrChange`, `CT_PPr` with `w:pPrChange` — so the tail is the only legal slot.
-  return [...body, wrapper];
+  // EVERY change wrapper is the last member of its container's sequence — `CT_RPr` ends with
+  // `w:rPrChange`, `CT_PPr` with `w:pPrChange`, `CT_TcPr` with `w:tcPrChange` — so the tail is
+  // the only legal slot.
+  return [...body, wml ? spelledAs(wrapper, wml) : wrapper];
+}
+
+/** Whether the record among a container's children differs from the properties beside it. */
+export function propertyRecordDiffers(
+  container: PropertyChangeContainer,
+  children: readonly OoxmlNode[]
+): boolean {
+  const { change } = RECORD_SHAPES[container];
+  const existing = children.find((child) => isWmlNamed(child, change));
+  const recorded = existing ? recordedProperties(existing) : null;
+  return (
+    recorded !== null &&
+    !sameProperties(recordable(children, container), recordable(recorded, container))
+  );
+}
+
+/** `element` with the prefixes `wml` gives new elements and attributes. */
+function spelledAs(element: OoxmlElement, wml: WmlFreshNamespaceContext): OoxmlElement {
+  const { prefix: _, ...unprefixed } = element;
+  return {
+    ...unprefixed,
+    ...(wml.elementPrefix === undefined ? {} : { prefix: wml.elementPrefix }),
+    attributes: element.attributes.map((each) => ({ ...each, prefix: wml.attributePrefix })),
+  } as OoxmlElement;
 }
 
 /** Whether a `CT_TrackChange` element names this author. An absent `@w:author` is nobody's. */
-function ownedBy(node: OoxmlNode, author: string): boolean {
+export function ownedBy(node: OoxmlNode, author: string): boolean {
   return attributeValueOf(node, 'author', WML_NAMESPACE_URI) === author;
 }
 

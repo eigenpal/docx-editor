@@ -34,11 +34,14 @@ import {
 import { TABLE_BORDER_STYLES } from '../table-border-style.ts';
 import { patchTcPrChild, removeTcPrChild } from './tree-op-table-properties.ts';
 import { fromEdit, ok, TEXT_DEPS } from './tree-op-nodes.ts';
+import { invalidRevisionAttribution } from './tree-op-revision-attribution.ts';
+import { cellsWithFormatRecords } from './tree-op-table-cell-format-record.ts';
 import { isWmlElement, wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
 import type {
   TreeDocColorValue,
   TableBorderEdgeTarget,
+  RevisionAttributionInput,
   TableBorderSpecInput,
   TreeOpEffect,
   TreeOpRejection,
@@ -52,6 +55,7 @@ export type TableCellPropertyOp =
       readonly cellIds: readonly string[];
       readonly scope: 'none';
       readonly target: TableBorderEdgeTarget;
+      readonly revision?: RevisionAttributionInput;
     }
   | {
       readonly op: 'setTableCellBorders';
@@ -59,18 +63,21 @@ export type TableCellPropertyOp =
       readonly cellIds: readonly string[];
       readonly scope: TableBorderEdgeTarget;
       readonly spec: TableBorderSpecInput;
+      readonly revision?: RevisionAttributionInput;
     }
   | {
       readonly op: 'setTableCellFill';
       readonly tableId: string;
       readonly cellIds: readonly string[];
       readonly color: TreeDocColorValue | null;
+      readonly revision?: RevisionAttributionInput;
     }
   | {
       readonly op: 'setTableCellVerticalAlignment';
       readonly tableId: string;
       readonly cellIds: readonly string[];
       readonly alignment: 'top' | 'center' | 'bottom';
+      readonly revision?: RevisionAttributionInput;
     };
 
 type BorderSideName = 'top' | 'left' | 'bottom' | 'right';
@@ -201,8 +208,9 @@ function ownNonEmptyString(op: object, key: string): string | null {
   return value;
 }
 
+/** Whether `op` has exactly these keys. Any op may also carry its `revision`. */
 function ownKeysExactly(op: object, allowed: readonly string[]): boolean {
-  const keys = Object.keys(op);
+  const keys = Object.keys(op).filter((key) => key !== 'revision');
   if (keys.length !== allowed.length) return false;
   for (const key of allowed) {
     if (!hasOwnOpKey(op, key)) return false;
@@ -1354,6 +1362,7 @@ export function validateTableCellPropertyOp(
         ? validateSetTableCellFillShape(op)
         : validateSetTableCellVerticalAlignmentShape(op);
   if (shape) return shape;
+  if (op.revision !== undefined && invalidRevisionAttribution(op.revision)) return 'invalidArgs';
 
   const resolved = resolveTableTopologyLimits(limits);
   const topologyResult = readEditableTableTopology(part.root, op.tableId, resolved);
@@ -1387,6 +1396,39 @@ function tableWithDeclaredWmlBinding(
   }) as OoxmlElement;
 }
 
+/** Write the rewritten cells, with the format records that a `revision` on the op proposes. */
+function commitCells(
+  part: OoxmlPart,
+  op: TableCellPropertyOp,
+  topology: EditableTableTopology,
+  written: ReadonlyMap<string, OoxmlTableCellNode>,
+  wml: WmlFreshNamespaceContext,
+  nextId: () => string,
+  impact: TreeOpEffect['impact'],
+  options?: EditOptions
+): TreeOpResult {
+  const cells = cellsWithFormatRecords(part, topology, written, op.revision, nextId, wml, options);
+  const edits = [...cells].map(
+    ([id, cell]) =>
+      (current: OoxmlPart) =>
+        replaceNode(current, id, cell, options)
+  );
+  const dirty = [...cells.keys()];
+  const { table } = topology;
+  const targetTable = tableWithDeclaredWmlBinding(table, part, wml);
+  if (targetTable !== table) {
+    dirty.push(table.id);
+    edits.unshift((current) => replaceNode(current, table.id, targetTable, options));
+  }
+  return fromEdit(applyEdits(part, edits, options), {
+    dirty,
+    created: [],
+    deleted: [],
+    dependencyKeys: TEXT_DEPS,
+    impact,
+  });
+}
+
 function applySetTableCellBorders(
   part: OoxmlPart,
   op: Extract<TableCellPropertyOp, { op: 'setTableCellBorders' }>,
@@ -1410,38 +1452,15 @@ function applySetTableCellBorders(
   const wml = wmlFreshNamespaceContextAt(part, topologyResult.topology.table);
   const nextId = createNodeIdAllocator(part);
 
-  const edits: ((current: OoxmlPart) => ReturnType<typeof replaceNode>)[] = [];
-  const dirty = new Set<string>();
-  let changed = false;
-
+  const cells = new Map<string, OoxmlTableCellNode>();
   for (const [cellId, patches] of sidePatches) {
     const placed = selectionResult.selection.index.byId.get(cellId);
-    if (!placed) continue;
-    const patched = patchCellBorderSides(placed.cell, patches, nextId, wml);
-    if (!patched) continue;
-    changed = true;
-    dirty.add(cellId);
-    edits.push((current) => replaceNode(current, cellId, patched, options));
+    const written = placed && patchCellBorderSides(placed.cell, patches, nextId, wml);
+    if (written) cells.set(cellId, written);
   }
-
-  if (!changed) return ok(part, NO_OP_BORDER_EFFECT);
-
-  const targetTable = tableWithDeclaredWmlBinding(topologyResult.topology.table, part, wml);
-  if (targetTable !== topologyResult.topology.table) {
-    dirty.add(topologyResult.topology.table.id);
-    edits.unshift((current) =>
-      replaceNode(current, topologyResult.topology.table.id, targetTable, options)
-    );
-  }
-
-  const effect: TreeOpEffect = {
-    dirty: [...dirty],
-    created: [],
-    deleted: [],
-    dependencyKeys: TEXT_DEPS,
-    impact: 'flow-structural',
-  };
-  return fromEdit(applyEdits(part, edits, options), effect);
+  if (cells.size === 0) return ok(part, NO_OP_BORDER_EFFECT);
+  const { topology } = topologyResult;
+  return commitCells(part, op, topology, cells, wml, nextId, 'flow-structural', options);
 }
 
 function applySetTableCellFill(
@@ -1462,38 +1481,15 @@ function applySetTableCellFill(
   const wml = wmlFreshNamespaceContextAt(part, topologyResult.topology.table);
   const nextId = createNodeIdAllocator(part);
 
-  const edits: ((current: OoxmlPart) => ReturnType<typeof replaceNode>)[] = [];
-  const dirty = new Set<string>();
-  let changed = false;
-
+  const cells = new Map<string, OoxmlTableCellNode>();
   for (const id of selectionResult.selection.selectedIds) {
     const placed = selectionResult.selection.index.byId.get(id);
-    if (!placed) continue;
-    const patched = patchCellFill(placed.cell, op.color, nextId, wml);
-    if (!patched) continue;
-    changed = true;
-    dirty.add(id);
-    edits.push((current) => replaceNode(current, id, patched, options));
+    const written = placed && patchCellFill(placed.cell, op.color, nextId, wml);
+    if (written) cells.set(id, written);
   }
-
-  if (!changed) return ok(part, NO_OP_FILL_EFFECT);
-
-  const targetTable = tableWithDeclaredWmlBinding(topologyResult.topology.table, part, wml);
-  if (targetTable !== topologyResult.topology.table) {
-    dirty.add(topologyResult.topology.table.id);
-    edits.unshift((current) =>
-      replaceNode(current, topologyResult.topology.table.id, targetTable, options)
-    );
-  }
-
-  const effect: TreeOpEffect = {
-    dirty: [...dirty],
-    created: [],
-    deleted: [],
-    dependencyKeys: TEXT_DEPS,
-    impact: 'paragraph-local',
-  };
-  return fromEdit(applyEdits(part, edits, options), effect);
+  if (cells.size === 0) return ok(part, NO_OP_FILL_EFFECT);
+  const { topology } = topologyResult;
+  return commitCells(part, op, topology, cells, wml, nextId, 'paragraph-local', options);
 }
 
 function applySetTableCellVerticalAlignment(
@@ -1512,32 +1508,15 @@ function applySetTableCellVerticalAlignment(
 
   const wml = wmlFreshNamespaceContextAt(part, topologyResult.topology.table);
   const nextId = createNodeIdAllocator(part);
-  const edits: ((current: OoxmlPart) => ReturnType<typeof replaceNode>)[] = [];
-  const dirty = new Set<string>();
+  const cells = new Map<string, OoxmlTableCellNode>();
   for (const id of selectionResult.selection.selectedIds) {
     const placed = selectionResult.selection.index.byId.get(id);
-    if (!placed) continue;
-    const patched = patchCellVerticalAlignment(placed.cell, op.alignment, nextId, wml);
-    if (!patched) continue;
-    dirty.add(id);
-    edits.push((current) => replaceNode(current, id, patched, options));
+    const written = placed && patchCellVerticalAlignment(placed.cell, op.alignment, nextId, wml);
+    if (written) cells.set(id, written);
   }
-  if (edits.length === 0) return ok(part, NO_OP_FILL_EFFECT);
-  const targetTable = tableWithDeclaredWmlBinding(topologyResult.topology.table, part, wml);
-  if (targetTable !== topologyResult.topology.table) {
-    dirty.add(topologyResult.topology.table.id);
-    edits.unshift((current) =>
-      replaceNode(current, topologyResult.topology.table.id, targetTable, options)
-    );
-  }
-  const effect: TreeOpEffect = {
-    dirty: [...dirty],
-    created: [],
-    deleted: [],
-    dependencyKeys: TEXT_DEPS,
-    impact: 'flow-structural',
-  };
-  return fromEdit(applyEdits(part, edits, options), effect);
+  if (cells.size === 0) return ok(part, NO_OP_FILL_EFFECT);
+  const { topology } = topologyResult;
+  return commitCells(part, op, topology, cells, wml, nextId, 'flow-structural', options);
 }
 
 export function applyTableCellPropertyOp(

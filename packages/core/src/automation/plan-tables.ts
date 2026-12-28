@@ -350,8 +350,10 @@ export function planTableOperation(
             ? 'unsupported-capability'
             : planned.reason === 'unsupported-revision' || planned.reason === 'cell-has-revision'
               ? 'unsupported-revision'
-              : planned.reason === 'tracked-table-deletion-unsupported' ||
-                  planned.reason === 'unsupported-tracked-table-operation'
+              : planned.reason === 'unsupported-tracked-table-operation' ||
+                  (revision &&
+                    (mutation.kind === 'delete' || mutation.kind === 'deleteRows') &&
+                    planned.reason === 'row-hides-cell')
                 ? 'unsupported-capability'
                 : 'unsupported-content',
           planned.reason

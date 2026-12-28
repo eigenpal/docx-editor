@@ -1,9 +1,9 @@
 // Which pending mark on a cell speaks for its column, and which only repeats its row's.
 //
-// `w:cellIns` and `w:cellDel` (ECMA-376 Part 1 §17.13.5.2, §17.13.5.1) mark one cell each. A
-// tracked row marks its cells too, beside the `w:ins` or `w:del` of its `w:trPr` (§17.13.5.17,
-// §17.13.5.12), and a tracked column marks one cell of every row. Where a pending row crosses a
-// pending column, the cell holds the column's mark, because the row's own mark decides the row.
+// `w:cellIns` and `w:cellDel` (ECMA-376 Part 1 §17.13.5.2, §17.13.5.1) mark one cell each, and a
+// tracked column marks one cell of every row. The `w:ins` or `w:del` in the `w:trPr` of a tracked
+// row (§17.13.5.17, §17.13.5.12) decides that row alone, but some files mark its cells too. Where
+// a pending row crosses a pending column, the cell holds the column's mark.
 
 import {
   WML_NAMESPACE_URI,
@@ -47,6 +47,14 @@ export const cellMarksOf = (cell: OoxmlTableCellNode): readonly OoxmlElement[] =
   marksIn(wmlChildNamed(cell, 'tcPr'), 'cellIns', 'cellDel');
 
 export const hasCellMark = (cell: OoxmlTableCellNode): boolean => cellMarksOf(cell).length > 0;
+
+/** Whether a cell of `row` holds a mark that does not repeat the row's own. */
+export const hasOwnCellMark = (row: OoxmlTableRowNode, cell: OoxmlTableCellNode): boolean =>
+  cellMarksOf(cell).some((mark) => rowMarksRepeatedBy(row, mark).length === 0);
+
+/** Whether a deletion of the row is pending. */
+export const isRowPendingDeletion = (row: OoxmlTableRowNode): boolean =>
+  marksIn(wmlChildNamed(row, 'trPr'), 'del').length > 0;
 
 /** Whether accepting the pending deletions of a cell removes it. */
 export const isCellPendingDeletion = (cell: OoxmlTableCellNode): boolean =>

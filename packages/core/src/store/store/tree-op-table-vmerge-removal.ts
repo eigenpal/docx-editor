@@ -10,6 +10,7 @@
 // Rows and cells inside content controls count where they stand, as they do for layout.
 
 import {
+  createNodeIdAllocator,
   findNode,
   removeNode,
   replaceNode,
@@ -26,6 +27,7 @@ import {
 } from '../package/ooxml-tree.ts';
 import { wmlFreshNamespaceContextAt } from '../package/wml-namespace.ts';
 import { flattenContentControls } from '../package/content-control-nodes.ts';
+import { withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import { tableAncestorOf, wmlChildNamed } from './tree-op-table-shared.ts';
 import {
   buildCellGridSlots,
@@ -39,8 +41,8 @@ import type { TreeOpRejection } from './tree-op-types.ts';
 export interface VerticalMergeHeadRepair {
   readonly rowId: string;
   readonly cellId: string;
-  /** The orphaned continuation marker. */
-  readonly marker: OoxmlElement;
+  /** The cell's `w:tcPr`, which holds the orphaned continuation marker. */
+  readonly properties: OoxmlElement;
   /** `restart` when the chain goes on below the cell; otherwise the marker is removed. */
   readonly becomes: 'restart' | 'unmerged';
 }
@@ -146,7 +148,7 @@ export function planVerticalMergeHeadRepairs(
     repairs.push({
       rowId: below.row.id,
       cellId: cell.id,
-      marker: wmlChildNamed(wmlChildNamed(cell, 'tcPr')!, 'vMerge')!,
+      properties: wmlChildNamed(cell, 'tcPr')!,
       becomes: continues ? 'restart' : 'unmerged',
     });
   }
@@ -168,6 +170,20 @@ function restartMarker(part: OoxmlPart, marker: OoxmlElement): OoxmlElement {
   return { ...marker, attributes: [...kept, val] } as OoxmlElement;
 }
 
+/** The cell properties with the marker repaired, also in a formatting record that has it. */
+function repairedProperties(
+  part: OoxmlPart,
+  { properties, becomes }: VerticalMergeHeadRepair,
+  nextId: () => string
+): OoxmlElement {
+  const marker = wmlChildNamed(properties, 'vMerge')!;
+  const children =
+    becomes === 'restart'
+      ? properties.children.map((node) => (node === marker ? restartMarker(part, marker) : node))
+      : properties.children.filter((node) => node !== marker);
+  return withRecordedProperties(properties, { ...properties, children } as OoxmlElement, nextId);
+}
+
 /**
  * One edit per repair, then the row's own removal, as steps for `applyEdits`. The steps defer
  * validation, because `applyEdits` validates the final part once.
@@ -180,11 +196,13 @@ export function rowRemovalEdits(
   const step: EditOptions = { ...options, deferValidation: true };
   return [
     ...repairs.map(
-      ({ marker, becomes }) =>
-        (current: OoxmlPart) =>
-          becomes === 'restart'
-            ? replaceNode(current, marker.id, restartMarker(current, marker), step)
-            : removeNode(current, marker.id, step)
+      (repair) => (current: OoxmlPart) =>
+        replaceNode(
+          current,
+          repair.properties.id,
+          repairedProperties(current, repair, createNodeIdAllocator(current)),
+          step
+        )
     ),
     (current: OoxmlPart) => removeNode(current, rowId, step),
   ];

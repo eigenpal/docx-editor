@@ -235,7 +235,9 @@ export class Table extends ModelObject implements PromisedItem {
   }
   /**
    * Delete consecutive rows from a zero-based index. Defaults to one row.
-   * Tracking requires one row without a pending deletion to remain and refuses pending row or cell structure revisions.
+   * With `TrackMineOnly`, each row stays as a suggested deletion, and your own suggested row goes
+   * at once. Rows that are all suggested for deletion already, or that hold a pending cell merge,
+   * insertion, or deletion outside a suggested column, refuse with `NotImplemented`.
    */
   deleteRows(rowIndex: number, rowCount?: number): void {
     if (rowCount === undefined) rowCount = 1;
@@ -301,7 +303,11 @@ export class Table extends ModelObject implements PromisedItem {
     }));
     return cell;
   }
-  /** Delete this table and its contents through the canonical document transaction. */
+  /**
+   * Delete this table and its contents through the canonical document transaction.
+   * With `TrackMineOnly`, the table stays with every row suggested for deletion, and accepting
+   * them removes it. Your own suggested table goes at once.
+   */
   delete(): void {
     this.command('delete', () => ({
       op: 'updateTable',

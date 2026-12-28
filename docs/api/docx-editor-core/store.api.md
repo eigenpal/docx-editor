@@ -6021,12 +6021,14 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
 } | {
     readonly cellIds: readonly string[];
     readonly op: 'setTableCellBorders';
+    readonly revision?: RevisionAttributionInput;
     readonly scope: 'none';
     readonly tableId: string;
     readonly target: TableBorderEdgeTarget;
 } | {
     readonly cellIds: readonly string[];
     readonly op: 'setTableCellBorders';
+    readonly revision?: RevisionAttributionInput;
     readonly scope: TableBorderEdgeTarget;
     readonly spec: TableBorderSpecInput;
     readonly tableId: string;
@@ -6034,11 +6036,13 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly cellIds: readonly string[];
     readonly color: TreeDocColorValue | null;
     readonly op: 'setTableCellFill';
+    readonly revision?: RevisionAttributionInput;
     readonly tableId: string;
 } | {
     readonly alignment: 'top' | 'center' | 'bottom';
     readonly cellIds: readonly string[];
     readonly op: 'setTableCellVerticalAlignment';
+    readonly revision?: RevisionAttributionInput;
     readonly tableId: string;
 } | {
     readonly evenAndOddHeaders?: boolean;

@@ -46,7 +46,6 @@
     "splitNeedsGrid": "Questa tabella non ha una griglia di colonne, quindi la cella si divide solo in un numero di colonne che divide quelle che occupa",
     "cellHasRevision": "Queste celle hanno una modifica tracciata. Accettala o rifiutala prima.",
     "cellStructureSuggesting": "Disattiva la modalità suggerimenti per unire o dividere celle. Queste modifiche non possono essere suggerite.",
-    "tableDeleteSuggesting": "Disattiva la modalità suggerimenti per eliminare l’intera tabella, oppure elimina le sue righe una alla volta. Eliminare un’intera tabella non può essere suggerito.",
     "tableMoveSuggesting": "Disattiva la modalità suggerimenti per spostare la tabella. Spostare una tabella non può essere suggerito.",
     "rowsAtTop": "Sopra la tabella non c'è nulla che le righe possano superare",
     "rowsAtBottom": "Sotto la tabella non c'è nulla che le righe possano superare",
@@ -209,7 +208,8 @@
     "groupMemberReference": "Questo suggerimento potrebbe danneggiare un collegamento tra caselle di testo, un segnalibro o un commento. Il gruppo resta invariato.",
     "untrackablePaste": "Non puoi incollare questa selezione come modifica tracciata. Incollala in modalità Modifica.",
     "drawingPasteFailed": "Non puoi incollare questo disegno qui. Scegli un’altra posizione e incollalo di nuovo.",
-    "mergedColumnSuggesting": "Disattiva la modalità suggerimenti per inserire o eliminare una colonna all’interno di una cella unita. Questa modifica non può essere suggerita."
+    "mergedColumnSuggesting": "Disattiva la modalità suggerimenti per inserire o eliminare una colonna all’interno di una cella unita. Questa modifica non può essere suggerita.",
+    "tableDeleteWrapped": "Disattiva la modalità suggerimenti per eliminare questa tabella. Eliminare righe all’interno di un controllo contenuto non può essere suggerito."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

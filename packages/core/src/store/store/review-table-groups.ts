@@ -20,6 +20,7 @@ import { groupAdjacentRunFormatting } from './review-run-format-groups.ts';
 import { groupCellColumns } from './review-cell-column-groups.ts';
 import { keepsSubtreeMemo } from '../package/subtree-memo-policy.ts';
 import { ancestorIdsOf } from './node-ancestors.ts';
+import { parentNodeOf } from '../package/ooxml-edit.ts';
 
 // Only the row grouping knows whether the card covers the row contents.
 // A nested w:tr (CT_Row, §17.4.78) can have just a row-end w:ins or w:del
@@ -109,6 +110,40 @@ function hasTrackedCellParagraphs(
   );
 }
 
+/** The tracked insertion and deletion of a row, from its `w:trPr`. */
+function rowMarkers(
+  row: OoxmlElement,
+  rowSites: ReadonlyMap<string, RevisionSite>
+): OoxmlElement[] {
+  const properties = row.children.find((child) => isW(child, 'trPr'));
+  if (!properties || properties.kind === 'textValue') return [];
+  return properties.children.flatMap((child) =>
+    child.kind !== 'textValue' && rowSites.has(child.id) ? [child] : []
+  );
+}
+
+/** The group of the row around `nested` whose own marker is the same revision as `marker`. */
+function rowGroupAround(
+  part: OoxmlPart,
+  nested: OoxmlElement,
+  marker: OoxmlElement,
+  ownerBySite: ReadonlyMap<string, RowGroup>
+): RowGroup | undefined {
+  const same = (node: OoxmlNode): boolean =>
+    node.kind !== 'textValue' &&
+    isW(node, marker.localName) &&
+    ['id', 'author', 'date'].every((name) => attribute(node, name) === attribute(marker, name));
+  for (let node = parentNodeOf(part, nested.id); node; node = parentNodeOf(part, node.id)) {
+    if (!isW(node, 'tr')) continue;
+    const properties = node.children.find((child) => isW(child, 'trPr'));
+    if (!properties || properties.kind === 'textValue') continue;
+    const own = properties.children.find(same);
+    const group = own && ownerBySite.get(own.id);
+    if (group) return group;
+  }
+  return undefined;
+}
+
 /**
  * Review presents consecutive tracked rows by one author as a single table fragment.
  * Their same-direction text and paragraph marks belong to that decision even when
@@ -186,49 +221,45 @@ function groupRowRevisions(
       }
     }
     if (isW(node, 'tbl')) {
-      let current: RowGroup | undefined;
+      // A row inserted by one author and deleted by another holds a mark of each direction, and
+      // each continues its own group.
+      let current = new Map<Direction, RowGroup>();
       for (const child of rowLevelChildren(node)) {
-        if (child.kind === 'textValue' || !isW(child, 'tr')) {
-          current = undefined;
-          continue;
-        }
-        const properties = child.children.find((n) => isW(n, 'trPr'));
-        const markers =
-          properties?.kind !== 'textValue'
-            ? (properties?.children.filter((n) => rowSites.has(n.id)) ?? [])
-            : [];
-        const marker = markers.length === 1 ? markers[0] : undefined;
-        const author =
-          marker && marker.kind !== 'textValue' ? attribute(marker, 'author') : undefined;
-        if (
-          !marker ||
-          marker.kind === 'textValue' ||
-          author === undefined ||
-          rowSites.get(marker.id)?.refused
-        ) {
-          current = undefined;
-          continue;
-        }
-        const direction = marker.localName as Direction;
-        if (tableDepth > 0) {
-          if (!hasTrackedCellParagraphs(child, direction, author)) {
-            current = undefined;
-            continue;
+        const previous = current;
+        current = new Map();
+        if (child.kind === 'textValue' || !isW(child, 'tr')) continue;
+        const markers = rowMarkers(child, rowSites);
+        for (const marker of markers) {
+          const direction = marker.localName as Direction;
+          const author = attribute(marker, 'author');
+          if (author === undefined || rowSites.get(marker.id)?.refused) continue;
+          if (markers.some((other) => other !== marker && other.localName === direction)) continue;
+          if (tableDepth > 0) {
+            if (!hasTrackedCellParagraphs(child, direction, author)) continue;
+            completeNestedRows.add(child.id);
           }
-          completeNestedRows.add(child.id);
+          let group = previous.get(direction);
+          if (group?.author !== author) {
+            group = { markerIds: new Set(), rows: [], author, direction, followingText: [] };
+            groups.push(group);
+          }
+          current.set(direction, group);
+          group.rows.push(child);
+          group.markerIds.add(marker.id);
+          collect(child, group);
         }
-        if (!current || current.author !== author || current.direction !== direction) {
-          current = { markerIds: new Set(), rows: [], author, direction, followingText: [] };
-          groups.push(current);
-        }
-        current.rows.push(child);
-        current.markerIds.add(marker.id);
-        collect(child, current);
       }
     }
     for (const child of node.children) walk(child, tableDepth + (isW(node, 'tbl') ? 1 : 0));
   };
   walk(part.root);
+  // A deletion marks the rows of an inner table with the revision of the row that holds it, so
+  // one decision takes them all. A content control (`w:sdt`, §17.5.2) around them does not divide it.
+  for (const [id, nested] of nestedRows) {
+    const marker = ownerBySite.has(id) ? undefined : rowSites.get(id)?.node;
+    const group = marker && rowGroupAround(part, nested, marker, ownerBySite);
+    if (group) ownerBySite.set(id, group);
+  }
   // Nested markers appear at the row end in the review flow. They join
   // following same-author text before the enclosing cell ends, rather than
   // unconditionally joining the outer row. An unchanged row breaks the chain.
@@ -286,7 +317,12 @@ function groupRowRevisions(
             ? properties.children.filter((child) => rowSites.has(child.id))
             : [];
         const marker = markers.length === 1 ? markers[0] : undefined;
-        if (marker && marker.kind !== 'textValue' && !rowSites.get(marker.id)?.refused)
+        if (
+          marker &&
+          marker.kind !== 'textValue' &&
+          !rowSites.get(marker.id)?.refused &&
+          !ownerBySite.has(marker.id)
+        )
           pending = { marker, row: node };
       }
     }

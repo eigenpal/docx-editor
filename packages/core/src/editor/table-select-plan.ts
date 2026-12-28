@@ -12,8 +12,11 @@ import {
   type CellSelection,
 } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
-import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
+import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { partOfNodeId } from './surface-scope.ts';
+import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import type { TableCommandPlan, TableCommandPlannerInput } from './table-command-plan.ts';
+import { planTableBackspace } from './table-delete-plan.ts';
 
 type SelectTableRegion = Extract<EditorCommand, { type: 'selectTableRegion' }>;
 
@@ -66,17 +69,17 @@ function cellsOfRange(input: TableCommandPlannerInput, tableId: string): CellSel
 
 /**
  * Backspace on a whole-table selection deletes the table; Delete only empties its cells.
- * Suggesting keeps the tracked strike of the cell text, because deleting a table has no tracked form.
+ * Suggesting marks its rows deleted, or strikes the cell text when a row cannot be marked.
  */
 export function wholeTableDeletionPlan(
   layout: SemanticLayout,
   cellSelection: CellSelection | null,
-  mode: SurfaceEditingMode
+  surface: Pick<PaginatedSurface, 'author' | 'editingMode' | 'session'>
 ): TableCommandPlan | null {
-  if (mode === 'suggest' || !cellSelection || !coversWholeTable(layout, cellSelection)) return null;
-  return {
-    ok: true,
-    ops: [{ op: 'deleteBlock', blockId: cellSelection.tableId }],
-    selection: { kind: 'adoptCommittedCaret' },
-  };
+  if (!cellSelection || !coversWholeTable(layout, cellSelection)) return null;
+  const { suggestingAuthor } = suggestingAuthorOf(surface);
+  if (surface.editingMode() === 'suggest' && !suggestingAuthor) return null;
+  const { tableId } = cellSelection;
+  const part = partOfNodeId(surface.session, tableId) ?? surface.session.part();
+  return planTableBackspace(part, tableId, suggestingAuthor);
 }

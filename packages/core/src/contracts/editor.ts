@@ -665,8 +665,8 @@ export interface Editor
    * Accept or reject the revision behind a card.
    *
    * Every site carrying the revision's `(id, author, date)` triple resolves in ONE transaction
-   * and one undo step: a tracked row insertion is `w:trPr/w:ins` on the row plus `w:cellIns`
-   * on each cell, and resolving them separately would leave the row half-tracked.
+   * and one undo step: a row insertion can be `w:trPr/w:ins` on the row plus `w:cellIns` on each
+   * cell, and resolving them separately would leave the row half-tracked.
    *
    * Refused for a card whose kind the engine cannot resolve structurally, which is why
    * `readOnly` is on the item — a surface should not offer the button in the first place.

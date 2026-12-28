@@ -1002,29 +1002,29 @@ describe('insertTableRow', () => {
 });
 
 describe('deleteTableRow', () => {
-  test('pending deletions cannot keep a table alive for another row suggestion', () => {
-    const part = load(TABLE(ROW(CELL('remove')), ROW(CELL('keep'))));
+  test('a suggestion can mark the last row, which a direct deletion cannot remove', () => {
+    const part = load(TABLE(ROW(CELL('first')), ROW(CELL('last'))));
     const table = firstTable(part);
-    const [first, second] = rowIds(part, table.id);
+    const [first, last] = rowIds(part, table.id);
     const revision = { author: 'Writer', date: '2026-10-01T00:00:00Z' };
-    const proposed = applyTreeOp(part, {
-      op: 'deleteTableRow',
-      tableId: table.id,
-      rowId: first!,
-      revision,
-    });
-    expect(proposed.ok).toBe(true);
-    if (!proposed.ok) return;
-    const before = serializeOoxmlPart(proposed.part);
-    expect(
-      applyTreeOp(proposed.part, {
+    const remove = (from: OoxmlPart, rowId: string, tracked: boolean) =>
+      applyTreeOp(from, {
         op: 'deleteTableRow',
         tableId: table.id,
-        rowId: second!,
-        revision,
-      })
-    ).toMatchObject({ ok: false, reason: 'block-required' });
-    expect(serializeOoxmlPart(proposed.part)).toBe(before);
+        rowId,
+        ...(tracked ? { revision } : {}),
+      });
+    const one = remove(part, first!, true);
+    if (!one.ok) throw new Error(one.reason);
+    const both = remove(one.part, last!, true);
+    if (!both.ok) throw new Error(both.reason);
+    // The rows stay until the deletion is accepted (ECMA-376 Part 1 §17.13.5.12).
+    expect(rowIds(both.part, table.id)).toEqual([first!, last!]);
+    expect(serializeOoxmlPart(both.part).match(/<w:trPr><w:del /g)).toHaveLength(2);
+
+    const direct = remove(part, first!, false);
+    if (!direct.ok) throw new Error(direct.reason);
+    expect(remove(direct.part, last!, false)).toMatchObject({ ok: false });
   });
 
   test('removes the targeted row and its cell paragraphs', () => {

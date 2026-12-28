@@ -1202,7 +1202,6 @@
     "splitNeedsGrid": "Ce tableau n'a pas de grille de colonnes : la cellule ne se fractionne qu'en un nombre de colonnes qui divise exactement celles qu'elle couvre",
     "cellHasRevision": "Ces cellules contiennent une modification suivie. Acceptez-la ou refusez-la d'abord.",
     "cellStructureSuggesting": "Désactivez le mode suggestion pour fusionner ou fractionner des cellules. Ces modifications ne peuvent pas être suggérées.",
-    "tableDeleteSuggesting": "Désactivez le mode suggestion pour supprimer tout le tableau, ou supprimez ses lignes une par une. La suppression d'un tableau entier ne peut pas être suggérée.",
     "tableMoveSuggesting": "Désactivez le mode suggestion pour déplacer le tableau. Le déplacement d'un tableau ne peut pas être suggéré.",
     "rowsAtTop": "Rien au-dessus du tableau ne permet aux lignes de passer",
     "rowsAtBottom": "Rien au-dessous du tableau ne permet aux lignes de passer",
@@ -1383,7 +1382,8 @@
     "groupMemberReference": "Cette suggestion risque de rompre un lien entre zones de texte, un signet ou un commentaire. Le groupe reste inchangé.",
     "untrackablePaste": "Impossible de coller cette sélection en tant que modification suivie. Collez-la en mode Édition.",
     "drawingPasteFailed": "Impossible de coller ce dessin ici. Choisissez un autre emplacement et collez-le à nouveau.",
-    "mergedColumnSuggesting": "Désactivez le mode suggestion pour insérer ou supprimer une colonne à l’intérieur d’une cellule fusionnée. Cette modification ne peut pas être suggérée."
+    "mergedColumnSuggesting": "Désactivez le mode suggestion pour insérer ou supprimer une colonne à l’intérieur d’une cellule fusionnée. Cette modification ne peut pas être suggérée.",
+    "tableDeleteWrapped": "Désactivez le mode suggestion pour supprimer ce tableau. La suppression de lignes dans un contrôle de contenu ne peut pas être suggérée."
   },
   "equationPopup": {
     "apply": "Appliquer",

@@ -35,6 +35,9 @@ type RevisionCapableOp = Extract<
       | 'setParagraphMarkProperties'
       | 'setListNumbering'
       | 'setListLevel'
+      | 'setTableCellBorders'
+      | 'setTableCellFill'
+      | 'setTableCellVerticalAlignment'
       | 'setContentControlValue'
       | 'setSectionMark';
   }
@@ -92,6 +95,10 @@ const REVISION_CAPABLE_OPS: ReadonlySet<TreeDocOp['op']> = new Set<RevisionCapab
   // is a `w:pPrChange` a reviewer can reject, like any other paragraph property.
   'setListNumbering',
   'setListLevel',
+  // Cell formatting is a `w:tcPrChange` on each cell it touches.
+  'setTableCellBorders',
+  'setTableCellFill',
+  'setTableCellVerticalAlignment',
   // A dropdown, date, checkbox or text value becomes a strike and an insertion in the control.
   'setContentControlValue',
   // How the section after a suggested break starts is part of the suggestion (`w:sectPrChange`).

@@ -32,6 +32,9 @@ const repeat = (count: number, item: (index: number) => string): string =>
   Array.from({ length: count }, (_, index) => item(index)).join('');
 const paragraph = (index: number): string => `<w:p><w:r><w:t>é ${index} 😀 &amp;</w:t></w:r></w:p>`;
 const row = (index: number): string => `<w:tr><w:tc><w:tcPr/>${paragraph(index)}</w:tc></w:tr>`;
+const formattedRow = (index: number): string =>
+  `<w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:fill="FFFF00"/><w:tcPrChange w:id="${index}" ` +
+  `w:author="A"><w:tcPr/></w:tcPrChange></w:tcPr>${paragraph(index)}</w:tc></w:tr>`;
 const table = (rows: string, attributes = ''): string =>
   `<w:tbl${attributes}><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>${rows}</w:tbl>`;
 /** A document whose only table has one cell, with `content` in it. */
@@ -114,6 +117,12 @@ const LARGE_BLOCKS: Readonly<Record<string, string>> = {
   'a table in a cell of a table in a cell': inCell(
     table(`<w:tr><w:tc>${table(repeat(ROWS, row))}<w:p/></w:tc></w:tr>`)
   ),
+  'a table with a suggested cell format in each row': `<w:document xmlns:w="${W}"><w:body>${table(
+    repeat(ROWS, formattedRow)
+  )}<w:p/></w:body></w:document>`,
+  'a table with a suggested cell format in each row in a cell': inCell(
+    table(repeat(ROWS, formattedRow))
+  ),
   'many paragraphs in a cell': inCell(repeat(ROWS, paragraph)),
   'many paragraphs in a content control in a cell': inCell(
     `<w:sdt><w:sdtPr/><w:sdtContent>${repeat(ROWS, paragraph)}</w:sdtContent></w:sdt>`
@@ -148,6 +157,17 @@ describe('serializing one large block in steps', () => {
       expect(runSteps(part).total).toBeLessThan(80);
     });
   }
+
+  test('a suggested cell format in the last row records the grid of a long table', () => {
+    // CT_TblGridChange (ECMA-376 Part 1 §17.13.5.33) comes before the rows it depends on.
+    const record =
+      '<w:tblGridChange w:id="7"><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid></w:tblGridChange>';
+    const part = counted(inCell(table(repeat(ROWS, row) + formattedRow(7))));
+    const run = runSteps(part);
+    expect(run.text).toBe(fresh(part));
+    expect(run.text.split(record)).toHaveLength(2);
+    expect(run.peak).toBeLessThan(STEP_LIMIT);
+  });
 
   test('ordinary blocks take one step each and read less than a synchronous save', () => {
     const xml = `<w:document xmlns:w="${W}"><w:body>${repeat(50, paragraph)}${table(

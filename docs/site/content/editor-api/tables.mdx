@@ -144,7 +144,9 @@ In a merged table, a width write changes the last grid column the cell spans. Wi
 | Insert a complete table | Tracks each row, cell paragraph mark, and initial value. Reject removes the table. |
 | Replace a cell or table value | Tracked. Refuses in collaboration. |
 | Add rows | Tracked as row insertions, with optional values. |
-| Delete rows | Tracked, if at least one row stays without a pending deletion. Deleting every row refuses. |
+| Delete rows | Tracked. Deleting a row that you suggested takes the suggestion back. |
+| Delete a table | Tracked as the deletion of every row. Accept removes the table. Deleting a table that you suggested takes the suggestion back. |
+| Set cell shading or vertical alignment | Tracked. Reject restores the earlier values. |
 | Merge or split | Only inside your own pending table with no other author's edits. Otherwise `NotSupported` and `edit.tracked-structure-unsupported`. |
 | Configure columns and table properties | Only on your own complete proposed table. Existing tables require permanent edits. |
 
@@ -154,14 +156,16 @@ At a nonempty paragraph's end, a new table goes before the next paragraph when o
 
 ### Row suggestions
 
-Set `TrackMineOnly` before `Table.addRows()`, `TableRow.insertRows()`, or `Table.deleteRows()`.
+Set `TrackMineOnly` before `Table.addRows()`, `TableRow.insertRows()`, `Table.deleteRows()`, or `Table.delete()`.
 
 | Aspect | Behavior |
 | --- | --- |
 | Revision types | Row revisions appear in `revisions.items` as `Insert` or `Delete` |
 | Persistence | Row revisions survive save and reopen |
 | Text edits | A pending row revision blocks tracked text edits in that row |
-| Deletion | Rows with pending row or cell structure revisions refuse tracked deletion with `NotImplemented` |
+| Another author's suggested row | Your deletion goes beside their insertion, and each is a separate decision |
+| Rows already suggested for deletion | Keep their revision. If no other row is left to mark, the call fails with `NotImplemented` |
+| Rows with a cell merge, or an inserted or deleted cell outside a suggested column | Refuse tracked deletion with `NotImplemented` |
 
 To accept or reject row revisions, see [Tracked changes](/docs/2.x/editor-api/revisions).
 
@@ -171,7 +175,6 @@ To accept or reject row revisions, see [Tracked changes](/docs/2.x/editor-api/re
 - In collaboration, text typed into an empty cell that another participant merges away is discarded.
 - Column edits beyond a shortened row's end leave that row short. They do not fill its missing cells.
 - Concurrent merges, splits, and column edits converge, but can leave a row that ends before the last grid column. A merge or split that needs that missing part refuses.
-- Independent concurrent row deletions can mark every row. Bulk decisions resolve that result after save and reopen.
 - For border and pagination rendering, see [DOCX fidelity](/docs/2.x/docx-fidelity).
 
 ## See also

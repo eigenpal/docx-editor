@@ -4612,7 +4612,7 @@ export function mountPaginatedSurface(
 
     deleteBackward() {
       if (formatBatch.follow('deleteBackward', surface.deleteBackward)) return;
-      const tableDeletion = wholeTableDeletionPlan(editingLayout(), cellSelection, editingMode);
+      const tableDeletion = wholeTableDeletionPlan(editingLayout(), cellSelection, surface);
       if (tableDeletion) return void surface.applyTableCommandPlan(tableDeletion);
       if (textFormInteraction?.selectForDeletion('backward')) return;
       if (deleteAtomicControl('backward') || surface.deleteSelection()) return;

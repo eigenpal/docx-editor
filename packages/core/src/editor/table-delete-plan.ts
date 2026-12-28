@@ -1,0 +1,60 @@
+// Deletion of a whole table. In editing mode the table (`w:tbl`, `CT_Tbl`, ECMA-376 Part 1
+// §17.4.37) goes. Suggesting marks each of its rows deleted instead (`w:trPr/w:del`, §17.13.5.12).
+
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { caretAfterBlockRemoval } from '../store/store/tree-op-blocks.ts';
+import { planTrackedTableDeletion } from '../store/store/tree-op-table-tracked-deletion.ts';
+import { validateTreeOp } from '../store/store/tree-ops.ts';
+import { asSuggested } from './table-cell-structure-plan.ts';
+import type { TableCommandPlan } from './table-command-plan.ts';
+import {
+  mapStoreRejection,
+  refusal,
+  SUGGESTING_WRAPPED_ROWS_DELETION,
+} from './table-command-refusal.ts';
+
+/**
+ * The plan that deletes a table. The caret goes beside it in both modes, so text typed next is
+ * not in a row that the reader proposed to delete.
+ */
+export function planTableDeletion(
+  part: OoxmlPart,
+  tableId: string,
+  suggestingAuthor: string | undefined
+): TableCommandPlan {
+  const planned = suggestingAuthor
+    ? planTrackedTableDeletion(part, tableId, suggestingAuthor)
+    : ({ ok: true, ops: [{ op: 'deleteBlock', blockId: tableId }] } as const);
+  if (!planned.ok)
+    return planned.reason === 'row-hides-cell'
+      ? refusal('unsupported', SUGGESTING_WRAPPED_ROWS_DELETION)
+      : mapStoreRejection(planned.reason);
+  // Every row is already marked: there is nothing left to propose.
+  if (planned.ops.length === 0) return mapStoreRejection('unsupported-revision');
+  for (const op of planned.ops) {
+    const rejection = validateTreeOp(part, asSuggested(part, op, suggestingAuthor));
+    if (rejection) return mapStoreRejection(rejection);
+  }
+  const caretParagraphId = suggestingAuthor && caretAfterBlockRemoval(part, tableId)?.paragraphId;
+  return {
+    ok: true,
+    ops: planned.ops,
+    selection: { kind: 'adoptCommittedCaret', ...(caretParagraphId ? { caretParagraphId } : {}) },
+  };
+}
+
+/**
+ * {@link planTableDeletion} for Backspace on a selected table. Null strikes the cell text instead:
+ * suggesting cannot mark a row that holds a locked control, for example. A table that has every
+ * row marked already keeps the refusal, so its text gets no second suggestion.
+ */
+export function planTableBackspace(
+  part: OoxmlPart,
+  tableId: string,
+  suggestingAuthor: string | undefined
+): TableCommandPlan | null {
+  const plan = planTableDeletion(part, tableId, suggestingAuthor);
+  if (plan.ok || !suggestingAuthor) return plan;
+  const planned = planTrackedTableDeletion(part, tableId, suggestingAuthor);
+  return planned.ok && planned.ops.length === 0 ? plan : null;
+}

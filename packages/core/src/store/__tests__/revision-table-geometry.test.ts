@@ -150,9 +150,18 @@ for (const action of ['accept', 'reject'] as const) {
       expect.stringContaining(action === 'accept' ? 'w:w="4000"' : 'w:w="2000"'),
     ]);
   });
-  test(`${action}: duplicated property histories refuse atomically`, () => {
-    const pr = '<w:tcPrChange w:id="1" w:author="Ada"><w:tcPr/></w:tcPrChange>';
-    const part = load(table(row(cell('keep', 2000, pr + pr))));
+  const history = (former: string) =>
+    `<w:tcPrChange w:id="1" w:author="Ada"><w:tcPr>${former}</w:tcPr></w:tcPrChange>`;
+  test(`${action}: repeats of one property history are one decision`, () => {
+    const former = history('<w:tcW w:w="1800" w:type="dxa"/>');
+    const xml = resolve(table(row(cell('keep', 2000, former + former))), action);
+    expect(xml).not.toContain('tcPrChange');
+    expect(xml).toContain(action === 'accept' ? 'w:w="2000"' : 'w:w="1800"');
+  });
+  test(`${action}: different property histories of one cell refuse atomically`, () => {
+    const part = load(
+      table(row(cell('keep', 2000, history('') + history('<w:vAlign w:val="bottom"/>'))))
+    );
     const before = serializeOoxmlPart(part);
     const batch = planRevisionBatch(part, action);
     expect(batch.ops).toEqual([]);

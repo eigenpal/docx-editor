@@ -449,20 +449,20 @@ describe('a cut of whole rows (#2540)', () => {
     for (const at of [0, 2, 3]) expect(rows[at]).not.toContain('<w:del ');
   });
 
-  test('in suggesting mode a cut of every row refuses, as Delete row does, and copies nothing', async () => {
-    const { editor, surface, saved } = mount(BODY, 'suggesting');
+  test('in suggesting mode a cut of every row copies them and proposes to delete each', async () => {
+    const { surface, saved } = mount(BODY, 'suggesting');
     selectCellRectangle(surface, { row: 0, column: 0 }, { row: 3, column: 2 });
-    const result = editor.exec({ type: 'cut' });
-    expect(result).toMatchObject({ ok: false, code: 'unsupported' });
-    expect(outline(await saved())).toEqual(['before', ORIGINAL, 'after']);
     const written: Record<string, string> = {};
     const event = new Event('cut', { cancelable: true }) as ClipboardEvent;
     Object.defineProperty(event, 'clipboardData', {
       value: { setData: (type: string, value: string) => (written[type] = value) },
     });
-    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 3, column: 2 });
     createClipboardHandlers(surface).onCut(event);
-    expect(written).toEqual({});
-    expect(surface.state().lastRejection).toContain('suggesting cannot delete a whole table');
+    expect(written['text/plain']).toContain('a1');
+    expect(written['text/plain']).toContain('d3');
+    const xml = await saved();
+    expect(outline(xml)).toEqual(['before', ORIGINAL, 'after']);
+    expect(xml.match(/<w:trPr>(?:(?!<\/w:trPr>).)*<w:del /gs)).toHaveLength(4);
+    expect(surface.state().lastRejection).toBeNull();
   });
 });

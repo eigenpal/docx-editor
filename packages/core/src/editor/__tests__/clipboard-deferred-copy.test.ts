@@ -578,13 +578,13 @@ describe('a cut of many whole table rows', () => {
   let stub: ReturnType<typeof stubClipboard>;
   let host: HTMLElement;
   let editor: ReturnType<typeof createDocxEditor>;
-  const open = (mode: 'editing' | 'suggesting') => {
+  const open = (mode: 'editing' | 'suggesting', content = body) => {
     stub = stubClipboard();
     host = document.createElement('div');
     document.body.append(host);
     editor = createDocxEditor({
       container: host,
-      document: docxOf(body),
+      document: docxOf(content),
       author: 'Reviewer',
       modules: [reviewModule()],
     });
@@ -620,9 +620,11 @@ describe('a cut of many whole table rows', () => {
   });
 
   test('a refused cut writes nothing', async () => {
-    // Suggesting mode refuses a cut of every row, as Delete row does.
-    open('suggesting');
-    expect(editor.exec({ type: 'cut' })).toMatchObject({ ok: false, code: 'unsupported' });
+    // A row that holds a locked control cannot be suggested for deletion.
+    const text = '<w:p><w:r><w:t>r1a</w:t></w:r></w:p>';
+    const locked = `<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>${text}</w:sdtContent></w:sdt>`;
+    open('suggesting', body.replace(text, locked));
+    expect(editor.exec({ type: 'cut' })).toMatchObject({ ok: false, code: 'locked' });
     await settle();
     expect(stub.plain).toEqual([]);
     expect(stub.written).toEqual([]);
