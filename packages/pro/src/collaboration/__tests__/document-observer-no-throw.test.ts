@@ -16,12 +16,13 @@ import * as Y from 'yjs';
 import { PACKAGE_NODES_KEY } from '../document/schema.ts';
 import { INLINE_FIELD } from '../document/paragraph-text.ts';
 import { createPeerHarness, walk, zipDocument, type Peer } from './document-peer-support.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const harness = createPeerHarness('observer-no-throw-room');
 afterEach(() => harness.cleanup());
 
 function inlineText(peer: Peer): Y.Text {
-  const nodes = peer.ydoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+  const nodes = recordsOf(peer).getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
   const [, record] = [...nodes.entries()].find(
     ([, value]) => value.get(INLINE_FIELD) instanceof Y.Text
   )!;

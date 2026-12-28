@@ -208,6 +208,7 @@ export type CollaborationApplyResult = {
 
 // @public
 export interface CollaborationDocumentPort {
+    afterPendingJournals?(listener: () => void): void;
     // (undocumented)
     applyParagraphText(paragraphId: string, text: string, mutation: CollaborationMutation): CollaborationApplyResult;
     // (undocumented)

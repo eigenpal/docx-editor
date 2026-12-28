@@ -357,23 +357,40 @@ async function collectDigests(workers: readonly WorkerHandle[]): Promise<ClientD
   return replies.flat();
 }
 
-/** Wait until the server has written the room and stopped rewriting it. */
-async function savedDocx(dataDir: string | null, room: string): Promise<Uint8Array | null> {
-  if (!dataDir) return null;
+interface SavedDocument {
+  readonly matches: boolean;
+  /** The size of the last file read, or null when there was none to read. */
+  readonly bytes: number | null;
+}
+
+/**
+ * Wait until the server has saved the text every replica ended with. The last store starts when
+ * the participants leave, and its export can take most of a second.
+ */
+async function savedDocument(
+  dataDir: string,
+  room: string,
+  expected: string | null | undefined
+): Promise<SavedDocument> {
   const file = path.join(dataDir, `${room}.ydoc.docx`);
   const deadline = Date.now() + 20_000;
-  let lastSize = -1;
-  let lastTime = -1;
+  let bytes: number | null = null;
+  let read = -1;
   while (Date.now() < deadline) {
-    if (existsSync(file)) {
-      const stat = statSync(file);
-      if (stat.size === lastSize && stat.mtimeMs === lastTime) return readFileSync(file);
-      lastSize = stat.size;
-      lastTime = stat.mtimeMs;
+    const time = existsSync(file) ? statSync(file).mtimeMs : read;
+    if (time !== read) {
+      read = time;
+      try {
+        const docx = readFileSync(file);
+        bytes = docx.byteLength;
+        if (documentTextDigest(storeFrom(docx)) === expected) return { matches: true, bytes };
+      } catch {
+        // The server is still writing the file, and its time changes again when that ends.
+      }
     }
-    await sleep(500);
+    await sleep(250);
   }
-  return existsSync(file) ? readFileSync(file) : null;
+  return { matches: false, bytes };
 }
 
 export async function runStep(options: StepOptions): Promise<StepResult> {
@@ -465,7 +482,8 @@ export async function runStep(options: StepOptions): Promise<StepResult> {
     }
   }
 
-  const saved = await savedDocx(server.dataDir, room);
+  const expectedDigest = finalDigests.find((digest) => digest.text !== null)?.text;
+  const saved = server.dataDir ? await savedDocument(server.dataDir, room, expectedDigest) : null;
   const serverExitCode = server.exited();
   await server.stop();
 
@@ -484,17 +502,6 @@ export async function runStep(options: StepOptions): Promise<StepResult> {
   const schedulerLag = distribution(clients.flatMap((client) => client.schedulerLagMs));
   const loadSeconds = Math.max(0.001, (loadEnd - loadStart) / 1000);
   const loadTraffic = sumTraffic(reports.map((report) => report.loadTraffic));
-  const expectedDigest = finalDigests.find((digest) => digest.text !== null)?.text;
-  let savedDocumentMatches: boolean | null = null;
-  if (saved && expectedDigest) {
-    try {
-      savedDocumentMatches = documentTextDigest(storeFrom(saved)) === expectedDigest;
-    } catch {
-      savedDocumentMatches = false;
-    }
-  } else if (server.dataDir) {
-    savedDocumentMatches = false;
-  }
   const savedRoomFile = server.dataDir ? path.join(server.dataDir, `${room}.ydoc`) : null;
 
   const health: StepHealth = {
@@ -513,7 +520,7 @@ export async function runStep(options: StepOptions): Promise<StepResult> {
     undeliveredEdits: latency.missing,
     converged,
     convergenceMs,
-    savedDocumentMatches,
+    savedDocumentMatches: saved?.matches ?? null,
     clientMachineSaturated: schedulerLag.p95 > 50,
   };
   const problems = [
@@ -554,7 +561,7 @@ export async function runStep(options: StepOptions): Promise<StepResult> {
       load: samples.length ? summarizeServer(samples, loadStart, loadEnd) : null,
       savedRoomBytes:
         savedRoomFile && existsSync(savedRoomFile) ? statSync(savedRoomFile).size : null,
-      savedDocxBytes: saved?.byteLength ?? null,
+      savedDocxBytes: saved?.bytes ?? null,
     },
     traffic: {
       load: loadTraffic,

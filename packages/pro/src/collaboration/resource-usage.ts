@@ -16,6 +16,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 
 import * as Y from 'yjs';
+import { readRoom } from './compact/bridge.ts';
 import { DocumentRegistry } from './document/index.ts';
 import { NODE_DELETED_FIELD, isNodeMap } from './document/schema.ts';
 import { INLINE_FIELD } from './document/paragraph-text.ts';
@@ -116,11 +117,16 @@ export function resourceUsageOf(
  *
  * The server-side sibling of `readCollaborationDocument`: call it from the same jobs — an
  * autosave hook, a metrics scraper — to watch a room's growth against the caps that would
- * end it. It creates no session and writes nothing, and it walks the node map once per call.
+ * end it. It creates no session and writes nothing. Each call expands the room's baseline and
+ * walks every record, so its cost follows the length of the document.
  *
  * @public
  */
 export function readCollaborationResourceUsage(ydoc: Y.Doc): CollaborationResourceUsage {
+  return readRoom(ydoc, usageOfRecords);
+}
+
+function usageOfRecords(ydoc: Y.Doc): CollaborationResourceUsage {
   const registry = new DocumentRegistry(ydoc);
   try {
     const blobs = new SharedBlobStore(ydoc.getMap<Uint8Array>(SHARED_BLOBS_KEY));

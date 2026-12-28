@@ -5,7 +5,7 @@ Two readers can show different letters from the same saved room. A matching dige
 ## What Changes
 
 - Refuse migration while Yjs waits for updates, including a deletion alone.
-- For the step from `1.6.6.2` to `1.6.7.2`, compare the export with a separate read of the stored records.
+- For the step from `1.6.6.2` to `1.7.7.2`, compare the export with a separate read of the stored records.
 - Keep the original generation when the documents differ. A server must not choose which document the author intended.
 
 ## Capabilities

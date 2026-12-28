@@ -25,7 +25,7 @@ describe('server-seeded rooms', () => {
 
   test('the checks find the echo when a participant seeds the room', async () => {
     const result = await runSeedScenario(3, { seededBy: 'participant' });
-    expect(result.problems.some((problem) => problem.includes('sent a seed-sized'))).toBe(true);
+    expect(result.problems.some((problem) => problem.includes('sent the seed'))).toBe(true);
   }, 60_000);
 
   test('the checks find a server that seeds a known room again after its state is lost', async () => {

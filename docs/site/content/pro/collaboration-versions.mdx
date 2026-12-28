@@ -212,7 +212,7 @@ Check storage errors separately. For format `1.6.6.2`, a failed `backUp` emits `
 - **Implement `backUp`.** The extension passes it the earlier state before it stores the upgraded room. Keep that state until you accept the upgrade. To roll back, follow [Roll back a migration](#roll-back-a-migration).
 - **Stop the earlier servers first unless storage enforces exclusive ownership and conditional writes.** An earlier server can otherwise overwrite an upgraded room. In Kubernetes, use the `Recreate` strategy for the room server, or scale it to zero before the rollout.
 - **Keep one server process for each room.** Two servers that load one earlier-format room at the same time each create a room, and the later store replaces the other.
-- **Large rooms block the server.** An upgrade runs on the server's thread: on a laptop, 0.5 seconds for a 75 KB document and 7 seconds for a 521-page document. The default limit is 64 MiB of state. To keep long upgrades off the server, lower `maxUpgradeStateBytes` and migrate larger rooms in a job. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
+- **Large rooms block the server.** An upgrade runs on the server's thread: on a laptop, 0.9 seconds for a 75 KB document and 13 seconds for a 521-page document. The default limit is 64 MiB of state. To keep long upgrades off the server, lower `maxUpgradeStateBytes` and migrate larger rooms in a job. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
 - **The check compares the new room with the export.** It cannot read the earlier state. Store each export with the digest that arrives with it, so that an export of another state is never used.
 - **Pending edits do not transfer.** Ask users with offline edits to reconnect before the deployment, as [Help users recover](#help-users-recover) describes.
 
@@ -324,11 +324,11 @@ Use the following steps for the formats you cross.
 | 2.17.0 | [Upgrade saved rooms](#upgrade-saved-rooms). Text-only rooms need [their earlier editor](#replace-the-experimental-text-collaboration-api). |
 | 2.18.0 to 2.27.0 | [Format 1.4.2.1 steps](#upgrade-rooms-to-format-1421) |
 | 2.28.0 to 2.31.0 | [Format 1.5.2.1 steps](#upgrade-rooms-to-format-1521) |
-| 2.32.0 or 2.33.0 | [Format 1.5.3.1 steps](#upgrade-rooms-to-format-1531), then [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), and [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662), then [Format 1.6.7.2 steps](#upgrade-rooms-to-format-1672) |
-| 2.34.0 to 2.37.0 | [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), then [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551) and [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662), then [Format 1.6.7.2 steps](#upgrade-rooms-to-format-1672) |
-| 2.38.0 | [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), then [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662), then [Format 1.6.7.2 steps](#upgrade-rooms-to-format-1672) |
-| `docx-collaboration:1.5.5.1` (2.39.0 through 2.44.0, then the 2.45.0 and 2.45.1 bridges) | [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662), then [Format 1.6.7.2 steps](#upgrade-rooms-to-format-1672) |
-| `docx-collaboration:1.6.6.2` (2.46.0) | [Format 1.6.7.2 steps](#upgrade-rooms-to-format-1672) |
+| 2.32.0 or 2.33.0 | [Format 1.5.3.1 steps](#upgrade-rooms-to-format-1531), then [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), and [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662), then [Format 1.7.7.2 steps](#upgrade-rooms-to-format-1772) |
+| 2.34.0 to 2.37.0 | [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), then [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551) and [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662), then [Format 1.7.7.2 steps](#upgrade-rooms-to-format-1772) |
+| 2.38.0 | [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), then [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662), then [Format 1.7.7.2 steps](#upgrade-rooms-to-format-1772) |
+| `docx-collaboration:1.5.5.1` (2.39.0 through 2.44.0, then the 2.45.0 and 2.45.1 bridges) | [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662), then [Format 1.7.7.2 steps](#upgrade-rooms-to-format-1772) |
+| `docx-collaboration:1.6.6.2` (2.46.0) | [Format 1.7.7.2 steps](#upgrade-rooms-to-format-1772) |
 
 Refuse clients with a different format. A compatible client does not make an older room compatible.
 
@@ -418,7 +418,52 @@ No stable release has format `docx-collaboration:1.5.6.1`. Its rules are part of
 
 Format `docx-collaboration:1.5.6.1` keeps text order when participants split a paragraph at the same time, and that paragraph came from an earlier concurrent split. It also shows each tracked paragraph break on the paragraph that ends at that break, so rejecting the breaks of one participant keeps the breaks of the others. An insert of several lines made at the same time as a split keeps its line order. Format `docx-collaboration:1.5.5.1` participants can show these paragraphs in a different order.
 
-### Upgrade rooms to format 1.6.7.2
+### Upgrade rooms to format 1.7.7.2
+
+Format `docx-collaboration:1.7.7.2` makes rooms smaller. A room stores its original document as one compressed value. When someone first edits a block, the room adds the records of that block and its neighbors. Earlier formats store every record of the document from the start.
+
+| Document              | DOCX file | Room before | Room after |
+| --------------------- | --------- | ----------- | ---------- |
+| Sample document       | 75 KB     | 3.5 MB      | 172 KB     |
+| Document of 1.1 MB    | 1.1 MB    | 2.0 MB      | 60 KB      |
+| Document of 521 pages | 416 KB    | 38 MB       | 1.4 MB     |
+
+The document, comments, tracked changes, and media stay the same. The public API also stays the same. Undo history starts afresh, as in every upgrade.
+
+Format `docx-collaboration:1.7.7.2` includes every rule of format `docx-collaboration:1.6.7.2`, which no stable release has on its own.
+
+**Choose your upgrade path:**
+
+| Your setup | What to do |
+| --- | --- |
+| [`collaborationServerExtension`](/docs/2.x/pro/collaboration#run-a-room-server) with room storage | Deploy the new clients and servers. Each room [upgrades on its first load](#rooms-upgrade-when-the-server-loads-them). |
+| Your own server hooks | Export each room with 2.46.0, then [migrate rooms on a server](#migrate-rooms-on-a-server). |
+| WebRTC or a custom provider without a room server | [Replace rooms with new IDs](#replace-rooms-with-new-ids). |
+
+**Before you deploy:**
+
+1. Check that each room has a current export, and implement `backUp`. Rooms without an export need [one export with the earlier release](#export-existing-rooms-once).
+2. Ask people with offline edits to reconnect. Edits that never reach the room do not transfer.
+3. If your app keeps room updates in browser storage, change the storage key.
+4. Upgrade clients, servers, export workers, and agents together. Participants of earlier formats refuse these rooms, and this format refuses theirs.
+5. If a document has hundreds of thousands of formatted runs, test its upgrade first. A document over the [limit for formatted text](/docs/2.x/pro/collaboration#numeric-limits) fails with `baseline-too-large`, and its room stays in the earlier format.
+
+The upgrade checks the new room against the export before it replaces anything. If a check fails, the earlier room stays unchanged. To return to the earlier release, restore the backup as [Roll back a migration](#roll-back-a-migration) describes.
+
+**After the upgrade, expect these differences:**
+
+- **First edit in a block.** It sends the records of the block and its neighbors, about 4 KB to 16 KB. Later edits there send only the change. A long paragraph with many formatted runs costs more: for each 1,000 runs, the first edit sends about 330 KB and takes about 10 ms longer.
+- **First new paragraph in a room.** It also sends the order of all blocks once: 5 KB for the sample document, and 151 KB for the document of 521 pages.
+- **Growth.** A room grows toward its earlier size as people edit more of the document. After an edit in every paragraph, the room of the sample document is 2.3 MB. [Compaction](/docs/2.x/pro/collaboration#compact-rooms-on-a-server) makes it small again.
+- **Direct reads of the `Y.Doc`.** The room's internal maps no longer hold every record. Read the document with [`readCollaborationDocument`](/docs/2.x/pro/collaboration#read-a-room-from-a-server) or the editor. Your own maps in the same `Y.Doc` stay available during a session, but an upgrade or a compaction does not keep them.
+- **Damaged rooms.** If a room's compressed value cannot be read, or somebody deletes or replaces it, sessions end with `invalid-baseline`. The room refuses new participants and exports with the same code. A participant who was offline can keep a local session until the next join. Restore the room's backup or its export.
+- **Custom client IDs.** If your app sets `ydoc.clientID`, choose an integer from 0 to 2^32 - 1, as Yjs does. Any other number throws a `RangeError`. Give each `Y.Doc` a different number. If two documents share one, participants can lose presence and your app's own data. The editor also draws a random ID for each session's document edits. That makes a conflict between them unlikely, but it doesn't replace different numbers.
+
+The shared schema version increases to 7, because earlier releases cannot read the compressed value. The repair version increases to 7 for the paragraph join rules of format `docx-collaboration:1.6.7.2`.
+
+#### Upgrade rooms to format 1.6.7.2
+
+No stable release has format `docx-collaboration:1.6.7.2`. Its rules are part of format `docx-collaboration:1.7.7.2`, so follow the [Format 1.7.7.2 steps](#upgrade-rooms-to-format-1772).
 
 Format `docx-collaboration:1.6.7.2` preserves concurrent typing when a participant joins one empty paragraph into the preceding paragraph. You can delete the break or reject a suggested paragraph break (`w:ins` in the paragraph mark properties). Format `docx-collaboration:1.6.6.2` hides the concurrent text.
 
@@ -436,9 +481,7 @@ The earlier format can omit those characters from the saved DOCX. Before upgradi
 
 The empty paragraph rule applies to one join per destination in an edit. It excludes whole paragraph deletions, joins across several paragraphs, and paragraphs that contain only empty runs or bookmarks. Clearing or replacing a table cell discards text in its removed paragraphs. When both paragraphs already contain text, a join can still reorder concurrent typing. Deleted characters and long chains of joins can limit recovery of the original position. An upgrade cannot recover text that the earlier room export omitted.
 
-The join writes the optional `joinedAfter` field when either paragraph is empty. A later join can carry this position with the paragraph. The shared schema version stays at 6. The repair version increases to 7 because the two formats display different text for the same shared state. Each format refuses rooms from the other format.
-
-A server with [`collaborationServerExtension`](/docs/2.x/pro/collaboration#run-a-room-server) and room storage [upgrades each room on load](#rooms-upgrade-when-the-server-loads-them). For other rooms, export each room with 2.46.0 and [upgrade saved rooms](#upgrade-saved-rooms). Change the browser storage key, and upgrade clients, servers, export workers, and agents together.
+The join writes the optional `joinedAfter` field when either paragraph is empty. A later join can carry this position with the paragraph. The repair version increases to 7 because the two formats display different text for the same shared state. Each format refuses rooms from the other format.
 
 #### Redo a paragraph join
 
@@ -475,7 +518,7 @@ A build that supports a room's recorded format exports a DOCX. The target build 
 
 Rehearse on copies in a test deployment. Collaboration undo history starts afresh.
 
-When you upgrade from `1.6.6.2` to `1.6.7.2`, the target build also reads the stored records for comparison. This extra read takes time on large rooms. A matching state digest cannot prove that the earlier reader exported every letter.
+When you upgrade from `1.6.6.2` to `1.7.7.2`, the target build also reads the stored records for comparison. This extra read takes time on large rooms. A matching state digest cannot prove that the earlier reader exported every letter.
 
 If the two documents differ, migration stops before it creates a replacement. Automatic upgrade reports `room-upgrade-refused` with code `invalid-baseline`. Keep the original state, export, and backup. Compare the documents on copies and ask the author to verify the text. Keep the earlier deployment available until you resolve the difference.
 
@@ -603,7 +646,7 @@ You can rerun the migration after an interruption.
 | --- | --- | --- |
 | `not-initialized` | No openable document. | Keep it backed up, and drop it from the set. |
 | `invalid-document-id` | No usable document ID. | Pass the clients' ID as `documentId`. |
-| `invalid-baseline` | Invalid state, invalid DOCX, or different documents in the upgrade from `1.6.6.2` to `1.6.7.2`. | Keep both inputs. Verify the document before you retry. |
+| `invalid-baseline` | Invalid state, invalid DOCX, or different documents in the upgrade from `1.6.6.2` to `1.7.7.2`. | Keep both inputs. Verify the document before you retry. |
 | `remote-apply-failed` | The room waits for missing updates. | Reconnect the participants on the earlier deployment. Export the complete room again. |
 | A limit code, such as `too-many-nodes` | Export too large for a room. | Contact support with the code. |
 

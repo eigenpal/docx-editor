@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import * as Y from 'yjs';
 import type { CanonicalBinaryDescriptor } from '@docx-editor.dev/core/collaboration/replication';
-import { itemIdOf, mapEntry, pendingUpdate } from './yjs-items.ts';
+import { holdsPendingUpdate, itemIdOf, mapEntry, pendingItems } from './yjs-items.ts';
 import { rejectDangerousKey, rejectString } from './limits.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 
@@ -26,6 +26,15 @@ export const PACKAGE_CANONICAL_MODEL_VERSION =
  * never changes (`readCollaborationFormatVersion`).
  */
 export const PACKAGE_META_KEY = 'docx-package-meta-v1';
+
+/**
+ * Shared record of every seed transaction. More than one entry means two seeds merged: the
+ * room is polluted. An EMPTY array is a legacy room, and is healthy.
+ */
+export const SEED_RECORDS_KEY = 'docx-collaboration-seeds-v1';
+
+/** How many seed transactions a room records. Only the count matters; entries are remote. */
+export const seedRecordCount = (ydoc: Y.Doc): number => ydoc.getArray(SEED_RECORDS_KEY).length;
 /*
  * The other roots have short names. Yjs writes the root's name into every entry of a
  * root-level map, so a long name repeats once per node and once per attribute. Shared schema
@@ -529,10 +538,9 @@ export function nodeRecordRemoved<Value>(nodes: Y.Map<Value>, id: string): boole
 
 /** Whether Yjs holds updates it cannot integrate yet, waiting on ones that have not arrived. */
 export function hasPendingUpdates(doc: Y.Doc): boolean {
-  return pendingUpdate(doc) !== null;
+  return holdsPendingUpdate(doc);
 }
 
-/** Origins of the items a pending update holds, keyed by that update's bytes. */
 /** What a held-back update will add: the items it names as origins, and the map keys it sets. */
 interface PendingStructs {
   /** `client:clock` of each item a pending item was typed after. */
@@ -543,35 +551,23 @@ interface PendingStructs {
   readonly listed: ReadonlySet<string>;
 }
 
-const pendingStructs = new WeakMap<Uint8Array, PendingStructs>();
-const NOTHING_PENDING: PendingStructs = {
-  origins: new Set(),
-  fields: new Set(),
-  listed: new Set(),
-};
+const pendingStructs = new WeakMap<readonly Y.Item[], PendingStructs>();
 
 function pendingStructsOf(doc: Y.Doc): PendingStructs {
-  const pending = pendingUpdate(doc);
-  if (pending === null) return NOTHING_PENDING;
+  const pending = pendingItems(doc);
   const known = pendingStructs.get(pending);
   if (known) return known;
   const origins = new Set<string>();
   const fields = new Set<string>();
   const listed = new Set<string>();
-  try {
-    // Yjs keeps the pending structs in the version 2 update encoding.
-    for (const struct of Y.decodeUpdateV2(pending).structs) {
-      if (!(struct instanceof Y.Item)) continue;
-      if (struct.origin) origins.add(`${struct.origin.client}:${struct.origin.clock}`);
-      if (struct.parent instanceof Y.ID && struct.parentSub !== null) {
-        fields.add(`${struct.parent.client}:${struct.parent.clock}:${struct.parentSub}`);
-      }
-      if (struct.parentSub === null && struct.content instanceof Y.ContentAny) {
-        for (const value of struct.content.arr) if (typeof value === 'string') listed.add(value);
-      }
+  for (const struct of pending) {
+    if (struct.origin) origins.add(`${struct.origin.client}:${struct.origin.clock}`);
+    if (struct.parent instanceof Y.ID && struct.parentSub !== null) {
+      fields.add(`${struct.parent.client}:${struct.parent.clock}:${struct.parentSub}`);
     }
-  } catch {
-    // An update Yjs itself parked is well formed; a failure here means nothing is known.
+    if (struct.parentSub === null && struct.content instanceof Y.ContentAny) {
+      for (const value of struct.content.arr) if (typeof value === 'string') listed.add(value);
+    }
   }
   const summary = { origins, fields, listed };
   pendingStructs.set(pending, summary);

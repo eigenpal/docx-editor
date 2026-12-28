@@ -136,8 +136,9 @@ for (const [where, edit] of [
 test('a participant with the same author keeps their change when the rewrite rolls back', async () => {
   const r = await room('reviewer first', BODY);
   try {
-    const [alice] = r.peers;
-    // A second worker that writes under the same author name.
+    const [alice, bob] = r.peers;
+    // A second worker that writes under the same author name takes the place of the other one.
+    bob!.close();
     const twin = r.mount(r.pair.bob, REVIEWER);
     try {
       const failure = await alice!.runtime

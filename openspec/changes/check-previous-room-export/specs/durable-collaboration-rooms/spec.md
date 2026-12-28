@@ -2,7 +2,7 @@
 
 ### Requirement: CC-68 checks the earlier generation before replacement
 
-Migration SHALL refuse a saved room with pending updates. For the upgrade from `1.6.6.2` to `1.6.7.2`, migration SHALL also compare the export with the target reader's view of the same records. A disagreement SHALL leave the earlier generation in place.
+Migration SHALL refuse a saved room with pending updates. For the upgrade from `1.6.6.2` to `1.7.7.2`, migration SHALL also compare the export with the target reader's view of the same records. A disagreement SHALL leave the earlier generation in place.
 
 #### Scenario: A deletion waits for an insertion
 

@@ -30,6 +30,7 @@ import {
   type Peer,
 } from './document-peer-support.ts';
 import { FIELD_SEP, PACKAGE_ATTRIBUTES_KEY } from '../document/schema.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const harnesses: ReturnType<typeof createPeerHarness>[] = [];
 
@@ -335,7 +336,7 @@ describe('an undone table move whose separator a peer moved', () => {
     );
     if (!separator) throw new Error('no separator');
     const paraId = paraIdOf(bob, separator.id);
-    const attributes = bob.ydoc.getMap<string>(PACKAGE_ATTRIBUTES_KEY);
+    const attributes = recordsOf(bob).getMap<string>(PACKAGE_ATTRIBUTES_KEY);
     const describing = () =>
       [...attributes.keys()].filter((key) => key.startsWith(`${separator.id}${FIELD_SEP}`));
     const before = describing();

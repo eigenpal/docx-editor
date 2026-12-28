@@ -24,7 +24,7 @@ import type {
 
 export class LogicalIdentityMap {
   private readonly allocator: LogicalIdAllocator;
-  private readonly toLogical = new Map<string, LogicalId>();
+  private toLogical = new Map<string, LogicalId>();
 
   /**
    * @param knows Reports whether shared state already holds one logical id. A `putNode` for a
@@ -44,12 +44,17 @@ export class LogicalIdentityMap {
   /**
    * Forget every local mapping.
    *
-   * Called once a materialized package is installed, because every node in the canonical tree
+   * Called when a materialized package is installed, because every node in the canonical tree
    * then carries a logical id already and a later mint of the same canonical id names a
-   * different node.
+   * different node. Returns a function that brings the mappings back, for a package the editor
+   * did not take.
    */
-  reset(): void {
-    this.toLogical.clear();
+  reset(): () => void {
+    const forgotten = this.toLogical;
+    this.toLogical = new Map();
+    return () => {
+      this.toLogical = forgotten;
+    };
   }
 
   /** A shared id for a node this replica just created. */

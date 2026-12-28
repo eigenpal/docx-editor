@@ -10,12 +10,15 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * awareness record comes from a PEER, so a claim is checked rather than believed.
  */
 
+import type { Awareness } from 'y-protocols/awareness';
 import type {
   CollaborationIdentity,
   CollaborationLocalSelection,
+  CollaborationParticipant,
 } from '@docx-editor.dev/core/collaboration';
 import { safeParticipantColor } from '@docx-editor.dev/core/collaboration';
 import { CollaborationSchemaError } from './errors.ts';
+import type { CollaborationIdentityUpdate } from './types.ts';
 
 export const AWARENESS_FIELD = 'docxEditor';
 export const MAX_IDENTITY_LENGTH = 256;
@@ -150,6 +153,32 @@ export function validateIdentity(identity: CollaborationIdentity): Collaboration
   });
 }
 
+/** The identity after a host changed its name or color. */
+export function updatedIdentity(
+  current: CollaborationIdentity,
+  update: CollaborationIdentityUpdate
+): CollaborationIdentity {
+  const name = update.name === undefined ? current.name : update.name.trim();
+  if (name.length === 0 || name.length > MAX_IDENTITY_LENGTH) {
+    throw new CollaborationSchemaError('invalid-identity');
+  }
+  let color = current.color;
+  if (update.color !== undefined) {
+    if (update.color.length > 64) throw new CollaborationSchemaError('invalid-identity-color');
+    // The same gate the painter applies. An unsafe value is dropped, not thrown, so a
+    // rejected color degrades to the accent fallback instead of blocking the rename.
+    color = safeParticipantColor(update.color);
+  }
+  // `actorId` and `role` are attribution, not presentation. A partial cannot name them, and
+  // any extra runtime property is ignored.
+  return Object.freeze({
+    actorId: current.actorId,
+    name,
+    ...(color ? { color } : {}),
+    role: current.role ?? 'human',
+  });
+}
+
 export function validateDocumentId(value: string): string {
   const documentId = value.trim();
   if (documentId.length === 0 || documentId.length > MAX_IDENTITY_LENGTH) {
@@ -250,4 +279,21 @@ export function localAwarenessPayload(
     role: identity.role ?? 'human',
     ...(selection ? { selection } : {}),
   };
+}
+
+/** Everyone who publishes presence in this room, this replica included. */
+export function participantsOf(awareness: Awareness): readonly CollaborationParticipant[] {
+  const participants: CollaborationParticipant[] = [];
+  for (const [clientId, state] of [...awareness.getStates()].slice(0, MAX_AWARENESS_STATES)) {
+    const payload = awarenessPayload((state as Record<string, unknown>)[AWARENESS_FIELD]);
+    if (!payload) continue;
+    participants.push({
+      actorId: payload.actorId,
+      name: payload.name,
+      ...(payload.color ? { color: payload.color } : {}),
+      role: payload.role,
+      isLocal: clientId === awareness.clientID,
+    });
+  }
+  return Object.freeze(participants);
 }

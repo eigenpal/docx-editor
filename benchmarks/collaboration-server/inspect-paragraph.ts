@@ -45,8 +45,8 @@ import { findNode, paragraphs, sharedNodes, sharedTexts, textOf } from './scenar
 /** Line breaks show as this mark in printed text. */
 const BREAK = '⏎';
 
-/** Client IDs are long; their last three digits tell replicas apart in a printout. */
-const short = (client: number): number => client % 1000;
+/** Client IDs are long; the last three digits of the host's ID tell replicas apart in a printout. */
+const short = (client: number): number => (client % 2 ** 32) % 1000;
 
 function describe(item: Y.Item): string {
   const content = item.content;
@@ -84,10 +84,10 @@ function printShows(replicas: readonly InspectedReplica[], wanted: string): void
     const showing = paragraphs(replica.store.bodyStore().part.root)
       .filter((node) => textOf(node, BREAK).includes(wanted))
       .map((node) => node.id);
-    const waiting = awaitingUpdates(replica.ydoc) ? ' (awaiting held-back updates)' : '';
+    const waiting = awaitingUpdates(replica.records) ? ' (awaiting held-back updates)' : '';
     // Every copy of the text in shared state, with the identity each copy reads.
     const held: string[] = [];
-    for (const [key, text] of sharedTexts(replica.ydoc)) {
+    for (const [key, text] of sharedTexts(replica.records)) {
       let position = 0;
       let ids: readonly (string | null)[] | null = null;
       for (const op of text.toDelta() as { insert: unknown }[]) {
@@ -128,14 +128,14 @@ function printChildren(replicas: readonly InspectedReplica[], paragraph: string)
 /** Whether each editor shows what a fresh build of its shared state shows, waiting or not. */
 function printStale(replicas: readonly InspectedReplica[]): void {
   for (const replica of replicas) {
-    const built = freshBuild(replica.ydoc, replica.session);
+    const built = freshBuild(replica.records, replica.session);
     const local = fingerprint(replica.store.currentPackage());
     const verdict = !built.ok
       ? `no fresh build (${built.code})`
       : fingerprint(built.package) === local
         ? 'current'
         : `stale ${firstDifference(fingerprint(built.package), local)}`;
-    const waiting = awaitingUpdates(replica.ydoc) ? 'awaiting' : 'complete';
+    const waiting = awaitingUpdates(replica.records) ? 'awaiting' : 'complete';
     const { viewWaiting } = sessionInternals(replica.session);
     console.log(
       'stale',
@@ -151,7 +151,7 @@ function printStale(replicas: readonly InspectedReplica[]): void {
 function printListed(replicas: readonly InspectedReplica[], listed: string): void {
   const [parentId, childId] = listed.split(',');
   for (const replica of replicas) {
-    const parent = sharedNodes(replica.ydoc).get(parentId!);
+    const parent = sharedNodes(replica.records).get(parentId!);
     const children = parent instanceof Y.Map ? parent.get(NODE_CHILDREN_FIELD) : null;
     if (!(children instanceof Y.Array)) continue;
     const items: string[] = [];
@@ -166,7 +166,7 @@ function printListed(replicas: readonly InspectedReplica[], listed: string): voi
 /** Every replica's deletion records. */
 function printDeletions(replicas: readonly InspectedReplica[]): void {
   for (const replica of replicas) {
-    const records = [...replica.ydoc.getMap<string>(TEXT_DELETIONS_KEY).entries()];
+    const records = [...replica.records.getMap<string>(TEXT_DELETIONS_KEY).entries()];
     console.log('deletions', replica.index, JSON.stringify(records));
   }
 }
@@ -174,7 +174,7 @@ function printDeletions(replicas: readonly InspectedReplica[]): void {
 /** Every paragraph whose shared text on one replica contains `wanted`. */
 function printFound(replicas: readonly InspectedReplica[], wanted: string, on: number): void {
   const finder = replicas[on] ?? replicas[0]!;
-  for (const [key, text] of sharedTexts(finder.ydoc)) {
+  for (const [key, text] of sharedTexts(finder.records)) {
     if (text.toString().includes(wanted)) {
       console.log('found', key, JSON.stringify(text.toString()));
     }
@@ -192,7 +192,7 @@ function printParagraph(
 ): void {
   const id = paragraph as LogicalId;
   for (const replica of replicas) {
-    const record = sharedNodes(replica.ydoc).get(paragraph);
+    const record = sharedNodes(replica.records).get(paragraph);
     if (!(record instanceof Y.Map)) continue;
     const text = record.get(INLINE_FIELD);
     if (!(text instanceof Y.Text)) continue;
@@ -234,7 +234,7 @@ function printParagraph(
       follow.identities.get(id)?.identities.hasAnchors
     );
     // The same questions against a registry built from shared state alone.
-    const fresh = freshRegistry(replica.ydoc, replica.session);
+    const fresh = freshRegistry(replica.records, replica.session);
     const freshFollow = followInternals(fresh);
     const freshShown = fresh.inline.viewOf(id).shown(text);
     const freshTargets = identities.anchors

@@ -359,10 +359,60 @@ export function mapEntry<Value>(map: Y.Map<Value>, key: string): Y.Item | undefi
   return map._map.get(key);
 }
 
-/** The update Yjs holds because it waits on updates that have not arrived, if any. */
-export function pendingUpdate(doc: Y.Doc): Uint8Array | null {
-  return doc.store.pendingStructs?.update ?? null;
+/** Where the updates that wait for a session's document are, and what its IDs are there. */
+interface WaitingRoom {
+  readonly room: Y.Doc;
+  readonly mapId: (id: Y.ID) => Y.ID;
 }
+const waitingRooms = new WeakMap<Y.Doc, WaitingRoom>();
+
+/**
+ * Read from `room` which updates wait for `doc`. A session's own document holds only what the
+ * room applied (`compact/bridge.ts`), so nothing waits in it. `mapId` gives the document's ID
+ * of an item in the room.
+ */
+export function readWaitingFrom(doc: Y.Doc, room: Y.Doc, mapId: (id: Y.ID) => Y.ID): void {
+  waitingRooms.set(doc, { room, mapId });
+  waitingItems.delete(doc);
+}
+
+const roomOf = (doc: Y.Doc): Y.Doc => waitingRooms.get(doc)?.room ?? doc;
+
+/** The items of a document's waiting update, and the update they were read from. */
+const waitingItems = new WeakMap<Y.Doc, { update: Uint8Array; items: readonly Y.Item[] }>();
+
+/** Whether Yjs holds an update that waits on updates that have not arrived. */
+export function holdsPendingUpdate(doc: Y.Doc): boolean {
+  return roomOf(doc).store.pendingStructs !== null;
+}
+
+/**
+ * The items Yjs holds back because they wait on updates that have not arrived. The same list
+ * until the update that waits changes.
+ */
+export function pendingItems(doc: Y.Doc): readonly Y.Item[] {
+  const update = roomOf(doc).store.pendingStructs?.update;
+  if (!update) return NO_ITEMS;
+  const known = waitingItems.get(doc);
+  if (known?.update === update) return known.items;
+  const items: Y.Item[] = [];
+  const mapId = waitingRooms.get(doc)?.mapId ?? ((id: Y.ID) => id);
+  try {
+    // Yjs keeps the pending structs in the version 2 update encoding.
+    for (const struct of Y.decodeUpdateV2(update).structs) {
+      if (!(struct instanceof Y.Item)) continue;
+      struct.origin &&= mapId(struct.origin);
+      struct.rightOrigin &&= mapId(struct.rightOrigin);
+      if (struct.parent instanceof Y.ID) struct.parent = mapId(struct.parent);
+      items.push(struct);
+    }
+  } catch {
+    // An update Yjs itself parked is well formed; a failure here means nothing is known.
+  }
+  waitingItems.set(doc, { update, items });
+  return items;
+}
+const NO_ITEMS: readonly Y.Item[] = [];
 
 /**
  * Whether Yjs holds back part of what a replica received.
@@ -373,7 +423,8 @@ export function pendingUpdate(doc: Y.Doc): Uint8Array | null {
  * state is incomplete, not broken, and the update that completes it arrives later.
  */
 export function awaitingUpdates(doc: Y.Doc): boolean {
-  return doc.store.pendingStructs !== null || doc.store.pendingDs !== null;
+  const { pendingStructs, pendingDs } = roomOf(doc).store;
+  return pendingStructs !== null || pendingDs !== null;
 }
 
 /** The keys a transaction changed in one shared type, or null when it changed none. */

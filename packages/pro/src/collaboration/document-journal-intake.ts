@@ -1,0 +1,95 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+// The journals of an editor on their way to shared state. Split out of `document-session.ts`.
+
+import type { CollaborationFailure } from '@docx-editor.dev/core/collaboration';
+import type {
+  CanonicalPrimitiveJournal,
+  CollaborationDocumentPort,
+} from '@docx-editor.dev/core/collaboration/replication';
+
+/** Why shared state does not take an edit that the editor committed. */
+export interface JournalRefusal {
+  readonly failure: CollaborationFailure;
+  /** The edit waits for an update of a peer. */
+  readonly transient?: boolean;
+}
+
+export interface JournalIntakeDeps {
+  readonly port: () => CollaborationDocumentPort | null;
+  /** Write one journal to shared state. */
+  readonly write: (
+    journal: CanonicalPrimitiveJournal,
+    port: CollaborationDocumentPort
+  ) => JournalRefusal | null;
+  /** Give the editor shared state as it is, without the edit. */
+  readonly refuse: (refusal: JournalRefusal) => void;
+  /** Bring the edit to the room, and tell the host. */
+  readonly settle: () => void;
+}
+
+export class JournalIntake {
+  /** Edits made while another one is written: a custom blob reader can run host code. */
+  private readonly held: (() => JournalRefusal | null)[] = [];
+  private isWriting = false;
+  private abandoning = false;
+
+  constructor(private readonly deps: JournalIntakeDeps) {}
+
+  /** Whether one journal is partly in shared state. */
+  get writing(): boolean {
+    return this.isWriting;
+  }
+
+  /** Whether the editor has an edit that shared state does not have. */
+  pending(): boolean {
+    return this.writing || (this.deps.port()?.hasPendingJournals() ?? false);
+  }
+
+  /**
+   * Call `listener` when the editor has no such edit any more. An edit that ends without a
+   * journal does not come here. A port that cannot tell its end is asked once, after the call
+   * that runs now.
+   */
+  afterEdit(listener: () => void): void {
+    const port = this.deps.port();
+    if (port?.afterPendingJournals && port.hasPendingJournals()) {
+      port.afterPendingJournals(listener);
+    } else {
+      queueMicrotask(() => {
+        if (!this.pending()) listener();
+      });
+    }
+  }
+
+  take(journal: CanonicalPrimitiveJournal, port: CollaborationDocumentPort): void {
+    if (this.abandoning) {
+      this.abandoning = port.hasPendingJournals();
+      return;
+    }
+    this.held.push(() => this.deps.write(journal, port));
+    if (this.writing) return;
+    let refusal: JournalRefusal | null = null;
+    this.isWriting = true;
+    try {
+      while (!refusal && this.held.length > 0) refusal = this.held.shift()!();
+    } finally {
+      this.held.length = 0;
+      this.isWriting = false;
+    }
+    if (refusal) this.deps.refuse(refusal);
+    this.deps.settle();
+  }
+
+  /**
+   * The editor is about to take shared state back. That also takes back the edits whose
+   * journals are still to come. To write those would push content to the room that this author
+   * cannot see. The status reports the loss.
+   */
+  abandon(): void {
+    this.abandoning = this.pending();
+  }
+}

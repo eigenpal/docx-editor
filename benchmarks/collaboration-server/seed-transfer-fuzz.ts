@@ -18,8 +18,8 @@
 //   appears once, and a deleted one is gone. Undo and redo touch only the characters of the
 //   participant that undid; another participant's characters stay as they are.
 // - The server seeded the room once, and the room records one seed.
-// - No participant sent a seed-sized sync message, and none received more than one: the room
-//   itself, once. A participant that seeds the room would send one, and receive it back.
+// - No participant sent the seed, and none received it more than once, with the room. A
+//   participant that seeds the room would send it, and receive it back.
 // - The stored room reads back as the same paragraphs. A participant that joins after a
 //   restart and a compaction reads them too, and its edit reaches another participant.
 // - After the stored state is lost, the server seeds nothing: a participant that reconnects
@@ -280,7 +280,7 @@ export async function runSeedScenario(
     const room = server.document(roomId)!;
     const records = room.getArray(SEED_RECORDS_KEY).length;
     if (records !== 1) problems.push(`the room records ${records} seeds`);
-    checkTraffic(server, Y.encodeStateAsUpdate(room).byteLength, problems);
+    checkTraffic(server, room, problems);
 
     // Save and reopen: the stored room, then a participant after a restart and a compaction.
     await until(
@@ -378,18 +378,14 @@ function checkDocument(shown: string[], seed: string[], ledger: Ledger, problems
   }
 }
 
-/** No seed upload, and no seed echo: one room-sized message for each participant at most. */
-function checkTraffic(server: SeedServer, state: number, problems: string[]): void {
-  const large = state / 2;
+/** No seed upload, and no seed echo: each participant receives the seed once at most. */
+function checkTraffic(server: SeedServer, room: Y.Doc, problems: string[]): void {
   for (const peer of new Set(server.connections.map((entry) => entry.peer))) {
     if (peer === 'leaver') continue;
     const traffic = server.traffic(peer);
-    if (traffic.largestSyncSent >= large) {
-      problems.push(`${peer} sent a seed-sized sync message of ${traffic.largestSyncSent} B`);
-    }
-    if (traffic.largeSyncReceived(large) > 1) {
-      problems.push(`${peer} received ${traffic.largeSyncReceived(large)} seed-sized messages`);
-    }
+    const [sent, received] = [traffic.seedsSent(room), traffic.seedsReceived(room)];
+    if (sent > 0) problems.push(`${peer} sent the seed ${sent} times`);
+    if (received > 1) problems.push(`${peer} received the seed ${received} times`);
   }
 }
 

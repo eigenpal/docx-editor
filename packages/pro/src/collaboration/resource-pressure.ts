@@ -208,20 +208,20 @@ export function resourcePressureOf(
  * from the host's `Y.Doc`.
  */
 export class PressureWatches {
-  private readonly stops = new Set<() => void>();
+  /** The check of each subscription, by the function that ends it. */
+  private readonly checks = new Map<() => void, () => void>();
   private stopped = false;
 
   /**
    * Call `listener` whenever the highest threshold the room reaches changes, up or down.
    *
-   * Checked after each transaction on `ydoc`, local or remote. The node count is maintained;
+   * Checked with `check` after each change, local or remote. The node count is maintained;
    * the part, relationship and blob totals are measured once and again only after their own
    * maps change, so a keystroke reads no part, relationship owner or blob. The listener runs
    * once at subscription when the room already reaches a threshold. A listener that throws is
    * reported and never breaks the transaction or another subscription.
    */
   watch(
-    ydoc: Y.Doc,
     registry: DocumentRegistry,
     blobs: SharedBlobStore,
     ...[listener, options]: PressureArgs
@@ -249,27 +249,35 @@ export class PressureWatches {
     const stopBlobs = blobs.observeChanges(changed);
     let reported = read().threshold;
     const check = (): void => {
+      // A listener of an earlier subscription can end this one.
+      if (!this.checks.has(stop)) return;
       const pressure = read();
       if (pressure.threshold === reported) return;
       reported = pressure.threshold;
       notify(pressure);
     };
     const stop = (): void => {
-      if (!this.stops.delete(stop)) return;
-      ydoc.off('afterTransaction', check);
+      if (!this.checks.delete(stop)) return;
       parts.unobserve(changed);
       relationships.unobserveDeep(changed);
       stopBlobs();
     };
-    ydoc.on('afterTransaction', check);
-    this.stops.add(stop);
+    this.checks.set(stop, check);
     if (reported > 0) notify(read());
     return stop;
+  }
+
+  /**
+   * Shared state changed. Call this once the room holds the change: a listener can store the
+   * room or end the session.
+   */
+  check(): void {
+    for (const check of [...this.checks.values()]) check();
   }
 
   /** End every subscription, and refuse new ones. */
   stopAll(): void {
     this.stopped = true;
-    for (const stop of [...this.stops]) stop();
+    for (const stop of [...this.checks.keys()]) stop();
   }
 }

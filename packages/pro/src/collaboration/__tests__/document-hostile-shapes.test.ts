@@ -16,6 +16,7 @@ import { DocumentRegistry, PackageMaterializer, MemoryBlobStore } from '../docum
 import { createPeerHarness, walk } from './document-peer-support.ts';
 import { collaborationDocx } from './support.ts';
 import { NODE_CHILDREN_FIELD, PACKAGE_NODES_KEY, PACKAGE_PARTS_KEY } from '../document/schema.ts';
+import { recordsCopy, recordsUpdate } from './room-records-support.ts';
 
 const harness = createPeerHarness('hostile-shapes-room');
 
@@ -28,11 +29,7 @@ const PARTS = PACKAGE_PARTS_KEY;
 
 /** Apply a hostile mutation on a doc mirroring the room, then deliver it to `target`. */
 function deliverHostile(source: Y.Doc, target: Y.Doc, mutate: (doc: Y.Doc) => void): void {
-  const attacker = new Y.Doc();
-  Y.applyUpdate(attacker, Y.encodeStateAsUpdate(source));
-  mutate(attacker);
-  const update = Y.encodeStateAsUpdate(attacker, Y.encodeStateVector(target));
-  Y.applyUpdate(target, update, 'relay');
+  Y.applyUpdate(target, recordsUpdate(source, mutate), 'relay');
 }
 
 describe('hostile shared shapes on the receive path', () => {
@@ -67,8 +64,7 @@ describe('hostile shared shapes on the receive path', () => {
     // A joiner rebuilds derived indexes from shared state and materializes — the other place
     // a malformed record is read. Plant the junk, then stand up a fresh registry over a
     // mirror the way a joiner does.
-    const mirror = new Y.Doc();
-    Y.applyUpdate(mirror, Y.encodeStateAsUpdate(alice.ydoc));
+    const mirror = recordsCopy(alice.ydoc);
     mirror.getMap(NODES).set('junk-node', 'not-a-map' as never);
     const registry = new DocumentRegistry(mirror);
     expect(() => registry.rebuildDerivedIndexes()).not.toThrow();
@@ -84,8 +80,7 @@ describe('hostile shared shapes on the receive path', () => {
     // reaches childArray, which throws `no children at ...`. Same impact as #567, a different
     // crafted shape. Overwrite a real reachable element record (a part root) with a bare map.
     const { alice } = await harness.pair(collaborationDocx());
-    const mirror = new Y.Doc();
-    Y.applyUpdate(mirror, Y.encodeStateAsUpdate(alice.ydoc));
+    const mirror = recordsCopy(alice.ydoc);
     const nodes = mirror.getMap<Y.Map<unknown>>(NODES);
     let victim: string | undefined;
     nodes.forEach((_record, id) => {
@@ -147,10 +142,7 @@ describe('hostile shared shapes on the receive path', () => {
       const [[, host], [target]] = texts as [[string, Y.Text], [string, Y.Text]];
       host.insertEmbed(3, { n: target, r: 1 }, { r: '{"i":"^re"}' });
     };
-    const attacker = new Y.Doc();
-    Y.applyUpdate(attacker, Y.encodeStateAsUpdate(alice.ydoc));
-    attack(attacker);
-    const update = Y.encodeStateAsUpdate(attacker, Y.encodeStateVector(alice.ydoc));
+    const update = recordsUpdate(alice.ydoc, attack);
     Y.applyUpdate(alice.ydoc, update, 'relay');
     Y.applyUpdate(bob.ydoc, update, 'relay');
     harness.expectConverged(alice, bob);
@@ -159,6 +151,5 @@ describe('hostile shared shapes on the receive path', () => {
       { op: 'insertText', paragraphId: harness.paragraphIdAt(alice, 0), offset: 0, text: 'ok ' },
     ]);
     harness.expectConverged(alice, bob);
-    attacker.destroy();
   });
 });

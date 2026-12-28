@@ -27,6 +27,7 @@ import {
   PACKAGE_RELS_KEY,
 } from '../document/schema.ts';
 import { SHARED_BLOBS_KEY } from '../shared-blob-store.ts';
+import { recordsUpdate } from './room-records-support.ts';
 
 const SCHEMA_MAP_KEYS = [
   PACKAGE_NODES_KEY,
@@ -125,16 +126,17 @@ describe('collaboration teardown', () => {
     // Delete a part-root node record so materialize refuses with `missing-root` and the
     // factory throws. (A malformed-but-present record no longer throws — the receive-path
     // hardening degrades it — so the failure has to come from an unmaterializable part.)
-    const nodes = host.ydoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
-    const parts = host.ydoc.getMap<Y.Map<unknown>>(PACKAGE_PARTS_KEY);
-    let rootId: string | undefined;
-    parts.forEach((entry) => {
-      if (!rootId && entry instanceof Y.Map && typeof entry.get('rootId') === 'string') {
-        rootId = entry.get('rootId') as string;
-      }
+    const removal = recordsUpdate(host.ydoc, (records) => {
+      let rootId: string | undefined;
+      records.getMap<Y.Map<unknown>>(PACKAGE_PARTS_KEY).forEach((entry) => {
+        if (!rootId && entry instanceof Y.Map && typeof entry.get('rootId') === 'string') {
+          rootId = entry.get('rootId') as string;
+        }
+      });
+      expect(rootId).toBeTruthy();
+      records.getMap(PACKAGE_NODES_KEY).delete(rootId!);
     });
-    expect(rootId).toBeTruthy();
-    host.ydoc.transact(() => nodes.delete(rootId!));
+    Y.applyUpdate(host.ydoc, removal);
     const before = totalObservers(host.ydoc);
     const awareness = new Awareness(host.ydoc);
     await expect(

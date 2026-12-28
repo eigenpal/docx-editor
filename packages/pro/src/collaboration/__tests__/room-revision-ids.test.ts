@@ -91,7 +91,9 @@ test('compaction keeps the revision ids, and so the review items, of the room', 
   expect(revisionIds(live)).toEqual(['rPrChange:1', 'rPrChange:1']);
   expect(reviewCount(live)).toBe(1);
 
-  const compacted = await compactCollaborationState(Y.encodeStateAsUpdate(alice.ydoc));
+  const compacted = await compactCollaborationState(Y.encodeStateAsUpdate(alice.ydoc), {
+    minimumGain: 2,
+  });
   expect(compacted).not.toBeNull();
   // A participant who rejoins the new generation sees what they saw before it.
   const ydoc = new Y.Doc();
