@@ -100,6 +100,9 @@ function continuesTextRun(previous: EquationGeometry, next: EquationGeometry): b
   return (
     previous.kind === 'text' &&
     next.kind === 'text' &&
+    // A stretched glyph draws with its own transform.
+    !previous.stretch &&
+    !next.stretch &&
     previous.runStyle !== undefined &&
     previous.runStyle === next.runStyle &&
     previous.fontSizePt === next.fontSizePt &&
@@ -215,9 +218,13 @@ function paintNode(
       element.style.setProperty('--docx-eq-baseline', `${node.baseline * scale}px`);
       element.style.whiteSpace = 'pre';
       if (node.kind === 'text' && node.stretch) {
-        // A grown delimiter character keeps its font box and scales its glyph vertically.
+        // A grown delimiter character keeps its font box and scales its glyph vertically. A
+        // widened character, such as a group brace, scales its glyph across its box.
         element.style.transformOrigin = `0 ${node.stretch.originY * scale}px`;
-        element.style.transform = `scaleY(${node.stretch.scale})`;
+        element.style.transform =
+          node.stretch.horizontalScale === undefined
+            ? `scaleY(${node.stretch.scale})`
+            : `scale(${node.stretch.horizontalScale}, ${node.stretch.scale})`;
       }
       if (node.kind === 'fallback') {
         // A text fallback is an unsupported element whose slot takes its own presses.

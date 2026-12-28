@@ -144,6 +144,14 @@ export function inheritEquationInk(from: EquationGeometry, to: EquationGeometry)
 }
 
 /**
+ * Set the ink of a structure that stands for space rather than drawn glyphs, such as a
+ * phantom. Structures that size from ink, such as radicals and delimiters, then use it.
+ */
+export function presetEquationInk(node: EquationGeometry, ink: EquationInk): void {
+  nodeInk.set(node, Object.freeze({ ...ink }));
+}
+
+/**
  * The ink extents of `node`, measured from its baseline.
  *
  * Text uses the glyph ink that the measurer reports through `textOutline`, read once per

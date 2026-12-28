@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Equation arrays, fraction types other than bar, functions, lower and upper limits, accents, group characters, and phantoms showed a text fallback and kept their source read-only.",
+  "after": "These structures render from the document tree. setMathEquation writes them from a typed expression and keeps property markup that means the same values. Compact text still refuses them.",
+  "reason": "Collaboration replicates the tree mutation that an operation produces, not the operation input. A structure write lowers as the same-id edits and new nodes that released participants already apply for matrices and fractions. Layout reads the shared tree only, so a released participant shows the text fallback for the same shared markup. Canonical OMML, offsets, and operation shapes remain unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-equation-source-editors.test.ts",
+    "packages/core/src/store/__tests__/omml-equation-structures.test.ts"
+  ],
+  "changeset": "omml-equation-structures",
+  "migration": null
+}

@@ -20,14 +20,27 @@ import {
 } from './equation-delimiter.ts';
 import { layoutMatrix, type EquationMatrixGeometry } from './equation-matrix.ts';
 import { layoutRadical } from './equation-radical.ts';
+import { equationArrayParts } from '../store/package/omml-equation-structures.ts';
 import {
-  equationAtomSpaces,
-  equationTextAtoms,
-  equationTextHasOperators,
-  type EquationAtomClass,
-  type EquationSpacingAtom,
-  type EquationTextAtom,
-} from './equation-spacing.ts';
+  accentGlyph,
+  layoutAccent,
+  layoutEquationArray,
+  layoutFunction,
+  layoutGroupCharacter,
+  layoutLimit,
+  layoutPhantom,
+  layoutSlashedFraction,
+  withoutRule,
+} from './equation-structures.ts';
+import { equationAtomSpaces, equationTextHasOperators } from './equation-spacing.ts';
+import {
+  argumentAtoms,
+  collectLeaves,
+  leavesOf,
+  splitPieces,
+  textSizePt,
+  type ArgumentPieces,
+} from './equation-argument-atoms.ts';
 
 // Script and stack metrics in ems of the structure size, from the math constants of the
 // default math face (2048 font units to the em).
@@ -525,19 +538,37 @@ function layoutText(
   return textGeometry('text', display.text, measurer, formatted.style, scale, formatted.cache);
 }
 
-function textSizePt(expression: TextExpression, style: ResolvedRunStyle): number {
-  return expression.format?.fontSizePt ?? expression.fontSizePt ?? style.fontSizePt;
-}
-
-function collectLeaves(items: readonly EquationExpression[], leaves: EquationExpression[]): void {
-  for (const item of items) {
-    if (item.kind === 'row') collectLeaves(item.items, leaves);
-    else leaves.push(item);
-  }
-}
-
-function structureClass(expression: EquationExpression): EquationAtomClass {
-  return expression.kind === 'fraction' ? 'inner' : expression.kind === 'nary' ? 'op' : 'ord';
+/** The spacing of base-size leaves, with a callback that lays out their pieces. */
+function argumentPieces(
+  leaves: readonly EquationExpression[],
+  measurer: TextMeasurer,
+  style: ResolvedRunStyle,
+  cache: EquationLayoutCache
+): { spaces: readonly number[]; layout: () => ArgumentPieces<EquationGeometry> } {
+  const { atoms, parts } = argumentAtoms(leaves, style.fontSizePt, (leaf) =>
+    textSizePt(leaf, leaf.format?.normalText ? cache.textStyle : style)
+  );
+  const spaces = equationAtomSpaces(atoms);
+  const layout = (): ArgumentPieces<EquationGeometry> => {
+    const geometries: EquationGeometry[] = [];
+    const counts: number[] = [];
+    leaves.forEach((leaf, index) => {
+      const textAtoms = parts[index];
+      if (leaf.kind === 'text' && textAtoms) {
+        for (const atom of textAtoms) {
+          geometries.push(
+            layoutText({ ...leaf, value: atom.text }, measurer, style, 1, cache, leaf)
+          );
+        }
+        counts.push(textAtoms.length);
+      } else {
+        geometries.push(layoutExpression(leaf, measurer, style, 1, cache));
+        counts.push(1);
+      }
+    });
+    return { geometries, spaces, counts };
+  };
+  return { spaces, layout };
 }
 
 /**
@@ -553,30 +584,8 @@ function layoutArgument(
 ): EquationGeometry {
   const leaves: EquationExpression[] = [];
   collectLeaves(items, leaves);
-  const atoms: EquationSpacingAtom[] = [];
-  const parts: (readonly EquationTextAtom[] | null)[] = [];
-  for (const leaf of leaves) {
-    if (leaf.kind === 'text') {
-      // Normal text is one ordinary atom. Its operators take no space.
-      const textAtoms = leaf.format?.normalText ? null : equationTextAtoms(leaf.value);
-      const sizePt = textSizePt(leaf, leaf.format?.normalText ? cache.textStyle : style);
-      parts.push(textAtoms);
-      if (!textAtoms) {
-        atoms.push({ atomClass: 'ord', sizePt, text: leaf.value });
-        continue;
-      }
-      for (const atom of textAtoms)
-        atoms.push({ atomClass: atom.atomClass, sizePt, text: atom.text });
-      continue;
-    }
-    parts.push(null);
-    // A delimiter opens and closes like its characters do in text.
-    if (leaf.kind === 'delimiter')
-      atoms.push({ atomClass: 'open', endClass: 'close', sizePt: style.fontSizePt });
-    else atoms.push({ atomClass: structureClass(leaf), sizePt: style.fontSizePt });
-  }
-  const spaces = equationAtomSpaces(atoms);
-  if (spaces.every((space) => space === 0)) {
+  const pieces = argumentPieces(leaves, measurer, style, cache);
+  if (pieces.spaces.every((space) => space === 0)) {
     // Keep the source rows. A text item needs no second scan for operators.
     const plain = (item: EquationExpression) =>
       item.kind === 'text'
@@ -586,18 +595,26 @@ function layoutArgument(
       ? plain(items[0]!)
       : rowGeometry(items.map(plain), metricsAt(measurer, style, 1, cache));
   }
-  const geometries: EquationGeometry[] = [];
-  leaves.forEach((leaf, index) => {
-    const textAtoms = parts[index];
-    if (leaf.kind === 'text' && textAtoms) {
-      for (const atom of textAtoms) {
-        geometries.push(layoutText({ ...leaf, value: atom.text }, measurer, style, 1, cache, leaf));
-      }
-    } else {
-      geometries.push(layoutExpression(leaf, measurer, style, 1, cache));
-    }
-  });
+  const { geometries, spaces } = pieces.layout();
   return rowGeometry(geometries, metricsAt(measurer, style, 1, cache), spaces);
+}
+
+/**
+ * Lay out the parts of one array row at the base size. The row is one atom sequence, so the
+ * space at an ampersand stays. Each part starts with the space before its first atom.
+ */
+function layoutArrayRow(
+  parts: readonly (readonly EquationExpression[])[],
+  measurer: TextMeasurer,
+  style: ResolvedRunStyle,
+  cache: EquationLayoutCache
+): EquationGeometry[] {
+  const partLeaves = parts.map(leavesOf);
+  const pieces = argumentPieces(partLeaves.flat(), measurer, style, cache).layout();
+  const metrics = metricsAt(measurer, style, 1, cache);
+  return splitPieces(pieces, partLeaves).map((part) =>
+    rowGeometry(part.geometries, metrics, part.spaces)
+  );
 }
 
 function layoutExpression(
@@ -630,27 +647,34 @@ function layoutExpression(
     }
     case 'fraction': {
       const resolved = scaledStyle(style, scale, cache);
-      if (cache.display) {
-        return Object.freeze({
-          ...displayFraction(
-            layoutExpression(expression.numerator, measurer, style, scriptScale(scale), cache),
-            layoutExpression(expression.denominator, measurer, style, scriptScale(scale), cache),
-            resolved.fontSizePt
-          ),
-          ...ruleColor(expression),
-        });
+      if (expression.type === 'lin' || expression.type === 'skw') {
+        // A linear fraction keeps its parts at its own size; a skewed one sets them smaller.
+        const partScale = expression.type === 'lin' ? scale : scriptScale(scale);
+        const control = controlFace(expression, style, cache);
+        return layoutSlashedFraction(
+          layoutExpression(expression.numerator, measurer, style, partScale, cache),
+          textGeometry('text', '/', measurer, control.style, scale, control.cache),
+          layoutExpression(expression.denominator, measurer, style, partScale, cache),
+          expression.type,
+          structureSizePt(expression, scale, cache)
+        );
       }
-      return layoutInlineFraction(
-        stackPart(
-          layoutExpression(expression.numerator, measurer, style, scriptScale(scale), cache)
-        ),
-        stackPart(
-          layoutExpression(expression.denominator, measurer, style, scriptScale(scale), cache)
-        ),
-        laterStructureSizePt(expression, scale, cache) ?? resolved.fontSizePt,
-        ruleColor(expression),
-        measurer
+      const parts = [expression.numerator, expression.denominator].map((part) =>
+        layoutExpression(part, measurer, style, scriptScale(scale), cache)
       );
+      const fraction: EquationFractionGeometry = cache.display
+        ? Object.freeze({
+            ...displayFraction(parts[0]!, parts[1]!, resolved.fontSizePt),
+            ...ruleColor(expression),
+          })
+        : layoutInlineFraction(
+            stackPart(parts[0]!),
+            stackPart(parts[1]!),
+            laterStructureSizePt(expression, scale, cache) ?? resolved.fontSizePt,
+            ruleColor(expression),
+            measurer
+          );
+      return expression.type === 'noBar' ? withoutRule(fraction) : fraction;
     }
     case 'radical': {
       const control = controlFace(expression, style, cache);
@@ -743,6 +767,73 @@ function layoutExpression(
         laterStructureSizePt(expression, scale, cache) ?? structureSizePt(expression, scale, cache);
       return attachScripts(base, subscript, superscript, em, measurer);
     }
+    case 'equationArray': {
+      const em = structureSizePt(expression, scale, cache);
+      const row = (parts: readonly (readonly EquationExpression[])[]) =>
+        scale === 1
+          ? layoutArrayRow(parts, measurer, style, cache)
+          : parts.map((items) =>
+              rowGeometry(
+                items.map((item) => layoutExpression(item, measurer, style, scale, cache)),
+                metricsAt(measurer, style, scale, cache)
+              )
+            );
+      return layoutEquationArray(
+        expression.rows.map((source) => row(equationArrayParts(source))),
+        expression.baseJustification,
+        em,
+        MATH_AXIS_HEIGHT * em,
+        measurer
+      );
+    }
+    case 'function':
+      return layoutFunction(
+        layoutExpression(expression.name, measurer, style, scale, cache),
+        layoutExpression(expression.argument, measurer, style, scale, cache),
+        structureSizePt(expression, scale, cache)
+      );
+    case 'limit':
+      return layoutLimit(
+        layoutExpression(expression.base, measurer, style, scale, cache),
+        layoutExpression(expression.limit, measurer, style, scriptScale(scale), cache),
+        expression.position,
+        structureSizePt(expression, scale, cache),
+        measurer
+      );
+    case 'accent': {
+      const control = controlFace(expression, style, cache);
+      return layoutAccent(
+        layoutExpression(expression.base, measurer, style, scale, cache),
+        expression.character,
+        textGeometry(
+          'text',
+          accentGlyph(expression.character),
+          measurer,
+          control.style,
+          scale,
+          control.cache
+        ),
+        structureSizePt(expression, scale, cache),
+        measurer
+      );
+    }
+    case 'groupCharacter': {
+      const control = controlFace(expression, style, cache);
+      return layoutGroupCharacter(
+        layoutExpression(expression.base, measurer, style, scale, cache),
+        textGeometry('text', expression.character, measurer, control.style, scale, control.cache),
+        expression.position,
+        expression.verticalJustification,
+        structureSizePt(expression, scale, cache),
+        measurer
+      );
+    }
+    case 'phantom':
+      return layoutPhantom(
+        layoutExpression(expression.body, measurer, style, scale, cache),
+        expression,
+        measurer
+      );
     case 'nary': {
       const resolved = scaledStyle(style, scale, cache);
       const control = controlFace(expression, style, cache);

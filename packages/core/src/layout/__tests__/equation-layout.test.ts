@@ -206,8 +206,8 @@ describe('atomic equation paragraph layout', () => {
 
   test('publishes bounded fallback text geometry for unsupported OMML', () => {
     const span = equationSpan(
-      '<w:p><m:oMath><m:groupChr><m:e><m:r><m:t>safe fallback</m:t></m:r>' +
-        '</m:e></m:groupChr></m:oMath></w:p>'
+      '<w:p><m:oMath><m:sPre><m:sub/><m:sup/><m:e><m:r><m:t>safe fallback</m:t></m:r>' +
+        '</m:e></m:sPre></m:oMath></w:p>'
     );
     expect(span.equation).toMatchObject({
       fallbackText: 'safe fallback',

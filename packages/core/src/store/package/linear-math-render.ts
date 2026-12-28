@@ -83,6 +83,13 @@ function reversible(value: EquationExpression): boolean {
     case 'fallback':
     case 'bar':
     case 'borderBox':
+    // Compact syntax has no spelling for these structures.
+    case 'equationArray':
+    case 'function':
+    case 'limit':
+    case 'accent':
+    case 'groupCharacter':
+    case 'phantom':
       return false;
     case 'matrix':
       return compactMatrix(value) && value.rows.every((cells) => cells.every(reversible));
@@ -93,7 +100,10 @@ function reversible(value: EquationExpression): boolean {
     case 'row':
       return value.items.every(reversible);
     case 'fraction':
-      return reversible(value.numerator) && reversible(value.denominator);
+      // Nor for a fraction type other than the stacked bar.
+      return (
+        value.type === undefined && reversible(value.numerator) && reversible(value.denominator)
+      );
     case 'radical':
       return reversible(value.radicand) && (!value.degree || reversible(value.degree));
     case 'script':
@@ -126,9 +136,16 @@ function render(value: EquationExpression): string {
       return value.value;
     case 'fallback':
       return value.text;
+    // `reversible` refuses these kinds, so `render` never reaches them.
     case 'bar':
     case 'borderBox':
-      return render(value.body);
+    case 'equationArray':
+    case 'function':
+    case 'limit':
+    case 'accent':
+    case 'groupCharacter':
+    case 'phantom':
+      return '';
     case 'delimiter':
       return value.opening + value.items.map(render).join(value.separator) + value.closing;
     case 'matrix':

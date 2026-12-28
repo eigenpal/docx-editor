@@ -330,7 +330,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'View inline and display equations, including matrices. Edit fractions, radicals, scripts, operators, and default matrices in the equation popover, and other structures through the expression API. Unsupported equations show text, and the popover disables edits that cannot keep their properties.',
+      'View inline and display equations, including matrices, arrays, limits, accents, and group characters. Edit fractions, radicals, scripts, operators, and default matrices in the equation popover, and other structures through the expression API. Unsupported equations show text, and the popover disables edits that cannot keep their properties.',
     docsLink: '/docs/2.x/guides/equations',
   },
   {

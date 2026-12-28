@@ -11,6 +11,8 @@ import {
   createFixedMeasurer,
   layoutSemanticDocument,
   linesOf,
+  type EquationGeometry,
+  type EquationStretch,
   type TextMeasurer,
 } from '@docx-editor.dev/core/layout';
 import {
@@ -214,6 +216,36 @@ test('draws a delimiter grown around a fraction by scaling its characters vertic
   for (const part of equation.querySelectorAll<HTMLElement>('.docx-equation-fraction')) {
     expect(part.style.transform).toBe('');
   }
+});
+
+test('draws a group brace widened across its body by scaling from its left edge', () => {
+  const { container, layout } = layoutAndPaint(
+    '<w:p><m:oMath><m:groupChr><m:e><m:r><m:t>a+b+c+d</m:t></m:r></m:e></m:groupChr></m:oMath></w:p>'
+  );
+  const stretched: Array<{ text: string; stretch: EquationStretch }> = [];
+  const visit = (node: EquationGeometry): void => {
+    if (node.kind === 'text') {
+      if (node.stretch?.horizontalScale !== undefined) {
+        stretched.push({ text: node.text, stretch: node.stretch });
+      }
+      return;
+    }
+    if (node.kind === 'row') node.items.forEach(visit);
+  };
+  visit(linesOf(layout)[0]!.spans.find((span) => span.equation)!.equation!.geometry);
+  expect(stretched).toHaveLength(1);
+  const { text, stretch } = stretched[0]!;
+  expect(text).toBe('\u23DF');
+  expect(stretch.horizontalScale).toBeGreaterThan(1);
+  const equation = container.querySelector<HTMLElement>('[data-docx-equation]')!;
+  expect(equation.querySelector('.docx-equation-fallback')).toBeNull();
+  const brace = Array.from(equation.querySelectorAll<HTMLElement>('.docx-equation-text')).find(
+    (span) => span.textContent === text
+  )!;
+  expect(brace.style.transform).toBe(`scale(${stretch.horizontalScale}, ${stretch.scale})`);
+  const [originX, originY] = brace.style.transformOrigin.split(' ');
+  expect(Number.parseFloat(originX!)).toBe(0);
+  expect(Number.parseFloat(originY!)).toBeCloseTo(stretch.originY, 6);
 });
 
 describe('equation control color and run shading paint', () => {

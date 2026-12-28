@@ -121,8 +121,8 @@ describe('bounded OMML equation projection', () => {
 
   test('uses descendant text for unsupported OMML without changing source', () => {
     const part = readDocument(
-      '<m:oMath><m:groupChr><m:e><m:r><m:t>&lt;img onerror="x"&gt;</m:t></m:r>' +
-        '</m:e></m:groupChr></m:oMath>'
+      '<m:oMath><m:sPre><m:sub/><m:sup/><m:e><m:r><m:t>&lt;img onerror="x"&gt;</m:t></m:r>' +
+        '</m:e></m:sPre></m:oMath>'
     );
     const before = canonicalOoxmlFingerprint(part);
     const projection = projectOmmlEquation(equationOf(part));
@@ -152,7 +152,7 @@ describe('bounded OMML equation projection', () => {
     ],
     [
       'unsupported fraction property',
-      '<m:f><m:fPr><m:type m:val="lin"/></m:fPr>' +
+      '<m:f><m:fPr><m:type m:val="wide"/></m:fPr>' +
         '<m:num><m:r><m:t>a</m:t></m:r></m:num>' +
         '<m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>',
       'ab',

@@ -12,6 +12,7 @@ import {
   projectOmmlEquation,
   readOoxmlPackage,
   serializeOoxmlPart,
+  type EquationExpression,
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { createDocumentCollaboration } from '../document-session.ts';
@@ -401,3 +402,100 @@ test('two editors keep an n-ary without m:chr as an integral and refuse to repla
     close();
   }
 });
+
+const run = (text: string, plain = false) =>
+  `<m:r>${plain ? '<m:rPr><m:sty m:val="p"/></m:rPr>' : ''}<m:t>${text}</m:t></m:r>`;
+const structures = [
+  [
+    'equation array',
+    'equationArray',
+    `<m:eqArr><m:e>${run('q&amp;=1')}</m:e><m:e>${run('b&amp;=2')}</m:e></m:eqArr>`,
+  ],
+  [
+    'linear fraction',
+    'fraction',
+    `<m:f><m:fPr><m:type m:val="lin"/></m:fPr><m:num>${run('q')}</m:num><m:den>${run('b')}</m:den></m:f>`,
+  ],
+  [
+    'function',
+    'function',
+    `<m:func><m:fName>${run('sin', true)}</m:fName><m:e>${run('q')}</m:e></m:func>`,
+  ],
+  [
+    'lower limit',
+    'limit',
+    `<m:limLow><m:e>${run('lim', true)}</m:e><m:lim>${run('q→0')}</m:lim></m:limLow>`,
+  ],
+  [
+    'accent',
+    'accent',
+    `<m:acc><m:accPr><m:chr m:val="\u0303"/></m:accPr><m:e>${run('q')}</m:e></m:acc>`,
+  ],
+  [
+    'group character',
+    'groupCharacter',
+    `<m:groupChr><m:groupChrPr><m:chr m:val="\u23DF"/></m:groupChrPr><m:e>${run('q+b')}</m:e></m:groupChr>`,
+  ],
+  [
+    'hidden phantom',
+    'phantom',
+    `<m:phant><m:phantPr><m:show m:val="0"/></m:phantPr><m:e>${run('q')}</m:e></m:phant>`,
+  ],
+] as const;
+
+/** Replaces `q` with `z` in every text leaf of an expression. */
+function renameQ(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(renameQ);
+  if (value === null || typeof value !== 'object') return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    out[key] =
+      key === 'value' && typeof child === 'string' ? child.replaceAll('q', 'z') : renameQ(child);
+  }
+  return out;
+}
+
+for (const [name, kind, source] of structures) {
+  test(`two editors converge when one rewrites a ${name} while the other types`, async () => {
+    const { left, right, equationXml, select, pause, resume, close } = await openPair(name, source);
+    try {
+      const original = equationXml(await left.save());
+      select(left, 4);
+      const equation = left.surface!.equations.equationAtCaret()!;
+      // Both editors lay the structure out as math, not as the text fallback.
+      for (const editor of [left, right]) {
+        const part = editor.surface!.session.partFor({ kind: 'body' })!;
+        expect(projectOmmlEquation(findNode(part, equation.id)!)?.expression.kind).toBe(kind);
+      }
+      // Compact text cannot spell the structure, so the compact path refuses it.
+      expect(left.surface!.equations.applyEquation(equation.id, 'R')).toBe(false);
+      expect(equationXml(await right.save())).toEqual(original);
+
+      const changed = renameQ(equation.expression) as EquationExpression;
+      pause();
+      expect(left.surface!.equations.applyEquation(equation.id, changed)).toBe(true);
+      select(right, 0);
+      expect(right.exec({ type: 'pasteWithoutFormatting', text: 'Bob ' }).ok).toBe(true);
+      resume();
+
+      // `equationXml` reopens each saved package, so the rewrite survives save and reopen.
+      const replaced = equationXml(await left.save());
+      expect(equationXml(await right.save())).toEqual(replaced);
+      expect(replaced[0]).not.toEqual(original[0]);
+      expect(replaced[0]).toMatch(/<m:t>[^<]*z/);
+      expect(replaced[0]).not.toMatch(/<m:t>[^<]*q/);
+      expect(right.surface!.equations.equationById(equation.id)!.expression).toEqual(changed);
+      expect(left.surface!.session.bodyText()).toBe('Bob Left\uFFFCRight');
+      expect(right.surface!.session.bodyText()).toBe('Bob Left\uFFFCRight');
+
+      expect(left.exec({ type: 'undo' }).ok).toBe(true);
+      expect(equationXml(await left.save())).toEqual(original);
+      expect(equationXml(await right.save())).toEqual(original);
+      expect(left.exec({ type: 'redo' }).ok).toBe(true);
+      expect(equationXml(await left.save())).toEqual(replaced);
+      expect(equationXml(await right.save())).toEqual(replaced);
+    } finally {
+      close();
+    }
+  });
+}

@@ -287,6 +287,11 @@ The editor calculates layout from document fonts, themes, section geometry, and 
 | Delimiters | `m:d` brackets, braces, and bars grow to the ink of their contents, evenly about the math axis or matched with `m:shp`. Other characters keep their size. A grown glyph stretches vertically, so it is narrower than a large glyph variant. |
 | Matrices | `m:m` cells align in columns by `m:mcJc`. `m:baseJc` sets the alignment with the text around the matrix. Rows of unequal length show a text fallback. |
 | Matrix spacing | `m:cSp`, `m:cGpRule`, and `m:cGp` set column widths and gaps. `m:rSpRule` and `m:rSp` set the least baseline distance between rows. Rule 3 counts twentieths of a point, and rule 4 counts half ems or half lines. |
+| Equation arrays | `m:eqArr` rows stack. Each odd `&` is an alignment point and each even `&` a spacer. Rows without `&` are centered. `m:baseJc` sets the alignment with the text around the array. |
+| Fraction types | `m:type` `noBar` stacks the parts without a rule. `lin` and `skw` set the parts around a slash; `skw` raises the numerator and uses script size. |
+| Functions and limits | `m:func` sets a thin space after the function name. `m:limLow` and `m:limUpp` center a script-size limit below or above the base. |
+| Accents and group characters | `m:acc` draws its character above the base; arrows and overlines span the base. `m:groupChr` stretches its character across the base, as `m:pos` and `m:vertJc` set. A stretched glyph scales horizontally, with no glyph assembly. |
+| Phantoms | `m:phant` keeps the space of its content, and draws it only when `m:show` is on. `m:zeroWid`, `m:zeroAsc`, and `m:zeroDesc` remove that part of the space. `m:transp` is not read. |
 | Empty matrix cells | Empty cells keep the room of a placeholder. The editor draws no placeholder, even when `m:plcHide` is off. |
 | Equation size | An equation with more than 2,048 OMML nodes or 512 characters of text shows a text fallback. Run and control properties count as nodes, so formatted matrices reach the limit sooner. |
 | Operators | Take math spacing by class. A hyphen-minus draws as a minus sign. |
@@ -299,6 +304,7 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 - Integrals, because replacement writes only sums.
 - Limit location `subSup`, hidden limits, and `m:grow`.
 - Mixed source sizes.
+- Equation arrays, fraction types other than a bar, functions, limits, accents, group characters, and phantoms.
 - Run formatting, bars, or control properties (`m:ctrlPr`) other than one shared default: Cambria Math, italic, one size, and a language.
 - Delimiters, except one fence pair of `()`, `[]`, `||`, or `‖‖` around a matrix.
 - Matrices with a base justification, spacing, column width, hidden placeholders, or a column justification other than center.
