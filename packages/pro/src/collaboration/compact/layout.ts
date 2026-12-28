@@ -17,7 +17,7 @@ import { BaselineError, ByteWriter, type ByteReader } from './bytes.ts';
 
 /** Yjs draws the client ID of a document from the numbers below this one. */
 const CLIENT_RANGE = 2 ** 32;
-/** The IDs of a compact room's baselines start here, above every session's ID. */
+/** The IDs of a compact room's baselines start here. */
 const BASELINE_RANGE = 2 * CLIENT_RANGE;
 /** The IDs one baseline can use. */
 const BASELINE_IDS = 2 ** 20;
@@ -31,24 +31,38 @@ const MAX_SEED_CLOCK = 2 ** 28;
 /** A run starts before and after a node's records, so 200,000 nodes have fewer than this. */
 const MAX_RUNS = 2 ** 19;
 
+/** Sessions write with the IDs above every baseline's. */
+const SESSION_RANGE = BASELINE_RANGE_END;
+/** How many of those IDs each host ID has. The highest one is still an exact integer. */
+const SESSIONS_OF_HOST = 2 ** 20;
+
 /** Whether a host's document can have this ID. Every other ID belongs to sessions or baselines. */
 export const isHostClient = (client: number): boolean =>
   Number.isInteger(client) && client >= 0 && client < CLIENT_RANGE;
 
+const drawSession = (hostClient: number): number =>
+  SESSION_RANGE + hostClient * SESSIONS_OF_HOST + (randomUint32() % SESSIONS_OF_HOST);
+
 /**
- * The client ID a session writes with. It follows the host document's ID, so participants
- * keep their order. It is never the ID of a host: a host can write its own data to the room
- * while a session's change is on its way there. When `taken` accepts the ID, somebody else can
- * be writing with it, and the session draws another one.
+ * Draws the client ID a session writes with. Two sessions that write with one ID divide the
+ * room without an error, so an ID never depends on the host document's alone: an app can give
+ * two documents the same fixed ID, and Yjs can replace that one later. It follows the host's
+ * ID, so participants keep their order. It is never the ID of a host: a host can write its own
+ * data to the room while a session's change is on its way there.
  */
 export function sessionClientOf(
   hostClient: number,
   taken: (client: number) => boolean = () => false
 ): number {
-  let client = CLIENT_RANGE + (hostClient % CLIENT_RANGE);
-  while (taken(client)) client = CLIENT_RANGE + randomUint32();
+  let client = drawSession(hostClient % CLIENT_RANGE);
+  // Anybody can take all IDs of one host.
+  while (taken(client)) client = drawSession(randomUint32());
   return client;
 }
+
+/** The host ID that a session's ID follows. */
+export const hostOfSession = (client: number): number =>
+  Math.floor((client - SESSION_RANGE) / SESSIONS_OF_HOST);
 
 const randomUint32 = (): number => globalThis.crypto.getRandomValues(new Uint32Array(1))[0]!;
 

@@ -11,7 +11,7 @@ import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import { PACKAGE_BASELINE_KEY } from '../compact/bridge.ts';
 import { ByteWriter } from '../compact/bytes.ts';
-import { RoomChange, isBaselineClient, sessionClientOf } from '../compact/layout.ts';
+import { RoomChange, hostOfSession, isBaselineClient, sessionClientOf } from '../compact/layout.ts';
 import { DocumentRegistry, seedPackage } from '../document/index.ts';
 import {
   PACKAGE_DEFAULTS_KEY,
@@ -74,6 +74,16 @@ const type = (peer: Peer, text: string, index = 10) =>
   harness.apply(peer, [
     { op: 'insertText', paragraphId: harness.paragraphIdAt(peer, index), offset: 0, text },
   ]);
+
+/** The updates a room sends while `run` runs. */
+function updatesTo(room: Y.Doc, run: () => void): Uint8Array[] {
+  const updates: Uint8Array[] = [];
+  const onUpdate = (update: Uint8Array) => void updates.push(update);
+  room.on('update', onUpdate);
+  run();
+  room.off('update', onUpdate);
+  return updates;
+}
 
 /** Every session of the room ended with `invalid-baseline`, and nobody else can open it. */
 async function expectRefused(...peers: Peer[]): Promise<void> {
@@ -274,6 +284,20 @@ const codeOf = (opening: Promise<unknown>) =>
     (error: { code?: string }) => error.code
   );
 
+const randomValues = crypto.getRandomValues.bind(crypto);
+
+/** Client IDs are drawn from 7 upward, again from 7 after each call of the result. */
+function drawInOrder(): () => void {
+  let next = 7;
+  const drawn = spyOn(crypto, 'getRandomValues').mockImplementation((values) =>
+    values instanceof Uint32Array && values.length === 1
+      ? values.fill(next++)
+      : randomValues(values)
+  );
+  cleanups.push(() => drawn.mockRestore());
+  return () => void (next = 7);
+}
+
 /** Apply `state` to the room while a seed reads its media. */
 function arriveDuringSeed(room: Y.Doc, state: Uint8Array) {
   const digest = crypto.subtle.digest.bind(crypto.subtle);
@@ -312,8 +336,10 @@ describe('a room that nobody completed', () => {
 
   /** An item under the ID that a session of this room would write with. */
   async function sessionItem(room: Y.Doc): Promise<void> {
+    const restart = drawInOrder();
     const other = newDocument();
     other.clientID = sessionClientOf(room.clientID);
+    restart();
     other.getMap('host').set('first', 1);
     Y.applyUpdate(room, Y.encodeStateAsUpdate(other));
   }
@@ -350,7 +376,7 @@ describe('a room that nobody completed', () => {
   /** Entries that a map of the room keeps instead of the entries of the seed. */
   const above = (write: (room: Y.Doc) => void) => async (room: Y.Doc) => {
     const other = newDocument();
-    other.clientID = sessionClientOf(room.clientID) + 1;
+    other.clientID = sessionClientOf(2 ** 32 - 1);
     write(other);
     Y.applyUpdate(room, Y.encodeStateAsUpdate(other));
   };
@@ -651,38 +677,127 @@ describe('one Yjs document of the host', () => {
     for (const clientId of [0, 7, 2 ** 32 - 1]) {
       expect((await join(clientId)).session.status()).not.toBe('error');
     }
-    expect(sessionClientOf(7)).toBe(2 ** 32 + 7);
-    expect(sessionClientOf(7, (client) => client === 2 ** 32 + 7)).not.toBe(2 ** 32 + 7);
   });
 
-  test.each(['before', 'after'] as const)(
-    'two devices with one fixed client ID keep both edits: the room arrives %s the session starts',
-    async (order) => {
-      const fixed = createPeerHarness(DOCUMENT_ID, undefined, { alice: 5 });
-      cleanups.push(fixed.cleanup);
-      const { alice } = await fixed.pair(docx());
-      const room = newDocument();
-      room.clientID = 5;
-      const state = Y.encodeStateAsUpdate(alice.ydoc);
-      // Yjs reports an ID that two documents share when it replaces it.
+  test('a session draws an ID that nobody has, in the order of the hosts', () => {
+    const drawn = [0, 7, 8, 2 ** 32 - 1].map((host) => sessionClientOf(host));
+    expect(drawn).toEqual([...drawn].sort((a, b) => a - b));
+    expect(drawn.map(hostOfSession)).toEqual([0, 7, 8, 2 ** 32 - 1]);
+    for (const client of drawn) {
+      expect(Number.isSafeInteger(client) && client >= 2 ** 35).toBe(true);
+    }
+    // Somebody took every ID of one host.
+    const other = sessionClientOf(7, (client) => hostOfSession(client) === 7);
+    expect(hostOfSession(other)).not.toBe(7);
+  });
+
+  describe('two devices with one fixed client ID keep both edits', () => {
+    const fixed = createPeerHarness(DOCUMENT_ID, undefined, { alice: 1, bob: 5, carol: 5 });
+    /** Yjs reports an ID that two documents share when it replaces it. */
+    function quiet(): void {
       const notices = spyOn(console, 'log').mockImplementation(() => {});
-      cleanups.push(() => notices.mockRestore());
-      if (order === 'before') Y.applyUpdate(room, state);
-      const joining = fixed.share({ ydoc: room } as Peer, 'bob');
-      if (order === 'after') Y.applyUpdate(room, state);
-      const bob = await joining;
-      type(alice, 'A', 10);
-      type(bob, 'B', 20);
-      const known = Y.encodeStateVector(room);
-      Y.applyUpdate(room, Y.encodeStateAsUpdate(alice.ydoc, known));
-      Y.applyUpdate(alice.ydoc, Y.encodeStateAsUpdate(room, Y.encodeStateVector(alice.ydoc)));
+      cleanups.push(fixed.cleanup, () => notices.mockRestore());
+    }
+    const insert = (peer: Peer, text: string, index: number) =>
+      fixed.apply(peer, [
+        { op: 'insertText', paragraphId: fixed.paragraphIdAt(peer, index), offset: 0, text },
+      ]);
+    /** Bob wrote B and carol wrote C: everybody and a new reader have both. */
+    function expectBoth(...peers: Peer[]): void {
+      for (const from of peers) {
+        for (const to of peers) Y.applyUpdate(to.ydoc, Y.encodeStateAsUpdate(from.ydoc), 'relay');
+      }
       const expected = [...LINES];
-      expected[10] = `A${LINES[10]}`;
-      expected[20] = `B${LINES[20]}`;
-      for (const peer of [alice, bob]) {
+      expected[10] = `B${LINES[10]}`;
+      expected[20] = `C${LINES[20]}`;
+      for (const peer of peers) {
+        expect(peer.room.session.status()).not.toBe('error');
         expect(texts(peer)).toEqual(expected);
         expect(saved(peer.ydoc)).toEqual(expected);
       }
     }
-  );
+
+    test('both join before either writes', async () => {
+      quiet();
+      const { alice, bob, pause } = await fixed.pair(docx());
+      pause();
+      const carol = await fixed.joinDetached(alice, 'carol');
+      insert(bob, 'B', 10);
+      insert(carol, 'C', 20);
+      expectBoth(alice, bob, carol);
+    });
+
+    test('Yjs replaces the ID of one host before its first edit', async () => {
+      quiet();
+      const { alice, bob, pause } = await fixed.pair(docx());
+      pause();
+      const carol = await fixed.joinDetached(alice, 'carol');
+      const [update] = updatesTo(bob.ydoc, () => bob.ydoc.getMap('host').set('k', 1));
+      Y.applyUpdate(carol.ydoc, update!);
+      expect(carol.ydoc.clientID).not.toBe(5);
+      insert(bob, 'B', 10);
+      insert(carol, 'C', 20);
+      expectBoth(alice, bob, carol);
+    });
+
+    test('one joins while the edit of the other waits for an update', async () => {
+      quiet();
+      const { alice, bob, pause } = await fixed.pair(docx());
+      pause();
+      const [, second] = updatesTo(bob.ydoc, () => {
+        insert(bob, 'b', 10);
+        insert(bob, 'B', 10);
+        fixed.apply(bob, [
+          {
+            op: 'deleteText',
+            paragraphId: fixed.paragraphIdAt(bob, 10),
+            start: 1,
+            end: 2,
+          },
+        ]);
+      });
+      const room = newDocument();
+      Y.applyUpdate(room, Y.encodeStateAsUpdate(alice.ydoc));
+      Y.applyUpdate(room, second!);
+      expect(room.store.pendingStructs).not.toBeNull();
+      const carol = await fixed.joinDetached({ ydoc: room } as Peer, 'carol');
+      insert(carol, 'C', 20);
+      expectBoth(alice, bob, carol);
+    });
+
+    test('the room arrives after the session starts', async () => {
+      quiet();
+      const { alice, bob, pause } = await fixed.pair(docx());
+      pause();
+      insert(bob, 'B', 10);
+      const room = newDocument();
+      room.clientID = 5;
+      const joining = fixed.share({ ydoc: room } as Peer, 'carol');
+      Y.applyUpdate(room, Y.encodeStateAsUpdate(bob.ydoc));
+      const carol = await joining;
+      insert(carol, 'C', 20);
+      expectBoth(alice, bob, carol);
+    });
+  });
+
+  test('somebody writes with the ID of a session: the session takes another one', async () => {
+    const { alice, bob } = await harness.pair(docx());
+    const notices = spyOn(console, 'log').mockImplementation(() => {});
+    cleanups.push(() => notices.mockRestore());
+    type(bob, 'B');
+    const session = [...bob.ydoc.store.clients.keys()].find(
+      (client) => hostOfSession(client) === bob.ydoc.clientID
+    )!;
+    const other = newDocument();
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(alice.ydoc));
+    other.clientID = session;
+    other.getMap('host').set('k', 1);
+    Y.applyUpdate(alice.ydoc, Y.encodeStateAsUpdate(other));
+    const before = new Set(bob.ydoc.store.clients.keys());
+    type(bob, 'C', 20);
+    const added = [...bob.ydoc.store.clients.keys()].filter((client) => !before.has(client));
+    expect(added.some((client) => hostOfSession(client) === bob.ydoc.clientID)).toBe(true);
+    harness.expectConverged(alice, bob);
+    expect(saved(alice.ydoc)).toEqual(texts(bob));
+  });
 });

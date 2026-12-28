@@ -25,7 +25,7 @@ import {
   type HocuspocusCollaborationRoom,
 } from '@docx-editor.dev/pro/collaboration/hocuspocus';
 import * as Y from 'yjs';
-import { sessionClientOf } from '../../packages/pro/src/collaboration/compact/layout.ts';
+import { hostOfSession } from '../../packages/pro/src/collaboration/compact/layout.ts';
 import { traffic, trafficByType } from './counting-websocket.ts';
 import { documentTextDigest, storeFrom } from './document-text.ts';
 import { planEdits, type PlannedEdit } from './edit-model.ts';
@@ -206,7 +206,7 @@ async function join(index: number, seedBytes: Uint8Array | null): Promise<Partic
   // materialized into the store when this runs.
   room.ydoc.on('afterTransaction', (transaction: Y.Transaction) => {
     const t = now();
-    const self = sessionClientOf(room.ydoc.clientID);
+    const self = sessionClientIn(room.ydoc);
     if (transaction.local) {
       if (participant.pendingStart === null) return;
       const before = transaction.beforeState.get(self) ?? 0;
@@ -340,6 +340,14 @@ function runPlan(participant: Participant, startAt: number): Promise<void> {
   });
 }
 
+/** The client ID the session of `ydoc` writes with, or the document's own before it wrote. */
+function sessionClientIn(ydoc: Y.Doc): number {
+  for (const client of ydoc.store.clients.keys()) {
+    if (hostOfSession(client) === ydoc.clientID) return client;
+  }
+  return ydoc.clientID;
+}
+
 function digestOf(participant: Participant): ClientDigest {
   return {
     index: participant.index,
@@ -353,7 +361,7 @@ function digestOf(participant: Participant): ClientDigest {
 function reportOf(participant: Participant): ClientReport {
   return {
     index: participant.index,
-    clientId: sessionClientOf(participant.room.ydoc.clientID),
+    clientId: sessionClientIn(participant.room.ydoc),
     joinMs: participant.joinMs,
     sent: participant.sent,
     received: participant.received,

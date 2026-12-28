@@ -144,7 +144,7 @@ export class RoomBridge {
   /** Session transactions that came from the room. */
   private readonly received = new WeakSet<Y.Transaction>();
   private readonly stopKeepingMarkers: readonly (() => void)[];
-  private readonly writer: number;
+  private writer = 0;
 
   constructor(private readonly room: Y.Doc) {
     this.document = new Y.Doc({ gc: room.gc, gcFilter: room.gcFilter });
@@ -152,21 +152,24 @@ export class RoomBridge {
     rooms.set(this.document, room);
     readWaitingFrom(this.document, room, identity);
     this.receiveAll();
-    // Another session can have written what the room holds under this ID, and can still write
-    // more: a tab that is offline, or a second device with the same fixed ID. When the room
-    // comes later, Yjs replaces the ID of a document that receives its own items. That new ID
-    // is one of a host's range, as rare to meet again as any other.
+    this.takeWriter();
+    expectSeed(this.document);
+    room.on('afterTransaction', this.onRoom);
+    room.on('afterTransactionCleanup', this.onRoomCleanup);
+    this.document.on('afterTransactionCleanup', this.onDocument);
+  }
+
+  /** Write with an ID that no other session of the room has. */
+  private takeWriter(): void {
+    const { room, document } = this;
     const taken = writersOf(room);
+    taken.delete(this.writer);
     this.writer = sessionClientOf(
       room.clientID,
       (client) => taken.has(client) || room.store.clients.has(client)
     );
     taken.add(this.writer);
-    this.document.clientID = this.writer;
-    expectSeed(this.document);
-    room.on('afterTransaction', this.onRoom);
-    room.on('afterTransactionCleanup', this.onRoomCleanup);
-    this.document.on('afterTransactionCleanup', this.onDocument);
+    document.clientID = this.writer;
   }
 
   /**
@@ -331,6 +334,8 @@ export class RoomBridge {
   // --- from the session to the room ---------------------------------------------------------
 
   private readonly onDocument = (transaction: Y.Transaction): void => {
+    // Yjs draws one of a host's IDs when somebody else wrote with the session's.
+    if (this.document.clientID !== this.writer) this.takeWriter();
     if (this.received.has(transaction) || failures.has(this.document)) return;
     throwAfterEvents(this.document, () => {
       const update = this.updateFor(transaction);
