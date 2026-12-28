@@ -1196,6 +1196,17 @@ export interface DeleteDrawingMemberOp {
 // @public
 export function deletePackageComments(packageStore: TreePackageStore, comments: readonly PackageCommentDelete[], scope?: StoryScope, noteId?: number, historyGroup?: HistoryGroup): boolean;
 
+// @public
+export interface DeleteTableColumnOp {
+    // (undocumented)
+    readonly gridColumnId: string;
+    // (undocumented)
+    readonly op: 'deleteTableColumn';
+    readonly revision?: RevisionAttributionInput;
+    // (undocumented)
+    readonly tableId: string;
+}
+
 // @public (undocumented)
 export type DeleteTextOp = {
     readonly continuesAfter?: boolean;
@@ -2624,6 +2635,32 @@ export interface InsertParagraphBesideTableOp {
     // (undocumented)
     readonly where: 'before' | 'after';
 }
+
+// @public
+export interface InsertTableColumnAtCellOp extends InsertTableColumnBase {
+    // (undocumented)
+    readonly referenceCellId: string;
+}
+
+// @public
+export interface InsertTableColumnAtGridOp extends InsertTableColumnBase {
+    // (undocumented)
+    readonly gridColumnId: string;
+}
+
+// @public
+export interface InsertTableColumnBase {
+    // (undocumented)
+    readonly op: 'insertTableColumn';
+    readonly revision?: RevisionAttributionInput;
+    // (undocumented)
+    readonly tableId: string;
+    // (undocumented)
+    readonly where: 'left' | 'right';
+}
+
+// @public (undocumented)
+export type InsertTableColumnOp = InsertTableColumnAtGridOp | InsertTableColumnAtCellOp;
 
 // @public (undocumented)
 export interface InsertTableOp {
@@ -5922,21 +5959,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly revision?: RevisionAttributionInput;
     readonly rowId: string;
     readonly tableId: string;
-} | {
-    readonly gridColumnId: string;
-    readonly op: 'insertTableColumn';
-    readonly tableId: string;
-    readonly where: 'left' | 'right';
-} | {
-    readonly op: 'insertTableColumn';
-    readonly referenceCellId: string;
-    readonly tableId: string;
-    readonly where: 'left' | 'right';
-} | {
-    readonly gridColumnId: string;
-    readonly op: 'deleteTableColumn';
-    readonly tableId: string;
-} | {
+} | InsertTableColumnAtGridOp | InsertTableColumnAtCellOp | DeleteTableColumnOp | {
     readonly cellIds: readonly string[];
     readonly op: 'mergeTableCells';
     readonly revision?: RevisionAttributionInput;
@@ -6444,6 +6467,8 @@ export type TreeOpRejection = 'unknown-op' | 'unknown-paragraph' | 'not-a-paragr
 | 'split-rows-not-divisor'
 /** The cells hold a tracked cell insertion, deletion, or merge. */
 | 'cell-has-revision'
+/** A horizontally merged cell crosses the column, and no tracked mark records its new span. */
+| 'merged-cell-crosses-column'
 /** The split cells would be narrower than the minimum column width. */
 | 'cell-too-narrow'
 /** A whole-cell value write addresses a cell that is not one plain paragraph. */

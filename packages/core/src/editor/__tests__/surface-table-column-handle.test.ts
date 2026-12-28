@@ -16,7 +16,9 @@ import {
   tableInteractionIndex,
   type TableInteractionOccurrence,
 } from '../../layout/semantic-table-interaction.ts';
+import { serializeOoxmlPart } from '../../store/index.ts';
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
+import { SUGGESTING_MERGED_COLUMN_REFUSAL } from '../table-cell-structure-plan.ts';
 import { SUGGESTING_COLUMN_MOVE_REFUSAL } from '../table-move-plan.ts';
 import {
   COLUMN_PILL_GAP_PX,
@@ -649,6 +651,50 @@ describe('the column options menu', () => {
       .menu()!
       .querySelector<HTMLButtonElement>('[data-action="table.moveColumnRight"]')!;
     expect(right.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  test('the "+", insert, and delete suggest the column in suggesting mode', () => {
+    // A suggested column marks each cell: `w:cellIns` or `w:cellDel` (17.13.5.2, 17.13.5.1).
+    const actions = {
+      '+': ['cellIns', ['A2', 'B2', '', 'C2']],
+      insertColumnLeft: ['cellIns', ['A2', '', 'B2', 'C2']],
+      insertColumnRight: ['cellIns', ['A2', 'B2', '', 'C2']],
+      deleteColumn: ['cellDel', ['A2', 'B2', 'C2']],
+    } as const;
+    for (const [action, [mark, order]] of Object.entries(actions)) {
+      const mounted = mount(TABLE, { editingMode: 'suggest' });
+      mounted.caretIn('B2');
+      const button =
+        action === '+'
+          ? mounted.pill()!.querySelector<HTMLButtonElement>('.docx-table-insert-column')!
+          : open(mounted).querySelector<HTMLButtonElement>(`[data-action="table.${action}"]`)!;
+      expect(button.hasAttribute('aria-disabled')).toBe(false);
+      button.click();
+      expect(mounted.order()).toEqual([...order]);
+      const marks = serializeOoxmlPart(mounted.surface.session.part()).match(/<w:cell(Ins|Del) /g);
+      expect(marks).toEqual(Array(3).fill(`<w:${mark} `));
+      mounted.surface.undo();
+      expect(mounted.order()).toEqual(['A2', 'B2', 'C2']);
+      expect(serializeOoxmlPart(mounted.surface.session.part())).not.toMatch(/<w:cell(Ins|Del) /);
+    }
+  });
+
+  test('a column in a merged cell is unavailable in suggesting mode, with the reason', () => {
+    const mounted = mount(SPANNED, { editingMode: 'suggest' });
+    mounted.caretIn('A2');
+    const revision = mounted.surface.session.packageRevision();
+    const insert = mounted.pill()!.querySelector<HTMLButtonElement>('.docx-table-insert-column')!;
+    insert.focus();
+    expect(insert.getAttribute('aria-disabled')).toBe('true');
+    expect(insert.getAttribute('aria-description')).toContain('Turn off suggesting');
+    insert.click();
+    const remove = open(mounted).querySelector<HTMLButtonElement>(
+      '[data-action="table.deleteColumn"]'
+    )!;
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    remove.click();
+    expect(mounted.surface.state().lastRejection).toBe(SUGGESTING_MERGED_COLUMN_REFUSAL);
+    expect(mounted.surface.session.packageRevision()).toBe(revision);
   });
 });
 

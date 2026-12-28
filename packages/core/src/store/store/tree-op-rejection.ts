@@ -128,6 +128,8 @@ export type TreeOpRejection =
   | 'split-rows-not-divisor'
   /** The cells hold a tracked cell insertion, deletion, or merge. */
   | 'cell-has-revision'
+  /** A horizontally merged cell crosses the column, and no tracked mark records its new span. */
+  | 'merged-cell-crosses-column'
   /** The split cells would be narrower than the minimum column width. */
   | 'cell-too-narrow'
   /** A whole-cell value write addresses a cell that is not one plain paragraph. */

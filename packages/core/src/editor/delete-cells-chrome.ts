@@ -55,7 +55,11 @@ export function createDeleteCellsChrome(host: {
     const span = cellSelectionSpan(surface.layout(), cells);
     // Whole rows first: a block that is the whole table deletes the table.
     if (span.wholeRows) return host.exec(COMMANDS.deleteRows).ok;
-    if (span.wholeColumns) return host.exec(COMMANDS.deleteColumns).ok;
+    if (span.wholeColumns) {
+      // The default deletion strikes the text as a suggestion, so the key reports no refusal.
+      if (surface.editingMode() === 'suggest' && !host.can(COMMANDS.deleteColumns).ok) return false;
+      return host.exec(COMMANDS.deleteColumns).ok;
+    }
     const options: DeleteCellsOption[] = [];
     const unavailable: Partial<Record<DeleteCellsOption, string>> = {};
     for (const option of Object.keys(COMMANDS) as DeleteCellsOption[]) {

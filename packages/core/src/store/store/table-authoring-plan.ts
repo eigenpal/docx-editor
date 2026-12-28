@@ -16,6 +16,7 @@ import { readMergeableTable } from './tree-op-table-cell-shape.ts';
 import { buildPlacedCellIndex } from './tree-op-table-cell-properties.ts';
 import { DEFAULT_TABLE_TOPOLOGY_LIMITS } from './table-constraints.ts';
 import { readTwipsMeasure } from '../units.ts';
+import { isOwnPendingTableInsertion } from './tree-op-table-pending-insertion.ts';
 import { wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { applyTreeOp, type TreeDocOp, type TreeOpEffect } from './tree-ops.ts';
 interface AutomationStoryReads {
@@ -265,41 +266,6 @@ function validMutation(value: AutomationTableMutation): boolean {
         ['Top', 'Center', 'Bottom'].includes(value.verticalAlignment))
     );
   return true;
-}
-
-/** Keep another author's pending edits when configuring a proposed table. */
-function hasForeignRevision(root: OoxmlNode, author: string): boolean {
-  const stack = [root];
-  while (stack.length) {
-    const node = stack.pop()!;
-    if (node.kind === 'textValue') continue;
-    const revisionAuthor = wmlAttributeValue(node, 'author');
-    if (revisionAuthor !== undefined && revisionAuthor !== author) return true;
-    for (const child of node.children) stack.push(child);
-  }
-  return false;
-}
-
-/**
- * Whether every row of the table is `author`'s pending insertion and no other author has a
- * pending edit inside it: the table is that author's own proposal.
- */
-export function isOwnPendingTableInsertion(
-  root: OoxmlNode,
-  tableId: string,
-  author: string
-): boolean {
-  const topology = readEditableTableTopology(root as OoxmlElement, tableId);
-  return (
-    topology.ok &&
-    topology.topology.rows.length > 0 &&
-    !hasForeignRevision(topology.topology.table, author) &&
-    topology.topology.rows.every(({ row }) => {
-      const trPr = wmlChildNamed(row, 'trPr');
-      const ins = trPr && wmlChildNamed(trPr, 'ins');
-      return ins && wmlAttributeValue(ins, 'author') === author;
-    })
-  );
 }
 
 /** Simulate ordered canonical operations privately so newly allocated cells can receive values atomically. */

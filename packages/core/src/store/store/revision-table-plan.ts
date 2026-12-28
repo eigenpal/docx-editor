@@ -17,6 +17,9 @@ export const CELL_REVISION_NAMES: ReadonlySet<string> = new Set([
   'cellDel',
   'cellMerge',
 ]);
+/** Marks that ask for the same removal however often a row or cell repeats them. */
+const REPEATABLE_MARKS: ReadonlySet<string> = new Set(['del', 'cellDel']);
+
 export function revisionAttribute(node: OoxmlElement, name: string): string | undefined {
   return node.attributes.find(
     (attribute) => attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === name
@@ -54,8 +57,11 @@ export function validTableRevision(
     parent.localName === 'tcPr' &&
     grandparent.kind === 'tableCell';
   if (!row && !cell) return false;
-  // A duplicate marker cannot be mistaken for another cell or another decision.
+  // A duplicate marker cannot be mistaken for another cell or another decision. A repeated
+  // deletion is no such doubt: collaborators who suggest one at once leave a mark each, both ask
+  // for the same removal, and each is decided on its own.
   if (
+    !REPEATABLE_MARKS.has(node.localName) &&
     parent.children.filter(
       (child) =>
         child.kind !== 'textValue' &&

@@ -112,6 +112,18 @@ const TABLE_HISTORY_NAMES: ReadonlySet<string> = new Set([
   'tcPrChange',
 ]);
 
+const ROW_OR_COLUMN_CHANGES: ReadonlySet<string> = new Set([
+  'rowInsert',
+  'rowDelete',
+  'cellInsert',
+  'cellDelete',
+]);
+
+/** Whether the change inserts or deletes table rows or cells, each marked on its own. */
+function holdsRowOrColumn(item: ReviewRevisionItem): boolean {
+  return (item.structuralChanges ?? []).some((change) => ROW_OR_COLUMN_CHANGES.has(change));
+}
+
 /**
  * @internal Pure preflight; callers commit its operations through their normal write guards.
  *
@@ -599,8 +611,11 @@ function planRevisionBatchOnce(
       ...namedMoves.map((range) => range.wrappers.map((node) => node.id)),
       ...mergeGroups,
       ...movePlan.dependencies,
-      // One change's own sites share its identity and resolve only together.
-      ...items.map(revisionSiteNodeIdsOf),
+      // One change's own sites share its identity and resolve only together, but for a row or
+      // column that crosses a removed one: it loses that cell and stays pending in the others.
+      ...items
+        .filter((item) => selected.has(reviewItemKey(item)) || !holdsRowOrColumn(item))
+        .map(revisionSiteNodeIdsOf),
     ]
       .filter((ids) => ids.some((id) => selectedSites.has(id) || removedBySelection(id)))
       .flat()

@@ -615,7 +615,8 @@ function rebuild(node: OoxmlNode, plan: RebuildPlan): OoxmlNode[] {
               plan.removeStructures,
               plan.mint,
               plan.mergeCells,
-              plan.restoreProperties
+              plan.restoreProperties,
+              plan.accepting
             ),
             plan.mint
           )

@@ -7,7 +7,8 @@
 //
 // Rows: a cell merged over several rows splits into bands of a divisor of them, each band its
 // own `w:vMerge` chain. A one-row cell adds rows after its row, and every other cell of that
-// row continues into them through `w:vMerge`, so only the split cell gains rows.
+// row continues into them through `w:vMerge`, so only the split cell gains rows. Where the row
+// crosses a pending column, the added cells take the marks of the column.
 //
 // The first new cell keeps the cell's node id and content. The others start with an empty
 // paragraph formatted like the cell's first paragraph.
@@ -29,6 +30,7 @@ import { MIN_TABLE_COLUMN_WIDTH_TWIPS, type TableTopologyLimits } from './table-
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
 import { paragraphIdsWithin } from './tree-op-blocks.ts';
 import type { PlacedCell } from './tree-op-table-cell-properties.ts';
+import { cellJoiningColumn, pendingColumnMarks } from './tree-op-table-column-marks.ts';
 import {
   cellHasRevision,
   cellPropertiesFor,
@@ -410,6 +412,8 @@ export function applySplitTableCell(
     const byId = new Map(placed.map((cell) => [cell.cell.id, cell]));
     const rows: OoxmlNode[][] = [[]];
     for (let extra = 1; extra < (addsRows && inVisual ? plan.rows : 1); extra += 1) rows.push([]);
+    const columnMarks =
+      rows.length > 1 && !builder.joining ? pendingColumnMarks(topology.rows, rowIndex) : undefined;
     for (const child of entry.row.children) {
       const cell = byId.get(child.id);
       if (!cell) {
@@ -444,7 +448,10 @@ export function applySplitTableCell(
       } else rows[0]!.push(child);
       for (let extra = 1; extra < rows.length; extra += 1) {
         const shape: CellShape = { span, vMerge: 'continue', widthTwips: null };
-        rows[extra]!.push(freshCellLike(builder, cell.cell, shape, `${cell.cell.id}:r${extra}`));
+        const fresh = freshCellLike(builder, cell.cell, shape, `${cell.cell.id}:r${extra}`);
+        // The new row crosses the pending columns of its source row, so its cells join them.
+        const marks = columnMarks?.get(cell.cell.id);
+        rows[extra]!.push(cellJoiningColumn(fresh, marks, builder.nextId, wml));
       }
     }
     const replaced: OoxmlNode[] = [

@@ -19,6 +19,7 @@ import {
   type EditableTableTopology,
 } from '../store/store/tree-op-table-topology.ts';
 import { wmlAttributeValue, wmlChildNamed } from '../store/store/tree-op-table-shared.ts';
+import { deletingColumnsEmptiesRow } from '../store/store/tree-op-table-tracked-columns.ts';
 import {
   asSuggested,
   cellStructureOp,
@@ -366,6 +367,18 @@ function planValidated(
   return { ok: true, ops, selection };
 }
 
+/** The plan for ops whose tracked form can refuse what the direct one allows. */
+function planSuggested(
+  input: TableCommandPlannerInput,
+  ops: readonly TreeDocOp[]
+): TableCommandPlan {
+  const { part, suggestingAuthor } = input;
+  const tracked = ops.map((op) => asSuggested(part, op, suggestingAuthor));
+  return (
+    validateOps(part, tracked) ?? { ok: true, ops, selection: { kind: 'adoptCommittedCaret' } }
+  );
+}
+
 function lowerBorderSpec(
   spec: { style: string; size: number; color: ColorValue },
   themeColors: readonly DocumentThemeColorEntry[]
@@ -585,9 +598,7 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
       const planned = cellStructureOp(command, anchor, input.cellSelection !== null);
       if (!planned.ok) return refusal(planned.code, planned.reason);
-      const tracked = asSuggested(part, planned.op, input.suggestingAuthor);
-      const invalid = validateOps(part, [tracked]);
-      return invalid ?? { ok: true, ops: [planned.op], selection: { kind: 'adoptCommittedCaret' } };
+      return planSuggested(input, [planned.op]);
     }
     case 'toggleHeaderRow': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
@@ -662,7 +673,7 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
             where,
             referenceCellId: anchor.cellId,
           };
-      return planValidated(part, [op], { kind: 'adoptCommittedCaret' });
+      return planSuggested(input, [op]);
     }
     case 'deleteColumn': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
@@ -692,7 +703,10 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
         tableId,
         gridColumnId: id,
       }));
-      return planValidated(part, ops, { kind: 'adoptCommittedCaret' });
+      // Each op is checked against the table as it is, so what they leave together is checked here.
+      if (input.suggestingAuthor && deletingColumnsEmptiesRow(part, tableId, ids))
+        return mapStoreRejection('block-required');
+      return planSuggested(input, ops);
     }
     case 'moveRow':
     case 'moveColumn': {

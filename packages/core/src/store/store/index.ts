@@ -233,6 +233,13 @@ export {
   type MoveTableRowsOutOp,
 } from './table-placement-op-types.ts';
 export {
+  type DeleteTableColumnOp,
+  type InsertTableColumnAtCellOp,
+  type InsertTableColumnAtGridOp,
+  type InsertTableColumnBase,
+  type InsertTableColumnOp,
+} from './table-column-op-types.ts';
+export {
   enclosedBookmarkDeletions,
   withoutBookmarkInPart,
   type BookmarkOpPosition,

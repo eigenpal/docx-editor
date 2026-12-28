@@ -7,6 +7,7 @@ import { tableChildren, replaceTableChildren } from './revision-table-children.t
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { isWmlNamed } from './tree-op-tracked.ts';
 import { revisionAttribute } from './revision-table-plan.ts';
+import { droppedRevisionColumns, withoutGridColumns } from './revision-table-columns.ts';
 import { readTwipsMeasure } from '../units.ts';
 
 function elements(node: OoxmlElement): OoxmlElement[] {
@@ -211,15 +212,20 @@ function restoreUnrecordedCells(
   );
 }
 
-/** Deleted cell space goes to the preceding survivor (or the first following cell). */
+/**
+ * Deleted cell space goes to the preceding survivor (or the first following cell). A column that
+ * a rejection takes back whole goes with its space (`droppedRevisionColumns`).
+ */
 export function rebuildRevisionTable(
   original: OoxmlElement,
   rebuilt: OoxmlElement,
   removed: ReadonlySet<string>,
   mint: () => string,
   mergedCells: ReadonlyMap<string, OoxmlElement>,
-  restoredProperties: ReadonlySet<string>
+  restoredProperties: ReadonlySet<string>,
+  accepting: boolean
 ): OoxmlElement {
+  const dropped = accepting ? null : droppedRevisionColumns(original, rebuilt, removed);
   const originalRows = new Map(tableChildren(original, 'tableRow').map((n) => [n.id, n]));
   let rows: OoxmlElement[] = tableChildren(rebuilt, 'tableRow');
   rows = rows.map((row) => {
@@ -234,6 +240,7 @@ export function rebuildRevisionTable(
       leadingWidth = 0;
     let leadingType: string | undefined;
     for (const cell of priorCells) {
+      if (dropped?.cells.has(cell.id)) continue;
       const pr = child(cell, 'tcPr');
       if (removed.has(cell.id)) {
         const span = number(pr && child(pr, 'gridSpan'), 'val', 1);
@@ -321,8 +328,12 @@ export function rebuildRevisionTable(
         ? node.children.some((child) => child.kind === 'textValue' && child.value.length > 0)
         : node.children.some(hasText);
   // The grid intervals a row continues from the row above, by live merge or, with `tracked`,
-  // by a merge change too.
-  const continuationsOf = (row: OoxmlElement, tracked = false) => {
+  // by a merge change too. `place` puts the row's grid boundaries on another grid.
+  const continuationsOf = (
+    row: OoxmlElement,
+    tracked = false,
+    place = (boundary: number): number => boundary
+  ) => {
     const result = new Set<string>();
     const pr = child(row, 'trPr');
     let at = number(pr && child(pr, 'gridBefore'), 'val', 0);
@@ -335,7 +346,7 @@ export function rebuildRevisionTable(
         (merge && revisionAttribute(merge, 'val') !== 'restart') ||
         (change && revisionAttribute(change, 'vMerge') === 'cont')
       )
-        result.add(`${at}:${end}`);
+        result.add(`${place(at)}:${place(end)}`);
       at = end;
     }
     return result;
@@ -346,11 +357,12 @@ export function rebuildRevisionTable(
   const mergesBelow = (index: number, key: string): boolean =>
     !!trackedContinuations[index + 1]?.has(key);
   const originalOrder = tableChildren(original, 'tableRow');
-  // What continued below each row before the decision.
+  // What continued below each row before the decision, on the grid the decision leaves.
+  const placeBefore = dropped?.boundaryAfter;
   const continuedBelow = new Map(
     originalOrder.map((row, index) => {
       const below = originalOrder[index + 1];
-      return [row.id, below ? continuationsOf(below, true) : new Set<string>()];
+      return [row.id, below ? continuationsOf(below, true, placeBefore) : new Set<string>()];
     })
   );
   rows = rows.map((row, rowIndex) => {
@@ -411,7 +423,10 @@ export function rebuildRevisionTable(
   const byId = new Map(rows.map((row) => [row.id, row]));
   return restoreImplicitRowGrid(
     original,
-    replaceTableChildren(rebuilt, byId),
+    withoutGridColumns(
+      replaceTableChildren(rebuilt, byId),
+      dropped?.gridColumns ?? new Set<string>()
+    ),
     restoredProperties,
     mint
   );

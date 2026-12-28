@@ -408,7 +408,7 @@ describe('accept-all and reject-all', () => {
   test('accept-all refuses when any revision in the document is a refused kind', () => {
     const part = load(
       `<w:p>${wrap('ins', QA, run('inline'))}</w:p>` +
-        `<w:tbl><w:tr><w:trPr><w:del w:id="9" w:author="Dev" w:date="${DEV.date}"/><w:del w:id="9" w:author="Dev" w:date="${DEV.date}"/></w:trPr>` +
+        `<w:tbl><w:tr><w:trPr><w:ins w:id="9" w:author="Dev" w:date="${DEV.date}"/><w:ins w:id="9" w:author="Dev" w:date="${DEV.date}"/></w:trPr>` +
         '<w:tc><w:p/></w:tc></w:tr></w:tbl>'
     );
     expect(refuse(part, { op: 'acceptAllRevisions' })).toBe('unsupported-revision');
@@ -422,7 +422,7 @@ describe('accept-all and reject-all', () => {
         `<w:tc><w:tcPr><w:cellIns w:id="8" w:author="Row"/></w:tcPr>` +
         `<w:p>${run('tracked row')}</w:p></w:tc></w:tr></w:tbl></w:footnote>` +
         `<w:footnote w:id="2"><w:p>${wrap('ins', QA, run('sibling'))}</w:p>` +
-        `<w:tbl><w:tr><w:trPr><w:del w:id="9" w:author="Dev"/><w:del w:id="9" w:author="Dev"/></w:trPr>` +
+        `<w:tbl><w:tr><w:trPr><w:ins w:id="9" w:author="Dev"/><w:ins w:id="9" w:author="Dev"/></w:trPr>` +
         `<w:tc><w:p>${run('unsupported')}</w:p></w:tc></w:tr></w:tbl></w:footnote>`
     );
     const target = part.root.children.find(
@@ -432,7 +432,7 @@ describe('accept-all and reject-all', () => {
 
     const out = xml(apply(part, { op: 'acceptAllRevisions', scopeRootId: target.id }));
     expect(out).toContain('target');
-    expect(out.match(/<w:ins\b/g) ?? []).toHaveLength(1);
+    expect(out.match(/<w:ins\b/g) ?? []).toHaveLength(3);
     expect(out).not.toContain('cellIns');
     expect(out).toContain('tracked row');
     expect(out).toContain('sibling');
@@ -442,7 +442,7 @@ describe('accept-all and reject-all', () => {
   test('an unsupported revision inside a scoped note refuses atomically', () => {
     const part = loadNotes(
       `<w:footnote w:id="1"><w:p>${wrap('ins', QA, run('target'))}</w:p>` +
-        `<w:tbl><w:tr><w:trPr><w:del w:id="9" w:author="Dev"/><w:del w:id="9" w:author="Dev"/></w:trPr>` +
+        `<w:tbl><w:tr><w:trPr><w:ins w:id="9" w:author="Dev"/><w:ins w:id="9" w:author="Dev"/></w:trPr>` +
         `<w:tc><w:p>${run('incomplete')}</w:p></w:tc></w:tr></w:tbl></w:footnote>` +
         `<w:footnote w:id="2"><w:p>${wrap('ins', QA, run('sibling'))}</w:p></w:footnote>`
     );

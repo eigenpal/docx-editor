@@ -863,7 +863,9 @@
     },
     "structuralDetails": {
       "cellDelete": "Célula de tabela excluída",
+      "cellsDelete": "Células de tabela excluídas",
       "cellInsert": "Célula de tabela inserida",
+      "cellsInsert": "Células de tabela inseridas",
       "cellMerge": "Mesclagem de células alterada",
       "numberingInsert": "Referência de numeração inserida",
       "rowDelete": "Linha de tabela excluída",
@@ -1380,7 +1382,8 @@
     "pendingSectionChange": "A próxima seção tem outra alteração pendente. Aceite-a ou rejeite-a antes de sugerir esta quebra de seção.",
     "groupMemberReference": "Esta sugestão pode danificar um vínculo entre caixas de texto, um indicador ou um comentário. O grupo permanece inalterado.",
     "untrackablePaste": "Não é possível colar esta seleção como uma alteração controlada. Cole-a no modo Edição.",
-    "drawingPasteFailed": "Não é possível colar este desenho aqui. Escolha outra posição e cole-o novamente."
+    "drawingPasteFailed": "Não é possível colar este desenho aqui. Escolha outra posição e cole-o novamente.",
+    "mergedColumnSuggesting": "Desative o modo de sugestão para inserir ou excluir uma coluna dentro de uma célula mesclada. Essa alteração não pode ser sugerida."
   },
   "equationPopup": {
     "apply": "Aplicar",

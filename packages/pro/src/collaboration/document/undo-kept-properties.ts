@@ -13,6 +13,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * container, or a property container in it, lists a live child that the step did not write.
  * The step's own children still go.
  *
+ * The properties of a table row or cell stay too, because they hold its suggested insertion or
+ * deletion (`w:del`, ECMA-376 Part 1 §17.13.5.12; `w:cellDel`, §17.13.5.1). They also stay when
+ * another participant took out what the step wrote: the undo of that lists it in them again.
+ *
  * A paragraph an undo unlists can also show another participant's tracked break proposal:
  * a local edit lists the proposal of a concurrent split where it shows
  * (`split-mark-moves.ts`), which can be a paragraph that the undone step created. After the
@@ -40,7 +44,7 @@ import {
 import { MERGED_KINDS } from './singleton-children.ts';
 import { markPropertiesEnd, SplitMarkMoves } from './split-mark-moves.ts';
 import { splitSiblingOrder } from './split-sibling-order.ts';
-import { deleteSetRuns, fieldOf, holderItem, structAt } from './yjs-items.ts';
+import { deleteSetRuns, fieldOf, holderItem, liveEntry, structAt } from './yjs-items.ts';
 
 type Step = { readonly insertions?: unknown } | undefined;
 type Insertions = Parameters<typeof Y.isDeleted>[0] | undefined;
@@ -52,6 +56,9 @@ const MAX_DEPTH = 4;
 const MAX_RESTORES = 64;
 
 const WML_NAMESPACE_ID = namespaceIdOf(WML_NAMESPACE_URI);
+
+/** The properties of a table row and of a cell, which hold its suggested insertion or deletion. */
+const TABLE_PROPERTIES: ReadonlySet<string> = new Set(['trPr', 'tcPr']);
 
 /**
  * Whether a record that `array` lists is a property container whose concurrent copies merge
@@ -104,6 +111,34 @@ function holdsOthers(
   return false;
 }
 
+/** Whether `record`, listed in `array`, holds the properties of a row or cell older than `step`. */
+function isPropertiesOfEarlier(record: Y.Map<unknown>, array: Y.Array<unknown>, step: Step) {
+  const { localName, namespaceId } = readNodeShell(record);
+  if (!TABLE_PROPERTIES.has(localName) || namespaceId !== WML_NAMESPACE_ID) return false;
+  const holder = holderItem(holderItem(array)?.parent);
+  return (
+    !!holder &&
+    !(step?.insertions && Y.isDeleted(step.insertions as Insertions & object, holder.id))
+  );
+}
+
+/**
+ * Whether another participant wrote in `container`, or took out what `step` wrote there. What
+ * they wrote counts also when it is deleted: an undo of the deletion lists it again.
+ */
+function sharedWithOthers(doc: Y.Doc, container: Y.Array<LogicalId>, step: Step): boolean {
+  const wrote = (id: Y.ID): boolean => Y.isDeleted(step?.insertions as Insertions & object, id);
+  const removed = (step as { readonly deletions?: unknown } | undefined)?.deletions as Insertions;
+  for (let item = container._start; item; item = item.right) {
+    if (!wrote(item.id)) {
+      if (item.id.client !== doc.clientID) return true;
+    } else if (item.deleted && !(removed && Y.isDeleted(removed, item.id))) {
+      if (!liveEntry(doc, item.id)) return true;
+    }
+  }
+  return false;
+}
+
 /** The items of `step` that its undo keeps for other participants' properties, or null. */
 export function undoKeepsProperties(
   doc: Y.Doc,
@@ -123,9 +158,13 @@ export function undoKeepsProperties(
       const ids = item.content.getContent();
       const keeps = ids.every((id) => {
         const record = typeof id === 'string' ? nodes.get(id) : undefined;
-        if (!isNodeMap(record) || !isMergedContainer(record, array)) return false;
-        const children = childArrayOf(record);
-        return children !== null && holdsOthers(nodes, children, step as Step);
+        const children = isNodeMap(record) ? childArrayOf(record) : null;
+        if (!isNodeMap(record) || !children) return false;
+        if (isMergedContainer(record, array)) return holdsOthers(nodes, children, step as Step);
+        return (
+          isPropertiesOfEarlier(record, array, step as Step) &&
+          sharedWithOthers(doc, children, step as Step)
+        );
       });
       if (ids.length > 0 && keeps && holderItem(array) !== null) kept.add(item);
     }
@@ -619,7 +658,7 @@ export function restoreRelisted(
 }
 
 /** The attributes of a mark element, which a copy of it carries alike. */
-function signatureOf(registry: DocumentRegistry, id: LogicalId): string | null {
+export function signatureOf(registry: DocumentRegistry, id: LogicalId): string | null {
   const record = registry.record(id);
   if (!record || !('attributes' in record)) return null;
   return record.attributes

@@ -36,6 +36,14 @@ import {
 import { stepRemovesOthersHeaderEdits } from './undo-created-parts.ts';
 import { isElementRecord, isNodeMap, NODE_UNDONE_FIELD, readNodeShell } from './schema.ts';
 import { textDeletionsOf, type DeletedRun } from './paragraph-text-deletions.ts';
+import {
+  columnsOfStep,
+  removeColumnCopies,
+  restoreColumnCopies,
+  type ColumnCopy,
+  type StepColumns,
+  type SuggestedColumn,
+} from './undo-column-copies.ts';
 import { removeStrandedCopies, undoneTexts, type UndoneText } from './undo-stranded-copies.ts';
 import { deleteSetRuns, fieldOf, structAt } from './yjs-items.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
@@ -131,6 +139,10 @@ const HIDDEN_KEYS = 'docx-hidden-copies';
 const RELISTED = 'docx-relisted-proposals';
 /** On an undo's redo step: the copies of the undone split's proposals the undo unlisted. */
 const REMOVED_COPIES = 'docx-removed-proposal-copies';
+/** On an undo's redo step: what the undo took out of later rows with a suggested column. */
+const REMOVED_COLUMN_COPIES = 'docx-removed-column-copies';
+/** On an undo's redo step: the suggested columns that cross the rows the undo removed. */
+const CROSSED_COLUMNS = 'docx-crossed-columns';
 /** The proposals on paragraphs a step listed and deleted, kept through undo and redo. */
 const DELETED_PROPOSALS = 'docx-deleted-proposals';
 /** A step with nothing for Yjs to reverse: only copies to hide or show again. */
@@ -404,6 +416,7 @@ export function stepHistory(
   let proposals: readonly UndoneProposal[] = [];
   let texts: readonly UndoneText[] = [];
   let copies: readonly ProposalCopy[] = [];
+  let columns: StepColumns = { suggested: [], crossed: [] };
   let stale: readonly StaleProposal[] = [];
   let deleted = runsOf<string>(popped, DELETED_PROPOSALS) ?? [];
   let formatted: ReadonlySet<Y.Text> = new Set();
@@ -418,6 +431,7 @@ export function stepHistory(
         proposals = undoneProposals(registry, popped);
         texts = undoneTexts(registry, popped);
         copies = proposalCopies(registry, popped);
+        columns = columnsOfStep(registry, popped);
         deleted = [...new Set([...deleted, ...deletedProposals(registry, popped)])];
         stale = staleRestoredProposals(registry, popped, deleted);
         formatted = textsOfStep(registry, popped);
@@ -491,6 +505,12 @@ export function stepHistory(
       pushed ??= pushCopiesOnly(opposite);
       pushed.meta.set(REMOVED_COPIES, removed);
     }
+    const removedCells = removeColumnCopies(registry, columns.suggested);
+    if (removedCells.length > 0) {
+      pushed ??= pushCopiesOnly(opposite);
+      pushed.meta.set(REMOVED_COLUMN_COPIES, removedCells);
+    }
+    if (columns.crossed.length > 0) pushed?.meta.set(CROSSED_COLUMNS, columns.crossed);
     removeStaleProposals(registry, stale);
     const relisted = relistUndoneProposals(registry, proposals);
     for (const text of formatted) clearStaleRunProperties(text);
@@ -503,6 +523,9 @@ export function stepHistory(
       if (back) restoreRelisted(registry, back);
       const copied = runsOf<ProposalCopy>(popped, REMOVED_COPIES);
       if (copied) restoreProposalCopies(registry, copied);
+      const cells = runsOf<ColumnCopy>(popped, REMOVED_COLUMN_COPIES);
+      if (cells) restoreColumnCopies(registry, cells);
+      removeColumnCopies(registry, runsOf<SuggestedColumn>(popped, CROSSED_COLUMNS) ?? []);
     }
     afterStep(stepped);
     if (direction === 'redo' && popped) {

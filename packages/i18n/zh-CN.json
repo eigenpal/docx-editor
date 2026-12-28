@@ -863,7 +863,9 @@
     },
     "structuralDetails": {
       "cellDelete": "已删除表格单元格",
+      "cellsDelete": "已删除多个表格单元格",
       "cellInsert": "已插入表格单元格",
+      "cellsInsert": "已插入多个表格单元格",
       "cellMerge": "已更改单元格合并",
       "numberingInsert": "已插入编号引用",
       "rowDelete": "已删除表格行",
@@ -1380,7 +1382,8 @@
     "pendingSectionChange": "下一节还有其他待处理的更改。请先接受或拒绝该更改，再建议此分节符。",
     "groupMemberReference": "此建议可能会破坏文本框链接、书签或批注。该组未更改。",
     "untrackablePaste": "无法将所选内容粘贴为修订。请在编辑模式下粘贴。",
-    "drawingPasteFailed": "无法在此处粘贴此绘图。请选择其他位置，然后重新粘贴。"
+    "drawingPasteFailed": "无法在此处粘贴此绘图。请选择其他位置，然后重新粘贴。",
+    "mergedColumnSuggesting": "请关闭建议模式以在合并单元格内插入或删除列。此更改无法作为建议。"
   },
   "equationPopup": {
     "apply": "应用",

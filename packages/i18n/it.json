@@ -208,7 +208,8 @@
     "pendingSectionChange": "La sezione successiva contiene un'altra modifica in sospeso. Accettala o rifiutala prima di suggerire questa interruzione di sezione.",
     "groupMemberReference": "Questo suggerimento potrebbe danneggiare un collegamento tra caselle di testo, un segnalibro o un commento. Il gruppo resta invariato.",
     "untrackablePaste": "Non puoi incollare questa selezione come modifica tracciata. Incollala in modalità Modifica.",
-    "drawingPasteFailed": "Non puoi incollare questo disegno qui. Scegli un’altra posizione e incollalo di nuovo."
+    "drawingPasteFailed": "Non puoi incollare questo disegno qui. Scegli un’altra posizione e incollalo di nuovo.",
+    "mergedColumnSuggesting": "Disattiva la modalità suggerimenti per inserire o eliminare una colonna all’interno di una cella unita. Questa modifica non può essere suggerita."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -811,7 +812,9 @@
       "rowInsert": "Riga di tabella inserita",
       "rowDelete": "Riga di tabella eliminata",
       "cellInsert": "Cella di tabella inserita",
+      "cellsInsert": "Celle di tabella inserite",
       "cellDelete": "Cella di tabella eliminata",
+      "cellsDelete": "Celle di tabella eliminate",
       "cellMerge": "Unione di celle modificata",
       "numberingInsert": "Riferimento di numerazione inserito"
     }
