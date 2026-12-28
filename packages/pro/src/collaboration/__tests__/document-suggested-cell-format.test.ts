@@ -12,6 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   planRevisionBatch,
+  readOoxmlPart,
   revisionItemsOf,
   serializeOoxmlPart,
   reviewItemKey,
@@ -30,15 +31,16 @@ const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
 
 const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
-const table = (properties: string) => {
+const tableOf = (properties: string) => {
   const tc = (text: string) => `<w:tc>${properties}${p(text)}</w:tc>`;
-  return zipDocument(
+  return (
     '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
-      `<w:tr>${tc('a1')}${tc('b1')}</w:tr><w:tr>${tc('a2')}${tc('b2')}</w:tr></w:tbl>` +
-      `${p('After')}<w:sectPr/>`
+    `<w:tr>${tc('a1')}${tc('b1')}</w:tr><w:tr>${tc('a2')}${tc('b2')}</w:tr></w:tbl>`
   );
 };
-const TABLE = table('<w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>');
+const table = (properties: string) => zipDocument(`${tableOf(properties)}${p('After')}<w:sectPr/>`);
+const SIZED = '<w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>';
+const TABLE = table(SIZED);
 
 function named(root: OoxmlNode, localName: string): OoxmlElement[] {
   if (root.kind === 'textValue') return [];
@@ -80,6 +82,14 @@ const cells = (peer: Peer): Record<string, string> =>
 /** Each cell's XML as a save writes it. */
 const savedCells = (peer: Peer): string[] =>
   serializeOoxmlPart(peer.store.bodyStore().part).match(/<w:tc>.*?<\/w:tc>/g) ?? [];
+/** The column widths as a save writes them, and those of each grid record (§17.13.5.33). */
+const savedGrid = (peer: Peer): string[] => {
+  const saved = serializeOoxmlPart(peer.store.bodyStore().part);
+  const [live, ...records] = /<w:tblGrid>.*?(?=<w:tr>)/s.exec(saved)![0].split('<w:tblGridChange ');
+  return [live!, ...records].map((grid) =>
+    [...grid.matchAll(/<w:gridCol w:w="(\d+)"/g)].map(([, width]) => width).join(' ')
+  );
+};
 
 const by = (peer: Peer) => ({
   author: peer.room.session.identity.name!,
@@ -165,13 +175,40 @@ for (const { label, ids } of ORDERS) {
           // A cell holds at most one record (CT_TcPr, §17.4.69), so a save writes one.
           for (const record of savedCells(bob))
             expect(record.split('<w:tcPrChange ').length).toBeLessThan(3);
+          // A save gives the grid (CT_TblGrid, §17.4.48) one record too, as no format changes it.
+          expect(savedGrid(bob)).toEqual(['2000 2000', '2000 2000']);
           const plan = planRevisionBatch(bob.store.bodyStore().part, action);
           expect(plan.result.skipped).toEqual([]);
           harness.apply(bob, [...plan.ops]);
           expectAll();
           expect(cells(carol)).toEqual(action === 'accept' ? race.accepted : PLAIN);
           expect(revisionItemsOf(carol.store.bodyStore().part)).toEqual([]);
+          expect(savedGrid(carol)).toEqual(['2000 2000']);
         });
+
+    test('fills in two tables are two suggestions, and each saved grid has one record', async () => {
+      const inTable =
+        (at: number, hex: string) =>
+        (peer: Peer): TreeDocOp => {
+          const node = named(rootOf(peer), 'tbl')[at]!;
+          const cellIds = [named(node, 'tc')[0]!.id];
+          const color = { kind: 'hex', value: hex } as const;
+          return { op: 'setTableCellFill', tableId: node.id, cellIds, color, revision: by(peer) };
+        };
+      const { harness, alice, bob } = await merged(
+        ids,
+        { alice: inTable(0, 'FF0000'), bob: inTable(1, '00FF00') },
+        zipDocument(`${tableOf(SIZED)}${p('Between')}${tableOf(SIZED)}${p('After')}<w:sectPr/>`)
+      );
+      expect(revisionItemsOf(bob.store.bodyStore().part)).toHaveLength(2);
+      const saved = serializeOoxmlPart(bob.store.bodyStore().part);
+      for (const [, xml] of saved.matchAll(/<w:tbl>(.*?)<\/w:tbl>/gs))
+        expect(xml!.split('<w:tblGridChange ')).toHaveLength(2);
+      harness.apply(bob, [...planRevisionBatch(bob.store.bodyStore().part, 'reject').ops]);
+      harness.expectConverged(alice, bob);
+      expect(revisionItemsOf(alice.store.bodyStore().part)).toEqual([]);
+      expect(serializeOoxmlPart(alice.store.bodyStore().part)).not.toContain('Change');
+    });
 
     test('two formats of one row are one suggestion, decided from its card', async () => {
       const { harness, alice, bob } = await merged(ids, RACES[1]!);
@@ -272,6 +309,7 @@ for (const { label, ids } of ORDERS) {
       const live = (text: string) => cells(alice)[text]!.split(' ')[0]!;
       const widths = { a1: live('a1'), b1: live('b1'), a2: live('a2'), b2: live('b2') };
       expect(widths.a1).toBe(widths.a2);
+      expect(savedGrid(alice)).toEqual(Array(2).fill(`${widths.a1} ${widths.b1}`));
       expect(cells(alice)).toMatchObject({
         a1: `${widths.a1} FF0000 (${widths.a1})`,
         b1: `${widths.b1} (${widths.b1})`,
@@ -280,6 +318,76 @@ for (const { label, ids } of ORDERS) {
       harness.apply(bob, [...plan.ops]);
       harness.expectConverged(alice, bob);
       expect(cells(alice)).toEqual(widths);
+      expect(savedGrid(alice)).toEqual([`${widths.a1} ${widths.b1}`]);
     });
+
+    for (const action of ['accept', 'reject'] as const)
+      for (const [name, bob, grid] of [
+        [
+          'inserts a column',
+          (peer: Peer): TreeDocOp => ({
+            op: 'insertTableColumn',
+            tableId: target(peer, 'a1').tableId,
+            gridColumnId: named(rootOf(peer), 'gridCol')[0]!.id,
+            where: 'right',
+          }),
+          '2000 2000 2000',
+        ],
+        [
+          'deletes a column',
+          (peer: Peer): TreeDocOp => ({
+            op: 'deleteTableColumn',
+            tableId: target(peer, 'a1').tableId,
+            gridColumnId: named(rootOf(peer), 'gridCol')[1]!.id,
+          }),
+          '2000',
+        ],
+      ] as const)
+        test(`one participant ${name} while the other formats: ${action} the format`, async () => {
+          const alice = (peer: Peer) => fill(peer, 'a1', 'FF0000');
+          const { harness, ...peers } = await merged(ids, { alice, bob });
+          expect(savedGrid(peers.alice)).toEqual([grid, grid]);
+          const plan = planRevisionBatch(peers.bob.store.bodyStore().part, action);
+          expect(plan.result.skipped).toEqual([]);
+          harness.apply(peers.bob, [...plan.ops]);
+          harness.expectConverged(peers.alice, peers.bob);
+          expect(savedGrid(peers.alice)).toEqual([grid]);
+          expect(revisionItemsOf(peers.alice.store.bodyStore().part)).toEqual([]);
+        });
+
+    // Cells without properties: each participant adds a `w:tcPr` to the cell, and a save merges
+    // the two. What it writes for the grid follows from the merged cell.
+    for (const [name, bob, grids] of [
+      [
+        'an alignment',
+        (peer: Peer): TreeDocOp => ({
+          op: 'setTableCellVerticalAlignment',
+          tableId: target(peer, 'a1').tableId,
+          cellIds: target(peer, 'a1').cellIds,
+          alignment: 'center',
+        }),
+        ['2000 2000', '2000 2000'],
+      ],
+      [
+        'column widths',
+        (peer: Peer): TreeDocOp => ({
+          op: 'setTableProperties',
+          tableId: target(peer, 'a1').tableId,
+          columnWidthsTwips: [1500, 2500],
+        }),
+        ['1500 2500'],
+      ],
+    ] as const)
+      test(`a suggested fill and direct ${name} give one saved grid in cells without properties`, async () => {
+        const alice = (peer: Peer) => fill(peer, 'a1', 'FF0000');
+        const { alice: peer } = await merged(ids, { alice, bob }, table(''));
+        expect(elements(named(rootOf(peer), 'tc')[0], 'tcPr')).toHaveLength(2);
+        expect(savedGrid(peer)).toEqual([...grids]);
+        const saved = serializeOoxmlPart(peer.store.bodyStore().part);
+        const again = readOoxmlPart(saved, { name: '/word/document.xml', contentType: '' });
+        if (!again.ok) throw new Error(again.reason);
+        expect(named(again.part.root, 'tblGridChange')).toEqual([]);
+        expect(serializeOoxmlPart(again.part)).toBe(saved);
+      });
   });
 }

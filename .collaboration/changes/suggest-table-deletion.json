@@ -2,11 +2,12 @@
   "impact": "compatible",
   "fields": [],
   "before": "Suggesting mode refused to delete a whole table or a row that another author suggested, and changed cell shading, borders, and vertical alignment with no tracked change. A suggested row also marked each of its cells.",
-  "after": "A suggested table deletion marks each row with w:trPr/w:del. Cell formatting records w:tcPrChange on each cell of the row. A suggested row marks only the row. When two participants format one row at the same time, equal copies of a cell record are decided and saved as one.",
-  "reason": "The marks are existing WordprocessingML row and cell revisions that earlier versions already read, show, and decide, and rows with marks on their cells still read as one change. The edits reach the room as ordinary node insertions and attribute writes. An earlier version refuses to decide a cell that holds two copies of one record until a participant with this version decides or formats it. Shared nodes, text offsets, operations, and package serialization are unchanged.",
+  "after": "A suggested table deletion marks each row with w:trPr/w:del. Cell formatting records w:tcPrChange on each cell of the row. A suggested row marks only the row. When cell formats are the only formatting suggested in a table, its saved grid has a w:tblGridChange that repeats the columns, which a read takes away again. When two participants format one row at the same time, equal copies of a cell record are decided and saved as one.",
+  "reason": "The marks are existing WordprocessingML row and cell revisions that earlier versions already read, show, and decide, and rows with marks on their cells still read as one change. The edits reach the room as ordinary node insertions and attribute writes. An earlier version refuses to decide a cell that holds two copies of one record until a participant with this version decides or formats it. Saves add the repeated w:tblGridChange and reads remove it, so this version does not add it to a room. One that an earlier version added from a file stays in the room and is saved as it is. Shared nodes, text offsets, and operations are unchanged.",
   "tests": [
     "packages/core/src/store/__tests__/table-tracked-row-marks.test.ts",
     "packages/core/src/store/__tests__/table-property-order.test.ts",
+    "packages/core/src/store/__tests__/table-grid-record.test.ts",
     "packages/pro/src/collaboration/__tests__/document-suggested-cell-format.test.ts",
     "packages/pro/src/collaboration/__tests__/document-tracked-row-deletes.test.ts",
     "packages/pro/src/collaboration/__tests__/document-whole-table.test.ts"

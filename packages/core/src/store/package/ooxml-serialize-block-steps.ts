@@ -33,7 +33,11 @@ import {
   significantChildren,
   type ControlledPrefixes,
 } from './ooxml-serialize.ts';
-import { serializedPropertyOrder } from './ooxml-property-order.ts';
+import {
+  isRowFormatRecord,
+  readRowForGridRecord,
+  savedChildren,
+} from './ooxml-table-grid-record.ts';
 import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 
 /** What the walk has found so far in one block. */
@@ -41,6 +45,7 @@ interface BlockNames {
   readonly namespaceUris: Set<string>;
   readonly aliasUris: Map<string, Set<string>>;
   readonly nonEmpty: Set<string>;
+  hasRowFormat: boolean;
 }
 
 interface Frame {
@@ -65,11 +70,13 @@ function openFrame(
           namespaceUris: new Set<string>(),
           aliasUris: new Map<string, Set<string>>(),
           nonEmpty: new Set<string>(),
+          hasRowFormat: false,
         }
       : enclosing;
   const bindings = extendedBindings(inherited, node);
   addElementNamespaces(node, names.namespaceUris, names.aliasUris);
   addElementNonEmptyPrefixUris(node, bindings, names.nonEmpty);
+  if (isRowFormatRecord(node)) names.hasRowFormat = true;
   return { node, children: node.children, inherited, bindings, names, next: 0, nodeCount: 1 };
 }
 
@@ -86,6 +93,7 @@ function addKnownBlock(
   for (const [prefix, namespaceUri] of summary.aliases)
     addAlias(names.aliasUris, prefix, namespaceUri);
   for (const namespaceUri of nonEmpty) names.nonEmpty.add(namespaceUri);
+  if (summary.hasRowFormat) names.hasRowFormat = true;
   return summary.nodeCount;
 }
 
@@ -141,7 +149,12 @@ function* summarizeSteps(
     cacheBlockNamespaces(
       node,
       frame.inherited,
-      { namespaceUris: [...names.namespaceUris], aliases, nodeCount },
+      {
+        namespaceUris: [...names.namespaceUris],
+        aliases,
+        nodeCount,
+        hasRowFormat: names.hasRowFormat,
+      },
       [...names.nonEmpty]
     );
     if (parent) addKnownBlock(node, frame.inherited, parent.names);
@@ -204,7 +217,17 @@ export function* serializeLargeBlockSteps(
   ): Generator<void, void> {
     const bindings = extendedBindings(inherited, node);
     const preserve = inheritedPreserveOf(node.attributes, inheritedPreserve);
-    const children = serializedPropertyOrder(node, significantChildren(node, preserve));
+    const own = significantChildren(node, preserve);
+    if (node.kind === 'table') {
+      // The grid of a table comes before its rows, and depends on what they suggest.
+      for (const row of own) {
+        if (row.kind === 'tableRow') visited += readRowForGridRecord(row);
+        if (visited < SERIALIZE_STEP_NODES) continue;
+        visited = 0;
+        yield;
+      }
+    }
+    const children = savedChildren(node, own);
     const tags: string[] = [];
     const hollow = { ...node, children: [CONTENT_MARK] } as OoxmlElement;
     serializeInsideBlock(hollow, prefixes, inherited, inheritedPreserve, tags);

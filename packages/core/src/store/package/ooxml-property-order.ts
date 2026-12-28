@@ -467,11 +467,3 @@ function mergedContainers(children: readonly OoxmlNode[], localName: string): re
     child === first ? [container] : dropped.has(child) ? [] : [child]
   );
 }
-
-/** `children` of `node` as a save writes them; see {@link repairedPropertyChildren}. */
-export function serializedPropertyOrder(
-  node: OoxmlElement,
-  children: readonly OoxmlNode[]
-): readonly OoxmlNode[] {
-  return repairedPropertyChildren(node.namespaceUri, node.localName, children);
-}

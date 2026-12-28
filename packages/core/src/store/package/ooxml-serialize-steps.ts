@@ -21,6 +21,7 @@ import {
   type ControlledPrefixes,
   type MarkupChunk,
 } from './ooxml-serialize.ts';
+import { readRowForGridRecord } from './ooxml-table-grid-record.ts';
 import type { OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 
 /** Does one block's work, or returns the steps for a block whose work needs several. */
@@ -76,6 +77,7 @@ export function* serializeOoxmlPartSteps(part: OoxmlPart): Generator<void, Uint8
   const { rootBindings } = rootSerializationScope(prefixes);
   const scratch: MarkupChunk[] = [];
   yield* visitBlocks(part.root, rootBindings, false, (block, bindings, preserve) => {
+    if (block.kind === 'tableRow') readRowForGridRecord(block);
     if (isLargeNode(block)) return serializeLargeBlockSteps(block, prefixes, bindings, preserve);
     serializeNode(block, prefixes, bindings, preserve, '', scratch);
     scratch.length = 0;

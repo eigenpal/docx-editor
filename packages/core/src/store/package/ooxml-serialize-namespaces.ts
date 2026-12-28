@@ -18,33 +18,41 @@ import {
   memoizedNonEmptyPrefixUris,
   recordNodeCount,
 } from './ooxml-serialize-cache.ts';
+import { isRowFormatRecord } from './ooxml-table-grid-record.ts';
 import type { OoxmlAttribute, OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 
-/** Collect what `node` and its subtree name. Returns the number of nodes in the subtree. */
+/**
+ * Collect what `node` and its subtree name. Returns the number of nodes in the subtree.
+ * `block` is what the walk found in the memoized block around `node`.
+ */
 export function collectNamespacesAndAliases(
   node: OoxmlNode,
   namespaceUris: Set<string>,
-  aliasUris: Map<string, Set<string>>
+  aliasUris: Map<string, Set<string>>,
+  block = { hasRowFormat: false }
 ): number {
   if (node.kind === 'textValue') return 1;
   if (isMemoizedBlock(node)) {
     const summary = memoizedNamespaceSummary(node, () => {
       const ownUris = new Set<string>();
       const ownAliases = new Map<string, Set<string>>();
-      const nodeCount = collectOwnNamespacesAndAliases(node, ownUris, ownAliases);
+      const own = { hasRowFormat: false };
+      const nodeCount = collectOwnNamespacesAndAliases(node, ownUris, ownAliases, own);
       return {
         namespaceUris: [...ownUris],
         aliases: [...ownAliases].flatMap(([prefix, uris]) =>
           [...uris].map((uri) => [prefix, uri] as const)
         ),
         nodeCount,
+        ...own,
       };
     });
     for (const namespaceUri of summary.namespaceUris) namespaceUris.add(namespaceUri);
     for (const [prefix, namespaceUri] of summary.aliases) addAlias(aliasUris, prefix, namespaceUri);
+    if (summary.hasRowFormat) block.hasRowFormat = true;
     return summary.nodeCount;
   }
-  return collectOwnNamespacesAndAliases(node, namespaceUris, aliasUris);
+  return collectOwnNamespacesAndAliases(node, namespaceUris, aliasUris, block);
 }
 
 export function addAlias(
@@ -60,12 +68,14 @@ export function addAlias(
 function collectOwnNamespacesAndAliases(
   node: OoxmlElement,
   namespaceUris: Set<string>,
-  aliasUris: Map<string, Set<string>>
+  aliasUris: Map<string, Set<string>>,
+  block: { hasRowFormat: boolean }
 ): number {
   addElementNamespaces(node, namespaceUris, aliasUris);
+  if (isRowFormatRecord(node)) block.hasRowFormat = true;
   let nodeCount = 1;
   for (const child of node.children)
-    nodeCount += collectNamespacesAndAliases(child, namespaceUris, aliasUris);
+    nodeCount += collectNamespacesAndAliases(child, namespaceUris, aliasUris, block);
   recordNodeCount(node, nodeCount);
   return nodeCount;
 }
