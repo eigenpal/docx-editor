@@ -47,6 +47,11 @@ export interface TableRowRuleInput {
   readonly freshBand: () => number;
   /** The top of the band the fragment opened under, or 0. */
   readonly bandTop: () => number;
+  /**
+   * The top of the column. Not 0 for columns that share their page with the section above
+   * (w:type continuous, CT_SectType, ECMA-376 Part 1 §17.6.22).
+   */
+  readonly columnTop: () => number;
   readonly naturalHeight: () => number;
   readonly baselineBodyHeight: () => number;
   readonly vMerge: () => RowVMergeLayoutOptions | undefined;
@@ -101,12 +106,22 @@ export function tableRowRules(input: TableRowRuleInput): TableRowRules {
         cellContentInsets(cell, tableBordersCollapse(structure)),
       deps.cellMinimumContentInsets
     );
-  // Before mode 15, repeated header rows stay above a row that cannot split, fits a fresh
-  // page, and does not fit below them. The row then stays whole there and runs past the margin.
+  // The column holds the row and the cell spacing around it without the repeat. If a column that
+  // opens below the page top does not, the row moves on, and a repeat there would stand alone.
+  const columnHoldsRow = (): boolean => {
+    if (input.columnTop() <= 0.001) return pageHoldsRow();
+    const top = Math.max(input.columnTop(), input.bandTop());
+    return (
+      input.naturalHeight() + 2 * structure.cellSpacingPt <=
+      input.freshBand() + input.bandTop() - top + 0.001
+    );
+  };
+  // Before mode 15, repeated header rows stay above a row that cannot split, fits the
+  // column (an exact row, a page), and does not fit below them. The row then stays whole there
+  // and runs past the margin.
   const overflowsBelowRepeat = (top = input.top()): boolean =>
     input.repeatKeepsWholeRow &&
-    pageHoldsRow() &&
-    (row.height.rule === 'exact' || keepsWholeAt(top));
+    (row.height.rule === 'exact' ? pageHoldsRow() : columnHoldsRow() && keepsWholeAt(top));
   // Before mode 15 a minimum height does not count here (`rowMinimumFits` below), nor does the
   // one of a nested row (`w:trHeight`, §17.4.80): the row would run past the margin for it.
   const progressesAt = (top: number): boolean =>
@@ -124,14 +139,17 @@ export function tableRowRules(input: TableRowRuleInput): TableRowRules {
   // line of a cell, or the first row of a nested table that opens one, does not fit below them.
   // The row then stays whole there, past the margin or the page edge. A continued row keeps
   // the repeat the same way when its next line or nested row does not fit, and its rest
-  // stays on that page. Cells ignore widow control in these modes (`tableParagraphWidowControl`).
+  // stays on that page. In a column that opens below the page top, the start must fit without
+  // the repeat, or the row moves on. Cells ignore widow control in these modes
+  // (`tableParagraphWidowControl`).
   const startMissesBelowRepeat = (top: number): boolean =>
     input.repeatKeepsWholeRow &&
     input.naturalHeight() > input.bottom() - top + 0.001 &&
     input.vMerge() === undefined &&
     row.height.rule !== 'exact' &&
     !keepsWholeAt(top) &&
-    !progressesAt(top);
+    !progressesAt(top) &&
+    (input.isContinuation() || input.columnTop() <= 0.001 || progressesAt(input.columnTop()));
   // A plan refuses a body row that does not fit below the repeat. A row that overflows
   // there instead takes the ordinary repeat path.
   const prepareRepeat = (): RepeatedHeaderBorderPlan | null | undefined => {
