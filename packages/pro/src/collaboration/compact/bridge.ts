@@ -53,6 +53,11 @@ const BASELINE_FIELD = 'v1';
 /** The deletions of a transaction or of a whole document. */
 type Deletions = Pick<Y.Transaction['deleteSet'], 'clients'>;
 
+/** What the room gets from the session's document: one transaction, or some together. */
+interface SessionChange extends Pick<Y.Transaction, 'origin' | 'local' | 'beforeState'> {
+  readonly deleteSet: Deletions;
+}
+
 const bridges = new WeakMap<Y.Doc, RoomBridge>();
 const failures = new WeakMap<Y.Doc, CollaborationSchemaError>();
 
@@ -73,6 +78,13 @@ export function nextClockOf(document: Y.Doc): number {
 export function holdRoomWhile(document: Y.Doc, busy: () => boolean): void {
   bridges.get(document)?.holdWhile(busy);
 }
+
+/**
+ * Keep the changes of the session's document from the room until the returned function runs. The
+ * room then gets them as one change.
+ */
+export const holdChanges = (document: Y.Doc): (() => void) =>
+  bridges.get(document)?.holdChanges() ?? (() => {});
 
 /** Give the session's document what the room received in the meantime. */
 export const catchUp = (document: Y.Doc): void => bridges.get(document)?.catchUp();
@@ -112,38 +124,21 @@ function writersOf(room: Y.Doc): Set<number> {
   return taken;
 }
 
-/** Steps that wait for the last event of a document's transactions. */
-const afterEvents = new WeakMap<Y.Doc, (() => void)[]>();
-
-/** Run `step` after the last event. Each step runs, and then the first error leaves. */
-function runAfterEvents(document: Y.Doc, step: () => void): void {
-  const waiting = afterEvents.get(document);
-  if (waiting) return void waiting.push(step);
-  const steps = [step];
-  afterEvents.set(document, steps);
-  document.once('afterAllTransactions', () => {
-    afterEvents.delete(document);
-    const errors: unknown[] = [];
-    for (const each of steps) {
-      try {
-        each();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    if (errors.length > 0) throw errors[0];
-  });
-}
+/** Documents with an error that waits for the last event of their transactions. */
+const failing = new WeakSet<Y.Doc>();
 
 /**
- * Run `step` inside a Yjs event. An error leaves the document's transaction only after its
- * last event: Yjs stops reporting changes for good when an earlier one throws.
+ * Run `step` inside a Yjs event. The first error leaves the document's transaction, and only
+ * after its last event: Yjs stops reporting changes for good when an earlier one throws.
  */
 function throwAfterEvents(document: Y.Doc, step: () => void): void {
   try {
     step();
   } catch (error) {
-    runAfterEvents(document, () => {
+    if (failing.has(document)) return;
+    failing.add(document);
+    document.once('afterAllTransactions', () => {
+      failing.delete(document);
       throw error;
     });
   }
@@ -164,12 +159,15 @@ export class RoomBridge {
   private readonly stopKeepingMarkers: readonly (() => void)[];
   private writer = 0;
   /** The ID each transaction of the session writes with. */
-  private readonly writerOf = new WeakMap<Y.Transaction, number>();
+  private readonly writerOf = new WeakMap<SessionChange, number>();
   /** The clock up to which the room got what the session wrote, for each ID it wrote with. */
   private readonly delivered = new Map<number, number>();
   /** What the room received since the session's document waits for the session. */
   private missed: { from: ReadonlyMap<number, number>; deletes: Deletions } | null = null;
+  /** Transactions of the session that the room gets later. */
+  private unsent: Y.Transaction[] | null = null;
   private busy = (): boolean => false;
+  private closing = false;
 
   constructor(readonly room: Y.Doc) {
     this.document = new Y.Doc({ gc: room.gc, gcFilter: room.gcFilter });
@@ -217,28 +215,24 @@ export class RoomBridge {
   }
 
   /** Why the room would drop a part of the session's change, or null. */
-  private conflictOf(transaction: Y.Transaction, written: Map<number, number>): string | null {
-    const writer = this.writerOf.get(transaction)!;
+  private conflictOf(change: SessionChange, written: Map<number, number>): string | null {
+    const writer = this.writerOf.get(change)!;
     // The room can have all of it: a change also brings what the session wrote after it.
-    const from = Math.max(
-      transaction.beforeState.get(writer) ?? 0,
-      this.delivered.get(writer) ?? 0
-    );
+    const from = Math.max(change.beforeState.get(writer) ?? 0, this.delivered.get(writer) ?? 0);
     // Somebody else wrote under the IDs of the change while it was on its way.
     if (written.get(writer)! > from && Y.getState(this.room.store, writer) > from) {
       return 'overtaken';
     }
-    return transaction.origin === BOOTSTRAP_ORIGIN && this.occupied() ? 'occupied' : null;
+    return change.origin === BOOTSTRAP_ORIGIN && this.occupied() ? 'occupied' : null;
   }
 
   /**
    * Release the private document, and leave the room as it is. A listener can end the session
-   * during a change, which still goes to the room first.
+   * while its changes are on their way, and these go to the room first.
    */
   close(): void {
-    if (this.document._transactionCleanups.length > 0) {
-      return runAfterEvents(this.document, () => this.close());
-    }
+    this.closing = this.busy();
+    if (this.closing) return;
     writersOf(this.room).delete(this.writer);
     for (const stop of this.stopKeepingMarkers) stop();
     this.room.off('afterTransaction', this.onRoom);
@@ -261,10 +255,7 @@ export class RoomBridge {
       return this.receive(origin, beforeState, deleteSet);
     }
     if (this.missed) {
-      for (const [client, ranges] of deleteSet.clients) {
-        const { clients } = this.missed.deletes;
-        clients.set(client, [...(clients.get(client) ?? []), ...ranges]);
-      }
+      addDeletions(this.missed.deletes, deleteSet);
     } else {
       this.missed = { from: beforeState, deletes: { clients: new Map(deleteSet.clients) } };
       // The session's step can end with an error, and then nothing else says that it ended.
@@ -278,7 +269,9 @@ export class RoomBridge {
   }
 
   catchUp(): void {
-    if (this.missed && !this.busy()) this.receiveMissed();
+    if (this.busy()) return;
+    if (this.closing) this.close();
+    else this.receiveMissed();
   }
 
   private receiveMissed(): void {
@@ -425,55 +418,77 @@ export class RoomBridge {
   };
 
   private readonly onDocument = (transaction: Y.Transaction): void => {
-    if (this.received.has(transaction) || failures.has(this.document)) return;
-    throwAfterEvents(this.document, () => {
-      const update = this.updateFor(transaction);
-      if (update) this.send(transaction, update, this.written());
-      // After its own seed, the session reads the room as every other participant does.
-      if (this.layout && !this.reading) {
-        this.reading = true;
-        this.receiveAll();
-      }
-    });
+    if (this.received.has(transaction)) return;
+    if (this.unsent) this.unsent.push(transaction);
+    else throwAfterEvents(this.document, () => this.deliver(transaction));
   };
 
+  holdChanges(): () => void {
+    const unsent: Y.Transaction[] = (this.unsent = []);
+    return () => {
+      this.unsent = null;
+      const [first] = unsent;
+      if (!first) return;
+      const { origin, local, beforeState } = first;
+      const change = { origin, local, beforeState, deleteSet: { clients: new Map() } };
+      for (const { deleteSet } of unsent) addDeletions(change.deleteSet, deleteSet);
+      this.writerOf.set(change, this.writerOf.get(first)!);
+      this.deliver(change);
+    };
+  }
+
+  private deliver(change: SessionChange): void {
+    if (failures.has(this.document)) return;
+    const update = this.updateFor(change);
+    if (update) this.send(change, update, this.written());
+    // After its own seed, the session reads the room as every other participant does.
+    if (this.layout && !this.reading) {
+      this.reading = true;
+      this.receiveAll();
+    }
+  }
+
   /** What the room gets for a change. Without it the session is no longer the room's. */
-  private updateFor(transaction: Y.Transaction): Uint8Array | null {
+  private updateFor(change: SessionChange): Uint8Array | null {
     try {
-      return transaction.origin === BOOTSTRAP_ORIGIN
-        ? this.seedUpdate()
-        : this.editUpdate(transaction);
+      return change.origin === BOOTSTRAP_ORIGIN ? this.seedUpdate() : this.editUpdate(change);
     } catch (error) {
       this.fail(new BaselineError('unsent'));
       throw error;
     }
   }
 
-  private send(transaction: Y.Transaction, update: Uint8Array, written: Map<number, number>): void {
+  private send(change: SessionChange, update: Uint8Array, written: Map<number, number>): void {
     const { room } = this;
     const joined = room._transaction !== null;
-    Y.transact(
-      room,
-      (sent) => {
-        // Listeners of a host run before this, and what they change is in the same transaction.
-        const conflict = this.conflictOf(transaction, written);
-        // An update can wait for the groups that this change adds. Yjs then applies it here too.
-        const alone = !awaitingUpdates(room) && !holdsChange(sent);
-        // A host can edit inside its own transaction, which holds its other changes too.
-        if (!joined) (alone ? this.carried : this.completing).add(sent);
-        if (conflict) return this.fail(new BaselineError(conflict));
-        const { local } = sent;
-        Y.applyUpdate(room, update);
-        // An update marks the transaction as another participant's.
-        sent.local = local;
-        for (const [client, clock] of written) this.delivered.set(client, clock);
-      },
-      transaction.origin,
-      transaction.local
-    );
+    let sent = false;
+    const write = (carrier: Y.Transaction): void => {
+      sent = true;
+      // Listeners of a host run before this, and what they change is in the same transaction.
+      const conflict = this.conflictOf(change, written);
+      // An update can wait for the groups that this change adds. Yjs then applies it here too.
+      const alone = !awaitingUpdates(room) && !holdsChange(carrier);
+      // A host can edit inside its own transaction, which holds its other changes too.
+      if (!joined) (alone ? this.carried : this.completing).add(carrier);
+      if (conflict) return this.fail(new BaselineError(conflict));
+      const { local } = carrier;
+      Y.applyUpdate(room, update);
+      // An update marks the transaction as another participant's.
+      carrier.local = local;
+      for (const [client, clock] of written) this.delivered.set(client, clock);
+    };
+    const { origin, local } = change;
+    try {
+      Y.transact(room, write, origin, local);
+    } catch (error) {
+      // A listener threw before Yjs ran the change, and Yjs leaves the transaction open. What
+      // the session writes from now on needs this change, so it goes in with the next call.
+      if (!sent) Y.transact(room, write, origin, local);
+      throw error;
+    }
   }
 
-  private editUpdate(transaction: Y.Transaction): Uint8Array | null {
+  private editUpdate({ beforeState, deleteSet }: SessionChange): Uint8Array | null {
     const { layout, room, document } = this;
     /** The groups this change names, and the ones those name, that the room does not hold. */
     const groups = new Set<number>();
@@ -489,11 +504,11 @@ export class RoomBridge {
           }
         : identity
     );
-    for (const client of changedClients(document, transaction.beforeState)) {
+    for (const client of changedClients(document, beforeState)) {
       if (client === layout?.seed) continue;
-      change.itemsFrom(document, client, transaction.beforeState.get(client) ?? 0);
+      change.itemsFrom(document, client, beforeState.get(client) ?? 0);
     }
-    for (const { client, clock, length } of rangesOf(transaction.deleteSet)) {
+    for (const { client, clock, length } of rangesOf(deleteSet)) {
       if (!layout) change.delete({ client, clock, length });
       else {
         for (const range of layout.rangesInRoom(client, clock, length)) {
@@ -572,6 +587,12 @@ function holdsChange({ doc, beforeState, deleteSet }: Y.Transaction): boolean {
     if (Y.getState(doc.store, client) !== (beforeState.get(client) ?? 0)) return true;
   }
   return false;
+}
+
+function addDeletions({ clients }: Deletions, more: Deletions): void {
+  for (const [client, ranges] of more.clients) {
+    clients.set(client, [...(clients.get(client) ?? []), ...ranges]);
+  }
 }
 
 function* rangesOf(deletes: Deletions) {

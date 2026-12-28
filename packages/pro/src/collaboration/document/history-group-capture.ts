@@ -48,6 +48,8 @@ export class HistoryGroupCapture {
   private captured = false;
   /** The host undo group every local journal joins while it is open. */
   private pinned: HistoryGroup | undefined;
+  /** Whether the journal now being published belongs to a host undo group. */
+  private hosted = false;
   /** The undo item that the journal now being published started, and the one it joined. */
   private added: StackItem | undefined;
   private merged: StackItem | undefined;
@@ -60,7 +62,7 @@ export class HistoryGroupCapture {
       if (this.capturing && event.type === 'undo') {
         this.gestureItem = event.stackItem;
         this.captured = true;
-        if (this.pinned !== undefined) markGroupStep(event.stackItem);
+        if (this.hosted) markGroupStep(event.stackItem);
       }
     };
     undoManager.on('stack-item-added', noteItem);
@@ -78,6 +80,11 @@ export class HistoryGroupCapture {
     if (owner) bindHistoryPosition(owner, undoManager, () => this.reset());
   }
 
+  /** The open host undo group. A journal belongs to the one that was open at its edit. */
+  get openGroup(): HistoryGroup | undefined {
+    return this.pinned;
+  }
+
   /**
    * Run one local journal's shared transaction as a frame of `group` (or of no gesture).
    *
@@ -85,8 +92,9 @@ export class HistoryGroupCapture {
    * the gesture's — so the next frame merges only into THAT item, never into whatever an
    * unrelated local write may have pushed in between.
    */
-  capture<T>(journalGroup: HistoryGroup | undefined, run: () => T): T {
-    const group = this.pinned ?? journalGroup;
+  capture<T>(journalGroup: HistoryGroup | undefined, run: () => T, host = this.pinned): T {
+    const group = host ?? journalGroup;
+    this.hosted = host !== undefined;
     const previous = this.previous;
     this.previous = group;
     const stack = this.undoManager.undoStack;
@@ -122,9 +130,14 @@ export class HistoryGroupCapture {
 
   /**
    * Publish one local journal: setup outside undo (see `isJournalOutsideUndo`), anything
-   * else as a frame of its history group.
+   * else as a frame of its history group, or of the host undo group it was made in.
    */
-  captureJournal<T>(journal: CanonicalPrimitiveJournal, origin: unknown, publish: () => T): T {
+  captureJournal<T>(
+    journal: CanonicalPrimitiveJournal,
+    host: HistoryGroup | undefined,
+    origin: unknown,
+    publish: () => T
+  ): T {
     if (isJournalOutsideUndo(journal)) return publishOutsideUndo(this.undoManager, origin, publish);
     // A journal that adds one comment and nothing else is a step of its own, whatever the clock
     // says, and the step carries a mark:
@@ -136,12 +149,12 @@ export class HistoryGroupCapture {
     this.added = undefined;
     this.merged = undefined;
     try {
-      return this.capture(historyGroupOfJournal(journal), publish);
+      return this.capture(historyGroupOfJournal(journal), publish, host);
     } finally {
       // A second transaction of this journal can join the step that it started. Only a journal
       // that joins an earlier step makes that step a mixed one.
       if (this.merged && this.merged !== this.added) {
-        unmarkCommentStep(this.merged, this.pinned !== undefined);
+        unmarkCommentStep(this.merged, host !== undefined);
       }
       if (comment && this.added) markCommentStep(this.added, this.undoManager.doc);
       if (comment) this.undoManager.stopCapturing();

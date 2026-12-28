@@ -259,7 +259,8 @@ export interface EditorCollaborationSession {
    * Publish queued local journals to shared state.
    *
    * Local typing does not wait for replication. Undo, destroy, and page hide call this
-   * so a queued journal is never dropped.
+   * so a queued journal is never dropped. In a listener that runs while another change is on
+   * its way, shared state gets the journals after that change.
    */
   flushPendingJournals(): void;
   /** Stop replicating and release listeners. The status becomes `destroyed`. */

@@ -21,12 +21,9 @@ import { awaitingUpdates } from './document/yjs-items.ts';
 import { viewRenamesPlan } from './document/paragraph-text-drift.ts';
 import { hasRedo, repairRestored, stepHistory } from './document/history-undone.ts';
 import { hasReplyOfOthers } from './document/undo-replied-comment.ts';
-import {
-  markingRestoresFirst,
-  ownsHistoryChange,
-  whileMarkingRestores,
-} from './document/paragraph-text-restore.ts';
+import { markingRestoresFirst, whileMarkingRestores } from './document/paragraph-text-restore.ts';
 import { HistoryGroupCapture } from './document/history-group-capture.ts';
+import { QueuedEditTrees } from './document/queued-edit-trees.ts';
 import * as Y from 'yjs';
 import { sharedClipboardMove } from './document/paragraph-text-cut-moves.ts';
 import type { Awareness } from 'y-protocols/awareness';
@@ -47,10 +44,7 @@ import type {
   CollaborationSelectionMove,
   CollaborationStatusSnapshot,
 } from '@docx-editor.dev/core/collaboration';
-import {
-  type CanonicalPrimitiveJournal,
-  type CollaborationDocumentPort,
-} from '@docx-editor.dev/core/collaboration/replication';
+import type { CollaborationDocumentPort } from '@docx-editor.dev/core/collaboration/replication';
 import {
   createCollaborationStatusTracker,
   safeParticipantColor,
@@ -61,7 +55,7 @@ import { healTargetOf, RefusalStreak, type HealTarget } from './document-session
 import { HistorySelection } from './document-history-selection.ts';
 import { startAttachWatchdog } from './document-session-watchdog.ts';
 import { RemoteSelectionResolver } from './document-remote-selections.ts';
-import { nextClockOf, roomFailure, sharedMetaOf } from './compact/bridge.ts';
+import { holdChanges, nextClockOf, roomFailure, sharedMetaOf } from './compact/bridge.ts';
 import { droppedContentDetail, packageVersionFailure } from './document/schema.ts';
 import type { SharedBlobStore } from './shared-blob-store.ts';
 import { observeSeedRecords } from './document-bootstrap.ts';
@@ -69,7 +63,7 @@ import type { LogicalIdentityMap } from './document-identity.ts';
 import { journalSplitCuts } from './document/journal-split-cuts.ts';
 import { CaretAnchors } from './document-caret-anchors.ts';
 import { EditWait } from './document-edit-wait.ts';
-import { JournalIntake } from './document-journal-intake.ts';
+import { JournalIntake, type HeldJournal } from './document-journal-intake.ts';
 import { resourceUsageOf, type CollaborationResourceUsage } from './resource-usage.ts';
 import { PressureWatches, limitFailure, type PressureArgs } from './resource-pressure.ts';
 import { prepareOpaqueJournal, writeOpaqueParts } from './document-opaque-journal.ts';
@@ -124,6 +118,7 @@ class DocumentSession implements DocumentCollaborationSession {
   private port: CollaborationDocumentPort | null = null;
   private detachPort: (() => void) | null = null;
   private applyingRemote = false;
+  private steppingHistory = false;
   /** The last publish waited for a held-back update and left the editor behind shared state. */
   private viewWaiting = false;
   /**
@@ -135,6 +130,7 @@ class DocumentSession implements DocumentCollaborationSession {
   /** Where a degraded session returns on its next clean remote apply; null when terminal. */
   private healTo: HealTarget | null = null;
   private readonly historySelections: HistorySelection;
+  private readonly queuedTrees: QueuedEditTrees;
   private readonly remoteSelectionResolver = new RemoteSelectionResolver();
   private readonly journals: JournalIntake;
   private remoteCounter = 0;
@@ -170,13 +166,13 @@ class DocumentSession implements DocumentCollaborationSession {
     this.journals = new JournalIntake({
       ydoc,
       port: () => this.port,
-      destroyed: () => this.destroyed,
-      installing: () => this.applyingRemote,
-      publish: (journal) => this.applyJournal(journal),
+      busy: () => this.applyingRemote || this.steppingHistory,
+      publish: (held) => this.applyJournal(held),
       install: () => this.publishSharedToPort(false, true),
     });
     this.historyGroups = new HistoryGroupCapture(this.undoManager, this);
     this.undoGroups = new UndoGroups(this.historyGroups, () => this.flushPendingJournals());
+    this.queuedTrees = new QueuedEditTrees(registry);
     this.historySelections = new HistorySelection(
       this.undoManager,
       (id) => this.port?.paragraphByStableId(id)?.text ?? null,
@@ -260,6 +256,8 @@ class DocumentSession implements DocumentCollaborationSession {
     detail?: string
   ): void {
     if (this.destroyed) return;
+    // The edits before this were made under the status before this.
+    this.flushPendingJournals();
     // A provider can clear this replica's presence when it disconnects: y-webrtc removes the
     // local awareness state. A reconnect publishes it again, with the last selection.
     if (status === 'ready' && this.awareness.getLocalState() === null) {
@@ -271,7 +269,7 @@ class DocumentSession implements DocumentCollaborationSession {
       // one a peer sent, and its sync can have filled the gap without a new transaction here.
       if (this.healTo !== null) {
         this.healTo = { status, code: reason, detail };
-        this.publishSharedToPort();
+        this.showSharedState();
       }
       return;
     }
@@ -295,15 +293,18 @@ class DocumentSession implements DocumentCollaborationSession {
     // An editor shows undo state to its user, which an open group would leave wrong.
     if (port.interactive === true) this.undoGroups.close();
     this.port = port;
-    this.publishSharedToPort();
-    const stopJournal = port.observePrimitiveJournal((journal) => this.journals.receive(journal));
+    this.showSharedState();
+    const stopJournal = port.observePrimitiveJournal((journal) =>
+      this.journals.receive({
+        journal,
+        port,
+        accepted: this.canWriteSharedState(),
+        undoGroup: this.historyGroups.openGroup,
+      })
+    );
     this.detachPort = () => {
-      // Detach runs from an unmount, which is a task boundary: a remote update can have landed
-      // since the last commit. While publication was deferred, that made this the second place
-      // a journal could reach shared state against a tree it was not diffed against. Commits
-      // now publish before `transact` returns, so there is nothing here to go stale. The drain
-      // stays for the one case that can still leave an item queued — a journal listener that
-      // transacts on the store it is publishing.
+      // Commits publish before `transact` returns. A listener that edits, and then unmounts the
+      // editor, still has its edits in the queue.
       this.flushPendingJournals();
       stopJournal();
       if (this.port === port) this.port = null;
@@ -444,18 +445,36 @@ class DocumentSession implements DocumentCollaborationSession {
     this.historySelections.startPop();
     const from = nextClockOf(this.ydoc);
     this.registry.takeUnlisted();
-    whileMarkingRestores(this.undoManager, from, () =>
-      stepHistory(
-        this.registry,
-        this.undoManager,
-        direction,
-        (stepped) => repairRestored(this.registry, this.ydoc, from, stepped),
-        (comments, since) => {
-          const shown = this.materializer.current();
-          return shown.ok && hasReplyOfOthers(this.registry, shown.package, comments, since);
+    // A step can take several transactions. Its listeners can edit, and an edit of half a step
+    // would not fit the whole one, so the editor and the room get the step when it is complete.
+    const sendChanges = holdChanges(this.ydoc);
+    this.steppingHistory = true;
+    try {
+      whileMarkingRestores(this.ydoc, from, () =>
+        stepHistory(
+          this.registry,
+          this.undoManager,
+          direction,
+          (stepped) => repairRestored(this.registry, this.ydoc, from, stepped),
+          (comments, since) => {
+            const shown = this.materializer.current();
+            return shown.ok && hasReplyOfOthers(this.registry, shown.package, comments, since);
+          }
+        )
+      );
+    } finally {
+      try {
+        this.showSharedState(true);
+      } finally {
+        try {
+          sendChanges();
+        } finally {
+          this.steppingHistory = false;
+          // What a listener edited is an edit after the step, with a step of its own.
+          this.journals.drain();
         }
-      )
-    );
+      }
+    }
     return true;
   }
 
@@ -463,9 +482,8 @@ class DocumentSession implements DocumentCollaborationSession {
    * Drain anything still queued.
    *
    * A commit publishes before `transact` returns, so this is a no-op on the ordinary path. It
-   * stays public because headless hosts call it after every batch, and because a journal
-   * listener that transacts on the store it is publishing is the one case that can leave an
-   * item queued for a moment.
+   * stays public because headless hosts call it after every batch, and because an edit that a
+   * listener makes while its session publishes waits in the queue for a moment.
    */
   flushPendingJournals(): void {
     this.port?.flushPendingJournals();
@@ -563,19 +581,21 @@ class DocumentSession implements DocumentCollaborationSession {
     this.pressure.stopAll();
     this.stopBlobWatch();
     this.stopSeedWatch();
-    this.journals.close();
-    this.ydoc.off('beforeTransaction', this.onBeforeYjsTransaction);
-    this.ydoc.off('afterTransaction', this.onYjsTransaction);
     this.awareness.off('change', this.onAwarenessChange);
     // Withdraw only this session's presence. The host owns the awareness and may keep its own
     // fields on it; a hook that owns it destroys it, which removes the whole state.
     this.awareness.setLocalStateField(AWARENESS_FIELD, null);
-    this.historySelections.destroy();
-    this.undoManager.destroy();
-    this.materializer.destroy();
-    // The caller owns `ydoc` and can outlive this session, so the registry gives its
-    // observers back — a leaked handler would keep paying on every later transaction.
-    this.registry.destroy();
+    // A listener can end the session while edits are on their way. These need all of the rest.
+    this.journals.close(() => {
+      this.ydoc.off('beforeTransaction', this.onBeforeYjsTransaction);
+      this.ydoc.off('afterTransaction', this.onYjsTransaction);
+      this.historySelections.destroy();
+      this.undoManager.destroy();
+      this.materializer.destroy();
+      // The caller owns `ydoc` and can outlive this session, so the registry gives its
+      // observers back — a leaked handler would keep paying on every later transaction.
+      this.registry.destroy();
+    });
     this.setStatus('destroyed');
     this.statusListeners.clear();
     this.selectionListeners.clear();
@@ -583,19 +603,18 @@ class DocumentSession implements DocumentCollaborationSession {
   }
 
   /** Returns whether shared state can show the edit differently from the tree the editor has. */
-  private applyJournal(journal: CanonicalPrimitiveJournal): boolean {
+  private applyJournal({ journal, port, accepted, undoGroup }: HeldJournal): boolean {
     // Custom ports and headless stores can publish without the editor's operation gate.
     // Enforce admission here too, before minting identities or publishing document/blob data.
-    if (!this.canWriteSharedState()) return false;
-    const prepared = prepareOpaqueJournal(
-      this.port,
-      this.registry,
-      this.identityMap.translate(journal)
-    );
+    // An edit that was accepted stays so when the connection or the session ends.
+    const admitted = () =>
+      accepted ? this.hasCompatibleSharedSchema() : this.canWriteSharedState();
+    if (!admitted()) return false;
+    const prepared = prepareOpaqueJournal(port, this.registry, this.identityMap.translate(journal));
     if ('code' in prepared) return this.refuseLocalJournal(prepared);
     const { translated, opaque } = prepared;
     const resolve = (id: string) => this.identityMap.resolve(id);
-    const { cuts, joins } = journalSplitCuts(journal, this.materializer, resolve);
+    const { cuts, joins } = journalSplitCuts(journal, this.materializer, resolve, this.queuedTrees);
     const memberRefusal = prepareMemberRootJournal(this.materializer, translated, () =>
       awaitingUpdates(this.ydoc)
     );
@@ -604,7 +623,12 @@ class DocumentSession implements DocumentCollaborationSession {
     }
     // After the member refresh: drift it notes belongs to earlier journals, not this one.
     this.registry.inline.takeDrift();
-    const projected = projectTypingOrJournal(this.registry, translated, this.materializer);
+    const projected = projectTypingOrJournal(
+      this.registry,
+      translated,
+      this.materializer,
+      this.queuedTrees
+    );
     if (!projected.ok) {
       return this.refuseLocalJournal({
         code: projected.code as CollaborationFailureCode,
@@ -612,12 +636,12 @@ class DocumentSession implements DocumentCollaborationSession {
       });
     }
     const shared = projected.journal;
-    const blobs = collectJournalBlobs(this.port, journal);
+    const blobs = collectJournalBlobs(port, journal);
     if (blobs !== null && blobs.ok === false) {
       return this.refuseLocalJournal(blobs.failure);
     }
     // A custom blob reader can run host code; recheck after that callback before writing.
-    if (!this.canWriteSharedState()) return false;
+    if (!admitted()) return false;
     let transient = false;
     this.historySelections.noteBefore();
     const orders = shownOrdersBefore(this.registry, shared);
@@ -676,9 +700,16 @@ class DocumentSession implements DocumentCollaborationSession {
       if (failed === null) keepShownOrders(this.registry, this.ydoc, this.localOrigin, orders);
       return failed;
     };
-    const refusal = this.historyGroups.captureJournal(journal, this.localOrigin, publish);
+    const refusal = this.historyGroups.captureJournal(
+      journal,
+      undoGroup,
+      this.localOrigin,
+      publish
+    );
     if (refusal === null) {
       this.refusals.published();
+      if (this.journals.pending()) this.queuedTrees.keep(projected.plan);
+      else this.queuedTrees.clear();
       // Shared state can show this edit differently from the tree the editor computed: an ID
       // another paragraph also holds, text that follows a move. Take what shared state shows.
       // Typing only splices text, which renames nothing; any other edit can.
@@ -751,15 +782,18 @@ class DocumentSession implements DocumentCollaborationSession {
     if (!this.port) return;
     // The canonical store already holds a local commit. Its journal translates visible
     // positions before writing shared state, so no local materialization is necessary.
-    if (transaction.origin === this.localOrigin) return;
-    // This session's own repair, while the editor holds an edit that shared state does not have.
-    if (this.journals.postponesInstall()) return;
+    if (transaction.origin === this.localOrigin || this.steppingHistory) return;
     // A journal uses absolute positions in the tree at the time of its commit.
     // This update has already integrated, so applying a journal now would address the wrong
     // offset or the wrong sibling — inside bounds, so admitted, so agreed on by every replica.
-    // Each commit publishes its own journal. Undo and redo publish under their participant.
-    this.publishSharedToPort(false, ownsHistoryChange(this.undoManager, transaction));
+    // Each commit publishes its own journal, and `popHistory` publishes undo and redo.
+    this.showSharedState();
   };
+
+  /** Give the editor what shared state shows, once shared state has every edit of the editor. */
+  private showSharedState(ownChange = false): void {
+    if (!this.journals.postponesInstall()) this.publishSharedToPort(false, ownChange);
+  }
 
   private publishSharedToPort(full = false, ownChange = false): void {
     const port = this.port;
@@ -826,6 +860,7 @@ class DocumentSession implements DocumentCollaborationSession {
       // Every node in the canonical tree now carries a logical id, so no local mapping is
       // live. Keeping one would let a re-minted canonical id resolve to the wrong node.
       if (result.changed) this.identityMap.reset();
+      this.queuedTrees.clear();
       this.caretAnchors.afterPublish();
       const heal = this.healTo;
       if (heal !== null) this.setStatus(heal.status, heal.code, heal.detail);
@@ -877,6 +912,8 @@ class DocumentSession implements DocumentCollaborationSession {
     detail?: string,
     heal: HealTarget | null = null
   ): void {
+    // An edit on its way can still be refused after the session ended.
+    if (this.destroyed && status !== 'destroyed') return;
     // Any other route into `error` is terminal; only a degrade or a refusal arms healing.
     this.healTo = status === 'error' ? heal : null;
     if (this.statusState.set(status, code, detail, this.healTo !== null)) this.notifyStatus();

@@ -35,6 +35,7 @@ import { sharedEffect, type SharedEffect } from './shared-effect.ts';
 import { rejectDangerousKey } from './limits.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { inlineChildren } from './paragraph-text-view.ts';
+import type { QueuedEditTrees } from './queued-edit-trees.ts';
 import type { TextSplice } from './paragraph-text-diff.ts';
 import { partitionChildIds, sharedChildShell } from './singleton-children.ts';
 import { splitMarkMoves } from './split-mark-moves.ts';
@@ -62,7 +63,12 @@ interface ScratchNode {
 
 /** What one journal changes in paragraph shared texts. */
 export interface InlinePlan {
-  readonly paragraphs: readonly { readonly id: LogicalId; readonly after: OoxmlElement }[];
+  readonly paragraphs: readonly {
+    readonly id: LogicalId;
+    readonly after: OoxmlElement;
+    /** `after` with the IDs of the editor's tree, which shared text can name otherwise. */
+    readonly named: () => OoxmlElement;
+  }[];
   /** Embedded nodes the touched paragraphs held before the journal. */
   readonly embedsBefore: ReadonlySet<LogicalId>;
   /** One insertion or deletion within a text value, when that is the whole edit. */
@@ -273,30 +279,31 @@ class Scratch {
   }
 
   /** The node's subtree. A node listed twice, as a journal applied twice lists it, shows once. */
-  toTree(id: LogicalId, shown = new Set<LogicalId>()): OoxmlNode {
+  toTree(id: LogicalId, named = false, shown = new Set<LogicalId>()): OoxmlNode {
     shown.add(id);
     const node = this.nodes.get(id)!;
+    const nameOf = (shell: string) => (named ? shell : shellId(shell));
     if (node.kind === 'textValue') {
-      return textNode(shellId(node.id), node.value ?? '');
+      return textNode(nameOf(node.id), node.value ?? '');
     }
     return elementFrom({
-      id: node.paragraph || node.opaque ? node.id : shellId(node.id),
+      id: node.paragraph || node.opaque ? node.id : nameOf(node.id),
       kind: node.kind,
       namespaceUri: node.namespaceUri,
       localName: node.localName,
       namespaceBindings: node.bindings,
       attributes: node.attributes,
-      children: node.opaque ? [] : this.childTrees(node, shown),
+      children: node.opaque ? [] : this.childTrees(node, named, shown),
       ...(node.prefix === undefined ? {} : { prefix: node.prefix }),
     });
   }
 
-  private childTrees(node: ScratchNode, shown: Set<LogicalId>): OoxmlNode[] {
+  private childTrees(node: ScratchNode, named: boolean, shown: Set<LogicalId>): OoxmlNode[] {
     const children: OoxmlNode[] = [];
     for (const child of node.children) {
       // A child a later splice listed elsewhere without unlisting it here belongs there.
       if (this.nodes.get(child)?.parent !== node.id || shown.has(child)) continue;
-      children.push(this.toTree(child, shown));
+      children.push(this.toTree(child, named, shown));
     }
     return children;
   }
@@ -341,7 +348,9 @@ export function routeInlineEffects(
   registry: DocumentRegistry,
   given: readonly CanonicalPrimitiveEffect[],
   /** The node the editor's tree shows a node under, or null (`ShownTree`). */
-  shownParentOf: (id: LogicalId) => LogicalId | null = () => null
+  shownParentOf: (id: LogicalId) => LogicalId | null = () => null,
+  /** What the editor shows, when this journal waited for an edit before it. */
+  queued?: QueuedEditTrees
 ): {
   readonly passThrough: CanonicalPrimitiveEffect[];
   readonly plan: InlinePlan | null;
@@ -360,7 +369,7 @@ export function routeInlineEffects(
     if (registry.kindOf(id) === 'paragraph' && !listsRunRecords(registry, id)) {
       return id;
     }
-    return registry.inline.owner(id);
+    return queued?.paragraphOf(id) ?? registry.inline.owner(id);
   };
   const touched = new Set<LogicalId>();
   for (const effect of effects) {
@@ -417,13 +426,15 @@ export function routeInlineEffects(
         embedded.add(id);
         return embedPlaceholder(id);
       };
-      for (const child of inlineChildren(
-        paragraphId,
-        text,
-        placeholderOf,
-        registry.limits,
-        registry.inline.viewOf(paragraphId)
-      )) {
+      const view = registry.inline.viewOf(paragraphId);
+      let inline = inlineChildren(paragraphId, text, placeholderOf, registry.limits, view);
+      const named = queued?.namedParagraph(paragraphId);
+      if (named) {
+        inline = named.children.filter(
+          (child) => child.kind !== 'paragraphProperties' && !root.children.includes(idOf(child))
+        );
+      }
+      for (const child of inline) {
         scratch.add(child, paragraphId, embedded);
         root.children.push(idOf(child));
       }
@@ -469,7 +480,11 @@ export function routeInlineEffects(
   });
   const paragraphs = [...touched]
     .filter((id) => scratch.nodes.get(id)?.paragraph)
-    .map((id) => ({ id, after: expectElement(scratch.toTree(id)) }));
+    .map((id) => ({
+      id,
+      after: expectElement(scratch.toTree(id)),
+      named: () => expectElement(scratch.toTree(id, true)),
+    }));
   const [only, ...more] = effects;
   const splice =
     more.length === 0 && only?.kind === 'spliceText' && (only.deleteCount === 0 || !only.insert)

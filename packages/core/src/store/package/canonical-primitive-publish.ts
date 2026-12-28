@@ -40,19 +40,14 @@ interface PendingJournal {
 type JournalListener = (journal: CanonicalPrimitiveJournal) => void;
 
 const pending: PendingJournal[] = [];
-const publishingStores = new Set<object>();
+/** The deliveries of the journal that each store publishes now, one for each listener. */
+const publishing = new Map<object, (() => void)[]>();
 let listenersOf: (store: object) => ReadonlySet<JournalListener> | undefined = () => undefined;
 
 export function bindCanonicalPrimitiveJournalListeners(
   lookup: (store: object) => ReadonlySet<JournalListener> | undefined
 ): void {
   listenersOf = lookup;
-}
-
-function notifyStore(store: object, journal: CanonicalPrimitiveJournal): void {
-  const listeners = listenersOf(store);
-  if (!listeners || listeners.size === 0) return;
-  for (const listener of listeners) listener(journal);
 }
 
 /** Take the first journal of this store out of the FIFO: the ones after it stay pending. */
@@ -85,7 +80,8 @@ export function pendingCanonicalJournalCount(store?: object): number {
  *
  * Pass a store to drain only that document. Publication already happens at commit, so this is
  * a no-op on the ordinary path. Teardown and headless hosts keep calling it because a no-op
- * is cheaper than knowing whether the queue can be non-empty.
+ * is cheaper than knowing whether the queue can be non-empty. A listener that calls it gets
+ * the journals of its own edits before this returns.
  */
 export function flushPendingCanonicalJournals(store?: object): void {
   if (pending.length === 0) return;
@@ -99,43 +95,57 @@ function distinctPendingStores(): object[] {
   return stores;
 }
 
+/** The next delivery of this store, or undefined when every listener has every journal. */
+function nextDelivery(store: object, deliveries: (() => void)[]): (() => void) | undefined {
+  while (deliveries.length === 0) {
+    const item = takePending(store);
+    if (!item) return undefined;
+    const journal = freezeCanonicalPrimitiveJournal(
+      item.effects,
+      item.historyGroup,
+      item.outsideUndo,
+      item.splitCuts,
+      item.cutLinks,
+      item.clipboardMove,
+      item.newComment,
+      item.joins
+    );
+    for (const listener of listenersOf(store) ?? []) {
+      // One that stopped listening in the meantime gets no more.
+      deliveries.push(() => listenersOf(store)?.has(listener) && listener(journal));
+    }
+  }
+  return deliveries.shift();
+}
+
 /**
- * Re-entrancy is per store, not global.
+ * Deliver every journal of this store. A flush inside a listener continues where the running
+ * loop is, so each listener still gets the journals in order. The loop ends because no
+ * listener in the engine answers a journal with another journal: a refused journal republishes
+ * shared state through the remote path, and that path records none.
  *
- * A second document publishing inside the first one's listener is not recursion: two replicas
- * in one process relay through each other, and a global guard dropped the second one's queue
- * on the floor. A server host holding two documents lost the same way.
- *
- * A listener that edits the store it is publishing enqueues from inside the loop below. Its
- * own call returns on the guard, so the item waits here instead of being stranded, and the
- * loop picks it up on the next pass. The loop ends because no listener in the engine answers
- * a journal with another journal: a refused journal republishes shared state through the
- * remote path, and that path records none.
+ * An error of one delivery leaves after the last one. A journal that stayed here would reach
+ * its listener after shared state moved.
  */
 function publishStore(store: object): void {
-  if (publishingStores.has(store)) return;
-  publishingStores.add(store);
+  const running = publishing.get(store);
+  const deliveries = running ?? [];
+  if (!running) publishing.set(store, deliveries);
+  let failure: { readonly error: unknown } | null = null;
   try {
     for (;;) {
-      const item = takePending(store);
-      if (!item) return;
-      notifyStore(
-        store,
-        freezeCanonicalPrimitiveJournal(
-          item.effects,
-          item.historyGroup,
-          item.outsideUndo,
-          item.splitCuts,
-          item.cutLinks,
-          item.clipboardMove,
-          item.newComment,
-          item.joins
-        )
-      );
+      const deliver = nextDelivery(store, deliveries);
+      if (!deliver) break;
+      try {
+        deliver();
+      } catch (error) {
+        failure ??= { error };
+      }
     }
   } finally {
-    publishingStores.delete(store);
+    if (!running) publishing.delete(store);
   }
+  if (failure) throw failure.error;
 }
 
 /**
@@ -143,7 +153,9 @@ function publishStore(store: object): void {
  *
  * The caller is `runObservedStoreTransaction`, after the store transaction committed and its
  * capture frame was popped. The store is therefore consistent here, and a listener may read
- * it or transact on it again.
+ * it or transact on it again. The journal of such a transaction waits for the one that is
+ * being published. Re-entrancy is per store: two replicas in one process relay through each
+ * other, so a second document publishes inside a listener of the first.
  */
 export function publishCanonicalPrimitiveJournal(
   store: object,
@@ -167,5 +179,5 @@ export function publishCanonicalPrimitiveJournal(
     newComment,
     joins,
   });
-  publishStore(store);
+  if (!publishing.has(store)) publishStore(store);
 }

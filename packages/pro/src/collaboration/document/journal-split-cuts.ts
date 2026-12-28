@@ -11,6 +11,7 @@ import {
 } from '@docx-editor.dev/core/collaboration/replication';
 import type { LogicalId } from './identity.ts';
 import type { PackageMaterializer } from './materialize.ts';
+import type { QueuedEditTrees } from './queued-edit-trees.ts';
 import { oldTextNodesOf, type OldTextNode } from './paragraph-text-split-diff.ts';
 
 /**
@@ -20,7 +21,8 @@ import { oldTextNodesOf, type OldTextNode } from './paragraph-text-split-diff.ts
 function oldTextOf(
   materializer: PackageMaterializer,
   cut: CanonicalSplitCut,
-  resolve: (id: string) => LogicalId
+  resolve: (id: string) => LogicalId,
+  queued?: QueuedEditTrees
 ): ReadonlyMap<LogicalId, readonly OldTextNode[]> {
   const oldText = new Map<LogicalId, readonly OldTextNode[]>();
   const ids = [cut.paragraphId, ...cut.joined.map((joined) => joined.paragraphId)];
@@ -28,7 +30,7 @@ function oldTextOf(
   for (const id of ids) {
     const paragraphId = resolve(id);
     if (oldText.has(paragraphId)) continue;
-    const node = materializer.builtNode(paragraphId);
+    const node = queued?.namedParagraph(paragraphId) ?? materializer.builtNode(paragraphId);
     if (node) oldText.set(paragraphId, oldTextNodesOf(node));
   }
   return oldText;
@@ -38,7 +40,9 @@ function oldTextOf(
 export function journalSplitCuts(
   journal: CanonicalPrimitiveJournal,
   materializer: PackageMaterializer,
-  resolve: (id: string) => LogicalId
+  resolve: (id: string) => LogicalId,
+  /** What the editor shows, when this journal waited for an edit before it. */
+  queued?: QueuedEditTrees
 ) {
   const cuts = splitCutsOfJournal(journal).map((cut) => ({
     ...cut,
@@ -55,7 +59,7 @@ export function journalSplitCuts(
       paragraphId: resolve(text.paragraphId),
       nodeId: resolve(text.nodeId),
     })),
-    oldText: oldTextOf(materializer, cut, resolve),
+    oldText: oldTextOf(materializer, cut, resolve, queued),
   }));
   const joins = paragraphJoinsOfJournal(journal);
   const targets = joins ? new Map<LogicalId, LogicalId>() : undefined;

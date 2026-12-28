@@ -70,7 +70,7 @@ export function markRestoredText(doc: Y.Doc, from: number): void {
 }
 
 /** The clock this client's undo or redo in progress started from, by document. */
-const stepping = new WeakMap<Y.Doc, { owner: Y.UndoManager; from?: number }>();
+const stepping = new WeakMap<Y.Doc, { from?: number }>();
 
 /**
  * Run an undo or redo that started at this client's clock `from`. Its first deletion marks
@@ -80,30 +80,15 @@ const stepping = new WeakMap<Y.Doc, { owner: Y.UndoManager; from?: number }>();
  * that the undo put back would keep its computed page number on that peer, and a save there
  * would write it.
  */
-export function whileMarkingRestores<Result>(
-  owner: Y.UndoManager,
-  from: number,
-  run: () => Result
-): Result {
-  const previous = stepping.get(owner.doc);
-  stepping.set(owner.doc, { owner, from });
+export function whileMarkingRestores<Result>(doc: Y.Doc, from: number, run: () => Result): Result {
+  const previous = stepping.get(doc);
+  stepping.set(doc, { from });
   try {
     return run();
   } finally {
-    if (previous) stepping.set(owner.doc, previous);
-    else stepping.delete(owner.doc);
+    if (previous) stepping.set(doc, previous);
+    else stepping.delete(doc);
   }
-}
-
-/**
- * Repairing restored text can change a paragraph (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22)
- * after the undo manager publishes. Both transactions belong to the participant taking the step.
- */
-export function ownsHistoryChange(owner: Y.UndoManager, transaction: Y.Transaction): boolean {
-  return (
-    transaction.origin === owner ||
-    (transaction.origin === RESTORE_ORIGIN && stepping.get(owner.doc)?.owner === owner)
-  );
 }
 
 /**

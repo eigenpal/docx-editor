@@ -130,8 +130,8 @@ export interface CollaborationDocumentPort {
   /**
    * Freeze and deliver queued journals in production order.
    *
-   * Local edit, layout, and paint do not wait for this. Tests and teardown call it
-   * instead of sleeping on the publication timer.
+   * A commit delivers its journal before it returns. A commit inside an observer waits for the
+   * journal that is being delivered, and an observer that calls this gets it at once.
    */
   flushPendingJournals(): void;
   save(): Uint8Array;

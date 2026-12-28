@@ -10,6 +10,7 @@ import {
   observeCanonicalPrimitiveJournal,
   storeHasPendingCanonicalJournals,
   storeHasUnpublishedEdit,
+  type CanonicalPrimitiveJournal,
 } from '../../collaboration/primitive-journal.ts';
 import {
   packageTransactionPublished,
@@ -100,6 +101,73 @@ describe('canonical primitive journal publication', () => {
     });
     commit(host, 'first');
     expect(waiting).toEqual([false, true, true, false]);
+  });
+
+  describe('a listener that flushes gets the journals of its own edits', () => {
+    const idOf = (journal: CanonicalPrimitiveJournal): string => {
+      const effect = journal.effects[0];
+      return effect?.kind === 'moveNode' ? effect.logicalId : 'other';
+    };
+
+    test('before the flush returns, and in order for each listener', () => {
+      const host = {};
+      const [first, second]: [string[], string[]] = [[], []];
+      observeCanonicalPrimitiveJournal(host, (journal) => {
+        first.push(idOf(journal));
+        if (first.length > 1) return;
+        commit(host, 'n2');
+        commit(host, 'n3');
+        expect(first).toEqual(['n1']);
+        flushPendingCanonicalJournals(host);
+        expect(first).toEqual(['n1', 'n2', 'n3']);
+        expect(storeHasPendingCanonicalJournals(host)).toBe(false);
+      });
+      observeCanonicalPrimitiveJournal(host, (journal) => second.push(idOf(journal)));
+      commit(host, 'n1');
+      expect(second).toEqual(['n1', 'n2', 'n3']);
+    });
+
+    test('and a commit after the flush waits again', () => {
+      const host = {};
+      const seen: string[] = [];
+      observeCanonicalPrimitiveJournal(host, (journal) => {
+        seen.push(idOf(journal));
+        if (seen.length > 1) return;
+        commit(host, 'n2');
+        flushPendingCanonicalJournals(host);
+        commit(host, 'n3');
+        expect(seen).toEqual(['n1', 'n2']);
+      });
+      commit(host, 'n1');
+      expect(seen).toEqual(['n1', 'n2', 'n3']);
+    });
+
+    test('and one that stopped listening gets nothing', () => {
+      const host = {};
+      const seen: string[] = [];
+      let stop = (): void => {};
+      observeCanonicalPrimitiveJournal(host, () => stop());
+      stop = observeCanonicalPrimitiveJournal(host, (journal) => seen.push(idOf(journal)));
+      commit(host, 'n1');
+      expect(seen).toEqual([]);
+    });
+  });
+
+  test('an error of a listener leaves after every listener has every journal', () => {
+    const host = {};
+    const seen: string[] = [];
+    observeCanonicalPrimitiveJournal(host, () => {
+      seen.push('first');
+      if (seen.length > 1) return;
+      commit(host, 'n2');
+      throw new Error('listener');
+    });
+    observeCanonicalPrimitiveJournal(host, () => seen.push('second'));
+    expect(() => commit(host, 'n1')).toThrow('listener');
+    expect(seen).toEqual(['first', 'second', 'first', 'second']);
+    expect(storeHasPendingCanonicalJournals(host)).toBe(false);
+    commit(host, 'n3');
+    expect(seen).toHaveLength(6);
   });
 
   test('an edit is unpublished while its transaction runs, for its own store only', () => {

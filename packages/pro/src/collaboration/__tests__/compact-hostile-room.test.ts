@@ -935,6 +935,24 @@ describe('one Yjs document of the host', () => {
       const { alice, bob } = await start();
       of(bob).once(event as 'afterTransaction', forge(bob));
       type(bob, 'C', 20);
+      expectEnded(alice, bob);
+      // The author still has the text that nobody else received.
+      expect(texts(bob)[20]).toBe(`C${LINES[20]}`);
+    });
+
+    test('on the way of an undo: the session ends with an error', async () => {
+      const { alice, bob } = await start();
+      const paragraphId = harness.paragraphIdAt(bob, 20);
+      step(bob, () => harness.apply(bob, [{ op: 'deleteText', paragraphId, start: 0, end: 5 }]));
+      bob.ydoc.once('beforeTransaction', forge(bob));
+      bob.room.session.undo();
+      expectEnded(alice, bob);
+      expect(texts(bob)[20]).toBe(LINES[20]!);
+      expect(texts(alice)[20]).toBe(LINES[20]!.slice(5));
+    });
+
+    /** Bob's session ended, and nobody received a part of its change. */
+    function expectEnded(alice: Peer, bob: Peer): void {
       expect(bob.room.session.statusSnapshot()).toMatchObject({
         status: 'error',
         reason: { code: 'invalid-baseline' },
@@ -942,8 +960,6 @@ describe('one Yjs document of the host', () => {
       Y.applyUpdate(alice.ydoc, Y.encodeStateAsUpdate(bob.ydoc), 'relay');
       expect(alice.room.session.status()).not.toBe('error');
       expect(saved(bob.ydoc)).toEqual(texts(alice));
-      // The author still has the text that nobody else received.
-      expect(texts(bob)[20]).toBe(`C${LINES[20]}`);
-    });
+    }
   });
 });

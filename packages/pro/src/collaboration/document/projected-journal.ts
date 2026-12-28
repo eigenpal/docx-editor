@@ -38,6 +38,7 @@ import type { DocumentRegistry } from './registry.ts';
 import type { LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect, type SharedNodeDescriptor } from './shared-effect.ts';
 import { routeInlineEffects, type InlinePlan } from './paragraph-text-writer.ts';
+import type { QueuedEditTrees } from './queued-edit-trees.ts';
 import { totalNodeCount } from './opaque-parts.ts';
 
 type ProjectionRefusal = Extract<ApplyJournalResult, { readonly ok: false }>;
@@ -345,11 +346,12 @@ const NOTHING_SHOWN: ShownTree = { shownPartChildren: () => null, shownParentOf:
 export function projectTypingOrJournal(
   registry: DocumentRegistry,
   original: CanonicalPrimitiveJournal,
-  tree?: ShownTree
+  tree?: ShownTree,
+  queued?: QueuedEditTrees
 ): ProjectedJournal | ProjectionRefusal {
-  const typed = typedInsertOf(registry, original);
+  const typed = queued?.empty === false ? null : typedInsertOf(registry, original);
   if (typed) return { ok: true, journal: { ...original, effects: [] }, plan: null, typed };
-  return projectJournalToShared(registry, original, tree);
+  return projectJournalToShared(registry, original, tree, queued);
 }
 
 /**
@@ -361,10 +363,12 @@ export function projectTypingOrJournal(
 export function projectJournalToShared(
   registry: DocumentRegistry,
   original: CanonicalPrimitiveJournal,
-  tree: ShownTree = NOTHING_SHOWN
+  tree: ShownTree = NOTHING_SHOWN,
+  queued?: QueuedEditTrees
 ): ProjectedJournal | ProjectionRefusal {
   // Paragraph inline content is written to shared text; only the rest is projected here.
-  const routed = routeInlineEffects(registry, original.effects, (id) => tree.shownParentOf(id));
+  const shownParentOf = (id: LogicalId) => tree.shownParentOf(id);
+  const routed = routeInlineEffects(registry, original.effects, shownParentOf, queued);
   if (routed.refusal) return { ok: false, ...routed.refusal };
   const journal = routed.plan ? { ...original, effects: routed.passThrough } : original;
   const incoming = journal.effects.map(sharedEffect);

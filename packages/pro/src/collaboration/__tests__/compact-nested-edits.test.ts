@@ -260,6 +260,24 @@ describe('the bridge between the room and a session', () => {
     repairs.set('d', 'd');
     expect(alice.ydoc.getMap('repairs').get('d')).toBe('d');
   });
+
+  test('two errors in one change leave with that change', async () => {
+    const { alice } = await open();
+    const { document } = new RoomBridge(alice.ydoc);
+    const repairs = document.getMap<string>('repairs');
+    let errors = 0;
+    const listener = () => {
+      errors += 1;
+      throw new Error(`host listener ${errors}`);
+    };
+    alice.ydoc.on('afterTransaction', listener);
+    document.once('afterTransaction', () => repairs.set('b', 'b'));
+    expect(() => repairs.set('a', 'a')).toThrow('host listener 1');
+    alice.ydoc.off('afterTransaction', listener);
+    expect(errors).toBe(2);
+    repairs.set('c', 'c');
+    expect(alice.ydoc.getMap('repairs').toJSON()).toEqual({ a: 'a', b: 'b', c: 'c' });
+  });
 });
 
 describe('a listener that cannot do its step', () => {
