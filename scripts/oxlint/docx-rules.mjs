@@ -291,6 +291,56 @@ const preferDocumentOrderIndex = {
   },
 };
 
+// Turbopack, the default Next.js bundler, treats a loop's update as unreachable when the body
+// always ends in `return`, although a `continue` still reaches it. It does not rewrite an
+// imported name there, so the published loop throws a ReferenceError in the host app (#3244).
+// The condition of a `do ... while` loop has the same defect.
+const RETURNING_LOOP_IMPORT_MSG =
+  'Turbopack leaves this import undefined, because the loop body always ends in `return`. ' +
+  'Put the `return` in an `if` block instead of after a `continue` guard.';
+
+/** Whether a statement always returns. A final `throw` or `break` does not cause the defect. */
+function alwaysReturns(node) {
+  switch (node?.type) {
+    case 'ReturnStatement':
+      return true;
+    case 'BlockStatement':
+      return node.body.some(alwaysReturns);
+    case 'IfStatement':
+      return alwaysReturns(node.consequent) && alwaysReturns(node.alternate);
+    case 'TryStatement':
+      return alwaysReturns(node.finalizer);
+    default:
+      return false;
+  }
+}
+
+const noImportAfterReturningLoop = {
+  create(context) {
+    function inspectImport(node) {
+      const [binding] = context.sourceCode.getDeclaredVariables(node);
+      for (const { identifier, isTypeReference } of binding.references) {
+        // The build erases types, such as `up(node) as Node`.
+        if (isTypeReference) continue;
+        // A callback inside the update has the same defect, so do not stop at functions.
+        for (let child = identifier; child.parent; child = child.parent) {
+          const loop = child.parent;
+          const reached =
+            (loop.type === 'ForStatement' && loop.update === child) ||
+            (loop.type === 'DoWhileStatement' && loop.test === child);
+          if (reached && alwaysReturns(loop.body))
+            context.report({ node: identifier, message: RETURNING_LOOP_IMPORT_MSG });
+        }
+      }
+    }
+    return {
+      ImportSpecifier: inspectImport,
+      ImportDefaultSpecifier: inspectImport,
+      ImportNamespaceSpecifier: inspectImport,
+    };
+  },
+};
+
 // Vue chrome passes children to its own components as FUNCTION slots. A JSX child list on a
 // component tag reaches Vue as a non-function default slot: Vue normalizes it once and hands
 // the same vnodes to every later render. When the component mounts those children again, and a
@@ -383,6 +433,8 @@ export default {
     ]),
 
     'vue-function-slots': vueFunctionSlots,
+
+    'no-import-after-returning-loop': noImportAfterReturningLoop,
 
     'prefer-document-order-index': preferDocumentOrderIndex,
 

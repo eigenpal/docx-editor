@@ -122,11 +122,12 @@ export function drawingUnitIn(
   const drawing = findNode(part, drawingNodeId);
   if (!drawing || !isDrawingAtom(drawing)) return null;
   for (let node = parentNodeOf(part, drawingNodeId); node; node = parentNodeOf(part, node.id)) {
-    if (node.kind !== 'paragraph') continue;
-    const span = paragraphOffsetIndex(node).spanOf(drawingNodeId);
-    return span && span.end > span.start
-      ? { paragraphId: node.id, start: span.start, end: span.end }
-      : null;
+    if (node.kind === 'paragraph') {
+      const span = paragraphOffsetIndex(node).spanOf(drawingNodeId);
+      return span && span.end > span.start
+        ? { paragraphId: node.id, start: span.start, end: span.end }
+        : null;
+    }
   }
   return null;
 }
