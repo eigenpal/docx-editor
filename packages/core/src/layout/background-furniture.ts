@@ -3,16 +3,17 @@
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlPart } from '@docx-editor.dev/core/store';
 import type { HeaderFooterStoryLayout } from './hf-layout.ts';
 import { attributeValue, childNamed } from './style-definition-reader.ts';
+import { settingsChildNamed } from '../store/package/settings-onoff.ts';
 
 type Kind = 'header' | 'footer';
 
+/** `w:background` (CT_Background, ECMA-376 Part 1 §17.2.1) of the main part, or null. */
+export function pageBackgroundElement(part: OoxmlPart): OoxmlElement | null {
+  return settingsChildNamed(part.root, 'background');
+}
+
 export function hasPageBackground(part: OoxmlPart): boolean {
-  return part.root.children.some(
-    (node) =>
-      node.kind !== 'textValue' &&
-      node.namespaceUri === WML_NAMESPACE_URI &&
-      node.localName === 'background'
-  );
+  return pageBackgroundElement(part) !== null;
 }
 
 function element(

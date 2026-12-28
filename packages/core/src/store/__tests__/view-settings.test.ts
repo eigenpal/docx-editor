@@ -50,3 +50,13 @@ describe('w:doNotShadeFormData', () => {
     expect(readViewSettings(undefined).doNotShadeFormData).toBe(false);
   });
 });
+
+describe('w:displayBackgroundShape', () => {
+  test('is off unless the document turns it on', () => {
+    const read = (inner: string) => readViewSettings(settingsRoot(inner)).displayBackgroundShape;
+    expect(read('')).toBe(false);
+    expect(read('<w:displayBackgroundShape/>')).toBe(true);
+    expect(read('<w:displayBackgroundShape w:val="1"/>')).toBe(true);
+    expect(read('<w:displayBackgroundShape w:val="0"/>')).toBe(false);
+  });
+});

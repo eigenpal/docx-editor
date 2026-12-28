@@ -50,6 +50,7 @@ import { ensureSeparatorStyle } from './list-separator-style.ts';
 import { armContentControlMenuDismiss } from './content-control-widget-dismiss.ts';
 import { contentControlMenuAnchor } from './content-control-widget-anchor.ts';
 import { createFormFieldShading } from './surface-form-field-shading.ts';
+import { createPageColor } from './surface-page-background.ts';
 import {
   FIELD_CODE_INPUT_REFUSAL,
   selectionTouchesFieldCodeInput,
@@ -1025,6 +1026,7 @@ export function mountPaginatedSurface(
    */
   const collapsedCaretPosition = () => caretPositionOf(selection);
   const shadeFormFields = createFormFieldShading(session);
+  const pageColor = createPageColor(session);
   const paintImageUrlPort = createBrowserPaintImageUrlPort(
     {
       mintValidatedBytes: (handle, expectedContentId) =>
@@ -2985,6 +2987,7 @@ export function mountPaginatedSurface(
         revisionMarkup: markupSettings.current(),
         facingPages: revisionFacingPages(settingsPartOf(session.currentPackage())),
         shadeFormFields: shadeFormFields(),
+        pageColor: pageColor(),
         showParagraphMarks: paragraphMarks.get(),
         changeBars: changeBarsMode(),
         changeBarsToggle: !!options.reviewModel,

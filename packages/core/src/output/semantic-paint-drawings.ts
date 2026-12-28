@@ -61,6 +61,7 @@ import {
   type RevisionStyleContext,
 } from './revision-presentation.ts';
 import { blockContentSummary } from './block-content-summary.ts';
+import type { PageTextContext } from './semantic-paint-page-fill.ts';
 
 /** Host port for safe blob URLs — only called for {@link ImageResourceState.kind} `ready`. */
 export interface PaintImageUrlPort {
@@ -76,7 +77,7 @@ export {
   drawingPaintStringsFromTranslate,
 } from './drawing-paint-strings.ts';
 
-export interface DrawingPaintContext {
+export interface DrawingPaintContext extends PageTextContext {
   readonly includePartial?: boolean;
   readonly unsupportedSource?: (nodeId: string, ownerPartName?: string) => OoxmlElement | null;
   readonly scale: number;

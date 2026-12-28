@@ -68,6 +68,7 @@ import {
 /* eslint-disable max-lines -- paint seam; note areas live in semantic-paint-notes.ts */
 
 import { TAB_LEADER_GLYPH } from '@docx-editor.dev/core/layout';
+import { paintPageFill, type PageTextContext } from './semantic-paint-page-fill.ts';
 import { markDenseTablePages, pageFrame, updatePageFrame } from './semantic-page-frame.ts';
 import { adoptPaintedTextSheet } from './painted-text-sheet.ts';
 import { spanLanguage, styleForFontSlot } from '../layout/script-itemization.ts';
@@ -311,6 +312,12 @@ export interface PaintOptions {
   /** See {@link PaintContext.shadeFormFields}. */
   readonly shadeFormFields?: boolean;
   /**
+   * The document's page colour as six hex digits (`w:background`, CT_Background, ECMA-376
+   * Part 1 §17.2.1). The stylesheet draws it. Print keeps white paper.
+   * @internal
+   */
+  readonly pageColor?: string | null;
+  /**
    * How tracked changes are coloured: by AUTHOR through the `--doc-review-author-N`
    * ramp (the default), by kind, or by author with host-pinned colours.
    * See {@link RevisionStyles}.
@@ -418,7 +425,7 @@ type DrawingPaintHostContext = PaintContext &
     readonly paintInstance?: string;
   };
 
-interface ResolvedPaintContext extends DrawingPaintHostContext {
+interface ResolvedPaintContext extends DrawingPaintHostContext, PageTextContext {
   readonly drawingStrings: DrawingPaintStrings;
   readonly urlRegistry: DrawingUrlRegistry | null;
   readonly changeBars: ChangeBarsMode;
@@ -451,6 +458,7 @@ function resolvedDrawingPaint(ctx: ResolvedPaintContext): DrawingPaintContext {
     includePartial: ctx.includePartial,
     ...(ctx.unsupportedSource ? { unsupportedSource: ctx.unsupportedSource } : {}),
     strings: ctx.drawingStrings,
+    ...(ctx.pageText ? { pageText: ctx.pageText } : {}),
     ...(ctx.imageUrlPort ? { imageUrlPort: ctx.imageUrlPort } : {}),
     ...(ctx.inertLinks ? { inertLinks: true } : {}),
     ...(ctx.paintInstance ? { paintInstance: ctx.paintInstance } : {}),
@@ -462,7 +470,7 @@ function resolvedDrawingPaint(ctx: ResolvedPaintContext): DrawingPaintContext {
       options?: { readonly readOnly?: boolean; readonly automaticText?: AutomaticTextCss }
     ) => {
       const own = options?.readOnly ? { ...storyCtx, unbound: true } : storyCtx;
-      const paintCtx = withAutomaticText(own, options?.automaticText ?? '#000000');
+      const paintCtx = withAutomaticText(own, options?.automaticText ?? ctx.pageText ?? '#000000');
       return fragment.kind === 'table'
         ? paintTableFragment(document, fragment, paintCtx)
         : paintFragment(document, fragment, paintCtx);
@@ -1985,6 +1993,7 @@ export function paintSemanticLayoutWithAuthorSlots(
     options.revisionMarkup && Object.values(options.revisionMarkup.cells).includes('byAuthor')
       ? (revisionStyles ?? revisionStyleContextOf('author', layout, authorSlots))
       : null;
+  const pageText = paintPageFill(container, options.pageColor);
   const resolved = {
     minimumFontPx: options.minimumFontPx ?? 0,
     scale: options.scale ?? 96 / 72,
@@ -2014,6 +2023,7 @@ export function paintSemanticLayoutWithAuthorSlots(
     ...(revisionCellStyles ? { revisionCellStyles } : {}),
     ...(options.revisionMarkup ? { revisionMarkup: options.revisionMarkup } : {}),
     facingPages: options.facingPages,
+    ...pageText,
     revisionKindColors: options.revisionStyles === 'kind',
     ...(options.imageUrlPort ? { imageUrlPort: options.imageUrlPort } : {}),
     ...(options.activeHeaderFooterRId
@@ -2051,6 +2061,7 @@ export function paintSemanticLayoutWithAuthorSlots(
     `markup:${JSON.stringify(options.revisionMarkup)}|facing:${options.facingPages}|rev:${revisionStyleContextKey(revisionStyles)}|cells:${revisionStyleContextKey(revisionCellStyles)}|marks:${options.showParagraphMarks ?? false}|` +
     // A reused page keeps its painted labels, so the labels and the section kinds key reuse.
     `${resolved.breakMarks ? `breaks:${breakMarkStringsCacheToken(breakStrings)}:${resolved.breakMarks.token}|` : ''}` +
+    `pageText:${pageText.pageText}|` +
     `bars:${resolved.changeBars}:${resolved.changeBarsToggle}|furnitureText:${furnitureText}`;
   const previous = retainedPaints.get(container);
   const parametersUnchanged = previous?.parameters === parameters;
