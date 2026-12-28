@@ -161,6 +161,18 @@ function styledCodePoint(code: number, style: Exclude<MathStyle, 'p'>): number {
   return greekCodePoint(code, style === 'b' ? 0x1d6a8 : style === 'i' ? 0x1d6e2 : 0x1d71c);
 }
 
+/**
+ * Whether a run draws in the default italic style of the roman alphabet, the only style in
+ * which a text face supplies the digits of the run.
+ */
+export function drawsDefaultItalicText(format: TextExpression['format']): boolean {
+  return (
+    !format?.normalText &&
+    (format?.mathStyle ?? 'i') === 'i' &&
+    (format?.script ?? 'roman') === 'roman'
+  );
+}
+
 /** Internal display derivation; it does not change the source expression. */
 export function equationDisplayText(
   expression: TextExpression,
