@@ -92,7 +92,7 @@ export function planInteriorDeletion(
     to,
     order,
     undefined,
-    false,
+    undefined,
     undefined,
     !replace,
     replace

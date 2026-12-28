@@ -852,6 +852,8 @@ export type TreeDocOp =
       readonly cellIds: readonly string[];
       readonly scope: 'none';
       readonly target: TableBorderEdgeTarget;
+      /** Record the replaced cell properties as this author's tracked change (`w:tcPrChange`). */
+      readonly revision?: RevisionAttributionInput;
     }
   | {
       /** Apply a complete border spec to the requested edge target. */
@@ -860,6 +862,8 @@ export type TreeDocOp =
       readonly cellIds: readonly string[];
       readonly scope: TableBorderEdgeTarget;
       readonly spec: TableBorderSpecInput;
+      /** Record the replaced cell properties as this author's tracked change (`w:tcPrChange`). */
+      readonly revision?: RevisionAttributionInput;
     }
   | {
       /** Write or remove direct selected-cell shading (`w:tcPr/w:shd`). */
@@ -867,6 +871,8 @@ export type TreeDocOp =
       readonly tableId: string;
       readonly cellIds: readonly string[];
       readonly color: TreeDocColorValue | null;
+      /** Record the replaced cell properties as this author's tracked change (`w:tcPrChange`). */
+      readonly revision?: RevisionAttributionInput;
     }
   | {
       /** Set direct selected-cell vertical alignment (`w:tcPr/w:vAlign`). */
@@ -874,6 +880,8 @@ export type TreeDocOp =
       readonly tableId: string;
       readonly cellIds: readonly string[];
       readonly alignment: 'top' | 'center' | 'bottom';
+      /** Record the replaced cell properties as this author's tracked change (`w:tcPrChange`). */
+      readonly revision?: RevisionAttributionInput;
     }
   | {
       /** Allocate an empty header/footer part and declare it on a section. Package-level. */

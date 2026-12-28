@@ -30,12 +30,16 @@ function ownMarker(marker: OoxmlElement | undefined, author: string): boolean {
   return marker !== undefined && wmlAttributeValue(marker, 'author') === author;
 }
 
-/** Whether another author has a pending edit at or below `root`. */
-export function hasForeignRevision(root: OoxmlNode, author: string): boolean {
+/** Whether another author has a pending edit at or below `root`, beside the ones in `except`. */
+export function hasForeignRevision(
+  root: OoxmlNode,
+  author: string,
+  except?: ReadonlySet<OoxmlNode>
+): boolean {
   const stack = [root];
   while (stack.length) {
     const node = stack.pop()!;
-    if (node.kind === 'textValue') continue;
+    if (node.kind === 'textValue' || except?.has(node)) continue;
     const revisionAuthor = wmlAttributeValue(node, 'author');
     if (revisionAuthor !== undefined && revisionAuthor !== author) return true;
     for (const child of node.children) stack.push(child);

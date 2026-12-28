@@ -44,7 +44,6 @@ import {
   CT_TRPR_SEQUENCE,
   patchTblGridColumn,
   patchTcPrChild,
-  patchTrPrChild,
 } from './tree-op-table-properties.ts';
 import { readTwipsMeasure } from '../units.ts';
 import { paragraphIdsWithin } from './tree-op-blocks.ts';
@@ -69,11 +68,12 @@ import type {
   InsertTableColumnOp,
   TableColumnDocOp,
 } from './table-column-op-types.ts';
+import { cellJoiningColumn, pendingColumnMarks } from './tree-op-table-column-marks.ts';
 import {
-  cellJoiningColumn,
-  hasCellMark,
-  pendingColumnMarks,
-} from './tree-op-table-column-marks.ts';
+  markRowDeleted,
+  planTrackedRowDeletion,
+  rowPendingInsertion,
+} from './tree-op-table-tracked-rows.ts';
 import {
   insertedCellParagraphContent,
   insertedCellParagraphNodeCount,
@@ -262,53 +262,6 @@ export function trackedRevisionAttributes(
     attribute('author', revision.author),
     ...(revision.date === undefined ? [] : [attribute('date', revision.date)]),
   ];
-}
-
-export function withTrackedRowMarker(
-  row: OoxmlTableRowNode,
-  markerKind: 'ins' | 'del',
-  revisionId: string,
-  revision: RevisionAttributionInput,
-  nextId: () => string,
-  wml: WmlFreshNamespaceContext
-): OoxmlTableRowNode {
-  const rowMarker = freshWmlElement(
-    markerKind,
-    nextId,
-    wml,
-    trackedRevisionAttributes(revisionId, revision, wml)
-  );
-  const existingTrPr = wmlChildNamed(row, 'trPr');
-  const trPr = existingTrPr ?? freshWmlElement('trPr', nextId, wml, []);
-  const patchedTrPr = patchTrPrChild(trPr, rowMarker);
-  if (!patchedTrPr.ok) return row;
-
-  const cellMarkerKind = markerKind === 'ins' ? 'cellIns' : 'cellDel';
-  const children = row.children.map((child): OoxmlNode => {
-    if (child.kind !== 'tableCell') {
-      return child === existingTrPr ? patchedTrPr.container : child;
-    }
-    // A pending column's mark stays: the row's own mark decides the row.
-    if (hasCellMark(child)) return child;
-    const marker = freshWmlElement(
-      cellMarkerKind,
-      nextId,
-      wml,
-      trackedRevisionAttributes(revisionId, revision, wml)
-    );
-    const existingTcPr = wmlChildNamed(child, 'tcPr');
-    const tcPr = existingTcPr ?? freshWmlElement('tcPr', nextId, wml, []);
-    const patchedTcPr = patchTcPrChild(tcPr, marker);
-    if (!patchedTcPr.ok) return child;
-    const cellChildren = existingTcPr
-      ? child.children.map((candidate) =>
-          candidate === existingTcPr ? patchedTcPr.container : candidate
-        )
-      : [patchedTcPr.container, ...child.children];
-    return Object.freeze({ ...child, children: cellChildren }) as OoxmlTableCellNode;
-  });
-  if (!existingTrPr) children.unshift(patchedTrPr.container);
-  return Object.freeze({ ...row, children }) as OoxmlTableRowNode;
 }
 
 export function freshTableRow(
@@ -682,24 +635,6 @@ function validateRowInsertionPlan(
   return null;
 }
 
-/**
- * Whether another row stays when the tracked row deletions are accepted. Such a row has no `w:del`
- * (CT_TrackChange, ECMA-376 Part 1, 17.13.5.12) in its `w:trPr` (CT_TrPr, 17.4.81). The nearest
- * rows are read first, so a cut of many rows does not read every deleted row again for each row.
- */
-function keepsAnotherRow(rows: EditableTableTopology['rows'], rowIndex: number): boolean {
-  const stays = (index: number): boolean => {
-    const entry = rows[index];
-    if (!entry) return false;
-    const properties = wmlChildNamed(entry.row, 'trPr');
-    return !properties || !wmlChildNamed(properties, 'del');
-  };
-  for (let distance = 1; distance < rows.length; distance += 1) {
-    if (stays(rowIndex + distance) || stays(rowIndex - distance)) return true;
-  }
-  return false;
-}
-
 export function validateTableRowOp(
   part: OoxmlPart,
   op: TableRowDocOp,
@@ -717,22 +652,13 @@ export function validateTableRowOp(
   if (rowIndex === -1) return 'unknown-row';
 
   if (op.op === 'deleteTableRow') {
-    if (topology.rows.length === 1) return 'block-required';
     if (op.revision) {
-      const { row, cells } = topology.rows[rowIndex]!;
-      const trPr = wmlChildNamed(row, 'trPr');
-      if (trPr && (wmlChildNamed(trPr, 'ins') || wmlChildNamed(trPr, 'del')))
-        return 'unsupported-revision';
-      const columnMarks = pendingColumnMarks(topology.rows, rowIndex);
-      for (const cell of cells) {
-        const tcPr = wmlChildNamed(cell, 'tcPr');
-        if (tcPr && wmlChildNamed(tcPr, 'cellMerge')) return 'unsupported-revision';
-        if (hasCellMark(cell) && !columnMarks.has(cell.id)) return 'unsupported-revision';
-      }
-      if (!keepsAnotherRow(topology.rows, rowIndex)) return 'block-required';
-      // The row stays until the deletion is accepted, so no merge changes here.
-      return null;
+      const planned = planTrackedRowDeletion(topology.rows, rowIndex, op.revision.author);
+      if (planned.kind === 'refuse') return planned.reason;
+      // A marked row stays until the deletion is accepted, so no merge changes here.
+      if (planned.kind === 'mark') return null;
     }
+    if (topology.rows.length === 1) return 'block-required';
     const repairs = planVerticalMergeHeadRepairs(part, op.rowId);
     return repairs.ok ? null : repairs.reason;
   }
@@ -763,9 +689,8 @@ export function applyInsertTableRow(
   const nextId = createNodeIdAllocator(part);
   const built = buildInsertedRow(plan, part, topology.table, nextId);
   const insertedRow = op.revision
-    ? withTrackedRowMarker(
+    ? rowPendingInsertion(
         built.row,
-        'ins',
         nextRevisionId(part)(),
         op.revision,
         nextId,
@@ -798,6 +723,17 @@ export function applyInsertTableRow(
   );
 }
 
+/** The row that takes the caret of `rows[index]`: above it, else below. `CT_Row` can be empty. */
+function nearestRowWithCells(
+  rows: EditableTableTopology['rows'],
+  index: number
+): EditableTableTopology['rows'][number] {
+  for (let at = index - 1; at >= 0; at -= 1) if (rows[at]!.cells.length > 0) return rows[at]!;
+  for (let at = index + 1; at < rows.length; at += 1)
+    if (rows[at]!.cells.length > 0) return rows[at]!;
+  return rows[index]!;
+}
+
 export function applyDeleteTableRow(
   part: OoxmlPart,
   op: Extract<TableRowDocOp, { op: 'deleteTableRow' }>,
@@ -818,10 +754,11 @@ export function applyDeleteTableRow(
   const deletedRowEntry = topologyResult.topology.rows[rowIndex];
   if (!deletedRowEntry) return { ok: false, reason: 'unknown-row' };
   const { row } = deletedRowEntry;
-  const caretRowIndex = rowIndex > 0 ? rowIndex - 1 : rowIndex + 1;
-  const caretRowEntry = topologyResult.topology.rows[caretRowIndex];
-  let caretCell = caretRowEntry?.cells[0];
-  if (op.referenceCellId && caretRowEntry) {
+  const { rows, table } = topologyResult.topology;
+  // A suggested deletion of the only row keeps that row, so the caret stays in it.
+  const caretRowEntry = nearestRowWithCells(rows, rowIndex);
+  let caretCell = caretRowEntry.cells[0];
+  if (op.referenceCellId) {
     const anchorIndex = deletedRowEntry.cells.findIndex((cell) => cell.id === op.referenceCellId);
     if (anchorIndex >= 0 && caretRowEntry.cells[anchorIndex]) {
       caretCell = caretRowEntry.cells[anchorIndex]!;
@@ -830,27 +767,15 @@ export function applyDeleteTableRow(
   const caretParagraphId = caretCell ? firstParagraphId(caretCell) : null;
   if (!caretParagraphId) return { ok: false, reason: 'tree-invariant' };
 
-  const paragraphs = paragraphIdsWithin(row);
   if (op.revision) {
-    const nextId = createNodeIdAllocator(part);
-    const trackedRow = withTrackedRowMarker(
-      row,
-      'del',
-      nextRevisionId(part)(),
-      op.revision,
-      nextId,
-      wmlFreshNamespaceContextAt(part, topologyResult.topology.table)
-    );
-    const effect: TreeOpEffect = {
-      dirty: [op.tableId, op.rowId],
-      created: [],
-      deleted: [],
-      dependencyKeys: TEXT_DEPS,
-      impact: 'flow-structural',
-      caret: { paragraphId: caretParagraphId },
-    };
-    return fromEdit(replaceNode(part, op.rowId, trackedRow, options), effect);
+    const planned = planTrackedRowDeletion(rows, rowIndex, op.revision.author);
+    if (planned.kind === 'refuse') return { ok: false, reason: planned.reason };
+    if (planned.kind === 'mark') {
+      const beside = [rows[rowIndex - 1], rows[rowIndex + 1]].flatMap((entry) => entry?.row ?? []);
+      return markRowDeleted(part, table, row, beside, op.revision, caretParagraphId, options);
+    }
   }
+  const paragraphs = paragraphIdsWithin(row);
   const repairs = planVerticalMergeHeadRepairs(part, op.rowId);
   if (!repairs.ok) return { ok: false, reason: repairs.reason };
   const effect: TreeOpEffect = {

@@ -6,8 +6,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // `DocxEditor.Review` — the review rail: every pending decision in the document, as cards
 // beside the page it belongs to.
 //
-// One card per DECISION, not per site. A tracked row insertion is `w:trPr/w:ins` on the row
-// plus a `w:cellIns` on every cell; a reviewer is being asked one question about it, so they
+// One card per DECISION, not per site. A tracked row insertion can be `w:trPr/w:ins` on the
+// row plus a `w:cellIns` on every cell; a reviewer is being asked one question about it, so they
 // get one card and one pair of buttons, and accepting resolves every site in one undo step.
 //
 // CUSTOMIZATION LADDER, the same five rungs `DocxEditorToolbar` and `DocxEditor.HyperLink`

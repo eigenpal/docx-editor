@@ -519,7 +519,7 @@ describe('replacing a selection that spans paragraphs, in suggesting mode', () =
     });
   });
 
-  test('a range ENDING at the end of a table it encloses lands after the struck cell text', () => {
+  test('a range ENDING at the end of a table it encloses lands before the suggested rows', () => {
     const cell = (text: string) =>
       `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${plainParagraph(text)}</w:tc>`;
     const table =
@@ -527,15 +527,16 @@ describe('replacing a selection that spans paragraphs, in suggesting mode', () =
       '<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>' +
       `<w:tr>${cell('CellA')}${cell('CellB')}</w:tr></w:tbl>`;
     withSurface(plainParagraph('Alpha one') + table + plainParagraph('Beta two'), (surface) => {
-      // The table is fully covered, but removing it has no tracked form, so its cell text is
-      // struck and the table stays. The replacement follows the last struck paragraph.
+      // The table is fully covered, so its rows are suggested for deletion. Text typed in them
+      // would go with them, so the replacement follows the struck text before the table.
       selectAcross(surface, 0, 0, 2, 'CellB'.length);
       typeEach(surface, 'New');
       expect(surface.state().lastRejection).toBeNull();
-      expect(paragraphTexts(surface)).toEqual(['Alpha one', 'CellA', 'CellBNew', 'Beta two']);
+      expect(paragraphTexts(surface)).toEqual(['Alpha oneNew', 'CellA', 'CellB', 'Beta two']);
+      expect(serializeOoxmlPart(surface.session.part())).toMatch(/<w:trPr><w:del /);
       expect(surface.state().selection.head).toEqual({
-        paragraphId: surface.session.paragraphIds()[2]!,
-        offset: 'CellBNew'.length,
+        paragraphId: surface.session.paragraphIds()[0]!,
+        offset: 'Alpha oneNew'.length,
       });
     });
   });
@@ -552,7 +553,8 @@ describe('replacing a selection that spans paragraphs, in suggesting mode', () =
       selectAcross(surface, 0, 0, last, 'Beta two'.length);
       typeEach(surface, 'New');
       expect(surface.state().lastRejection).toBeNull();
-      // The enclosed table stays with its text struck; the last paragraph hosts the replacement.
+      // The rows of the enclosed table are suggested for deletion, and the last paragraph hosts
+      // the replacement.
       expect(paragraphTexts(surface)).toEqual(['Alpha one', 'CellA', 'CellB', 'Beta twoNew']);
       expect(surface.state().selection.head.offset).toBe('Beta twoNew'.length);
     });

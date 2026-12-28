@@ -26,8 +26,9 @@ export const SUGGESTING_TOC_REFRESH_REFUSAL =
 export const SUGGESTING_HEADER_ROW_REFUSAL =
   'suggesting cannot change header rows; stop suggesting to change them';
 
+/** For a write that removes a table with other content. Delete Table marks the rows instead. */
 export const SUGGESTING_TABLE_DELETE_REFUSAL =
-  'suggesting cannot delete a whole table; stop suggesting to delete it, or delete its rows one at a time';
+  'this edit cannot suggest the removal of a table; delete the table on its own to suggest it';
 
 /** Whether a block id names a `w:tbl`, in whichever part of the package holds it. */
 export function tableLookupIn(
@@ -67,7 +68,7 @@ export function suggestingRefusalIn(
 export function suggestingStructureRefusal(
   ops: readonly TreeDocOp[],
   isTable: (blockId: string) => boolean,
-  /** Merge and split join the author's own proposed table, so they track there. */
+  /** Merge and split join the author's own proposed table, and its deletion withdraws it. */
   isOwnProposedTable: (tableId: string) => boolean = () => false
 ): string | null {
   // Outright note removal deletes both its reference and body without a tracked change.
@@ -93,11 +94,11 @@ export function suggestingStructureRefusal(
   if (ops.some(restructuresCells)) return SUGGESTING_CELL_STRUCTURE_REFUSAL;
   // Shifting cells has no tracked form, so it is refused rather than written untracked.
   if (ops.some((op) => op.op === 'shiftTableCells')) return SUGGESTING_CELL_SHIFT_REFUSAL;
-  // A tracked table deletion would mark every row deleted, but the store refuses a tracked
-  // deletion of the last live row, so a whole-table deletion has no tracked form.
-  if (ops.some((op) => op.op === 'deleteBlock' && isTable(op.blockId))) {
-    return SUGGESTING_TABLE_DELETE_REFUSAL;
-  }
+  // The commands suggest a table deletion as deletions of its rows (`table-delete-plan.ts`). An op
+  // that removes the table node takes back the author's own proposed table, and nothing else.
+  const removesTable = (op: TreeDocOp) =>
+    op.op === 'deleteBlock' && isTable(op.blockId) && !isOwnProposedTable(op.blockId);
+  if (ops.some(removesTable)) return SUGGESTING_TABLE_DELETE_REFUSAL;
   if (ops.some((op) => op.op === 'moveTable')) return SUGGESTING_TABLE_MOVE_REFUSAL;
   // Columns have no tracked move: cell insertion and deletion marks cannot restate one.
   if (ops.some((op) => op.op === 'moveTableColumns')) return SUGGESTING_COLUMN_MOVE_REFUSAL;

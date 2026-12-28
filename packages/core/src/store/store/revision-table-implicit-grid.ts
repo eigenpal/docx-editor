@@ -1,6 +1,7 @@
 import { readTwipsMeasure } from '../units.ts';
-import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
+import { WML_NAMESPACE_URI, type OoxmlElement } from '../package/ooxml-tree.ts';
 import { tableChildren, replaceTableChildren } from './revision-table-children.ts';
+import { withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import { recordedProperties } from './tree-op-tracked-properties.ts';
 function elements(node: OoxmlElement): OoxmlElement[] {
   const result: OoxmlElement[] = [];
@@ -192,7 +193,7 @@ export function restoreImplicitRowGrid(
       );
       children.splice(index < 0 ? children.length : index, 0, replacement);
     }
-    const patched = { ...pr, children } as OoxmlNode;
+    const patched = withRecordedProperties(pr, { ...pr, children } as OoxmlElement, mint);
     // An existing container keeps its place; a new `w:trPr` follows the row's `w:tblPrEx`.
     if (node.children.some((n) => n.id === pr.id))
       return {

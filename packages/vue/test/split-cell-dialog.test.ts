@@ -272,16 +272,26 @@ describe('table cell structure (Vue)', () => {
     }
   });
 
-  test('Delete table in suggesting mode is disabled with the localized reason', async () => {
+  test('suggesting enables Delete table, and explains a row it refuses in the reader language', async () => {
     const mounted = mount(TABLE, true);
     try {
       await flush();
       mounted.editor().setEditingMode('suggesting');
       await caretInFirstCell(mounted.editor());
       await openMenu(mounted.container);
-      const row = mounted.container.querySelector<HTMLElement>('[data-slot="table.deleteTable"]')!;
-      expect(row.getAttribute('aria-disabled')).toBe('true');
-      expect(row.getAttribute('title')).toBe(en.disabledReason.tableDeleteSuggesting);
+      const row = (slot: string) =>
+        mounted.container.querySelector<HTMLElement>(`.docx-contextmenu [data-slot="${slot}"]`)!;
+      await openSubmenu(mounted.container, 'table.cells');
+      expect(row('table.splitCell').getAttribute('aria-disabled')).toBe('true');
+      expect(row('table.splitCell').getAttribute('title')).toBe(
+        en.disabledReason.cellStructureSuggesting
+      );
+      expect(row('table.deleteTable').getAttribute('aria-disabled')).toBeNull();
+      row('table.deleteTable').click();
+      await flush();
+      const items = mounted.editor().getReviewItems();
+      expect(items.map(({ item }) => item.kind)).toEqual(['revision']);
+      expect(mounted.editor().surface!.session.paragraphIds()).toHaveLength(3);
     } finally {
       mounted.unmount();
     }

@@ -45,6 +45,7 @@ import {
 import { readTwipsMeasure } from '../units.ts';
 import { paragraphIdsWithin } from './tree-op-blocks.ts';
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
+import { withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import { wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
 import {
@@ -233,9 +234,8 @@ function patchCellTcWidthDxa(
     const patched = patchTcPrChild(existingTcPr, tcW);
     if (!patched.ok) return cell;
     if (patched.container === existingTcPr) return cell;
-    const children = cell.children.map((child) =>
-      child === existingTcPr ? patched.container : child
-    );
+    const tcPr = withRecordedProperties(existingTcPr, patched.container, nextId);
+    const children = cell.children.map((child) => (child === existingTcPr ? tcPr : child));
     return Object.freeze({ ...cell, children }) as OoxmlTableCellNode;
   }
   const tcPr = freshWmlElement('tcPr', nextId, wml, [], [tcW]);

@@ -8,6 +8,7 @@ import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package
 import { isWmlNamed } from './tree-op-tracked.ts';
 import { revisionAttribute } from './revision-table-plan.ts';
 import { droppedRevisionColumns, withoutGridColumns } from './revision-table-columns.ts';
+import { recordsCellShape, withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import { readTwipsMeasure } from '../units.ts';
 
 function elements(node: OoxmlElement): OoxmlElement[] {
@@ -108,7 +109,7 @@ function patch(
   return {
     ...cell,
     children: [
-      { ...pr, children } as OoxmlElement,
+      withRecordedProperties(pr, { ...pr, children } as OoxmlElement, mint),
       ...cell.children.filter((n) => !isWmlNamed(n, 'tcPr')),
     ],
   } as OoxmlElement;
@@ -274,13 +275,17 @@ export function rebuildRevisionTable(
       if (!extra || c.kind !== 'tableCell') return c;
       const originalCell = priorCells.find((cell) => cell.id === c.id);
       const originalProperties = originalCell && child(originalCell, 'tcPr');
-      // A rejected cell-property record already describes the pre-insertion geometry.
-      if (originalProperties?.children.some((property) => restoredProperties.has(property.id)))
+      const record = originalProperties && child(originalProperties, 'tcPrChange');
+      // A rejected cell-property record of another shape describes the pre-insertion geometry.
+      if (
+        record &&
+        restoredProperties.has(record.id) &&
+        !recordsCellShape(originalProperties, record)
+      )
         return c;
       const pr = child(c, 'tcPr');
       const width = pr && child(pr, 'tcW');
       const currentSpan = number(pr && child(pr, 'gridSpan'), 'val', 1);
-      const record = originalProperties && child(originalProperties, 'tcPrChange');
       const recorded = record && recordedProperties(record);
       const historical = recorded
         ? ({ ...originalProperties!, children: recorded } as OoxmlElement)

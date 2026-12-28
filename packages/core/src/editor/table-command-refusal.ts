@@ -1,6 +1,7 @@
 // The refusals a table command plan returns, and the store rejections they come from.
 
 import type { TreeOpRejection } from '../store/store/tree-op-types.ts';
+import { DATA_BOUND_REASON } from './command-protection.ts';
 import { cellStructureRejection } from './table-cell-structure-plan.ts';
 
 /** A refused table command plan. */
@@ -16,6 +17,10 @@ export interface TableCommandRefusal {
  * Chrome translates it by this sentence (`packages/i18n/src/disabled-reasons.ts`).
  */
 export const TABLE_LOCKED_REASON = 'a locked content control is in this part of the table';
+
+/** A row-level content control (`CT_SdtRow`, ECMA-376 Part 1 §17.5.2.30) keeps its rows unmarked. */
+export const SUGGESTING_WRAPPED_ROWS_DELETION =
+  'this table has rows inside a content control, so suggesting cannot delete it';
 
 export function refusal(code: TableCommandRefusal['code'], reason: string): TableCommandRefusal {
   return { ok: false, code, reason };
@@ -43,6 +48,8 @@ export function mapStoreRejection(reason: TreeOpRejection, detail?: string): Tab
       return refusal('unsupported', 'the table has reached the supported size limit');
     case 'locked':
       return refusal('locked', TABLE_LOCKED_REASON);
+    case 'bound':
+      return refusal('locked', DATA_BOUND_REASON);
     case 'invalidArgs':
     case 'invalid-property-value':
     case 'unsupported-property':

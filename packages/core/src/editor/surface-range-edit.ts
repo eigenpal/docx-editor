@@ -56,6 +56,7 @@ import { enclosedBookmarkDeletionsByIndex } from '../store/store/tree-op-bookmar
 import { fieldCodeInsertLanding, type RevisionView } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
+import { removedBlockIds } from './range-block-removal.ts';
 import {
   orderedRangeOf,
   planRangeDeletion,
@@ -468,14 +469,14 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
       if (whole) return { ops: whole.ops, collapseTo: whole.collapseTo };
     }
     const author = trackedAuthor?.trim() || undefined;
-    const tracked = author !== undefined || deps.trackedAuthorOrNone() !== undefined;
-    const texts = tracked || rangeOverride || planCells() ? null : deps.storeRangeTexts?.();
+    const writer = author ?? deps.trackedAuthorOrNone();
+    const texts = writer || rangeOverride || planCells() ? null : deps.storeRangeTexts?.();
     if (!texts) deps.settleSelectionLayout?.(true);
     // Each replacement uses `replaceAt` to insert after a tracked deletion.
     // Automation can supply a different author and track a deletion in any mode.
     // Treat a blank author as absent.
     const planned = withEnclosedBookmarks(
-      rangeDeletionPlan(tracked, removal, texts ?? undefined),
+      rangeDeletionPlan(writer, removal, texts ?? undefined),
       !author && deps.editingMode() !== 'suggest'
     );
     // A collapsed caret at the start of a field's result side inserts at the end of the first
@@ -616,7 +617,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
   }
 
   function rangeDeletionPlan(
-    tracked = deps.trackedAuthorOrNone() !== undefined,
+    trackedAuthor = deps.trackedAuthorOrNone(),
     removal = false,
     texts?: ReadonlyMap<string, string>
   ): RangeDeletionPlan {
@@ -637,7 +638,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
         ? firstCellOf(deps.layout(), rectangle.cellIds)
         : rectangle.cellIds;
       const partOf = (id: string) => partOfNodeId(session, id) ?? session.part();
-      const ops = cellRectangleClearOps(deps.layout(), partOf, cells, !tracked);
+      const ops = cellRectangleClearOps(deps.layout(), partOf, cells, !trackedAuthor);
       const first = typingIntoCells ? directParagraphsInCells(deps.layout(), cells)[0] : undefined;
       return { ops, collapseTo: first ? { paragraphId: first, offset: 0 } : orderedStart() };
     }
@@ -661,7 +662,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
       to,
       deps.paragraphOrder(),
       deps.revisionView(),
-      tracked,
+      trackedAuthor,
       texts,
       removal,
       replacingText && !removal
@@ -874,17 +875,15 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     if (from.paragraphId === to.paragraphId) {
       return { paragraphId: to.paragraphId, offset: replacementOffset(from, to, trackedAuthor) };
     }
-    // A fully covered table is REMOVED, not struck, so a last paragraph INSIDE one does not
-    // survive the transaction — an insert naming it would veto the whole edit. The
+    // A fully covered table is REMOVED, or its rows are, so a last paragraph INSIDE one does not
+    // survive the edit — an insert naming a removed one would veto the whole edit. The
     // replacement then belongs after the struck TAIL of the surviving start paragraph, the
     // last struck text still standing. Falling back to `collapseTo` itself aimed the insert
     // at the front edge of that fresh strike, where the store relocates it — the reversed
     // caret misplacement again, this time only for ranges ending inside a removed block. A
     // removed block elsewhere in the range leaves the last paragraph standing, so only its
     // own ancestry decides.
-    const removedBlocks = new Set(
-      plan.ops.flatMap((op) => (op.op === 'deleteBlock' ? [op.blockId] : []))
-    );
+    const removedBlocks = removedBlockIds(plan.ops);
     // A pure ancestry read: `partOfNodeId`, not `partFor`, which would retain a story store.
     const part = partOfNodeId(session, to.paragraphId) ?? session.part();
     let removed = removedBlocks.size > 0 ? parentNodeOf(part, to.paragraphId) : null;

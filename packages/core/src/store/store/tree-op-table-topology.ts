@@ -81,14 +81,6 @@ function hasDuplicateWmlGridColumnIds(grid: OoxmlTableGridNode): boolean {
   return false;
 }
 
-function countDirectRows(table: OoxmlTableNode): number {
-  let count = 0;
-  for (const child of table.children) {
-    if (child.kind === 'tableRow') count += 1;
-  }
-  return count;
-}
-
 function countDirectCells(row: OoxmlTableRowNode): number {
   let count = 0;
   for (const child of row.children) {
@@ -225,14 +217,20 @@ function readTableTopology(
 
   // The table a table edit acts on: one that heals its repeated containers first.
   const table = healedTableView(target);
-  if (hasDuplicateWmlProperty(table, 'tblPr')) {
-    return reject('duplicate-property-container', 'tblPr');
+  // One pass: a deletion of many rows reads the table again for each of them.
+  let rowCount = 0;
+  let hasProperties = false;
+  let gridNode: OoxmlElement | undefined;
+  for (const child of table.children) {
+    if (child.kind === 'tableRow') rowCount += 1;
+    else if (isWmlElement(child, 'tblPr')) {
+      if (hasProperties) return reject('duplicate-property-container', 'tblPr');
+      hasProperties = true;
+    } else if (isWmlElement(child, 'tblGrid')) {
+      if (gridNode) return reject('duplicate-property-container', 'tblGrid');
+      gridNode = child;
+    }
   }
-  if (hasDuplicateWmlProperty(table, 'tblGrid')) {
-    return reject('duplicate-property-container', 'tblGrid');
-  }
-
-  const gridNode = wmlChildNamed(table, 'tblGrid');
   const grid = gridNode?.kind === 'tableGrid' ? gridNode : undefined;
   if (gridNode !== undefined && grid === undefined) {
     return reject('duplicate-property-container', 'tblGrid');
@@ -241,7 +239,6 @@ function readTableTopology(
     return reject('duplicate-node-id', 'gridCol');
   }
 
-  const rowCount = countDirectRows(table);
   if (rowCount > resolved.maxRows) return reject('resource-limit', 'maxRows');
 
   let maxCellsInRow = 0;

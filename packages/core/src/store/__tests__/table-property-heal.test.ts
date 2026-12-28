@@ -178,20 +178,39 @@ test('before any edit, layout shows a merged row as a save writes it', () => {
   expect(serializeOoxmlPart(tree)).toContain('<w:trPr><w:trHeight w:val="900"/></w:trPr>');
 });
 
-test('repeated revision markup is not healed, and the edit still refuses', () => {
-  const change = '<w:tcPrChange w:id="1" w:author="A"><w:tcPr/></w:tcPrChange>';
-  const part = withRepeated(
-    opened(`<w:tr><w:tc><w:tcPr>${change}</w:tcPr><w:p/></w:tc></w:tr>`),
-    'tcPr'
-  );
-  const [table] = all(part.root, 'tbl');
-  const [cell] = all(part.root, 'tc');
-  const op: TreeDocOp = {
-    op: 'setTableCellVerticalAlignment',
-    tableId: table!.id,
-    cellIds: [cell!.id],
-    alignment: 'center',
+/** One cell with two `w:tcPr`, whose `w:tcPrChange` records hold these former properties. */
+function twoHistories(...former: readonly [string, string]): OoxmlPart {
+  const cell = (properties: string) =>
+    `<w:tc><w:tcPr><w:tcPrChange w:id="1" w:author="A"><w:tcPr>${properties}</w:tcPr>` +
+    '</w:tcPrChange></w:tcPr><w:p/></w:tc>';
+  const [first, second] = former.map((properties) => opened(`<w:tr>${cell(properties)}</w:tr>`));
+  const theirs = all(second!.root, 'tcPr')[0]!;
+  const swap = (node: OoxmlNode): OoxmlNode => {
+    if (node.kind === 'textValue') return node;
+    if (node.localName !== 'tc') return { ...node, children: node.children.map(swap) };
+    return { ...node, children: [node.children[0]!, renamed(theirs), ...node.children.slice(1)] };
   };
-  expect(validateTreeOp(part, op)).toBe('duplicate-property-container');
-  expect(applyTreeOp(part, op).ok).toBe(false);
+  const renamed = (node: OoxmlNode): OoxmlNode =>
+    node.kind === 'textValue'
+      ? { ...node, id: `${node.id}-theirs` }
+      : { ...node, id: `${node.id}-theirs`, children: node.children.map(renamed) };
+  return { ...first!, root: swap(first!.root) as OoxmlElement };
+}
+
+test('different records of one cell are not healed, and the edit still refuses', () => {
+  const align = (part: OoxmlPart): TreeDocOp => ({
+    op: 'setTableCellVerticalAlignment',
+    tableId: all(part.root, 'tbl')[0]!.id,
+    cellIds: [all(part.root, 'tc')[0]!.id],
+    alignment: 'center',
+  });
+  const different = twoHistories('', '<w:noWrap/>');
+  expect(validateTreeOp(different, align(different))).toBe('duplicate-property-container');
+  expect(applyTreeOp(different, align(different)).ok).toBe(false);
+  // Two people who format one row at once record the same former properties.
+  const same = twoHistories('<w:noWrap/>', '<w:noWrap/>');
+  expect(validateTreeOp(same, align(same))).toBeNull();
+  const result = applyTreeOp(same, align(same));
+  if (!result.ok) throw new Error(result.reason);
+  expect(all(result.part.root, 'tcPrChange')).toHaveLength(1);
 });

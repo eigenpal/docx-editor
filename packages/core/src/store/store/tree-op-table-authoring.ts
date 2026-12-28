@@ -14,6 +14,7 @@ import {
   patchTcPrChild,
   removeTrPrChild,
 } from './tree-op-table-properties.ts';
+import { withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import { isWmlElement, wmlChildNamed } from './tree-op-table-shared.ts';
 import { readEditableTableTopology } from './tree-op-table-topology.ts';
 import { MIN_TABLE_COLUMN_WIDTH_TWIPS } from './table-constraints.ts';
@@ -155,11 +156,12 @@ export function applyTableProperties(part: OoxmlPart, op: Op, options?: EditOpti
           : patchTcPrChild
     )(container, property);
     if (!patched.ok) throw new Error('validated WML property');
+    const next = withRecordedProperties(container, patched.container, nextId);
     return {
       ...parent,
       children: old
-        ? parent.children.map((n) => (n.id === old.id ? patched.container : n))
-        : [patched.container, ...parent.children],
+        ? parent.children.map((n) => (n.id === old.id ? next : n))
+        : [next, ...parent.children],
     } as OoxmlElement;
   };
   let updated: OoxmlElement = table;

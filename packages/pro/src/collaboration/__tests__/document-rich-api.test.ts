@@ -413,7 +413,7 @@ test('row suggestions synchronize with concurrent cell edits and survive undo, r
   }
 });
 
-test('a remote pending deletion prevents proposing deletion of the final surviving row', async () => {
+test('the last row beside a remote pending deletion can be deleted, and the table with it', async () => {
   const baseline = await DocxEditor.createServer(sample());
   await baseline.run(async (c) => {
     c.document.body.getRange('Start').insertTable(2, 1, 'Before', [['Remove'], ['Keep']]);
@@ -422,46 +422,44 @@ test('a remote pending deletion prevents proposing deletion of the final survivi
   const bytes = await baseline.save();
   baseline.dispose();
   const r = await room(bytes);
-  try {
-    await r.peers[0]!.runtime.run(async (c) => {
-      c.document.changeTrackingMode = 'TrackMineOnly';
-      c.document.body.tables.getFirst().deleteRows(0, 1);
-      await c.sync();
-    });
-    r.sync();
-    const bob = r.peers[1]!;
-    const before = strFromU8(
-      unzipSync(new Uint8Array(await bob.editor.save()))['word/document.xml']!
-    );
-    await expect(
-      bob.runtime.run(async (c) => {
-        c.document.changeTrackingMode = 'TrackMineOnly';
-        c.document.body.tables.getFirst().deleteRows(1, 1);
+  /** The table's rows after everyone's suggestions are decided in a saved file, or none. */
+  const decided = async (peer: (typeof r.peers)[number], decision: 'acceptAll' | 'rejectAll') => {
+    const reopened = await DocxEditor.createServer(new Uint8Array(await peer.editor.save()));
+    try {
+      return await reopened.run(async (c) => {
+        c.document.body.revisions[decision]();
         await c.sync();
-      })
-    ).rejects.toMatchObject({ code: 'NotSupported' });
-    expect(
-      strFromU8(unzipSync(new Uint8Array(await bob.editor.save()))['word/document.xml']!)
-    ).toBe(before);
+        c.document.body.tables.load('items/values');
+        await c.sync();
+        return c.document.body.tables.items.map((table) => table.values);
+      });
+    } finally {
+      reopened.dispose();
+    }
+  };
+  const expectDecisions = async (accepted: string[][][]) => {
+    for (const peer of r.peers) {
+      expect(await decided(peer, 'acceptAll')).toEqual(accepted);
+      expect(await decided(peer, 'rejectAll')).toEqual([[['Remove'], ['Keep']]]);
+    }
+  };
+  try {
+    for (const [index, peer] of r.peers.entries()) {
+      await peer.runtime.run(async (c) => {
+        c.document.changeTrackingMode = 'TrackMineOnly';
+        c.document.body.tables.getFirst().deleteRows(index, 1);
+        await c.sync();
+      });
+      r.sync();
+    }
+    await expectDecisions([]);
+    // Each participant's undo takes back only their own row.
     expect(r.peers[0]!.editor.exec({ type: 'undo' }).ok).toBe(true);
     r.sync();
+    await expectDecisions([[['Remove']]]);
     expect(r.peers[0]!.editor.exec({ type: 'redo' }).ok).toBe(true);
     r.sync();
-    for (const peer of r.peers) {
-      const reopened = await DocxEditor.createServer(new Uint8Array(await peer.editor.save()));
-      try {
-        await reopened.run(async (c) => {
-          c.document.body.revisions.acceptAll();
-          await c.sync();
-          const table = c.document.body.tables.getFirst();
-          table.load('values');
-          await c.sync();
-          expect(table.values).toEqual([['Keep']]);
-        });
-      } finally {
-        reopened.dispose();
-      }
-    }
+    await expectDecisions([]);
   } finally {
     r.close();
   }

@@ -169,14 +169,18 @@ test('a tree a merge left with two w:trPr saves with one', () => {
   );
 });
 
-test('repeated revision markup stays as authored, for the revision walks to refuse', () => {
-  const change = '<w:tcPrChange w:id="1" w:author="A"><w:tcPr/></w:tcPrChange>';
+const cellHistory = (author: string, properties = '') =>
+  `<w:tcPrChange w:id="1" w:author="${author}"><w:tcPr>${properties}</w:tcPr></w:tcPrChange>`;
+
+test('cell histories that differ stay as authored, for the revision walks to refuse', () => {
+  const change = cellHistory('A');
+  const other = cellHistory('B', '<w:vAlign w:val="bottom"/>');
   const part = opened(
     '<w:tr>' +
-      cell(`<w:tcPr><w:vAlign w:val="center"/>${change}${change}</w:tcPr>`) +
+      cell(`<w:tcPr><w:vAlign w:val="center"/>${change}${other}</w:tcPr>`) +
       cell(
         `<w:tcPr>${change}</w:tcPr>` +
-          `<w:tcPr><w:shd w:val="clear" w:fill="FF0000"/>${change}</w:tcPr>`
+          `<w:tcPr><w:shd w:val="clear" w:fill="FF0000"/>${other}</w:tcPr>`
       ) +
       '</w:tr>'
   );
@@ -185,5 +189,23 @@ test('repeated revision markup stays as authored, for the revision walks to refu
   );
   expect(names(find(first!, 'tcPr'))).toEqual(['vAlign', 'tcPrChange', 'tcPrChange']);
   expect(names(second!)).toEqual(['tcPr', 'tcPr', 'p']);
+  expectStable(part);
+});
+
+test('two records of one cell history open and save as the last one', () => {
+  const shd = '<w:shd w:val="clear" w:fill="FF0000"/>';
+  const part = opened(
+    '<w:tr>' +
+      cell(`<w:tcPr>${shd}${cellHistory('A')}${cellHistory('B')}</w:tcPr>`) +
+      cell(`<w:tcPr>${cellHistory('A')}</w:tcPr><w:tcPr>${shd}${cellHistory('B')}</w:tcPr>`) +
+      '</w:tr>'
+  );
+  for (const each of find(part.root, 'tr').children) {
+    if (each.kind === 'textValue' || each.localName !== 'tc') continue;
+    expect(names(each)).toEqual(['tcPr', 'p']);
+    expect(names(find(each, 'tcPr'))).toEqual(['shd', 'tcPrChange']);
+    const [author] = find(each, 'tcPrChange').attributes.filter((a) => a.localName === 'author');
+    expect(author!.value).toBe('B');
+  }
   expectStable(part);
 });

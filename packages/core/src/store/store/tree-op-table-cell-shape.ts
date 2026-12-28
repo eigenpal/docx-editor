@@ -28,6 +28,7 @@ import {
   type PlacedCellIndex,
 } from './tree-op-table-cell-properties.ts';
 import { patchTcPrChild, removeTcPrChild } from './tree-op-table-properties.ts';
+import { withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import { isWmlElement, wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
 import { rowGrid, rowHidesCellInWrapper, subtreeHolds } from './tree-op-table-vmerge.ts';
@@ -239,6 +240,16 @@ function patched(container: OoxmlElement, result: ReturnType<typeof patchTcPrChi
 
 /** `w:tcPr` with the span, vertical merge, and width of `shape`; other properties stay. */
 export function cellPropertiesFor(
+  base: OoxmlElement | undefined,
+  shape: CellShape,
+  nextId: () => string,
+  wml: WmlFreshNamespaceContext
+): OoxmlElement {
+  const shaped = shapedProperties(base, shape, nextId, wml);
+  return base ? withRecordedProperties(base, shaped, nextId) : shaped;
+}
+
+function shapedProperties(
   base: OoxmlElement | undefined,
   shape: CellShape,
   nextId: () => string,

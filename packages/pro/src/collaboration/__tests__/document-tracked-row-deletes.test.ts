@@ -3,13 +3,18 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Two participants suggest the deletion of all table rows but one (`w:del` in `w:trPr`,
-// CT_TrackChange, ECMA-376 Part 1, 17.13.5.12). The one row that stays is at the other end of the
-// table from the last deletion, so that deletion must look past the marks of both participants.
+// Two participants suggest the deletion of table rows (`w:del` in `w:trPr`, CT_TrackChange,
+// ECMA-376 Part 1, 17.13.5.12): all rows but one, and then that row too. Each row takes one mark,
+// and accepting the marks on every row removes the table.
 
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
-import { validateTreeOp, writeOoxmlPackage, type TreeDocOp } from '@docx-editor.dev/core/store';
+import {
+  planRevisionBatch,
+  validateTreeOp,
+  writeOoxmlPackage,
+  type TreeDocOp,
+} from '@docx-editor.dev/core/store';
 import {
   createPeerHarness,
   nodeText,
@@ -91,8 +96,8 @@ function saved(bytes: Uint8Array): string[] {
 }
 
 for (const { name, last, kept } of [
-  { name: 'the last row stays', last: 0, kept: 4 },
-  { name: 'the first row stays', last: 4, kept: 0 },
+  { name: 'the last row is left', last: 0, kept: 4 },
+  { name: 'the first row is left', last: 4, kept: 0 },
 ]) {
   test(`suggested row deletions by two participants: ${name}`, async () => {
     const { alice, bob, pause, resume } = await harness.pair(DOCUMENT);
@@ -117,7 +122,7 @@ for (const { name, last, kept } of [
     later();
     pause();
     harness.apply(alice, [deletion(alice, 1, 'Alice'), deletion(alice, 2, 'Alice')]);
-    // Bob types in a row that Alice deletes and in the row that stays, and deletes another row.
+    // Bob types in a row that Alice deletes and in the row that is left, and deletes another row.
     harness.apply(bob, [typing(bob, 'r2'), typing(bob, `r${kept}`), deletion(bob, 3, 'Bob')]);
     resume();
     const both = { 1: 'Alice', 2: 'Alice', 3: 'Bob' };
@@ -128,11 +133,9 @@ for (const { name, last, kept } of [
     const all = { ...both, [last]: 'Alice' };
     expectSaved(all);
 
-    // Nobody can delete the row that stays, or delete a row again.
-    for (const peer of [alice, bob]) {
-      expect(() => harness.apply(peer, [deletion(peer, kept, 'Bob')])).toThrow('block-required');
+    // Nobody can delete a row again.
+    for (const peer of [alice, bob])
       expect(() => harness.apply(peer, [deletion(peer, 3, 'Bob')])).toThrow('unsupported-revision');
-    }
     expectSaved(all);
 
     expect(alice.room.session.undo()).toBe(true);
@@ -153,7 +156,7 @@ for (const { name, last, kept } of [
       /<w:trPr><w:del [^>]*w:id="(\d+)"/g
     );
     expect(new Set([...marks].map((match) => match[1])).size).toBe(4);
-    // The reopened file saves the same text and marks, so the same row must stay.
+    // The reopened file saves the same text and marks, so the same rows can go.
     const reopened = loadPackage(file);
     expect(saved(writeOoxmlPackage(reopened))).toEqual(saved(file));
     const part = mainPart(reopened);
@@ -163,13 +166,116 @@ for (const { name, last, kept } of [
     });
     const [tableId, ...rowIds] = found;
     const revision = { author: 'Carol' };
-    expect(
+    const again = (row: number) =>
       validateTreeOp(part, {
         op: 'deleteTableRow',
         tableId: tableId!,
-        rowId: rowIds[kept]!,
+        rowId: rowIds[row]!,
         revision,
-      })
-    ).toBe('block-required');
+      });
+    expect(again(kept)).toBeNull();
+    expect(again(last)).toBe('unsupported-revision');
   });
 }
+
+for (const action of ['accept', 'reject'] as const)
+  test(`row deletions that together cover the table: ${action}`, async () => {
+    const { alice, bob, pause, resume } = await harness.pair(DOCUMENT);
+    const rows = [0, 1, 2, 3, 4];
+    later();
+    pause();
+    harness.apply(
+      alice,
+      rows.slice(0, 3).map((row) => deletion(alice, row, 'Alice'))
+    );
+    harness.apply(bob, [typing(bob, 'r1')]);
+    harness.apply(
+      bob,
+      rows.slice(3).map((row) => deletion(bob, row, 'Bob'))
+    );
+    resume();
+    harness.expectConverged(alice, bob);
+    const file = () => saved(writeOoxmlPackage(alice.store.currentPackage()));
+    const suggested = [
+      'Before',
+      'r0 deleted by Alice',
+      'r1! deleted by Alice',
+      'r2 deleted by Alice',
+      'r3 deleted by Bob',
+      'r4 deleted by Bob',
+      'After',
+    ];
+    expect(file()).toEqual(suggested);
+
+    later();
+    const plan = planRevisionBatch(bob.store.bodyStore().part, action);
+    expect(plan.result.skipped).toEqual([]);
+    harness.apply(bob, plan.ops);
+    harness.expectConverged(alice, bob);
+    const decided = action === 'accept' ? 'BeforeAfter' : 'Beforer0r1!r2r3r4After';
+    expect(file().join('')).toBe(decided);
+    expect(ids(alice, 'table')).toHaveLength(action === 'accept' ? 0 : 1);
+
+    expect(bob.room.session.undo()).toBe(true);
+    harness.expectConverged(alice, bob);
+    expect(file()).toEqual(suggested);
+    expect(bob.room.session.redo()).toBe(true);
+    harness.expectConverged(alice, bob);
+    expect(file().join('')).toBe(decided);
+  });
+
+// `CT_Tc` (§17.4.65) can hold a table, and its rows share the deletion of the row around it.
+test('a suggested deletion of a row with an inner table keeps concurrent work in both', async () => {
+  const table = (rows: string) =>
+    `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>${rows}</w:tbl>`;
+  const tr = (content: string) => `<w:tr><w:tc>${content}</w:tc></w:tr>`;
+  const innermost = table(tr(p('x0')));
+  const inner = table(tr(p('i0')) + tr(innermost + p('i1')));
+  const { alice, bob, pause, resume } = await harness.pair(
+    zipDocument(p('Before') + table(tr(inner + p('r0')) + tr(p('r1'))) + p('After') + '<w:sectPr/>')
+  );
+  const deleted = (peer: Peer) => {
+    const xml = strFromU8(
+      unzipSync(writeOoxmlPackage(peer.store.currentPackage()))['word/document.xml']!
+    );
+    return xml.match(/<w:trPr><w:del /g)?.length ?? 0;
+  };
+  const texts = (peer: Peer) =>
+    ids(peer, 'paragraph')
+      .map((id) => {
+        let text = '';
+        walk(peer.store.bodyStore().part.root, (node) => {
+          if (node.id === id) text = nodeText(node);
+        });
+        return text;
+      })
+      .filter((text) => text !== '');
+
+  later();
+  pause();
+  harness.apply(alice, [deletion(alice, 0, 'Alice')]);
+  harness.apply(bob, [typing(bob, 'r0'), typing(bob, 'i0'), typing(bob, 'x0'), typing(bob, 'r1')]);
+  resume();
+  harness.expectConverged(alice, bob);
+  for (const peer of [alice, bob]) {
+    expect(texts(peer).sort()).toEqual(['After', 'Before', 'i0!', 'i1', 'r0!', 'r1!', 'x0!']);
+    // The outer row, two inner rows, and the row inside one of them.
+    expect(deleted(peer)).toBe(4);
+  }
+
+  // Alice's undo takes back every mark and leaves the text that Bob typed.
+  expect(alice.room.session.undo()).toBe(true);
+  harness.expectConverged(alice, bob);
+  expect(deleted(bob)).toBe(0);
+  expect(texts(bob)).toContain('x0!');
+  expect(alice.room.session.redo()).toBe(true);
+  harness.expectConverged(alice, bob);
+  expect(deleted(bob)).toBe(4);
+
+  const plan = planRevisionBatch(bob.store.bodyStore().part, 'accept');
+  expect(plan.result.skipped).toEqual([]);
+  harness.apply(bob, [...plan.ops]);
+  harness.expectConverged(alice, bob);
+  expect(ids(alice, 'tableRow')).toHaveLength(1);
+  expect(texts(alice)).toEqual(['Before', 'r1!', 'After']);
+});

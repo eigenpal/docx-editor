@@ -2,7 +2,7 @@ import type { RevisionAttributionInput } from './tree-op-revision-attribution.ts
 import { paragraphModelTextOf, withBreakReadText } from './paragraph-model-text.ts';
 // Canonical table reads and host-neutral mutation plans. No browser/editor dependencies.
 import { collectStoryParagraphs } from '../package/story-blocks.ts';
-import { parentNodeOf } from '../package/ooxml-edit.ts';
+import { parentNodeOf, type EditOptions } from '../package/ooxml-edit.ts';
 import {
   WML_NAMESPACE_URI,
   type OoxmlElement,
@@ -10,6 +10,7 @@ import {
   type OoxmlPart,
   type OoxmlParagraphNode,
 } from '../package/ooxml-tree.ts';
+import { validateOoxmlPart } from '../package/ooxml-validate.ts';
 import { safeRowInsertion } from './table-authoring-row-insertion.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
 import { readMergeableTable } from './tree-op-table-cell-shape.ts';
@@ -17,6 +18,8 @@ import { buildPlacedCellIndex } from './tree-op-table-cell-properties.ts';
 import { DEFAULT_TABLE_TOPOLOGY_LIMITS } from './table-constraints.ts';
 import { readTwipsMeasure } from '../units.ts';
 import { isOwnPendingTableInsertion } from './tree-op-table-pending-insertion.ts';
+import { nextRevisionId } from './tree-op-revision-ids.ts';
+import { planTrackedTableDeletion, rowsLeftToMark } from './tree-op-table-tracked-deletion.ts';
 import { wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { applyTreeOp, type TreeDocOp, type TreeOpEffect } from './tree-ops.ts';
 interface AutomationStoryReads {
@@ -291,17 +294,12 @@ export function planTableMutation(
     revision = undefined;
   if (
     revision &&
-    !['addRows', 'insertRows', 'deleteRows', 'values', 'cell'].includes(mutation.kind) &&
+    !['addRows', 'insertRows', 'deleteRows', 'delete', 'values', 'cell'].includes(mutation.kind) &&
     !(ownInsertion && ownStructure.includes(mutation.kind))
   )
     return { ok: false, reason: 'unsupported-tracked-table-operation' };
-  if (
-    revision &&
-    mutation.kind === 'cell' &&
-    (mutation.columnWidth !== undefined ||
-      mutation.shadingColor !== undefined ||
-      mutation.verticalAlignment !== undefined)
-  )
+  // A column width also moves the grid, which has no tracked form here.
+  if (revision && mutation.kind === 'cell' && mutation.columnWidth !== undefined)
     return { ok: false, reason: 'unsupported-tracked-table-operation' };
   const initial = topology;
   if (!initial.ok) return { ok: false, reason: initial.reason };
@@ -330,8 +328,8 @@ export function planTableMutation(
   const ops: TreeDocOp[] = [];
   const effects: TreeOpEffect[] = [];
   const createdRowIds: string[] = [];
-  const apply = (op: TreeDocOp): string | null => {
-    const result = applyTreeOp(part, op);
+  const apply = (op: TreeDocOp, options?: EditOptions): string | null => {
+    const result = applyTreeOp(part, op, options);
     if (!result.ok) return result.reason;
     part = result.part;
     effects.push(result.effect);
@@ -341,6 +339,37 @@ export function planTableMutation(
   const topo = () => {
     const r = readEditableTableTopology(part.root, tableId);
     return r.ok ? r.topology : null;
+  };
+  // The rows that one mutation deletes draw their revision ids from one walk of the part, and the
+  // result is validated once. Both would otherwise cost the size of the part for each row.
+  const deleteRows = (rowOps: readonly TreeDocOp[]): string | null => {
+    const mint = nextRevisionId(part);
+    const written = new Set<string>();
+    const options: EditOptions = {
+      deferValidation: true,
+      trackedRevisionIds: {
+        mint,
+        wrote: (key) => void written.add(key),
+        wroteUnder: (key) => written.has(key),
+      },
+    };
+    for (const op of rowOps) {
+      const error = apply(
+        op.op === 'deleteTableRow' && revision ? { ...op, revision } : op,
+        options
+      );
+      if (error) return error;
+    }
+    return validateOoxmlPart(part).ok ? null : 'tree-invariant';
+  };
+  // Under tracking, `w:tbl` has no deletion mark (CT_Tbl, ECMA-376 Part 1, 17.4.37): its rows do.
+  const deleteTable = (): string | null => {
+    if (!revision) return apply({ op: 'deleteBlock', blockId: tableId });
+    const planned = planTrackedTableDeletion(part, tableId, revision.author);
+    if (!planned.ok) return planned.reason;
+    // Every row is marked already, so there is nothing left to propose.
+    if (planned.ops.length === 0) return 'unsupported-revision';
+    return deleteRows(planned.ops);
   };
   const writeCell = (cell: OoxmlElement, text: string): string | null => {
     const paragraphs = paragraphsOf(cell);
@@ -418,7 +447,7 @@ export function planTableMutation(
       columns: mutation.columnCount,
       ...(revision ? { revision } : {}),
     });
-  } else if (mutation.kind === 'delete') error = apply({ op: 'deleteBlock', blockId: tableId });
+  } else if (mutation.kind === 'delete') error = deleteTable();
   else if (mutation.kind === 'properties')
     error = apply({
       op: 'setTableProperties',
@@ -457,6 +486,7 @@ export function planTableMutation(
         tableId,
         cellIds: visual(),
         color: color === 'auto' ? null : { kind: 'hex', value: color },
+        ...(revision ? { revision } : {}),
       });
     }
     if (!error && mutation.verticalAlignment !== undefined)
@@ -465,6 +495,7 @@ export function planTableMutation(
         tableId,
         cellIds: visual(),
         alignment: mutation.verticalAlignment.toLowerCase() as 'top' | 'center' | 'bottom',
+        ...(revision ? { revision } : {}),
       });
     if (!error && mutation.columnWidth !== undefined) {
       const widths = current.gridColumns.map(
@@ -492,31 +523,22 @@ export function planTableMutation(
       mutation.index + mutation.count > size
     )
       return { ok: false, reason: 'invalid-table-index' };
-    if (revision && mutation.count === size)
-      return { ok: false, reason: 'tracked-table-deletion-unsupported' };
-    // Pending row deletions remain in the tree until review. They cannot keep the table alive.
-    if (
-      revision &&
-      mutation.kind === 'deleteRows' &&
-      !current.rows.some(({ row }, index) => {
-        if (index >= mutation.index && index < mutation.index + mutation.count) return false;
-        const properties = wmlChildNamed(row, 'trPr');
-        return !properties || !wmlChildNamed(properties, 'del');
-      })
-    )
-      return { ok: false, reason: 'tracked-table-deletion-unsupported' };
-    if (mutation.count === size) error = apply({ op: 'deleteBlock', blockId: tableId });
-    else
-      for (let i = mutation.index + mutation.count - 1; i >= mutation.index && !error; i--)
-        error =
-          mutation.kind === 'deleteRows'
-            ? apply({
-                op: 'deleteTableRow',
-                tableId,
-                rowId: current.rows[i]!.row.id,
-                ...(revision ? { revision } : {}),
-              })
-            : apply({ op: 'deleteTableColumn', tableId, gridColumnId: current.gridColumns[i]!.id });
+    const end = mutation.index + mutation.count;
+    if (mutation.count === size) error = deleteTable();
+    else if (mutation.kind === 'deleteRows') {
+      const named = current.rows.slice(mutation.index, end).map(({ row }) => row.id);
+      // Under tracking, a row that is marked already keeps the mark that it has.
+      const rowIds = revision ? rowsLeftToMark(current.rows, named) : named;
+      error = deleteRows(
+        [...rowIds].reverse().map((rowId) => ({ op: 'deleteTableRow', tableId, rowId }))
+      );
+    } else
+      for (let i = end - 1; i >= mutation.index && !error; i--)
+        error = apply({
+          op: 'deleteTableColumn',
+          tableId,
+          gridColumnId: current.gridColumns[i]!.id,
+        });
   } else if (
     mutation.kind === 'addRows' ||
     mutation.kind === 'insertRows' ||

@@ -2,6 +2,7 @@ import type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
 import type { TextInsertionBias } from './text-edit-op-types.ts';
 export type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
 import {
+  cellFormatRecordRefusal,
   isTableStructureOp,
   tableStructureBindingRefusal,
   tableStructureLockRefusal,
@@ -1024,6 +1025,10 @@ export function contentControlEditRefusal(
 ): TreeOpRejection | null {
   if (!skipLock && isTableStructureOp(op)) {
     const refusal = tableStructureLockRefusal(part, op);
+    if (refusal) return refusal;
+  }
+  if (!skipLock && 'revision' in op && op.revision) {
+    const refusal = cellFormatRecordRefusal(part, op, op.revision.author);
     if (refusal) return refusal;
   }
   const reach = treeOpReach(op);

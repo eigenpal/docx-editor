@@ -186,7 +186,7 @@ describe('planRangeDeletion with typed content controls', () => {
         { paragraphId: end.id, offset },
         undefined,
         undefined,
-        false,
+        undefined,
         undefined,
         false,
         true
@@ -321,7 +321,7 @@ describe('planRangeDeletion with typed content controls', () => {
       to,
       undefined,
       undefined,
-      false,
+      undefined,
       undefined,
       true
     );
@@ -350,7 +350,7 @@ describe('planRangeDeletion with typed content controls', () => {
       { paragraphId: last.id, offset: 2 },
       undefined,
       undefined,
-      false,
+      undefined,
       undefined,
       true
     );
@@ -377,7 +377,7 @@ describe('planRangeDeletion with typed content controls', () => {
       { paragraphId: second.id, offset: 1 },
       undefined,
       undefined,
-      false,
+      undefined,
       undefined,
       true
     );

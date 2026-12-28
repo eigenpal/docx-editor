@@ -460,7 +460,7 @@ export function commentTouchesParagraph(item: ReviewCommentItem, paragraphId: st
 /**
  * True for a revision ANCHORED to this paragraph whose markup lives outside it.
  *
- * A tracked ROW is the case: `w:trPr/w:ins` and the `w:cellIns` beside it sit on the row and
+ * A tracked ROW is the case: `w:trPr/w:ins` and any `w:cellIns` beside it sit on the row and
  * its cells, and the site index anchors all of them to the row's FIRST paragraph so the card
  * has somewhere to point. The patch replaces every cached revision "wholly inside" the dirty
  * paragraph with what a walk of that paragraph's SUBTREE finds — which holds none of those

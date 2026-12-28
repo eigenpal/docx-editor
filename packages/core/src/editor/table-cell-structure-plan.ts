@@ -57,6 +57,7 @@ export function cellStructureRejection(reason: TreeOpRejection): Refusal | null 
         reason: 'the cell is too narrow to split into that many columns',
       };
     case 'cell-has-revision':
+    case 'unsupported-revision':
       return {
         code: 'unsupported',
         reason: 'the cells have a tracked change; accept or reject it first',
@@ -102,12 +103,13 @@ export function suggestingAuthorOf(surface: {
 
 /**
  * The op as suggesting will write it, for validation. Suggesting attributes the op after
- * planning. The store refuses some columns only as suggestions, and an untracked merge or split
- * inside the author's own proposed table.
+ * planning. The store refuses some rows and columns only as suggestions, and an untracked merge or
+ * split inside the author's own proposed table.
  */
 export function asSuggested(part: OoxmlPart, op: TreeDocOp, author: string | undefined): TreeDocOp {
   if (!author) return op;
   switch (op.op) {
+    case 'deleteTableRow':
     case 'insertTableColumn':
     case 'deleteTableColumn':
       return { ...op, revision: { author } };

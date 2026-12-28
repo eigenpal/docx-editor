@@ -26,6 +26,7 @@ import type { WmlFreshNamespaceContext } from '../package/wml-namespace.ts';
 import { readTwipsMeasure } from '../units.ts';
 import { MAX_INSERT_TABLE_COLUMNS } from './table-constraints.ts';
 import { cloneWithNewIds } from './tree-op-nodes.ts';
+import { withRecordedProperties } from './tree-op-table-recorded-properties.ts';
 import {
   isWmlElement,
   isWmlGridCol,
@@ -350,7 +351,11 @@ function withSpan(cell: OoxmlElement, span: number, builder: Builder): OoxmlElem
           builder.wml
         )
       : null;
-  const next = setChild(base, CT_TCPR_SEQUENCE, 'gridSpan', spanLeaf);
+  const next = withRecordedProperties(
+    base,
+    setChild(base, CT_TCPR_SEQUENCE, 'gridSpan', spanLeaf),
+    builder.nextId
+  );
   if (next === tcPr) return cell;
   const rest = cell.children.filter((node) => !isWmlElement(node, 'tcPr'));
   return Object.freeze({ ...cell, children: [next, ...rest] }) as OoxmlElement;

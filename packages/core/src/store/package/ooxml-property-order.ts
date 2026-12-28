@@ -3,6 +3,7 @@
 
 import { bodyWithOneFinalSection } from './ooxml-body-section-repair.ts';
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from './ooxml-tree.ts';
+import { repeatsOneCellHistory } from '../store/revision-property-records.ts';
 
 /**
  * `CT_PPr`'s child sequence (ECMA-376 17.3.1.26). A `w:pPr` whose children are out of this
@@ -280,7 +281,8 @@ const ONCE_EACH = new Set(['tcPr', 'tblPrEx']);
 /**
  * Revision markup in a table property container. A repeat of one is a history the repair has
  * no right to pick from, so it stays as authored. The revision walks decide a repeated deletion
- * mark one at a time, and refuse any other repeat whole.
+ * mark one at a time, and refuse any other repeat whole. Repeated `w:tcPrChange` records that
+ * hold one state are the exception (`repeatsOneCellHistory`): the last one says it all.
  */
 const REVISION_MARKS = new Set([
   'ins',
@@ -389,6 +391,9 @@ function lastOfEachName(children: readonly OoxmlNode[]): readonly OoxmlNode[] {
   if (children.length < 2) return children;
   const seen = new Set<string>();
   const dropped = new Set<OoxmlNode>();
+  const records = children.filter((child) => isWmlNamed(child, 'tcPrChange'));
+  if (records.length > 1 && repeatsOneCellHistory(records))
+    for (const record of records.slice(0, -1)) dropped.add(record);
   for (let index = children.length - 1; index >= 0; index -= 1) {
     const child = children[index]!;
     if (child.kind === 'textValue' || child.namespaceUri !== WML_NAMESPACE_URI) continue;
@@ -411,8 +416,9 @@ const isWmlNamed = (node: OoxmlNode, localName: string): node is OoxmlElement =>
  * had none, and the merge keeps both, which the schema does not allow. The repair
  * merges such copies: a later copy replaces a property an earlier one states, and adds the
  * ones it alone states. Extensions all stay, since the schema does not count them. Copies
- * that carry revision markup for one slot stay as authored: which history survives is not
- * the repair's to decide, so that row or cell still saves both.
+ * that carry revision markup for one slot stay as authored, unless it is one cell history
+ * twice: which history survives is not the repair's to decide, so that row or cell still
+ * saves both.
  */
 function mergedContainers(children: readonly OoxmlNode[], localName: string): readonly OoxmlNode[] {
   // Most rows and cells state each container once: find a second copy before allocating.
@@ -444,7 +450,11 @@ function mergedContainers(children: readonly OoxmlNode[], localName: string): re
         merged.push(child);
         continue;
       }
-      if (isRevisionMark(child) || isRevisionMark(merged[earlier]!)) return children;
+      if (
+        (isRevisionMark(child) || isRevisionMark(merged[earlier]!)) &&
+        !repeatsOneCellHistory([merged[earlier]!, child])
+      )
+        return children;
       merged[earlier] = child;
     }
   }

@@ -3,8 +3,9 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/editor-api/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A browser editor in suggesting mode has no tracked form for deleting a whole table. A body
-// write that would remove one refuses with the stable `NotSupported` code and changes nothing.
+// In a browser editor in suggesting mode, a write that replaces body content has no tracked form
+// for a table, and `Table.delete()` records a suggestion only under `TrackMineOnly`. Each refuses
+// with the stable `NotSupported` code and changes nothing.
 import { expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';

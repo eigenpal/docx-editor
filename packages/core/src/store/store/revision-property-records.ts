@@ -1,5 +1,6 @@
-import type { OoxmlNode } from '../package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-tree.ts';
+import { equivalentNodes } from './ooxml-node-equality.ts';
 
 /** Property snapshots are historical copies, never live revision subtrees. */
 export const REVISION_PROPERTY_CONTAINERS: ReadonlyMap<string, string> = new Map([
@@ -32,18 +33,51 @@ export function preservedRevisionProperty(wrapperName: string, child: OoxmlNode)
   }
 }
 
+/**
+ * Whether these records of one container are cell formatting histories that hold one state.
+ *
+ * `CT_TcPr` (ECMA-376 Part 1 §17.4.69) holds one `w:tcPrChange`. A suggested cell format records
+ * every cell of its row, so two people who format one row at once each leave a record in every
+ * cell. Both hold the properties from before, so they are one history with one answer. Records
+ * that differ are not: nothing says which of them a rejection restores.
+ */
+export function repeatsOneCellHistory(records: readonly OoxmlNode[]): boolean {
+  const [first, ...rest] = records;
+  if (!first || first.kind === 'textValue' || first.localName !== 'tcPrChange') return false;
+  return rest.every(
+    (record) =>
+      record.kind !== 'textValue' &&
+      record.localName === first.localName &&
+      equivalentNodes(record.children, first.children)
+  );
+}
+
+const singleHistories = new WeakMap<OoxmlElement, boolean>();
+/**
+ * Whether a property container holds one history: a single record of this name, or repeats of one
+ * cell history. Every record of the container asks, so the container answers once.
+ */
+function holdsOneHistory(container: OoxmlElement, changeName: string): boolean {
+  let one = singleHistories.get(container);
+  if (one === undefined) {
+    const records = container.children.filter(
+      (child) =>
+        child.kind !== 'textValue' &&
+        child.namespaceUri === WML_NAMESPACE_URI &&
+        child.localName === changeName
+    );
+    one = records.length === 1 || repeatsOneCellHistory(records);
+    singleHistories.set(container, one);
+  }
+  return one;
+}
+
 /** Reject ambiguous duplicate live records before choosing a historical state. */
 export function validRevisionPropertyRecord(node: OoxmlNode, parent: OoxmlNode | null): boolean {
   if (node.kind === 'textValue' || !parent || parent.kind === 'textValue') return false;
   const container = REVISION_PROPERTY_CONTAINERS.get(node.localName);
   if (parent.namespaceUri !== WML_NAMESPACE_URI || parent.localName !== container) return false;
-  const records = parent.children.filter(
-    (child) =>
-      child.kind !== 'textValue' &&
-      child.namespaceUri === WML_NAMESPACE_URI &&
-      child.localName === node.localName
-  );
-  if (records.length !== 1) return false;
+  if (!holdsOneHistory(parent, node.localName)) return false;
   return (
     node.children.filter(
       (child) =>

@@ -23,8 +23,7 @@ type CutRowsSurface = Pick<
 
 /**
  * Whether a cut of the selection removes whole rows. The cut then writes the clipboard only
- * when the rows go, so a refused cut, of a whole table in suggesting mode for example, is not
- * a copy.
+ * when the rows go, so a refused cut, of a row with a locked control for example, is not a copy.
  */
 export function selectionCutsRows(surface: CutRowsSurface): boolean {
   const { cellSelection } = surface.state();

@@ -182,11 +182,11 @@ test('the content-lock formatting refusal is translatable', () => {
 });
 
 test.each([
-  [
-    'suggesting cannot delete a whole table; stop suggesting to delete it, or delete its rows one at a time',
-    'tableDeleteSuggesting',
-  ],
   ['suggesting cannot move a table; stop suggesting to move it', 'tableMoveSuggesting'],
+  [
+    'this table has rows inside a content control, so suggesting cannot delete it',
+    'tableDeleteWrapped',
+  ],
   ['selecting a table row is not supported yet', 'selectTableRowUnsupported'],
   ['selecting a table column is not supported yet', 'selectTableColumnUnsupported'],
   ['nothing is above the table for the rows to move past', 'rowsAtTop'],

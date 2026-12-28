@@ -13,6 +13,13 @@ import { withPositionalTabs, type CoveredPiece } from '../store/store/positional
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
 import { leadingControlRefusesWholeStrike } from './tracked-leading-control.ts';
 import { detectBodyTocs } from '../store/package/toc-detect.ts';
+import {
+  blockRemovalOps,
+  mergeLockedBlocks,
+  NO_SUGGESTED_REMOVALS,
+  paragraphBeside,
+  suggestedTableRemovals,
+} from './range-block-removal.ts';
 import { coveredTocRemoval, rangeAfterTocRemoval } from './range-toc-removal.ts';
 import { indexPositions, paragraphIndexIn } from '../layout/document-order.ts';
 import {
@@ -361,8 +368,8 @@ export function planRangeDeletion(
   to: SemanticPosition,
   order?: readonly string[],
   view: RevisionView = { displayMode: layout.displayMode ?? 'all-markup', authorFilter: undefined },
-  /** A tracked deletion: the store strikes a covered content-locked control whole. */
-  tracked = false,
+  /** The author of a tracked deletion: the store strikes a covered content-locked control whole. */
+  trackedAuthor?: string,
   /** Paragraphs that an earlier op of the plan rewrote, with their text: the layout is stale. */
   rewritten: ReadonlyMap<string, string> = NO_REWRITES,
   /**
@@ -381,6 +388,7 @@ export function planRangeDeletion(
    */
   replacement = false
 ): RangeDeletionPlan {
+  const tracked = trackedAuthor !== undefined;
   // The control check, visible range and last painted offset all read
   // the same w:p (CT_P, §17.3.1.22) from this one layout.
   const textById = from.paragraphId === to.paragraphId ? null : new Map<string, string>();
@@ -403,7 +411,7 @@ export function planRangeDeletion(
     );
     const plain = held.length > 0 ? partWithControlsUnwrapped(part, held) : null;
     if (plain) {
-      const rest = planRangeDeletion(layout, plain, from, to, order, view, false, rewritten);
+      const rest = planRangeDeletion(layout, plain, from, to, order, view, undefined, rewritten);
       const unwraps: PlannedOp[] = held.map((controlId) => ({
         op: 'removeContentControl',
         controlId,
@@ -515,7 +523,7 @@ export function planRangeDeletion(
             rest.to,
             restOrder,
             view,
-            false,
+            undefined,
             rewritten.size === 0 ? tocs.kept : new Map([...rewritten, ...tocs.kept]),
             removal
           );
@@ -526,12 +534,14 @@ export function planRangeDeletion(
     }
   }
 
-  // `deleteBlock` has no tracked form, so a tracked range strikes the cell text instead.
   const knownIds = indexPositions(effectiveOrder);
   const paths = coveredBlockPaths(part, covered);
-  const removableTables = tracked
-    ? new Map<string, readonly string[]>()
-    : removableTablesIn(part, covered, knownIds, paths.tables);
+  const removableTables = removableTablesIn(part, covered, knownIds, paths.tables);
+  // A tracked range marks each row of a covered table deleted. The table stays until that is
+  // accepted, so it still separates the paragraphs around it.
+  const suggested = trackedAuthor
+    ? suggestedTableRemovals(part, removableTables, trackedAuthor)
+    : NO_SUGGESTED_REMOVALS;
   // A covered `contentLocked` block control goes whole, as a table does: its paragraphs get
   // no text deletion, which the lock refuses, and no join (`ST_Lock`, ECMA-376 §17.18.49).
   const lockedBlocks =
@@ -574,7 +584,10 @@ export function planRangeDeletion(
       // they all go, and the caret lands beside them.
       const beside = paragraphBeside(effectiveOrder, firstIndex, lastIndex, textOf);
       if (beside) {
-        return { ops: blockRemovalOps(removableTables, lockedBlocks), collapseTo: beside };
+        return {
+          ops: blockRemovalOps(removableTables, lockedBlocks, suggested),
+          collapseTo: beside,
+        };
       }
     }
     if (survivorIndex === -1) {
@@ -696,7 +709,7 @@ export function planRangeDeletion(
   // across a table is not a paragraph edit and the store refuses it. Without a structural
   // removal the text cleared everywhere while every row, cell and border stayed — pages of
   // blank table skeletons, and a paste over the selection that looked like a no-op.
-  ops.push(...blockRemovalOps(removableTables, lockedBlocks));
+  ops.push(...blockRemovalOps(removableTables, lockedBlocks, suggested));
   // Fully covered content controls unwrap (content kept) so emptied shells do not survive as
   // join boundaries. Lock refusal is the store's job on the atomic transaction.
   for (const controlId of removableControls) {
@@ -741,7 +754,7 @@ export function planRangeDeletion(
     const visit = (nodes: readonly OoxmlNode[]): void => {
       for (const child of nodes) {
         if (child.kind === 'textValue') continue;
-        if (removableTables.has(child.id)) continue;
+        if (removableTables.has(child.id) && !suggested.standing.has(child.id)) continue;
         if (removableControls.has(child.id)) {
           const content = child.children.find(isContentControlContent);
           if (content && content.kind !== 'textValue') visit(content.children);
@@ -822,53 +835,6 @@ export function planRangeDeletion(
     previous = id;
   }
   return { ops: ops as RangeDeletionPlan['ops'], collapseTo };
-}
-
-/**
- * Adds each locked block control to the blocks a range removes whole. A control inside a
- * removable table goes with the table, and a table inside a removed control goes with it.
- */
-function mergeLockedBlocks(
-  removable: Map<string, readonly string[]>,
-  locked: Map<string, readonly string[]>
-): void {
-  for (const [controlId, paragraphs] of [...locked]) {
-    const inner = new Set(paragraphs);
-    const outer = [...removable.values()].some((taken) => taken.includes(paragraphs[0]!));
-    if (outer) {
-      locked.delete(controlId);
-      continue;
-    }
-    for (const [tableId, taken] of [...removable]) {
-      if (taken.every((id) => inner.has(id))) removable.delete(tableId);
-    }
-    removable.set(controlId, paragraphs);
-  }
-}
-
-/** The ops that remove whole blocks: `deleteBlock` for a table, the node for a locked control. */
-function blockRemovalOps(
-  removable: ReadonlyMap<string, readonly string[]>,
-  locked: ReadonlyMap<string, readonly string[]>
-): PlannedOp[] {
-  return [...removable.keys()].map((blockId) =>
-    locked.has(blockId)
-      ? { op: 'removeContentControl', controlId: blockId, keepContent: false }
-      : { op: 'deleteBlock', blockId }
-  );
-}
-
-/** The start of the paragraph after a range, else the end of the one before it. */
-function paragraphBeside(
-  order: readonly string[],
-  firstIndex: number,
-  lastIndex: number,
-  textOf: (paragraphId: string) => string
-): SemanticPosition | null {
-  const next = order[lastIndex + 1];
-  if (next !== undefined) return { paragraphId: next, offset: 0 };
-  const previous = order[firstIndex - 1];
-  return previous === undefined ? null : { paragraphId: previous, offset: textOf(previous).length };
 }
 
 /** The object replacement character: one model unit of an atom such as a drawing. */

@@ -11,6 +11,7 @@ import { textboxInsertionRefusal } from './textbox-commands.ts';
 import { tocAtPosition } from './surface-toc-ranges.ts';
 import { LIST_VALUE_REFUSALS } from './surface-list-restart.ts';
 import { replacesSelection, surfaceCrossNoteRefusal } from './surface-note-story.ts';
+import { cellFormatRecordRefusal } from '../store/store/table-structure-locks.ts';
 import { formsProtectionRefusal } from '../store/store/tree-op-content-controls.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
 import {
@@ -81,6 +82,7 @@ import {
   type TableCommandPlannerInput,
 } from './table-command-plan.ts';
 import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
+import { mapStoreRejection } from './table-command-refusal.ts';
 import { findNode, paragraphTextOf, parentNodeOf } from '@docx-editor.dev/core/store';
 import type { OoxmlParagraphNode } from '@docx-editor.dev/core/store';
 import { allParagraphs } from '../binding/story-paragraphs.ts';
@@ -342,7 +344,17 @@ export function tableCommandState(
       (id) => findNode(input.part, id)?.kind === 'table',
       ownProposedTableIn(surface.session, surface.author())
     );
+    const author = surface.author()?.trim();
+    const recorded = author && !surface.session.trackingSettings().doNotTrackFormatting;
     if (reason) plan = { ok: false, code: 'unsupported', reason };
+    else if (recorded)
+      for (const op of plan.ops) {
+        const refused = cellFormatRecordRefusal(input.part, op, author);
+        if (refused) {
+          plan = mapStoreRejection(refused);
+          break;
+        }
+      }
   }
   return plan.ok
     ? { can: { ok: true }, plan }

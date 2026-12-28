@@ -34,6 +34,7 @@ import {
   cellWithMark,
   cellsOverColumn,
   isCellPendingDeletion,
+  isRowPendingDeletion,
   markedCellProperties,
   marksBesideRow,
 } from './tree-op-table-column-marks.ts';
@@ -49,6 +50,7 @@ import {
   isOwnPendingRow,
   isOwnPendingTableInsertion,
 } from './tree-op-table-pending-insertion.ts';
+import { cellJoiningRecord } from './tree-op-table-recorded-properties.ts';
 import { wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
 import { rowHidesCellInWrapper } from './tree-op-table-vmerge.ts';
@@ -81,9 +83,8 @@ function keepsCell(
   { row, cells }: EditableTableTopology['rows'][number],
   leaving: ReadonlySet<OoxmlTableCellNode | undefined>
 ): boolean {
-  const trPr = wmlChildNamed(row, 'trPr');
   // A row that is itself pending deletion goes as one, so its cells' marks say nothing here.
-  const rowGoes = trPr !== undefined && wmlChildNamed(trPr, 'del') !== undefined;
+  const rowGoes = isRowPendingDeletion(row);
   return cells.some((cell) => !leaving.has(cell) && (rowGoes || !isCellPendingDeletion(cell)));
 }
 
@@ -196,11 +197,13 @@ function applyDirect(
   part: OoxmlPart,
   op: ColumnOp,
   options?: EditOptions,
-  finish?: FinishColumnCell
+  finish: FinishColumnCell = (cell) => cell
 ): TreeOpResult {
+  const joined: FinishColumnCell = (cell, source, nextId, wml) =>
+    cellJoiningRecord(finish(cell, source, nextId, wml), source, nextId);
   return addressesMergedColumns(part, op)
-    ? applyMergedColumnOp(part, op, options, finish)
-    : applyTableColumnOp(part, op, options, finish);
+    ? applyMergedColumnOp(part, op, options, joined)
+    : applyTableColumnOp(part, op, options, joined);
 }
 
 /** The first paragraph the caret can take beside a deleted column: to its right, else left. */

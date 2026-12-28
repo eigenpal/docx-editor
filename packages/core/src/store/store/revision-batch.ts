@@ -22,6 +22,7 @@ import { preservedRevisionProperty } from './revision-property-records.ts';
 import { recordedProperties } from './tree-op-tracked-properties.ts';
 import { suggestedBreakStarts } from './suggested-section-break.ts';
 import { isInertMarker } from './revision-marker-content.ts';
+import { recordsCellShape } from './tree-op-table-recorded-properties.ts';
 import { orphanDestinationGroups } from './revision-moved-marks.ts';
 import { emptiedMovedRows, movedRowGroups, orphanedArrivals } from './revision-table-moved-rows.ts';
 import { cachedUniqueNode, findNode, parentNodeOf } from '../package/ooxml-edit.ts';
@@ -122,6 +123,31 @@ const ROW_OR_COLUMN_CHANGES: ReadonlySet<string> = new Set([
 /** Whether the change inserts or deletes table rows or cells, each marked on its own. */
 function holdsRowOrColumn(item: ReviewRevisionItem): boolean {
   return (item.structuralChanges ?? []).some((change) => ROW_OR_COLUMN_CHANGES.has(change));
+}
+
+/**
+ * Sites of the changes that only format cells: every site is a `w:tcPrChange` (§17.13.5.36) that
+ * records the width, span and merge the cell has. A decision that removes one of the cells or
+ * gives its neighbour space changes nothing they propose, so they stay pending in the other cells.
+ * A record that `groups` ties to another change decides with it.
+ */
+function cellFormatSites(
+  items: readonly ReviewRevisionItem[],
+  sites: readonly RevisionSite[],
+  groups: readonly (readonly string[])[]
+): ReadonlySet<string> {
+  const records = new Map<string, RevisionSite>();
+  for (const site of sites)
+    if (site.node.localName === 'tcPrChange') records.set(site.node.id, site);
+  if (!records.size) return new Set();
+  const grouped = new Set(groups.flat());
+  const formatsCell = (id: string): boolean => {
+    const record = records.get(id);
+    return !!record?.parent && !grouped.has(id) && recordsCellShape(record.parent, record.node);
+  };
+  return new Set(
+    items.map(revisionSiteNodeIdsOf).flatMap((ids) => (ids.every(formatsCell) ? ids : []))
+  );
 }
 
 /**
@@ -319,6 +345,7 @@ function planRevisionBatchOnce(
     ...widthPairs,
     ...bundledTableHistories(histories, sites),
   ];
+  const cellFormats = cellFormatSites(items, sites, mergeGroups);
   if (options?.explicit) {
     // A pair can reach part of another change, which then resolves whole: repeat until the
     // selection stops growing.
@@ -458,11 +485,13 @@ function planRevisionBatchOnce(
     const cell = findNode(part, cellId);
     const markerIndex = indices.get(markers[0]!);
     if (cell?.kind !== 'tableCell' || markerIndex === undefined) continue;
-    // The decision rewrites the neighbour's geometry, not the neighbour's own cell change.
+    // The decision rewrites the neighbour's geometry, not the neighbour's own cell change or
+    // its formatting, whose record follows the geometry (`withRecordedProperties`).
     for (const property of cell.children) {
       if (property.localName !== 'tcPr') continue;
       for (const child of property.children) {
         if (child.kind === 'textValue' || CELL_REVISION_NAMES.has(child.localName)) continue;
+        if (cellFormats.has(child.id)) continue;
         owners.set(child.id, markerIndex);
       }
     }
@@ -612,9 +641,17 @@ function planRevisionBatchOnce(
       ...mergeGroups,
       ...movePlan.dependencies,
       // One change's own sites share its identity and resolve only together, but for a row or
-      // column that crosses a removed one: it loses that cell and stays pending in the others.
+      // column that crosses a removed one, or the formatting of a removed cell: it loses that
+      // cell and stays pending in the others.
       ...items
-        .filter((item) => selected.has(reviewItemKey(item)) || !holdsRowOrColumn(item))
+        .filter(
+          (item) =>
+            selected.has(reviewItemKey(item)) ||
+            !(
+              holdsRowOrColumn(item) ||
+              revisionSiteNodeIdsOf(item).some((id) => cellFormats.has(id))
+            )
+        )
         .map(revisionSiteNodeIdsOf),
     ]
       .filter((ids) => ids.some((id) => selectedSites.has(id) || removedBySelection(id)))
@@ -853,7 +890,7 @@ function planRevisionBatchOnce(
             outside.length < ids.length &&
             outside.length > 0 &&
             outside.every(formattingOnly) &&
-            !ids.some((id) => alignmentEntries.has(id))
+            !ids.some((id) => alignmentEntries.has(id) || cellFormats.has(id))
           );
         })
       : [];
