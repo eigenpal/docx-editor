@@ -138,6 +138,17 @@ describe('canonical primitive journal publication', () => {
     expect(seen).toHaveLength(6);
   });
 
+  test('an error of a listener does not keep the journal from the next listener', () => {
+    const host = {};
+    let seen = 0;
+    observeCanonicalPrimitiveJournal(host, () => {
+      throw new Error('listener');
+    });
+    observeCanonicalPrimitiveJournal(host, () => (seen += 1));
+    expect(() => commit(host, 'n1')).toThrow('listener');
+    expect(seen).toBe(1);
+  });
+
   test('an edit is unpublished while its transaction runs, for its own store only', () => {
     const [host, other] = [{}, {}];
     for (const store of [host, other]) observeCanonicalPrimitiveJournal(store, () => {});

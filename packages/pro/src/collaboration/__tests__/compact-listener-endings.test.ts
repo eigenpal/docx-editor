@@ -109,7 +109,7 @@ async function open(bytes = DOCX) {
 /** Run `listener` once, during a change of Alice or during one that she receives. */
 type During = (alice: Peer, bob: Peer, listener: () => void) => void;
 const once = (alice: Peer, listener: () => void) => alice.ydoc.once('afterTransaction', listener);
-const DURING: Record<string, { readonly run: During; readonly first: string }> = {
+const CHANGES: Record<string, { readonly run: During; readonly first: string }> = {
   'an edit': {
     first: 'Aabc',
     run: (alice, _bob, listener) => {
@@ -157,6 +157,26 @@ const DURING: Record<string, { readonly run: During; readonly first: string }> =
     },
   },
 };
+
+/** The session catches an error of a subscriber, so report what a listener throws at the end. */
+const reporting =
+  (run: During): During =>
+  (alice, bob, listener) => {
+    const results: { readonly error?: unknown }[] = [];
+    run(alice, bob, () => {
+      try {
+        listener();
+        results.push({});
+      } catch (error) {
+        results.push({ error });
+      }
+    });
+    for (const result of results) if ('error' in result) throw result.error;
+    expect(results).toHaveLength(1);
+  };
+const DURING = Object.fromEntries(
+  Object.entries(CHANGES).map(([name, { run, first }]) => [name, { first, run: reporting(run) }])
+);
 
 /** What the listener does after its edits, and the status of the session at the end. */
 const ENDINGS: Record<string, readonly [end: (alice: Peer) => void, status: string]> = {
