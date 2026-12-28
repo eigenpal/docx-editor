@@ -6,7 +6,7 @@ import type {
   EquationNaryGeometry,
   EquationTextGeometry,
 } from './equation-layout.ts';
-import { equationInk } from './equation-ink.ts';
+import { equationInk, isInvisibleEquationText } from './equation-ink.ts';
 import { attachScripts, box, naryLimitsBeside, shifted } from './equation-scripts.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 
@@ -34,6 +34,10 @@ const SUBSCRIPT_BASELINE_DROP_MIN = 320 / 2048;
 const SUBSCRIPT_SHIFT_DOWN = 418 / 2048;
 /** How high the top of a subscript's ink may reach above the baseline. */
 const SUBSCRIPT_TOP_MAX = 760 / 2048;
+/** The least ink gap between a superscript and a subscript of one base. */
+const SUB_SUPERSCRIPT_GAP_MIN = 300 / 2048;
+/** How high a superscript bottom may rise to open the gap above a subscript. */
+const SUPERSCRIPT_BOTTOM_MAX_WITH_SUBSCRIPT = 765 / 2048;
 
 /** The share of the operand height that a grown operator must cover. */
 const GROWN_COVERAGE = 0.91;
@@ -203,6 +207,12 @@ function grownOperator(
     : scaled;
 }
 
+/** The part holds no visible text, such as a limit with an empty `m:t`. */
+function drawsNothing(node: EquationGeometry): boolean {
+  if (node.kind === 'row') return node.items.every(drawsNothing);
+  return node.kind === 'text' && (node.text === '' || isInvisibleEquationText(node.text));
+}
+
 /** One part placed with its baseline at `rise` points above the structure baseline. */
 interface Placed {
   readonly node: EquationGeometry;
@@ -271,6 +281,64 @@ function stackedLimitPlacement(
   };
 }
 
+/**
+ * Limits to the right of an operator whose ink spans `[inkBottom, inkTop]`, as the scripts of
+ * a large operator: the upper limit hangs from the top of the ink and the lower limit from its
+ * bottom, so tall operators spread their limits apart (`m:limLoc` subSup, ST_LimLoc,
+ * 22.1.2.53). The limits keep the least script shifts and an ink gap between them.
+ */
+function besideLimitPlacement(
+  operatorWidth: number,
+  inkTop: number,
+  inkBottom: number,
+  lower: EquationGeometry | undefined,
+  upper: EquationGeometry | undefined,
+  lowerInk: ReturnType<typeof equationInk> | null,
+  upperInk: ReturnType<typeof equationInk> | null,
+  em: number,
+  keepUnderTop: boolean
+) {
+  // The upper limit baseline sits a fixed drop below the top of the operator ink. Beside an
+  // operator at its own size it sits lower when the limit's own ink would reach past that top.
+  // A font box says nothing about ink.
+  const upperTop = upperInk && !upperInk.fromFontBox ? upperInk.ascent : 0;
+  const drop = SUPERSCRIPT_BASELINE_DROP_MAX * em;
+  let upperRise = Math.max(
+    keepUnderTop ? Math.min(inkTop - drop, inkTop - upperTop) : inkTop - drop,
+    SUPERSCRIPT_SHIFT_UP * em,
+    (upperInk?.descent ?? 0) + SUPERSCRIPT_BOTTOM_MIN * em
+  );
+  let lowerDrop = Math.max(
+    SUBSCRIPT_BASELINE_DROP_MIN * em - inkBottom,
+    SUBSCRIPT_SHIFT_DOWN * em,
+    (lowerInk?.ascent ?? 0) - SUBSCRIPT_TOP_MAX * em
+  );
+  if (upperInk && lowerInk) {
+    // The upper limit rises first, up to a limit, and the lower limit drops for the rest.
+    const upperBottom = upperRise - upperInk.descent;
+    const missing = SUB_SUPERSCRIPT_GAP_MIN * em - (upperBottom - (lowerInk.ascent - lowerDrop));
+    if (missing > 0) {
+      const raised = Math.min(
+        missing,
+        Math.max(0, SUPERSCRIPT_BOTTOM_MAX_WITH_SUBSCRIPT * em - upperBottom)
+      );
+      upperRise += raised;
+      lowerDrop += missing - raised;
+    }
+  }
+  const scriptX = operatorWidth + Math.max(0.4, em * 0.04);
+  return {
+    width:
+      lower || upper
+        ? scriptX + Math.max(lower?.box.width ?? 0, upper?.box.width ?? 0)
+        : operatorWidth,
+    lowerX: scriptX,
+    upperX: scriptX,
+    lowerRise: -lowerDrop,
+    upperRise,
+  };
+}
+
 function placeGrown(
   operator: EquationTextGeometry,
   parts: NaryParts,
@@ -294,23 +362,17 @@ function placeGrown(
   let upperRise = 0;
   let width: number;
   if (beside) {
-    // The limits attach as a superscript and a subscript to the top and bottom of the ink.
-    upperRise = Math.max(
-      inkTop - SUPERSCRIPT_BASELINE_DROP_MAX * em,
-      SUPERSCRIPT_SHIFT_UP * em,
-      (upperInk?.descent ?? 0) + SUPERSCRIPT_BOTTOM_MIN * em
-    );
-    lowerRise = -Math.max(
-      SUBSCRIPT_BASELINE_DROP_MIN * em - inkBottom,
-      SUBSCRIPT_SHIFT_DOWN * em,
-      (lowerInk?.ascent ?? 0) - SUBSCRIPT_TOP_MAX * em
-    );
-    const scriptX = operator.box.width + Math.max(0.4, em * 0.04);
-    lowerX = upperX = scriptX;
-    width =
-      lower || upper
-        ? scriptX + Math.max(lower?.box.width ?? 0, upper?.box.width ?? 0)
-        : operator.box.width;
+    ({ width, lowerX, upperX, lowerRise, upperRise } = besideLimitPlacement(
+      operator.box.width,
+      inkTop,
+      inkBottom,
+      lower,
+      upper,
+      lowerInk,
+      upperInk,
+      em,
+      false
+    ));
   } else {
     ({ width, operatorX, lowerX, upperX, lowerRise, upperRise } = stackedLimitPlacement(
       operator.box.width,
@@ -338,14 +400,63 @@ function placeGrown(
   });
 }
 
-/** Limits to the right of an operator at its own size, as a subscript and a superscript. */
+/**
+ * Limits to the right of an operator at its own size. A display operator centres on the math
+ * axis and places them from its ink, as a large operator does. An inline operator, or one without glyph ink, places them as
+ * the subscript and superscript of a text base.
+ */
 function placeBeside(
   parts: NaryParts,
   metrics: NaryMetrics,
   measurer: TextMeasurer
 ): EquationNaryGeometry {
-  const { body } = parts;
-  const scripted = attachScripts(parts.operator, parts.lower, parts.upper, metrics.em, measurer);
+  const { operator, body, lower, upper } = parts;
+  const opInk = metrics.display ? equationInk(operator, measurer) : null;
+  if (opInk && !opInk.fromFontBox) {
+    // The operator ink centres on the math axis, as it does with limits below and above.
+    const rise = metrics.axis - (opInk.ascent - opInk.descent) / 2;
+    const inkTop = rise + opInk.ascent;
+    const inkBottom = rise - opInk.descent;
+    // A limit without text, such as an empty `m:sup`, draws nothing, so it neither moves the
+    // other limit nor makes the line taller. It stays in the structure, on its baseline.
+    const drawnLower = lower && !drawsNothing(lower) ? lower : undefined;
+    const drawnUpper = upper && !drawsNothing(upper) ? upper : undefined;
+    const placement = besideLimitPlacement(
+      operator.box.width,
+      inkTop,
+      inkBottom,
+      drawnLower,
+      drawnUpper,
+      drawnLower ? equationInk(drawnLower, measurer) : null,
+      drawnUpper ? equationInk(drawnUpper, measurer) : null,
+      metrics.em,
+      true
+    );
+    const lowerSlot = lower && {
+      node: lower,
+      x: placement.lowerX,
+      rise: drawnLower ? placement.lowerRise : 0,
+    };
+    const upperSlot = upper && {
+      node: upper,
+      x: placement.upperX,
+      rise: drawnUpper ? placement.upperRise : 0,
+    };
+    const bodySlot = { node: body, x: placement.width + metrics.gap, rise: 0 };
+    // The operator claims its ink, as it does with limits below and above.
+    const extents = [
+      bodySlot,
+      ...(lowerSlot ? [lowerSlot] : []),
+      ...(upperSlot ? [upperSlot] : []),
+    ];
+    return assemble(extents, inkTop, inkBottom, placement.width + metrics.gap + body.box.width, {
+      operator: { node: operator, x: 0, rise },
+      body: bodySlot,
+      ...(lowerSlot ? { lower: lowerSlot } : {}),
+      ...(upperSlot ? { upper: upperSlot } : {}),
+    });
+  }
+  const scripted = attachScripts(operator, lower, upper, metrics.em, measurer);
   const bodyX = scripted.box.width + metrics.gap;
   const top = Math.max(scripted.baseline, body.baseline);
   const bottom = Math.max(scripted.box.height - scripted.baseline, body.box.height - body.baseline);

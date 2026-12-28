@@ -149,6 +149,77 @@ test('display limits follow m:limLoc, and without it sit beside integrals only',
   expect(inkOf(stacked.lowerLimit!).top).toBeGreaterThan(opInk.bottom);
 });
 
+/** Ink edges of a placed part, in the coordinates of its structure. */
+function inkEdges(part: EquationGeometry) {
+  const ink = equationInk(part, inked);
+  const baseline = part.box.y + part.baseline;
+  return { top: baseline - ink.ascent, bottom: baseline + ink.descent };
+}
+
+test('display side limits hang from the top and the bottom of the operator ink', () => {
+  // m:limLoc subSup (ST_LimLoc, 22.1.2.53) on an m:nary (CT_Nary, 22.1.2.70).
+  for (const body of [nary('∫', 'subSup'), nary('∫'), nary('∑', 'subSup')]) {
+    const node = operatorOf(display(body));
+    expect(beside(node)).toBe(true);
+    const op = inkEdges(node.operator);
+    const middle = (op.top + op.bottom) / 2;
+    const upper = inkEdges(node.upperLimit!);
+    const lower = inkEdges(node.lowerLimit!);
+    // The upper limit sits in the top half, and its ink does not rise past the operator ink.
+    expect(upper.bottom).toBeLessThan(middle);
+    expect(upper.top).toBeGreaterThanOrEqual(op.top - 1e-9);
+    expect(upper.top - op.top).toBeLessThan(0.3 * 24);
+    // The lower limit sits in the bottom half and reaches below the operator ink.
+    expect(lower.top).toBeGreaterThan(middle);
+    expect(lower.bottom).toBeGreaterThan(op.bottom);
+    // The structure box holds the operator ink and the other parts.
+    expect(op.top).toBeGreaterThanOrEqual(0);
+    expect(op.bottom).toBeLessThanOrEqual(node.box.height + 1e-9);
+    for (const part of [node.upperLimit!, node.lowerLimit!, node.body]) {
+      expect(part.box.y).toBeGreaterThanOrEqual(0);
+      expect(part.box.y + part.box.height).toBeLessThanOrEqual(node.box.height + 1e-9);
+    }
+  }
+  // Text scripts stay closer together than the limits of a tall operator.
+  const limits = limitOffsets(display(nary('∫', 'subSup')));
+  const scripts = inline(subSup('∫'));
+  if (scripts.kind !== 'script') throw new Error('expected a script');
+  const baseline = scripts.base.box.y + scripts.base.baseline;
+  const textRise = baseline - (scripts.superscript!.box.y + scripts.superscript!.baseline);
+  expect(limits.upperRise).toBeGreaterThan(textRise);
+});
+
+test('an empty display side limit draws nothing and leaves the line as a hidden one does', () => {
+  const lowerOnly = (upper: string, hide: string) =>
+    `<m:nary><m:naryPr><m:chr m:val="∬"/><m:limLoc m:val="subSup"/>${hide}</m:naryPr>` +
+    `<m:sub>${run('q')}</m:sub><m:sup>${upper}</m:sup><m:e>${run('x')}</m:e></m:nary>`;
+  // An empty m:sup (CT_OMathArg, 22.1.2.114), against m:supHide (22.1.2.115).
+  const empty = operatorOf(display(lowerOnly(run(''), '')));
+  const hidden = operatorOf(display(lowerOnly('', '<m:supHide/>')));
+  expect(empty.upperLimit).toBeDefined();
+  expect(hidden.upperLimit).toBeUndefined();
+  expect(empty.box.height).toBeCloseTo(hidden.box.height, 6);
+  expect(empty.baseline).toBeCloseTo(hidden.baseline, 6);
+  expect(empty.lowerLimit!.box.y).toBeCloseTo(hidden.lowerLimit!.box.y, 6);
+  // The empty limit stays inside the structure box.
+  const upper = empty.upperLimit!;
+  expect(upper.box.y).toBeGreaterThanOrEqual(0);
+  expect(upper.box.y + upper.box.height).toBeLessThanOrEqual(empty.box.height + 1e-9);
+});
+
+test('inline side limits keep their ink inside the structure and clear of each other', () => {
+  for (const body of [nary('∫'), nary('∫', 'subSup'), nary('∑')]) {
+    const node = operatorOf(inline(body));
+    const upper = inkEdges(node.upperLimit!);
+    const lower = inkEdges(node.lowerLimit!);
+    expect(upper.bottom).toBeLessThan(lower.top);
+    for (const edges of [upper, lower, inkEdges(node.operator)]) {
+      expect(edges.top).toBeGreaterThanOrEqual(0);
+      expect(edges.bottom).toBeLessThanOrEqual(node.box.height + 1e-9);
+    }
+  }
+});
+
 test('a bare m:oMath alone in its paragraph is a display equation', () => {
   // No m:oMathPara: the paragraph holds the equation and nothing else that is visible.
   const alone = inParagraph(
