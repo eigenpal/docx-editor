@@ -122,7 +122,10 @@ export interface CollaborationDocumentPort {
    * preserve gesture grouping or synchronous `ExecResult.history` reporting.
    */
   observePrimitiveJournal(listener: (journal: CanonicalPrimitiveJournal) => void): () => void;
-  /** True when a committed journal has not yet been frozen or delivered to observers. */
+  /**
+   * True while the observers have not got the journal of an edit: it waits, or the transaction
+   * of the edit still runs. A journal that is being delivered does not count.
+   */
   hasPendingJournals(): boolean;
   /**
    * Freeze and deliver queued journals in production order.

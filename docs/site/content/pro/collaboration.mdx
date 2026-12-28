@@ -911,6 +911,7 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 - A refused write does not end the group. `group.end()` is safe to call twice. `room.destroy()` closes an open group.
 - Undo keeps others' edits. If others removed all the group wrote, undo changes nothing and never reverts an older step. Undo of an ungrouped step never reverts a group below it.
 - If others removed all an ungrouped step wrote, `undo()` changes nothing and returns `true`. The next `undo()` reverts the preceding group.
+- `undo()` and `redo()` return `false` in a listener that runs while another change is on its way. Call them after that change.
 - Groups do not nest. Give each concurrent operation its own session.
 - Sessions with an attached editor refuse groups; use `editor.beginHistoryGroup()` there. A collaborative server runtime refuses `runtime.run({ historyGroup })` with `NotSupported`.
 

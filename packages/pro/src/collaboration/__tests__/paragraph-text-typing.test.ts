@@ -49,12 +49,12 @@ interface Replica {
   readonly destroy: () => void;
 }
 
-async function replica(ydoc: Y.Doc, bootstrap: unknown): Promise<Replica> {
+async function replica(ydoc: Y.Doc, bootstrap: unknown, idByte = 7): Promise<Replica> {
   const awareness = new Awareness(ydoc);
-  // Both twins mint the same logical IDs: the same random bytes while each is created.
+  // Replicas with one `idByte` mint the same logical IDs: the same bytes while each is created.
   const random = globalThis.crypto.getRandomValues.bind(globalThis.crypto);
   globalThis.crypto.getRandomValues = (<T extends ArrayBufferView | null>(array: T): T => {
-    if (array) new Uint8Array(array.buffer, array.byteOffset, array.byteLength).fill(7);
+    if (array) new Uint8Array(array.buffer, array.byteOffset, array.byteLength).fill(idByte);
     return array;
   }) as typeof globalThis.crypto.getRandomValues;
   let room: Awaited<ReturnType<typeof createDocumentCollaboration>>;
@@ -167,7 +167,7 @@ describe('typing written straight to shared text', () => {
       peerDoc.clientID = 777;
       Y.applyUpdate(peerDoc, Y.encodeStateAsUpdate(creator));
       peerDoc.clientID = 777;
-      const peer = await replica(peerDoc, { kind: 'join', timeoutMs: 1_000 });
+      const peer = await replica(peerDoc, { kind: 'join', timeoutMs: 1_000 }, 9);
       expect(Y.encodeStateAsUpdate(twinDoc)).toEqual(Y.encodeStateAsUpdate(creator));
 
       const next = random(seed);

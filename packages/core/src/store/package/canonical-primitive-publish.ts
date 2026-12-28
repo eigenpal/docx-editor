@@ -55,20 +55,10 @@ function notifyStore(store: object, journal: CanonicalPrimitiveJournal): void {
   for (const listener of listeners) listener(journal);
 }
 
-function takePending(store?: object): PendingJournal[] {
-  if (store === undefined) return pending.splice(0);
-  const taken: PendingJournal[] = [];
-  let index = 0;
-  while (index < pending.length) {
-    const item = pending[index]!;
-    if (item.store === store) {
-      taken.push(item);
-      pending.splice(index, 1);
-      continue;
-    }
-    index += 1;
-  }
-  return taken;
+/** Take the first journal of this store out of the FIFO: the ones after it stay pending. */
+function takePending(store: object): PendingJournal | undefined {
+  const index = pending.findIndex((item) => item.store === store);
+  return index < 0 ? undefined : pending.splice(index, 1)[0];
 }
 
 /**
@@ -127,23 +117,21 @@ function publishStore(store: object): void {
   publishingStores.add(store);
   try {
     for (;;) {
-      const taken = takePending(store);
-      if (taken.length === 0) return;
-      for (const item of taken) {
-        notifyStore(
-          store,
-          freezeCanonicalPrimitiveJournal(
-            item.effects,
-            item.historyGroup,
-            item.outsideUndo,
-            item.splitCuts,
-            item.cutLinks,
-            item.clipboardMove,
-            item.newComment,
-            item.joins
-          )
-        );
-      }
+      const item = takePending(store);
+      if (!item) return;
+      notifyStore(
+        store,
+        freezeCanonicalPrimitiveJournal(
+          item.effects,
+          item.historyGroup,
+          item.outsideUndo,
+          item.splitCuts,
+          item.cutLinks,
+          item.clipboardMove,
+          item.newComment,
+          item.joins
+        )
+      );
     }
   } finally {
     publishingStores.delete(store);

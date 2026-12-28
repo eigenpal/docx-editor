@@ -69,6 +69,7 @@ import type { LogicalIdentityMap } from './document-identity.ts';
 import { journalSplitCuts } from './document/journal-split-cuts.ts';
 import { CaretAnchors } from './document-caret-anchors.ts';
 import { EditWait } from './document-edit-wait.ts';
+import { JournalIntake } from './document-journal-intake.ts';
 import { resourceUsageOf, type CollaborationResourceUsage } from './resource-usage.ts';
 import { PressureWatches, limitFailure, type PressureArgs } from './resource-pressure.ts';
 import { prepareOpaqueJournal, writeOpaqueParts } from './document-opaque-journal.ts';
@@ -135,10 +136,7 @@ class DocumentSession implements DocumentCollaborationSession {
   private healTo: HealTarget | null = null;
   private readonly historySelections: HistorySelection;
   private readonly remoteSelectionResolver = new RemoteSelectionResolver();
-  private realignedInBatch = false;
-  /** Journals a `change` subscriber committed while a remote install ran. Never dropped. */
-  private readonly journalsHeldDuringRemote: CanonicalPrimitiveJournal[] = [];
-  private drainingHeldJournals = false;
+  private readonly journals: JournalIntake;
   private remoteCounter = 0;
   private destroyed = false;
   private readonly pressure = new PressureWatches();
@@ -168,6 +166,14 @@ class DocumentSession implements DocumentCollaborationSession {
       trackedOrigins: new Set([this.localOrigin]),
       captureTimeout: UNDO_CAPTURE_TIMEOUT_MS,
       deleteFilter: markingRestoresFirst(ydoc, registry.undoDeleteFilter()),
+    });
+    this.journals = new JournalIntake({
+      ydoc,
+      port: () => this.port,
+      destroyed: () => this.destroyed,
+      installing: () => this.applyingRemote,
+      publish: (journal) => this.applyJournal(journal),
+      install: () => this.publishSharedToPort(false, true),
     });
     this.historyGroups = new HistoryGroupCapture(this.undoManager, this);
     this.undoGroups = new UndoGroups(this.historyGroups, () => this.flushPendingJournals());
@@ -290,25 +296,7 @@ class DocumentSession implements DocumentCollaborationSession {
     if (port.interactive === true) this.undoGroups.close();
     this.port = port;
     this.publishSharedToPort();
-    const stopJournal = port.observePrimitiveJournal((journal) => {
-      if (this.destroyed) return;
-      // A `change` subscriber that transacts while this session installs a remote package
-      // commits its edit locally and publishes its journal into this window. Dropping it
-      // here left that edit on this replica alone — never replicated, never refused, status
-      // `ready` — which is the silent divergence a refusal exists to prevent. The journal is
-      // held instead and applied the moment the install finishes; see the drain in
-      // `publishSharedToPort` for why its positions stay sound.
-      if (this.applyingRemote) {
-        this.journalsHeldDuringRemote.push(journal);
-        return;
-      }
-      // A realign already took shared state back over this store, so every journal still queued
-      // behind the refused one describes edits the store no longer holds. Applying them would
-      // push content to the room that this author cannot see locally. The refusal status reports
-      // the loss; re-publishing it silently would be the worse outcome.
-      if (this.realignedInBatch) return;
-      this.applyJournal(journal);
-    });
+    const stopJournal = port.observePrimitiveJournal((journal) => this.journals.receive(journal));
     this.detachPort = () => {
       // Detach runs from an unmount, which is a task boundary: a remote update can have landed
       // since the last commit. While publication was deferred, that made this the second place
@@ -434,6 +422,8 @@ class DocumentSession implements DocumentCollaborationSession {
   private popHistory(direction: 'undo' | 'redo'): boolean {
     if (this.undoGroups.isOpen || !this.canWriteSharedState()) return false;
     this.flushPendingJournals();
+    // This runs in a listener of a change that is on its way: the last step is not known yet.
+    if (!this.journals.idle()) return false;
     // The flush can refuse the queued journal and take this session to terminal `error`,
     // so the gate re-checks: undo must not write a room the session just diverged from.
     if (!this.canWriteSharedState()) return false;
@@ -573,6 +563,7 @@ class DocumentSession implements DocumentCollaborationSession {
     this.pressure.stopAll();
     this.stopBlobWatch();
     this.stopSeedWatch();
+    this.journals.close();
     this.ydoc.off('beforeTransaction', this.onBeforeYjsTransaction);
     this.ydoc.off('afterTransaction', this.onYjsTransaction);
     this.awareness.off('change', this.onAwarenessChange);
@@ -591,10 +582,11 @@ class DocumentSession implements DocumentCollaborationSession {
     this.participantListeners.clear();
   }
 
-  private applyJournal(journal: CanonicalPrimitiveJournal): void {
+  /** Returns whether shared state can show the edit differently from the tree the editor has. */
+  private applyJournal(journal: CanonicalPrimitiveJournal): boolean {
     // Custom ports and headless stores can publish without the editor's operation gate.
     // Enforce admission here too, before minting identities or publishing document/blob data.
-    if (!this.canWriteSharedState()) return;
+    if (!this.canWriteSharedState()) return false;
     const prepared = prepareOpaqueJournal(
       this.port,
       this.registry,
@@ -608,27 +600,24 @@ class DocumentSession implements DocumentCollaborationSession {
       awaitingUpdates(this.ydoc)
     );
     if (memberRefusal) {
-      this.refuseLocalJournal(memberRefusal.failure, memberRefusal.transient);
-      return;
+      return this.refuseLocalJournal(memberRefusal.failure, memberRefusal.transient);
     }
     // After the member refresh: drift it notes belongs to earlier journals, not this one.
     this.registry.inline.takeDrift();
     const projected = projectTypingOrJournal(this.registry, translated, this.materializer);
     if (!projected.ok) {
-      this.refuseLocalJournal({
+      return this.refuseLocalJournal({
         code: projected.code as CollaborationFailureCode,
         ...(projected.detail ? { detail: projected.detail } : {}),
       });
-      return;
     }
     const shared = projected.journal;
     const blobs = collectJournalBlobs(this.port, journal);
     if (blobs !== null && blobs.ok === false) {
-      this.refuseLocalJournal(blobs.failure);
-      return;
+      return this.refuseLocalJournal(blobs.failure);
     }
     // A custom blob reader can run host code; recheck after that callback before writing.
-    if (!this.canWriteSharedState()) return;
+    if (!this.canWriteSharedState()) return false;
     let transient = false;
     this.historySelections.noteBefore();
     const orders = shownOrdersBefore(this.registry, shared);
@@ -694,18 +683,18 @@ class DocumentSession implements DocumentCollaborationSession {
       // another paragraph also holds, text that follows a move. Take what shared state shows.
       // Typing only splices text, which renames nothing; any other edit can.
       // A part written whole reads back with its own IDs and bindings: the editor takes it.
-      const drift =
+      return (
         opaque !== null ||
         this.registry.inline.takeDrift() ||
         (journal.effects.some((effect) => effect.kind !== 'spliceText') &&
-          viewRenamesPlan(this.registry, projected.plan));
-      if (drift) this.publishSharedToPort(false, true);
-      return;
+          viewRenamesPlan(this.registry, projected.plan))
+      );
     }
-    this.refuseLocalJournal(refusal, transient);
+    return this.refuseLocalJournal(refusal, transient);
   }
 
-  private refuseLocalJournal(refusal: CollaborationFailure, transient = false): void {
+  /** Returns false: the editor takes shared state as it is. */
+  private refuseLocalJournal(refusal: CollaborationFailure, transient = false): false {
     this.historyGroups.refused();
     this.undoManager.stopCapturing();
     // The status this replica held before the refusal. Recovery restores it, because a
@@ -723,13 +712,8 @@ class DocumentSession implements DocumentCollaborationSession {
     this.setStatus('error', refusal.code, refusal.detail, heal);
     // A refused edit says this view and shared state disagree, so the realign does not trust
     // the incremental view either: it rebuilds from shared state alone.
+    this.journals.abandon();
     this.publishSharedToPort(true, true);
-    // The flush loop took the whole batch before notifying, so the journals after this one are
-    // already in flight. A microtask is the earliest point the synchronous batch is over.
-    this.realignedInBatch = true;
-    queueMicrotask(() => {
-      this.realignedInBatch = false;
-    });
     // A realigned replica agrees with the room again, so it can keep editing. Staying in
     // `error` for one refusal would leave this author silently read-only for the life of the
     // room. Repeated refusals are a different case: they mean the next edit will refuse too,
@@ -745,6 +729,7 @@ class DocumentSession implements DocumentCollaborationSession {
     ) {
       this.setStatus(before.status, before.reason?.code, before.reason?.detail);
     }
+    return false;
   }
 
   /** Before a change from elsewhere, while shared state still holds what the editor shows. */
@@ -767,6 +752,8 @@ class DocumentSession implements DocumentCollaborationSession {
     // The canonical store already holds a local commit. Its journal translates visible
     // positions before writing shared state, so no local materialization is necessary.
     if (transaction.origin === this.localOrigin) return;
+    // This session's own repair, while the editor holds an edit that shared state does not have.
+    if (this.journals.postponesInstall()) return;
     // A journal uses absolute positions in the tree at the time of its commit.
     // This update has already integrated, so applying a journal now would address the wrong
     // offset or the wrong sibling — inside bounds, so admitted, so agreed on by every replica.
@@ -849,43 +836,8 @@ class DocumentSession implements DocumentCollaborationSession {
       );
     } finally {
       this.applyingRemote = false;
-      this.drainJournalsHeldDuringRemote();
+      this.journals.drain();
       this.editWait.refresh();
-    }
-  }
-
-  /**
-   * Apply the journals a `change` subscriber committed while the remote install ran.
-   *
-   * Their positions are sound: each was diffed against the tree AFTER
-   * `installAuthoritativePackageSnapshot`, and shared state equals that tree here because the
-   * whole `applyingRemote` window is synchronous — no other shared write can interleave.
-   * Draining after the `finally` also means `identityMap.reset()` has already run, and
-   * `applyJournal` translates at apply time, so freshly minted canonical ids map correctly.
-   * Re-entry is blocked by the `applyingRemote` guard, so the buffer never outlives the
-   * publish call that filled it.
-   *
-   * A refusal mid-drain realigns the store, which invalidates the rest of the buffer the
-   * same way it abandons the rest of a flush batch — those journals describe edits the
-   * realign just took back, so they are cleared, and the refusal status reports the loss.
-   * The re-entrancy guard is what makes that work: the realign's own publish ends before
-   * `realignedInBatch` is set, so an unguarded drain would consume the remaining buffer in
-   * that gap and push the very content the realign took back.
-   */
-  private drainJournalsHeldDuringRemote(): void {
-    if (this.drainingHeldJournals) return;
-    this.drainingHeldJournals = true;
-    try {
-      while (this.journalsHeldDuringRemote.length > 0) {
-        if (this.destroyed || this.realignedInBatch) {
-          this.journalsHeldDuringRemote.length = 0;
-          return;
-        }
-        const journal = this.journalsHeldDuringRemote.shift();
-        if (journal) this.applyJournal(journal);
-      }
-    } finally {
-      this.drainingHeldJournals = false;
     }
   }
 

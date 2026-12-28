@@ -115,7 +115,10 @@ export interface CollaborationSession {
   canUndo(): boolean;
   /** Whether the shared undo history holds a local step to redo. */
   canRedo(): boolean;
-  /** Undo this participant's last step; others' edits stay. Returns false when refused. */
+  /**
+   * Undo this participant's last step; others' edits stay. Returns false when refused, also in
+   * a listener that runs while another change is on its way.
+   */
   undo(): boolean;
   /** Redo this participant's last undone step. Returns false when refused. */
   redo(): boolean;

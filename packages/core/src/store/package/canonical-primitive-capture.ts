@@ -21,6 +21,7 @@ import type {
 import {
   bindCanonicalPrimitiveJournalListeners,
   publishCanonicalPrimitiveJournal,
+  storeHasPendingCanonicalJournals,
 } from './canonical-primitive-publish.ts';
 import { partNameKey } from './opc-names.ts';
 import type { RelationshipRecord } from './relationships.ts';
@@ -34,6 +35,7 @@ export {
 } from './canonical-primitive-publish.ts';
 
 interface CaptureFrame {
+  readonly store: object;
   readonly observed: boolean;
   readonly effects: CanonicalPrimitiveEffect[] | null;
   /** The gesture the transaction named, carried onto the journal it publishes. */
@@ -292,7 +294,18 @@ export function hasCanonicalPrimitiveObservers(store: object): boolean {
   return storeObserverCount(store) > 0;
 }
 
-function pushFrame(observed: boolean, historyGroup: HistoryGroup | undefined): void {
+/**
+ * True when this store holds an edit whose journal its observers have not got: it waits in the
+ * FIFO, or its transaction still runs. A store subscriber hears of a commit inside it.
+ */
+export function storeHasUnpublishedEdit(store: object): boolean {
+  return (
+    storeHasPendingCanonicalJournals(store) ||
+    frames.some((frame) => frame.store === store && (frame.effects?.length ?? 0) > 0)
+  );
+}
+
+function pushFrame(store: object, observed: boolean, historyGroup: HistoryGroup | undefined): void {
   const effects = observed ? [] : null;
   if (observed) allocationCount += 1;
   const outsideUndo = outsideUndoArmed;
@@ -300,6 +313,7 @@ function pushFrame(observed: boolean, historyGroup: HistoryGroup | undefined): v
   const clipboardMove = observed ? clipboardMoveArmed : undefined;
   if (observed) clipboardMoveArmed = undefined;
   frames.push({
+    store,
     observed,
     effects,
     historyGroup,
@@ -334,7 +348,7 @@ export function runObservedStoreTransaction<T>(
   newComment = false
 ): T {
   const observed = storeObserverCount(store) > 0;
-  pushFrame(observed, historyGroup);
+  pushFrame(store, observed, historyGroup);
   const parentStore = activeStore;
   activeStore = store;
   let completed = false;

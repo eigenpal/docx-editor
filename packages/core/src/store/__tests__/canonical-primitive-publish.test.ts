@@ -9,6 +9,7 @@ import {
   flushPendingCanonicalJournals,
   observeCanonicalPrimitiveJournal,
   storeHasPendingCanonicalJournals,
+  storeHasUnpublishedEdit,
 } from '../../collaboration/primitive-journal.ts';
 import {
   packageTransactionPublished,
@@ -83,5 +84,39 @@ describe('canonical primitive journal publication', () => {
     commit(host, 'outer');
     expect(seen).toEqual(['outer', 'from-listener']);
     expect(storeHasPendingCanonicalJournals(host)).toBe(false);
+  });
+
+  test('a listener sees whether journals after its own still wait', () => {
+    const host = {};
+    const waiting: boolean[] = [];
+    let nested = false;
+    observeCanonicalPrimitiveJournal(host, () => {
+      waiting.push(storeHasUnpublishedEdit(host));
+      if (nested) return;
+      nested = true;
+      commit(host, 'second');
+      commit(host, 'third');
+      waiting.push(storeHasUnpublishedEdit(host));
+    });
+    commit(host, 'first');
+    expect(waiting).toEqual([false, true, true, false]);
+  });
+
+  test('an edit is unpublished while its transaction runs, for its own store only', () => {
+    const [host, other] = [{}, {}];
+    for (const store of [host, other]) observeCanonicalPrimitiveJournal(store, () => {});
+    const during: boolean[] = [];
+    runObservedStoreTransaction(
+      host,
+      () => {
+        during.push(storeHasUnpublishedEdit(host));
+        recordMoveNode('n1', 'parent', 0);
+        during.push(storeHasUnpublishedEdit(host), storeHasUnpublishedEdit(other));
+        return { ok: false };
+      },
+      packageTransactionPublished
+    );
+    expect(during).toEqual([false, true, false]);
+    expect(storeHasUnpublishedEdit(host)).toBe(false);
   });
 });
