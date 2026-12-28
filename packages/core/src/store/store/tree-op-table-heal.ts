@@ -25,7 +25,7 @@ import {
 } from '../package/ooxml-property-order.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import type { TreeDocOp, TreeOpRejection } from './tree-op-types.ts';
-import { WML_NAMESPACE_URI, isWmlElement } from './tree-op-table-shared.ts';
+import { WML_NAMESPACE_URI, isWmlElement, wmlChildNamed } from './tree-op-table-shared.ts';
 
 type Write =
   | { readonly kind: 'replace'; readonly id: string; readonly node: OoxmlNode }
@@ -95,6 +95,9 @@ export function tableIdOf(op: TreeDocOp): string | null {
 // its table controls whenever the caret enters another cell.
 const tablesWithoutRepeats = new WeakSet<OoxmlElement>();
 const rowsWithoutRepeats = new WeakSet<OoxmlElement>();
+// The last table without repeats that each `w:tblPr` belonged to. A deletion of many rows comes
+// here once for each row, and the rows it did not touch are then the same objects.
+const lastWithoutRepeats = new WeakMap<OoxmlNode, OoxmlElement>();
 
 /**
  * `part` with the rows and cells of table `tableId` merged to one of each property container,
@@ -114,10 +117,17 @@ export function healedTableProperties(
   let nextId: (() => string) | null = null;
   const mint = () => (nextId ??= createNodeIdAllocator(part, 'new'))();
   const writes: Write[] = [];
+  const owner = wmlChildNamed(table, 'tblPr');
+  const known = owner && lastWithoutRepeats.get(owner)?.children;
+  const unread: OoxmlElement[] = [];
+  for (let at = 0; at < table.children.length; at += 1) {
+    const row = table.children[at]!;
+    if (known?.[at] === row || row.kind === 'textValue' || rowsWithoutRepeats.has(row)) continue;
+    if (isWmlElement(row, 'tr')) unread.push(row);
+  }
   // Rows that need no container write; each keeps its node, so the repeat pass meets it again.
   const merged = new Set<OoxmlElement>();
-  for (const row of table.children) {
-    if (!isWmlElement(row, 'tr') || rowsWithoutRepeats.has(row)) continue;
+  for (const row of unread) {
     const before = writes.length;
     containerWrites(row, mint, writes);
     for (const cell of row.children) {
@@ -136,10 +146,10 @@ export function healedTableProperties(
     if (!result.ok) return null;
     healed = result.part;
   }
-  const after = findNode(healed, tableId);
+  const after = writes.length === 0 ? table : findNode(healed, tableId);
   if (!after || after.kind === 'textValue') return null;
   const repeats: Write[] = [];
-  for (const row of after.children) {
+  for (const row of after === table ? unread : after.children) {
     if (!isWmlElement(row, 'tr') || rowsWithoutRepeats.has(row)) continue;
     const before = repeats.length;
     for (const cell of row.children) if (isWmlElement(cell, 'tc')) repeatWrites(cell, repeats);
@@ -147,6 +157,7 @@ export function healedTableProperties(
   }
   if (writes.length === 0 && repeats.length === 0) {
     tablesWithoutRepeats.add(table);
+    if (owner) lastWithoutRepeats.set(owner, table);
     return part;
   }
   for (const write of repeats) {
@@ -199,6 +210,7 @@ function healedChildren(parent: OoxmlElement): readonly OoxmlNode[] {
  * @internal
  */
 export function healedTableView<Table extends OoxmlElement>(table: Table): Table {
+  if (tablesWithoutRepeats.has(table)) return table;
   let rows: OoxmlNode[] | null = null;
   table.children.forEach((row, rowAt) => {
     if (!isWmlElement(row, 'tr')) return;

@@ -22,7 +22,7 @@ import {
 import { isWmlElement, isWmlGridCol, wmlChildNamed } from './tree-op-table-shared.ts';
 import { rowGrid } from './tree-op-table-vmerge.ts';
 import { cachedUniqueNode } from '../package/ooxml-edit.ts';
-import { healedTableView } from './tree-op-table-heal.ts';
+import { healedRow, healedTableView } from './tree-op-table-heal.ts';
 
 export interface EditableTableTopology {
   readonly table: OoxmlTableNode;
@@ -94,7 +94,7 @@ function reject(reason: TableTopologyRejection, detail?: string): EditableTableT
 }
 
 type LookupResult =
-  | { readonly ok: true; readonly node: OoxmlNode }
+  | { readonly ok: true; readonly node: OoxmlNode; readonly visits: number }
   | { readonly ok: false; readonly reason: TableTopologyRejection; readonly detail?: string };
 
 // An unchanged w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) costs the same
@@ -163,7 +163,7 @@ function lookupNodeById(
 
   if (row) rowVisits.set(row, { tableId: nodeId, descendants: visits - rowStart });
   if (match === undefined) return { ok: false, reason: 'unknown-table', detail: nodeId };
-  return { ok: true, node: match };
+  return { ok: true, node: match, visits };
 }
 
 // Only keep w:trPr (CT_TrPr, ECMA-376 Part 1 §17.4.81) and w:tcPr
@@ -192,7 +192,84 @@ export function readEditableTableTopology(
   // Keep one revision under its stable properties, never one per undo-history root.
   const owner = table?.kind === 'table' ? wmlChildNamed(table, 'tblPr') : undefined;
   if (!owner || !table) return readTableTopology(root, tableId, resolved);
-  return cachedTopology(owner, table, resolved, () => readTableTopology(root, tableId, resolved));
+  return cachedTopology(
+    owner,
+    table,
+    resolved,
+    (earlier) =>
+      (earlier?.ok && table.kind === 'table'
+        ? topologyAfterRowEdits(earlier.topology, table, resolved)
+        : null) ?? readTableTopology(root, tableId, resolved)
+  );
+}
+
+// The nodes that the lookup of a whole table counted, with the table itself.
+const tableVisits = new WeakMap<OoxmlElement, number>();
+
+/** The nodes in `row`, or null when there are more than `most` or one has the id `tableId`. */
+function nodesIn(row: OoxmlTableRowNode, tableId: string, most: number): number | null {
+  const known = rowVisits.get(row);
+  if (known?.tableId === tableId) return known.descendants < most ? known.descendants + 1 : null;
+  const stack: OoxmlNode[] = [row];
+  let visits = 0;
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    visits += 1;
+    if (node.id === tableId || visits + stack.length > most) return null;
+    if (node.kind === 'textValue') continue;
+    if (node.children.length > most - visits - stack.length) return null;
+    for (const child of node.children) stack.push(child);
+  }
+  rowVisits.set(row, { tableId, descendants: visits - 1 });
+  return visits;
+}
+
+/**
+ * The topology of `table` when it is the table of `earlier` with new content in some rows, or
+ * null when only a full read can tell. One command can mark every row of a table, one edit for
+ * each row, and a full read after each edit makes a long table slow. The changed rows get every
+ * check that a full read makes.
+ */
+function topologyAfterRowEdits(
+  earlier: EditableTableTopology,
+  table: OoxmlTableNode,
+  limits: TableTopologyLimits
+): EditableTableTopologyResult | null {
+  const before = earlier.table.children;
+  let visits = tableVisits.get(earlier.table);
+  if (visits === undefined || before.length !== table.children.length) return null;
+  const rows = earlier.rows.slice();
+  let hasMerge = earlier.hasMerge;
+  let rowAt = -1;
+  for (let at = 0; at < before.length; at += 1) {
+    const old = before[at]!;
+    const row = table.children[at]!;
+    if (old.kind === 'tableRow') rowAt += 1;
+    if (old === row) continue;
+    if (old.kind !== 'tableRow' || row.kind !== 'tableRow' || healedRow(row) !== row) return null;
+    const oldNodes = nodesIn(old, table.id, limits.maxTraversalNodes);
+    const nodes = nodesIn(row, table.id, limits.maxTraversalNodes);
+    if (oldNodes === null || nodes === null) return null;
+    visits += nodes - oldNodes;
+    if (hasDuplicateWmlProperty(row, 'trPr')) return null;
+    const cells: OoxmlTableCellNode[] = [];
+    for (const cell of row.children) {
+      if (cell.kind !== 'tableCell') continue;
+      if (hasDuplicateWmlProperty(cell, 'tcPr')) return null;
+      cells.push(cell);
+    }
+    if (cells.length > limits.maxColumns) return null;
+    const merged = rowGrid(row).hasMerge;
+    // The row may have held the only merge of the table.
+    if (hasMerge && !merged && rowGrid(old).hasMerge) return null;
+    hasMerge ||= merged;
+    const entry = { row, cells };
+    checkedRows.set(row, { entry, hasMerge: merged }, cells.length);
+    rows[rowAt] = entry;
+  }
+  if (visits > limits.maxTraversalNodes) return null;
+  tableVisits.set(table, visits);
+  return { ok: true, topology: { ...earlier, table, rows, hasMerge } };
 }
 
 function readTableTopology(
@@ -214,6 +291,7 @@ function readTableTopology(
 
   const target = lookup.node;
   if (target.kind !== 'table') return reject('unknown-table', tableId);
+  if (cached === target) tableVisits.set(target, lookup.visits);
 
   // The table a table edit acts on: one that heals its repeated containers first.
   const table = healedTableView(target);
@@ -241,12 +319,19 @@ function readTableTopology(
 
   if (rowCount > resolved.maxRows) return reject('resource-limit', 'maxRows');
 
+  const rows: EditableTableTopology['rows'][number][] = [];
+  // Where in `rows` each row goes that no earlier read checked. An edit keeps the rows it does
+  // not touch, so the others give their entry in this pass.
+  const unread: number[] = [];
   let maxCellsInRow = 0;
+  let hasMerge = false;
   for (const child of table.children) {
     if (child.kind !== 'tableRow') continue;
     const known = checkedRows.get(child);
     if (known) {
       maxCellsInRow = Math.max(maxCellsInRow, known.entry.cells.length);
+      if (known.hasMerge) hasMerge = true;
+      rows.push(known.entry);
       continue;
     }
     if (hasDuplicateWmlProperty(child, 'trPr')) {
@@ -260,6 +345,8 @@ function readTableTopology(
         return reject('duplicate-property-container', 'tcPr');
       }
     }
+    unread.push(rows.length);
+    rows.push({ row: child, cells: [] });
   }
 
   const gridColumnCount = grid ? countWmlGridColumns(grid) : 0;
@@ -269,27 +356,15 @@ function readTableTopology(
 
   const gridCols = grid ? collectWmlGridColumns(grid, gridColumnCount) : [];
 
-  const rows: EditableTableTopology['rows'][number][] = [];
-  let hasMerge = false;
-
-  for (const child of table.children) {
-    if (child.kind !== 'tableRow') continue;
-    const known = checkedRows.get(child);
-    if (known) {
-      rows.push(known.entry);
-      if (known.hasMerge) hasMerge = true;
-      continue;
-    }
+  for (const at of unread) {
+    const { row } = rows[at]!;
     const cells: OoxmlTableCellNode[] = [];
-    for (const cellChild of child.children) {
-      if (cellChild.kind !== 'tableCell') continue;
-      cells.push(cellChild);
-    }
-    const entry = { row: child, cells };
-    const merged = rowGrid(child).hasMerge;
-    checkedRows.set(child, { entry, hasMerge: merged }, cells.length);
+    for (const child of row.children) if (child.kind === 'tableCell') cells.push(child);
+    const entry = { row, cells };
+    const merged = rowGrid(row).hasMerge;
+    checkedRows.set(row, { entry, hasMerge: merged }, cells.length);
     if (merged) hasMerge = true;
-    rows.push(entry);
+    rows[at] = entry;
   }
 
   return {
