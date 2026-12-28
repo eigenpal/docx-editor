@@ -73,9 +73,13 @@ export function nextClockOf(document: Y.Doc): number {
  * From now on the session says when the room gets its changes, with `sendChanges`. Its document
  * gets no change of the room while `busy` returns true: the session has an edit that is not in
  * its document yet, and its positions are those of the document as it is. `catchUp` ends that.
+ * `afterEdit` calls its listener when the editor has no such edit any more.
  */
-export const bindSession = (document: Y.Doc, busy: () => boolean): void =>
-  bridges.get(document)?.bind(busy);
+export const bindSession = (
+  document: Y.Doc,
+  busy: () => boolean,
+  afterEdit?: (listener: () => void) => void
+): void => bridges.get(document)?.bind(busy, afterEdit);
 
 /** Give the room what the session's document has and the room does not. */
 export const sendChanges = (document: Y.Doc): void => bridges.get(document)?.sendChanges();
@@ -159,6 +163,7 @@ export class RoomBridge {
   /** Transactions of the session that the room does not have. */
   private unsent: readonly Y.Transaction[] = [];
   private busy = (): boolean => false;
+  private afterEdit = (_listener: () => void): void => {};
   private closed = false;
 
   constructor(readonly room: Y.Doc) {
@@ -176,8 +181,9 @@ export class RoomBridge {
     this.document.on('afterAllTransactions', this.sendChanges);
   }
 
-  bind(busy: () => boolean): void {
+  bind(busy: () => boolean, afterEdit = this.afterEdit): void {
     this.busy = busy;
+    this.afterEdit = afterEdit;
     this.document.off('afterAllTransactions', this.sendChanges);
   }
 
@@ -238,7 +244,9 @@ export class RoomBridge {
       addDeletions(this.missed.deletes, deleteSet);
     } else {
       this.missed = { from: beforeState, deletes: { clients: new Map(deleteSet.clients) } };
-      // The session's step can end with an error, and then nothing else says that it ended.
+      // The session's step can end with an error, and the editor's transaction with no change.
+      // Then nothing else says that it ended.
+      this.afterEdit(() => this.catchUp());
       queueMicrotask(() => this.receiveMissed());
     }
     this.catchUp();

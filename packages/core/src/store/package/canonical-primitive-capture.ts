@@ -305,6 +305,15 @@ export function storeHasUnpublishedEdit(store: object): boolean {
   );
 }
 
+/**
+ * Run `listener` once when the unpublished edit of this store ends, as a part of the call that
+ * made it. Its transaction can also end without a journal: with an error, or with no change.
+ * Does nothing for a store without such an edit.
+ */
+export function afterUnpublishedEdit(store: object, listener: () => void): void {
+  if (storeHasUnpublishedEdit(store)) afterStoreTransactions(listener);
+}
+
 function pushFrame(store: object, observed: boolean, historyGroup: HistoryGroup | undefined): void {
   const effects = observed ? [] : null;
   if (observed) allocationCount += 1;

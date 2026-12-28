@@ -7,6 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // or a subscriber of the editor's store. What it calls there must not lose the edit.
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
+import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import { readCollaborationDocument } from '../document-read.ts';
 import {
   createPeerHarness,
@@ -197,6 +198,67 @@ describe('a subscriber of the store, before the edit is in shared state', () => 
     expect(everywhere(alice)).toEqual(['Aabc|Cdef', 'Aabc|Cdef']);
     expect(alice.room.session.undo()).toBe(true);
     expect(everywhere(alice)).toEqual(['Aabc|def', 'Aabc|def']);
+  });
+});
+
+describe('a change from the room, during a transaction of the store', () => {
+  const typing = (peer: Peer, text: string): TreeDocOp => ({
+    op: 'insertText',
+    paragraphId: harness.paragraphIdAt(peer, 1),
+    offset: 0,
+    text,
+  });
+  const ENDS: Record<string, (alice: Peer, apply: (op: TreeDocOp) => void) => void> = {
+    'takes back its edit': (alice, apply) =>
+      apply({
+        op: 'deleteText',
+        paragraphId: harness.paragraphIdAt(alice, 1),
+        start: 0,
+        end: 1,
+      }),
+    'is refused': (_alice, apply) =>
+      apply({ op: 'insertText', paragraphId: 'nobody', offset: 0, text: 'X' }),
+    throws: () => {
+      throw new Error('host');
+    },
+  };
+  const savedNow = (peer: Peer): string =>
+    collectKind(loadPackage(peer.port.save()), 'paragraph').map(nodeText).join('|');
+
+  for (const [name, end] of Object.entries(ENDS)) {
+    test(`is in the editor when the transaction ${name}`, async () => {
+      const { alice, bob } = await open();
+      type(bob, 'B', 0);
+      try {
+        alice.store.transact({ kind: 'body' }, (context) => {
+          context.apply(typing(alice, 'A'));
+          sync(bob, alice);
+          end(alice, (op) => context.apply(op));
+        });
+      } catch (error) {
+        expect((error as Error).message).toBe('host');
+      }
+      // Without a wait: an app can save the document in the same step.
+      expect([savedNow(alice), ...everywhere(alice)]).toEqual(Array(3).fill('Babc|def'));
+      type(alice, 'C', 1);
+      expect(everywhere(alice)).toEqual(['Babc|Cdef', 'Babc|Cdef']);
+    });
+  }
+
+  test('is in an editor that attaches during a transaction with no change', async () => {
+    const { alice, bob } = await open();
+    alice.detach();
+    type(bob, 'B', 0);
+    sync(bob, alice);
+    // Another observer, because a store without one records no edit.
+    const stop = alice.port.observePrimitiveJournal(() => {});
+    alice.store.transact({ kind: 'body' }, (context) => {
+      context.apply(typing(alice, 'A'));
+      alice.room.session.attach(alice.port);
+      ENDS['takes back its edit']!(alice, (op) => context.apply(op));
+    });
+    stop();
+    expect([savedNow(alice), ...everywhere(alice)]).toEqual(Array(3).fill('Babc|def'));
   });
 });
 

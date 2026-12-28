@@ -128,6 +128,13 @@ export interface CollaborationDocumentPort {
    */
   hasPendingJournals(): boolean;
   /**
+   * Call `listener` once when such an edit ends, before the call that made it returns. An edit
+   * can end without a journal: its transaction fails, or takes back what it did. Does nothing
+   * when `hasPendingJournals` returns false. A session that gets a remote change during the
+   * edit takes it then. With a port that has no such method, it does so in a microtask.
+   */
+  afterPendingJournals?(listener: () => void): void;
+  /**
    * Freeze and deliver queued journals in production order.
    *
    * A commit delivers its journal before it returns, so this has nothing to do then. Tests and

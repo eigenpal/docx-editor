@@ -13,7 +13,10 @@ export {
   pendingCanonicalJournalCount,
   storeHasPendingCanonicalJournals,
 } from '../store/package/canonical-primitive-publish.ts';
-export { storeHasUnpublishedEdit } from '../store/package/canonical-primitive-capture.ts';
+export {
+  afterUnpublishedEdit,
+  storeHasUnpublishedEdit,
+} from '../store/package/canonical-primitive-capture.ts';
 export {
   cutLinksOfJournal,
   clipboardMoveOfJournal,

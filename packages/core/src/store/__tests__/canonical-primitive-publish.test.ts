@@ -6,6 +6,7 @@
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
+  afterUnpublishedEdit,
   flushPendingCanonicalJournals,
   observeCanonicalPrimitiveJournal,
   storeHasPendingCanonicalJournals,
@@ -147,6 +148,31 @@ describe('canonical primitive journal publication', () => {
     observeCanonicalPrimitiveJournal(host, () => (seen += 1));
     expect(() => commit(host, 'n1')).toThrow('listener');
     expect(seen).toBe(1);
+  });
+
+  test('the end of an unpublished edit is told once, also without a journal', () => {
+    const [host, other] = [{}, {}];
+    for (const store of [host, other]) observeCanonicalPrimitiveJournal(store, () => {});
+    const ends: string[] = [];
+    afterUnpublishedEdit(host, () => ends.push('no edit'));
+    const run = (name: string, ok: boolean): void => {
+      runObservedStoreTransaction(
+        host,
+        () => {
+          afterUnpublishedEdit(host, () => ends.push('before the edit'));
+          recordMoveNode('n1', 'parent', 0);
+          afterUnpublishedEdit(host, () => ends.push(name));
+          afterUnpublishedEdit(other, () => ends.push('other store'));
+          expect(ends).not.toContain(name);
+          return { ok, change: true };
+        },
+        (result) => result.ok
+      );
+    };
+    run('refused', false);
+    expect(ends).toEqual(['refused']);
+    run('published', true);
+    expect(ends).toEqual(['refused', 'published']);
   });
 
   test('an edit is unpublished while its transaction runs, for its own store only', () => {

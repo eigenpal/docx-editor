@@ -925,7 +925,8 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 ## Collaboration behavior and limits
 
 - A WebRTC room exists while one peer stays connected.
-- Session, editor, and Yjs listeners can edit, undo, or destroy the session. The room's `Y.Doc` has the result when the call returns.
+- Session, editor, and Yjs listeners can edit, undo, or destroy the session. The room's `Y.Doc` has the result when the call returns. Other participants get it when your provider sends it.
+- Don't edit inside a Yjs transaction that applies a provider's update, for example in the room's `beforeTransaction` listener. Providers don't send changes that carry their own origin.
 - One process or page can host many rooms, each with its own Yjs document, undo, and carets. Give each document its own room name, and each room its own awareness instance. On Hocuspocus, check the tenant of `documentName` in `onAuthenticate`.
 - Replicas synchronize comments, tracked-change decisions, tables of contents, and custom nodes through named review actions. They reject an edited ProseMirror document and review writes without a named intent.
 - Edits are refused when the session is destroyed, not ready, or not attached. An outage pauses editing only with `offlineEditing: false`.

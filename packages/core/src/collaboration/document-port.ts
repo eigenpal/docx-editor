@@ -28,6 +28,7 @@ import type {
   CollaborationParagraphTextUpdate,
 } from './replication.ts';
 import {
+  afterUnpublishedEdit,
   flushPendingCanonicalJournals,
   observeCanonicalPrimitiveJournal,
   storeHasUnpublishedEdit,
@@ -357,6 +358,7 @@ export function createCollaborationDocumentPort(
     observePrimitiveJournal: (listener: (journal: CanonicalPrimitiveJournal) => void) =>
       observeCanonicalPrimitiveJournal(store, listener),
     hasPendingJournals: () => storeHasUnpublishedEdit(store),
+    afterPendingJournals: (listener: () => void) => afterUnpublishedEdit(store, listener),
     flushPendingJournals: () => {
       flushPendingCanonicalJournals(store);
     },

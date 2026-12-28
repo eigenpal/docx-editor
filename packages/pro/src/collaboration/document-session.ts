@@ -207,7 +207,11 @@ class DocumentSession implements DocumentCollaborationSession {
     ydoc.on('beforeTransaction', this.onBeforeYjsTransaction);
     ydoc.on('afterTransaction', this.onYjsTransaction);
     ydoc.on('afterAllTransactions', this.onYjsSettled);
-    bindSession(ydoc, () => this.steppingHistory || this.journals.pending());
+    bindSession(
+      ydoc,
+      () => this.steppingHistory || this.journals.pending(),
+      (listener) => this.port?.afterPendingJournals?.(listener)
+    );
     awareness.on('change', this.onAwarenessChange);
     this.stopBlobWatch = blobs.observeChanges((digests) => {
       const poisoned = blobs.verifyNow(digests);
@@ -776,7 +780,8 @@ class DocumentSession implements DocumentCollaborationSession {
    * state after it.
    */
   private showSharedState(ownChange: boolean): void {
-    if (!this.viewStale || !this.port || this.journals.pending()) return;
+    if (!this.viewStale || !this.port) return;
+    if (this.journals.pending()) return this.port.afterPendingJournals?.(() => this.settle());
     this.viewStale = false;
     this.publishSharedToPort(false, ownChange);
   }
