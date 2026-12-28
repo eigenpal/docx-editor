@@ -20,7 +20,7 @@ import { asciiText, BaselineError } from './bytes.ts';
 import type { SeedLayout } from './layout.ts';
 
 // A reader needs about 300 bytes of memory for each unit of cost, whatever a seed holds. The most
-// costly seed takes 3 GB and five seconds in Node.js. A document with 200,000 nodes, the most one
+// costly seed takes 2.4 GB and four seconds in Node.js. A document with 200,000 nodes, the most one
 // can have, costs up to 4 million. Runs are no nodes: 400,000 runs, every second one bold and
 // italic, cost 8 million, in 15 MiB of XML.
 /** The most a seed costs a reader: one for each item, and for each value in it. */
