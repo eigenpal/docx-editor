@@ -13,6 +13,7 @@ import {
   type SemanticTableRow,
   type SemanticTableStructure,
 } from './semantic-table.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 const MAX_HEADER_ROWS = 64;
 
@@ -42,7 +43,7 @@ export function prepareRepeatedHeaderBorderPlan(
   if (repeatYieldsToClosingRule(structure, body, left, top + baselineHeaderHeight, bottom, deps))
     return null;
   if (
-    structure.cellSpacingPt > 0 ||
+    !tableBordersCollapse(structure) ||
     structure.float ||
     headers.length === 0 ||
     headers.length > MAX_HEADER_ROWS ||

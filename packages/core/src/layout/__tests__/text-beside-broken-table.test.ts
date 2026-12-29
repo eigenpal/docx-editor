@@ -89,11 +89,18 @@ function pagesOf(layout: SemanticLayout): string[][] {
   );
 }
 
-/** `count` lines from `first`, 12 pt apart from `top`, at `x` while above `besideUntil`. */
+/**
+ * Where mode 15 starts the text beside the table: the 150 pt grid, 0.75 pt for a right side that
+ * no border states (`w:tblBorders`, CT_TblBorders, 17.4.38), and the 9 pt `w:rightFromText`
+ * (CT_TblPPr, 17.4.57). The standard does not define the 0.75 pt.
+ */
+const BESIDE_X = 150 + 0.75 + 9;
+
+/** `count` lines from `first`, 12 pt apart from `top`, at `BESIDE_X` while above `besideUntil`. */
 const expected = (first: number, count: number, top: number, besideUntil: number) =>
   Array.from({ length: count }, (_, index) => {
     const y = top + index * 12;
-    return `Line ${first + index}@${y < besideUntil ? 159 : 0},${y}`;
+    return `Line ${first + index}@${y < besideUntil ? BESIDE_X : 0},${y}`;
   });
 
 test('the text starts beside the first fragment and wraps beside the next one', () => {
@@ -122,7 +129,7 @@ test('without the setting, or before mode 15, the text starts on the last page',
 test('after an earlier paragraph, the text starts beside the table at its anchor', () => {
   const layout = render(part(p('Lead') + table() + lines(3).join('')), true);
   expect(pagesOf(layout)).toEqual([
-    ['Lead@0,0', 'table Row 1', 'Line 0@159,12', 'Line 1@159,24', 'Line 2@159,36'],
+    ['Lead@0,0', 'table Row 1', ...expected(0, 3, 12, 120)],
     ['table Row 2'],
   ]);
 });
@@ -130,7 +137,7 @@ test('after an earlier paragraph, the text starts beside the table at its anchor
 test('every later fragment opens its page, also after the text ends', () => {
   const layout = render(part(table(3) + lines(2).join('')), true);
   expect(pagesOf(layout)).toEqual([
-    ['table Row 1', 'Line 0@159,0', 'Line 1@159,12'],
+    ['table Row 1', ...expected(0, 2, 0, 120)],
     ['table Row 2'],
     ['table Row 3'],
   ]);

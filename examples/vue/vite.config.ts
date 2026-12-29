@@ -149,9 +149,9 @@ export default defineConfig({
             find: '@docx-editor.dev/pro/hyphenation',
             replacement: path.join(monorepoRoot, 'packages/pro/src/hyphenation/index.ts'),
           },
-          // The pattern data of one language, from the generated JSON file.
+          // The pattern data of one language, such as `en` or `en-gb`, from the generated JSON file.
           {
-            find: /^@docx-editor\.dev\/hyphenation-patterns\/([a-z]+)$/,
+            find: /^@docx-editor\.dev\/hyphenation-patterns\/([a-z-]+)$/,
             replacement: `${path.join(monorepoRoot, 'packages/hyphenation-patterns/src')}/$1.json`,
           },
           {

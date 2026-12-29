@@ -89,4 +89,10 @@ for (const kind of ['footnote', 'endnote'] as const) {
     const double = '<w:spacing w:before="0" w:after="0" w:line="480" w:lineRule="auto"/>';
     expect(await noteLineHeights(documentBytes(kind, GRID, '', double))).toEqual([36, 36]);
   });
+
+  test(`${kind} lines with an at-least height of zero keep their own height`, async () => {
+    // CT_Spacing, ECMA-376 Part 1 §17.3.1.33, with ST_LineSpacingRule atLeast, §17.18.48.
+    const zero = '<w:spacing w:before="0" w:after="0" w:line="0" w:lineRule="atLeast"/>';
+    expect(await noteLineHeights(documentBytes(kind, GRID, '', zero))).toEqual([NATURAL, NATURAL]);
+  });
 }

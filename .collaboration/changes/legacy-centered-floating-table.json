@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Before compatibility mode 15, a centered fixed-width floating table centered its outer edges and ignored uneven cell margins.",
+  "after": "The table centers its cell content, also with merged cells, and its columns keep their widths.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/legacy-float-center-content.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-legacy-centered-float.test.ts"
+  ],
+  "changeset": "legacy-centered-floating-table",
+  "migration": null
+}

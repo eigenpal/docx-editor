@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Balanced columns of plain paragraphs start from an even share of the content, and lines taller than 12 points take the shortest height that fits.",
+  "after": "In compatibility mode 15 and later, the height starts from the first column's share of the column widths and changes in line steps, at any line height. Other modes keep their result.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/column-balance-widths.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-column-widths-editors.test.ts"
+  ],
+  "changeset": "column-balance-widths",
+  "migration": null
+}

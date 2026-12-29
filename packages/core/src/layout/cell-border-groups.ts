@@ -1,7 +1,6 @@
 // `w:between` border grouping for paragraphs inside a `w:tc` (ECMA-376 §17.3.1.24).
 //
-// Layout treats consecutive paragraphs whose border settings are IDENTICAL as ONE bordered
-// block: the top rule draws above the first, the bottom rule below the last, and every
+// Layout treats consecutive paragraphs with the same outer borders as ONE bordered block: the top rule draws above the first, the bottom rule below the last, and every
 // interior boundary carries `w:between` or nothing. Applying a box to three selected
 // paragraphs draws one box, not three. Body flow does this from a prepared array that already
 // holds every block's resolved borders; cell flow places one paragraph at a time, so it needs
@@ -18,7 +17,15 @@
 import type { OoxmlElement, OoxmlProperty } from '@docx-editor.dev/core/store';
 import { paragraphBoxOutdent } from './paragraph-indent.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
-import { paragraphBordersFingerprint, type ParagraphBorders } from './paragraph-style.ts';
+import {
+  drawnParagraphBorders,
+  drawsParagraphBorder,
+  drawsParagraphBorders,
+  paragraphBordersFingerprint,
+  type ParagraphBorderEdge,
+  type ParagraphBorders,
+} from './paragraph-style.ts';
+import { groupBoundary, type GroupBoundary } from './paragraph-fragment-borders.ts';
 import {
   resolveParagraphLayoutInputs,
   type StyleCascadeTable,
@@ -45,12 +52,37 @@ interface CellBorderGroupMemo {
 export interface CellGroupKeys {
   readonly border: string;
   readonly fill: string;
+  /** Whether a border edge draws a rule; an edge can also only keep its space. */
+  readonly drawsBorder: boolean;
+  /** The paragraph's own `w:between`, which the group keys can leave out. */
+  readonly between: ParagraphBorderEdge | undefined;
 }
 
 const memos = new WeakMap<OoxmlElement, CellBorderGroupMemo>();
 
 /**
- * The group identity of one paragraph: its border set plus its own box INSETS, measured to
+ * The borders that must be equal for two paragraphs to share one box: all of them except
+ * `w:between` and `w:bar` (CT_Border, ECMA-376 Part 1 §17.3.1.5 and §17.3.1.4).
+ *
+ * Observed exception: §17.3.1.5 compares the whole border set, and §17.3.1.42 (`w:top`) and
+ * §17.3.1.7 (`w:bottom`) repeat that rule. Measured output still joins two paragraphs when only
+ * their `w:between` or `w:bar` differs. `groupBoundary` says what their boundary draws, and each
+ * paragraph draws its own bar. The measurements cover paragraphs with a drawn outer edge, so a
+ * set without one keeps the rule in the text.
+ */
+function groupedBorders(borders: ParagraphBorders): ParagraphBorders {
+  if (!borders.between && !borders.bar) return borders;
+  const { between: _between, bar: _bar, ...rest } = borders;
+  return drawsParagraphBorder(rest.top) ||
+    drawsParagraphBorder(rest.left) ||
+    drawsParagraphBorder(rest.bottom) ||
+    drawsParagraphBorder(rest.right)
+    ? rest
+    : borders;
+}
+
+/**
+ * The group identity of one paragraph: its grouped borders (`groupedBorders`) plus its own box INSETS, measured to
  * the box edges (see `paragraphBoxOutdent`).
  *
  * ONE definition for both flows. Body flow and cell flow have to spell this key identically
@@ -79,7 +111,7 @@ export function paragraphBorderGroupKey(inputs: {
   };
   readonly props: readonly OoxmlProperty[];
 }): string {
-  const token = paragraphBordersFingerprint(inputs.borders);
+  const token = paragraphBordersFingerprint(groupedBorders(inputs.borders));
   if (token === '') return '';
   // The box edges, not the text indents: a hanging paragraph whose first line starts at the
   // margin shares a box with a flush one, and two paragraphs with equal `w:left` whose first
@@ -108,10 +140,11 @@ function paragraphBoxInsetsKey(
 }
 
 /**
- * The fill identity of one paragraph: its shading (`w:shd`, §17.3.1.31), its border set, and
- * its box insets. Two adjacent paragraphs with EQUAL keys paint one continuous fill, through
- * the space after the first and the space before the second. A paragraph that carries no
- * fill answers the empty string, which matches nothing.
+ * The fill identity of one paragraph: its shading (`w:shd`, §17.3.1.31), its drawn borders
+ * (`groupedBorders`), and its box insets. An edge that only keeps its space does not interrupt a fill. Two adjacent
+ * paragraphs with EQUAL keys paint one continuous fill, through the space after the first and
+ * the space before the second. A paragraph that carries no fill answers the empty string, which
+ * matches nothing.
  */
 export function paragraphFillGroupKey(inputs: {
   readonly shading: string | undefined;
@@ -125,7 +158,9 @@ export function paragraphFillGroupKey(inputs: {
   readonly props: readonly OoxmlProperty[];
 }): string {
   if (inputs.shading === undefined) return '';
-  const borders = paragraphBordersFingerprint(inputs.borders);
+  const borders = paragraphBordersFingerprint(
+    drawnParagraphBorders(groupedBorders(inputs.borders))
+  );
   return `${inputs.shading}|${borders}@${paragraphBoxInsetsKey(inputs.indent, inputs.props)}`;
 }
 
@@ -143,7 +178,7 @@ export function fillGroupJoins(
 ): boolean {
   if (before?.kind !== 'paragraph' || after?.kind !== 'paragraph') return false;
   if (before.fillGroupKey === '' || before.fillGroupKey !== after.fillGroupKey) return false;
-  return before.borderGroupKey === '' ? !before.frame && !after.frame : bordersJoin;
+  return drawsParagraphBorders(before.borders) ? bordersJoin : !before.frame && !after.frame;
 }
 
 /** Record the keys a caller already resolved, so a neighbour lookup is a map read. */
@@ -162,7 +197,12 @@ export function rememberCellBorderGroupKey(
 
 /** Both group keys of resolved layout inputs. */
 export function cellGroupKeys(inputs: Parameters<typeof paragraphFillGroupKey>[0]): CellGroupKeys {
-  return { border: paragraphBorderGroupKey(inputs), fill: paragraphFillGroupKey(inputs) };
+  return {
+    border: paragraphBorderGroupKey(inputs),
+    fill: paragraphFillGroupKey(inputs),
+    drawsBorder: drawsParagraphBorders(inputs.borders),
+    between: inputs.borders.between,
+  };
 }
 
 /**
@@ -214,12 +254,12 @@ function neighbourGroupKeys(
 ): CellGroupKeys {
   return block && block.kind === 'paragraph'
     ? cellParagraphGroupKeys(block, context)
-    : { border: '', fill: '' };
+    : { border: '', fill: '', drawsBorder: false, between: undefined };
 }
 
 /**
- * Reuse the current paragraph's resolution when checking its cell neighbours: whether the
- * border group (`w:between`) and the fill (`w:shd`) run on above and below. The rules are the
+ * Reuse the current paragraph's resolution when checking its cell neighbours: the
+ * border group boundaries (`w:between`) above and below, and whether the fill (`w:shd`) runs on. The rules are the
  * body flow's (`fillGroupJoins`). A neighbour resolves only when this paragraph has borders
  * or shading, which most cell paragraphs do not.
  */
@@ -232,20 +272,25 @@ export function cellBorderContinuation(
     readonly next: OoxmlElement | undefined;
   }
 ): {
-  readonly continuesAbove: boolean;
-  readonly continuesBelow: boolean;
+  readonly boundaryAbove: GroupBoundary | undefined;
+  readonly boundaryBelow: GroupBoundary | undefined;
   readonly fillContinuesAbove: boolean;
   readonly fillContinuesBelow: boolean;
 } {
   rememberCellBorderGroupKey(paragraph, context, keys);
-  const side = (block: OoxmlElement | undefined): readonly [boolean, boolean] => {
-    if ((keys.border === '' && keys.fill === '') || !block) return [false, false];
+  const side = (block: OoxmlElement | undefined): { keys?: CellGroupKeys; fill: boolean } => {
+    if ((keys.border === '' && keys.fill === '') || !block) return { fill: false };
     const other = neighbourGroupKeys(block, context);
     const borders = keys.border !== '' && other.border === keys.border;
-    const fill = keys.fill !== '' && other.fill === keys.fill && (keys.border === '' || borders);
-    return [borders, fill];
+    const fill = keys.fill !== '' && other.fill === keys.fill && (!keys.drawsBorder || borders);
+    return borders ? { keys: other, fill } : { fill };
   };
-  const [continuesAbove, fillContinuesAbove] = side(neighbours?.previous);
-  const [continuesBelow, fillContinuesBelow] = side(neighbours?.next);
-  return { continuesAbove, continuesBelow, fillContinuesAbove, fillContinuesBelow };
+  const above = side(neighbours?.previous);
+  const below = side(neighbours?.next);
+  return {
+    boundaryAbove: above.keys && groupBoundary(above.keys.between, keys.between),
+    boundaryBelow: below.keys && groupBoundary(keys.between, below.keys.between),
+    fillContinuesAbove: above.fill,
+    fillContinuesBelow: below.fill,
+  };
 }

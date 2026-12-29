@@ -85,9 +85,9 @@ export function createReadHorizon(structure: SemanticTableStructure, through = -
         ...(mergedHeights
           ? { mergedHeights: (start: number, end: number) => mergedHeights(start, reads(end)) }
           : {}),
-        following: (room) => {
+        following: (room, fresh) => {
           furthest = Number.POSITIVE_INFINITY;
-          return source.following(room);
+          return source.following(room, fresh);
         },
       };
     },

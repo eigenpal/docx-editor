@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A single table border with a zero or absent width displays and reserves space as a half-point rule.",
+  "after": "A single table border with a zero or absent width displays as a quarter-point rule and reserves no space.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/table-zero-width-borders.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-cell-border-inheritance.test.ts"
+  ],
+  "changeset": "zero-width-table-borders",
+  "migration": null
+}

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A header row of a nested table splits inside its cells when the page ends within it.",
+  "after": "A leading header row moves whole when a fresh page can hold it. In mode 15, the header rows also move when no body line fits below them.",
+  "reason": "The change is confined to layout. Replicas compute the same layout from the same tree, and saved documents keep the same XML.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-nested-heading-row.test.ts",
+    "packages/core/src/layout/__tests__/nested-heading-row-break.test.ts"
+  ],
+  "changeset": "nested-heading-row-whole",
+  "migration": null
+}

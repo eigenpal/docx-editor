@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A line that opens with vertical ADVANCE fields keeps only the ascent of each field, takes the size of the paragraph mark, and scales the moves with its line spacing.",
+  "after": "Each vertical ADVANCE field before the text sizes the line where it stands, and line spacing scales only the tallest run.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/advance-line-box.test.ts",
+    "packages/core/src/layout/__tests__/advance-field.test.ts",
+    "packages/pro/src/collaboration/__tests__/advance-line-box-editors.test.ts"
+  ],
+  "changeset": "advance-fields-line-height",
+  "migration": null
+}

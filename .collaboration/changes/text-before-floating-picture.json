@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A line with text or a tab before its paragraph's floating picture stays under an earlier wrapping picture that leaves it no room.",
+  "after": "The line moves below the earlier picture. The paragraph's own picture keeps its place.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/anchor-only-inherited-skip.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-mark-below-earlier-picture.test.ts"
+  ],
+  "changeset": "text-before-floating-picture",
+  "migration": null
+}

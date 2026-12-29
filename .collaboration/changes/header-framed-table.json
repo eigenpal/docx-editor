@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A header table whose cell paragraphs share one text frame stayed in the header flow and moved the body text down.",
+  "after": "The table sits at the frame position and takes no header height. Shared document state and operations are unchanged.",
+  "reason": "The change is confined to layout. Replicas compute the same layout from the same tree, and saved documents keep the same XML.",
+  "tests": [
+    "packages/core/src/layout/__tests__/header-framed-table.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-header-framed-table.test.ts"
+  ],
+  "changeset": "header-framed-table",
+  "migration": null
+}

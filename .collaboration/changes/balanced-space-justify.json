@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "With w:balanceSingleByteDoubleByteWidth before compatibility mode 15, justified and distributed lines open no gap before a space between East Asian characters.",
+  "after": "With w:balanceSingleByteDoubleByteWidth before compatibility mode 15, justified and distributed lines give a space between East Asian characters the same steps as those characters.",
+  "reason": "Only derived layout changes. Canonical text, operations, source offsets, and collaboration formats stay unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/balanced-space-justify.test.ts",
+    "packages/pro/src/collaboration/__tests__/balanced-space-justify-editors.test.ts"
+  ],
+  "changeset": "balanced-space-justify",
+  "migration": null
+}

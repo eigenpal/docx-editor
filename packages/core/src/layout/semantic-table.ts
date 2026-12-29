@@ -65,7 +65,6 @@ import {
   type TableBorderBox,
 } from './table-borders.ts';
 import {
-  preferredLengthPt,
   readTableIndentPt,
   readTablePreferredWidth,
   resolveColumnWidthsPt,
@@ -86,7 +85,7 @@ import {
 import { type CellVerticalAlign } from './table-cell-vertical-align.ts';
 import { withMergedHeaderRows } from './table-header-merged-rows.ts';
 import { withMergedCellBottomMargins } from './table-merged-cell-margins.ts';
-import { uniformRowCellSpacingPt } from './table-row-cell-spacing.ts';
+import { resolveTableCellSpacing } from './table-row-cell-spacing.ts';
 import { modernSharedPercentWidth, resolveTableWidthPlacement } from './table-width-placement.ts';
 import {
   legacyConditionalLeadingShiftPt,
@@ -398,6 +397,7 @@ export interface SemanticTableStructure {
    * twice this apart and from the table edge; the gaps come out of the table width, and each
    * column gives up its share in proportion (`table-cell-spacing.ts`). Each row opens the
    * same gap above its cells, and the outer borders frame it all (`table-spacing-frame.ts`).
+   * Zero does not state that borders collapse: see `bordersCollapse`.
    */
   readonly cellSpacingPt: number;
   /**
@@ -757,11 +757,8 @@ function* readTableRows(
       xPt: float.xPt + (addIndent ? readIndentPt : 0),
     };
   }
-  const cellSpacingPt =
-    preferredLengthPt(tblPr && childNamed(tblPr, 'tblCellSpacing'), MAX_CELL_MARGIN_PT) ??
-    style.cellSpacingPt ??
-    uniformRowCellSpacingPt(table) ??
-    0;
+  const spacing = resolveTableCellSpacing(table, tblPr, style.cellSpacingPt);
+  const { cellSpacingPt, separatedBorders } = spacing;
 
   const placement = resolveTableWidthPlacement({
     table,
@@ -772,7 +769,7 @@ function* readTableRows(
     compatibilityMode,
     depth,
     tableWidth,
-    cellSpacingPt,
+    ...spacing,
     floating: float !== undefined,
     layoutFixed,
     alignment,
@@ -793,7 +790,7 @@ function* readTableRows(
   const visualBorders = bidiVisual
     ? { ...tableBorders, left: tableBorders.right, right: tableBorders.left }
     : tableBorders;
-  const collapsed = cellSpacingPt === 0;
+  const collapsed = !separatesBorders(spacing);
   let contentRows = windowedContentRows(
     tblPr ?? source,
     visualRows,
@@ -810,7 +807,7 @@ function* readTableRows(
     !textBox &&
     !bidiVisual &&
     depth === 0 &&
-    cellSpacingPt === 0 &&
+    collapsed &&
     alignment === 'left' &&
     hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules')
       ? autoGridFramePt(contentRows, columnCount)
@@ -822,7 +819,7 @@ function* readTableRows(
         depth === 0 &&
         !bidiVisual &&
         !textBox &&
-        cellSpacingPt === 0 &&
+        collapsed &&
         hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules'),
       autoGridFit:
         framePt === undefined ? undefined : { framePt, containerWidthPt: contentWidthPt },
@@ -840,7 +837,8 @@ function* readTableRows(
         visualBorders,
         cellSpacingPt,
         columnCount,
-        bidiVisual
+        bidiVisual,
+        separatedBorders
       ),
     });
   let columnWidthsPt = resolveColumns(placement.tableWidth);
@@ -849,7 +847,7 @@ function* readTableRows(
     compatibilityMode,
     depth,
     bidiVisual,
-    cellSpacingPt,
+    ...spacing,
     widthType: tableWidth.type,
     floating: float !== undefined,
     columnCount: columnWidthsPt.length,
@@ -866,7 +864,8 @@ function* readTableRows(
     floating: float !== undefined,
     legacyContentAlignment: legacyWidth !== undefined,
     frameAlignment: float?.xSpec,
-    cellSpacingPt,
+    textFrame: float?.fromTextFrame,
+    ...spacing,
     widthType: tableWidth.type,
     ...(tableWidth.type === 'dxa' ? { statedWidthPt: tableWidth.value } : {}),
     alignment,
@@ -902,7 +901,7 @@ function* readTableRows(
     visualBorders
   );
   contentRows =
-    contentOffset !== undefined && tableWidth.type === 'auto' && cellSpacingPt === 0
+    contentOffset !== undefined && tableWidth.type === 'auto' && collapsed
       ? withLegacyTableSideRules(sideRules.rows)
       : sideRules.rows;
   const outerRuleOffsetPt = contentOffset ?? sideRules.outerRuleOffsetPt ?? placement.ruleShiftPt;
@@ -918,7 +917,7 @@ function* readTableRows(
   const autoOuterRulePt =
     contentOffset === undefined ? autoWidthOuterRulePt(contentRows, sideRuleShape) : 0;
   const shadedRows = withRowSpacingShading(
-    withSpacingFrame(contentRows, visualBorders, cellSpacingPt),
+    withSpacingFrame(contentRows, visualBorders, cellSpacingPt, separatedBorders),
     {
       stylePropertyNodes: tableStyle.tablePropertyNodes,
       tableProperties: tblPr,
@@ -984,3 +983,4 @@ import { withSpacingFrame } from './table-spacing-frame.ts';
 import { claimsWithinGrid, leadingSkipPt } from './table-reached-grid.ts';
 import { readStyleTableProperties } from './table-style-properties.ts';
 import { cellMarginMinimumsPt, spacingGapsBeforeColumns, visualOrder } from './table-column-fit.ts';
+import { separatesBorders } from './table-cell-spacing.ts';

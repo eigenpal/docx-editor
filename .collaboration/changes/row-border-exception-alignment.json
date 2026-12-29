@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A row with its own outer borders moves the text of an older automatic-width AutoFit table and narrows its columns.",
+  "after": "Simple outer row borders within the cell margins keep the text position and column widths of the table.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/legacy-row-border-exceptions.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-row-border-exceptions.test.ts"
+  ],
+  "changeset": "row-border-exception-alignment",
+  "migration": null
+}

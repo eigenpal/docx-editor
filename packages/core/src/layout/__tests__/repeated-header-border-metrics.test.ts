@@ -54,7 +54,7 @@ function fixture(
     ).join('');
   const xml = `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblPr>
     <w:tblLayout w:type="fixed"/><w:tblW w:w="${1600 * columns}" w:type="dxa"/>
-    <w:tblCellSpacing w:w="${20 * (options.spacing ?? 0)}" w:type="dxa"/>
+    ${options.spacing ? `<w:tblCellSpacing w:w="${20 * options.spacing}" w:type="dxa"/>` : ''}
     <w:tblCellMar>${['top', 'bottom', 'left', 'right'].map((side) => `<w:${side} w:w="0" w:type="dxa"/>`).join('')}</w:tblCellMar>
     ${options.tableProperties ?? ''}</w:tblPr><w:tblGrid>${Array.from({ length: columns }, () => '<w:gridCol w:w="1600"/>').join('')}</w:tblGrid>
     ${header}${body}</w:tbl></w:body></w:document>`;

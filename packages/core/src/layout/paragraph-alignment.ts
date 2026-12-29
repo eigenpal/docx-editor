@@ -8,7 +8,13 @@ import { paragraphIsRtl, reorderBidiSpans, splitBidiTrailingWhitespace } from '.
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import { measureDisplayText } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
-import { stretchBalancedSpaces } from './balanced-space-stretch.ts';
+import { stretchBalancedCharacters } from './balanced-space-characters.ts';
+import {
+  lineEastAsianSpacing,
+  stretchBalancedSpaces,
+  type EastAsianSpacing,
+} from './balanced-space-stretch.ts';
+import type { CjkTypographySettings } from './cjk-typography.ts';
 import { justifyCjkSpans } from './cjk-justify.ts';
 import { distributeLineCharacters, spacesAbsorbSlack } from './distributed-character-spacing.ts';
 import type { DistributedSpacing } from './distributed-spacing.ts';
@@ -138,7 +144,7 @@ function alignLogicalSpans(
   pageBreaksIgnored: boolean,
   lastLineShrinks: boolean,
   distributed: DistributedSpacing | undefined,
-  eastAsianSpacing: boolean,
+  eastAsianSpacing: EastAsianSpacing,
   hangingPunctuationAdvance: number,
   floor?: SpaceShrinkFloor,
   keepsBalancedSpaces = false,
@@ -518,7 +524,7 @@ function stretchJustifiedLine(
   spreads: boolean,
   origin: number,
   paragraphRtl = false,
-  eastAsianSpacing = true,
+  eastAsianSpacing: EastAsianSpacing = true,
   stretch: SpaceStretch = 'equal'
 ): readonly StyleSpanRecord[] | null {
   // Spaces before the first character of a justified line's stretched text keep their
@@ -551,6 +557,10 @@ function stretchJustifiedLine(
     );
     return rest ? [...spans.slice(0, lead), ...rest] : null;
   }
+  if (eastAsianSpacing === 'balancedCharacters' && !paragraphRtl) {
+    const even = stretchBalancedCharacters(spans, measurer, slack, slotEnd, distributed, spreads);
+    if (even) return even;
+  }
   // Character distribution, unless the spaces can take all the slack: the line then sets
   // as a justified line, and only its spaces stretch.
   let spacesOnly = false;
@@ -560,10 +570,11 @@ function stretchJustifiedLine(
   }
   // Spaces at the balanced width set the common width that every space stretches to. Bidi
   // places a right-to-left line again from its widths, so it keeps the rules below.
+  const korean = eastAsianSpacing === 'koreanSpaces' && !distributed && !paragraphRtl;
   const balanced = paragraphRtl
     ? null
-    : stretchBalancedSpaces(spans, measurer, slack, slotEnd, distributed !== undefined);
-  if (balanced) return balanced;
+    : stretchBalancedSpaces(spans, measurer, slack, slotEnd, distributed !== undefined, korean);
+  if (balanced || korean) return balanced;
   // Document defaults can turn East Asian justification off; a justified line then
   // stretches only its spaces. Distributed lines keep their own rules.
   const eastAsian = eastAsianSpacing || distributed !== undefined;
@@ -659,9 +670,9 @@ export function boxLineSetsLikeLastLine(
  * it, a justified last line that overflows keeps its natural spacing. `passages` are the float
  * passages of a line that steps over a float; each part of the line aligns inside its own.
  * `eastAsianSpacing` false (see `CjkTypographySettings.eastAsianSpacing`) keeps justified East
- * Asian text from spreading between its characters. `keepsBalancedSpaces`
- * (`CjkTypographySettings.balancedSpaceShrink`) keeps a space at the balanced width when the
- * line shrinks its spaces.
+ * Asian text from spreading between its characters; `lineEastAsianSpacing` gives its other
+ * values. `keepsBalancedSpaces` (`CjkTypographySettings.balancedSpaceShrink`) keeps a space at
+ * the balanced width when the line shrinks its spaces.
  */
 export function alignSpans(
   lineSpans: readonly StyleSpanRecord[],
@@ -676,7 +687,7 @@ export function alignSpans(
   lastLineShrinks = false,
   passages?: readonly LinePassage[],
   distributed?: DistributedSpacing,
-  eastAsianSpacing = true,
+  eastAsianSpacing: EastAsianSpacing = true,
   pendingLine?: PendingLine,
   keepsBalancedSpaces = false,
   // The bidi-passage call passes the value of its whole line.
@@ -823,10 +834,7 @@ export function alignBodyLineSpans(
     | (NonNullable<Parameters<typeof setsLikeLastLine>[3]> & {
         readonly distributedSpacing?: DistributedSpacing;
         readonly noBreakSpacesStretch?: true;
-        readonly typography?: {
-          readonly eastAsianSpacing?: false;
-          readonly balancedSpaceShrink?: true;
-        };
+        readonly typography?: CjkTypographySettings;
       })
     | undefined,
   rtl: boolean
@@ -844,7 +852,7 @@ export function alignBodyLineSpans(
     line.spaceShrink === true,
     measure.passages,
     paragraphDistributedSpacing(props, compatibility),
-    compatibility?.typography?.eastAsianSpacing !== false,
+    lineEastAsianSpacing(spans, alignment === 'both', compatibility?.typography),
     line as PendingLine,
     compatibility?.typography?.balancedSpaceShrink === true,
     undefined,

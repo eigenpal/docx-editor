@@ -5,7 +5,10 @@
 //   kana) drawn in a face that holds East Asian glyphs takes the balanced width. A space
 //   beside a ballot box follows the same rule, including when another face draws the box.
 //   A space between Latin letters or digits keeps its own advance.
-// - A leading space and each space in a run of two or more spaces take the balanced width.
+// - A leading space and each space in a run of two or more spaces take the balanced width. A
+//   space directly after a tab or a line break starts a new stretch, as a leading space does.
+//   A space directly before a tab ends one, so it can move the tab to a later stop. Spaces
+//   before a line break or an absolute position tab were not measured and stay natural.
 // - The balanced width is half the font size when the run's East Asian face holds East Asian
 //   glyphs (Batang, Gulim, Malgun Gothic). Otherwise it is the average character width of the
 //   space's own face (OS/2 `xAvgCharWidth`), as for Times New Roman.
@@ -26,6 +29,7 @@ import { fitTextGroupOf } from './fit-text-groups.ts';
 import type { CjkParagraphTypography } from './cjk-typography.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import { fieldResultMayCut, followsInSource, isFieldResultText } from './field-result-text.ts';
+import { unpitchedStyle } from './layout-derived-spacing.ts';
 import { measureDisplayText, type ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import type { TextMeasurer } from './text-measurer.ts';
@@ -140,11 +144,41 @@ function scaledBalancedSpaceWidth(
 }
 
 /**
+ * Whether each space of a span has the balanced width: it widened to it, or its own advance
+ * already equals it, as in a face whose space is half an em.
+ */
+export function hasBalancedWidth(
+  span: Pick<FieldAwarePiece, 'style' | 'fontSlot'>,
+  measurer: TextMeasurer
+): boolean {
+  if (isBalancedSpace(span)) return true;
+  // The character pitch of a document grid is added to the balanced width, not part of it.
+  const face = styleForFontSlot(unpitchedStyle(span.style), span.fontSlot);
+  const width = scaledBalancedSpaceWidth(face, measurer);
+  return (
+    width !== undefined && Math.abs(width - measureDisplayText(' ', face, measurer)) <= EPSILON_PT
+  );
+}
+
+/**
  * The style a widened space had before it widened, or the span's own style when it is not a
  * widened space. Its spacing is the authored one.
  */
 export function unwidenedStyle(style: ResolvedRunStyle): ResolvedRunStyle {
   return (!noneWidened && widenedStyles.get(style)) || style;
+}
+
+/**
+ * Keep `derived`, made from `style`, a balanced space when `style` is one. `derive` makes the
+ * same change to the style the space widened from.
+ */
+export function carryWidenedStyle(
+  style: ResolvedRunStyle,
+  derived: ResolvedRunStyle,
+  derive: (source: ResolvedRunStyle) => ResolvedRunStyle
+): void {
+  const source = noneWidened ? undefined : widenedStyles.get(style);
+  if (source) widenedStyles.set(derived, derive(source));
 }
 
 function plainText(piece: FieldAwarePiece): boolean {
@@ -168,6 +202,27 @@ function spaceNeighbor(piece: FieldAwarePiece): boolean {
   return (
     plainText(piece) || (piece.fieldAtom?.formControl?.kind === 'checkbox' && !piece.style.hidden)
   );
+}
+
+/**
+ * Whether a space after `character` starts a new stretch of text, as a leading space does. With
+ * w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1, 17.15.3.3), a single space in
+ * w:t (CT_Text, 17.3.3.31) widens directly after w:tab (CT_Empty, 17.3.3.32) and after a line
+ * break, w:br (CT_Br, 17.3.3.1). After a page or column break, or w:ptab, it keeps its advance.
+ */
+function startsStretch(piece: FieldAwarePiece | undefined, character: string | undefined): boolean {
+  return piece !== undefined && (character === '\t' || piece.breakKind === 'line');
+}
+
+/**
+ * Whether a space before `character` ends a stretch of text. With
+ * w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1, 17.15.3.3), a single space in
+ * w:t (CT_Text, 17.3.3.31) also widens directly before w:tab (CT_Empty, 17.3.3.32). The tab
+ * starts after the wider space, which decides the custom stop (CT_TabStop, 17.3.1.37) it
+ * reaches. Spaces before w:br or w:ptab were not measured, so they keep their advance.
+ */
+function endsStretch(piece: FieldAwarePiece | undefined, character: string | undefined): boolean {
+  return piece !== undefined && character === '\t';
 }
 
 /** Whether a character makes its neighboring space take the balanced width. */
@@ -273,6 +328,8 @@ function collectSpaceRuns(
         // 17.15.3.3) also applies at the paragraph start and beside a
         // decimal page field. A run boundary alone does not start a paragraph.
         (first === 0 && previous.character === undefined && pieces[first]!.start === 0) ||
+        startsStretch(previous.piece, previous.character) ||
+        endsStretch(piece, character) ||
         previous.piece?.resolvedPageNumber ||
         piece?.resolvedPageNumber ||
         balancesAdjacentSpace(previous.piece, previous.character, measurer) ||

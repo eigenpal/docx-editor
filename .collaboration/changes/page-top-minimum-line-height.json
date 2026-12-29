@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Layout ignores the authored suppressSpacingAtTopOfPage compatibility option, so the first line on a page keeps its at-least minimum height.",
+  "after": "In legacy modes, the enabled option gives the first body line on a page its natural height and moves the lines below it up.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/suppress-spacing-top-of-page.test.ts",
+    "packages/core/src/layout/__tests__/compatibility-rules.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-layout-continuation.test.ts"
+  ],
+  "changeset": "page-top-minimum-line-height",
+  "migration": null
+}

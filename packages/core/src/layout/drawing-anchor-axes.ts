@@ -1,5 +1,5 @@
-// Which coordinates an anchored drawing's axes resolve in, and the vertical margin bands
-// (ECMA-376 Part 1 §20.4.3.5 ST_RelFromV).
+// Which coordinates an anchored drawing's axes resolve in, and the margin bands of the sheet
+// (ECMA-376 Part 1 §20.4.3.4 ST_RelFromH and §20.4.3.5 ST_RelFromV).
 
 /**
  * Whether a vertical frame resolves in page-content coordinates in this story: the page frame
@@ -24,6 +24,60 @@ export function band(
   bottom: number
 ): { readonly top: number; readonly bottom: number; readonly center: number } {
   return { top, bottom, center: (top + bottom) / 2 };
+}
+
+/** A horizontal band from `left` to `right`, as the edges an alignment reads. */
+export interface HorizontalBand {
+  readonly left: number;
+  readonly right: number;
+  readonly center: number;
+}
+
+/**
+ * The left or right margin of the sheet as a band, in page-content coordinates.
+ *
+ * ECMA-376 Part 1 §20.4.3.4 ST_RelFromH makes `leftMargin` "relative to the left margin of the
+ * page" and `rightMargin` "relative to the right margin of the page". The left band runs from
+ * the sheet's left edge to the margin box, the right band from the margin box to the sheet's
+ * right edge. `wp:align` (§20.4.2.1) aligns the object in the band, and `wp:posOffset`
+ * (§20.4.2.12) measures from the band's left edge.
+ *
+ * The margins are the ones this page uses, after mirroring and the gutter. The right band
+ * measures from the sheet width, because the content width of a section with columns is the
+ * width of its first column.
+ */
+export function sideMarginBand(
+  side: 'leftMargin' | 'rightMargin',
+  sheet: {
+    readonly pageWidth: number;
+    readonly marginLeft: number;
+    readonly marginRight: number;
+    readonly horizontalMarginFrame?: { readonly left: number; readonly width: number };
+  }
+): HorizontalBand {
+  const sheetLeft = -sheet.marginLeft;
+  const sheetRight = sheetLeft + sheet.pageWidth;
+  const frame = sheet.horizontalMarginFrame;
+  const [left, right] =
+    side === 'leftMargin'
+      ? [sheetLeft, frame ? frame.left : 0]
+      : [frame ? frame.left + frame.width : sheetRight - sheet.marginRight, sheetRight];
+  return { left, right, center: (left + right) / 2 };
+}
+
+/**
+ * The left edge of an object that `inside` or `outside` aligns in a side margin band. The
+ * inside of an odd page is its left side, and of an even page its right side, as for the
+ * `insideMargin` frame (§20.4.3.4). §20.4.3.1 ST_AlignH does not say how the two values act
+ * in a margin band; this engine keeps the object in the band.
+ */
+export function insideOutsideInBand(
+  align: 'inside' | 'outside',
+  band: HorizontalBand,
+  objectWidth: number,
+  oddPage: boolean
+): number {
+  return (align === 'inside') === oddPage ? band.left : band.right - objectWidth;
 }
 
 /** The page edges a header or footer record carries for the axes that resolve on the page. */

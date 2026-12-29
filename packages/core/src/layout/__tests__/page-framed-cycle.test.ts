@@ -349,6 +349,23 @@ describe('page-positioned pictures', () => {
     expect(covered(warm)).toEqual([]);
   });
 
+  // The picture moves the lines before its anchor. They do not change with the edit, so a layout
+  // that resumed after them would keep the gap. Some of these counts end the reflow in a cycle.
+  test('deleting the picture returns the lines before its anchor', () => {
+    let moved = 0;
+    for (let count = 36; count <= 47; count += 1) {
+      const session = createLayoutSession();
+      const before = lay(body(count), 0, session);
+      const warm = lay(body(count, ''), 1, session);
+      const cold = lay(body(count, ''), 1);
+      expect(placed(warm)).toEqual(placed(cold));
+      const last = (layout: SemanticLayout) =>
+        placed(layout).find((entry) => entry.includes(`:L${count - 1}@`));
+      if (last(before) !== last(cold)) moved += 1;
+    }
+    expect(moved).toBeGreaterThan(0);
+  });
+
   test('a paragraph-positioned picture moves to a fresh page without covering its text', () => {
     const relative = picture.replace(
       'relativeFrom="page"><wp:posOffset>7620000',

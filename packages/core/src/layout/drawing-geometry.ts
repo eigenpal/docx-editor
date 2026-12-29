@@ -419,7 +419,8 @@ export function projectPointsThroughXfrm(options: {
   readonly sourceHeight: number;
   readonly offsetX: number;
   readonly offsetY: number;
-  readonly crop: NormalizedCrop;
+  /** Cuts the points to the kept source rectangle, even with zero insets. Null keeps them all. */
+  readonly crop: NormalizedCrop | null;
   readonly transform: DrawingTransform;
   readonly layoutWidth: number;
   readonly layoutHeight: number;
@@ -440,12 +441,9 @@ export function projectPointsThroughXfrm(options: {
       anchorX: options.anchorX,
       anchorY: options.anchorY,
     });
-  const cropped = cropLocalPoints(
-    options.points,
-    options.sourceWidth,
-    options.sourceHeight,
-    options.crop
-  );
+  const cropped = options.crop
+    ? cropLocalPoints(options.points, options.sourceWidth, options.sourceHeight, options.crop)
+    : [];
   const limit = Math.min(
     cropped.length > 0 ? cropped.length : options.points.length,
     MAX_IMAGE_POLYGON_POINTS

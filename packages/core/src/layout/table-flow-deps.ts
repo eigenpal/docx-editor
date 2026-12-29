@@ -34,6 +34,18 @@ export interface TableFlowDeps {
   readonly exactOpeningExtension?: { readonly row: SemanticTableRow; readonly pt: number };
   /** The current row already has the full page band (possibly below repeated headers). */
   readonly rowAtPageStart?: boolean;
+  /**
+   * A nested row starts here even when its `atLeast` minimum does not fit (`w:trHeight`,
+   * 17.4.80): in a merged cell, whose span bounds it, and in the probe below repeated header
+   * rows before mode 15, where only its content counts.
+   */
+  readonly nestedMinimumYields?: true;
+  /**
+   * The first row of a nested table keeps its `atLeast` minimum (`w:trHeight`, 17.4.80) before
+   * mode 15 too, because the table does not open every cell around it. Absent, that row can
+   * yield its minimum (`nestedOpeningRowYieldsMinimum`).
+   */
+  readonly nestedMinimumHolds?: true;
   /** A spaced table's row below its first opens a fragment the table continues in. */
   readonly opensTableBreak?: true;
   readonly paragraphLineUnitPt?: number;
@@ -193,6 +205,8 @@ export interface TableFlowDeps {
   readonly pageExclusionZones?: () => readonly import('./drawing-exclusion.ts').ExclusionZone[];
   /** Document-order index for filtering wrap zones to earlier anchors only. */
   readonly paragraphOrderIndex?: (paragraphId: string) => number | undefined;
+  /** The pictures anchored after a table that reach back to it; the body flow's tables only. */
+  readonly raisedPictures?: import('./raised-picture-tables.ts').RaisedPictureHook | undefined;
   /** The first paragraph of a table that opens the body, which keeps its end mark (`cellHidesEndMark`). */
   readonly documentFirstParagraphId?: string;
   /** The cell box whose flow places nested floating tables (`cell-float-tables.ts`). */

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An earlier square-wrapped body drawing narrows the cell text of a floating table and moves the table into the text flow.",
+  "after": "In compatibility mode 14 and later, the cells ignore that drawing. The table keeps its row heights and its floating position.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/floating-table-ignores-square.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-floating-table-square.test.ts"
+  ],
+  "changeset": "floating-table-ignores-square",
+  "migration": null
+}

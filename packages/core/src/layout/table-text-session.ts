@@ -11,6 +11,7 @@ import type { BlockLayoutResult } from './column-balance-layout.ts';
 import { withContentControlMetadata } from './content-control-boundary-layout.ts';
 import { autofitContextMatches } from './autofit-context-reuse.ts';
 import { valueDigest } from './autofit-value-token.ts';
+import { sameTableLead } from './cell-edge-neighbours.ts';
 import { autofitContextOf, carryTableAutofitScope } from './table-autofit-widths.ts';
 import { restoreTableReflow } from './table-reflow-history.ts';
 import { updateTableText } from './table-text-update.ts';
@@ -143,15 +144,18 @@ export function tryUpdateTableSession(input: {
   const oldEntry = previous.prepared[firstChanged];
   const entry = prepass.prepared[firstChanged];
   if (oldEntry?.kind !== 'table' || entry?.kind !== 'table') return null;
-  const update = updateTableText(
-    oldEntry.table,
-    entry.table,
-    session.previous.pages,
-    prepass.contentWidth,
-    deps,
-    input.pageBand,
-    keptOpening
-  );
+  // The update compares only the table, so a restyled block above it needs a pagination.
+  const update = sameTableLead(previous, prepass, firstChanged)
+    ? updateTableText(
+        oldEntry.table,
+        entry.table,
+        session.previous.pages,
+        prepass.contentWidth,
+        deps,
+        input.pageBand,
+        keptOpening
+      )
+    : null;
   if (!update) {
     if (
       input.canRestore &&

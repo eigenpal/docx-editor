@@ -237,6 +237,18 @@ test('the first cell rounds a half-twip side rule before the device grid', async
   expect(xs[1]).toBeCloseTo(182.88, 4);
 });
 
+// w:sz (ST_EighthPointMeasure, ECMA-376 Part 1 §17.18.23) on w:tcBorders sides
+// (CT_Border, §17.3.4). A rule that takes no width leaves the text where no rule does.
+test.each([' w:sz="0"', ''])('a zero-width rule (%p) keeps the cell margin', async (size) => {
+  const side = (name: string) => `<w:${name} w:val="single"${size}/>`;
+  const rules = `<w:tcBorders>${side('left')}${side('right')}</w:tcBorders>`;
+  const plain = await cellPositions(cell('A') + cell('B'));
+  const ruled = await cellPositions(cell('A', rules) + cell('B', rules));
+  // The first margin is a device tie, where a half-twip stroke would round forward.
+  expect(plain[0]).toBeCloseTo(41.28, 4);
+  expect(ruled).toEqual(plain);
+});
+
 test('a wider opening stroke sets the first-column margin for following rows', async () => {
   const positions = (opening: number, inset: number) => {
     const properties = (size: number) =>

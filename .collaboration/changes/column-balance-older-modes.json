@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In compatibility modes 11, 12, and 14, or with no mode, balanced columns of plain paragraphs start from an even share of the content and add 12 points per step. Lines taller than 12 points take the shortest height that fits.",
+  "after": "In these modes, the height starts from the first column's share of the column widths and grows by the average height of the lines that fit, at any line height. Other modes keep their result.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/column-balance-legacy.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-column-widths-editors.test.ts"
+  ],
+  "changeset": "column-balance-older-modes",
+  "migration": null
+}

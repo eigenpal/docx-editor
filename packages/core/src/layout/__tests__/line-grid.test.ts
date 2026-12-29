@@ -173,6 +173,34 @@ describe('which paragraphs snap', () => {
     expect(paragraphSnapsToLineGrid([snap('1'), snap('false')])).toBe(false);
   });
 
+  // `w:line` and `w:lineRule` (CT_Spacing, ECMA-376 Part 1 §17.3.1.33; ST_LineSpacingRule,
+  // §17.18.48) cascade apart, so the pair may come from two levels. Lowest precedence first.
+  test.each([
+    ['one element', [{ line: '0', lineRule: 'atLeast' }], false],
+    ['a zero with a unit', [{ line: '0pt', lineRule: 'atLeast' }], false],
+    ['an inherited rule', [{ line: '360', lineRule: 'atLeast' }, { line: '0' }], false],
+    ['an inherited zero', [{ line: '0', lineRule: 'auto' }, { lineRule: 'atLeast' }], false],
+    ['spacing that states neither', [{ line: '0', lineRule: 'atLeast' }, { after: '0' }], false],
+    ['an unreadable override', [{ line: '0', lineRule: 'atLeast' }, { line: 'bad' }], false],
+    ['one twip', [{ line: '1', lineRule: 'atLeast' }], true],
+    ['a positive override', [{ line: '0', lineRule: 'atLeast' }, { line: '160' }], true],
+    ['an auto override', [{ line: '0', lineRule: 'atLeast' }, { lineRule: 'auto' }], true],
+    ['no line', [{ lineRule: 'atLeast' }], true],
+    ['an unreadable line', [{ line: 'bad', lineRule: 'atLeast' }], true],
+    ['no rule', [{ line: '0' }], true],
+    ['auto zero', [{ line: '0', lineRule: 'auto' }], true],
+    ['exact zero', [{ line: '0', lineRule: 'exact' }], true],
+  ])('an at-least line of zero does not snap: %s', (_name, levels, snaps) => {
+    const props = levels.map((attributes) => ({
+      localName: 'spacing',
+      attributes: attributes as Record<string, string>,
+    }));
+    expect(paragraphSnapsToLineGrid(props)).toBe(snaps);
+    // An explicit snapToGrid does not bring the grid back.
+    expect(paragraphSnapsToLineGrid([...props, snap('1')])).toBe(snaps);
+    expect(paragraphSnapsToLineGrid([snap('0'), ...props])).toBe(false);
+  });
+
   test('no pitch, exact spacing, an opt-out and a plain cell leave spacing alone', () => {
     expect(withLineGrid(spacing, [], undefined, false, false)).toBe(spacing);
     const exact: ParagraphLineSpacing = { rule: 'exact', value: 15 };
@@ -290,6 +318,62 @@ describe('paragraph lines in layout', () => {
     });
     expect(cellLineHeights(adjusted)).toEqual([18]);
   });
+
+  // docGrid (CT_DocGrid, §17.6.5) reaches cells through adjustLineHeightInTable (CT_OnOff,
+  // §17.15.3.1). A minimum of zero (CT_Spacing, §17.3.1.33) keeps the natural line in both.
+  test.each([false, true])(
+    'an at-least line of zero keeps its natural height (cell=%s)',
+    (inCell) => {
+      const styles =
+        '<w:style w:type="paragraph" w:styleId="Zero"><w:pPr><w:spacing w:line="0" w:lineRule="atLeast"/></w:pPr></w:style>';
+      const content =
+        paragraph('<w:snapToGrid/><w:spacing w:line="0" w:lineRule="atLeast"/>') +
+        paragraph('<w:pStyle w:val="Zero"/>') +
+        paragraph('<w:pStyle w:val="Zero"/><w:spacing w:line="1"/>') +
+        paragraph('<w:pStyle w:val="Zero"/><w:spacing w:lineRule="auto"/>') +
+        paragraph('<w:spacing w:lineRule="atLeast"/>');
+      const heights = (sectPr: string) => {
+        const layout = layoutSemanticDocument(
+          documentPart((inCell ? table(content) : content) + sectPr),
+          1,
+          { measurer, styleCascade: cascade(styles, '<w:adjustLineHeightInTable/>') }
+        );
+        return inCell ? cellLineHeights(layout) : bodyLineHeights(layout);
+      };
+      // The last paragraph inherits the document default line of 240, a 12pt minimum.
+      expect(heights(lines360)).toEqual([14, 14, 18, 18, 18]);
+      expect(heights('<w:sectPr/>')).toEqual([14, 14, 14, 14, 14]);
+    }
+  );
+
+  test.each([false, true])(
+    'a line edited to zero and back reflows from cache (cell=%s)',
+    (inCell) => {
+      const styleCascade = cascade('', '<w:adjustLineHeightInTable/>');
+      const cache = createParagraphLayoutCache();
+      const session = createLayoutSession();
+      const heights = inCell ? cellLineHeights : bodyLineHeights;
+      (
+        [
+          ['200', 18],
+          ['0', 14],
+          ['200', 18],
+        ] as const
+      ).forEach(([line, expected], index) => {
+        const edited = paragraph(`<w:spacing w:line="${line}" w:lineRule="atLeast"/>`);
+        const part = documentPart((inCell ? table(edited) : edited) + lines360);
+        const warm = layoutSemanticDocument(part, index + 1, {
+          measurer,
+          styleCascade,
+          cache,
+          session,
+        });
+        const cold = layoutSemanticDocument(part, index + 1, { measurer, styleCascade });
+        expect(warm.pages).toEqual(cold.pages);
+        expect(heights(warm)).toEqual([expected]);
+      });
+    }
+  );
 
   test('each section snaps to its own grid', () => {
     const body =

@@ -186,6 +186,11 @@ export const SINGLE_LINE_SPACING: ParagraphLineSpacing = Object.freeze({
  */
 const MAX_LINE_SPACING_MULTIPLE = 132;
 const MAX_LINE_SPACING_PT = 132 * 12;
+/**
+ * The least `auto` value, one 240th of a line, as `w:line="1"` gives. A line keeps a positive
+ * height, so every line still moves the flow down the page.
+ */
+const MIN_LINE_SPACING_VALUE = 1;
 
 /**
  * One resolved `w:pBdr` edge: its style, colour, thickness and gap.
@@ -194,7 +199,10 @@ const MAX_LINE_SPACING_PT = 132 * 12;
  * unbounded border width becomes a layout dimension.
  */
 export interface ParagraphBorderEdge {
-  /** Authored `ST_Border` value (`single`, `dashed`, …). */
+  /**
+   * Authored `ST_Border` value (`single`, `dashed`, …). `none` marks a paragraph edge that
+   * keeps its `w:space` and draws no rule; its `widthPt` is 0.
+   */
   readonly val: string;
   /** RRGGBB, or null when auto/missing (paint defaults to black). */
   readonly color: string | null;
@@ -418,10 +426,16 @@ export function paragraphSpacing(
  * Merged per attribute for the same reason as before/after: `w:spacing` is one element
  * carrying independent attributes, and a style that states only `@line` must not reset the
  * rule an earlier entry in the cascade set.
+ *
+ * A `w:spacing` (`CT_Spacing`, 17.3.1.33) that states `w:line="0"` together with
+ * `w:lineRule="auto"` (`ST_LineSpacingRule`, 17.18.48) takes no visible height. The clauses do
+ * not state this; it is measured. It resolves to one 240th of a line, never to zero.
+ * A zero whose own element states no `auto` rule is not measured and stays single spacing.
  */
 export function paragraphLineSpacing(props: readonly OoxmlProperty[]): ParagraphLineSpacing {
   let rule: LineSpacingRule | undefined;
   let line: number | undefined;
+  let statesZeroAuto = false;
   for (const property of props) {
     if (property.localName !== 'spacing') continue;
     const authoredRule = property.attributes?.lineRule;
@@ -431,7 +445,10 @@ export function paragraphLineSpacing(props: readonly OoxmlProperty[]): Paragraph
     const authoredLine = property.attributes?.line;
     if (authoredLine !== undefined) {
       const twips = readTwipsMeasure(authoredLine);
-      if (twips !== null) line = twips;
+      if (twips !== null) {
+        line = twips;
+        statesZeroAuto = twips === 0 && authoredRule === 'auto';
+      }
     }
   }
   if (line === undefined) return SINGLE_LINE_SPACING;
@@ -441,6 +458,7 @@ export function paragraphLineSpacing(props: readonly OoxmlProperty[]): Paragraph
   // Absent `@lineRule` with a present `@line` defaults to `auto` (17.3.1.33).
   const effective = rule ?? 'auto';
   if (effective === 'auto') {
+    if (statesZeroAuto) return { rule: 'auto', value: MIN_LINE_SPACING_VALUE };
     const multiple = line / 240;
     if (!(multiple > 0)) return SINGLE_LINE_SPACING;
     return { rule: 'auto', value: Math.min(multiple, MAX_LINE_SPACING_MULTIPLE) * 240 };
@@ -543,10 +561,21 @@ export function paragraphContextualSpacing(props: readonly OoxmlProperty[]): boo
  * be forgotten. `nil` / `none` suppress the edge and return undefined.
  */
 export function borderEdgeOf(node: OoxmlElement | undefined): ParagraphBorderEdge | undefined {
-  if (!node) return undefined;
-  return borderEdgeFromAttributes(
+  return borderEdgeFromAttributes(borderAttributesOf(node));
+}
+
+function borderAttributesOf(
+  node: OoxmlElement | undefined
+): Readonly<Record<string, string>> | undefined {
+  return (
+    node &&
     Object.fromEntries(node.attributes.map((attribute) => [attribute.localName, attribute.value]))
   );
+}
+
+/** `w:space` of one `CT_Border`, in points. */
+function borderSpacePt(attributes: Readonly<Record<string, string>> | undefined): number {
+  return clampNonNegative(integer(attributes?.space) ?? 0, MAX_BORDER_SPACE_PT);
 }
 
 /** Shared CT_Border reader for tree edges and flattened character properties. @internal */
@@ -562,8 +591,7 @@ export function borderEdgeFromAttributes(
   const widthPt =
     eighths === null ? 0.5 : clampNonNegative(eighths / 8, MAX_BORDER_WIDTH_PT) || 0.5;
 
-  const spaceRaw = integer(attributes?.space);
-  const spacePt = spaceRaw === null ? 0 : clampNonNegative(spaceRaw, MAX_BORDER_SPACE_PT);
+  const spacePt = borderSpacePt(attributes);
 
   const shadow = attributes?.shadow;
   const hasShadow =
@@ -579,6 +607,46 @@ export function borderEdgeFromAttributes(
 }
 
 /**
+ * One `w:pBdr` edge (CT_PBdr, ECMA-376 Part 1 §17.3.1.24).
+ *
+ * ST_Border (§17.18.2) gives `nil` and `none` the same meaning, but in measured layouts a `none`
+ * edge keeps its `w:space` (CT_Border) without a rule, and a `nil` edge keeps nothing. This
+ * applies to the edges that take flow height: `top` (§17.3.1.42), `bottom` (§17.3.1.7) and
+ * `between` (§17.3.1.5). Page, character and table borders do not follow this rule, so it stays
+ * out of `borderEdgeFromAttributes`.
+ */
+function paragraphEdgeOf(
+  node: OoxmlElement | undefined,
+  side: ParagraphBorderSide
+): ParagraphBorderEdge | undefined {
+  const attributes = borderAttributesOf(node);
+  const edge = borderEdgeFromAttributes(attributes);
+  if (edge || attributes?.val !== 'none') return edge;
+  if (side !== 'top' && side !== 'bottom' && side !== 'between') return undefined;
+  const spacePt = borderSpacePt(attributes);
+  return spacePt > 0 ? { val: 'none', color: null, widthPt: 0, spacePt } : undefined;
+}
+
+/** Whether a resolved edge draws a rule. A `none` edge only keeps its space. */
+export function drawsParagraphBorder(edge: ParagraphBorderEdge | undefined): boolean {
+  return edge !== undefined && edge.val !== 'none';
+}
+
+/** Whether any edge of a paragraph draws a rule. */
+export function drawsParagraphBorders(borders: ParagraphBorders): boolean {
+  return PARAGRAPH_BORDER_SIDES.some((side) => drawsParagraphBorder(borders[side]));
+}
+
+/** The edges that draw a rule. Returns the same object when every edge does. */
+export function drawnParagraphBorders(borders: ParagraphBorders): ParagraphBorders {
+  if (PARAGRAPH_BORDER_SIDES.every((side) => !borders[side] || drawsParagraphBorder(borders[side])))
+    return borders;
+  return Object.fromEntries(
+    Object.entries(borders).filter(([, edge]) => drawsParagraphBorder(edge))
+  );
+}
+
+/**
  * Every edge of one `w:pBdr` element.
  *
  * `w:start`/`w:end` are the logical-direction synonyms some files use instead of
@@ -586,12 +654,12 @@ export function borderEdgeFromAttributes(
  * one the transitional schema (§17.3.1.24) actually declares.
  */
 function bordersOfElement(pBdr: OoxmlElement): ParagraphBorders {
-  const top = borderEdgeOf(childNamed(pBdr, 'top'));
-  const left = borderEdgeOf(childNamed(pBdr, 'left') ?? childNamed(pBdr, 'start'));
-  const bottom = borderEdgeOf(childNamed(pBdr, 'bottom'));
-  const right = borderEdgeOf(childNamed(pBdr, 'right') ?? childNamed(pBdr, 'end'));
-  const between = borderEdgeOf(childNamed(pBdr, 'between'));
-  const bar = borderEdgeOf(childNamed(pBdr, 'bar'));
+  const top = paragraphEdgeOf(childNamed(pBdr, 'top'), 'top');
+  const left = paragraphEdgeOf(childNamed(pBdr, 'left') ?? childNamed(pBdr, 'start'), 'left');
+  const bottom = paragraphEdgeOf(childNamed(pBdr, 'bottom'), 'bottom');
+  const right = paragraphEdgeOf(childNamed(pBdr, 'right') ?? childNamed(pBdr, 'end'), 'right');
+  const between = paragraphEdgeOf(childNamed(pBdr, 'between'), 'between');
+  const bar = paragraphEdgeOf(childNamed(pBdr, 'bar'), 'bar');
   return {
     ...(top ? { top } : {}),
     ...(left ? { left } : {}),
@@ -627,7 +695,8 @@ function edgeElementOf(pBdr: OoxmlElement, side: ParagraphBorderSide): OoxmlElem
  *
  * Each level overrides only the edges it states: a `basedOn` style that adds `w:left` keeps
  * its ancestor's top and bottom, and a paragraph's own `w:bottom` replaces only the bottom.
- * An absent edge inherits; `nil`/`none` turn an inherited edge off.
+ * An absent edge inherits; `nil`/`none` turn an inherited rule off. A `none` edge replaces it
+ * with its own `w:space` (`paragraphEdgeOf`).
  */
 export function cascadedParagraphBorders(
   paragraphPropertyNodes: readonly OoxmlNode[]
@@ -642,7 +711,7 @@ export function cascadedParagraphBorders(
       const element = edgeElementOf(pBdr, side);
       if (!element) continue;
       next ??= { ...borders };
-      const edge = borderEdgeOf(element);
+      const edge = paragraphEdgeOf(element, side);
       if (edge) next[side] = edge;
       else delete next[side];
     }
@@ -685,10 +754,11 @@ export function bottomBorderExtentPt(edge: ParagraphBorderEdge | undefined): num
 /**
  * Identity of a paragraph's border set, for the `w:between` group rule.
  *
- * Layout treats consecutive paragraphs whose border settings are IDENTICAL as ONE bordered
- * block: the top rule draws above the first, the bottom rule below the last, and each
- * interior boundary gets `w:between` or nothing (§17.3.1.24). That is why applying a box to
- * three selected paragraphs draws one box and not three.
+ * Layout treats consecutive paragraphs with the same outer borders as ONE bordered block
+ * (`paragraphBorderGroupKey` can leave out `w:between` and `w:bar`): the top rule draws above
+ * the first, the bottom rule below the last, and each interior boundary gets `w:between` or
+ * nothing (§17.3.1.24). That is why applying a box to three selected paragraphs draws one box and not
+ * three.
  *
  * Empty string means "no borders", which never groups with anything.
  */

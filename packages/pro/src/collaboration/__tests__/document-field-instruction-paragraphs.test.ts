@@ -177,3 +177,85 @@ test('participants agree on field-code paragraphs through edits, undo, and save'
     harness.cleanup();
   }
 });
+
+// The paragraph that opens the field holds only field characters and `w:instrText` (ECMA-376
+// §17.16.18, CT_FldChar; §17.16.23, CT_Text), with a second field nested in its codes. It has no
+// offsets, so the saved result starts the shared line in both editors.
+test('participants agree on a nested instruction-only opening in a table cell', async () => {
+  const fldChar = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const instr = (code: string) =>
+    `<w:r><w:instrText xml:space="preserve">${code}</w:instrText></w:r>`;
+  const nested = `${fldChar('begin')}${instr('MERGEFIELD Kind')}${fldChar('separate')}${instr('x')}${fldChar('end')}`;
+  const bytes = zipDocument(
+    '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc>' +
+      `<w:p>${fldChar('begin')}${instr('IF ')}${nested}${instr(' = "x" "')}</w:p>` +
+      `<w:p>${instr('Clause')}</w:p>` +
+      `<w:p>${instr('" ""')}${fldChar('separate')}<w:r><w:t>First</w:t></w:r></w:p>` +
+      `<w:p><w:r><w:t>Second</w:t></w:r>${fldChar('end')}</w:p>` +
+      '</w:tc></w:tr></w:tbl><w:p/>'
+  );
+  const harness = createPeerHarness('field-instruction-nested-opening');
+  const active: PaginatedSurface[] = [];
+  const containers: HTMLElement[] = [];
+  const open = (document_: Uint8Array, peer?: Peer) => {
+    peer?.detach();
+    const container = document.createElement('div');
+    document.body.append(container);
+    containers.push(container);
+    const result = mountPaginatedSurface(container, document_, {
+      scale: 1,
+      measurer,
+      ...(peer ? { collaborationModel: { session: peer.room.session } } : {}),
+    });
+    if (!result.ok) throw new Error(result.reason);
+    active.push(result.surface);
+    return result.surface;
+  };
+  const rows = (surface: PaginatedSurface) =>
+    linesOf(surface.layout()).map((line) => ({
+      text: line.spans.map((span) => span.text).join(''),
+      box: line.box,
+    }));
+  const shown = (surface: PaginatedSurface) => rows(surface).map((row) => row.text);
+  const caret = (surface: PaginatedSurface, index: number, offset: number) => {
+    const paragraphId = surface.session.paragraphIds()[index]!;
+    surface.setSelection({ anchor: { paragraphId, offset }, head: { paragraphId, offset } });
+  };
+  try {
+    const peers = await harness.pair(bytes);
+    const alice = open(peers.alice.room.document, peers.alice);
+    const bob = open(peers.bob.room.document, peers.bob);
+    const converged = (lines: string[]) => {
+      peers.alice.room.session.flushPendingJournals();
+      peers.bob.room.session.flushPendingJournals();
+      expect(alice.session.bodyText()).toBe(bob.session.bodyText());
+      expect(shown(alice)).toEqual(lines);
+      expect(rows(bob)).toEqual(rows(alice));
+    };
+    converged(['First', 'Second', '']);
+
+    // Alice types at the start of the result while Bob types at its end. The opening paragraph
+    // has no text of its own on the line, so both edits land in the result, after `separate`.
+    peers.pause();
+    caret(alice, 2, 0);
+    alice.type('A ');
+    caret(bob, 2, 5);
+    bob.type('!');
+    peers.resume();
+    converged(['A First!', 'Second', '']);
+    expect(alice.state().lastRejection).toBeNull();
+    expect(alice.session.bodyText().split('\n').slice(0, 3)).toEqual(['', '', 'A First!']);
+
+    alice.undo();
+    converged(['First!', 'Second', '']);
+    alice.redo();
+    converged(['A First!', 'Second', '']);
+
+    for (const surface of [alice, bob])
+      expect(shown(open(surface.save()))).toEqual(['A First!', 'Second', '']);
+  } finally {
+    for (const surface of active) surface.destroy();
+    for (const container of containers) container.remove();
+    harness.cleanup();
+  }
+});

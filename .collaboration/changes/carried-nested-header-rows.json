@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "At a page break, a merged cell over fixed-height rows that holds a nested table with header rows can lose its text, together with the text of a neighboring merged cell.",
+  "after": "The merged text, the nested table, and the neighboring merged text show once and continue on the next page when they do not fit.",
+  "reason": "The change is confined to layout. Replicas compute the same layout from the same tree, and saved documents keep the same XML.",
+  "tests": [
+    "packages/core/src/layout/__tests__/table-vmerge-carried-content.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-carried-nested-header.test.ts"
+  ],
+  "changeset": "carried-nested-header-rows",
+  "migration": null
+}

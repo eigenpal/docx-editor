@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In compatibility mode 14, a floating table with cell spacing placed its outer edge at a numeric page or margin offset.",
+  "after": "A fixed-layout table places the content of its first cell there. Shared document state and operations are unchanged.",
+  "reason": "The change is confined to layout. Replicas compute the same layout from the same tree, and saved documents keep the same XML.",
+  "tests": [
+    "packages/core/src/layout/__tests__/legacy-spaced-float-origin.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-floating-table-placement.test.ts"
+  ],
+  "changeset": "legacy-spaced-floating-table",
+  "migration": null
+}

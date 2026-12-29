@@ -3,11 +3,23 @@
 import type { SemanticTableCell, SemanticTableStructure } from './semantic-table.ts';
 import {
   contentSizedWidths,
+  equalShareSpannedWidths,
   equalShareWidenedWidths,
+  MIN_COLUMN_PT,
+  spanAdjustedMinimums,
   spreadPreferredColumns,
+  type SpanRequirement,
 } from './table-autofit-distribution.ts';
-import { columnsAroundCells, spacedCellWidths, spacingGapsPt } from './table-cell-spacing.ts';
+import {
+  columnsAroundCells,
+  spacedCellWidths,
+  spacingGapsPt,
+  sumCols,
+  tableBordersCollapse,
+} from './table-cell-spacing.ts';
 import type { AutofitColumnContent } from './table-autofit-column-content.ts';
+import { floorsHoldingSpans } from './table-column-fit.ts';
+import { columnsFromCellEnds, type CellWidthClaim } from './table-widths.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
 import { contentAlignedReachPt, leadingIndentPt } from './table-origin.ts';
 
@@ -36,9 +48,103 @@ export function widenedCellInsets(
  */
 const ONE_TWIP_PT = 1 / 20;
 
+/** How the cells that span several columns were measured. */
+interface SpanMeasurement {
+  /** Whether the minimums are those of the widened geometry. */
+  readonly widened: boolean;
+  /** The same table with every insertion and deletion shown, when the view hides some. */
+  readonly markup?: SemanticTableStructure;
+}
+
+/** The largest need of each range of columns, so equal or smaller needs share out once. */
+function widestSpans(spans: readonly SpanRequirement[]): readonly SpanRequirement[] {
+  const widest = new Map<string, SpanRequirement>();
+  for (const span of spans) {
+    const range = `${span.from}:${span.count}`;
+    const known = widest.get(range);
+    if (!known || span.minimum > known.minimum) widest.set(range, span);
+  }
+  return [...widest.values()];
+}
+
+/**
+ * What the columns ask for when the cells that end at every column edge settle them, and what
+ * each one keeps; `undefined` when they do not.
+ *
+ * In an AutoFit w:tblLayout (CT_TblLayoutType, ECMA-376 Part 1 §17.4.52) with an automatic
+ * w:tblW (CT_TblWidth, §17.4.63), a column that only w:gridSpan cells (CT_DecimalNumber,
+ * §17.4.17) cover has no content minimum of its own (ST_TblLayoutType, §17.18.87). It gives way
+ * as far as the cells across it allow, instead of holding the width its w:tcW preferences
+ * (CT_TblWidth, §17.4.71) gave it. Measured in modes 12, 14 and 15 past the text column, and in
+ * mode 15 beside a picture wider than its column.
+ *
+ * A spanning cell whose content needs more than its columns ask for raises their minimums to
+ * hold it, each by its preference plus its own content minimum (see {@link spanAdjustedMinimums}).
+ * A column without a cell of its own has no such minimum. Text that can wrap in a column does not
+ * add to its part, however long its lines are: only a longer word or a wider picture does.
+ * Measured in modes 14 and 15, and in mode 15 for text that wraps.
+ *
+ * Every row must fill the grid with absolute preferences. A row revision keeps the ordinary fit.
+ */
+function spannedColumnNeeds(
+  structure: SemanticTableStructure,
+  content: Pick<AutofitColumnContent, 'markupSpans' | 'measured' | 'spans'>,
+  minimums: readonly number[],
+  { widened, markup }: SpanMeasurement
+) {
+  const count = structure.columnWidthsPt.length;
+  if (
+    structure.tableWidth.type !== 'auto' ||
+    content.measured.every(Boolean) ||
+    (markup && !content.markupSpans) ||
+    (markup ?? structure).rows.some((row) => row.revisionKind)
+  )
+    return undefined;
+  const claims: CellWidthClaim[] = [];
+  for (const row of structure.rows) {
+    let end = 0;
+    for (const { gridColumn, gridSpan: span, preferredWidth, vMergeContinue } of row.cells) {
+      // Cells keep document order, so a right-to-left row counts from its right edge.
+      const start = structure.bidiVisual ? count - gridColumn - span : gridColumn;
+      if (start !== end) return undefined;
+      end += span;
+      // A merged cell states its width where the merge starts.
+      if (vMergeContinue) continue;
+      if (preferredWidth.type !== 'dxa' || !(preferredWidth.value > 0)) return undefined;
+      claims.push({ start, span, preferred: preferredWidth });
+    }
+    if (end !== count) return undefined;
+  }
+  const preferred = columnsFromCellEnds(claims, count);
+  if (!preferred) return undefined;
+  if (structure.bidiVisual) preferred.reverse();
+  // Hidden insertions and deletions keep their room too (w:ins and w:del, CT_RunTrackChange,
+  // ECMA-376 Part 1 §17.13.5.18 and §17.13.5.14).
+  const spans = [...content.spans, ...(content.markupSpans ?? [])].map((span) =>
+    widened ? span : { ...span, minimum: span.current ?? span.minimum }
+  );
+  const own = preferred.map((_, column) => (content.measured[column] ? minimums[column]! : 0));
+  const asked = preferred.map((width, column) => Math.max(width, own[column]!));
+  const fitting = floorsHoldingSpans(asked, own, spans);
+  if (fitting) return { preferred, floors: fitting, spans, raised: false };
+  const widest = widestSpans(spans);
+  // The content minimums stand in for the widest lines, which do not count here.
+  const raised = spanAdjustedMinimums(preferred, own, own, widest);
+  const floors = floorsHoldingSpans(
+    asked.map((width, column) => Math.max(width, raised[column]!)),
+    raised,
+    // The raised columns hold a span up to a rounding hair, which has no room to share.
+    widest.filter(
+      ({ from, count: covered, minimum }) => sumCols(raised, from, from + covered) + 1e-8 < minimum
+    )
+  );
+  return floors && { preferred, floors, spans, raised: true };
+}
+
 /**
  * Column widths for a top-level autofit table whose every column has an absolute preferred
- * width, or `undefined` when another rule settles the table.
+ * width, or `undefined` when another rule settles the table. A column without a cell of its
+ * own can take that width from the cells across it (see {@link spannedColumnNeeds}).
  *
  * A percentage table settles at the width the resolver gave it, which is its share of its
  * reference box. A table without a width of its own takes its preferred widths, and gives
@@ -48,27 +154,36 @@ const ONE_TWIP_PT = 1 / 20;
  */
 export function preferredSpreadWidths(
   structure: SemanticTableStructure,
-  content: Pick<AutofitColumnContent, 'insets' | 'preferredWidths' | 'spans' | 'verticalHolds'>,
-  minimums: readonly number[],
+  content: Pick<
+    AutofitColumnContent,
+    'insets' | 'markupSpans' | 'measured' | 'preferredWidths' | 'spans' | 'verticalHolds'
+  >,
+  ownMinimums: readonly number[],
   contentWidthPt: number,
-  depth: number
+  depth: number,
+  measurement: SpanMeasurement
 ): readonly number[] | undefined {
   const { tableWidth, columnWidthsPt } = structure;
-  const { preferredWidths } = content;
   const count = columnWidthsPt.length;
   if (
     depth > 0 ||
     structure.layoutFixed ||
-    structure.cellSpacingPt !== 0 ||
+    !tableBordersCollapse(structure) ||
     structure.float ||
-    content.spans.length > 0 ||
     content.verticalHolds.length > 0 ||
     (tableWidth.type !== 'pct' && tableWidth.type !== 'auto') ||
     count === 0 ||
-    preferredWidths.length !== count ||
-    minimums.length !== count
+    ownMinimums.length !== count
   )
     return undefined;
+  const spanned =
+    content.spans.length > 0
+      ? spannedColumnNeeds(structure, content, ownMinimums, measurement)
+      : undefined;
+  if (content.spans.length > 0 && !spanned) return undefined;
+  const preferredWidths = spanned?.preferred ?? content.preferredWidths;
+  const minimums = spanned?.floors ?? ownMinimums;
+  if (preferredWidths.length !== count) return undefined;
   const preferred: number[] = [];
   for (let column = 0; column < count; column++) {
     const width = preferredWidths[column];
@@ -103,14 +218,25 @@ export function preferredSpreadWidths(
   // Minimums wider than the table keep their width, up to its room or the width it already
   // has, whichever is wider: an indent can leave the text column no room.
   const fitPt = Math.max(roomPt, totalPt);
+  // Raised minimums that overflow it keep the ordinary fit.
+  if (
+    spanned?.raised &&
+    minimums.reduce((sum, minimum) => sum + Math.max(minimum, MIN_COLUMN_PT), 0) > fitPt
+  )
+    return undefined;
   if (tableWidth.type === 'auto') {
     const spread = spreadPreferredColumns(preferred, minimums, roomPt, fitPt, {
       stretch: false,
       insets: content.insets,
     });
-    return spread && structure.autoOuterRulePt && preferredPt > roomPt
-      ? fitGridEdges(spread, minimums)
-      : spread;
+    if (!spread || !structure.autoOuterRulePt || !(preferredPt > roomPt)) return spread;
+    const fitted = fitGridEdges(spread, minimums);
+    // Rounding an edge must not break a word of a spanning cell either.
+    return spanned?.spans.some(
+      ({ from, count: covered, minimum }) => sumCols(fitted, from, from + covered) + 1e-8 < minimum
+    )
+      ? spread
+      : fitted;
   }
   return tableWidth.value > 0
     ? spreadPreferredColumns(preferred, minimums, totalPt, fitPt, {
@@ -137,29 +263,77 @@ export function percentShareWidths(
   targetPt: number,
   depth: number
 ): readonly number[] | undefined {
-  const count = widths.length;
   if (
-    depth > 0 ||
-    structure.layoutFixed ||
-    structure.cellSpacingPt !== 0 ||
-    structure.float ||
-    structure.tableWidth.type !== 'pct' ||
-    !(structure.tableWidth.value > 0) ||
     content.spans.length > 0 ||
-    content.verticalHolds.length > 0 ||
-    count === 0 ||
-    minimums.length !== count
+    minimums.length !== widths.length ||
+    !sharesSettledPercentWidth(structure, content, widths, targetPt, depth)
   )
     return undefined;
-  let totalPt = 0;
-  for (let column = 0; column < count; column++) {
+  for (let column = 0; column < widths.length; column++) {
     if (content.percentColumns[column] !== true) return undefined;
     if (content.preferredWidths[column] !== undefined) return undefined;
-    totalPt += widths[column]!;
   }
-  // Only a table that already sits at its settled width shares out what its columns gain.
-  if (Math.abs(totalPt - targetPt) > ONE_TWIP_PT) return undefined;
   return equalShareWidenedWidths(widths, minimums);
+}
+
+/** Whether a table is a top-level percentage autofit table that sits at its settled width. */
+function sharesSettledPercentWidth(
+  structure: SemanticTableStructure,
+  content: Pick<AutofitColumnContent, 'verticalHolds'>,
+  widths: readonly number[],
+  targetPt: number,
+  depth: number
+): boolean {
+  return (
+    depth === 0 &&
+    !structure.layoutFixed &&
+    tableBordersCollapse(structure) &&
+    !structure.float &&
+    structure.tableWidth.type === 'pct' &&
+    structure.tableWidth.value > 0 &&
+    content.verticalHolds.length === 0 &&
+    widths.length > 0 &&
+    // Only a table that already sits at its settled width shares out what its columns gain.
+    Math.abs(sumCols(widths, 0, widths.length) - targetPt) <= ONE_TWIP_PT
+  );
+}
+
+/**
+ * {@link percentShareWidths} for a table with w:gridSpan cells (CT_DecimalNumber, ECMA-376
+ * Part 1 §17.4.17), where every w:tcW (CT_TblWidth, §17.4.71) and the w:tblW (§17.4.63) are
+ * percentages (ST_TblWidth, §17.18.90).
+ *
+ * AutoFit enlarges the columns of a spanning cell to its minimum (ST_TblLayoutType, §17.18.87).
+ * The clause describes a proportional reduction of the other columns; measured in modes 14 and
+ * 15, they give up equal parts instead, as they do without spans. A column that only spanning
+ * cells cover has no minimum of its own, so it gives way with the others. `minimums` are the
+ * columns' own, before any span raises them.
+ */
+export function spannedPercentShareWidths(
+  structure: SemanticTableStructure,
+  content: Pick<
+    AutofitColumnContent,
+    'maximums' | 'measured' | 'percentOnly' | 'spans' | 'verticalHolds'
+  >,
+  widths: readonly number[],
+  minimums: readonly number[],
+  targetPt: number,
+  depth: number
+): readonly number[] | undefined {
+  if (
+    structure.textBox ||
+    !content.percentOnly ||
+    content.spans.length === 0 ||
+    minimums.length !== widths.length ||
+    !sharesSettledPercentWidth(structure, content, widths, targetPt, depth)
+  )
+    return undefined;
+  return equalShareSpannedWidths(
+    widths,
+    minimums.map((minimum, column) => (content.measured[column] ? minimum : 0)),
+    content.maximums,
+    widestSpans(content.spans)
+  );
 }
 
 const WIDTH_EPSILON_PT = 0.01;

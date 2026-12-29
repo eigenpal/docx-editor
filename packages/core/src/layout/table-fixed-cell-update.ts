@@ -22,6 +22,7 @@ import { inlineCellParagraph } from './table-row-probe-reuse.ts';
 import { editableTableParagraph } from './table-ordinary-paragraph.ts';
 import { paragraphMergeGroupOf } from './story-roots.ts';
 import { styleSeparatorMembersOf } from './style-separator-group.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 // The elements w:ins and w:del (CT_RunTrackChange, ECMA-376 Part 1 §§17.13.5.18,
 // 17.13.5.14) can wrap ordinary runs. Place both versions of the row
@@ -104,7 +105,7 @@ export function updateFixedCell(
     return null;
   if (
     !structure.layoutFixed ||
-    structure.cellSpacingPt ||
+    !tableBordersCollapse(structure) ||
     row.isHeader ||
     row.cells.length !== previous.cells.length ||
     deps.showFieldCodes ||

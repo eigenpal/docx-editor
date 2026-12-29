@@ -208,13 +208,17 @@ function passProducerOf(
  * the same count still hashed the same. What a numbering change actually affects is each list
  * paragraph, and each one carries its own `listItem.cacheToken` in its key and in the memo.
  */
-export function blockPassProducer(options: BlockLayoutOptions): string {
+export function blockPassProducer(
+  options: BlockLayoutOptions,
+  styleCascade: StyleCascadeTable | undefined
+): string {
   const disabledFrames = options.disabledParagraphFrameIds;
   return passProducerOf(
     disabledFrames?.size
       ? framedTokenJoin([options.producer ?? '', framedTokenJoin([...disabledFrames].sort())])
       : options.producer,
-    options.styleCascade,
+    // Include the section pitch (w:docGrid, CT_DocGrid, ECMA-376 Part 1 §17.6.5) in break keys.
+    styleCascade,
     options.noteMarks,
     options.defaultTabStopPt,
     options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE,

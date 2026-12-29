@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A nested table row can start on a page without room for its minimum height.",
+  "after": "The row moves to a fresh page when necessary. In legacy modes, the opening row can still use the remaining lines.",
+  "reason": "The change affects layout only. Both editors use the same stored text and properties. Shared operations and saved document data stay unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/nested-row-minimum-break.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-nested-row-minimum.test.ts"
+  ],
+  "changeset": "nested-row-minimum-height",
+  "migration": null
+}

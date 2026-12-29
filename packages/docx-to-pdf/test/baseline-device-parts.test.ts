@@ -175,6 +175,20 @@ test('centered characters use the face band without external leading', () => {
   expect(baselineUnits({ ...centered, exact: 12 })).toBe(340);
 });
 
+// Layout centers 16pt sans text in an `exact` line (w:textAlignment, ECMA-376 §17.3.1.39) and
+// publishes the move as a baseline shift. Centered in the same 36pt cell, every pitch puts the
+// text at one height, so the line's rounding and the shift's rounding must cancel out.
+test('centered text keeps one painted baseline at every exact pitch', () => {
+  const ascent = ((SANS.ascent + SANS.lineGap) / EM) * 16;
+  const single = ascent - (SANS.descent / EM) * 16;
+  for (const exact of [16, 18, 20, 24, 28, 30, 32, 36]) {
+    const top = 81 + (36 - exact) / 2;
+    const units = baselineUnits({ face: SANS, sizePt: 16, top, exact, textAlignment: ['center'] });
+    const shift = exact * 0.8 - (exact / 2 + ascent - single / 2);
+    expect(shiftedBaselinePt(units, shift)).toBeCloseTo(104.88, 6);
+  }
+});
+
 // 9.5pt sans: ascent 37.13 and descent 8.39 both round down while the 45.52-unit box rounds
 // up. The spare unit goes above the baseline.
 test('a single-spaced line puts a spare unit above the baseline', () => {

@@ -15,6 +15,11 @@ import { createFixedMeasurer } from '../fixed-measurer.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { layoutSemanticDocument } from '../semantic-layout.ts';
 import { holdOutReserveNeed, type HoldOutArgs } from '../note-reserve-holdout.ts';
+import { keepNoteClosing } from '../note-area-fit.ts';
+import { keepNextChains } from '../pagination-keep-chains.ts';
+import type { KeepNoteClosing } from '../pagination-keeps.ts';
+import { headerGroupMoves, keptRowGroupMoves, type KeptRowSource } from '../table-row-keeps.ts';
+import { blockText } from './table-row-keep-fixtures.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -128,6 +133,159 @@ describe('line spacing above a footnote area', () => {
 
   test('the same spacing may still cross the bottom margin of a page without notes', () => {
     expect(secondLinePage(2, false)).toBe(0);
+  });
+});
+
+// `w:keepNext` (CT_OnOff, ECMA-376 Part 1 §17.3.1.15) keeps content with the opening of what
+// follows. That opening needs the room placement gives it above a cited footnote area, with the
+// `w:spacing` (CT_Spacing, §17.3.1.33) below its line.
+describe('a kept group before double-spaced text above a footnote area', () => {
+  const ROWS = 4;
+  const kept = (text: string) =>
+    exact(`<w:t>${text}</w:t>`).replace('<w:pPr>', '<w:pPr><w:keepNext/><w:keepLines/>');
+  const keptTable =
+    '<w:tbl><w:tblPr><w:tblW w:w="3000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    `<w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>${Array.from(
+      { length: ROWS },
+      (_, at) => `<w:tr><w:tc>${kept(`Row${at + 1}`)}</w:tc></w:tr>`
+    ).join('')}</w:tbl>`;
+  const follower = double(['<w:t>Follower</w:t>']);
+  /** Each page's text below the opening line, whose text ends in the note mark. */
+  const texts = (body: string, mode?: number) =>
+    layout(body, mode).map((page) =>
+      page.fragments.flatMap(blockText).filter((text) => !text.startsWith('Opening'))
+    );
+  const line = (() => {
+    const first = layout(follower)[0]!.fragments[0]!;
+    if (first.kind !== 'paragraph') throw new Error('expected a paragraph');
+    return first.lines[0]!.box.height;
+  })();
+  const rowNames = Array.from({ length: ROWS }, (_, at) => `Row${at + 1}`);
+
+  /** The line of the follower ends `cross` points past the note area or the bottom margin. */
+  const body = (group: string, groupHeight: number, cross: number, cites = true) => {
+    const bottom = cites ? AREA_TOP : PAGE;
+    return (
+      exact(`<w:t>Opening</w:t>${cites ? REF : ''}`) +
+      exact('<w:t>Spacer</w:t>', bottom + cross - line - groupHeight - LINE) +
+      group +
+      follower
+    );
+  };
+  const tabled = (cross: number, cites = true) => body(keptTable, ROWS * LINE, cross, cites);
+
+  test('a kept table moves with the text that leaves the page', () => {
+    expect(texts(tabled(2))).toEqual([['Spacer'], [...rowNames, 'Follower']]);
+  });
+
+  test('a kept table stays when the whole line fits above the notes', () => {
+    expect(texts(tabled(0))).toEqual([['Spacer', ...rowNames, 'Follower']]);
+  });
+
+  test('the spacing may cross a plain bottom margin, and a note area in legacy modes', () => {
+    const whole = [['Spacer', ...rowNames, 'Follower']];
+    expect(texts(tabled(2, false))).toEqual(whole);
+    expect(texts(tabled(2), 14)).toEqual(whole);
+    expect(texts(tabled(2), 12)).toEqual(whole);
+  });
+
+  test('a kept paragraph follows the same rule', () => {
+    const heading = kept('Heading');
+    expect(texts(body(heading, LINE, 2))).toEqual([['Spacer'], ['Heading', 'Follower']]);
+    const whole = [['Spacer', 'Heading', 'Follower']];
+    expect(texts(body(heading, LINE, 0))).toEqual(whole);
+    expect(texts(body(heading, LINE, 2, false))).toEqual(whole);
+    expect(texts(body(heading, LINE, 2), 14)).toEqual(whole);
+  });
+
+  test('a kept caption moves with a kept table and the text after it', () => {
+    expect(texts(body(kept('Caption') + keptTable, (ROWS + 1) * LINE, 2))).toEqual([
+      ['Spacer'],
+      ['Caption', ...rowNames, 'Follower'],
+    ]);
+  });
+
+  test('a kept table prices the space after of the text below it as placement does', () => {
+    // The 12-point line fits with 2 points to spare, and its 10 points of space after do not.
+    const spaced = (mode: number, cites = true) =>
+      texts(
+        body(keptTable, ROWS * LINE, line - LINE - 2, cites).replace(
+          follower,
+          exact('<w:t>Follower</w:t>').replace('w:after="0"', 'w:after="200"')
+        ),
+        mode
+      );
+    expect(spaced(15)).toEqual([['Spacer'], [...rowNames, 'Follower']]);
+    expect(spaced(15, false)).toEqual([['Spacer', ...rowNames, 'Follower']]);
+    expect(spaced(14)).toEqual([['Spacer', ...rowNames, 'Follower']]);
+  });
+
+  test('a caption that cites the note moves with its kept table and the text after it', () => {
+    const caption = kept('Caption').replace('</w:t>', `</w:t>${REF}`);
+    const pages = texts(
+      body(caption + keptTable, (ROWS + 1) * LINE, 2).replace(REF, '') + exact('<w:t>End</w:t>')
+    );
+    expect(pages).toEqual([['Spacer'], ['Caption1', ...rowNames, 'Follower', 'End']]);
+  });
+
+  const opening = (
+    noteClosing: KeepNoteClosing | undefined,
+    lines: readonly object[] = [{ height: 32, trailingSpacing: 16 }],
+    fresh?: boolean
+  ) =>
+    keepNextChains(
+      {
+        blocks: [
+          { kind: 'table' },
+          {
+            kind: 'paragraph',
+            spacing: { before: 0, after: 0 },
+            keeps: { keepNext: false, keepLines: false, widowControl: false },
+          },
+        ],
+        linesFor: () => lines as never,
+        noteClosing: () => noteClosing,
+      },
+      15
+    ).opening(1, 25, fresh);
+  const mode15 = { compatibilityMode: 15 };
+  const citing = { spans: [{ noteNav: { direction: 'to-note', scopeId: 'footnote:1' } }] };
+
+  test('a reserve holds the spacing only where the page cites a note', () => {
+    // Room carried over for a note of an earlier page leaves the spacing free to cross.
+    expect(opening(undefined)).toBe(16);
+    expect(opening(keepNoteClosing(24, [], mode15))).toBe(16);
+    const cited = { ...keepNoteClosing(24, [], mode15)!, cited: true };
+    expect(opening(cited)).toBe(32);
+    expect(opening(cited, undefined, true)).toBe(16);
+  });
+
+  test('a citation counts from the line that holds it', () => {
+    const plain = { height: 32, trailingSpacing: 16, spans: [] };
+    const note = keepNoteClosing(24, [], mode15);
+    expect(opening(note, [plain, { ...plain, ...citing }])).toBe(16);
+    expect(opening(note, [{ ...plain, ...citing }, plain])).toBe(32);
+    // Legacy modes never hold the spacing, also for a line that cites a note.
+    const legacy = keepNoteClosing(24, [], { compatibilityMode: 14 });
+    expect(opening(legacy, [{ ...plain, ...citing }])).toBe(16);
+  });
+
+  test('a fresh page prices the text after the table without the notes of this page', () => {
+    const asked: (boolean | undefined)[] = [];
+    const source: KeptRowSource = {
+      rows: [{ cells: [] }] as never,
+      keepsAt: (index) => index === 0,
+      breaksAt: () => false,
+      heightOf: () => 14,
+      placesWhole: () => false,
+      openingOf: () => 14,
+      opensWithin: () => true,
+      following: (_, fresh) => (asked.push(fresh), fresh ? 16 : 32),
+    };
+    // The group fits a fresh page of 30 points only at the price of that page.
+    expect(headerGroupMoves(source, 20, 30)).toBe(true);
+    expect(keptRowGroupMoves(source, 0, 20, 30, 14)).toBe(true);
+    expect(asked).toEqual([false, true, false, true]);
   });
 });
 

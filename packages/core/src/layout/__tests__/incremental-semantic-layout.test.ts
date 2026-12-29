@@ -382,6 +382,11 @@ describe('every published field of a fragment participates in its signature', ()
           range: { ...base.lines[0]!.range, end: base.lines[0]!.range.end + 1 },
         }),
     ],
+    [
+      // `w:pBdr` edges with `w:val="none"` (CT_PBdr, §17.3.1.24; ST_Border, §17.18.2).
+      'the space of an undrawn paragraph border appearing under equal geometry',
+      (base) => ({ ...base, undrawnBorderSpace: { above: 1, below: 0 } }),
+    ],
   ];
 
   for (const [name, vary] of TRANSITIONS) {

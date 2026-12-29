@@ -214,21 +214,33 @@ describe('concurrent variant edits converge', () => {
       offset: 0,
       bytes: PNG,
       mime: 'image/png',
-      widthPoints: 12,
+      widthPoints: 48,
       heightPoints: 12,
       decodePort,
       expectedPackageRevision: alice.store.packageRevision,
     });
     if (!inserted.ok) throw new Error(inserted.detail ?? inserted.reason);
     alice.port.flushPendingJournals();
-    harness.apply(alice, [
-      { op: 'setDrawingWrap', drawingNodeId: drawingId(alice), wrap: 'tight' },
-    ]);
-    // The wrap must actually reach bob: assert the anchor now carries a wrapTight element,
-    // not merely that a drawing exists.
-    expect(bob.room.session.statusSnapshot().status).toBe('ready');
-    expect(hasElement(bob, 'wrapTight')).toBe(true);
-    harness.expectConverged(alice, bob);
+    // Both wp:wrapTight (CT_WrapTight, ECMA-376 Part 1 §20.4.2.19) and wp:wrapThrough
+    // (CT_WrapThrough, §20.4.2.18) use wp:wrapPolygon (CT_WrapPath, §20.4.2.16).
+    // Each axis spans the full picture. The picture's aspect ratio is 4:1.
+    for (const [author, peer, wrap, element] of [
+      [alice, bob, 'tight', 'wrapTight'],
+      [bob, alice, 'through', 'wrapThrough'],
+    ] as const) {
+      harness.apply(author, [{ op: 'setDrawingWrap', drawingNodeId: drawingId(author), wrap }]);
+      expect(peer.room.session.statusSnapshot().status).toBe('ready');
+      expect(hasElement(peer, element)).toBe(true);
+      const points: string[] = [];
+      walk(peer.store.bodyStore().part.root, (node) => {
+        if (node.kind !== 'drawingWrapPolygonStart' && node.kind !== 'drawingWrapPolygonLineTo')
+          return;
+        const axis = (key: string) => node.attributes.find((a) => a.localName === key)?.value;
+        points.push(`${axis('x')},${axis('y')}`);
+      });
+      expect(points).toEqual(['0,0', '21600,0', '21600,21600', '0,21600', '0,0']);
+      harness.expectConverged(alice, bob);
+    }
   });
 
   test('making a drawing inline while a peer wraps its anchor keeps a valid drawing', async () => {

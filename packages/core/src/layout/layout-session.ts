@@ -41,6 +41,8 @@ export interface FlowCheckpoint {
    * The mark takes no flow height there, so a pass that resumes at the mark must know it.
    */
   readonly markOnBreakSheet?: true;
+  /** Tables on the open page that pictures still to come moved (`raised-picture-tables.ts`). */
+  readonly raisedPictureMoves?: import('./raised-picture-tables.ts').RaisedPictureMoves;
   readonly cursorY: number;
   readonly lineCounter: number;
   /** Trailing paragraph spacing participating in adjacent-spacing collapse. */

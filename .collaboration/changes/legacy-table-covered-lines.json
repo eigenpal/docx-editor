@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Before compatibility mode 15, a page- or margin-anchored table that breaks across pages opened the next page when it started above earlier body lines.",
+  "after": "The covered lines move below the first part of the table when they fit there, and the table starts on their page.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/pinned-table-covered-lines.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-pinned-table-covered-lines.test.ts"
+  ],
+  "changeset": "legacy-table-covered-lines",
+  "migration": null
+}

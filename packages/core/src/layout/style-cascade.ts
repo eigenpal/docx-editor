@@ -64,7 +64,7 @@ import {
   cascadeBodyParagraph,
   cascadeParagraphTiers,
 } from './paragraph-style-base.ts';
-import { NO_THEME_FONTS, type ThemeFonts } from './run-style.ts';
+import { NO_THEME_FONTS, themeFontsWithoutLeading, type ThemeFonts } from './run-style.ts';
 import { combineStyleToggles } from './style-toggles.ts';
 import { characterStyleRunProperties, styleChain, styleIdFromProps } from './style-chain.ts';
 import { resolveParagraphOutlineLevel } from './paragraph-outline-level.ts';
@@ -109,6 +109,14 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
   readonly textBesideBrokenFloatingTable?: true;
   /** `w:suppressTopSpacing`: the line that opens a page drops exact and at-least top space. */
   readonly suppressTopSpacing?: true;
+  /**
+   * `w:suppressSpacingAtTopOfPage` in a legacy mode: the line that opens a page ignores its
+   * at-least minimum. It takes priority over {@link suppressTopSpacing}.
+   * @internal
+   */
+  readonly suppressSpacingAtTopOfPage?: true;
+  /** `w:noLeading` in a legacy mode: lines leave out the external leading of their font. @internal */
+  readonly noLeading?: true;
   /** Legacy or explicitly disabled optional OpenType substitutions. */
   readonly disableOptionalLigatures?: true;
   /**
@@ -121,6 +129,12 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
   readonly preserveExactLineBaseline?: true;
   /** `w:adjustLineHeightInTable`: cell paragraphs snap to the section line grid too. */
   readonly adjustLineHeightInTable?: true;
+  /**
+   * `w:allowSpaceOfSameStyleInTable` in a legacy mode: paragraphs in table cells ignore
+   * contextual spacing.
+   * @internal
+   */
+  readonly allowSpaceOfSameStyleInTable?: true;
   /** `w:doNotUseIndentAsNumberingTabStop`, carried onto each paragraph's tab stops. */
   readonly ignoreIndentAsNumberingTabStop?: true;
   /**
@@ -485,6 +499,7 @@ export function buildStyleCascadeTable(
   const ligatureCompatibility = ligaturesEnabled ? {} : { disableOptionalLigatures: true as const };
   const strictTableHierarchy = compatibility.has('strictTableStyleHierarchy');
   const settingsCompatibility = cascadeCompatibility(compatibility);
+  if (settingsCompatibility.noLeading) themeFonts = themeFontsWithoutLeading(themeFonts);
   const hyphenation = autoHyphenationFromSettings(settingsRoot, compatibility, defaultLanguage);
   const spacing = readDistributedSpacing(stylesRoot, compatibility);
   const distribution = spacing ? { distributedSpacing: spacing } : {};

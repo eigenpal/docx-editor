@@ -104,6 +104,17 @@ describe('parseAdvanceInstruction', () => {
     expect(parseAdvanceInstruction('ADVANCE \\y 300')).toEqual({ dropPt: 0, rightPt: 0 });
   });
 
+  test('marks a lone vertical zero, and no other move of zero points', () => {
+    for (const instruction of ['ADVANCE \\d0', 'ADVANCE \\u 0'])
+      expect(parseAdvanceInstruction(instruction)).toEqual({
+        dropPt: 0,
+        rightPt: 0,
+        zeroDrop: true,
+      });
+    for (const instruction of ['ADVANCE \\r 0', 'ADVANCE \\d 4 \\u 4', 'ADVANCE \\d 0 \\r 0'])
+      expect(parseAdvanceInstruction(instruction)).toEqual({ dropPt: 0, rightPt: 0 });
+  });
+
   test('refuses arguments and forms that it does not model', () => {
     for (const instruction of [
       'ADVANCE \\d -20',
@@ -278,7 +289,15 @@ describe('the move ends with the line also when the taller line wraps earlier', 
   });
 
   test('the last pass grows no line, and a rebreak for another reason restarts the count', () => {
-    const line = { start: 0, end: 4, width: 0, height: LINE, baseline: 11.2, spans: [] };
+    const line = {
+      start: 0,
+      end: 4,
+      width: 0,
+      height: LINE,
+      baseline: 11.2,
+      spans: [],
+      drawings: [],
+    };
     const openLine = () => line as unknown as PendingLine;
     const marker = {
       text: '\uFFFC',

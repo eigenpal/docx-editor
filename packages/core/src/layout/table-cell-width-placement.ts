@@ -2,7 +2,7 @@
 // It holds source tokens and one baseline cell, never a previous recipe or live layout sinks.
 import { numericLinesHoldAtWidth, numericWidthProofOf } from './numeric-width-proof-cache.ts';
 import { ordinaryCellLineEligible, placeOrdinaryCellLine } from './ordinary-cell-line.ts';
-import { cellWidthAfterIndents } from './cell-paragraph-inputs.ts';
+import { cellBreakWidth, cellWidthAfterIndents } from './cell-paragraph-inputs.ts';
 import { cellFlowBox } from './table-cell-text-direction.ts';
 import { sumCols } from './table-cell-spacing.ts';
 import { MIN_CELL_BOX_PT } from './semantic-table-layout.ts';
@@ -102,11 +102,8 @@ export function placeCellFromWidthRecipe(
     top: 0,
     bottom: 0,
   });
-  const available = cellWidthAfterIndents(
-    Math.max(1, flow.flowRight - flow.flowLeft),
-    c.indentLeft,
-    c.indentRight
-  );
+  const contentWidth = Math.max(1, flow.flowRight - flow.flowLeft);
+  const available = cellWidthAfterIndents(contentWidth, c.indentLeft, c.indentRight);
   if (
     recipe.numericLines
       ? !numericLinesHoldAtWidth(recipe.numericLines, available)
@@ -117,7 +114,13 @@ export function placeCellFromWidthRecipe(
   )
     return null;
   const lineIndent = flow.flowLeft + c.indentLeft + recipe.firstLineOffset;
-  const lineWidth = Math.max(1, available - recipe.firstLineOffset);
+  const breakWidth = cellBreakWidth(
+    contentWidth,
+    c.indentLeft,
+    c.indentRight,
+    recipe.firstLineOffset
+  );
+  const lineWidth = Math.max(1, breakWidth - recipe.firstLineOffset);
   const movedLines = [];
   for (let index = 0; index < (recipe.numericLines?.length ?? 1); index++) {
     const old = block.lines[index]!;

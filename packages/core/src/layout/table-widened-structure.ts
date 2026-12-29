@@ -4,6 +4,7 @@ import { retargetSharedGridLineSideRules } from './legacy-table-side-rules.ts';
 import { withLegacyRowPlacement } from './legacy-row-placement.ts';
 import { mirroredAlignment } from './table-alignment.ts';
 import type { SemanticTableStructure } from './semantic-table.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 /**
  * Widened structures per base, by their widths. Readers that widen one base differently (two
@@ -38,7 +39,9 @@ export function widenedTableStructure(
       floating: base.float !== undefined,
       legacyContentAlignment: base.legacyContentAlignment === true,
       frameAlignment: base.float?.xSpec,
+      textFrame: base.float?.fromTextFrame,
       cellSpacingPt: base.cellSpacingPt,
+      separatedBorders: !tableBordersCollapse(base),
       widthType: base.tableWidth.type,
       ...(base.tableWidth.type === 'dxa' ? { statedWidthPt: base.tableWidth.value } : {}),
       // The structure stores the visual alignment; side rules take the authored one.
@@ -56,7 +59,7 @@ export function widenedTableStructure(
   const { outerRuleOffsetPt: _previousOffset, ...unchanged } = base;
   const offset =
     base.legacyContentOffsetPt ??
-    (base.cellSpacingPt > 0 ? base.outerRuleOffsetPt : sideRules.outerRuleOffsetPt);
+    (!tableBordersCollapse(base) ? base.outerRuleOffsetPt : sideRules.outerRuleOffsetPt);
   // Centred and trailing-aligned rows of a legacy table move with the width.
   const structure = withLegacyRowPlacement(
     {

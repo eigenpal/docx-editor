@@ -31,7 +31,7 @@ import type { FieldLinkProjector, HyperlinkProjector } from './field-pieces.ts';
 import type { ParagraphLayoutCache } from './layout-cache.ts';
 import { noteMarksCacheToken, type NoteMarkContext } from './note-projection.ts';
 import type { PendingLine } from './paragraph-flow.ts';
-import { paragraphBorders } from './paragraph-style.ts';
+import { drawsParagraphBorders, paragraphBorders } from './paragraph-style.ts';
 import { flowBlocksInBox } from './semantic-table-layout.ts';
 import { withResolvedListItems } from './list-resolve.ts';
 import { noteSeparatorRuleBox } from './note-separator-rule.ts';
@@ -546,7 +546,7 @@ export function isMarkerOnlySeparatorNote(
   for (const block of blocks) {
     if (block.kind !== 'paragraph') return false;
     const pPr = block.children.find((child) => child.kind === 'paragraphProperties');
-    if (Object.keys(paragraphBorders(pPr)).length > 0) return false;
+    if (drawsParagraphBorders(paragraphBorders(pPr))) return false;
     if (!paragraphIsMarkerOnly(block)) return false;
   }
   return true;

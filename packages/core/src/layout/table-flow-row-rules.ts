@@ -16,6 +16,7 @@ import {
 import type { CellPlaceCursor, TableFlowDeps } from './semantic-table-layout.ts';
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import type { RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 /**
  * Whether a row places no merge across a later row: it heads no merge that covers later rows
@@ -97,7 +98,7 @@ export function tableRowRules(input: TableRowRuleInput): TableRowRules {
       input.bottom() - top,
       (cell) =>
         deps.cellContentInsets?.get(cell.id) ??
-        cellContentInsets(cell, structure.cellSpacingPt === 0),
+        cellContentInsets(cell, tableBordersCollapse(structure)),
       deps.cellMinimumContentInsets
     );
   // Before mode 15, repeated header rows stay above a row that cannot split, fits a fresh
@@ -106,6 +107,8 @@ export function tableRowRules(input: TableRowRuleInput): TableRowRules {
     input.repeatKeepsWholeRow &&
     pageHoldsRow() &&
     (row.height.rule === 'exact' || keepsWholeAt(top));
+  // Before mode 15 a minimum height does not count here (`rowMinimumFits` below), nor does the
+  // one of a nested row (`w:trHeight`, §17.4.80): the row would run past the margin for it.
   const progressesAt = (top: number): boolean =>
     probeBodyRowStart(
       structure,
@@ -114,7 +117,7 @@ export function tableRowRules(input: TableRowRuleInput): TableRowRules {
       top,
       input.bottom(),
       input.isContinuation(),
-      deps,
+      input.repeatKeepsWholeRow ? { ...deps, nestedMinimumYields: true } : deps,
       input.cursors()
     );
   // Before mode 15, repeated header rows also stay above a row that can split when the first

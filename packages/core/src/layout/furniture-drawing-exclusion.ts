@@ -7,6 +7,10 @@ import {
   type ExclusionZone,
 } from './drawing-exclusion.ts';
 import { furnitureTableZones, storyHasFloatingTable } from './furniture-table-exclusion.ts';
+import {
+  furniturePictureFrameZones,
+  storyHasWrappingPictureFrame,
+} from './header-picture-frame.ts';
 import { headerFooterAnchoredDrawingOrigin } from './header-footer-drawing-origin.ts';
 import type { PageFurniture } from './page-furniture-insets.ts';
 import { TablePaginationError } from './semantic-table-layout.ts';
@@ -35,8 +39,8 @@ function anyFurnitureDrawing(
 }
 
 /**
- * Whether any header or footer variant wraps body text, with a drawing or a floating table;
- * `omitHidden` skips hidden drawing records.
+ * Whether any header or footer variant wraps body text, with a drawing, a floating table, or a
+ * picture frame; `omitHidden` skips hidden drawing records.
  */
 export function hasFurnitureDrawingExclusions(
   furniture: PageFurniture | undefined,
@@ -44,7 +48,8 @@ export function hasFurnitureDrawingExclusions(
 ): boolean {
   if (!furniture) return false;
   for (const stories of [furniture.headers, furniture.footers])
-    for (const story of stories.values()) if (storyHasFloatingTable(story)) return true;
+    for (const story of stories.values())
+      if (storyHasFloatingTable(story) || storyHasWrappingPictureFrame(story)) return true;
   return anyFurnitureDrawing(
     furniture,
     (drawing) => wraps(drawing) && !(omitHidden && drawing.accessibility.hidden)
@@ -188,6 +193,7 @@ export function furnitureDrawingExclusionsForPage(
     if (!story?.part) continue;
     // A floating table in the story wraps body text as a floating body table does.
     added.push(...furnitureTableZones(story, page.contentBox));
+    added.push(...furniturePictureFrameZones(story, page.contentBox));
     if (!story.anchoredDrawings?.length) continue;
     // The projections the story laid out with know how its turned floats lay out
     // (`turned-float-layout.ts`); the part index alone cannot read the compatibility mode.

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In compatibility mode 14, spaces that end a paragraph stay beside an opening inline picture wider than the line, and a line that holds only the picture is at least as high as its run font.",
+  "after": "In compatibility mode 14, those spaces start a new line. When text or a space wraps after the picture, single automatic spacing gives its line the height of the picture. Other modes keep their result.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/wide-picture-wrapped-line.test.ts",
+    "packages/pro/src/collaboration/__tests__/wide-picture-trailing-spaces-editors.test.ts"
+  ],
+  "changeset": "wide-picture-wrapped-line",
+  "migration": null
+}

@@ -22,6 +22,7 @@ import {
   type InlineDrawingLayoutContext,
 } from './drawing-layout.ts';
 import { wrapsText } from './anchor-content-top.ts';
+import { holdsOnlyPageBreak, type PendingLine } from './pending-line.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import type { BodyAnchorFrameBase } from './body-flow-helpers.ts';
 import { textSizedProjection } from './textbox-placement.ts';
@@ -44,12 +45,19 @@ export interface ParagraphOwnAnchorStarts {
   readonly paragraphFramedTopAndBottom: ReadonlySet<number>;
   /** Model offsets of the anchors that wrap text beside them (square, tight, through). */
   readonly wrap: ReadonlySet<number>;
+  /**
+   * Whether the paragraph has wrapping anchors, and each one is a square or top-and-bottom
+   * drawing that a `paragraph` frame places at a zero or positive offset (`wp:positionV`,
+   * CT_PosV, ECMA-376 Part 1, §20.4.2.11). Clearance of the paragraph mark moves none of them.
+   */
+  readonly allFromParagraphTop: boolean;
 }
 
 const NO_STARTS: ParagraphOwnAnchorStarts = Object.freeze({
   topAndBottom: new Set<number>(),
   paragraphFramedTopAndBottom: new Set<number>(),
   wrap: new Set<number>(),
+  allFromParagraphTop: false,
 });
 
 /**
@@ -69,6 +77,7 @@ export function paragraphOwnAnchorStarts(options: {
   const topAndBottom = new Set<number>();
   const paragraphFramedTopAndBottom = new Set<number>();
   const wrap = new Set<number>();
+  let allFromParagraphTop = true;
   const offsets = drawingModelOffsetsInParagraph(options.paragraph);
   const { displayMode, revisionAuthorFilter } = options;
   for (const atom of anchoredDrawingAtomsInParagraph(options.paragraph, options.drawingLayout)) {
@@ -81,28 +90,35 @@ export function paragraphOwnAnchorStarts(options: {
     if (kind === 'inline' || kind === 'behind' || kind === 'inFront') continue;
     const modelStart = offsets.get(atom.atomId);
     if (modelStart === undefined || modelStart < options.startOffset) continue;
+    const vertical = atom.projection.position?.vertical;
+    const fromParagraphTop =
+      vertical?.relativeFrom === 'paragraph' &&
+      vertical.align === null &&
+      (vertical.offsetEmu ?? 0) >= 0;
+    if (
+      !fromParagraphTop ||
+      atom.projection.anchor?.simplePos ||
+      (kind !== 'square' && kind !== 'topAndBottom')
+    )
+      allFromParagraphTop = false;
     if (kind !== 'topAndBottom') {
       wrap.add(modelStart);
       continue;
     }
     topAndBottom.add(modelStart);
-    const vertical = atom.projection.position?.vertical;
-    if (
-      vertical?.relativeFrom === 'paragraph' &&
-      vertical.align === null &&
-      (vertical.offsetEmu ?? 0) >= 0
-    )
-      paragraphFramedTopAndBottom.add(modelStart);
+    if (fromParagraphTop) paragraphFramedTopAndBottom.add(modelStart);
   }
-  return { topAndBottom, paragraphFramedTopAndBottom, wrap };
+  return {
+    topAndBottom,
+    paragraphFramedTopAndBottom,
+    wrap,
+    allFromParagraphTop: allFromParagraphTop && wrap.size + topAndBottom.size > 0,
+  };
 }
 
-/** The range and height of a broken line, as the page-fit rule reads it. */
-interface AnchorLine {
-  readonly start: number;
-  readonly end: number;
-  readonly height: number;
-}
+/** The range, height, and content of a broken line, as the page-fit rule reads it. */
+type AnchorLine = Pick<PendingLine, 'start' | 'end' | 'height'> & Partial<PageBreakLine>;
+type PageBreakLine = Pick<PendingLine, 'pageBreakAfter' | 'drawings' | 'spans'>;
 
 /** The display and story inputs that select a paragraph's own page-fit anchors. */
 export interface OwnAnchorScope {
@@ -154,6 +170,36 @@ function ownPageFitAnchors(paragraph: OoxmlNode, scope: OwnAnchorScope): readonl
 const onLine = (start: number, line: AnchorLine, lastLine: boolean): boolean =>
   start >= line.start && (start < line.end || (lastLine && start === line.end));
 
+/**
+ * The space after (`w:spacing`, CT_Spacing, ECMA-376 Part 1, §17.3.1.33) that must also fit
+ * between a line and its lifted object. It counts for a paragraph that holds one square or
+ * tight object (`wp:wrapSquare`, CT_WrapSquare, §20.4.2.17; `wp:wrapTight`, CT_WrapTight,
+ * §20.4.2.19) at a `paragraph` offset (`wp:positionV`, CT_PosV, §20.4.2.11), then only a page
+ * break (`w:br`, CT_Br, §17.3.3.1). Every other line needs only its own height.
+ */
+function spaceAfterBelowLift(
+  paragraph: OoxmlNode,
+  anchors: readonly OwnAnchor[],
+  line: AnchorLine,
+  lastLine: boolean,
+  spaceAfter: () => number
+): number {
+  const { pageBreakAfter, drawings, spans } = line;
+  if (!pageBreakAfter || !drawings || !spans || !lastLine || line.start !== 0) return 0;
+  const [anchor] = anchors;
+  if (
+    !anchor ||
+    anchor.start !== 0 ||
+    anchor.frame !== 'paragraph' ||
+    anchor.projection.position?.vertical.align !== null ||
+    (anchor.projection.wrap !== 'square' && anchor.projection.wrap !== 'tight') ||
+    drawingModelOffsetsInParagraph(paragraph).size !== 1 ||
+    !holdsOnlyPageBreak({ pageBreakAfter, drawings, spans })
+  )
+    return 0;
+  return spaceAfter();
+}
+
 /** Where one paragraph's lines meet `wrappedAnchorsEndAtBottomMargin`. */
 export interface OwnAnchorPageFit {
   /**
@@ -173,6 +219,11 @@ export interface OwnAnchorPageFit {
     lineY: number,
     opening?: number
   ): boolean;
+  /**
+   * {@link crosses} for a line that can still move to the next column or page: the lifted
+   * object must also leave room for the space after a page break line (`spaceAfterBelowLift`).
+   */
+  readonly moves: OwnAnchorPageFit['crosses'];
 }
 
 /** The page-fit test for one body paragraph, in modern modes only. */
@@ -181,24 +232,28 @@ export function createOwnAnchorPageFit(
   scope: OwnAnchorScope & {
     readonly frameBase: () => BodyAnchorFrameBase;
     readonly column: () => { readonly x: number; readonly width: number };
+    /** The space after that the paragraph applies. */
+    readonly spaceAfter: () => number;
   }
 ): OwnAnchorPageFit {
   const anchors = ownPageFitAnchors(paragraph, scope);
-  if (anchors.length === 0) return { crosses: () => false };
-  return {
-    crosses(line, lastLine, paragraphY, lineY, opening = 0) {
+  if (anchors.length === 0) return { crosses: () => false, moves: () => false };
+  const crossesWith =
+    (closing: (line: AnchorLine, lastLine: boolean) => number): OwnAnchorPageFit['crosses'] =>
+    (line, lastLine, paragraphY, lineY, opening = 0) => {
       if (!anchors.some((anchor) => onLine(anchor.start, line, lastLine))) return false;
       const frameBase = scope.frameBase();
       if (frameBase.wrappedParagraphAnchorBottom !== 'margin') return false;
       const { x, width } = scope.column();
       const top = paragraphY();
       const box = (y: number) => ({ x, y, width, height: line.height });
+      const lineHeight = line.height + opening + closing(line, lastLine);
       for (const anchor of anchors) {
         if (!onLine(anchor.start, line, lastLine)) continue;
         const resolved = resolveAnchoredDrawingPosition(anchor.projection, {
           ...frameBase,
           paragraphBox: box(top),
-          anchorLineBox: { ...box(lineY), height: line.height + opening },
+          anchorLineBox: { ...box(lineY), height: lineHeight },
           anchorCharacterX: x,
           columnBox: box(top),
           cellBox: null,
@@ -211,7 +266,12 @@ export function createOwnAnchorPageFit(
           return true;
       }
       return false;
-    },
+    };
+  return {
+    crosses: crossesWith(() => 0),
+    moves: crossesWith((line, lastLine) =>
+      spaceAfterBelowLift(paragraph, anchors, line, lastLine, scope.spaceAfter)
+    ),
   };
 }
 
@@ -219,14 +279,20 @@ export function createOwnAnchorPageFit(
  * The paragraph's lines with each line's height raised to the room its own objects need below
  * its top, for `w:keepNext` pricing. A line fits with an object of height `h` when the object
  * ends above the margin where it is, or when `h` fits below the line's bottom (the object then
- * moves up, and starts at or below that bottom). `opening` gives the space and top border above
- * the first line, which a paragraph-relative offset counts from. Modern modes only (`modern`);
- * other modes return the lines unchanged.
+ * moves up, and starts at or below that bottom, and below the space after a page break line:
+ * `spaceAfterBelowLift`). `opening` gives the space and top border above the first line, which
+ * a paragraph-relative offset counts from. Modern modes only (`modern`); other modes return the
+ * lines unchanged.
  */
 export function linesWithOwnAnchorNeeds<T extends AnchorLine>(
   paragraph: OoxmlNode,
   lines: readonly T[],
-  scope: OwnAnchorScope & { readonly modern: () => boolean; readonly opening: () => number }
+  scope: OwnAnchorScope & {
+    readonly modern: () => boolean;
+    readonly opening: () => number;
+    /** The space after that the paragraph applies. */
+    readonly spaceAfter?: () => number;
+  }
 ): readonly T[] {
   const anchors = ownPageFitAnchors(paragraph, scope);
   if (anchors.length === 0 || !scope.modern()) return lines;
@@ -235,8 +301,12 @@ export function linesWithOwnAnchorNeeds<T extends AnchorLine>(
     const lineTop = fromParagraphTop;
     fromParagraphTop += line.height;
     let need = line.height;
+    const lastLine = index === lines.length - 1;
+    const closing = scope.spaceAfter
+      ? spaceAfterBelowLift(paragraph, anchors, line, lastLine, scope.spaceAfter)
+      : 0;
     for (const anchor of anchors) {
-      if (!onLine(anchor.start, line, index === lines.length - 1)) continue;
+      if (!onLine(anchor.start, line, lastLine)) continue;
       const vertical = anchor.projection.position!.vertical;
       const offset = vertical.align === null ? (vertical.offsetEmu ?? 0) / 12_700 : 0;
       // A first-line frame starts at the paragraph top, above the opening space and border.
@@ -252,7 +322,7 @@ export function linesWithOwnAnchorNeeds<T extends AnchorLine>(
         vertical.align === null
           ? layoutBoxBottomBelowExtentTop(anchor.projection, extent)
           : boxHeight;
-      need = Math.max(need, Math.min(line.height + boxHeight, belowLine + bottom));
+      need = Math.max(need, Math.min(line.height + closing + boxHeight, belowLine + bottom));
     }
     return need === line.height ? line : { ...line, height: need };
   });

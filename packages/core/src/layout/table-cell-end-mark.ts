@@ -8,7 +8,7 @@ import {
 } from './style-cascade.ts';
 import { lineBoxStyleOf } from './paragraph-mark-metrics.ts';
 import { markRunPropertiesWithoutCharacterStyle } from './paragraph-mark-run.ts';
-import { DEFAULT_RUN_STYLE, resolveLayoutRunStyle } from './run-style.ts';
+import { DEFAULT_RUN_STYLE, defaultRunStyleOf, resolveLayoutRunStyle } from './run-style.ts';
 import { measuresWithAdmittedFace } from './text-measurer.ts';
 import { applyLineSpacing, type ParagraphSpacing } from './paragraph-style.ts';
 import { hasShownRunContent } from './cell-end-paragraph-content.ts';
@@ -24,8 +24,8 @@ const markStyles = new WeakMap<
 
 function endMarkStyle(inputs: ParagraphLayoutInputs, deps: TableFlowDeps) {
   const mark = markRunPropertiesWithoutCharacterStyle(inputs.markRunProperties);
-  if (mark.length === 0) return DEFAULT_RUN_STYLE;
   const theme = deps.styleCascade?.themeFonts;
+  if (mark.length === 0) return defaultRunStyleOf(theme);
   const known = markStyles.get(mark);
   if (known && known.theme === theme) return known.style;
   // A superscript or subscript mark keeps the line of its full size (ECMA-376 17.3.2.42).
@@ -80,7 +80,8 @@ function endMarkBox(
  * mark under 5pt text and a 10pt mark under 1pt text, in left-to-right and right-to-left
  * paragraphs, in compatibility modes 14 and 15 and with no mode: each row was as tall as its
  * text line. An empty end paragraph takes the mark's line, 24pt for the 20pt mark, and so
- * does one that holds only hidden or deleted runs.
+ * does one that holds only hidden or deleted runs. A visible legacy checkbox counts as
+ * content: a 10pt box under an 18pt mark gives the 10pt line.
  */
 export function cellEndMarkHeight(
   cell: SemanticTableCell,
@@ -194,7 +195,7 @@ function defaultParagraphRunStyle(deps: TableFlowDeps): ReturnType<typeof resolv
   const properties = cascadeParagraphFormatting(table, undefined).runProperties;
   const style =
     properties.length === 0
-      ? DEFAULT_RUN_STYLE
+      ? defaultRunStyleOf(table.themeFonts)
       : resolveLayoutRunStyle(properties, table.themeFonts);
   defaultLineStyles.set(table, style);
   return style;
@@ -229,7 +230,9 @@ export function mergedRowFirstCellHeight(
     if (style.hidden) return 0;
     // A face that did not resolve cannot be measured: take the fallback line instead.
     const measured =
-      measuresWithAdmittedFace(deps.measurer, style) === false ? DEFAULT_RUN_STYLE : style;
+      measuresWithAdmittedFace(deps.measurer, style) === false
+        ? defaultRunStyleOf(deps.styleCascade?.themeFonts)
+        : style;
     return deps.measurer.lineMetrics(measured).height;
   }
   const whole = cell.vMergeContinue || cell.textDirection !== 'horizontal';

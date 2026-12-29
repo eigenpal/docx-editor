@@ -47,15 +47,22 @@ function placed(layout: SemanticLayout): { table: number; lines: string[] } {
     else if (fragment.kind === 'paragraph')
       for (const line of fragment.lines)
         lines.push(
-          `${line.spans[0]!.text[0]}@${Number(line.spans[0]!.box.x.toFixed(1))},${line.box.y}`
+          `${line.spans[0]!.text[0]}@${Number(line.spans[0]!.box.x.toFixed(2))},${line.box.y}`
         );
   }
   return { table, lines };
 }
 
-/** Lines of `letter` from `top`, 12 pt apart, beside the table (x 164.2) or at the margin. */
+/**
+ * Where mode 15 starts the text beside the table: the 150 pt grid, 0.75 pt for a right side that
+ * no border states (`w:tblBorders`, CT_TblBorders, 17.4.38), and the 14.2 pt `w:rightFromText`
+ * (CT_TblPPr, 17.4.57). The standard does not define the 0.75 pt.
+ */
+const BESIDE_X = 164.95;
+
+/** Lines of `letter` from `top`, 12 pt apart, beside the table or at the margin. */
 const at = (letter: string, top: number, beside: readonly boolean[]) =>
-  beside.map((wraps, index) => `${letter}@${wraps ? 164.2 : 0},${top + index * 12}`);
+  beside.map((wraps, index) => `${letter}@${wraps ? BESIDE_X : 0},${top + index * 12}`);
 
 test('a top distance above the anchor wraps the earlier lines it crosses', () => {
   // The lead takes two full lines, so the anchor and the table start at 24 pt.

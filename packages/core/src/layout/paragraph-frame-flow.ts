@@ -140,6 +140,25 @@ interface FramePlacement {
   publishFragment: (fragment: ParagraphFragmentRecord) => void;
 }
 
+/** The narrowest passage beside a frame that takes text, where the legacy inch does not apply. */
+export const MODERN_FRAME_PASSAGE_PT = 18;
+
+/** The minimum passage and offsets for text beside a frame; undefined when no text goes there. */
+export function passageBesideFrame(
+  frame: ParagraphFrame,
+  minWidth: number
+): ParagraphFragmentRecord['framePassage'] {
+  if (frame.dropCapLines || frame.wrap === 'none' || frame.wrap === 'notBeside') return undefined;
+  // For wrapping beside w:framePr, nonzero x and y (ST_SignedTwipsMeasure,
+  // 17.18.81) count from one twip before the origin. Text-relative y
+  // starts at zero. Alignment overrides the numeric offset.
+  return {
+    minWidth,
+    dx: frame.x ? -1 / 20 : 0,
+    dy: frame.y && !frame.yAlign && frame.verticalAnchor !== 'text' ? -1 / 20 : 0,
+  };
+}
+
 /** Local frame paragraphs wait for the actual page and origin of their next regular paragraph. */
 export class ParagraphFrameFlow {
   private pending: PendingParagraphFrames | undefined;
@@ -150,19 +169,13 @@ export class ParagraphFrameFlow {
     // w:framePr (CT_FramePr, ECMA-376 Part 1, 17.3.1.11) and w:wrap
     // (ST_Wrap, 17.18.104) allow text in the remaining space. The minimum
     // is a layout convention. Older modes require an inch, later ones a quarter.
-    this.minPassage = hasCompatibilityRule(compatibilityMode, 'legacyFramePassage') ? 72 : 18;
+    this.minPassage = hasCompatibilityRule(compatibilityMode, 'legacyFramePassage')
+      ? 72
+      : MODERN_FRAME_PASSAGE_PT;
   }
 
   private passage(frame: ParagraphFrame) {
-    if (frame.dropCapLines || frame.wrap === 'none' || frame.wrap === 'notBeside') return;
-    // For wrapping beside w:framePr, nonzero x and y (ST_SignedTwipsMeasure,
-    // 17.18.81) count from one twip before the origin. Text-relative y
-    // starts at zero. Alignment overrides the numeric offset.
-    return {
-      minWidth: this.minPassage,
-      dx: frame.x ? -1 / 20 : 0,
-      dy: frame.y && !frame.yAlign && frame.verticalAnchor !== 'text' ? -1 / 20 : 0,
-    };
+    return passageBesideFrame(frame, this.minPassage);
   }
 
   checkpoint(): PendingParagraphFrames | undefined {

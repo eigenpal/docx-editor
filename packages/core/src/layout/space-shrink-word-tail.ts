@@ -1,4 +1,12 @@
-import { type LineOpenDecision, lineOpenDecisionAt, wordBoundaries } from './cjk-line-break.ts';
+import {
+  type LineOpenDecision,
+  lineOpenDecisionAt,
+  opensLeaderOrDecimalAtSeam,
+  wordBoundaries,
+} from './cjk-line-break.ts';
+import { labelOpensAtRunSeam } from './east-asia-symbol-hint.ts';
+import { hintedBulletSurplus } from './hinted-bullet-reserve.ts';
+import { opensAtNonJoinerSeam } from './non-joiner-break.ts';
 import { measureDisplayText } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
@@ -45,6 +53,7 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
     wordPiece(left) &&
     wordPiece(right) &&
     right.text.length > 0 &&
+    !labelOpensAtRunSeam(left, right) &&
     continuesShrinkWord(
       lineOpenDecisionAt(wordText(left), wordText(right), false),
       wordText(left),
@@ -54,6 +63,11 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
     const piece = pieces[pieceIndex]!;
     const next = pieces[pieceIndex + 1];
     if (boundary !== piece.text.length || !next || !continues(piece, next)) return undefined;
+    // A break after a zero-width non-joiner ends the word, so nothing follows it.
+    if (opensAtNonJoinerSeam(pieces, pieceIndex + 1)) return undefined;
+    // A leader or a decimal after the space opens its own word, also when a w:r boundary
+    // (CT_R, ECMA-376 Part 1 §17.3.2.25) separates its first two characters.
+    if (opensLeaderOrDecimalAtSeam(pieces, pieceIndex + 1)) return undefined;
     const start = pieceIndex + 1;
     if (cache.has(start)) return cache.get(start);
     const pending: { index: number; width: number }[] = [];
@@ -79,13 +93,12 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
         cache.set(index, undefined);
         break;
       }
+      const face = styleForFontSlot(current.style, current.fontSlot);
       pending.push({
         index,
-        width: measureDisplayText(
-          word,
-          styleForFontSlot(current.style, current.fontSlot),
-          measurer
-        ),
+        width:
+          measureDisplayText(word, face, measurer) +
+          hintedBulletSurplus(current, word, face, measurer),
       });
       if (space >= 0) {
         // A tab or a text-wrapping break ends the line's last word as a space does.

@@ -18,6 +18,7 @@ import {
 } from './table-row-placement-reuse.ts';
 import { withLines } from './table-row-geometry-reuse.ts';
 import { noteRowFactRead, rowFacts } from './table-row-facts.ts';
+import { bordersCollapse } from './table-cell-spacing.ts';
 
 type Placement = ReturnType<typeof layoutRowFragment>;
 
@@ -210,6 +211,7 @@ export function createRowProbeReuse(
       probe = undefined;
       const zones = deps.pageExclusionZones?.();
       const reusable = !zones?.length && ordinary(row, deps);
+      const collapsed = bordersCollapse(cellSpacingPt, row);
       if (!reusable && !singlePassRow(row)) {
         return measureRowHeight(
           row,
@@ -223,7 +225,7 @@ export function createRowProbeReuse(
         );
       }
       // An unchanged row at its old top: the exact probe result, rebuilt for the new widths.
-      const before = reusable && cellSpacingPt === 0 ? previous?.get(row.id) : undefined;
+      const before = reusable && collapsed ? previous?.get(row.id) : undefined;
       const reused = before ? placementFromPrevious(row, before, cols, left, top, deps) : null;
       // Keep the real origin: translating a zero-origin probe changes floating-point geometry.
       const result =
@@ -242,7 +244,7 @@ export function createRowProbeReuse(
           cellSpacingPt
         );
       // A row rebuilt at a new top is remembered there, so the next pass can move it in place.
-      if (reusable && cellSpacingPt === 0 && (!reused || previousRowRecord(before!).box.y !== top))
+      if (reusable && collapsed && (!reused || previousRowRecord(before!).box.y !== top))
         rememberRowPlacement(row, result, top, deps);
       if (result.remainder === null) probe = { row, result, deps, left, top, zones };
       return result.record.box.height;
@@ -262,7 +264,11 @@ export function createRowProbeReuse(
     place(row: SemanticTableRow, left: number, top: number, deps: TableFlowDeps): Placement | null {
       const kept = takeKept(row, left, top, deps);
       if (kept) return kept;
-      if (cellSpacingPt !== 0 || deps.pageExclusionZones?.().length || !ordinary(row, deps))
+      if (
+        !bordersCollapse(cellSpacingPt, row) ||
+        deps.pageExclusionZones?.().length ||
+        !ordinary(row, deps)
+      )
         return null;
       reuse.measure(row, left, top, deps);
       return takeKept(row, left, top, deps);

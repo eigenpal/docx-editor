@@ -17,7 +17,11 @@ import { sniffImageMime, validateRasterHeader } from '../store/package/image-res
 import { resolveImageRelationship } from '../store/package/relationships.ts';
 
 /** Reads the pixel height of an image a picture bullet names, by relationship id. */
-export type PictureBulletPixelHeight = (relationshipId: string) => number | undefined;
+export interface PictureBulletPixelHeight {
+  (relationshipId: string): number | undefined;
+  /** Whether the id names an image inside the package. Never reads the image. */
+  readonly isInternalImage?: (relationshipId: string) => boolean;
+}
 
 /** The part name of `root` in `pkg`, or undefined when no part holds it. */
 function partNameOf(pkg: OoxmlPackage, root: OoxmlElement): string | undefined {
@@ -34,9 +38,11 @@ export function pictureBulletPixelHeights(
   const owner = partNameOf(pkg, root);
   if (owner === undefined) return undefined;
   const heights = new Map<string, number | undefined>();
-  return (relationshipId) => {
+  const resolve = (relationshipId: string) =>
+    resolveImageRelationship(pkg.relationships.get(owner), owner, relationshipId);
+  const heightOf = (relationshipId: string): number | undefined => {
     if (heights.has(relationshipId)) return heights.get(relationshipId);
-    const resolved = resolveImageRelationship(pkg.relationships.get(owner), owner, relationshipId);
+    const resolved = resolve(relationshipId);
     const bytes = resolved.mode === 'internal' ? pkg.partBytes.get(resolved.partName) : undefined;
     const mime = bytes ? sniffImageMime(bytes) : 'unknown';
     const header =
@@ -52,4 +58,7 @@ export function pictureBulletPixelHeights(
     heights.set(relationshipId, height);
     return height;
   };
+  return Object.assign(heightOf, {
+    isInternalImage: (relationshipId: string) => resolve(relationshipId).mode === 'internal',
+  });
 }

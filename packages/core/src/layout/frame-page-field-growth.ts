@@ -27,6 +27,8 @@ const PAGE_NUMBER_DIGITS = 5;
 export interface FrameFieldCount {
   readonly page: number;
   readonly other: number;
+  /** How many of `page` show a page count (NUMPAGES, SECTIONPAGES); absent when none does. */
+  readonly totals?: number;
 }
 
 /**
@@ -38,12 +40,15 @@ export interface FrameFieldCount {
 export function countFrameFields(paragraph: OoxmlNode): FrameFieldCount {
   let page = 0;
   let other = 0;
+  let totals = 0;
   let visited = 0;
   // Complex fields that have begun; an instruction is classified at its separator or end.
   const open: { instruction: string; counted: boolean }[] = [];
   const classify = (instruction: string): void => {
-    if (allowlistedPageField(instruction) !== null) page += 1;
-    else other += 1;
+    const name = allowlistedPageField(instruction);
+    if (name === null) other += 1;
+    else page += 1;
+    if (name !== null && name !== 'PAGE') totals += 1;
   };
   const pending: OoxmlNode[] = [paragraph];
   while (pending.length) {
@@ -74,7 +79,11 @@ export function countFrameFields(paragraph: OoxmlNode): FrameFieldCount {
       pending.push(node.children[index]!);
   }
   // A field that never reached its separator or end shows no result that could grow.
-  return { page, other: other + open.filter((field) => !field.counted).length };
+  return {
+    page,
+    other: other + open.filter((field) => !field.counted).length,
+    ...(totals ? { totals } : {}),
+  };
 }
 
 function digitCount(text: string): number {

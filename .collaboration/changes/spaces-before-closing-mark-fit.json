@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Spaces between East Asian text and a full-width closing mark were cut off at the margin, and the mark hung after them.",
+  "after": "The character before the spaces, the spaces, and the mark stay together, and the mark hangs only after spaces that fit. Punctuation compression can make room for the group, also on a line that holds a symbol or Latin text and balanced spaces.",
+  "reason": "Only derived line layout changes. Shared nodes, canonical UTF-16 offsets, operations, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/cjk-spaces-before-closing-mark.test.ts",
+    "packages/pro/src/collaboration/__tests__/punctuation-space-fit-editors.test.ts"
+  ],
+  "changeset": "spaces-before-closing-mark-fit",
+  "migration": null
+}

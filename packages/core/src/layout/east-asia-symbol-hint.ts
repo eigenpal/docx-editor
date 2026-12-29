@@ -2,6 +2,7 @@ import type { OoxmlProperty } from '@docx-editor.dev/core/store';
 import { themeFontFamilyOf } from '../store/package/theme-font-scheme.ts';
 import type { ThemeFonts } from './run-style.ts';
 import { isChineseFace } from '../store/package/default-font-faces.ts';
+import { isSymbolEncodedFamily } from './symbol-encoding.ts';
 
 /** Last specified hint wins across the already-cascaded run properties. */
 export function hasEastAsiaSymbolHint(properties: readonly OoxmlProperty[]): boolean {
@@ -55,6 +56,92 @@ export function hasTimesNewRomanEastAsiaException(
   // Missing faces and unresolved tokens cannot establish a difference.
   if (ascii == null || hAnsi == null) return true;
   return ascii === hAnsi;
+}
+
+/** The run fields that decide whether layout applies its hint. */
+interface HintedRun {
+  readonly text: string;
+  readonly props: readonly OoxmlProperty[];
+  readonly style: {
+    readonly fontFamily: string | null;
+    readonly fontFamilyEastAsia: string | null;
+  };
+}
+
+/**
+ * Whether layout applies `hint="eastAsia"` to the run. Symbol-encoded faces (Wingdings, Symbol,
+ * a `w:sym` piece) and the face exception above ignore it.
+ */
+export function honorsEastAsiaHint(
+  run: Pick<HintedRun, 'props' | 'style'>,
+  themeFonts?: ThemeFonts
+): boolean {
+  return (
+    hasEastAsiaSymbolHint(run.props) &&
+    !isSymbolEncodedFamily(run.style.fontFamily) &&
+    !hasTimesNewRomanEastAsiaException(run.props, run.style.fontFamilyEastAsia, themeFonts)
+  );
+}
+
+// A symbol under `w:rFonts` `w:hint="eastAsia"` (CT_Fonts, ECMA-376 Part 1 §17.3.2.26; ST_Hint,
+// §17.18.41) breaks as East Asian text before a Latin letter or a digit: a line can end between
+// the box and the label of `☐No`. Between two of them a line can also end before the symbol, so
+// `☐Yes☐No` wraps as `☐Yes` and `☐No`. Without the hint the text stays together. The standard
+// defines the hint for font slots only, so this is a layout rule. It covers the marks that stand
+// before labels: the bullet, the reference mark, Geometric Shapes, Miscellaneous Symbols, and the
+// Dingbats before the ornamental quotation marks and brackets. ASCII never takes the hint.
+
+/** The label marks above. `isLabelMark` tests one code unit of the same class. */
+const LABEL_MARK = /[\u2022\u203b\u25a0-\u26ff\u2701-\u275a]/;
+
+const isLabelMark = (unit: number): boolean =>
+  unit === 0x2022 ||
+  unit === 0x203b ||
+  (unit >= 0x25a0 && unit <= 0x26ff) ||
+  (unit >= 0x2701 && unit <= 0x275a);
+
+/** An ASCII digit or a Latin letter, not a full-width form. */
+const isLabelText = (unit: number): boolean =>
+  (unit >= 0x30 && unit <= 0x39) ||
+  (unit >= 0x41 && unit <= 0x5a) ||
+  (unit >= 0x61 && unit <= 0x7a) ||
+  (unit >= 0xc0 && unit <= 0x24f && unit !== 0xd7 && unit !== 0xf7) ||
+  (unit >= 0x1e00 && unit <= 0x1eff);
+
+/**
+ * Whether a label mark directly before `at` meets a label there. A variation selector, a
+ * combining mark, or a no-break character between them keeps them together, and so does a
+ * zero-width joiner before the mark, which makes it the end of an emoji sequence. The caller
+ * checks the hint of the run that holds the mark.
+ */
+export const labelMarkMeetsLabel = (text: string, at: number): boolean =>
+  isLabelMark(text.charCodeAt(at - 1)) &&
+  isLabelText(text.charCodeAt(at)) &&
+  text.charCodeAt(at - 2) !== 0x200d;
+
+/**
+ * Whether a label mark directly after `at` stands between two labels, as the second box of
+ * `☐Yes☐No` does. A space, a no-break character, or punctuation before the mark gives no break
+ * here. The caller checks the hint of the run that holds the mark.
+ */
+export const labelMarkParts = (text: string, at: number): boolean =>
+  isLabelText(text.charCodeAt(at - 1)) && labelMarkMeetsLabel(text, at + 1);
+
+/** Whether the run holds a label mark and applies the hint. The text test rejects most runs. */
+export const holdsHintedLabelMark = (run: HintedRun): boolean =>
+  LABEL_MARK.test(run.text) && honorsEastAsiaHint(run);
+
+/**
+ * Whether a line may open between two runs: after a hinted mark that ends `left`, or before one
+ * that starts `right` with its label.
+ */
+export function labelOpensAtRunSeam(left: HintedRun, right: HintedRun): boolean {
+  const end = left.text.slice(-2);
+  const text = end + right.text.slice(0, 2);
+  return (
+    (labelMarkMeetsLabel(text, end.length) && honorsEastAsiaHint(left)) ||
+    (labelMarkParts(text, end.length) && honorsEastAsiaHint(right))
+  );
 }
 
 /**

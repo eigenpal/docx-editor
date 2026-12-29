@@ -1,7 +1,10 @@
 // A floating object with no height under top-and-bottom wrapping. A DrawingML line
 // (`wp:wrapTopAndBottom`, CT_WrapTopBottom, ECMA-376 Part 1, 20.4.2.20) keeps text off its band
-// only when its effect extent (`wp:effectExtent`, CT_EffectExtent, 20.4.2.6) reaches above it. A VML line (`w10:wrap` `type="topAndBottom"`, Part 4, 19.3.2.6) keeps text off it only
-// in compatibility mode 14 and modern modes (`w:compatSetting`, CT_CompatSetting, 17.15.3.4).
+// only when its effect extent (`wp:effectExtent`, CT_EffectExtent, 20.4.2.6) reaches above it.
+// A VML line (`v:line`, CT_Line, Part 4, 19.1.2.12, with `w10:wrap` `type="topAndBottom"`,
+// CT_Wrap, 19.3.2.6) keeps text off its stroke (`v:stroke`, CT_Stroke, 19.1.2.21) in
+// compatibility mode 14 and modern modes (`w:compatSetting`, CT_CompatSetting, Part 1,
+// 17.15.3.4). In other modes only a thick line does.
 
 import { VML, WORD_VML } from '../../store/package/legacy-vml-values.ts';
 import { WPS_NAMESPACE_URI } from '../../store/package/ooxml-drawing-rules.ts';
@@ -140,4 +143,129 @@ test('a thin horizontal VML path clears one point in modes that wrap legacy line
   expect(nextTop(rule(0.1), false)).toBeCloseTo(26.1);
   expect(nextTop(rule(0.1), true)).toBeCloseTo(27);
   expect(nextTop(rule(1.5), true)).toBeCloseTo(27.5);
+});
+
+describe('a stroked horizontal VML line', () => {
+  /** A `v:line` that starts `from` points below its paragraph and ends at `to`. */
+  const vmlLine = (options: {
+    readonly attributes: string;
+    readonly from?: number;
+    readonly to?: number;
+    readonly style?: string;
+    readonly stroke?: string;
+    readonly wrap?: string;
+  }) => {
+    const from = options.from ?? 16;
+    return (
+      '<w:r><w:pict><v:line style="position:absolute;mso-position-horizontal-relative:page;' +
+      `mso-position-vertical-relative:paragraph;z-index:1${options.style ?? ''}" ` +
+      `from="72pt,${from}pt" to="400pt,${options.to ?? from}pt" ${options.attributes}>` +
+      `${options.stroke ?? ''}<w10:wrap type="${options.wrap ?? 'topAndBottom'}"/>` +
+      '</v:line></w:pict></w:r>'
+    );
+  };
+  const weighted = (weight: number) => vmlLine({ attributes: `strokeweight="${weight}pt"` });
+  /** The line paints at 26 pt; `Next` starts at 20 pt when text flows across the line. */
+  const LINE = 26;
+  const FLOWS = 20;
+
+  // Clearance in points below the line; null where text flows across it.
+  test.each([
+    [0.25, null, 1],
+    [1, null, 1],
+    [1.49, null, 1],
+    [1.5, 0, 1],
+    [1.75, 0, 1],
+    [1.9, 0, 1],
+    [2, 0, 1],
+    [2.1, 0, 1],
+    [2.25, 0, 1],
+    [2.5, 1, 2],
+    [3, 1, 2],
+    [4, 1, 2],
+    [5, 2, 3],
+    [6, 2, 3],
+    [8, 3, 4],
+    [10, 4, 5],
+  ] as const)('of %p pt clears %p pt in legacy modes and %p pt after', (weight, legacy, modern) => {
+    expect(nextTop(weighted(weight), false)).toBeCloseTo(legacy === null ? FLOWS : LINE + legacy);
+    expect(nextTop(weighted(weight), true)).toBeCloseTo(LINE + modern);
+  });
+
+  test('takes the weight of its stroke element over its own', () => {
+    const line = vmlLine({
+      attributes: 'strokeweight=".5pt"',
+      stroke: '<v:stroke weight="5pt"/>',
+    });
+    expect(nextTop(line, false)).toBeCloseTo(LINE + 2);
+    expect(nextTop(line, true)).toBeCloseTo(LINE + 3);
+  });
+
+  test('adds its authored distance below', () => {
+    const line = vmlLine({
+      attributes: 'strokeweight="5pt"',
+      style: ';mso-wrap-distance-bottom:3pt',
+    });
+    expect(nextTop(line, false)).toBeCloseTo(LINE + 5);
+    expect(nextTop(line, true)).toBeCloseTo(LINE + 6);
+  });
+
+  test('that crosses its own paragraph moves the mark, then the text after it', () => {
+    // The line is 4 pt below the paragraph top, inside its 10 pt mark.
+    const line = vmlLine({ attributes: 'strokeweight="5pt"', from: 4 });
+    expect(nextTop(line, false)).toBeCloseTo(14 + 2 + 10);
+    expect(nextTop(line, true)).toBeCloseTo(14 + 3 + 10);
+  });
+
+  test.each([
+    ['stroked is false', vmlLine({ attributes: 'stroked="false" strokeweight="5pt"' })],
+    [
+      'the stroke element is off',
+      vmlLine({ attributes: 'strokeweight="5pt"', stroke: '<v:stroke on="false"/>' }),
+    ],
+    ['the weight is zero', vmlLine({ attributes: 'strokeweight="0pt"' })],
+    [
+      'the shape is not a v:line',
+      '<w:r><w:pict><v:shape style="position:absolute;margin-left:80pt;margin-top:16pt;' +
+        'width:180pt;height:0;z-index:1;mso-position-horizontal-relative:page" ' +
+        'coordsize="3600,0" path="m0,0l3600,0e" filled="f" strokeweight="5pt">' +
+        '<w10:wrap type="topAndBottom"/></v:shape></w:pict></w:r>',
+    ],
+  ])('gains no clearance when %s', (_name, line) => {
+    expect(nextTop(line, false)).toBeCloseTo(FLOWS);
+    expect(nextTop(line, true)).toBeCloseTo(LINE);
+  });
+
+  const projected = (line: string, legacyShapesWrap: boolean) => {
+    const part = load(`<w:document ${NS}><w:body>${paragraph(line)}</w:body></w:document>`);
+    const authored = indexInlineDrawingProjectionsInPart(part);
+    const layout = unwrapZeroHeightObjects(authored, drawingAtomIdentities(part), legacyShapesWrap);
+    return { authored, layout };
+  };
+
+  test.each([
+    ['a diagonal line', vmlLine({ attributes: 'strokeweight="5pt"', to: 20 })],
+    ['a square wrap', vmlLine({ attributes: 'strokeweight="5pt"', wrap: 'square' })],
+    ['no wrap', vmlLine({ attributes: 'strokeweight="5pt"', wrap: 'none' })],
+  ])('keeps the authored projection for %s', (_name, line) => {
+    for (const legacyShapesWrap of [false, true]) {
+      const { authored, layout } = projected(line, legacyShapesWrap);
+      expect(authored.size).toBe(1);
+      expect(layout).toBe(authored);
+    }
+  });
+
+  test('changes only the bottom distance of the layout copy', () => {
+    const { authored, layout } = projected(weighted(5), true);
+    const [atomId, original] = [...authored][0]!;
+    const copy = layout.get(atomId)!;
+    expect(original.wrapGeometry!.distancesEmu.bottom).toBe(0);
+    expect(copy).toEqual({
+      ...original,
+      wrapGeometry: {
+        ...original.wrapGeometry!,
+        distancesEmu: { ...original.wrapGeometry!.distancesEmu, bottom: 3 * EMU },
+      },
+    });
+  });
 });

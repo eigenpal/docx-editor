@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A paragraph of tabs without a first-line indent keeps its line over floating tables that leave no room beside them.",
+  "after": "The line moves below the tables to the first height with room, as a blank paragraph does. Plain spaces after the opening tab do not change this.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/leading-tab-blocked-line.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-blocked-tab-line.test.ts"
+  ],
+  "changeset": "blocked-tab-line",
+  "migration": null
+}

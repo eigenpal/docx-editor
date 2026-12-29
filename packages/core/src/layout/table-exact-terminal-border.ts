@@ -13,6 +13,7 @@ import type {
   SemanticTableStructure,
 } from './semantic-table.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 interface TerminalBorderBudget {
   readonly row: SemanticTableRow;
@@ -43,9 +44,7 @@ export function tableTerminalDeps(
   scope: 'story' | 'cell' = 'story'
 ): TableFlowDeps {
   const budget = terminalBudget(structure, deps, scope);
-  return budget && exactShape(structure, budget.row)
-    ? { ...deps, exactTerminalBorder: budget }
-    : deps;
+  return budget && hasExactHeight(budget.row) ? { ...deps, exactTerminalBorder: budget } : deps;
 }
 
 function terminalBudget(
@@ -53,7 +52,7 @@ function terminalBudget(
   deps: TableFlowDeps,
   scope: 'story' | 'cell'
 ): TerminalBorderBudget | null {
-  if (deps.noteStory || deps.textBoxStory || structure.cellSpacingPt > 0) return null;
+  if (deps.noteStory || deps.textBoxStory) return null;
   let budget = budgets.get(structure);
   if (budget === undefined) {
     budget = readTerminalBudget(structure);
@@ -104,7 +103,7 @@ export function resizeClosingBorderPt(
   deps: TableFlowDeps,
   scope: 'story' | 'cell'
 ): number {
-  if (structure.cellSpacingPt > 0) return 0;
+  if (!tableBordersCollapse(structure)) return 0;
   if (row === structure.rows.at(-1)) return terminalBudget(structure, deps, scope)?.widthPt ?? 0;
   // Only refreshTerminalRow can add a page-closing rule to a nonfinal row.
   // Its probe leaves floating tables and w:vMerge (CT_VMerge, §17.4.84) alone.
@@ -120,11 +119,12 @@ export function resizeClosingBorderPt(
 }
 
 function exactShape(structure: SemanticTableStructure, row: SemanticTableRow): boolean {
+  return hasExactHeight(row) && tableBordersCollapse(structure);
+}
+
+function hasExactHeight(row: SemanticTableRow): boolean {
   return (
-    row.height.rule === 'exact' &&
-    Number.isFinite(row.height.valuePt) &&
-    row.height.valuePt > 0 &&
-    structure.cellSpacingPt === 0
+    row.height.rule === 'exact' && Number.isFinite(row.height.valuePt) && row.height.valuePt > 0
   );
 }
 
@@ -145,6 +145,8 @@ function readClosingBudget(
 }
 
 function readTerminalBudget(structure: SemanticTableStructure): TerminalBorderBudget | null {
+  // Separate borders have no shared closing rule. The cached budget keeps this decision too.
+  if (!tableBordersCollapse(structure)) return null;
   const row = structure.rows.at(-1);
   if (!row) return null;
   const budget = closingBudget(structure, row);
@@ -188,6 +190,8 @@ function closingBudget(
     // 17.4.65), a cell edge or w:insideH (CT_Border, §17.4.22) establishes
     // a grid. A lone table bottom border stays inside the nested row.
     closesGrid ||= cell.borders.bottom.state === 'edge' || borders.insideH.state === 'edge';
+    // A hairline that reserves no height closes the row as a cell with no rule does.
+    if (borderExtentPt(edge) === 0) continue;
     if (
       // Every line style (ECMA-376 §17.18.2) closes an exact row as a single rule as wide
       // as its band does: thick, the dash family, and the patterned and compound bands.
@@ -291,10 +295,9 @@ export function endRowInsets(
   terminalBorderPt: number,
   rowTop: number,
   maxBottom: number,
-  cellSpacingPt: number
+  collapsed: boolean
 ): CellContentInsets {
-  const insets =
-    deps.cellContentInsets?.get(cell.id) ?? cellContentInsets(cell, cellSpacingPt === 0);
+  const insets = deps.cellContentInsets?.get(cell.id) ?? cellContentInsets(cell, collapsed);
   const height = deps.exactTerminalBorder?.row.height;
   // The caller already checks row identity, repetition, continuation, and spacing.
   const applies =

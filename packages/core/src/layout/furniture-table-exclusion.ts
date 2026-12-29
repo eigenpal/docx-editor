@@ -10,6 +10,7 @@ import { findNode } from '../store/package/ooxml-edit.ts';
 import { WML_NAMESPACE_URI, type OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
+import { furnitureFramedTableZones } from './header-framed-table.ts';
 import type {
   BlockFragmentRecord,
   HeaderFooterStoryRecord,
@@ -70,7 +71,10 @@ export function furnitureTableZones(
   const zones: ExclusionZone[] = [];
   for (const table of floatingTables(story.fragments)) {
     const authored = floatOf(part, table.tableId);
-    if (!authored) continue;
+    if (!authored) {
+      zones.push(...furnitureFramedTableZones(story, table, contentBox));
+      continue;
+    }
     // Body text wraps around the table's positioning frame (`table-float-frame.ts`).
     const float = withFrameIndent(authored, table.floatFrameIndentPt ?? 0);
     const box = {

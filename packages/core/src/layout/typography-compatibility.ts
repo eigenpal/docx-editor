@@ -23,5 +23,7 @@ export function typographyUnderCompatibility(
     turnOn({ spaceBreaksBeforeClosingMark: true });
   if (typography.balancedWidths && compatibility.has('balancedSpaceShrink'))
     turnOn({ balancedSpaceShrink: true });
+  if (typography.balancedWidths && compatibility.has('balancedSpacesSpreadAsCharacters'))
+    turnOn({ balancedSpaceCharacters: true });
   return typography;
 }

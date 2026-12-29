@@ -443,6 +443,18 @@ describe('full-vs-incremental differential over wrap reflow (OpenSpec 9.4)', () 
 
     expect(incremental.pages).toEqual(clean.pages);
     expect(collectedMaps).toBe(3);
+
+    // The session holds pages laid out under no zone. When the anchor excludes text again, the
+    // next edit must not keep them.
+    const excluding = {
+      measurer,
+      inlineDrawingLayout: cleanContext,
+      drawingLayoutEpoch: 'excluding-again',
+    };
+    const restored = layoutSemanticDocument(movedAnchor, 3, { ...excluding, session });
+    const fresh = layoutSemanticDocument(movedAnchor, 3, excluding);
+    expect(restored.pages).toEqual(fresh.pages);
+    expect(restored.pages).not.toEqual(incremental.pages);
   });
 
   test('wrap-mode change reflows tail pages and invalidates break cache', () => {

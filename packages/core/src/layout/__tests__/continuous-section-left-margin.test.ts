@@ -342,4 +342,17 @@ describe('anchored drawing in a continuous section on the shared sheet', () => {
     // On its own sheet, the section's margin is the sheet's margin.
     expect(drawingX('margin', 'nextPage', 2880)).toBe(144 + 36);
   });
+
+  test('the side margin frames are the margins of the shared sheet', () => {
+    // A 612pt sheet with 72pt side margins; the section's own margins do not move either band.
+    for (const [left, right] of [
+      [2880, 1440],
+      [720, 1440],
+      [2880, 2880],
+    ] as const) {
+      expect(drawingX('leftMargin', 'continuous', left, right)).toBe(36);
+      expect(drawingX('rightMargin', 'continuous', left, right)).toBe(612 - 72 + 36);
+    }
+    expect(drawingX('rightMargin', 'nextPage', 1440, 2880)).toBe(612 - 144 + 36);
+  });
 });

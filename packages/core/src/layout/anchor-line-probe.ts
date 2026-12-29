@@ -33,6 +33,8 @@ import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 import { isAnchorPlaceholder } from './paragraph-piece-metrics.ts';
 import { clipWordEnd, isCollapsibleLineEndWhitespace } from './line-end-whitespace.ts';
 import { fittedLineOpenDecision } from './fit-text-groups.ts';
+import { hintedBulletSurplus } from './hinted-bullet-reserve.ts';
+import { closingMarkSpaces } from './spaces-before-closing-mark.ts';
 
 /** Model offset of the first character of the line each anchor start falls on. */
 export function anchorLineStartsByModelOffset(input: {
@@ -65,12 +67,19 @@ export function anchorLineStartsByModelOffset(input: {
   let previousText: (FieldAwarePiece & { modelEnd: number }) | undefined;
   let probeWordStart = 0;
   let probeWordStartWidth = -1;
+  const markSpaces = closingMarkSpaces<number>(input.cjkBreaks);
   const probeLineOffset = (): number => (probeLineIndex === 0 ? firstLineOffset : 0);
-  const probeLineAvail = (): number => Math.max(1, available - probeLineOffset());
+  // What the hinted bullets on the line reserve past their advance (`hinted-bullet-reserve.ts`),
+  // and what they reserved where the current word opened.
+  let probeReserved = 0;
+  let probeWordReserved = 0;
+  const probeLineAvail = (reserved = probeReserved): number =>
+    Math.max(1, available - probeLineOffset() - reserved);
   const closeProbeLine = (nextStart: number): void => {
     probeLineStart = nextStart;
     lineStarts.push(nextStart);
     probeWidth = 0;
+    probeReserved = 0;
     previousText = undefined;
     probeLineIndex += 1;
   };
@@ -145,7 +154,12 @@ export function anchorLineStartsByModelOffset(input: {
       if (opens) {
         probeWordStart = modelStart;
         probeWordStartWidth = probeWidth;
+        probeWordReserved = probeReserved;
       }
+      // Spaces and tabs fit the room that is there, as in line placement.
+      const surplus = hintedBulletSurplus(piece, candidate, style, measurer);
+      const ignoresReserve = candidate === '\t' || isCollapsibleLineEndWhitespace(candidate);
+      const room = probeLineAvail(ignoresReserve ? 0 : probeReserved + surplus);
       let width =
         piece.fieldAtom?.formControl?.kind === 'checkbox'
           ? legacyCheckboxAdvancePt(measurer, piece.style)
@@ -153,11 +167,13 @@ export function anchorLineStartsByModelOffset(input: {
       // A space that joins a no-break space keeps its advance, as in line placement. In a
       // group that opens its line the space hangs where it does not fit. Under character
       // wrapping, spaces take room (`breaksAtCharacters`).
+      // So does a space before a full-width closing mark (`closingMarkSpaces`).
       const joinedEnd =
-        input.cjkBreaks?.joinedAt(piece, boundary) === true && probeWordStartWidth > 0;
+        (input.cjkBreaks?.joinedAt(piece, boundary) === true || markSpaces.held(piece, boundary)) &&
+        probeWordStartWidth > 0;
       const keepsEnd = joinedEnd || breaksAtCharacters(input.typography ?? DEFAULT_CJK_TYPOGRAPHY);
       if (!probePieceLayoutOwned && piece.measureText === undefined && !keepsEnd) {
-        const remaining = probeLineAvail() - probeWidth - gap();
+        const remaining = room - probeWidth - gap();
         const finalSpacing = paragraphFinal(pieceIndex, boundary) ? style.characterSpacingPt : 0;
         width = clipWordEnd(candidate, width, remaining, measure, finalSpacing)?.width ?? width;
         if (
@@ -168,13 +184,14 @@ export function anchorLineStartsByModelOffset(input: {
           width = Math.min(width, Math.max(0, remaining));
       }
       const hangs =
+        !markSpaces.clippedOn(probeLineIndex) &&
         (input.typography?.hangingPunctuation ?? input.typography?.overflowPunctuation) &&
-        canHangCjkPunctuation(candidate, piece, probeLineAvail() - probeWidth, width, measurer, {
+        canHangCjkPunctuation(candidate, piece, room - probeWidth, width, measurer, {
           paragraphFinal: paragraphFinal(pieceIndex, boundary),
           policy: input.typography,
         });
       const fitWidth = (input.seamNaturalWidths?.get(piece) ?? width) + gap();
-      if (!hangs && probeWidth > 0 && probeWidth + fitWidth > probeLineAvail()) {
+      if (!hangs && probeWidth > 0 && probeWidth + fitWidth > room) {
         if (probeDecision === 'forbidden' && probeWordStartWidth <= 0) {
           // Placement pushes the group out past the measure rather than opening a line
           // before it, so this probe line does not end here either.
@@ -186,12 +203,18 @@ export function anchorLineStartsByModelOffset(input: {
           // Mid-word overflow: placement carries the whole word down, so the next
           // probe line starts at the word start, not at this candidate.
           const carried = probeWidth - probeWordStartWidth;
+          const carriedReserved = Math.max(0, probeReserved - probeWordReserved);
           closeProbeLine(probeWordStart);
           probeWidth = carried;
+          probeReserved = carriedReserved;
         }
         probeWordStartWidth = 0;
+        probeWordReserved = 0;
       }
       probeWidth += gap() + width;
+      // The text after a tab starts at its stop, wherever the text before it ends.
+      probeReserved = candidate === '\t' ? 0 : probeReserved + surplus;
+      markSpaces.placed(probeLineIndex, piece, boundary, candidate, width, measure);
       previousText = {
         ...piece,
         text: candidate,

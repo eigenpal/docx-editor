@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A table with an explicit cell spacing of zero shares the borders of neighboring cells.",
+  "after": "A table with an explicit cell spacing of zero, on the table or on every row, keeps the borders of each cell apart with no gap.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/table-zero-cell-spacing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-zero-cell-spacing.test.ts"
+  ],
+  "changeset": "zero-cell-spacing-borders",
+  "migration": null
+}

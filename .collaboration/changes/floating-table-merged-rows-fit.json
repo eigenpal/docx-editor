@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A positioned table whose merged text spans several rows could move up the page, as if its first row held all that text.",
+  "after": "The table keeps its authored vertical position when its rows fit on the page. Shared document state and operations are unchanged.",
+  "reason": "The change is confined to layout. Replicas compute the same layout from the same tree, and saved documents keep the same XML.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-floating-table-placement.test.ts",
+    "packages/core/src/layout/__tests__/pinned-table-merged-rows.test.ts"
+  ],
+  "changeset": "floating-table-merged-rows-fit",
+  "migration": null
+}

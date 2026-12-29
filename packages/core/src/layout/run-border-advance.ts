@@ -16,6 +16,8 @@ import {
   sameBorderEdge,
   withRunBorderJoin,
 } from './border-metrics.ts';
+import type { FieldAwarePiece } from './field-pieces.ts';
+import { isLayoutOwnedPiece } from './layout-owned-piece.ts';
 import type { ParagraphBorderEdge } from './paragraph-style.ts';
 import type { PendingLine } from './pending-line.ts';
 import { growRunBorderLineMetrics } from './run-border-strokes.ts';
@@ -110,6 +112,44 @@ export interface RunBorderAdvance {
 
 const BREAK_ONLY = /^[\r\n\f]+$/;
 const SPACES_ONLY = /^ +$/;
+
+const isPlainBlank = (piece: FieldAwarePiece): boolean =>
+  SPACES_ONLY.test(piece.text) &&
+  !piece.fieldAtom &&
+  piece.measureText === undefined &&
+  piece.style.shaping?.direction !== 'rtl' &&
+  piece.style.shaping?.runDirection !== 'rtl' &&
+  !isLayoutOwnedPiece(piece);
+
+/**
+ * The pieces without the character border (`w:bdr`, CT_Border, ECMA-376 Part 1, 17.3.2.4) of a
+ * passage that ends the paragraph and holds only U+0020 spaces. That border draws nothing and
+ * takes no room. The clause does not state this; it is an observed rule.
+ *
+ * A passage that also holds text, a tab, a break, a field or another character keeps its
+ * border, and so does right-to-left text. The border leaves the resolved style before lines
+ * break, so line height, alignment, hit testing and both painters agree. Runs before a
+ * continuation's start count too: pass the whole paragraph.
+ */
+export function dropTerminalBlankBorder(
+  pieces: readonly FieldAwarePiece[],
+  paragraphRtl: boolean
+): readonly FieldAwarePiece[] {
+  const edge = pieces.at(-1)?.style.border;
+  if (!edge || paragraphRtl) return pieces;
+  let from = pieces.length;
+  while (from > 0) {
+    const piece = pieces[from - 1]!;
+    if (!piece.style.border || !sameBorderEdge(piece.style.border, edge)) break;
+    if (!isPlainBlank(piece)) return pieces;
+    from -= 1;
+  }
+  return pieces.map((piece, index) => {
+    if (index < from) return piece;
+    const { border: _border, ...style } = piece.style;
+    return { ...piece, style };
+  });
+}
 
 /**
  * The border room of a paragraph with these pieces. A paragraph without a character border

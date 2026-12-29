@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A header paragraph measures its own page-positioned square object from the text area, so its line can stay beside a full-width object. The room above a line that clears its own object counts against the height limit of the header.",
+  "after": "The paragraph measures the object from the page edge. Its line starts below the object when there is no room beside it, and that room does not count against the height limit.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/header-object-story-limit.test.ts",
+    "packages/core/src/layout/__tests__/header-page-base-wrap.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-header-top-margin.test.ts"
+  ],
+  "changeset": "header-page-picture-own-line",
+  "migration": null
+}

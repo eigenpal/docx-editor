@@ -181,40 +181,137 @@ function clampPositionTwips(twips: number): number | null {
   return Math.max(-MAX_TAB_POSITION_TWIPS, Math.min(twips, MAX_TAB_POSITION_TWIPS));
 }
 
-/**
- * Apply one `w:tabs` element onto a position→stop map.
- *
- * `clear` removes a stop at that position; recognised alignments upsert. Unknown `val` and
- * non-stop kinds (`bar`, …) are ignored. At most `MAX_TAB_STOPS` survive.
- */
-function applyTabsElement(
-  byTwips: Map<number, TabStopEntry>,
-  tabs: OoxmlElement | undefined
-): void {
-  if (!tabs) return;
+/** One readable `w:tab` of a `w:tabs` element, in authored order. */
+interface DeclaredStop {
+  readonly twips: number;
+  /** Absent for `clear`. */
+  readonly entry?: TabStopEntry;
+  /** Whether the order rules of {@link applyTabsElement} cover this `w:tab`. */
+  readonly ordered: boolean;
+}
+
+/** The stops and clears of one `w:tabs`. Unknown `val` and non-stop kinds are ignored. */
+function declaredStops(tabs: OoxmlElement): DeclaredStop[] {
+  const declared: DeclaredStop[] = [];
   // Cap the walk — never `tabs.children.length` as a bound for allocation.
   let seen = 0;
   for (const child of tabs.children) {
     if (seen >= MAX_TAB_STOPS * 2) break;
     seen += 1;
     if (!isElement(child) || child.localName !== 'tab') continue;
-    const twips = clampPositionTwips(integerTwips(attributeValue(child, 'pos')) ?? NaN);
+    const authoredTwips = integerTwips(attributeValue(child, 'pos')) ?? NaN;
+    const twips = clampPositionTwips(authoredTwips);
     if (twips === null) continue;
-    const val = attributeValue(child, 'val') ?? 'left';
+    const authoredVal = attributeValue(child, 'val');
+    const val = authoredVal ?? 'left';
+    const ordered =
+      authoredVal !== undefined && val !== 'num' && twips > 0 && twips === authoredTwips;
     if (val === 'clear') {
-      byTwips.delete(twips);
+      declared.push({ twips, ordered });
       continue;
     }
     const alignment = val === 'num' ? 'left' : TAB_ALIGNMENTS.get(val);
     if (alignment === undefined) continue;
-    if (byTwips.size >= MAX_TAB_STOPS && !byTwips.has(twips)) continue;
     // An unrecognised leader is `none`, not a rejected stop: the geometry is still authored.
     const leader = attributeValue(child, 'leader');
-    byTwips.set(twips, {
-      alignment,
-      ...(val === 'num' ? { numberingOnly: true as const } : {}),
-      ...(leader !== undefined && TAB_LEADERS.has(leader) ? { leader: leader as TabLeader } : {}),
+    declared.push({
+      twips,
+      ordered,
+      entry: {
+        alignment,
+        ...(val === 'num' ? { numberingOnly: true as const } : {}),
+        ...(leader !== undefined && TAB_LEADERS.has(leader) ? { leader: leader as TabLeader } : {}),
+      },
     });
+  }
+  return declared;
+}
+
+/**
+ * The declared stops that repeat an inherited stop, with their positions. A repeat has the same
+ * position, alignment, and leader.
+ *
+ * The comparison moves forward only. A stop before an earlier stop of the declaration cannot
+ * repeat an inherited stop, and each inherited stop is repeated once.
+ */
+function repeatedStops(
+  inherited: ReadonlyMap<number, TabStopEntry>,
+  declared: readonly DeclaredStop[]
+): Map<DeclaredStop, number> {
+  const repeated = new Map<DeclaredStop, number>();
+  let reachedTwips = 0;
+  let consumedTwips = 0;
+  for (const stop of declared) {
+    const { twips, entry } = stop;
+    if (!entry || !stop.ordered || twips < reachedTwips || twips === consumedTwips) continue;
+    reachedTwips = twips;
+    const same = inherited.get(twips);
+    if (!same || same.numberingOnly) continue;
+    if (same.alignment !== entry.alignment || same.leader !== entry.leader) continue;
+    consumedTwips = twips;
+    repeated.set(stop, twips);
+  }
+  return repeated;
+}
+
+/**
+ * Apply one `w:tabs` element onto the position→stop map of the declarations before it, such
+ * as those of the paragraph style (`w:style`, CT_Style, ECMA-376 Part 1 §17.7.4.17).
+ *
+ * `clear` removes an inherited stop at that position; recognised alignments upsert. At most
+ * `MAX_TAB_STOPS` survive.
+ *
+ * The order of the stops in `w:tabs` (CT_Tabs, §17.3.1.38) counts in measured layouts,
+ * although the standard does not state a rule:
+ *
+ * - A `w:tab` (CT_TabStop, §17.3.1.37) that repeats an inherited stop keeps that stop, also
+ *   against a `clear` (ST_TabJc, §17.18.84) at its position. It does not count as an earlier
+ *   stop. See {@link repeatedStops}.
+ * - Any other stop at or before an earlier stop of the same element adds nothing. A skipped
+ *   stop leaves an inherited stop at its position in place.
+ * - A `clear` before an earlier `clear` of the same element removes nothing. A `clear` does
+ *   not count as an earlier stop, and it does not remove a stop that this element added.
+ *
+ * The rules cover positive positions. A `num` stop, a clamped position, and a stop without
+ * `w:val` do not take part in them.
+ */
+function applyTabsElement(
+  byTwips: Map<number, TabStopEntry>,
+  tabs: OoxmlElement | undefined
+): void {
+  if (!tabs) return;
+  const declared = declaredStops(tabs);
+  const repeated = repeatedStops(byTwips, declared);
+  let lastAddedTwips = 0;
+  let lastClearedTwips = 0;
+  // A clear leaves both kinds of position alone. Only a repeat hides the clear from the order.
+  const repeatedTwips = new Set(repeated.values());
+  const added = new Set<number>();
+  // Positions this element set outside the order rules.
+  const unordered = new Set<number>();
+  for (const stop of declared) {
+    const { twips, entry, ordered } = stop;
+    if (!entry) {
+      if (repeatedTwips.has(twips)) continue;
+      const late = ordered && twips < lastClearedTwips;
+      if (ordered && !late) lastClearedTwips = twips;
+      if (added.has(twips)) continue;
+      if (late && !unordered.has(twips) && !byTwips.get(twips)?.numberingOnly) continue;
+      byTwips.delete(twips);
+      continue;
+    }
+    if (repeated.has(stop) && !unordered.has(twips)) continue;
+    if (ordered && twips <= lastAddedTwips) continue;
+    if (byTwips.size >= MAX_TAB_STOPS && !byTwips.has(twips)) continue;
+    if (ordered) {
+      lastAddedTwips = twips;
+      added.add(twips);
+    } else {
+      unordered.add(twips);
+      added.delete(twips);
+      repeatedTwips.delete(twips);
+    }
+    byTwips.set(twips, entry);
   }
 }
 

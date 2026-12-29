@@ -20,6 +20,7 @@
 import { RIGHT_TO_LEFT_LETTER } from './rtl-letter.ts';
 import { graphemeBoundaryEpoch, segmentGraphemes } from './grapheme.ts';
 import { withoutLineEndWhitespace } from './trailing-spaces.ts';
+import { opensAfterNonJoiner } from './non-joiner-break.ts';
 
 /**
  * Whether the code point takes ideographic line breaking — a break opportunity on both
@@ -193,26 +194,46 @@ export function isBreakingSpaceUnit(unit: number): boolean {
  */
 const GLUED_AFTER_SPACE = new Set(['!', '?', ',', '.', ':', ';', ')', ']', '}', '%']);
 
-/** Whether the mark at `text[at]` opens a leader (above). */
-const opensLeader = (text: string, at: number): boolean => {
-  const next = text[at + 1];
-  return next === text[at] || next === '.' || next === '\u2026';
-};
-
 /**
  * In literal w:t text (CT_Text, ECMA-376 Part 1 §17.3.3.31), a period followed
  * by an ASCII digit starts a number after a space. The space can end a line.
  * This is a layout rule. The text element itself defines no line breaks.
  */
-export function startsDecimal(mark: string | undefined, digit: string | undefined): boolean {
+function startsDecimal(mark: string | undefined, digit: string | undefined): boolean {
   return mark === '.' && digit !== undefined && digit >= '0' && digit <= '9';
+}
+
+/**
+ * Whether a glued mark and the character after it open a leader or a decimal, so the space
+ * before the mark can end a line. The two characters can be in separate w:r runs (CT_R,
+ * ECMA-376 Part 1 §17.3.2.25) or w:t elements (CT_Text, §17.3.3.31).
+ */
+export const opensLeaderOrDecimal = (mark: string | undefined, next: string | undefined): boolean =>
+  mark !== undefined &&
+  GLUED_AFTER_SPACE.has(mark) &&
+  (next === mark || next === '.' || next === '\u2026' || startsDecimal(mark, next));
+
+/**
+ * {@link opensLeaderOrDecimal} at the seam before `pieces[index]`, for a mark that is alone in
+ * its piece after a space. The next piece with text holds the second character.
+ */
+export function opensLeaderOrDecimalAtSeam(
+  pieces: readonly { readonly text: string }[],
+  index: number
+): boolean {
+  const mark = pieces[index]?.text;
+  if (mark?.length !== 1 || !GLUED_AFTER_SPACE.has(mark)) return false;
+  const before = pieces[index - 1]?.text ?? '';
+  if (!isBreakingSpaceUnit(before.charCodeAt(before.length - 1))) return false;
+  let next = index + 1;
+  while (pieces[next]?.text === '') next += 1;
+  return opensLeaderOrDecimal(mark, pieces[next]?.text[0]);
 }
 
 /** Whether the space that ends `candidate` holds to a mark at `text[at]` (LB13 above). */
 export const spaceHoldsToMark = (candidate: string, text: string, at: number): boolean =>
   GLUED_AFTER_SPACE.has(text[at] ?? '') &&
-  !opensLeader(text, at) &&
-  !startsDecimal(text[at], text[at + 1]) &&
+  !opensLeaderOrDecimal(text[at], text[at + 1]) &&
   !candidate.endsWith('\t') &&
   isBreakingSpaceUnit(candidate.charCodeAt(candidate.length - 1));
 
@@ -262,14 +283,14 @@ function mergeBoundaries(latin: readonly number[], cjk: readonly number[]): numb
 
 /**
  * Break points inside a piece: after each run of spaces (words stay whole) and each zero-width
- * space (never before one), after a dash
- * that sits between non-space text, with each tab as its own atom so tab-stop geometry can
- * size `\t` independently of neighbouring text — and, when `ideographic` allows it,
- * between ideographic characters, where UAX #14 allows a line to end (kinsoku vetoes
- * aside). Layout-owned pieces pass `ideographic: false`: every span they emit publishes
- * the piece's whole model range, so they are documented as staying whole, and a
- * per-ideograph split would wrap a field result mid-text with every line claiming the
- * same range.
+ * space (never before one), after a zero-width non-joiner in Latin text
+ * (`non-joiner-break.ts`), after a dash that sits between non-space text, with each tab as its
+ * own atom so tab-stop geometry can size `\t` independently of neighbouring text — and, when
+ * `ideographic` allows it, between ideographic characters, where UAX #14 allows a line to end
+ * (kinsoku vetoes aside). Layout-owned pieces pass `ideographic: false`: every span they emit
+ * publishes the piece's whole model range, so they are documented as staying whole, and a
+ * per-ideograph split would wrap a field result mid-text with every line claiming the same
+ * range.
  *
  * A dash run breaks only after its LAST dash, mirroring how a run of spaces is one
  * boundary; a dash beside a space adds nothing the space boundary does not already give.
@@ -281,8 +302,8 @@ export function wordBoundaries(
 ): number[] {
   const boundaries: number[] = [];
   // ECMA-376 Part 1 §17.3.3.31 w:t (CT_Text). Below U+2E80, no ideographic
-  // pair can break. With no tab, dash or zero-width space, only spaces split a run.
-  if (!/[\t\-\u2010\u2013\u2014\u200b\u2e80-\uffff]/.test(text)) {
+  // pair can break. With no tab, dash, zero-width space or non-joiner, only spaces split a run.
+  if (!/[\t\-\u2010\u2013\u2014\u200b\u200c\u2e80-\uffff]/.test(text)) {
     for (let at = text.indexOf(' '); at !== -1; at = text.indexOf(' ', at + 1))
       boundaries.push(at + 1);
     if (boundaries.at(-1) !== text.length) boundaries.push(text.length);
@@ -300,6 +321,8 @@ export function wordBoundaries(
       const next = text[index + 1];
       if (next !== ZERO_WIDTH_SPACE && !(ch === ZERO_WIDTH_SPACE && next === ' '))
         boundaries.push(index + 1);
+    } else if (opensAfterNonJoiner(text, index + 1)) {
+      boundaries.push(index + 1);
     } else if (
       BREAK_AFTER_DASH.has(ch) &&
       index > 0 &&
@@ -315,6 +338,7 @@ export function wordBoundaries(
       index + 1 < text.length &&
       text[index + 1] !== ' ' &&
       text[index + 1] !== ZERO_WIDTH_SPACE &&
+      !opensAfterNonJoiner(text, index + 2) &&
       !BREAK_AFTER_DASH.has(text[index + 1]!)
     ) {
       boundaries.push(index + 1);

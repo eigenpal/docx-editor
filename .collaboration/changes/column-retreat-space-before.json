@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A paragraph that widow control or kept lines move whole to a later column loses its space before.",
+  "after": "In columns that start below the page top, the paragraph keeps its space before, collapsed with the space after the previous paragraph.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/column-retreat-space-before.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-column-retreat-editors.test.ts"
+  ],
+  "changeset": "column-retreat-space-before",
+  "migration": null
+}

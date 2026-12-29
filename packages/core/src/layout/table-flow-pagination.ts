@@ -413,7 +413,7 @@ export function* paginateTableInFlowSteps(
       pageHeight,
       fullPageHeight: pageBand(),
       heightOf: cachedRowHeights(candidates, terminal.withRule(rowHeightOf, tableDeps), first),
-      following: (room) => flow.followingKeepOpening?.(room),
+      following: (room, fresh) => flow.followingKeepOpening?.(room, fresh),
       horizon,
     });
   const start =

@@ -4,6 +4,7 @@ import { automaticTextSpacingBefore } from './cjk-automatic-spacing.ts';
 // budgets, before placement publishes a LineRecord from it. Extracted from paragraph-flow
 // so the flow module stays under its line budget; paragraph-flow re-exports everything here.
 
+import { dividesCharacterGridPitch } from './layout-derived-spacing.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import { lineEffectRoom, textEffectLineBox } from './run-text-effect-extent.ts';
 import { isIdeographicForLineBreak, lastCodePointOf } from './cjk-line-break.ts';
@@ -47,6 +48,13 @@ export interface PendingLine {
    * bottom, while paint keeps the full box and padding.
    */
   trailingSpacing: number;
+  /**
+   * How far an at-least minimum lowers the baseline, inside {@link leading}. Absent when the
+   * minimum adds nothing. See `suppress-top-spacing.ts`.
+   */
+  minimumRise?: number;
+  /** The band an `auto` multiple scales on a line that ADVANCE fields open. Spacing clears it. */
+  advanceBandPt?: number;
   /** Height that floating objects must clear after line spacing and marker alignment. */
   wrapHeight?: number;
   /** Room of text effects below the glyph band (`LineEffectRoom`); it must fit on the page. */
@@ -310,7 +318,9 @@ export function lineBreakAfterFields(
 }
 
 /** Whether a line holds nothing but the page break that ends it. */
-export function holdsOnlyPageBreak(line: PendingLine): boolean {
+export function holdsOnlyPageBreak(
+  line: Pick<PendingLine, 'pageBreakAfter' | 'drawings' | 'spans'>
+): boolean {
   return (
     line.pageBreakAfter === true &&
     line.drawings.length === 0 &&
@@ -454,6 +464,8 @@ function seamIsMergeable(previous: StyleSpanRecord, current: StyleSpanRecord): b
   if (before === undefined || after === undefined) return false;
   // A sound mark split into its own span (`sound-mark-pieces.ts`) must not rejoin its base.
   if (isSoundMark(before) || isSoundMark(after)) return false;
+  // Letter spacing paints once per character, so a divided grid pitch needs a span per character.
+  if (dividesCharacterGridPitch(previous.style)) return false;
   if (!isIdeographicForLineBreak(before) || !isIdeographicForLineBreak(after)) return false;
   if (previous.range.paragraphId !== current.range.paragraphId) return false;
   if (previous.range.end !== current.range.start) return false;
@@ -610,6 +622,7 @@ export function frozenLine(line: PendingLine): PendingLine {
       baseline: line.baseline,
       leading: line.leading,
       trailingSpacing: line.trailingSpacing,
+      ...(line.minimumRise ? { minimumRise: line.minimumRise } : {}),
       ...(line.wrapHeight !== undefined ? { wrapHeight: line.wrapHeight } : {}),
       ...lineEffectRoom(line),
       ...(line.hangingMarkBlank ? { hangingMarkBlank: line.hangingMarkBlank } : {}),

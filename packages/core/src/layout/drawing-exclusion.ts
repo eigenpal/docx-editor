@@ -1,6 +1,11 @@
 import type { BodyAnchorFrameBase } from './body-flow-helpers.ts';
 import { resolveParagraphAnchorPosition } from './paragraph-anchor-position.ts';
-import { storyOwnAnchorsCarved, storyOwnAnchorTop, storyOwnBand } from './story-own-anchors.ts';
+import {
+  storyOwnAnchorsCarved,
+  storyOwnAnchorTop,
+  storyOwnBand,
+  storySheetFrame,
+} from './story-own-anchors.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 // Anchored drawing exclusion zones and paint-layer ordering (typed-drawings-and-images task 9).
 //
@@ -20,8 +25,11 @@ import {
 import {
   anchoredOutOfCell,
   breakTimeCellPlacement,
+  holdsOnlyAnchors,
+  isAlignedCellSquare,
   type CellAnchorScope,
 } from './cell-anchor-layout.ts';
+import { legacyCellMarkBand } from './legacy-cell-mark-band.ts';
 import { followsParagraphTop } from './following-anchor-tops.ts';
 import { drawingGeometryFromProjection } from './drawing-geometry.ts';
 import { paintLayerOf, sortDrawingsForPaint, type DrawingPaintLayer } from './drawing-overlap.ts';
@@ -100,7 +108,7 @@ export {
 /** The header or footer object a furniture exclusion zone comes from. */
 export interface FurnitureZoneSource {
   readonly partName: string;
-  readonly kind: 'drawing' | 'table';
+  readonly kind: 'drawing' | 'table' | 'frame';
   readonly nodeId: string;
 }
 
@@ -143,11 +151,13 @@ export interface ExclusionZone {
    */
   readonly pageFramedBand?: boolean;
   /**
-   * A text-anchored table raised above its anchor that leaves no text passage beside it. Like a
+   * A text-anchored table whose band rises above its anchor and leaves no text passage. Like a
    * page-framed band it moves the earlier lines it covers on its page below it. Its own position
    * leaves out that move, so it does not chase its anchor.
    */
   readonly reachesEarlierLines?: boolean;
+  /** The earlier lines this table's `w:topFromText` alone moves keep their space before below it. */
+  readonly keepsSpaceBelow?: true;
   /**
    * A page-framed text frame's or floating table's anchor top on the zone's page, where the
    * text after the float resumes. `cycleZones` uses it to keep the anchor off a page that the
@@ -281,7 +291,9 @@ export function mergeAvailableIntervalsAtY(
   zones: readonly ExclusionZone[],
   contentLeft: number,
   contentRight: number,
-  lineHeight = 0
+  lineHeight = 0,
+  /** A blank line also fits a passage of exactly `TABLE_WRAP_MIN_PASSAGE_PT` beside a table. */
+  acceptsTableMinimum = false
 ): readonly ScanlineInterval[] {
   let available: ScanlineInterval[] = [{ start: contentLeft, end: contentRight }];
   let wrapsTable = false;
@@ -331,7 +343,9 @@ export function mergeAvailableIntervalsAtY(
   // Tables require more than a quarter inch. Drawings and frames accept equality.
   if (wrapsTable && minPassagePt <= TABLE_WRAP_MIN_PASSAGE_PT)
     available = available.filter(
-      (interval) => interval.end - interval.start > TABLE_WRAP_MIN_PASSAGE_PT + 0.001
+      (interval) =>
+        interval.end - interval.start >
+        TABLE_WRAP_MIN_PASSAGE_PT + (acceptsTableMinimum ? -0.001 : 0.001)
     );
   else if (minPassagePt)
     available = available.filter(
@@ -520,13 +534,16 @@ export function synthesizeParagraphWrapExclusionZones(options: {
     const lineTop = options.anchorLineTopByModelStart.get(modelStart);
     if (lineTop === undefined) continue;
     const projection = placed(atom);
+    // A header or footer object can be where the sheet puts it across the page.
+    const sheet = storySheetFrame(projection, options.storyOwn, !!storyOwn);
+    const frameBase = options.frameBase ?? sheet;
     const resolved = resolveParagraphAnchorPosition(projection, {
-      ...(options.frameBase ? { frameBase: options.frameBase } : {}),
+      ...(frameBase ? { frameBase } : {}),
       contentLeft: options.contentLeft,
       contentRight: options.contentRight,
       lineY: options.frameBase ? options.paragraphStartY + lineTop : lineTop,
       ownerPartName: options.drawingLayout.ownerPartName,
-      ...breakTimeCellPlacement(projection, options),
+      ...(sheet ? {} : breakTimeCellPlacement(projection, options)),
     });
     const ownTop = storyOwn ? storyOwnAnchorTop(projection, options) : null;
     // ECMA-376 Part 1, w:tc (CT_Tc, §17.4.65), wp:anchor (CT_Anchor, §20.4.2.3),
@@ -555,9 +572,19 @@ export function synthesizeParagraphWrapExclusionZones(options: {
       options.cellAnchorScope?.headerFooterCell &&
       vertical?.relativeFrom === 'paragraph' &&
       offset === 0;
+    // An aligned square starts at the top of its frame. It blocks only an empty mark.
+    const aligned =
+      options.cellAnchorScope?.inTableCell &&
+      !options.cellAnchorScope.headerFooterCell &&
+      isAlignedCellSquare(projection) &&
+      holdsOnlyAnchors(options.paragraph, atoms.length);
+    const alignedTop =
+      aligned && vertical?.relativeFrom === 'margin'
+        ? -(options.cellAnchorScope?.contentAbove ?? 0)
+        : lineTop;
     const anchorY = options.frameBase
       ? resolved.y
-      : (ownTop ?? options.paragraphStartY + (cellOffset ?? lineTop));
+      : (ownTop ?? options.paragraphStartY + (cellOffset ?? alignedTop));
     const measure = measureInlineDrawing(projection);
     const geometry = drawingGeometryFromProjection({
       projection,
@@ -566,7 +593,7 @@ export function synthesizeParagraphWrapExclusionZones(options: {
       extentWidth: measure.width,
       extentHeight: measure.height,
     });
-    const input = wrapExclusionInputForProjection({
+    const wrapped = wrapExclusionInputForProjection({
       projection,
       geometry,
       contentLeft: options.contentLeft,
@@ -574,7 +601,8 @@ export function synthesizeParagraphWrapExclusionZones(options: {
       anchorX: resolved.x,
       anchorY,
     });
-    if (!input) continue;
+    if (!wrapped) continue;
+    const input = aligned ? legacyCellMarkBand(options.paragraph, atom.atomId, wrapped) : wrapped;
     zones.push(
       Object.freeze({
         drawingNodeId: atom.atomId,
@@ -589,7 +617,7 @@ export function synthesizeParagraphWrapExclusionZones(options: {
         allowOverlap: atom.projection.anchor?.allowOverlap ?? true,
         columnIndex: 0,
         y: anchorY,
-        ...(cellOffset !== null && !keepMark ? { cellPlaced: true as const } : {}),
+        ...(aligned || (cellOffset !== null && !keepMark) ? { cellPlaced: true as const } : {}),
         ...storyOwnBand(input, verticalBandOfExclusion(input), ownTop !== null && storyOwn),
       })
     );
@@ -804,7 +832,8 @@ export function paragraphSideWrap(zone: ExclusionZone): boolean {
  * edit that changes only that attribute can leave the band at the same place.
  */
 function zoneReachToken(zone: ExclusionZone): string {
-  return (zone.pageFramedBand ? '+page' : '') + (zone.reachesEarlierLines ? '+earlier-lines' : '');
+  const earlier = zone.reachesEarlierLines ? '+earlier-lines' : '';
+  return (zone.pageFramedBand ? '+page' : '') + earlier + (zone.keepsSpaceBelow ? '+space' : '');
 }
 
 /**

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A table cell that ends in a paragraph with only a legacy checkbox takes the line height of its paragraph mark, so a larger mark makes the row taller.",
+  "after": "The visible checkbox sets the row height. An empty paragraph, or one with only a hidden, deleted, or incomplete checkbox, still takes the mark height.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/checkbox-cell-end-mark.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-checkbox-cell-row-height.test.ts"
+  ],
+  "changeset": "checkbox-cell-row-height",
+  "migration": null
+}

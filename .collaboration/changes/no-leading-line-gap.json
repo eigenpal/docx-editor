@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Line boxes ignore the authored noLeading compatibility option and keep the external leading of the font.",
+  "after": "The enabled option leaves the external leading out of line boxes, and format previews measure the same lines.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/no-leading.test.ts",
+    "packages/core/src/layout/__tests__/compatibility-rules.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-layout-continuation.test.ts"
+  ],
+  "changeset": "no-leading-line-gap",
+  "migration": null
+}

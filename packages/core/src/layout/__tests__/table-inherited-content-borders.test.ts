@@ -19,7 +19,7 @@ function document(cellBorders = '', spacing = 0) {
   const result = readOoxmlPart(
     `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblPr>
     <w:tblBorders>${borders}</w:tblBorders><w:tblCellMar>${margins}</w:tblCellMar>
-    <w:tblCellSpacing w:w="${spacing}" w:type="dxa"/>
+    ${spacing ? `<w:tblCellSpacing w:w="${spacing}" w:type="dxa"/>` : ''}
     </w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>
     <w:tr>${cell}</w:tr><w:tr>${cell}</w:tr></w:tbl></w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'app/xml' }
@@ -210,3 +210,135 @@ test.each([
     expect(second!.box.height).toBeCloseTo(first!.box.height + gap, 6);
   }
 );
+
+interface RepeatedRuleTable {
+  /** `w:bottom` attributes of the three merged members; null omits the border. */
+  readonly bottoms?: readonly (string | null)[];
+  /** Merged grid columns of the four. */
+  readonly merged?: readonly number[];
+  /** `w:top` attributes of the cells beside the merge in rows 2 and 3. */
+  readonly top?: string;
+  readonly insideH?: number;
+  /** The row whose second cell has a top margin. */
+  readonly marginRow?: number;
+  /** The row that states its own table borders. */
+  readonly exceptionRow?: number;
+  readonly compatibilityMode?: number;
+}
+
+const RULE = 'w:val="single" w:sz="12"';
+
+/** Four rows of exact 11pt lines beside a merge (`w:vMerge`, §17.4.84) over the first three. */
+function repeatedRuleTable({
+  bottoms = [RULE, RULE, RULE],
+  merged = [0],
+  top = 'w:val="nil"',
+  insideH = 2,
+  marginRow,
+  exceptionRow,
+  compatibilityMode = 15,
+}: RepeatedRuleTable = {}) {
+  const inside = insideH ? `<w:insideH w:val="single" w:sz="${insideH}"/>` : '';
+  const cell = (row: number, column: number) => {
+    let properties = '';
+    if (row < 3 && merged.includes(column)) {
+      const bottom = bottoms[row];
+      properties = `<w:vMerge${row === 0 ? ' w:val="restart"' : ''}/>`;
+      if (bottom) properties += `<w:tcBorders><w:bottom ${bottom}/></w:tcBorders>`;
+    } else {
+      const edges =
+        (row === 1 || row === 2 ? `<w:top ${top}/>` : '') +
+        (row < 2 ? '<w:bottom w:val="nil"/>' : '');
+      if (edges) properties = `<w:tcBorders>${edges}</w:tcBorders>`;
+      if (row === marginRow && column === 1)
+        properties += '<w:tcMar><w:top w:w="40" w:type="dxa"/></w:tcMar>';
+    }
+    return `<w:tc><w:tcPr>${properties}</w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="220" w:lineRule="exact"/></w:pPr><w:r><w:t>Text</w:t></w:r></w:p></w:tc>`;
+  };
+  const rows = [0, 1, 2, 3].map((row) => {
+    const exception =
+      row === exceptionRow
+        ? `<w:tblPrEx><w:tblBorders><w:insideH w:val="single" w:sz="2"/></w:tblBorders></w:tblPrEx>`
+        : '';
+    return `<w:tr>${exception}${[0, 1, 2, 3].map((column) => cell(row, column)).join('')}</w:tr>`;
+  });
+  const read = readOoxmlPart(
+    `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblPr>
+    <w:tblBorders>${inside}</w:tblBorders>
+    <w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/></w:tblCellMar>
+    </w:tblPr><w:tblGrid>${'<w:gridCol w:w="1700"/>'.repeat(4)}</w:tblGrid>
+    ${rows.join('')}</w:tbl></w:body></w:document>`,
+    { name: '/word/document.xml', contentType: 'app/xml' }
+  );
+  if (!read.ok) throw new Error(read.reason);
+  const xml = serializeOoxmlPart(read.part);
+  const layout = layoutSemanticDocument(read.part, 0, {
+    measurer: createFixedMeasurer(5, 12),
+    compatibilityMode,
+  });
+  expect(serializeOoxmlPart(read.part)).toBe(xml);
+  return layout.pages[0]!.fragments.find((fragment) => fragment.kind === 'table')!;
+}
+
+/** Distance between the text of each row and the next, in the cells beside the merge. */
+function textGaps(table: ReturnType<typeof repeatedRuleTable>): number[] {
+  const tops = table.rows.map(
+    (row) =>
+      row.cells.find((cell) => cell.blocks.length > 0 && (cell.rowSpan ?? 1) === 1)!.blocks[0]!.box
+        .y
+  );
+  return tops.slice(1).map((top, index) => Number((top - tops[index]!).toFixed(6)));
+}
+
+const THIN = 'w:val="single" w:sz="2"';
+const HALF = 'w:val="single" w:sz="4"';
+const WIDE = 'w:val="single" w:sz="20"';
+const THICK = 'w:val="single" w:sz="24"';
+
+test.each<{ readonly table: RepeatedRuleTable; readonly gaps: readonly number[] }>([
+  { table: { compatibilityMode: 12 }, gaps: [12.5, 12.5, 12.5] },
+  { table: { compatibilityMode: 14 }, gaps: [12.5, 12.5, 12.5] },
+  { table: { compatibilityMode: 15 }, gaps: [12.5, 12.5, 12.5] },
+  { table: { merged: [3] }, gaps: [12.5, 12.5, 12.5] },
+  { table: { merged: [0, 3] }, gaps: [12.5, 12.5, 12.5] },
+  { table: { top: 'w:val="none"' }, gaps: [12.5, 12.5, 12.5] },
+  { table: { top: THIN }, gaps: [12.5, 12.5, 12.5] },
+  { table: { top: HALF }, gaps: [12.5, 12.5, 12.5] },
+  { table: { insideH: 0 }, gaps: [12.5, 12.5, 12.5] },
+  { table: { insideH: 8 }, gaps: [12.5, 12.5, 12.5] },
+  { table: { bottoms: [WIDE, WIDE, WIDE] }, gaps: [13.5, 13.5, 13.5] },
+  { table: { top: THICK }, gaps: [14, 14, 12.5] },
+])('merged cells that repeat a bottom border reserve it beside the merge (%o)', (control) => {
+  expect(textGaps(repeatedRuleTable(control.table))).toEqual([...control.gaps]);
+});
+
+test.each<{ readonly bottoms: readonly (string | null)[]; readonly gaps: readonly number[] }>([
+  { bottoms: [null, RULE, RULE], gaps: [11.25, 12.5, 12.5] },
+  { bottoms: [RULE, null, RULE], gaps: [11.25, 11.25, 12.5] },
+  { bottoms: [RULE, WIDE, RULE], gaps: [11.25, 11.25, 12.5] },
+  { bottoms: [RULE, `${RULE} w:color="FF0000"`, RULE], gaps: [11.25, 11.25, 12.5] },
+  { bottoms: ['w:val="nil"', 'w:val="nil"', RULE], gaps: [11.25, 11.25, 12.5] },
+])('omitted or different merged bottom borders reserve no hidden space (%o)', (control) => {
+  expect(textGaps(repeatedRuleTable({ bottoms: control.bottoms }))).toEqual([...control.gaps]);
+});
+
+test.each<RepeatedRuleTable>([
+  { marginRow: 0 },
+  { marginRow: 1 },
+  { exceptionRow: 0 },
+  { exceptionRow: 1 },
+])('a top margin or border exception on either row keeps its own spacing (%o)', (shape) => {
+  const repeated = repeatedRuleTable(shape);
+  const control = repeatedRuleTable({ ...shape, bottoms: [null, null, RULE] });
+  expect(repeated.rows[1]!.box.height).toBeCloseTo(control.rows[1]!.box.height, 6);
+});
+
+test('repeated merged bottom borders paint no inner seam', () => {
+  const edges = (table: ReturnType<typeof repeatedRuleTable>) => {
+    const head = table.rows[0]!.cells.find((cell) => cell.rowSpan === 3)!;
+    return head.borders?.edgeSegments;
+  };
+  const repeated = edges(repeatedRuleTable());
+  expect(repeated?.filter((segment) => segment.side === 'bottom')).toHaveLength(1);
+  expect(repeated).toEqual(edges(repeatedRuleTable({ bottoms: [null, null, RULE] })));
+});

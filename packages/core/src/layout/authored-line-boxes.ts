@@ -57,6 +57,20 @@ export function substituteLineBox(requested: string, resolved: string): LineBoxE
 }
 
 /**
+ * `box` without the external leading, when it is the recorded box of `requested`
+ * (`w:noLeading`, CT_OnOff, ECMA-376 Part 4 §14.8.3.29). Another box does not state its
+ * leading, so it stays whole.
+ */
+export function withoutRecordedGap(requested: string, box: LineBoxEm): LineBoxEm {
+  const recorded = recordedLineBoxFamily(requested);
+  return recorded &&
+    box.heightEm === recorded.em.heightEm &&
+    box.baselineEm === recorded.em.baselineEm
+    ? recorded.glyphs
+    : box;
+}
+
+/**
  * ECMA-376 Part 1 §17.8.2 permits matching the physical characteristics of w:rFonts
  * (CT_Fonts, §17.3.2.26). Select w:t (CT_Text, §17.3.3.31) from ascent to descent.
  * Extra leading affects paragraph layout only. Explicit metrics take precedence.
@@ -83,5 +97,6 @@ export function authoredLineBox(
   const recorded = recordedLineBoxFamily(style.fontFamily);
   if (!recorded) return undefined;
   const sizePt = (layoutRunHalfPointsOf(style) / 2) * glyphSizeFactorOf(style);
-  return { height: recorded.em.heightEm * sizePt, baseline: recorded.em.baselineEm * sizePt };
+  const box = style.noLeading ? recorded.glyphs : recorded.em;
+  return { height: box.heightEm * sizePt, baseline: box.baselineEm * sizePt };
 }

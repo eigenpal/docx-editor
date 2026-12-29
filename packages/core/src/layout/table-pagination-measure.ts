@@ -13,6 +13,7 @@ import { placeTableRows } from './table-unpaginated-layout.ts';
 import { inlineCellParagraph } from './table-row-probe-reuse.ts';
 import { rowBottomAt, rowHeightSteps, type RowHeightSteps } from './table-row-height-steps.ts';
 import { tableMeasureSeed, tableWidthReuseScope } from './table-width-reuse-scope.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 // A nested w:tr (CT_Row, §17.4.78) cannot split. Vertical alignment
 // translates its contents without changing any row or line heights.
@@ -78,7 +79,7 @@ export function measureTableForPagination(
   // drawings, projections, numbering, field ranges and style inputs.
   const canStore =
     room !== undefined &&
-    !cellSpacingPt &&
+    tableBordersCollapse(structure) &&
     !deps.cellContentInsets &&
     !deps.cellMinimumContentInsets;
   const scope = canStore ? tableWidthReuseScope(source) : undefined;

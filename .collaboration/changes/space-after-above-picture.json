@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Before compatibility mode 15, the last line of a paragraph stays above an earlier full-width picture when only the space after the paragraph reaches into the picture.",
+  "after": "The last line moves below the picture. Mode 15 and later keep the line.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/drawing-band-space-after.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-space-after-above-picture.test.ts"
+  ],
+  "changeset": "space-after-above-picture",
+  "migration": null
+}

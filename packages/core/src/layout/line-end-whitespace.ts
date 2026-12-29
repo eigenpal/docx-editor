@@ -15,6 +15,9 @@ import { isRunKerningEnabled } from './run-kerning.ts';
 import { runStylesEqual, type ResolvedRunStyle } from './run-style.ts';
 import { breaksAtCharacters } from './cjk-typography.ts';
 import { OVERFLOW_TOLERANCE_PT } from './paragraph-alignment-tolerance.ts';
+import { measureInlineDrawing } from './drawing-layout.ts';
+import type { ParagraphFlowOptions } from './paragraph-flow-options.ts';
+import type { PendingLine } from './pending-line.ts';
 
 /**
  * Spaces that may hang/clip at a line end instead of wrapping onto a new line: U+0020, U+3000,
@@ -86,6 +89,84 @@ export function crosses(
   available: number
 ): boolean {
   return line.width + fitWidth > hangingRoom(hangs, available, line.width) + OVERFLOW_TOLERANCE_PT;
+}
+
+/**
+ * {@link crosses} for the pieces of one paragraph. The U+0020 spaces (`w:t`, CT_Text, ECMA-376
+ * Part 1 §17.3.3.31) that end a paragraph directly after a `wp:inline` drawing (CT_Inline,
+ * §20.4.2.8, in `w:drawing`, CT_Drawing, §17.3.3.9) stay on the drawing's line when the
+ * drawing alone is wider than that line. The drawing is in line with the text "like a character
+ * glyph", so the spaces hang after it as they hang after a word. Every other candidate past
+ * the line end crosses it.
+ *
+ * With `endSpacesWrapAfterDrawing` (`wideDrawingWrapsAlone`), the spaces after a drawing that
+ * opens the paragraph cross the line end too. `wrapsSpace` names them: such a space keeps its
+ * advance on the next line. A line that a float narrows (`lineWhole`) keeps its spaces.
+ */
+export function lineEndCrossing(
+  pieces: readonly FieldAwarePiece[],
+  flow: ParagraphFlowOptions | undefined,
+  lineWhole: () => boolean
+) {
+  let tail: DrawingEndSpaces | undefined;
+  // Read once and only for a line with a drawing, so a long run of spaces stays linear.
+  const endSpaces = () => (tail ??= drawingEndSpacesOf(pieces));
+  const wraps =
+    flow?.endSpacesWrapAfterDrawing === true &&
+    !flow.startOffset &&
+    !flow.spaceShrink &&
+    !flow.firstLineMarkerAscent &&
+    !flow.firstLineMinimumBaseline;
+  const wrapsSpace = (
+    index: number,
+    line: Pick<PendingLine, 'drawings'>,
+    available: number
+  ): boolean =>
+    wraps &&
+    line.drawings.length === 1 &&
+    // The drawing is the first piece, so nothing stands before it on its line.
+    endSpaces().from === 1 &&
+    index >= 1 &&
+    endSpaces().drawingWidth > available + OVERFLOW_TOLERANCE_PT &&
+    lineWhole();
+  const crossesLineEnd = (
+    index: number,
+    hangs: boolean,
+    line: Pick<PendingLine, 'width' | 'drawings'>,
+    fitWidth: number,
+    available: number
+  ): boolean => {
+    if (!crosses(hangs, line, fitWidth, available)) return false;
+    if (!hangs || line.drawings.length === 0) return true;
+    const { from, drawingWidth } = endSpaces();
+    return (
+      index < from ||
+      drawingWidth <= available + OVERFLOW_TOLERANCE_PT ||
+      wrapsSpace(index, line, available)
+    );
+  };
+  return { crosses: crossesLineEnd, wrapsSpace };
+}
+
+interface DrawingEndSpaces {
+  /** The first piece of the paragraph-end spaces; no piece reaches it when there are none. */
+  readonly from: number;
+  readonly drawingWidth: number;
+}
+
+/** The U+0020 spaces that end `pieces` directly after a `wp:inline` drawing. */
+function drawingEndSpacesOf(pieces: readonly FieldAwarePiece[]): DrawingEndSpaces {
+  for (let at = pieces.length - 1; at >= 0; at--) {
+    const piece = pieces[at]!;
+    const projection = piece.inlineDrawing?.projection;
+    if (projection) {
+      // Only `wp:inline` has a `wp:docPr` id. Legacy VML and embedded objects have none.
+      if (projection.docPrId === null) break;
+      return { from: at + 1, drawingWidth: measureInlineDrawing(projection).totalWidth };
+    }
+    if (isLayoutOwnedPiece(piece) || withoutTrailingSpaces(piece.text).length > 0) break;
+  }
+  return { from: Infinity, drawingWidth: 0 };
 }
 
 /** The advance of a word without its trailing spaces; undefined when it has none, or no ink. */

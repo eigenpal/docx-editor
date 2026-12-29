@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A bottom border wider than the inside horizontal border adds its full width to the top cell margin of the next row.",
+  "after": "The next row adds only its own top border to its top cell margin, unless the wider border extends past that margin.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/table-row-above-bottom-rule.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-row-above-rule.test.ts"
+  ],
+  "changeset": "table-row-above-bottom-border",
+  "migration": null
+}

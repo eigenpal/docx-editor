@@ -24,9 +24,9 @@ import { pageRefAssignmentToken } from './field-page-furniture.ts';
 import { currentFinal } from './published-story-projections.ts';
 import { framedTokenJoin } from './layout-cache.ts';
 import { drainLayoutSteps, type LayoutSteps } from './layout-steps.ts';
-import type { ContinuedPageHost } from './continued-page-zones.ts';
 import { withContinuedSectionContent } from './continued-section-origin.ts';
 import { framedStoryEntry, remapPage, type HeaderFooterStoryLayout } from './hf-layout.ts';
+import { storyRoomToken } from './footer-margin-frame.ts';
 import {
   createLayoutSession,
   replaceLayoutSession,
@@ -38,11 +38,12 @@ import {
   DEFAULT_SECTION_PROPERTIES,
   geometryOfSection,
   type DocumentSection,
+  sectionCharacterGridPt,
   sectionLineGridPt,
-  type SectionColumns,
 } from './section-properties.ts';
 import { pageBordersFingerprint } from './page-borders.ts';
 import { endnotesFollowTable, type SectionEndnoteContext } from './section-endnotes.ts';
+import { sectionNeighboursOf } from './section-edge-neighbours.ts';
 import { sectionMarksJoiningBreakSheet } from './section-mark-break.ts';
 import {
   contentInsetsOf,
@@ -52,11 +53,8 @@ import {
 } from './continuous-section-sheet.ts';
 import type { LayoutBox, PageGeometry, PageRecord, SemanticLayout } from './semantic-records.ts';
 import type { PageFurniture, SemanticLayoutOptions } from './semantic-layout.ts';
-import {
-  registerOverflowPageShell,
-  type OverflowPageShell,
-  type PageContentInsets,
-} from './page-furniture-insets.ts';
+import type { BlockLayoutOptions } from './semantic-layout-options.ts';
+import { registerOverflowPageShell, type OverflowPageShell } from './page-furniture-insets.ts';
 import { SHEET_GUTTER_PT } from './section-page-furniture.ts';
 import { documentHasFacingPages, sectionMarginSettings } from './page-margin-settings.ts';
 import {
@@ -110,24 +108,7 @@ export type LayoutSectionStepsFn = (
 export type LayoutSectionFn = (
   bodies: readonly OoxmlElement[],
   revision: number,
-  options: SemanticLayoutOptions & {
-    readonly geometry: PageGeometry;
-    readonly sectionColumns?: SectionColumns;
-    readonly paragraphLineUnitPt?: number;
-    readonly lineCounterStart?: number;
-    readonly flowStartY?: number;
-    readonly spaceBeforeCarry?: number;
-    readonly pageIndexStart?: number;
-    readonly furniturePageNumberStart?: number;
-    readonly balanceColumns?: boolean;
-    readonly sectionMarkCollapses?: boolean;
-    readonly trailingHostFloats?: number;
-    readonly markJoinsBreakSheet?: boolean;
-    readonly continuedPageInsets?: PageContentInsets;
-    readonly continuedPageFurniture?: ContinuedPageHost;
-    readonly titlePageIndex?: 1;
-    readonly bodyPageNumberFormat?: string;
-  }
+  options: BlockLayoutOptions
 ) => SectionLayoutResult;
 
 function furnitureStoryEntries(
@@ -143,7 +124,7 @@ function furnitureStoryEntries(
       .map(([variant, story]) =>
         includeContent
           ? framedStoryEntry(`${prefix}${variant}`, story)
-          : `${prefix}${variant}=${story.flowHeight}`
+          : `${prefix}${variant}=${storyRoomToken(story)}`
       )
       .sort()
   );
@@ -423,13 +404,20 @@ export function layoutMultiSectionDocument(
   );
 }
 
-/** {@link layoutMultiSectionDocument} as steps that report the pages completed so far. */
+/**
+ * {@link layoutMultiSectionDocument} as steps that report the pages completed so far.
+ *
+ * `story` holds every body block when `blocks` is only a prefix of them. A cut limits what a pass
+ * places, not what stands beside a section, so a cut pass and a full one compare with the same
+ * neighbours (`w:contextualSpacing`, CT_OnOff, ECMA-376 Part 1 §17.3.1.9) and share a prepass.
+ */
 export function* layoutMultiSectionDocumentSteps(
   blocks: readonly OoxmlElement[],
   sections: readonly DocumentSection[],
   revision: number,
   options: SemanticLayoutOptions & SectionEndnoteContext,
-  layoutSectionSteps: LayoutSectionStepsFn
+  layoutSectionSteps: LayoutSectionStepsFn,
+  story: readonly OoxmlElement[] = blocks
 ): LayoutSteps<SemanticLayout> {
   const { session, ...rest } = options;
   const multi = ensureMultiState(session, multiSectionKeys(sections, options));
@@ -635,6 +623,7 @@ export function* layoutMultiSectionDocumentSteps(
             multi?.sectionKeys[sectionIndex],
             furniture === undefined ? 'n' : furniture === options.furniture ? 'd' : 's',
             sectionLineGridPt(section.properties),
+            sectionCharacterGridPt(section.properties),
             lineCounter,
             flowSpaceAfter,
             nextDisplayed,
@@ -655,7 +644,15 @@ export function* layoutMultiSectionDocumentSteps(
           geometry,
           furniture,
           sectionColumns: section.properties.columns,
+          sectionNeighbours: sectionNeighboursOf(
+            story,
+            sections,
+            sectionIndex,
+            slice.length,
+            trailingHostFloats
+          ),
           paragraphLineUnitPt: sectionLineGridPt(section.properties),
+          characterGridPt: sectionCharacterGridPt(section.properties),
           ...(section.properties.pageBorders
             ? { sectionPageBorders: section.properties.pageBorders }
             : {}),
@@ -890,6 +887,7 @@ export function* layoutMultiSectionDocumentSteps(
       retainKeys,
       geometry,
       paragraphLineUnitPt: sectionLineGridPt(sections[0]?.properties),
+      characterGridPt: sectionCharacterGridPt(sections[0]?.properties),
       sectionColumns: sections[0]?.properties.columns ?? DEFAULT_SECTION_PROPERTIES.columns,
       ...(sections[0]?.properties.pageBorders
         ? { sectionPageBorders: sections[0].properties.pageBorders }
