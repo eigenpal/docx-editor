@@ -20,7 +20,7 @@ test('the preview links plain addresses and preserves bookmark labels as text', 
 test('the preview keeps a reviewed sentence together across link syntax', async () => {
   for (const kind of ['paragraph', 'bookmark', 'table']) {
     const bookmark = kind === 'bookmark';
-    const address = kind === 'table' ? 'https://a.example/x|y' : 'https://a.example/path';
+    const address = kind === 'table' ? 'https://a.example/x|y|z' : 'https://a.example/path';
     const run = `<w:r><w:t>${address}</w:t></w:r>`;
     const label = bookmark ? `<w:hyperlink w:anchor="local">${run}</w:hyperlink>` : run;
     const paragraph =
@@ -37,7 +37,8 @@ test('the preview keeps a reviewed sentence together across link syntax', async 
     const selected = selections.get(pageReviewSelectionKey(1, result.reviewArtifacts[0]!.id))!;
     expect(selected.label).toBe('Selected text');
     const html = renderToStaticMarkup(<MarkdownBlock>{selected.markdown}</MarkdownBlock>);
-    const expected = bookmark ? address : `<a href="${address.replace('|', '%7C')}">${address}</a>`;
+    const href = kind === 'table' ? 'https://a.example/x%7Cy%7Cz' : address;
+    const expected = bookmark ? address : `<a href="${href}">${address}</a>`;
     expect(html).toContain(`<p>See ${expected} now</p>`);
   }
 });
