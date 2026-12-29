@@ -17,6 +17,7 @@ export interface HyphenationPatterns {
     readonly rightMin: number;
     readonly source: {
         readonly file: string;
+        readonly origin?: string;
         readonly repository: string;
         readonly sha256: string;
         readonly upstream: string;
