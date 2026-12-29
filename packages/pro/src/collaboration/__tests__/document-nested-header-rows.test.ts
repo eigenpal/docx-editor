@@ -5,7 +5,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A nested table (`w:tbl`, CT_Tbl, ECMA-376 Part 1 §17.4.37) with header rows (`w:tblHeader`,
 // CT_OnOff, §17.4.49) breaks between its rows at the page end, and its header rows do not repeat.
-// The rule changes local layout only, so two editors must place the same rows on each page.
+// From compatibility mode 15 on (`w:compatSetting`, CT_CompatSetting, §17.15.3.4), the table moves
+// when only its header rows fit. These rules change local layout only, so two editors must place
+// the same rows on each page.
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -159,10 +161,15 @@ test.each([15, 14])('two editors break a nested header table alike in mode %i', 
   expect(bob.exec({ type: 'insertText', text: ' end' }).ok).toBe(true);
   sync();
   peers.resume();
-  const pushed = [
-    [0, 1],
-    [2, 3],
-  ];
+  // Page 1 now has room for the two header rows only. From mode 15 on, header rows keep with
+  // the row after them, so the whole table moves. Mode 14 breaks after the header rows.
+  const pushed: number[][] =
+    mode === 15
+      ? [[], [0, 1, 2, 3]]
+      : [
+          [0, 1],
+          [2, 3],
+        ];
   await converge(pushed);
 
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
@@ -184,7 +191,7 @@ test.each([15, 14])('two editors break a nested header table alike in mode %i', 
   expect(alice.findMatches('!')).toHaveLength(1);
   checkRemoteCaret();
 
-  // The remote caret also matches in a row that the next page continues.
+  // The remote caret also matches in a row on the next page.
   select(alice, 'Row3', 2);
   checkRemoteCaret();
 });
