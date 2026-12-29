@@ -37,7 +37,7 @@ import { createCollaborationRoomId } from '@docx-editor.dev/pro/collaboration/we
 const roomId = createCollaborationRoomId();
 ```
 
-The following component joins the room. The first editor creates it, and later editors join its document:
+The first participant creates the room from `bootstrap.document`. In `2.47.0` and later, wait for `session` and pass `modules` to open the shared document.
 
 <FrameworkTabs>
 <Framework value="react">
@@ -55,7 +55,7 @@ interface CollaborativeEditorProps {
 }
 
 export function CollaborativeEditor({ roomId, bytes, actorId, name }: CollaborativeEditorProps) {
-  const { document, modules, session, error } = useWebrtcCollaboration({
+  const { modules, session, error } = useWebrtcCollaboration({
     room: {
       roomId,
       identity: { actorId, name },
@@ -65,7 +65,7 @@ export function CollaborativeEditor({ roomId, bytes, actorId, name }: Collaborat
     },
   });
 
-  if (!document) {
+  if (!session) {
     return <p>{error ? 'Could not join this document.' : 'Connecting…'}</p>;
   }
 
@@ -74,7 +74,7 @@ export function CollaborativeEditor({ roomId, bytes, actorId, name }: Collaborat
       {error && (
         <p role="alert">Collaboration needs attention. Save a copy before you reconnect.</p>
       )}
-      <DocxEditor key={session?.sessionId} document={document} modules={modules} />
+      <DocxEditor key={session.sessionId} modules={modules} />
     </>
   );
 }
@@ -96,7 +96,7 @@ const props = defineProps<{
   name: string;
 }>();
 
-const { document, modules, session, error } = useWebrtcCollaboration(() => ({
+const { modules, session, error } = useWebrtcCollaboration(() => ({
   room: {
     roomId: props.roomId,
     identity: { actorId: props.actorId, name: props.name },
@@ -111,8 +111,8 @@ const { document, modules, session, error } = useWebrtcCollaboration(() => ({
   <p v-if="error" role="alert">
     Collaboration is unavailable. Save any local work before you reconnect.
   </p>
-  <p v-if="!document && !error">Connecting…</p>
-  <DocxEditor v-if="document" :key="session?.sessionId" :document="document" :modules="modules" />
+  <p v-if="!session && !error">Connecting…</p>
+  <DocxEditor v-if="session" :key="session.sessionId" :modules="modules" />
 </template>
 ```
 

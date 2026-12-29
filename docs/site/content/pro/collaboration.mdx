@@ -45,7 +45,7 @@ npm install @docx-editor.dev/pro yjs @hocuspocus/provider # Hocuspocus
 
 ## Connect with `useWebrtcCollaboration`
 
-The hook owns a WebRTC room. It creates the replica, builds `modules`, and destroys the room when you leave:
+In `2.47.0` and later, wait for `session` to open the shared document without generating DOCX bytes. After you leave, this example opens the saved copy for local editing.
 
 ```tsx
 import { useRef } from 'react';
@@ -57,7 +57,7 @@ type Props = { roomId: string; bytes: Uint8Array; actorId: string; name: string 
 
 export function CollaborativeEditor({ roomId, bytes, actorId, name }: Props) {
   const editorRef = useRef<DocxEditorRef>(null);
-  const { document, modules, session, error, leave } = useWebrtcCollaboration({
+  const room = useWebrtcCollaboration({
     room: {
       roomId,
       identity: { actorId, name },
@@ -67,13 +67,19 @@ export function CollaborativeEditor({ roomId, bytes, actorId, name }: Props) {
     },
   });
 
+  const { session, modules, error } = room;
+
   async function leaveRoom() {
     // `leave` requires current bytes. The hook cannot read them.
     const saved = await editorRef.current?.save();
-    if (saved) leave(new Uint8Array(saved));
+    if (saved) room.leave(new Uint8Array(saved));
   }
 
-  if (!document) return <p>{error ? 'Could not join.' : 'Connecting…'}</p>;
+  if (!session) {
+    if (error) return <p role="alert">Could not join.</p>;
+    const localCopy = room.document;
+    return localCopy ? <DocxEditor document={localCopy} /> : <p>Connecting…</p>;
+  }
 
   return (
     <>
@@ -81,7 +87,7 @@ export function CollaborativeEditor({ roomId, bytes, actorId, name }: Props) {
       <button type="button" onClick={leaveRoom}>
         Leave
       </button>
-      <DocxEditor ref={editorRef} key={session?.sessionId} document={document} modules={modules} />
+      <DocxEditor ref={editorRef} key={session.sessionId} modules={modules} />
     </>
   );
 }
@@ -91,7 +97,7 @@ In Vue, import from `@docx-editor.dev/pro/vue/webrtc` and pass the options as a 
 
 | Field | Description |
 | --- | --- |
-| `document` | Room bytes. `null` until the room joins. The first read writes them, so use `session` to check whether the room is ready. |
+| `document` | `null` before you join. The first read caches the room's DOCX bytes. Use `save()` for later edits. After `leave(bytes)`, this field holds `bytes`. |
 | `modules` | Your modules plus `collaborationModule`. Pass them to the editor. |
 | `session` | `CollaborationSession` with identity, status, presence, and undo. No `attach` or `gateOperations`. |
 | `error` | `CollaborationFailure` for an initial or later failure, such as an expired token, `concurrent-seed`, or a digest mismatch. |
@@ -102,9 +108,9 @@ In Vue, import from `@docx-editor.dev/pro/vue/webrtc` and pass the options as a 
 | `unsyncedChanges` | Edits that have not reached the room. See [Edit offline](#edit-offline). |
 
 - Give each peer a unique `actorId`, including each tab of one user.
-- Set `key` to `session?.sessionId`. The editor reads `modules` only at construction, so without `key`, edits do not replicate.
+- Set `key` to `session.sessionId`. Each session needs a separate editor because the editor reads `modules` only when it mounts.
 - Pass review and custom-node modules through the hook's `modules` option. A second collaboration module throws.
-- Branch on `error.code`, never on message text. Handle `error` even when `document` is set.
+- Branch on `error.code`, never on message text. Handle `error` even when `session` is set.
 - Omit `room` to connect later with `connect`. That room stays open until `leave`.
 - Changing the room, server, bootstrap kind, or `actorId` in `room` reconnects; `room: null` leaves. Save local work first.
 
@@ -150,7 +156,7 @@ Each room uses only the URLs it lists. After the first room opens, this covers e
 `useHocuspocusCollaboration` has the same return values and lifecycle as the WebRTC hook. Pass the server URL and a token:
 
 ```tsx
-const { document, modules, session, error } = useHocuspocusCollaboration({
+const { modules, session, error } = useHocuspocusCollaboration({
   room: {
     url: 'wss://collab.example.test',
     roomId,

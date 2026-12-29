@@ -75,7 +75,7 @@ The example writes state and export in one statement. An update without a DOCX k
 The client needs no server-specific code. The hook sends the collaboration format to the server:
 
 ```tsx
-const { document, modules, session, error } = useHocuspocusCollaboration({
+const { modules, session, error } = useHocuspocusCollaboration({
   room: {
     url: 'wss://collab.example.test',
     roomId,
@@ -86,7 +86,7 @@ const { document, modules, session, error } = useHocuspocusCollaboration({
 });
 ```
 
-For the full component, see [Connect to a Hocuspocus server](/docs/2.x/pro/collaboration#connect-to-a-hocuspocus-server).
+Wait for `session`, then [mount the editor](/docs/2.x/pro/collaboration#mount-the-editor) with the room's `modules`.
 
 ## Move an existing server to the extension
 
