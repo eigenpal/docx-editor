@@ -10,6 +10,7 @@ import {
 
 import type { FieldAwarePiece, PositionalTab } from './field-projection.ts';
 import {
+  followsSingleLineBreak,
   measureFollowingTabSegment,
   measureTabSegmentOnLine,
   measureWordAfterTab,
@@ -390,6 +391,11 @@ export interface TabContext {
    * pen (`stopInPassage`) or in a later one (`stopInLaterPassage`).
    */
   readonly passageStop?: number;
+  /**
+   * The width of the words that end at a `passageStop` in a later passage, when that passage does
+   * not hold the whole text (`stopInLaterPassage`).
+   */
+  readonly passagePrefix?: number;
   /** Whether text past `passageStop` goes on in a later passage of the line (`stopInPassage`). */
   readonly passageContinues?: () => boolean;
   readonly segment: {
@@ -399,6 +405,8 @@ export interface TabContext {
     readonly rtlDecimalOffset: number;
     /** Another tab ends the text after this tab (`measureFollowingTabSegment`). */
     readonly endsAtTab: boolean;
+    /** That tab is a `w:tab`, not a `w:ptab`. */
+    readonly endsAtOrdinaryTab?: boolean;
     /** The end of a picture or other undivided item that opens the text, if one does. */
     readonly leadingWidth?: number;
   };
@@ -500,8 +508,8 @@ export interface PassageAtPen extends PassagesAtTab {
  * position: for other alignments, and for a pen past the last passage.
  *
  * `continues` tells whether the stated position is past that passage and the line has a later
- * one. Text wider than the passage then goes on there (`prefixWidthInPassage`), or goes there
- * whole when no word fits at the pen (`stopInLaterPassage`).
+ * one. Text wider than the passage then goes on there (`prefixWidthInPassage`), or starts there
+ * when no word fits at the pen (`stopInLaterPassage`).
  */
 function stopInPassage(
   positional: TabDestination | null,
@@ -521,22 +529,6 @@ function stopInPassage(
     stop: { ...positional, positionPt: Math.min(positionPt, end) },
     continues: () => positionPt > end + OVERFLOW_TOLERANCE_PT && passage.continues(),
   };
-}
-
-/**
- * Whether one manual line break directly precedes the piece: `w:br` (`CT_Br`, ECMA-376 Part 1
- * §17.3.3.1) or `w:cr` (`CT_Empty`, §17.3.3.4). Such a break ends one passage, so a right
- * positional tab after it does not end its text in the first of several passages. A second
- * break ends the later passage too, and a break that clears the object (`ST_BrClear`, §17.18.3)
- * ends the whole line. The tab then starts in the first passage of its line.
- */
-function followsSingleLineBreak(
-  pieces: readonly (Piece & Pick<FieldAwarePiece, 'breakClear'>)[],
-  pieceIndex: number
-): boolean {
-  const previous = pieces[pieceIndex - 1];
-  if (previous?.breakKind !== 'line' || pieces[pieceIndex - 2]?.breakKind === 'line') return false;
-  return previous.breakClear !== 'all' && previous.breakClear !== 'right';
 }
 
 /** The context a tab at `boundary` of `pieces[pieceIndex]` is placed in. */
@@ -640,9 +632,12 @@ export function tabContextFor(input: {
   if (stated === null || inPassage === null) return context;
   const later = stopInLaterPassage(stated.positionPt, inPassage, context);
   if (later === undefined) return context;
+  const { positionPt: end, prefixWidth: passagePrefix } = later;
+  // A justified line that ends inside the text keeps the plain advance (`prefixWidthInPassage`).
+  if (passagePrefix !== undefined && context.justified) return context;
   // The copy reads `segment`, which `stopInLaterPassage` has measured already.
-  const stop = { ...stated, positionPt: later };
-  return { ...context, positional: stop, stopRight: later, tabEdge: later, passageStop: later };
+  const edges = { stopRight: end, tabEdge: end, passageStop: end, passagePrefix };
+  return { ...context, ...edges, positional: { ...stated, positionPt: end } };
 }
 
 /** Where a tab goes and how wide it is (`tabPlacement`). */
@@ -840,8 +835,10 @@ const PASSAGE_END_INSET_PT = 0.000_01;
  * The width of a right positional tab (`w:ptab`, `CT_PTab`, ECMA-376 Part 1 §17.3.3.23) from the
  * pen at `from`, when its text is wider than the passage beside a floating object
  * (`wp:wrapSquare`, `CT_WrapSquare`, §20.4.2.17) and goes on in a later passage of the line. The
- * words that fit in the first passage end at its end, and the other words follow the object.
- * The standard states only the position of the tab, so this is a layout rule.
+ * words that fit in the first passage end at its end, and the other words follow the object. When
+ * the first words are in a later passage, their width is known (`TabContext.passagePrefix`): the
+ * distance from the pen to that passage's end includes the objects between them. The standard
+ * states only the position of the tab, so this is a layout rule.
  *
  * A bullet or box with the East Asian font hint goes on with its label (`measureTabSegmentOnLine`,
  * `keepsLabels`): the words before it fill the passage, so the line breaker moves it too.
@@ -855,11 +852,12 @@ function prefixWidthInPassage(
   destination: ReturnType<typeof tabDestinationForFlow>,
   from: number
 ): number | undefined {
-  const { passageStop, segment } = context;
+  const { passageStop, passagePrefix, segment } = context;
   if (passageStop === undefined || context.justified) return undefined;
   // A positional tab at or behind the pen went to an ordinary stop instead.
   if (destination.alignment !== 'right' || destination.positionPt !== passageStop) return undefined;
   const room = passageStop - from;
+  if (passagePrefix !== undefined) return Math.max(0, room - passagePrefix - PASSAGE_END_INSET_PT);
   if (segment.inkWidth <= room + OVERFLOW_TOLERANCE_PT) return undefined;
   if (context.passageContinues?.() !== true) return undefined;
   const kept = context.onLine(room);

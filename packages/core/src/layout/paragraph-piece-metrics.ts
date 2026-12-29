@@ -408,17 +408,20 @@ export interface PassagesAtTab {
  * Where a right positional tab (`w:ptab`, `CT_PTab`, ECMA-376 Part 1 §17.3.3.23) with its stated
  * position at `positionPt` ends its text in a later passage beside a floating object
  * (`wp:wrapSquare`, `CT_WrapSquare`, §20.4.2.17). That is the end of the first later passage that
- * holds the whole text, or the stated position when it comes first.
+ * holds a word of it, or the stated position when it comes first. When that passage does not hold
+ * the whole text, `prefixWidth` is the width of the words that fit there. They end at the stop, and
+ * the other words go on in the next passage or on the next line.
  *
- * Undefined keeps the text in the passage at the pen: when a word of it fits there, when a word
- * fits in a passage before the one that holds the whole text, and when no later passage holds the
- * whole text. An inline picture (`wp:inline`, `CT_Inline`, §20.4.2.8) that opens the text counts
- * as its first word, and so does other content that no line end divides (`leadingWidth`).
+ * Undefined keeps the text in the passage at the pen: when a word of it fits there, when no
+ * passage holds a word, and when a part of the text fits but `onLine` cannot measure that part. An
+ * inline picture (`wp:inline`, `CT_Inline`, §20.4.2.8) that opens the text counts as its first
+ * word, and so does other content that no line end divides (`leadingWidth`).
  *
  * Text that another tab ends (`endsAtTab`: `w:tab`, `CT_Empty`, §17.3.3.32, or `w:ptab`) ends at
- * the stated position, also when it fits at the pen. The last passage must reach that position and
- * hold the whole text. If it does not, the rules above apply. The standard states only the
- * position of the tab, so these are layout rules.
+ * the stated position, also when it fits at the pen. So does a tab with an ordinary `w:tab`
+ * directly after it (`endsAtOrdinaryTab`), but not one with a `w:ptab` directly after it. The last
+ * passage must reach that position and hold the whole text. If it does not, the rules above apply.
+ * The standard states only the position of the tab, so these are layout rules.
  */
 export function stopInLaterPassage(
   positionPt: number,
@@ -429,17 +432,20 @@ export function stopInLaterPassage(
       readonly inkWidth: number;
       readonly leadingWidth?: number;
       readonly endsAtTab?: boolean;
+      readonly endsAtOrdinaryTab?: boolean;
     };
     readonly onLine: (room: number) => TabSegmentOnLine | null;
     readonly wordAfter: () => WordAfterTab;
   }
-): number | undefined {
+): { readonly positionPt: number; readonly prefixWidth?: number } | undefined {
   if (positionPt <= passages.end + 0.001) return undefined;
-  const { width, inkWidth, leadingWidth = 0, endsAtTab = false } = text.segment;
-  if (endsAtTab && inkWidth > 0) {
-    const last = passages.later(positionPt).at(-1);
+  const { width, inkWidth, leadingWidth = 0, endsAtTab, endsAtOrdinaryTab } = text.segment;
+  let read: readonly ScanlineInterval[] | undefined;
+  const later = () => (read ??= passages.later(positionPt));
+  if (inkWidth > 0 ? endsAtTab : width === 0 && endsAtOrdinaryTab) {
+    const last = later().at(-1);
     if (last && last.end >= positionPt - 0.001 && width <= last.end - last.start + 0.001)
-      return positionPt;
+      return { positionPt };
   }
   if (inkWidth <= passages.room + 0.001) return undefined;
   // `onLine` is also null for text that it cannot measure, such as a picture. There, only a first
@@ -449,11 +455,30 @@ export function stopInLaterPassage(
     (text.onLine(room) === null &&
       (text.wordAfter().width > room + 0.001 || text.onLine(Number.POSITIVE_INFINITY) !== null));
   if (!holdsNoWord(passages.room)) return undefined;
-  for (const { start, end } of passages.later(positionPt)) {
-    if (width <= end - start + 0.001) return end;
-    if (!holdsNoWord(end - start)) return undefined;
+  for (const { start, end } of later()) {
+    const room = end - start;
+    if (width <= room + 0.001) return { positionPt: end };
+    if (holdsNoWord(room)) continue;
+    const kept = text.onLine(room);
+    return kept === null ? undefined : { positionPt: end, prefixWidth: kept.width };
   }
   return undefined;
+}
+
+/**
+ * Whether one manual line break directly precedes the piece: `w:br` (`CT_Br`, ECMA-376 Part 1
+ * §17.3.3.1) or `w:cr` (`CT_Empty`, §17.3.3.4). Such a break ends one passage, so a right
+ * positional tab after it does not end its text in the first of several passages. A second
+ * break ends the later passage too, and a break that clears the object (`ST_BrClear`, §17.18.3)
+ * ends the whole line. The tab then starts in the first passage of its line.
+ */
+export function followsSingleLineBreak(
+  pieces: readonly (Piece & Pick<FieldAwarePiece, 'breakClear'>)[],
+  pieceIndex: number
+): boolean {
+  const previous = pieces[pieceIndex - 1];
+  if (previous?.breakKind !== 'line' || pieces[pieceIndex - 2]?.breakKind === 'line') return false;
+  return previous.breakClear !== 'all' && previous.breakClear !== 'right';
 }
 
 /**
@@ -477,6 +502,8 @@ function opensHintedLabel(marked: Piece | undefined, before: string, candidate: 
  * aligns that part: the spaces follow the aligned text and take no part in its position.
  *
  * `endsAtTab` tells whether another tab ends the segment, not a break or the paragraph end.
+ * `endsAtOrdinaryTab` is true when that tab is a `w:tab` (`CT_Empty`, §17.3.3.32), not a `w:ptab`
+ * (`CT_PTab`, §17.3.3.23), and absent otherwise.
  *
  * `decimalOffset` is where a decimal stop aligns the text: the advance before the first decimal
  * character (`.`), as `ST_TabJc` (17.18.84) states. The standard does not say where a number
@@ -512,6 +539,7 @@ export function measureFollowingTabSegment(
   decimalOffset: number;
   rtlDecimalOffset: number;
   endsAtTab: boolean;
+  endsAtOrdinaryTab?: boolean;
   leadingWidth?: number;
 } {
   let width = 0;
@@ -528,9 +556,11 @@ export function measureFollowingTabSegment(
   // has. Without a break between them, a piece boundary ends the lookback as before.
   let carried: { piece: Piece; char: string; end: number; broken: boolean } | undefined;
   let endsAtTab = false;
+  let endsAtOrdinaryTab: boolean | undefined;
   const result = () => ({
     width,
     endsAtTab,
+    endsAtOrdinaryTab,
     inkWidth,
     leadingWidth,
     decimalOffset: numberEnd ?? (sawDecimal ? decimalOffset : width),
@@ -619,6 +649,7 @@ export function measureFollowingTabSegment(
     width += segmentWidth;
     if (to < piece.text.length) {
       endsAtTab = piece.text[to] === '\t';
+      if (endsAtTab && !piece.positionalTab) endsAtOrdinaryTab = true;
       return result();
     }
     const tail = visibleSlice(to).at(-1);

@@ -553,8 +553,8 @@ describe('text that fits only in a later passage', () => {
   test.each([
     // No word fits in 20 pt, so the text goes to the passage after the second object.
     [20, 246, 396],
-    // The first word fits in 40 pt, so the text starts there and goes on after the object.
-    [40, 0, 259.5],
+    // The first word fits in 40 pt, so it ends at the second object. The rest goes on after it.
+    [40, 119.5, 269.5],
   ])('a %i pt gap between two objects gives a %f pt tab', (gap, width, start) => {
     const text = 'Edges of the';
     const content = object(259.5 + gap + 9) + run(PREFIX) + ptab() + run(text);
@@ -576,13 +576,14 @@ describe('text that fits only in a later passage', () => {
     expect(second.start).toBeCloseTo(250.5, 4);
   });
 
-  test('text wider than the later passage starts at the edge of the object', () => {
-    // 228 pt of text, and a later passage of 217.5 pt.
-    const content = run(PREFIX) + ptab() + run('Edges of the square and the long frame');
-    const lines = lay(source(content, { x: 185 }));
-    expect(lines).toHaveLength(2);
-    expect(tabOf(lines[0]!).box.width).toBeCloseTo(0, 4);
-    expect(partsAround(lines[0]!, 185).second.start).toBeCloseTo(250.5, 4);
+  test('the words that fit in the later passage end at the right margin', () => {
+    // 228 pt of text, and a later passage of 217.5 pt. The first 192 pt fit there.
+    const words = 'Edges of the square and the long';
+    const lines = lay(source(run(PREFIX) + ptab() + run(`${words} frame`), { x: 185 }));
+    expect(texts(lines).map((text) => text.trim())).toEqual([`${PREFIX}\t${words}`, 'frame']);
+    expect(tabOf(lines[0]!).box.width).toBeCloseTo(126, 4);
+    expect(partsAround(lines[0]!, 185).second.start).toBeCloseTo(276, 4);
+    expect(endOf(lines[0]!)).toBeCloseTo(468, 4);
   });
 
   test('without a later passage the text opens the next line', () => {
@@ -606,7 +607,7 @@ describe('text that fits only in a later passage', () => {
           wordAfter: () => ({ width: wordWidth, choppable: true, parts: [] }),
         }
       );
-    expect(stop(30)).toBe(468);
+    expect(stop(30)).toEqual({ positionPt: 468 });
     expect(stop(20)).toBeUndefined();
   });
 
@@ -718,7 +719,7 @@ describe('text that fits only in a later passage', () => {
       const wordAfter = () => ({ width, choppable: true, parts: [] });
       const passages = { end: 176, room: 26, later: () => later };
       const placed = stopInLaterPassage(468, passages, { segment, onLine: () => null, wordAfter });
-      expect(placed).toBe(stop as number);
+      expect(placed).toEqual(stop === undefined ? undefined : { positionPt: stop });
     });
 
     test.each([
@@ -802,7 +803,7 @@ describe('text that fits only in a later passage', () => {
             wordAfter: () => ({ width: 0, choppable: true, parts: [] }),
           }
         )
-      ).toBe(stop as number);
+      ).toEqual(stop === undefined ? undefined : { positionPt: stop });
     });
   });
 });
