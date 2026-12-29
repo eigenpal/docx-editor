@@ -32,6 +32,9 @@ const table = (...rows: string[]) => spacedTable('', ...rows);
 
 /** `w:trHeight` for an exact height of `count` lines. */
 const exactly = (count: number) => `<w:trHeight w:val="${count * LINE_PT * 20}" w:hRule="exact"/>`;
+/** `w:trHeight` for a minimum height of `count` lines. */
+const atLeast = (count: number) =>
+  `<w:trHeight w:val="${count * LINE_PT * 20}" w:hRule="atLeast"/>`;
 
 /** `above` one-column lines, then a section of `columns` columns that opens with `content`. */
 function layout(
@@ -94,22 +97,78 @@ describe('a table row that fits in no column left on the page', () => {
     });
   }
 
-  test('keeps a row with an exact height in the next column that has any room', () => {
-    // Each row is taller than a page, so it fills the column it moves to.
+  test('moves a row with an exact height past columns that would cut it off', () => {
+    // 88pt are left in each column and the row needs 140pt.
+    for (const columns of [2, 3]) {
+      const result = layout(40, table(row(para('cell'), exactly(10))), { columns });
+      expect(rowsOf(result)).toEqual([{ page: 2, x: 0, y: 0, lines: 1 }]);
+    }
+  });
+
+  test('gives each row with an exact height over the page a column of the next page', () => {
     const tall = row(para('cell'), exactly(50));
     const result = layout(20, table(tall, tall), { columns: 4 });
-    const lefts = rowsOf(result).map(({ page, x }) => [page, x]);
-    expect(lefts).toEqual([
-      [1, 126],
-      [1, 252],
+    expect(rowsOf(result).map(({ page, x, y }) => [page, x, y])).toEqual([
+      [2, 0, 0],
+      [2, 126, 0],
     ]);
   });
 
-  test('keeps a row with an exact height that fits a page in the next column', () => {
-    // 88pt are left in each column and the row needs 140pt, so the column cuts it off.
-    const result = layout(40, table(row(para('cell'), exactly(10))));
-    expect(rowsOf(result)).toEqual([{ page: 1, x: 252, y: 40 * LINE_PT, lines: 1 }]);
+  test('keeps a row with an exact height in the next column when that column has room', () => {
+    const content = table(row(lines(2, 'first')), row(para('cell'), exactly(6)));
+    const result = layout(40, content);
+    expect(rowsOf(result)).toMatchObject([
+      { page: 1, x: 0 },
+      { page: 1, x: 252, y: 40 * LINE_PT },
+    ]);
   });
+
+  for (const compatibilityMode of [14, 15]) {
+    const mode = `in mode ${compatibilityMode}`;
+
+    test(`moves a row past columns that cannot hold its minimum height ${mode}`, () => {
+      const cell = row(para('cell'), atLeast(10));
+      const options = { columns: 3, compatibilityMode };
+      expect(rowsOf(layout(40, table(cell), options))).toEqual([{ page: 2, x: 0, y: 0, lines: 1 }]);
+      const second = rowsOf(layout(38, table(row(para('first')), cell), options));
+      expect(second).toMatchObject([
+        { page: 1, x: 0 },
+        { page: 2, x: 0, y: 0 },
+      ]);
+    });
+
+    test(`moves a row with a minimum height over the page to the next page ${mode}`, () => {
+      const content = table(row(para('cell'), atLeast(50)));
+      const [first] = rowsOf(layout(40, content, { compatibilityMode }));
+      expect(first).toMatchObject({ page: 2, x: 0, y: 0 });
+    });
+
+    test(`keeps a row in the next column that holds its minimum height ${mode}`, () => {
+      const content = table(row(lines(2, 'first')), row(para('cell'), atLeast(6)));
+      expect(rowsOf(layout(40, content, { compatibilityMode }))).toMatchObject([
+        { page: 1, x: 0 },
+        { page: 1, x: 252, y: 40 * LINE_PT },
+      ]);
+    });
+
+    for (const [name, trPr] of [
+      ['w:cantSplit', '<w:cantSplit/>'],
+      ['exact-height', exactly(8)],
+      ['minimum-height', atLeast(8)],
+    ] as const) {
+      test(`places the header rows above a ${name} row on the next page ${mode}`, () => {
+        const content = table(row(para('head'), '<w:tblHeader/>'), row(lines(8, 'cell'), trPr));
+        const placed = rowsOf(layout(42, content, { columns: 3, compatibilityMode }));
+        // Before mode 15 the authored header stays, and the next page repeats it.
+        const authored = compatibilityMode < 15 ? [{ page: 1, x: 0, y: 42 * LINE_PT }] : [];
+        expect(placed).toMatchObject([
+          ...authored,
+          { page: 2, x: 0, y: 0, lines: 1 },
+          { page: 2, x: 0, y: LINE_PT, lines: 8 },
+        ]);
+      });
+    }
+  }
 
   test('splits a w:cantSplit row taller than a page from the top of the next page', () => {
     const result = layout(43, table(row(lines(50, 'cell'), '<w:cantSplit/>')));
@@ -161,18 +220,52 @@ describe('a table row that fits in no column left on the page', () => {
     expect(rowsOf(result).at(-1)).toMatchObject({ page: 2, lines: 14 });
   });
 
-  test('keeps the header repeat above a row that fits the column without it before mode 15', () => {
-    // 46pt are left in each column: 3 lines fit, and the repeat with 3 lines does not.
-    const kept = row(lines(3, 'cell'), '<w:cantSplit/>');
-    const content = table(row(para('head'), '<w:tblHeader/>'), row(para('first')), kept);
-    const result = layout(43, content, { compatibilityMode: 14 });
-    expect(rowsOf(result).map(({ page, lines: count }) => [page, count])).toEqual([
-      [1, 1],
-      [1, 1],
-      [1, 1],
-      [1, 3],
-    ]);
-  });
+  for (const compatibilityMode of [14, 15]) {
+    const mode = `in mode ${compatibilityMode}`;
+
+    for (const [name, trPr] of [
+      ['w:cantSplit', '<w:cantSplit/>'],
+      ['exact-height', exactly(3)],
+      ['minimum-height', atLeast(3)],
+    ] as const) {
+      test(`moves a ${name} row that fits a column only without the header repeat ${mode}`, () => {
+        // 46pt are left in each column: 3 lines fit, and the repeat with 3 lines does not.
+        const cell = row(lines(3, 'cell'), trPr);
+        const content = table(row(para('head'), '<w:tblHeader/>'), row(para('first')), cell);
+        const placed = rowsOf(layout(43, content, { columns: 3, compatibilityMode }));
+        expect(placed.map(({ page, x, lines: count }) => [page, x, count])).toEqual([
+          [1, 0, 1],
+          [1, 0, 1],
+          [2, 0, 1],
+          [2, 0, 3],
+        ]);
+      });
+    }
+
+    test(`moves rows that keep with the next row past columns that cannot hold them ${mode}`, () => {
+      // 88pt are left in each column, and the two rows need 112pt.
+      const next = Array.from({ length: 4 }, () => para('kept', '<w:keepNext/>')).join('');
+      const group = [row(next), row(lines(4, 'cell'), '<w:cantSplit/>')];
+      const options = { columns: 3, compatibilityMode };
+      const moved = [
+        { page: 2, x: 0, y: 0 },
+        { page: 2, x: 0, y: 4 * LINE_PT },
+      ];
+      expect(rowsOf(layout(40, table(...group), options))).toMatchObject(moved);
+      const below = table(row(lines(2, 'top')), ...group);
+      expect(rowsOf(layout(40, below, options))).toMatchObject([{ page: 1, x: 0 }, ...moved]);
+    });
+
+    test(`keeps rows that keep with the next row in a column that holds them ${mode}`, () => {
+      const kept = row(para('kept', '<w:keepNext/>'));
+      const content = table(row(lines(4, 'top')), kept, row(lines(3, 'cell'), '<w:cantSplit/>'));
+      const [, ...group] = rowsOf(layout(40, content, { compatibilityMode }));
+      expect(group).toMatchObject([
+        { page: 1, x: 252 },
+        { page: 1, x: 252 },
+      ]);
+    });
+  }
 
   test('keeps a w:cantSplit row in the next column when that column has room', () => {
     const kept = row(lines(3, 'cell'), '<w:cantSplit/>');
