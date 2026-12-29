@@ -53,6 +53,14 @@ console.log(result.warnings);
 
 Export never accepts or rejects changes in the source file.
 
+## Links in plain text
+
+The converter recognizes HTTP and HTTPS addresses across text runs with the same Markdown formatting. For example, it exports `See https://example.com/a_b.` as `See <https://example.com/a_b>\.`. The period stays outside the link.
+
+Explicit external links keep their original destinations, even when their labels show other addresses. If the formatting changes inside an address, the converter preserves the formatting and leaves link detection to the renderer.
+
+Use `result.markdown` for a complete address that spans pages. The converter inserts empty HTML comments to prevent automatic links in incomplete page addresses and bookmark labels. Readers that disable inline HTML can display these comments.
+
 ## Convert from Python
 
 The [`docx-to-markdown` package on PyPI](https://pypi.org/project/docx-to-markdown/) wraps the same converter in a self-contained executable. It needs Python 3.11 or later and no Node.js installation.

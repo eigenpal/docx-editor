@@ -31,7 +31,6 @@ export interface TranslationContext {
   readonly tableCell: boolean;
   readonly hardBreakHtml?: boolean;
   readonly suppressBold?: boolean;
-  readonly linkLabel?: boolean;
   readonly displayMode: SemanticLayout['displayMode'];
   /** Translator-local story/part scope disambiguating paragraph ids across DOCX parts. */
   readonly sourceScope: string;

@@ -213,10 +213,9 @@ function linkedSpansMarkdown(
   context: TranslationContext
 ): MappedMarkdown {
   const { leading, content, trailing } = trimTokenWhitespace(tokens);
-  const labelContext = { ...context, linkLabel: true };
-  const before = textTokensMarkdown(leading, labelContext);
-  const label = textTokensMarkdown(content, labelContext);
-  const after = textTokensMarkdown(trailing, labelContext);
+  const before = textTokensMarkdown(leading, context);
+  const label = textTokensMarkdown(content, context);
+  const after = textTokensMarkdown(trailing, context);
   if (label.markdown.length === 0 && before.markdown.length + after.markdown.length > 0) {
     return wrapMarkdown(concatMarkdown([before, after]), '[', `](${destination(href)})`);
   }
@@ -314,7 +313,8 @@ function omittedDrawingNeedsBoundary(atoms: readonly MarkdownAtom[], index: numb
 
 function paragraphBody(
   fragments: readonly ParagraphFragmentRecord[],
-  context: TranslationContext
+  context: TranslationContext,
+  pageScoped: boolean
 ): MappedMarkdown {
   const writer = new MarkdownInlineWriter(context);
   const atoms: MarkdownAtom[] = [];
@@ -328,7 +328,7 @@ function paragraphBody(
     context,
     writer
   );
-  return writer.finishMapped();
+  return writer.finishMapped(pageScoped && !fragments.at(-1)?.paragraphEnd);
 }
 
 function paragraphIsUniformlyBold(fragments: readonly ParagraphFragmentRecord[]): boolean {
@@ -379,7 +379,8 @@ function paragraphMarkdown(
             hardBreakHtml: true,
             suppressBold: paragraphIsUniformlyBold(fragments),
           }
-        : context
+        : context,
+      !logical
     )
   );
   const marker = first.marker ?? context.listMarkerByParagraphId.get(first.paragraphId);

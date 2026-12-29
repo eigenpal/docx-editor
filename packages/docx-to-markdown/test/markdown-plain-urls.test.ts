@@ -4,7 +4,7 @@ import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
 import type { StyleSpanRecord } from '@docx-editor.dev/core/layout';
 import { openDocumentForExport } from '@docx-editor.dev/core/export';
-import { exportMarkdownFrom } from '../src/index.ts';
+import { exportMarkdown, exportMarkdownFrom } from '../src/index.ts';
 import { MarkdownInlineWriter, type MarkdownSourceCapture } from '../src/markdown-inline.ts';
 import { escapeUnescapedTablePipes } from '../src/markdown-source-map.ts';
 
@@ -47,6 +47,12 @@ function render(markdown: string): string {
     extensions: [gfm()],
     htmlExtensions: [gfmHtml()],
   });
+}
+
+function unlinkedText(markdown: string): string {
+  const doc = new DOMParser().parseFromString(render(markdown), 'text/html');
+  expect(doc.querySelector('a')).toBeNull();
+  return doc.body.textContent ?? '';
 }
 
 type Style = Partial<StyleSpanRecord['style']>;
@@ -123,6 +129,22 @@ test('joins one address split over runs with the same style', () => {
   ).toBe('**<https://example.com>**');
 });
 
+test('excludes paired punctuation and keeps the last path character', () => {
+  for (const [before, after] of [
+    ['**', '**'],
+    ['__', '__'],
+    ['~~', '~~'],
+    ['（', '）'],
+  ] as const) {
+    for (const tail of ['', '_', '~', '*']) {
+      const address = `https://a.example/path${tail}`;
+      const text = `${before}${address}${after}`;
+      const html = render(plain(text));
+      expect(html).toBe(`<p>${before}<a href="${address}">${address}</a>${after}</p>`);
+    }
+  }
+});
+
 test('keeps the escaped text of an address whose style changes inside it', () => {
   expect(inline([['See https://exam'], ['ple.com/a_b', { bold: true }]]).markdown).toBe(
     'See https://exam**ple\\.com/a\\_b**'
@@ -192,14 +214,85 @@ test('keeps the visible label of a hyperlink as it is', async () => {
   expect(markdown).toBe('[https://a\\.example/x\\_y](https://a.example/x_y)');
 });
 
-test('escapes a pipe inside an address in a table cell and maps its source offsets', async () => {
+test('does not turn a bookmark, refused link, or missing target into an external link', async () => {
+  for (const attrs of ['w:anchor="local"', 'r:id="rMissing"', 'r:id="rRefused"']) {
+    const markdown = await exportBody(
+      `<w:p><w:hyperlink ${attrs}><w:r><w:t>https://a.example/x_y</w:t></w:r></w:hyperlink></w:p>`,
+      `<Relationship Id="rRefused" Type="${R}/hyperlink" Target="unknown:unsupported" TargetMode="External"/>`
+    );
+    expect(unlinkedText(markdown)).toBe('https://a.example/x_y');
+  }
+  const across = await exportBody(
+    '<w:p><w:r><w:t>https://a.</w:t></w:r>' +
+      '<w:hyperlink w:anchor="local"><w:r><w:t>example</w:t></w:r></w:hyperlink></w:p>'
+  );
+  expect(unlinkedText(across)).toBe('https://a.example');
+});
+
+test('keeps URL path characters and excludes surrounding punctuation', () => {
+  expect(plain('https://a.example/~')).toBe('<https://a.example/~>');
+  expect(plain('https://a.example/a_.')).toBe('<https://a.example/a_>\\.');
+  expect(plain('詳細はhttps://a.example/x_y。')).toBe('詳細は<https://a.example/x_y>。');
+  expect(plain('xhttps://a.b,https://c.d')).toBe('xhttps://a\\.b,<https://c.d>');
+});
+
+test('requires an ASCII scheme and a valid host', () => {
+  for (const value of ['httpſ://a.example', 'https://?q=a', 'https://#x', 'https:///path']) {
+    expect(plain(value)).not.toContain('<');
+  }
+  expect(plain('HTTPS://a.example/a_b')).toBe('<HTTPS://a.example/a_b>');
+  expect(plain('http://[::1]:8000/p')).toBe('<http://[::1]:8000/p>');
+});
+
+test('keeps a single emphasis span around a run of addresses', () => {
+  const text = Array(500).fill('https://a.example/x_y').join(' ');
+  const expected = Array(500).fill('<https://a.example/x_y>').join(' ');
+  expect(inline([[text, { bold: true }]]).markdown).toBe(`**${expected}**`);
+});
+
+test('links the full address without linking an incomplete page fragment', async () => {
+  const address = 'https://portal.example/long_path_example_query_ABC';
+  const result = await exportMarkdown(
+    docx(
+      `<w:p><w:r><w:t>${address}.</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="1700" w:h="490"/>' +
+        '<w:pgMar w:top="72" w:right="72" w:bottom="72" w:left="72"/></w:sectPr>'
+    )
+  );
+  expect(result.markdown).toBe(`<${address}>\\.`);
+  expect(result.pages.length).toBeGreaterThan(1);
+  const fragments = result.pages.map(({ markdown }) => unlinkedText(markdown));
+  expect(fragments.join('')).toBe(`${address}.`);
+});
+
+test('maps sparse offsets in source order without the generated brackets', () => {
+  const text = 'https://example.com';
+  const value = inline([[text]], {
+    sourceCapture: {
+      allSourceScopes: new Set(),
+      offsetsBySource: new Map([['body\0p', [8, 15]]]),
+    },
+  });
+  const [source] = value.sources;
+  expect(source!.markdownBoundaries).toEqual(
+    [0, 8, 15, text.length].map((offset) => ({ sourceOffset: offset, markdownOffset: offset + 1 }))
+  );
+  expect(value.markdown.slice(source!.markdownStart, source!.markdownEnd)).toBe(text);
+});
+
+test('keeps a pipe in a table link label and encodes it in the destination', async () => {
   const table =
     '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
     '<w:tr><w:tc><w:p><w:r><w:t>Link</w:t></w:r></w:p></w:tc></w:tr>' +
     '<w:tr><w:tc><w:p><w:r><w:t>a https://b.example/x|y.</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
   const markdown = await exportBody(table);
-  expect(markdown).toContain('| a <https://b.example/x\\|y>\\. |');
-  // GFM removes the backslash of `\|` in a cell before it reads the autolink.
+  const html = render(markdown);
+  expect(html).toContain('<td>a <a href="https://b.example/x%7Cy">https://b.example/x|y</a>.</td>');
+  expect(html.match(/<td>/g)).toHaveLength(1);
+  const query = await exportBody(table.replace('x|y.', 'x|y?(n)=7&amp;p=a.'));
+  expect(render(query)).toContain(
+    '<a href="https://b.example/x%7Cy?(n)=7&amp;p=a">https://b.example/x|y?(n)=7&amp;p=a</a>'
+  );
 
   const text = 'a https://b.example/x|y.';
   const mapped = escapeUnescapedTablePipes(
@@ -211,20 +304,21 @@ test('escapes a pipe inside an address in a table cell and maps its source offse
       },
     })
   );
-  expect(mapped.markdown).toBe('a <https://b.example/x\\|y>\\.');
+  expect(markdown).toContain(`| ${mapped.markdown} |`);
+  const label = mapped.sources.find((source) => source.sourceStart === 2)!;
   const boundaries = new Map(
-    mapped.sources.flatMap((source) =>
-      (source.markdownBoundaries ?? []).map(
-        (boundary) => [boundary.sourceOffset, boundary.markdownOffset] as const
-      )
-    )
+    label.markdownBoundaries!.map(({ sourceOffset, markdownOffset }) => [
+      sourceOffset,
+      markdownOffset,
+    ])
   );
   const at = (sourceOffset: number) => mapped.markdown.slice(0, boundaries.get(sourceOffset));
-  expect(at(0)).toBe('');
-  expect(at(2)).toBe('a ');
-  expect(at(10)).toBe('a <https://');
-  expect(at(21)).toBe('a <https://b.example/x');
-  expect(at(22)).toBe('a <https://b.example/x\\|');
-  expect(at(23)).toBe('a <https://b.example/x\\|y>');
-  expect(at(24)).toBe(mapped.markdown);
+  expect(at(2)).toBe('a [');
+  expect(at(10)).toBe('a [https://');
+  expect(at(21)).toBe('a [https://b\\.example/x');
+  expect(at(22)).toBe('a [https://b\\.example/x\\|');
+  expect(at(23)).toBe('a [https://b\\.example/x\\|y');
+  expect(mapped.markdown.slice(label.markdownStart, label.markdownEnd)).toBe(
+    'https://b\\.example/x\\|y'
+  );
 });

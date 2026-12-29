@@ -6,9 +6,11 @@ import {
 import {
   concatMarkdown,
   literalMarkdown,
+  wrapMarkdown,
   type MappedMarkdown,
   type MarkdownSourceSlice,
 } from './markdown-source-map.ts';
+import { plainUrlRanges, tableSafeDestination } from './markdown-urls.ts';
 
 type MarkdownInlineStyle = 'strike' | 'italic' | 'bold';
 
@@ -30,8 +32,13 @@ type MarkdownInlineChunk =
       readonly sourceStart: number;
       readonly sourceEnd: number;
       readonly exact: boolean;
-      /** A plain-text http(s) address written as a CommonMark autolink. */
-      readonly autolink?: boolean;
+      /** Keep w:hyperlink labels (CT_Hyperlink, ECMA-376 Part 1, 17.16.22) separate from plain URLs. */
+      readonly link?: StyleSpanRecord['link'];
+      readonly url?: {
+        readonly kind: 'autolink' | 'link';
+        readonly prefix: string;
+        readonly suffix: string;
+      };
     }
   | { readonly kind: 'boundary'; readonly value: MappedMarkdown };
 
@@ -43,8 +50,6 @@ interface MarkdownInlineContext {
   readonly displayMode: SemanticLayout['displayMode'];
   readonly sourceScope: string;
   readonly sourceCapture?: MarkdownSourceCapture;
-  /** CommonMark does not allow an autolink inside a link label. */
-  readonly linkLabel?: boolean;
 }
 
 export interface MarkdownSourceCapture {
@@ -135,63 +140,6 @@ function escapedText(
 
 type MarkdownTextChunk = Extract<MarkdownInlineChunk, { kind: 'text' }>;
 
-// Only http and https produce links. The address ends before whitespace, a control character,
-// or a character that could open raw HTML or a code span or is literal in an autolink.
-const PLAIN_URL_SCHEME = /https?:\/\//giu;
-const PLAIN_URL_STOP = /[\s\p{Cc}<>\\`]/u;
-// GFM links no address right after an ASCII letter, so that text needs no autolink.
-const PLAIN_URL_GLUED = /[a-z]/iu;
-// cmark decodes an entity or numeric character reference inside an autolink.
-const PLAIN_URL_ENTITY = /&#?[a-z\d]{1,32};/iy;
-const PLAIN_URL_TRAILING = new Set('.,;:!?"\'*_~\u2018\u2019\u201c\u201d');
-
-function openingBracketOf(character: string): string | undefined {
-  if (character === ')') return '(';
-  if (character === ']') return '[';
-  if (character === '}') return '{';
-  return undefined;
-}
-
-/**
- * Find http(s) addresses written as plain text, as `[start, end)` ranges. Sentence punctuation
- * and a closing bracket without its opening bracket stay outside the address. Each character is
- * read a bounded number of times, so the scan is linear in the text length.
- */
-function plainUrlRanges(value: string): (readonly [number, number])[] {
-  const ranges: (readonly [number, number])[] = [];
-  const scheme = new RegExp(PLAIN_URL_SCHEME);
-  let match: RegExpExecArray | null;
-  while ((match = scheme.exec(value)) !== null) {
-    const start = match.index;
-    const bodyStart = start + match[0].length;
-    const counts = new Map<string, number>();
-    let end = bodyStart;
-    while (end < value.length && !PLAIN_URL_STOP.test(value[end]!)) {
-      const character = value[end]!;
-      if (character === '&') {
-        PLAIN_URL_ENTITY.lastIndex = end;
-        if (PLAIN_URL_ENTITY.test(value)) break;
-      }
-      if ('()[]{}'.includes(character)) counts.set(character, (counts.get(character) ?? 0) + 1);
-      end += 1;
-    }
-    scheme.lastIndex = end;
-    if (start > 0 && PLAIN_URL_GLUED.test(value[start - 1]!)) continue;
-    while (end > bodyStart) {
-      const last = value[end - 1]!;
-      const opening = openingBracketOf(last);
-      if (opening !== undefined && (counts.get(last) ?? 0) > (counts.get(opening) ?? 0)) {
-        counts.set(last, counts.get(last)! - 1);
-      } else if (!PLAIN_URL_TRAILING.has(last)) {
-        break;
-      }
-      end -= 1;
-    }
-    if (end > bodyStart) ranges.push([start, end]);
-  }
-  return ranges;
-}
-
 function sliceTextChunk(
   chunk: MarkdownTextChunk,
   chunkStart: number,
@@ -210,8 +158,16 @@ function sliceTextChunk(
   };
 }
 
-/** Write each plain-text address as one autolink chunk when it has one style throughout. */
-function autolinkTextSegment(segment: readonly MarkdownTextChunk[], output: MarkdownInlineChunk[]) {
+/**
+ * A single address can span several w:t (CT_Text, ECMA-376 Part 1, 17.3.3.31) elements.
+ * Keep each piece's source range. A hidden revision can leave a gap between adjacent pieces.
+ */
+function autolinkTextSegment(
+  segment: readonly MarkdownTextChunk[],
+  output: MarkdownInlineChunk[],
+  tableCell: boolean,
+  continues: boolean
+) {
   const starts: number[] = [];
   let text = '';
   for (const chunk of segment) {
@@ -236,36 +192,52 @@ function autolinkTextSegment(segment: readonly MarkdownTextChunk[], output: Mark
   const addressPieces = cursor();
   const plainPieces = cursor();
   let position = 0;
-  for (const [start, end] of plainUrlRanges(text)) {
+  for (const { start, end, atEnd } of plainUrlRanges(text)) {
     const address = addressPieces(start, end);
-    const first = address[0]!;
-    if (address.some((piece) => !sameInlineStyles(piece.styles, first.styles))) continue;
-    for (const piece of plainPieces(position, start)) output.push(piece);
-    let exact = true;
-    let sourceStart = first.sourceStart;
-    let sourceEnd = first.sourceEnd;
-    for (let index = 0; index < address.length; index += 1) {
-      const piece = address[index]!;
-      if (!piece.exact || (index > 0 && address[index - 1]!.sourceEnd !== piece.sourceStart)) {
-        exact = false;
+    // The external link writer already surrounds its label with Markdown link syntax.
+    if (address.some(({ link }) => link?.kind === 'external' && link.href)) continue;
+    const url = text.slice(start, end);
+    if ((continues && atEnd) || address.some((piece) => piece.link !== undefined)) {
+      // Some GFM renderers run link detection again after decoding escapes. A fixed, empty
+      // comment splits the trigger without adding visible characters to a label or page fragment.
+      for (const match of url.matchAll(/https?(?=:\/\/)|www(?=\.)|@/gi)) {
+        const split = start + match.index + match[0].length;
+        for (const piece of plainPieces(position, split)) output.push(piece);
+        output.push({ kind: 'boundary', value: literalMarkdown('<!---->') });
+        position = split;
       }
-      sourceStart = Math.min(sourceStart, piece.sourceStart);
-      sourceEnd = Math.max(sourceEnd, piece.sourceEnd);
+      continue;
     }
-    output.push({
-      ...first,
-      sourceText: text.slice(start, end),
-      sourceStart,
-      sourceEnd,
-      exact,
-      autolink: true,
-    });
+    if (address.some((piece) => !sameInlineStyles(piece.styles, address[0]!.styles))) continue;
+    for (const piece of plainPieces(position, start)) output.push(piece);
+    // GFM preserves the backslash in an autolink containing a table separator. Use a
+    // separate label and destination in a w:tc (CT_Tc, ECMA-376 Part 1, 17.4.65).
+    const kind = tableCell && url.includes('|') ? 'link' : 'autolink';
+    const prefix = kind === 'link' ? '[' : '<';
+    // The scanner excludes angle brackets. They protect parentheses in the destination.
+    const suffix = kind === 'link' ? `](<${tableSafeDestination(url)}>)` : '>';
+    for (const [index, piece] of address.entries()) {
+      output.push({
+        ...piece,
+        url: {
+          kind,
+          prefix: index === 0 ? prefix : '',
+          suffix: index === address.length - 1 ? suffix : '',
+        },
+      });
+    }
     position = end;
   }
   for (const piece of plainPieces(position, text.length)) output.push(piece);
 }
 
-function autolinkPlainUrls(chunks: readonly MarkdownInlineChunk[]): MarkdownInlineChunk[] {
+function autolinkPlainUrls(
+  chunks: readonly MarkdownInlineChunk[],
+  tableCell: boolean,
+  continues: boolean
+): readonly MarkdownInlineChunk[] {
+  if (!chunks.some((chunk) => chunk.kind === 'text' && chunk.sourceText.includes(':')))
+    return chunks;
   const output: MarkdownInlineChunk[] = [];
   let index = 0;
   while (index < chunks.length) {
@@ -282,25 +254,9 @@ function autolinkPlainUrls(chunks: readonly MarkdownInlineChunk[]): MarkdownInli
       segment.push(candidate);
       index += 1;
     }
-    autolinkTextSegment(segment, output);
+    autolinkTextSegment(segment, output, tableCell, continues && index === chunks.length);
   }
   return output;
-}
-
-/**
- * Backslash escapes and entity references are literal inside an autolink. The table writer
- * escapes a pipe after this step. A source offset at either end maps outside the brackets.
- */
-function autolinkText(
-  value: string,
-  requestedBoundaries: ReadonlySet<number>
-): { readonly markdown: string; readonly boundaries: ReadonlyMap<number, number> } {
-  const boundaries = new Map<number, number>();
-  for (const offset of requestedBoundaries) {
-    if (offset < 0 || offset > value.length) continue;
-    boundaries.set(offset, offset === 0 ? 0 : offset === value.length ? offset + 2 : offset + 1);
-  }
-  return { markdown: `<${value}>`, boundaries };
 }
 
 function mappedTextChunk(
@@ -313,14 +269,16 @@ function mappedTextChunk(
   const requested = capture?.offsetsBySource.get(
     markdownSourceCaptureKey(sourceScope, chunk.paragraphId)
   );
-  const markdownFor = (boundaries: ReadonlySet<number>) =>
-    chunk.autolink
-      ? autolinkText(chunk.sourceText, boundaries)
-      : escapedText(chunk.sourceText, tableCell, boundaries, adjacent);
+  const raw = chunk.url?.kind === 'autolink';
+  const wrap = (value: MappedMarkdown) =>
+    chunk.url ? wrapMarkdown(value, chunk.url.prefix, chunk.url.suffix) : value;
+  const escaped = (offsets: ReadonlySet<number>) =>
+    escapedText(chunk.sourceText, tableCell, offsets, adjacent);
   if (!capture || (!capture.allSourceScopes.has(sourceScope) && !requested)) {
-    return literalMarkdown(markdownFor(new Set()).markdown);
+    return wrap(literalMarkdown(raw ? chunk.sourceText : escaped(new Set()).markdown));
   }
-  const relativeBoundaries = new Set<number>([0, chunk.sourceText.length]);
+  // Review range lookup uses binary search. Insert both endpoints in source order.
+  const relativeBoundaries = new Set<number>([0]);
   if (chunk.exact) {
     const offsets = requested ?? [];
     let low = 0;
@@ -336,11 +294,13 @@ function mappedTextChunk(
       relativeBoundaries.add(offset - chunk.sourceStart);
     }
   }
-  const escaped = markdownFor(relativeBoundaries);
+  relativeBoundaries.add(chunk.sourceText.length);
+  const rendered = raw ? undefined : escaped(relativeBoundaries);
+  const markdown = rendered?.markdown ?? chunk.sourceText;
   const markdownBoundaries = chunk.exact
-    ? [...escaped.boundaries].map(([sourceOffset, markdownOffset]) => ({
-        sourceOffset: chunk.sourceStart + sourceOffset,
-        markdownOffset,
+    ? Array.from(relativeBoundaries, (offset) => ({
+        sourceOffset: chunk.sourceStart + offset,
+        markdownOffset: rendered ? rendered.boundaries.get(offset)! : offset,
       }))
     : undefined;
   const source: MarkdownSourceSlice = {
@@ -349,11 +309,11 @@ function mappedTextChunk(
     sourceStart: chunk.sourceStart,
     sourceEnd: chunk.sourceEnd,
     markdownStart: 0,
-    markdownEnd: escaped.markdown.length,
+    markdownEnd: markdown.length,
     ...(markdownBoundaries ? { markdownBoundaries } : {}),
     exact: chunk.exact,
   };
-  return { markdown: escaped.markdown, sources: [source] };
+  return wrap({ markdown, sources: [source] });
 }
 
 function markdownInlineStyles(
@@ -517,7 +477,8 @@ function chunkAdjacency(
 /** The first or last Markdown character a chunk writes, for delimiter flanking. */
 function chunkEdge(chunk: MarkdownInlineChunk, edge: 'first' | 'last'): string | undefined {
   if (chunk.kind === 'boundary') return sourceEdge(chunk.value.markdown, edge);
-  if (chunk.autolink) return edge === 'first' ? '<' : '>';
+  const wrapper = edge === 'first' ? chunk.url?.prefix : chunk.url?.suffix;
+  if (wrapper) return sourceEdge(wrapper, edge);
   return sourceEdge(chunk.sourceText, edge);
 }
 
@@ -619,6 +580,7 @@ export class MarkdownInlineWriter {
       styles,
       semanticStyles,
       paragraphId: token.paragraphId,
+      link: token.span.link,
       sourceStart: exact
         ? token.span.range.start + (token.sourceOffset ?? 0) + relativeStart
         : token.span.range.start,
@@ -659,9 +621,9 @@ export class MarkdownInlineWriter {
     this.#chunks.push({ kind: 'boundary', value });
   }
 
-  finishMapped(): MappedMarkdown {
+  finishMapped(continues = false): MappedMarkdown {
     const bridged = bridgeMatchingStylesAcrossWhitespace(this.#chunks);
-    const chunks = this.#context.linkLabel ? bridged : autolinkPlainUrls(bridged);
+    const chunks = autolinkPlainUrls(bridged, this.#context.tableCell, continues);
     const parts: MappedMarkdown[] = [];
     let openStyles: readonly MarkdownInlineStyle[] = [];
     const transition = (nextStyles: readonly MarkdownInlineStyle[]): void => {
@@ -707,8 +669,14 @@ export class MarkdownInlineWriter {
         index = end - 1;
         continue;
       }
-      transition(chunk.styles);
-      parts.push(this.#mappedSourceChunk(chunk, index, chunks));
+      // We checked all style transitions in this group. Do not rescan each suffix.
+      for (let cursor = index; cursor < end; cursor += 1) {
+        const styled = chunks[cursor]!;
+        if (styled.kind !== 'text') continue;
+        transition(styled.styles);
+        parts.push(this.#mappedSourceChunk(styled, cursor, chunks));
+      }
+      index = end - 1;
     }
     transition([]);
     return concatMarkdown(parts);
@@ -717,7 +685,7 @@ export class MarkdownInlineWriter {
   #mappedSourceChunk(
     chunk: Extract<MarkdownInlineChunk, { kind: 'text' }>,
     index: number,
-    chunks: readonly MarkdownInlineChunk[] = this.#chunks
+    chunks: readonly MarkdownInlineChunk[]
   ): MappedMarkdown {
     const tableCell = this.#context.tableCell || this.#context.hardBreakHtml === true;
     return mappedTextChunk(
