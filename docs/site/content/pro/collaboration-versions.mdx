@@ -36,7 +36,7 @@ For published versions, you can also [compare the release data](#read-the-releas
 | Result | Deployment action |
 | --- | --- |
 | Unknown version or format | Stop. Verify the installed builds and inspect the saved room format before writing. |
-| Same format | No conversion is necessary for rooms already on this format. Check older saved rooms separately. |
+| Same format | Rooms on this format need no conversion. Check older saved rooms separately. Before rollback, [protect rooms with pending edits](/docs/2.x/pro/collaboration-server#protect-waiting-rooms-during-rollout-and-rollback). |
 | Different formats and the deployed SDK lacks the helper | Find a bridge with the deployed format and the helper. Deploy it to clients and servers first. Otherwise, use a [coordinated shutdown](/docs/2.x/pro/collaboration-server#upgrade-with-a-coordinated-shutdown). |
 | Different formats and the target lacks the helper | Stop the automatic rollout. Verify the target version and use the coordinated procedure for a supported upgrade. |
 | Different formats and both builds have the helper | Verify that the target is newer. Follow the [bridge procedure](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) before allowing automatic migration. |
