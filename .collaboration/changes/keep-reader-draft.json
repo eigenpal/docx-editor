@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "If a custom picture reader threw, a later edit could erase the picture and any edits made during the read.",
+  "after": "If a write throws before the session records every local edit, the session stops and preserves the local document. Save the draft before you rejoin.",
+  "reason": "Only local error recovery changes. The shared records, edit operations, and document format stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/compact-host-reentry.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-window-journals.test.ts"
+  ],
+  "changeset": "keep-reader-draft",
+  "migration": null
+}

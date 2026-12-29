@@ -21,6 +21,7 @@ import {
   type Peer,
 } from './document-peer-support.ts';
 import { NODE_CHILDREN_FIELD, PACKAGE_NODES_KEY, readNodeShell } from '../document/schema.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const harness = createPeerHarness('structure-races-room');
 
@@ -637,7 +638,7 @@ describe('paragraph races', () => {
     harness.apply(bob, [{ op: 'insertText', paragraphId: cell.id, offset: 0, text: 'cell text' }]);
     harness.apply(alice, [{ op: 'insertText', paragraphId: cell.id, offset: 4, text: '!' }]);
     harness.expectConverged(alice, bob);
-    const shared = bob.ydoc.getMap(PACKAGE_NODES_KEY);
+    const shared = recordsOf(bob).getMap(PACKAGE_NODES_KEY);
     const record = shared.get(cell.id) as Y.Map<unknown>;
     expect(record.get('inline')).toBeInstanceOf(Y.Text);
     for (const child of (

@@ -5,7 +5,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Enter adds a paragraph (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22). Undo removes
 // that paragraph from its parent and records where its remaining text belongs.
-// The two updates can reach another editor in either order.
+// A compact room publishes the undo in one update. A reconnect can also
+// send its deletion set separately before or after the repair records.
 import { expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { packageSchemaOf } from '../document/schema.ts';
@@ -65,7 +66,10 @@ for (const aliceId of [1, 2]) {
           } finally {
             bob.ydoc.off('update', hold);
           }
-          expect(updates.length).toBeGreaterThan(1);
+          expect(updates).toHaveLength(1);
+          const deletions = Y.encodeStateAsUpdate(bob.ydoc, Y.encodeStateVector(bob.ydoc));
+          expect(Y.decodeUpdate(deletions).ds.clients.size).toBeGreaterThan(0);
+          updates.push(deletions);
           if (delivery === 'reverse') updates.reverse();
           for (const update of updates) Y.applyUpdate(alice.ydoc, update, 'relay');
           // Check the live editor before a duplicate delivery or another edit can refresh it.

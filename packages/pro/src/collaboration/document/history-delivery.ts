@@ -7,8 +7,17 @@ import type {
   CanonicalPrimitiveJournal,
   CollaborationDocumentPort,
 } from '@docx-editor.dev/core/collaboration/replication';
+import {
+  pendingRoomEdit,
+  sharedRoomOf,
+  publishingRoomChange,
+  recoverHistory,
+  sendChanges,
+} from '../compact/bridge.ts';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
+import { INLINE_FIELD } from './paragraph-text.ts';
+import { PACKAGE_NODES_KEY } from './schema.ts';
 import type { LogicalIdentityMap } from '../document-identity.ts';
 import type { HistoryGroupCapture } from './history-group-capture.ts';
 import { markGroupStep } from './history-undone.ts';
@@ -24,6 +33,9 @@ type StackItem = Y.UndoManager['undoStack'][number];
 // Bound feedback when every change listener invocation starts another delivery.
 // One pass covers any number of edits made during the previous read.
 const MAX_REFRESH_PASSES = 16;
+// Multiple sessions can share one provider. A stopped Y.Doc cannot deliver
+// changes from any of them. Recovery uses a fresh document.
+const stoppedRooms = new WeakSet<Y.Doc>();
 
 /**
  * A host listener can throw between a shared write and its history entry.
@@ -39,8 +51,11 @@ export class HistoryDelivery {
   private scheduled = false;
   private destroyed = false;
   private active = false;
+  private readonly room: Y.Doc;
+  private reporting = false;
+  private relaying = false;
   private draft = false;
-  private reading = false;
+  private reading = 0;
   private realignPending = false;
   private flushing = false;
   private requested: { full: boolean; local: boolean; held: boolean } | null = null;
@@ -55,6 +70,10 @@ export class HistoryDelivery {
     private readonly publish: (full: boolean, local: boolean) => void,
     private readonly refresh: (local: boolean) => void
   ) {
+    this.room = sharedRoomOf(manager.doc);
+    this.room.on('beforeAllTransactions', this.beginRoom);
+    this.room.on('afterTransactionCleanup', this.relayRoom);
+    this.room.on('afterAllTransactions', this.endRoom);
     // The manager registered its own afterTransaction listener first.
     manager.doc.on('beforeAllTransactions', this.begin);
     manager.doc.on('beforeTransaction', this.start);
@@ -70,6 +89,9 @@ export class HistoryDelivery {
     this.active = false;
     this.requested = null;
     this.clearPending();
+    this.room.off('beforeAllTransactions', this.beginRoom);
+    this.room.off('afterTransactionCleanup', this.relayRoom);
+    this.room.off('afterAllTransactions', this.endRoom);
     this.manager.doc.off('beforeAllTransactions', this.begin);
     this.manager.doc.off('beforeTransaction', this.start);
     this.manager.doc.off('afterTransaction', this.recorded);
@@ -79,12 +101,16 @@ export class HistoryDelivery {
   }
 
   get installing(): boolean {
-    return this.reading;
+    return this.reading > 0;
   }
 
-  beginInstall(full: boolean, local: boolean): boolean {
+  beginInstall(full: boolean, local: boolean, immediate: boolean): boolean {
     if (this.draft) return false;
-    if (this.reading) {
+    if (this.reading >= MAX_REFRESH_PASSES) {
+      this.stop('A change listener kept updating the document. Reopen the room.');
+      return false;
+    }
+    if (this.reading && !immediate) {
       // A listener delivered another update. Preserve a full rebuild request
       // and treat a batch with any remote changes as a remote edit.
       this.requestRefresh(full, local);
@@ -94,12 +120,16 @@ export class HistoryDelivery {
     // transaction still waits for its observers. Keep the first read synchronous
     // for provider callbacks and refresh once after all indexes catch up.
     if (this.pending.size > 0) this.requestRefresh();
-    this.reading = true;
+    this.reading++;
     return true;
   }
 
+  cancelRefresh(): void {
+    this.requested = null;
+  }
+
   endInstall(): void {
-    this.reading = false;
+    this.reading--;
   }
 
   // An update listener can already read a recorded step. Executing it must wait
@@ -151,8 +181,15 @@ export class HistoryDelivery {
     return true;
   }
 
+  /** A follow-up read must finish before undo can select the last complete step. */
+  get refreshing(): boolean {
+    return (
+      this.active || this.flushing || (this.relaying && !publishingRoomChange(this.manager.doc))
+    );
+  }
+
   get delivering(): boolean {
-    return this.active || this.reading || this.flushing;
+    return this.active || this.installing || this.flushing;
   }
 
   // A refresh can notify a listener again. Only the outer reader drains
@@ -181,6 +218,7 @@ export class HistoryDelivery {
     try {
       pop();
     } catch (error) {
+      recoverHistory(this.manager.doc);
       // An earlier host listener can even prevent begin from running.
       if (this.completions === before || this.manager.doc._transaction) this.begin();
       throw error;
@@ -191,21 +229,27 @@ export class HistoryDelivery {
     }
   }
 
-  capture<T>(journal: CanonicalPrimitiveJournal, publish: (written: () => void) => T): T {
-    let committed = false;
+  capture<T>(journal: CanonicalPrimitiveJournal, publish: () => T): T {
+    return this.groups.captureJournal(journal, this.origin, publish);
+  }
+
+  preserveDraft(): void {
+    if (this.destroyed) return;
+    this.draft = true;
+    this.destroy();
+    this.stop('A local edit may be missing from the room. Save a local copy.');
+  }
+
+  sendRoomChanges(): void {
+    const nested = this.room._transaction !== null || this.room._transactionCleanups.length > 0;
     try {
-      return this.groups.captureJournal(journal, this.origin, () =>
-        publish(() => {
-          committed = true;
-        })
-      );
+      sendChanges(this.manager.doc);
     } catch (error) {
-      // The editor committed first. If Yjs never ran the write, rebuilding from the
-      // room would replace the only copy. Leave the local file available for recovery.
-      if (!committed && !this.destroyed) {
-        this.draft = true;
-        this.destroy();
-        this.stop('A local edit may be missing from the room. Save a local copy.');
+      // A provider can throw before our cleanup listener runs. Refuse
+      // writes immediately, even before the scheduled status check.
+      if (!nested && (this.room._transaction || this.room._transactionCleanups.length)) {
+        stoppedRooms.add(this.room);
+        this.scheduleCheck();
       }
       throw error;
     }
@@ -214,10 +258,33 @@ export class HistoryDelivery {
   // A host registered first can throw before Yjs notifies this session at all.
   // A write now would reuse that open transaction without sending its update.
   missedStart(): boolean {
-    if (this.destroyed || this.active || !this.manager.doc._transaction) return false;
+    if (stoppedRooms.has(this.room)) {
+      if (!this.destroyed) this.scheduleCheck();
+      return true;
+    }
+    if (this.destroyed) return false;
+    if (
+      (this.reporting || !this.room._transaction) &&
+      (this.active || !this.manager.doc._transaction)
+    )
+      return false;
     this.scheduleCheck();
     return true;
   }
+
+  // The host can stop delivery after the private history already recorded
+  // a complete step. A stopped provider cannot send the next undo.
+  private readonly beginRoom = (): void => {
+    this.reporting = true;
+    this.scheduleCheck();
+  };
+  private readonly relayRoom = (): void => {
+    this.relaying = true;
+  };
+  private readonly endRoom = (): void => {
+    this.reporting = false;
+    this.relaying = false;
+  };
 
   private readonly begin = (): void => {
     this.active = true;
@@ -235,6 +302,17 @@ export class HistoryDelivery {
   private readonly check = (): void => {
     this.scheduled = false;
     if (this.destroyed || this.draft) return;
+    if (
+      stoppedRooms.has(this.room) ||
+      this.room._transaction ||
+      this.room._transactionCleanups.length
+    ) {
+      stoppedRooms.add(this.room);
+      this.destroy();
+      this.stop('Yjs did not finish room delivery.');
+      return;
+    }
+    this.endRoom();
     if (!this.active && !this.manager.doc._transaction) return;
     // Yjs empties the cleanup queue before notifying afterAllTransactions.
     // An earlier listener can interrupt that notification after every write was
@@ -305,7 +383,9 @@ export class HistoryDelivery {
     identities: LogicalIdentityMap
   ): boolean {
     if (this.manager.doc._transaction?.local === false || this.earlierPeers > 0) return true;
-    const tx = this.latest;
+    const roomEdit = pendingRoomEdit(this.manager.doc);
+    if (roomEdit === 'wait' || (roomEdit && this.latest?.local === false)) return true;
+    const tx = roomEdit ?? this.latest;
     if (!tx || tx.local) return false;
     if (!this.reading || !ops.length) return true;
 
@@ -314,15 +394,22 @@ export class HistoryDelivery {
     // walk the pending transactions or assume that an unchanged ID
     // guarantees the same text, especially after a join.
     const changed: ReadonlyMap<object, ReadonlySet<string | null>> = tx.changed;
-    const nodes = registry.schema.nodes;
+    // A room and its private document have different Yjs objects for the
+    // same paragraph. Compare identities in the transaction's own document.
+    // A provider can still hold an untyped root. Calling getMap would
+    // replace that root while the transaction still names the original.
+    const nodes = tx.doc.share.get(PACKAGE_NODES_KEY);
+    if (!nodes) return true;
     for (const op of ops) {
       if (op.op !== 'insertText' && op.op !== 'deleteText') return true;
       const id = identities.resolve(op.paragraphId);
-      const record = nodes.get(id);
-      const text = registry.inline.textOf(id);
+      const item = nodes._map.get(id);
+      if (!item || item.deleted || !(item.content instanceof Y.ContentType)) return true;
+      const record = item.content.type;
+      if (!(record instanceof Y.Map)) return true;
+      const text = record.get(INLINE_FIELD);
       if (
-        !record ||
-        !text ||
+        !(text instanceof Y.Text) ||
         changed.has(text) ||
         changed.has(record) ||
         changed.get(nodes)?.has(id) ||

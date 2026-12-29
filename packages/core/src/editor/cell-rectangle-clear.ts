@@ -20,6 +20,7 @@ import {
   type SemanticPosition,
 } from '@docx-editor.dev/core/layout';
 import { withPositionalTabs } from '../store/store/positional-tab-deletion.ts';
+import { joinClearedParagraphs } from '../store/store/paragraph-join-intent.ts';
 import type { CellGridPlace } from '../layout/semantic-cell-selection.ts';
 
 /** One cell of a rectangle that a paste fills. */
@@ -68,7 +69,7 @@ export function cellRectangleClearOps(
     }
     const own = join ? onlyParagraphChildren(partOf(cellId), cellId) : null;
     for (const secondId of own?.slice(1) ?? []) {
-      ops.push({ op: 'joinParagraphs', firstId: own![0]!, secondId });
+      ops.push(joinClearedParagraphs(own![0]!, secondId));
     }
   }
   return ops;

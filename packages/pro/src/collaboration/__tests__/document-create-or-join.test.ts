@@ -16,7 +16,7 @@ import {
   type CreateDocumentCollaborationOptions,
   type DocumentCollaborationHandle,
 } from '../document-session.ts';
-import { SEED_RECORDS_KEY } from '../document-bootstrap.ts';
+import { SEED_RECORDS_KEY } from '../document/schema.ts';
 import { PACKAGE_META_KEY } from '../document/schema.ts';
 import type { CollaborationBootstrap } from '../types.ts';
 import { collaborationDocx } from './support.ts';

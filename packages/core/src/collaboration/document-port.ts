@@ -28,9 +28,10 @@ import type {
   CollaborationParagraphTextUpdate,
 } from './replication.ts';
 import {
+  afterUnpublishedEdit,
   flushPendingCanonicalJournals,
   observeCanonicalPrimitiveJournal,
-  storeHasPendingCanonicalJournals,
+  storeHasUnpublishedEdit,
   type CanonicalPrimitiveJournal,
 } from './primitive-journal.ts';
 import type { TreeModelChange } from '../store/store/tree-store.ts';
@@ -356,7 +357,8 @@ export function createCollaborationDocumentPort(
     subscribe: (listener: (change: TreeModelChange) => void) => store.subscribe(listener),
     observePrimitiveJournal: (listener: (journal: CanonicalPrimitiveJournal) => void) =>
       observeCanonicalPrimitiveJournal(store, listener),
-    hasPendingJournals: () => storeHasPendingCanonicalJournals(store),
+    hasPendingJournals: () => storeHasUnpublishedEdit(store),
+    afterPendingJournals: (listener: () => void) => afterUnpublishedEdit(store, listener),
     flushPendingJournals: () => {
       flushPendingCanonicalJournals(store);
     },

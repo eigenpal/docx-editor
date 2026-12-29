@@ -208,6 +208,7 @@ export type CollaborationApplyResult = {
 
 // @public
 export interface CollaborationDocumentPort {
+    afterPendingJournals?(listener: () => void): void;
     // (undocumented)
     applyParagraphText(paragraphId: string, text: string, mutation: CollaborationMutation): CollaborationApplyResult;
     // (undocumented)
@@ -291,6 +292,9 @@ export function noteRestoredText(node: OoxmlElement): void;
 
 // @internal
 export function orderMergedParagraphProperties<T>(children: readonly T[], wmlNameOf: (child: T) => string | undefined): readonly T[];
+
+// @internal
+export function paragraphJoinsOfJournal(journal: CanonicalPrimitiveJournal): ReadonlyMap<string, string> | undefined;
 
 // @internal
 export function registerUndoHistoryPosition(owner: object, position: UndoHistoryPosition): void;

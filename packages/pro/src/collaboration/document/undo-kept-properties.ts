@@ -31,6 +31,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * its paragraph: only a copy of a proposal older than the step moves (`carriesEarlier`).
  */
 import * as Y from 'yjs';
+import { deletionCanReturn } from './tombstone-guard.ts';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
@@ -633,7 +634,10 @@ export function relistUndoneProposals(
       if (!from || !level || !holdsProposal(registry, node, level)) return false;
       // An original that shows already keeps its place.
       const shown = moves.shownChildIds(from, childIdsOf(registry, from)).includes(node);
-      return !shown || !registry.showsAsChild(node);
+      // A peer can restore its deletion of the original mark only after
+      // the complete undo reaches it. Move the w:ins (CT_TrackChange,
+      // ECMA-376 Part 1 §17.13.5.20) before that mark disappears again.
+      return !shown || !registry.showsAsChild(node) || deletionCanReturn(registry, node);
     });
     // Without an original the undo listed again, the copy the undo kept goes there.
     const node = original ?? proposal.mark;

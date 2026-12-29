@@ -5,6 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import {
   splitCutsOfJournal,
+  paragraphJoinsOfJournal,
   type CanonicalPrimitiveJournal,
   type CanonicalSplitCut,
 } from '@docx-editor.dev/core/collaboration/replication';
@@ -33,12 +34,13 @@ function oldTextOf(
   return oldText;
 }
 
+/** Resolve both splits and joins before the journal changes any paragraph identities. */
 export function journalSplitCuts(
   journal: CanonicalPrimitiveJournal,
   materializer: PackageMaterializer,
   resolve: (id: string) => LogicalId
 ) {
-  return splitCutsOfJournal(journal).map((cut) => ({
+  const cuts = splitCutsOfJournal(journal).map((cut) => ({
     ...cut,
     paragraphId: resolve(cut.paragraphId),
     nodeId: cut.nodeId === null ? null : resolve(cut.nodeId),
@@ -55,4 +57,8 @@ export function journalSplitCuts(
     })),
     oldText: oldTextOf(materializer, cut, resolve),
   }));
+  const joins = paragraphJoinsOfJournal(journal);
+  const targets = joins ? new Map<LogicalId, LogicalId>() : undefined;
+  if (targets) joins?.forEach((into, from) => targets.set(resolve(from), resolve(into)));
+  return { cuts, joins: targets };
 }

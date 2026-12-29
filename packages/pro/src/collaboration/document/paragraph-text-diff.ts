@@ -90,24 +90,6 @@ export function tokensOfText(
   return tokens;
 }
 
-/** One insertion or deletion in a single text value. */
-export interface TextSplice {
-  readonly textValueId: string;
-  readonly utf16Start: number;
-}
-
-/** The edit's position among paragraph tokens, if its text value still exists. */
-export function spliceStartIn(after: OoxmlElement, splice: TextSplice): number | undefined {
-  const items = linearizeParagraph(after).items;
-  for (let at = 0; at < items.length; at += 1) {
-    const item = items[at]!;
-    if (item.kind === 'char' && item.attributes.textValueId === splice.textValueId) {
-      return at + splice.utf16Start;
-    }
-  }
-  return undefined;
-}
-
 export function tokensOfParagraph(after: OoxmlElement, limits: DocumentLimits): Token[] {
   const paragraphId = after.id;
   // Characters of one run share one attributes object, so each is encoded once.

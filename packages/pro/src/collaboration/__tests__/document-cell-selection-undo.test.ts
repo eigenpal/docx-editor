@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // A shared undo of an edit made from selected table cells (`w:tc`, CT_Tc, ECMA-376 Part 1
 // §17.4.65) selects those cells again, also when another participant edited other cells
 // between the edit and its undo. The peer's edit stays, and both editors converge.
+import { recordsOf } from './room-records-support.ts';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { interruptUndo } from './history-interruption.ts';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -157,7 +158,7 @@ describe('a shared undo of an edit made from selected cells', () => {
     peerEdits(bob, 'a1');
     converged();
     const session = owner.room.session;
-    interruptUndo(owner.ydoc, () => session.undo(), 1);
+    interruptUndo(recordsOf(owner), () => session.undo(), 1);
     expect(session.historySelection?.()?.kind).toBe('cells');
     expect(alice.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
     expect(selected(alice)).toEqual(['1:1']);
@@ -170,7 +171,7 @@ describe('a shared undo of an edit made from selected cells', () => {
     selectCells(alice, 'b2', 'b2');
     let result: unknown;
     let reason: unknown;
-    owner.ydoc.once('update', () => {
+    recordsOf(owner).once('update', () => {
       result = alice.exec({ type: 'undo' });
       reason = alice.snapshot().lastRejection;
     });

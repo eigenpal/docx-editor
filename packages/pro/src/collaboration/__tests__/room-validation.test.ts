@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Compare the interval reader with a new reader from persisted bytes.
 // w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), w:r (CT_R, §17.3.2.25),
 // w:t (CT_Text, §17.3.3.31), final w:sectPr (CT_SectPr, §17.6.17).
+import { recordsUpdate } from './room-records-support.ts';
 import { afterEach, expect, test } from 'bun:test';
 import { readOoxmlPackage } from '@docx-editor.dev/core/store';
 import * as Y from 'yjs';
@@ -101,10 +102,15 @@ test('a mixed transaction cannot reuse the story reader after a metadata change'
   const reader = intervalRoomCheck(room);
   try {
     expect(reader.validate()).toEqual(readBack(room));
-    const nodes = room.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
-    const paragraph = [...nodes.values()].find((node) => readNodeShell(node).kind === 'paragraph')!;
-    room.transact(() => {
+    const edit = recordsUpdate(room, (records) => {
+      const nodes = records.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+      const paragraph = [...nodes.values()].find(
+        (node) => readNodeShell(node).kind === 'paragraph'
+      )!;
       (paragraph.get(INLINE_FIELD) as Y.Text).insert(0, '!');
+    });
+    room.transact(() => {
+      Y.applyUpdate(room, edit);
       room.getMap(PACKAGE_META_KEY).set('initialized', false);
     });
     expect(reader.appliesTo(room)).toBe(false);
@@ -119,9 +125,14 @@ test('removing a paragraph from the shared map invalidates the cached representa
   const room = load(Y.encodeStateAsUpdate(alice.ydoc));
   const check = () => checks.check('one', room, Y.encodeStateAsUpdate(room).byteLength);
   check();
-  const nodes = room.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
-  const [id] = [...nodes].find(([, node]) => readNodeShell(node).kind === 'paragraph')!;
-  nodes.delete(id);
+  Y.applyUpdate(
+    room,
+    recordsUpdate(room, (records) => {
+      const nodes = records.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+      const [id] = [...nodes].find(([, node]) => readNodeShell(node).kind === 'paragraph')!;
+      nodes.delete(id);
+    })
+  );
   expect(check).toThrow();
   expect(() => readBack(room)).toThrow();
 });

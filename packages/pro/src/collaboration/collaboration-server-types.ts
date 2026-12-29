@@ -269,17 +269,18 @@ export interface CollaborationServerOptions {
   /**
    * The largest saved state, in bytes, that the server upgrades while it loads the room.
    * Default 64 MiB. The upgrade runs on the server's thread, so every room on the process
-   * waits for it: on a laptop, 0.5 seconds for a 75 KB document (4 MiB of state) and
-   * 7 seconds for a 521-page document (46 MiB). A larger room is refused with `too-large`;
+   * waits for it: on a laptop, 0.9 seconds for a 75 KB document (3.5 MB of state) and
+   * 13 seconds for a 521-page document (38 MB). A larger room is refused with `too-large`;
    * upgrade it in a job with `migrateCollaborationRoom`. Lower the value to keep long
    * upgrades off the server.
    */
   readonly maxUpgradeStateBytes?: number;
   /**
-   * Compact a complete room on load with `compactCollaborationState` and store the result.
-   * Skip rooms that wait for updates. Default `false`. Pass options to set the minimum
-   * gain. Compaction starts a new generation. A replica of the previous generation
-   * receives `room-generation-changed` and rejoins.
+   * Compact a stored room when the server loads it, with `compactCollaborationState`, and
+   * store the result. Skip rooms that wait for updates. Default `false`. Set `true` to compact
+   * a room when that halves its size and saves at least 1 MiB. Pass options to change these
+   * thresholds. Compaction starts a new room generation. An older replica receives
+   * `room-generation-changed` and rejoins.
    */
   readonly compactOnLoad?: boolean | CompactCollaborationStateOptions;
   /**

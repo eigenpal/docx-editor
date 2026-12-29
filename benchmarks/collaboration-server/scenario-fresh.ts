@@ -1,7 +1,8 @@
 // Builds of a replica's shared state, for oracles that compare them with what its editor shows.
 //
-// A fresh build reads the shared state alone: a new registry whose indexes come from the
-// whole shared state, not from events, and a materializer with no caches. A session build
+// A fresh build reads the records alone: a new registry whose indexes come from every record of
+// the session's own document, not from events, and a materializer with no caches. The final
+// check of a scenario also reads the room, as a participant who joins does. A session build
 // reads through the session's own registry, with its indexes as events left them.
 
 import type * as Y from 'yjs';
@@ -32,6 +33,8 @@ export interface FollowInternals {
 
 /** The private parts of a session the oracles read. */
 export interface SessionInternals {
+  /** The session's own document. It holds every record; the room holds only edited blocks. */
+  readonly records: Y.Doc;
   readonly registry: DocumentRegistry;
   readonly blobs: BlobBytesStore;
   readonly identityMap: { resolve(id: string): string };
@@ -43,8 +46,11 @@ export interface SessionInternals {
 
 /** A session's private parts, read live: `viewWaiting` is read when asked for. */
 export function sessionInternals(session: Session): SessionInternals {
-  const raw = session as unknown as Omit<SessionInternals, 'follow'>;
+  const raw = session as unknown as Omit<SessionInternals, 'follow' | 'records'> & {
+    readonly ydoc: Y.Doc;
+  };
   return {
+    records: raw.ydoc,
     registry: raw.registry,
     blobs: raw.blobs,
     identityMap: raw.identityMap,
@@ -60,35 +66,28 @@ export function followInternals(registry: DocumentRegistry): FollowInternals {
   return registry.inline.follow as unknown as FollowInternals;
 }
 
-/** A new registry over `ydoc` with the session's limits, its indexes read from shared state. */
-export function freshRegistry(ydoc: Y.Doc, session: Session): DocumentRegistry {
-  const registry = new DocumentRegistry(ydoc, sessionInternals(session).registry.limits);
+/** A new registry over `records` with the session's limits, its indexes read from them. */
+export function freshRegistry(records: Y.Doc, session: Session): DocumentRegistry {
+  const registry = new DocumentRegistry(records, sessionInternals(session).registry.limits);
   registry.rebuildDerivedIndexes();
   return registry;
 }
 
 /** Build the package from shared state alone, with no index or cache the session holds. */
-export function freshBuild(ydoc: Y.Doc, session: Session): MaterializeResult {
-  const registry = freshRegistry(ydoc, session);
-  const fresh = new PackageMaterializer(registry, sessionInternals(session).blobs);
-  try {
-    return fresh.rebuildFull();
-  } finally {
-    fresh.destroy();
-    registry.destroy();
-  }
+export function freshBuild(records: Y.Doc, session: Session): MaterializeResult {
+  return withFreshBuild(records, session, (built) => built);
 }
 
 /**
- * Use a fresh registry over `ydoc` and the package built from it, then release both. The
+ * Use a fresh registry over `records` and the package built from it, then release both. The
  * registry stays open during `inspect`, so an oracle can compare its indexes with the session's.
  */
 export function withFreshBuild<T>(
-  ydoc: Y.Doc,
+  records: Y.Doc,
   session: Session,
   inspect: (built: MaterializeResult, registry: DocumentRegistry) => T
 ): T {
-  const registry = freshRegistry(ydoc, session);
+  const registry = freshRegistry(records, session);
   const fresh = new PackageMaterializer(registry, sessionInternals(session).blobs);
   try {
     return inspect(fresh.rebuildFull(), registry);

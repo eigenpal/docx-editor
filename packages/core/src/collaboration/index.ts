@@ -192,6 +192,7 @@ export interface EditorCollaborationSession {
   ): () => void;
   /**
    * Attach the editor's document port and start replicating. Returns the detach function.
+   * That function ends only this attachment: it does nothing after another port attached.
    * A second, different port moves the session to `error` with `port-already-attached`.
    */
   attach(port: CollaborationDocumentPort): () => void;

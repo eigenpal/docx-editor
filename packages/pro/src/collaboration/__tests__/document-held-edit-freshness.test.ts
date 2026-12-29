@@ -87,8 +87,8 @@ for (const route of HELD_ROUTES)
         await openHeldPair(harness, route, linesDocument(SIZE))
       );
       expect(results).toEqual(Array(BURST).fill({ ok: true, changed: true }));
-      // The edits were held: the session took none while the listener ran.
-      expect(sentInListener).toBe(0);
+      // Each journal reaches the session before its edit returns.
+      expect(sentInListener).toBe(BURST);
       expect(atReturn.applied).toBe(BURST);
       expect(atReturn.shared[1]).toEqual(atReturn.shared[0]!);
       expect(atReturn.status).toMatchObject({ status: 'ready', failureCount: 0 });

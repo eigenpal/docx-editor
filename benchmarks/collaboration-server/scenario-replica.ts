@@ -17,6 +17,7 @@ import {
 } from '../../packages/pro/src/collaboration/document-session.ts';
 import { prepareCollaborationServerDocument } from '../../packages/pro/src/collaboration/server-document.ts';
 import { storeFrom } from './document-text.ts';
+import { sessionInternals } from './scenario-fresh.ts';
 
 /**
  * How the simulated network delivers updates:
@@ -42,7 +43,10 @@ export type Fault = 'duplicate' | 'drop' | 'truncate';
 
 export interface Replica {
   readonly index: number;
+  /** The room, which the network carries. */
   readonly ydoc: Y.Doc;
+  /** The session's own document, with every record of the room. */
+  readonly records: Y.Doc;
   readonly awareness: Awareness;
   readonly handle: DocumentCollaborationHandle;
   readonly store: TreePackageStore;
@@ -377,6 +381,7 @@ export async function openReplica(
   return {
     index,
     ydoc,
+    records: sessionInternals(handle.session).records,
     awareness,
     handle,
     store,

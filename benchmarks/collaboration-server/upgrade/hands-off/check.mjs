@@ -141,7 +141,8 @@ function start(directory, script, args, label) {
   child.stderr.on('data', (chunk) => {
     errors += chunk;
   });
-  const exited = new Promise((resolve) => child.once('exit', (code) => resolve(code)));
+  // The final confirmation or refusal can still be in the pipe at exit.
+  const exited = new Promise((resolve) => child.once('close', (code) => resolve(code)));
   let exitCode;
   void exited.then((code) => {
     exitCode = code;
@@ -280,16 +281,16 @@ function inDatabase(rooms, run) {
   }
 }
 
-/** Wait until storage holds the room with an export. */
-async function stored(rooms, room) {
+/** A cold room also needs the last writer to disconnect and the server to release its hold. */
+async function stored(rooms, room, { cold = false } = {}) {
   const deadline = Date.now() + 15_000;
-  while (
-    !inDatabase(
-      rooms,
-      (db) => db.prepare('SELECT digest FROM rooms WHERE name=?').get(room)?.digest
-    )
-  ) {
-    if (Date.now() > deadline) throw new Error(`${room} was not stored`);
+  const query = cold
+    ? `SELECT digest FROM rooms WHERE name=? AND owner IS NULL AND hash=digest
+       AND NOT EXISTS (SELECT 1 FROM replicas WHERE room=rooms.name)`
+    : 'SELECT digest FROM rooms WHERE name=?';
+  while (!inDatabase(rooms, (db) => db.prepare(query).get(room)?.digest)) {
+    if (Date.now() > deadline)
+      throw new Error(`${room} was not stored${cold ? ' and released' : ''}`);
     await sleep(50);
   }
 }
@@ -499,10 +500,14 @@ const scenarios = {
       const author = startClient(earlier, port, room, `author-${index}`, 'create', [
         '--prefix',
         `r${index}t`,
+        '--confirm-edits',
       ]);
       await author.line((line) => line.typedCount >= 10, 'the author to type');
       author.kill();
-      typed.push((await tokensOf(author)).typed);
+      const end = await tokensOf(author);
+      expect(end.confirmed && (await author.exited) === 0, `${room}: unconfirmed edits`);
+      typed.push(end.typed);
+      await stored(rooms, room, { cold: true });
     }
     await stop(first);
     // As rooms stored before the server kept exports: the state alone.
@@ -513,12 +518,21 @@ const scenarios = {
     const refusing = await startServer(later, port, copy, 'later-no-backfill');
     const refusedReader = startClient(later, port, names[0], 'reader', 'read', [
       '--timeout',
-      '4000',
+      '20000',
     ]);
-    await refusedReader.exited;
+    // The reader and server use separate pipes. The reader can exit before
+    // this process sees the server's refusal, even when both were correct.
+    const failure = await refusedReader.line((line) => line.joinFailed, 'a refused join');
     expect(
-      refusing.events('room-upgrade-refused').some((event) => event.reason === 'no-export'),
-      'a room without an export was not refused'
+      failure.joinFailed === 'saved-room-unavailable' && (await refusedReader.exited) === 1,
+      `unexpected reader failure: ${failure.joinFailed}`
+    );
+    await refusing.line(
+      ({ event }) =>
+        event?.type === 'room-upgrade-refused' &&
+        event.roomName === names[0] &&
+        event.reason === 'no-export',
+      `the server to refuse ${names[0]} without an export`
     );
     await stop(refusing);
 

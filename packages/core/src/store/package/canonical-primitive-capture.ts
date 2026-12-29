@@ -20,7 +20,9 @@ import type {
 } from './canonical-primitive-journal.ts';
 import {
   bindCanonicalPrimitiveJournalListeners,
+  deliverOutstandingJournals,
   publishCanonicalPrimitiveJournal,
+  storeHasPendingCanonicalJournals,
 } from './canonical-primitive-publish.ts';
 import { partNameKey } from './opc-names.ts';
 import type { RelationshipRecord } from './relationships.ts';
@@ -34,6 +36,7 @@ export {
 } from './canonical-primitive-publish.ts';
 
 interface CaptureFrame {
+  readonly store: object;
   readonly observed: boolean;
   readonly effects: CanonicalPrimitiveEffect[] | null;
   /** The gesture the transaction named, carried onto the journal it publishes. */
@@ -51,6 +54,8 @@ interface CaptureFrame {
   suppressDepth: number;
   /** What the transaction knows of its paragraph splits (`split-cut-tracker.ts`), if any. */
   splitCuts: SplitCutSource | null;
+  /** Paragraphs this transaction joined into another, by removed id: the survivor's id. */
+  joins?: Map<string, string>;
   /** Nodes an earlier edit of this transaction removed, by id (`reassigned-node-ids.ts`). */
   retired: Map<string, RetiredNode> | null;
 }
@@ -173,6 +178,15 @@ const observersByStore = new WeakMap<object, Set<(journal: CanonicalPrimitiveJou
 const frames: CaptureFrame[] = [];
 let allocationCount = 0;
 
+/** A store transaction that did not return yet. It publishes its journal after its frame. */
+interface RunningTransaction {
+  readonly store: object;
+  readonly frame: CaptureFrame;
+  /** What waits for the end of its edit. */
+  readonly ends: (() => void)[];
+}
+const running: RunningTransaction[] = [];
+
 /** How many journals this process has allocated. Tests use this for the disabled path. */
 export function canonicalPrimitiveJournalAllocationCount(): number {
   return allocationCount;
@@ -191,6 +205,16 @@ export function splitCutSlot<T extends SplitCutSource>(create: () => T): T | nul
   if (!frame || !frame.observed || frame.suppressDepth !== 0) return null;
   frame.splitCuts ??= create();
   return frame.splitCuts as T;
+}
+
+/**
+ * Note that this observed transaction removed paragraph `from` by joining it into `into`. A
+ * collaborating replica reads it for an empty paragraph, whose join moves no content that could
+ * name the survivor: text a peer types there at the same time then shows at the survivor's end.
+ */
+export function noteParagraphJoin(from: string, into: string): void {
+  const frame = topFrame();
+  if (frame?.observed && !frame.suppressDepth) (frame.joins ??= new Map()).set(from, into);
 }
 
 /** Length of the current observed frame's effect list. Used to drop a capture that then failed. */
@@ -285,14 +309,46 @@ export function hasCanonicalPrimitiveObservers(store: object): boolean {
   return storeObserverCount(store) > 0;
 }
 
-function pushFrame(observed: boolean, historyGroup: HistoryGroup | undefined): void {
+/**
+ * True when this store holds an edit whose journal its observers have not got: it waits in the
+ * FIFO, or its transaction still runs. A store subscriber hears of a commit inside it.
+ */
+export function storeHasUnpublishedEdit(store: object): boolean {
+  return (
+    storeHasPendingCanonicalJournals(store) ||
+    frames.some((frame) => frame.store === store && (frame.effects?.length ?? 0) > 0)
+  );
+}
+
+/**
+ * Run `listener` once when the unpublished edit of this store ends, as a part of the call that
+ * made it. Its transaction can also end without a journal: with an error, or with no change.
+ * It never waits for a transaction of another store. An error of `listener` is reported as an
+ * uncaught one: the call returns what the transaction gave. Does nothing for a store without
+ * such an edit.
+ */
+export function afterUnpublishedEdit(store: object, listener: () => void): void {
+  if (!storeHasUnpublishedEdit(store)) return;
+  const own = running.filter((transaction) => transaction.store === store);
+  const holdsEdit = ({ frame }: RunningTransaction) =>
+    frames.includes(frame) && (frame.effects?.length ?? 0) > 0;
+  // Without one, the edit is a journal in the FIFO, which the innermost transaction delivers.
+  (own.find(holdsEdit) ?? own.at(-1))?.ends.push(listener);
+}
+
+function pushFrame(
+  store: object,
+  observed: boolean,
+  historyGroup: HistoryGroup | undefined
+): CaptureFrame {
   const effects = observed ? [] : null;
   if (observed) allocationCount += 1;
   const outsideUndo = outsideUndoArmed;
   outsideUndoArmed = false;
   const clipboardMove = observed ? clipboardMoveArmed : undefined;
   if (observed) clipboardMoveArmed = undefined;
-  frames.push({
+  const frame: CaptureFrame = {
+    store,
     observed,
     effects,
     historyGroup,
@@ -304,11 +360,9 @@ function pushFrame(observed: boolean, historyGroup: HistoryGroup | undefined): v
     suppressDepth: 0,
     splitCuts: null,
     retired: null,
-  });
-}
-
-function popFrame(): CaptureFrame | undefined {
-  return frames.pop();
+  };
+  frames.push(frame);
+  return frame;
 }
 
 /**
@@ -327,19 +381,18 @@ export function runObservedStoreTransaction<T>(
   newComment = false
 ): T {
   const observed = storeObserverCount(store) > 0;
-  pushFrame(observed, historyGroup);
-  const parentStore = activeStore;
-  activeStore = store;
+  const frame = pushFrame(store, observed, historyGroup);
+  const transaction: RunningTransaction = { store, frame, ends: [] };
+  running.push(transaction);
   let completed = false;
   try {
     let result: T;
-    let frame: CaptureFrame | undefined;
     try {
       result = run();
     } finally {
-      frame = popFrame();
+      frames.pop();
     }
-    if (observed && frame?.effects && committed(result)) {
+    if (observed && frame.effects && committed(result)) {
       publishCanonicalPrimitiveJournal(
         store,
         frame.effects,
@@ -348,22 +401,20 @@ export function runObservedStoreTransaction<T>(
         frame.splitCuts?.cuts() ?? [],
         cutLinksOf(frame),
         frame.clipboardMove,
-        newComment
+        newComment,
+        frame.joins
       );
     }
     completed = true;
     return result;
   } finally {
-    activeStore = parentStore;
-    if (!parentStore) runAfterTransactions(store, completed);
+    endTransaction(transaction, completed);
   }
 }
 
-/** Store of the current transaction, including synchronous journal publication. */
-let activeStore: object | undefined;
-
 interface StoreCallback {
-  readonly store: object | undefined;
+  /** The innermost transaction that ran when the callback came. */
+  readonly transaction: RunningTransaction | undefined;
   readonly run: () => void;
 }
 /** Callbacks that read a finished transaction. */
@@ -383,19 +434,31 @@ let delivering = false;
  * the document that a later `read` describes.
  */
 export function afterStoreTransactions(read: () => void, deliver?: () => void): void {
-  if (activeStore) {
-    reads.push({ store: activeStore, run: read });
-    if (deliver) deliveries.push({ store: activeStore, run: deliver });
+  const transaction = running.at(-1);
+  if (transaction) {
+    reads.push({ transaction, run: read });
+    if (deliver) deliveries.push({ transaction, run: deliver });
     return;
   }
   read();
   if (!deliver) return;
-  if (delivering) deliveries.push({ store: undefined, run: deliver });
+  if (delivering) deliveries.push({ transaction: undefined, run: deliver });
   else deliver();
 }
 
-/** Run all callbacks and propagate the first error belonging to the caller’s store. */
-function runAfterTransactions(store: object, completed: boolean): void {
+/** Take the next read of this store, if its transaction ended. */
+function takeRead(store: object): StoreCallback | undefined {
+  const at = reads.findIndex(({ transaction }) => transaction?.store === store);
+  return at < 0 || running.includes(reads[at]!.transaction!) ? undefined : reads.splice(at, 1)[0];
+}
+
+/**
+ * Run the callbacks that wait for this transaction: those of all transactions after the
+ * outermost one, which propagates the first error of its store, and the ends of its edit.
+ */
+function endTransaction({ store, ends }: RunningTransaction, completed: boolean): void {
+  running.pop();
+  const outermost = running.length === 0;
   let first: { readonly value: unknown } | undefined;
   const run = (callback: StoreCallback) => {
     try {
@@ -403,19 +466,26 @@ function runAfterTransactions(store: object, completed: boolean): void {
     } catch (value) {
       // Synchronous delivery can apply an edit to another store on this call stack.
       // Its listener error has no caller here. The sender must finish its own commit.
-      if (callback.store === store) first ??= { value };
+      if (callback.transaction?.store === store && outermost) first ??= { value };
       else reportUncaught(value);
     }
   };
-  while (reads.length > 0) run(reads.shift()!);
+  while (outermost && reads.length > 0) run(reads.shift()!);
   // A transaction that a delivery opened queues its delivery behind the running ones.
-  if (!delivering) {
+  if (outermost && !delivering) {
     delivering = true;
     try {
       while (deliveries.length > 0) run(deliveries.shift()!);
     } finally {
       delivering = false;
     }
+  }
+  // An observer can open this transaction while the ones after it wait for the journal.
+  if (ends.length > 0) deliverOutstandingJournals(store);
+  for (const end of ends) {
+    // A listener can move the document that these reads describe.
+    for (let read = takeRead(store); read; read = takeRead(store)) run(read);
+    run({ transaction: undefined, run: end });
   }
   if (!first) return;
   const { value } = first;

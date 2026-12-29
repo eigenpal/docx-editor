@@ -17,6 +17,7 @@ import {
   zipDocument,
   type Peer,
 } from './document-peer-support.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const harness = createPeerHarness('undo-groups-room');
 const START = 1_800_000_000_000;
@@ -454,7 +455,7 @@ describe('undo groups', () => {
       { op: 'insertText', paragraphId: harness.paragraphIdAt(bob, 3), offset: 7, text: '!' },
     ]);
     elapse(1_000);
-    const marks = textMarksOf(alice.ydoc);
+    const marks = textMarksOf(recordsOf(alice));
     const follow = (
       alice.room.session as unknown as {
         registry: {
@@ -467,7 +468,7 @@ describe('undo groups', () => {
         };
       }
     ).registry.inline.follow;
-    expect(follow.index.hasCopies(alice.ydoc.clientID)).toBe(true);
+    expect(follow.index.hasCopies(recordsOf(alice).clientID)).toBe(true);
     let lookups = 0;
     const origin = marks.origin.bind(marks);
     const shownCopy = follow.shownCopy.bind(follow);

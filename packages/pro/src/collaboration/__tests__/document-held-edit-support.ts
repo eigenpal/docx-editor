@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Held edits: the edits a listener makes while its session installs a remote package. The
-// session queues their journals and applies them before the install returns.
+// session applies their journals synchronously and combines the follow-up reads.
 //
 // Two routes reach a listener inside that install, and each case runs on both:
 // - `port`: a `CollaborationDocumentPort.subscribe` listener that writes to the package store.
@@ -13,6 +13,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Both replicas share one thread, so each session's passes are counted around that session's own
 // materializer. Whatever the module counted and neither session claims is `unowned`.
 
+import type { JournalIntake } from '../document-journal-intake.ts';
+import { recordsCopy } from './room-records-support.ts';
 import { jest } from 'bun:test';
 import * as Y from 'yjs';
 import { ORIGIN_IDS, type OoxmlPackage, type TreeDocOp } from '@docx-editor.dev/core/store';
@@ -50,7 +52,7 @@ interface SessionInternals {
   readonly registry: DocumentRegistry;
   readonly materializer: PackageMaterializer;
   readonly identityMap: { resolve(id: string): LogicalId };
-  applyJournal(journal: CanonicalPrimitiveJournal): void;
+  readonly journals: JournalIntake;
 }
 
 export function internalsOf(peer: Peer): SessionInternals {
@@ -297,10 +299,24 @@ export async function openHeldPair(
   const author = route === 'port' ? portAuthor(bob) : editorAuthor(bob);
   const session = internalsOf(bob);
   const applied: CanonicalPrimitiveJournal[] = [];
-  const applyJournal = session.applyJournal.bind(session);
-  session.applyJournal = (journal) => {
-    applied.push(journal);
-    applyJournal(journal);
+  const take = session.journals.take.bind(session.journals);
+  session.journals.take = (journal, port) => {
+    take(journal, port);
+    // Compare the shared identities before a subsequent read clears the mapping.
+    applied.push({
+      ...journal,
+      effects: journal.effects.map((effect) =>
+        effect.kind === 'putNode'
+          ? {
+              ...effect,
+              descriptor: {
+                ...effect.descriptor,
+                logicalId: session.identityMap.resolve(effect.descriptor.logicalId),
+              },
+            }
+          : effect
+      ),
+    });
   };
   await settle();
   const authorWork = countSessionWork(bob);
@@ -358,11 +374,9 @@ const BLOBS_KEY = 'docx-package-blobs-v1';
 
 /** The package a new replica builds from a copy of `source`, with no cache and no listener. */
 export function coldPackage(source: Y.Doc): OoxmlPackage {
-  const copy = new Y.Doc();
+  const copy = recordsCopy(source);
   const registry = new DocumentRegistry(copy);
-  registry.beginBulkLoad();
-  Y.applyUpdate(copy, Y.encodeStateAsUpdate(source));
-  registry.endBulkLoad();
+  registry.rebuildDerivedIndexes();
   const shared = copy.getMap<Uint8Array>(BLOBS_KEY);
   const blobs: BlobBytesStore = {
     get: (digest) => shared.get(digest) ?? null,

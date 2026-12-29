@@ -20,6 +20,7 @@ import {
   room,
   type Runtime,
 } from './concurrent-split-room';
+import { readRoom } from '../compact/bridge.ts';
 
 const registered = !GlobalRegistrator.isRegistered;
 if (registered) GlobalRegistrator.register();
@@ -284,7 +285,7 @@ describe('formatting paragraphs whose break proposals show on another paragraph'
           await formatEach(r.carol.runtime, count, 'alignment', r.sync);
           await r.expectAll(split, pending);
           // Each edit listed the proposals where they show, and removed the copies they replace.
-          expect(Math.max(...listedProperties(r.carol.ydoc))).toBe(1);
+          expect(Math.max(...readRoom(r.carol.ydoc, listedProperties))).toBe(1);
           await r.expectJoinerConverges();
           later();
           await rejectBy(r.carol.runtime, 'Bob');

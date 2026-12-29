@@ -17,7 +17,7 @@ import { readOoxmlPackage } from '@docx-editor.dev/core/store';
 import { createDocumentCollaboration, readCollaborationDocument } from '../document-session.ts';
 import { CollaborationSchemaError } from '../errors.ts';
 import { DOCUMENT_COLLABORATION_VERSIONS } from '../document-compatibility.ts';
-import { SEED_RECORDS_KEY } from '../document-bootstrap.ts';
+import { SEED_RECORDS_KEY } from '../document/schema.ts';
 import {
   NODE_CHILDREN_FIELD,
   PACKAGE_META_KEY,
@@ -25,6 +25,7 @@ import {
   readNodeShell,
 } from '../document/schema.ts';
 import { createPeerHarness } from './document-peer-support.ts';
+import { recordsUpdate } from './room-records-support.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -87,14 +88,16 @@ describe('readCollaborationDocument', () => {
   for (const [field, version, code] of [
     ['sharedSchemaVersion', 3, 'schema-version-mismatch'],
     ['sharedSchemaVersion', 5, 'schema-version-mismatch'],
-    ['sharedSchemaVersion', 7, 'schema-version-mismatch'],
+    ['sharedSchemaVersion', 6, 'schema-version-mismatch'],
+    ['sharedSchemaVersion', 8, 'schema-version-mismatch'],
     ['protocolVersion', 0, 'protocol-version-mismatch'],
     ['repairVersion', 1, 'schema-version-mismatch'],
     ['repairVersion', 2, 'schema-version-mismatch'],
     ['repairVersion', 3, 'schema-version-mismatch'],
     ['repairVersion', 4, 'schema-version-mismatch'],
     ['repairVersion', 5, 'schema-version-mismatch'],
-    ['repairVersion', 7, 'schema-version-mismatch'],
+    ['repairVersion', 6, 'schema-version-mismatch'],
+    ['repairVersion', 8, 'schema-version-mismatch'],
     ['canonicalModelVersion', 1, 'schema-version-mismatch'],
     ['canonicalModelVersion', 3, 'schema-version-mismatch'],
   ] as const) {
@@ -151,11 +154,14 @@ describe('readCollaborationDocument', () => {
     const observer = new Y.Doc();
     try {
       Y.applyUpdate(observer, Y.encodeStateAsUpdate(host.ydoc));
-      const nodes = observer.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
-      // Runs live in their paragraph's shared text, so the removed record is a paragraph.
-      const entry = [...nodes].find(([, record]) => readNodeShell(record).kind === 'paragraph');
-      expect(entry).toBeDefined();
-      nodes.delete(entry![0]);
+      const removal = recordsUpdate(observer, (records) => {
+        const nodes = records.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+        // Runs live in their paragraph's shared text, so the removed record is a paragraph.
+        const entry = [...nodes].find(([, record]) => readNodeShell(record).kind === 'paragraph');
+        expect(entry).toBeDefined();
+        nodes.delete(entry![0]);
+      });
+      Y.applyUpdate(observer, removal);
       const before = Y.encodeStateVector(observer);
       try {
         readCollaborationDocument(observer);
@@ -179,12 +185,15 @@ describe('readCollaborationDocument', () => {
     const observer = new Y.Doc();
     try {
       Y.applyUpdate(observer, Y.encodeStateAsUpdate(host.ydoc));
-      const nodes = observer.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
-      const paragraph = [...nodes.values()].find(
-        (record) => readNodeShell(record).kind === 'paragraph'
-      );
-      expect(paragraph).toBeDefined();
-      (paragraph!.get(NODE_CHILDREN_FIELD) as Y.Array<string>).insert(0, ['not-arrived-yet']);
+      const listing = recordsUpdate(observer, (records) => {
+        const nodes = records.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+        const paragraph = [...nodes.values()].find(
+          (record) => readNodeShell(record).kind === 'paragraph'
+        );
+        expect(paragraph).toBeDefined();
+        (paragraph!.get(NODE_CHILDREN_FIELD) as Y.Array<string>).insert(0, ['not-arrived-yet']);
+      });
+      Y.applyUpdate(observer, listing);
       const exported = readOoxmlPackage(readCollaborationDocument(observer));
       expect(exported.ok).toBe(true);
     } finally {

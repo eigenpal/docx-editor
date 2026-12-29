@@ -39,6 +39,7 @@ const bodyJoin = {
       core + 'editor/cell-rectangle-clear.ts',
     ],
     capture: [
+      core + 'collaboration/document-port.ts',
       core + 'store/store/tree-store.ts',
       core + 'store/store/tree-op-apply.ts',
       core + 'store/store/tree-op-rejection.ts',
@@ -58,6 +59,10 @@ const bodyJoin = {
       document + 'split-text-recording.ts',
     ],
     writer: [
+      pro + 'document-journal-intake.ts',
+      pro + 'document-journal-writer.ts',
+      pro + 'document-identity.ts',
+      document + 'seed.ts',
       document + 'journal.ts',
       document + 'journal-projection.ts',
       document + 'paragraph-text-writer.ts',
@@ -117,11 +122,18 @@ const bodyJoin = {
       document + 'undo-unlisted-text.ts',
     ],
     fixtures: [
+      pro + '__tests__/room-records-support.ts',
+      pro + '__tests__/document-held-edit-support.ts',
       pro + '__tests__/document-peer-support.ts',
       pro + '__tests__/document-support.ts',
       pro + '__tests__/history-interruption.ts',
     ],
     readers: [
+      pro + 'compact/bridge.ts',
+      pro + 'compact/layout.ts',
+      pro + 'document-replica.ts',
+      document + 'paragraph-text.ts',
+      document + 'yjs-items.ts',
       pro + 'document-session.ts',
       pro + 'document-read.ts',
       document + 'paragraph-text-view.ts',
@@ -141,6 +153,7 @@ const bodyJoin = {
     ],
   },
   decisions: [
+    records + 'compact-collaboration-rooms.json',
     records + 'collab-join-concurrent-typing.json',
     records + 'collab-undo-after-rejoin.json',
     records + 'collab-undo-join-peer-typing.json',
@@ -168,6 +181,12 @@ const bodyJoin = {
     'edited suffix',
   ],
   tests: [
+    pro + '__tests__/paragraph-text-repair-surrogate.test.ts',
+    pro + '__tests__/compact-listener-endings.test.ts',
+    pro + '__tests__/compact-nested-edits.test.ts',
+    pro + '__tests__/compact-room.test.ts',
+    pro + '__tests__/format-1772-migration.test.ts',
+    pro + '__tests__/document-undo-deleted-leftover-paragraph.test.ts',
     core + 'store/__tests__/split-cut-tracker.test.ts',
     core + 'store/__tests__/canonical-primitive-publish.test.ts',
     core + 'store/__tests__/split-cut-package-edit.test.ts',
@@ -244,7 +263,17 @@ export function joinRule(has: (path: string) => boolean): Rule {
   const rule = structuredClone(bodyJoin);
   const owners = {
     capture: [core + 'store/store/paragraph-join-intent.ts'],
-    writer: [document + 'empty-join-anchor.ts'],
+    writer: [
+      document + 'empty-join-anchor.ts',
+      document + 'joined-edit.ts',
+      document + 'paragraph-text-diff.ts',
+      document + 'paragraph-text-splice.ts',
+    ],
+    compatibility: [
+      pro + 'room-migration.ts',
+      pro + 'document-bootstrap.ts',
+      'scripts/collaboration/worker.mjs',
+    ],
     placement: [
       document + 'empty-join-placement.ts',
       document + 'empty-join-order.ts',
@@ -258,12 +287,22 @@ export function joinRule(has: (path: string) => boolean): Rule {
     pro + '__tests__/document-join-delayed-edits.test.ts',
     pro + '__tests__/joined-after-field.test.ts',
     pro + '__tests__/format-1672-migration.test.ts',
+    pro + '__tests__/document-join-duplicate-redo.test.ts',
+    pro + '__tests__/document-join-redo-owners.test.ts',
+    pro + '__tests__/document-join-through-empty-paragraphs.test.ts',
+    pro + '__tests__/paragraph-copy-priority.test.ts',
   ];
   const decision = records + 'empty-paragraph-join-follows.json';
   if ([decision, ...tests, ...Object.values(owners).flat()].some(has)) {
     for (const role of Object.keys(owners) as (keyof typeof owners)[])
       rule.owners[role].push(...owners[role]);
-    rule.decisions.push(decision);
+    rule.decisions.push(
+      decision,
+      records + 'check-previous-room-export.json',
+      records + 'follow-typing-across-joins.json',
+      records + 'keep-joined-text-on-redo.json',
+      records + 'restore-join-on-redo.json'
+    );
     rule.tests.push(...tests);
   }
   return rule;

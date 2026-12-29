@@ -122,13 +122,28 @@ export interface CollaborationDocumentPort {
    * preserve gesture grouping or synchronous `ExecResult.history` reporting.
    */
   observePrimitiveJournal(listener: (journal: CanonicalPrimitiveJournal) => void): () => void;
-  /** True when a committed journal has not yet been frozen or delivered to observers. */
+  /**
+   * True while the observers have not got the journal of an edit, because the transaction of
+   * the edit still runs. A journal that is being delivered does not count.
+   */
   hasPendingJournals(): boolean;
+  /**
+   * Call `listener` once when such an edit ends, before the call that made it returns, also
+   * inside a transaction of another document. An edit can end without a journal: its
+   * transaction fails, or takes back what it did. Does nothing when `hasPendingJournals`
+   * returns false. Report an error of `listener` apart from the result of the edit.
+   *
+   * A session that gets a remote change during the edit takes it then. With a port that has no
+   * such method, it does so in a microtask, and only once. Implement the method for a port
+   * whose edits take longer, or call `flushPendingJournals` of the session after an edit that
+   * ends without a journal.
+   */
+  afterPendingJournals?(listener: () => void): void;
   /**
    * Freeze and deliver queued journals in production order.
    *
-   * Local edit, layout, and paint do not wait for this. Tests and teardown call it
-   * instead of sleeping on the publication timer.
+   * A commit delivers its journal before it returns, so this has nothing to do then. Tests and
+   * teardown call it.
    */
   flushPendingJournals(): void;
   save(): Uint8Array;
@@ -147,6 +162,7 @@ export {
   isJournalOutsideUndo,
   isNewCommentJournal,
   splitCutsOfJournal,
+  paragraphJoinsOfJournal,
   type CanonicalClipboardMove,
   type CanonicalCutLinks,
   type CanonicalCutPaste,

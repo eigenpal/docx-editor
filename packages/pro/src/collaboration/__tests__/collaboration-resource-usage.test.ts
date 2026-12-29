@@ -23,6 +23,7 @@ import { SHARED_BLOBS_KEY, SharedBlobStore } from '../shared-blob-store.ts';
 import { createPeerHarness, type Peer } from './document-peer-support.ts';
 import { collaborationDocx } from './support.ts';
 import { PACKAGE_NODES_KEY, PACKAGE_PARTS_KEY } from '../document/schema.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const harness = createPeerHarness('resource-usage-room');
 
@@ -125,20 +126,22 @@ describe('collaboration resource usage', () => {
 
 /** A registry with its own node cap over a peer's shared state, read the way a session reads it. */
 function limitedView(peer: Peer, maxNodes: number) {
-  const registry = new DocumentRegistry(peer.ydoc, { maxNodes });
+  const registry = new DocumentRegistry(recordsOf(peer), { maxNodes });
   const blobs = new SharedBlobStore(peer.ydoc.getMap<Uint8Array>(SHARED_BLOBS_KEY));
   return { registry, blobs };
+}
+
+/** Pressure watches that read the shared state of a peer after each change, as a session does. */
+function watchesOf(peer: Peer): PressureWatches {
+  const watches = new PressureWatches();
+  recordsOf(peer).on('afterAllTransactions', () => watches.check());
+  return watches;
 }
 
 function split(peer: Peer): void {
   harness.apply(peer, [
     { op: 'splitParagraph', paragraphId: harness.paragraphIdAt(peer, 0), offset: 1 },
   ]);
-}
-
-function afterTransactionHandlers(ydoc: Y.Doc): number {
-  const observers = (ydoc as unknown as { _observers: Map<string, Set<unknown>> })._observers;
-  return observers.get('afterTransaction')?.size ?? 0;
 }
 
 describe('node cap (#554)', () => {
@@ -163,9 +166,9 @@ describe('resource pressure signal (#554)', () => {
     // A small node cap makes nodes the limit closest to its cap.
     const max = alice.room.session.resourceUsage().nodes + 4;
     const view = limitedView(bob, max);
-    const watches = new PressureWatches();
+    const watches = watchesOf(bob);
     const seen: CollaborationResourcePressure[] = [];
-    watches.watch(bob.ydoc, view.registry, view.blobs, (pressure) => seen.push(pressure));
+    watches.watch(view.registry, view.blobs, (pressure) => seen.push(pressure));
     expect(seen).toEqual([]);
     for (let round = 0; round < 4 && seen.length === 0; round += 1) split(alice);
     expect(seen).toHaveLength(1);
@@ -178,12 +181,12 @@ describe('resource pressure signal (#554)', () => {
   test('a throwing listener breaks neither the edit nor the other listeners', async () => {
     const { alice } = await harness.pair(collaborationDocx());
     const view = limitedView(alice, alice.room.session.resourceUsage().nodes + 4);
-    const watches = new PressureWatches();
+    const watches = watchesOf(alice);
     const seen: CollaborationResourcePressure[] = [];
-    watches.watch(alice.ydoc, view.registry, view.blobs, () => {
+    watches.watch(view.registry, view.blobs, () => {
       throw new Error('host bug');
     });
-    watches.watch(alice.ydoc, view.registry, view.blobs, (pressure) => seen.push(pressure));
+    watches.watch(view.registry, view.blobs, (pressure) => seen.push(pressure));
     const errors = spyOn(console, 'error').mockImplementation(() => {});
     try {
       for (let round = 0; round < 4 && seen.length === 0; round += 1) split(alice);
@@ -201,8 +204,8 @@ describe('resource pressure signal (#554)', () => {
     const { alice } = await harness.pair(collaborationDocx());
     const view = limitedView(alice, 200_000);
     const totals = spyOn(view.blobs, 'totalByteLength');
-    const watches = new PressureWatches();
-    watches.watch(alice.ydoc, view.registry, view.blobs, () => {});
+    const watches = watchesOf(alice);
+    watches.watch(view.registry, view.blobs, () => {});
     expect(totals).toHaveBeenCalledTimes(1);
     for (let round = 0; round < 3; round += 1) typeText(alice, 'key ');
     expect(totals).toHaveBeenCalledTimes(1);
@@ -230,23 +233,18 @@ describe('resource pressure signal (#554)', () => {
     stop();
   });
 
-  test('destroying the session removes its watches from the host document', async () => {
+  test('destroying the session ends its watches', async () => {
     const { alice } = await harness.pair(collaborationDocx());
-    const before = afterTransactionHandlers(alice.ydoc);
-    alice.room.session.subscribeResourcePressure(() => {});
-    alice.room.session.subscribeResourcePressure(() => {});
-    expect(afterTransactionHandlers(alice.ydoc)).toBe(before + 2);
+    const { session } = alice.room;
+    const seen: CollaborationResourcePressure[] = [];
+    const listener = (pressure: CollaborationResourcePressure) => seen.push(pressure);
+    session.subscribeResourcePressure(listener, { thresholds: [0.01] });
     alice.detach();
     alice.room.destroy();
-    // The session's own handler goes too; none of the watches stays behind.
-    const after = afterTransactionHandlers(alice.ydoc);
-    expect(after).toBeLessThan(before);
-    const late: CollaborationResourcePressure[] = [];
-    alice.room.session.subscribeResourcePressure((pressure) => late.push(pressure), {
-      thresholds: [0.000_001],
-    });
-    expect(afterTransactionHandlers(alice.ydoc)).toBe(after);
-    expect(late).toEqual([]);
+    const bytes = new Uint8Array(session.resourceUsage().maxBlobBytes / 50);
+    alice.ydoc.getMap(SHARED_BLOBS_KEY).set(`sha256:${'0'.repeat(64)}`, bytes);
+    session.subscribeResourcePressure(listener, { thresholds: [0.000_001] });
+    expect(seen).toEqual([]);
   });
 
   test('refuses thresholds outside (0, 1]', async () => {

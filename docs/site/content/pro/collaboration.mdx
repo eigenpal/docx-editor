@@ -8,9 +8,9 @@ seoTitle: 'DOCX collaboration API reference'
 
 <Callout>
 
-**Zero-maintenance migration for eligible rooms**
+**Automatic migration for eligible rooms**
 
-We recommend the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). When someone first opens a room after a format change, the server verifies its DOCX export. If the checks pass, the server migrates the room automatically. You don't need a migration script.
+We recommend the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). When someone first opens a room after a format change, the server verifies its DOCX export. If the checks pass, the server migrates the room automatically. If the checks fail, keep the original state and export. [Resolve missing updates or hidden text](/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1772) before you retry.
 
 Before you switch formats, [check compatibility](/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment), verify backups, and recover unsent edits.
 
@@ -586,14 +586,14 @@ Use this only between releases of one collaboration format. A client of another 
 
 ### Plan for the cost of exports and upgrades
 
-The extension checks each load and each store. An upgrade creates the room again. This work runs on the server thread, so every room on that process waits. Room state can be much larger than its DOCX file. The table shows example measurements from one laptop with format 1.5.5.1.
+The extension checks each load and each store. An upgrade creates the room again. This work runs on the server thread, so every room on that process waits. These measurements use Node.js 24 on one machine. The room sizes and load and export times use format `1.7.7.2` before the first edit. The upgrades start from format `1.6.6.2`.
 
 | Document | DOCX size | Room state | Load check | Export on a store | Upgrade on load |
 | --- | --- | --- | --- | --- | --- |
-| Sample document | 75 KB | 3.5 MiB | 0.26 s | 0.16 s | 0.53 s |
-| Document of 1.1 MB | 1.1 MB | 2.0 MiB | 0.42 s | 0.37 s | 1.4 s |
-| Document with many tracked changes | 86 KB | 10.8 MiB | 2.1 s | 1.9 s | 7.9 s |
-| Document of 521 pages | 416 KB | 38 MiB | 3.1 s | 2.0 s | 7.2 s |
+| Sample document | 75 KB | 172 KB | 0.32 s | 0.28 s | 0.93 s |
+| Document of 1.1 MB | 1.1 MB | 60 KB | 0.43 s | 0.39 s | 2.0 s |
+| Document with comments and tracked changes | 1.3 MB | 81 KB | 0.47 s | 0.43 s | 2.2 s |
+| Document of 521 pages | 416 KB | 1.4 MB | 3.9 s | 3.7 s | 13 s |
 
 Measure stores between exports separately. The server still encodes the state and checks the package with the DOCX writer. It discards the check output between scheduled exports.
 
@@ -601,8 +601,8 @@ Measure stores between exports separately. The server still encodes the state an
 - **Waiting rooms.** The server checks the applied package on each store. Typing can reuse unchanged records while the same insertion waits. Each additional pending insertion can force a full read. The last store and unload can each read the full room, even if only one writes. Measure both operations with your largest rooms.
 - **Upgrades.** One upgrade runs for each room, when its first participant opens it after a format change. To keep long upgrades off the server, lower `maxUpgradeStateBytes` and upgrade larger rooms in a [migration job](/docs/2.x/pro/collaboration-versions#migrate-rooms-on-a-server).
 - **Processes.** One Node.js process runs this work on one core. Put rooms with long documents on their own processes, and route each room to one process.
-- **Memory.** A load holds the room twice while it checks the stored state. Each extension retains up to 16 readers between exports. Their last encoded states can total up to 32 MiB. This limits reuse. It does not limit room size or total memory. A larger room or an evicted reader requires a full check.
-- **Storage.** A room state holds each XML element and attribute as its own record, so it is about five times the size of the uncompressed XML. It compresses well: gzip reduced the 3.5 MiB state to 0.43 MiB, and the 38 MiB state to 4.7 MiB. Compress the state in `save`, and decompress it in `load`.
+- **Memory.** A load, an export, or an upgrade expands the whole document in memory. Each extension retains up to 16 readers between exports. Their last encoded states can total up to 32 MiB. This limits reuse. It does not limit room size or total memory. A larger room or an evicted reader requires a full check.
+- **Storage.** A room state holds the original document compressed, and the records of each block that people edited. Media keeps its size. If people edit every block, the state can become 30 to 75 times larger than the DOCX file. For example, the room of the 75 KB sample document grows to 2.3 MB. To limit that size, compress the state in `save` and decompress it in `load`, or [compact the room](#compact-rooms-on-a-server).
 
 ## Prepare the room document on a server
 
@@ -737,7 +737,7 @@ Keep the `afterLoadDocument` and `beforeHandleMessage` hooks from the previous s
 
 ## Compact rooms on a server
 
-Yjs state only grows. Compact a room into a new generation when the server loads it, before anyone syncs:
+A room starts small and grows as people edit it, because Yjs state never shrinks. Compact a room into a new generation when the server loads it, before anyone syncs:
 
 ```ts
 async onLoadDocument({ documentName, document }) {
@@ -755,7 +755,8 @@ async onLoadDocument({ documentName, document }) {
 
 `roomFile` and `readSavedRoom` come from [Prepare the room document on a server](#prepare-the-room-document-on-a-server). Keep the `afterLoadDocument` and `beforeHandleMessage` hooks.
 
-- `compactCollaborationState` returns `null` when the stored state is less than twice a fresh build of the content. It also returns `null` while Yjs waits for earlier updates. Keep the original state so it can receive them.
+- By default, `compactCollaborationState` returns `null` unless the new state is at most half the size and at least 1 MiB smaller. A new generation refuses offline replicas, so small rooms are not worth one. Pass `minimumGain` to set only the ratio, for example `{ minimumGain: 2 }`.
+- It also returns `null` while the state holds an edit that waits for a missing update. The stored state keeps that edit.
 - It throws `CollaborationSchemaError` for an invalid room, and other errors for invalid Yjs bytes. Stop the load, keep the stored state, and investigate before admitting clients.
 - It caches up to 1,024 states that need no compaction per process. Other states get a full check.
 - Every Hocuspocus server that holds rooms must call `checkCollaborationRoomGeneration` in `beforeHandleMessage`, to refuse earlier-generation replicas before they merge.
@@ -961,7 +962,7 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 - Undo keeps others' edits. If others removed all the group wrote, undo changes nothing and never reverts an older step. Undo of an ungrouped step never reverts a group below it.
 - If others removed all an ungrouped step wrote, `undo()` changes nothing and returns `true`. The next `undo()` reverts the preceding group.
 - If an edit reaches the room without a complete history entry, Undo and Redo stop at that entry. This also applies inside a group. After delivery, you can undo and redo later edits, including later edits in the same group.
-- Read `canUndo()` and `canRedo()` in a Yjs `update` listener. An earlier `afterTransaction` listener can see `false` until history records the step. Call `undo()` and `redo()` after delivery. They return `false` during delivery.
+- Read `canUndo()` and `canRedo()` in a Yjs `update` listener. The session records a complete step before the room sends the update. A listener can undo that step and trigger another update. Wait until delivery ends to avoid repeated callbacks. During an unfinished edit or a follow-up read, `undo()` and `redo()` can return `false`.
 - Groups do not nest. Give each concurrent operation its own session.
 - Sessions with an attached editor refuse groups; use `editor.beginHistoryGroup()` there. A collaborative server runtime refuses `runtime.run({ historyGroup })` with `NotSupported`.
 
@@ -979,9 +980,9 @@ Catch errors inside provider and document listeners. Start edits after Yjs finis
 
 Read the paragraph and selection again after delivery. Check that the edit still applies. For example, if a peer changes 25 to 125, the digit 2 moves one position. Reusing the old position would delete 1.
 
-If a listener throws, stop writing immediately. A missing update event does not prove the document stayed unchanged. An edit before the next microtask can reach only your local replica.
+If a listener throws, stop writing immediately. A missing update event does not prove the document stayed unchanged. If a local send stops mid-transaction, all sessions on that `Y.Doc` refuse further edits. Rejoin with a fresh `Y.Doc` before you continue.
 
-A local write can fail after the editor accepts text. If the write throws before Yjs stores it, the session reports `remote-apply-failed` and stops accepting edits. The editor can hold the only copy of your text.
+A local write can fail after the editor accepts text. If the write throws before Yjs stores it, the session reports `remote-apply-failed` and stops accepting edits. If a custom picture reader throws, the local draft keeps the picture and any edits you made during the read. The editor can hold the only copy of your changes.
 
 When the session sees a delivery start, it checks for completion at the next microtask. If the session cannot confirm completion, it reports the same error. A listener can also throw after Yjs completes every write. The session keeps a fully recorded step available. If Undo restores a note or text box, Redo still protects another participant's edits there.
 
@@ -999,9 +1000,11 @@ An interrupted Redo can finish a replacement on the local document before the pr
 - A peer can send text while your listener joins paragraphs. When you undo the joins, the peer's text stays. Test simultaneous structural edits separately.
 - A local split can trigger a store listener that joins two paragraphs and edits their text. Save after the split returns to include both edits.
 - If a `change` or `paragraphsChange` listener joins two paragraphs during reconnect, both editors show the join when delivery returns. Before editing the same paragraph again, wait for delivery to finish. A second edit after a join, split, or formatting change can fail. Read the text again before choosing the next position.
+- Don't edit inside a Yjs transaction that applies a provider's update, for example in the room's `beforeTransaction` listener. Providers don't send changes that carry their own origin.
 - One process or page can host many rooms, each with its own Yjs document, undo, and carets. Give each document its own room name, and each room its own awareness instance. On Hocuspocus, check the tenant of `documentName` in `onAuthenticate`.
 - Replicas synchronize comments, tracked-change decisions, tables of contents, and custom nodes through named review actions. They reject an edited ProseMirror document and review writes without a named intent.
 - Edits are refused when the session is destroyed, not ready, or not attached. An outage pauses editing only with `offlineEditing: false`.
+- When a participant removes a break before an empty paragraph, concurrent typing in that paragraph follows the preceding text. [Check the format and upgrade requirements](/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1772) before deploying.
 - Collaboration undo follows the [typing and undo](/docs/2.x/core#typing-and-undo) rules and keeps other participants' edits.
 - You join two paragraphs while another participant types a short word inside the second paragraph. A third participant types inside or after that word. You receive both edits and the author's undo of the word. When you undo the join, the later typing stays in the second paragraph.
 - Placement can change if the word starts the paragraph or the undo arrives after you restore the break. Long words and explicit deletions can also affect placement.
@@ -1039,6 +1042,7 @@ Plain-text paste, tracked edits, and copies use separate paste behavior. A drag 
 | Limit | Value | Failure code | Remedy |
 | --- | --- | --- | --- |
 | Seed document, compressed and uncompressed | 20 MiB, or a lower `maxBytes` | `baseline-too-large` | Reduce the document. |
+| Formatted text in the seed document | About 400,000 runs, every second one bold and italic | `baseline-too-large` | Reduce direct formatting. |
 | Files in the seed document | 10,000 | `invalid-baseline` | Remove parts. |
 | One embedded file | 32 MiB | `blob-too-large` | Compress the media. |
 | All embedded files | 64 MiB | `blob-store-full` | Remove media; create a new room. |
@@ -1081,7 +1085,7 @@ const stop = session.subscribeResourcePressure(
 
 These numbers come from the load benchmark in `benchmarks/collaboration-server`. Use them as a starting point, and run the benchmark on your hardware with your documents.
 
-Each step ran one room for 60 seconds. Every participant typed at about 3.5 keystrokes per second. The server was one Node.js 24 process on an Apple M4 Pro laptop, and the participants ran on the same machine. The server stored the room and a DOCX export about every 10 seconds. The seed document was 75 KB, and the room state was about 4.3 MiB.
+Each step ran one room for 60 seconds. Every participant typed at about 3.5 keystrokes per second. The server was one Node.js 24 process on an Apple M4 Pro laptop, and the participants ran on the same machine. The server stored the room and a DOCX export about every 10 seconds. The seed document was 75 KB, and the room state was about 4.3 MiB, from an earlier format. A room of format 1.7.7.2 starts at 172 KB, so a join sends less data and the server holds less memory.
 
 | Participants | Latency p50 (ms) | Latency p95 (ms) | Join p95 (ms) | Server CPU average (% of one core) | Server memory peak (MB) | Server egress (KB/s) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1122,6 +1126,7 @@ Recovery types: **Refused edit** (status unchanged), **Thrown** (no session exis
 | `initialization-aborted` | The `signal` aborted, or the server refused the credential during the join. | Thrown | Refresh the credential and connect again. |
 | `not-initialized` | A server helper read an unseeded room. | Thrown | Wait for sync. Create a room only if storage confirms none exists. |
 | `baseline-too-large`, `invalid-baseline`, `no-main-document-part`, `blob-read`, `missing-local-blob` | The seed bytes cannot open as a document. | Thrown | Fix or reduce the file. |
+| `invalid-baseline` in an open room | The room's compressed document is unreadable, or somebody deleted or replaced it. Another participant wrote with this session's client ID while an edit was on its way. In a new room, a participant wrote records that conflict with the seed. | Thrown or terminal | Save local work. [Restore the room](/docs/2.x/pro/collaboration-versions#roll-back-a-migration) from its backup or export, or create another room. |
 | `collaboration-format-mismatch`, `protocol-version-mismatch`, `schema-version-mismatch` | Client and room formats differ. | Thrown or terminal | Save local work. Use a compatible deployment, or [upgrade the saved room](/docs/2.x/pro/collaboration-versions#upgrade-saved-rooms). |
 | `concurrent-seed` | Two peers seeded the room at once. | Thrown or terminal | Save local work; create a new room from it. |
 | `blob-digest-mismatch` | An embedded file does not match its digest. | Thrown or terminal | Save local work; create a new room from it. |

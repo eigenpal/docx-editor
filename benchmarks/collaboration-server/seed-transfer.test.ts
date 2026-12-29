@@ -144,13 +144,12 @@ describe('a new room on a Hocuspocus server', () => {
     const roomId = createCollaborationRoomId();
     const first = await join(room, 'first', roomId, { kind: 'join' });
     await settled(first);
-    const state = stateSize(room, roomId);
-    expect(room.traffic('first').largeSyncReceived(state / 2)).toBe(1);
+    expect(room.traffic('first').seedsReceived(room.document(roomId)!)).toBe(1);
     first.destroy();
     await until(() => room.document(roomId) === undefined, 'the server to unload the room');
     const again = await join(room, 'again', roomId, { kind: 'join' });
     await settled(again);
-    expect(room.traffic('again').largeSyncReceived(state / 2)).toBe(1);
+    expect(room.traffic('again').seedsReceived(room.document(roomId)!)).toBe(1);
     expect(room.seeds()).toBe(1);
     expect(paragraphTexts(again.store)).toEqual(['Small room', 'Two paragraphs']);
   });

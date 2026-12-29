@@ -14,7 +14,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * that step clears exactly those marks.
  */
 import * as Y from 'yjs';
-import type { LogicalId } from './identity.ts';
+import { asLogicalId, type LogicalId } from './identity.ts';
+import { canRedoJoin, redoJoinAnchor } from './empty-join-anchor.ts';
 import type { PackageMaterializer } from './materialize.ts';
 import { captureCoveredCells, carryOmissions, canOmitCells } from './history-cell-merge.ts';
 import {
@@ -50,7 +51,13 @@ import { textMarksOf } from './paragraph-text-marks.ts';
 import { withdrawnAnchor } from './history-withdrawn-anchor.ts';
 import { clearStaleRunProperties, INLINE_FIELD } from './paragraph-text.ts';
 import { whileSteppingReplaced, whileUndoingCreations } from './undo-delete-filter.ts';
-import { ownDeletedRecords, redoRefusedDeletes, restoreLostTombstones } from './tombstone-guard.ts';
+import {
+  OWN_JOINS,
+  restoreLostTombstones,
+  ownDeletedRecords,
+  redoRefusedDeletes,
+  type RedoJoin,
+} from './tombstone-guard.ts';
 import { noteUndoneParagraphTargets, undoKeeps } from './undo-unlisted-text.ts';
 import {
   carryTableNodes,
@@ -225,7 +232,7 @@ export function canRedoStep(
   view: PackageMaterializer
 ): boolean {
   const step = history.redoStack.at(-1);
-  if (!step) return false;
+  if (!step || !canRedoJoins(registry, step)) return false;
   const deleted = runsOf<string>(step, OWN_DELETES);
   if (
     !canDeleteStories(step, registry, view, deleted) ||
@@ -342,6 +349,35 @@ export function repairRestored(
   }, RESTORE_ORIGIN);
 }
 
+function joinsOf(step: StackItemShape | undefined) {
+  return step?.meta.get(OWN_JOINS) as ReadonlyMap<string, RedoJoin> | undefined;
+}
+
+/** A missing destination would hide the restored paragraph's text. Leave the entire step for a retry. */
+function canRedoJoins(registry: DocumentRegistry, step: StackItemShape): boolean {
+  const joins = joinsOf(step);
+  if (!joins) return true;
+  for (const [id, { survivor, joinedAfter }] of joins) {
+    if (!canRedoJoin(registry, asLogicalId(id), survivor, joinedAfter)) return false;
+  }
+  return true;
+}
+
+/** Read the original sides of the break before Yjs removes it again. */
+function joinsForRedo(registry: DocumentRegistry, step: StackItemShape | undefined) {
+  const joins = joinsOf(step);
+  if (!joins) return;
+  let updated: Map<string, RedoJoin> | undefined;
+  for (const [id, join] of joins) {
+    const { survivor, joinedAfter } = join;
+    const next = redoJoinAnchor(registry, asLogicalId(id), survivor, joinedAfter);
+    if (next !== joinedAfter) {
+      (updated ??= new Map(joins)).set(id, { survivor, joinedAfter: next });
+    }
+  }
+  return updated ?? joins;
+}
+
 /**
  * Undo or redo one step, with what only the stepping replica knows.
  *
@@ -418,14 +454,15 @@ export function stepHistory(
     direction === 'undo'
       ? ownDeletedRecords(registry.doc, registry.schema.nodes, popped as YjsStep | undefined)
       : (runsOf<string>(popped, OWN_DELETES) ?? []);
+  const joins = direction === 'undo' ? joinsOf(popped) : joinsForRedo(registry, popped);
   // A step for copies alone that Yjs later merged an edit into has that edit to reverse too.
   const copiesOnly = popped?.meta.get(COPIES_ONLY) === true && changesOf(popped) === 0;
   // Yjs pops steps until one changes something. When other participants already removed
   // everything a step wrote, that would revert older steps too. A group's step must never
   // be reverted that way: a group step is stepped alone, and with nothing left to reverse
-  // it is popped and changes nothing. An ungrouped step may still pass over ungrouped
-  // steps below it that changed nothing, as without groups, but stops above a group step.
-  const grouped = popped?.meta.get(GROUP_STEP) === true;
+  // it is popped and changes nothing. A join also needs its own turn so that
+  // Redo checks its destination, even after a peer supersedes another edit.
+  const alone = popped !== undefined && mustStepAlone(popped);
   let proposals: readonly UndoneProposal[] = [];
   let texts: readonly UndoneText[] = [];
   let copies: readonly ProposalCopy[] = [];
@@ -438,7 +475,7 @@ export function stepHistory(
   if (copiesOnly || (runs.length > 0 && nothingElse(registry, popped))) {
     stack.pop();
   } else {
-    const below = stack.splice(0, grouped ? stack.length - 1 : aboveLastGroupStep(stack));
+    const below = stack.splice(0, alone ? stack.length - 1 : stepsToSetAside(stack));
     try {
       if (direction === 'undo') {
         proposals = undoneProposals(registry, popped);
@@ -559,10 +596,17 @@ export function stepHistory(
     }
     afterStep(stepped);
     if (direction === 'redo' && popped) {
-      redoRefusedDeletes(registry.doc, registry.schema.nodes, popped as YjsStep, ownDeletes, () => {
-        pushed ??= pushCopiesOnly(opposite);
-        return pushed as unknown as { insertions: unknown };
-      });
+      redoRefusedDeletes(
+        registry.doc,
+        registry.schema.nodes,
+        popped as YjsStep,
+        ownDeletes,
+        () => {
+          pushed ??= pushCopiesOnly(opposite);
+          return pushed as unknown as { insertions: unknown };
+        },
+        joins
+      );
     }
     if (direction === 'undo' && ownDeletes.length > 0) {
       pushed ??= pushCopiesOnly(opposite);
@@ -583,10 +627,11 @@ export function stepHistory(
   // Once the restore marks are in, the characters the undo put back follow the text they
   // were typed after, unless a copy a later split left behind shows them.
   if (texts.length > 0) repair(() => removeStrandedCopies(registry, texts));
-  if (grouped) {
+  if (alone) {
     // The step that undoes this undo is the group's step too, even when it changes nothing.
     pushed ??= pushCopiesOnly(opposite);
-    markGroupStep(pushed);
+    if (joins) pushed.meta.set(OWN_JOINS, joins);
+    if (popped?.meta.get(GROUP_STEP)) markGroupStep(pushed);
     if (moves) pushed.meta.set(MOVED_CELLS, moves);
   }
   if (popped && pushed) {
@@ -738,11 +783,15 @@ function inParagraphText(item: Y.Item): boolean {
   return item.parent instanceof Y.Text && item.parent._item?.parentSub === INLINE_FIELD;
 }
 
-/** Do not let Yjs skip a group or a step that still needs to separate peer text. */
-function aboveLastGroupStep(stack: readonly StackItemShape[]): number {
+/** Yjs can skip an ineffective edit. Never let it cross a group or an unchecked join. */
+function mustStepAlone(step: StackItemShape): boolean {
+  return step.meta.get(GROUP_STEP) === true || step.meta.has(OWN_JOINS);
+}
+
+/** Keep these older steps out of reach while Yjs pops the current step. */
+function stepsToSetAside(stack: readonly StackItemShape[]): number {
   for (let index = stack.length - 2; index >= 0; index -= 1) {
-    if (stack[index]!.meta.get(GROUP_STEP) === true || hasQueuedTyping(stack[index]!))
-      return index + 1;
+    if (mustStepAlone(stack[index]!) || hasQueuedTyping(stack[index]!)) return index + 1;
   }
   return 0;
 }

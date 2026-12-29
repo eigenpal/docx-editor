@@ -75,6 +75,7 @@ import {
   zipDocument,
   type Peer,
 } from './document-peer-support.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const WARMUP = 2;
 const RUNS = 40;
@@ -500,7 +501,7 @@ describe('local keystroke path with a replica attached', () => {
 
   test('pending journals, registry nodes, and awareness stay bounded', async () => {
     const { alice } = await harness.pair(proseBytes());
-    const nodes = () => alice.ydoc.getMap(PACKAGE_NODES_KEY).size;
+    const nodes = () => recordsOf(alice).getMap(PACKAGE_NODES_KEY).size;
     const startNodes = nodes();
     const startAwareness = alice.awareness.getStates().size;
     const pendingSamples: number[] = [];

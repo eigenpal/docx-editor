@@ -21,7 +21,7 @@ import {
   prepareCollaborationServerDocument,
   readCollaborationRoomGeneration,
 } from '../index.ts';
-import { SEED_RECORDS_KEY } from '../document-bootstrap.ts';
+import { SEED_RECORDS_KEY } from '../document/schema.ts';
 import { collaborationDocx } from './support.ts';
 import { zipDocument } from './document-peer-support.ts';
 import { deleteContent, keepFormattingMarkers } from '../document/yjs-items.ts';

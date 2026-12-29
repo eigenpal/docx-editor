@@ -19,7 +19,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import * as Y from 'yjs';
 import { readCollaborationDocument } from './document-read.ts';
-import { seedRecordCount } from './document-bootstrap.ts';
+import { seedRecordCount } from './document/schema.ts';
 import { RoomValidation } from './room-validation.ts';
 import {
   assertCollaborationFormatCompatibility,
@@ -55,10 +55,10 @@ import {
  * The largest saved state, in bytes, that the server upgrades while it loads the room.
  *
  * An upgrade creates the room again from its export on the server's thread, and every
- * other room on the process waits meanwhile. A room state is much larger than its `.docx`
- * file: on a laptop, a 75 KB document was 4 MiB of state and upgraded in 0.5 seconds, and a
- * 521-page document was 46 MiB and took 7 seconds. The default admits both. A larger room
- * is refused, for a job outside the server to upgrade.
+ * other room on the process waits meanwhile. The state of a room before format 1.7.7.2 is much
+ * larger than its `.docx` file: on a laptop, a 75 KB document was 3.5 MB of state and upgraded
+ * in 0.9 seconds, and a 521-page document was 38 MB and took 13 seconds. The default admits
+ * both. A larger room is refused, for a job outside the server to upgrade.
  */
 const DEFAULT_MAX_UPGRADE_STATE_BYTES = 64 * 1024 * 1024;
 
@@ -143,9 +143,9 @@ const FORMAT_MISMATCHES = new Set([
  *
  * Do not load or store the room in your own hooks when you pass `storage`.
  *
- * The upgraded room is checked against the export, not against the earlier state, which
- * this build cannot read. The digest is the only link between the two: store each export
- * with the digest it came with, and never one without the other.
+ * The server checks the upgraded room against the export. For upgrades from 1.6.6.2 to
+ * 1.7.7.2, it also compares the export with the saved room records. For other upgrades,
+ * only the digest links the export to the earlier state. Store each export with its digest.
  *
  * Keep one owner per room. Overlapping deployments require atomic holds and conditional
  * saves that check both the live owner and the expected state. Otherwise, stop the old

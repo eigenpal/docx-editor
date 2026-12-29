@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import * as Y from 'yjs';
 import type { CanonicalBinaryDescriptor } from '@docx-editor.dev/core/collaboration/replication';
-import { itemIdOf, mapEntry, pendingUpdate } from './yjs-items.ts';
+import { holdsPendingUpdate, itemIdOf, mapEntry, pendingItems } from './yjs-items.ts';
 import { rejectDangerousKey, rejectString } from './limits.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 
@@ -26,6 +26,15 @@ export const PACKAGE_CANONICAL_MODEL_VERSION =
  * never changes (`readCollaborationFormatVersion`).
  */
 export const PACKAGE_META_KEY = 'docx-package-meta-v1';
+
+/**
+ * Shared record of every seed transaction. More than one entry means two seeds merged: the
+ * room is polluted. An EMPTY array is a legacy room, and is healthy.
+ */
+export const SEED_RECORDS_KEY = 'docx-collaboration-seeds-v1';
+
+/** How many seed transactions a room records. Only the count matters; entries are remote. */
+export const seedRecordCount = (ydoc: Y.Doc): number => ydoc.getArray(SEED_RECORDS_KEY).length;
 /*
  * The other roots have short names. Yjs writes the root's name into every entry of a
  * root-level map, so a long name repeats once per node and once per attribute. Shared schema
@@ -49,6 +58,26 @@ export const NODE_TEXT_FIELD = 't';
 export const NODE_CHILDREN_FIELD = 'c';
 export const NODE_DELETED_FIELD = 'deleted';
 export const NODE_REPLACED_BY_FIELD = 'replacedBy';
+/**
+ * An empty paragraph join stores `<sequence>~<client:clock>` on the removed
+ * paragraph. The character marks the boundary in the survivor. At the start
+ * of an empty survivor, use `<sequence>~` alone. Successive joins share the
+ * boundary even when part of an earlier paragraph has arrived. See
+ * `empty-join-anchor.ts` (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22).
+ */
+export const NODE_JOINED_AFTER_FIELD = 'joinedAfter';
+
+/**
+ * Whether a record change touches a field that decides whether the node shows, and where its
+ * remaining content shows: its deletion, its survivor, or its join anchor.
+ */
+export function tombstoneFieldChanged(keys: ReadonlyMap<string, unknown>): boolean {
+  return (
+    keys.has(NODE_DELETED_FIELD) ||
+    keys.has(NODE_REPLACED_BY_FIELD) ||
+    keys.has(NODE_JOINED_AFTER_FIELD)
+  );
+}
 /**
  * Set on a comment or note an undo took out of its part (`history-undone.ts`): no repair
  * gives it an edge back, and the redo that lists it again clears the mark.
@@ -509,10 +538,9 @@ export function nodeRecordRemoved<Value>(nodes: Y.Map<Value>, id: string): boole
 
 /** Whether Yjs holds updates it cannot integrate yet, waiting on ones that have not arrived. */
 export function hasPendingUpdates(doc: Y.Doc): boolean {
-  return pendingUpdate(doc) !== null;
+  return holdsPendingUpdate(doc);
 }
 
-/** Origins of the items a pending update holds, keyed by that update's bytes. */
 /** What a held-back update will add: the items it names as origins, and the map keys it sets. */
 interface PendingStructs {
   /** `client:clock` of each item a pending item was typed after. */
@@ -523,35 +551,23 @@ interface PendingStructs {
   readonly listed: ReadonlySet<string>;
 }
 
-const pendingStructs = new WeakMap<Uint8Array, PendingStructs>();
-const NOTHING_PENDING: PendingStructs = {
-  origins: new Set(),
-  fields: new Set(),
-  listed: new Set(),
-};
+const pendingStructs = new WeakMap<readonly Y.Item[], PendingStructs>();
 
 function pendingStructsOf(doc: Y.Doc): PendingStructs {
-  const pending = pendingUpdate(doc);
-  if (pending === null) return NOTHING_PENDING;
+  const pending = pendingItems(doc);
   const known = pendingStructs.get(pending);
   if (known) return known;
   const origins = new Set<string>();
   const fields = new Set<string>();
   const listed = new Set<string>();
-  try {
-    // Yjs keeps the pending structs in the version 2 update encoding.
-    for (const struct of Y.decodeUpdateV2(pending).structs) {
-      if (!(struct instanceof Y.Item)) continue;
-      if (struct.origin) origins.add(`${struct.origin.client}:${struct.origin.clock}`);
-      if (struct.parent instanceof Y.ID && struct.parentSub !== null) {
-        fields.add(`${struct.parent.client}:${struct.parent.clock}:${struct.parentSub}`);
-      }
-      if (struct.parentSub === null && struct.content instanceof Y.ContentAny) {
-        for (const value of struct.content.arr) if (typeof value === 'string') listed.add(value);
-      }
+  for (const struct of pending) {
+    if (struct.origin) origins.add(`${struct.origin.client}:${struct.origin.clock}`);
+    if (struct.parent instanceof Y.ID && struct.parentSub !== null) {
+      fields.add(`${struct.parent.client}:${struct.parent.clock}:${struct.parentSub}`);
     }
-  } catch {
-    // An update Yjs itself parked is well formed; a failure here means nothing is known.
+    if (struct.parentSub === null && struct.content instanceof Y.ContentAny) {
+      for (const value of struct.content.arr) if (typeof value === 'string') listed.add(value);
+    }
   }
   const summary = { origins, fields, listed };
   pendingStructs.set(pending, summary);
@@ -654,16 +670,50 @@ export function bySurvivorEdge<Id extends string, Value>(
   nodes: Y.Map<Value>,
   ids: Iterable<Id> | undefined
 ): Id[] {
-  const edge = (id: Id): { client: number; clock: number } => {
-    const record = nodes.get(id);
-    if (!isNodeMap(record)) return { client: 0, clock: 0 };
-    return mapEntry(record, NODE_REPLACED_BY_FIELD)?.id ?? { client: 0, clock: 0 };
-  };
+  const edge = (id: Id): { client: number; clock: number } => survivorEdgeOf(nodes.get(id));
   return [...(ids ?? [])].sort((left, right) => {
     const a = edge(left);
     const b = edge(right);
     return a.clock - b.clock || a.client - b.client || (left < right ? -1 : left > right ? 1 : 0);
   });
+}
+
+/** The Yjs id of a tombstone's `replacedBy` write (`bySurvivorEdge`), or zero for none. */
+export function survivorEdgeOf(record: unknown): { client: number; clock: number } {
+  if (!isNodeMap(record)) return { client: 0, clock: 0 };
+  return mapEntry(record, NODE_REPLACED_BY_FIELD)?.id ?? { client: 0, clock: 0 };
+}
+
+/** Join order at a shared position, including concurrent or saturated sequence numbers. */
+export function joinRankOf(record: unknown, sequence: number): readonly [number, number, number] {
+  const { clock, client } = survivorEdgeOf(record);
+  return [sequence, clock, client];
+}
+
+/** The longest `joinedAfter` value, and the largest sequence it may name. */
+const MAX_JOINED_AFTER_LENGTH = 64;
+export const MAX_JOIN_SEQUENCE = 1_000_000;
+
+/**
+ * A tombstone's join anchor (`NODE_JOINED_AFTER_FIELD`), or null for none or a malformed one.
+ * `identity` is null when the survivor showed no character.
+ */
+export function nodeRecordJoinedAfter(
+  record: unknown
+): { readonly sequence: number; readonly identity: string | null } | null {
+  if (!isNodeMap(record)) return null;
+  const value = record.get(NODE_JOINED_AFTER_FIELD);
+  if (typeof value !== 'string' || value.length > MAX_JOINED_AFTER_LENGTH) return null;
+  const match = /^(\d{1,7})~(?:(\d{1,16}):(\d{1,16}))?$/.exec(value);
+  if (!match) return null;
+  const sequence = Number(match[1]);
+  if (sequence < 1 || sequence > MAX_JOIN_SEQUENCE) return null;
+  if (match[2] === undefined) return { sequence, identity: null };
+  // A client and clock are Yjs numbers: a value past the safe integers names no character.
+  const client = Number(match[2]);
+  const clock = Number(match[3]);
+  if (!Number.isSafeInteger(client) || !Number.isSafeInteger(clock)) return null;
+  return { sequence, identity: `${match[2]}:${match[3]}` };
 }
 
 /** The original run a split produced this one from, guarded against peer-planted shapes. */
