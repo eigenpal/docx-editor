@@ -339,8 +339,12 @@ export function rowsOpening(
  * opening does not fit `room` below them here, but fits `freshRoom` on a page of their own, or
  * the first body row, or the row after a kept group that opens the body, moves to a fresh page
  * anyway ({@link KeptRowSource.movesToFreshPage}).
+ *
+ * When every row is a `w:tblHeader` row (CT_OnOff, ECMA-376 Part 1 §17.4.49), no body row opens
+ * below the group. The group then moves when it does not fit here itself (`room` below 0).
  */
 export function headerGroupMoves(body: KeptRowSource, room: number, freshRoom: number): boolean {
+  if (body.rows.length === 0) return room < -0.001;
   const opens = (space: number, fresh = false) =>
     (rowsOpening(body, 0, space, fresh) ?? 0) <= space + 0.001;
   if (opens(room)) return false;
