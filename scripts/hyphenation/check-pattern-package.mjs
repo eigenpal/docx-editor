@@ -9,9 +9,8 @@
 //   says that the EigenPal Pro License does not apply to it;
 // - the packed file list of the data package has the modules and `LICENSE.md`, and leaves out
 //   the vendored source files and the JSON files;
-// - the ESM entry and the CJS entry of the Pro package both hyphenate Danish, German,
-//   Norwegian, American and British English, and Spanish text in Node with the modules of the
-//   data package as their `patterns`. Each text loads the patterns of its own language.
+// - both Node entries hyphenate text in every packaged language. Each example requests
+//   only its own pattern module.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -94,7 +93,8 @@ for (const file of packed)
   if (file.startsWith('vendor/') || file.startsWith('src/') || file.endsWith('.tex'))
     errors.push(`npm pack: ships ${file}`);
 
-// 3. Both entries hyphenate in Node.
+// 3. Both entries use w:lang (CT_Language, ECMA-376 Part 1 §17.3.2.20) when the document
+// enables w:autoHyphenation (CT_OnOff, §17.15.1.10).
 const program = (load) => `
 ${load}
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -106,6 +106,8 @@ const TEXT = {
   'de-DE': 'Die Bundesverfassungsgerichtsentscheidung und die Donaudampfschifffahrt',
   'da-DK': 'Forsikringsselskabet og arbejdsmarkedsforholdene og beskaeftigelsesministeriet',
   'nb-NO': 'Forsikringsselskapet og arbeidsmarkedsdepartementet og kompetanseutviklingsprogrammene',
+  'fr-FR': 'Internationalisation et informations administratives confidentielles',
+  'pl-PL': 'Informacje międzynarodowych przedstawicieli przedsiębiorstw gospodarczych',
   'en-US': 'The internationalization representatives and their telecommunications responsibilities',
   'en-GB': 'The internationalisation representatives and their telecommunications responsibilities',
   'es-ES': 'La internacionalización y las responsabilidades gubernamentales administrativas',
@@ -133,13 +135,14 @@ const docx = (lang) => fflate.zipSync({
   hyphenation.installHyphenation({ patterns });
   const result = {};
   for (const lang of Object.keys(TEXT)) {
+    used.clear();
     const opened = exporter.openDocumentForExport(docx(lang));
     if (!opened.ok) throw new Error('open failed');
     const spans = [];
     layout.forEachSemanticSpan(await opened.session.layout(), ({ span }) => spans.push(span.text));
     opened.session.dispose();
     const key = lang in patterns ? lang : lang.split('-')[0];
-    result[lang] = spans.includes('-') && used.has(key);
+    result[lang] = spans.includes('-') && used.size === 1 && used.has(key);
   }
   console.log(JSON.stringify(result));
 })().catch((error) => { console.error(error); process.exit(1); });

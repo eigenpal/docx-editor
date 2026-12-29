@@ -1,6 +1,6 @@
 /*
 Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
-Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Two editors change the tab (`w:tab`, CT_Empty, ECMA-376 Part 1 §17.3.3.32) before an inline

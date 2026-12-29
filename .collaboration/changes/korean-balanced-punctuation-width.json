@@ -4,7 +4,10 @@
   "before": "A justified Korean line in a document with balanced character widths compressed its full-width punctuation to fit one more character. A line of Korean-language ideographs opened gaps between them.",
   "after": "The line keeps its punctuation widths, and that character starts the next line. A line of Korean-language ideographs stretches only its spaces. Shared document state and operations are unchanged.",
   "reason": "The change is confined to line layout. Replicas compute the same layout from the same tree, and saved documents keep the same XML.",
-  "tests": ["packages/core/src/layout/__tests__/cjk-optical-space-boundaries.test.ts"],
+  "tests": [
+    "packages/core/src/layout/__tests__/cjk-optical-space-boundaries.test.ts",
+    "packages/pro/src/collaboration/__tests__/korean-balanced-punctuation-editors.test.ts"
+  ],
   "changeset": "korean-balanced-punctuation-width",
   "migration": null
 }
