@@ -32,12 +32,12 @@ import { fragmentRowContentDeps } from './table-fragment-content-insets.ts';
 import { closesItsMerges, tableRowRules } from './table-flow-row-rules.ts';
 import {
   headerGroupMoves,
-  keptRowGroupMoves,
+  keptRowGroupBreak,
   onlyRepeatedHeaderRows,
   rowStartsPage,
   tableKeptRowSource,
 } from './table-row-keeps.ts';
-import { rowMinimumMoves, cutPart } from './table-row-minimum-fit.ts';
+import { rowMinimumBreak, cutPart } from './table-row-minimum-fit.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { RepeatedHeaderBorderPlan } from './repeated-header-border-metrics.ts';
 import type { CellContentInsets } from './table-cell-geometry.ts';
@@ -370,16 +370,18 @@ export function* paginateTableInFlowSteps(
     repeatedPlan = candidate;
   };
 
-  /** Start the next fragment; `repeat` false leaves out the header repeat on that page. */
+  /** Start the next fragment, with no header repeat if `repeat` is false. True at a page top. */
   const breakForContinuation = (
     admitsBodyAfter?: RepeatAdmission,
     newPage = false,
     repeat = repeatsEnabled
-  ): void => {
+  ): boolean => {
     closeTableFragment();
     if (newPage) flow.advancePage();
     else advanceColumn();
+    const atPageTop = flow.cursorY <= 0.001;
     openContinuation(admitsBodyAfter, repeat);
+    return atPageTop;
   };
   /** Open the fragment of the column or page the flow just advanced to, or resumes at. */
   const openContinuation = (admitsBodyAfter: RepeatAdmission | undefined, repeat: boolean) => {
@@ -397,6 +399,7 @@ export function* paginateTableInFlowSteps(
 
   /** Whole band of a fresh page: a note reserve yields to a kept row. */
   const pageBand = () => Math.max(contentHeight(), flow.unreservedContentHeight?.() ?? 0);
+  const columnTop = () => flow.columnTop?.() ?? 0;
   // The rows read so far, recorded at each page start (`table-read-horizon.ts`).
   const horizon = createReadHorizon(structure, resume?.readThrough);
   /** Kept-row pricing over `candidates` (`table-row-keeps.ts`); `first` overrides one row's height. */
@@ -431,12 +434,12 @@ export function* paginateTableInFlowSteps(
     repeatsEnabled = !initialHeaderGroupDegraded;
     if (!initialHeaderGroupDegraded && headerRows.length > 0) clearAuthoredHeader();
     const fresh = contentHeight() - headerGroupHeight;
-    const room = contentHeight() - flow.cursorY - headerGroupHeight;
     const body = () => keptSource(structure.rows.slice(headerRows.length), undefined, fresh);
-    if (
+    const groupMoves = () =>
       start === 'ordinary-next-page' ||
-      (start === 'kept' && headerGroupMoves(body(), room, fresh))
-    ) {
+      (start === 'kept' && headerGroupMoves(body(), fresh - flow.cursorY, fresh));
+    // Each column of a shared page can be too short, so the group moves until a page opens.
+    for (let moves = groupMoves(); moves; moves = columnTop() > 0.001 && groupMoves()) {
       closeTableFragment();
       advanceColumn();
       tableLeft = originX();
@@ -581,6 +584,7 @@ export function* paginateTableInFlowSteps(
       bottom: contentHeight,
       freshBand: () => pageBand() - bandTop,
       bandTop: () => bandTop,
+      columnTop,
       naturalHeight: () => naturalHeight,
       baselineBodyHeight: () => baselineBodyHeight,
       vMerge: () => vMerge,
@@ -652,7 +656,8 @@ export function* paginateTableInFlowSteps(
       rowStartsPage(structure, rowIndex, styleCascade, flow.compatibilityMode) &&
       (rows.some((placed) => !placed.isHeaderRepeat) || flow.pageHoldsContent(fragmentTop));
     // Only authored legacy headers stay behind; repeated headers already placed the group.
-    const keptMoves =
+    const repeat = repeatsEnabled ? headerGroupHeight : 0;
+    const keptBreak =
       !resumed &&
       breaksPages &&
       !forceBreak &&
@@ -662,20 +667,21 @@ export function* paginateTableInFlowSteps(
       (rows.length === 0 ||
         rows.some((placed) => !placed.isHeaderRow) ||
         (!laterLayout && !rows.some((placed) => placed.isHeaderRepeat)))
-        ? keptRowGroupMoves(
+        ? keptRowGroupBreak(
             keptSource(bodyRows, [bodyRowIndex, naturalHeight]),
             bodyRowIndex,
             contentHeight() - flow.cursorY,
-            pageBand() - (flow.columnTop?.() ?? 0) - (repeatsEnabled ? headerGroupHeight : 0),
+            pageBand() - columnTop() - repeat,
+            pageBand() - repeat,
             flow.compatibilityMode,
             rows.length > 0 && rows.every((placed) => placed.isHeaderRow)
           )
-        : false;
+        : 'none';
     const deferred =
       resumed ||
       forceBreak ||
       startsPage ||
-      keptMoves ||
+      keptBreak !== 'none' ||
       vMerge !== undefined ||
       row !== authoredRow
         ? null
@@ -718,42 +724,39 @@ export function* paginateTableInFlowSteps(
         naturalHeight,
         baselineBodyHeight,
       });
-    if (!resumed && !forceBreak && !startsPage && !keptMoves) tryTerminalFit();
+    if (!resumed && !forceBreak && !startsPage && keptBreak === 'none') tryTerminalFit();
 
-    // Ordinary rows may break between lines, but their first fragment must have room
-    // to start every cell. Otherwise a short label can be orphaned on the previous
-    // page while its taller neighboring cell has not started. Probe before publishing.
+    // Ordinary rows may break between lines, but their first fragment must have room to start every
+    // cell. Otherwise a short label can be orphaned while its taller neighbor has not started.
     // A breaking positioned table moves such a row too, minimum height included. A text-anchored
     // table's opening already holds its first authored body row (`table-text-float-break.ts`).
+    const mayMove = breaksPages || pinnedBreak || (textFlow && bodyRowIndex !== firstBodyRowIndex);
+    const minimumBreak =
+      mayMove && !resumed && !heldByOpenSpan
+        ? rowMinimumBreak(row, rowDeps(), structure, naturalHeight + closingEdge, !pinnedBreak, {
+            top: flow.cursorY,
+            columnTop: columnTop(),
+            bottom: contentHeight(),
+            band: pageBand(),
+            repeat: laterLayout ? 0 : repeat,
+            columnRepeat: repeat,
+            belowBandOnly:
+              bandTop > 0 &&
+              fragmentTop <= bandTop + 0.001 &&
+              rows.every((placed) => placed.isHeaderRepeat),
+          })
+        : 'none';
+    const whole = resumed || heldByOpenSpan ? 'none' : rules.wholeRowBreak(closingEdge, repeat);
+    const breaks = [keptBreak, minimumBreak, whole];
     if (resumed) {
       // The page opening reads the heights measured where the row stood before it moved.
       ({ naturalHeight, baselineBodyHeight } = resume);
       openContinuation(admitsRepeatedHeaders, resume.repeat);
       movedToFreshPage = true;
       admitSpans(bodyRowIndex, row);
-    } else if (
-      startsPage ||
-      forceBreak ||
-      keptMoves ||
-      ((breaksPages ||
-        pinnedBreak !== undefined ||
-        (textFlow && bodyRowIndex !== firstBodyRowIndex)) &&
-        !heldByOpenSpan &&
-        rowMinimumMoves(row, rowDeps(), structure, naturalHeight + closingEdge, !pinnedBreak, {
-          top: flow.cursorY,
-          columnTop: flow.columnTop?.() ?? 0,
-          bottom: contentHeight(),
-          band: pageBand(),
-          repeat: repeatsEnabled && !laterLayout ? headerGroupHeight : 0,
-          belowBandOnly:
-            bandTop > 0 &&
-            fragmentTop <= bandTop + 0.001 &&
-            rows.every((placed) => placed.isHeaderRepeat),
-        })) ||
-      (!heldByOpenSpan && rules.movesWhole(closingEdge))
-    ) {
-      breakForContinuation(admitsRepeatedHeaders, startsPage);
-      movedToFreshPage = true;
+    } else if (startsPage || forceBreak || breaks.some((to) => to !== 'none')) {
+      const newPage = startsPage || breaks.includes('page');
+      movedToFreshPage = breakForContinuation(admitsRepeatedHeaders, newPage);
       // A merge that did not fit the band it was offered in may fit this fresh page.
       admitSpans(bodyRowIndex, row);
     }
@@ -776,8 +779,7 @@ export function* paginateTableInFlowSteps(
             `Table row ${row.id} cannot fit after repeated header rows`
           );
         }
-        breakForContinuation(admitsRepeatedHeaders);
-        movedToFreshPage = true;
+        movedToFreshPage = breakForContinuation(admitsRepeatedHeaders);
         admitSpans(bodyRowIndex, row, isContinuation);
         continue;
       }
@@ -852,13 +854,13 @@ export function* paginateTableInFlowSteps(
           !tableDeps.pageExclusionZones?.().length &&
           row.cells.every((cell) => cell.blocks.every((block) => block.kind === 'paragraph'));
         const splitsAnyway = tall && !staysWhole;
-        // A tall row stays below repeated header rows only, and leaves authored ones. From
-        // mode 15 it opens its fresh page without a repeat (`onlyRepeatedHeaderRows`).
+        // Below repeated header rows only, a tall row stays, and so does one that overruns there.
         const belowRepeatsOnly = onlyRepeatedHeaderRows(rows);
-        if (flow.cursorY > bandTop && !movedToFreshPage && !(tall && belowRepeatsOnly)) {
+        const overruns = belowRepeatsOnly && (splitStartMisses || overflowsBelowRepeat());
+        const stays = movedToFreshPage || overruns || (tall && belowRepeatsOnly);
+        if (flow.cursorY > bandTop && !stays) {
           const repeat = repeatsEnabled && !(splitsAnyway && laterLayout);
-          breakForContinuation(admitsRepeatedHeaders, false, repeat);
-          movedToFreshPage = true;
+          movedToFreshPage = breakForContinuation(admitsRepeatedHeaders, false, repeat);
           // Re-offered like every other break that retries this row: a merge starting on a
           // `w:cantSplit` row that did not fit the band it was offered in may fit the fresh
           // page it just moved to, which is the whole point of deciding where a row lands.
@@ -872,13 +874,12 @@ export function* paginateTableInFlowSteps(
         // the throw below rejects the entire document for one row+reserve collision.
         const fullBand = flow.unreservedContentHeight?.() ?? contentHeight();
         // An exact row no band holds fills the rest of this one (`table-exact-row-clip.ts`).
-        // A row kept below repeated headers only runs past the margin (`overflowsBelowRepeat`).
         const offer =
-          (belowRepeatsOnly && overflowsBelowRepeat()) || staysWhole || splitStartMisses
+          overruns || staysWhole
             ? { row, band: POSITIONED_TABLE_LAYOUT_BOTTOM_PT }
             : fullBand > contentHeight() + 0.001 && naturalHeight <= fullBand - flow.cursorY + 0.001
               ? { row, band: fullBand }
-              : clippedExactRow(row, contentHeight(), flow.cursorY);
+              : clippedExactRow(row, contentHeight(), flow);
         if (offer) {
           const placementDeps = rowDeps();
           let placed = layoutRowFragment(
@@ -930,8 +931,7 @@ export function* paginateTableInFlowSteps(
 
       // First attempt on a non-empty page placed nothing useful → move to next page.
       if (!placed.fitted && flow.cursorY > 0 && !movedToFreshPage) {
-        breakForContinuation(admitsRepeatedHeaders);
-        movedToFreshPage = true;
+        movedToFreshPage = breakForContinuation(admitsRepeatedHeaders);
         admitSpans(bodyRowIndex, row, isContinuation);
         continue;
       }
@@ -946,8 +946,7 @@ export function* paginateTableInFlowSteps(
         !movedToFreshPage &&
         fullBand > contentHeight() + 0.001
       ) {
-        breakForContinuation(admitsRepeatedHeaders);
-        movedToFreshPage = true;
+        movedToFreshPage = breakForContinuation(admitsRepeatedHeaders);
         admitSpans(bodyRowIndex, row, isContinuation);
         continue;
       }

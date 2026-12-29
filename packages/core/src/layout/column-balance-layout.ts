@@ -22,6 +22,7 @@ import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { resultUnsettled } from './unsettled-exclusion-layout.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { raisedFloatAnchors } from './balanced-float-anchors.ts';
+import { TablePaginationError } from './semantic-table-layout.ts';
 
 /** Result shared by ordinary and column-balanced block-flow passes. @internal */
 export interface BlockLayoutResult {
@@ -338,12 +339,22 @@ export function* layoutBlocksWithColumnBalanceSteps<HostOptions extends object>(
     const remembered = session.balanceLimit;
     balancePage = Math.max(0, (session.previous?.pages.length ?? 1) - 1);
     regionTop = balancePage === 0 ? (options.flowStartY ?? 0) : 0;
-    const attempt = yield* layoutPass(bodies, revision, {
-      ...options,
-      columnRegionBottom: remembered,
-      columnRegionPage: balancePage,
-    });
-    if (session.stats.placed === 0 && session.stats.reusedPages === attempt.pages.length) {
+    let attempt: BlockLayoutResult | undefined;
+    try {
+      attempt = yield* layoutPass(bodies, revision, {
+        ...options,
+        columnRegionBottom: remembered,
+        columnRegionPage: balancePage,
+      });
+    } catch (error) {
+      // An edit or a note reserve can leave a row that this height no longer holds.
+      if (!(error instanceof TablePaginationError)) throw error;
+    }
+    if (
+      attempt &&
+      session.stats.placed === 0 &&
+      session.stats.reusedPages === attempt.pages.length
+    ) {
       session.balanceLimit = remembered;
       return balancedResult(attempt);
     }

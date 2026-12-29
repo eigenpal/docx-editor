@@ -54,7 +54,7 @@ import {
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
 import { probeRowFragmentProgress } from './table-row-progress-probe.ts';
-import { rowMinimumOpeningPt } from './table-row-minimum-fit.ts';
+import { rowMinimumOpeningPt, type RowBreak } from './table-row-minimum-fit.ts';
 import { rowBreaksPageBefore } from './table-row-page-break.ts';
 import { planHeaderGroup } from './table-header-vmerge.ts';
 import { measureKeptMergeRows } from './table-kept-merge-measure.ts';
@@ -283,6 +283,27 @@ export function keptRowGroupMoves(
   // releasing the keep; the current-room price can include the successor's whole height.
   const fresh = keptRowGroup(source, start, freshRoom, true);
   return !!fresh && fresh.kept + fresh.successor <= freshRoom + 0.001;
+}
+
+/**
+ * Where a kept group that opens at `start` moves: past every column left on this page when it
+ * does not fit `columnRoom`, which is less than `pageRoom` where the columns open below the
+ * page top (`RowBreak`).
+ */
+export function keptRowGroupBreak(
+  source: KeptRowSource,
+  start: number,
+  room: number,
+  columnRoom: number,
+  pageRoom: number,
+  compatibilityMode: number | undefined,
+  belowAuthoredHeaders: boolean
+): RowBreak {
+  if (!keptRowGroupMoves(source, start, room, pageRoom, compatibilityMode, belowAuthoredHeaders))
+    return 'none';
+  if (columnRoom >= pageRoom - 0.001) return 'column';
+  const group = keptRowGroup(source, start, columnRoom);
+  return group && group.kept + group.successor > columnRoom + 0.001 ? 'page' : 'column';
 }
 
 /**

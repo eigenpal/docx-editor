@@ -1697,6 +1697,9 @@ function* layoutBlocksPass(
       flowColumn: () => (columns.count > 1 ? flowColumnIndex : undefined),
       contentHeight,
       unreservedContentHeight,
+      trialEndsAbovePage: () =>
+        !!options.columnBalanceTrial &&
+        unreservedContentHeight() + 0.001 < insetsFor(pages.length).height,
       advanceColumn: () => {
         if (carry.hold(flow)) return;
         cursorY = flow.cursorY;

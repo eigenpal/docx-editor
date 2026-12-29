@@ -33,6 +33,8 @@ export interface TableFlowCursor {
    * pushes that page's footnotes forward. Absent means the two bands are the same.
    */
   readonly unreservedContentHeight?: () => number;
+  /** Whether a balance trial ends the columns above the page bottom. Never true outside a trial. */
+  readonly trialEndsAbovePage?: () => boolean;
   /** Move to the next column, or the next page when this was the last one. */
   readonly advanceColumn: () => void;
   /** End the page being filled, skipping any columns left on it. */

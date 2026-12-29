@@ -92,6 +92,14 @@ export function cutPart(
   return { deps, bottom: bottom - rule };
 }
 
+/**
+ * Where a row that does not fit below `top` goes. The columns of a section that starts below
+ * other content (`continuous`, ST_SectionMark, §17.18.77) open below the page top, each as
+ * short as the last. A row that fits a page but not such a column, with the header rows that
+ * repeat above it (`w:tblHeader`, §17.4.49), skips those columns for the next `page`.
+ */
+export type RowBreak = 'none' | 'column' | 'page';
+
 /** Where a row would start in the column being filled, in page content coordinates. */
 export interface RowMinimumPlace {
   readonly top: number;
@@ -102,28 +110,32 @@ export interface RowMinimumPlace {
   readonly band: number;
   /** Height of the header rows a fresh page repeats above the row. */
   readonly repeat: number;
+  /** Height of the header rows a column of this page repeats above the row. */
+  readonly columnRepeat: number;
   /** Only a wrap band and repeated header rows sit above the row in its column. */
   readonly belowBandOnly?: boolean;
 }
 
 /**
- * Whether the first fragment of `row` moves to the next column or page: content already sits
- * above `at.top` in the column, the minimum does not fit below it, and a fresh column holds it.
+ * Where the first fragment of `row` moves for its minimum: to the next `column` when content
+ * already sits above `at.top`, the minimum does not fit below it, and a fresh column holds it.
  * A row whose `wholeHeight`, its closing rule included, fits the room never moves here. Otherwise
  * the row ends its fragment, whole or split, so with `cut` its minimum is padded by the inside
  * rule that closes it (`cutRowContentDeps`); a page-positioned break fills its band without one.
  */
-export function rowMinimumMoves(
+export function rowMinimumBreak(
   row: SemanticTableRow,
   deps: TableFlowDeps,
   structure: SemanticTableStructure,
   wholeHeight: number,
   cut: boolean,
   at: RowMinimumPlace
-): boolean {
-  if (at.belowBandOnly || at.top <= at.columnTop + 0.001) return false;
-  if (wholeHeight <= at.bottom - at.top + 0.001) return false;
-  const fresh = at.band - at.columnTop - at.repeat;
+): RowBreak {
+  if (wholeHeight <= at.bottom - at.top + 0.001) return 'none';
   const closing = cut ? cutRowContentDeps(structure, row, deps) : deps;
-  return !rowMinimumFits(row, closing, structure.cellSpacingPt, fresh, at.bottom - at.top);
+  const fresh = at.band - at.repeat;
+  const fits = (room: number) => rowMinimumFits(row, closing, structure.cellSpacingPt, fresh, room);
+  if (at.columnTop > 0.001 && !fits(at.bottom - at.columnTop - at.columnRepeat)) return 'page';
+  if (at.belowBandOnly || at.top <= at.columnTop + 0.001) return 'none';
+  return fits(at.bottom - at.top) ? 'none' : 'column';
 }
