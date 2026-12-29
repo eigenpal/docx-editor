@@ -101,10 +101,10 @@ The command works offline. It writes the package folders to `languages/dist/` an
 | `@docx-editor.dev/hyphenation-no`    | `nb`, `nn`, and `no` |
 | `@docx-editor.dev/hyphenation-pl`    | `pl`                 |
 
-Each package is private and has no dependencies. Its version is the version of this package. Install a package from its tarball:
+Each package is private, has no dependencies, and uses the version of this package. Replace `2.44.0` in the example with the version in your filenames.
 
 ```bash
-npm install ./docx-editor.dev-hyphenation-en-[0-9]*.tgz
+npm install ./docx-editor.dev-hyphenation-en-2.44.0.tgz
 ```
 
 The default export is the pattern data of the language:

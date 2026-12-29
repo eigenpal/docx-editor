@@ -359,10 +359,10 @@ The repository has permissively licensed patterns for American English, British 
 bun run --filter '@docx-editor.dev/hyphenation-patterns' pack:languages
 ```
 
-The tarballs are in `packages/hyphenation-patterns/languages/dist/tarballs/`. Copy the ones that you need to your project, and install each local file:
+Copy the tarballs you need from `packages/hyphenation-patterns/languages/dist/tarballs/` to your project. Replace `2.44.0` in the example with the version in your filenames.
 
 ```bash
-npm install ./docx-editor.dev-hyphenation-en-[0-9]*.tgz ./docx-editor.dev-hyphenation-en-gb-*.tgz ./docx-editor.dev-hyphenation-no-*.tgz
+npm install ./docx-editor.dev-hyphenation-en-2.44.0.tgz ./docx-editor.dev-hyphenation-en-gb-2.44.0.tgz ./docx-editor.dev-hyphenation-no-2.44.0.tgz
 ```
 
 ```ts
