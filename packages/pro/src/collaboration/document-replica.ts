@@ -11,6 +11,8 @@ import type * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
 import type { OoxmlPackage } from '@docx-editor.dev/core/store';
 import type { CollaborationIdentity } from '@docx-editor.dev/core/collaboration';
+import { RoomBridge } from './compact/bridge.ts';
+import { isHostClient } from './compact/layout.ts';
 import { DocumentRegistry, PackageMaterializer } from './document/index.ts';
 import { attachWatchdogDelay } from './document-session-watchdog.ts';
 import { SHARED_BLOBS_KEY, SharedBlobStore } from './shared-blob-store.ts';
@@ -62,6 +64,32 @@ export type PrepareDocument<T> = (pkg: OoxmlPackage) => (session: OpeningSession
 
 /** See `createDocumentCollaboration`, which documents the refusals. */
 export async function createDocumentReplica<T>(
+  options: CreateDocumentCollaborationOptions,
+  createSession: CreateDocumentSession,
+  prepare: PrepareDocument<T>
+): Promise<Replica<T>> {
+  if (!isHostClient(options.ydoc.clientID)) {
+    throw new RangeError('ydoc.clientID must be an integer from 0 to 2 ** 32 - 1');
+  }
+  // The session works on a document of its own; the bridge carries changes to and from the room.
+  const bridge = new RoomBridge(options.ydoc);
+  try {
+    const handle = await startDocumentReplica(
+      { ...options, ydoc: bridge.document },
+      createSession,
+      prepare
+    );
+    handle.session.subscribeStatus((status) => {
+      if (status === 'destroyed') bridge.close();
+    });
+    return handle;
+  } catch (error) {
+    bridge.close();
+    throw error;
+  }
+}
+
+async function startDocumentReplica<T>(
   options: CreateDocumentCollaborationOptions,
   createSession: CreateDocumentSession,
   prepare: PrepareDocument<T>

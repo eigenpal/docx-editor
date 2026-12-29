@@ -46,6 +46,7 @@ import {
 } from '../document/index.ts';
 import { createPeerHarness, walk, type Peer } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+import { readRoom } from '../compact/bridge.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
@@ -135,7 +136,7 @@ function coldPackage(source: Y.Doc): OoxmlPackage {
   const fresh = new Y.Doc();
   const registry = new DocumentRegistry(fresh);
   registry.beginBulkLoad();
-  Y.applyUpdate(fresh, Y.encodeStateAsUpdate(source), 'oracle');
+  Y.applyUpdate(fresh, readRoom(source, Y.encodeStateAsUpdate), 'oracle');
   registry.endBulkLoad();
   const materializer = new PackageMaterializer(registry, sharedBlobs(fresh));
   const result = materializer.rebuild();

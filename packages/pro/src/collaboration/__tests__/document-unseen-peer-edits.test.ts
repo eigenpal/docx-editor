@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // CC-65. In w:body (CT_Body, ECMA-376 Part 1 §17.2.2), w:p (CT_P,
 // §17.3.1.22) contains w:r (CT_R, §17.3.2.25) with literal w:t (CT_Text,
 // §17.3.3.31). Keep w:sectPr (CT_SectPr, §17.6.17) last after each edit.
+import { recordsOf } from './room-records-support.ts';
 import { afterEach, expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { ORIGIN_IDS } from '@docx-editor.dev/core/store';
@@ -111,7 +112,7 @@ for (const event of [
       expect(lines(bob)).toEqual(seed);
       calls.push(removeTwo(bob));
     };
-    const nodes = bob.ydoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+    const nodes = recordsOf(bob).getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
     if (event === 'observe') {
       const first = [...nodes.values()]
         .map((n) => n.get(INLINE_FIELD))
@@ -156,7 +157,9 @@ for (const listener of ['store', 'update'] as const) {
       });
       const calls: (string | null)[] = [];
       const attempt = () => {
-        expect(lines(bob)).toEqual(['25 samples', 'River', '!Tail']);
+        // A compact read includes the queued insertion in the first view.
+        // The provider still has a pending transaction for the same paragraph.
+        expect(lines(bob)).toEqual(['125 samples', 'River', '!Tail']);
         calls.push(removeTwo(bob));
       };
       if (listener === 'store') {
@@ -254,7 +257,7 @@ test('CC-65: a queued prefix follows the original paragraph into a join', async 
   const stop = bob.store.subscribe((change) => {
     if (change.origin !== ORIGIN_IDS.mutationRemote) return;
     stop();
-    expect(lines(bob)).toEqual(['A25 samples', '!Tail']);
+    expect(lines(bob)).toEqual(['A125 samples', '!Tail']);
     calls.push(removeTwo(bob));
   });
   relay(alice, bob);

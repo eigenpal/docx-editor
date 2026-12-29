@@ -79,6 +79,22 @@ describe('document session attach', () => {
     detach();
   });
 
+  test('the detach function of an earlier editor leaves the next one attached', async () => {
+    const room = await openRoom();
+    const first = storeAndPort(room.document, DOCUMENT_ID);
+    const second = storeAndPort(room.document, DOCUMENT_ID);
+    const detachFirst = room.session.attach(first.port);
+    detachFirst();
+    expect(room.session.attached).toBe(false);
+
+    const detachSecond = room.session.attach(second.port);
+    detachFirst();
+    expect(room.session.attached).toBe(true);
+    expect(room.session.status()).toBe('ready');
+    detachSecond();
+    expect(room.session.attached).toBe(false);
+  });
+
   test('a document id mismatch degrades to error instead of throwing', async () => {
     const room = await openRoom();
     const { port } = storeAndPort(room.document, 'other-room');

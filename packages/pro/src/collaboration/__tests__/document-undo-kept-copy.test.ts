@@ -48,6 +48,14 @@ function texts(peer: Peer): string[] {
   return found;
 }
 
+function editorTexts(editor: Editor): string[] {
+  const found: string[] = [];
+  walk(editor.surface!.session.currentPackage().parts.get('/word/document.xml')!.root, (node) => {
+    if (node.kind === 'paragraph') found.push(nodeText(node));
+  });
+  return found;
+}
+
 for (const order of [
   { alice: 1, bob: 2 },
   { alice: 2, bob: 1 },
@@ -199,16 +207,6 @@ for (const order of [
         pair.alice.room.session.flushPendingJournals();
         pair.bob.room.session.flushPendingJournals();
       };
-      const shown = (editor: Editor) => {
-        const found: string[] = [];
-        walk(
-          editor.surface!.session.currentPackage().parts.get('/word/document.xml')!.root,
-          (node) => {
-            if (node.kind === 'paragraph') found.push(nodeText(node));
-          }
-        );
-        return found;
-      };
       const select = (editor: Editor, from: [number, number], to: [number, number] = from) => {
         const ids = editor.surface!.session.paragraphIds();
         const point = ([index, offset]: [number, number]) => ({ paragraphId: ids[index]!, offset });
@@ -235,7 +233,7 @@ for (const order of [
         bob.exec({ type });
         flush();
       }
-      expect(shown(alice)).toEqual(['abcdef', 'ghijklm', 'nopq', 'r', 'stu', 'vwxy', '!.']);
+      expect(editorTexts(alice)).toEqual(['abcdef', 'ghijklm', 'nopq', 'r', 'stu', 'vwxy', '!.']);
       later();
       // Typing over the range joins its edge paragraphs; a deletion from inside a paragraph
       // keeps them apart (#2400).
@@ -246,51 +244,57 @@ for (const order of [
       alice.exec({ type: 'undo' });
       flush();
       const expected = ['abcdef', 'ghijklm', 'nopZstuvwxy!.'];
-      expect(shown(alice)).toEqual(expected);
-      expect(shown(bob)).toEqual(expected);
+      expect(editorTexts(alice)).toEqual(expected);
+      expect(editorTexts(bob)).toEqual(expected);
     });
 
     // A paste over a selection deletes a paragraph while a peer joins the next one into it.
     // The undo lists the deleted paragraph again, and the joined text shows there again, so
-    // the undo keeps no copy of it.
-    test('a paste over a selection while a peer joins the last paragraph it covers', async () => {
-      const pair = await harness.pair(document_('abc', 'def', 'Z.'));
-      pair.alice.detach();
-      const alice = createDocxEditor({
-        container: document.createElement('div'),
-        document: pair.alice.room.document,
-        author: 'Alice',
-        modules: [reviewModule(), collaborationModule({ session: pair.alice.room.session })],
-      });
-      editors.push(alice);
-      const flush = () => pair.alice.room.session.flushPendingJournals();
-      const ids = alice.surface!.session.paragraphIds();
-      alice.surface!.setSelection({
-        anchor: { paragraphId: ids[0]!, offset: 1 },
-        head: { paragraphId: ids[2]!, offset: 1 },
-      });
-      later();
-      pair.pause();
-      expect(alice.exec({ type: 'paste', html: '', text: '\nX' }).ok).toBe(true);
-      flush();
-      harness.apply(pair.bob, [
-        {
-          op: 'joinParagraphs',
-          firstId: harness.paragraphIdAt(pair.bob, 1),
-          secondId: harness.paragraphIdAt(pair.bob, 2),
-        },
-      ]);
-      pair.resume();
-      flush();
-      const shown = () => texts(pair.bob);
-      for (const type of ['undo', 'redo', 'undo'] as const) {
-        alice.exec({ type });
+    // the undo keeps no copy of it. The peer's join stands, so its replica deletes the joined
+    // paragraph again when it gets the undo. Its text then shows only in the join, also when
+    // the undo arrives late.
+    for (const late of [false, true])
+      test(`a paste over a selection while a peer joins the last paragraph it covers${late ? ', with a late undo' : ''}`, async () => {
+        const pair = await harness.pair(document_('abc', 'def', 'Z.'));
+        pair.alice.detach();
+        const alice = createDocxEditor({
+          container: document.createElement('div'),
+          document: pair.alice.room.document,
+          author: 'Alice',
+          modules: [reviewModule(), collaborationModule({ session: pair.alice.room.session })],
+        });
+        editors.push(alice);
+        const flush = () => pair.alice.room.session.flushPendingJournals();
+        const ids = alice.surface!.session.paragraphIds();
+        alice.surface!.setSelection({
+          anchor: { paragraphId: ids[0]!, offset: 1 },
+          head: { paragraphId: ids[2]!, offset: 1 },
+        });
+        later();
+        pair.pause();
+        expect(alice.exec({ type: 'paste', html: '', text: '\nX' }).ok).toBe(true);
         flush();
-        if (type === 'undo') expect(shown()).toEqual(['abc', 'defZ.']);
-      }
-      const carol = await harness.join(pair.bob, 'carol');
-      expect(texts(carol)).toEqual(['abc', 'defZ.']);
-    });
+        harness.apply(pair.bob, [
+          {
+            op: 'joinParagraphs',
+            firstId: harness.paragraphIdAt(pair.bob, 1),
+            secondId: harness.paragraphIdAt(pair.bob, 2),
+          },
+        ]);
+        pair.resume();
+        flush();
+        const shown = () => texts(pair.bob);
+        for (const type of ['undo', 'redo', 'undo'] as const) {
+          if (late) pair.pause();
+          alice.exec({ type });
+          flush();
+          pair.resume();
+          expect(editorTexts(alice)).toEqual(shown());
+          if (type === 'undo') expect(shown()).toEqual(['abc', 'defZ.']);
+        }
+        const carol = await harness.join(pair.bob, 'carol');
+        expect(texts(carol)).toEqual(['abc', 'defZ.']);
+      });
 
     // A peer splits a paragraph at its start. The paste removes the empty paragraph, so it
     // deleted no text there, and the peer's join writes the other paragraph's deleted flag

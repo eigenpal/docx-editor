@@ -43,6 +43,7 @@ import {
 } from '../room-generation.ts';
 import { migrateCollaborationRoom } from '../room-migration.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+import { recordsUpdate } from './room-records-support.ts';
 import { startServer, until } from './room-pending-transport.ts';
 import { readOoxmlPackage, type OoxmlNode } from '@docx-editor.dev/core/store';
 
@@ -123,10 +124,9 @@ interface PendingRoom {
 
 /**
  * Two paragraphs, `A` and `D`, after 20 temporary paragraphs were deleted, so that a
- * compaction gains more than the default. Alice then makes two edits, and the server receives
- * only the second: a join, more typing after `X`, or the erase of `X`. For `undo-typing`, the
- * second update is the first that Alice's undo publishes. It deletes the typed text
- * and nothing else, so only a deletion waits.
+ * compaction can reduce the state by half. Alice then makes two edits, and the server receives
+ * only the second: a join, more typing after `X`, or the erase of `X`. For `undo-typing`, send
+ * only the deletion set of the undo, so no inserted record waits.
  */
 type PendingEdits = 'type-and-join' | 'type-after' | 'erase' | 'undo-typing';
 
@@ -176,14 +176,11 @@ async function pendingRoom(edits: PendingEdits): Promise<PendingRoom> {
     harness.apply(alice, [{ op: 'deleteText', paragraphId, start: 1, end: 2 }]);
     second = Y.encodeStateAsUpdate(alice.ydoc, v1);
   } else {
-    const published: Uint8Array[] = [];
-    const record = (update: Uint8Array) => published.push(update);
-    alice.ydoc.on('update', record);
     expect(alice.room.session.undo()).toBe(true);
     alice.port.flushPendingJournals();
-    alice.ydoc.off('update', record);
-    expect(published.length).toBeGreaterThan(0);
-    second = published[0]!;
+    // A compact undo publishes repairs and deletions together. Supplying the
+    // current vector selects only deletions, as a partially synced peer can.
+    second = Y.encodeStateAsUpdate(alice.ydoc, Y.encodeStateVector(alice.ydoc));
   }
   const server = new Y.Doc();
   try {
@@ -282,11 +279,11 @@ describe('compaction', () => {
   for (const edit of Object.keys(COMPLETE_TEXTS) as PendingEdits[]) {
     test(`only compacts a complete room (${edit})`, async () => {
       const room = await pendingRoom(edit);
-      expect(await compactCollaborationState(room.stored)).toBeNull();
+      expect(await compactCollaborationState(room.stored, { minimumGain: 2 })).toBeNull();
       // The result for the same bytes must survive a cache hit.
-      expect(await compactCollaborationState(room.stored.slice())).toBeNull();
+      expect(await compactCollaborationState(room.stored.slice(), { minimumGain: 2 })).toBeNull();
       expect(textsOf(room.stored, room.first)).toEqual(COMPLETE_TEXTS[edit]);
-      const compacted = await compactCollaborationState(room.complete);
+      const compacted = await compactCollaborationState(room.complete, { minimumGain: 2 });
       expect(compacted).not.toBeNull();
       expect(textsOf(compacted!)).toEqual(COMPLETE_TEXTS[edit]);
     });
@@ -429,10 +426,14 @@ describe('the server', () => {
     const good = memory.stored()!;
     expect(textsOf(good.state)).toEqual(['AB', 'Q']);
 
-    const record = old.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY).get(source)!;
-    const text = record.get(INLINE_FIELD) as Y.Text;
-    text.insert(text.toString().indexOf('D') + 1, '\u0001');
-    Y.applyUpdate(document, Y.encodeStateAsUpdate(old));
+    Y.applyUpdate(
+      document,
+      recordsUpdate(old, (records) => {
+        const record = records.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY).get(source)!;
+        const text = record.get(INLINE_FIELD) as Y.Text;
+        text.insert(text.toString().indexOf('D') + 1, '\u0001');
+      })
+    );
     expect(() => exportOf(Y.encodeStateAsUpdate(document))).toThrow('XML');
     await extension.onStoreDocument(payload);
     expect(memory.stored() === good).toBe(true);
@@ -545,9 +546,18 @@ describe('the server', () => {
           expect(events.at(-1)).toMatchObject({ type: 'room-store-conflict' });
           expect(memory.stored()).toBe(last);
         } else {
-          const nodes = document.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
-          const entry = [...nodes].find(([, node]) => readNodeShell(node).kind === 'paragraph')!;
-          nodes.delete(entry[0]);
+          Y.applyUpdate(
+            document,
+            recordsUpdate(document, (records) => {
+              const nodes = records.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+              const entry = [...nodes].find(
+                ([, node]) =>
+                  readNodeShell(node).kind === 'paragraph' &&
+                  (node.get(INLINE_FIELD) as Y.Text)?.toString() === 'A'
+              )!;
+              nodes.delete(entry[0]);
+            })
+          );
           await extension.onStoreDocument(payload);
           expect(events.at(-1)).toMatchObject({
             type: 'room-export-failed',
@@ -794,9 +804,10 @@ describe('the server', () => {
     const room = await pendingRoom('type-and-join');
     const memory = memoryStorage({ state: room.complete, export: null });
     const document = serverDocument();
-    await extensionOf({ storage: memory.storage, compactOnLoad: true }).onLoadDocument(
-      loadPayload(document)
-    );
+    await extensionOf({
+      storage: memory.storage,
+      compactOnLoad: { minimumGain: 2 },
+    }).onLoadDocument(loadPayload(document));
     expect(memory.saves).toHaveLength(1);
     expect(readCollaborationRoomGeneration(document)).not.toBe('');
     const stored = memory.stored()!;

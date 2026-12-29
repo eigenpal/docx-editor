@@ -269,7 +269,7 @@ test('an unrelated keystroke does not revisit the paragraphs in a chain of joins
       }
     );
     expect(lines(r.alice)).toEqual(['word' + 'X'.repeat(n), 'Hi']);
-    const nodes = r.aliceDoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+    const nodes = r.aliceRecords.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
     const removed = new Set(
       [...nodes].filter(([, record]) => nodeRecordTombstoned(record)).map(([id]) => id)
     );
@@ -306,7 +306,7 @@ test('a boundary change also refreshes the left side before any typing arrives o
       }
     );
     expect(await converged(r)).toEqual(['A0D']);
-    const nodes = r.aliceDoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+    const nodes = r.aliceRecords.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
     const record = [...nodes.values()].find((node) => nodeRecordJoinedAfter(node)?.identity);
     if (!record) throw new Error('Missing recorded position');
     const original = record.get(NODE_JOINED_AFTER_FIELD);

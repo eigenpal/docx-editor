@@ -5,6 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // The extension that `collaborationServerExtension` returns, driven hook by hook with
 // the payloads Hocuspocus passes. `collaboration-server-rooms.test.ts` runs it in a server.
+import { roomWithoutBaseline } from './room-records-support.ts';
 import { describe, expect, spyOn, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import * as Y from 'yjs';
@@ -308,6 +309,16 @@ describe('a room in storage', () => {
     ]);
   });
 
+  // These fault injections write Y.Text and relationship fields directly.
+  // Expose every record, including those no participant edited yet.
+  const exposedState = async (input: Uint8Array) => {
+    const room = await roomWithoutBaseline(input, ROOM);
+    try {
+      return Y.encodeStateAsUpdate(room);
+    } finally {
+      room.destroy();
+    }
+  };
   // ECMA-376 Part 1 w:p (CT_P, §17.3.1.22), w:r (CT_R, §17.3.2.25),
   // w:t (CT_Text, §17.3.3.31), and final w:sectPr (CT_SectPr, §17.6.17).
   for (const [interval, clients, invalid] of [
@@ -333,7 +344,7 @@ describe('a room in storage', () => {
         extension.onStoreDocument!({ ...payload, clientsCount });
       const unload = () => extension.beforeUnloadDocument(payload);
       try {
-        const seed = await roomState('AB');
+        const seed = await exposedState(docx('AB'));
         Y.applyUpdate(document, seed);
         Y.applyUpdate(writer, seed);
         await save(1);
@@ -388,7 +399,7 @@ describe('a room in storage', () => {
       const sync = () =>
         Y.applyUpdate(document, Y.encodeStateAsUpdate(peer, Y.encodeStateVector(document)));
       try {
-        Y.applyUpdate(peer, await roomState('A'));
+        Y.applyUpdate(peer, await exposedState(docx('A')));
         sync();
         await save();
         roomText(peer).insert(1, 'B');
@@ -473,10 +484,7 @@ describe('a room in storage', () => {
       const replacement = new Y.Doc();
       const payload = { documentName: ROOM, document, clientsCount: 2 };
       const body = '<w:p><w:r><w:t>abc</w:t></w:r></w:p>'.repeat(40) + '<w:sectPr/>';
-      Y.applyUpdate(
-        document,
-        await createCollaborationState(zipDocument(body), { documentId: ROOM })
-      );
+      Y.applyUpdate(document, await exposedState(zipDocument(body)));
       const text = roomText(document);
       const on = spyOn(document, 'on');
       const off = spyOn(document, 'off');
@@ -519,7 +527,7 @@ describe('a room in storage', () => {
           await store();
           expect(memory.stored()).toBe(last);
         } else if (end === 'owner') {
-          Y.applyUpdate(replacement, await roomState('X'));
+          Y.applyUpdate(replacement, await exposedState(docx('X')));
           roomText(replacement).insert(1, '\u0000');
           await extension.onStoreDocument!({ ...payload, document: replacement });
           expect(memory.stored()).toBe(last);
@@ -557,7 +565,7 @@ describe('a room in storage', () => {
       const unload = () => extension.beforeUnloadDocument({ ...payload, clientsCount: 0 });
       try {
         await extension.onLoadDocument(payload);
-        const seed = await roomState('AB');
+        const seed = await exposedState(docx('AB'));
         Y.applyUpdate(first, seed);
         Y.applyUpdate(second, seed);
         send(first);

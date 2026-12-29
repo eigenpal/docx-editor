@@ -3,6 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import { recordsOf } from './room-records-support.ts';
 import { afterEach, expect, test } from 'bun:test';
 import { interruptUndo } from './history-interruption.ts';
 import { readOoxmlPackage, type OoxmlPackage, type StoryScope } from '@docx-editor.dev/core/store';
@@ -230,7 +231,7 @@ for (const story of ['text box', 'footnote', 'endnote'] as const) {
         const history = alice.room.session;
         clear(alice, table);
         await verify(alice, bob, story, []);
-        if (interrupt) interruptUndo(alice.ydoc, () => history.undo(), 2);
+        if (interrupt) interruptUndo(recordsOf(alice), () => history.undo(), 2);
         else expect(history.undo()).toBe(true);
         await verify(alice, bob, story, ['blue']);
         expect(history.canRedo()).toBe(true);
@@ -257,7 +258,7 @@ for (const story of ['text box', 'footnote', 'endnote'] as const) {
       const { alice, bob } = await room.pair(documentWith(story, false));
       clear(alice, false);
       const session = alice.room.session;
-      interruptUndo(alice.ydoc, () => session.undo(), 2, 'afterTransactionCleanup');
+      interruptUndo(recordsOf(alice), () => session.undo(), 2, 'afterTransactionCleanup');
       await Promise.resolve();
       expect(session.status()).toBe('error');
       refuse(alice);

@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // CC-58. A host group can end before Yjs records its writes. Undo preserves
 // the other writer's w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in its w:r
 // (CT_R, §17.3.2.25), and restores each w:p (CT_P, §17.3.1.22) once.
+import { recordsOf } from './room-records-support.ts';
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import * as Y from 'yjs';
 import { ORIGIN_IDS } from '@docx-editor.dev/core/store';
@@ -167,10 +168,10 @@ test('a later write in the same group stays reversible after an interrupted writ
   type(bob, 'A');
   const interrupt = (tx: Y.Transaction) => {
     if (!tx.local) return;
-    bob.ydoc.off('beforeObserverCalls', interrupt);
+    recordsOf(bob).off('beforeObserverCalls', interrupt);
     throw new Error('interrupted local write');
   };
-  bob.ydoc.on('beforeObserverCalls', interrupt);
+  recordsOf(bob).on('beforeObserverCalls', interrupt);
   expect(() => type(bob, 'B')).toThrow('interrupted local write');
   await Promise.resolve();
   type(bob, 'C');

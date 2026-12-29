@@ -218,14 +218,22 @@ function tapJournal(port: CollaborationDocumentPort): CollaborationDocumentPort 
       journalTaps.set(tapped, listener);
       return port.observePrimitiveJournal(listener);
     },
+    hasPendingJournals: () => emitting > 0 || port.hasPendingJournals(),
   };
   return tapped;
 }
 
-function emitJournal(peer: Peer, journal: CanonicalPrimitiveJournal): void {
+/** Journals that a tapped port still has to give to its session. */
+let emitting = 0;
+
+function emitJournal(peer: Peer, ...journals: CanonicalPrimitiveJournal[]): void {
   const listener = journalTaps.get(peer.port);
   if (!listener) throw new Error('port is not tapped');
-  listener(journal);
+  emitting = journals.length;
+  for (const journal of journals) {
+    emitting -= 1;
+    listener(journal);
+  }
 }
 
 function attachPeer(
@@ -784,63 +792,100 @@ describe('full-document collaboration replicates every authorable change class',
     expectConverged(alice, bob);
   });
 
+  // Refused whatever the validator projects forward: shared state does not have this node.
+  const refused: CanonicalPrimitiveJournal = {
+    effects: [
+      {
+        kind: 'spliceText',
+        logicalId: 'no-such-node',
+        utf16Start: 0,
+        deleteCount: 0,
+        insert: 'X',
+      },
+    ],
+  };
+
   test('one refused journal recovers, but a run of them stops the session', async () => {
     // A refusal takes shared state back over the local store, so the replica agrees with the
     // room again and can keep editing. Staying in `error` after a single refusal left the
     // author silently read-only for the life of the room.
     const alice = await createPeer(PROSE, 'alice', tapJournal);
-    // A journal naming a node shared state does not hold is refused whatever the validator
-    // projects forward, so this drives the refusal path and not a bound arithmetic case.
-    const refuse = (): void =>
-      emitJournal(alice, {
-        effects: [
-          {
-            kind: 'spliceText',
-            logicalId: 'no-such-node',
-            utf16Start: 0,
-            deleteCount: 0,
-            insert: 'X',
-          },
-        ],
-      });
-    // Each attempt is its own edit, so it arrives in its own flush task. A microtask separates
-    // them the way the timer does in production.
-    const attempt = async (): Promise<void> => {
-      refuse();
-      await Promise.resolve();
-    };
-    await attempt();
+    emitJournal(alice, refused);
     expect(alice.room.session.status()).toBe('ready');
     expect(alice.room.session.statusSnapshot().reason).toBeUndefined();
     expect(alice.room.session.statusSnapshot().lastFailure?.code).toBe('unknown-logical-id');
-    await attempt();
-    await attempt();
+    emitJournal(alice, refused);
+    emitJournal(alice, refused);
     expect(alice.room.session.status()).toBe('error');
   });
 
-  test('a realign abandons the rest of the flush batch', async () => {
-    // The flush loop takes the whole batch before notifying, so these three arrive together.
+  test('a realign abandons the journals that were pending with the refused one', async () => {
     // The first refusal replaces the local tree with shared state, which leaves the other two
     // describing nodes the store no longer holds. Applying them would push content this author
     // cannot see, and would also escalate a single refusal straight to `error`.
     const alice = await createPeer(PROSE, 'alice', tapJournal);
-    const refuse = (): void =>
-      emitJournal(alice, {
-        effects: [
-          {
-            kind: 'spliceText',
-            logicalId: 'no-such-node',
-            utf16Start: 0,
-            deleteCount: 0,
-            insert: 'X',
-          },
-        ],
-      });
-    refuse();
-    refuse();
-    refuse();
+    emitJournal(alice, refused, refused, refused);
     expect(alice.room.session.status()).toBe('ready');
     expect(textOf(alice)).toBe('AlphaBravoCharlie');
+  });
+
+  test('an edit in the same task as a refused one reaches the room', async () => {
+    // The realigned store holds this edit, so to abandon it would leave it on this side alone.
+    const alice = await createPeer(PROSE, 'alice', tapJournal);
+    const bob = await joinPeer(alice, 'bob');
+    emitJournal(alice, refused, refused);
+    apply(alice, [
+      { op: 'insertText', paragraphId: paragraphIdAt(alice, 0), offset: 5, text: '-A' },
+    ]);
+    expect(alice.room.session.status()).toBe('ready');
+    expect([textOf(alice), textOf(bob)]).toEqual(Array(2).fill('Alpha-ABravoCharlie'));
+  });
+
+  test('a refused edit goes, and the edit that a subscriber made after it stays', async () => {
+    const alice = await createPeer(PROSE, 'alice', tapJournal);
+    const bob = await joinPeer(alice, 'bob');
+    let edited = false;
+    alice.store.subscribe(() => {
+      if (edited) return;
+      edited = true;
+      emitJournal(alice, refused);
+      apply(alice, [
+        { op: 'insertText', paragraphId: paragraphIdAt(alice, 0), offset: 0, text: 'X' },
+      ]);
+    });
+    apply(bob, [{ op: 'insertText', paragraphId: paragraphIdAt(bob, 0), offset: 5, text: '-B' }]);
+    expect(edited).toBe(true);
+    expect(alice.room.session.status()).toBe('ready');
+    expect([textOf(alice), textOf(bob)]).toEqual(Array(2).fill('XAlpha-BBravoCharlie'));
+  });
+
+  test('an edit that a subscriber makes while the view heals reaches the room', async () => {
+    let refuses = false;
+    const alice = await createPeer(PROSE, 'alice', (port) => ({
+      ...port,
+      applyRemotePackage: (...args) =>
+        refuses ? { ok: false as const, reason: 'test' } : port.applyRemotePackage(...args),
+    }));
+    const bob = await joinPeer(alice, 'bob');
+    refuses = true;
+    apply(bob, [{ op: 'insertText', paragraphId: paragraphIdAt(bob, 0), offset: 5, text: '-B' }]);
+    expect(alice.room.session.status()).toBe('error');
+    refuses = false;
+    let edited = false;
+    alice.store.subscribe(() => {
+      if (edited) return;
+      edited = true;
+      const paragraphId = paragraphIdAt(alice, 0);
+      for (const text of ['X', 'Y']) {
+        alice.store.transact(BODY, (context) =>
+          context.apply({ op: 'insertText', paragraphId, offset: 0, text })
+        );
+      }
+    });
+    alice.room.session.setTransportStatus('ready');
+    expect(edited).toBe(true);
+    expect(alice.room.session.status()).toBe('ready');
+    expect([textOf(alice), textOf(bob)]).toEqual(Array(2).fill('YXAlpha-BBravoCharlie'));
   });
 
   test('the gate admits structural work and refuses only an unready session', async () => {

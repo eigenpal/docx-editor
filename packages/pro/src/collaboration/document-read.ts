@@ -13,6 +13,7 @@ import {
   writeOoxmlPackageKeepingRevisionIds,
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
+import { needsExpansion, readRoom, RoomBridge, roomFailure } from './compact/bridge.ts';
 import { DocumentRegistry, PackageMaterializer } from './document/index.ts';
 import {
   admitSharedState,
@@ -48,11 +49,11 @@ import { droppedContentDetail } from './document/schema.ts';
  *
  * @throws CollaborationSchemaError — `not-initialized`, `concurrent-seed`,
  * `protocol-version-mismatch`, `schema-version-mismatch`, `blob-digest-mismatch`,
- * `materialize-dropped-content`, `no-main-document-part`, or a limit code.
+ * `invalid-baseline`, `materialize-dropped-content`, `no-main-document-part`, or a limit code.
  * @public
  */
 export function readCollaborationDocument(ydoc: Y.Doc): Uint8Array {
-  return readRoomDocument(ydoc, writeOoxmlPackage);
+  return readRoom(ydoc, (records) => readRoomDocument(records, writeOoxmlPackage));
 }
 
 /**
@@ -65,7 +66,9 @@ export function readCollaborationDocument(ydoc: Y.Doc): Uint8Array {
  * @internal
  */
 export function readCollaborationDocumentKeepingRevisionIds(ydoc: Y.Doc): Uint8Array {
-  return readRoomDocument(ydoc, writeOoxmlPackageKeepingRevisionIds);
+  return readRoom(ydoc, (records) =>
+    readRoomDocument(records, writeOoxmlPackageKeepingRevisionIds)
+  );
 }
 
 /**
@@ -211,19 +214,26 @@ function reachesMainRoot(registry: DocumentRegistry, id: LogicalId): boolean {
  * A subsequent check must discard its output.
  * @internal
  */
-export function intervalRoomCheck(ydoc: Y.Doc) {
+export function intervalRoomCheck(room: Y.Doc) {
+  // Retain the expanded records only for this reader's lifetime. Watch
+  // pending updates on the host room, where Yjs queues them before expansion.
+  const bridge = needsExpansion(room) ? new RoomBridge(room) : null;
+  const ydoc = bridge?.document ?? room;
   const registry = new DocumentRegistry(ydoc);
-  const pending = pendingUpdate(ydoc);
-  const awaiting = awaitingUpdates(ydoc);
+  const pending = pendingUpdate(room);
+  const awaiting = awaitingUpdates(room);
   let blobs: SharedBlobStore;
   let materializer: PackageMaterializer;
   try {
+    const failure = roomFailure(ydoc);
+    if (failure) throw failure;
     requireInitialized(registry);
     blobs = new SharedBlobStore(ydoc.getMap<Uint8Array>(SHARED_BLOBS_KEY));
     admitSharedState(registry, blobs, ydoc);
     materializer = new PackageMaterializer(registry, blobs);
   } catch (error) {
     registry.destroy();
+    bridge?.close();
     throw error;
   }
   let reusable = true;
@@ -248,10 +258,12 @@ export function intervalRoomCheck(ydoc: Y.Doc) {
   return {
     appliesTo: (document: Y.Doc) =>
       reusable &&
-      document === ydoc &&
+      document === room &&
       pendingUpdate(document) === pending &&
       awaitingUpdates(document) === awaiting,
     validate() {
+      const failure = roomFailure(ydoc);
+      if (failure) throw failure;
       requireInitialized(registry);
       refuseChangedRoom(registry, blobs, ydoc);
       // Check the same writer as a restart. In-memory w:t (CT_Text,
@@ -263,7 +275,7 @@ export function intervalRoomCheck(ydoc: Y.Doc) {
       for (const id of materializer.dirtyLogicalIds()) {
         if (reachesMainRoot(registry, id)) continue;
         reusable = false;
-        return readCollaborationDocument(ydoc);
+        return readCollaborationDocument(room);
       }
       return writeOoxmlPackage(pkg);
     },
@@ -271,6 +283,7 @@ export function intervalRoomCheck(ydoc: Y.Doc) {
       ydoc.off('afterTransaction', changed);
       materializer.destroy();
       registry.destroy();
+      bridge?.close();
     },
   };
 }

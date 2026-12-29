@@ -24,6 +24,7 @@ import type { Identity } from './paragraph-text-identity.ts';
 import { textIdentities } from './paragraph-text-identity.ts';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
+import { deletionCanReturn } from './tombstone-guard.ts';
 import { undonePlaces } from './undo-kept-properties.ts';
 
 /** What one paragraph an undo unlists showed, and the paragraph its text joins. */
@@ -60,6 +61,7 @@ function restoredElsewhere(
 ): boolean {
   for (const holder of registry.inline.follow.holdersOf(id)) {
     if (holder === except || registry.parentOf(holder) === null) continue;
+    if (deletionCanReturn(registry, holder)) continue;
     let restored = cache.get(holder);
     if (!restored) {
       const text = registry.inline.textOf(holder);

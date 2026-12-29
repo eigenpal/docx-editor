@@ -323,9 +323,9 @@ for (const order of Object.keys(ORDERS) as Order[]) {
         }
       );
       expect(await converged(r)).toEqual(['AXD']);
-      const nodes = r.aliceDoc.getMap(PACKAGE_NODES_KEY);
+      const nodes = r.aliceRecords.getMap(PACKAGE_NODES_KEY);
       let changed = 0;
-      r.aliceDoc.transact(() => {
+      r.aliceRecords.transact(() => {
         nodes.forEach((record) => {
           if (!(record instanceof Y.Map) || !record.has(NODE_JOINED_AFTER_FIELD)) return;
           record.set(NODE_JOINED_AFTER_FIELD, 'oops');
@@ -663,7 +663,7 @@ test('a join after the largest sequence still writes a readable boundary', async
   try {
     joinAfter(r.alice, 0);
     r.sync();
-    const nodes = r.aliceDoc.getMap(PACKAGE_NODES_KEY);
+    const nodes = r.aliceRecords.getMap(PACKAGE_NODES_KEY);
     nodes.forEach((record) => {
       if (!(record instanceof Y.Map)) return;
       const anchor = nodeRecordJoinedAfter(record);
@@ -765,7 +765,7 @@ test('a change at an empty destination refreshes its order without a text update
       }
     );
     expect(await converged(r)).toEqual(['XDEF']);
-    const records = [...r.aliceDoc.getMap(PACKAGE_NODES_KEY).values()];
+    const records = [...r.aliceRecords.getMap(PACKAGE_NODES_KEY).values()];
     const source = records.find((record) => nodeRecordJoinedAfter(record)?.identity === null);
     if (!(source instanceof Y.Map)) throw new Error('Missing start of paragraph');
     for (const [value, expected] of [

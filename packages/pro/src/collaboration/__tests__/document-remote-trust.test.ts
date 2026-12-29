@@ -25,6 +25,7 @@ import {
   unpackNodeShell,
 } from '../document/schema.ts';
 import { asLogicalId } from '../document/identity.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
@@ -129,7 +130,7 @@ describe('remote updates are held to the same limits as local writes', () => {
     // CODE, not merely on `error`: junk part entries also fail materialize with `missing-root`,
     // so a test that accepted any error would pass without the limit check ever running.
     alice.ydoc.transact(() => {
-      const parts = alice.ydoc.getMap<Y.Map<unknown>>(PACKAGE_PARTS_KEY);
+      const parts = recordsOf(alice).getMap<Y.Map<unknown>>(PACKAGE_PARTS_KEY);
       for (let index = 0; index < 600; index += 1) {
         parts.set(
           `/word/flood${index}.xml`,
@@ -147,7 +148,7 @@ describe('remote updates are held to the same limits as local writes', () => {
   test('edits are refused once shared state is over a limit', async () => {
     const { alice, bob } = await harness.pair(plainDocx());
     alice.ydoc.transact(() => {
-      const parts = alice.ydoc.getMap<Y.Map<unknown>>(PACKAGE_PARTS_KEY);
+      const parts = recordsOf(alice).getMap<Y.Map<unknown>>(PACKAGE_PARTS_KEY);
       for (let index = 0; index < 600; index += 1) {
         parts.set(
           `/word/flood${index}.xml`,
@@ -211,9 +212,9 @@ describe('references a replica cannot resolve yet', () => {
     const { alice, bob } = await harness.pair(plainDocx());
     expect(bob.room.session.status()).toBe('ready');
 
-    const paragraphId = anyParagraphLogicalId(alice.ydoc);
+    const paragraphId = anyParagraphLogicalId(recordsOf(alice));
     alice.ydoc.transact(() => {
-      const record = alice.ydoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY).get(paragraphId);
+      const record = recordsOf(alice).getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY).get(paragraphId);
       const children = record?.get(NODE_CHILDREN_FIELD);
       if (!(children instanceof Y.Array)) throw new Error('no child array');
       children.push(['ZZZZZZZZ']);
@@ -230,8 +231,8 @@ describe('references a replica cannot resolve yet', () => {
 
   test('an update that cannot materialize pauses editing and heals on the next clean one', async () => {
     const { alice, bob } = await harness.pair(plainDocx());
-    const paragraphId = anyParagraphLogicalId(alice.ydoc);
-    const record = alice.ydoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY).get(paragraphId)!;
+    const paragraphId = anyParagraphLogicalId(recordsOf(alice));
+    const record = recordsOf(alice).getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY).get(paragraphId)!;
     const field = record.has(NODE_SHELL_FIELD) ? NODE_SHELL_FIELD : NODE_INITIAL_SHELL_FIELD;
     const shell = record.get(field);
 
@@ -250,8 +251,8 @@ describe('references a replica cannot resolve yet', () => {
 
   test('a degraded replica that goes offline heals to disconnected, not ready', async () => {
     const { alice, bob } = await harness.pair(plainDocx());
-    const paragraphId = anyParagraphLogicalId(alice.ydoc);
-    const record = alice.ydoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY).get(paragraphId)!;
+    const paragraphId = anyParagraphLogicalId(recordsOf(alice));
+    const record = recordsOf(alice).getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY).get(paragraphId)!;
     const field = record.has(NODE_SHELL_FIELD) ? NODE_SHELL_FIELD : NODE_INITIAL_SHELL_FIELD;
     const shell = record.get(field);
 
@@ -276,7 +277,7 @@ describe('references a replica cannot resolve yet', () => {
       },
     ]);
     harness.expectConverged(alice, bob);
-    const nodes = alice.ydoc.getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
+    const nodes = recordsOf(alice).getMap<Y.Map<unknown>>(PACKAGE_NODES_KEY);
     const [, paragraph] = [...nodes.entries()].find(
       ([, record]) => record.get(INLINE_FIELD) instanceof Y.Text
     )!;

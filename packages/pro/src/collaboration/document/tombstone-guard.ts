@@ -27,8 +27,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * again with the survivor.
  */
 import * as Y from 'yjs';
+import type { DocumentRegistry } from './registry.ts';
 import { asLogicalId, type LogicalId } from './identity.ts';
 import {
+  isNodeMap,
   NODE_DELETED_FIELD,
   NODE_JOINED_AFTER_FIELD,
   NODE_REPLACED_BY_FIELD,
@@ -370,4 +372,18 @@ export function ownDeletedRecords(
     }
   }
   return [...ids];
+}
+
+/**
+ * Whether another participant also deleted `node` before this undo. Its replica
+ * deletes the paragraph again when it gets this undo (`tombstone-guard.ts`), and the copy is
+ * then the only one that shows.
+ */
+export function deletionCanReturn(registry: DocumentRegistry, node: LogicalId): boolean {
+  const record = registry.schema.nodes.get(node);
+  if (!isNodeMap(record)) return false;
+  let write = record._map.get(NODE_DELETED_FIELD) ?? null;
+  if (!write?.deleted) return false;
+  for (; write; write = write.left) if (write.id.client !== registry.doc.clientID) return true;
+  return false;
 }

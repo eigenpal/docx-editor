@@ -6,6 +6,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Characters that arrive with no run take one from a neighbor. The two halves of a surrogate
 // pair have different nearest neighbors, and split between two text elements, neither half is
 // a character XML can hold: the document could not be saved.
+//
+// Any participant can write such characters, so the repair must stay fast for many of them.
 import { expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
 import * as Y from 'yjs';
@@ -66,3 +68,38 @@ for (const [name, split] of CASES) {
     for (const value of values) expect(value).not.toMatch(LONE_SURROGATE);
   });
 }
+
+test('each character without a run takes the closest one, the earlier at equal distance', () => {
+  const linear = linearizeParagraph(
+    paragraphOf(
+      '<w:r><w:t>a</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>b</w:t></w:r><w:r><w:t>c</w:t></w:r>'
+    )
+  );
+  const [a, b, c] = encodeItems(linear.items, 'p', DEFAULT_DOCUMENT_LIMITS);
+  const none = (insert: string) => ({ insert });
+  const read = (delta: Parameters<typeof decodeItems>[0]) =>
+    textValues(
+      materializeParagraph({
+        shell: linear.shell,
+        items: decodeItems(delta, () => null, DEFAULT_DOCUMENT_LIMITS, 'p'),
+      })
+    );
+  expect(read([none('12'), a!, none('345'), b!, none('67'), c!, none('8')])).toEqual([
+    '12a34',
+    '5b6',
+    '7c8',
+  ]);
+});
+
+test('a paragraph with many characters without a run is read in linear time', () => {
+  const { shell } = linearizeParagraph(paragraphOf('<w:r><w:t>a</w:t></w:r>'));
+  // Each format ends a piece of the text, so every character needs its own repair.
+  const delta = Array.from({ length: 100_000 }, (_, at) => ({
+    insert: 'x',
+    attributes: { x: String(at % 2) },
+  }));
+  const started = performance.now();
+  const items = decodeItems(delta, () => null, DEFAULT_DOCUMENT_LIMITS, shell.id);
+  expect(items).toHaveLength(100_000);
+  expect(performance.now() - started).toBeLessThan(4_000);
+});

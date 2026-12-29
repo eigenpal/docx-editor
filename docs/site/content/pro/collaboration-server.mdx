@@ -142,7 +142,7 @@ If a participant is missing, keep the room on its previous format. [Check for mi
 
 ## Protect waiting rooms during rollout and rollback
 
-Before upgrading from `1.6.6.2`, [verify the original room and its export](/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1672). If you receive `invalid-baseline`, preserve both inputs. A removed paragraph can hold typing that neither export shows. Never force a replacement or copy old updates into the new generation.
+Before upgrading from `1.6.6.2`, [verify the original room and its export](/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1772). If you receive `invalid-baseline`, preserve both inputs. A removed paragraph can hold typing that neither export shows. Never force a replacement or copy old updates into the new generation.
 
 A protected server preserves both pending edits and the last complete export. Deploy both safeguards together. Releases through `2.46.0` lack this combination. Check later releases and custom builds too. Neither the version nor the room format proves protection. Compaction can discard pending edits. Unloading can drop a pending deletion even with compaction off.
 
@@ -384,8 +384,8 @@ The [example app](https://github.com/eigenpal/docx-editor/tree/main/examples/col
 - **Validate `documentName`** in `onAuthenticate`. It is client input, and it reaches your storage.
 - **Implement `backUp`**, and keep the earlier state until you accept an upgrade.
 - **Plan for blocking work.** Every store checks the applied document on the server thread. A positive `exportIntervalMs` reduces published exports. A full check can still block other rooms. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
-- **Compress stored state.** A room state is about five times its uncompressed XML, and gzip reduces it about eight times.
-- **Plan for many joins at once.** Each join encodes the whole room on the server's thread: about 30 ms for a 75 KB document. When 100 participants join within seconds, edits wait up to 0.6 seconds, and memory peaks near 1 GB. The process keeps that peak after the joins end, so size memory for it. Leave WebSocket compression off: it compresses each update again for each participant and multiplies server CPU. To measure your own documents, run the [load benchmark](https://github.com/eigenpal/docx-editor/tree/main/benchmarks/collaboration-server).
+- **Compress stored state if rooms grow.** A room state holds the original document compressed. The blocks that people edit are not compressed.
+- **Plan for many joins at once.** Each join encodes the whole room on the server's thread. For a 75 KB document, that takes less than 1 ms at first, and about 30 ms after people edit every block. In the second case, when 100 participants join within seconds, edits wait up to 0.6 seconds, and memory peaks near 1 GB. The process keeps that peak after the joins end, so size memory for it. Leave WebSocket compression off: it compresses each update again for each participant and multiplies server CPU. To measure your own documents, run the [load benchmark](https://github.com/eigenpal/docx-editor/tree/main/benchmarks/collaboration-server).
 - **Alert on `room-upgrade-refused` and `room-export-failed`.** Also alert on stored rooms that [wait for updates](#detect-a-waiting-room).
 
 ## Try an upgrade

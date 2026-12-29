@@ -11,6 +11,7 @@ import { canonicalOoxmlFingerprint } from '@docx-editor.dev/core/store';
 import { collectKind, loadPackage, nodeText } from './document-support';
 import { collaborationModule, reviewModule } from '../../index';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support';
+import { recordsOf } from './room-records-support';
 
 export function registerEditorDOM() {
   const registered = !GlobalRegistrator.isRegistered;
@@ -88,6 +89,8 @@ export async function room(
     bob: peers[1]!.editor,
     carol: peers[2]?.editor,
     aliceDoc: pair.alice.ydoc,
+    /** Every record Alice's session works on; `aliceDoc` is her room. */
+    aliceRecords: recordsOf(pair.alice),
     bobDoc: pair.bob.ydoc,
     carolDoc: carolPeer?.ydoc,
     pause: pair.pause,

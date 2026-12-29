@@ -18,6 +18,7 @@ import type {
 } from '@docx-editor.dev/core/collaboration';
 import { safeParticipantColor } from '@docx-editor.dev/core/collaboration';
 import { CollaborationSchemaError } from './errors.ts';
+import type { CollaborationIdentityUpdate } from './types.ts';
 
 export const AWARENESS_FIELD = 'docxEditor';
 export const MAX_IDENTITY_LENGTH = 256;
@@ -149,6 +150,32 @@ export function validateIdentity(identity: CollaborationIdentity): Collaboration
     name,
     ...(identity.color ? { color: identity.color } : {}),
     role: identity.role ?? 'human',
+  });
+}
+
+/** The identity after a host changed its name or color. */
+export function updatedIdentity(
+  current: CollaborationIdentity,
+  update: CollaborationIdentityUpdate
+): CollaborationIdentity {
+  const name = update.name === undefined ? current.name : update.name.trim();
+  if (name.length === 0 || name.length > MAX_IDENTITY_LENGTH) {
+    throw new CollaborationSchemaError('invalid-identity');
+  }
+  let color = current.color;
+  if (update.color !== undefined) {
+    if (update.color.length > 64) throw new CollaborationSchemaError('invalid-identity-color');
+    // The same gate the painter applies. An unsafe value is dropped, not thrown, so a
+    // rejected color degrades to the accent fallback instead of blocking the rename.
+    color = safeParticipantColor(update.color);
+  }
+  // `actorId` and `role` are attribution, not presentation. A partial cannot name them, and
+  // any extra runtime property is ignored.
+  return Object.freeze({
+    actorId: current.actorId,
+    name,
+    ...(color ? { color } : {}),
+    role: current.role ?? 'human',
   });
 }
 

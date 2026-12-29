@@ -33,6 +33,7 @@ import {
   type TreePackageStore,
 } from '@docx-editor.dev/core/store';
 import { zipDocument } from '../../packages/pro/src/collaboration/__tests__/document-peer-support.ts';
+import { PACKAGE_BASELINE_KEY } from '../../packages/pro/src/collaboration/compact/bridge.ts';
 import { HOCUSPOCUS_PROVIDER_FOR_TESTS } from '../../packages/pro/src/collaboration/hocuspocus-test-provider.ts';
 import { storeFrom } from './document-text.ts';
 
@@ -81,10 +82,10 @@ export interface ConnectionTraffic {
   received: number;
   /** All bytes the participant sent to the server. */
   sent: number;
-  /** The size of each sync message the server sent to the participant. */
-  readonly syncReceivedSizes: number[];
-  /** The size of each sync message the participant sent to the server. */
-  readonly syncSentSizes: number[];
+  /** Each sync message the server sent to the participant. */
+  readonly syncReceivedMessages: Uint8Array[];
+  /** Each sync message the participant sent to the server. */
+  readonly syncSentMessages: Uint8Array[];
   /** The socket closed. */
   closed: boolean;
   /** The Hocuspocus message type of each message the participant sent, in order. */
@@ -93,10 +94,10 @@ export interface ConnectionTraffic {
 
 /** Traffic summed over every connection of one participant. */
 export interface PeerTraffic extends ConnectionTraffic {
-  /** The largest sync message the participant sent. */
-  readonly largestSyncSent: number;
-  /** How many sync messages of at least `bytes` the participant received. */
-  largeSyncReceived(bytes: number): number;
+  /** How many sync messages of the participant hold the seed of `room`. */
+  seedsSent(room: Y.Doc): number;
+  /** How many sync messages to the participant hold the seed of `room`. */
+  seedsReceived(room: Y.Doc): number;
 }
 
 export interface SeedServerOptions {
@@ -154,6 +155,16 @@ function messageType(bytes: Uint8Array): number {
   if (nameLength < 0) return -1;
   at += nameLength;
   return varUint();
+}
+
+/**
+ * How many messages hold the baseline of `room`. The first edit in a small document can send
+ * as many bytes as the baseline has, so a count of large messages would not tell them apart.
+ */
+function seedsIn(messages: readonly Uint8Array[], room: Y.Doc): number {
+  const [baseline] = room.getMap(PACKAGE_BASELINE_KEY).values();
+  if (!(baseline instanceof Uint8Array)) throw new Error('the room holds no baseline');
+  return messages.filter((message) => Buffer.from(message).includes(baseline)).length;
 }
 
 function bytesOf(data: unknown): Uint8Array {
@@ -238,8 +249,8 @@ export async function startSeedServer(options: SeedServerOptions): Promise<SeedS
         syncSent: 0,
         received: 0,
         sent: 0,
-        syncReceivedSizes: [],
-        syncSentSizes: [],
+        syncReceivedMessages: [],
+        syncSentMessages: [],
         closed: false,
         sentTypes: [],
       };
@@ -255,7 +266,7 @@ export async function startSeedServer(options: SeedServerOptions): Promise<SeedS
             traffic.received += bytes.byteLength;
             if (messageType(bytes) === SYNC) {
               traffic.syncReceived += bytes.byteLength;
-              traffic.syncReceivedSizes.push(bytes.byteLength);
+              traffic.syncReceivedMessages.push(bytes.slice());
             }
             socket.send(data as never);
           },
@@ -279,7 +290,7 @@ export async function startSeedServer(options: SeedServerOptions): Promise<SeedS
         traffic.sentTypes.push(messageType(bytes));
         if (messageType(bytes) === SYNC) {
           traffic.syncSent += bytes.byteLength;
-          traffic.syncSentSizes.push(bytes.byteLength);
+          traffic.syncSentMessages.push(bytes.slice());
         }
         socket.data.connection?.handleMessage(bytes);
       },
@@ -305,8 +316,8 @@ export async function startSeedServer(options: SeedServerOptions): Promise<SeedS
         syncSent: 0,
         received: 0,
         sent: 0,
-        syncReceivedSizes: [],
-        syncSentSizes: [],
+        syncReceivedMessages: [],
+        syncSentMessages: [],
         closed: true,
         sentTypes: [],
       };
@@ -316,16 +327,15 @@ export async function startSeedServer(options: SeedServerOptions): Promise<SeedS
         total.syncSent += entry.syncSent;
         total.received += entry.received;
         total.sent += entry.sent;
-        total.syncReceivedSizes.push(...entry.syncReceivedSizes);
-        total.syncSentSizes.push(...entry.syncSentSizes);
+        total.syncReceivedMessages.push(...entry.syncReceivedMessages);
+        total.syncSentMessages.push(...entry.syncSentMessages);
         total.closed &&= entry.closed;
         total.sentTypes.push(...entry.sentTypes);
       }
       return {
         ...total,
-        largestSyncSent: total.syncSentSizes.reduce((largest, size) => Math.max(largest, size), 0),
-        largeSyncReceived: (bytes) =>
-          total.syncReceivedSizes.filter((size) => size >= bytes).length,
+        seedsSent: (room) => seedsIn(total.syncSentMessages, room),
+        seedsReceived: (room) => seedsIn(total.syncReceivedMessages, room),
       };
     },
     async stop() {

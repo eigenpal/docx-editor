@@ -135,7 +135,7 @@ Follow the [compatibility policy](../../../docs/architecture/collaboration-compa
 
 ## Before promotion
 
-[PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) staged repair version 7 in format `1.6.7.2`. Editing the incoming span could keep the entire paragraph on the left after undo. The repair preserves the source of each character for a single complete incoming span. Undo restores those edits with the right paragraph. Structural edits and multiple incoming spans still require separate checks.
+[PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) staged repair version 7 in format `1.6.7.2`. Format `1.7.7.2` includes this repair and the compressed starting document in one upgrade. Editing the incoming span could keep the entire paragraph on the left after undo. The repair preserves the source of each character for a single complete incoming span. Undo restores those edits with the right paragraph. Structural edits and multiple incoming spans still require separate checks.
 
 Replay PB-07, PB-08, and PB-10 through PB-12 before promotion. Verify each participant, a fresh reader, and the reopened DOCX. Check PB-27 for offline typing and PB-28 for adjacent joins. Run the full comparison and the published package checks. Review remaining differences under the [exception procedure](../collaboration-conflict-checks/design.md#review-a-changed-failure). A recorded difference never grants release approval.
 

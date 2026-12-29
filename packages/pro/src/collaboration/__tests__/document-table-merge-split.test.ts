@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Cell merge and split between two participants: concurrent typing, row and column edits,
 // merge against split, undo and redo, reconnect, a late joiner, and save and reopen.
 
+import { recordsOf } from './room-records-support.ts';
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { interruptUndo } from './history-interruption.ts';
@@ -603,7 +604,7 @@ describe('cell merge in collaboration', () => {
       const { alice, bob } = await ordered.pair(TABLE);
       const session = alice.room.session;
       ordered.apply(alice, [merge(alice, firstPair)]);
-      if (at) interruptUndo(alice.ydoc, () => session.undo(), at);
+      if (at) interruptUndo(recordsOf(alice), () => session.undo(), at);
       else {
         expect(session.undo()).toBe(true);
         expect(session.redo()).toBe(true);

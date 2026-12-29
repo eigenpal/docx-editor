@@ -22,6 +22,7 @@ import {
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support.ts';
 import { loadPackage, packageFingerprint } from './document-support.ts';
 import { PACKAGE_PARTS_KEY } from '../document/schema.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -273,7 +274,7 @@ for (const order of [
       expect(harness.packageOf(alice).parts.has(FOOTNOTES)).toBe(true);
       // With Alice's client ID lower, Bob's entry wins and goes with the undo: the view shows
       // Alice's part from its root, under a name whose entry is removed.
-      const parts = alice.ydoc.getMap(PACKAGE_PARTS_KEY);
+      const parts = recordsOf(alice).getMap(PACKAGE_PARTS_KEY);
       expect(parts.has(FOOTNOTES)).toBe(order.alice === 2);
       const result = alice.store.transact({ kind: 'body' } as never, (ctx) =>
         ctx.applyPackage((pkg) => {

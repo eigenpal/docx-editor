@@ -216,8 +216,8 @@ export interface MigrateCollaborationRoomOptions {
  * `room-generation-changed` and rejoins.
  *
  * Store a digest of the state with each export and check it before calling this function.
- * For the upgrade from 1.6.6.2 to 1.6.7.2, the two formats share a storage schema.
- * The migration also checks the export against this build's reading of the earlier records.
+ * For the upgrade from 1.6.6.2 to 1.7.7.2, the two formats name their records alike, so
+ * the migration also checks the export against this build's reading of the earlier records.
  * A disagreement raises `invalid-baseline` and leaves the choice of document to the operator.
  *
  * Throws `CollaborationSchemaError` when the inputs cannot be used: `invalid-baseline` for
