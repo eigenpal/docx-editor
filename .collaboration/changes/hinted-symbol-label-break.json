@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Some symbols and their Latin labels always wrap together, even with the East Asian font hint.",
+  "after": "A line can end between a hinted symbol and its label. Automatic column widths include the space for a hinted bullet. Aligned tabs use the measured advance.",
+  "reason": "The change affects layout only. Both editors use the same stored text and properties. Shared operations and saved document data stay unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/hinted-symbol-label-break.test.ts",
+    "packages/core/src/layout/__tests__/hinted-bullet-tab.test.ts",
+    "packages/core/src/layout/__tests__/hinted-bullet-autofit.test.ts",
+    "packages/pro/src/collaboration/__tests__/hinted-symbol-label-editors.test.ts"
+  ],
+  "changeset": "hinted-symbol-label-break",
+  "migration": null
+}

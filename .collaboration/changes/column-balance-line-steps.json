@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Columns before a continuous section always take the shortest height that fits, which can put too few lines in the first column.",
+  "after": "Sections of only paragraphs with lines of 12 points or less take the first height that fits in line steps. Other sections keep the shortest height.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/column-balance-line-steps.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-layout-continuation.test.ts"
+  ],
+  "changeset": "column-balance-line-steps",
+  "migration": null
+}

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A host could set a selection with unchanged offsets after a peer's edit and before the next layout. The editor kept those offsets but published nothing, so peers showed the selection beside its earlier text, and the next peer edit moved the local selection there too.",
+  "after": "The editor publishes that selection once and anchors it on the text now beside it. A receiver also reads a published endpoint again when only its character changed.",
+  "reason": "Only when a replica sends its existing awareness selection, and how it caches a received one, change. The awareness payload keeps its fields and values, and shared document state, operations, and snapshots do not change. Older peers read the same payload.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-remote-caret.test.ts",
+    "packages/pro/src/collaboration/__tests__/balanced-space-after-tab-editors.test.ts"
+  ],
+  "changeset": "host-selection-equal-offset",
+  "migration": null
+}

@@ -1,6 +1,7 @@
 // The prepass shapes one section's block flow reads: each block prepared once per width and
 // producer, and the section-wide results kept on the session between passes.
 import type { OoxmlElement, OoxmlProperty } from '@docx-editor.dev/core/store';
+import type { SectionEdges } from './contextual-paragraph-spacing.ts';
 import type { FlowKeyIntern } from './flow-key-intern.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import type { NumberingIndex } from './numbering-index.ts';
@@ -34,7 +35,7 @@ export type PreparedBlock =
       readonly outlineLevel: number | null;
       readonly borders: ParagraphBorders;
       /**
-       * Border identity + indent, for the `w:between` group rule.
+       * Outer border identity + indent, for the `w:between` group rule.
        *
        * Indent participates because a group whose members sit at different indents would need
        * a stepped outline; splitting the group there gives each member its own closed box,
@@ -73,6 +74,11 @@ export interface SectionPrepass {
   /** Frame admission depends on column policy and probe-disabled paragraph IDs. */
   readonly framePolicy: string;
   readonly bodies: readonly OoxmlElement[];
+  /**
+   * What stands before and after the section in the story. An edit that keeps the values keeps
+   * the object (`resolveSectionEdges`), so the prepass compares it by identity.
+   */
+  readonly edges: SectionEdges | undefined;
   readonly producer: string;
   readonly contentWidth: number;
   readonly styleCascade: StyleCascadeTable | undefined;
@@ -89,8 +95,6 @@ export interface SectionPrepass {
   readonly prepared: PreparedBlock[];
   readonly keys: string[];
   readonly paragraphDocumentOrder: { ranks?: ReadonlyMap<string, number> };
-  /** Bare marks immediately before a recorded text boundary. */
-  readonly savedMarks: ReadonlySet<number>;
   readonly keepsNext: boolean[];
   readonly markerTexts: (string | undefined)[];
   readonly tocToken: string;
@@ -100,6 +104,8 @@ export interface SectionPrepass {
    * whose blocks and list map are identity-unchanged, so no per-section input sees it.
    */
   readonly refToken: string;
+  /** The line box of the first body paragraph and that paragraph (`openingLineBoxToken`). */
+  readonly openingLineBoxToken: string;
   readonly flowKeys: string[];
   /** {@link flowKeys} before the keep-chain fold: a kept head's key without its chain. */
   readonly keepBaseKeys: string[];

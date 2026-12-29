@@ -65,6 +65,11 @@ export function chopOversizedWord(
     readonly onWidthComparison?: (width: number, room: number, fits: boolean) => void;
     /** Advance after this candidate in the same cross-run grapheme. */
     readonly followingWidth?: number;
+    /**
+     * Room `text` takes in the line past its width (`hinted-bullet-reserve.ts`). Fit only. The
+     * room of a text is the sum of the room of its parts, so the rest is not read after a cut.
+     */
+    readonly reservedWidth?: (text: string) => number;
     /** Keep the leading fragment with the preceding text when their seam is protected. */
     readonly keepWithPrevious?: boolean;
     /**
@@ -89,7 +94,10 @@ export function chopOversizedWord(
     readonly characterBreaks?: boolean;
   }
 ): OversizedWordRemainder {
-  const initialWidth = width + (options.followingWidth ?? 0);
+  let remainingReserved = options.reservedWidth?.(text) ?? 0;
+  const reservedIn = (part: string): number =>
+    remainingReserved > 0 ? (options.reservedWidth?.(part) ?? 0) : 0;
+  const initialWidth = width + (options.followingWidth ?? 0) + remainingReserved;
   const initialRoom = options.remainingLineWidth();
   const initialFits = initialWidth <= initialRoom + options.overflowTolerancePt;
   options.onWidthComparison?.(initialWidth, initialRoom, initialFits);
@@ -103,7 +111,7 @@ export function chopOversizedWord(
   let brokeLine = false;
 
   while (graphemeFrom < graphemes.length) {
-    const testedWidth = remainingWidth + (options.followingWidth ?? 0);
+    const testedWidth = remainingWidth + (options.followingWidth ?? 0) + remainingReserved;
     const room = options.remainingLineWidth();
     const overflows = testedWidth > room + options.overflowTolerancePt;
     options.onWidthComparison?.(testedWidth, room, !overflows);
@@ -126,7 +134,8 @@ export function chopOversizedWord(
     while (low <= high) {
       const mid = (low + high) >> 1;
       const utf16To = graphemes[mid - 1]!.utf16To;
-      const prefixWidth = options.measureText(text.slice(utf16From, utf16To));
+      const prefix = text.slice(utf16From, utf16To);
+      const prefixWidth = options.measureText(prefix) + reservedIn(prefix);
       const fits = prefixWidth <= available + options.overflowTolerancePt;
       options.onWidthComparison?.(prefixWidth, available, fits);
       if (fits) {
@@ -207,6 +216,7 @@ export function chopOversizedWord(
     graphemeFrom = fitTo;
     utf16From = utf16To;
     remainingWidth = options.measureText(text.slice(utf16From));
+    remainingReserved = Math.max(0, remainingReserved - reservedIn(prefixText));
   }
 
   return {

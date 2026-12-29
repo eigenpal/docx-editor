@@ -284,6 +284,7 @@ import {
 } from '../output/semantic-break-marks.ts';
 import {
   collaborationParagraphAt,
+  createLocalSelectionPublisher,
   localCollaborationSelection,
   paintRemoteSelections,
 } from './surface-remote-selection.ts';
@@ -2072,15 +2073,12 @@ export function mountPaginatedSurface(
   // the painter's memo key by identity, so setting or clearing it rebuilds the labels.
   let remoteCaretLabelHost: RemoteCaretLabelHost | null = null;
   /**
-   * The last payload handed to the session, so an unchanged caret publishes once.
-   *
-   * `null` means nothing has been published yet, which is distinct from the empty string a
-   * WITHDRAWN selection hashes to — the first withdrawal has to reach the room. Declared with
+   * Hands the local selection to the session, so an unchanged caret publishes once. Declared with
    * the rest of the collaboration state, above every commit path that reads it: a commit
-   * reaching a `let` further down would throw a temporal-dead-zone `ReferenceError` out of an
+   * reaching a `const` further down would throw a temporal-dead-zone `ReferenceError` out of an
    * edit, which is how attaching the replica too early used to break the room.
    */
-  let publishedCollaborationSelection: string | null = null;
+  const localSelectionPublisher = createLocalSelectionPublisher(collaborationSession);
   const unsubscribeRemoteSelections = collaborationSession
     ? collaborationSession.subscribeRemoteSelections(() => {
         if (remoteSelectionRenderingReady) renderRemoteSelections();
@@ -3475,8 +3473,7 @@ export function mountPaginatedSurface(
   // Publish every committed caret move, including typing. An endpoint
   // with no collaboration address withdraws the caret from the room.
   function publishLocalCollaborationSelection(): void {
-    const collaboration = collaborationSession;
-    if (!collaboration) return;
+    if (!collaborationSession) return;
     const next = collaborationPort
       ? localCollaborationSelection(
           cellSelection?.text ?? selection,
@@ -3487,12 +3484,7 @@ export function mountPaginatedSurface(
           cellSelection ? 'cells' : undefined
         )
       : null;
-    const key = next
-      ? `${next.anchor.paragraphId}:${next.anchor.offset}|${next.head.paragraphId}:${next.head.offset}|${next.kind ?? ''}`
-      : '';
-    if (key === publishedCollaborationSelection) return;
-    publishedCollaborationSelection = key;
-    collaboration.setLocalSelection(next);
+    localSelectionPublisher.publish(next);
   }
 
   function setSelection(
@@ -4867,7 +4859,12 @@ export function mountPaginatedSurface(
       // during a plain open, and that restore must not select a drawing the user never did
       // (the carried initialDrawingSelectionIntent already preserves a real one).
       if (moved) setDrawingIntent({ kind: 'programmatic' }, false);
-      if (moved || !typeBuffer.pending()) remoteCaret.discard();
+      if (moved || !typeBuffer.pending()) {
+        // Peers carry the published caret across that commit. The host's caret stays here, so
+        // publish it again, also at an equal offset: it now stands beside other text.
+        if (remoteCaret.pending()) localSelectionPublisher.forget();
+        remoteCaret.discard();
+      }
       if (options?.preventScroll) withoutCaretFollow(() => setSelection(next, false, 'none'));
       else setSelection(next);
     },

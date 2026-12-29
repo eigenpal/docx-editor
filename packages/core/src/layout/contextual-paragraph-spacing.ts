@@ -97,6 +97,36 @@ export function cellContextualSpacing(
   return contextualParagraphSpacing(spacing, true, styleId, previous, next);
 }
 
+/**
+ * The block across a section edge, as `w:contextualSpacing` (CT_OnOff, §17.3.1.9) reads it.
+ * A `w:sectPr` (CT_SectPr, §17.6.17 and §17.6.18) ends a section, not the walk through the
+ * paragraphs in document order. It holds values, not the block, so an edit that keeps them
+ * leaves the next section's prepass valid. See `section-edge-neighbours.ts`.
+ */
+export interface SectionEdge {
+  readonly kind: 'edge';
+  /** The style the paragraph or table at the edge compares with; `undefined` never matches. */
+  readonly style: string | null | undefined;
+  /** Space after that the paragraph before the edge drops by its own contextual spacing. */
+  readonly contextualAfter: number;
+}
+
+/** The blocks before and after one section; absent where the story starts or ends. */
+export interface SectionEdges {
+  readonly before?: SectionEdge;
+  readonly after?: SectionEdge;
+}
+
+/** `blocks[index]` of one section, or the edge that stands just outside its blocks. */
+export function blockOrEdge<T>(
+  blocks: readonly T[],
+  index: number,
+  edges: SectionEdges | undefined
+): T | SectionEdge | undefined {
+  if (index < 0) return edges?.before;
+  return index >= blocks.length ? edges?.after : blocks[index];
+}
+
 /** A prepared body block, as far as its neighbours' contextual spacing reads it. */
 interface FlowNeighbour {
   readonly kind: string;
@@ -113,18 +143,19 @@ interface FlowNeighbour {
  *
  * A paragraph a hidden mark removed from the flow is still the neighbour on its side; see
  * `hidden-paragraph-mark.ts`. Otherwise the adjacent prepared block answers: a paragraph with
- * its style, a table as {@link tableEdgeStyle} reads its edge, anything else with
- * `undefined`, which never matches.
+ * its style, a table as {@link tableEdgeStyle} reads its edge, a section edge with the style
+ * across it, anything else with `undefined`, which never matches.
  */
 export function flowNeighbourStyle(
   paragraph: OoxmlElement,
   side: -1 | 1,
-  adjacent: FlowNeighbour | undefined,
+  adjacent: FlowNeighbour | SectionEdge | undefined,
   styles: StyleCascadeTable | undefined
 ): string | null | undefined {
   const hidden = hiddenMarkNeighboursOf(paragraph);
   const removed = side < 0 ? hidden?.before : hidden?.after;
   if (removed) return neighbourParagraphStyle(removed, styles);
+  if (isSectionEdge(adjacent)) return adjacent.style;
   const members = adjacent?.paragraph ? styleSeparatorMembersOf(adjacent.paragraph) : undefined;
   const member = side < 0 ? members?.at(-1) : members?.[0];
   if (member) return neighbourParagraphStyle(member.paragraph, styles);
@@ -135,16 +166,21 @@ export function flowNeighbourStyle(
   return adjacent?.kind === 'paragraph' ? adjacent.styleId : undefined;
 }
 
+function isSectionEdge(block: FlowNeighbour | SectionEdge | undefined): block is SectionEdge {
+  return block?.kind === 'edge';
+}
+
 /** {@link flowNeighbourStyle} of the paragraph `prepared[index]`. */
 export function flowNeighbourBeside(
   prepared: readonly FlowNeighbour[],
   index: number,
   side: -1 | 1,
-  styles: StyleCascadeTable | undefined
+  styles: StyleCascadeTable | undefined,
+  edges?: SectionEdges
 ): string | null | undefined {
   const paragraph = prepared[index]?.paragraph;
   return paragraph
-    ? flowNeighbourStyle(paragraph, side, prepared[index + side], styles)
+    ? flowNeighbourStyle(paragraph, side, blockOrEdge(prepared, index + side, edges), styles)
     : undefined;
 }
 
@@ -156,11 +192,11 @@ export function flowNeighbourStyleAt(
   prepared: readonly FlowNeighbour[],
   index: number,
   side: -1 | 1,
-  styles: StyleCascadeTable | undefined
+  styles: StyleCascadeTable | undefined,
+  edges?: SectionEdges
 ): string | null {
-  const paragraph = prepared[index]?.paragraph;
-  if (!paragraph) return null;
-  const style = flowNeighbourStyle(paragraph, side, prepared[index + side], styles);
+  if (!prepared[index]?.paragraph) return null;
+  const style = flowNeighbourBeside(prepared, index, side, styles, edges);
   return style === undefined ? null : (style ?? '');
 }
 
@@ -188,7 +224,8 @@ export function contextualCellNeighbours<
  */
 export function contextualFlowInputs(
   prepared: readonly FlowNeighbour[],
-  styles: StyleCascadeTable | undefined
+  styles: StyleCascadeTable | undefined,
+  edges?: SectionEdges
 ): {
   readonly contextualSpacingAt: (index: number) => boolean;
   readonly styleIdAt: (index: number) => string | null;
@@ -203,6 +240,6 @@ export function contextualFlowInputs(
   return {
     contextualSpacingAt: (index) => contextual[index]!,
     styleIdAt: (index) => styleIds[index] ?? null,
-    neighbourStyleAt: (index, side) => flowNeighbourStyleAt(prepared, index, side, styles),
+    neighbourStyleAt: (index, side) => flowNeighbourStyleAt(prepared, index, side, styles, edges),
   };
 }

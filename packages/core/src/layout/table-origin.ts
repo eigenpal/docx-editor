@@ -3,9 +3,15 @@ import type {
   TableAnchorFrames,
   TableFloatPosition,
 } from './semantic-table.ts';
+import { legacyCenteredContentShiftPt } from './legacy-float-side-grid.ts';
 import { legacyOuterHalfPt } from './legacy-table-border-insets.ts';
-import { contentInsets, simpleRulePt } from './table-cell-geometry.ts';
-import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import { borderExtentPt } from './table-borders.ts';
+import { cellContentInsets, contentInsets, simpleRulePt } from './table-cell-geometry.ts';
+import {
+  hasCompatibilityRule,
+  spacedFloatingTableContentOrigin,
+} from './compatibility/compatibility-rules.ts';
+import { cellSpacingGapPt, tableBordersCollapse } from './table-cell-spacing.ts';
 
 /**
  * ECMA-376 Part 1 §17.4.57, w:tblpPr (CT_TblPPr). The horizontal anchor
@@ -23,7 +29,7 @@ function trailingFrameSpacePt(structure: SemanticTableStructure, mode?: number):
     (spec !== 'center' && spec !== 'right' && spec !== 'outside') ||
     structure.alignment !== 'left' ||
     structure.bidiVisual ||
-    structure.cellSpacingPt !== 0 ||
+    !tableBordersCollapse(structure) ||
     structure.outerRuleOffsetPt ||
     !hasCompatibilityRule(mode, 'floatingTableTrailingSpace')
   )
@@ -34,7 +40,46 @@ function trailingFrameSpacePt(structure: SemanticTableStructure, mode?: number):
   if (!first || !last || first.margins.left !== last.margins.right) return 0;
   const left = (first.contentBorders ?? first.borders).left;
   const right = (last.contentBorders ?? last.borders).right;
-  return left.state === 'edge' || right.state === 'edge' ? 0 : 15 / 20;
+  return borderExtentPt(left) > 0 || borderExtentPt(right) > 0 ? 0 : 15 / 20;
+}
+
+/**
+ * How far the first cell's content sits in from the left edge of a mode-14 floating table that
+ * keeps its borders apart, or 0 where the table keeps its outer edge on its position.
+ *
+ * Captured tables have a fixed w:tblLayout (CT_TblLayoutType, ECMA-376 Part 1 §17.4.52), an
+ * absolute or automatic w:tblW (CT_TblWidth, §17.4.63), and a w:tblpX offset from the page or
+ * margin (CT_TblPPr, §17.4.57). Their w:tblCellSpacing (CT_TblWidth, §17.4.43 in a row,
+ * §17.4.45 in a table) is 0 to 120 twips. In all of them the first text starts at the offset:
+ * the frame, the gap, the cell's own rule, and its margin all sit before it. This is where row
+ * layout puts the content of a cell in grid column 0 (`cellSpacingGeometry`). Other shapes
+ * have no captured output. The standard does not define this inset.
+ */
+function spacedFloatContentInsetPt(structure: SemanticTableStructure, mode?: number): number {
+  const { float, tableWidth } = structure;
+  const row = structure.rows[0];
+  const first = row?.cells[0];
+  if (
+    !spacedFloatingTableContentOrigin(mode) ||
+    !first ||
+    first.gridColumn !== 0 ||
+    !float ||
+    float.xSpec ||
+    float.horzAnchor === 'text' ||
+    float.fromTextFrame ||
+    float.frameIndentPt ||
+    !structure.layoutFixed ||
+    (tableWidth.type !== 'dxa' && tableWidth.type !== 'auto') ||
+    structure.alignment !== 'left' ||
+    structure.bidiVisual ||
+    structure.textBox
+  )
+    return 0;
+  return (
+    (row.spacingFrame?.leftPt ?? 0) +
+    cellSpacingGapPt(structure.cellSpacingPt) +
+    cellContentInsets(first, false).left
+  );
 }
 
 /**
@@ -42,10 +87,12 @@ function trailingFrameSpacePt(structure: SemanticTableStructure, mode?: number):
  *
  * Before mode 15 a floating table aligns its cell content, not its outer edges. A numeric
  * offset or a left or inside alignment, against any anchor, positions the first row's leading
- * cell content edge; a centered table keeps its outer edges. A right or outside
+ * cell content edge. A centered table centers its grid, and a fixed table with a margin or page
+ * anchor then moves to center its content (`legacyCenteredContentShiftPt`). A right or outside
  * alignment, against any anchor, moves the table right by its own right cell margin, so its
  * content ends at the frame edge. A table whose wrap band already covers the text column's
- * leading edge keeps its outer edge, and so its place across the column.
+ * leading edge keeps its outer edge, and so its place across the column. A table with separated
+ * borders keeps its outer edge too, except in mode 14 (`spacedFloatContentInsetPt`).
  */
 export function positionedTableOriginX(
   structure: SemanticTableStructure,
@@ -68,21 +115,27 @@ export function positionedTableOriginX(
   const first = structure.rows[0]?.cells[0];
   if (
     !hasCompatibilityRule(compatibilityMode, 'floatingTableContentOrigin') ||
-    structure.bidiVisual ||
-    structure.cellSpacingPt !== 0
+    structure.bidiVisual
   )
     return origin;
+  if (!tableBordersCollapse(structure))
+    return origin - spacedFloatContentInsetPt(structure, compatibilityMode);
   // A right alignment moves by the table's own right cell margin, not a cell's `w:tcMar`.
   if (float.xSpec === 'right' || float.xSpec === 'outside') {
     // The band is the frame's: the left distance holds the frame indent.
     if (origin - (float.distances?.left ?? 0) <= frames.text.left) return origin;
     return origin + structure.defaultMargins.right;
   }
-  if (!first || first.gridColumn !== 0 || float.xSpec === 'center') return origin;
+  if (float.xSpec === 'center')
+    return origin + legacyCenteredContentShiftPt(structure, compatibilityMode);
+  if (!first || first.gridColumn !== 0) return origin;
   // Any anchor (17.18.35, 17.18.100), with a `w:tblpX` offset or a left or inside alignment: the
   // leading cell content edge takes the position, and the outer edge may leave the sheet.
-  const inset = contentInsets(first.margins, first.contentBorders ?? first.borders).left;
-  return origin - inset;
+  // A cell that shares its grid lines (`legacyFloatSharesGrid`) measures its margin from the
+  // center of its rule. Where `outerRuleOffsetPt` is set, the grid already moved by that half.
+  const shared = first.centeredSideRules === true && structure.outerRuleOffsetPt === undefined;
+  const borders = first.contentBorders ?? first.borders;
+  return origin - contentInsets(first.margins, borders, false, true, false, shared).left;
 }
 
 /**
@@ -103,7 +156,7 @@ export function legacyLeadingInsetPt(
   const half = simpleRulePt(rule) / 2;
   return Math.max(
     margin,
-    use === 'placement' && !structure.float && structure.cellSpacingPt === 0
+    use === 'placement' && !structure.float && tableBordersCollapse(structure)
       ? legacyOuterHalfPt(rule, half)
       : half
   );
@@ -177,7 +230,7 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
       structure.tableWidth.type === 'pct' && !structure.float && !structure.legacyContentAlignment;
     return (
       slack / 2 +
-      (structure.bidiVisual || structure.cellSpacingPt > 0 || inlinePercent ? ruleOffset : 0)
+      (structure.bidiVisual || !tableBordersCollapse(structure) || inlinePercent ? ruleOffset : 0)
     );
   }
   // A bidiVisual table aligned to its leading (right) edge measures the indent from that edge.
@@ -203,8 +256,12 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
  * (`table-float-frame.ts`): the alignment or offset places a frame that much wider than the
  * table, and the table starts that far after the frame's left edge.
  *
- * The result keeps the table's leading edge between the two edges of the sheet whatever the
- * file states, so a hostile offset or indent cannot place the table an unbounded way off.
+ * A `w:tblpX` offset or an indent keeps the table's leading edge between the two edges of the
+ * sheet whatever the file states, so a hostile value cannot place the table an unbounded way
+ * off. A centered or right-aligned table can be wider than the space before its anchor edge.
+ * `w:tblpPr` (CT_TblPPr, ECMA-376 Part 1 §17.4.57) then still aligns the entire frame to its
+ * anchor (ST_XAlign, §22.9.2.18; ST_HAnchor, §17.18.35), so the table can start before the
+ * sheet. Its own width bounds that position. A shared `w:framePr` keeps the sheet edge.
  */
 export function tableFloatOriginX(
   float: TableFloatPosition,
@@ -215,6 +272,7 @@ export function tableFloatOriginX(
   const frame = frames[float.horzAnchor];
   const frameIndentPt = float.frameIndentPt ?? 0;
   const slack = frame.width - (tableWidthPt + frameIndentPt + 2 * insetPt);
+  let minimum = frames.page.left;
   let x: number;
   if (float.xSpec === 'center') x = frame.left + slack / 2;
   else if (float.xSpec === 'right' || float.xSpec === 'outside') x = frame.left + slack;
@@ -222,8 +280,14 @@ export function tableFloatOriginX(
   else x = frame.left + float.xPt;
   x += frameIndentPt + insetPt;
   if (!Number.isFinite(x)) return frame.left;
+  if (!float.fromTextFrame && float.xSpec && float.xSpec !== 'left' && float.xSpec !== 'inside') {
+    // Where the alignment alone puts the grid. A negative indent moves it no further out.
+    const room = slack + frameIndentPt;
+    const aligned = frame.left + (float.xSpec === 'center' ? room / 2 : room) + insetPt;
+    minimum = Math.min(minimum, aligned);
+  }
   const pageRight = frames.page.left + frames.page.width;
-  return Math.max(frames.page.left, Math.min(x, pageRight));
+  return Math.max(minimum, Math.min(x, pageRight));
 }
 
 /**
@@ -251,7 +315,7 @@ export function centeredLegacyReachPt(
     structure.float ||
     structure.textBox ||
     structure.bidiVisual ||
-    structure.cellSpacingPt !== 0
+    !tableBordersCollapse(structure)
   )
     return 0;
   return legacyLeadingInsetPt(structure) + legacyTrailingInsetPt(structure);

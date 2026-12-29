@@ -435,6 +435,8 @@ export interface CjkTypographySettings {
     // @internal
     readonly alternateLineEndFit?: true;
     // @internal
+    readonly balancedSpaceCharacters?: true;
+    // @internal
     readonly balancedSpaceDefaults?: false;
     // @internal
     readonly balancedSpaceShrink?: true;
@@ -443,6 +445,8 @@ export interface CjkTypographySettings {
     readonly before: Readonly<Record<string, string>>;
     // @internal
     readonly breakAfterInitialHyphen?: true;
+    // @internal
+    readonly characterGridPt?: number;
     readonly compression: 'doNotCompress' | 'compressPunctuation' | 'compressPunctuationAndJapaneseKana';
     // @internal
     readonly eastAsianSpacing?: false;
@@ -3243,6 +3247,11 @@ export interface ParagraphFragmentRecord {
     readonly spacing: ParagraphSpacing;
     readonly styleId: string | null;
     readonly tabStops: ResolvedTabStops;
+    // @internal
+    readonly undrawnBorderSpace?: {
+        readonly above: number;
+        readonly below: number;
+    };
 }
 
 // @public
@@ -3714,6 +3723,8 @@ export interface ResolvedRunStyle {
         readonly historical: boolean;
         readonly standard: boolean;
     };
+    // @internal
+    readonly noLeading?: true;
     readonly noProof?: true;
     // @internal
     readonly scriptMetrics?: {
@@ -4187,6 +4198,8 @@ export interface SectionProperties {
     readonly breakType: SectionBreakType;
     // (undocumented)
     readonly columns: SectionColumns;
+    // @internal
+    readonly gridCharacterSpace?: number;
     readonly gridLinePitchTwips?: number;
     // (undocumented)
     readonly landscape: boolean;
@@ -4335,6 +4348,8 @@ export interface SemanticLayoutOptions {
     // @internal
     readonly bodyBlockLimit?: number;
     readonly cache?: ParagraphLayoutCache<readonly PendingLine[]>;
+    // @internal
+    readonly characterGridPt?: number;
     readonly compatibilityMode?: number;
     readonly defaultTabStopPt?: number;
     readonly displayMode?: RevisionDisplayMode;
@@ -5061,6 +5076,8 @@ export interface StrikeoutStrokePt {
 // @public
 export interface StyleCascadeTable extends AutoHyphenationSettings {
     readonly adjustLineHeightInTable?: true;
+    // @internal
+    readonly allowSpaceOfSameStyleInTable?: true;
     readonly cacheToken: string;
     readonly defaultCharacterStyleId: string | null;
     readonly defaultParagraphStyleId: string | null;
@@ -5079,6 +5096,8 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
     readonly ignoreIndentAsNumberingTabStop?: true;
     readonly noBreakSpacesStretch?: true;
     readonly noColumnBalance?: true;
+    // @internal
+    readonly noLeading?: true;
     readonly pageBreakLinesStretch?: true;
     // @internal
     readonly pageBreakMarkOnNextPage?: true;
@@ -5086,6 +5105,8 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
     readonly strictTableStyleHierarchy?: boolean;
     // (undocumented)
     readonly styles: ReadonlyMap<string, StyleDefinition>;
+    // @internal
+    readonly suppressSpacingAtTopOfPage?: true;
     readonly suppressTopSpacing?: true;
     // @internal
     readonly textBesideBrokenFloatingTable?: true;

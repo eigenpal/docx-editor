@@ -1,7 +1,8 @@
+import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { TableFragmentRecord, TableRowFragmentRecord } from './semantic-records.ts';
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import { annotateTableFragmentGeometry } from './semantic-table-interaction.ts';
-import { withoutFloatingTableZones } from './table-float-overlap.ts';
+import { floatingTableCellDeps } from './floating-table-squares.ts';
 import { stripAnchorSinksForProbe } from './table-probe-deps.ts';
 import {
   createTableBorderOwnershipBudget,
@@ -13,6 +14,7 @@ import { closingCellSpacingPt, sumCols } from './table-cell-spacing.ts';
 import type { TableFlowDeps } from './table-flow-deps.ts';
 import { firstRowContentDeps } from './table-fragment-content-insets.ts';
 import { finalizeTableRows } from './table-fragment-finalize.ts';
+import { mergedTableHeight } from './table-kept-merge-measure.ts';
 
 /**
  * An unbroken w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) has the same bottom
@@ -135,24 +137,35 @@ export function layoutTableFragment(
   };
 }
 
+/**
+ * Height of a floating table (`w:tblpPr`, `CT_TblPPr`, ECMA-376 Part 1 §17.4.57) placed whole.
+ * Vertical merges (`w:vMerge`, `CT_VMerge`, §17.4.84) share their text among their rows, as
+ * that placement does. Where `mergedTableHeight` cannot answer, the first row of each merge
+ * holds the whole text, so the height is an upper bound.
+ */
 export function probeTableHeight(
+  table: OoxmlElement,
   structure: SemanticTableStructure,
   deps: TableFlowDeps,
   stopAfter?: number
 ): number {
   let line = 0;
-  // Measured as placed: a floating table's cells never wrap around another floating table.
-  return measureTableBottom(
-    structure,
-    0,
-    0,
-    {
-      ...stripAnchorSinksForProbe(withoutFloatingTableZones(deps)),
-      onCellBreakKey: undefined,
-      borderOwnershipBudget: createTableBorderOwnershipBudget(),
-      vMergeResolveBudget: createTableVMergeResolveBudget(),
-      nextLineId: () => `floating-table-probe-${line++}`,
-    },
-    stopAfter
+  // Measured as placed: the cells skip the zones that placement skips.
+  const cellDeps = floatingTableCellDeps(table, deps);
+  const isolated = {
+    onCellBreakKey: undefined,
+    borderOwnershipBudget: createTableBorderOwnershipBudget(),
+    vMergeResolveBudget: createTableVMergeResolveBudget(),
+    nextLineId: () => `floating-table-probe-${line++}`,
+  };
+  return (
+    mergedTableHeight(structure, { ...cellDeps, ...isolated }, stopAfter) ??
+    measureTableBottom(
+      structure,
+      0,
+      0,
+      { ...stripAnchorSinksForProbe(cellDeps), ...isolated },
+      stopAfter
+    )
   );
 }

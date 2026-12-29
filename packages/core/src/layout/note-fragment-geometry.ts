@@ -13,6 +13,7 @@ import { paragraphKeeps } from './pagination-keeps.ts';
 import { tableReferenceRowBand } from './note-table-reference-band.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { movedListMarker } from './list-marker-move.ts';
+import { reservedStrokePt } from './table-borders.ts';
 
 type NoteRefPosition = { readonly paragraphId: string; readonly atomOffset: number };
 
@@ -160,7 +161,7 @@ function floatingBorderDepth(table: TableFragmentRecord): number | undefined {
   const row = table.rows.at(-1);
   if (!row?.cells.length || row.hasContinuation) return undefined;
   let depth = row.box.height;
-  for (const cell of row.cells) depth = Math.min(depth, cell.borders?.bottom?.widthPt ?? 0);
+  for (const cell of row.cells) depth = Math.min(depth, reservedStrokePt(cell.borders?.bottom));
   return depth;
 }
 

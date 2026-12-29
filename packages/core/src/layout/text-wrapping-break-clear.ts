@@ -33,6 +33,7 @@ import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
 import { textSizedProjection } from './textbox-placement.ts';
 import { breakTimeCellPlacement, type CellAnchorScope } from './cell-anchor-layout.ts';
+import { storySheetFrame, type StoryOwnAnchor } from './story-own-anchors.ts';
 import type { LayoutBox } from './semantic-records.ts';
 import {
   revisionsVisible,
@@ -230,6 +231,8 @@ export function ownParagraphFramedClearZones(options: {
   /** Set in a cell flow: the cell box and scope placement reads (`breakTimeCellPlacement`). */
   readonly anchorCellBox?: LayoutBox | null;
   readonly cellAnchorScope?: CellAnchorScope;
+  /** Set in a header or footer paragraph: the frames of objects that the sheet positions. */
+  readonly storyOwn?: StoryOwnAnchor | undefined;
 }): readonly ExclusionZone[] {
   const atoms = anchoredDrawingAtomsInParagraph(options.paragraph, options.drawingLayout);
   if (atoms.length === 0) return [];
@@ -254,14 +257,17 @@ export function ownParagraphFramedClearZones(options: {
     // Part 1, 21.1.2.1.4) clears at its fitted size, as its page zone does.
     const projection = textSizedProjection(atom.projection, options.layoutTextboxStory);
     // The X the page zone for this float gets, so the band clears what that zone would.
-    const anchorX = options.frameBase
+    // This band is at the float's own top, so a `page` base reads the sheet too.
+    const sheet = storySheetFrame(projection, options.storyOwn, true);
+    const frameBase = options.frameBase ?? sheet;
+    const anchorX = frameBase
       ? resolveParagraphAnchorPosition(projection, {
-          frameBase: options.frameBase,
+          frameBase,
           contentLeft: options.contentLeft,
           contentRight: options.contentRight,
           lineY: options.paragraphTop,
           ownerPartName: options.drawingLayout.ownerPartName,
-          ...breakTimeCellPlacement(projection, options),
+          ...(sheet ? {} : breakTimeCellPlacement(projection, options)),
         }).x
       : options.contentLeft;
     const measure = measureInlineDrawing(projection);
@@ -295,7 +301,7 @@ export function ownParagraphFramedClearZones(options: {
       input,
     });
     // Without the sheet's frames the X is the content edge, which is not where the float is.
-    if (!options.frameBase) horizontallyUnresolved.add(zone);
+    if (!frameBase) horizontallyUnresolved.add(zone);
     zones.push(zone);
   }
   return zones;

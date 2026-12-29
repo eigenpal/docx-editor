@@ -1,5 +1,5 @@
 import type { SemanticTableRow } from './semantic-table.ts';
-import type { TableBorderSide } from './table-borders.ts';
+import { reservedStrokePt, type TableBorderSide } from './table-borders.ts';
 
 type VisibleSide = Extract<TableBorderSide, { state: 'edge' }>;
 
@@ -45,7 +45,8 @@ export function hasPartialSimpleSideGrid(
         if (cell.vMergeContinue) continue;
         const borders = cell.contentBorders ?? cell.borders;
         for (const side of [borders.left, borders.right]) {
-          if (side.state !== 'edge') {
+          // A hairline that reserves no width adds nothing to the shared grid line.
+          if (side.state !== 'edge' || side.sizePt === 0) {
             missing = true;
             continue;
           }
@@ -103,7 +104,8 @@ export function mixedSimpleSideGridLeadPt(
         if (cell.vMergeContinue) continue;
         const borders = cell.contentBorders ?? cell.borders;
         for (const side of [borders.left, borders.right]) {
-          if (side.state !== 'edge' || !simpleSideRule(side) || side.widthPt <= 0) return undefined;
+          if (side.state !== 'edge' || !simpleSideRule(side) || reservedStrokePt(side) <= 0)
+            return undefined;
           if (first === undefined) first = side.widthPt;
           else if (side.widthPt !== first) mixed = true;
         }

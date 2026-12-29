@@ -29,6 +29,7 @@ import {
   sameCellBreakProperties,
   sameInputsExceptWidth,
   cellAvailableWidth,
+  cellBreakWidth,
   cellParagraphBreakInputs,
   cellParagraphInputs,
   memoizedCellParagraphBreakInputs,
@@ -648,6 +649,8 @@ function moveCellParagraph(
     !context.capture &&
     inputs === known.inputs &&
     properties === known.properties &&
+    // Two cells at the 1pt minimum can differ in width (`cellBreakWidth`).
+    available > 1 &&
     keptCellLine(lines!, block, flowLeft, available)
   ) {
     deps.onCellBreakKey?.(known.key);
@@ -670,7 +673,8 @@ function moveCellParagraph(
     false
   );
   const lineIndent = flowLeft + indent.left + firstLineOffset;
-  const lineWidth = Math.max(1, available - firstLineOffset);
+  const breakWidth = cellBreakWidth(contentWidth, indent.left, indent.right, firstLineOffset);
+  const lineWidth = Math.max(1, breakWidth - firstLineOffset);
   // In place the line keeps its y. At a new top: the first line's top, plus the exclusion skip,
   // which is 0 without zones and for a line not tied to placement (`placedFrom`).
   let lineTop = old.box.y;

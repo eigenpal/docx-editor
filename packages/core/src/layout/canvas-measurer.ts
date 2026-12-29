@@ -599,8 +599,9 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
     },
     lineMetrics(style) {
       const size = style.fontSizePt * glyphSizeFactorOf(style);
-      const font = fontOf(style);
-      const cached = metricsCache.get(font);
+      // The same face has another line box under `w:noLeading`, so the option joins the key.
+      const key = style.noLeading ? `${fontOf(style)}|no-leading` : fontOf(style);
+      const cached = metricsCache.get(key);
       if (cached) return cached;
       noteFace(style);
       // A recorded family the browser has no face for keeps its authored box on the face it
@@ -611,7 +612,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
         !!recorded && usesInstalledFamilies(fontAlias) && browserHasFamily(recorded.family);
       const authored = recorded && !installed && authoredLineBox(style);
       if (authored) {
-        metricsCache.set(font, authored);
+        metricsCache.set(key, authored);
         return authored;
       }
 
@@ -636,12 +637,14 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
           // deterministic 1.15 em floor, which is the gap-inclusive ratio for the gapped faces.
           // See the module header for the measured error per face.
           const box = (ascent + descent) * unit;
-          if (box > 0) height = Math.max(box, height);
+          // The floor stands in for the leading. `w:noLeading` (CT_OnOff, ECMA-376 Part 4
+          // §14.8.3.29) never outputs it, so the face box is the whole line there.
+          if (box > 0) height = style.noLeading ? box : Math.max(box, height);
         }
       }
       if (!(height > 0)) height = size * 1.15;
       const result = { height, baseline };
-      metricsCache.set(font, result);
+      metricsCache.set(key, result);
       return result;
     },
   };

@@ -135,16 +135,11 @@ function isPositionOrWrapChild(child: OoxmlElement): boolean {
   );
 }
 
-function readExtentEmu(anchor: OoxmlElement): { cx: number; cy: number } {
-  const extent =
-    findDirectChild(anchor.children, { kind: 'drawingExtent' }) ??
-    findDirectChild(anchor.children, { namespaceUri: WP_NAMESPACE_URI, localName: 'extent' });
-  const cx = Number(schemaAttributeValue(extent?.attributes ?? [], 'cx') ?? '914400');
-  const cy = Number(schemaAttributeValue(extent?.attributes ?? [], 'cy') ?? '914400');
-  return { cx, cy };
-}
+/** Each axis of the wrap polygon spans 0..21600 regardless of the picture size. */
+const WRAP_POLYGON_UNITS = 21600;
 
-function rectangularWrapPolygon(cx: number, cy: number, nextId: () => string): OoxmlElement {
+/** The object's frame as `wp:wrapPolygon` (`CT_WrapPath`, ECMA-376 Part 1 §20.4.2.16). */
+function rectangularWrapPolygon(nextId: () => string): OoxmlElement {
   const point = (
     kind: 'drawingWrapPolygonStart' | 'drawingWrapPolygonLineTo',
     localName: 'start' | 'lineTo',
@@ -158,7 +153,7 @@ function rectangularWrapPolygon(cx: number, cy: number, nextId: () => string): O
       localName,
       prefix: 'wp',
       namespaceBindings: [],
-      attributes: [attr('x', String(Math.round(x))), attr('y', String(Math.round(y)))],
+      attributes: [attr('x', String(x)), attr('y', String(y))],
       children: [],
     }) as OoxmlElement;
 
@@ -172,9 +167,9 @@ function rectangularWrapPolygon(cx: number, cy: number, nextId: () => string): O
     attributes: [attr('edited', '0')],
     children: [
       point('drawingWrapPolygonStart', 'start', 0, 0),
-      point('drawingWrapPolygonLineTo', 'lineTo', cx, 0),
-      point('drawingWrapPolygonLineTo', 'lineTo', cx, cy),
-      point('drawingWrapPolygonLineTo', 'lineTo', 0, cy),
+      point('drawingWrapPolygonLineTo', 'lineTo', WRAP_POLYGON_UNITS, 0),
+      point('drawingWrapPolygonLineTo', 'lineTo', WRAP_POLYGON_UNITS, WRAP_POLYGON_UNITS),
+      point('drawingWrapPolygonLineTo', 'lineTo', 0, WRAP_POLYGON_UNITS),
       point('drawingWrapPolygonLineTo', 'lineTo', 0, 0),
     ],
   } as OoxmlElement;
@@ -1119,8 +1114,7 @@ function wrapSchemaAttributes(
 function wrapElementForSpec(
   spec: ReturnType<typeof wrapTargetToAnchorSpec>,
   nextId: () => string,
-  existing: OoxmlElement | null,
-  anchor: OoxmlElement
+  existing: OoxmlElement | null
 ): OoxmlElement {
   const attrs = wrapSchemaAttributes(spec.wrapLocalName, spec, existing);
   const kindMap = {
@@ -1142,8 +1136,7 @@ function wrapElementForSpec(
     if (effect) children.unshift(effect);
   }
   if (spec.wrapLocalName === 'wrapTight' || spec.wrapLocalName === 'wrapThrough') {
-    const { cx, cy } = readExtentEmu(anchor);
-    children.unshift(rectangularWrapPolygon(cx, cy, nextId));
+    children.unshift(rectangularWrapPolygon(nextId));
   }
   return {
     id: nextId(),
@@ -1254,7 +1247,7 @@ function buildAnchoredRoot(
   nextId: () => string
 ): OoxmlElement {
   const existingWrap = findWrapChild(inlineOrAnchor);
-  const wrap = wrapElementForSpec(spec, nextId, existingWrap, inlineOrAnchor);
+  const wrap = wrapElementForSpec(spec, nextId, existingWrap);
   const shared = sharedAnchorChildren(inlineOrAnchor);
   const position = defaultPositionChildren(nextId, projection);
   const inlineDistances =
@@ -1327,7 +1320,7 @@ function convertWrap(
   }
   const spec = wrapTargetToAnchorSpec(wrap);
   const existingWrap = findWrapChild(anchor);
-  const wrapNode = wrapElementForSpec(spec, nextId, existingWrap, anchor);
+  const wrapNode = wrapElementForSpec(spec, nextId, existingWrap);
   let updatedAnchor = replaceNodeShallow(anchor, {
     attributes: setSchemaAttribute(anchor.attributes, 'behindDoc', spec.behindDocument ? '1' : '0'),
   });

@@ -15,6 +15,8 @@
 //   itself keeps its run's ascent on the line, with no descent: lowered text keeps the line top,
 //   and text raised from the line start gives up the descent. The paragraph mark or the manual
 //   line break that ends the line moves too, so a field at the line end still makes it taller.
+//   A line that opens with vertical fields takes a measured box instead, where each field of a
+//   sequence counts and the mark does not (`advance-line-box.ts`).
 // - A field result after the field moves with the text while it fits on the line. A result that
 //   wraps is one model unit that cannot split at the wrap, so it does not move.
 // - Pictures and other objects after the field do not move: the field moves text only.
@@ -31,6 +33,12 @@
 // The summed moves of a line, and the pen, stay within MAX_ADVANCE_PT of their start, so no
 // number of fields makes geometry without a bound.
 import { MAX_ADVANCE_PT } from './advance-field.ts';
+import {
+  fitLeadingAdvanceLine,
+  isPlainRunStyle,
+  type AdvanceLineFlow,
+  type LeadingAdvanceField,
+} from './advance-line-box.ts';
 import type { CellAnchorScope } from './cell-anchor-layout.ts';
 import { ignoreCellColumnBreaks } from './table-cell-column-breaks.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
@@ -87,13 +95,16 @@ export interface AdvancePlacement {
    * break. Call it just before the line closes.
    */
   readonly growLineEnd: (endStyle: ResolvedRunStyle) => void;
-  /** Before the open line closes: keep the ascent of a field that ended the line before. */
-  readonly closeLine: () => void;
+  /**
+   * Before the open line closes: keep the ascent of a field that ended the line before, or fit
+   * the line to the fields that open it. `lineWhole` tells whether no float narrows the line.
+   */
+  readonly closeLine: (lineWhole?: () => boolean) => void;
 }
 
 /**
- * The placement for one break pass. It holds two values: the line it last saw, and the summed
- * drop of the fields on that line. A new line object resets the drop. Everything that crosses
+ * The placement for one break pass. It holds the line it last saw, the summed drop of the fields
+ * on that line, and the fields that open it. A new line object resets them. Everything that crosses
  * lines or passes comes in `flow.advanceShifts`: the shift ranges and the carried fields from
  * the pass before, and the pass number, which turns the vertical move off for the last pass.
  */
@@ -101,10 +112,12 @@ export function createAdvancePlacement(
   measurer: Pick<TextMeasurer, 'lineMetrics'>,
   openLine: () => PendingLine,
   rtl: boolean,
-  flow: { readonly advanceShifts?: AdvanceShiftPlan } | undefined
+  flow: ({ readonly advanceShifts?: AdvanceShiftPlan } & AdvanceLineFlow) | undefined
 ): AdvancePlacement {
   let tracked: PendingLine | null = null;
   let dropPt = 0;
+  // The vertical fields before the line's text; null when another field excludes the line.
+  let leading: LeadingAdvanceField[] | null = null;
   // The last pass, after the passes are spent, moves nothing vertically (see the header).
   const vertical = (flow?.advanceShifts?.pass ?? 0) <= MAX_ADVANCE_BREAK_PASSES;
   const growAscent = (line: PendingLine, style: ResolvedRunStyle) => {
@@ -120,10 +133,19 @@ export function createAdvancePlacement(
         // A new line object: the moves of the line before end with it.
         tracked = line;
         dropPt = 0;
+        leading = [];
       }
+      const beforePt = dropPt;
       if (vertical && spec.dropPt !== 0) {
         dropPt = clampPt(dropPt + spec.dropPt);
         growAscent(line, piece.style);
+      }
+      const opens = line.spans.length === 0 && line.drawings.length === 0;
+      if (spec.rightPt !== 0 || spec.columnXPt !== undefined) leading = null;
+      else if (spec.dropPt !== 0 || (spec.zeroDrop && opens)) {
+        if (opens && isPlainRunStyle(piece.style))
+          leading?.push({ style: piece.style, beforePt, afterPt: dropPt });
+        else leading = null;
       }
       if (rtl || (spec.rightPt === 0 && spec.columnXPt === undefined)) return false;
       const target =
@@ -142,10 +164,12 @@ export function createAdvancePlacement(
       const mark = lineBoxMetrics(measurer, endStyle);
       growLineMetrics(line, { height: mark.height, baseline: mark.baseline - dropPt });
     },
-    closeLine() {
+    closeLine(lineWhole = () => true) {
       const line = openLine();
       const carried = flow?.advanceShifts?.carried.find((entry) => entry.lineStart === line.start);
       if (vertical && carried && line.spans.length > 0) growAscent(line, carried.style);
+      else if (vertical && !carried && !rtl && tracked === line && leading?.length)
+        fitLeadingAdvanceLine(line, leading, measurer, flow, lineWhole);
     },
   };
 }

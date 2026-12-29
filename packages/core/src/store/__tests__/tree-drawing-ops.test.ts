@@ -450,6 +450,51 @@ describe('sets drawing wrap', () => {
     expect(wrapKind(behind)).toBe('wrapNone');
     expect(wrapKind(front)).toBe('wrapNone');
   });
+
+  // Each wp:wrapPolygon axis (CT_WrapPath, §20.4.2.16) spans 21600 units across the frame.
+  const polygonPoints = (part: OoxmlPart) =>
+    (firstNamed(part, 'wrapPolygon') as OoxmlElement).children.map((child) => {
+      const point = child as OoxmlElement;
+      const value = (name: string) => point.attributes.find((a) => a.localName === name)?.value;
+      return `${point.localName} ${value('x')},${value('y')}`;
+    });
+
+  for (const wrap of ['tight', 'through'] as const) {
+    test.each(['inline', 'anchored'] as const)(
+      `${wrap} wrapping writes a full-frame polygon for a non-square %s picture`,
+      (placement) => {
+        const extent = 'cx="1828800" cy="457200"';
+        const part = parse(
+          placement === 'inline'
+            ? inlinePictureDrawing({ extent })
+            : anchoredPictureDrawing().replace('cx="952500" cy="952500"', extent)
+        );
+        const next = apply(part, { op: 'setDrawingWrap', drawingNodeId: drawingOf(part).id, wrap });
+        expect(polygonPoints(next)).toEqual([
+          'start 0,0',
+          'lineTo 21600,0',
+          'lineTo 21600,21600',
+          'lineTo 0,21600',
+          'lineTo 0,0',
+        ]);
+        expect(extentOf(next)).toEqual({ cx: '1828800', cy: '457200' });
+      }
+    );
+  }
+
+  test('a resize keeps an imported polygon that reaches past the frame', () => {
+    const part = parse(
+      anchoredPictureDrawing({
+        wrap: '<wp:wrapTight wrapText="bothSides"><wp:wrapPolygon edited="1"><wp:start x="-300" y="0"/><wp:lineTo x="43200" y="0"/><wp:lineTo x="43200" y="30000"/></wp:wrapPolygon></wp:wrapTight>',
+      })
+    );
+    const next = apply(part, {
+      op: 'resizeDrawing',
+      drawingNodeId: drawingOf(part).id,
+      extentEmu: { cx: 1828800, cy: 457200 },
+    });
+    expect(polygonPoints(next)).toEqual(['start -300,0', 'lineTo 43200,0', 'lineTo 43200,30000']);
+  });
 });
 
 describe('sets drawing metadata', () => {

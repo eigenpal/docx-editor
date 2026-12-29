@@ -10,6 +10,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // module holds no pattern data and depends on no pattern package: the host passes a loader for
 // each language, so that it decides which data it ships and under which license. A loader that
 // returns a dynamic `import()` keeps each language in a chunk of its own.
+//
+// A key can name a language (`en`) or one regional or script form of it (`en-GB`, `sr-Latn`). The
+// longest key that begins the recorded tag wins, and the primary language is the last fallback:
+// the lookup scheme of BCP 47, which `ST_Lang` refers to.
 
 import type { HyphenationProvider } from '@docx-editor.dev/core/layout';
 import { createHyphenator, type HyphenationPatternData } from './liang-hyphenator.ts';
@@ -34,8 +38,13 @@ export type HyphenationPatternSource =
 export type HyphenationLanguageLoader = () =>
   HyphenationPatternSource | Promise<HyphenationPatternSource>;
 
-/** A primary language subtag, such as `sv` or `fi`. */
-const PRIMARY_SUBTAG = /^[a-z]{2,3}$/;
+/**
+ * A supplied language: a primary subtag, then an optional script, then an optional region, such as
+ * `sv`, `en-GB`, `es-419`, `sr-Latn`, or `sr-Latn-RS`.
+ */
+const LANGUAGE_KEY = /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/i;
+/** The length of the longest key that `LANGUAGE_KEY` accepts, such as `sgn-Latn-419`. */
+const MAX_KEY_LENGTH = 12;
 /** The longest pattern or exception text that a supplied language may have, in characters. */
 const MAX_PATTERN_TEXT = 4_000_000;
 /** The largest letter count before or after a hyphen that a supplied language may ask for. */
@@ -68,42 +77,56 @@ function patternDataOf(source: HyphenationPatternSource): HyphenationPatternData
   return candidate as HyphenationPatternData;
 }
 
-/** The primary language subtag of a tag such as `de-AT`. */
-const primaryOf = (tag: string) => tag.split(/[-_]/, 1)[0]!.toLowerCase();
+/**
+ * The pattern set of the longest key that begins `tag` and ends at a subtag boundary. The tag comes
+ * from the document, so it can have any length and any characters, and some applications write `_`
+ * between subtags. Only the characters that the longest key can match are read.
+ */
+function longestMatch(setOfKey: ReadonlyMap<string, string>, tag: string): string | undefined {
+  // One character more than a key shows whether the last subtag ends there.
+  const head = tag
+    .slice(0, MAX_KEY_LENGTH + 1)
+    .toLowerCase()
+    .replaceAll('_', '-');
+  for (let end = head.length; end > 0; end = head.lastIndexOf('-', end - 1)) {
+    const patternSet = setOfKey.get(head.slice(0, end));
+    if (patternSet !== undefined) return patternSet;
+  }
+  return undefined;
+}
 
 /**
- * A provider with the languages in `languages`, keyed by primary language subtag. A tag whose
- * primary subtag has no loader gets no pattern set. Optional hyphens still work.
+ * A provider with the languages in `languages`, keyed by language tag. A tag that no key begins
+ * gets no pattern set. Optional hyphens still work.
  */
 function createProvider(
   languages: Readonly<Record<string, HyphenationLanguageLoader>>
 ): HyphenationProvider {
   // One pattern set for each loader: keys that share a loader, such as Norwegian `nb`, `nn`, and
   // `no`, share one set, so the engine builds and holds its patterns once.
-  const setOfSubtag = new Map<string, string>();
+  const setOfKey = new Map<string, string>();
   const loaderOfSet = new Map<string, HyphenationLanguageLoader>();
   const setOfLoader = new Map<HyphenationLanguageLoader, string>();
-  for (const [subtag, loader] of Object.entries(languages)) {
-    const key = subtag.toLowerCase();
-    if (!PRIMARY_SUBTAG.test(key))
+  for (const [tag, loader] of Object.entries(languages)) {
+    if (!LANGUAGE_KEY.test(tag))
       throw new TypeError(
-        `Invalid hyphenation language "${subtag}": use a primary subtag, such as "sv"`
+        `Invalid hyphenation language "${tag}": use a language tag, such as "sv" or "en-GB"`
       );
+    const key = tag.toLowerCase();
     if (typeof loader !== 'function')
-      throw new TypeError(`The hyphenation language "${subtag}" needs a loader function`);
+      throw new TypeError(`The hyphenation language "${tag}" needs a loader function`);
     let patternSet = setOfLoader.get(loader);
     if (!patternSet) {
       patternSet = `custom:${setOfLoader.size}`;
       setOfLoader.set(loader, patternSet);
       loaderOfSet.set(patternSet, loader);
     }
-    if (setOfSubtag.has(key))
-      throw new TypeError(`The hyphenation language "${subtag}" is given twice`);
-    setOfSubtag.set(key, patternSet);
+    if (setOfKey.has(key)) throw new TypeError(`The hyphenation language "${tag}" is given twice`);
+    setOfKey.set(key, patternSet);
   }
   return Object.freeze({
     patternSetOf(tag: string) {
-      return setOfSubtag.get(primaryOf(tag));
+      return longestMatch(setOfKey, tag);
     },
     async load(patternSet: string) {
       const supplied = loaderOfSet.get(patternSet);

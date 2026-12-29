@@ -264,6 +264,24 @@ export function paragraphFrameZone(frame: {
   };
 }
 
+/**
+ * Whether a text-anchored frame grew around a table. When a page cannot hold both, its
+ * paragraphs return to the text flow, or they would paint below the page.
+ */
+function holdsFloatingTable(page: PageRecord, block: ParagraphFragmentRecord): boolean {
+  const frame = block.positionedFrame!;
+  if (frame.pageFramed || block.clipToBox || frame.box.height < page.contentBox.height)
+    return false;
+  const bottom = frame.box.y + frame.box.height;
+  return page.fragments.some(
+    (fragment) =>
+      fragment.kind === 'table' &&
+      fragment.floatingWrap?.anchorId === frame.anchorId &&
+      fragment.box.y >= frame.box.y - 0.001 &&
+      fragment.box.y + fragment.box.height <= bottom + 0.001
+  );
+}
+
 /** A full-width exclusion must leave some vertical room for its anchor on a fresh page. */
 export function unplaceableParagraphFrameIds(
   pages: readonly PageRecord[],
@@ -299,7 +317,7 @@ export function unplaceableParagraphFrameIds(
         allFrames ||
         (frame.dropCapLines !== undefined &&
           (!frame.anchorId || bottom > page.contentBox.height + 0.001)) ||
-        (blocking &&
+        ((blocking || holdsFloatingTable(page, block)) &&
           bottom > 0 &&
           top < page.contentBox.height &&
           frame.box.height + 2 * frame.vSpace >= page.contentBox.height - 0.001)

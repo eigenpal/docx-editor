@@ -94,8 +94,11 @@ describe('explicit legacy full-width content alignment', () => {
     expect(table.columnWidthsPt).toEqual(plain.columnWidthsPt);
     expect(tableOriginX(table, 200)).toBeCloseTo(0, 6);
     expect(read(cleared, 15).legacyContentAlignment).toBeUndefined();
+    // The cell margin covers the inner half of a simple outer rule (CT_Border, §17.4.36).
+    const ruled = read(withRule('<w:start w:val="single" w:sz="16"/>'), 14);
+    expect(ruled.legacyContentAlignment).toBe(true);
+    expect(ruled.columnWidthsPt).toEqual(plain.columnWidthsPt);
     for (const other of [
-      '<w:start w:val="single" w:sz="16"/>',
       '<w:insideV w:val="single" w:sz="16"/>',
       '<w:left/>',
       '<foreign:left w:val="nil"/>',

@@ -17,6 +17,8 @@ import {
   readNumberingPictureBullets,
   type NumberingPictureBullet,
 } from './numbering-picture-bullet.ts';
+import type { PictureBulletPixelHeight } from './picture-bullet-pixels.ts';
+import { readPictureDefinitionBox, withPictureDefinitionBox } from './picture-definition-box.ts';
 
 /** Soft ceiling on abstractNum / num entries read from one part. */
 export const MAX_NUMBERING_DEFINITIONS = 512;
@@ -494,11 +496,28 @@ export type NumberingDefinitions = Pick<NumberingIndex, 'abstractNums' | 'nums'>
 export function numberingIndexOf(
   root: OoxmlElement,
   definitions: NumberingDefinitions,
-  pictureBulletPixelHeight?: (relationshipId: string) => number | undefined
+  pictureBulletPixelHeight?: PictureBulletPixelHeight
 ): NumberingIndex {
   const { abstractNums, nums } = definitions;
-  const pictureBullets = readNumberingPictureBullets(root, pictureBulletPixelHeight);
-  return pictureBullets.size > 0 ? { abstractNums, nums, pictureBullets } : { abstractNums, nums };
+  const pictureBullets = readNumberingPictureBullets(root, pictureBulletPixelHeight, (id) =>
+    namesPictureBullet(definitions, id)
+  );
+  if (pictureBullets.size === 0) return { abstractNums, nums };
+  const index = { abstractNums, nums, pictureBullets };
+  if (pictureBullets.size > 1) return index;
+  return withPictureDefinitionBox(
+    index,
+    readPictureDefinitionBox(root, pictureBulletPixelHeight?.isInternalImage)
+  );
+}
+
+/** Whether a level names the picture bullet `id` (`w:lvlPicBulletId`, §17.9.9). */
+function namesPictureBullet({ abstractNums, nums }: NumberingDefinitions, id: string): boolean {
+  for (const { levels } of abstractNums.values())
+    for (const level of levels.values()) if (level.picBulletId === id) return true;
+  for (const { overrides } of nums.values())
+    for (const { level } of overrides.values()) if (level?.picBulletId === id) return true;
+  return false;
 }
 
 /** Parse the definitions of one `w:numbering` (`CT_Numbering`, ECMA-376 Part 1 §17.9.16). */
@@ -590,9 +609,7 @@ export function resolveNumberingStyleLinks(
     changed = true;
   }
   if (!changed) return index;
-  return index.pictureBullets
-    ? { abstractNums, nums: index.nums, pictureBullets: index.pictureBullets }
-    : { abstractNums, nums: index.nums };
+  return { ...index, abstractNums };
 }
 
 /** Resolve the effective level for a `numId` + `ilvl`, applying overrides. */

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "When a merged cell widens in a percentage AutoFit table, the other columns give up width in proportion to their spare room.",
+  "after": "When a merged cell widens in a percentage AutoFit table, the other columns give up equal parts of the width.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/table-autofit-percent-share.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-percent-spans.test.ts"
+  ],
+  "changeset": "percentage-table-merged-cells",
+  "migration": null
+}

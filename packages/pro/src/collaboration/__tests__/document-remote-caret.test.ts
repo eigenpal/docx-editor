@@ -635,3 +635,103 @@ describe('local caret across remote edits', () => {
     }
   });
 });
+
+// Offsets count the paragraph's text (`w:t`, CT_Text, ECMA-376 Part 1 §17.3.3.31). A peer's edit
+// moves the text under an offset, so an equal offset can name another place.
+describe('a host selection set over a peer edit that has no layout yet', () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const range = (paragraphId: string, anchor: number, head = anchor) => ({
+    anchor: { paragraphId, offset: anchor },
+    head: { paragraphId, offset: head },
+  });
+
+  test.each([
+    ['caret', 5, 5],
+    ['range', 2, 5],
+    ['backward range', 5, 2],
+  ])('an equal %s reaches the peer once and stays', async (_name, anchor, head) => {
+    const { surface, peer, harness, textOf, cleanup } = await editorWithPeer();
+    try {
+      const id = surface.session.paragraphIds()[0]!;
+      const remote = harness.paragraphIdAt(peer, 0);
+      const seen = () => {
+        const [selection] = peer.room.session.remoteSelections();
+        return [selection?.anchor.offset, selection?.head.offset];
+      };
+      surface.setSelection(range(id, anchor, head));
+      let published = 0;
+      peer.awareness.on('update', () => (published += 1));
+
+      surface.setSelection(range(id, anchor, head));
+      expect(published).toBe(0);
+      harness.apply(peer, [{ op: 'insertText', paragraphId: remote, offset: 0, text: 'Big ' }]);
+      expect(seen()).toEqual([anchor + 4, head + 4]);
+      surface.setSelection(range(id, anchor, head));
+      expect(seen()).toEqual([anchor, head]);
+      expect(published).toBe(1);
+      surface.setSelection(range(id, anchor, head));
+      await settled();
+      expect(surface.state().selection).toEqual(range(id, anchor, head));
+      expect(published).toBe(1);
+
+      // The next peer edit carries the chosen offsets, not the text they stood beside before.
+      const end = textOf(0).length;
+      harness.apply(peer, [{ op: 'insertText', paragraphId: remote, offset: end, text: '!' }]);
+      await settled();
+      expect(surface.state().selection).toEqual(range(id, anchor, head));
+      expect(seen()).toEqual([anchor, head]);
+      expect(published).toBe(1);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test('undo and redo use the caret the host set', async () => {
+    const { surface, peer, harness, textOf, cleanup } = await editorWithPeer();
+    try {
+      const id = surface.session.paragraphIds()[0]!;
+      const remote = harness.paragraphIdAt(peer, 0);
+      const seen = () => peer.room.session.remoteSelections()[0]?.head.offset;
+      surface.setSelection(range(id, 5));
+      harness.apply(peer, [{ op: 'insertText', paragraphId: remote, offset: 0, text: 'Big ' }]);
+      surface.setSelection(range(id, 5));
+      surface.type('!');
+      expect(textOf(0)).toBe('Big A!lpha paragraph');
+      const caretAfter = async (step: 'undo' | 'redo', text: string, offset: number) => {
+        surface[step]();
+        await settled();
+        expect(textOf(0)).toBe(text);
+        expect(surface.state().selection).toEqual(range(id, offset));
+        expect(seen()).toBe(offset);
+      };
+      await caretAfter('undo', 'Big Alpha paragraph', 5);
+      await caretAfter('redo', 'Big A!lpha paragraph', 6);
+      harness.apply(peer, [{ op: 'insertText', paragraphId: remote, offset: 0, text: 'X' }]);
+      await settled();
+      await caretAfter('undo', 'XBig Alpha paragraph', 6);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test('an equal offset in equal text beside another letter replaces the earlier caret', async () => {
+    const { surface, peer, harness, textOf, cleanup } = await editorWithPeer();
+    try {
+      const id = surface.session.paragraphIds()[0]!;
+      const remote = harness.paragraphIdAt(peer, 0);
+      const seen = () => peer.room.session.remoteSelections()[0]?.head.offset;
+      surface.setSelection(range(id, 0, textOf(0).length));
+      surface.type('aaaaaa');
+      surface.setSelection(range(id, 3));
+      harness.apply(peer, [{ op: 'insertText', paragraphId: remote, offset: 0, text: 'a' }]);
+      expect(seen()).toBe(4);
+      harness.apply(peer, [{ op: 'deleteText', paragraphId: remote, start: 6, end: 7 }]);
+      expect(textOf(0)).toBe('aaaaaa');
+      expect(seen()).toBe(4);
+      surface.setSelection(range(id, 3));
+      expect(seen()).toBe(3);
+    } finally {
+      cleanup();
+    }
+  });
+});

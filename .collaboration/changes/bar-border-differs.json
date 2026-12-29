@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Adjacent paragraphs whose bar borders differ each draw a separate box.",
+  "after": "Adjacent paragraphs with matching outer borders share one box when their bar borders differ. Each paragraph draws its own bar.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/bar-border-differs.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-bar-border-differs.test.ts"
+  ],
+  "changeset": "bar-border-differs",
+  "migration": null
+}

@@ -12,6 +12,7 @@ import {
   LINK,
   NESTED_PARAGRAPH,
   paragraphContentFlags,
+  paragraphHoldsTabOrDrawing,
   POSITIONAL_TAB,
   SYMBOL,
 } from '../package/paragraph-content-flags.ts';
@@ -72,6 +73,22 @@ test('the deletion scan finds positional tabs, and an ordinary tab does not set 
     LINK | POSITIONAL_TAB
   );
   expect(paragraphContentFlags(paragraph('<w:r><w:tab/></w:r>'))).toBe(0);
+});
+
+// A run w:tab (CT_Empty, §17.3.3.32) is content. A w:tab in w:tabs (CT_TabStop, §17.3.1.37) is
+// a stop definition.
+test('a tab or a drawing is reported, and a tab stop definition is not', () => {
+  const stops = '<w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr>';
+  for (const body of ['<w:r><w:t>plain</w:t></w:r>', `${stops}<w:r><w:t>plain</w:t></w:r>`])
+    expect(paragraphHoldsTabOrDrawing(paragraph(body))).toBe(false);
+  for (const body of [
+    '<w:r><w:tab/></w:r>',
+    `${stops}<w:hyperlink w:anchor="here"><w:r><w:tab/></w:r></w:hyperlink>`,
+    '<w:r><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="dot"/></w:r>',
+    '<w:r><w:drawing/></w:r>',
+    '<w:r/>'.repeat(4096) + '<w:r><w:tab/></w:r>',
+  ])
+    expect(paragraphHoldsTabOrDrawing(paragraph(body))).toBe(true);
 });
 
 test('nested stories, alternate content, and unknown wrappers leave the full scans enabled', () => {

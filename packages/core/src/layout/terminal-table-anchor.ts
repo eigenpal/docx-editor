@@ -21,6 +21,8 @@ import type { StyleCascadeTable } from './style-cascade.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
 import type { TableFragmentRecord } from './semantic-records.ts';
 import type { PositionedTableAnchor } from './table-float-position.ts';
+import { anchorFlow, type PositionedTableFlowPolicy } from './table-float-exclusion.ts';
+import type { PreparedBlock } from './section-prepass-types.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const MAX_TERMINAL_TABLES = 32;
@@ -225,6 +227,42 @@ export function terminalTextTableGroup(
   }
   if (!tables.length) return undefined;
   return { start, anchorIndex, tables: tables.reverse(), token: framedTokenJoin(tokens) };
+}
+
+/**
+ * The floating tables of a section's prepared blocks (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1,
+ * 17.4.57): the anchor of each one, and the group that ends the story, if there is one. Both
+ * read the tables with the same width, styles, and revision view.
+ */
+export function sectionTableAnchors(
+  prepared: readonly PreparedBlock[],
+  contentWidth: number,
+  styleCascade: StyleCascadeTable | undefined,
+  displayMode: RevisionDisplayMode,
+  authorFilter: RevisionAuthorFilter | undefined,
+  compatibilityMode?: number
+): {
+  readonly positioned: PositionedTableFlowPolicy;
+  readonly terminalTextTables: TerminalTextTableGroup | undefined;
+} {
+  return {
+    positioned: anchorFlow(
+      prepared,
+      contentWidth,
+      styleCascade,
+      displayMode,
+      authorFilter,
+      compatibilityMode
+    ),
+    terminalTextTables: terminalTextTableGroup(
+      prepared,
+      contentWidth,
+      styleCascade,
+      displayMode,
+      authorFilter,
+      compatibilityMode
+    ),
+  };
 }
 
 export interface TerminalTablePlacement {

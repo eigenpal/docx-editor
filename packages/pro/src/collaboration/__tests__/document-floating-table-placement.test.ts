@@ -233,6 +233,47 @@ test('both editors use the outside cell margins for a legacy floating percentage
   });
 });
 
+test.each([
+  [0, [0.25, 0.5, 0.75]],
+  [108, [5.4, 5.4, 5.4]],
+] as const)(
+  'both editors center the side borders of a legacy floating table on its grid with %d margins',
+  async (margin, insets) => {
+    // w:tblBorders (CT_TblBorders, ECMA-376 Part 1 §17.4.38) of 0.5, 1, and 1.5pt. Each cell
+    // side takes the larger of half its rule and its margin (w:tblCellMar, CT_TblCellMar, §17.4.42).
+    const rules = [
+      ['left', 4],
+      ['right', 12],
+      ['insideV', 8],
+    ].map(([side, size]) => `<w:${side} w:val="single" w:sz="${size}"/>`);
+    const cells = ['First', 'Second', 'Third'].map((text) => `<w:tc>${paragraph(text)}</w:tc>`);
+    const source =
+      '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:tblpX="201" w:vertAnchor="text" w:tblpY="1"/>' +
+      `<w:tblW w:type="dxa" w:w="3600"/><w:tblBorders>${rules.join('')}</w:tblBorders>` +
+      '<w:tblLayout w:type="fixed"/><w:tblCellMar>' +
+      `<w:left w:type="dxa" w:w="${margin}"/><w:right w:type="dxa" w:w="${margin}"/></w:tblCellMar></w:tblPr>` +
+      `<w:tblGrid>${'<w:gridCol w:w="1200"/>'.repeat(3)}</w:tblGrid><w:tr>${cells.join('')}</w:tr></w:tbl>` +
+      paragraph('After') +
+      '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+    await checkPeers(source, 14, [['First', 'Second', 'Third', 'After']], {
+      measurer: createFixedMeasurer(5, 12),
+      checkTable(table) {
+        // The first text keeps the 10pt position. The grid starts one inset before it.
+        const grid = 10 - insets[0];
+        const sides = [insets[0], insets[1], insets[1], insets[2]];
+        expect(table.box.x).toBeCloseTo(grid, 5);
+        table.rows[0]!.cells.forEach((cell, index) => {
+          const content = cell.blocks[0]!.box;
+          const [left, right] = [sides[index]!, sides[index + 1]!];
+          expect(cell.box.x).toBeCloseTo(grid + index * 60, 5);
+          expect(content.x).toBeCloseTo(grid + index * 60 + left, 5);
+          expect(content.width).toBeCloseTo(60 - left - right, 5);
+        });
+      },
+    });
+  }
+);
+
 test('both editors align the trailing edge of a floating frame without resizing the cell', async () => {
   const source =
     '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:tblpXSpec="right" w:vertAnchor="text" w:tblpY="1"/>' +
@@ -248,6 +289,29 @@ test('both editors align the trailing edge of a floating frame without resizing 
     },
   });
 });
+
+test.each([
+  ['center', -80],
+  ['right', -160],
+] as const)(
+  'both editors keep a %s-aligned floating table that starts before the page',
+  async (spec, x) => {
+    // A 400pt table on a 300pt page with a 240pt text column. The page starts at -30.
+    const source =
+      `<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:tblpXSpec="${spec}" w:vertAnchor="text" w:tblpY="1"/>` +
+      '<w:tblW w:type="dxa" w:w="8000"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="8000"/></w:tblGrid>' +
+      `<w:tr><w:tc>${paragraph('Cell')}</w:tc></w:tr></w:tbl>` +
+      paragraph('After') +
+      '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+    await checkPeers(source, 15, [['Cell', 'After']], {
+      checkTable(table) {
+        expect(table.box.x).toBeCloseTo(x, 5);
+        expect(table.box.width).toBeCloseTo(400, 5);
+      },
+    });
+  }
+);
 
 test('both editors align an automatic grid with the outside of its right border', async () => {
   const source =
@@ -352,3 +416,125 @@ test('both editors reserve the footnote of a numbered floating table during edit
     }
   );
 });
+
+test.each([14, 15])(
+  'both editors keep the authored place of a table whose merged text fits its rows in mode %d',
+  async (mode) => {
+    // Four 20pt lines fill the four 20pt rows they span (w:vMerge, CT_VMerge, ECMA-376
+    // Part 1 §17.4.84). The first row alone would hold them all and pass the page edge.
+    const merged = ['Mone', 'Mtwo', 'Mthree', 'Mfour'].map((text) => paragraph(text, 400)).join('');
+    const rows = ['Aone', 'Btwo', 'Cthree', 'Dfour'].map(
+      (text, index) =>
+        '<w:tr><w:tc><w:tcPr><w:tcW w:w="1600" w:type="dxa"/>' +
+        (index === 0
+          ? `<w:vMerge w:val="restart"/></w:tcPr>${merged}`
+          : '<w:vMerge/></w:tcPr><w:p/>') +
+        `</w:tc><w:tc><w:tcPr><w:tcW w:w="3200" w:type="dxa"/></w:tcPr>${paragraph(text, 400)}</w:tc></w:tr>`
+    );
+    const source =
+      '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="1401"/>' +
+      '<w:tblW w:w="4800" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="1600"/><w:gridCol w:w="3200"/></w:tblGrid>' +
+      `${rows.join('')}</w:tbl>${paragraph('After')}` +
+      '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+    await checkPeers(source, mode, [['Mone', 'Mfour', 'Dfour', 'After']], {
+      measurer: createFixedMeasurer(6, 12),
+      checkTable(table) {
+        expect(table.positioned).toBe(true);
+        expect(table.box.y).toBeCloseTo(40, 5);
+        expect(table.box.height).toBeCloseTo(80, 5);
+      },
+    });
+  }
+);
+
+test('both editors move a floating row whose closing border does not fit', async () => {
+  // Each 20pt minimum row (w:trHeight, CT_Height, ECMA-376 Part 1 §17.4.80) has a 1pt bottom
+  // rule (w:tcBorders, CT_TcBorders, §17.4.66). The third row ends at 62.05pt, and its rule
+  // does not fit on the 62.5pt page.
+  const rows = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'].map(
+    (text) =>
+      '<w:tr><w:trPr><w:trHeight w:val="400" w:hRule="atLeast"/></w:trPr><w:tc><w:tcPr>' +
+      '<w:tcW w:w="4000" w:type="dxa"/><w:tcBorders><w:bottom w:val="single" w:sz="8"/></w:tcBorders>' +
+      `</w:tcPr>${paragraph(text)}</w:tc></w:tr>`
+  );
+  const source =
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="1" w:tblpY="1"/>' +
+    '<w:tblOverlap w:val="never"/><w:tblW w:w="4000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    `<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>${rows.join('')}</w:tbl>` +
+    paragraph('Anchor') +
+    '<w:sectPr><w:pgSz w:w="4000" w:h="1250"/><w:pgMar w:left="0" w:right="0" w:top="0" w:bottom="0"/></w:sectPr>';
+  await checkPeers(
+    source,
+    15,
+    [
+      ['First', 'Second'],
+      ['Third', 'Fourth'],
+      ['Fifth', 'Sixth', 'Anchor'],
+    ],
+    {
+      measurer: createFixedMeasurer(5, 12),
+      checkTable(table) {
+        expect(table.rows).toHaveLength(2);
+      },
+    }
+  );
+});
+
+// w:tblBorders (CT_TblBorders, ECMA-376 Part 1 §17.4.38) can hide some sides of a w:tblpPr
+// table (CT_TblPPr, §17.4.57). Before mode 15, only the shown rule takes half its width.
+test('both editors inset only the ruled side of a floating table in mode 14', async () => {
+  const cell = (text: string) => `<w:tc>${paragraph(text)}</w:tc>`;
+  const source =
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="text" w:tblpX="1" w:tblpY="1"/>' +
+    '<w:tblW w:w="4800" w:type="dxa"/><w:tblBorders><w:left w:val="single" w:sz="8"/>' +
+    '<w:right w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders><w:tblLayout w:type="fixed"/>' +
+    '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>' +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>' +
+    `<w:tr>${cell('Ruled')}${cell('Open')}</w:tr></w:tbl>` +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 14, [['Ruled', 'Open', 'After']], {
+    checkTable(table) {
+      const [ruled, open] = table.rows[0]!.cells.map((item) => item.blocks[0]!.box);
+      expect(table.box.x).toBeCloseTo(-0.5, 5);
+      expect(ruled!.x).toBeCloseTo(0, 5);
+      expect(ruled!.width).toBeCloseTo(119.5, 5);
+      expect(open!.x).toBeCloseTo(119.5, 5);
+      expect(open!.width).toBeCloseTo(120, 5);
+    },
+  });
+});
+
+// w:tblpX (CT_TblPPr, ECMA-376 Part 1 §17.4.57) places the first cell text of a mode-14 table
+// with w:tblCellSpacing (CT_TblWidth, §17.4.43 and §17.4.45). Mode 15 places the outer edge.
+test.each([14, 15])(
+  'both editors place a floating table with cell spacing at its page offset in mode %d',
+  async (mode) => {
+    const spacing = '<w:tblCellSpacing w:w="20" w:type="dxa"/>';
+    const rules = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']
+      .map((side) => `<w:${side} w:val="single" w:sz="4"/>`)
+      .join('');
+    const cell = (text: string) => `<w:tc>${paragraph(text)}</w:tc>`;
+    const source =
+      '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="page" w:tblpX="1001" w:tblpY="1"/>' +
+      `<w:tblW w:w="4000" w:type="dxa"/>${spacing}<w:tblBorders>${rules}</w:tblBorders>` +
+      '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="90" w:type="dxa"/>' +
+      '<w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      `<w:tr><w:trPr>${spacing}</w:trPr>${cell('First')}${cell('Second')}</w:tr></w:tbl>` +
+      paragraph('After') +
+      '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+    await checkPeers(source, mode, [['First', 'Second', 'After']], {
+      checkTable(table) {
+        // The 50pt page offset is 20pt into the text column. The frame, gap, rule, and margin
+        // before the first text take 0.25 + 2 + 0.5 + 4.5pt.
+        const content = table.rows[0]!.cells[0]!.blocks[0]!.box;
+        expect(content.x - table.box.x).toBeCloseTo(7.25, 5);
+        if (mode === 14) expect(content.x).toBeCloseTo(20, 5);
+        else expect(table.box.x).toBeGreaterThanOrEqual(20);
+        expect(table.box.width).toBeCloseTo(200, 5);
+      },
+    });
+  }
+);

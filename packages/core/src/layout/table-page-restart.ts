@@ -110,6 +110,7 @@ import { rowKeepsWithNext } from './table-row-keeps.ts';
 import { hasTableMerge } from './table-border-probe.ts';
 import { holdsNestedTable } from './table-flow-structure.ts';
 import type { ReadHorizon } from './table-read-horizon.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 /** The body flow at a page start: its line counter and the table's cell break keys so far. */
 export interface TableFlowPageState {
@@ -547,7 +548,7 @@ export function tablePageStarts(input: {
   at(flow: TableFlowPageState | undefined, state: TablePageStartAt): TablePageStart | undefined;
 } {
   const { structure, deps } = input;
-  const plain = !structure.float && structure.cellSpacingPt === 0;
+  const plain = !structure.float && tableBordersCollapse(structure);
   return {
     at(flow, state) {
       const row = structure.rows[state.rowIndex];

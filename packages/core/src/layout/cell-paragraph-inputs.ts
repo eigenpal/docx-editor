@@ -137,6 +137,29 @@ export function cellWidthAfterIndents(width: number, left: number, right: number
 }
 
 /**
+ * The width that a cell paragraph breaks at.
+ *
+ * The w:left of a w:ind (CT_Ind, ECMA-376 Part 1 §17.3.1.12) can pass the right edge of a
+ * narrow w:tc (CT_Tc, §17.4.65). The safe minimum of 1pt then moves that edge, and a w:hanging
+ * first line gains the difference as room that the cell does not have. This returns the width
+ * before the minimum, which can be zero or less. The breaker applies the minimum to each line,
+ * so the first line ends at the real edge and the continuation lines keep the minimum.
+ *
+ * With room for the continuation lines, no hanging indent, or a w:right that extends the
+ * paragraph past the cell margin, the answer is {@link cellWidthAfterIndents}.
+ */
+export function cellBreakWidth(
+  width: number,
+  left: number,
+  right: number,
+  firstLineOffset: number
+): number {
+  return firstLineOffset < 0 && right >= 0
+    ? width - left - right
+    : cellWidthAfterIndents(width, left, right);
+}
+
+/**
  * The memoized inputs for these dependencies, whatever width they were last read at, without
  * replacing the memo. Every field but `available` is width-independent; callers that only
  * move a placed line read `available` through {@link cellAvailableWidth} instead.

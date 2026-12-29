@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The mark of a paragraph that holds only a picture without text wrapping stays under an earlier wrapping picture or floating table that covers its line.",
+  "after": "The mark moves below the earlier picture or table. The paragraph's own picture keeps its place.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/anchor-only-inherited-skip.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-mark-below-earlier-picture.test.ts"
+  ],
+  "changeset": "picture-only-mark-below-objects",
+  "migration": null
+}

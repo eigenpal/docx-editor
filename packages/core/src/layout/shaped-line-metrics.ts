@@ -1,4 +1,4 @@
-import { substituteLineBox } from './authored-line-boxes.ts';
+import { substituteLineBox, withoutRecordedGap } from './authored-line-boxes.ts';
 import { cjkLineMetrics } from './cjk-line-metrics.ts';
 import type { ResolvedFont } from './font-resource.ts';
 import type { TextMeasurer } from './semantic-records.ts';
@@ -25,6 +25,9 @@ export function lineGapOf(metrics: { readonly height: number; readonly baseline:
 
 /** Half-point keys are integers, so a half step marks the named-face entry of a size. */
 const NAMED_FACE_KEY = 0.5;
+
+/** A quarter step marks the entry of a size without the external leading of its face. */
+const NO_LEADING_KEY = 0.25;
 
 /**
  * True when `font` is the family that `style` names, not a substitute or a glyph fallback. A
@@ -93,7 +96,10 @@ export function createShapedLineMetrics(
     // So does the CJK line rule for a taller face: it applies to the family the run names,
     // not to a substitute for it or to a glyph fallback that the same font object serves.
     const namedFace = drawsAsNamedFace(font, style);
-    const key = (legacyGap ? halfPoints : -halfPoints) + (namedFace ? NAMED_FACE_KEY : 0);
+    const key =
+      (legacyGap ? halfPoints : -halfPoints) +
+      (namedFace ? NAMED_FACE_KEY : 0) +
+      (style.noLeading ? NO_LEADING_KEY : 0);
     const cached = bySize.get(key);
     if (cached) {
       if (slot) {
@@ -111,8 +117,12 @@ export function createShapedLineMetrics(
     // another style of the same family (ECMA-376 Part 1 §17.8.2, w:rFonts,
     // CT_Fonts, §17.3.2.26).
     const sub = font.substitution;
-    const substitutionMetrics =
+    const substitutionBox =
       sub && (sub.lineMetrics ?? substituteLineBox(sub.requested.family, sub.resolved.family));
+    const substitutionMetrics =
+      substitutionBox && style.noLeading
+        ? withoutRecordedGap(sub.requested.family, substitutionBox)
+        : substitutionBox;
     if (substitutionMetrics) {
       const baseSizePt = halfPoints / 2;
       metrics = {
@@ -159,10 +169,17 @@ export function createShapedLineMetrics(
         const squeeze = rawFaceBox > faceBoxCeiling ? faceBoxCeiling / rawFaceBox : 1;
         const faceBox = rawFaceBox * squeeze;
         const ownGap = shaped.metrics.lineGap / baseEnvironment.fixedPointScale;
-        const lineGap = Math.min(
-          Math.max(0, faceLineGapPt(font.family, ascent, descent, ownGap, baseSizePt, legacyGap)),
-          faceBox * maxLineGapFaceBoxes
-        );
+        // `w:noLeading` (CT_OnOff, ECMA-376 Part 4 §14.8.3.29) never outputs the additional
+        // leading that the font specifies. The face box stays.
+        const lineGap = style.noLeading
+          ? 0
+          : Math.min(
+              Math.max(
+                0,
+                faceLineGapPt(font.family, ascent, descent, ownGap, baseSizePt, legacyGap)
+              ),
+              faceBox * maxLineGapFaceBoxes
+            );
         const height = faceBox + lineGap;
         if (height > 0) {
           const faceMetrics = { height, baseline: ascent * squeeze + lineGap };

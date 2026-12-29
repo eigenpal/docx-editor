@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A floating drawing positioned from the left or right page margin aligns to one edge of the text area.",
+  "after": "The drawing aligns and offsets within the whole left or right margin of its page. Header and footer text wraps around the drawing at that place.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/side-margin-anchors.test.ts",
+    "packages/core/src/layout/__tests__/header-side-margin-wrap.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-side-margin-picture.test.ts"
+  ],
+  "changeset": "side-margin-picture-bands",
+  "migration": null
+}

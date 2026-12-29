@@ -5,10 +5,18 @@
 
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { PACKAGE_DIR, PATTERNS_DIR, patternModule, readSources } from './pattern-source.mjs';
+import {
+  PACKAGE_DIR,
+  PATTERNS_DIR,
+  checkModuleName,
+  patternKey,
+  patternModule,
+  readPatternData,
+  readSources,
+} from './pattern-source.mjs';
 
 /** The declarations of the data shape, shared by every language. */
-const TYPES = `/**
+export const TYPES = `/**
  * The hyphenation patterns of one language, with the notices of their source file.
  *
  * @public
@@ -30,6 +38,8 @@ export interface HyphenationPatterns {
     readonly sha256: string;
     readonly repository: string;
     readonly upstream: string;
+    /** Earlier work credited by the source file. */
+    readonly origin?: string;
   };
   /** What the conversion changed. */
   readonly conversion: string;
@@ -44,11 +54,8 @@ export interface HyphenationPatterns {
 }
 `;
 
-const declaration = (entry) => `import type { HyphenationPatterns } from './types.js';
-
-export type { HyphenationPatterns };
-
-/**
+/** The declaration of the default export of one data module. */
+export const patternsDeclaration = (entry) => `/**
  * ${entry.language} hyphenation patterns, from \`${entry.file}\`. License: ${entry.license}.
  *
  * @public
@@ -57,20 +64,36 @@ declare const patterns: HyphenationPatterns;
 export default patterns;
 `;
 
-/** Every primary language subtag of `sources.json`, with the module that serves it. */
+const declaration = (entry) => `import type { HyphenationPatterns } from './types.js';
+
+export type { HyphenationPatterns };
+
+${patternsDeclaration(entry)}`;
+
+/**
+ * Every key of `sources.json`, with the module that serves it: a primary language subtag, such as
+ * `en`, or a language with a region, such as `en-GB`. `w:lang` names a language with such a tag
+ * (ECMA-376 Part 1, 17.3.2.20, `CT_Language`, and 22.9.2.6, `ST_Lang`).
+ */
 function subtagsOf(sources) {
   const seen = new Map();
   for (const entry of sources.files) {
+    checkModuleName(entry.module);
     if (!Array.isArray(entry.subtags) || entry.subtags.length === 0)
-      throw new Error(`${entry.file}: sources.json needs the primary subtags in "subtags"`);
+      throw new Error(`${entry.file}: sources.json needs the language keys in "subtags"`);
     for (const subtag of entry.subtags) {
-      if (!/^[a-z]{2,3}$/.test(subtag)) throw new Error(`${entry.file}: invalid subtag ${subtag}`);
+      if (!/^[a-z]{2,3}(-[A-Z]{2})?$/.test(subtag))
+        throw new Error(`${entry.file}: invalid subtag ${subtag}`);
       if (seen.has(subtag)) throw new Error(`${entry.file}: subtag ${subtag} is listed twice`);
       seen.set(subtag, entry.module);
     }
   }
   return seen;
 }
+
+/** The name of the loader of a module in `dist/index.js`, such as `enGbPatterns` for `en-gb`. */
+const loaderName = (module) =>
+  `${module.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())}Patterns`;
 
 /**
  * `dist/index.js`: one loader for each subtag, for the `patterns` option of the hyphenation
@@ -84,10 +107,10 @@ function indexModule(sources) {
     '// option of `hyphenationModule()` and `installHyphenation()` from',
     '// `@docx-editor.dev/pro/hyphenation`. Each loader imports one data module on first use.',
     ...sources.files.map(
-      (entry) => `const ${entry.module}Patterns = () => import('./${entry.module}.js');`
+      (entry) => `const ${loaderName(entry.module)} = () => import('./${entry.module}.js');`
     ),
     'export const hyphenationPatterns = Object.freeze({',
-    ...[...subtags].map(([subtag, module]) => `  ${subtag}: ${module}Patterns,`),
+    ...[...subtags].map(([subtag, module]) => `  ${patternKey(subtag)}: ${loaderName(module)},`),
     '});',
     '',
   ];
@@ -109,14 +132,14 @@ export type { HyphenationPatterns };
 export type HyphenationPatternsLoader = () => Promise<{ readonly default: HyphenationPatterns }>;
 
 /**
- * One loader for each primary language subtag of this package: ${subtags.map((s) => `\`${s}\``).join(', ')}.
+ * One loader for each language tag of this package: ${subtags.map((s) => `\`${s}\``).join(', ')}.
  * Pass it as the \`patterns\` option of \`hyphenationModule()\` or \`installHyphenation()\`, or
  * spread it into an object with your own languages. Each loader imports one language on first use.
  *
  * @public
  */
 export declare const hyphenationPatterns: Readonly<{
-${subtags.map((s) => `  ${s}: HyphenationPatternsLoader;`).join('\n')}
+${subtags.map((s) => `  ${patternKey(s)}: HyphenationPatternsLoader;`).join('\n')}
 }>;
 `;
 }
@@ -125,13 +148,12 @@ ${subtags.map((s) => `  ${s}: HyphenationPatternsLoader;`).join('\n')}
  * Write each generated JSON file of `sources.json` as a data module, with its declarations, to
  * `out`, by default `packages/hyphenation-patterns/dist/`. The folder is emptied first.
  *
- * Throws when a JSON file is missing or stale, or when `src/` holds a JSON file that
- * `sources.json` does not list: every shipped language must have a vendored source and a notice.
- * Throws also when the export map of the package does not list exactly the languages of
- * `sources.json`.
+ * Throws when a JSON file is missing or stale, when a license is not a reviewed license, or when
+ * `src/` holds a JSON file that `sources.json` does not list: every shipped language must have a
+ * vendored source and a notice. Throws also when the export map of the package does not list
+ * exactly the languages of `sources.json`. All checks run before the first change to `out`.
  */
-export function writePatternModules(out = path.join(PACKAGE_DIR, 'dist')) {
-  const sources = readSources();
+export function writePatternModules(out = path.join(PACKAGE_DIR, 'dist'), sources = readSources()) {
   const listed = new Set(sources.files.map((entry) => `${entry.module}.json`));
   for (const name of readdirSync(PATTERNS_DIR))
     if (name.endsWith('.json') && !listed.has(name))
@@ -144,17 +166,18 @@ export function writePatternModules(out = path.join(PACKAGE_DIR, 'dist')) {
   if (exported.join() !== expected.join())
     throw new Error(`package.json exports ${exported} differ from vendor/sources.json ${expected}`);
 
+  const texts = {
+    'types.d.ts': TYPES,
+    'index.js': indexModule(sources),
+    'index.d.ts': indexDeclaration(sources),
+  };
+  for (const entry of sources.files) {
+    texts[`${entry.module}.js`] = patternModule(readPatternData(entry).data);
+    texts[`${entry.module}.d.ts`] = declaration(entry);
+  }
+
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  writeFileSync(path.join(out, 'types.d.ts'), TYPES);
-  for (const entry of sources.files) {
-    const data = JSON.parse(readFileSync(path.join(PATTERNS_DIR, `${entry.module}.json`), 'utf8'));
-    if (data.source?.sha256 !== entry.sha256)
-      throw new Error(`${entry.module}.json: stale; run scripts/hyphenation/generate-patterns.mjs`);
-    writeFileSync(path.join(out, `${entry.module}.js`), patternModule(data));
-    writeFileSync(path.join(out, `${entry.module}.d.ts`), declaration(entry));
-  }
-  writeFileSync(path.join(out, 'index.js'), indexModule(sources));
-  writeFileSync(path.join(out, 'index.d.ts'), indexDeclaration(sources));
+  for (const [name, text] of Object.entries(texts)) writeFileSync(path.join(out, name), text);
   return sources.files.map((entry) => entry.module);
 }

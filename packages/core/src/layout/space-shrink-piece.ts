@@ -1,4 +1,6 @@
 import type { FieldAwarePiece } from './field-pieces.ts';
+import { isFormFieldPlaceholder } from './fixed-width-spaces.ts';
+import { isLayoutOwnedPiece } from './layout-owned-piece.ts';
 
 /** Text with a stable measured advance that can complete a space-compressed word. */
 export function isSpaceShrinkWordPiece(piece: FieldAwarePiece): boolean {
@@ -28,4 +30,21 @@ export function isSpaceShrinkWordPiece(piece: FieldAwarePiece): boolean {
     );
   }
   return field === undefined && piece.end - piece.start === piece.text.length;
+}
+
+/**
+ * Whether the empty result of a text form field completes the paragraph's last word: U+2002
+ * text in a FORMTEXT field (ECMA-376 Part 1 §17.16.5.22) with `w:ffData` (CT_FFData,
+ * §17.16.17). It takes the room of one zero for each space and never changes after the line is
+ * decided. Dropdown choices, results that layout shows as one unit, and U+2002 outside such a
+ * field are not included.
+ */
+export function isTextFieldPlaceholderPiece(piece: FieldAwarePiece): boolean {
+  return (
+    isFormFieldPlaceholder(piece) &&
+    piece.fieldAtom?.formField === true &&
+    piece.fieldAtom.formControl === undefined &&
+    piece.measureText === undefined &&
+    !isLayoutOwnedPiece(piece)
+  );
 }

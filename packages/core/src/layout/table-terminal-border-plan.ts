@@ -20,6 +20,7 @@ import {
   type SemanticTableStructure,
 } from './semantic-table.ts';
 import type { TableRowFragmentRecord } from './semantic-records.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 export interface TerminalBorderPlan {
   readonly height: number;
@@ -148,6 +149,24 @@ export function repeatYieldsToClosingRule(
   );
 }
 
+/**
+ * Whether a row of a floating table needs room for its closing rule when it ends the page.
+ * A text-anchored table (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1 §17.4.57) breaks between rows as
+ * an ordinary table does, so a `w:trHeight` minimum (CT_Height, §17.4.80) and the row's own
+ * `w:tcBorders` bottom (CT_TcBorders, §17.4.66) must both fit. The header rows and the first body
+ * row are the table's opening and never move alone (`table-text-float-break.ts`). A page- or
+ * margin-anchored table fills its band without this room (`table-pinned-break.ts`).
+ */
+function reservesFloatClosingRule(
+  structure: SemanticTableStructure,
+  row: SemanticTableRow
+): boolean {
+  if (structure.float?.vertAnchor !== 'text' || row.isHeader) return false;
+  // By id: the flow can pass a copy of the row.
+  const firstBody = structure.rows.find((candidate) => !candidate.isHeader);
+  return firstBody !== undefined && firstBody.id !== row.id;
+}
+
 function measureTerminalRow(
   structure: SemanticTableStructure,
   row: SemanticTableRow,
@@ -158,8 +177,9 @@ function measureTerminalRow(
   checkingBottom = false
 ): { readonly plan: TerminalBorderPlan; readonly overflows: boolean } | undefined {
   if (
-    structure.cellSpacingPt > 0 ||
-    structure.float ||
+    !tableBordersCollapse(structure) ||
+    // A floating table never takes this layout. The check only reads.
+    (structure.float && !(checkingBottom && reservesFloatClosingRule(structure, row))) ||
     // A w:vMerge restart (CT_VMerge, ECMA-376 Part 1 §17.4.84)
     // still needs the closing w:bottom (CT_Border, §17.4.3) below
     // its neighbors. Only probe the required space. Never replace

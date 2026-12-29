@@ -12,10 +12,13 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { THIRD_PARTY_MARKER } from '../license-banner.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
-/** The package that holds the pattern data. */
+/** The name of the package that holds every language. */
+export const PACKAGE_NAME = '@docx-editor.dev/hyphenation-patterns';
+/** The folder of that package. */
 export const PACKAGE_DIR = path.join(ROOT, 'packages/hyphenation-patterns');
 /** The folder with the unchanged upstream files and `sources.json`. */
 export const VENDOR_DIR = path.join(PACKAGE_DIR, 'vendor');
@@ -25,32 +28,62 @@ export const PATTERNS_DIR = path.join(PACKAGE_DIR, 'src');
 const REPOSITORY_FOLDER =
   'https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor';
 
-/**
- * How to find the license text in each file header, and the phrases that the text must
- * contain. The phrases make sure that the header still says what this project relies on.
- */
-const NOTICES = {
-  de: {
-    after: /^\s*name:\s*MIT\s*$/,
-    expect: ['Permission is hereby granted', 'permission notice shall be'],
-  },
-  da: {
-    after: /^\s*name:\s*MIT\s*$/,
-    expect: ['Permission is hereby granted', 'permission notice shall be'],
-  },
-  fr: {
-    after: /^\s*name:\s*MIT\s*$/,
-    expect: ['Permission is hereby granted', 'permission notice shall be'],
-  },
-  pl: {
-    after: /^\s*name:\s*MIT\s*$/,
-    expect: ['Permission is hereby granted', 'permission notice shall be'],
-  },
-  no: {
-    after: /^\s*licence:\s*$/,
-    expect: ['Copying and distribution of this file', 'notice and this notice are preserved.'],
-  },
+/** The header line before the license text of each language. */
+const LICENSE_ANCHORS = {
+  de: /^\s*name:\s*MIT\s*$/,
+  da: /^\s*name:\s*MIT\s*$/,
+  fr: /^\s*name:\s*MIT\s*$/,
+  pl: /^\s*name:\s*MIT\s*$/,
+  no: /^\s*licence:\s*$/,
+  en: /^\s*licence:\s*$/,
+  'en-gb': /^\s*name:\s*MIT\s*$/,
+  es: /^\s*name:\s*MIT\/X11\s*$/,
 };
+
+/**
+ * The licenses that the packages can ship, by the `spdx` value of `sources.json`. `label` starts
+ * the `license` value of `sources.json`. `terms` is the `termsHash` of the complete license text.
+ * Add a license only after a review of its complete text.
+ */
+const REVIEWED_LICENSES = new Map([
+  [
+    'MIT',
+    {
+      label: 'MIT',
+      terms: 'fe2a9817987f862eaced948f0468c7f51d2fedfc48c5c505b246a49a3870e9a5',
+    },
+  ],
+  [
+    'FSFAP-no-warranty-disclaimer',
+    {
+      label: 'FSFAP-no-warranty-disclaimer',
+      terms: '8940d49ecfdc619ab795d73e033ace38bf1d01806d39d59cc209f6bc221650f7',
+    },
+  ],
+  [
+    'LicenseRef-Norwegian-Hyphenation-Notice',
+    {
+      label: 'All-permissive',
+      terms: 'a5bcf3af0c8c6761bdd8eda3065048a16a0ebc63ee966f8516e609ce83234e36',
+    },
+  ],
+]);
+
+/**
+ * Refuse a module name that is not a language, such as `en`, or a language with a region, such as
+ * `en-gb`. The name becomes part of file paths, package names, and generated code. The pattern
+ * also keeps `tarballs`, the folder of the packed packages, from being a language folder.
+ */
+export function checkModuleName(module) {
+  if (typeof module !== 'string' || !/^[a-z]{2,3}(-[a-z]{2})?$/.test(module))
+    throw new Error(`sources.json: invalid module name ${JSON.stringify(module)}`);
+}
+
+/**
+ * One key of the `patterns` option as an object key in generated code: `en`, or `'en-GB'` with
+ * quotes, because a hyphen is not valid in an identifier.
+ */
+export const patternKey = (tag) => (/^[a-z]+$/.test(tag) ? tag : `'${tag}'`);
 
 /** `sources.json`: the upstream commit and each vendored file with its checksum and license. */
 export function readSources() {
@@ -68,7 +101,7 @@ export const rawUrl = (entry) =>
   `${entry.repository.replace('https://github.com/', 'https://raw.githubusercontent.com/')}/${entry.commit}/${entry.path}/${entry.file}`;
 
 /** The header of a pattern file: its leading comment lines, without the `%`. */
-function headerLines(source) {
+export function headerLines(source) {
   const lines = [];
   for (const line of source.split('\n')) {
     if (!line.startsWith('%')) break;
@@ -95,9 +128,9 @@ function copyrightOf(header, file) {
   return lines;
 }
 
-/** The license text (`text: >` block) that follows the anchor of `notice`, verbatim. */
-function noticeOf(header, notice, file) {
-  const anchor = header.findIndex((line) => notice.after.test(line));
+/** The license text (`text: >` block) that follows the line `anchorPattern`, verbatim. */
+function licenseTextOf(header, anchorPattern, file) {
+  const anchor = header.findIndex((line) => anchorPattern.test(line));
   const start = header.findIndex(
     (line, index) => index > anchor && /^\s*(- )?text:\s*>\s*$/.test(line)
   );
@@ -116,41 +149,95 @@ function noticeOf(header, notice, file) {
     body.push(line.slice(indent).trimEnd());
   }
   while (body.at(-1) === '') body.pop();
-  const text = body.join(' ');
-  for (const phrase of notice.expect)
-    if (!text.includes(phrase)) throw new Error(`${file}: license text lacks "${phrase}"`);
-  if (text.includes('*/')) throw new Error(`${file}: comment terminator in license`);
+  if (body.some((line) => line.includes('*/')))
+    throw new Error(`${file}: comment terminator in license`);
   return body;
 }
 
+/** The checksum of a license text. Line breaks, spaces, and the style of quotes do not change it. */
+const termsHash = (licenseText) =>
+  sha256(licenseText.join(' ').replace(/\s+/g, ' ').replace(/[“”]/g, '"').trim());
+
+/** Refuse a license that is not reviewed, or that differs from the text of the source file. */
+function checkLicense(entry, licenseText) {
+  const reviewed = REVIEWED_LICENSES.get(entry.spdx);
+  if (!reviewed)
+    throw new Error(
+      `${entry.file}: "spdx" ${JSON.stringify(entry.spdx)} is not a reviewed license`
+    );
+  if (termsHash(licenseText) !== reviewed.terms)
+    throw new Error(
+      `${entry.file}: the license text differs from the reviewed ${entry.spdx} terms`
+    );
+  if (String(entry.license).split(' (')[0] !== reviewed.label)
+    throw new Error(`${entry.file}: "license" does not name the reviewed license ${entry.spdx}`);
+}
+
 /**
- * The pattern data of one entry of `sources.json`, from the text of its vendored file. `parse`
- * is `parseTexPatterns` of `packages/pro/src/hyphenation/pattern-formats.ts`, the parser that
- * hosts also use; the caller passes it, so that this file loads in Node without TypeScript.
- * Throws when the checksum differs from `sources.json` or the header does not say what is
- * expected.
+ * The notices of one entry of `sources.json`, from the contents of its vendored file. Throws when
+ * the checksum differs from `sources.json`, or when the license is not a reviewed license.
  */
-export function convertPatternFile(sources, entry, source, parse) {
-  const actual = sha256(source);
-  if (actual !== entry.sha256)
-    throw new Error(`${entry.file}: checksum ${actual} differs from sources.json`);
-  const notice = NOTICES[entry.module];
-  if (!notice) throw new Error(`${entry.file}: no license anchor for module ${entry.module}`);
-  const parsed = parse(source);
-  const header = headerLines(source);
+function noticesOf(entry, source) {
+  if (sha256(source) !== entry.sha256)
+    throw new Error(`${entry.file}: the checksum differs from sources.json`);
+  const anchor = LICENSE_ANCHORS[entry.module];
+  if (!anchor) throw new Error(`${entry.file}: no license anchor for module ${entry.module}`);
+  const text = String(source);
+  const header = headerLines(text);
+  const licenseText = licenseTextOf(header, anchor, entry.file);
+  checkLicense(entry, licenseText);
   return {
-    $comment: 'Generated by scripts/hyphenation/generate-patterns.mjs. Do not edit by hand.',
-    title: source.match(/^% title: (.+)$/m)?.[1]?.trim() ?? entry.file,
+    title: text.match(/^% title: (.+)$/m)?.[1]?.trim() ?? entry.file,
     copyright: copyrightOf(header, entry.file),
     license: entry.license,
-    licenseText: noticeOf(header, notice, entry.file),
+    licenseText,
     notice: THIRD_PARTY_MARKER,
     source: {
       file: entry.file,
       sha256: entry.sha256,
       repository: `${REPOSITORY_FOLDER}/${entry.file}`,
       upstream: upstreamUrl(entry),
+      ...(entry.origin ? { origin: entry.origin } : {}),
     },
+  };
+}
+
+/**
+ * Refuse generated data whose notices differ from its vendored file, or whose license is not a
+ * reviewed license.
+ */
+export function checkPatternData(entry, source, data) {
+  for (const [field, value] of Object.entries(noticesOf(entry, source)))
+    if (!isDeepStrictEqual(data[field], value))
+      throw new Error(
+        `${entry.module}.json: "${field}" differs from ${entry.file}; run scripts/hyphenation/generate-patterns.mjs`
+      );
+}
+
+/**
+ * The vendored text and the generated data of one entry of `sources.json`, after
+ * `checkPatternData`. Each build reads every language with this function before it writes a file.
+ */
+export function readPatternData(entry) {
+  checkModuleName(entry.module);
+  const source = readFileSync(path.join(VENDOR_DIR, entry.file));
+  const data = JSON.parse(readFileSync(path.join(PATTERNS_DIR, `${entry.module}.json`), 'utf8'));
+  checkPatternData(entry, source, data);
+  return { source: source.toString('utf8'), data };
+}
+
+/**
+ * The pattern data of one entry of `sources.json`, from the text of its vendored file. `parse`
+ * is `parseTexPatterns` of `packages/pro/src/hyphenation/pattern-formats.ts`, the parser that
+ * hosts also use; the caller passes it, so that this file loads in Node without TypeScript.
+ * Throws when the checksum differs from `sources.json` or the license is not a reviewed license.
+ */
+export function convertPatternFile(sources, entry, source, parse) {
+  const notices = noticesOf(entry, source);
+  const parsed = parse(source);
+  return {
+    $comment: 'Generated by scripts/hyphenation/generate-patterns.mjs. Do not edit by hand.',
+    ...notices,
     conversion:
       'Conversion removes comments and source commands. It preserves patterns, exceptions, and minimum letter counts.',
     leftMin: parsed.leftMin,
@@ -166,16 +253,17 @@ export const patternJson = (data) => `${JSON.stringify(data, null, 2)}\n`;
 /**
  * The module that the build writes to `dist/<module>.js`: the data as one ES module, with the
  * copyright and the license text in a legal comment (`/*!`). A minifier in a host app keeps that
- * comment.
+ * comment. `packageName` is the package whose `LICENSE.md` the comment names.
  */
-export function patternModule(data) {
+export function patternModule(data, packageName = PACKAGE_NAME) {
   const lines = [
     data.title,
     ...data.copyright,
     `Source: ${data.source.file} (sha256 ${data.source.sha256})`,
     `  ${data.source.repository}`,
     `  ${data.source.upstream}`,
-    `License: ${data.license}. See @docx-editor.dev/hyphenation-patterns/LICENSE.md.`,
+    `License: ${data.license}. See ${packageName}/LICENSE.md.`,
+    ...(data.source.origin ? [`Origin: ${data.source.origin}`] : []),
     data.notice,
     `Conversion: ${data.conversion}`,
     '',
@@ -192,32 +280,35 @@ export function patternModule(data) {
 export const NOTICES_PATH = path.join(PACKAGE_DIR, 'LICENSE.md');
 
 /**
+ * The notice of one language: its copyright, license, source, optional origin, and verbatim
+ * license text.
+ */
+export const noticeSection = (entry, data) => [
+  `## ${entry.language} (\`${entry.file}\`)`,
+  '',
+  ...data.copyright,
+  '',
+  `License: ${entry.license}`,
+  '',
+  `Source: ${data.source.upstream}`,
+  `Unchanged copy: ${data.source.repository}`,
+  '',
+  ...(entry.origin ? [`Origin: ${entry.origin}`, ''] : []),
+  '```text',
+  ...data.licenseText,
+  '```',
+];
+
+/**
  * The text of `packages/hyphenation-patterns/LICENSE.md`: every notice of the shipped pattern data,
  * from `sources.json` and the generated data, in the order of `sources.json`.
  */
 export function noticesMarkdown(sources, datas) {
   const lines = [
-    '# Licenses of @docx-editor.dev/hyphenation-patterns',
+    `# Licenses of ${PACKAGE_NAME}`,
     '',
     'This package contains third-party hyphenation patterns. Each language keeps the license of its source file, below. The EigenPal Pro License does not apply to this package. The patterns are converted to data modules without change.',
   ];
-  sources.files.forEach((entry, index) => {
-    const data = datas[index];
-    lines.push(
-      '',
-      `## ${entry.language} (\`${entry.file}\`)`,
-      '',
-      ...data.copyright,
-      '',
-      `License: ${entry.license}`,
-      '',
-      `Source: ${data.source.upstream}`,
-      `Unchanged copy: ${data.source.repository}`,
-      '',
-      '```text',
-      ...data.licenseText,
-      '```'
-    );
-  });
+  sources.files.forEach((entry, index) => lines.push('', ...noticeSection(entry, datas[index])));
   return `${lines.join('\n')}\n`;
 }

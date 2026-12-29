@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Tight and through wrapping add the effect extent to an explicit wrap polygon and cut the polygon to the object's extent.",
+  "after": "An explicit wrap polygon and the wrap distances alone set the text exclusion. Square wrapping keeps the effect extent.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/explicit-wrap-polygon-effects.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-wrap-polygon-effects.test.ts"
+  ],
+  "changeset": "explicit-wrap-polygon-effects",
+  "migration": null
+}

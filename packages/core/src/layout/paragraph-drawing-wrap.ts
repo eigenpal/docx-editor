@@ -48,6 +48,8 @@ export function createParagraphDrawingWrap(options: {
   readonly layoutTextboxStory?: import('./inline-textbox-flow.ts').TextboxStoryLayouter;
   /** The reflow's predictions of where following pictures land (`following-anchor-tops.ts`). */
   readonly followingTops?: FollowingAnchorTops;
+  /** How far the tables that a paragraph's raised pictures moved carried it down its page. */
+  readonly raisedTablePush?: (pageIndex: number, paragraphId: string) => number;
 }) {
   // Each wrap serves one layout of the bodies, and only a pass's last layout is its result.
   options.followingTops?.beginLayout();
@@ -457,7 +459,8 @@ export function createParagraphDrawingWrap(options: {
       const key = `${pageIndex}:${paragraphId}`;
       let lifted = 0;
       for (const share of liftedDisplacements.get(key)?.values() ?? []) lifted += share;
-      return (displacements.get(key) ?? 0) + lifted;
+      const tables = options.raisedTablePush?.(pageIndex, paragraphId) ?? 0;
+      return (displacements.get(key) ?? 0) + lifted + tables;
     },
   };
 }
@@ -468,6 +471,8 @@ export interface ParagraphBreakAt {
   readonly startOffset?: number;
   /** The paragraph top placement already chose, when it did. */
   readonly placedParagraphStartY?: number;
+  /** Space before, in points, above `placedParagraphStartY`. */
+  readonly placedSpaceBefore?: number;
   /** The paragraph whose zones the break leaves out (`measure`'s break without them). */
   readonly omittedAnchor?: string;
   /**

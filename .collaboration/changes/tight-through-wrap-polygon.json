@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Changing a picture to tight or through wrapping wrote its physical size into the wrap polygon coordinates.",
+  "after": "The picture frame spans 21600 units on each axis of the wrap polygon, independent of its physical size.",
+  "reason": "The writer uses the existing drawing nodes and coordinate attributes. Peers receive the authored points and keep the same node identities. Existing polygon coordinates keep their meaning.",
+  "tests": [
+    "packages/core/src/store/__tests__/tree-drawing-ops.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-variants.test.ts"
+  ],
+  "changeset": "tight-through-wrap-polygon",
+  "migration": null
+}

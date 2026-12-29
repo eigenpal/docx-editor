@@ -13,7 +13,8 @@
     "file": "hyph-no.tex",
     "sha256": "05a2ac5fbf88bdc78c580e5cb8a158e6aa760d13756604f9523aa99feec3ec65",
     "repository": "https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/hyph-no.tex",
-    "upstream": "https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-no.tex"
+    "upstream": "https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-no.tex",
+    "origin": "Rune Kleveland generated the original patterns from dictionaries. Ole Michael Selberg revised them, especially for compound words."
   },
   "conversion": "Conversion removes comments and source commands. It preserves patterns, exceptions, and minimum letter counts.",
   "leftMin": 2,

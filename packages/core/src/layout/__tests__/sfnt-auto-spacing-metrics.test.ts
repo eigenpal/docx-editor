@@ -78,12 +78,15 @@ test('resolved metric refuses missing faces invalid metrics and authored transfo
   expect(createResolvedCjkAutoSpacingGapMetric(() => null)!(style())).toBeUndefined();
   const metric = createResolvedCjkAutoSpacingGapMetric(() => resolveMetricFixture())!;
   for (const delta of [
-    { characterSpacingPt: 0.1 },
     { horizontalScalePercent: 90 },
     { verticalAlign: 'superscript' },
     { fontSizePt: NaN },
   ])
     expect(metric({ ...style(), ...delta } as ResolvedRunStyle)).toBeUndefined();
+  // Character spacing (w:spacing, CT_SignedTwipsMeasure, ECMA-376 Part 1 §17.3.2.35) leaves the
+  // face metric alone; the gap adds its share later.
+  expect(metric({ ...style(), characterSpacingPt: 0.1 })).toBe(metric(style())!);
+  expect(metric(style())).toBeGreaterThan(0);
   expect(
     createResolvedCjkAutoSpacingGapMetric(() =>
       resolveMetricFixture(autoSpacingSfntFixture(32767))

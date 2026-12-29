@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A text-anchored floating table keeps a row at the end of a page when the row's bottom border passes the bottom margin.",
+  "after": "The row moves to the next page unless its bottom border fits or the next row starts below it.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/floating-table-closing-border.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-floating-table-placement.test.ts"
+  ],
+  "changeset": "floating-table-closing-border",
+  "migration": null
+}

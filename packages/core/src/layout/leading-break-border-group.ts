@@ -1,6 +1,6 @@
 // Border groups around a paragraph that opens with a page break.
 //
-// Paragraphs with identical borders draw one box (`w:between`, §17.3.1.24). A paragraph whose
+// Paragraphs in one border group draw one box (`paragraphBorderGroupKey`). A paragraph whose
 // text follows a leading page break does not join the box above it: its text opens a box of
 // its own on the next sheet, and the paragraph above closes its box with its bottom rule.
 //
@@ -22,6 +22,8 @@ import type { PreparedBlock } from './section-prepass-types.ts';
 import { cascadeRunProperties } from './style-cascade.ts';
 import { DEFAULT_REVISION_DISPLAY_MODE } from './revision-projection.ts';
 import { extendedFlowKey } from './flow-key-intern.ts';
+import { groupBoundary, type GroupBoundary } from './paragraph-fragment-borders.ts';
+import { paragraphBordersFingerprint } from './paragraph-style.ts';
 
 type PreparedParagraph = Extract<PreparedBlock, { kind: 'paragraph' }>;
 
@@ -48,6 +50,9 @@ function modelHoldsPageBreak(paragraph: OoxmlElement): boolean {
   holdsBreak.set(paragraph, holds);
   return holds;
 }
+
+const betweenToken = ({ borders }: PreparedParagraph): string =>
+  borders.between ? paragraphBordersFingerprint({ between: borders.between }) : '';
 
 /** Stands in for a column break so it counts as something after the opening break. */
 const COLUMN_BREAK_MARK = '\u000e';
@@ -121,13 +126,18 @@ export function createLeadingBreakGroups(
     opensWithBreak(block);
 
   return {
-    /** Whether `block` continues the border group of the block before it. */
-    joins: (before: PreparedBlock | undefined, block: PreparedBlock | undefined): boolean =>
+    /** The boundary `block` shares with the block before it; undefined when it opens a group. */
+    boundary: (
+      before: PreparedBlock | undefined,
+      block: PreparedBlock | undefined
+    ): GroupBoundary | undefined =>
       block?.kind === 'paragraph' &&
       block.borderGroupKey !== '' &&
       before?.kind === 'paragraph' &&
       before.borderGroupKey === block.borderGroupKey &&
-      !leaves(before, block),
+      !leaves(before, block)
+        ? groupBoundary(before.borders.between, block.borders.between)
+        : undefined,
     /**
      * Whether placement may keep the leading break of `block`. A paragraph in a group takes
      * the rule only when it left the group, so the paragraph above and this one agree.
@@ -138,16 +148,29 @@ export function createLeadingBreakGroups(
       before.borderGroupKey !== block.borderGroupKey ||
       leaves(before, block),
     /**
-     * Flow keys that also say when the next paragraph leaves the group by opening with a page
-     * break. The border-group flow keys compare group identities only, and that change moves
-     * this paragraph's closing rule without touching its own key.
+     * Flow keys with the two facts about a group that its identity does not hold. The next
+     * paragraph can leave the group by opening with a page break, which moves this paragraph's
+     * closing rule. A neighbor's `w:between` can differ, and it sets the rule or the space on
+     * the shared boundary (`groupBoundary`). Neither fact is in the paragraph's own key.
      */
     flowKeys: (keys: string[], prepared: readonly PreparedBlock[]): string[] => {
       let flow = keys;
       for (let index = 0; index + 1 < prepared.length; index += 1) {
-        if (!leaves(prepared[index], prepared[index + 1])) continue;
+        const block = prepared[index]!;
+        const next = prepared[index + 1]!;
+        if (leaves(block, next)) {
+          if (flow === keys) flow = [...keys];
+          flow[index] = extendedFlowKey(flow[index]!, '~lbg', '');
+          continue;
+        }
+        if (block.kind !== 'paragraph' || next.kind !== 'paragraph') continue;
+        if (block.borderGroupKey === '' || block.borderGroupKey !== next.borderGroupKey) continue;
+        const above = betweenToken(block);
+        const below = betweenToken(next);
+        if (above === below) continue;
         if (flow === keys) flow = [...keys];
-        flow[index] = extendedFlowKey(flow[index]!, '~lbg', '');
+        flow[index] = extendedFlowKey(flow[index]!, '~bwn~', below);
+        flow[index + 1] = extendedFlowKey(flow[index + 1]!, '~bwp~', above);
       }
       return flow;
     },

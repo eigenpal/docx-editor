@@ -2,6 +2,7 @@
 // Curved-only exclusions retain their existing scanline placement path.
 import {
   mergeAvailableIntervalsAtY,
+  TABLE_WRAP_MIN_PASSAGE_PT,
   WRAP_EDGE_TOUCH_PT,
   type ExclusionZone,
 } from './drawing-exclusion.ts';
@@ -11,6 +12,8 @@ import type { DrawingPoint } from './drawing-geometry.ts';
 const EPSILON = 0.001;
 const MAX_CLEARANCE_STEPS = 32;
 const MAX_CURVED_SCANLINES = 128;
+/** Each step of `skipToPassages` clears a band or moves down by one line height. */
+const MAX_PASSAGE_STEPS = 128;
 
 export function crossesContent(zone: ExclusionZone, left: number, right: number): boolean {
   if (zone.input.mode === 'topAndBottom') return true;
@@ -103,6 +106,10 @@ export interface LinePassage {
  * Return a bounded vertical skip for an empty line, in page-content coordinates. With
  * `passage`, `left` is the paragraph's left edge without the first-line indent: a passage
  * must be `minWidth` wide, and the glyph must fit after `lead` from its left edge.
+ *
+ * `blankLinePassage` is the narrowest passage that holds a blank line on the right of a floating
+ * table, between the edges of the passage. It replaces the glyph width there, and equality fits.
+ * It applies only at a height where nothing but tables narrows the line.
  */
 export function narrowRectangularWrapSkip(
   y: number,
@@ -111,7 +118,8 @@ export function narrowRectangularWrapSkip(
   left: number,
   right: number,
   glyphWidth: number,
-  passage?: LinePassage
+  passage?: LinePassage,
+  blankLinePassage?: number
 ): number {
   if (
     !(height > 0 && glyphWidth >= 0 && glyphWidth <= right - left) ||
@@ -119,11 +127,23 @@ export function narrowRectangularWrapSkip(
     zones.length === 0
   )
     return 0;
-  const holds = (interval: ScanlineInterval): boolean =>
-    passage
-      ? interval.end - interval.start >= passage.minWidth - EPSILON &&
+  /** Whether only tables narrow the line at the tested height, so `blankLinePassage` applies. */
+  let blankBesideTable = false;
+  const holds = (interval: ScanlineInterval): boolean => {
+    const width = interval.end - interval.start;
+    if (passage)
+      return (
+        width >= passage.minWidth - EPSILON &&
         interval.start + passage.lead + glyphWidth <= interval.end + EPSILON
-      : interval.end - interval.start >= glyphWidth - EPSILON;
+      );
+    if (blankBesideTable) {
+      if (interval.start > left + EPSILON) return width >= blankLinePassage! - EPSILON;
+      // A passage on the left of the table keeps the test for text.
+      if (interval.end < right - EPSILON && width <= TABLE_WRAP_MIN_PASSAGE_PT + EPSILON)
+        return false;
+    }
+    return width >= glyphWidth - EPSILON;
+  };
   // Rectangles alone can prove that no passage fits. A curved contour can only
   // remove more space; it cannot reopen those passages as its later bands widen.
   const rectangular = zones.filter(
@@ -170,6 +190,11 @@ export function narrowRectangularWrapSkip(
     const wrapsTable = active.some(
       (zone) => zone.sourceKind === 'table' && crossesContent(zone, left, right)
     );
+    blankBesideTable =
+      blankLinePassage !== undefined &&
+      wrapsTable &&
+      !contourActive &&
+      active.every((zone) => zone.sourceKind === 'table' || !crossesContent(zone, left, right));
     // A leading control still needs the table's minimum passage. Clear before
     // publishing its zero-width span, which would prevent later line clearance.
     if (glyphWidth === 0 && !passage && !wrapsTable && !combinedBlocked) return current - y;
@@ -182,7 +207,7 @@ export function narrowRectangularWrapSkip(
     for (const sample of samples) {
       available = intersectScanlineIntervals(
         available,
-        mergeAvailableIntervalsAtY(sample, rectangular, left, right)
+        mergeAvailableIntervalsAtY(sample, rectangular, left, right, 0, blankBesideTable)
       ).filter(holds);
       if (available.length === 0) break;
     }
@@ -207,7 +232,7 @@ export function narrowRectangularWrapSkip(
         if (++scanlines > MAX_CURVED_SCANLINES) return clearBlockingBands(current);
         combined = intersectScanlineIntervals(
           combined,
-          mergeAvailableIntervalsAtY(probe, zones, left, right)
+          mergeAvailableIntervalsAtY(probe, zones, left, right, 0, blankBesideTable)
         ).filter(holds);
         if (combined.length === 0) break;
       }
@@ -241,4 +266,47 @@ export function narrowRectangularWrapSkip(
     current = next;
   }
   return combinedBlocked ? clearBlockingBands(current) : current - y;
+}
+
+/**
+ * How far an empty line at `y` moves down to the first height where `holds` accepts the passages
+ * beside the floats. A line that no float touches is accepted. Square and full-width bands move
+ * the line to their bottom, and a contour wrap moves it by its own height, as in
+ * {@link narrowRectangularWrapSkip}. Returns 0 when the bounded search finds no such height.
+ */
+export function skipToPassages(
+  y: number,
+  height: number,
+  zones: readonly ExclusionZone[],
+  left: number,
+  right: number,
+  holds: (passages: readonly ScanlineInterval[]) => boolean
+): number {
+  if (!(height > 0)) return 0;
+  const relevant = zones.filter((zone) => crossesContent(zone, left, right));
+  let current = y;
+  for (let step = 0; step < MAX_PASSAGE_STEPS; step += 1) {
+    const active = relevant.filter(
+      (zone) =>
+        // The line has already cleared the full-width bands at its first height.
+        (step > 0 || zone.input.mode !== 'topAndBottom') &&
+        zone.verticalBand.y < current + height - WRAP_EDGE_TOUCH_PT &&
+        zone.verticalBand.y + zone.verticalBand.height > current + WRAP_EDGE_TOUCH_PT
+    );
+    if (
+      active.length === 0 ||
+      (!active.some((zone) => zone.input.mode === 'topAndBottom') &&
+        holds(mergeAvailableIntervalsAtY(current + EPSILON, zones, left, right, height)))
+    )
+      return current - y;
+    let next = Infinity;
+    for (const zone of active)
+      next = Math.min(
+        next,
+        steppedMode(zone) ? current + height : zone.verticalBand.y + zone.verticalBand.height
+      );
+    if (!Number.isFinite(next) || next <= current || next - y > 100_000) return 0;
+    current = next;
+  }
+  return 0;
 }

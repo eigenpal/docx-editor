@@ -15,6 +15,10 @@
 // patterns of the language allow two. On a justified line that may shrink its spaces
 // (`SpaceShrinkRule`), a first part fits when the spaces can make room for it.
 //
+// A word can cross runs that differ only in color or underline (`paint-run-words.ts`). It breaks
+// where the same word in one run breaks, and each part keeps the style of its own run. The break
+// can then be in a run that is already on the line: the letters after it move to the next line.
+//
 // The hyphen is a layout-owned span with an empty model range at the break. It carries
 // `optionalHyphenBreak`, so paint and export draw it as the hyphen of an optional hyphen
 // break, and the text, the offsets, copy, and search do not change.
@@ -24,7 +28,8 @@ import {
   paragraphSuppressesAutoHyphens,
   type AutoHyphenationSettings,
 } from '../auto-hyphenation.ts';
-import { automaticTextSpan } from '../cjk-automatic-spacing.ts';
+import { automaticTextSpan, withAutomaticTextSpacing } from '../cjk-automatic-spacing.ts';
+import type { CjkParagraphBreaks } from '../cjk-paragraph-breaks.ts';
 import type { FieldAwarePiece } from '../field-pieces.ts';
 import { whiteSpaceTextOf } from '../fixed-width-spaces.ts';
 import { OVERFLOW_TOLERANCE_PT } from '../paragraph-alignment-tolerance.ts';
@@ -34,9 +39,24 @@ import { growLineMetricsForText, lineBandText, type PendingLine } from '../pendi
 import { runTextLanguage } from '../run-proofing.ts';
 import { displayText } from '../run-style.ts';
 import { styleForFontSlot } from '../script-itemization.ts';
-import type { StyleSpanRecord, TextMeasurer } from '../semantic-records.ts';
+import type { StyleSpanRecord } from '../semantic-records.ts';
 import type { SpaceShrinkRule } from '../space-shrink-rule.ts';
+import {
+  carryPartialWord,
+  wordStartOf,
+  type WordCarryContext,
+  type WordStart,
+} from '../word-carry.ts';
 import { hyphenatorForLanguage } from './hyphenation-languages.ts';
+import {
+  paintSeams,
+  wordPassageX,
+  wordTextReader,
+  type PaintSeams,
+  type WordPassageX,
+  type WordText,
+  type WordTextReader,
+} from './paint-run-words.ts';
 
 /** Whether `span` is the hyphen that an automatic hyphenation break draws at a line end. */
 export function isAutomaticHyphenSpan(span: StyleSpanRecord): boolean {
@@ -82,42 +102,71 @@ export function paragraphHyphenation(
   };
 }
 
-/** What the line loop knows about the word that does not fit at the end of `line`. */
-interface LineEndHyphenation {
-  readonly hyphenation: ParagraphHyphenation | undefined;
-  /** How the line may shrink its spaces to keep a first part, when it may. */
-  readonly spaceShrink: SpaceShrinkRule | undefined;
-  readonly line: PendingLine;
-  /** The lines of the paragraph that are already closed. */
-  readonly lines: readonly PendingLine[];
-  readonly pieces: readonly FieldAwarePiece[];
+/** The text that does not fit at the end of the line, and where the line loop stands. */
+export interface LineEndCandidate {
+  /** The text is `pieces[pieceIndex].text` from `consumed` to `boundary`, with its spaces. */
   readonly pieceIndex: number;
-  /** The word is `pieces[pieceIndex].text` from `consumed` to `boundary`, with its spaces. */
   readonly consumed: number;
   readonly boundary: number;
-  readonly paragraphId: string;
-  readonly measurer: TextMeasurer;
-  /** Where the line starts, the room of the whole line, and the room left before the word. */
-  readonly lineOrigin: number;
-  readonly available: number;
-  readonly room: number;
-  /** The gap before the word: a run border's room or automatic spacing. */
+  /** Where the word opened on the line, when an earlier run holds its first letters. */
+  readonly opened: WordStart | undefined;
+  /** The gap before the text: a run border's room or automatic spacing. */
   readonly gap: number;
+  /** The room that the text takes, with `gap` and without the spaces that hang after it. */
+  readonly width: number;
 }
 
 /**
- * Hyphenate the word that does not fit at the end of `line`: place its first part and a hyphen
- * on the line, and return the length of that part. The caller closes the line and places the
- * rest. 0 when the word stays whole. `at.available` is the room of the whole line, and `at.gap`
- * the room before the word that a run border or automatic spacing takes.
+ * The break that was made: how many units of the candidate stay on the closed line, and where
+ * the rest of the word starts on the open line. `fits` when the spaces can shrink for the whole
+ * candidate and the word breaks in a later run: the caller places the candidate. Null when the
+ * word stays whole.
  */
-export type LineEndHyphenator = (
-  line: PendingLine,
-  pieceIndex: number,
-  consumed: number,
-  boundary: number,
-  at: { readonly origin: number; readonly available: number; readonly gap: number }
-) => number;
+export type LineEndHyphenation =
+  { readonly placed: number; readonly start: WordStart } | 'fits' | null;
+
+/** The words of one paragraph at the ends of its lines. */
+export interface LineEndHyphenator {
+  /** Hyphenate the word that does not fit at the end of the line, and close the line there. */
+  readonly hyphenate: (
+    context: WordCarryContext,
+    candidate: LineEndCandidate
+  ) => LineEndHyphenation;
+  readonly passageX: WordPassageX;
+  /**
+   * The room to look for when a word moves with `candidate`. Beside a float, a word that goes on
+   * after a paint change also needs the room of its later runs, as the same word in one run does.
+   * `opensLine` says that the word already opens its line.
+   */
+  readonly movedWidth: (
+    context: WordCarryContext,
+    candidate: MovedCandidate,
+    opensLine: boolean
+  ) => number;
+}
+
+/** The text that moves with its word: its place in the pieces, as in `LineEndCandidate`. */
+export interface MovedCandidate {
+  readonly pieceIndex: number;
+  readonly consumed: number;
+  readonly boundary: number;
+  /** The room that the text takes without the spaces that hang after it, and with them. */
+  readonly ink: number;
+  readonly natural: number;
+}
+
+/** What stays the same for each line end of one paragraph. */
+interface HyphenatedParagraph {
+  readonly hyphenation: ParagraphHyphenation;
+  /** How a line may shrink its spaces to keep a first part, when it may. */
+  readonly spaceShrink: SpaceShrinkRule | undefined;
+  /** The lines of the paragraph that are already closed. */
+  readonly lines: readonly PendingLine[];
+  readonly pieces: readonly FieldAwarePiece[];
+  readonly paragraphId: string;
+  readonly joins: PaintSeams;
+  readonly wordText: WordTextReader;
+}
 
 /** The `LineEndHyphenator` of one paragraph with the flow options `flow`. */
 export function lineEndHyphenator(
@@ -125,17 +174,60 @@ export function lineEndHyphenator(
   lines: readonly PendingLine[],
   pieces: readonly FieldAwarePiece[],
   paragraphId: string,
-  measurer: TextMeasurer
+  sourceBoundaries: ReadonlySet<number> | undefined,
+  breaks: CjkParagraphBreaks | null | undefined
 ): LineEndHyphenator {
   const { hyphenation } = flow;
-  if (!hyphenation) return () => 0;
-  // Rules for every alignment compress the line themselves; their lines keep the plain test.
-  const spaceShrink = flow.spaceShrink?.everyAlignment ? undefined : flow.spaceShrink;
-  return (line, pieceIndex, consumed, boundary, { origin: lineOrigin, available, gap }) =>
-    hyphenateAtLineEnd({
-      ...{ hyphenation, spaceShrink, line, lines, pieces, pieceIndex, consumed, boundary },
-      ...{ paragraphId, measurer, lineOrigin, available, gap, room: available - line.width - gap },
-    });
+  if (!hyphenation)
+    return {
+      hyphenate: () => null,
+      passageX: (_line, pen) => pen,
+      movedWidth: (_context, { ink }) => ink,
+    };
+  const joins = paintSeams(pieces, sourceBoundaries);
+  const paragraph: HyphenatedParagraph = {
+    ...{ hyphenation, lines, pieces, paragraphId, joins },
+    // Rules for every alignment compress the line themselves; their lines keep the plain test.
+    spaceShrink: flow.spaceShrink?.everyAlignment ? undefined : flow.spaceShrink,
+    wordText: wordTextReader(pieces, joins, breaks),
+  };
+  return {
+    hyphenate: (context, candidate) => hyphenateAtLineEnd(paragraph, context, candidate),
+    passageX: wordPassageX(pieces, joins),
+    movedWidth: (context, candidate, opensLine) =>
+      movedWordWidth(paragraph, context, candidate, opensLine),
+  };
+}
+
+/** The patterns for the language of `piece`, or null when there are none. */
+function hyphenatorOf(piece: FieldAwarePiece, { defaultLanguage }: ParagraphHyphenation) {
+  return hyphenatorForLanguage(runTextLanguage(piece.props) ?? defaultLanguage);
+}
+
+/** `LineEndHyphenator.movedWidth` for a paragraph that hyphenates. */
+function movedWordWidth(
+  paragraph: HyphenatedParagraph,
+  context: WordCarryContext,
+  { pieceIndex, consumed, boundary, ink, natural }: MovedCandidate,
+  opensLine: boolean
+): number {
+  const { joins } = paragraph;
+  const piece = paragraph.pieces[pieceIndex]!;
+  const continues = consumed === 0 && joins(pieceIndex);
+  if (!continues && !(boundary === piece.text.length && joins(pieceIndex + 1))) return ink;
+  if (!context.besideFloat() || !hyphenatorOf(piece, paragraph.hyphenation)) return ink;
+  const word = paragraph.wordText(pieceIndex, consumed, boundary);
+  if (!word) return ink;
+  const from = piece.start + consumed - word.start;
+  // A word with an optional hyphen, or with a run that sets more than its paint, moves by run.
+  if (lettersStart(word, from) === null) return ink;
+  const later = word.text.slice(from + boundary - consumed, word.end);
+  // On an empty line, a word looks for a passage that also holds the spaces after it.
+  const rest = opensLine ? later : later.trimEnd();
+  const base = opensLine ? natural : ink;
+  if (!rest) return base;
+  const face = styleForFontSlot(piece.style, piece.fontSlot);
+  return base + context.measurer.measure(displayText(rest, face), face);
 }
 
 /** How many lines just before this one end with a hyphen. */
@@ -160,133 +252,246 @@ function wordLetters(candidate: string): readonly [number, number] | null {
 }
 
 /**
- * Where the word with a letter at `at` starts in `piece`. The rest of a word that broke on the
- * line before starts before the line. Null when the word holds digits or an optional hyphen,
- * or starts in the run before: those words keep their own breaks.
+ * Where the word with a letter at `at` starts in `word.text`. The rest of a word that broke on
+ * the line before starts before the line. Null when the word holds digits or an optional hyphen,
+ * or starts in a run that sets more than its paint: those words keep their own breaks.
  */
-function wordStartOf(piece: FieldAwarePiece, before: FieldAwarePiece | undefined, at: number) {
+function lettersStart(word: WordText, at: number): number | null {
   let start = at;
-  while (start > 0 && LETTER_OR_MARK.test(piece.text[start - 1]!)) start -= 1;
-  const previous = start > 0 ? piece.text[start - 1] : before?.text.at(-1);
+  while (start > 0 && LETTER_OR_MARK.test(word.text[start - 1]!)) start -= 1;
+  const previous = start > 0 ? word.text[start - 1] : word.before?.text.at(-1);
   return previous !== undefined && CONTINUES_WORD.test(previous) ? null : start;
 }
 
-function hyphenateAtLineEnd(request: LineEndHyphenation): number {
-  const { hyphenation, pieces, pieceIndex, consumed, boundary, measurer } = request;
-  if (!hyphenation || request.room < hyphenation.zonePt) return 0;
+/** The spans of a word that opened in an earlier run, when they hold its text up to `end`. */
+function placedLetters(
+  line: PendingLine,
+  opened: WordStart | undefined,
+  end: number
+): readonly StyleSpanRecord[] | null {
+  const spans = opened ? line.spans.slice(opened.span) : [];
+  let at = spans[0]?.range.start ?? end;
+  for (const { range, text, projected } of spans) {
+    if (projected || range.start !== at || range.end - range.start !== text.length) return null;
+    at = range.end;
+  }
+  return at === end ? spans : null;
+}
+
+function hyphenateAtLineEnd(
+  paragraph: HyphenatedParagraph,
+  context: WordCarryContext,
+  candidate: LineEndCandidate
+): LineEndHyphenation {
+  const { hyphenation, pieces } = paragraph;
+  const { measurer } = context;
+  const { pieceIndex, consumed, boundary, gap } = candidate;
+  const line = context.line();
+  const piece = pieces[pieceIndex]!;
+  if (piece.style.shaping?.direction === 'rtl') return null;
+  const available = context.lineAvailable();
+  const pen = line.width + gap;
+  const placed = placedLetters(line, candidate.opened, piece.start + consumed);
+  if (!placed) return null;
+  // The room is measured from where the word opened, also when that is in an earlier run.
+  const opening = placed[0] ? placed[0].box.x - context.lineOrigin() : pen;
+  if (available - opening < hyphenation.zonePt) return null;
   if (
     hyphenation.consecutiveLimit > 0 &&
-    hyphenatedLinesBefore(request.lines) >= hyphenation.consecutiveLimit
+    hyphenatedLinesBefore(paragraph.lines) >= hyphenation.consecutiveLimit
   )
-    return 0;
-  const piece = pieces[pieceIndex]!;
-  if (piece.style.shaping?.direction === 'rtl') return 0;
+    return null;
+  const hyphenator = hyphenatorOf(piece, hyphenation);
+  if (!hyphenator) return null;
+  const word = paragraph.wordText(pieceIndex, consumed, boundary);
+  if (!word) return null;
+  const from = piece.start + consumed - word.start;
+  const open = (placed[0]?.range.start ?? piece.start + consumed) - word.start;
+  if (open < 0) return null;
   // A word that continues in the next run is not hyphenated. A note reference mark ends the word,
   // and so does a space at the end of this run.
-  const candidate = piece.text.slice(consumed, boundary);
-  const next = boundary === piece.text.length ? pieces[pieceIndex + 1] : undefined;
+  const text = word.text.slice(open, word.end);
   if (
-    next &&
-    !next.noteNav &&
-    CONTINUES_WORD.test(next.text) &&
-    CONTINUES_WORD.test(candidate.at(-1) ?? '')
+    word.next &&
+    !word.next.noteNav &&
+    CONTINUES_WORD.test(word.next.text) &&
+    CONTINUES_WORD.test(text.at(-1) ?? '')
   )
-    return 0;
-  const letters = wordLetters(candidate);
-  const wordStart = letters && wordStartOf(piece, pieces[pieceIndex - 1], consumed + letters[0]);
-  if (!letters || wordStart === null) return 0;
+    return null;
+  const letters = wordLetters(text);
+  const start = letters && lettersStart(word, open + letters[0]);
+  if (!letters || start === null) return null;
+  // The rest of a word that a cut at a character divided is cut again, also in a later run.
+  const previous = paragraph.lines.at(-1);
+  if (previous && word.start + start < line.start && !previous.spans.at(-1)?.optionalHyphenBreak)
+    return null;
   // The points come from the whole word, also when its first part is on the line before.
-  const word = piece.text.slice(wordStart, consumed + letters[1]);
+  const whole = word.text.slice(start, open + letters[1]);
   // Letters in another normal form than the patterns could break at the wrong place.
-  if (word.normalize('NFC') !== word || DIGIT.test(word)) return 0;
+  if (whole.normalize('NFC') !== whole || DIGIT.test(whole)) return null;
   if (
     hyphenation.keepCapitals &&
-    (!LOWERCASE.test(word) || piece.style.caps || piece.style.smallCaps)
+    (!LOWERCASE.test(whole) || piece.style.caps || piece.style.smallCaps)
   )
-    return 0;
-  const hyphenator = hyphenatorForLanguage(
-    runTextLanguage(piece.props) ?? hyphenation.defaultLanguage
-  );
-  const points = hyphenator?.points(word) ?? [];
-  if (points.length === 0) return 0;
+    return null;
+  const points = hyphenator.points(whole);
+  if (points.length === 0) return null;
   const face = styleForFontSlot(piece.style, piece.fontSlot);
-  const measure = (text: string) => measurer.measure(displayText(text, face), face);
-  const room = request.room + OVERFLOW_TOLERANCE_PT;
+  const measure = (value: string) => measurer.measure(displayText(value, face), face);
+  /** The advance of the word from where it opened to `end`, on the line and after the pen. */
+  const widthTo = (end: number): number => {
+    if (end > from) return pen - opening + measure(word.text.slice(from, end));
+    const span = placed.find(({ range }) => range.end - word.start >= end)!;
+    const units = end + word.start - span.range.start;
+    const kept = units === span.text.length ? span.box.width : measure(span.text.slice(0, units));
+    return span.box.x - placed[0]!.box.x + kept;
+  };
+  const room = available - opening + OVERFLOW_TOLERANCE_PT;
   // A word that fits is not hyphenated: the line loop also asks on a new line before it cuts a word.
-  if (measure(candidate.trimEnd()) <= room) return 0;
+  if (widthTo(open + text.trimEnd().length) <= room) return null;
+  const candidateEnd = from + boundary - consumed;
+  const rest = word.text.slice(candidateEnd, word.end).trimEnd();
+  const placedWidth = line.width - (candidate.opened?.width ?? line.width);
+  const wordWidth = placedWidth + candidate.width + (rest ? measure(rest) : 0);
+  // The word moves whole into a later `wp:wrapSquare` passage (§20.4.2.17, `CT_WrapSquare`) of
+  // the line that holds its ink.
+  if (context.tryAdvanceToNextPassage(wordWidth)) return null;
   const hyphenWidth = measure(VISIBLE_OPTIONAL_HYPHEN);
   for (let index = points.length - 1; index >= 0; index -= 1) {
-    if (word.length - points[index]! < MIN_LETTERS_AFTER_HYPHEN) continue;
-    const length = wordStart + points[index]! - consumed;
-    if (length <= letters[0]) break;
-    const width = measure(candidate.slice(0, length));
-    if (width + hyphenWidth > room && !shrinksToFit(request, candidate.slice(0, length), face))
-      continue;
-    appendHyphenatedPart(request, length, width, hyphenWidth);
-    return length;
+    if (whole.length - points[index]! < MIN_LETTERS_AFTER_HYPHEN) continue;
+    const end = start + points[index]!;
+    if (end - open <= letters[0]) break;
+    const width = widthTo(end);
+    if (width + hyphenWidth > room) {
+      const part = {
+        text: word.text.slice(open, end) + VISIBLE_OPTIONAL_HYPHEN,
+        style: face,
+        lineWidth: opening,
+        available,
+        wordEnds: true,
+        objects: inlineObjectStarts(line.drawings),
+      };
+      const before = placed.length > 0 ? line.spans.slice(0, -placed.length) : line.spans;
+      // The line can shrink its spaces to keep the part and a hyphen after it.
+      if (
+        !paragraph.spaceShrink ||
+        spaceShrinkFit(before, measurer, part, paragraph.spaceShrink) !== 'inside'
+      )
+        continue;
+      line.borrowedSpace = true;
+    }
+    if (end > candidateEnd) return 'fits';
+    if (end <= from) {
+      const pendingWidth = measure(word.text.slice(from, word.end).trimEnd());
+      return {
+        placed: 0,
+        start: breakPlacedWord(context, placed, word.start + end, pendingWidth, hyphenWidth),
+      };
+    }
+    appendFirstPart(paragraph, context, candidate, end - from, hyphenWidth);
+    context.closeLine();
+    return { placed: end - from, start: wordStartOf(context.line()) };
   }
-  return 0;
+  return null;
 }
 
-/** Whether the line can shrink its spaces to keep `part` and a hyphen after it. */
-function shrinksToFit(
-  request: LineEndHyphenation,
-  part: string,
-  face: ReturnType<typeof styleForFontSlot>
-): boolean {
-  const { line, spaceShrink } = request;
-  if (!spaceShrink) return false;
-  const fit = spaceShrinkFit(
-    line.spans,
-    request.measurer,
-    {
-      text: part + VISIBLE_OPTIONAL_HYPHEN,
-      style: face,
-      lineWidth: line.width + request.gap,
-      available: request.available,
-      wordEnds: true,
-      objects: inlineObjectStarts(line.drawings),
-    },
-    spaceShrink
-  );
-  if (fit !== 'inside') return false;
-  line.borrowedSpace = true;
-  return true;
+/** Put the hyphen of the break after `kept`, the last letters that stay on the line. */
+function appendHyphen(
+  context: WordCarryContext,
+  line: PendingLine,
+  kept: StyleSpanRecord,
+  width: number
+): void {
+  const at = kept.range.end;
+  line.spans.push({
+    ...withAutomaticTextSpacing(kept, 0),
+    range: { ...kept.range, start: at, end: at },
+    text: VISIBLE_OPTIONAL_HYPHEN,
+    box: { ...kept.box, x: context.lineOrigin() + line.width, width },
+    projected: true,
+    optionalHyphenBreak: true,
+  });
+  line.width += width;
 }
 
-/** Put the first `length` units of the word on the line, then the hyphen after them. */
-function appendHyphenatedPart(
-  request: LineEndHyphenation,
+/** Put the first `length` units of the candidate on the line, then the hyphen after them. */
+function appendFirstPart(
+  paragraph: HyphenatedParagraph,
+  context: WordCarryContext,
+  candidate: LineEndCandidate,
   length: number,
-  width: number,
   hyphenWidth: number
 ): void {
-  const { line, measurer, paragraphId } = request;
-  const piece = request.pieces[request.pieceIndex]!;
+  const { measurer } = context;
+  const { consumed, gap } = candidate;
+  const line = context.line();
+  const piece = paragraph.pieces[candidate.pieceIndex]!;
   const face = styleForFontSlot(piece.style, piece.fontSlot);
-  const text = piece.text.slice(request.consumed, request.consumed + length);
-  const start = piece.start + request.consumed;
+  const text = piece.text.slice(consumed, consumed + length);
+  const start = piece.start + consumed;
+  const range = { paragraphId: paragraph.paragraphId, start, end: start + length };
+  const width = measurer.measure(displayText(text, face), face);
   const metrics = measurer.lineMetrics(face, lineBandText(piece, displayText(text, face)));
-  const range = { paragraphId, start, end: start + length };
-  line.width += request.gap;
-  const x = request.lineOrigin + line.width;
-  line.spans.push(
-    automaticTextSpan(piece, range, text, piece.style, x, width, metrics.height, request.gap, false)
-  );
-  const hyphenRange = { paragraphId, start: range.end, end: range.end };
-  const hyphen = automaticTextSpan(
-    piece,
-    hyphenRange,
-    VISIBLE_OPTIONAL_HYPHEN,
-    piece.style,
-    x + width,
-    hyphenWidth,
-    metrics.height,
-    0,
-    true
-  );
-  line.spans.push({ ...hyphen, optionalHyphenBreak: true });
-  line.width += width + hyphenWidth;
+  line.width += gap;
+  const x = context.lineOrigin() + line.width;
+  const { height } = metrics;
+  const span = automaticTextSpan(piece, range, text, piece.style, x, width, height, gap, false);
+  line.spans.push(span);
+  line.width += width;
+  appendHyphen(context, line, span, hyphenWidth);
   growLineMetricsForText(line, metrics, whiteSpaceTextOf(piece, text), face);
   line.end = range.end;
+}
+
+/**
+ * Break a word at the model offset `at`, inside or after its letters that are already on the
+ * line. The letters after `at` move to the next line with their own styles and ranges, and the
+ * caller places the candidate, `pendingWidth` wide with the rest of the word, after them.
+ */
+function breakPlacedWord(
+  context: WordCarryContext,
+  placed: readonly StyleSpanRecord[],
+  at: number,
+  pendingWidth: number,
+  hyphenWidth: number
+): WordStart {
+  const line = context.line();
+  const offset = placed.findIndex(({ range }) => range.end >= at);
+  const index = line.spans.length - placed.length + offset;
+  let kept = placed[offset]!;
+  if (kept.range.end > at) {
+    const face = styleForFontSlot(kept.style, kept.fontSlot);
+    const units = at - kept.range.start;
+    const slice = (text: string, x: number, start: number): StyleSpanRecord => ({
+      ...kept,
+      range: { ...kept.range, start, end: start + text.length },
+      text,
+      box: { ...kept.box, x, width: context.measurer.measure(displayText(text, face), face) },
+    });
+    const left = slice(kept.text.slice(0, units), kept.box.x, kept.range.start);
+    const right = slice(kept.text.slice(units), kept.box.x + left.box.width, at);
+    line.spans.splice(index, 1, left, withAutomaticTextSpacing(right, 0));
+    kept = left;
+  }
+  return carryPartialWord(
+    {
+      ...context,
+      // The rest of the word goes to the next line, never to a later passage of this one. A
+      // narrow passage there can hyphenate it again before it moves below the float.
+      tryAdvanceToNextPassage: () => false,
+      ensurePlacementWidth: () => true,
+      closeLine: () => {
+        appendHyphen(context, line, kept, hyphenWidth);
+        context.closeLine();
+      },
+    },
+    {
+      span: index + 1,
+      width: kept.box.x + kept.box.width - context.lineOrigin(),
+      end: at,
+      height: line.height,
+      baseline: line.baseline,
+    },
+    pendingWidth
+  );
 }

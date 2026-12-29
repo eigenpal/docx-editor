@@ -129,6 +129,38 @@ test('both editors align the first column with a dotted side rule and a double d
   });
 });
 
+// w:jc (CT_JcTable, ECMA-376 Part 1 §17.4.28), w:tblW (CT_TblWidth, §17.4.63) and
+// w:tcBorders (CT_TcBorders, §17.4.66).
+test.each(['auto', 'dxa'])(
+  'both editors align text beside unequal side borders in a centered %s-width table',
+  async (type) => {
+    const margins = ['left', 'right'].map((s) => `<w:${s} w:w="108" w:type="dxa"/>`).join('');
+    const row = (label: string, left: number, right: number) =>
+      '<w:tr><w:tc><w:tcPr><w:tcW w:w="3600" w:type="dxa"/><w:tcBorders>' +
+      `<w:left w:val="single" w:sz="${left}"/><w:right w:val="single" w:sz="${right}"/>` +
+      `</w:tcBorders></w:tcPr><w:p><w:r><w:t>${label}</w:t></w:r></w:p></w:tc></w:tr>`;
+    const source =
+      `<w:tbl><w:tblPr><w:tblW w:w="${type === 'auto' ? 0 : 3600}" w:type="${type}"/>` +
+      `<w:jc w:val="center"/><w:tblCellMar>${margins}</w:tblCellMar></w:tblPr>` +
+      '<w:tblGrid><w:gridCol w:w="3600"/></w:tblGrid>' +
+      `${row('Equal', 4, 4)}${row('Wide', 24, 8)}${row('Narrow', 4, 2)}</w:tbl><w:p/>` +
+      '<w:sectPr><w:pgSz w:w="6000" w:h="6000"/>' +
+      '<w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+    await checkPeers(source, 15, [['Equal', 'Wide', 'Narrow']], {
+      checkTable(table) {
+        expect(table.box.x).toBeCloseTo(30, 5);
+        expect(table.box.width).toBeCloseTo(180, 5);
+        for (const { cells } of table.rows) {
+          const paragraph = cells[0]!.blocks[0]!;
+          if (paragraph.kind !== 'paragraph') throw Error('Missing label');
+          expect(paragraph.lines[0]!.box.x).toBeCloseTo(35.4, 5);
+          expect(paragraph.lines[0]!.box.width).toBeCloseTo(169.2, 5);
+        }
+      },
+    });
+  }
+);
+
 test('both editors place section endnotes directly after the closing table in mode 14', async () => {
   const source =
     '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>' +

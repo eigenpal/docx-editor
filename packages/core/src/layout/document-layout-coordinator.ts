@@ -56,6 +56,7 @@ export const SEMANTIC_LAYOUT_OPTION_ROLES = Object.freeze({
   pageMarginSettings: 'document-coordinator',
   sectionColumns: 'layout-internal',
   paragraphLineUnitPt: 'layout-internal',
+  characterGridPt: 'layout-internal',
   sectionPageBorders: 'layout-internal',
   styleCascade: 'document-coordinator',
   numberingIndex: 'document-coordinator',

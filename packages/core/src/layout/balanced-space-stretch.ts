@@ -4,6 +4,7 @@
 // first, and once every space is as wide as the widest, they all stretch together.
 import { isBalancedSpace, mayHoldBalancedSpaces } from './balanced-space-widths.ts';
 import { automaticTextSpacingBefore } from './cjk-automatic-spacing.ts';
+import { eastAsianLanguage, isKorean, type CjkTypographySettings } from './cjk-typography.ts';
 import { insideFitTextGroup } from './fit-text-groups.ts';
 import { measureDisplayText } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
@@ -12,6 +13,51 @@ import { withoutTrailingSpaces, withoutTrailingZeroWidthSpaces } from './trailin
 
 /** Text whose characters a justified line also spreads: ideographs and kana, not Hangul. */
 const SPREAD_TEXT = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u;
+
+/** The text the Korean rule was measured on: ideographs, full-width punctuation, U+0020. */
+const KOREAN_SPACED_TEXT =
+  /^[\p{Script=Han} \u3001\u3002\u3008-\u3011\u3014-\u301b！（），．：；？［］｛｝]*$/u;
+
+/**
+ * Whether a justified line may open gaps between East Asian characters. On a `koreanSpaces`
+ * line only the U+0020 spaces stretch. On a `balancedCharacters` line the balanced spaces
+ * between East Asian characters stretch as those characters do (`balanced-space-characters.ts`).
+ */
+export type EastAsianSpacing = boolean | 'koreanSpaces' | 'balancedCharacters';
+
+/**
+ * The {@link EastAsianSpacing} of one line. With `w:balanceSingleByteDoubleByteWidth` (CT_OnOff,
+ * ECMA-376 Part 1 §17.15.3.3), a justified line (`w:jc` `both`, CT_Jc, §17.3.1.13) of ideographs
+ * keeps them together when every run is in a Korean language (`w:lang` `w:eastAsia`, CT_Language,
+ * §17.3.2.20). Measured in compatibility modes 14 and 15. Other text, tabs, objects, breaks and
+ * float passages were not measured, so such a line keeps the ordinary rules. Other lines with
+ * balanced widths are `balancedCharacters` lines under `balancedSpacesSpreadAsCharacters`.
+ */
+export function lineEastAsianSpacing(
+  spans: readonly StyleSpanRecord[],
+  justified: boolean,
+  typography:
+    | Pick<
+        CjkTypographySettings,
+        'eastAsianSpacing' | 'balancedWidths' | 'balancedSpaceDefaults' | 'balancedSpaceCharacters'
+      >
+    | undefined
+): EastAsianSpacing {
+  if (typography?.eastAsianSpacing === false) return false;
+  if (typography?.balancedWidths !== true || typography.balancedSpaceDefaults === false)
+    return true;
+  if (
+    justified &&
+    spans.every(
+      (span) =>
+        !span.wrapAdvanceBefore &&
+        KOREAN_SPACED_TEXT.test(span.text) &&
+        isKorean(eastAsianLanguage(span.props))
+    )
+  )
+    return 'koreanSpaces';
+  return typography.balancedSpaceCharacters === true ? 'balancedCharacters' : true;
+}
 
 interface Slot {
   readonly index: number;
@@ -31,17 +77,21 @@ function trailingSpaces(text: string): number {
  * Stretch `spans[0, slotEnd)` by `slack` over its spaces, as above. Null when the line holds no
  * balanced space, or when something else on it takes slack too (ideograph and kana gaps,
  * automatic gaps between scripts, tabs, reserved float positions): the caller's own rules
- * then apply. `distributed` lines keep the spaces before their first character.
+ * then apply. `distributed` lines keep the spaces before their first character. On a
+ * `koreanSpaces` line ({@link lineEastAsianSpacing}) nothing else takes slack, so null means
+ * that the line holds no space to stretch.
  */
 export function stretchBalancedSpaces(
   spans: readonly StyleSpanRecord[],
   measurer: TextMeasurer,
   slack: number,
   slotEnd: number,
-  distributed: boolean
+  distributed: boolean,
+  koreanSpaces = false
 ): readonly StyleSpanRecord[] | null {
-  if (slack <= 0 || !mayHoldBalancedSpaces() || !spans.some(isBalancedSpace)) return null;
-  for (const span of spans)
+  if (slack <= 0) return null;
+  if (!koreanSpaces && (!mayHoldBalancedSpaces() || !spans.some(isBalancedSpace))) return null;
+  for (const span of koreanSpaces ? [] : spans)
     if (
       span.text.includes('\t') ||
       (span.wrapAdvanceBefore ?? 0) > 0 ||
@@ -64,7 +114,8 @@ export function stretchBalancedSpaces(
       : measureDisplayText(' ', styleForFontSlot(before.style, before.fontSlot), measurer);
     slots.push({ index, spaces, width });
   }
-  if (!slots.some((slot) => isBalancedSpace(spans[slot.index - 1]!))) return null;
+  if (slots.length === 0) return null;
+  if (!koreanSpaces && !slots.some((slot) => isBalancedSpace(spans[slot.index - 1]!))) return null;
   const level = fillLevel(slots, slack);
   const gaps = new Map(
     slots.map((slot) => [slot.index, slot.spaces * Math.max(0, level - slot.width)])

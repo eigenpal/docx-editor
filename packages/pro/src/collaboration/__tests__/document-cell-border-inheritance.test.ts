@@ -52,3 +52,32 @@ test('a vertical merge keeps the neighboring text below the shared border after 
     },
   });
 });
+
+// A `single` rule with `w:sz="0"` (CT_Border, ECMA-376 Part 1 §17.3.4) paints a hairline and
+// reserves no height. The two-eighth rule beside it sets the band of the whole row. Both editors
+// and the reopened file must agree.
+test('zero-width cell borders keep equal rows after concurrent edits and reopen', async () => {
+  const cell = (size: number, content: string) =>
+    '<w:tc><w:tcPr><w:tcBorders>' +
+    ['top', 'bottom'].map((side) => `<w:${side} w:val="single" w:sz="${size}"/>`).join('') +
+    `</w:tcBorders></w:tcPr>${content}</w:tc>`;
+  const row = (text: string) =>
+    `<w:tr>${cell(2, '<w:p/>')}${cell(0, `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`)}</w:tr>`;
+  const source =
+    '<w:tbl><w:tblPr><w:tblBorders><w:insideH w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+    `${row('First')}${row('Second')}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p>`;
+  await checkPeers(source, 15, [['First', 'Second', 'After']], {
+    checkTable(table) {
+      const second = table.rows[1]!;
+      for (const [index, cell] of second.cells.entries()) {
+        expect(cell.blocks[0]!.box.y - second.box.y).toBeCloseTo(0.25, 5);
+        const rules = (table.rows[0]!.cells[index]!.borders?.strokes ?? []).filter(
+          (stroke) => stroke.side === 'top' || stroke.side === 'bottom'
+        );
+        expect(rules.length).toBeGreaterThan(0);
+        for (const stroke of rules) expect(stroke.height).toBeCloseTo(0.25, 5);
+      }
+    },
+  });
+});

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A paragraph after a page- or margin-anchored floating table that opens a section keeps its space before at the page top.",
+  "after": "The paragraph drops that space at the page top, as after a text-anchored table. Below a table that leaves no room at the top, it keeps the space.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/page-anchored-table-opens-section.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-page-table-opens-section.test.ts"
+  ],
+  "changeset": "leading-page-table-space-before",
+  "migration": null
+}

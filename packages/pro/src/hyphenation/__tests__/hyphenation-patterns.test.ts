@@ -8,7 +8,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createHyphenator, type HyphenationPatternData } from '../liang-hyphenator.ts';
 import { hyphenationProviderFor } from '../languages.ts';
-import { PACKAGE_PATTERNS } from './package-patterns.ts';
+import { ALL_PACKAGE_PATTERNS, PACKAGE_PATTERNS } from './package-patterns.ts';
 import type { Hyphenator } from '@docx-editor.dev/core/layout';
 
 function hyphenated(hyphenator: Hyphenator, word: string): string {
@@ -83,8 +83,35 @@ test('German, Danish, and Norwegian patterns hyphenate long compounds', async ()
   expect(hyphenated(norwegian, 'Antwerpen')).toBe('Ant-wer-pen');
 });
 
+test('American English and Spanish patterns hyphenate, and are absent from the limited set', async () => {
+  const provider = hyphenationProviderFor(ALL_PACKAGE_PATTERNS);
+  const english = await provider.load(provider.patternSetOf('en-US')!);
+  expect(hyphenated(english, 'hyphenation')).toBe('hy-phen-ation');
+  // The exception words of the file win over its patterns.
+  expect(hyphenated(english, 'Table')).toBe('Ta-ble');
+  expect(hyphenated(english, 'project')).toBe('project');
+  const spanish = await provider.load(provider.patternSetOf('es-MX')!);
+  expect(hyphenated(spanish, 'electricidad')).toBe('elec-tri-ci-dad');
+  for (const tag of ['en-US', 'es-ES'])
+    expect(hyphenationProvider.patternSetOf(tag)).toBeUndefined();
+});
+
+test('British English has its own patterns, and other English tags use the American ones', async () => {
+  const provider = hyphenationProviderFor(ALL_PACKAGE_PATTERNS);
+  const british = provider.patternSetOf('en-GB')!;
+  const american = provider.patternSetOf('en')!;
+  expect(british).not.toBe(american);
+  for (const tag of ['en-US', 'en-AU']) expect(provider.patternSetOf(tag)).toBe(american);
+  const hyphenator = await provider.load(british);
+  expect(hyphenated(hyphenator, 'hyphenation')).toBe('hy-phen-a-tion');
+  expect(hyphenated(hyphenator, 'knowledge')).toBe('know-ledge');
+  // The exception words of the file win over its patterns, which give these words no point.
+  expect(hyphenated(hyphenator, 'However')).toBe('How-ever');
+  expect(hyphenated(hyphenator, 'manuscript')).toBe('ma-nu-script');
+});
+
 test('each pattern file keeps its license notice and says that the Pro license does not apply', () => {
-  for (const language of ['de', 'da', 'no']) {
+  for (const language of ['de', 'da', 'no', 'en-gb']) {
     const data = JSON.parse(
       readFileSync(
         new URL(`../../../../hyphenation-patterns/src/${language}.json`, import.meta.url),
@@ -117,14 +144,11 @@ test('each vendored source has a test loader, and each loads', async () => {
       new URL('../../../../hyphenation-patterns/vendor/sources.json', import.meta.url),
       'utf8'
     )
-  ) as { files: { module: string }[] };
-  const modules = sources.files.map((entry) => entry.module);
-  for (const module of modules) {
-    expect(Object.keys(PACKAGE_PATTERNS)).toContain(module);
-    expect(
-      (await hyphenationProvider.load(hyphenationProvider.patternSetOf(module)!)).points(
-        'Silbentrennung'
-      )
-    ).toBeArray();
+  ) as { files: { subtags: string[] }[] };
+  const tags = sources.files.flatMap((entry) => entry.subtags);
+  const provider = hyphenationProviderFor(ALL_PACKAGE_PATTERNS);
+  for (const tag of tags) {
+    expect(Object.keys(ALL_PACKAGE_PATTERNS)).toContain(tag);
+    expect((await provider.load(provider.patternSetOf(tag)!)).points('Silbentrennung')).toBeArray();
   }
 });

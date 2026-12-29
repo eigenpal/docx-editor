@@ -177,6 +177,8 @@ export interface KeepNextLine {
   readonly trailingSpacing?: number;
   readonly pageBreakAfter?: boolean;
   readonly columnBreakAfter?: boolean;
+  /** Holds only a section mark, so placement takes no room for it at a page bottom. */
+  readonly sectionMarkOnly?: true;
 }
 
 /** The chain lookahead {@link keepNextPlan} runs. */
@@ -240,6 +242,11 @@ export interface KeepNoteClosing {
   readonly cited: boolean;
   /** Whether a member's lines cite one. */
   readonly cites: (lines: readonly KeepNextLine[]) => boolean;
+  /**
+   * Once the page cites one, auto line spacing (`w:spacing`, CT_Spacing, §17.3.1.33) below a
+   * line must fit above the note area too, as placement charges it (`droppableSpacingPt`).
+   */
+  readonly holdsLineSpacing: boolean;
 }
 
 /** What a keep chain that reaches a table needs of it (`tableKeepOpening`). */
@@ -327,10 +334,14 @@ export function keepNextPlan(
       if (table === null) return false;
       if (table.breaksPage) return finish({ height: total - after, lastWhole });
       const through = table.throughHeight;
+      // A citation above the table is on the page before the table's own rows are priced.
+      const note = look.closingSpaceAfter;
+      const below =
+        cited && note?.holdsLineSpacing ? { ...look, closingSpaceAfter: { ...note, cited } } : look;
       const following =
         through === undefined || (look.tablesRead ?? 0) >= MAX_KEEP_TABLES
           ? undefined
-          : followingKeepOpening(look, index + 1, room - total - through);
+          : followingKeepOpening(below, index + 1, room - total - through);
       const height = typeof following === 'number' ? through! + following : table.height;
       return finish({
         height: total + height,
@@ -351,14 +362,18 @@ export function keepNextPlan(
     const hardBreak = lines.findIndex((line) => line.pageBreakAfter || line.columnBreakAfter);
     const openingLength = hardBreak < 0 ? lines.length : hardBreak + 1;
     const openingLines = shortestOpeningLines(lines.length, openingLength, block.keeps);
+    const citedAbove = cited;
     cited ||= !!look.closingSpaceAfter?.cites(lines);
+    const note = cited ? look.closingSpaceAfter : undefined;
     const closing = look.closingSpaceAfter && cited && hardBreak < 0 ? block.spacing.after : 0;
     const opening =
-      total + fitExtent(lines, openingLines) + (openingLines === lines.length ? closing : 0);
+      total +
+      placedExtent(lines, openingLines, note, citedAbove) +
+      (openingLines === lines.length ? closing : 0);
     // The story's LAST block keeps with nothing, so it terminates the chain however authored.
     if (!block.keeps.keepNext || index + 1 >= blocks.length || look.openingOnly)
       return finish({ height: opening, lastWhole });
-    const whole = fitExtent(lines, openingLength) + closing;
+    const whole = placedExtent(lines, openingLength, note, citedAbove) + closing;
     // A natural split carries this member's last line to its successor's page.
     if (hardBreak < 0 && openingLines < lines.length && total + whole > room) {
       return finish({ height: opening, lastWhole });
@@ -421,13 +436,37 @@ export function keepNextGroupHeight(
   return keepNextPlan(look, room)?.height ?? null;
 }
 
-/** Height of the first `count` lines as placement fits them: the last may drop its trailing spacing. */
-export function fitExtent(lines: readonly KeepNextLine[], count: number): number {
+/**
+ * Height of the first `count` lines as placement fits them: the last may drop its trailing
+ * spacing, unless the page's note area holds it ({@link KeepNoteClosing.holdsLineSpacing}).
+ */
+export function fitExtent(
+  lines: readonly KeepNextLine[],
+  count: number,
+  holdsLineSpacing = false
+): number {
   let extent = 0;
   for (let line = 0; line < count; line += 1) extent += lines[line]?.height ?? 0;
   const last = lines[count - 1];
-  if (!last) return extent;
+  if (!last || (holdsLineSpacing && !last.sectionMarkOnly)) return extent;
   return extent - Math.min(last.height, Math.max(0, last.trailingSpacing ?? 0));
+}
+
+/**
+ * {@link fitExtent} beside the note area of a page that cites a footnote. `citedAbove` states
+ * that content above the paragraph cites one. Otherwise its line spacing is held only once one
+ * of these `count` lines does, as placement holds it.
+ */
+function placedExtent(
+  lines: readonly KeepNextLine[],
+  count: number,
+  note: KeepNoteClosing | undefined,
+  citedAbove: boolean
+): number {
+  const holds =
+    !!note?.holdsLineSpacing &&
+    (citedAbove || count === lines.length || note.cites(lines.slice(0, count)));
+  return fitExtent(lines, count, holds);
 }
 
 /** Where a `w:keepNext` head sits, for {@link keepNextGroupNeed}. */
@@ -586,7 +625,8 @@ const MAX_KEEP_TABLES = 8;
  * A table in this chain is priced through its kept rows up to {@link MAX_KEEP_TABLES} tables.
  */
 export function followingKeepOpening(
-  source: KeepNextSource,
+  /** Carries `closingSpaceAfter` when the block would open on a page with a note area. */
+  source: KeepNextSource & Pick<KeepNextLookahead, 'closingSpaceAfter'>,
   start: number,
   room: number,
   /** False for a table's own row group, which prices only the next block's opening. */

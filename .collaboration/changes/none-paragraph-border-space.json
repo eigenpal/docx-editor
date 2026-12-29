@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A paragraph border with the value none reserves no space, whatever gap it states.",
+  "after": "A none top, bottom, or between paragraph border reserves its stated gap and draws no rule. A nil border reserves nothing.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/paragraph-border-none-space.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-none-border-space.test.ts"
+  ],
+  "changeset": "none-paragraph-border-space",
+  "migration": null
+}

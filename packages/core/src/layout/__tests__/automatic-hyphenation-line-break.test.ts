@@ -340,15 +340,28 @@ test('settings read the zone in points and the limit above 0', () => {
 
 // A float with `wp:wrapSquare wrapText="bothSides"` (§20.4.2.17) splits a line into two passages.
 // A word that overflows the left passage moves whole into the right passage on the same line.
-/** The lines of "Die Silbentrennung" beside a float at 60 pt with `floatWidth`, in a 240 pt column. */
-function besideFloat(floatWidth: number): string[] {
+interface FloatOptions {
+  readonly settings?: string;
+  readonly pPr?: string;
+  /** Where the float starts, in points from the column. */
+  readonly left?: number;
+  /** The compatibility mode that the settings declare and that layout receives. */
+  readonly mode?: 15;
+}
+
+/** The lines of `text` beside a float at 60 pt with `floatWidth`, in a 240 pt column. */
+function linesBesideFloat(
+  floatWidth: number,
+  text: string,
+  { settings = '<w:autoHyphenation/>', pPr = '', left = 60, mode }: FloatOptions = {}
+): readonly LineRecord[] {
   const emu = (pt: number) => Math.round(pt * 12_700);
   const xml =
     `<w:document xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
-    '<w:body><w:p><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:drawing>' +
+    `<w:body><w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:drawing>` +
     '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" behindDoc="0" locked="0" allowOverlap="1" layoutInCell="1" relativeHeight="1">' +
     '<wp:simplePos x="0" y="0"/>' +
-    `<wp:positionH relativeFrom="column"><wp:posOffset>${emu(60)}</wp:posOffset></wp:positionH>` +
+    `<wp:positionH relativeFrom="column"><wp:posOffset>${emu(left)}</wp:posOffset></wp:positionH>` +
     '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>' +
     `<wp:extent cx="${emu(floatWidth)}" cy="${emu(60)}"/>` +
     '<wp:wrapSquare wrapText="bothSides" distT="0" distB="0" distL="0" distR="0"/>' +
@@ -357,22 +370,30 @@ function besideFloat(floatWidth: number): string[] {
     '<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
     `<pic:spPr><a:xfrm><a:ext cx="${emu(floatWidth)}" cy="${emu(60)}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic>` +
     '</wp:anchor></w:drawing></w:r>' +
-    '<w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/></w:rPr><w:t xml:space="preserve">Die Silbentrennung</w:t></w:r></w:p>' +
+    '<w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/></w:rPr><w:t xml:space="preserve">' +
+    `${text}</w:t></w:r></w:p>` +
     '<w:sectPr><w:pgSz w:w="5600" w:h="9000"/>' +
     '<w:pgMar w:left="400" w:right="400" w:top="200" w:bottom="200"/></w:sectPr></w:body></w:document>';
   const document = load(xml);
-  const settings = part(
-    `<w:settings xmlns:w="${W}"><w:autoHyphenation/></w:settings>`,
+  const settingsPart = part(
+    `<w:settings xmlns:w="${W}">${settings}${mode ? MODE_15 : ''}</w:settings>`,
     '/word/settings.xml'
   );
   const layout = layoutSemanticDocument(document, 1, {
     measurer,
+    ...(mode ? { compatibilityMode: mode } : {}),
     inlineDrawingLayout: layoutContext(document),
-    styleCascade: buildStyleCascadeTable(null, undefined, settings.root),
+    styleCascade: buildStyleCascadeTable(null, undefined, settingsPart.root),
   });
   const paragraph = layout.pages[0]!.fragments.find((fragment) => fragment.kind === 'paragraph')!;
   if (paragraph.kind !== 'paragraph') throw new Error('Missing paragraph');
-  return paragraph.lines.map((line) => line.spans.map((span) => span.text).join(''));
+  return paragraph.lines;
+}
+
+function besideFloat(floatWidth: number, text = 'Die Silbentrennung'): string[] {
+  return linesBesideFloat(floatWidth, text).map((line) =>
+    line.spans.map((span) => span.text).join('')
+  );
 }
 
 test('a word that overflows a passage beside a float moves to the next passage whole', () => {
@@ -385,4 +406,193 @@ test('a word that overflows a passage beside a float moves to the next passage w
 test('a word that fits in no later passage beside a float hyphenates at the passage end', () => {
   // The passage right of the float is 20 pt: too narrow for the word, so it hyphenates.
   expect(besideFloat(160)[0]).toContain('Sil-');
+});
+
+// A run can change only its paint inside a word: `w:color` (§17.3.2.6, `CT_Color`) or `w:u`
+// (§17.3.2.40, `CT_Underline`). The word then breaks where the same word in one run breaks.
+/** Text that starts another run (`w:r`, §17.3.2.25, `CT_R`) with the run properties `rPr`. */
+const run = (rPr: string, lang = 'de-DE') =>
+  `</w:t></w:r><w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="${lang}"/>${rPr}</w:rPr>` +
+  '<w:t xml:space="preserve">';
+const RED = run('<w:color w:val="FF0000"/>');
+const UNDERLINED = run('<w:u w:val="single"/>');
+const PLAIN = run('');
+const TEXT = 'Die Silbentrennung hilft';
+/** `TEXT` with `seam` after its first `offset` characters. */
+const seamAt = (seam: string, offset: number) => TEXT.slice(0, offset) + seam + TEXT.slice(offset);
+
+/** Each line as its text, its model range, and its width. */
+const geometry = (lines: readonly LineRecord[]) =>
+  lines.map((line) => [
+    line.spans.map((span) => span.text).join(''),
+    line.range.start,
+    line.range.end,
+    Math.round(Math.max(...line.spans.map((span) => span.box.x + span.box.width)) * 100),
+  ]);
+
+const PAINT_OPTIONS: readonly Options[] = [
+  {},
+  { mode: 15 },
+  { pPr: '<w:jc w:val="both"/>' },
+  { pPr: '<w:jc w:val="both"/>', mode: 15 },
+  { pPr: '<w:ind w:left="240" w:hanging="240"/><w:jc w:val="right"/>', mode: 15 },
+];
+
+test('a color or underline change inside a word keeps every line break of the plain text', () => {
+  for (const options of PAINT_OPTIONS)
+    for (let chars = 5; chars <= 26; chars += 1) {
+      const intact = geometry(linesOf(TEXT, { ...options, chars }));
+      for (let offset = 5; offset < 18; offset += 1)
+        for (const seam of [RED, UNDERLINED])
+          expect({
+            ...{ options, chars, offset },
+            lines: geometry(linesOf(seamAt(seam, offset), { ...options, chars })),
+          }).toEqual({ options, chars, offset, lines: intact });
+    }
+});
+
+test('a word that changes color at each letter breaks as the plain text does', () => {
+  const text = 'a b c d Donaudampfschifffahrtsgesellschaftskapitän Rechtsschutzversicherung sowie';
+  const letters = [...text].map((letter, at) => (at % 2 ? RED : PLAIN) + letter).join('');
+  for (const options of PAINT_OPTIONS)
+    for (let chars = 8; chars <= 50; chars += 3) {
+      const intact = geometry(linesOf(text, { ...options, chars }));
+      expect({ chars, lines: geometry(linesOf(letters, { ...options, chars })) }).toEqual({
+        chars,
+        lines: intact,
+      });
+    }
+});
+
+test('each part of a painted word keeps its own color, range, and caret', () => {
+  const colors = (lines: readonly LineRecord[]) =>
+    lines.map((line) => line.spans.map((span) => [span.text, span.range.start, span.style.color]));
+  const red = expect.stringMatching(/FF0000/i);
+  // The break is in the run that is already on the line, after "Silben".
+  const early = linesOf(seamAt(RED, 12), { chars: 11 });
+  expect(colors(early).map((line) => line.filter(([text]) => text !== ' '))).toEqual([
+    [
+      ['Die ', 0, null],
+      ['Silben', 4, null],
+      ['-', 10, null],
+    ],
+    [
+      ['tr', 10, null],
+      ['ennung ', 12, red],
+    ],
+    [['hilft', 19, red]],
+  ]);
+  // The break is at the color change: the hyphen has the color of the letters before it.
+  const seam = linesOf(seamAt(RED, 10), { chars: 11 });
+  expect(colors(seam)[0]!.at(-1)).toEqual(['-', 10, null]);
+  expect(colors(seam)[1]![0]).toEqual(['trennung ', 10, red]);
+  // The break is in the later run.
+  const late = linesOf(seamAt(RED, 10));
+  expect(colors(late)[0]!.slice(-3)).toEqual([
+    ['Silben', 4, null],
+    ['tren', 10, red],
+    ['-', 14, red],
+  ]);
+  for (const lines of [early, seam, late]) {
+    const hyphen = lines[0]!.spans.at(-1)!;
+    expect(hyphen).toMatchObject({ projected: true, optionalHyphenBreak: true });
+    expect(hyphen.range.start).toBe(hyphen.range.end);
+  }
+  // The caret at the break is on the next line, and the letters after it follow each other.
+  const layout = layoutOf(seamAt(RED, 12), { chars: 11 });
+  const paragraph = layout.pages[0]!.fragments.find((fragment) => fragment.kind === 'paragraph')!;
+  if (paragraph.kind !== 'paragraph') throw new Error('Missing paragraph');
+  const caret = (offset: number) =>
+    caretAt(layout, { paragraphId: paragraph.paragraphId, offset }, measurer)!;
+  expect(caret(10).y).toBeGreaterThan(caret(9).y);
+  expect(caret(12).y).toBe(caret(10).y);
+  expect(caret(12).x - caret(10).x).toBeCloseTo(12, 3);
+  expect(caret(13).x - caret(12).x).toBeCloseTo(6, 3);
+});
+
+test('a painted word obeys the hyphenation settings of the plain word', () => {
+  const painted = seamAt(RED, 10);
+  const whole = ['Die', 'Silbentrennung', 'hilft'];
+  expect(shown(linesOf(painted, { settings: '' }))).toEqual(whole);
+  expect(shown(linesOf(painted, { pPr: '<w:suppressAutoHyphens/>' }))).toEqual(whole);
+  expect(shown(linesOf(painted.replaceAll('de-DE', 'fr-FR'), { lang: 'fr-FR' }))).toEqual(whole);
+  const zone = '<w:autoHyphenation/><w:hyphenationZone w:val="1460"/>';
+  expect(shown(linesOf(painted, { settings: zone }))[0]).toBe('Die');
+  const text = 'xxxxxxx Rechtschreibung Rechtschreibung Rechtschreibung';
+  const settings = '<w:autoHyphenation/><w:consecutiveHyphenLimit w:val="1"/>';
+  for (const options of [{}, { settings }])
+    expect(
+      geometry(linesOf(text.replaceAll('schr', `sch${RED}r`), { ...options, chars: 18 }))
+    ).toEqual(geometry(linesOf(text, { ...options, chars: 18 })));
+});
+
+test('a change of more than color or underline keeps a painted word whole', () => {
+  const whole = ['Die', 'Silbentrennung', 'hilft'];
+  const color = '<w:color w:val="FF0000"/>';
+  for (const seam of [
+    run(`${color}<w:b/>`),
+    run(`${color}<w:i/>`),
+    run(`${color}<w:highlight w:val="yellow"/>`),
+    run(`${color}<w:strike/>`),
+    run(`${color}<w:spacing w:val="2"/>`),
+    run(color, 'da-DK'),
+  ])
+    expect(shown(linesOf(seamAt(seam, 10)))).toEqual(whole);
+  // An optional hyphen is the only break in its word, also beside a color change.
+  const soft = `Die Sil</w:t><w:softHyphen/><w:t>ben${RED}trennung hilft`;
+  expect(shown(linesOf(soft))[0]!.replaceAll('\u00ad', '')).toBe('Die Sil');
+});
+
+test('a painted word beside a float uses the passages of the plain word', () => {
+  // At offset 10, the first run ends exactly where the passage left of the float ends.
+  for (const width of [30, 60, 90, 120, 160])
+    for (const offset of [6, 7, 8, 9, 10, 11, 12, 14])
+      expect({ width, offset, lines: besideFloat(width, seamAt(RED, offset)) }).toEqual({
+        width,
+        offset,
+        lines: besideFloat(width, TEXT),
+      });
+});
+
+test('a paint change exactly at a float edge keeps the line breaks of the plain text', () => {
+  const options: readonly FloatOptions[] = [
+    {},
+    { pPr: '<w:jc w:val="both"/>', mode: 15 },
+    { settings: '<w:autoHyphenation/><w:hyphenationZone w:val="1460"/>' },
+  ];
+  // The last word has no hyphenation point.
+  for (const text of [TEXT, 'Die Donaudampfschifffahrtsgesellschaft', 'Die xxxxxxxxxxxxxxxxxxxxxx'])
+    for (const option of options)
+      for (let offset = 5; offset < 18; offset += 1)
+        for (const width of [60, 90, 120, 160]) {
+          const at = { ...option, left: offset * 6 };
+          const intact = geometry(linesBesideFloat(width, text, at));
+          const letters = text.match(/\S\s*/g)!.map((letter, i) => (i % 2 ? RED : PLAIN) + letter);
+          for (const painted of [
+            text.slice(0, offset) + RED + text.slice(offset),
+            text.slice(0, offset) + UNDERLINED + text.slice(offset),
+            letters.join(''),
+          ]) {
+            const lines = geometry(linesBesideFloat(width, painted, at));
+            expect({ painted, at, width, lines }).toEqual({ painted, at, width, lines: intact });
+          }
+        }
+});
+
+test('a painted word that breaks at a float edge keeps its colors, ranges, and caret', () => {
+  const lines = linesBesideFloat(160, seamAt(RED, 10));
+  const spans = lines.flatMap((line) => line.spans);
+  const model = spans.filter((span) => !span.projected);
+  expect(model.map((span) => span.text).join('')).toBe(TEXT);
+  // The anchor of the float takes the first model offset.
+  for (const span of model) expect(span.style.color !== null).toBe(span.range.start >= 11);
+  const hyphen = lines[0]!.spans.at(-1)!;
+  expect(hyphen).toMatchObject({ text: '-', projected: true, optionalHyphenBreak: true });
+  expect(hyphen.range).toMatchObject({ start: 8, end: 8 });
+  expect(lines[1]!.range.start).toBe(8);
+});
+
+test('a style change exactly at a float edge moves the word whole', () => {
+  for (const seam of [run('<w:color w:val="FF0000"/><w:strike/>'), run('', 'da-DK')])
+    expect(shown(linesBesideFloat(160, seamAt(seam, 10)))).toEqual(['Die', 'Silbentrennung hilft']);
 });

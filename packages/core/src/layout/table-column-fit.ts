@@ -3,8 +3,9 @@ import type { LayoutSteps } from './layout-steps.ts';
 // for a stated table width, or for the spacing gaps a spaced table takes from its width.
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import type { AutofitColumnContent } from './table-autofit-column-content.ts';
+import type { SpanRequirement } from './table-autofit-distribution.ts';
 import type { TableBorderBox } from './table-borders.ts';
-import { spacingGapsPt } from './table-cell-spacing.ts';
+import { cellSpacingGapPt, spacingGapsPt, tableBordersCollapse } from './table-cell-spacing.ts';
 import { withSpacingFrame } from './table-spacing-frame.ts';
 import {
   spacingFrameParts,
@@ -120,6 +121,8 @@ export function cellMarginMinimumsPt(
 export interface SpacingTake {
   /** Every gap and both frame insets. */
   readonly gapsPt: number;
+  /** One gap between neighbouring cells (`cellSpacingGapPt`). */
+  readonly cellGapPt: number;
   /** The part of `gapsPt` the outer columns hold, when the table has a frame. */
   readonly frame?: SpacingFrameParts;
   /** Where the rows' outer cells sit, when the table has a frame. */
@@ -136,21 +139,24 @@ export function spacingGapsBeforeColumns(
   borders: TableBorderBox,
   cellSpacingPt: number,
   columnCount: number,
-  reversed = false
+  reversed = false,
+  separated = false
 ): SpacingTake {
-  if (!(cellSpacingPt > 0) || columnCount < 1) return { gapsPt: 0 };
-  const framed = withSpacingFrame(rows.slice(0, 1), borders, cellSpacingPt);
+  if (!(cellSpacingPt > 0 || separated) || columnCount < 1) return { gapsPt: 0, cellGapPt: 0 };
+  const framed = withSpacingFrame(rows.slice(0, 1), borders, cellSpacingPt, separated);
   const gapsPt = spacingGapsPt({
     columnWidthsPt: new Array<number>(columnCount).fill(0),
     cellSpacingPt,
     rows: framed,
   });
+  const cellGapPt = cellSpacingGapPt(cellSpacingPt);
   const frame = spacingFrameParts(framed[0]?.spacingFrame);
-  if (!frame) return { gapsPt };
+  if (!frame) return { gapsPt, cellGapPt };
   const edges = rowEdgeColumns(rows, columnCount);
-  if (!reversed) return { gapsPt, frame, edges };
+  if (!reversed) return { gapsPt, cellGapPt, frame, edges };
   return {
     gapsPt,
+    cellGapPt,
     frame: { ...frame, leadPt: frame.trailPt, trailPt: frame.leadPt },
     edges: { starts: [...edges.ends].reverse(), ends: [...edges.starts].reverse() },
   };
@@ -347,8 +353,6 @@ function widthsFromSharedEdges(
  * ST_TblLayoutType, 17.18.87), a column without a single-cell measurement
  * keeps its initial width as a placeholder. Replace it with the minimum
  * required by its spans before shrinking to w:tblW (CT_TblWidth, 17.4.63).
- * Narrower spans reserve space first. A wider span shares any remaining
- * need in proportion to the space still available in each column.
  */
 function refitSpanningCells(
   structure: SemanticTableStructure,
@@ -360,7 +364,7 @@ function refitSpanningCells(
   if (
     structure.tableWidth.type !== 'dxa' ||
     structure.tableWidth.value <= 0 ||
-    structure.cellSpacingPt !== 0 ||
+    !tableBordersCollapse(structure) ||
     structure.bidiVisual ||
     !content.spans.length ||
     cellWidths.every((_, column) => content.preferredWidths[column] !== undefined) ||
@@ -377,25 +381,43 @@ function refitSpanningCells(
   // Measure inserted and deleted text (w:ins and w:del, CT_RunTrackChange,
   // ECMA-376 Part 1, 17.13.5.18 and 17.13.5.14) against the same edges.
   const spans = content.markupSpans ?? content.spans;
+  const held = floorsHoldingSpans(preferred, floors, spans);
+  if (!held) return undefined;
+  const fitted = autofitCellsAboveMinimums(preferred, cellWidths, held, undefined, spans);
+  return fitted?.every((width) => width >= MIN_CELL_PT) ? fitted : undefined;
+}
+
+/**
+ * `floors` raised until the columns of every spanning cell hold its content, or `undefined`
+ * when the content needs more than their `widths`, which are at least their floors. Narrower
+ * spans reserve space first. A wider span shares any remaining need in proportion to the
+ * space still available in each column. See w:gridSpan (CT_DecimalNumber, ECMA-376 Part 1,
+ * 17.4.17) in ST_TblLayoutType (17.18.87).
+ */
+export function floorsHoldingSpans(
+  widths: readonly number[],
+  floors: readonly number[],
+  spans: readonly SpanRequirement[]
+): readonly number[] | undefined {
+  const raised = [...floors];
   for (const { from, count, minimum } of [...spans].sort((a, b) => a.count - b.count)) {
     const end = from + count;
-    if (end > preferred.length) return undefined;
+    if (end > widths.length) return undefined;
     let held = 0;
     let room = 0;
     for (let index = from; index < end; index++) {
-      held += floors[index]!;
-      room += preferred[index]! - floors[index]!;
+      held += raised[index]!;
+      room += widths[index]! - raised[index]!;
     }
     const need = minimum - held;
     if (need <= 0) continue;
     if (need > room) return undefined;
     for (let index = from; index < end; index++) {
-      const floor = floors[index]!;
-      floors[index] = floor + (need / room) * (preferred[index]! - floor);
+      const floor = raised[index]!;
+      raised[index] = floor + (need / room) * (widths[index]! - floor);
     }
   }
-  const fitted = autofitCellsAboveMinimums(preferred, cellWidths, floors, undefined, spans);
-  return fitted?.every((width) => width >= MIN_CELL_PT) ? fitted : undefined;
+  return raised;
 }
 
 /**

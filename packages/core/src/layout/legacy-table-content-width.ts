@@ -19,6 +19,7 @@ import {
 import { hasSupportedLegacyTableMargins } from './legacy-table-margins.ts';
 import { hasUnsupportedRowGeometry } from './legacy-fixed-table-content.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import { separatesBorders } from './table-cell-spacing.ts';
 
 const MAX_WIDTH_PT = 31_680 / 20;
 const EPSILON_PT = 0.001;
@@ -112,6 +113,7 @@ export function legacyTableContentWidth(input: {
   readonly depth: number;
   readonly tableWidth: PreferredWidth;
   readonly cellSpacingPt: number;
+  readonly separatedBorders?: boolean;
   readonly floating: boolean;
   readonly layoutFixed?: boolean;
   readonly alignment?: string;
@@ -124,7 +126,7 @@ export function legacyTableContentWidth(input: {
   if (
     !hasCompatibilityRule(compatibilityMode, 'legacyPercentTableContentWidth') ||
     input.depth !== 0 ||
-    input.cellSpacingPt !== 0 ||
+    separatesBorders(input) ||
     (input.tableWidth.type !== 'auto' &&
       input.tableWidth.type !== 'nil' &&
       (input.tableWidth.type !== 'pct' || input.tableWidth.value <= 0)) ||
@@ -220,21 +222,25 @@ export function legacyTableContentWidth(input: {
   // w:gridAfter (CT_DecimalNumber, 17.4.14)
   // at their preferred w:wAfter width (CT_TblWidth, 17.4.85). Later w:tcMar
   // overrides (CT_TcMar, 17.4.68) move the text inside the same grid.
+  const automaticGrid =
+    automatic && !input.layoutFixed && !input.bidiVisual && !input.textBox && columnCount > 1;
   const sharedOrigin =
-    automatic &&
-    !input.layoutFixed &&
-    !input.bidiVisual &&
+    automaticGrid &&
     (input.alignment === 'left' || (input.alignment === 'center' && !input.floating)) &&
-    !input.textBox &&
-    columnCount > 1 &&
     rows.some(({ cells }) => cells[0]?.gridSpan === columnCount);
-  if (
-    hasUnsupportedRowGeometry(table, {
-      allowGridSkips: true,
-      sharedGrid: true,
-      ...(sharedOrigin && !input.floating ? { sharedMarginPt: minimumSideMargin(rows) } : {}),
-    })
-  )
+  // Without that merged cell, a row's w:tblPrEx (CT_TblPrEx, 17.4.60) can still
+  // change its outer w:tblBorders (CT_TblBorders, 17.4.39). Measured in modes 11
+  // and 14 on left-aligned tables: a simple rule on either side or on both, in
+  // any row, keeps the text of every row on the grid of the table.
+  const edgeRules = automaticGrid && input.alignment === 'left';
+  const allowance = input.floating
+    ? {}
+    : sharedOrigin
+      ? { sharedMarginPt: minimumSideMargin(rows) }
+      : edgeRules
+        ? { edgeMarginsPt: minimumEdgeMargins(rows) }
+        : {};
+  if (hasUnsupportedRowGeometry(table, { allowGridSkips: true, sharedGrid: true, ...allowance }))
     return undefined;
   // A fallback margin alone is no evidence for moving the table into the margin.
   if (!statesOuterMargins([properties, ...input.propertyNodes])) return undefined;
@@ -287,6 +293,17 @@ function minimumSideMargin(rows: readonly SemanticTableRow[]): number {
     }
   }
   return minimum;
+}
+
+/** The narrowest margin outside the first and the last cell of any row. */
+function minimumEdgeMargins(rows: readonly SemanticTableRow[]) {
+  let left = Infinity;
+  let right = Infinity;
+  for (const { cells } of rows) {
+    left = Math.min(left, cells[0]?.margins.left ?? 0);
+    right = Math.min(right, cells.at(-1)?.margins.right ?? 0);
+  }
+  return { left, right };
 }
 
 /** Whether a table-level margin box states both outer side margins. */
@@ -342,6 +359,7 @@ export function legacyNestedAutoRoomPt(input: {
   readonly depth: number;
   readonly tableWidth: PreferredWidth;
   readonly cellSpacingPt: number;
+  readonly separatedBorders?: boolean;
   readonly layoutFixed: boolean;
 }): number | undefined {
   const { contentWidthPt, rows } = input;
@@ -350,7 +368,7 @@ export function legacyNestedAutoRoomPt(input: {
     input.depth === 0 ||
     input.layoutFixed ||
     input.tableWidth.type !== 'auto' ||
-    input.cellSpacingPt !== 0 ||
+    separatesBorders(input) ||
     !Number.isFinite(contentWidthPt) ||
     contentWidthPt <= 0
   )

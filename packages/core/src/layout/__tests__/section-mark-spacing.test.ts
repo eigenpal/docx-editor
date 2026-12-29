@@ -163,6 +163,10 @@ describe('spacing around an empty section mark before a continuous section', () 
   });
 });
 
+// In compatibility mode 15, a visible empty mark
+// after an inline table keeps its resolved space before. Direct, inherited, line-based, and
+// automatic spacing all count. The row height and the bottom border of the table change nothing.
+// Mode 14 adds no gap.
 describe('an empty section mark directly after a table', () => {
   const afterTable = (markXml: string, beforeTwo: number) =>
     load(table + markXml + paragraph('two', beforeTwo) + sect('continuous'));
@@ -179,8 +183,11 @@ describe('an empty section mark directly after a table', () => {
     expect(paragraphs(layout).some((fragment) => fragment.outOfFlow)).toBe(false);
   });
 
-  test('keeps a mark flush with a content-sized table without a bottom border', () => {
-    expect(twoTop(afterTable(mark(12, 0), 0), 15)).toBe(flush + 14);
+  test('keeps its space before after a content-sized table without a bottom border', () => {
+    expect(twoTop(afterTable(mark(12, 0), 0), 15)).toBe(flush + 12 + 14);
+    const next = load(table + mark(12, 0) + table + paragraph('two') + sect('continuous'));
+    const tables = lay(next, 15).pages[0]!.fragments.filter((f) => f.kind === 'table');
+    expect(tables[1]!.box.y).toBe(flush + 12 + 14);
   });
 
   const constrained = table.replace('<w:tr>', '<w:tr><w:trPr><w:trHeight w:val="400"/></w:trPr>');
@@ -192,61 +199,87 @@ describe('an empty section mark directly after a table', () => {
   const closing = (grid: string, markXml: string) =>
     load(grid + markXml + paragraph('two', 4) + sect('continuous'));
 
-  test('keeps direct space above a closing mark and collapses the gap below it only once', () => {
-    for (const grid of [constrained, ruled('single')]) {
-      const gap = (before: number, mode: number, extra = SIZED) =>
-        twoTop(closing(grid, mark(before, 7, extra)), mode);
-      expect(gap(3, 15) - gap(0, 15)).toBeCloseTo(3);
-      expect(gap(3, 15) - twoTop(closing(grid, mark()), 15)).toBeCloseTo(6);
-      expect(gap(3, 14)).toBe(gap(0, 14));
-      expect(gap(3, 15, HIDDEN)).toBe(gap(0, 15, HIDDEN));
-    }
-  });
-
-  test('uses only the last row and a visible bottom rule to detect an explicit closing edge', () => {
-    const rows = constrained.replace('</w:tbl>', table.slice(table.indexOf('<w:tr>')));
+  test('keeps the space above a closing mark at any table edge and collapses the gap below once', () => {
+    const lastRow = table.slice(table.indexOf('<w:tr>'));
     for (const grid of [
-      rows,
+      table,
+      constrained,
+      constrained.replace('w:val="400"', 'w:hRule="exact" w:val="400"'),
+      constrained.replace('w:val="400"', 'w:hRule="auto" w:val="400"'),
+      constrained.replace('</w:tbl>', lastRow),
+      ruled('single'),
       ruled('nil'),
       ruled('none'),
-      constrained.replace('w:val="400"', 'w:hRule="auto" w:val="400"'),
-    ])
-      expect(twoTop(closing(grid, mark(3)), 15)).toBe(twoTop(closing(grid, mark()), 15));
-  });
-
-  test('ignores the fallback value when the mark uses automatic or line-based spacing', () => {
-    for (const option of ['w:beforeAutospacing="1"', 'w:beforeLines="100"']) {
-      const xml = mark(3).replace('<w:spacing ', `<w:spacing ${option} `);
-      expect(twoTop(closing(constrained, xml), 15)).toBe(twoTop(closing(constrained, mark()), 15));
+    ]) {
+      const top = (before: number, mode: number, extra = SIZED) =>
+        twoTop(closing(grid, mark(before, 7, extra)), mode);
+      expect(top(3, 15) - top(0, 15)).toBeCloseTo(3);
+      expect(top(3, 15) - twoTop(closing(grid, mark()), 15)).toBeCloseTo(6);
+      expect(top(3, 14)).toBe(top(0, 14));
+      expect(top(3, 15, HIDDEN)).toBe(top(0, 15, HIDDEN));
     }
   });
 
-  test('ignores inherited space before a closing mark', () => {
-    const styles = readOoxmlPart(
-      `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault/><w:pPrDefault/></w:docDefaults>` +
-        `<w:style w:styleId="Gap" w:type="paragraph"><w:pPr>${spacing(6, 0)}</w:pPr></w:style></w:styles>`,
-      { name: '/word/styles.xml', contentType: 'app/xml' }
-    );
-    if (!styles.ok) throw new Error(styles.reason);
-    const styleCascade = buildStyleCascadeTable(styles.part.root);
-    const gap = (xml: string) =>
-      lineTop(
-        layoutSemanticDocument(closing(constrained, xml), 1, {
-          measurer,
-          styleCascade,
-          compatibilityMode: 15,
-        }),
-        'two'
-      );
-    const inherited = mark().replace(spacing(0, 0), '<w:pStyle w:val="Gap"/>');
-    expect(gap(inherited)).toBe(gap(mark()));
-    expect(gap(mark(6)) - gap(inherited)).toBeCloseTo(6);
+  test('uses automatic or line-based spacing in place of the fallback value', () => {
+    for (const option of ['w:beforeAutospacing="1"', 'w:beforeLines="100"']) {
+      const spaced = (xml: string) => xml.replace('<w:spacing ', `<w:spacing ${option} `);
+      // An ordinary paragraph after the same table gives the resolved space.
+      const ordinary = (xml: string) =>
+        lineTop(lay(load(table + xml + paragraph('two') + sect()), 15), 'next');
+      const resolved = ordinary(spaced(paragraph('next', 3))) - ordinary(paragraph('next'));
+      expect(resolved).toBeGreaterThan(3);
+      for (const grid of [table, constrained]) {
+        const top = (xml: string) => twoTop(closing(grid, xml), 15);
+        expect(top(spaced(mark(3))) - top(mark())).toBeCloseTo(resolved);
+      }
+    }
   });
 
-  test('reflows the closing mark when the table edge changes in the same session', () => {
+  test('keeps space before from a style or the document defaults', () => {
+    const cascade = (defaults: string) => {
+      const styles = readOoxmlPart(
+        `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault/>` +
+          `<w:pPrDefault><w:pPr>${defaults}</w:pPr></w:pPrDefault></w:docDefaults>` +
+          `<w:style w:styleId="Gap" w:type="paragraph"><w:pPr>${spacing(6, 0)}</w:pPr></w:style></w:styles>`,
+        { name: '/word/styles.xml', contentType: 'app/xml' }
+      );
+      if (!styles.ok) throw new Error(styles.reason);
+      return buildStyleCascadeTable(styles.part.root);
+    };
+    for (const grid of [table, constrained, ruled('single')]) {
+      const top = (xml: string, defaults = '', compatibilityMode = 15) =>
+        lineTop(
+          layoutSemanticDocument(closing(grid, xml), 1, {
+            measurer,
+            styleCascade: cascade(defaults),
+            compatibilityMode,
+          }),
+          'two'
+        );
+      const plain = mark().replace(spacing(0, 0), '');
+      const styled = mark().replace(spacing(0, 0), '<w:pStyle w:val="Gap"/>');
+      expect(top(styled) - top(plain)).toBeCloseTo(6);
+      expect(top(plain, spacing(12, 0)) - top(plain)).toBeCloseTo(12);
+      // Direct spacing of zero replaces the inherited value.
+      const zero = mark().replace(spacing(0, 0), `<w:pStyle w:val="Gap"/>${spacing(0, 0)}`);
+      expect(top(zero)).toBe(top(plain));
+      expect(top(styled, '', 14)).toBe(top(plain, '', 14));
+    }
+  });
+
+  test('reflows the closing mark when its spacing or the table edge changes in the same session', () => {
     const session = createLayoutSession();
-    for (const [revision, grid] of [table, ruled('single'), constrained, table].entries()) {
-      const part = closing(grid, mark(3));
+    for (const [revision, [grid, before]] of (
+      [
+        [table, 3],
+        [table, 9],
+        [table, 0],
+        [ruled('single'), 3],
+        [constrained, 3],
+        [table, 3],
+      ] as const
+    ).entries()) {
+      const part = closing(grid, mark(before));
       const warm = layoutSemanticDocument(part, revision, {
         measurer,
         session,

@@ -8,7 +8,7 @@ import { fitTextGroupOf } from './fit-text-groups.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
-import { isSpaceShrinkWordPiece } from './space-shrink-piece.ts';
+import { isSpaceShrinkWordPiece, isTextFieldPlaceholderPiece } from './space-shrink-piece.ts';
 import type { SpaceShrinkFloor, SpaceShrinkRule } from './space-shrink-rule.ts';
 import { withoutTrailingZeroWidthSpaces } from './trailing-spaces.ts';
 import { authoredCjkGapMetric } from './cjk-auto-spacing-metric-port.ts';
@@ -70,7 +70,7 @@ function edgeSpaces(
  * §17.3.3.31) can end the line. Justification (w:jc, CT_Jc, §17.3.1.13,
  * ST_Jc, §17.18.44) can narrow the spaces between words to fit that fragment.
  */
-export function endsAtHyphenBreak(candidate: string): boolean {
+function endsAtHyphenBreak(candidate: string): boolean {
   return /[\p{L}\p{Nd}][-‐]$/u.test(candidate);
 }
 
@@ -427,14 +427,24 @@ export function spaceShrinkFit(
  * after itself, so no word before it is last. A tab, hard break or page break in plain
  * text is not a space either, and ends the scan the same way. Stable body citations
  * can complete the last word while retaining their atomic model ranges.
+ *
+ * The placeholder of an empty text form field is a last word too, in one run or several, so a
+ * justified line (`w:jc`, CT_Jc, ECMA-376 Part 1 §17.3.1.13) borrows from the U+0020 spaces
+ * before it as for digits. A legacy `rule` with a floor keeps its wrap.
  */
 export function paragraphEndAt(
-  pieces: readonly FieldAwarePiece[]
+  pieces: readonly FieldAwarePiece[],
+  rule?: SpaceShrinkRule
 ): (pieceIndex: number, boundary: number) => boolean {
   let tailPiece = 0;
   let tailOffset = 0;
   for (let index = pieces.length - 1; index >= 0; index -= 1) {
     const piece = pieces[index]!;
+    if (rule?.floor === undefined && isTextFieldPlaceholderPiece(piece)) {
+      tailPiece = index;
+      tailOffset = piece.text.length;
+      break;
+    }
     if (!isSpaceShrinkWordPiece(piece)) {
       tailPiece = index + 1;
       break;
@@ -458,9 +468,10 @@ export function paragraphEndAt(
  * paragraph's last line does; a tab that no longer fits then opens the next line.
  */
 export function lineEndAt(
-  pieces: readonly FieldAwarePiece[]
+  pieces: readonly FieldAwarePiece[],
+  rule?: SpaceShrinkRule
 ): (pieceIndex: number, boundary: number) => boolean {
-  const endsParagraph = paragraphEndAt(pieces);
+  const endsParagraph = paragraphEndAt(pieces, rule);
   // Only w:br (CT_Br, ECMA-376 Part 1 §17.3.3.1) or w:tab (CT_Empty,
   // §17.3.3.32) can add an earlier end here. Skip the per-character table otherwise.
   if (!pieces.some((piece) => /[\n\t]/.test(piece.text))) return endsParagraph;
@@ -493,7 +504,7 @@ export function lineEndAt(
  * piece splits into candidates; a projected field result, positional tab, or reserved
  * measure is laid out whole, so its leading space would open the next line instead.
  */
-export function opensWithHangingSpace(piece: FieldAwarePiece | undefined): boolean {
+function opensWithHangingSpace(piece: FieldAwarePiece | undefined): boolean {
   return (
     piece !== undefined &&
     piece.text[0] === ' ' &&
@@ -502,6 +513,19 @@ export function opensWithHangingSpace(piece: FieldAwarePiece | undefined): boole
     piece.measureText === undefined &&
     piece.end - piece.start === piece.text.length
   );
+}
+
+/** Whether a space or a hyphen break after `boundary` ends the word there, in this run or the next. */
+export function wordEndsAt(
+  pieces: readonly FieldAwarePiece[],
+  pieceIndex: number,
+  boundary: number,
+  candidate: string,
+  layoutOwned: boolean
+): boolean {
+  const { text } = pieces[pieceIndex]!;
+  if (boundary >= text.length) return opensWithHangingSpace(pieces[pieceIndex + 1]);
+  return !layoutOwned && (text[boundary] === ' ' || endsAtHyphenBreak(candidate));
 }
 
 /**

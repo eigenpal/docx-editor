@@ -10,6 +10,7 @@ import type {
   StyleSpanRecord,
   TableCellFragmentRecord,
   TableFragmentRecord,
+  ResolvedTableBorderEdge,
 } from '@docx-editor.dev/core/layout';
 import { fixed, FIXED_UNITS_PER_PT, PDF_PAINT_GRID_PT, snapToGrid } from './baseline-grid.ts';
 
@@ -24,6 +25,11 @@ interface CellGrid {
   readonly labelGaps: WeakMap<StyleSpanRecord, number>;
   readonly positions: WeakMap<ParagraphFragmentRecord, TablePosition>;
 }
+
+/** The painted width of a rule that takes space in the grid; 0 for one that takes none. */
+const gridRulePt = (edge: ResolvedTableBorderEdge | undefined): number =>
+  !edge || edge.sizePt === 0 ? 0 : edge.widthPt;
+
 const cellGrids = new WeakMap<StoryDrawingHost, CellGrid>();
 
 /**
@@ -114,8 +120,8 @@ function gridAlignment(table: TableFragmentRecord): CellEdge {
   const fixedRoom = fixed(frame.width) - fixed(table.box.width);
   if (frame.alignment === 'right') return { x: room, fixedX: fixedRoom };
   const cells = table.rows[0]?.cells;
-  const left = cells?.[0]?.borders?.left?.widthPt ?? 0;
-  const right = cells?.at(-1)?.borders?.right?.widthPt ?? 0;
+  const left = gridRulePt(cells?.[0]?.borders?.left);
+  const right = gridRulePt(cells?.at(-1)?.borders?.right);
   const stroke = (left + right) / 2;
   return { x: (room - stroke) / 2, fixedX: Math.trunc((fixedRoom - fixed(stroke)) / 2) };
 }
@@ -144,7 +150,7 @@ function sharedCellGrid(host: StoryDrawingHost): CellGrid {
     // Keep its half-twip rounding for narrower strokes on that same edge.
     const opening = table.rows[0];
     const first = opening?.spacingFrame ? undefined : opening?.cells[0];
-    const openingHalfTwips = ((first?.borders?.left?.widthPt ?? 0) / 2) * 20;
+    const openingHalfTwips = (gridRulePt(first?.borders?.left) / 2) * 20;
     for (const row of table.rows) {
       for (const [index, cell] of row.cells.entries()) {
         const previous = row.cells[index - 1];
@@ -153,7 +159,7 @@ function sharedCellGrid(host: StoryDrawingHost): CellGrid {
         const adjacent = previous && previous.gridColumn + previous.gridSpan === cell.gridColumn;
         if (adjacent) recordLabelGap(labelGaps, previous, cell);
         const rule = cell.borders?.left ?? (adjacent ? previous.borders?.right : undefined);
-        const halfWidthTwips = ((rule?.widthPt ?? 0) / 2) * 20;
+        const halfWidthTwips = (gridRulePt(rule) / 2) * 20;
         const shared = !row.spacingFrame && Number.isInteger(halfWidthTwips);
         const leadingHalfTwip =
           !row.spacingFrame &&

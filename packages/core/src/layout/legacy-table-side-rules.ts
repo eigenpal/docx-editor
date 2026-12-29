@@ -2,7 +2,7 @@ import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 import type { SemanticTableCell, SemanticTableRow, TableAlignment } from './semantic-table.ts';
 import type { TableFloatXSpec } from './table-float-properties.ts';
 import type { PreferredWidthType } from './table-widths.ts';
-import { borderExtentPt, type TableBorderSide } from './table-borders.ts';
+import { borderExtentPt, reservedStrokePt, type TableBorderSide } from './table-borders.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { shareRowFacts } from './table-row-facts.ts';
 import {
@@ -13,15 +13,19 @@ import {
   mixedSimpleSideGridLeadPt,
 } from './table-partial-side-grid.ts';
 import { carryWidenedCellContentInsets } from './cell-content-insets-memo.ts';
+import { carryFirstRowFrame, firstRowFrameRulePt } from './first-row-table-frame.ts';
+import { separatesBorders } from './table-cell-spacing.ts';
+import { legacyFloatSharesGrid } from './legacy-float-side-grid.ts';
+import { modernSharedGridHolds } from './table-alignment.ts';
 
 /** True when the edge is a rule of a style other than the simple ones. */
 function compoundSideRule(edge: TableBorderSide): boolean {
   return edge.state === 'edge' && !simpleSideRule(edge);
 }
 
-/** The width of a simple, visible side rule; else `undefined`. */
+/** The width of a simple side rule that reserves space; else `undefined`. */
 function simpleSideRuleWidth(edge: TableBorderSide): number | undefined {
-  return edge.state === 'edge' && simpleSideRule(edge) && edge.widthPt > 0
+  return edge.state === 'edge' && simpleSideRule(edge) && reservedStrokePt(edge) > 0
     ? borderExtentPt(edge)
     : undefined;
 }
@@ -60,7 +64,10 @@ function sharesSideRuleGridLine(
   const leftRule = left.state === 'edge' && simpleSideRule(left);
   const rightRule = right.state === 'edge' && simpleSideRule(right);
   if (!leftRule && !rightRule) return false;
-  if (leftRule && rightRule && left.widthPt !== right.widthPt) {
+  // A hairline that reserves no width does not compete with the opposite rule.
+  const leftPt = leftRule ? reservedStrokePt(left) : 0;
+  const rightPt = rightRule ? reservedStrokePt(right) : 0;
+  if (leftPt > 0 && rightPt > 0 && leftPt !== rightPt) {
     if (!unequalSides) return false;
     // Unequal rules share the grid line as simple rules only; no control covers a compound one.
     if (compoundSideRule(left) || compoundSideRule(right)) return false;
@@ -153,7 +160,7 @@ export function withLegacyTableSideRules(
 function sideRulesShareOneWidth(rows: readonly SemanticTableRow[]): boolean {
   let width: number | undefined;
   const check = (side: TableBorderSide): boolean => {
-    if (side.state !== 'edge') return true;
+    if (reservedStrokePt(side) === 0) return true;
     const rule = simpleSideRuleWidth(side);
     if (rule === undefined || (width !== undefined && rule !== width)) return false;
     width = rule;
@@ -230,7 +237,7 @@ function continuousOuterRuleWidth(
  */
 function outerSideRulesSimple(rows: readonly SemanticTableRow[], columns: number): boolean {
   const simple = (rule: TableBorderSide) =>
-    rule.state !== 'edge' || simpleSideRuleWidth(rule) !== undefined;
+    reservedStrokePt(rule) === 0 || simpleSideRuleWidth(rule) !== undefined;
   return rows.every((row) =>
     row.cells.every((cell) => {
       if (cell.vMergeContinue) return true;
@@ -263,8 +270,12 @@ export interface SideRuleTableShape {
   readonly floating: boolean;
   /** Horizontal alignment from w:tblpXSpec, absent for numeric offsets. */
   readonly frameAlignment?: TableFloatXSpec;
+  /** The position comes from a shared `w:framePr`. */
+  readonly textFrame?: boolean;
   readonly legacyContentAlignment?: boolean;
   readonly cellSpacingPt: number;
+  /** See `TableCellSpacing.separatedBorders`. */
+  readonly separatedBorders?: boolean;
   readonly widthType: PreferredWidthType;
   /** The stated `dxa` table width in points; absent for other width types. */
   readonly statedWidthPt?: number;
@@ -319,6 +330,7 @@ function carryUniformTable(
   copy: readonly SemanticTableRow[]
 ): readonly SemanticTableRow[] {
   carryPartialSimpleSideGrid(source, copy);
+  carryFirstRowFrame(source, copy);
   const known = uniformTables.get(source);
   if (known) uniformTables.set(copy, known);
   return copy;
@@ -456,7 +468,13 @@ function modernEdgeAlignedOffsetPt(
 
 type PercentTable = Pick<
   SideRuleTableShape,
-  'compatibilityMode' | 'depth' | 'floating' | 'bidiVisual' | 'cellSpacingPt' | 'widthType'
+  | 'compatibilityMode'
+  | 'depth'
+  | 'floating'
+  | 'bidiVisual'
+  | 'cellSpacingPt'
+  | 'separatedBorders'
+  | 'widthType'
 > & { readonly columnCount?: number; readonly columnWidthsPt?: readonly number[] };
 
 /**
@@ -482,7 +500,7 @@ function percentGridEdges(
       !hasCompatibilityRule(table.compatibilityMode, 'modernGridLineSideRules')) ||
     table.widthType !== 'pct' ||
     (table.floating && (table.depth !== 0 || table.bidiVisual)) ||
-    table.cellSpacingPt !== 0
+    separatesBorders(table)
   )
     return undefined;
   const columns = table.columnCount ?? table.columnWidthsPt?.length ?? 0;
@@ -532,7 +550,8 @@ export function autoGridFramePt(
 /**
  * The room a mode-15 automatic-width AutoFit table gives its outer side rules: AutoFit keeps
  * the outer box, the grid plus half of each outer rule, inside the container for every
- * alignment, so the grid settles one rule narrower. 0 for any other table.
+ * alignment, so the grid settles one rule narrower. A left-aligned table whose rows differ
+ * takes the rule of its first row (`firstRowFrameRulePt`). 0 for any other table.
  */
 export function autoWidthOuterRulePt(
   rows: readonly SemanticTableRow[],
@@ -544,10 +563,14 @@ export function autoWidthOuterRulePt(
     table.layoutFixed ||
     table.depth !== 0 ||
     table.floating ||
-    table.cellSpacingPt !== 0
+    separatesBorders(table)
   )
     return 0;
-  return uniformSimpleSideRuleWidth(rows, table.columnWidthsPt.length) ?? 0;
+  const columns = table.columnWidthsPt.length;
+  const uniform = uniformSimpleSideRuleWidth(rows, columns);
+  if (uniform !== undefined) return uniform;
+  if (table.alignment !== 'left' || table.bidiVisual || table.textBox) return 0;
+  return firstRowFrameRulePt(rows, columns) ?? 0;
 }
 
 /**
@@ -617,19 +640,21 @@ function fixedFrameRulePt(
  * Admit simple collapsed side rules to the shared-grid-line geometry.
  *
  * Modes 11, 12 and 14 (and an absent mode) take it for every top-level, collapsed, unpositioned
- * table, left-to-right or right-to-left. Mode 15 takes it only for the shapes its captured
- * controls cover: a `dxa` or `auto` width (`MODERN_GRID_WIDTH_TYPES`), a `pct` width with
+ * table in either direction, and for floating tables that `legacyFloatSharesGrid` admits. Mode
+ * 15 takes it only for the shapes its captured controls cover: a `dxa` or `auto` width (`MODERN_GRID_WIDTH_TYPES`), a `pct` width with
  * simple outer rules (`percentGridEdges`), and a right-to-left table of either kind:
  *
  * - a centred table. Fixed-layout controls at 0.5, 1.5, 3 and 6pt strokes with 0 and
  *   5.4pt margins, and autofit controls, put text and strokes at the mode-14 positions: the
- *   stroke centred on the grid line and the margin measured from that centre.
+ *   stroke centred on the grid line and the margin measured from that centre, also where a
+ *   cell's two rules (`w:tcBorders`, CT_TcBorders, 17.4.66) differ in width.
  * - a left- or right-aligned table with one simple rule width on every cell side. It
  *   takes the same cell geometry, and its grid moves inward by half the outer rule
  *   (`modernEdgeAlignedOffsetPt`). The two go together: the inset alone would move the text
  *   outward by half a rule.
- *
  * - a left-aligned table whose simple rules differ in width (`modernMixedLeadPt`).
+ * - a left-aligned automatic-width AutoFit table whose later rows change the outer rules of
+ *   its first row (`firstRowFrameRulePt`).
  *
  * Every other mode-15 shape with simple side rules and a `dxa` or `auto` width (right-aligned
  * unequal rules, rows that skip grid columns, a row exception of wider rules) centres its
@@ -646,7 +671,7 @@ function sharedGridLineDecision(
   unequalSides?: true;
 } | null {
   const { compatibilityMode: mode } = table;
-  if (table.cellSpacingPt !== 0) return null;
+  if (separatesBorders(table)) return null;
   if (table.floating) {
     const fixedRule = fixedFrameRulePt(rows, table);
     if (fixedRule !== undefined) {
@@ -658,6 +683,8 @@ function sharedGridLineDecision(
         unequalSides: true,
       };
     }
+    if (legacyFloatSharesGrid(rows, table))
+      return { legacyMode: true, modernGridWidth: false, unequalSides: true };
     // A content-aligned w:tblpPr frame (CT_TblPPr, ECMA-376 Part 1
     // §17.4.57) starts at the outside of a uniform w:tblBorders band
     // (CT_TblBorders, §17.4.38). Center it on w:tblGrid (CT_TblGrid,
@@ -743,6 +770,12 @@ function sharedGridLineDecision(
     MODERN_GRID_WIDTH_TYPES.includes(table.widthType);
   const modernCentred = modernGridWidth && table.alignment === 'center';
   const outerRuleOffsetPt = legacyMode ? undefined : modernEdgeAlignedOffsetPt(rows, table);
+  if (!legacyMode && table.alignment === 'left' && outerRuleOffsetPt === undefined) {
+    // The room AutoFit reserves for the first row's rules also places the grid.
+    const frame = autoWidthOuterRulePt(rows, table);
+    if (frame > 0)
+      return { legacyMode, modernGridWidth, outerRuleOffsetPt: frame / 2, unequalSides: true };
+  }
   const partialGrid =
     modernGridWidth &&
     !modernCentred &&
@@ -790,7 +823,7 @@ function sharedGridLineDecision(
     let offsetRule = outerRule;
     if (left && first && first.gridColumn > 0) {
       const start = (first.contentBorders ?? first.borders).left;
-      offsetRule = start.state === 'edge' ? (simpleSideRuleWidth(start) ?? outerRule) : 0;
+      offsetRule = reservedStrokePt(start) > 0 ? (simpleSideRuleWidth(start) ?? outerRule) : 0;
     }
     const edgeOffset = left ? offsetRule / 2 : table.textBox ? undefined : -outerRule / 2;
     return {
@@ -810,8 +843,10 @@ function sharedGridLineDecision(
   // The legacy modes centre a cell's simple side rules on their grid lines and measure its
   // margins from those centres when the left and right rules differ in width as well:
   // captured controls in modes 12 and 14 with 0.5/1.5, 1.5/0.5 and 3/0.5pt rules, fixed and
-  // AutoFit layout, with and without a table indent (`w:tblInd`, 17.4.50).
-  if (legacyMode) return { legacyMode, modernGridWidth, outerRuleOffsetPt, unequalSides: true };
+  // AutoFit layout, with and without a table indent (`w:tblInd`, 17.4.50). A centered
+  // (`w:jc`, CT_JcTable, 17.4.28) mode-15 table with a `dxa` or `auto` width does the same.
+  if (legacyMode || modernCentred)
+    return { legacyMode, modernGridWidth, outerRuleOffsetPt, unequalSides: true };
   return { legacyMode, modernGridWidth, outerRuleOffsetPt };
 }
 
@@ -953,11 +988,10 @@ export function withSharedGridLineSideRules(
     : legacyAutoFit
       ? withLegacyTableSideRules(painted, true, unequalSides)
       : painted;
-  // A legacy, nested or shared percentage table keeps the shared lines at any widths; a
-  // mode-15 absolute or automatic width can lose them as it widens, so it does not hold.
+  // Legacy and nested tables keep the shared lines at any widths; mode 15 depends on the shape.
   const holds =
     shared !== painted &&
-    (legacyMode || table.depth !== 0 || (modernGridWidth && table.widthType === 'pct'));
+    (legacyMode || table.depth !== 0 || (modernGridWidth && modernSharedGridHolds(table)));
   return {
     rows: shared,
     ...(outerRuleOffsetPt === undefined ? {} : { outerRuleOffsetPt }),

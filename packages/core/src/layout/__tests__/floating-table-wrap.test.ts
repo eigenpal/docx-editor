@@ -391,8 +391,9 @@ test('a sole no-overlap table still wraps its surrounding paragraph', () => {
 // Layout clears text beside a floating table at the GRID edge plus the table's own authored
 // outer border width plus `w:rightFromText`. Captured from a six-case control whose grid
 // runs 72..222pt: a 1pt border with a 9.35pt distance starts text at 232.35 and a 4pt
-// border with the same distance at 235.35, both exact. A zero distance and an unbordered
-// table are NOT explained by that control and stay on the plain grid-plus-distance edge.
+// border with the same distance at 235.35, both exact. The control has equal side rules, so
+// the full width is half of each rule. These layouts state no compatibility mode. In mode 15,
+// `floating-table-right-edge.test.ts` covers unequal rules, unbordered tables, and zero distances.
 const borderedFloat = (sz: number, rightFromText: number) =>
   `<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="text" w:tblpX="1" w:tblpY="1" w:leftFromText="0" w:rightFromText="${rightFromText}"/><w:tblLayout w:type="fixed"/><w:tblW w:type="dxa" w:w="2000"/>${
     sz === 0

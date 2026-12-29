@@ -124,6 +124,8 @@ export interface DocumentOptions {
   readonly mode?: number;
   /** Where the object is anchored: the first body paragraph, the header, or a table cell. */
   readonly story?: 'body' | 'header' | 'cell';
+  /** With `story: 'header'`: the header's blocks, in place of one paragraph with the object. */
+  readonly headerBlocks?: string;
   /** Section and settings variations; the defaults give the plain 600 by 800 pt page. */
   readonly section?: SectionOptions;
 }
@@ -133,7 +135,11 @@ export interface SectionOptions {
   readonly bidi?: boolean;
   /** `w:pgMar/@w:gutter` in points. */
   readonly gutter?: number;
-  /** `w:pgMar/@w:right` in points; the left margin stays 50 pt. */
+  /** `w:pgSz/@w:w` in points; 600 pt by default. */
+  readonly pageWidth?: number;
+  /** `w:pgMar/@w:left` in points; 50 pt by default. */
+  readonly leftMargin?: number;
+  /** `w:pgMar/@w:right` in points; 50 pt by default. */
   readonly rightMargin?: number;
   /** `w:mirrorMargins` in the settings: even pages swap the left and right margins. */
   readonly mirrorMargins?: boolean;
@@ -147,7 +153,7 @@ function sectionXml(header: boolean, section: SectionOptions): string {
   const twips = (points: number) => Math.round(points * 20);
   return (
     `<w:sectPr>${header ? '<w:headerReference w:type="default" r:id="h1"/>' : ''}` +
-    `<w:pgSz w:w="12000" w:h="16000"/><w:pgMar w:top="1000" w:right="${twips(section.rightMargin ?? 50)}" w:bottom="1000" w:left="1000" w:header="400" w:footer="400" w:gutter="${twips(section.gutter ?? 0)}"/>` +
+    `<w:pgSz w:w="${twips(section.pageWidth ?? PAGE.width)}" w:h="16000"/><w:pgMar w:top="1000" w:right="${twips(section.rightMargin ?? 50)}" w:bottom="1000" w:left="${twips(section.leftMargin ?? PAGE.margin)}" w:header="400" w:footer="400" w:gutter="${twips(section.gutter ?? 0)}"/>` +
     (section.columns ? `<w:cols w:num="${section.columns}" w:space="400"/>` : '') +
     `${section.bidi ? '<w:bidi/>' : ''}</w:sectPr>`
   );
@@ -168,7 +174,9 @@ export function turnedFloatDocx(options: DocumentOptions): Uint8Array {
     );
   }
   const header =
-    story === 'header' ? `<w:hdr ${NS}><w:p>${run}${text('Header')}</w:p></w:hdr>` : '';
+    story === 'header'
+      ? `<w:hdr ${NS}>${options.headerBlocks ?? `<w:p>${run}${text('Header')}</w:p>`}</w:hdr>`
+      : '';
   const sectPr = sectionXml(header !== '', section);
   const compat =
     options.mode === undefined

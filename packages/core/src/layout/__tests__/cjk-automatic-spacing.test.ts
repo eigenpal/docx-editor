@@ -11,6 +11,7 @@ import { caretAt } from '../semantic-interaction.ts';
 import { paintSemanticLayout } from '../../output/semantic-paint.ts';
 import { paintAutomaticGapFill } from '../../output/semantic-paint-automatic-gap.ts';
 import { automaticTextGap } from '../cjk-automatic-spacing.ts';
+import { withBalancedTracking, withLayoutDerivedSpacing } from '../layout-derived-spacing.ts';
 import { DEFAULT_RUN_STYLE } from '../run-style.ts';
 import { resolveCjkTypography } from '../cjk-typography.ts';
 import { piecesOfParagraph } from '../field-projection.ts';
@@ -144,11 +145,142 @@ test('docDefaults false reaches paragraphs without a direct style', () => {
   expect(gap(value)).toBeCloseTo(0, 8);
 });
 
-test('manual character spacing retains its authored advance without automatic stacking', () => {
-  for (const spacing of [-20, 20]) {
-    const body = run('1汉', `<w:spacing w:val="${spacing}"/>`);
-    expect(geometryRows(layout(body))).toEqual(
-      geometryRows(layout(body, '<w:autoSpaceDN w:val="0"/>'))
+// Authored character spacing (w:rPr/w:spacing, CT_SignedTwipsMeasure, ECMA-376 Part 1
+// §17.3.2.35) keeps the gaps of w:autoSpaceDE and w:autoSpaceDN (CT_OnOff, §§17.3.1.2 and
+// 17.3.1.3). A quarter of it joins the gap after its run, or half of it with
+// w:balanceSingleByteDoubleByteWidth (CT_OnOff, §17.15.3.3).
+const at14 = (text: string, twips: number, extra = '') =>
+  run(text, `<w:spacing w:val="${twips}"/>${extra}<w:sz w:val="28"/>`);
+function trackedLayout(body: string, { balanced = false, pPr = '', width = 400, mode = 15 } = {}) {
+  return layoutSemanticDocument(doc(body, pPr), 0, {
+    measurer,
+    geometry: geometry(width),
+    compatibilityMode: mode,
+    styleCascade: {
+      ...buildStyleCascadeTable(null),
+      typography: {
+        strict: false,
+        compression: 'doNotCompress',
+        before: {},
+        after: {},
+        ...(balanced ? { balancedWidths: true as const } : {}),
+      },
+    },
+  });
+}
+/** The room between neighbouring spans, by the source offset where the later span starts. */
+function gapsByOffset(value: ReturnType<typeof layout>) {
+  const { spans } = line(value);
+  return new Map(
+    spans.slice(1).map((span, index) => {
+      const previous = spans[index]!;
+      return [span.range.start, span.box.x - previous.box.x - previous.box.width] as const;
+    })
+  );
+}
+const expectGaps = (value: ReturnType<typeof layout>, forward: number, reverse: number) => {
+  const gaps = gapsByOffset(value);
+  expect(gaps.get(2) ?? 0).toBeCloseTo(forward, 8);
+  expect(gaps.get(4) ?? 0).toBeCloseTo(reverse, 8);
+  // No other boundary takes a gap.
+  for (const [offset, gap] of gaps) if (offset !== 2 && offset !== 4) expect(gap).toBeCloseTo(0, 8);
+};
+
+test.each([
+  [false, -11, 3.3625],
+  [false, 0, 3.5],
+  [false, 20, 3.75],
+  [true, -11, 3.225],
+  [true, 0, 3.5],
+  [true, 20, 4],
+] as const)(
+  'authored character spacing changes both gaps: balanced %p, %p twips',
+  (balanced, twips, expected) => {
+    for (const [middle, flag] of [
+      ['55', 'autoSpaceDN'],
+      ['AA', 'autoSpaceDE'],
+    ] as const)
+      for (const mode of [11, 14, 15])
+        for (const body of [
+          at14(`竹竹${middle}竹竹`, twips),
+          at14('竹竹', twips) + at14(middle, twips) + at14('竹竹', twips),
+        ]) {
+          for (const pPr of ['', `<w:${flag}/>`])
+            expectGaps(trackedLayout(body, { balanced, mode, pPr }), expected, expected);
+          const off = `<w:${flag} w:val="0"/>`;
+          expectGaps(trackedLayout(body, { balanced, mode, pPr: off }), 0, 0);
+        }
+  }
+);
+
+test('only the run before a boundary changes its gap', () => {
+  for (const [balanced, share] of [
+    [false, 1 / 4],
+    [true, 1 / 2],
+  ] as const) {
+    const lay = (east: number, latin: number) =>
+      trackedLayout(at14('竹竹', east) + at14('55', latin) + at14('竹竹', east), { balanced });
+    expectGaps(lay(-11, 0), 3.5 - 0.55 * share, 3.5);
+    expectGaps(lay(0, -11), 3.5, 3.5 - 0.55 * share);
+    expectGaps(lay(20, -11), 3.5 + share, 3.5 - 0.55 * share);
+  }
+});
+
+test('Hangul and kana take the same tracked gaps as ideographs', () => {
+  for (const text of ['마마55마마', 'かな55かな'])
+    expectGaps(trackedLayout(at14(text, 20), { balanced: true }), 4, 4);
+});
+
+test('caret and line fit include the tracked gap', () => {
+  // Six 14 pt characters of 6 * 14 / 11 pt, 0.75 pt condensing each, and two 3.3125 pt gaps.
+  const body = at14('竹竹55竹竹', -15);
+  const value = trackedLayout(body);
+  expectGaps(value, 3.3125, 3.3125);
+  for (const span of line(value).spans) {
+    const position = { paragraphId: span.range.paragraphId, offset: span.range.start };
+    expect(caretAt(value, position, measurer)!.x).toBeCloseTo(span.box.x, 8);
+  }
+  const width = (6 * 6 * 14) / 11 - 6 * 0.75 + 2 * 3.3125;
+  const linesAt = (available: number, pPr = '') =>
+    trackedLayout(body, { width: available, pPr }).pages[0]!.fragments[0]!.lines.length;
+  expect(linesAt(width + 0.01)).toBe(1);
+  expect(linesAt(width - 1)).toBe(2);
+  expect(linesAt(width - 1, '<w:autoSpaceDN w:val="0"/>')).toBe(1);
+});
+
+test('condensed text never makes a gap negative', () => {
+  expectGaps(trackedLayout(at14('竹竹55竹竹', -600)), 0, 0);
+  const style = { ...DEFAULT_RUN_STYLE, fontSizePt: 14 };
+  const after = { text: '5', style };
+  const policy = resolveCjkTypography([]);
+  for (const characterSpacingPt of [-14, -100, NaN, Infinity, -Infinity])
+    expect(
+      automaticTextGap({ text: '竹', style: { ...style, characterSpacingPt } }, after, policy)
+    ).toBe(0);
+});
+
+test('spacing that layout generates takes no automatic gap', () => {
+  const style = { ...DEFAULT_RUN_STYLE, fontSizePt: 14, characterSpacingPt: 1 };
+  const policy = resolveCjkTypography([]);
+  const digit = { text: '5', style };
+  const price = (before: typeof style) =>
+    automaticTextGap({ text: '竹', style: before }, digit, policy, measurer);
+  expect(price(style)).toBe(3.75);
+  // Balanced tracking doubles the advance; the gap still reads the authored value.
+  expect(price(withBalancedTracking(style))).toBe(3.75);
+  for (const authored of [
+    style,
+    { ...style, characterSpacingPt: 0 },
+    withBalancedTracking(style),
+  ]) {
+    expect(price(withLayoutDerivedSpacing(authored, -0.5))).toBe(0);
+    expect(price(withLayoutDerivedSpacing({ ...authored }, 3))).toBe(0);
+  }
+  // A fitted group (w:fitText, CT_FitText, §17.3.2.14) spreads its own characters.
+  for (const twips of [0, 20]) {
+    const fitted = at14('竹竹55竹竹', twips, '<w:fitText w:val="2000" w:id="1"/>');
+    expect(geometryRows(trackedLayout(fitted))).toEqual(
+      geometryRows(trackedLayout(fitted, { pPr: '<w:autoSpaceDN w:val="0"/>' }))
     );
   }
 });
@@ -159,6 +291,12 @@ test('authored spaces and tabs remain source characters without automatic stacki
       geometryRows(layout(body, '<w:autoSpaceDN w:val="0"/>'))
     );
   }
+  // Character spacing on the source space or tab adds no gap beside it either.
+  const tracked = at14('竹 5\u3000竹', 20) + '<w:r><w:tab/></w:r>' + at14('5', 20);
+  for (const balanced of [false, true])
+    expect(geometryRows(trackedLayout(tracked, { balanced }))).toEqual(
+      geometryRows(trackedLayout(tracked, { balanced, pPr: '<w:autoSpaceDN w:val="0"/>' }))
+    );
 });
 
 test('math, projections, fullwidth forms and complex scripts do not acquire automatic gaps', () => {
@@ -282,6 +420,36 @@ test('anchor line prediction and placement include the same boundary advances', 
   expect(placed.map((l) => l.spans.map((s) => s.text).join(''))).toEqual(['1', '汉', '2']);
   expect(prediction.get(1)).toBe(1);
   expect(prediction.get(2)).toBe(2);
+});
+
+test('anchor line prediction prices a tracked gap as placement does', () => {
+  // Two 6 pt characters with 1 pt of spacing each fit 15 pt only without their 3 pt gap.
+  const paragraphOf = (pPr: string) =>
+    doc(run('1汉2', '<w:spacing w:val="20"/>'), pPr).root.children[0]!.children.find(
+      (x) => x.kind === 'paragraph'
+    )!;
+  for (const [pPr, starts] of [
+    ['', ['1', '汉', '2']],
+    ['<w:autoSpaceDN w:val="0"/>', ['1汉', '2']],
+  ] as const) {
+    const paragraph = paragraphOf(pPr);
+    const pieces = piecesOfParagraph(paragraph);
+    const policy = { ...resolveCjkTypography([]), ...(pPr ? { autoSpaceDN: false } : {}) };
+    const prediction = anchorLineStartsByModelOffset({
+      pieces,
+      measurer,
+      available: 15,
+      firstLineOffset: 0,
+      anchorStarts: [1, 2],
+      equationLayoutOf: () => null,
+      typography: policy,
+      cjkBreaks: cjkParagraphBreaks(pieces, policy),
+    });
+    const placed = breakParagraph(paragraph, 'p', 0, 15, measurer, undefined, null);
+    expect(placed.map((l) => l.spans.map((s) => s.text).join(''))).toEqual([...starts]);
+    expect(prediction.get(1)).toBe(pPr ? 0 : 1);
+    expect(prediction.get(2)).toBe(2);
+  }
 });
 
 test('a reverse advance inside a group uses the drawn font slot face', () => {

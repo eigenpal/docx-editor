@@ -810,8 +810,9 @@ export class TextWriter {
     const shaped = this.session.shapeLaidOutText(span);
     const face = shaped ? this.admittedFace(shaped.font, visit) : undefined;
     const leading = line.leading ?? 0;
+    // Under `w:noLeading` (CT_OnOff, ECMA-376 Part 4 §14.8.3.29) the box holds no leading.
     const above = face
-      ? Math.abs(face.font.ascent) + Math.max(0, face.font.lineGap)
+      ? Math.abs(face.font.ascent) + (span.style.noLeading ? 0 : Math.max(0, face.font.lineGap))
       : line.baseline - leading;
     const total = face
       ? above + Math.abs(face.font.descent)

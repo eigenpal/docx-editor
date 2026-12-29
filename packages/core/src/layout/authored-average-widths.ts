@@ -11,13 +11,15 @@ const AVERAGE_WIDTHS: ReadonlyMap<string, readonly [number, number, number, numb
   )
 );
 
-/** Whether a run's own advances can carry a derived reverse gap at all. */
+/**
+ * Whether a run's own advances can carry a derived reverse gap at all. The metric belongs to the
+ * face, so authored character spacing does not change it; `automaticTextGap` adds that part.
+ */
 export function reverseGapStyleEligible(style: ResolvedRunStyle): boolean {
   return (
     !!style &&
     Number.isFinite(style.fontSizePt) &&
     style.fontSizePt > 0 &&
-    (style.characterSpacingPt ?? 0) === 0 &&
     style.shaping?.direction !== 'rtl' &&
     (!style.verticalAlign || style.verticalAlign === 'baseline') &&
     (style.horizontalScalePercent === undefined || style.horizontalScalePercent === 100)

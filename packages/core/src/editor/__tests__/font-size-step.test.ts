@@ -221,6 +221,17 @@ describe('font size steps over a selection with mixed sizes', () => {
     );
   });
 
+  test('a zero-size run steps from the minimum size it paints at', () => {
+    // `w:sz` (CT_HpsMeasure, ECMA-376 Part 1, 17.3.2.38): zero lays out as one half-point.
+    withEditor(p(sized('Zero', 0) + sized('One', 1) + sized('Big', 52)), (editor) => {
+      select(editor, [0, 0], [0, 10]);
+      editor.exec({ type: 'increaseFontSize' });
+      const [zero, one, big] = runSizes(bodyRoot(editor))[0]!.map((entry) => entry.split(':')[1]);
+      expect(zero).toBe(one);
+      expect(big).toBe('sz=56');
+    });
+  });
+
   test('a complex-script run steps from its complex-script size and writes both sizes', () => {
     withEditor(
       p(

@@ -1,6 +1,8 @@
 // The cells of a line that demand-only East Asian fitting compresses, and how they classify.
 import type { StyleSpanRecord } from './semantic-records.ts';
+import { unwidenedStyle } from './balanced-space-widths.ts';
 import { isCjk } from './cjk-paragraph-breaks.ts';
+import { layoutDerivedSpacingStyleForEditing } from './layout-derived-spacing.ts';
 
 /** Opening and closing East Asian brackets and marks; a colon gives its right side. */
 export const OPENING = /^[〈《「『【〔〖〘〚（［｛]$/u;
@@ -18,6 +20,14 @@ export const OPAQUE_TEXT = /^[ \p{Script=Latin}\p{N}\p{S}\p{P}\p{M}]+$/u;
  * punctuation, such as `℃` or `①`. Letters in the East Asian face refuse.
  */
 export const EAST_ASIAN_OPAQUE = /^[\p{N}\p{S}\p{P}][\p{M}]*$/u;
+/**
+ * Latin-face text that a line with authored tracking (`w:rPr/w:spacing`, CT_SignedTwipsMeasure,
+ * ECMA-376 Part 1 §17.3.2.35) may hold while its full-width punctuation compresses
+ * (`w:characterSpacingControl`, CT_CharacterSpacing, §17.15.1.18): ASCII digits and parentheses.
+ */
+export const TRACKED_OPAQUE = /^[0-9()]+$/u;
+/** Ordinary (U+0020) and ideographic (U+3000) spaces alone: no tab, control, or no-break space. */
+export const BLANK_TEXT = /^[ \u3000]+$/u;
 export const TOLERANCE = 0.001;
 // A curly quote in the East Asian font slot fits like the matching bracket.
 export function curlyRole(text: string): 'opening' | 'closing' | undefined {
@@ -35,6 +45,8 @@ export interface Cell {
   readonly sourceIndex: number;
   /** A Latin word, number, symbol, or list marker kept whole; it never loses advance. */
   readonly ordinaryOpaque?: true;
+  /** ASCII digits or parentheses on a tracked line: no side that faces them compresses. */
+  barrier?: true;
   /** A curly quote in the East Asian slot, which fits like the matching bracket. */
   readonly qualifiedCurly?: 'opening' | 'closing';
   /** An East Asian face symbol that is not punctuation, such as `℃` or `①`: never compressed. */
@@ -50,8 +62,9 @@ export interface Cell {
   shift: number;
 }
 // A glyph a blank side can face: an ideograph, punctuation, a qualified quote, an East Asian
-// face symbol, or Latin-face text. A space is not one.
+// face symbol, or Latin-face text. A barrier is not one, and `facedBlank` answers for a space.
 export function fitNeighbour(cell: Cell): boolean {
+  if (cell.barrier) return false;
   const text = cell.span.text;
   return (
     cell.ordinaryOpaque === true ||
@@ -60,6 +73,30 @@ export function fitNeighbour(cell: Cell): boolean {
     PUNCTUATION.test(text) ||
     isCjk(text.codePointAt(0)!)
   );
+}
+/**
+ * The authored tracking of a span (`w:rPr/w:spacing`, CT_SignedTwipsMeasure, ECMA-376 Part 1
+ * §17.3.2.35). The width that `w:balanceSingleByteDoubleByteWidth` (CT_OnOff, §17.15.3.3) adds
+ * to a space is not tracking, whatever the font's own space advance is.
+ */
+export function authoredSpanTrackingPt({ style }: Pick<StyleSpanRecord, 'style'>): number {
+  return layoutDerivedSpacingStyleForEditing(unwidenedStyle(style)).characterSpacingPt;
+}
+/**
+ * A run of spaces that a blank side faces, as a cell whose only ink is a point at its far edge,
+ * or undefined for any other cell. Compression (`w:characterSpacingControl`,
+ * CT_CharacterSpacing, ECMA-376 Part 1 §17.15.1.18) takes the blank side of a full-width mark
+ * next to spaces in `w:t` (CT_Text, §17.3.3.31), and the spaces keep their advances. They hold
+ * no ink, so none is measured. Spaces with authored tracking (`authoredSpanTrackingPt`) are not
+ * faced.
+ *
+ * @param cell - The neighbour of the mark.
+ * @param farEdge - The far edge from the mark: `right` after a mark, `left` before one.
+ */
+export function facedBlank(cell: Cell, farEdge: 'left' | 'right'): Cell | undefined {
+  if (!BLANK_TEXT.test(cell.span.text) || authoredSpanTrackingPt(cell.span) !== 0) return undefined;
+  const edge = farEdge === 'right' ? cell.span.box.width : 0;
+  return { ...cell, ink: { left: edge, right: edge } };
 }
 export function finiteInk(cell: Cell): cell is Cell & { ink: { left: number; right: number } } {
   return (

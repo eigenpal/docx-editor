@@ -11,7 +11,7 @@ function layout(size: number, owner: 'above' | 'below', height = 100, spacing = 
   const paragraph = (text: string) =>
     `<w:p><w:pPr><w:spacing w:line="240" w:lineRule="exact" w:before="0" w:after="0"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
   const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
-    <w:tbl><w:tblPr><w:tblCellSpacing w:w="${spacing}" w:type="dxa"/><w:tblCellMar>
+    <w:tbl><w:tblPr>${spacing ? `<w:tblCellSpacing w:w="${spacing}" w:type="dxa"/>` : ''}<w:tblCellMar>
     ${['top', 'bottom', 'left', 'right'].map((side) => `<w:${side} w:w="0" w:type="dxa"/>`).join('')}
     </w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>
     ${['First', 'Second'].map((text, index) => `<w:tr><w:tc><w:tcPr>${index === (owner === 'above' ? 0 : 1) ? `<w:tcBorders>${rule}</w:tcBorders>` : ''}</w:tcPr>${paragraph(text)}</w:tc></w:tr>`).join('')}

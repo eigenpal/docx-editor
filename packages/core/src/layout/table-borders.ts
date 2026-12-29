@@ -80,7 +80,10 @@ export type TableBorderSide =
        * `double` or `triple` edge has the style `single` and names its strokes here.
        */
       readonly line?: TableBorderLine;
-      /** The authored `w:sz` in points, when `line` paints a band of another width. */
+      /**
+       * The authored `w:sz` in points, when the painted band has another width: a `line`, or
+       * 0 for a `single` hairline that reserves no space.
+       */
       readonly sizePt?: number;
     };
 
@@ -116,7 +119,10 @@ export interface ResolvedTableBorderEdge {
   readonly widthPt: number;
   /** The authored line style when it paints more than one solid band (§17.18.2). */
   readonly line?: TableBorderLine;
-  /** The authored `w:sz` in points, when `line` paints a band of another width. */
+  /**
+   * The authored `w:sz` in points, when the painted band has another width: a `line`, or 0 for
+   * a `single` hairline that reserves no space.
+   */
   readonly sizePt?: number;
 }
 
@@ -249,6 +255,22 @@ function integer(raw: string | undefined): number | null {
   return Number(raw);
 }
 
+/**
+ * The painted width of a `single` table rule without a size, in points: the two-eighth minimum
+ * of a line border (`w:sz`, CT_Border, ECMA-376 Part 1 §17.3.4).
+ */
+const HAIRLINE_WIDTH_PT = 0.25;
+
+/**
+ * True for a `single` table rule whose `w:sz` (ST_EighthPointMeasure, ECMA-376 Part 1
+ * §17.18.23) is zero or absent; the attribute is optional and has no default. The rule paints
+ * a hairline, and rows and columns reserve no space for it. Malformed text is neither, and
+ * keeps the default width.
+ */
+function isHairline(val: string, size: string | undefined): boolean {
+  return val === 'single' && (size === undefined || integer(size) === 0);
+}
+
 function clampWidthPt(eighths: number | null): number {
   if (eighths === null) return 0.5;
   const pt = eighths / 8;
@@ -267,7 +289,10 @@ export function readBorderSide(node: OoxmlElement | undefined): TableBorderSide 
   // Hostile non-hex colors become null (paint defaults to black); style/width still count.
   const color =
     colorRaw === undefined || colorRaw === 'auto' ? null : (resolveStrictHexFill(colorRaw) ?? null);
-  const widthPt = clampWidthPt(integer(attributeValue(node, 'sz')));
+  const size = attributeValue(node, 'sz');
+  if (isHairline(val, size))
+    return { state: 'edge', style, color, widthPt: HAIRLINE_WIDTH_PT, sizePt: 0 };
+  const widthPt = clampWidthPt(integer(size));
   const line = tableBorderLine(val);
   if (!line) return { state: 'edge', style, color, widthPt };
   const band = borderStrokeWidthPt(line, widthPt);
@@ -363,7 +388,8 @@ export function readCellBorders(tcPr: OoxmlElement | undefined): CellBorderBox {
  * https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/7c791c5d-44c3-4fe8-abdd-8f136761bb93
  */
 export function borderWeight(side: TableBorderSide): number {
-  if (side.state !== 'edge') return 0;
+  // A hairline without a size loses to every sized rule, and still wins over no border.
+  if (side.state !== 'edge' || side.sizePt === 0) return 0;
   if (side.style === 'dotted' || side.style === 'dashed') return 1;
   return Math.max(1, Math.round((side.sizePt ?? side.widthPt) * 8)) * borderNumber(side);
 }
@@ -972,18 +998,31 @@ export function resolveTableCellBorderGrid(
  * ECMA-376 Part 1 §17.4.38 and w:tcBorders, CT_TcBorders, §17.4.66).
  * Layout truncates w:sz (CT_Border, §17.3.4, ST_EighthPointMeasure,
  * §17.18.23) to whole twips before building a compound band (ST_Border,
- * §17.18.2). Conflict resolution and paint retain the authored stroke.
+ * §17.18.2). Conflict resolution and paint retain the authored stroke. A
+ * `single` rule with a zero or absent w:sz reserves nothing and still paints.
  */
 export function borderExtentPt(
   edge: ResolvedTableBorderEdge | TableBorderSide | undefined
 ): number {
   if (!edge || ('state' in edge && edge.state !== 'edge')) return 0;
   const stroke = edge.sizePt ?? edge.widthPt;
+  if (stroke === 0) return 0;
   const reserved = Math.floor(stroke * 20 + 1e-8) / 20;
   if (reserved === stroke) return edge.widthPt;
   return edge.line && edge.sizePt !== undefined
     ? borderStrokeWidthPt(edge.line, reserved)
     : reserved;
+}
+
+/**
+ * The painted width of a rule that layout reserves space for, else 0. Geometry that measures
+ * the stroke itself reads this, so a rule that reserves nothing acts as an absent one.
+ */
+export function reservedStrokePt(
+  edge: ResolvedTableBorderEdge | TableBorderSide | undefined
+): number {
+  if (!edge || ('state' in edge && edge.state !== 'edge')) return 0;
+  return edge.sizePt === 0 ? 0 : edge.widthPt;
 }
 
 export const EMPTY_TABLE_BORDER_BOX = EMPTY_TABLE_BORDERS;

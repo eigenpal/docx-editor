@@ -8,6 +8,7 @@ import type { ParagraphLayoutCache } from './layout-cache.ts';
 import type { LayoutSession } from './layout-session.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import type { NumberingIndex } from './numbering-index.ts';
+import type { OpeningLineBox } from './opening-line-box.ts';
 import type { PageFurniture } from './page-furniture-insets.ts';
 import type { PendingLine } from './paragraph-flow.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
@@ -112,6 +113,11 @@ export interface SemanticLayoutOptions {
   readonly sectionColumns?: SectionColumns;
   /** Active section line-grid pitch: line-unit margins and line snapping. Absent: no grid. */
   readonly paragraphLineUnitPt?: number;
+  /**
+   * Active section character-grid pitch, added after each character. Absent: no pitch.
+   * @internal
+   */
+  readonly characterGridPt?: number;
   /**
    * This section's resolved `w:pgBorders`, for the frame each of its sheets publishes.
    *
@@ -287,4 +293,6 @@ export type BlockLayoutOptions = ColumnBalanceBlockLayoutOptions<SemanticLayoutO
   readonly priorZoneReads?: { first: number; last: number };
   /** Set by the one retry of `layoutBlocksWithGeometry`: blocking unsupported furniture zones yield. */
   readonly yieldHiddenFurnitureZones?: boolean;
+  /** The inline box the first body paragraph reserves (`withOpeningBox`). */
+  readonly openingLineBox?: OpeningLineBox;
 };

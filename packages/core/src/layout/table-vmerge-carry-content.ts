@@ -131,9 +131,9 @@ const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawi
  * - An inline drawing: `w:drawing` (`CT_Drawing`, §17.3.3.9) that holds only `wp:inline`
  *   (`CT_Inline`, §20.4.2.8) and no text box.
  * - A nested table, `w:tbl` (`CT_Tbl`, §17.4.37), that splits inside the merged cell: no
- *   floating positioning (`w:tblpPr`, `CT_TblPPr`, §17.4.57), no repeated header row
- *   (`w:tblHeader`, `CT_OnOff`, §17.4.49), which keeps a nested table whole, and no notes or
- *   floating objects (`OUT_OF_FLOW`).
+ *   floating positioning (`w:tblpPr`, `CT_TblPPr`, §17.4.57), and no notes or floating
+ *   objects (`OUT_OF_FLOW`). Its header rows (`w:tblHeader`, `CT_OnOff`, §17.4.49) do not
+ *   repeat, and each leading one moves whole (`emitNestedTable`), so they stay in the flow.
  */
 function inFlowBlock(
   node: Extract<OoxmlNode, { localName: string }>,
@@ -173,13 +173,12 @@ function lineBreak(node: Extract<OoxmlNode, { localName: string }>): boolean {
 }
 
 /**
- * Content that leaves the cell's flow or keeps a nested table whole: note references
- * (`w:footnoteReference` §17.11.14, `w:endnoteReference` §17.11.7, `CT_FtnEdnRef`), floating
- * drawings (`wp:anchor`, `CT_Anchor`, §20.4.2.3), embedded objects (`w:object`, `CT_Object`,
- * §17.3.3.19), legacy VML objects (`w:pict`, ECMA-376 Part 4 §14.3.2.2), text boxes
+ * Content that leaves the cell's flow, so its merged cell keeps the older path: note
+ * references (`w:footnoteReference` §17.11.14, `w:endnoteReference` §17.11.7, `CT_FtnEdnRef`),
+ * floating drawings (`wp:anchor`, `CT_Anchor`, §20.4.2.3), embedded objects (`w:object`,
+ * `CT_Object`, §17.3.3.19), legacy VML objects (`w:pict`, ECMA-376 Part 4 §14.3.2.2), text boxes
  * (`w:txbxContent`, `CT_TxbxContent`, §20.4.2.38), text frames (`w:framePr`, `CT_FramePr`,
- * §17.3.1.11), floating tables (`w:tblpPr`, `CT_TblPPr`, §17.4.57), and repeated header rows
- * (`w:tblHeader`, `CT_OnOff`, §17.4.49).
+ * §17.3.1.11), and floating tables (`w:tblpPr`, `CT_TblPPr`, §17.4.57).
  *
  * Other nested table content needs no further check here: the carried head cell lays out and
  * splits a nested table through the same nested table layout as a cell of an ordinary row.
@@ -193,10 +192,9 @@ const OUT_OF_FLOW = new Set([
   'txbxContent',
   'framePr',
   'tblpPr',
-  'tblHeader',
 ]);
 
-/** Whether `root` holds content that leaves the flow, or more than `budget` allows to check. */
+/** Whether `root` holds `OUT_OF_FLOW` content, or more than `budget` allows to check. */
 function holdsOutOfFlow(root: OoxmlNode, budget: { remaining: number }): boolean {
   const pending: OoxmlNode[] = [...('children' in root ? root.children : [])];
   while (pending.length > 0) {

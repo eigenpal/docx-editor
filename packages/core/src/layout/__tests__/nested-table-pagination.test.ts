@@ -19,8 +19,9 @@ const options = {
     lineMetrics: () => ({ height: 10, baseline: 8 }),
   },
 };
-function source(inner: string, outerProperties = '') {
-  const xml = `<w:document xmlns:w="${W}"><w:body>${p('prefix 0')}${p('prefix 1')}${p('prefix 2')}
+function source(inner: string, outerProperties = '', prefixes = 3) {
+  const prefix = Array.from({ length: prefixes }, (_, i) => p(`prefix ${i}`)).join('');
+  const xml = `<w:document xmlns:w="${W}"><w:body>${prefix}
     ${table(row(inner, outerProperties))}${p('after')}</w:body></w:document>`;
   const result = readOoxmlPart(xml, { name: '/word/document.xml', contentType: 'app/xml' });
   if (!result.ok) throw new Error(result.reason);
@@ -96,20 +97,11 @@ test('a nested row that cannot start here moves whole before its later rows cont
   ]);
 });
 
-test('nested repeated-header tables retain their atomic fallback', () => {
-  const inner = table(row(p('head'), '<w:tblHeader/>') + row(p('a')) + row(p('b')) + row(p('c')));
-  const layout = layoutSemanticDocument(source(inner), 0, options);
-  expect(layout.pages[0]!.fragments.every((block) => block.kind !== 'table')).toBe(true);
-  expect(
-    linesOf(layout).filter((line) => line.spans.some((span) => span.text === 'head'))
-  ).toHaveLength(1);
-});
-
 const texts = (layout: ReturnType<typeof layoutSemanticDocument>) =>
   linesOf(layout).map((line) => line.spans.map((span) => span.text).join(''));
 const many = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, i) => p(`${prefix}${i}`)).join('');
-const nestedFragments = (layout: ReturnType<typeof layoutSemanticDocument>) =>
+const nestedFragments = (layout: Pick<ReturnType<typeof layoutSemanticDocument>, 'pages'>) =>
   layout.pages.flatMap((page) =>
     page.fragments.flatMap((block) =>
       block.kind === 'table'
@@ -121,6 +113,178 @@ const nestedFragments = (layout: ReturnType<typeof layoutSemanticDocument>) =>
         : []
     )
   );
+
+// A nested table (`w:tbl`, `CT_Tbl`, ECMA-376 Part 1 §17.4.37) breaks between rows where the band
+// ends, and its header rows do not repeat (`w:tblHeader`, `CT_OnOff`, §17.4.49). From
+// compatibility mode 15 on (`w:compatSetting`, `CT_CompatSetting`, §17.15.3.4), the table moves
+// whole when only some of its header rows fit, or when all of them fit but no part of the row after
+// them does. Modes 14 and 11 keep the header rows that fit.
+// Each test checks the rows that fit on each page.
+// `nested-heading-row-break.test.ts` covers a page end inside a header row.
+const HEADER = '<w:tblHeader/>';
+const headed = (headers: number, count: number) =>
+  table(
+    Array.from({ length: count }, (_, i) => row(p(`T${i}`), i < headers ? HEADER : '')).join('')
+  );
+/** The nested row ordinals on each page. */
+const nestedRows = (layout: ReturnType<typeof layoutSemanticDocument>) =>
+  nestedFragments(layout).map((fragment) => fragment.rows.map((placed) => placed.rowIndex));
+const expectNoRepeat = (layout: ReturnType<typeof layoutSemanticDocument>, count: number) => {
+  expect(texts(layout).filter((text) => text.startsWith('T'))).toEqual(
+    Array.from({ length: count }, (_, i) => `T${i}`)
+  );
+  const rows = nestedFragments(layout).flatMap((fragment) => fragment.rows);
+  expect(rows.some((placed) => placed.isHeaderRepeat)).toBe(false);
+};
+
+// The rows of a four-row nested table on page 1 and on page 2. A page holds six 10pt lines.
+const THREE_THEN_ONE: number[][] = [[0, 1, 2], [3]];
+const TWO_THEN_TWO: number[][] = [
+  [0, 1],
+  [2, 3],
+];
+const ONE_THEN_THREE: number[][] = [[0], [1, 2, 3]];
+const ALL_ON_PAGE_2: number[][] = [[], [0, 1, 2, 3]];
+/** Leading lines, header rows, the breaks in modes 14 and 11, and the breaks in mode 15. */
+const HEADER_BREAKS = [
+  [3, 0, THREE_THEN_ONE, THREE_THEN_ONE],
+  [3, 1, THREE_THEN_ONE, THREE_THEN_ONE],
+  [3, 2, THREE_THEN_ONE, THREE_THEN_ONE],
+  [4, 0, TWO_THEN_TWO, TWO_THEN_TWO],
+  [4, 1, TWO_THEN_TWO, TWO_THEN_TWO],
+  [4, 2, TWO_THEN_TWO, ALL_ON_PAGE_2],
+  [5, 0, ONE_THEN_THREE, ONE_THEN_THREE],
+  [5, 1, ONE_THEN_THREE, ALL_ON_PAGE_2],
+  [5, 2, ONE_THEN_THREE, ALL_ON_PAGE_2],
+] as const;
+
+for (const compatibilityMode of [15, 14, 11])
+  for (const [prefixes, headers, legacy, modern] of HEADER_BREAKS)
+    test(`a nested table with ${headers} header rows below ${prefixes} lines in mode ${compatibilityMode}`, () => {
+      const at = { ...options, compatibilityMode };
+      const expected = compatibilityMode === 15 ? modern : legacy;
+      const part = source(headed(headers, 4), '', prefixes);
+      const original = serializeOoxmlPart(part);
+      const layout = layoutSemanticDocument(part, 0, at);
+      expect(layout.pages).toHaveLength(2);
+      // A page without nested rows holds no part of the outer table either.
+      expect(
+        layout.pages.map((page) => page.fragments.some((block) => block.kind === 'table'))
+      ).toEqual(expected.map((rows) => rows.length > 0));
+      expect(
+        layout.pages.map((page) =>
+          nestedFragments({ pages: [page] }).map((t) => ({
+            rows: t.rows.map((placed) => placed.rowIndex),
+            y: t.box.y,
+            height: t.box.height,
+          }))
+        )
+      ).toEqual(
+        expected.map((rows, page) =>
+          rows.length === 0
+            ? []
+            : [{ rows, y: page === 0 ? prefixes * 10 : 0, height: rows.length * 10 }]
+        )
+      );
+      expectNoRepeat(layout, 4);
+      expect(serializeOoxmlPart(part)).toBe(original);
+      const session = createLayoutSession();
+      for (let revision = 0; revision < 2; revision++)
+        expect(layoutSemanticDocument(part, revision, { ...at, session }).pages).toEqual(
+          layout.pages
+        );
+    });
+
+test('w:cantSplit on the outer row still moves a nested table with header rows whole', () => {
+  // `w:cantSplit` (`CT_OnOff`, ECMA-376 Part 1 §17.4.6).
+  for (const compatibilityMode of [15, 14, 11])
+    for (const headers of [1, 2]) {
+      const part = source(headed(headers, 4), '<w:cantSplit/>');
+      const layout = layoutSemanticDocument(part, 0, { ...options, compatibilityMode });
+      expect(layout.pages).toHaveLength(2);
+      expect(layout.pages[0]!.fragments.every((block) => block.kind !== 'table')).toBe(true);
+      expect(nestedRows(layout)).toEqual([[0, 1, 2, 3]]);
+      expectNoRepeat(layout, 4);
+    }
+});
+
+test('a nested header table splits below earlier outer rows and a line in its cell', () => {
+  // 24 lines on a page. The outer rows and the leading line take `before + 1` of them.
+  const geometry = { ...options.geometry, height: 240 };
+  const float =
+    '<w:tblPr><w:tblpPr w:horzAnchor="margin" w:vertAnchor="page" w:tblpX="40" w:tblpY="1"/>';
+  for (const compatibilityMode of [15, 14])
+    for (const floating of [false, true])
+      for (const headers of [0, 1, 2])
+        for (const [before, onFirstPage] of [
+          [9, 14],
+          [15, 8],
+        ] as const) {
+          const plain = table(
+            Array.from({ length: before }, (_, i) => row(p(`P${i}`))).join('') +
+              row(p('lead') + headed(headers, 18) + many('U', 10))
+          );
+          const outer = floating ? plain.replace('<w:tblPr>', float) : plain;
+          const xml = `<w:document xmlns:w="${W}"><w:body>${outer}${p('after')}</w:body></w:document>`;
+          const result = readOoxmlPart(xml, { name: '/word/document.xml', contentType: 'app/xml' });
+          if (!result.ok) throw new Error(result.reason);
+          const layout = layoutSemanticDocument(result.part, 0, {
+            ...options,
+            geometry,
+            compatibilityMode,
+          });
+          const label = { compatibilityMode, floating, headers, before };
+          const all = Array.from({ length: 18 }, (_, i) => i);
+          expect({ ...label, pages: layout.pages.length, rows: nestedRows(layout) }).toEqual({
+            ...label,
+            pages: 2,
+            rows: [all.slice(0, onFirstPage), all.slice(onFirstPage)],
+          });
+          expectNoRepeat(layout, 18);
+        }
+});
+
+test('edits move the break of a nested header table as a fresh layout does', () => {
+  let part = source(headed(2, 4));
+  const session = createLayoutSession();
+  const cache = createParagraphLayoutCache();
+  const first = layoutSemanticDocument(part, 0, { ...options, session, cache });
+  const prefix = first.pages[0]!.fragments[0]!;
+  const header = nestedFragments(first)[0]!.rows[0]!.cells[0]!.blocks[0]!;
+  if (prefix.kind !== 'paragraph' || header.kind !== 'paragraph')
+    throw new Error('expected paragraphs');
+  // The text before the table grows to two lines and back. Then the first header row grows.
+  const edits: [TreeDocOp, number[][]][] = [
+    [
+      { op: 'insertText', paragraphId: prefix.paragraphId, offset: 8, text: 'x'.repeat(25) },
+      [
+        [0, 1],
+        [2, 3],
+      ],
+    ],
+    [{ op: 'deleteText', paragraphId: prefix.paragraphId, start: 8, end: 33 }, [[0, 1, 2], [3]]],
+    [
+      { op: 'insertText', paragraphId: header.paragraphId, offset: 2, text: ' xxxxx'.repeat(5) },
+      [
+        [0, 1],
+        [2, 3],
+      ],
+    ],
+  ];
+  for (const [index, [op, expected]] of edits.entries()) {
+    const edit = applyTreeOp(part, op);
+    if (!edit.ok) throw new Error(edit.reason);
+    part = edit.part;
+    const warm = layoutSemanticDocument(part, index + 1, { ...options, session, cache });
+    const cold = readOoxmlPart(serializeOoxmlPart(part), {
+      name: '/word/document.xml',
+      contentType: 'app/xml',
+    });
+    if (!cold.ok) throw new Error(cold.reason);
+    expect(warm.pages).toEqual(layoutSemanticDocument(cold.part, 0, options).pages);
+    expect(nestedRows(warm)).toEqual(expected);
+  }
+});
 
 test('a nested row taller than the page splits inside its cell where it starts', () => {
   const part = source(table(row(p('first')) + row(many('x', 9)) + row(p('last'))));
@@ -259,6 +423,24 @@ test('edits move the break inside a nested merge as a fresh layout does', () => 
     [[0], [1, 2, 3]],
     [[0, 1, 2], [3]],
   ]);
+});
+
+test('merged header rows of a nested table break where merged body rows break', () => {
+  // `w:vMerge` (`CT_VMerge`, ECMA-376 Part 1 §17.4.84) from a header row joins the header rows.
+  const withHeader = merged().replace('<w:tr>', `<w:tr><w:trPr>${HEADER}</w:trPr>`);
+  expect(withHeader).not.toBe(merged());
+  for (const prefixes of [3, 4, 5]) {
+    const layout = layoutSemanticDocument(source(withHeader, '', prefixes), 0, options);
+    const plain = layoutSemanticDocument(source(merged(), '', prefixes), 0, options);
+    expect(nestedRows(layout)).toEqual(nestedRows(plain));
+    expect(nestedFragments(layout).map((t) => t.box)).toEqual(
+      nestedFragments(plain).map((t) => t.box)
+    );
+    expect(texts(layout)).toEqual(texts(plain));
+    expect(
+      nestedFragments(layout).some((t) => t.rows.some((placed) => placed.isHeaderRepeat))
+    ).toBe(false);
+  }
 });
 
 /** A plain row, then a merge whose head holds three lines over two one-line rows. */

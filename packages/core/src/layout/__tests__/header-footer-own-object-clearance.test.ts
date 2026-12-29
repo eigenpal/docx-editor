@@ -240,11 +240,11 @@ describe('a header paragraph with no room beside its own wrapping object', () =>
   );
 
   test('keeps the height of an object that the page positions below its first line', () => {
-    // The object is 14pt to 54pt below the header top. The other paragraphs of the story do
-    // not wrap around it where it is, so the anchor paragraph keeps the height of the object.
+    // The object is 14pt to 54pt below the header top. The anchor paragraph keeps the height of
+    // the object. The next paragraph has no room beside the object and starts below it.
     const object = picture({ wrap: 'square', frame: 'page', offset: HEADER_DISTANCE + 14 });
     const story = layStory(paragraph(object + run('Head')) + paragraph(run('Next')));
-    expect(lineTops(story)).toEqual([40, 40 + LINE]);
+    expect(lineTops(story)).toEqual([40, 54]);
     expect(lineTops(layStory(paragraph(object)))).toEqual([0]);
   });
 

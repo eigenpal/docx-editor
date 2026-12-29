@@ -45,6 +45,8 @@ export const FLOW_CHECKPOINT_GUARDS = {
   // A flow that still owes later pages table fragments is not one that owes them nothing.
   heldTablePages: 'compared', // sameHeldTablePages
   markOnBreakSheet: 'compared',
+  // A flow that still leaves a table move out of a picture is not one that has none to leave out.
+  raisedPictureMoves: 'compared', // sameRaisedPictureMoves
   cursorY: 'compared',
   lineCounter: 'restore-only',
   previousSpaceAfter: 'compared',

@@ -45,11 +45,18 @@ export interface ParagraphFlowOptions {
   readonly inlineObjectsBesideFloats?: boolean;
   /** Square wrapping on the largest side breaks a tie to the physical left (mode 15 and later). */
   readonly largestWrapTieLeft?: boolean;
+  /** ADVANCE fields that open an `auto` line count in its spacing band (mode 15 and later). */
+  readonly advanceFieldSetsLineBand?: boolean;
   /**
    * A Korean paragraph-final mark that hangs lets the text before it fill the measure (mode 15
    * and later). Otherwise that last line keeps its natural width.
    */
   readonly koreanHangingLineFills?: boolean;
+  /**
+   * A paragraph that holds only anchors resolves their wrap from its own top (mode 15 and
+   * later). Its mark can then clear an earlier drawing without moving its own drawings.
+   */
+  readonly anchorOnlyParagraphWrapExclusion?: boolean;
   /** A body paragraph, where a column break ends its column. */
   readonly columnBreaksEndColumns?: boolean;
   /** The paragraph mark after a closing page break takes a line on the next page. */
@@ -75,6 +82,12 @@ export interface ParagraphFlowOptions {
    */
   readonly firstLineMinimumBaseline?: number;
   /**
+   * The height of the box that an unused picture bullet definition reserves on the FIRST line
+   * (`opening-line-box.ts`). {@link firstLineMinimumBaseline} is then the same number. Only a
+   * paragraph without content reads it. See `first-line-mark-styles.ts`.
+   */
+  readonly openingLineBoxHeight?: number;
+  /**
    * The list marker face's own ascent, reserved above the FIRST line's baseline.
    *
    * Layout sets the number or bullet on that baseline, so a level `w:rFonts`/`w:sz` taller
@@ -94,6 +107,31 @@ export interface ParagraphFlowOptions {
   readonly firstLineMarkerCenter?: number;
   /** The paragraph centers the runs of each line (`w:textAlignment` `center`, 17.3.1.39). */
   readonly centersLineRuns?: boolean;
+  /**
+   * With {@link centersLineRuns}, a line of text and one picture is at least as high as the font
+   * of the run that holds the picture. See `fitLineToCenteredPicture`.
+   */
+  readonly centeredPictureKeepsRunFont?: boolean;
+  /**
+   * A line that holds only inline drawings takes their height, without its run font, before the
+   * minimum of `w:spacing` applies. See `drawing-only-line.ts`.
+   */
+  readonly drawingsSetLineHeight?: boolean;
+  /**
+   * Spaces that end the paragraph wrap after an opening inline drawing wider than its line.
+   * See `lineEndCrossing` in `line-end-whitespace.ts`.
+   */
+  readonly endSpacesWrapAfterDrawing?: boolean;
+  /**
+   * An opening inline drawing whose following text wraps sets the height of its line, without
+   * its run font. See `drawing-only-line.ts`.
+   */
+  readonly wrappedDrawingSetsLineHeight?: boolean;
+  /**
+   * Automatic spacing scales the font height of the tabs and spaces before an inline drawing on
+   * a line without text. See `drawing-only-line.ts`.
+   */
+  readonly leadingWhitespaceSpacesDrawing?: boolean;
   /**
    * Page breaks that open the paragraph pass the first-line slot (offset and marker floors) on
    * to the first line after them, where body layout publishes the list marker. A continuation
@@ -195,6 +233,14 @@ export interface ParagraphFlowOptions {
    * apply from the first line, set on the second break of `top-and-bottom-earlier-lines.ts`.
    */
   readonly ownBandsFromFirstLine?: ReadonlySet<number>;
+  /**
+   * The least text box that a line wraps beside floats with, by the model offset where the line
+   * starts. It changes no line metrics. Set on the later breaks of `own-wrap-rebreak.ts`.
+   */
+  readonly wrapHeightFloors?: ReadonlyMap<
+    number,
+    { readonly height: number; readonly baseline: number }
+  >;
   /** Active exclusion zones on the current page while breaking. */
   readonly pageExclusionZones?: readonly ExclusionZone[];
   /** When breaking inside a table cell, the cell content box for anchored frame resolution. */

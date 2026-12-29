@@ -40,6 +40,7 @@ export interface WrapExclusionInput {
   readonly polygon: readonly DrawingPoint[] | null;
   readonly clipPolygon: readonly DrawingPoint[] | null;
   readonly wrapDistances: DrawingInsets;
+  /** Zero for an authored `wp:wrapPolygon`, which already states the whole contour. */
   readonly effectInsets: DrawingInsets;
   readonly textSide: WrapTextSide;
   /**
@@ -402,6 +403,8 @@ export function normalizeWrapPolygonToPage(options: {
   readonly anchorY: number;
   readonly crop: SourceCrop;
   readonly transform: DrawingTransform;
+  /** Keep the points outside the extent. By default the extent cuts the polygon. */
+  readonly beyondExtent?: boolean;
 }): readonly DrawingPoint[] | null {
   const layoutWidth = Math.max(0, finite(options.extentWidthPt));
   const layoutHeight = Math.max(0, finite(options.extentHeightPt));
@@ -440,7 +443,7 @@ export function normalizeWrapPolygonToPage(options: {
     sourceHeight: frame.height,
     offsetX: frame.offsetX,
     offsetY: frame.offsetY,
-    crop: { left: 0, top: 0, right: 0, bottom: 0 },
+    crop: options.beyondExtent ? null : { left: 0, top: 0, right: 0, bottom: 0 },
     transform: options.transform,
     layoutWidth,
     layoutHeight,
@@ -814,9 +817,12 @@ export function wrapExclusionFromProjection(options: {
   /**
    * A turned float draws its polygon on its unturned extent `box`, which then turns with the
    * float about the extent centre. Without it the polygon spans `contentBounds`. Unless
-   * `keepsClip` (the geometry turns too), the geometry's unturned clip does not bound it.
+   * `keepsClip` (the geometry turns too), the geometry's unturned clip does not bound the box
+   * that stands in for a missing polygon.
    */
   readonly polygonFrame?: Readonly<{ box: LayoutBox; turn: FloatTurn; keepsClip: boolean }>;
+  /** Whether the object's extent and outline cut the polygon, as for a VML `wrapcoords`. */
+  readonly outlineCutsPolygon?: boolean;
   readonly crop: SourceCrop;
   readonly transform: DrawingTransform;
   readonly extentWidthPt: number;
@@ -836,9 +842,16 @@ export function wrapExclusionFromProjection(options: {
           anchorY: frame?.box.y ?? options.contentBounds.y,
           crop: options.crop,
           transform: options.transform,
+          beyondExtent: !options.outlineCutsPolygon,
         })
       : null;
   const polygon = drawn && frame ? turnPolygonWithFloat(drawn, frame.box, frame.turn) : drawn;
+  // `wp:effectExtent` (CT_EffectExtent, 20.4.2.6) sizes the wrap only for "wrap types without a
+  // wrapping polygon". An authored `wp:wrapPolygon` (CT_WrapPath, 20.4.2.16) is the whole
+  // contour: effects do not grow it, and the object's own outline does not cut it. The box that
+  // stands in for a missing or malformed polygon keeps both.
+  const authoredContour = drawn !== null && options.polygonEmu.length >= 3;
+  const effectInsets = authoredContour ? EMPTY_INSETS : options.geometry.effectInsets;
   const wrapDistances: DrawingInsets = Object.freeze({
     top: finite(options.wrapDistancesEmu.top / EMU_PER_POINT),
     right: finite(options.wrapDistancesEmu.right / EMU_PER_POINT),
@@ -851,15 +864,18 @@ export function wrapExclusionFromProjection(options: {
     polygon === null ? null : polygon.length < 3 ? boxBottom : Math.max(...polygon.map((p) => p.y));
   const contourFoot =
     polygonBottom !== null && polygonBottom >= boxBottom - 0.000_1
-      ? polygonBottom + wrapDistances.bottom + finite(options.geometry.effectInsets?.bottom ?? 0)
+      ? polygonBottom + wrapDistances.bottom + finite(effectInsets?.bottom ?? 0)
       : undefined;
   return Object.freeze({
     mode: options.mode,
     contentBounds: options.contentBounds,
     polygon,
-    clipPolygon: frame && !frame.keepsClip ? null : options.geometry.clipPolygon,
+    clipPolygon:
+      (authoredContour && !options.outlineCutsPolygon) || (frame && !frame.keepsClip)
+        ? null
+        : options.geometry.clipPolygon,
     wrapDistances,
-    effectInsets: options.geometry.effectInsets,
+    effectInsets,
     textSide: options.textSide,
     ...(contourFoot === undefined ? {} : { contourFoot }),
     contentLeft: options.contentLeft,

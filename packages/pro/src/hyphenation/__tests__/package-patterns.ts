@@ -23,3 +23,15 @@ export const PACKAGE_PATTERNS: Readonly<Record<string, HyphenationLanguageLoader
   no: norwegian,
   pl: () => import('@docx-editor.dev/hyphenation-patterns/pl'),
 });
+
+/**
+ * Every language of the workspace pattern package: `PACKAGE_PATTERNS` with American English,
+ * British English, and Spanish. Tests that need English text to stay whole use `PACKAGE_PATTERNS`.
+ */
+export const ALL_PACKAGE_PATTERNS: Readonly<Record<string, HyphenationLanguageLoader>> =
+  Object.freeze({
+    ...PACKAGE_PATTERNS,
+    en: () => import('@docx-editor.dev/hyphenation-patterns/en'),
+    'en-GB': () => import('@docx-editor.dev/hyphenation-patterns/en-gb'),
+    es: () => import('@docx-editor.dev/hyphenation-patterns/es'),
+  });

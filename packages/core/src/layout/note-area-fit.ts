@@ -49,7 +49,8 @@ function placedContentCitesFootnote(
  * What a keep group priced before placement needs to charge closing space after as
  * {@link closingSpaceAfterPt} does: undefined without a note reserve, else whether the page
  * already cites a footnote and how to tell when a member's lines cite one. In legacy modes
- * only a member's own citation counts.
+ * only a member's own citation counts, and line spacing is never held
+ * ({@link droppableSpacingPt}).
  */
 export function keepNoteClosing(
   reservePt: number | undefined,
@@ -58,7 +59,8 @@ export function keepNoteClosing(
 ): KeepNoteClosing | undefined {
   if ((reservePt ?? 0) <= 0) return undefined;
   const cited = pageAreaHoldsSpaceAfter(layout) && placedContentCitesFootnote(fragments, layout);
-  return { cited, cites: linesCiteFootnote };
+  const holdsLineSpacing = areaHoldsLineSpacing(layout);
+  return { cited, cites: linesCiteFootnote, holdsLineSpacing };
 }
 
 const linesCiteFootnote = (lines: readonly KeepNextLine[]): boolean =>
@@ -143,6 +145,11 @@ function pageAreaHoldsSpaceAfter(layout: CompatibilityLayout): boolean {
   return hasCompatibilityRule(layout.compatibilityMode, 'noteAreaHoldsSpaceAfter');
 }
 
+/** Whether auto line spacing below a body line must fit above the page's footnote area. */
+function areaHoldsLineSpacing(layout: CompatibilityLayout): boolean {
+  return hasCompatibilityRule(layout.compatibilityMode, 'noteAreaHoldsLineSpacing');
+}
+
 /**
  * The auto line spacing below a line's glyph band that the body pass leaves out of the
  * budget. At the bottom of a plain page it may cross the text margin. Above a footnote
@@ -162,9 +169,7 @@ export function droppableSpacingPt(
 ): number {
   if (line.sectionMarkOnly) return line.height;
   if (line.trailingSpacing <= 0 || (reservePt ?? 0) <= 0) return line.trailingSpacing;
-  if (!hasCompatibilityRule(layout.compatibilityMode, 'noteAreaHoldsLineSpacing')) {
-    return line.trailingSpacing;
-  }
+  if (!areaHoldsLineSpacing(layout)) return line.trailingSpacing;
   return pageHoldsFootnoteReference(fragments, pending, line, layout) ? 0 : line.trailingSpacing;
 }
 

@@ -6,6 +6,7 @@ import { isDefaultEastAsianFace } from '../store/package/default-font-faces.ts';
 import { omittedDocDefaults } from '../store/package/application-doc-defaults.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-tree.ts';
 import { resolveRunStyle, type ThemeFonts } from './run-style.ts';
+import { CJK_LANGUAGE } from './east-asian-language-tag.ts';
 import { opensWithWidenedSpaces } from './balanced-line-start.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 
@@ -52,7 +53,8 @@ export interface CjkTypographySettings {
    * The compatibility setting `w:balanceSingleByteDoubleByteWidth`: a space beside East Asian
    * text, and each space of a run of spaces, takes the balanced width (`balanced-space-widths.ts`).
    * Lines in a legacy mode keep their natural inter-word spaces, also with punctuation
-   * compression.
+   * compression. Latin letters, ASCII digits and ASCII spaces take half of `characterGridPt`
+   * (`character-grid-tracking.ts`).
    * @internal
    */
   readonly balancedWidths?: true;
@@ -62,6 +64,13 @@ export interface CjkTypographySettings {
    * @internal
    */
   readonly balancedSpaceShrink?: true;
+  /**
+   * `balancedWidths` in a legacy compatibility mode (`balancedSpacesSpreadAsCharacters`): a
+   * justified or distributed line stretches the spaces between East Asian characters as it
+   * does those characters (`balanced-space-characters.ts`).
+   * @internal
+   */
+  readonly balancedSpaceCharacters?: true;
   /**
    * The compatibility rule `noBreakSpaceJoinsSpaces` (compatibility mode 14 and later): a
    * space beside a no-break space (U+00A0) offers no line-break opportunity
@@ -88,6 +97,12 @@ export interface CjkTypographySettings {
    * @internal
    */
   readonly word97LineBreaks?: true;
+  /**
+   * The character pitch of the section's document grid in points, signed (`w:docGrid/@w:charSpace`
+   * under `linesAndChars`, ECMA-376 Part 1 §17.6.5). Set per section by `characterGridCascade`.
+   * @internal
+   */
+  readonly characterGridPt?: number;
   /** Whitespace compression selected by `w:characterSpacingControl`. */
   readonly compression:
     'doNotCompress' | 'compressPunctuation' | 'compressPunctuationAndJapaneseKana';
@@ -347,8 +362,6 @@ export function lineEndMarksMayHang(
 export function koreanFinalMarkHangs(settings: CjkTypographySettings | undefined): boolean {
   return !(settings?.legacyLineEndPunctuation === true && settings.compression !== 'doNotCompress');
 }
-
-const CJK_LANGUAGE = /^(ja|zh|ko)(-|$)/i;
 
 /** Whether a normalized East Asian language tag is Traditional Chinese. */
 export function isTraditionalChinese(language: string | undefined): boolean {

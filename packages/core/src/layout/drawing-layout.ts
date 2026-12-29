@@ -36,8 +36,10 @@ import { pageClipRegion } from './drawing-page-clip.ts';
 import {
   band,
   furniturePageAxes,
+  insideOutsideInBand,
   paragraphOrLineAlignedTop,
   resolvesInPageContent,
+  sideMarginBand,
   usableCellBox,
 } from './drawing-anchor-axes.ts';
 export { columnPaperClip, pageClipRegion } from './drawing-page-clip.ts';
@@ -597,9 +599,8 @@ function horizontalEdges(
         center: ctx.anchorCharacterX,
       };
     case 'leftMargin':
-      return { left: pageLeft, right: pageLeft, center: pageLeft };
     case 'rightMargin':
-      return { left: pageRight, right: pageRight, center: pageRight };
+      return sideMarginBand(frame, ctx);
     case 'insideMargin':
       return isOddPageOf(ctx)
         ? { left: contentLeft, right: contentLeft, center: contentLeft }
@@ -728,11 +729,16 @@ function axisOffsetPoints(offsetEmu: number | null): number | null {
 }
 
 function resolveInsideOutsideHorizontalAlign(
-  align: string,
+  frame: DrawingHorizontalReferenceFrame,
+  align: 'inside' | 'outside',
   objectWidth: number,
   ctx: DrawingAnchorFrameContext
-): number | null {
+): number {
   const odd = isOddPageOf(ctx);
+  // A header or footer paragraph has a story box of unbounded height, which is not a table cell.
+  // Its side margins (§20.4.3.4 ST_RelFromH) are bands of the sheet, as in `horizontalEdges`.
+  if ((frame === 'leftMargin' || frame === 'rightMargin') && !usesCellLayoutBox(frame, ctx))
+    return insideOutsideInBand(align, sideMarginBand(frame, ctx), objectWidth, odd);
   if (
     ctx.layoutInCell &&
     ctx.cellBox &&
@@ -741,12 +747,10 @@ function resolveInsideOutsideHorizontalAlign(
   ) {
     const { x, width } = ctx.cellBox;
     if (align === 'inside') return odd ? x : x + width - objectWidth;
-    if (align === 'outside') return odd ? x + width - objectWidth : x;
-    return null;
+    return odd ? x + width - objectWidth : x;
   }
   if (align === 'inside') return odd ? 0 : ctx.contentWidth - objectWidth;
-  if (align === 'outside') return odd ? ctx.contentWidth - objectWidth : 0;
-  return null;
+  return odd ? ctx.contentWidth - objectWidth : 0;
 }
 
 function resolveInsideOutsideVerticalAlign(
@@ -802,10 +806,8 @@ function positionFromHorizontal(
   if (align === 'left') return edges.left + (indents?.left ?? 0) + offset;
   if (align === 'center') return edges.center - objectWidth / 2 + offset;
   if (align === 'right') return edges.right - (indents?.right ?? 0) - objectWidth + offset;
-  if (align === 'inside' || align === 'outside') {
-    const resolved = resolveInsideOutsideHorizontalAlign(align, objectWidth, ctx);
-    if (resolved !== null) return resolved + offset;
-  }
+  if (align === 'inside' || align === 'outside')
+    return resolveInsideOutsideHorizontalAlign(frame, align, objectWidth, ctx) + offset;
   return edges.left + offset;
 }
 

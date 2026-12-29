@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A floating object anywhere on the page turns off East Asian punctuation fitting for the whole paragraph.",
+  "after": "Lines that no floating object shortens keep punctuation fitting. This includes body paragraphs that anchor only floating tables. Lines beside an object, and paragraphs that anchor a wrapped drawing or text frame, keep natural punctuation widths.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/cjk-optical-floating-tables.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-cjk-optical-floating-table.test.ts"
+  ],
+  "changeset": "punctuation-clear-of-floats",
+  "migration": null
+}

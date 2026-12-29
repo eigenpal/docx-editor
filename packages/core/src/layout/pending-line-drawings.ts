@@ -48,6 +48,20 @@ export function positionedDrawingExtent(
 }
 
 /**
+ * Keep a line at least as high as the tallest run font of its lowered pictures (`w:position`,
+ * CT_SignedHpsMeasure, 17.3.2.24). The added room is above the baseline; the descents of the
+ * line stay as they are.
+ */
+export function holdLoweredRunHeight(
+  line: Pick<PendingLine, 'height' | 'baseline'>,
+  runHeight: number
+): void {
+  if (runHeight <= line.height) return;
+  line.baseline += runHeight - line.height;
+  line.height = runHeight;
+}
+
+/**
  * Grow a line for an inline object placed on it: a DrawingML object (`wp:inline`, CT_Inline,
  * ECMA-376 20.4.2.8), or an embedded object (`w:object`, CT_Object, 17.3.3.19).
  *

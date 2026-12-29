@@ -1,15 +1,23 @@
 // Section-column balancing over the neutral semantic block-flow pass.
 
-import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import { TWIPS_PER_POINT, type OoxmlElement } from '@docx-editor.dev/core/store';
 import { drainLayoutSteps, type LayoutSteps } from './layout-steps.ts';
 import type { RefFieldContext } from './field-ref.ts';
 import type { ContinuedPageHost } from './continued-page-zones.ts';
 import type { FollowingAnchorTops } from './following-anchor-tops.ts';
 import type { LayoutSession } from './layout-session.ts';
+import type { RaisedPictureRefusals } from './raised-picture-tables.ts';
 import type { PageContentInsets, OverflowPageShell } from './page-furniture-insets.ts';
+import type { SectionNeighbours } from './section-edge-neighbours.ts';
 import { resolveSectionColumns, type ResolvedSectionColumns } from './section-columns.ts';
 import { DEFAULT_SECTION_PROPERTIES, type SectionColumns } from './section-properties.ts';
-import type { LayoutBox, PageGeometry, PageRecord, SemanticLayout } from './semantic-records.ts';
+import type {
+  LayoutBox,
+  LineRecord,
+  PageGeometry,
+  PageRecord,
+  SemanticLayout,
+} from './semantic-records.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { resultUnsettled } from './unsettled-exclusion-layout.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
@@ -96,8 +104,12 @@ export type BlockLayoutOptions<HostOptions extends object = object> = HostOption
    * leave it out, so the bound they find is the one an ordinary pass finds.
    */
   readonly followingAnchorTops?: FollowingAnchorTops;
+  /** The pictures a wrap reflow no longer lets move an earlier table (`raised-picture-tables.ts`). */
+  readonly raisedPictureRefusals?: RaisedPictureRefusals;
   /** Section page-number format used to measure body page-field placeholders. */
   readonly bodyPageNumberFormat?: string;
+  /** The blocks beside this section in the story, also when a cut leaves them out. */
+  readonly sectionNeighbours?: SectionNeighbours;
   /** Story REF inputs built by the document composition root. */
   readonly refFields?: RefFieldContext;
   readonly session?: ColumnBalanceSession;
@@ -147,13 +159,113 @@ function columnBottomsOf(
 const BALANCE_TOLERANCE_PT = 0.25;
 const MAX_BALANCE_STEPS = 20;
 
+/** Tallest smallest line, in points, that steps when no compatibility rule sets the steps. */
+const MAX_STEPPED_LINE_PT = 12;
+/** Change of the column height when no placed line sets it: 240 twips. */
+const LINE_STEP_PT = 12;
+/** Room for rounding in summed line heights; less than the 0.05pt of one twip. */
+const BOUND_SLACK_PT = 0.01;
+const ROUNDING = 1e-6;
+
+/** What one trial column height produced. */
+interface ColumnTrial {
+  /** The balanced page, also when content moved past it. Absent when layout refused. */
+  readonly page: PageRecord | undefined;
+  readonly fits: boolean;
+}
+
+/**
+ * First column height to try for a region of plain paragraphs: `firstShare` of the content
+ * height, in whole multiples of the smallest line. ECMA-376 Part 1 defines the columns
+ * (`w:cols`, CT_Columns, 17.6.4; `w:col`, CT_Column, 17.6.3) but not how a section fills them
+ * before a continuous break (`w:type`, CT_SectType, 17.6.22). Layout steps from this height, so
+ * the result can be taller than the shortest height that fits.
+ */
+function lineStepStart(
+  regionTop: number,
+  total: number,
+  firstShare: number,
+  smallestLine: number
+): number {
+  const lines = Math.floor((total * firstShare) / smallestLine + ROUNDING);
+  return regionTop + lines * smallestLine + BOUND_SLACK_PT;
+}
+
+/**
+ * First column height to try under `columnHeightAveragesLines`: `firstShare` of the content
+ * height, rounded down to a whole twip and not to whole lines. The sources are those of
+ * {@link lineStepStart}.
+ */
+function averageStepStart(regionTop: number, total: number, firstShare: number): number {
+  const height = Math.floor(total * TWIPS_PER_POINT * firstShare + ROUNDING);
+  return regionTop + height / TWIPS_PER_POINT + BOUND_SLACK_PT;
+}
+
+/** Automatic spacing below a line can cross the limit, as in pagination. */
+function lineEndsWithin(line: LineRecord, limit: number): boolean {
+  return line.box.y + line.box.height - (line.trailingSpacing ?? 0) <= limit;
+}
+
+/**
+ * Whether the first line on `page` ends inside `limit`. An empty sheet takes its first line at
+ * any height, so the page count alone does not show that a short column holds it.
+ */
+function firstLineFits(page: PageRecord, limit: number): boolean {
+  for (const fragment of page.fragments) {
+    if (fragment.kind !== 'paragraph' || isOutOfFlowFragment(fragment)) continue;
+    const line = fragment.lines[0];
+    if (line) return lineEndsWithin(line, limit);
+  }
+  return true;
+}
+
+/** Heights of the lines on `page` that end inside `limit`, in any column. */
+function placedLineHeights(page: PageRecord, limit: number): number[] {
+  const heights: number[] = [];
+  for (const fragment of page.fragments) {
+    if (fragment.kind !== 'paragraph' || isOutOfFlowFragment(fragment)) continue;
+    for (const line of fragment.lines)
+      if (line.box.height > 0 && lineEndsWithin(line, limit)) heights.push(line.box.height);
+  }
+  return heights;
+}
+
+/**
+ * How much taller the next trial is after `page` overflowed at `limit`: the smallest line that
+ * the trial placed in any column, and at least 12pt. A height that cannot hold the first line
+ * grows by 12pt. Lines the trial did not reach do not count.
+ */
+function lineStepGrowth(page: PageRecord | undefined, limit: number, smallestLine: number): number {
+  if (!page) return Math.max(LINE_STEP_PT, smallestLine);
+  if (!firstLineFits(page, limit)) return LINE_STEP_PT;
+  const smallest = placedLineHeights(page, limit).reduce((a, b) => Math.min(a, b), Infinity);
+  return smallest === Infinity ? LINE_STEP_PT : Math.max(LINE_STEP_PT, smallest);
+}
+
+/**
+ * {@link lineStepGrowth} under `columnHeightAveragesLines`: the average height of the lines
+ * (`w:spacing`, CT_Spacing, ECMA-376 Part 1, 17.3.1.33) that the trial placed, rounded down to
+ * a whole twip. The average can be less than 12pt. A trial that placed no line, or whose first
+ * line is too tall, gives no average and grows by 12pt.
+ */
+function averageStepGrowth(page: PageRecord | undefined, limit: number): number {
+  if (!page || !firstLineFits(page, limit)) return LINE_STEP_PT;
+  const heights = placedLineHeights(page, limit);
+  if (heights.length === 0) return LINE_STEP_PT;
+  const sum = heights.reduce((a, b) => a + b, 0);
+  const average = Math.floor((sum * TWIPS_PER_POINT) / heights.length + ROUNDING);
+  // Lines shorter than one twip must still end the search.
+  return average > 0 ? average / TWIPS_PER_POINT : LINE_STEP_PT;
+}
+
 /**
  * Lay a block run out under its section geometry, balancing columns when asked.
  *
  * A multi-column section balances its final page before a continuous section follows.
- * The search finds the shortest column height that preserves the natural page count.
- * Trial passes are session-less;
- * only the final pass publishes incremental state.
+ * Plain paragraphs take a height found in line steps: {@link lineStepStart} in modern modes and
+ * {@link averageStepStart} in legacy modes. A mode without rules steps only when the lines are
+ * small. Other content takes the shortest height that preserves the natural page count. Trial passes are session-less; only the final pass publishes
+ * incremental state.
  */
 export function layoutBlocksWithColumnBalance<HostOptions extends object>(
   bodies: readonly OoxmlElement[],
@@ -262,7 +374,11 @@ export function* layoutBlocksWithColumnBalanceSteps<HostOptions extends object>(
   // overflow that line before applying the break and incorrectly remove its flow height.
   let breakBottom = regionTop;
   let columnBreakParagraph: string | undefined;
+  // The same walk finds the smallest line, and any content that keeps the shortest-height search.
+  let plainParagraphs = !natural.pages[balancePage]!.anchoredDrawings?.length;
+  let smallestLine = Infinity;
   for (const fragment of natural.pages[balancePage]!.fragments) {
+    if (fragment.kind !== 'paragraph' || fragment.positionedFrame) plainParagraphs = false;
     if (fragment.kind !== 'paragraph' || isOutOfFlowFragment(fragment)) continue;
     // A final w:br (CT_Br, ECMA-376 Part 1, 17.3.3.1) can leave a blank
     // line with w:spacing before it (CT_Spacing, 17.3.1.33). Balancing
@@ -278,6 +394,8 @@ export function* layoutBlocksWithColumnBalanceSteps<HostOptions extends object>(
       breakBottom = Math.max(breakBottom, fragment.box.y + fragment.box.height);
     columnBreakParagraph = undefined;
     for (const line of fragment.lines) {
+      if (line.breakAfter) plainParagraphs = false;
+      if (line.box.height > 0) smallestLine = Math.min(smallestLine, line.box.height);
       if (line.breakAfter === 'column') {
         columnBreakParagraph = fragment.paragraphId;
         breakBottom = Math.max(breakBottom, line.box.y + line.box.height);
@@ -286,7 +404,7 @@ export function* layoutBlocksWithColumnBalanceSteps<HostOptions extends object>(
   }
   let low = Math.max(regionTop + total / columns.count, breakBottom);
   let high = Math.max(...naturalBottoms) + 0.01;
-  function* fits(limit: number): LayoutSteps<boolean> {
+  function* trialAt(limit: number): LayoutSteps<ColumnTrial> {
     try {
       const trial = yield* layoutPass(bodies, revision, {
         ...trialOptions,
@@ -295,24 +413,82 @@ export function* layoutBlocksWithColumnBalanceSteps<HostOptions extends object>(
         columnRegionBottom: limit,
         columnRegionPage: balancePage,
       });
-      return trial.pages.length === natural.pages.length && trial.endsOpenPage;
+      return {
+        page: trial.pages[balancePage],
+        fits: trial.pages.length === natural.pages.length && trial.endsOpenPage,
+      };
     } catch {
       // Keep rules or atomic rows can refuse a short band; that is simply "does not fit".
-      return false;
+      return { page: undefined, fits: false };
     }
   }
   // The natural bottoms skip out-of-flow fragments, so the starting `high` is a guess until
   // one trial fits. A bound no trial proved must not reach the final pass: when every trial
   // refused, the section keeps its unbalanced layout.
   let proven = false;
+  const followsWidths = hasCompatibilityRule(
+    options.compatibilityMode,
+    'columnHeightFollowsWidths'
+  );
+  const averagesLines = hasCompatibilityRule(
+    options.compatibilityMode,
+    'columnHeightAveragesLines'
+  );
+  // The gaps between columns hold no text, so they do not count in the share.
+  const firstShare =
+    followsWidths || averagesLines
+      ? columns.widths[0]! / columns.widths.reduce((sum, width) => sum + width, 0)
+      : 1 / columns.count;
+  const steps =
+    plainParagraphs &&
+    Number.isFinite(smallestLine) &&
+    (followsWidths || averagesLines || smallestLine <= MAX_STEPPED_LINE_PT + ROUNDING);
+  let stepped: number | undefined;
+  if (steps)
+    stepped = averagesLines
+      ? averageStepStart(regionTop, total, firstShare)
+      : lineStepStart(regionTop, total, firstShare, smallestLine);
+  let trials = 0;
+  while (stepped !== undefined && !proven && trials < MAX_BALANCE_STEPS) {
+    const trial = yield* trialAt(stepped);
+    trials += 1;
+    if (trial.fits && trial.page && firstLineFits(trial.page, stepped)) {
+      // This height is proven: the shortest-height search below has nothing left to narrow.
+      low = high = stepped;
+      proven = true;
+    } else if (stepped >= high) {
+      // A column as tall as the natural ones holds everything, so a taller one cannot help.
+      stepped = undefined;
+    } else if (averagesLines) {
+      stepped += averageStepGrowth(trial.page, stepped);
+    } else {
+      stepped += followsWidths ? lineStepGrowth(trial.page, stepped, smallestLine) : LINE_STEP_PT;
+    }
+  }
+  // A wide first column can start taller than needed. Only modern modes step down, and only from
+  // a first trial that fits: after growth, the shorter height already failed. Text that moves to
+  // a column that is no wider cannot get shorter, so there the even share is a floor that needs
+  // no trial.
+  if (followsWidths && proven && trials === 1) {
+    const step = Math.max(LINE_STEP_PT, smallestLine);
+    const narrows = columns.widths.every((width, i) => i === 0 || width <= columns.widths[i - 1]!);
+    const floor = regionTop + Math.max(smallestLine, narrows ? total / columns.count : 0);
+    while (trials < MAX_BALANCE_STEPS && high - step > floor) {
+      const shorter: number = high - step;
+      const trial = yield* trialAt(shorter);
+      trials += 1;
+      if (!trial.fits || !trial.page || !firstLineFits(trial.page, shorter)) break;
+      low = high = shorter;
+    }
+  }
   for (let step = 0; step < MAX_BALANCE_STEPS && high - low > BALANCE_TOLERANCE_PT; step += 1) {
     const mid = (low + high) / 2;
-    if (yield* fits(mid)) {
+    if ((yield* trialAt(mid)).fits) {
       high = mid;
       proven = true;
     } else low = mid;
   }
-  if (!proven && !(yield* fits(high))) {
+  if (!proven && !(yield* trialAt(high)).fits) {
     if (session) session.balanceLimit = null;
     const final = yield* layoutPass(bodies, revision, options);
     // A refused balance still clears every natural column before the next section.

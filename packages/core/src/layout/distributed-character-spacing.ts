@@ -61,19 +61,22 @@ const ZERO_WIDTH = /[\u200b-\u200d\u2060\ufeff]/u;
  * Whether the spaces of `spans[0, contentEnd)` can take all of `slack` within their share. The
  * line then sets as a justified line with no character gap, so the caller stretches its spaces
  * and splits nothing. Reads the spans as {@link distributeLineCharacters} would split them.
+ * The spans of `characterSpaces` hold one space that stretches as a character, without a share.
  */
 export function spacesAbsorbSlack(
   spans: readonly StyleSpanRecord[],
   measurer: TextMeasurer,
   slack: number,
   contentEnd: number,
-  spacing: Exclude<DistributedSpacing, 'spaces'>
+  spacing: Exclude<DistributedSpacing, 'spaces'>,
+  characterSpaces?: ReadonlySet<StyleSpanRecord>
 ): boolean {
   let capacity = 0;
   let pending = 0;
   let seen = false;
   for (let index = 0; index < contentEnd; index++) {
     const span = spans[index]!;
+    if (characterSpaces?.has(span)) continue;
     if (!isSplittableSpan(span) || span.style.shaping?.direction === 'rtl') {
       if (span.box.width > VISIBLE_WIDTH_PT) {
         if (seen) capacity += pending;
@@ -205,7 +208,7 @@ export function opensGap(before: CharacterPiece, after: CharacterPiece): boolean
  * Spread `slack` over the characters of `spans[0, contentEnd)`, the line's content without
  * its hanging whitespace and closing breaks, with the space share `spacing` selects. Spaces before the first character and after the
  * last one keep their natural advance. The spans from `contentEnd` on move with the last
- * character.
+ * character. The one-space spans of `characterSpaces` take equal steps only, as characters do.
  *
  * Returns null when the content has no gap between two characters, such as a single
  * character, a single right-to-left word, or a single kerned word. The caller then centers
@@ -216,7 +219,8 @@ export function distributeLineCharacters(
   measurer: TextMeasurer,
   slack: number,
   contentEnd: number,
-  spacing: Exclude<DistributedSpacing, 'spaces'> = 'characters'
+  spacing: Exclude<DistributedSpacing, 'spaces'> = 'characters',
+  characterSpaces?: ReadonlySet<StyleSpanRecord>
 ): readonly StyleSpanRecord[] | null {
   const characters = characterPieces(spans.slice(0, contentEnd), measurer, spacing);
   const pieces = characters.map((character) => character.span);
@@ -245,7 +249,12 @@ export function distributeLineCharacters(
       gaps += 1;
     }
     previous = index;
-    if (index < last && isSpace(piece) && fitTextGroupOf(piece) === undefined) {
+    if (
+      index < last &&
+      isSpace(piece) &&
+      fitTextGroupOf(piece) === undefined &&
+      !characterSpaces?.has(piece)
+    ) {
       const capacity = spaceSlackCapacity(piece, piece.box.width, measurer, spacing);
       capacities.set(index, capacity);
       totalCapacity += capacity;

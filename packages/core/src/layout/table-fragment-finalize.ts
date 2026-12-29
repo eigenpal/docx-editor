@@ -50,6 +50,7 @@ import type {
 } from './semantic-records.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 import { movedListMarker } from './list-marker-move.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 /**
  * A complete table fragment moved by `dy`, with the anchored drawings its cell paragraphs
@@ -268,7 +269,7 @@ export function finalizeTableRows(
             if (authored && authored.vAlign !== 'top' && blocks.length > 0 && !holdsFloats) {
               const insets =
                 occurrenceInsets?.get(row)?.get(cell.id) ??
-                sharedCellContentInsets(authored, structure.cellSpacingPt === 0);
+                sharedCellContentInsets(authored, tableBordersCollapse(structure));
               // Content was placed relative to the first row; measure current content band.
               let contentTop = Number.POSITIVE_INFINITY;
               let contentBottom = Number.NEGATIVE_INFINITY;
@@ -326,7 +327,7 @@ export function finalizeTableRows(
             ) {
               const insets =
                 occurrenceInsets?.get(row)?.get(cell.id) ??
-                sharedCellContentInsets(authored, structure.cellSpacingPt === 0);
+                sharedCellContentInsets(authored, tableBordersCollapse(structure));
               const cellContentBox = {
                 x: finalizedCellBox.x + insets.left,
                 y: finalizedCellBox.y + insets.top,
@@ -367,7 +368,7 @@ export function finalizeTableRows(
   };
 
   // A spaced table's cells draw their own whole boxes (`table-spacing-frame.ts`).
-  if (structure.cellSpacingPt > 0) {
+  if (!tableBordersCollapse(structure)) {
     return withSeparatedCellBorders(expanded, authoredById, mergeMember);
   }
 
@@ -405,7 +406,7 @@ export function finalizeTableRows(
 
   const tableBorders: TableBorderBox = structure.tableBorders;
   const geometry: BorderGridGeometry = {
-    collapsedHorizontal: structure.cellSpacingPt === 0,
+    collapsedHorizontal: tableBordersCollapse(structure),
     columnWidthsPt: structure.columnWidthsPt,
     rowBands: expanded.map((row) => ({ y: row.box.y, height: row.box.height })),
     cellBoxes: expanded.map((row, rowIndex) =>
@@ -414,7 +415,7 @@ export function finalizeTableRows(
         const insets =
           authored &&
           (occurrenceInsets?.get(rows[rowIndex]!)?.get(cell.id) ??
-            sharedCellContentInsets(authored, structure.cellSpacingPt === 0));
+            sharedCellContentInsets(authored, tableBordersCollapse(structure)));
         // Split/merged occurrences can decline the terminal re-probe. Do not move their
         // stroke into content until admission has reserved the complete outer inset.
         // A merged cell's bottom edge is its last member's, as the border grid draws it.
@@ -436,8 +437,10 @@ export function finalizeTableRows(
           width: cell.box.width,
           height: cell.box.height,
           outerBottomInsetReserved,
-          centeredSideRules: authored?.centeredSideRules === true && structure.cellSpacingPt === 0,
-          centeredSidePaint: authored?.centeredSidePaint === true && structure.cellSpacingPt === 0,
+          centeredSideRules:
+            authored?.centeredSideRules === true && tableBordersCollapse(structure),
+          centeredSidePaint:
+            authored?.centeredSidePaint === true && tableBordersCollapse(structure),
         };
       })
     ),

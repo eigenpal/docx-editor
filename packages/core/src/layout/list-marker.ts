@@ -22,6 +22,7 @@ import { carryViewNumber } from './list-view-number-state.ts';
 import { ltrListMarkerPieces } from './list-marker-script.ts';
 import { changedMarkerPieces, listNumberChangeOf } from './list-view-number.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
+import type { OpeningLineBox } from './opening-line-box.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { holdsOnlyPageBreak, type PendingLine } from './pending-line.ts';
 
@@ -136,6 +137,7 @@ export interface ListFirstLineEntry {
   readonly tabStops: ResolvedTabStops;
   readonly available: number;
   readonly props: readonly OoxmlProperty[];
+  readonly frame?: unknown;
 }
 
 /**
@@ -145,10 +147,15 @@ export interface ListFirstLineEntry {
  * offset and the floors have to read the SAME item, which is why they are minted together.
  * A list item's slot passes over page breaks that open it, to the line that gets its marker
  * ({@link markerLineStart}). Other paragraphs keep their first-line indent on the break line.
+ *
+ * `openingLineBox` moves the text of its unnumbered paragraph and imposes the same baseline
+ * floor as a picture bullet, but it is no marker (`opening-line-box.ts`). Its height also goes
+ * out alone, for a paragraph without content (`first-line-mark-styles.ts`).
  */
 export function createListFirstLineMetrics(
   listItems: ReadonlyMap<string, ResolvedListItem> | undefined,
-  measurer: TextMeasurer
+  measurer: TextMeasurer,
+  openingLineBox?: OpeningLineBox
 ): (entry: ListFirstLineEntry) => {
   readonly firstLineOffset: number;
   readonly firstLineMinimumBaseline?: number;
@@ -156,18 +163,28 @@ export function createListFirstLineMetrics(
   readonly firstLineMarkerDescent?: number;
   readonly firstLineMarkerEffectRoom?: number;
   readonly firstLineAfterLeadingBreaks?: true;
+  readonly openingLineBoxHeight?: number;
 } {
   return (entry) => {
     const item = listItems?.get(entry.paragraph.id) ?? entry.listItem;
+    const rtl = paragraphIsRtl(entry.props);
+    const offset = directionalListFirstLineShift(
+      item,
+      entry.indent,
+      measurer,
+      entry.tabStops,
+      entry.available,
+      rtl
+    );
+    if (openingLineBox?.paragraphId === entry.paragraph.id && !item && !rtl && !entry.frame) {
+      return {
+        firstLineOffset: offset + openingLineBox.width,
+        firstLineMinimumBaseline: openingLineBox.height,
+        openingLineBoxHeight: openingLineBox.height,
+      };
+    }
     return {
-      firstLineOffset: directionalListFirstLineShift(
-        item,
-        entry.indent,
-        measurer,
-        entry.tabStops,
-        entry.available,
-        paragraphIsRtl(entry.props)
-      ),
+      firstLineOffset: offset,
       ...listMarkerFirstLineMetrics(item, measurer),
       ...(item ? { firstLineAfterLeadingBreaks: true as const } : {}),
     };

@@ -28,6 +28,10 @@ export const SECTION_PREPASS_GUARDS = {
   // The block list itself — compared element-wise by identity, which is what makes a
   // typing pass in a many-section document reuse every section but the edited one.
   bodies: 'validity-checked',
+  // The neighbours across the section's edges are in other sections, so `bodies` never shows
+  // an edit that restyles them. Compared outside the shared inputs: a prepared entry does not
+  // read its neighbours, so a moved edge rebuilds only the spacing and the flow keys.
+  edges: 'validity-checked',
   producer: 'validity-checked',
   contentWidth: 'validity-checked',
   styleCascade: 'validity-checked',
@@ -44,12 +48,14 @@ export const SECTION_PREPASS_GUARDS = {
   // The story-wide REF values token. A renumbering edit moves a REF value in a section whose
   // blocks, list map and TOC shape are all identity-unchanged; this clause is what sees it.
   refToken: 'validity-checked',
+  // An edit before the first body paragraph moves the box to another block. The old first
+  // block is unchanged, so only this clause prepares it again.
+  openingLineBoxToken: 'validity-checked',
   prepared: 'derived-covered',
   positioned: 'derived-covered',
   keys: 'derived-covered',
   paragraphDocumentOrder: 'derived-covered',
   keepsNext: 'derived-covered',
-  savedMarks: 'derived-covered',
   markerTexts: 'derived-covered',
   flowKeys: 'derived-covered',
   keepBaseKeys: 'derived-covered',

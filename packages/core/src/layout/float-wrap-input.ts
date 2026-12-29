@@ -68,10 +68,14 @@ export function wrapExclusionInputForProjection(options: {
     wrapDistancesEmu: wrap.distancesEmu,
     polygonEmu: wrap.polygon,
     // A turned float's polygon is drawn on its unturned extent and turns with it. Only a
-    // picture's geometry turns too, so only a picture's clip still bounds the polygon.
+    // picture's geometry turns too, so only a picture's clip still bounds the box that stands in
+    // for a missing polygon.
     ...(layoutTurn
       ? { polygonFrame: { box, turn: layoutTurn, keepsClip: Boolean(options.projection.picture) } }
       : {}),
+    // `wp:docPr` (CT_NonVisualDrawingProps, 20.4.2.5) is required, so only a legacy VML float, with
+    // a `wrapcoords` contour instead of a `wp:wrapPolygon`, has no id.
+    outlineCutsPolygon: options.projection.docPrId === null,
     crop: options.projection.picture?.crop ?? { left: 0, top: 0, right: 0, bottom: 0 },
     transform: (!layoutTurn && options.projection.picture?.transform) || IDENTITY_TRANSFORM,
     extentWidthPt: box.width,

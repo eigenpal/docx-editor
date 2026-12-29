@@ -12,6 +12,7 @@ type Inputs = Pick<
   | 'numberingIndex'
   | 'tocToken'
   | 'refToken'
+  | 'openingLineBoxToken'
 > & { drawingEpoch: string | null; projectionEpoch: string | null };
 
 /** List maps compare separately; each prepared table key includes its own list tokens. */
@@ -32,7 +33,19 @@ export function sectionPrepassInputsMatch(
     previous.styleCascade === next.styleCascade &&
     previous.numberingIndex === next.numberingIndex &&
     previous.tocToken === next.tocToken &&
-    previous.refToken === next.refToken
+    previous.refToken === next.refToken &&
+    previous.openingLineBoxToken === next.openingLineBoxToken
+  );
+}
+
+/** Whether two block lists hold the same nodes in the same order. */
+export function sameBlockList(
+  previous: readonly OoxmlElement[],
+  next: readonly OoxmlElement[]
+): boolean {
+  return (
+    previous === next ||
+    (previous.length === next.length && previous.every((block, index) => block === next[index]))
   );
 }
 

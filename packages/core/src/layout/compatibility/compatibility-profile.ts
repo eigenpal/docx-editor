@@ -33,13 +33,16 @@ type Reading = readonly ['on-or-missing' | 'not-off' | 'explicit-on', 'last' | '
 /** `w:compat` children (ECMA-376 Part 1 §17.15.3 and Part 4 §14.8.3) that rules read. */
 const LEGACY_OPTIONS = {
   adjustLineHeightInTable: ['not-off', 'last'],
+  allowSpaceOfSameStyleInTable: ['on-or-missing', 'last'],
   doNotBreakWrappedTables: ['on-or-missing', 'first'],
   doNotExpandShiftReturn: ['on-or-missing', 'last'],
   doNotUseHTMLParagraphAutoSpacing: ['on-or-missing', 'first'],
   doNotUseIndentAsNumberingTabStop: ['on-or-missing', 'first'],
   noColumnBalance: ['on-or-missing', 'last'],
   noExtraLineSpacing: ['on-or-missing', 'last'],
+  noLeading: ['on-or-missing', 'last'],
   splitPgBreakAndParaMark: ['on-or-missing', 'last'],
+  suppressSpacingAtTopOfPage: ['on-or-missing', 'last'],
   suppressTopSpacing: ['on-or-missing', 'last'],
   useAltKinsokuLineBreakRules: ['on-or-missing', 'last'],
 } as const satisfies Record<string, Reading>;

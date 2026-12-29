@@ -17,6 +17,7 @@ export interface HyphenationPatterns {
     readonly rightMin: number;
     readonly source: {
         readonly file: string;
+        readonly origin?: string;
         readonly repository: string;
         readonly sha256: string;
         readonly upstream: string;
@@ -26,8 +27,11 @@ export interface HyphenationPatterns {
 
 // @public
 export const hyphenationPatterns: Readonly<{
+    'en-GB': HyphenationPatternsLoader;
     da: HyphenationPatternsLoader;
     de: HyphenationPatternsLoader;
+    en: HyphenationPatternsLoader;
+    es: HyphenationPatternsLoader;
     fr: HyphenationPatternsLoader;
     nb: HyphenationPatternsLoader;
     nn: HyphenationPatternsLoader;

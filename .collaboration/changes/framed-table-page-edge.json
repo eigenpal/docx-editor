@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In compatibility mode 15, a table in a page- or margin-anchored text frame split when it reached into the bottom margin.",
+  "after": "The table stays whole until it reaches past the page edge. Shared document state and operations are unchanged.",
+  "reason": "The change is confined to layout. Replicas compute the same layout from the same tree, and saved documents keep the same XML.",
+  "tests": [
+    "packages/core/src/layout/__tests__/framed-table-page-edge.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-framed-table-page-edge.test.ts"
+  ],
+  "changeset": "framed-table-page-edge",
+  "migration": null
+}

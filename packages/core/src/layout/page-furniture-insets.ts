@@ -16,6 +16,9 @@ import {
 // edge. Where the two edges leave no column, the top wins and the body keeps one point of
 // column below it: each page then holds one line, and pagination never flows into a
 // zero-height or negative column. Margins that alone pass the sheet height do the same.
+//
+// A footer can also hold a text frame at the top margin (`footer-margin-frame.ts`). The body of
+// a page that shows it starts below the frame or below the header, whichever ends lower.
 
 import type { HeaderFooterStoryLayout } from './hf-layout.ts';
 import type {
@@ -26,6 +29,7 @@ import type {
 } from './semantic-records.ts';
 import { headerFooterVariantCanPaint } from '../store/package/hf-references.ts';
 import { marginIgnoresFurniture, marginInset } from './page-body-margins.ts';
+import { footerTopMarginRoom } from './footer-margin-frame.ts';
 import {
   furnitureHeightFollowsPage,
   furnitureStoryHeight,
@@ -179,7 +183,8 @@ export function createPageContentInsets(
     const cached = memo.get(key);
     if (cached) return cached;
     const header = headerStoryForPage(furniture, variant, inputs.pageIndexStart + index);
-    const top = edge(
+    const footer = furniture?.footers.get(variant);
+    const belowHeader = edge(
       inputs.headerDistance,
       header,
       marginTop,
@@ -188,8 +193,11 @@ export function createPageContentInsets(
         : 0,
       pageNumber
     );
+    const frameRoom = footerTopMarginRoom(footer);
+    const top =
+      frameRoom > 0 ? Math.max(belowHeader, marginInset(marginTop) + frameRoom) : belowHeader;
     const bottom = Math.min(
-      edge(inputs.footerDistance, furniture?.footers.get(variant), marginBottom, 0, pageNumber),
+      edge(inputs.footerDistance, footer, marginBottom, 0, pageNumber),
       pageHeight - top - MIN_FURNITURE_COLUMN
     );
     const insets: PageContentInsets = Object.freeze({

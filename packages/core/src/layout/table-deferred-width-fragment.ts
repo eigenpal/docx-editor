@@ -17,6 +17,7 @@ import type {
 } from './semantic-records.ts';
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import type { CellContentInsets } from './table-cell-geometry.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 export interface WidthHeaderPlacement {
   readonly record: TableRowFragmentRecord;
@@ -125,7 +126,7 @@ export function captureDeferredWidthRecipe(
     structure.tableBorders,
     structure.columnWidthsPt
   );
-  if (!border || structure.cellSpacingPt !== 0) return;
+  if (!border || !tableBordersCollapse(structure)) return;
   const ordinals = new Map(fragment.rows.map((row) => [row.id, row.rowIndex!]));
   recipes.set(fragment, {
     body,
@@ -148,7 +149,7 @@ export function deferredWidthRecipeHolds(
 ): boolean {
   return (
     recipe.sources.every((row) => sources.get(row.id) === row) &&
-    structure.cellSpacingPt === 0 &&
+    tableBordersCollapse(structure) &&
     JSON.stringify(structure.tableBorders) === recipe.borderKey &&
     tableBorderWidthProofHolds(recipe.border, structure.columnWidthsPt) &&
     bodyWidthGroupHolds(recipe.body, recipe.bodySources, structure.columnWidthsPt, left, scope)

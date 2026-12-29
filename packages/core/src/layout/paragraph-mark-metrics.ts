@@ -1,4 +1,5 @@
-import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
+import { PAGE_BREAK_CHAR, type OoxmlNode } from '@docx-editor.dev/core/store';
+import { DRAWING, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
 import {
   growLineMetrics,
@@ -74,6 +75,24 @@ export function breakLineBox(
   return alone ? lineBoxMetrics(measurer, fullSize) : measurer.lineMetrics(fullSize);
 }
 const NO_BOX = Object.freeze({ height: 0, baseline: 0 });
+
+/**
+ * The style that sizes the line of a page break (`w:br`, CT_Br, ECMA-376 Part 1, §17.3.3.1, with
+ * `page` of ST_BrType, §17.18.4) that is all the visible content of its paragraph.
+ *
+ * The paragraph mark (`w:rPr`, CT_ParaRPr, §17.3.1.29) sizes that line, whether its `w:sz`
+ * (CT_HpsMeasure, §17.3.2.38) is larger or smaller than the size of the break's run. At equal
+ * sizes the run keeps its own face. Beside a drawing, a smaller run also keeps its own size.
+ */
+export function isolatedBreakStyle(
+  paragraph: OoxmlNode,
+  run: ResolvedRunStyle,
+  mark: ResolvedRunStyle
+): ResolvedRunStyle {
+  if (run.fontSizePt === mark.fontSizePt) return run;
+  const smaller = run.fontSizePt < mark.fontSizePt;
+  return smaller && paragraphContentFlags(paragraph) & DRAWING ? run : mark;
+}
 
 /**
  * The room that text effects take on a line that is about to close: returns the room above the

@@ -9,6 +9,8 @@ import { withHyphenationProducer } from './pass-producer.ts';
 import { characterStyleValuesToken } from './character-style-tokens.ts';
 import { characterHeaderPageToken } from './character-header-pages.ts';
 import { headerTopMarginOrigin } from './header-footer-drawing-origin.ts';
+import { headerObjectClearance } from './header-object-clearance.ts';
+import { headerBelowRaisedPicture, withoutTextWrap } from './header-raised-picture.ts';
 // Header/footer story layout (phase 2 of the legacy-lane retirement).
 //
 // A header or footer is a STORY laid out at the section's content width with no pagination:
@@ -27,9 +29,8 @@ import { headerTopMarginOrigin } from './header-footer-drawing-origin.ts';
 
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { mapNoteAreaBoxes } from './note-area-boxes.ts';
-import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
-import { stableHash } from '../store/comparators/canonical.ts';
-import { canonicalOoxmlFingerprint } from '../store/package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
+import { headerFooterContentKey } from './hf-content-key.ts';
 import {
   carryStrippedPageFieldProjection,
   detectStoryPageFields,
@@ -41,10 +42,8 @@ import {
 import { framedTokenJoin, type ParagraphLayoutCache } from './layout-cache.ts';
 import type { PendingLine } from './paragraph-flow.ts';
 import { pushDrawingRecordResourceTokens } from './drawing-resource-keys.ts';
-import { DEFAULT_REVISION_DISPLAY_MODE } from './revision-projection.ts';
-import type { RevisionDisplayMode } from './revision-projection.ts';
-import type { AnchoredDrawingRecord } from './drawing-layout.ts';
-import type { DrawingAnchorFrameContext } from './drawing-layout.ts';
+import { DEFAULT_REVISION_DISPLAY_MODE, type RevisionDisplayMode } from './revision-projection.ts';
+import type { AnchoredDrawingRecord, DrawingAnchorFrameContext } from './drawing-layout.ts';
 import { inlinePictureRoomOf, storyPageClip } from './drawing-page-clip.ts';
 import {
   MAX_DRAWING_EXCLUSION_REFLOW_PASSES,
@@ -82,6 +81,8 @@ import {
 import { withoutFloatingTableZones } from './table-float-overlap.ts';
 import { placeHeaderPageFrame, readHeaderPageFrame } from './header-page-frame.ts';
 import { layoutStoryWithTextFrames } from './story-text-frames.ts';
+import { placeHeaderFramedTable, readHeaderFramedTable } from './header-framed-table.ts';
+import { storyRoomToken } from './footer-margin-frame.ts';
 import { createStoryContextCache } from './bounded-context-cache.ts';
 import {
   pageContextOnSide,
@@ -99,6 +100,7 @@ import {
  */
 const FOOTER_GROWTH_PASSES = 3;
 
+export { headerFooterContentKey } from './hf-content-key.ts';
 export { DEFAULT_MAX_HF_PAGE_CONTEXT_ENTRIES } from './bounded-context-cache.ts';
 export type { HeaderFooterLayoutPageContext, HeaderFooterPageContext } from './hf-page-context.ts';
 
@@ -139,6 +141,8 @@ export interface HeaderFooterStoryLayout {
   readonly anchoredDrawings?: readonly AnchoredDrawingRecord[];
   /** The story holds a text frame or a floating table (`storyHoldsPositionedContent`). */
   readonly positionedContent?: true;
+  /** Room above the first line that clears its own object (`header-object-clearance.ts`). @internal */
+  readonly objectClearance?: number;
   /**
    * Re-layout this story under page-field and optional attached-page geometry context.
    *
@@ -146,18 +150,6 @@ export interface HeaderFooterStoryLayout {
    * PAGE stories cache by the distinct evaluated values (including format) with a bounded LRU.
    */
   readonly withPageContext: (ctx: HeaderFooterLayoutPageContext) => HeaderFooterStoryLayout;
-}
-
-/** Memoized per immutable part: the fingerprint+hash walk is pure and parts never mutate. */
-const headerFooterContentKeys = new WeakMap<OoxmlPart, string>();
-
-/** Bounded digest of a header/footer part's canonical tree for furniture cache identity. */
-export function headerFooterContentKey(part: OoxmlPart): string {
-  const cached = headerFooterContentKeys.get(part);
-  if (cached !== undefined) return cached;
-  const key = stableHash(canonicalOoxmlFingerprint(part));
-  headerFooterContentKeys.set(part, key);
-  return key;
 }
 
 /**
@@ -259,6 +251,7 @@ export function layoutHeaderFooterStory(
   const blocks = storyBlocks(part, displayMode, revisionAuthorFilter);
   const tableReads = { contentWidth, styleCascade, displayMode, inputs };
   const floatingSplit = splitFloatingStoryTables(blocks, tableReads);
+  const framedTable = readHeaderFramedTable(part, blocks, tableReads);
   // The story's own list-item map, resolved once per layout of this occurrence.
   //
   // Never continuing the body's counters. Header and footer stories share one count, so the
@@ -335,6 +328,11 @@ export function layoutHeaderFooterStory(
       }
     }
 
+    const storyProducer =
+      producer +
+      token +
+      (displayMode === DEFAULT_REVISION_DISPLAY_MODE ? '' : `|rev:${displayMode}`) +
+      (revisionAuthorFilter ? `|reviewers:${revisionAuthorFilter.cacheKey}` : '');
     let lineCounter = 0;
     const pendingAnchoredDrawings: AnchoredDrawingRecord[] = [];
     const anchorFrameBase = (): Omit<
@@ -397,11 +395,7 @@ export function layoutHeaderFooterStory(
     ) =>
       layoutTextboxStory(projection, {
         measurer: measurement.current,
-        producer:
-          producer +
-          token +
-          (displayMode === DEFAULT_REVISION_DISPLAY_MODE ? '' : `|rev:${displayMode}`) +
-          (revisionAuthorFilter ? `|reviewers:${revisionAuthorFilter.cacheKey}` : ''),
+        producer: storyProducer,
         cache,
         styleCascade,
         ...(effectiveCtx ? { pageContext: effectiveCtx } : {}),
@@ -452,11 +446,7 @@ export function layoutHeaderFooterStory(
     const plainDeps = (storyEnd = false) => ({
       measurer: measurement.current,
       cache,
-      producer:
-        producer +
-        token +
-        (displayMode === DEFAULT_REVISION_DISPLAY_MODE ? '' : `|rev:${displayMode}`) +
-        (revisionAuthorFilter ? `|reviewers:${revisionAuthorFilter.cacheKey}` : ''),
+      producer: storyProducer,
       nextLineId: () => `hf-${part.name}-line-${lineCounter++}`,
       styleCascade,
       ...(storyEnd ? { keepsStoryEndAutoSpacing: true as const } : {}),
@@ -485,9 +475,8 @@ export function layoutHeaderFooterStory(
       inputs?.compatibilityMode,
       'headerFooterAnchorsWrapText'
     );
-    const collect = (drawings: readonly AnchoredDrawingRecord[]) => {
-      pendingAnchoredDrawings.push(...drawings);
-    };
+    const collect = (drawings: readonly AnchoredDrawingRecord[]) =>
+      void pendingAnchoredDrawings.push(...drawings);
     const drawingDeps = (collectAnchoredDrawings: typeof collect, storyEnd = false) => ({
       ...plainDeps(storyEnd),
       hostedStory,
@@ -516,6 +505,11 @@ export function layoutHeaderFooterStory(
     const flowStory = (source: typeof flowBlocks, firstLine: number, storyEnd = true): void => {
       const width = Math.max(1, contentWidth);
       exclusionZones = tableZones;
+      const flowUnwrapped = () => {
+        lineCounter = firstLine;
+        const deps = withoutTextWrap(drawingDeps(() => {}, storyEnd));
+        return flowBlocksInBox(source, 0, width, 0, 0, deps);
+      };
       if (inlineDrawingLayout) {
         let converged = false;
         let laidUnder = exclusionZones;
@@ -533,14 +527,21 @@ export function layoutHeaderFooterStory(
             topMarginOrigin
           );
           const nextZones = tableZones.length ? [...tableZones, ...drawingZones] : drawingZones;
-          if (drawingZones.length === 0) {
-            converged = true;
-            exclusionZones = nextZones;
-            break;
-          }
+          const lowered =
+            pass === 0 &&
+            anchorsWrapText &&
+            headerBelowRaisedPicture(
+              { part, blocks, styles: styleCascade, sheetTop: topMarginOrigin },
+              flow,
+              pendingAnchoredDrawings,
+              nextZones,
+              flowUnwrapped
+            );
+          if (lowered) flow = lowered;
           if (
-            pass > 0 &&
-            exclusionLayoutToken(exclusionZones) === exclusionLayoutToken(nextZones)
+            lowered ||
+            drawingZones.length === 0 ||
+            (pass > 0 && exclusionLayoutToken(exclusionZones) === exclusionLayoutToken(nextZones))
           ) {
             converged = true;
             exclusionZones = nextZones;
@@ -558,6 +559,26 @@ export function layoutHeaderFooterStory(
         lineCounter = firstLine;
         flow = flowBlocksInBox(source, 0, width, 0, 0, plainDeps(storyEnd));
       }
+    };
+
+    const storyLayouts = {
+      story: (source: typeof flowBlocks, zones: readonly ExclusionZone[] = []) => (
+        (tableZones = zones),
+        flowStory(source, 0),
+        flow
+      ),
+      frame: (paragraphs: typeof flowBlocks, width: number) =>
+        flowBlocksInBox(paragraphs, 0, width, 0, 0, plainDeps()),
+      // A table never wraps around its own zone, or another table's.
+      table: (table: OoxmlElement, left: number, top: number, placed: boolean) => {
+        const deps = inlineDrawingLayout ? drawingDeps(placed ? collect : () => {}) : plainDeps();
+        const right = left + Math.max(1, contentWidth);
+        return flowBlocksInBox([table], left, right, top, 0, withoutFloatingTableZones(deps))
+          .blocks;
+      },
+      anchorsDrawings: () => pendingAnchoredDrawings.length > 0,
+      decide: () => void layoutOnce(undefined),
+      contentWidth,
     };
 
     // The frame lays out alone, first, so its line keeps the first line id of the story.
@@ -609,7 +630,7 @@ export function layoutHeaderFooterStory(
             positionedFrames,
             flowBlocks,
             flow,
-            (paragraphs, width) => flowBlocksInBox(paragraphs, 0, width, 0, 0, plainDeps()),
+            storyLayouts.frame,
             hfPageContext,
             effectiveCtx?.storyTop ?? hfPageContext.storyDistance
           );
@@ -618,8 +639,10 @@ export function layoutHeaderFooterStory(
       if (placed) flow = placed;
       else flowStory(flowBlocks, 0);
     } else {
-      flowStory(flowBlocks, 0);
-      plainStory = !floatingGeometry;
+      placed = placeHeaderFramedTable(framedTable, hfPageContext, effectiveCtx, storyLayouts);
+      if (placed) flow = placed;
+      else flowStory(flowBlocks, 0);
+      plainStory = !placed && !floatingGeometry;
     }
 
     if (floatingGeometry) {
@@ -645,18 +668,7 @@ export function layoutHeaderFooterStory(
           floatingSplit.floating,
           { ...floatingGeometry, contentWidth, storyTop },
           anchorsWrapText,
-          // A table never wraps around its own zone, or another table's.
-          (table, left, top, placed) =>
-            flowBlocksInBox(
-              [table],
-              left,
-              left + Math.max(1, contentWidth),
-              top,
-              0,
-              withoutFloatingTableZones(
-                inlineDrawingLayout ? drawingDeps(placed ? collect : () => {}) : plainDeps()
-              )
-            ).blocks
+          storyLayouts.table
         );
       let tables = placeTables();
       // A page-framed footer table keeps its page position, so the footer's top edge is fixed
@@ -710,8 +722,16 @@ export function layoutHeaderFooterStory(
       const placed = layoutStoryWithTextFrames(
         flowBlocks,
         {
-          story: (source, zones = []) => ((tableZones = zones), flowStory(source, 0), flow),
-          frame: (paragraphs, width) => flowBlocksInBox(paragraphs, 0, width, 0, 0, plainDeps()),
+          ...storyLayouts,
+          // A picture frame lays out alone: nothing wraps in it, and it clips at its own box.
+          pictureFrame: inlineDrawingLayout
+            ? (paragraph, width) =>
+                flowBlocksInBox([paragraph], 0, width, 0, 0, {
+                  ...drawingDeps(() => {}),
+                  pageExclusionZones: undefined,
+                  inlinePictureRoom: undefined,
+                })
+            : undefined,
           styles: styleCascade,
         },
         { contentWidth, ...hfPageContext, footer, anchorsWrapText, wrapZones },
@@ -720,6 +740,7 @@ export function layoutHeaderFooterStory(
       );
       if (!effectiveCtx) storyFramesAdmitted = placed ?? false;
     }
+    const objectClearance = headerObjectClearance(part, flow.blocks, exclusionZones);
     const story: HeaderFooterStoryLayout = {
       partName: part.name,
       part,
@@ -732,6 +753,7 @@ export function layoutHeaderFooterStory(
         ? { anchoredDrawings: sortStoryDrawingsForPaint(pendingAnchoredDrawings) }
         : {}),
       ...(positionedContent ? { positionedContent } : {}),
+      ...(objectClearance > 0 ? { objectClearance } : {}),
       withPageContext: (next) => {
         if (
           !storyNeedsPageFields(needs) &&
@@ -926,7 +948,7 @@ export function storyDrawingResourceToken(story: HeaderFooterStoryLayout): strin
 export function framedStoryEntry(label: string, story: HeaderFooterStoryLayout): string {
   return framedTokenJoin([
     label,
-    String(story.flowHeight),
+    storyRoomToken(story),
     // Published pages carry the story's relationship id, so a rewrite that only renames it
     // must not hand back pages showing the old one.
     story.rId ?? '',

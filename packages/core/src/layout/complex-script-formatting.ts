@@ -5,7 +5,6 @@ import type {
 } from '../store/store/formattable-runs.ts';
 // Resolve the formatting lane without copying inherited properties into a write.
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
-import { readHalfPointMeasure } from '../store/units.ts';
 import type { ComplexScriptContext } from '../store/store/direct-properties.ts';
 import {
   propertyContainer,
@@ -15,6 +14,7 @@ import {
   type mergedParagraphMarkProperties,
 } from '../store/store/direct-properties.ts';
 import { propertiesOf } from './paragraph-flow.ts';
+import { fontSizeHalfPoints } from './run-style.ts';
 import {
   buildStyleCascadeTable,
   cascadeParagraphFormatting,
@@ -96,12 +96,6 @@ export function runFontSizeFormattingContext(
   };
 }
 
-/** `ST_HpsMeasure` (ECMA-376 Part 1, 17.18.42): half-points, or a universal measure. */
-function halfPointsOf(value: string | undefined): number | null {
-  const parsed = readHalfPointMeasure(value);
-  return parsed !== null && parsed > 0 ? parsed : null;
-}
-
 function createContext(
   styles: OoxmlElement | null,
   settings: OoxmlElement | null
@@ -137,8 +131,8 @@ function createContext(
     let szCs: number | null = null;
     for (const property of properties) {
       const value = property.attributes?.val;
-      if (property.localName === 'sz') sz = halfPointsOf(value) ?? sz;
-      if (property.localName === 'szCs') szCs = halfPointsOf(value) ?? szCs;
+      if (property.localName === 'sz') sz = fontSizeHalfPoints(value) ?? sz;
+      if (property.localName === 'szCs') szCs = fontSizeHalfPoints(value) ?? szCs;
       if (property.localName !== 'rtl' && property.localName !== 'cs') continue;
       const on = value === undefined || ['1', 'true', 'on'].includes(value);
       if (property.localName === 'rtl') rtl = on;

@@ -56,8 +56,11 @@ export interface KeepNextChains {
     carry: number,
     at: Parameters<KeepNextChains['need']>[2]
   ): number;
-  /** {@link followingKeepOpening} of the block at `start`, with `room` left beside it. */
-  opening(start: number, room: number): number | null | undefined;
+  /**
+   * {@link followingKeepOpening} of the block at `start`, with `room` left beside it. It is
+   * priced above this page's note area, or on a `fresh` page, which cites no footnote yet.
+   */
+  opening(start: number, room: number, fresh?: boolean): number | null | undefined;
 }
 
 /**
@@ -207,7 +210,12 @@ export function keepNextChains(
       lines.length - tail(start, contentHeight - cursorY, contentHeight, lines.slice(from)),
     // `start` follows the table. When a kept paragraph leads into the table, the chain
     // head already priced the chain, so the table prices only the next block's opening.
-    opening: (start, room) =>
-      followingKeepOpening(current(), start, room, !source.blocks[start - 2]?.keeps?.keepNext),
+    opening: (start, room, fresh) =>
+      followingKeepOpening(
+        { ...current(), closingSpaceAfter: fresh ? undefined : source.noteClosing?.() },
+        start,
+        room,
+        !source.blocks[start - 2]?.keeps?.keepNext
+      ),
   };
 }

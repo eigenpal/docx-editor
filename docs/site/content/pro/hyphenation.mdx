@@ -16,6 +16,7 @@ The module hyphenates a language when you give it hyphenation patterns for that 
 | Language | Key in `patterns` |
 | --- | --- |
 | Any language | Its two-letter or three-letter primary subtag, such as `de` or `sv` |
+| One region or script of a language | The tag with the script, the region, or both, such as `en-GB`, `sr-Latn`, or `sr-Latn-RS` |
 | Norwegian Bokmål and Nynorsk | `nb`, `nn`, and `no`, because documents use all three |
 
 ## What controls hyphenation
@@ -31,7 +32,7 @@ The document controls hyphenation. The editor reads the settings that the DOCX f
 | One paragraph | `w:suppressAutoHyphens` in the paragraph properties | Disables automatic hyphenation for the paragraph |
 | Language | `w:lang` on the run, its style, or the document defaults | Selects the patterns |
 
-The language comes from the text, not from the browser or the UI locale. A run marked `de-DE` or `de-AT` uses the patterns of the `de` key. Text that you type takes the language of the text at the caret.
+The language comes from the text, not from the browser or the UI locale. A run marked `de-DE` or `de-AT` uses the patterns of the `de` key, unless you also supply patterns for that region. See [Use different patterns for a region](#use-different-patterns-for-a-region). Text that you type takes the language of the text at the caret.
 
 Automatic hyphenation requires patterns for the selected language. Text with no language uses the default language that you set. See [Text with no language](#text-with-no-language).
 
@@ -40,7 +41,7 @@ Automatic hyphenation requires patterns for the selected language. Text with no 
 - A word that does not fit at the end of a line breaks at a hyphenation point, and the line ends with a hyphen.
 - The hyphen is not document text. Copy, search, and saved files do not contain it.
 - When you edit a hyphenated word, the line breaks again at the new hyphenation points.
-- Latin words can hyphenate across adjacent runs with matching formatting, language, and annotations. An optional hyphen limits breaks to the specified positions.
+- Latin words can hyphenate across adjacent runs with matching formatting, language, and annotations. Only the text color and the underline can differ. An optional hyphen limits breaks to the specified positions.
 - A word that does not fit on a full line hyphenates before the editor cuts it at a character.
 - The part of a word that moves to the next line has at least three letters.
 - A justified line can shrink its spaces a little to keep a longer first part.
@@ -300,7 +301,7 @@ editor.load(blankDocumentBytes({ language: 'de-DE' }));
 
 ## Add languages
 
-Register patterns for each language with the `patterns` option, keyed by the primary language subtag. The engine applies standard Liang patterns: TeX pattern files (`hyph-sv.tex`) and hyphen dictionaries (`hyph_sv_SE.dic`).
+Register patterns for each language with the `patterns` option, keyed by language tag. The engine applies standard Liang patterns: TeX pattern files (`hyph-sv.tex`) and hyphen dictionaries (`hyph_sv_SE.dic`).
 
 Before you ship a pattern file:
 
@@ -350,15 +351,65 @@ try {
 }
 ```
 
+### Build language packages from the repository
+
+The repository has permissively licensed patterns for American English, British English, Danish, French, German, Norwegian, Polish, and Spanish. Build them as separate packages, so that your app installs only the languages that it uses. In a checkout of the [DOCX Editor repository](https://github.com/eigenpal/docx-editor), run:
+
+```bash
+bun run --filter '@docx-editor.dev/hyphenation-patterns' pack:languages
+```
+
+Copy the tarballs you need from `packages/hyphenation-patterns/languages/dist/tarballs/` to your project. Replace `2.44.0` in the example with the version in your filenames.
+
+```bash
+npm install ./docx-editor.dev-hyphenation-en-2.44.0.tgz ./docx-editor.dev-hyphenation-en-gb-2.44.0.tgz ./docx-editor.dev-hyphenation-no-2.44.0.tgz
+```
+
+```ts
+const norwegian = () => import('@docx-editor.dev/hyphenation-no');
+const patterns = {
+  en: () => import('@docx-editor.dev/hyphenation-en'),
+  'en-GB': () => import('@docx-editor.dev/hyphenation-en-gb'),
+  nb: norwegian,
+  nn: norwegian,
+  no: norwegian,
+};
+```
+
+- The package names end in the module code: `da`, `de`, `en`, `en-gb`, `es`, `fr`, `no`, or `pl`.
+- Each package has its own license and notices, and no dependencies.
+- The `hyphenation-en` patterns are for American English. Without an `en-GB` key, they also serve British text.
+
 ### Serve every tag of a language
 
-One key serves every tag with that primary subtag. This loader serves `de-DE`, `de-AT`, and `de-CH`:
+A primary subtag serves every tag of the language that has no key of its own. This loader serves `de-DE`, `de-AT`, and `de-CH`:
 
 ```ts
 const patterns = {
   de: async () => parseTexPatterns(await text('/hyphenation/hyph-de-1996.tex')),
 };
 ```
+
+### Use different patterns for a region
+
+Two regions can break the same word at different points. Add a key with the region to use other patterns there. In this example, the pattern files are ones that you supply:
+
+```ts
+const patterns = {
+  en: () => import('./hyphenation/en.json'),
+  'en-GB': () => import('./hyphenation/en-gb.json'),
+};
+```
+
+| Language of the text      | Key that applies |
+| ------------------------- | ---------------- |
+| `en-GB`                   | `en-GB`          |
+| `en-US`, `en-AU`, or `en` | `en`             |
+
+- The longest key that matches the start of the language tag applies. If no longer key matches, the primary subtag applies.
+- A key is a primary subtag, then an optional script, then an optional region. Letter case does not matter. Other keys are refused with a `TypeError`.
+- A regional key alone serves only that region. With only `en-GB`, text in `en-US` keeps its words whole.
+- To use one set of patterns for more regions, give each region a key with the same loader function.
 
 ### Load prebuilt data
 

@@ -20,6 +20,10 @@
 // - A row's `w:tblPrEx` side borders draw beside that row only, centred on the table's
 //   edges, from `s` above its cells to `s` below; its outer cells move in by their width.
 //
+// An explicit zero spacing (`resolveTableCellSpacing`) keeps this whole model with `s = 0`:
+// the boxes meet, and each still draws its own borders. The frame on the rows is what states
+// that the borders are apart; the gap does not.
+//
 // The insets use the table-level inside borders. When the first cell of a row states its own
 // borders (`w:tcBorders`), those place the row instead (`ownBorderInsets`).
 
@@ -41,25 +45,32 @@ import { outerBandPt } from './table-spacing-band.ts';
 
 /**
  * Each row of a spaced table with its frame insets. Rows share one record per position, so
- * most tables carry three. Returns `rows` unchanged with no spacing.
+ * most tables carry three. Returns `rows` unchanged with no spacing, unless `separated` says
+ * that a zero spacing keeps the borders apart.
  */
 export function withSpacingFrame(
   rows: readonly SemanticTableRow[],
   borders: TableBorderBox,
-  cellSpacingPt: number
+  cellSpacingPt: number,
+  separated = false
 ): readonly SemanticTableRow[] {
   const gap = cellSpacingGapPt(cellSpacingPt);
-  if (gap === 0 || rows.length === 0) return rows;
+  if ((gap === 0 && !separated) || rows.length === 0) return rows;
   const outer = (side: 'top' | 'left' | 'bottom' | 'right') => outerBandPt(borders[side]);
   const insideH = outerBandPt(borders.insideH);
   const insideV = outerBandPt(borders.insideV);
   // The total gap at an edge never goes below zero.
-  const inset = (extra: number) => Math.max(-gap, extra);
+  const inset = (extra: number) => Math.max(0 - gap, extra);
+  // With no gap to give way, the right inset may take back what the left one adds and no
+  // more. The cells then keep their grid widths and move together, as with a narrow gap.
+  const sides = (left: number, right: number) => {
+    const leftPt = inset(left);
+    return { leftPt, rightPt: gap > 0 ? inset(right) : Math.max(0 - leftPt, right) };
+  };
   const { top, left, bottom, right } = borders;
   const base: TableSpacingFrame = {
     spacingPt: cellSpacingPt,
-    leftPt: inset(1.5 * outer('left') - insideV),
-    rightPt: inset(0.5 * outer('right') - insideV),
+    ...sides(1.5 * outer('left') - insideV, 0.5 * outer('right') - insideV),
     topPt: inset(2 * outer('top') - insideH),
     bottomPt: inset(2 * outer('bottom') - insideH),
     // At a page break the rows sit the spacing plus the rule from the frame: less than the
@@ -72,7 +83,7 @@ export function withSpacingFrame(
   const end = rows.length - 1;
   return rows.map((row, index) => {
     const exception = rowException(row, borders);
-    const own = ownBorderInsets(row, borders, inset);
+    const own = ownBorderInsets(row, borders, inset, sides);
     const key = `${index === 0 ? 'f' : ''}${index === end ? 'l' : ''}${own ? JSON.stringify(own) : ''}`;
     let spacingFrame = exception ? undefined : shared.get(key);
     if (!spacingFrame) {
@@ -111,7 +122,8 @@ type OwnBorderInsets = Partial<
 function ownBorderInsets(
   row: SemanticTableRow,
   table: TableBorderBox,
-  inset: (extra: number) => number
+  inset: (extra: number) => number,
+  sides: (left: number, right: number) => Pick<TableSpacingFrame, 'leftPt' | 'rightPt'>
 ): OwnBorderInsets | undefined {
   const own = row.cells[0]?.borders;
   if (!own) return undefined;
@@ -120,8 +132,7 @@ function ownBorderInsets(
   } = {};
   if (own.left.state === 'edge') {
     const band = outerBandPt(own.left);
-    result.leftPt = inset(band / 2);
-    result.rightPt = inset(-band / 2);
+    Object.assign(result, sides(band / 2, -band / 2));
     result.cellSideBandPt = band;
   }
   if (own.top.state === 'edge') result.topPt = inset(outerBandPt(table.top));
@@ -259,7 +270,8 @@ export function spacedTableFrameBorders(
       ['right', sides.right],
     ] as const) {
       if (edge.state !== 'edge') continue;
-      const width = outerBandPt(edge);
+      // A hairline that reserves no width still paints its stroke.
+      const width = outerBandPt(edge) || edge.widthPt;
       strokes.push({
         side,
         role: 'edge',

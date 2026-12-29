@@ -5,11 +5,12 @@
 // natural size. The rest goes in equal steps to every slot: each boundary between two East
 // Asian characters (punctuation and brackets included, whatever the line-break rules allow
 // there), each boundary that holds an automatic inter-script gap, and each boundary after a
-// space. A character is East Asian by its code point or by its East Asian font slot, so a
-// symbol hinted to the East Asian face counts. Text of other scripts keeps its letters
-// together, and so do Korean syllables, except on a distributed line. Inter-character justification uses
-// real span geometry. Paint and exporters already consume the gaps between spans; no
-// browser-only text-justify rule may move the caret.
+// space. A balanced space that stretches as a character (`balanced-space-characters.ts`) takes
+// no share and opens both of its boundaries. A character is East Asian by its code point or by
+// its East Asian font slot, so a symbol hinted to the East Asian face counts. Text of other
+// scripts keeps its letters together, and so do Korean syllables, except on a distributed line.
+// Inter-character justification uses real span geometry. Paint and exporters already consume the
+// gaps between spans; no browser-only text-justify rule may move the caret.
 import { endsWithSpaceSlot, withoutTrailingZeroWidthSpaces } from './trailing-spaces.ts';
 import { segmentGraphemes } from './grapheme.ts';
 import { hasCjkText, isCjk, isHangul } from './cjk-paragraph-breaks.ts';
@@ -82,12 +83,14 @@ function trailingSpaceCount(text: string): number {
  * would a line with nothing to stretch), and otherwise the spans with the gaps applied.
  * `spacing` selects the space share, as for a distributed line; ordinary justified lines
  * (`spacing` undefined) take the `'characters'` share and keep Korean words whole.
+ * `characterSpaces` holds the one-space spans that stretch as East Asian characters.
  */
 export function justifyCjkSpans(
   spans: readonly StyleSpanRecord[],
   measurer: TextMeasurer,
   slack: number,
-  spacing?: DistributedSpacing
+  spacing?: DistributedSpacing,
+  characterSpaces?: ReadonlySet<StyleSpanRecord>
 ): readonly StyleSpanRecord[] | null {
   if (!spans.some((span) => hasCjkText(span.text))) return null;
   // Tabs and float passages reserve exact positions, which justification must not cross.
@@ -128,7 +131,9 @@ export function justifyCjkSpans(
     const eastAsianAfter =
       isCjk(after) || after === INLINE_OBJECT || current.fontSlot === 'eastAsia';
     let capacity = 0;
-    if (endsWithSpaceSlot(previous.text)) {
+    if (characterSpaces?.has(previous) || characterSpaces?.has(current)) {
+      // An equal step, as between two East Asian characters.
+    } else if (endsWithSpaceSlot(previous.text)) {
       const own = measureDisplayText(
         ' ',
         styleForFontSlot(previous.style, previous.fontSlot),

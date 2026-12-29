@@ -59,6 +59,11 @@ export interface TableRestartInput {
   readonly deps: TableFlowDeps;
   /** The block the previous pass laid out at `index`. */
   readonly previous: PreparedBlock | undefined;
+  /**
+   * The first row compares `w:contextualSpacing` (CT_OnOff, §17.3.1.9) with the same style
+   * above the table as before (`sameTableLead`). No kept page is right when it does not.
+   */
+  readonly sameLead: boolean;
   readonly keys: KeyCollector;
   /** Columns of the section. A page start is recorded per page, not per column. */
   readonly columnCount: number;
@@ -105,7 +110,7 @@ export function failTableRestartsForTests(how: 'throw' | 'refuse'): () => void {
 
 /** A restart of the first changed block of the pass, or null when it paginates as usual. */
 export function planTableRestartPass(input: TableRestartInput): TableRestartPass | null {
-  if (input.columnCount !== 1) return null;
+  if (input.columnCount !== 1 || !input.sameLead) return null;
   const plan: TableRestartPlan | null = tablePageRestart(
     input.prepared,
     input.index,

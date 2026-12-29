@@ -47,6 +47,7 @@ import type {
   TableCellFragmentRecord,
   TableRowFragmentRecord,
 } from './semantic-records.ts';
+import { tableBordersCollapse } from './table-cell-spacing.ts';
 
 interface KeptPlan {
   readonly top: number;
@@ -164,7 +165,7 @@ export function createFlowHeaderReuse(input: {
 }): FlowHeaderReuse {
   const { structure, headerRows, deps, left, rowHeightOf, rowProbes } = input;
   const eligible =
-    input.admitted && structure.cellSpacingPt === 0 && ordinaryHeaderRows(headerRows, deps);
+    input.admitted && tableBordersCollapse(structure) && ordinaryHeaderRows(headerRows, deps);
   const zonesFree = (): boolean => !deps.pageExclusionZones?.().length;
   const replay = (keys: readonly string[]): void => {
     for (const key of keys) {

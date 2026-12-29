@@ -98,9 +98,11 @@ export class RemoteSelectionResolver {
       if (!payload?.selection) continue;
       present.add(clientId);
       const { anchor: from, head: to } = payload.selection;
-      const key =
-        `${from.paragraphId}:${from.offset}:${from.digest ?? ''}|` +
-        `${to.paragraphId}:${to.offset}:${to.digest ?? ''}`;
+      // With the character: between equal letters, an author can publish the same offset in the
+      // same text beside another one.
+      const keyOf = ({ paragraphId, offset, digest, character }: EncodedSelectionAddress) =>
+        `${paragraphId}:${offset}:${digest ?? ''}:${character?.item ?? ''}:${character?.after ?? ''}`;
+      const key = `${keyOf(from)}|${keyOf(to)}`;
       let baseline = this.baselines.get(clientId);
       if (baseline?.key !== key) {
         baseline = { key, texts: new Map(), resolved: new Map(), missing: new Map() };

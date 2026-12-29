@@ -6,6 +6,7 @@ import {
   parseNumberingDefinitions,
   type NumberingIndex,
 } from './numbering-index.ts';
+import type { PictureBulletPixelHeight } from './picture-bullet-pixels.ts';
 import type { ThemeFonts } from './run-style.ts';
 import { buildStyleCascadeTable, type StyleCascadeTable } from './style-cascade.ts';
 
@@ -26,7 +27,7 @@ export interface StyleBuildScope {
   /** A new index over the shared definitions of `root`, with this call's picture bullets. */
   numberingIndex(
     root: OoxmlElement | null,
-    pictureBulletPixelHeight?: (relationshipId: string) => number | undefined
+    pictureBulletPixelHeight?: PictureBulletPixelHeight
   ): NumberingIndex;
 }
 

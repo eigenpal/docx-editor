@@ -4,7 +4,7 @@ import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
 import { lineBoxStyleOf } from './paragraph-mark-metrics.ts';
 import { markRunPropertiesWithoutCharacterStyle } from './paragraph-mark-run.ts';
 import {
-  DEFAULT_RUN_STYLE,
+  defaultRunStyleOf,
   resolveLayoutRunStyle,
   type ResolvedRunStyle,
   type ThemeFonts,
@@ -44,13 +44,13 @@ export function paragraphMarkStyles(
 ): ParagraphMarkStyles {
   const empty =
     markProps.length === 0
-      ? DEFAULT_RUN_STYLE
+      ? defaultRunStyleOf(themeFonts)
       : lineBoxStyleOf(resolveLayoutRunStyle(markProps, themeFonts));
   const cascade =
     markProps === inheritedRunProperties
       ? empty
       : inheritedRunProperties.length === 0
-        ? DEFAULT_RUN_STYLE
+        ? defaultRunStyleOf(themeFonts)
         : resolveLayoutRunStyle(inheritedRunProperties, themeFonts);
   const unstyledProps = markRunPropertiesWithoutCharacterStyle(markProps);
   const unstyledMark =

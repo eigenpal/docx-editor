@@ -22,6 +22,7 @@ import type { AnchoredDrawingRecord, InlineDrawingRecord } from './drawing-layou
 import { wrapProducesExclusion } from './drawing-exclusion.ts';
 import { shiftAnchoredDrawing } from './drawing-overlap.ts';
 import { storyHasFloatingTable } from './furniture-table-exclusion.ts';
+import { storyHasWrappingPictureFrame } from './header-picture-frame.ts';
 import { translateParagraphFragment } from './paragraph-frame.ts';
 import {
   paragraphSectionNode,
@@ -146,12 +147,12 @@ function pageAlignment(page: PageRecord, index: SectionIndex): SectionVerticalAl
   if (!properties || properties.columns.count > 1) return undefined;
   if (page.anchoredDrawings?.some((drawing) => wrapProducesExclusion(drawing.wrap)))
     return undefined;
-  // Header and footer drawings and floating tables that wrap body text stay where they are.
+  // Header and footer drawings, frames and floating tables that wrap body text stay in place.
   for (const story of [page.header, page.footer]) {
     if (!story) continue;
     if (story.anchoredDrawings?.some((drawing) => wrapProducesExclusion(drawing.wrap)))
       return undefined;
-    if (storyHasFloatingTable(story)) return undefined;
+    if (storyHasFloatingTable(story) || storyHasWrappingPictureFrame(story)) return undefined;
   }
   return properties.verticalAlign;
 }

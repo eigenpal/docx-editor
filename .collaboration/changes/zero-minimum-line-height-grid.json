@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A paragraph with an at-least line height of zero snaps to the section line grid.",
+  "after": "A paragraph with an at-least line height of zero keeps its natural line height in body text, notes, and table cells.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/line-grid.test.ts",
+    "packages/core/src/layout/__tests__/note-lines-on-grid.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-layout-continuation.test.ts"
+  ],
+  "changeset": "zero-minimum-line-height-grid",
+  "migration": null
+}

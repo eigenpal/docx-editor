@@ -20,6 +20,8 @@ export interface AdvanceFieldSpec {
   readonly rightPt: number;
   /** `\x`: the pen position, measured from the left edge of the column or table cell. */
   readonly columnXPt?: number;
+  /** The field is a lone `\d` or `\u` of zero points: it moves nothing, but its run can size the line. */
+  readonly zeroDrop?: true;
 }
 
 /** The text of the zero-width piece that marks an ADVANCE field for line layout. */
@@ -118,9 +120,11 @@ export function parseAdvanceInstruction(raw: string): AdvanceFieldSpec | null {
   const horizontal = ['l', 'r', 'x'].filter((letter) => values.has(letter));
   if (horizontal.length > 1) return null;
   const columnX = values.get('x');
+  const zeroDrop = values.size === 1 && (values.get('d') ?? values.get('u')) === 0;
   return {
     dropPt: (values.get('d') ?? 0) - (values.get('u') ?? 0),
     rightPt: (values.get('r') ?? 0) - (values.get('l') ?? 0),
     ...(columnX === undefined ? {} : { columnXPt: columnX }),
+    ...(zeroDrop ? { zeroDrop } : {}),
   };
 }

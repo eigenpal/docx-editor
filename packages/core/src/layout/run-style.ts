@@ -151,6 +151,12 @@ export interface ResolvedRunStyle {
    */
   readonly shading: string | null;
   readonly verticalAlign: VerticalAlign;
+  /**
+   * `w:noLeading` (CT_OnOff, ECMA-376 Part 4 §14.8.3.29) applies: the run's line box leaves out
+   * the external leading of its font. Present only when on. Measurement only, never saved.
+   * @internal
+   */
+  readonly noLeading?: true;
   /** Resolved after the run selects a face. Both values are fractions of the em. @internal */
   readonly scriptMetrics?: { readonly sizeEm: number; readonly offsetEm: number };
   /** `w:position`, in points. Positive raises the baseline. */
@@ -229,6 +235,21 @@ function halfPointMeasure(raw: string | undefined, allowNegative = false): numbe
   return value !== null && Math.abs(value) <= 9_999_999 ? value : null;
 }
 
+/** The size, in half-points, that a font size of zero lays out at. */
+const MIN_FONT_SIZE_HALF_POINTS = 1;
+
+/**
+ * The font size, in half-points, that `w:sz` or `w:szCs` (`CT_HpsMeasure`, ECMA-376 Part 1,
+ * 17.3.2.38 and 17.3.2.39) lays out at, or null when the value sets no size and the inherited
+ * one stays. `ST_HpsMeasure` (17.18.42) admits zero, and zero is a size: it takes the same
+ * minimum as one half-point. A nonzero measure that rounds to zero, such as `0.1pt`, sets none.
+ */
+export function fontSizeHalfPoints(raw: string | undefined): number | null {
+  const halfPoints = halfPointMeasure(raw);
+  if (halfPoints !== 0) return halfPoints;
+  return Number.parseFloat(raw!) === 0 ? MIN_FONT_SIZE_HALF_POINTS : null;
+}
+
 /**
  * `w:w` (`ST_TextScale`, ECMA-376 Part 1, 17.18.95): a percentage literal such as `150%`, the
  * only form in Strict documents, or the bare number that Transitional documents also allow
@@ -269,6 +290,12 @@ export interface ThemeFonts {
   readonly chineseFontTableFaces?: readonly string[];
   /** Lower-cased font table names that declare an East Asian character set. */
   readonly eastAsianFontTableFaces?: readonly string[];
+  /**
+   * The document turns on `w:noLeading`, so each style resolved with these fonts carries
+   * `ResolvedRunStyle.noLeading`. Set by the style cascade, never read from the theme part.
+   * @internal
+   */
+  readonly noLeading?: true;
 }
 
 /** A document with no theme part: every theme reference falls back to its explicit name. */
@@ -278,6 +305,31 @@ export const NO_THEME_FONTS: ThemeFonts = {
   majorEastAsia: null,
   minorEastAsia: null,
 };
+
+const fontsWithoutLeading = new WeakMap<ThemeFonts, ThemeFonts>();
+
+/**
+ * `fonts` for a document that turns on `w:noLeading` (CT_OnOff, ECMA-376 Part 4 §14.8.3.29).
+ * One object for each input, because resolved styles are cached by the fonts object.
+ */
+export function themeFontsWithoutLeading(fonts: ThemeFonts): ThemeFonts {
+  let derived = fontsWithoutLeading.get(fonts);
+  if (!derived) {
+    derived = Object.freeze({ ...fonts, noLeading: true as const });
+    fontsWithoutLeading.set(fonts, derived);
+  }
+  return derived;
+}
+
+const DEFAULT_RUN_STYLE_WITHOUT_LEADING: ResolvedRunStyle = Object.freeze({
+  ...DEFAULT_RUN_STYLE,
+  noLeading: true as const,
+});
+
+/** {@link DEFAULT_RUN_STYLE} as measured in the document that `themeFonts` belongs to. */
+export function defaultRunStyleOf(themeFonts: ThemeFonts | undefined): ResolvedRunStyle {
+  return themeFonts?.noLeading ? DEFAULT_RUN_STYLE_WITHOUT_LEADING : DEFAULT_RUN_STYLE;
+}
 
 /**
  * Complex-script values when no level authors them. Layout sizes an unsized complex-script
@@ -324,7 +376,7 @@ export function resolveRunStyle(
 ): ResolvedRunStyle {
   const style: {
     -readonly [K in keyof ResolvedRunStyle]: ResolvedRunStyle[K];
-  } = { ...DEFAULT_RUN_STYLE };
+  } = { ...defaultRunStyleOf(themeFonts) };
 
   // Theme references resolve through the document's theme language only; the run's own
   // language never selects a theme face.
@@ -414,13 +466,13 @@ export function resolveRunStyle(
       }
       case 'sz': {
         // `ST_HpsMeasure`: half-points, or a universal measure such as `11pt`.
-        const halfPoints = halfPointMeasure(property.attributes?.val);
-        if (halfPoints !== null && halfPoints > 0) style.fontSizePt = halfPoints / 2;
+        const halfPoints = fontSizeHalfPoints(property.attributes?.val);
+        if (halfPoints !== null) style.fontSizePt = halfPoints / 2;
         break;
       }
       case 'szCs': {
-        const halfPoints = halfPointMeasure(property.attributes?.val);
-        if (halfPoints !== null && halfPoints > 0) complex.fontSizePt = halfPoints / 2;
+        const halfPoints = fontSizeHalfPoints(property.attributes?.val);
+        if (halfPoints !== null) complex.fontSizePt = halfPoints / 2;
         break;
       }
       case 'bCs':
@@ -733,6 +785,7 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
     a.highlight === b.highlight &&
     a.shading === b.shading &&
     a.verticalAlign === b.verticalAlign &&
+    a.noLeading === b.noLeading &&
     a.scriptMetrics?.sizeEm === b.scriptMetrics?.sizeEm &&
     a.scriptMetrics?.offsetEm === b.scriptMetrics?.offsetEm &&
     a.baselineShiftPt === b.baselineShiftPt &&

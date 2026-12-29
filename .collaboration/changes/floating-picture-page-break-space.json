@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A floating picture before a page break moves up to the bottom margin without room for the paragraph's space after.",
+  "after": "The line, the space after, and the picture must fit on the page. Otherwise the paragraph moves to the next page.",
+  "reason": "Only derived local layout changes. Canonical nodes, operations, journals, awareness messages, and saved package formats remain unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/page-break-float-space-after.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-layout-continuation.test.ts"
+  ],
+  "changeset": "floating-picture-page-break-space",
+  "migration": null
+}

@@ -27,6 +27,7 @@ import type {
   CollaborationLocalSelection,
   CollaborationRemoteSelection,
   CollaborationSelectionKind,
+  EditorCollaborationSession,
 } from '../collaboration/index.ts';
 import type { CollaborationParagraph } from '../collaboration/replication.ts';
 import { isHTMLElementNode } from './host-realm.ts';
@@ -44,6 +45,35 @@ export function localCollaborationSelection(
     anchor: { paragraphId: anchor.paragraphId, offset: Math.max(0, selection.anchor.offset) },
     head: { paragraphId: head.paragraphId, offset: Math.max(0, selection.head.offset) },
     ...(kind ? { kind } : {}),
+  };
+}
+
+/** Publishes the local selection to the room, once for each address. */
+export interface LocalSelectionPublisher {
+  /** Send `next`, or withdraw the selection when it is null, unless the room already has it. */
+  publish(next: CollaborationLocalSelection | null): void;
+  /** Send the next selection also at an unchanged address, because the text beside it changed. */
+  forget(): void;
+}
+
+export function createLocalSelectionPublisher(
+  session: Pick<EditorCollaborationSession, 'setLocalSelection'> | null | undefined
+): LocalSelectionPublisher {
+  // The last payload handed to the session. `null` means none, which is distinct from the empty
+  // string a WITHDRAWN selection hashes to — the first withdrawal has to reach the room.
+  let published: string | null = null;
+  return {
+    publish(next) {
+      const key = next
+        ? `${next.anchor.paragraphId}:${next.anchor.offset}|${next.head.paragraphId}:${next.head.offset}|${next.kind ?? ''}`
+        : '';
+      if (key === published) return;
+      published = key;
+      session?.setLocalSelection(next);
+    },
+    forget() {
+      published = null;
+    },
   };
 }
 
