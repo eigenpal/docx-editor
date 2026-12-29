@@ -13,7 +13,8 @@
     "file": "hyph-en-us.tex",
     "sha256": "f4ffcd96c5cbc886bdad23f95dcae8edc3cd3620eae62f7946eceda97c4e68f8",
     "repository": "https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/hyph-en-us.tex",
-    "upstream": "https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-en-us.tex"
+    "upstream": "https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-en-us.tex",
+    "origin": "The file combines Donald Knuth's hyphen.tex with patterns from Gerard D.C. Kuiken. Kuiken used the Hyphenation Exception Log and other examples."
   },
   "conversion": "Conversion removes comments and source commands. It preserves patterns, exceptions, and minimum letter counts.",
   "leftMin": 2,

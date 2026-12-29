@@ -14,7 +14,7 @@ This package holds the hyphenation patterns that automatic hyphenation in `@docx
 
 ## Install
 
-This package is private. In this repository, workspace packages and examples use it with `"@docx-editor.dev/hyphenation-patterns": "workspace:*"`. `@docx-editor.dev/pro` does not depend on it.
+This package is private and for local use. It is not published to npm. In this repository, workspace packages and examples use it with `"@docx-editor.dev/hyphenation-patterns": "workspace:*"`. The public examples can load the data of each language on demand. `@docx-editor.dev/pro` has no runtime dependency on this data.
 
 ## Languages
 
@@ -101,7 +101,7 @@ The command works offline. It writes the package folders to `languages/dist/` an
 | `@docx-editor.dev/hyphenation-no`    | `nb`, `nn`, and `no` |
 | `@docx-editor.dev/hyphenation-pl`    | `pl`                 |
 
-Each package is private, has no dependencies, and uses the version of this package. Replace `2.44.0` in the example with the version in your filenames.
+Each language package is private. The release workflow excludes it from npm. It has no dependencies and shares the version of the combined package. Install it from its local tarball. Replace `2.44.0` in the example with the version in your filenames.
 
 ```bash
 npm install ./docx-editor.dev-hyphenation-en-2.44.0.tgz
@@ -124,6 +124,6 @@ const patterns = {
 
 ## Licenses
 
-The patterns are third-party data, and each language keeps the license of its source file. The EigenPal Pro License does not apply to this package. `LICENSE.md` lists the copyright, the license text, and the source of each language. Each module also holds its notice in a comment that minifiers keep.
+The patterns are third-party data, and each language keeps the license of its source file. The EigenPal Pro License does not apply to this package. `LICENSE.md` lists the copyright, the license text, and the source of each language. The Norwegian, English, and Spanish notices also credit earlier work from the source headers. Each module keeps its notice in the data and in a license comment.
 
-The unchanged source files are in the [`vendor` folder](https://github.com/eigenpal/docx-editor/tree/main/packages/hyphenation-patterns/vendor) of the repository. They are not in the built package.
+The unchanged source files are in the [`vendor` folder](https://github.com/eigenpal/docx-editor/tree/main/packages/hyphenation-patterns/vendor) of the repository. The [source manifest](https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/sources.json) records each upstream commit, checksum, license, and any additional credits. The build excludes the original files from the package.

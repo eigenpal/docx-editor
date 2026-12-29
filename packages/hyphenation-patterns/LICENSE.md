@@ -78,6 +78,8 @@ License: All-permissive (copying and distribution, with or without modification,
 Source: https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-no.tex
 Unchanged copy: https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/hyph-no.tex
 
+Origin: Rune Kleveland generated the original patterns from dictionaries. Ole Michael Selberg revised them, especially for compound words.
+
 ```text
 Copying and distribution of this file, with or without modification,
 is permitted in any medium without royalty provided the copyright
@@ -156,6 +158,8 @@ License: FSFAP-no-warranty-disclaimer (copying and distribution, with or without
 Source: https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-en-us.tex
 Unchanged copy: https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/hyph-en-us.tex
 
+Origin: The file combines Donald Knuth's hyphen.tex with patterns from Gerard D.C. Kuiken. Kuiken used the Hyphenation Exception Log and other examples.
+
 ```text
 Copying and distribution of this file, with or without modification,
 are permitted in any medium without royalty provided the copyright
@@ -170,6 +174,8 @@ License: MIT
 
 Source: https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-en-gb.tex
 Unchanged copy: https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/hyph-en-gb.tex
+
+Origin: Dominik Wujastyk and Graham Toal used a word list from Oxford University Press with permission. The patterns are redistributable. The word list and its break points are separate copyrighted material. This package excludes the list.
 
 ```text
 Permission is hereby granted, free of charge, to any person
@@ -202,6 +208,8 @@ License: MIT
 
 Source: https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-es.tex
 Unchanged copy: https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/hyph-es.tex
+
+Origin: Javier Bezos credits Francesc Carmona for permission to use parts of his work without restrictions. For his patterns, (c) by Francesc Carmona.
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy

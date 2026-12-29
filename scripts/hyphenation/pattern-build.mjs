@@ -38,6 +38,8 @@ export interface HyphenationPatterns {
     readonly sha256: string;
     readonly repository: string;
     readonly upstream: string;
+    /** Earlier work credited by the source file. */
+    readonly origin?: string;
   };
   /** What the conversion changed. */
   readonly conversion: string;

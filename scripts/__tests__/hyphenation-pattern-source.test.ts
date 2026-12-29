@@ -14,6 +14,7 @@ import {
   VENDOR_DIR,
   checkPatternData,
   convertPatternFile,
+  headerLines,
   patternJson,
   patternModule,
   readPatternData,
@@ -75,6 +76,26 @@ test('the British English data holds every pattern and exception word of its fil
 test('the notices file is generated from the sources and the data', () => {
   const datas = sources.files.map((entry) => JSON.parse(json(entry.module)));
   expect(readFileSync(NOTICES_PATH, 'utf8')).toBe(noticesMarkdown(sources, datas));
+});
+
+test('the data and notices keep the earlier sources credited in the file headers', () => {
+  const credits: Record<string, string> = {
+    no: 'Rune Kleveland',
+    en: 'Hyphenation Exception Log',
+    'en-gb': 'Oxford University Press',
+    es: 'For his patterns, (c) by Francesc Carmona',
+  };
+  const notices = readFileSync(NOTICES_PATH, 'utf8');
+  for (const entry of sources.files) {
+    const data = JSON.parse(json(entry.module));
+    expect(data.source.origin).toBe(entry.origin);
+    const credit = credits[entry.module];
+    if (credit) {
+      expect(headerLines(vendored(entry.file)).join(' ').replace(/\s+/g, ' ')).toContain(credit);
+      expect(entry.origin).toContain(credit);
+    }
+    if (entry.origin) expect(notices).toContain(`Origin: ${entry.origin}`);
+  }
 });
 
 test('a changed vendored file is refused', () => {
@@ -212,6 +233,7 @@ test('the data module keeps the notice in a legal comment and exports the same d
       for (const line of [...data.copyright, ...data.licenseText.filter(Boolean)])
         expect(comment).toContain(line);
       expect(comment).toContain(THIRD_PARTY_MARKER);
+      if (entry.origin) expect(comment).toContain(`Origin: ${entry.origin}`);
       expect(comment).not.toContain('Eigenpal, Inc.');
       const loaded = (await import(pathToFileURL(file).href)).default;
       expect(loaded.patterns).toBe(data.patterns);
@@ -286,5 +308,6 @@ test('the data package is held back from publishing', () => {
   );
   const changesets = JSON.parse(readFileSync(path.join(ROOT, '.changeset/config.json'), 'utf8'));
   expect(data.private).toBe(true);
+  expect(data).not.toHaveProperty('publishConfig');
   expect(changesets.fixed.flat()).not.toContain(data.name);
 });

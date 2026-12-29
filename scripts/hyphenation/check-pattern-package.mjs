@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Check the built `@docx-editor.dev/hyphenation-patterns` and `@docx-editor.dev/pro` packages
+// Check the built `@docx-editor.dev/hyphenation-patterns` package and every public package
 // (run after `bun run build:packages`):
 //
-// - the data package ships each language once, as `dist/<language>.js` with its declarations,
-//   and the Pro package holds no pattern data and never imports the data package: the host
-//   passes the patterns with the `patterns` option;
+// - the data package ships each language once, as `dist/<language>.js` with its declarations;
+// - no public package holds pattern data, imports a pattern package, or lists one as a runtime,
+//   peer, or optional dependency: the host passes the patterns with the `patterns` option;
 // - each data module keeps the copyright and the license text of its source file verbatim, and
 //   says that the EigenPal Pro License does not apply to it;
 // - the packed file list of the data package has the modules and `LICENSE.md`, and leaves out
@@ -15,6 +15,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
+import { manifestOf } from './language-packages.mjs';
 import { PACKAGE_DIR, PATTERNS_DIR, NOTICES_PATH, readSources } from './pattern-source.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -25,19 +27,64 @@ const PACKAGE_NAME = DATA_MANIFEST.name;
 const errors = [];
 const sources = readSources();
 
-function filesBelow(directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const file = path.join(directory, name);
-    return statSync(file).isDirectory() ? filesBelow(file) : [file];
-  });
+/** The JavaScript files at or below `target`. A target that does not exist has none. */
+function scriptsBelow(target) {
+  if (!existsSync(target)) return [];
+  if (statSync(target).isDirectory())
+    return readdirSync(target).flatMap((name) => scriptsBelow(path.join(target, name)));
+  return /\.[cm]?js$/.test(target) ? [target] : [];
 }
+
+// The package with every language, and the package of each language.
+const patternPackages = [
+  PACKAGE_NAME,
+  ...sources.files.map((entry) => manifestOf(entry, DATA_MANIFEST).name),
+];
+const patternPackageOf = (specifier) =>
+  patternPackages.find(
+    (name) =>
+      specifier === name || specifier.startsWith(`${name}/`) || specifier.startsWith(`${name}@`)
+  );
+
+/**
+ * The pattern packages that a script loads. A minifier can rename `require`, so the first
+ * argument of any call counts. Comments and other strings can name a package.
+ */
+function importedPatternPackages(file, content) {
+  const found = new Set();
+  if (!patternPackages.some((name) => content.includes(name))) return found;
+  const pending = [
+    ts.createSourceFile(file, content, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS),
+  ];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    let specifier;
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+      specifier = node.moduleSpecifier;
+    else if (ts.isCallExpression(node)) specifier = node.arguments[0];
+    if (specifier && ts.isStringLiteralLike(specifier)) {
+      const name = patternPackageOf(specifier.text);
+      if (name) found.add(name);
+    }
+    ts.forEachChild(node, (child) => {
+      pending.push(child);
+    });
+  }
+  return found;
+}
+
+// Discover the public packages, so that a new package cannot bypass this check.
+const publicPackages = readdirSync(path.join(ROOT, 'packages')).flatMap((name) => {
+  const directory = path.join(ROOT, 'packages', name);
+  const manifestPath = path.join(directory, 'package.json');
+  if (directory === PACKAGE_DIR || !existsSync(manifestPath)) return [];
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  return manifest.private === true ? [] : [{ directory, manifest }];
+});
 
 // 1. One data module per language, with its notice, and no copy of the data anywhere else.
 const notices = readFileSync(NOTICES_PATH, 'utf8');
-const scripts = [...filesBelow(DATA_DIST), ...filesBelow(path.join(PRO, 'dist'))].filter((file) =>
-  /\.(c|m)?js$/.test(file)
-);
-const proScripts = scripts.filter((file) => file.startsWith(path.join(PRO, 'dist')));
+const probes = [];
 for (const entry of sources.files) {
   const data = JSON.parse(readFileSync(path.join(PATTERNS_DIR, `${entry.module}.json`), 'utf8'));
   const modulePath = path.join(DATA_DIST, `${entry.module}.js`);
@@ -51,27 +98,61 @@ for (const entry of sources.files) {
     .split('\n')
     .map((line) => line.replace(/^ \*( |$)/, ''))
     .join('\n');
-  for (const line of [...data.copyright, ...data.licenseText.filter(Boolean), data.notice])
+  const credits = entry.origin ? [entry.origin] : [];
+  for (const line of [
+    ...data.copyright,
+    ...data.licenseText.filter(Boolean),
+    ...credits,
+    data.notice,
+  ])
     if (!commentText.includes(line))
       errors.push(`${entry.module}.js: the legal comment lacks "${line}"`);
   if (module.includes('EigenPal Pro Evaluation License 1.0'))
     errors.push(`${entry.module}.js: has the Pro license header`);
-  for (const line of data.copyright)
+  for (const line of [...data.copyright, ...credits])
     if (!notices.includes(line)) errors.push(`LICENSE.md: lacks "${line}"`);
   if (!notices.includes(entry.file)) errors.push(`LICENSE.md: lacks ${entry.file}`);
   // A long run of patterns from the middle of the data: present in the data module only.
   const middle = data.patterns.split(' ');
   const probe = middle.slice(middle.length >> 1, (middle.length >> 1) + 12).join(' ');
-  const holders = scripts.filter((file) => readFileSync(file, 'utf8').includes(probe));
+  probes.push({ module: entry.module, modulePath, probe, holders: [] });
+}
+
+/** Record each language whose data is in `content`. */
+function findPatternData(file, content) {
+  // A bundler can write a letter such as "ä" as "\xE4" or "\u00E4".
+  const text = content.replace(/\\x([\da-f]{2})|\\u([\da-f]{4})/gi, (_, byte, unit) =>
+    String.fromCharCode(parseInt(byte ?? unit, 16))
+  );
+  for (const { probe, holders } of probes) if (text.includes(probe)) holders.push(file);
+}
+
+for (const file of scriptsBelow(DATA_DIST)) findPatternData(file, readFileSync(file, 'utf8'));
+for (const { directory, manifest } of publicPackages) {
+  for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies'])
+    for (const [name, range] of Object.entries(manifest[field] ?? {})) {
+      const dependency = patternPackageOf(name) ?? patternPackageOf(range.replace(/^npm:/, ''));
+      if (dependency) errors.push(`${manifest.name}: "${field}" lists ${dependency}`);
+    }
+  // `files` can also list scripts outside `dist/`. Read each script once, one at a time.
+  const targets = [...new Set(['dist', ...(manifest.files ?? [])])].map((name) =>
+    path.join(directory, name)
+  );
+  for (const file of new Set(targets.flatMap(scriptsBelow))) {
+    const content = readFileSync(file, 'utf8');
+    findPatternData(file, content);
+    for (const name of importedPatternPackages(file, content))
+      errors.push(`${manifest.name}: ${path.relative(ROOT, file)} imports ${name}`);
+    // No build of the Pro package names the data package, not even in a message.
+    if (directory === PRO && content.includes(PACKAGE_NAME))
+      errors.push(`pro: ${path.relative(ROOT, file)} names ${PACKAGE_NAME}`);
+  }
+}
+for (const { module, modulePath, holders } of probes)
   if (holders.length !== 1 || holders[0] !== modulePath)
     errors.push(
-      `${entry.module}: pattern data in ${holders.map((file) => path.relative(ROOT, file)).join(', ') || 'no file'}`
+      `${module}: pattern data in ${holders.map((file) => path.relative(ROOT, file)).join(', ') || 'no file'}`
     );
-}
-// The Pro package depends on no pattern package: no build of it names the data package.
-for (const file of proScripts)
-  if (readFileSync(file, 'utf8').includes(PACKAGE_NAME))
-    errors.push(`pro: ${path.relative(ROOT, file)} names ${PACKAGE_NAME}`);
 
 // 2. The packed file list of the data package.
 const packed = JSON.parse(
@@ -197,5 +278,5 @@ if (errors.length > 0) {
   process.exit(1);
 }
 console.log(
-  `Hyphenation package check passed: ${sources.files.length} languages in ${PACKAGE_NAME}, each shipped once with its notice, and hyphenating as the patterns of the Pro ESM and CJS entries.`
+  `Hyphenation package check passed: ${sources.files.length} languages in ${PACKAGE_NAME}, each shipped once with its notice, absent from ${publicPackages.length} public packages, and hyphenating as the patterns of the Pro ESM and CJS entries.`
 );

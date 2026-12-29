@@ -8,8 +8,8 @@
 //   node scripts/hyphenation/language-packages.mjs --pack   also write one tarball for each
 //
 // The output goes to `packages/hyphenation-patterns/languages/dist/`, which Git ignores and the
-// package with every language does not ship. The script publishes nothing. The packages keep the
-// `private` flag and the version of that package.
+// package with every language does not ship. The script publishes nothing. Each package is always
+// private and for local use, and it has the version of the package with every language.
 //
 // A build replaces only the files that it generates. It keeps every other file in the output
 // folder, such as a tarball of an earlier version.
@@ -44,12 +44,15 @@ export const LANGUAGES_DIR = path.join(PACKAGE_DIR, 'languages/dist');
 
 const lines = (...items) => `${items.join('\n')}\n`;
 
-/** The package of one entry of `sources.json`, from the manifest of the package with every language. */
-function manifestOf(entry, base) {
+/**
+ * The package of one entry of `sources.json`, from the manifest of the package with every language.
+ * It is always private and has no `publishConfig`, whatever that manifest holds.
+ */
+export function manifestOf(entry, base) {
   return {
     name: base.name.replace(/patterns$/, entry.module),
     version: base.version,
-    private: base.private,
+    private: true,
     description: `Hyphenation patterns for automatic hyphenation in @docx-editor.dev: ${entry.language}.`,
     sideEffects: false,
     type: 'module',
@@ -64,7 +67,6 @@ function manifestOf(entry, base) {
     license: entry.spdx,
     homepage: base.homepage,
     repository: base.repository,
-    publishConfig: base.publishConfig,
   };
 }
 

@@ -27,7 +27,8 @@
     "file": "hyph-es.tex",
     "sha256": "6a2e5f39a991a23d1cd8a23dbd0f6fe96a9f07561a6695f4f3320f47030e236c",
     "repository": "https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/hyph-es.tex",
-    "upstream": "https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-es.tex"
+    "upstream": "https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-es.tex",
+    "origin": "Javier Bezos credits Francesc Carmona for permission to use parts of his work without restrictions. For his patterns, (c) by Francesc Carmona."
   },
   "conversion": "Conversion removes comments and source commands. It preserves patterns, exceptions, and minimum letter counts.",
   "leftMin": 2,

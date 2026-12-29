@@ -14,7 +14,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
-import { packLanguagePackages, writeLanguagePackages } from '../hyphenation/language-packages.mjs';
+import {
+  manifestOf,
+  packLanguagePackages,
+  writeLanguagePackages,
+} from '../hyphenation/language-packages.mjs';
 import {
   PACKAGE_DIR,
   PATTERNS_DIR,
@@ -82,6 +86,7 @@ test('each language has one package that depends on nothing', () => {
     expect(packed).toEqual(manifest);
     expect(packed.version).toBe(base.version);
     expect(packed.private).toBe(true);
+    expect(packed).not.toHaveProperty('publishConfig');
     expect(packed.license).toBe(entry.spdx);
     for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies', 'scripts'])
       expect(packed[field]).toBeUndefined();
@@ -90,6 +95,15 @@ test('each language has one package that depends on nothing', () => {
   expect(base.license.split(' AND ').sort()).toEqual(
     [...new Set(sources.files.map((entry: { spdx: string }) => entry.spdx))].sort()
   );
+});
+
+test('each package stays private, also when the package with every language is public', () => {
+  const publicBase = { ...base, private: false, publishConfig: { access: 'public' } };
+  for (const entry of sources.files) {
+    const manifest = manifestOf(entry, publicBase);
+    expect(manifest.private).toBe(true);
+    expect(manifest).not.toHaveProperty('publishConfig');
+  }
 });
 
 test('each package imports by name and exports its pattern data', () => {
@@ -120,6 +134,9 @@ test('each package keeps the notices of its source and holds no other language',
       expect(text('LICENSE.md')).toContain(line);
       expect(text('THIRD_PARTY_NOTICES.md')).toContain(line);
     }
+    if (entry.origin)
+      for (const file of ['LICENSE.md', 'THIRD_PARTY_NOTICES.md'])
+        expect(text(file)).toContain(`Origin: ${entry.origin}`);
     expect(legal).toContain(`${manifest.name}/LICENSE.md`);
     const notices = text('THIRD_PARTY_NOTICES.md');
     expect(notices).toContain(data.source.upstream);

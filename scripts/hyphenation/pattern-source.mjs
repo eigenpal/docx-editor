@@ -197,6 +197,7 @@ function noticesOf(entry, source) {
       sha256: entry.sha256,
       repository: `${REPOSITORY_FOLDER}/${entry.file}`,
       upstream: upstreamUrl(entry),
+      ...(entry.origin ? { origin: entry.origin } : {}),
     },
   };
 }
@@ -262,6 +263,7 @@ export function patternModule(data, packageName = PACKAGE_NAME) {
     `  ${data.source.repository}`,
     `  ${data.source.upstream}`,
     `License: ${data.license}. See ${packageName}/LICENSE.md.`,
+    ...(data.source.origin ? [`Origin: ${data.source.origin}`] : []),
     data.notice,
     `Conversion: ${data.conversion}`,
     '',
@@ -277,7 +279,10 @@ export function patternModule(data, packageName = PACKAGE_NAME) {
 /** Where the notices are in the repository and in the package. */
 export const NOTICES_PATH = path.join(PACKAGE_DIR, 'LICENSE.md');
 
-/** The notice of one language: its copyright, license, source, and verbatim license text. */
+/**
+ * The notice of one language: its copyright, license, source, optional origin, and verbatim
+ * license text.
+ */
 export const noticeSection = (entry, data) => [
   `## ${entry.language} (\`${entry.file}\`)`,
   '',
@@ -288,6 +293,7 @@ export const noticeSection = (entry, data) => [
   `Source: ${data.source.upstream}`,
   `Unchanged copy: ${data.source.repository}`,
   '',
+  ...(entry.origin ? [`Origin: ${entry.origin}`, ''] : []),
   '```text',
   ...data.licenseText,
   '```',
