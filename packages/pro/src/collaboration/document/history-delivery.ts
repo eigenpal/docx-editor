@@ -229,24 +229,15 @@ export class HistoryDelivery {
     }
   }
 
-  capture<T>(journal: CanonicalPrimitiveJournal, publish: (written: () => void) => T): T {
-    let committed = false;
-    try {
-      return this.groups.captureJournal(journal, this.origin, () =>
-        publish(() => {
-          committed = true;
-        })
-      );
-    } catch (error) {
-      // The editor committed first. If Yjs never ran the write, rebuilding from the
-      // room would replace the only copy. Leave the local file available for recovery.
-      if (!committed && !this.destroyed) {
-        this.draft = true;
-        this.destroy();
-        this.stop('A local edit may be missing from the room. Save a local copy.');
-      }
-      throw error;
-    }
+  capture<T>(journal: CanonicalPrimitiveJournal, publish: () => T): T {
+    return this.groups.captureJournal(journal, this.origin, publish);
+  }
+
+  preserveDraft(): void {
+    if (this.destroyed) return;
+    this.draft = true;
+    this.destroy();
+    this.stop('A local edit may be missing from the room. Save a local copy.');
   }
 
   sendRoomChanges(): void {

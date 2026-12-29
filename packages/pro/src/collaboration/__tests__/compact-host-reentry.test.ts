@@ -7,7 +7,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // or a subscriber of the editor's store. What it calls there must not lose the edit.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import * as Y from 'yjs';
-import type { TreeDocOp } from '@docx-editor.dev/core/store';
+import { writeOoxmlPackage, type TreeDocOp } from '@docx-editor.dev/core/store';
+import { JournalWriter } from '../document-journal-writer.ts';
 import { readCollaborationDocument } from '../document-read.ts';
 import {
   createPeerHarness,
@@ -17,6 +18,7 @@ import {
   type Peer,
 } from './document-peer-support.ts';
 import { collectKind, loadPackage } from './document-support.ts';
+import { recordsOf } from './room-records-support.ts';
 
 const PNG_1X1 = Uint8Array.from(
   atob(
@@ -40,10 +42,9 @@ const shown = (peer: Peer): string => {
 const savedPackage = ({ ydoc }: Peer) => loadPackage(readCollaborationDocument(ydoc));
 const saved = (peer: Peer): string =>
   collectKind(savedPackage(peer), 'paragraph').map(nodeText).join('|');
-const pictures = (peer: Peer): Uint8Array[] =>
-  [...savedPackage(peer).partBytes]
-    .filter(([name]) => name.includes('/media/'))
-    .map(([, bytes]) => bytes);
+const media = (pkg: ReturnType<typeof loadPackage>): Uint8Array[] =>
+  [...pkg.partBytes].filter(([name]) => name.includes('/media/')).map(([, bytes]) => bytes);
+const pictures = (peer: Peer): Uint8Array[] => media(savedPackage(peer));
 const everywhere = (peer: Peer): string[] => [shown(peer), saved(peer)];
 const sync = (from: Peer, to: Peer) =>
   Y.applyUpdate(to.ydoc, Y.encodeStateAsUpdate(from.ydoc), 'relay');
@@ -132,15 +133,108 @@ describe('while a port reads the bytes of a picture', () => {
     expect(pictures(alice)).toEqual([PNG_1X1]);
   });
 
-  test('a change from the room comes also when the port throws', async () => {
-    const { alice, bob } = await open();
-    type(bob, 'B', 1);
-    const inserted = insertPicture(alice, () => {
-      sync(bob, alice);
-      throw new Error('host');
+  // The local w:drawing (CT_Drawing, §17.3.3.9) and its bytes can be the only copy.
+  for (const queued of [false, true]) {
+    test(`a reader error keeps the picture during a remote update (store edit queued: ${queued})`, async () => {
+      const { alice, bob } = await open();
+      type(bob, 'B', 1);
+      if (queued) {
+        const stop = alice.port.observePrimitiveJournal(() => {
+          stop();
+          type(alice, 'C', 1);
+        });
+      }
+      alice.room.session.subscribeStatus((status) => {
+        if (status === 'error') throw new Error('status listener');
+      });
+      const inserted = insertPicture(alice, () => {
+        sync(bob, alice);
+        throw new Error('reader failed');
+      });
+      await expect(inserted).rejects.toThrow('reader failed');
+      expect(alice.room.session.status()).toBe('error');
+      const draft = queued ? 'abc|Cdef' : 'abc|def';
+      expect(everywhere(alice)).toEqual([draft, 'abc|Bdef']);
+      expect(media(loadPackage(writeOoxmlPackage(alice.store.currentPackage())))).toEqual([
+        PNG_1X1,
+      ]);
+      expect(pictures(alice)).toEqual([]);
+      sync(alice, bob);
+      expect(everywhere(bob)).toEqual(['abc|Bdef', 'abc|Bdef']);
     });
-    await inserted.catch((error: Error) => expect(error.message).toBe('host'));
-    expect(everywhere(alice)).toEqual(['abc|Bdef', 'abc|Bdef']);
+  }
+
+  test('an error after recording the picture preserves the text still in the queue', async () => {
+    const { alice, bob } = await open();
+    const inserted = insertPicture(alice, () => {
+      type(alice, 'C', 1);
+      recordsOf(alice).once('afterTransaction', () => {
+        throw new Error('after the write');
+      });
+    });
+    await expect(inserted).rejects.toThrow('after the write');
+    type(bob, 'B', 0);
+    sync(bob, alice);
+    expect(alice.room.session.status()).toBe('error');
+    expect(alice.room.session.gateOperations([], { kind: 'body' })).toBe(
+      'collaboration-session-not-ready'
+    );
+    const draft = loadPackage(writeOoxmlPackage(alice.store.currentPackage()));
+    expect(media(draft)).toEqual([PNG_1X1]);
+    expect(collectKind(draft, 'paragraph').map(nodeText)).toEqual(['abc', 'Cdef']);
+  });
+
+  test('a failure in the last queued write keeps the complete local draft', async () => {
+    const { alice } = await open();
+    const write = spyOn(JournalWriter.prototype, 'applyJournal');
+    try {
+      await expect(
+        insertPicture(alice, () => {
+          type(alice, 'C', 1);
+          write.mockImplementationOnce(() => {
+            throw new Error('last write');
+          });
+        })
+      ).rejects.toThrow('last write');
+      expect(alice.room.session.status()).toBe('error');
+      expect(alice.room.session.gateOperations([], { kind: 'body' })).toBe(
+        'collaboration-session-not-ready'
+      );
+      const draft = loadPackage(writeOoxmlPackage(alice.store.currentPackage()));
+      expect(media(draft)).toEqual([PNG_1X1]);
+      expect(collectKind(draft, 'paragraph').map(nodeText)).toEqual(['abc', 'Cdef']);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:r (CT_R, §17.3.2.25), w:t (CT_Text, §17.3.3.31).
+  test('a reader that edits and then throws leaves a recoverable draft', async () => {
+    const { alice, bob } = await open();
+    const session = alice.room.session;
+    const errors: (string | undefined)[] = [];
+    session.subscribeStatus((_status, reason) => errors.push(reason));
+    const inserted = insertPicture(alice, () => {
+      type(alice, 'C', 1);
+      throw new Error('reader failed');
+    });
+    await expect(inserted).rejects.toThrow('reader failed');
+    expect(everywhere(alice)).toEqual(['abc|Cdef', 'abc|def']);
+    expect(errors).toContain('remote-apply-failed');
+    expect(session.gateOperations([], { kind: 'body' })).toBe('collaboration-session-not-ready');
+    type(bob, 'B', 1);
+    sync(bob, alice);
+    session.setTransportStatus('ready');
+    expect(session.status()).toBe('error');
+    expect(session.undo()).toBe(false);
+    expect(session.redo()).toBe(false);
+    expect(everywhere(alice)).toEqual(['abc|Cdef', 'abc|Bdef']);
+    const reopened = loadPackage(writeOoxmlPackage(alice.store.currentPackage()));
+    expect(media(reopened)).toEqual([PNG_1X1]);
+    expect(collectKind(reopened, 'paragraph').map(nodeText)).toEqual(['abc', 'Cdef']);
+    expect(pictures(alice)).toEqual([]);
+    sync(alice, bob);
+    expect(everywhere(bob)).toEqual(['abc|Bdef', 'abc|Bdef']);
   });
 
   test('an undo is refused, and takes back no older edit', async () => {

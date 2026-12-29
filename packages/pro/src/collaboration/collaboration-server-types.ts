@@ -277,10 +277,10 @@ export interface CollaborationServerOptions {
   readonly maxUpgradeStateBytes?: number;
   /**
    * Compact a stored room when the server loads it, with `compactCollaborationState`, and
-   * store the result. Skip rooms that wait for updates. Default `false`. `true` compacts a room when that halves it and saves at
-   * least 1 MiB. Pass options to set the gain that makes a compaction worth it. A compacted
-   * room is a new generation: a replica of the room before it is refused with
-   * `room-generation-changed`, and rejoins.
+   * store the result. Skip rooms that wait for updates. Default `false`. Set `true` to compact
+   * a room when that halves its size and saves at least 1 MiB. Pass options to change these
+   * thresholds. Compaction starts a new room generation. An older replica receives
+   * `room-generation-changed` and rejoins.
    */
   readonly compactOnLoad?: boolean | CompactCollaborationStateOptions;
   /**

@@ -586,7 +586,7 @@ Use this only between releases of one collaboration format. A client of another 
 
 ### Plan for the cost of exports and upgrades
 
-The extension checks each load and each store. An upgrade creates the room again. This work runs on the server thread, so every room on that process waits. The table uses rooms before the first edit. The table shows example measurements from one laptop with format 1.5.5.1.
+The extension checks each load and each store. An upgrade creates the room again. This work runs on the server thread, so every room on that process waits. These measurements use Node.js 24 on one machine. The room sizes and load and export times use format `1.7.7.2` before the first edit. The upgrades start from format `1.6.6.2`.
 
 | Document | DOCX size | Room state | Load check | Export on a store | Upgrade on load |
 | --- | --- | --- | --- | --- | --- |
@@ -982,7 +982,7 @@ Read the paragraph and selection again after delivery. Check that the edit still
 
 If a listener throws, stop writing immediately. A missing update event does not prove the document stayed unchanged. If a local send stops mid-transaction, all sessions on that `Y.Doc` refuse further edits. Rejoin with a fresh `Y.Doc` before you continue.
 
-A local write can fail after the editor accepts text. If the write throws before Yjs stores it, the session reports `remote-apply-failed` and stops accepting edits. The editor can hold the only copy of your text.
+A local write can fail after the editor accepts text. If the write throws before Yjs stores it, the session reports `remote-apply-failed` and stops accepting edits. If a custom picture reader throws, the local draft keeps the picture and any edits you made during the read. The editor can hold the only copy of your changes.
 
 When the session sees a delivery start, it checks for completion at the next microtask. If the session cannot confirm completion, it reports the same error. A listener can also throw after Yjs completes every write. The session keeps a fully recorded step available. If Undo restores a note or text box, Redo still protects another participant's edits there.
 

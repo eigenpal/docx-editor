@@ -5,6 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // The journals of an editor on their way to shared state. Split out of `document-session.ts`.
 
+import { runAll } from './run-all.ts';
 import type { CollaborationFailure } from '@docx-editor.dev/core/collaboration';
 import type {
   CanonicalPrimitiveJournal,
@@ -23,17 +24,20 @@ export interface JournalIntakeDeps {
   /** Write one journal to shared state. */
   readonly write: (
     journal: CanonicalPrimitiveJournal,
-    port: CollaborationDocumentPort
+    port: CollaborationDocumentPort,
+    written: () => void
   ) => JournalRefusal | null;
   /** Give the editor shared state as it is, without the edit. */
   readonly refuse: (refusal: JournalRefusal) => void;
+  /** Keep an edit that the editor committed but the room never received. */
+  readonly preserveDraft: () => void;
   /** Bring the edit to the room, and tell the host. */
   readonly settle: () => void;
 }
 
 export class JournalIntake {
   /** Edits made while another one is written: a custom blob reader can run host code. */
-  private readonly held: (() => JournalRefusal | null)[] = [];
+  private readonly held: ((written: () => void) => JournalRefusal | null)[] = [];
   private isWriting = false;
   private abandoning = false;
 
@@ -70,15 +74,34 @@ export class JournalIntake {
       this.abandoning = port.hasPendingJournals();
       return;
     }
-    this.held.push(() => this.deps.write(journal, port));
+    this.held.push((written) => this.deps.write(journal, port, written));
     if (this.writing) return;
     let refusal: JournalRefusal | null = null;
+    let committed = false;
+    const written = () => {
+      committed = true;
+    };
+    let failed: { error: unknown } | undefined;
     this.isWriting = true;
     try {
-      while (!refusal && this.held.length > 0) refusal = this.held.shift()!();
+      while (!refusal && this.held.length > 0) {
+        committed = false;
+        refusal = this.held.shift()!(written);
+      }
+    } catch (error) {
+      // The editor committed before the reader ran. Only a completed write with no
+      // queued successor can survive a refresh from the room.
+      if (committed && this.held.length === 0) throw error;
+      failed = { error };
     } finally {
       this.held.length = 0;
       this.isWriting = false;
+    }
+    if (failed) {
+      // Notify after leaving the write. A failing status listener must not hide the cause.
+      return runAll(() => {
+        throw failed.error;
+      }, this.deps.preserveDraft);
     }
     if (refusal) this.deps.refuse(refusal);
     this.deps.settle();

@@ -53,7 +53,8 @@ export class JournalWriter {
   /** Write one journal to shared state. */
   applyJournal(
     journal: CanonicalPrimitiveJournal,
-    port: CollaborationDocumentPort
+    port: CollaborationDocumentPort,
+    written: () => void
   ): JournalRefusal | null {
     // Custom ports and headless stores can publish without the editor's operation gate.
     // Enforce admission here too, before minting identities or publishing document/blob data.
@@ -81,7 +82,7 @@ export class JournalWriter {
     const orders = shownOrdersBefore(this.registry, shared);
     const listed = projected.listed ?? 0;
     const edit = listed > 0 ? { ...shared, effects: shared.effects.slice(listed) } : shared;
-    const publish = (written: () => void) => {
+    const publish = () => {
       // Split proposals go where they show first, outside undo (`ProjectedJournal.listed`):
       // an undo of this edit must not put them back after another participant edited them.
       // That listing is its own transaction, so it stays when the edit is then refused; it

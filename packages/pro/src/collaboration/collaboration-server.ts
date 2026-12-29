@@ -143,9 +143,9 @@ const FORMAT_MISMATCHES = new Set([
  *
  * Do not load or store the room in your own hooks when you pass `storage`.
  *
- * The upgraded room is checked against the export, not against the earlier state, which
- * this build cannot read. The digest is the only link between the two: store each export
- * with the digest it came with, and never one without the other.
+ * The server checks the upgraded room against the export. For upgrades from 1.6.6.2 to
+ * 1.7.7.2, it also compares the export with the saved room records. For other upgrades,
+ * only the digest links the export to the earlier state. Store each export with its digest.
  *
  * Keep one owner per room. Overlapping deployments require atomic holds and conditional
  * saves that check both the live owner and the expected state. Otherwise, stop the old

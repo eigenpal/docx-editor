@@ -208,8 +208,9 @@ class DocumentSession implements DocumentCollaborationSession {
     );
     this.journals = new JournalIntake({
       port: () => this.port,
-      write: (journal, port) => writer.applyJournal(journal, port),
+      write: (journal, port, written) => writer.applyJournal(journal, port, written),
       refuse: (refusal) => this.refuseLocalJournal(refusal),
+      preserveDraft: () => this.delivery.preserveDraft(),
       settle: () => this.settle(true),
     });
     this.editWait = new EditWait({
