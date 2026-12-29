@@ -10,6 +10,7 @@ import { completeClipboardSteps } from '../store/store/clipboard-fragment-walk.t
 // Every file-derived value is escaped or allowlist-validated before it reaches the output.
 
 import { hyphenDisplayOf } from '../layout/field-run-text.ts';
+import { symbolDisplayText } from '../store/package/symbol-glyph.ts';
 import { cssListStyleTypeOf } from './clipboard-html-list-formats.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import { readHalfPointMeasure } from '../store/units.ts';
@@ -576,8 +577,9 @@ function renderRun(
         break;
       // deletedText only appears under deletions; noteReference has no HTML mapping in v1.
       default:
-        // A non-breaking hyphen copies as U+2011 and an optional hyphen as U+00AD.
-        inner += hyphenDisplayOf(child)?.text ?? '';
+        // A non-breaking hyphen copies as U+2011 and an optional hyphen as U+00AD. A symbol
+        // (w:sym, CT_Sym, ECMA-376 Part 1 §17.3.3.30) copies as its Unicode character.
+        inner += hyphenDisplayOf(child)?.text ?? escapeHtml(symbolDisplayText(child));
         break;
     }
   }
