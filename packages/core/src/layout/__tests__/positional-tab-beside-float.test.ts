@@ -948,6 +948,27 @@ describe('a right positional tab directly after a manual line break', () => {
     }
   });
 
+  test('a floating object after a line break does not change the count of breaks', () => {
+    // `wp:anchor` (`CT_Anchor`, 20.4.2.3) takes no room on its line. It does not wrap.
+    const anchor = floatRun({
+      kind: 'picture',
+      rot: 0,
+      size: { width: 10, height: 10 },
+      horizontal: offset('H', 'column', 0),
+      vertical: offset('V', 'paragraph', 0),
+      // wp:wrapNone (CT_WrapNone, 20.4.2.15) leaves the passages unchanged.
+      wrap: '<wp:wrapNone/>',
+    });
+    for (const [breaks, lineIndex, end] of [
+      [BR + anchor, 1, 468],
+      [BR + anchor + BR, 2, 176],
+    ] as const) {
+      const { line, index } = lineWith(SHORT, breaks + ptab() + run(SHORT));
+      expect(index).toBe(lineIndex);
+      expect(endOf(line)).toBeCloseTo(end, 4);
+    }
+  });
+
   test('text between the line break and the tab keeps the text in the first passage', () => {
     const { line } = lineWith(SHORT, BR + run('Name') + ptab() + run(SHORT));
     expect(startOf(line)).toBeCloseTo(0, 4);

@@ -470,14 +470,22 @@ export function stopInLaterPassage(
  * §17.3.3.1) or `w:cr` (`CT_Empty`, §17.3.3.4). Such a break ends one passage, so a right
  * positional tab after it does not end its text in the first of several passages. A second
  * break ends the later passage too, and a break that clears the object (`ST_BrClear`, §17.18.3)
- * ends the whole line. The tab then starts in the first passage of its line.
+ * ends the whole line. The tab then starts in the first passage of its line. The placeholder of
+ * a floating object (`wp:anchor`, `CT_Anchor`, §20.4.2.3) takes no room, so it does not count.
  */
 export function followsSingleLineBreak(
   pieces: readonly (Piece & Pick<FieldAwarePiece, 'breakClear'>)[],
   pieceIndex: number
 ): boolean {
-  const previous = pieces[pieceIndex - 1];
-  if (previous?.breakKind !== 'line' || pieces[pieceIndex - 2]?.breakKind === 'line') return false;
+  const indexBefore = (index: number): number => {
+    let before = index - 1;
+    while (before >= 0 && isAnchorPlaceholder(pieces[before]!)) before -= 1;
+    return before;
+  };
+  const breakIndex = indexBefore(pieceIndex);
+  const previous = pieces[breakIndex];
+  if (previous?.breakKind !== 'line') return false;
+  if (pieces[indexBefore(breakIndex)]?.breakKind === 'line') return false;
   return previous.breakClear !== 'all' && previous.breakClear !== 'right';
 }
 
