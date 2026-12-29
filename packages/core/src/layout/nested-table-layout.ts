@@ -58,12 +58,13 @@ export function nestedTableStructure(
  * taller merge moves to the next page from its head. Returns null for an empty table or past
  * the nesting ceiling.
  *
- * A header row (`w:tblHeader`, `CT_OnOff`, ECMA-376 Part 1 §17.4.49) does not repeat here, and
- * the table breaks between header rows as between other rows. §17.4.49 repeats it on each page.
- * Layout repeats it only for a table outside a cell. A leading header row stays whole, as with
- * `w:cantSplit` (`CT_OnOff`, §17.4.6): it moves to the next page and splits only when that page
- * cannot hold it. From compatibility mode 15 on (`w:compatSetting`, `CT_CompatSetting`,
- * §17.15.3.4), leading header rows also move when no part of the row after them fits below them.
+ * A header row (`w:tblHeader`, `CT_OnOff`, ECMA-376 Part 1 §17.4.49) does not repeat here.
+ * §17.4.49 repeats it on each page. Layout repeats it only for a table outside a cell. A leading
+ * header row stays whole, as with `w:cantSplit` (`CT_OnOff`, §17.4.6): it moves to the next page
+ * and splits only when that page cannot hold it. Before compatibility mode 15
+ * (`w:compatSetting`, `CT_CompatSetting`, §17.15.3.4), the table breaks between header rows as
+ * between other rows. From mode 15 on, the table moves when only some of its leading header rows
+ * fit, or when no part of the row after them fits below them.
  *
  * An ordinary row with a minimum height (`w:trHeight`, `CT_Height`, §17.4.80, `ST_HeightRule`
  * `atLeast`, §17.18.37) starts below other content only where the minimum fits, as a top-level
@@ -276,8 +277,8 @@ export function emitNestedTable(
     nextRowIndex = rowIndex + 1;
   }
   if (rawRows.length === 0 || y > maxBottom + 0.001) return { fragment: null, bottom: top };
-  // Below other content, the header rows move with the row after them. A fresh band keeps them,
-  // because moving them again gains no room.
+  // Below other content, the header rows stay together and move with the row after them. A fresh
+  // band keeps the rows that fit, because moving them again gains no room.
   if (
     bounded &&
     !continuation &&
@@ -423,13 +424,13 @@ function isPositioned(table: OoxmlElement): boolean {
 }
 
 /**
- * Whether the first `placed` rows are all of the leading header rows (`w:tblHeader`, `CT_OnOff`,
- * §17.4.49), with a row after them. A header row that did not fit leaves fewer rows, and the
- * table then breaks between its header rows. A merge (`w:vMerge`, `CT_VMerge`, §17.4.84) in
- * those rows or in the next one keeps its own rules.
+ * Whether the first `placed` rows are all leading header rows (`w:tblHeader`, `CT_OnOff`,
+ * §17.4.49), and a row after them did not fit. That row is another header row or the first row
+ * below the header rows. A merge (`w:vMerge`, `CT_VMerge`, §17.4.84) in the placed rows or in
+ * the next one keeps its own rules.
  */
 function onlyHeadingPlaced(rows: readonly SemanticTableRow[], placed: number): boolean {
-  if (placed >= rows.length || rows[placed]!.isHeader) return false;
+  if (placed >= rows.length) return false;
   for (let index = 0; index <= placed; index++) {
     if (index < placed && !rows[index]!.isHeader) return false;
     if (rows[index]!.cells.some((cell) => cell.vMergeContinue || cell.headsVerticalMerge))

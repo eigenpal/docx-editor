@@ -2094,9 +2094,19 @@ Semantic layout SHALL place a supported terminal exact row's simple bottom rule 
 #### Scenario: A nested table with header rows crosses a page
 
 - **WHEN** a nested table with one or more header rows does not fit below earlier content, in a row that can split
-- **THEN** the rows that fit stay on the page, and the rest continue on the next page
+- **THEN** the nested table can break between rows and continue on the next page
 - **AND** no header row of the nested table repeats
 - **AND** an outer row with `w:cantSplit` still moves to a fresh page with its whole nested table
+
+#### Scenario: A page holds only part of a nested header group
+
+- **GIVEN** an inline nested table (`w:tbl`, `CT_Tbl`, ECMA-376 Part 1 §17.4.37) with consecutive leading `w:tblHeader` rows (`CT_OnOff`, §17.4.49)
+- **WHEN** earlier content leaves room for only some header rows, or for all header rows without the first body line
+- **THEN** in compatibility mode 15 or later (`w:compatSetting`, `CT_CompatSetting`, §17.15.3.4), the group starts on the next page
+- **AND** in modes 11 and 14, the complete header rows that fit stay on the first page
+- **AND** a group taller than a fresh page can break on that page
+- **AND** a table with only header rows can finish where the whole group fits
+- **AND** vertical merges and positioned tables keep their own break rules
 
 #### Scenario: A page ends inside a header row of a nested table
 

@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Nested tables with header rows now fill the rest of the page and continue on the next page. They no longer move to the next page as a whole.
+Nested tables can continue on the next page without repeating header rows. In compatibility mode 15 and later, leading header rows stay together when possible.

@@ -608,7 +608,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit nested tables and resize their dividers independently of adjacent outer dividers. Columns can share edges across different side borders, and exact rows reserve space for closing grid borders. Header rows do not repeat, and compatibility mode affects where rows with a minimum height start.',
+      'Resize nested table dividers independently and align columns across unequal side borders. Exact rows reserve closing borders, and compatibility mode affects where rows with minimum heights start. Header rows do not repeat and stay together from mode 15 when possible.',
   },
   {
     id: 'tables.conditional-formatting',

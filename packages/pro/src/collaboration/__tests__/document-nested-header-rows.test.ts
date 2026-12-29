@@ -6,8 +6,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // A nested table (`w:tbl`, CT_Tbl, ECMA-376 Part 1 §17.4.37) with header rows (`w:tblHeader`,
 // CT_OnOff, §17.4.49) breaks between its rows at the page end, and its header rows do not repeat.
 // From compatibility mode 15 on (`w:compatSetting`, CT_CompatSetting, §17.15.3.4), the table moves
-// when only its header rows fit. These rules change local layout only, so two editors must place
-// the same rows on each page.
+// when only its header rows, or only some of them, fit. These rules change local layout only, so
+// two editors must place the same rows on each page.
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -193,5 +193,28 @@ test.each([15, 14])('two editors break a nested header table alike in mode %i', 
 
   // The remote caret also matches in a row on the next page.
   select(alice, 'Row3', 2);
+  checkRemoteCaret();
+
+  // A fifth line above the table leaves room for one of the two header rows. From mode 15 on,
+  // the whole table still moves. Mode 14 breaks between the header rows.
+  const oneHeader: number[][] = mode === 15 ? [[], [0, 1, 2, 3]] : [[0], [1, 2, 3]];
+  select(alice, 'Lead1', 2);
+  // Undo the split independently of the concurrent edits in the first header.
+  const split = alice.beginHistoryGroup();
+  try {
+    expect(alice.exec({ type: 'splitParagraph' }).ok).toBe(true);
+  } finally {
+    split.end();
+  }
+  await converge(oneHeader);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  await converge(pushed);
+  expect(bob.findMatches('Lead1')).toHaveLength(1);
+  expect(bob.findMatches('!')).toHaveLength(1);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  await converge(oneHeader);
+  expect(bob.findMatches('Lead1')).toHaveLength(0);
+  expect(bob.findMatches('Row1 end')).toHaveLength(1);
+  select(alice, 'Row1', 2);
   checkRemoteCaret();
 });

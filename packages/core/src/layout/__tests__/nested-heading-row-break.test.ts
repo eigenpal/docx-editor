@@ -2,7 +2,7 @@
 // moves whole to the next page, as a `w:cantSplit` row does (`CT_OnOff`, §17.4.6). A page that
 // cannot hold the row splits it. An ordinary row splits where the page ends. From compatibility
 // mode 15 on (`w:compatSetting`, `CT_CompatSetting`, §17.15.3.4), leading header rows also move
-// when no line of the row after them fits below them.
+// when only some of them fit, or when no line of the row after them fits below them.
 //
 // The page body is 144pt and each line is 12pt. Ten lines and the outer row `L0` leave 12pt.
 // The outer cell then holds a nested table with the lines T0 to T5, and the lines U0 to U3.
@@ -159,12 +159,14 @@ test('a nested header row taller than a page starts on a fresh page and splits t
   expect(pagesOf(first)).toEqual([tall.slice(0, 12), tall.slice(12, 24), tall.slice(24)]);
 });
 
-test('each leading header row stays whole, and the table still breaks between them', () => {
+test('each leading header row stays whole, and only modes before 15 break between them', () => {
   const rows = (first: string, second: string) =>
     table(row(p('T0'), first) + row(p('T1') + p('T2'), second) + row(p('T3') + p('T4')), 3000);
   // 24pt are left: T0 and one more line.
-  const at = (first: string, second: string) => pagesOf(layAll(source(rows(first, second), 9)));
-  expect(at(HEADER, HEADER)).toEqual([['T0'], ['T1', 'T2', 'T3', 'T4']]);
+  const at = (first: string, second: string, mode = 15) =>
+    pagesOf(layAll(source(rows(first, second), 9), mode));
+  expect(at(HEADER, HEADER)).toEqual([[], T.slice(0, 5)]);
+  for (const mode of [14, 11]) expect(at(HEADER, HEADER, mode)).toEqual([['T0'], T.slice(1, 5)]);
   // A marker below an ordinary row is ignored (§17.4.49), as are rows without one.
   const split = [
     ['T0', 'T1'],
@@ -253,6 +255,53 @@ test('all leading nested header rows move together, also below a line and two le
   expect(pagesOf(layAll(source(inner, 8)))).toEqual([[], T.slice(0, 4)]);
 });
 
+/** A nested table of one-line rows from `T0` on: `headers` header rows, then `bodies` rows. */
+const headerRows = (headers: number, bodies: number) =>
+  table(
+    names('T', headers + bodies)
+      .map((text, index) => row(p(text), index < headers ? HEADER : ''))
+      .join(''),
+    3000
+  );
+
+test('from mode 15 on, a nested table moves whole when only some of its header rows fit', () => {
+  const cases: [inner: string, leads: number, modern: string[][], legacy: string[][]][] = [
+    // Two of three header rows fit.
+    [headerRows(3, 1), 9, [[], T.slice(0, 4)], [T.slice(0, 2), T.slice(2, 4)]],
+    // The table has header rows only, and one of two fits.
+    [headerRows(2, 0), 10, [[], ['T0', 'T1']], [['T0'], ['T1']]],
+    // A line above the nested table in the same cell stays.
+    [
+      p('S0') + headerRows(2, 1),
+      9,
+      [['S0'], T.slice(0, 3)],
+      [
+        ['S0', 'T0'],
+        ['T1', 'T2'],
+      ],
+    ],
+  ];
+  for (const [inner, leads, modern, legacy] of cases) {
+    const at = (mode: number) => pagesOf(layAll(source(inner, leads), mode), 'ST');
+    expect(at(15)).toEqual(modern);
+    for (const mode of [14, 11]) expect(at(mode)).toEqual(legacy);
+  }
+  // A table of header rows that fits whole stays.
+  for (const mode of [15, 14])
+    expect(pagesOf(layAll(source(headerRows(2, 0), 9), mode))).toEqual([['T0', 'T1'], []]);
+});
+
+test('nested header rows taller than a page together start on a fresh page and break there', () => {
+  // Twelve of the 13 header rows fill a page, so another move gains no room.
+  const all = names('T', 14);
+  const pages = [all.slice(0, 12), all.slice(12)];
+  const first = layAll(load(table(row(headerRows(13, 1) + p('U0')))));
+  expect(pagesOf(first)).toEqual(pages);
+  const below = layAll(source(headerRows(13, 1), 8));
+  expect(pagesOf(below)).toEqual([[], ...pages]);
+  expect(pagesOf(below, 'U').flat()).toEqual(names('U', 4));
+});
+
 test('a nested header row that fills a page of its own stays there', () => {
   // The row after it cannot fit below it on any page, so another move gains no room.
   const all = names('T', 13);
@@ -281,6 +330,29 @@ test('a merge from a nested header row and a positioned table keep their own bre
     T.slice(0, 3),
     ['T3'],
   ]);
+});
+
+test('a merge or a position also keeps its breaks when only some nested header rows fit', () => {
+  // `w:vMerge` (`CT_VMerge`, §17.4.84) joins the second header row to the row below it.
+  const merged = (header: string) =>
+    table(
+      `<w:tr><w:trPr>${header}</w:trPr>${cell(p('T0'))}${cell(p('X0'))}</w:tr>` +
+        `<w:tr><w:trPr>${header}</w:trPr>${cell(p('T1'), '<w:vMerge w:val="restart"/>')}${cell(p('X1'))}</w:tr>` +
+        `<w:tr>${cell('<w:p/>', '<w:vMerge/>')}${cell(p('T2'))}</w:tr>`,
+      3000,
+      '',
+      2
+    );
+  for (const header of [HEADER, ''])
+    expect(pagesOf(layAll(source(merged(header))))).toEqual([['T0'], ['T1', 'T2']]);
+  // `w:tblpPr` (`CT_TblPPr`, §17.4.57) on a table that the page cannot hold whole.
+  const position = '<w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="1"/>';
+  const positioned = table(
+    row(p('T0'), HEADER) + row(p('T1') + p('T2'), HEADER) + row(p('T3')),
+    3000,
+    position
+  );
+  expect(pagesOf(layAll(source(positioned, 9)))).toEqual([['T0'], ['T1', 'T2', 'T3']]);
 });
 
 /**
@@ -328,4 +400,11 @@ test('edits that take the room of the row after a nested header row move both ro
   const before = [T.slice(0, 4), T.slice(4)];
   expectEdits(source(withHeading(3, 3), 7), 15, before, [[], T]);
   expectEdits(source(withHeading(3, 3), 7), 14, before, [T.slice(0, 3), T.slice(3)]);
+});
+
+test('edits that take the room of the second nested header row move both header rows', () => {
+  // Nine lines and `L0` leave 24pt, which holds both header rows.
+  const before = [['T0', 'T1'], []];
+  expectEdits(source(headerRows(2, 0), 9), 15, before, [[], ['T0', 'T1']]);
+  expectEdits(source(headerRows(2, 0), 9), 14, before, [['T0'], ['T1']]);
 });

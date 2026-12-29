@@ -117,8 +117,8 @@ const nestedFragments = (layout: Pick<ReturnType<typeof layoutSemanticDocument>,
 // A nested table (`w:tbl`, `CT_Tbl`, ECMA-376 Part 1 §17.4.37) breaks between rows where the band
 // ends, and its header rows do not repeat (`w:tblHeader`, `CT_OnOff`, §17.4.49). From
 // compatibility mode 15 on (`w:compatSetting`, `CT_CompatSetting`, §17.15.3.4), the table moves
-// whole when all its header rows fit but no part of the row after them does. Modes 14 and 11 keep
-// the header rows. When only some header rows fit, every mode breaks between them.
+// whole when only some of its header rows fit, or when all of them fit but no part of the row after
+// them does. Modes 14 and 11 keep the header rows that fit.
 // Each test checks the rows that fit on each page.
 // `nested-heading-row-break.test.ts` covers a page end inside a header row.
 const HEADER = '<w:tblHeader/>';
@@ -155,7 +155,7 @@ const HEADER_BREAKS = [
   [4, 2, TWO_THEN_TWO, ALL_ON_PAGE_2],
   [5, 0, ONE_THEN_THREE, ONE_THEN_THREE],
   [5, 1, ONE_THEN_THREE, ALL_ON_PAGE_2],
-  [5, 2, ONE_THEN_THREE, ONE_THEN_THREE],
+  [5, 2, ONE_THEN_THREE, ALL_ON_PAGE_2],
 ] as const;
 
 for (const compatibilityMode of [15, 14, 11])
