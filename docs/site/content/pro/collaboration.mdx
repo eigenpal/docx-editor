@@ -76,9 +76,16 @@ export function CollaborativeEditor({ roomId, bytes, actorId, name }: Props) {
   }
 
   if (!session) {
-    if (error) return <p role="alert">Could not join.</p>;
     const localCopy = room.document;
-    return localCopy ? <DocxEditor document={localCopy} /> : <p>Connecting…</p>;
+    if (!localCopy) {
+      return error ? <p role="alert">Could not join.</p> : <p>Connecting…</p>;
+    }
+    return (
+      <>
+        {error && <p role="alert">Could not join. You are editing a local copy.</p>}
+        <DocxEditor ref={editorRef} document={localCopy} />
+      </>
+    );
   }
 
   return (
