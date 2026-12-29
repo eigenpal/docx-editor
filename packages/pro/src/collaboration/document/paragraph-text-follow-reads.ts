@@ -4,18 +4,29 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /** What `paragraph-text-follow.ts` reads from one text's identities. */
-import { parseClientClock } from './identity.ts';
+import { parseClientClock, type LogicalId } from './identity.ts';
 import { identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
 import { isCopyAt, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
 import type { FollowingText, PlacedText } from './paragraph-text-follow.ts';
 
-/** The identities of the copies one text holds: moved, or put back by an undo. */
-export function copiesIn(identities: TextIdentities): Set<Identity> {
-  const copies = new Set<Identity>();
+/** A move, a move put back by undo or redo, or a copy without a live move. */
+type CopyKind = 'move' | 'reput' | 'other';
+
+/**
+ * Each copy in this w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) hides the original
+ * w:t character (CT_Text, §17.3.3.31). Only a live move without a restore mark
+ * takes priority over a restore in another paragraph, as in splitReputCopies.
+ * Decide for the whole identity in this pass. The first copy holds the place
+ * even when a later copy in this paragraph gives the move priority.
+ */
+export function copiesIn(identities: TextIdentities): ReadonlyMap<Identity, CopyKind> {
+  const copies = new Map<Identity, CopyKind>();
   identities.ids.forEach((id, position) => {
-    if (id !== null && isCopyAt(identities, position)) {
-      copies.add(id);
-    }
+    if (id === null || !isCopyAt(identities, position)) return;
+    if (identities.moved[position] && !identities.deleted[position]) {
+      if (!identities.reput[position]) copies.set(id, 'move');
+      else if (copies.get(id) !== 'move') copies.set(id, 'reput');
+    } else if (!copies.has(id)) copies.set(id, 'other');
   });
   return copies;
 }
@@ -25,7 +36,11 @@ export function copiesIn(identities: TextIdentities): Set<Identity> {
  * characters, which follow only while no copy of them shows, the characters it was typed
  * after or copied after, and the characters before an anchor a participant deleted.
  */
-export function dependencyRuns(identities: TextIdentities): IdentityRun[] {
+export function dependencyRuns(
+  identities: TextIdentities,
+  /** A join depends on its boundary and the characters behind it. */
+  joinedAfter?: readonly Identity[]
+): IdentityRun[] {
   const runs = identityRuns(identities).map((run) => ({ ...run, kind: 'original' as const }));
   const add = (identity: Identity): void => {
     const parsed = parseClientClock(identity);
@@ -41,6 +56,7 @@ export function dependencyRuns(identities: TextIdentities): IdentityRun[] {
     for (const anchor of anchors ?? []) add(anchor.identity);
   for (const anchors of identities.behind) for (const anchor of anchors ?? []) add(anchor.identity);
   for (const copied of identities.copiedAfter) for (const identity of copied ?? []) add(identity);
+  for (const identity of joinedAfter ?? []) add(identity);
   return runs;
 }
 
@@ -97,4 +113,57 @@ export function positionsNow(placed: PlacedText, current: Pick<TextIdentities, '
     const position = at.get(item);
     return position === undefined ? [] : [position];
   });
+}
+
+const LAST = Number.MAX_SAFE_INTEGER;
+const NO_JOIN = [LAST, LAST, LAST] as const;
+
+/**
+ * The order text from several sources shows in where it follows one character, the same on
+ * every replica, whatever order it relocated the sources in. Text that joins sent on shows in
+ * the order of the joins (`FollowingText.joinRank`: sequence, then `bySurvivorEdge` order),
+ * before unranked pieces. The view then puts a word's continuation before a competing join.
+ * Break ties by source and position in that source.
+ */
+export function byIncomingOrder(left: FollowingText, right: FollowingText): number {
+  return (
+    compareJoinRanks(left.joinRank ?? NO_JOIN, right.joinRank ?? NO_JOIN) ||
+    (left.source < right.source ? -1 : left.source > right.source ? 1 : 0) ||
+    left.positions[0]! - right.positions[0]!
+  );
+}
+
+export function compareJoinRanks(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (a[i] !== b[i]) return a[i]! - b[i]!;
+  }
+  return a.length - b.length;
+}
+
+/**
+ * A join follows the nearest visible character at its boundary. The original paragraph
+ * can still exist after the character disappears. Only a live holder fixes the position.
+ * If no character survives there, text from the join precedes any later appended text.
+ */
+export function joinTarget(
+  anchors: readonly Identity[] | undefined,
+  follow: {
+    shownCopy(identity: Identity): LogicalId | null;
+    holdersOf(identity: Identity): readonly LogicalId[];
+  },
+  originalParagraph: (identity: Identity) => LogicalId | null,
+  isDeleted: (paragraphId: LogicalId) => boolean
+): { identity: Identity; target: LogicalId; atStart?: true } | null {
+  if (!anchors?.length) return null;
+  for (const identity of anchors) {
+    // The index excludes deleted characters and tombstoned paragraphs. After checking
+    // the displayed copy, only the one original can remain.
+    const target = follow.shownCopy(identity) ?? follow.holdersOf(identity)[0];
+    if (target !== undefined) return { identity, target };
+  }
+  const identity = anchors[0]!;
+  const original = originalParagraph(identity);
+  return original !== null && !isDeleted(original)
+    ? { identity, target: original, atStart: true }
+    : null;
 }

@@ -67,6 +67,8 @@ Without a review module, the editor preserves revisions and comments when saving
 
 For saved rooms, we recommend the [Hocuspocus bridge with persistent storage](./docs/collaboration-storage.md#plan-a-format-change). After a format change, the server migrates eligible rooms automatically on first open.
 
+Before you [upgrade to collaboration format 1.6.7.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1672), back up each room and recover pending edits. An upgrade can stop if the previous export omits text. Keep the original room for recovery.
+
 Use `collaborationModule` with a Yjs 13 provider. The package includes WebRTC and Hocuspocus helpers for React and Vue.
 
 Install the peer package for your transport:

@@ -22,7 +22,7 @@
     "storyScopeKinds": 3,
     "namedPackageIntents": 17,
     "unsupportedRows": 16,
-    "activeOpenSpecChanges": 45
+    "activeOpenSpecChanges": 46
   },
   "storyScopes": [
     {
@@ -2071,6 +2071,11 @@
       "name": "guard-incomplete-collaboration-rooms",
       "role": "collaboration-packaging",
       "notes": "Preserves pending updates across room saves and upgrades. Adds no TreeDocOp kind."
+    },
+    {
+      "name": "check-previous-room-export",
+      "role": "collaboration-packaging",
+      "notes": "Checks saved records before room migration. Adds no TreeDocOp kind."
     }
   ],
   "remainingAmbiguity": [

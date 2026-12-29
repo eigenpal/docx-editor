@@ -50,6 +50,26 @@ export const NODE_CHILDREN_FIELD = 'c';
 export const NODE_DELETED_FIELD = 'deleted';
 export const NODE_REPLACED_BY_FIELD = 'replacedBy';
 /**
+ * An empty paragraph join stores `<sequence>~<client:clock>` on the removed
+ * paragraph. The character marks the boundary in the survivor. At the start
+ * of an empty survivor, use `<sequence>~` alone. Successive joins share the
+ * boundary even when part of an earlier paragraph has arrived. See
+ * `empty-join-anchor.ts` (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22).
+ */
+export const NODE_JOINED_AFTER_FIELD = 'joinedAfter';
+
+/**
+ * Whether a record change touches a field that decides whether the node shows, and where its
+ * remaining content shows: its deletion, its survivor, or its join anchor.
+ */
+export function tombstoneFieldChanged(keys: ReadonlyMap<string, unknown>): boolean {
+  return (
+    keys.has(NODE_DELETED_FIELD) ||
+    keys.has(NODE_REPLACED_BY_FIELD) ||
+    keys.has(NODE_JOINED_AFTER_FIELD)
+  );
+}
+/**
  * Set on a comment or note an undo took out of its part (`history-undone.ts`): no repair
  * gives it an edge back, and the redo that lists it again clears the mark.
  */
@@ -654,16 +674,50 @@ export function bySurvivorEdge<Id extends string, Value>(
   nodes: Y.Map<Value>,
   ids: Iterable<Id> | undefined
 ): Id[] {
-  const edge = (id: Id): { client: number; clock: number } => {
-    const record = nodes.get(id);
-    if (!isNodeMap(record)) return { client: 0, clock: 0 };
-    return mapEntry(record, NODE_REPLACED_BY_FIELD)?.id ?? { client: 0, clock: 0 };
-  };
+  const edge = (id: Id): { client: number; clock: number } => survivorEdgeOf(nodes.get(id));
   return [...(ids ?? [])].sort((left, right) => {
     const a = edge(left);
     const b = edge(right);
     return a.clock - b.clock || a.client - b.client || (left < right ? -1 : left > right ? 1 : 0);
   });
+}
+
+/** The Yjs id of a tombstone's `replacedBy` write (`bySurvivorEdge`), or zero for none. */
+export function survivorEdgeOf(record: unknown): { client: number; clock: number } {
+  if (!isNodeMap(record)) return { client: 0, clock: 0 };
+  return mapEntry(record, NODE_REPLACED_BY_FIELD)?.id ?? { client: 0, clock: 0 };
+}
+
+/** Join order at a shared position, including concurrent or saturated sequence numbers. */
+export function joinRankOf(record: unknown, sequence: number): readonly [number, number, number] {
+  const { clock, client } = survivorEdgeOf(record);
+  return [sequence, clock, client];
+}
+
+/** The longest `joinedAfter` value, and the largest sequence it may name. */
+const MAX_JOINED_AFTER_LENGTH = 64;
+export const MAX_JOIN_SEQUENCE = 1_000_000;
+
+/**
+ * A tombstone's join anchor (`NODE_JOINED_AFTER_FIELD`), or null for none or a malformed one.
+ * `identity` is null when the survivor showed no character.
+ */
+export function nodeRecordJoinedAfter(
+  record: unknown
+): { readonly sequence: number; readonly identity: string | null } | null {
+  if (!isNodeMap(record)) return null;
+  const value = record.get(NODE_JOINED_AFTER_FIELD);
+  if (typeof value !== 'string' || value.length > MAX_JOINED_AFTER_LENGTH) return null;
+  const match = /^(\d{1,7})~(?:(\d{1,16}):(\d{1,16}))?$/.exec(value);
+  if (!match) return null;
+  const sequence = Number(match[1]);
+  if (sequence < 1 || sequence > MAX_JOIN_SEQUENCE) return null;
+  if (match[2] === undefined) return { sequence, identity: null };
+  // A client and clock are Yjs numbers: a value past the safe integers names no character.
+  const client = Number(match[2]);
+  const clock = Number(match[3]);
+  if (!Number.isSafeInteger(client) || !Number.isSafeInteger(clock)) return null;
+  return { sequence, identity: `${match[2]}:${match[3]}` };
 }
 
 /** The original run a split produced this one from, guarded against peer-planted shapes. */

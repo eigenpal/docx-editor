@@ -7,9 +7,9 @@ seoTitle: 'Real-time DOCX collaboration quickstart for React and Vue'
 
 <Callout>
 
-**Zero-maintenance migration for eligible rooms**
+**Automatic migration for eligible rooms**
 
-We recommend the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). When someone first opens a room after a format change, the server verifies its DOCX export. If the checks pass, the server migrates the room automatically. You don't need a migration script.
+We recommend the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). When someone first opens a room after a format change, the server verifies its DOCX export. If the checks pass, the server migrates the room automatically. If the checks fail, keep the original state and export. [Resolve missing updates or hidden text](/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1672) before you retry.
 
 Before you switch formats, [check compatibility](/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment), verify backups, and recover unsent edits.
 

@@ -235,6 +235,13 @@ function anchorsBehind(doc: Y.Doc, follow: FollowAnchor, marks: MarkLookup): Fol
   return behind;
 }
 
+/** The same bounded origin walk as ordinary typing, for a join whose last character moved or disappeared. */
+export function joinAnchors(text: Y.Text, identity: Identity): readonly Identity[] {
+  if (!text.doc) return [identity];
+  const behind = anchorsBehind(text.doc, { identity, before: false }, marksOfText(text));
+  return [identity, ...behind.map((anchor) => anchor.identity)];
+}
+
 /**
  * The character text was typed in front of: its right origin, past formatting markers still
  * in the text. Only that one: following text never anchors on other following text, so a

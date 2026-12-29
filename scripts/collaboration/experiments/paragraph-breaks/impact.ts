@@ -244,7 +244,17 @@ export function joinRule(has: (path: string) => boolean): Rule {
   const rule = structuredClone(bodyJoin);
   const owners = {
     capture: [core + 'store/store/paragraph-join-intent.ts'],
-    writer: [document + 'empty-join-anchor.ts'],
+    writer: [
+      document + 'empty-join-anchor.ts',
+      document + 'joined-edit.ts',
+      document + 'paragraph-text-diff.ts',
+      document + 'paragraph-text-splice.ts',
+    ],
+    compatibility: [
+      pro + 'room-migration.ts',
+      pro + 'document-bootstrap.ts',
+      'scripts/collaboration/worker.mjs',
+    ],
     placement: [
       document + 'empty-join-placement.ts',
       document + 'empty-join-order.ts',
@@ -258,12 +268,22 @@ export function joinRule(has: (path: string) => boolean): Rule {
     pro + '__tests__/document-join-delayed-edits.test.ts',
     pro + '__tests__/joined-after-field.test.ts',
     pro + '__tests__/format-1672-migration.test.ts',
+    pro + '__tests__/document-join-duplicate-redo.test.ts',
+    pro + '__tests__/document-join-redo-owners.test.ts',
+    pro + '__tests__/document-join-through-empty-paragraphs.test.ts',
+    pro + '__tests__/paragraph-copy-priority.test.ts',
   ];
   const decision = records + 'empty-paragraph-join-follows.json';
   if ([decision, ...tests, ...Object.values(owners).flat()].some(has)) {
     for (const role of Object.keys(owners) as (keyof typeof owners)[])
       rule.owners[role].push(...owners[role]);
-    rule.decisions.push(decision);
+    rule.decisions.push(
+      decision,
+      records + 'check-previous-room-export.json',
+      records + 'follow-typing-across-joins.json',
+      records + 'keep-joined-text-on-redo.json',
+      records + 'restore-join-on-redo.json'
+    );
     rule.tests.push(...tests);
   }
   return rule;

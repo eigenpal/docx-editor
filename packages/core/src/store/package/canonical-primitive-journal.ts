@@ -210,6 +210,14 @@ export interface CanonicalSplitCut {
   readonly deleted: readonly CanonicalOldText[];
 }
 
+const joinsByJournal = new WeakMap<CanonicalPrimitiveJournal, ReadonlyMap<string, string>>();
+/** The paragraphs the journal's transaction joined into another: removed id to survivor id. @internal */
+export function paragraphJoinsOfJournal(
+  journal: CanonicalPrimitiveJournal
+): ReadonlyMap<string, string> | undefined {
+  return joinsByJournal.get(journal);
+}
+
 const journalSplitCuts = new WeakMap<CanonicalPrimitiveJournal, readonly CanonicalSplitCut[]>();
 
 /**
@@ -372,7 +380,8 @@ export function freezeCanonicalPrimitiveJournal(
   splitCuts: readonly CanonicalSplitCut[] = [],
   cutLinks: CanonicalCutLinks = {},
   clipboardMove?: CanonicalClipboardMove,
-  newComment = false
+  newComment = false,
+  joins?: ReadonlyMap<string, string>
 ): CanonicalPrimitiveJournal {
   const journal: CanonicalPrimitiveJournal = Object.freeze({
     effects: Object.freeze(effects.map(freezeCanonicalPrimitiveEffect)),
@@ -382,6 +391,7 @@ export function freezeCanonicalPrimitiveJournal(
   if (splitCuts.length > 0) journalSplitCuts.set(journal, Object.freeze([...splitCuts]));
   if (cutLinks.cut || cutLinks.paste) journalCutLinks.set(journal, Object.freeze({ ...cutLinks }));
   if (clipboardMove) journalClipboardMoves.set(journal, Object.freeze({ ...clipboardMove }));
+  if (joins) joinsByJournal.set(journal, joins);
   if (newComment) journalsOfNewComment.add(journal);
   return journal;
 }

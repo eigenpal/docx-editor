@@ -6,12 +6,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 /**
  * Moving a saved room to the current collaboration format.
  *
- * A room of an earlier format cannot be read by this build, because it stores paragraphs
- * differently. A room therefore moves in two steps: the build that created it exports it as
- * a `.docx` with `readCollaborationDocument`, and this build seeds a new room from that
- * export with `migrateCollaborationRoom`. The new room is checked against the export before
- * its state is returned, so a server replaces a room only with one that holds the same
- * document.
+ * The earlier build exports the document with `readCollaborationDocument`.
+ * For a supported pair of formats, compare that export with a separate read of
+ * the earlier records. Only the earlier build's export can seed a new room.
+ * Check the new room against the export before returning any replacement state.
  *
  * The new room is a new generation, as compaction makes one: a replica that still holds the
  * earlier room is refused by `checkCollaborationRoomGeneration` and rejoins.
@@ -22,7 +20,10 @@ import {
   readOoxmlPackage,
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
-import { readCollaborationDocumentKeepingRevisionIds } from './document-read.ts';
+import {
+  previousExportForComparison,
+  readCollaborationDocumentKeepingRevisionIds,
+} from './document-read.ts';
 import { validateDocumentId } from './document-awareness.ts';
 import { COLLABORATION_FORMAT_VERSION, readCollaborationFormatVersion } from './document-format.ts';
 import { PACKAGE_META_KEY } from './document/schema.ts';
@@ -214,9 +215,10 @@ export interface MigrateCollaborationRoomOptions {
  * new room generation: a replica that still holds the earlier room is refused with
  * `room-generation-changed` and rejoins.
  *
- * This function does not check that `exported` was made from `state`. Store a digest of the
- * state with each export, and compare it before you call this function: an export made before
- * later edits would lose them.
+ * Store a digest of the state with each export and check it before calling this function.
+ * For the upgrade from 1.6.6.2 to 1.6.7.2, the two formats share a storage schema.
+ * The migration also checks the export against this build's reading of the earlier records.
+ * A disagreement raises `invalid-baseline` and leaves the choice of document to the operator.
  *
  * Throws `CollaborationSchemaError` when the inputs cannot be used: `invalid-baseline` for
  * bytes that are not room state or not a `.docx`, `not-initialized` for state that holds no
@@ -231,11 +233,16 @@ export interface MigrateCollaborationRoomOptions {
 export async function migrateCollaborationRoom(
   options: MigrateCollaborationRoomOptions
 ): Promise<CollaborationMigration> {
-  const earlier = withRoom(options.state, (room) => ({
-    format: formatOf(room),
-    documentId: documentIdOf(room),
-    awaiting: awaitingUpdates(room),
-  }));
+  const earlier = withRoom(options.state, (room) => {
+    const format = formatOf(room);
+    const awaiting = awaitingUpdates(room);
+    return {
+      format,
+      documentId: documentIdOf(room),
+      awaiting,
+      comparison: awaiting ? null : previousExportForComparison(room, format),
+    };
+  });
   const need = needOf(earlier.format);
   if (need === 'current') return { ok: false, reason: 'current' };
   if (need === 'later-format') return { ok: false, reason: 'later-format' };
@@ -257,17 +264,38 @@ export async function migrateCollaborationRoom(
     );
   }
   const documentId = validateDocumentId(given);
-  // One step at a time, so a step's memory is free before the next step needs its own.
-  // The earlier room's content as it is: migration changes the format, not what it shows.
-  const state = await seedGeneration(options.exported, documentId, { keepBound: true });
-  const after = withRoom(state, (room) => readCollaborationDocumentKeepingRevisionIds(room));
-  const before = await migrationContentsOf(options.exported);
-  const report = compareMigrationContents(before, await migrationContentsOf(after), {
+  const versions = {
     from: earlier.format ?? 'unversioned',
     to: COLLABORATION_FORMAT_VERSION,
     documentId,
-  });
+  };
+  // Two readers can show different w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in
+  // the same w:p (CT_P, §17.3.1.22). A digest of the state cannot detect this.
+  // Check before seeding. Neither reader can decide which version the author meant.
+  let checked: MigrationContents | undefined;
+  // Matching archives need one parse for the final check. Different ZIP metadata
+  // can describe the same document, so compare the contents if the bytes differ.
+  if (earlier.comparison && !sameBytes(earlier.comparison, options.exported)) {
+    checked = await migrationContentsOf(options.exported);
+    const projected = await migrationContentsOf(earlier.comparison);
+    if (!compareMigrationContents(projected, checked, versions).ok) {
+      throw new CollaborationSchemaError(
+        'invalid-baseline',
+        'The saved export differs from the room. Keep the original state and check the document before upgrading.'
+      );
+    }
+  }
+  const state = await seedGeneration(options.exported, documentId, { keepBound: true });
+  const after = withRoom(state, (room) => readCollaborationDocumentKeepingRevisionIds(room));
+  const before = checked ?? (await migrationContentsOf(earlier.comparison ?? options.exported));
+  const report = compareMigrationContents(before, await migrationContentsOf(after), versions);
   return report.ok ? { ok: true, state, report } : { ok: false, reason: 'check-failed', report };
+}
+
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
+  return true;
 }
 
 /** Run `read` over a room built from `state`, and destroy the room after. */

@@ -35,7 +35,7 @@ import { sharedEffect, type SharedEffect } from './shared-effect.ts';
 import { rejectDangerousKey } from './limits.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { inlineChildren } from './paragraph-text-view.ts';
-import type { TextSplice } from './paragraph-text-diff.ts';
+import type { TextSplice } from './paragraph-text-splice.ts';
 import { partitionChildIds, sharedChildShell } from './singleton-children.ts';
 import { splitMarkMoves } from './split-mark-moves.ts';
 

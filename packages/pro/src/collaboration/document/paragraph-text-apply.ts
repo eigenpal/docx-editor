@@ -12,6 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * so a hidden position keeps its place between two shown ones.
  */
 import * as Y from 'yjs';
+import { splitJoinedEdit, storyRootOf } from './joined-edit.ts';
 import {
   deleteContent,
   deleteItem,
@@ -32,13 +33,13 @@ import {
 import { deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import { rejectDangerousKey } from './limits.ts';
+import { spliceStartIn } from './paragraph-text-splice.ts';
 import type { DocumentRegistry } from './registry.ts';
 import {
   attributeChanges,
   diffTokens,
   tokensOfParagraph,
   tokensOfText,
-  spliceStartIn,
   type Step,
   type Token,
 } from './paragraph-text-diff.ts';
@@ -408,6 +409,12 @@ function adoptFollowingText(
   // Written where the view shows it, so the write that follows reads the paragraph in the
   // order the editor showed it.
   const placement = placeFollowingText(shown);
+  // Only a displaced suffix moves inside this text. A second copy would hide
+  // behind its earlier occurrence. Remove those old items after all placements.
+  const displaced = itemIdsAt(
+    text,
+    shown.incoming.flatMap((f) => (f.displaced ? f.positions : []))
+  );
   const orderOf = new Map(shown.incoming.map((following, order) => [following, order]));
   interface Placed {
     readonly following: FollowingText;
@@ -639,6 +646,7 @@ function adoptFollowingText(
   for (const following of unplaced) {
     adoptInside(following, adoptPiece(following, text.length));
   }
+  deleteItemIds(text, displaced);
   for (const source of changedSources) registry.inline.follow.invalidate(source);
   registry.inline.follow.invalidate(paragraphId);
   registry.inline.noteDrift();
@@ -829,7 +837,6 @@ export function applyInlinePlan(
 ): InlineWritten {
   const splice = plan.splice;
   const embedsAfter = new Set<string>();
-  // Block children are records the record pipeline writes; the rest is shared text.
   const writes: (ParagraphWrite<Token> & {
     readonly id: LogicalId;
     readonly record: Y.Map<unknown>;
@@ -845,8 +852,12 @@ export function applyInlinePlan(
   // An adoption changes the texts it takes from, and so what another planned paragraph shows:
   // an embed moving out can leave text beside a hidden duplicate, which then shows as that
   // paragraph's following text. Paragraphs adopt again until a pass writes nothing.
+  const routed =
+    !cuts.length && !removedHere.size && !pastedCut
+      ? splitJoinedEdit(registry, plan, encoded)
+      : undefined;
   const adopted = new Set<LogicalId>();
-  for (let pass = 0, again = true; again && pass <= plan.paragraphs.length; pass += 1) {
+  for (let pass = 0, again = !routed; again && pass <= plan.paragraphs.length; pass += 1) {
     again = false;
     for (const { id } of plan.paragraphs) {
       const text = registry.inline.textOf(id);
@@ -859,10 +870,13 @@ export function applyInlinePlan(
       }
     }
   }
-  for (const { id, after } of plan.paragraphs) {
+  for (const paragraph of routed ?? plan.paragraphs) {
+    const { id, after } = paragraph;
     const record = registry.schema.nodes.get(id);
     if (!record || adopted.has(id)) continue;
-    const tokens = encoded.get(id) ?? tokensOfParagraph(after, registry.limits);
+    const tokens = Array.isArray(after)
+      ? after
+      : (encoded.get(id) ?? tokensOfParagraph(after, registry.limits));
     // A paragraph this edit removes shows nothing, and what its journal left in place for another
     // decision to take out keeps no embed alive: the embed goes unless another paragraph shows it.
     const removedHere = registry.isTombstoned(id);
@@ -875,7 +889,12 @@ export function applyInlinePlan(
     const before = text
       ? tokensOfText(text, shown?.hidden, { limits: registry.limits, paragraphId: id })
       : [];
-    const steps = diffTokens(before, tokens, true, splice && spliceStartIn(after, splice));
+    const steps = diffTokens(
+      before,
+      tokens,
+      true,
+      'offset' in paragraph ? paragraph.offset : splice && spliceStartIn(paragraph.after, splice)
+    );
     writes.push({
       id,
       record,
@@ -978,19 +997,4 @@ export function applyInlinePlan(
     embedded: embedsAfter,
     ...(pastedCopies && pastedCopies.copied.size > 0 ? { pastedCut: pastedCopies.copied } : {}),
   };
-}
-
-/**
- * The root of the story a node is in: the part root its parents lead to. Empty for a node
- * with no parent edge yet, which a paragraph this edit created has until the edit ends.
- */
-function storyRootOf(registry: DocumentRegistry, id: LogicalId): string {
-  if (registry.parentOf(id) === null) return '';
-  let at: LogicalId = id;
-  for (let depth = 0; depth < registry.limits.maxTreeDepth; depth += 1) {
-    const parent = registry.parentOf(at);
-    if (parent === null) return at;
-    at = parent;
-  }
-  return at;
 }

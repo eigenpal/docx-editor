@@ -8,9 +8,9 @@ seoTitle: 'DOCX collaboration API reference'
 
 <Callout>
 
-**Zero-maintenance migration for eligible rooms**
+**Automatic migration for eligible rooms**
 
-We recommend the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). When someone first opens a room after a format change, the server verifies its DOCX export. If the checks pass, the server migrates the room automatically. You don't need a migration script.
+We recommend the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). When someone first opens a room after a format change, the server verifies its DOCX export. If the checks pass, the server migrates the room automatically. If the checks fail, keep the original state and export. [Resolve missing updates or hidden text](/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1672) before you retry.
 
 Before you switch formats, [check compatibility](/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment), verify backups, and recover unsent edits.
 
@@ -1002,6 +1002,7 @@ An interrupted Redo can finish a replacement on the local document before the pr
 - One process or page can host many rooms, each with its own Yjs document, undo, and carets. Give each document its own room name, and each room its own awareness instance. On Hocuspocus, check the tenant of `documentName` in `onAuthenticate`.
 - Replicas synchronize comments, tracked-change decisions, tables of contents, and custom nodes through named review actions. They reject an edited ProseMirror document and review writes without a named intent.
 - Edits are refused when the session is destroyed, not ready, or not attached. An outage pauses editing only with `offlineEditing: false`.
+- When a participant removes a break before an empty paragraph, concurrent typing in that paragraph follows the preceding text. [Check the format and upgrade requirements](/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1672) before deploying.
 - Collaboration undo follows the [typing and undo](/docs/2.x/core#typing-and-undo) rules and keeps other participants' edits.
 - You join two paragraphs while another participant types a short word inside the second paragraph. A third participant types inside or after that word. You receive both edits and the author's undo of the word. When you undo the join, the later typing stays in the second paragraph.
 - Placement can change if the word starts the paragraph or the undo arrives after you restore the break. Long words and explicit deletions can also affect placement.

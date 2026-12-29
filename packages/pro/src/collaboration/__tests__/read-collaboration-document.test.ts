@@ -94,7 +94,8 @@ describe('readCollaborationDocument', () => {
     ['repairVersion', 3, 'schema-version-mismatch'],
     ['repairVersion', 4, 'schema-version-mismatch'],
     ['repairVersion', 5, 'schema-version-mismatch'],
-    ['repairVersion', 7, 'schema-version-mismatch'],
+    ['repairVersion', 6, 'schema-version-mismatch'],
+    ['repairVersion', 8, 'schema-version-mismatch'],
     ['canonicalModelVersion', 1, 'schema-version-mismatch'],
     ['canonicalModelVersion', 3, 'schema-version-mismatch'],
   ] as const) {

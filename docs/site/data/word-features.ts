@@ -1373,7 +1373,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs shares edits, cursors, and selections, supports grouped server edits, saves listener edits after splits, and can refuse early edits. Undo stops at incomplete steps and can preserve peer typing after queued joins or when another writer undoes a word. Upgrades pause editing and exclude incomplete rooms, file selection stays disabled, and joins during reconnection can lose text or formatting.',
+      'Yjs shares edits, cursors, and selections and supports grouped server edits. Joining an empty paragraph preserves concurrent typing, but repeated joins can change text placement or formatting. Upgrades pause editing and exclude incomplete rooms.',
   },
   {
     id: 'collab.find-replace',
@@ -1424,6 +1424,7 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'collab.undo-redo',
     name: 'Undo / redo',
+    docsLink: '/docs/2.x/pro/collaboration-versions#redo-a-paragraph-join',
     category: 'collaboration',
     editing: 'full',
     rendering: 'full',

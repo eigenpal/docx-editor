@@ -1,3 +1,4 @@
+import { noteParagraphJoin } from '../package/canonical-primitive-capture.ts';
 import { isContentControl } from '../package/content-control-walk.ts';
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { tableChildren } from './revision-table-children.ts';
@@ -193,6 +194,12 @@ function mergedParagraphs(
       }
       // An emptied paragraph can still carry bookmarks, comment starts, and inert markers;
       // the paragraph that keeps its identity takes them.
+      // Rejecting an inserted paragraph mark (w:pPr/w:rPr/w:ins, CT_TrackChange, ECMA-376
+      // Part 1 §17.13.5.20) joins the run's last paragraph into the carrier. A collaborating
+      // replica shows text a peer typed in it at the same time at the carrier's end, which is
+      // where that paragraph's content goes. Paragraphs inside the run join at a place that
+      // more content follows, so they are not noted.
+      if (carrier) noteParagraphJoin(node.id, carrier.id);
       out.push(
         carrier
           ? joinedInto(carrier, node as OoxmlElement, carried)

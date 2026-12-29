@@ -135,8 +135,8 @@ Follow the [compatibility policy](../../../docs/architecture/collaboration-compa
 
 ## Before promotion
 
-[PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) merged into `collaboration-format-next` at `a475d20744`. It stages repair version 7 in format `1.6.7.2`. Its undo rule can keep the entire edited paragraph on the left. PB-07, PB-08, and PB-10 through PB-12 return edits with the original right span. Keep the batch out of `main` until the undo and compatibility checks pass.
+[PR #2958](https://github.com/eigenpal/docx-editor/pull/2958) staged repair version 7 in format `1.6.7.2`. Editing the incoming span could keep the entire paragraph on the left after undo. The repair preserves the source of each character for a single complete incoming span. Undo restores those edits with the right paragraph. Structural edits and multiple incoming spans still require separate checks.
 
-Prefer implementing the agreed undo behavior in the same unpublished format batch. Update the decision record, tests, and migration guide together. If the batch keeps the staged behavior, record each remaining difference under the [exception procedure](../collaboration-conflict-checks/design.md#review-a-changed-failure). Include the intended outcome and reviewer approval in that PR. An exception permits a documented gap in the pilot. It never grants compatibility or release approval.
+Replay PB-07, PB-08, and PB-10 through PB-12 before promotion. Verify each participant, a fresh reader, and the reopened DOCX. Check PB-27 for offline typing and PB-28 for adjacent joins. Run the full comparison and the published package checks. Review remaining differences under the [exception procedure](../collaboration-conflict-checks/design.md#review-a-changed-failure). A recorded difference never grants release approval.
 
 Once a format ships, treat any change to how readers interpret the same state as incompatible. Do not silently change the meaning of repair version 7. Use the next eligible batch if another migration becomes necessary.

@@ -14,7 +14,12 @@ import {
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
 import { DocumentRegistry, PackageMaterializer } from './document/index.ts';
-import { admitSharedState, refuseChangedRoom } from './document-bootstrap.ts';
+import {
+  admitSharedState,
+  canComparePreviousExport,
+  indexPreviousRoomForComparison,
+  refuseChangedRoom,
+} from './document-bootstrap.ts';
 import { awaitingUpdates, fieldOf, pendingUpdate } from './document/yjs-items.ts';
 import { asLogicalId, type LogicalId } from './document/identity.ts';
 import { INLINE_FIELD } from './document/paragraph-text.ts';
@@ -22,6 +27,7 @@ import { TEXT_MARKS_KEY } from './document/paragraph-text-marks.ts';
 import { TEXT_DELETIONS_KEY } from './document/paragraph-text-deletions.ts';
 import { SHARED_BLOBS_KEY, SharedBlobStore } from './shared-blob-store.ts';
 import { CollaborationSchemaError } from './errors.ts';
+import { isOutOfDocument } from './document/paragraph-inline-index.ts';
 import { droppedContentDetail } from './document/schema.ts';
 
 /**
@@ -62,7 +68,70 @@ export function readCollaborationDocumentKeepingRevisionIds(ydoc: Y.Doc): Uint8A
   return readRoomDocument(ydoc, writeOoxmlPackageKeepingRevisionIds);
 }
 
-function readRoomDocument(ydoc: Y.Doc, write: (pkg: OoxmlPackage) => Uint8Array): Uint8Array {
+/**
+ * Compare an earlier export with this build's view of the same records.
+ * Never seed a replacement with the comparison bytes or admit a session from them.
+ * @internal
+ */
+export function previousExportForComparison(ydoc: Y.Doc, format: string | null): Uint8Array | null {
+  if (!canComparePreviousExport(format)) return null;
+  return readRoomDocument(ydoc, writeOoxmlPackage, (registry, blobs, room) => {
+    indexPreviousRoomForComparison(registry, blobs, room);
+    checkRemovedParagraphs(registry);
+  });
+}
+
+/**
+ * A 1.6.6.2 join can leave live w:t characters (CT_Text, §17.3.3.31) in a
+ * removed w:p (CT_P, §17.3.1.22) without a destination. Both exports then
+ * omit the same typing. Never guess whether a removal was intentional.
+ * Compare identities so equal letters in another paragraph cannot mask it.
+ */
+function checkRemovedParagraphs(registry: DocumentRegistry): void {
+  const missing = new Set<string>();
+  for (const key of registry.schema.nodes.keys()) {
+    const id = asLogicalId(key);
+    if (!registry.isTombstoned(id) || registry.kindOf(id) !== 'paragraph') continue;
+    const text = registry.inline.textOf(id);
+    if (!text?.length) continue;
+    const { identities } = registry.inline.viewOf(id).shown(text);
+    let at = 0;
+    for (const op of text.toDelta()) {
+      if (typeof op.insert !== 'string') {
+        at++;
+        continue;
+      }
+      const end = at + op.insert.length;
+      for (; at < end; at++) {
+        const identity = identities.ids[at];
+        if (identity && !identities.deleted[at]) missing.add(identity);
+      }
+    }
+  }
+  if (!missing.size) return;
+  for (const key of registry.schema.nodes.keys()) {
+    const id = asLogicalId(key);
+    const text = registry.inline.textOf(id);
+    if (!text?.length || isOutOfDocument(registry, id)) continue;
+    const shown = registry.inline.viewOf(id).shown(text);
+    shown.identities.ids.forEach((identity, at) => {
+      if (identity && !shown.hidden.has(at)) missing.delete(identity);
+    });
+    for (const piece of shown.incoming)
+      for (const identity of piece.identities) if (identity) missing.delete(identity);
+    if (!missing.size) return;
+  }
+  throw new CollaborationSchemaError(
+    'invalid-baseline',
+    'A removed paragraph contains text with no visible destination. Keep the original room and verify the export before migration.'
+  );
+}
+
+function readRoomDocument(
+  ydoc: Y.Doc,
+  write: (pkg: OoxmlPackage) => Uint8Array,
+  check = admitSharedState
+): Uint8Array {
   const registry = new DocumentRegistry(ydoc);
   let materializer: PackageMaterializer | null = null;
   // Owned here, so released here — whether the read succeeded or refused. This runs once per
@@ -72,7 +141,7 @@ function readRoomDocument(ydoc: Y.Doc, write: (pkg: OoxmlPackage) => Uint8Array)
     requireInitialized(registry);
     // An export reads the room as a joining peer does.
     const blobs = new SharedBlobStore(ydoc.getMap<Uint8Array>(SHARED_BLOBS_KEY));
-    admitSharedState(registry, blobs, ydoc);
+    check(registry, blobs, ydoc);
     materializer = new PackageMaterializer(registry, blobs);
     return write(checkedPackage(materializer, blobs));
   } finally {
